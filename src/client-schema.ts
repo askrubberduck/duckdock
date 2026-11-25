@@ -9,5 +9,11 @@ import { agentConfig } from './settings-schema.ts'
 const slot = z.object({ ...agentConfig.shape, model: z.string().min(1) })
 export type Slot = z.infer<typeof slot>
 export const loadout = z.array(slot).max(MAX_SLOTS)
+export const clipboardFiles = z.object({
+  names: z.array(z.string().min(1)).min(1),
+  change: z.number().int().optional(),
+})
+export type ClipboardFiles = z.infer<typeof clipboardFiles>
+export const clipboardPaths = z.object({ paths: z.array(z.string()), change: z.number().int() })
 // Only net, which browserProfile writes; the rest passes as the browser left it.
 export const browserPrefs = z.looseObject({ net: z.looseObject({}).catch({}) })

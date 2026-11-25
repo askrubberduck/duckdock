@@ -725,6 +725,7 @@ version = "0.0.0"
 dependencies = [
  "block2",
  "objc2",
+ "objc2-app-kit",
  "objc2-foundation",
  "objc2-user-notifications",
  "serde_json",

@@ -87,6 +87,7 @@ export function Composer({
           }}
           rows={rows}
           placeholder={placeholder}
+          onCopy={att.onCopy}
           onPaste={(e) => att.onPaste(e, mode === 'shell' ? undefined : quotes.paste)} // a shell command takes text
           onSelect={slash.onSelect}
           onKeyDown={(e) => {

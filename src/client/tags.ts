@@ -5,6 +5,12 @@ import type { FileRef, ImageRef } from '../protocol.ts'
 
 export type Tagged = { n: number; mime?: string }
 export const tag = (p: Tagged) => (p.mime ? `[Image #${p.n}]` : `[File #${p.n}]`)
+const ATTACHMENT_TAG = /\[(Image|File) #(\d+)\]/g
+
+export function replaceAttachmentTags(text: string, atts: Tagged[], tags: string[]) {
+  const byTag = new Map(atts.map((a, i) => [tag(a), tags[i]]))
+  return text.replace(ATTACHMENT_TAG, (s) => byTag.get(s) ?? s)
+}
 
 // The ones the text still references, in the order their tags first appear (the order they are sent in).
 export function kept<T extends Tagged>(text: string, xs: T[]): T[] {
@@ -31,7 +37,7 @@ export function segments(text: string, images: ImageRef[] = [], files: FileRef[]
     byOrder = { Image: images.filter((x) => !x.n), File: files.filter((x) => !x.n) },
     seen = new Map<string, Seg>()
   let at = 0
-  for (const m of text.matchAll(/\[(Image|File) #(\d+)\]/g)) {
+  for (const m of text.matchAll(ATTACHMENT_TAG)) {
     const kind = m[1] as 'Image' | 'File'
     let s = seen.get(m[0])
     if (!s) {

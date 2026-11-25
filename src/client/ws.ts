@@ -1,3 +1,4 @@
+import type { ClipboardFiles } from '../client-schema.ts'
 import { t } from '../i18n/index.ts'
 // Client over `duckdock serve` (wire.ts), for the web UI and tests. Browser-safe: global WebSocket only.
 // A dropped socket rejects pending calls (never retried) and reconnects with backoff; what a chat missed
@@ -298,9 +299,8 @@ export function createWsClient(
       ptys.set(pty, { onData: (b) => onData(dec.decode(b, { stream: true })), onExit: done.resolve })
       return done.promise
     },
-    // The Mac's copied files or clipboard picture (serve's clip.files).
-    clipFiles(): Promise<{ atts: LocalAtt[]; why: string; names: string[] }> {
-      return rpc({ op: 'clip.files' })
+    clipFiles(selection: ClipboardFiles): Promise<{ atts: LocalAtt[]; why: string }> {
+      return rpc({ op: 'clip.files', ...selection })
     },
     openEditor(
       host: string,

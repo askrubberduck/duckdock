@@ -5,10 +5,12 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
+import { type ClipboardFiles, clipboardPaths } from '../client-schema.ts'
 import { sniff } from '../hostd/images.ts'
 import { runFile } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
 import { cleanFileName, type ImageMime, MAX_FILE_BYTES, MAX_IMAGE_BYTES } from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
 
 // An image the agents take, else a file (name, base64 data) hostd writes into the worktree.
 export type LocalAtt =
@@ -76,14 +78,16 @@ function asJpeg(path: string): Buffer | null {
 }
 
 // The files on the clipboard: macOS NSPasteboard's file URLs (all of a Finder copy), else a text/uri-list.
-const MAC_FILES = `ObjC.import("AppKit"); const u = $.NSPasteboard.generalPasteboard.readObjectsForClassesOptions($([$.NSURL]), $.NSDictionary.dictionary); const o = []; for (let i = 0; i < u.count; i++) { const x = u.objectAtIndex(i); if (x.isFileURL) o.push(x.path.js) } JSON.stringify(o)`
+const MAC_FILES = `ObjC.import("AppKit"); const b = $.NSPasteboard.generalPasteboard; const change = Number(b.changeCount); const u = b.readObjectsForClassesOptions($([$.NSURL]), $.NSDictionary.dictionary); const paths = []; for (let i = 0; i < u.count; i++) { const x = u.objectAtIndex(i); if (x.isFileURL) paths.push(x.path.js) } JSON.stringify({change, paths: change === Number(b.changeCount) ? paths : []})`
 const LINUX_URIS = `if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-paste >/dev/null; then wl-paste --type text/uri-list; else xclip -selection clipboard -t text/uri-list -o; fi`
 const LINUX_IMG = `if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-paste >/dev/null; then wl-paste --type image/png; else xclip -selection clipboard -t image/png -o; fi`
-async function clipPaths(): Promise<string[]> {
+async function clipPaths(expectedChange?: number): Promise<string[]> {
   if (process.platform === 'darwin') {
     const r = await runFile(['osascript', '-l', 'JavaScript', '-e', MAC_FILES], { timeoutMs: 10_000 }).catch(() => null)
     try {
-      return r?.code === 0 ? (JSON.parse(r.stdout) as string[]) : []
+      if (r?.code !== 0) return []
+      const { paths, change } = parse(clipboardPaths, JSON.parse(r.stdout), 'clipboard')
+      return expectedChange === undefined || change === expectedChange ? paths : []
     } catch {
       return []
     }
@@ -101,10 +105,12 @@ async function clipPaths(): Promise<string[]> {
 // The clipboard's files (folders skipped), else its picture. why: what was left out and why; names: the copied
 // files' own names, all of them (a terminal or a webview pastes a Finder copy as those, \r between). The files first:
 // Finder puts the first one's icon on the clipboard too, as an image.
-export async function clipAtts(): Promise<{ atts: LocalAtt[]; why: string; names: string[] }> {
-  const all = await clipPaths(),
-    ps = all.filter((p) => statSync(p, { throwIfNoEntry: false })?.isFile()),
+export async function clipAtts(expected?: ClipboardFiles): Promise<{ atts: LocalAtt[]; why: string; names: string[] }> {
+  const all = await clipPaths(expected?.change),
     names = all.map((p) => basename(p))
+  if (expected && (names.length !== expected.names.length || names.some((name, i) => name !== expected.names[i])))
+    return { atts: [], why: '', names: [] }
+  const ps = all.filter((p) => statSync(p, { throwIfNoEntry: false })?.isFile())
   if (ps.length) {
     let why = ''
     const atts = ps.flatMap((p) => {
@@ -116,6 +122,7 @@ export async function clipAtts(): Promise<{ atts: LocalAtt[]; why: string; names
     })
     return { atts, why, names }
   }
+  if (expected !== undefined) return { atts: [], why: '', names }
   if (process.platform === 'darwin') {
     // AppleScript prints the bytes as «data PNGf<hex>»; no PNG on the clipboard is an error.
     const r = await runFile(['osascript', '-e', 'the clipboard as «class PNGf»'], { timeoutMs: 10_000 }).catch(
