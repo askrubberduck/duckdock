@@ -6,6 +6,7 @@ import { versionLook } from '../../client/installs.ts'
 import { fmtTime } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { cpuText, memText, procRows, procTotals } from '../../client/procs.ts'
+import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
 import { dockHub, hubOf, notify, state } from '../../client/store.ts'
 import { systemRows } from '../../client/system.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
@@ -179,6 +180,19 @@ function procItems(
   ]
 }
 
+// A root hostd whose agents would not start in bypass (rootBlocked): the warning, then ⏎ auto or ⏎ bypass anyway.
+function rootItems(
+  { host, blocked }: { host: string } & Partial<Pick<HostInfo, 'blocked'>>,
+  { call, run, setBlocked }: { call: Client['call']; run: Run; setBlocked?: HostInfo['setBlocked'] },
+): Item[] {
+  if (!state.hosts.find((h) => h.name === host)?.root || blocked?.host !== host || !blocked.agents.length) return []
+  const fix = (how: RootFix) => () => run(fixRoot(call, host, how).then(() => setBlocked?.({ host, agents: [] })))
+  return [
+    { left: t('host.root.banner'), right: '', fg: C.warn, keep: true },
+    { left: `  ${t('host.root.toAuto')}`, right: '⏎', run: fix('auto') },
+    { left: `  ${t('host.root.bypass')}`, right: t('host.root.bypassNote'), fg: C.err, run: fix('bypass') },
+  ]
+}
 // The host popup's sign-in rows, one per tool its status found: signed in, log out (red, the account beside it); else
 // log in (codex by device code too, remote). Before the status: log in each; a missing tool has its install row.
 function authItems(
@@ -348,6 +362,7 @@ export function hostItems(
     sys,
     style,
     keep,
+    blocked,
     missing,
     signin,
     lab,
@@ -357,7 +372,8 @@ export function hostItems(
     update,
     procs,
   }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
-    & Pick<HostInfo, 'sys' | 'style' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>,
+    & Pick<HostInfo, 'sys' | 'style' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
+    & Partial<Pick<HostInfo, 'blocked'>>,
   {
     call,
     run,
@@ -369,6 +385,7 @@ export function hostItems(
     signing,
     setStyle,
     setKeep,
+    setBlocked,
     openFacSettings,
     setHub,
     setHubArm,
@@ -384,6 +401,7 @@ export function hostItems(
     run: Run
     setStyle: HostInfo['setStyle']
     setKeep: HostInfo['setKeep']
+    setBlocked?: HostInfo['setBlocked']
     setHub: (hub: string | null) => Promise<unknown>
   } & Pick<Away, 'login' | 'logout' | 'install' | 'signing'>
     & VerActs
@@ -398,6 +416,7 @@ export function hostItems(
     ...(host !== 'local'
       ? [{ left: t('tui.browserRow'), right: '', run: () => run(hostBrowse(host, undefined, undefined, loginLog)) }]
       : []),
+    ...rootItems({ host, blocked }, { call, run, setBlocked }),
     ...authItems({ host, missing }, { run, login, logout, signing }),
     ...signinItems({ host, signin, missing }, { call, run, setPop, loadSignin }),
     ...(style?.host === host

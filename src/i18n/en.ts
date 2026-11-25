@@ -536,6 +536,22 @@ export const en = {
   'host.hint.down':
     "The host doesn't answer. Check that it is up and that the network or jump host lets you through, then Check again.",
   'host.hint.platform': 'duckdock runs on Linux x86_64, Linux aarch64 and macOS arm64.',
+  'host.root.login': 'root login',
+  'host.root.hint': 'Claude does not start chats in bypass mode as root.',
+  'host.root.pick': 'Choose how to work on this host:',
+  'host.root.user': 'Log in as another user',
+  'host.root.userNote': "Change User in the ssh block and check again. The agent gets that user's rights.",
+  'host.root.auto': 'Claude asks (auto)',
+  'host.root.autoNote':
+    "Chats ask: the host's rules and reviewer answer first, the rest asks you. The factory, reviews and views run in bypass, as root.",
+  'host.root.bypass': 'Bypass anyway',
+  'host.root.bypassNote':
+    'The agent runs any command without asking, as root. Use it only on a disposable VM or container.',
+  'host.root.addBypass': 'Add with bypass as root',
+  'host.root.fixFailed': 'The host is added, but its root setting is not saved: {why}',
+  'host.root.banner':
+    'hostd runs as root. Claude does not start in bypass mode: chats, the factory, reviews and views.',
+  'host.root.toAuto': 'Use auto',
   'host.ro': 'Defined in ~/.ssh/config. duckdock reads that file and never edits it.',
   'host.adopt': 'Copy into duckdock to edit',
   'host.adopted': 'Copied {host} into ~/.config/duckdock/ssh_config',

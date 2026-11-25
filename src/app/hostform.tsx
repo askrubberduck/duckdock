@@ -5,6 +5,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { CheckStep, Step } from '../client/deploy.ts'
+import type { RootFix } from '../client/rules-edit.ts'
 import { aliasOf, blockError, DEFAULT_BIN, extra, kv, validAlias } from '../client/sshconfig.ts'
 import { t } from '../i18n/index.ts'
 import type { SshAlias, SshKey } from '../serve/wire.ts'
@@ -616,8 +617,12 @@ export function useCheck() {
 const STEPS: Step[] = ['resolve', 'connect', 'platform', 'hostd']
 export const checkState = (c: Checks) =>
   STEPS.some((s) => c[s]?.state === 'fail') ? 'fail' : c.hostd?.state === 'ok' ? 'ok' : 'run'
+// The check logged in as root (its connect step's uid, the last line: a login's rc may print before it): claude's
+// bypass will not start there (rootBlocked).
+export const rootLogin = (c: Checks) => c.connect?.state === 'ok' && c.connect.detail?.split('\n').at(-1) === '0'
 const ms = (n: number) => (n < 1000 ? `${n} ms` : `${(n / 1000).toFixed(1)} s`)
 const glyph = {
+  warn: () => <Icon name="alert" />,
   ok: () => <Icon name="check" />,
   fail: () => <Icon name="circleX" />,
   run: () => (
@@ -633,7 +638,8 @@ const glyph = {
 
 // Check connection's four steps as they come in; a failure opens under its step with what to do and ssh's own words.
 // term: the command that reaches the host from a terminal; identity: the key a Permission denied asks to add; trust:
-// adds an unknown host key the check showed to known_hosts and checks again.
+// adds an unknown host key the check showed to known_hosts and checks again. A root login warns under its step; fix:
+// the pick of what to do (Add host's, written once the host is added), else the warning alone.
 export function CheckList({
   c,
   alias,
@@ -641,6 +647,7 @@ export function CheckList({
   identity,
   dialog,
   trust,
+  fix,
 }: {
   c: Checks
   alias: string
@@ -648,7 +655,9 @@ export function CheckList({
   identity?: string
   dialog?: boolean
   trust?: (key: string) => Promise<unknown>
+  fix?: { pick: RootPick; set: (p: RootPick) => void }
 }) {
+  const root = rootLogin(c)
   const failed = STEPS.findIndex((s) => c[s]?.state === 'fail'),
     st = checkState(c)
   const result = (s: Step, x: CheckStep) =>
@@ -659,7 +668,7 @@ export function CheckList({
         : s === 'resolve'
           ? `ssh -G ${alias}`
           : s === 'connect'
-            ? (c.resolve?.detail ?? '')
+            ? `${c.resolve?.detail ?? ''}${root ? ` · ${t('host.root.login')}` : ''}`
             : s === 'platform'
               ? t('host.check.supported', { platform: x.detail ?? '' })
               : x.detail || t('host.check.missing')
@@ -684,7 +693,8 @@ export function CheckList({
       <div className="steps">
         {STEPS.map((s, i) => {
           const x = c[s],
-            state = x?.state ?? (failed >= 0 && i > failed ? 'skip' : 'pending'),
+            warn = s === 'connect' && root,
+            state = warn ? 'warn' : (x?.state ?? (failed >= 0 && i > failed ? 'skip' : 'pending')),
             r = x ? result(s, x) : state === 'skip' ? t('host.check.skipped') : ''
           return (
             <Fragment key={s}>
@@ -702,6 +712,7 @@ export function CheckList({
                 </span>
                 <span className="ms">{x?.ms !== undefined ? ms(x.ms) : state === 'run' ? '…' : ''}</span>
               </div>
+              {warn && <RootWarn fix={fix} />}
               {x?.state === 'fail' && (
                 <Fix
                   x={x}
@@ -714,6 +725,43 @@ export function CheckList({
           )
         })}
       </div>
+    </div>
+  )
+}
+
+// Add host's three ways out of a root login: another user (nothing written), claude asks (auto), bypass anyway.
+export type RootPick = 'user' | RootFix
+const ROOT_PICKS: RootPick[] = ['user', 'auto', 'bypass']
+function RootWarn({ fix }: { fix?: { pick: RootPick; set: (p: RootPick) => void } }) {
+  return (
+    <div className="fix warn">
+      <span className="hint">
+        {t('host.root.hint')}
+        {fix && ` ${t('host.root.pick')}`}
+      </span>
+      {fix && (
+        <div
+          className="root-pick"
+          role="radiogroup"
+          aria-label={t('host.root.pick')}
+        >
+          {ROOT_PICKS.map((p) => (
+            <label
+              key={p}
+              className={fix.pick === p ? (p === 'bypass' ? 'on danger' : 'on') : undefined}
+            >
+              <input
+                type="radio"
+                name="root-pick"
+                checked={fix.pick === p}
+                onChange={() => fix.set(p)}
+              />
+              <b>{t(`host.root.${p}`)}</b>
+              <span className={p === 'bypass' && fix.pick === p ? 'd e' : 'd'}>{t(`host.root.${p}Note`)}</span>
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

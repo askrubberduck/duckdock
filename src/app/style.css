@@ -7209,6 +7209,47 @@ button.alias[aria-selected="true"] {
 .fix .log {
   margin-top: var(--sp-2);
 }
+.step.warn {
+  color: var(--fg);
+}
+.step.warn .gl,
+.step.warn .r {
+  color: var(--warn);
+}
+.fix.warn {
+  background: color-mix(in srgb, var(--warn) 5%, transparent);
+}
+.root-pick {
+  display: grid;
+  gap: var(--sp-1-5);
+}
+.root-pick label {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 2px var(--sp-2);
+  align-items: start;
+  padding: var(--sp-1-5) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+.root-pick label.on {
+  border-color: var(--accent);
+}
+.root-pick label.on.danger {
+  border-color: var(--err);
+}
+.root-pick input {
+  margin: 3px 0 0;
+}
+.root-pick .d {
+  grid-column: 2;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+.root-pick .d.e {
+  color: var(--err);
+}
 .s-file {
   display: flex;
   align-items: center;

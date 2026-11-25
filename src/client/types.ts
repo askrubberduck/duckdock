@@ -26,6 +26,7 @@ export interface HostState {
   outdated?: 'hostd' | 'client'
   version?: string // the connected hostd's VERSION (host.info), from its last connect
   home?: string // the hostd user's home dir (host.info), from its last connect; absent from older hostds
+  root?: true // hostd runs as root (host.info), from its last connect
   trees?: true // a restore's trees not all back: host.info's at connect, then its trees notification
   error?: string // why the last connect failed before hostd answered; cleared on connect
   hub?: string[] // the hosts it is the hub of (host.info hub, then its hub notifications); absent: no hub

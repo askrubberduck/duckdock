@@ -189,7 +189,7 @@ const steps = (out: { step: string; state: string; detail?: string }[]) =>
   out.filter((s) => s.state !== 'run').map((s) => `${s.step} ${s.state} ${s.detail ?? ''}`.trim())
 
 test("check: the draft's own lines are what ssh -G reads; every step through to a missing duckdock (will deploy)", () => {
-  const s = stub(`*" true") ;;
+  const s = stub(`*" id -u") echo 0 ;;
   *" uname -sm") echo "Linux x86_64" ;;
   *"--version") exit 127 ;;`)
   const [ok, out] = inBun(
@@ -199,7 +199,7 @@ test("check: the draft's own lines are what ssh -G reads; every step through to 
   expect(ok).toBe(true)
   expect(steps(out)).toEqual([
     'resolve ok me@10.0.0.9:2201 via hop',
-    'connect ok',
+    'connect ok 0', // the login's uid: root here (hostform rootLogin)
     'platform ok Linux x86_64',
     'hostd ok',
   ])
@@ -208,7 +208,7 @@ test("check: the draft's own lines are what ssh -G reads; every step through to 
 })
 
 test('check: a duckdock there is its version; an unsupported platform fails at its step', () => {
-  const s = stub(`*" true") ;;
+  const s = stub(`*" id -u") ;;
   *" uname -sm") echo "\${UNAME:-Linux aarch64}" ;;
   *"--version") echo "0.2.81+1.abc" ;;`)
   const run = (env = {}) =>

@@ -1,7 +1,18 @@
 import { expect, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
-import { alwaysDraft, alwaysWords, draftOf, examples, permSummary, rulePatch, ruleOf, savable } from './rules-edit.ts'
+import {
+  alwaysDraft,
+  alwaysWords,
+  draftOf,
+  examples,
+  permSummary,
+  rootBlocked,
+  rootPatch,
+  rulePatch,
+  ruleOf,
+  savable,
+} from './rules-edit.ts'
 
 test('"Always…" takes the request\'s first command, cut to the words kept; a tool without a command: its name', () => {
   const w = alwaysWords('Bash', { command: 'bun run test src/tui && echo ok' })
@@ -51,4 +62,15 @@ test("a host's permissions in one line: its rules' count, its reviewer, codex's 
   } finally {
     setLang('en')
   }
+})
+
+// The bug: the warning stays after either fix, or auto leaves the factory's bypass agents to die as root.
+test('a root host blocks claude until IS_SANDBOX=1, which both fixes write; auto also asks; codex never', () => {
+  expect(rootBlocked({})).toEqual(['claude'])
+  expect(rootBlocked({ agents: { claude: { defaultPermission: 'auto' } } })).toEqual(['claude'])
+  expect(rootPatch('claude', 'auto')).toEqual({ env: { IS_SANDBOX: '1' }, defaultPermission: 'auto' })
+  expect(rootBlocked({ agents: { claude: rootPatch('claude', 'auto') } })).toEqual([])
+  expect(rootBlocked({ agents: { claude: rootPatch('claude', 'bypass') } })).toEqual([])
+  expect(rootBlocked({ env: { IS_SANDBOX: '1' } })).toEqual([])
+  expect(rootBlocked({ agents: { claude: { off: true } } })).toEqual([])
 })

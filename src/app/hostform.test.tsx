@@ -204,3 +204,21 @@ test('an unknown host key: the failed step shows its fingerprint, and Trust pass
   expect(trusted).toEqual([key])
   await act(async () => r.renderer.destroy())
 })
+
+test('a root login warns at its connect step and offers the pick; another uid does not', () => {
+  const ok = (detail: string) =>
+    ({ resolve: { step: 'resolve', state: 'ok' }, connect: { step: 'connect', state: 'ok', detail } }) as const
+  const picked: string[] = []
+  const props = {
+    alias: 'box',
+    term: 'ssh box',
+    fix: { pick: 'auto' as const, set: (p: string) => void picked.push(p) },
+  }
+  const warn = all(CheckList({ c: ok('0'), ...props })).find((e) => e.props.fix)!
+  expect(warn).toBeTruthy()
+  const radios = all((warn.type as (p: unknown) => ReactNode)(warn.props)).filter((e) => e.type === 'input')
+  expect(radios.map((e) => e.props.checked)).toEqual([false, true, false])
+  radios[2]!.props.onChange()
+  expect(picked).toEqual(['bypass'])
+  expect(all(CheckList({ c: ok('1000'), ...props })).some((e) => e.props.fix)).toBe(false)
+})

@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from 'react'
 
 import { installOf, logText } from '../client/installs.ts'
 import { LABS } from '../client/labs.ts'
+import { fixRoot } from '../client/rules-edit.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { aliasOf } from '../client/sshconfig.ts'
 import { notify, rows, shownDir, state, wsLabel, msg, notifyError } from '../client/store.ts'
@@ -27,7 +28,17 @@ import {
 import type { Ticket } from '../tickets-shared.ts'
 import type { AddMode } from './add-project.tsx'
 import type { Enqueue, FactoryView } from './factory.tsx'
-import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
+import {
+  checkState,
+  CheckList,
+  cmdOf,
+  formErrors,
+  formOf,
+  HostForm,
+  rootLogin,
+  useCheck,
+  type RootPick,
+} from './hostform.tsx'
 import { ALT, kbd, letter, MAC, MOD } from './keys.ts'
 import { hostBrowsing, setLinks, SLOT_KEY } from './models.tsx'
 import { notices } from './notices.ts'
@@ -816,6 +827,15 @@ export function OpenAsk({
 export const sshReason = (e: string) =>
   (e.startsWith('ssh ') && e.includes(': ') ? e.slice(e.indexOf(': ') + 2) : e).replace(/^ssh: /, '')
 
+// Resolves once the host is connected: an add returns before its first connect (conn.ts addHost).
+const UP_MS = 120_000
+const whenUp = (client: Client, name: string) =>
+  new Promise<void>((res, rej) => {
+    const up = () => !!client.hosts().find((h) => h.name === name)?.connected
+    if (up()) return res()
+    const timer = setTimeout(() => (off(), rej(new Error(`${name}: no connection in ${UP_MS / 1000} s`))), UP_MS)
+    const off = client.on(() => up() && (off(), clearTimeout(timer), res()))
+  })
 // Add host: an alias from ~/.ssh/config, or a New host whose block goes into duckdock's ssh_config. Check connection
 // before; serve deploys on Add, its log under Details and a failure's reason above it.
 export function AddHost({ client, close }: { client: Client; close: () => void }) {
@@ -827,6 +847,7 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
   const [raw, setRaw] = useState('Host ')
   const [expert, setExpert] = useExpert()
   const [check, startCheck, resetCheck] = useCheck()
+  const [pick, setPick] = useState<RootPick>('auto') // a root login's way out (CheckList), written once the host is up
   const [busy, setBusy] = useState(false)
   const [log, setLog] = useState('')
   const [err, setErr] = useState('')
@@ -850,10 +871,18 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
     client
       .addHost(name, (s) => setLog((l) => l + s + (s.endsWith('\n') ? '' : '\n')), isNew ? raw : undefined)
       .then(
-        () => (notify(t('host.addedToast', { host: name }), 'ok'), close()),
+        () => {
+          notify(t('host.addedToast', { host: name }), 'ok')
+          close()
+          if (root && pick !== 'user')
+            void whenUp(client, name)
+              .then(() => fixRoot(client.call, name, pick))
+              .catch((e: unknown) => notify(t('host.root.fixFailed', { why: msg(e) }), 'error'))
+        },
         (e) => (setBusy(false), setErr(msg(e))),
       )
   }
+  const root = !!check && rootLogin(check)
   const ql = q.trim().toLowerCase(),
     shown = aliases.filter((a) => !ql || `${a.alias} ${a.user ?? ''}@${a.hostname ?? ''}`.toLowerCase().includes(ql))
   return (
@@ -1001,6 +1030,7 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
             term={isNew ? cmdOf(raw) : `ssh ${sel}`}
             identity={isNew ? formOf(raw).key : picked?.identity}
             dialog
+            fix={{ pick, set: setPick }}
             trust={(key) =>
               client.trustSsh(isNew ? { raw } : { alias: sel }, key).then(runCheck, (e: unknown) => setErr(msg(e)))
             }
@@ -1059,7 +1089,9 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
         </button>
         <button
           className="primary"
-          disabled={!ok || st === 'run' || st === 'fail' || busy}
+          // another user: the human changes User and checks again; this login would stay root
+          disabled={!ok || st === 'run' || st === 'fail' || busy || (root && pick === 'user')}
+          title={root && pick === 'user' ? t('host.root.userNote') : undefined}
           onClick={add}
         >
           {busy ? (
@@ -1068,7 +1100,7 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
               {t('modal.deploying')}
             </>
           ) : (
-            t('host.addDeploy')
+            t(root && pick === 'bypass' ? 'host.root.addBypass' : 'host.addDeploy')
           )}
         </button>
       </div>

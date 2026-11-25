@@ -540,6 +540,21 @@ export const ru: Record<keyof typeof en, string> = {
   'host.hint.down':
     'Хост не отвечает. Убедитесь, что он включён и сеть или промежуточный хост пропускают вас, и проверьте снова.',
   'host.hint.platform': 'duckdock работает на Linux x86_64, Linux aarch64 и macOS arm64.',
+  'host.root.login': 'вход под root',
+  'host.root.hint': 'Claude не запускает чаты в режиме bypass под root.',
+  'host.root.pick': 'Выберите, как работать на этом хосте:',
+  'host.root.user': 'Войти другим пользователем',
+  'host.root.userNote': 'Поменяйте User в ssh-блоке и проверьте снова. Агент получит права этого пользователя.',
+  'host.root.auto': 'Claude спрашивает (auto)',
+  'host.root.autoNote':
+    'Чаты спрашивают: правила и ревьюер хоста отвечают первыми, остальное спросят у вас. Фабрика, ревью и views идут в bypass с правами root.',
+  'host.root.bypass': 'Всё равно bypass',
+  'host.root.bypassNote':
+    'Агент выполнит любую команду без вопроса и с правами root. Только для одноразовой VM или контейнера.',
+  'host.root.addBypass': 'Добавить с bypass под root',
+  'host.root.fixFailed': 'Хост добавлен, но настройка для root не записана: {why}',
+  'host.root.banner': 'hostd работает под root. Claude не запустится в режиме bypass: чаты, фабрика, ревью и views.',
+  'host.root.toAuto': 'Режим auto',
   'host.ro': 'Задан в ~/.ssh/config. duckdock читает этот файл и никогда его не меняет.',
   'host.adopt': 'Скопировать в duckdock для правки',
   'host.adopted': '{host} скопирован в ~/.config/duckdock/ssh_config',

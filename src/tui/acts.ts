@@ -34,6 +34,8 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'style'
     | 'keep'
     | 'setKeep'
+    | 'blocked'
+    | 'setBlocked'
     | 'sys'
     | 'mcp'
     | 'mcpOpen'
@@ -82,6 +84,8 @@ export function acts(m: ActsModel) {
     setStyle,
     setKeep,
     keep,
+    blocked,
+    setBlocked,
     st,
     style,
     sys,
@@ -193,6 +197,7 @@ export function acts(m: ActsModel) {
         sys,
         style,
         keep,
+        blocked,
         missing,
         signin,
         lab: readLabs().includes('factory'),
@@ -213,6 +218,7 @@ export function acts(m: ActsModel) {
         signing,
         setStyle,
         setKeep,
+        setBlocked,
         openFacSettings,
         setHub,
         setHubArm,

@@ -10,6 +10,7 @@ import { deviceRow } from '../client/agent-login.ts'
 import { installed, toInstall } from '../client/installs.ts'
 import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
+import { rootBlocked, rootPatch, type RootFix } from '../client/rules-edit.ts'
 import { ago, loadUpdates, msg, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
@@ -234,6 +235,12 @@ export function AgentBody({
   // A providers agent has no choice: its CLI login is one provider's sign-in, listed and added among its providers.
   const mode = 'providers' in second ? 'second' : 'none' in second ? 'cli' : (want ?? (used ? 'second' : 'cli'))
   const set = (k: keyof AgentSettings) => (v: string) => s.go(() => setHost({ agents: { [a]: { [k]: v || null } } }))
+  // A root host's way out (rootPatch): its env var lands in an open raw-env draft too.
+  const fixRoot = (how: RootFix) =>
+    s.go(async () => {
+      await setHost({ agents: { [a]: rootPatch(a, how) } })
+      inDraft(AGENT_TRAITS[a].rootBypass!, '1')
+    })
   // A typed save lands in an open raw-env draft too, which keeps its other edits. Names match trimmed, as the
   // draft's save reads them: every row naming k goes, one [k, v] takes the first one's place.
   const inDraft = (k: string, v: string | null) =>
@@ -394,6 +401,25 @@ export function AgentBody({
                   : undefined
             }
           />
+          {h.root && rootBlocked(hs).includes(a) && (
+            <div className="banner warn">
+              {t('host.root.banner')}
+              <button
+                className="sm"
+                title={t('host.root.autoNote')}
+                onClick={() => fixRoot('auto')}
+              >
+                {t('host.root.toAuto')}
+              </button>
+              <button
+                className="sm"
+                title={t('host.root.bypassNote')}
+                onClick={() => fixRoot('bypass')}
+              >
+                {t('host.root.bypass')}
+              </button>
+            </div>
+          )}
           <Row
             id="defaults"
             title={t('settings.agents.defaultPermission')}

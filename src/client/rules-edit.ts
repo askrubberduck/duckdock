@@ -1,5 +1,7 @@
+import { AGENT_TRAITS } from '../agents.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { AskReview, GateConfig, HostSettings, ProjectId, SessionEvent } from '../protocol.ts'
+import { AGENTS } from '../protocol.ts'
+import type { AgentKind, AskReview, GateConfig, HostSettings, ProjectId, SessionEvent } from '../protocol.ts'
 // A permission rule as the app's and the TUI's editors hold it (settings › Permissions & runtime, an approval's
 // "Always…"): one line a field, examples a line each. Both editors render this; hostd parses what it saves.
 import { REPO_ALLOW, commandOf, decide, lineOf, prefixOf, ruleMatches, ruleText, type RuleDecision } from '../rules.ts'
@@ -148,6 +150,29 @@ export const setCodexServer = (call: Client['call'], host: string, on: boolean) 
 // The host's reviewer; null (Off) writes false, over an app layer's model too.
 export const setReviewer = (call: Client['call'], host: string, c: GateConfig | null) =>
   call(host, 'settings.setHost', { patch: { permissions: { review: { model: c ?? false } } } })
+
+// A root host's agents that would not start in bypass: on, and their CLI's rootBypass var is not "1" (the agent's env,
+// else the host's). The factory, review_request and views start bypass whatever defaultPermission says. The host's
+// own layer: hostd reads defaultPermission from it alone.
+export const rootBlocked = (h: HostSettings) =>
+  AGENTS.filter((a) => {
+    const v = AGENT_TRAITS[a].rootBypass,
+      ag = h.agents?.[a]
+    return !!v && !ag?.off && (ag?.env?.[v] ?? h.env?.[v]) !== '1'
+  })
+// The human's way out for a root host (hostform's pick). Both set the CLI's var, for hostd's own bypass agents; auto
+// also makes chats ask by default.
+export type RootFix = 'auto' | 'bypass'
+export const rootPatch = (a: AgentKind, how: RootFix) => ({
+  env: { [AGENT_TRAITS[a].rootBypass!]: '1' },
+  ...(how === 'auto' && { defaultPermission: 'auto' as const }),
+})
+export async function fixRoot(call: Client['call'], host: string, how: RootFix) {
+  const blocked = rootBlocked((await call(host, 'settings.get', {})).host)
+  if (!blocked.length) return
+  const agents = Object.fromEntries(blocked.map((a) => [a, rootPatch(a, how)]))
+  await call(host, 'settings.setHost', { patch: { agents } })
+}
 
 // Who answered an ask when the human did not, in words: a rule ("denied by the rule «git push»") or an auto chat's
 // reviewer ("allowed by the reviewer · risk low"); null: the human did. The app's and the TUI's transcripts.
