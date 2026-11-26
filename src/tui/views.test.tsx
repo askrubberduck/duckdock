@@ -6,13 +6,14 @@ import { join } from 'node:path'
 import { MouseButton, SyntaxStyle, rgbToHex } from '@opentui/core'
 import { useRenderer } from '@opentui/react'
 import { testRender } from '@opentui/react/test-utils'
-import { act, useMemo, useState } from 'react'
+import { act, Fragment, useMemo, useState } from 'react'
 
 import { recordedEdits } from '../adapters/recorded-edits.ts'
 import { useCleared } from '../client/cleared.ts'
 import { fmtTime, TRUST_LOOK } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
 import { report, state } from '../client/store.ts'
+import { cardAt, duration, omittedIn, openKey } from '../client/transcript.ts'
 import { capDiff } from '../diff.ts'
 import { t, tn } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
@@ -27,10 +28,13 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { reveal, toggleRow, wsRows } from './panel.tsx'
-import { cardsBefore, Entry, Omitted, RemoteLine, tree, useLinkClick, Working } from './transcript.tsx'
+import { Entry, Omitted, RemoteLine, TurnFoot, turnsOf, useLinkClick, Working } from './transcript.tsx'
 import { C, Click } from './views.tsx'
 
 import tokensCss from '../app/ui/tokens.css' with { type: 'text' }
+
+// The entries the transcript shows, its footers aside (screen/chat.tsx renders them per turn).
+const shown = (es: SessionEvent[]) => turnsOf(es).flatMap((x) => x.shown)
 
 test("the palette is the app's dark tokens: every color a #rrggbb hex, text the dark --fg", () => {
   for (const [k, v] of Object.entries(C)) expect([k, v]).toEqual([k, expect.stringMatching(/^#[0-9a-f]{6}$/i)])
@@ -38,7 +42,7 @@ test("the palette is the app's dark tokens: every color a #rrggbb hex, text the 
   expect(C.text).toBe(fg!)
 })
 
-test('transcript tree: results under their own call, subagent steps under their Agent call, a background end apart', () => {
+test('transcript: results under their own call, subagent steps under their Agent call, a background end apart', () => {
   const es = (
     [
       { type: 'tool_call', id: 'a', name: 'Grep', input: {} },
@@ -53,15 +57,68 @@ test('transcript tree: results under their own call, subagent steps under their 
       { type: 'tool_result', id: 'gone', output: '?', isError: false },
     ] as AgentEvent[]
   ).map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: 0 }))
-  const top = tree(es)
-  expect(top.map((n) => [n.e.seq, n.res?.output, n.size, n.of?.e.seq])).toEqual([
-    [1, 'A', 2, undefined],
-    [2, 'B', 2, undefined],
-    [4, 'launched', 4, undefined],
-    [9, undefined, 1, 4],
-    [10, undefined, 1, undefined],
+  const top = shown(es)
+  const row = (i: (typeof top)[number]) =>
+    i.k === 'tool' ? [i.seq, i.result?.output] : i.k === 'done' ? [i.seq, i.call?.seq] : [i.seq]
+  expect(top.map(row)).toEqual([
+    [1, 'A'],
+    [2, 'B'],
+    [4, 'launched'],
+    [9, 4],
+    [10, undefined],
   ])
-  expect(top[2]!.kids.map((n) => [n.e.seq, n.res?.output])).toEqual([[5, 'S']])
+  expect(top[2]!.k === 'tool' && top[2]!.sub?.map(row)).toEqual([[5, 'S']])
+})
+
+// The TUI renders the app's model (client/transcript.ts): the human chose its rules where the two differed.
+test('the transcript follows the shared model: an approval on its call, a plan once, a late result apart, orphans dropped', async () => {
+  const { f, s } = await frame([
+    { type: 'approval_request', id: 'b', tool: 'Bash', input: { command: 'ls' } },
+    { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'ls' } },
+    { type: 'approval_resolved', id: 'b', decision: 'allow' },
+    { type: 'tool_result', id: 'b', output: 'files', isError: false },
+    { type: 'tool_call', id: 'p', name: 'ExitPlanMode', input: { plan: '1. do it' } },
+    { type: 'approval_request', id: 'p', tool: 'ExitPlanMode', input: { plan: '1. do it' } },
+    { type: 'approval_resolved', id: 'p', decision: 'allow' },
+    { type: 'tool_call', id: 'w', name: 'Bash', input: { command: 'make', run_in_background: true } },
+    { type: 'tool_result', id: 'w', output: 'started', isError: false },
+    { type: 'tool_result', id: 'w', output: 'built', isError: false },
+    { type: 'answered', id: 'q0', answers: null },
+    { type: 'message_resolved', id: 'm0', delivered: false },
+    { type: 'approval_resolved', id: 'a0', decision: 'deny' },
+  ])
+  s.renderer.destroy()
+  const rows = f.split('\n')
+  expect(rows[0]).toMatch(/^\$ Bash +ls/)
+  expect(rows[1]).toBe(`  ⎿  ${t('decision.allow')}`) // the approval's answer on its call's row, no row of its own
+  expect(f).not.toContain(t('ev.approval'))
+  expect(rows.filter((l) => l.includes('Plan'))).toHaveLength(1) // the plan once, not its call's row too
+  expect(f).not.toContain('ExitPlanMode')
+  expect(rows.slice(-2)).toEqual(['● Bash "make" done', '  ⎿  built']) // the late result: a row of its own
+  expect(rows.filter((l) => l.includes('⎿'))).toHaveLength(2) // no orphan answer, resolution or decision
+})
+
+test("a codex call's id is its turn's: a later turn's result of that id does not overwrite it", async () => {
+  const { f, s } = await frame([
+    { type: 'turn_start', turn: 1 },
+    { type: 'tool_call', id: '1', name: 'Bash', input: { command: 'one' } },
+    { type: 'tool_result', id: '1', output: 'A', isError: false },
+    { type: 'turn_end', turn: 1 },
+    { type: 'turn_start', turn: 2 },
+    { type: 'tool_result', id: '1', output: 'B', isError: false },
+    { type: 'turn_end', turn: 2 },
+  ])
+  s.renderer.destroy()
+  expect(f.split('\n').slice(1, 4)).toEqual([expect.stringMatching(/^── turn 1 done/), '● Bash "one" done', '  ⎿  B'])
+})
+
+test("a discarded message keeps its state under its head, as the app's row", async () => {
+  const { f, s } = await frame([
+    { type: 'message', id: 'm', from: asSessionId('o'), fromTitle: 'other', workspace: 'w', text: 'hi' },
+    { type: 'message_resolved', id: 'm', delivered: false },
+  ])
+  s.renderer.destroy()
+  expect(f.split('\n')).toEqual([expect.stringMatching(/^✉ /), `  ⎿  ${t('msg.discarded')}`])
 })
 
 test('Agent hand-back frame is dropped, the report dedented', () => {
@@ -156,7 +213,7 @@ async function frame(
   live?: string,
   bg?: boolean,
 ) {
-  const nodes = tree(
+  const turns = turnsOf(
     es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
   )
   const E = () => {
@@ -164,19 +221,30 @@ async function frame(
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
     return (
       <box flexDirection="column">
-        {nodes.map((n) => (
-          <Entry
-            key={n.e.seq}
-            n={n}
-            pending={pending}
-            open={open}
-            syntax={st}
-            width={width}
-            toggle={toggle}
-            turn={turn}
-            live={live}
-            bg={bg}
-          />
+        {turns.map(({ turn: x, shown, prev }) => (
+          <Fragment key={x.seq}>
+            {shown.map((i) => (
+              <Entry
+                key={openKey(i)}
+                i={i}
+                pending={pending}
+                open={open}
+                syntax={st}
+                width={width}
+                toggle={toggle}
+                turn={turn}
+                live={live}
+                bg={bg}
+              />
+            ))}
+            {x.end && (
+              <TurnFoot
+                e={x.end}
+                ms={duration(x)}
+                prev={prev}
+              />
+            )}
+          </Fragment>
         ))}
       </box>
     )
@@ -405,7 +473,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
 })
 
 test('a step opened in place lays out at its full height (no row left at one line)', async () => {
-  const [n] = tree(
+  const [n] = shown(
     (
       [
         { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'ls' } },
@@ -422,7 +490,7 @@ test('a step opened in place lays out at its full height (no row left at one lin
     return (
       <box flexDirection="column">
         <Entry
-          n={n!}
+          i={n!}
           pending={false}
           open={open}
           syntax={st}
@@ -521,7 +589,7 @@ test("an Agent call's rows name its agent", async () => {
 
 test("a click on a link opens its whole URL: a bare one wrapped over two rows, a markdown link's label; a drag does not", async () => {
   const url = 'https://claude.ai/code/artifact/78a016d7-236e-4f3f-9627-1974201f5dae'
-  const [n] = tree([
+  const [n] = shown([
     {
       type: 'assistant_text',
       text: `Outline is up: ${url}. See [the docs](https://example.com/a_b) now.`,
@@ -540,7 +608,7 @@ test("a click on a link opens its whole URL: a bare one wrapped over two rows, a
         {...useLinkClick((u) => opened.push(u))}
       >
         <Entry
-          n={n!}
+          i={n!}
           pending={false}
           open={false}
           syntax={st}
@@ -583,14 +651,16 @@ async function linkFixture() {
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
     const [url, setUrl] = useState('https://example.com/old')
     change = setUrl
-    const [n] = tree([{ type: 'assistant_text', text: `[the docs](${url})`, session: asSessionId('x'), seq: 1, ts: 0 }])
+    const [n] = shown([
+      { type: 'assistant_text', text: `[the docs](${url})`, session: asSessionId('x'), seq: 1, ts: 0 },
+    ])
     return (
       <scrollbox
         height={8}
         {...useLinkClick((u) => opened.push(u))}
       >
         <Entry
-          n={n!}
+          i={n!}
           pending={false}
           open={false}
           syntax={st}
@@ -881,7 +951,7 @@ test("host rows: hostd's version dim, a warn badge when it differs (* if only th
 })
 
 test('a step with a part not shown has a line under it; a click on the line opens that event', async () => {
-  const nodes = tree(
+  const nodes = shown(
     (
       [
         { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts' } },
@@ -898,18 +968,18 @@ test('a step with a part not shown has a line under it; a click on the line open
       <box flexDirection="column">
         {nodes.map((n) => (
           <box
-            key={n.e.seq}
+            key={openKey(n)}
             flexShrink={0}
           >
             <Entry
-              n={n}
+              i={n}
               pending={false}
               open={false}
               syntax={st}
               width={70}
             />
             <Omitted
-              n={n}
+              evs={n.k === 'thread' ? [] : omittedIn(n)}
               dump={(seq) => opened.push(seq)}
             />
           </box>
@@ -961,10 +1031,10 @@ test('/clear: what came before the last cleared marker folds into one line; a cl
             <text wrapMode="none">▸ {tn('chat.earlier', cleared.hidden)}</text>
           </Click>
         )}
-        {tree(cleared.events).map((n) => (
+        {shown(cleared.events).map((n) => (
           <Entry
-            key={n.e.seq}
-            n={n}
+            key={openKey(n)}
+            i={n}
             pending={false}
             open={false}
             syntax={st}
@@ -1237,11 +1307,17 @@ test("a lane card between a turn's opening message and its turn_start goes after
       { type: 'assistant_text', text: 'done' },
     ] as AgentEvent[]
   ).map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
-  const nodes = tree(es),
-    cards = [{ ts: 1500 }]
-  expect(nodes.map((n) => n.e.type)).toEqual(['user', 'turn_start', 'assistant_text'])
-  expect(nodes.map((_, j) => cardsBefore(cards, nodes, j).length)).toEqual([0, 1, 0])
-  expect(cardsBefore(cards, nodes, nodes.length)).toEqual([])
+  const turns = turnsOf(es)
+  expect(turns.map((x) => x.shown.map((i) => i.k))).toEqual([['user', 'text']])
+  const at = (ts: number) =>
+    cardAt(
+      ts,
+      turns.map((x) => x.turn),
+      turns.map((x) => x.shown),
+    )
+  expect(at(1500)).toEqual({ n: 0, j: 1 }) // before the text: after the message
+  expect(at(500)).toEqual({ n: -1, j: 0 })
+  expect(at(Infinity)).toEqual({ n: 1, j: 0 })
 })
 
 test('workspaces panel: main first, enter folds a project, one folded archive row per host; board count, yellow trust only', async () => {
@@ -1340,7 +1416,7 @@ test("a plan's three outcomes in the transcript: approved, handed off naming the
   const was = state.hosts
   const ask: AgentEvent = { type: 'approval_request', id: 'p', tool: CODEX_PLAN, input: { plan: '1. do it' } }
   const frame = async (es: AgentEvent[]) => {
-    const nodes = tree(es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: 0 })))
+    const nodes = shown(es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: 0 })))
     const E = () => {
       const r = useRenderer()
       const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
@@ -1348,8 +1424,8 @@ test("a plan's three outcomes in the transcript: approved, handed off naming the
         <box flexDirection="column">
           {nodes.map((n) => (
             <Entry
-              key={n.e.seq}
-              n={n}
+              key={openKey(n)}
+              i={n}
               pending={false}
               open={false}
               syntax={st}

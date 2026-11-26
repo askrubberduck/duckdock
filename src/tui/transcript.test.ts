@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
-import { tree } from './transcript.tsx'
+import { turnsOf } from './transcript.tsx'
 
 test('the transcript leaves out a todo call and its result, unless it failed; earlier lists fold; ToolSearch never shows', () => {
   const es: AgentEvent[] = [
@@ -15,10 +15,19 @@ test('the transcript leaves out a todo call and its result, unless it failed; ea
     { type: 'tool_result', id: 'b', output: 'bad', isError: true },
     { type: 'todos', items: [{ text: 'x', status: 'done' }] },
   ]
-  const nodes = tree(es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: i }) as SessionEvent))
-  expect(nodes.map((n) => [n.e.type, 'id' in n.e ? n.e.id : undefined, !!n.res?.isError, !!n.fold])).toEqual([
+  const items = turnsOf(es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: i }) as SessionEvent)).flatMap(
+    (x) => x.shown,
+  )
+  expect(
+    items.map((i) => [
+      i.k,
+      i.k === 'tool' ? i.id : undefined,
+      i.k === 'tool' && !!i.result?.isError,
+      i.k === 'todos' && i.fold,
+    ]),
+  ).toEqual([
     ['todos', undefined, false, true],
-    ['tool_call', 'b', true, false],
+    ['tool', 'b', true, false],
     ['todos', undefined, false, false],
   ])
 })
@@ -45,13 +54,13 @@ test("the transcript keeps only a chat's latest review card", () => {
       ],
     },
   })
-  const nodes = tree(
+  const items = turnsOf(
     [card(1), { type: 'assistant_text', text: 'x' }, card(2)].map(
       (e, i) => ({ ...e, session: 's', seq: i + 1, ts: i }) as SessionEvent,
     ),
-  )
-  expect(nodes.map((n) => [n.e.type, n.e.seq])).toEqual([
-    ['assistant_text', 2],
+  ).flatMap((x) => x.shown)
+  expect(items.map((i) => [i.k, i.seq])).toEqual([
+    ['text', 2],
     ['review', 3],
   ])
 })

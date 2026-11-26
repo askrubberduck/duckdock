@@ -7,11 +7,12 @@ import { useRenderer } from '@opentui/react'
 import { testRender } from '@opentui/react/test-utils'
 import { act, useMemo, type ReactNode } from 'react'
 
+import { openKey } from '../client/transcript.ts'
 import { asSessionId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { Approval, AskBlock, Dispute, Verdict } from './cards.tsx'
 import { CardLine } from './lane.tsx'
-import { Entry, tree } from './transcript.tsx'
+import { Entry, turnsOf } from './transcript.tsx'
 import { C } from './views.tsx'
 
 async function draw(el: ReactNode) {
@@ -29,9 +30,9 @@ async function draw(el: ReactNode) {
   return f
 }
 const entries = (es: AgentEvent[], pending = false) => {
-  const nodes = tree(
+  const nodes = turnsOf(
     es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
-  )
+  ).flatMap((x) => x.shown)
   return function E() {
     const r = useRenderer()
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
@@ -39,8 +40,8 @@ const entries = (es: AgentEvent[], pending = false) => {
       <>
         {nodes.map((n) => (
           <Entry
-            key={n.e.seq}
-            n={n}
+            key={openKey(n)}
+            i={n}
             pending={pending}
             open={false}
             syntax={st}

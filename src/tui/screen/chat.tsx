@@ -7,12 +7,13 @@ import { prOf } from '../../client/prs.ts'
 import { quoteTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
 import { strip } from '../../client/running.ts'
-import { nowStep, openTodos } from '../../client/steps.ts'
+import { nowStep, omittedOf, openTodos } from '../../client/steps.ts'
 import { state, outputOf, turnSince, imgExt, kb, asksHuman, key, liveBlocks, taskRuns } from '../../client/store.ts'
 import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
+import { cardAt, ctxKey, duration, omittedIn, openKey } from '../../client/transcript.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { bareToolName, midTurn } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
@@ -34,13 +35,12 @@ import {
   chatNear,
   Duck,
   RemoteLine,
-  cardsBefore,
-  ctxKey,
   Entry,
-  type Node,
   LiveBlocks,
   Omitted,
-  openKey,
+  seqAt,
+  type Shown,
+  TurnFoot,
   Working,
 } from '../transcript.tsx'
 import { C, Click, prsOf } from '../views.tsx'
@@ -52,7 +52,7 @@ type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
     | 'cleared'
     | 'evs'
     | 'lane'
-    | 'nodes'
+    | 'turns'
     | 'open'
     | 'opened'
     | 'pending'
@@ -77,7 +77,7 @@ export function transcriptView(m: TranscriptViewModel) {
     lane,
     links,
     mainW,
-    nodes,
+    turns,
     open,
     openLink,
     opened,
@@ -114,10 +114,31 @@ export function transcriptView(m: TranscriptViewModel) {
   const turnRuns = !!cur && midTurn(cur.session.status),
     liveFrom = turnRuns && started ? started.seq : Infinity // the live turn's entries: past its turn_start
   // an Agent call's sub-agent blocks still being written; none: undefined, so its memo'd row stays as it is
-  const subLive = (n: Node) => {
-    const b = cur && turnRuns && n.e.type === 'tool_call' && !n.res ? liveBlocks(cur.key, n.e.id) : []
+  const subLive = (i: Shown) => {
+    const b = cur && turnRuns && i.k === 'tool' && i.call && !i.result ? liveBlocks(cur.key, i.id) : []
     return b.length ? b : undefined
   }
+  // each lane card's place among the turns (cardAt)
+  const placed = (lane?.cards ?? []).map((c) => ({
+    c,
+    at: cardAt(
+      c.ts,
+      turns.map((x) => x.turn),
+      turns.map((x) => x.shown),
+    ),
+  }))
+  const cards = (n: number, j: number) =>
+    placed
+      .filter((x) => x.at.n === n && x.at.j === j)
+      .map(({ c }) => (
+        <CardLine
+          key={cardKey(c)} // its unfold state stays with it as cards come
+          c={c}
+          width={mainW - 5}
+          open={openLink}
+        />
+      ))
+  const mine = (i: Shown) => opened.k === cur?.key && opened.seqs.has(openKey(i))
   // no chat title: the open tab shows it; model, limits, cost and age are on the status line
   const rv = ws?.review,
     verdict = rv ? `${t('review.chip', { mark: rv.pass === null ? '…' : rv.pass ? '✓' : '✗', n: rv.round })} · ` : '' // first: the title is cut at its end
@@ -127,7 +148,7 @@ export function transcriptView(m: TranscriptViewModel) {
       ? `${w.name} · ${t('tui.noChats')}`
       : t('tui.noSession')
   body =
-    !cur || (!nodes.length && !cleared.hidden && cur.session.status !== 'working' && !from && !cur.session.remote) ? (
+    !cur || (!turns.length && !cleared.hidden && cur.session.status !== 'working' && !from && !cur.session.remote) ? (
       <Duck line={t(cur ? 'chat.listening' : 'tui.noChatHere')} />
     ) : (
       <scrollbox
@@ -177,76 +198,82 @@ export function transcriptView(m: TranscriptViewModel) {
         )}
         <TicketsSeen>
           <LineItem.Provider value={lane?.item}>
-            {nodes.map((n, j) => (
-              <Fragment key={n.e.seq}>
-                {lane
-                  && cardsBefore(lane.cards, nodes, j).map((c) => (
-                    <CardLine
-                      key={cardKey(c)} // its unfold state stays with it as cards come
-                      c={c}
-                      width={mainW - 5}
-                      open={openLink}
-                    />
-                  ))}
-                <box
-                  key={n.e.seq}
-                  id={`ev-${n.e.seq}`}
-                  flexShrink={0}
-                >
-                  {n.e.seq === briefSeq && !open && !(opened.k === cur?.key && opened.seqs.has(n.e.seq)) ? (
-                    <Click click={() => toggleStep(n.e.seq)}>
-                      <text
-                        height={1}
-                        wrapMode="none"
-                        fg={C.dim}
+            {turns.map(({ turn, shown, prev }, n) => (
+              <Fragment key={turn.seq}>
+                {n === 0 && cards(-1, 0)}
+                {shown.map((i, j) => {
+                  const ev = i.k === 'tool' ? i.ask : i.k === 'thread' ? undefined : i.e, // what may wait for the human
+                    id = i.k === 'tool' ? i.id : i.k === 'shell' ? i.e.id : undefined
+                  return (
+                    <Fragment key={openKey(i)}>
+                      {cards(n, j)}
+                      <box
+                        id={`ev-${seqAt(i)}`}
+                        flexShrink={0}
                       >
-                        ▸ {t('lane.brief')}
-                      </text>
-                    </Click>
-                  ) : (
-                    <Entry
-                      n={n}
-                      pending={n.e === pending || n.e === quest || unsent.includes(n.e)}
-                      open={open || (opened.k === cur?.key && opened.seqs.has(openKey(n)))}
-                      opens={n.run && opened.k === cur?.key ? opened.seqs : undefined}
-                      ctxOpen={
-                        n.e.type === 'user'
-                        && !!n.e.context
-                        && (open || (opened.k === cur?.key && opened.seqs.has(ctxKey(n))))
-                      }
-                      syntax={syntax}
-                      width={mainW - 5}
-                      toggle={toggleStep}
-                      live={
-                        cur && (n.e.type === 'tool_call' || n.e.type === 'shell')
-                          ? outputOf(cur.key, n.e.id)
-                          : undefined
-                      }
-                      turn={n.e.seq > liveFrom}
-                      bg={!!cur && n.e.type === 'tool_call' && taskRuns(cur.key, n.e.id)}
-                      sub={subLive(n)}
-                      ask={n.e === lineCall ? cur?.session.asking : undefined}
-                      go={(id) => cur && tabTo(key(cur.host.name, id))}
+                        {i.seq === briefSeq && i.k !== 'thread' && !open && !mine(i) ? (
+                          <Click click={() => toggleStep(i.seq)}>
+                            <text
+                              height={1}
+                              wrapMode="none"
+                              fg={C.dim}
+                            >
+                              ▸ {t('lane.brief')}
+                            </text>
+                          </Click>
+                        ) : (
+                          <Entry
+                            i={i}
+                            pending={!!ev && (ev === pending || ev === quest || unsent.includes(ev))}
+                            open={open || mine(i)}
+                            opens={i.k === 'thread' && opened.k === cur?.key ? opened.seqs : undefined}
+                            ctxOpen={
+                              i.k === 'user'
+                              && !!i.e.context
+                              && (open || (opened.k === cur?.key && opened.seqs.has(ctxKey(i))))
+                            }
+                            syntax={syntax}
+                            width={mainW - 5}
+                            toggle={toggleStep}
+                            live={cur && id ? outputOf(cur.key, id) : undefined}
+                            turn={i.seq > liveFrom}
+                            bg={!!cur && i.k === 'tool' && !!i.call && taskRuns(cur.key, i.id)}
+                            sub={subLive(i)}
+                            ask={i.k === 'tool' && i.call && i.call === lineCall ? cur?.session.asking : undefined}
+                            go={(id) => cur && tabTo(key(cur.host.name, id))}
+                          />
+                        )}
+                        <Omitted
+                          evs={i.k === 'thread' ? [] : omittedIn(i)}
+                          dump={dump}
+                        />
+                      </box>
+                    </Fragment>
+                  )
+                })}
+                {cards(n, shown.length)}
+                {turn.end && (
+                  <box
+                    id={`ev-${turn.end.seq}`}
+                    flexShrink={0}
+                  >
+                    <TurnFoot
+                      e={turn.end}
+                      ms={duration(turn)}
+                      prev={prev}
                     />
-                  )}
-                  <Omitted
-                    n={n}
-                    dump={dump}
-                  />
-                </box>
+                    <Omitted
+                      evs={omittedOf(turn.end)}
+                      dump={dump}
+                    />
+                  </box>
+                )}
+                {cards(n, Infinity)}
               </Fragment>
             ))}
           </LineItem.Provider>
         </TicketsSeen>
-        {lane
-          && cardsBefore(lane.cards, nodes, nodes.length).map((c) => (
-            <CardLine
-              key={cardKey(c)} // its unfold state stays with it as cards come
-              c={c}
-              width={mainW - 5}
-              open={openLink}
-            />
-          ))}
+        {cards(turns.length, 0)}
         {lane?.pin.need && lane.pin.need.k !== 'ask' && (
           <text
             height={1}

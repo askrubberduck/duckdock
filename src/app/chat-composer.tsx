@@ -14,12 +14,12 @@ import {
   planOf,
   ticketEditOf,
 } from '../client/tools.ts'
+import type { Ev, Tool } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import { bareToolName, type ApprovalDecision, type TodoItem } from '../protocol.ts'
 import type { RuleDecision } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { DiffLines, AskCard, HostDown, SaveRule } from './chat-cards.tsx'
-import type { Ev, Tool } from './chat-turns.ts'
 import type { ForkAt } from './chat.tsx'
 import { handoffMenu } from './items/turn.tsx'
 import { imeKey } from './keys.ts'

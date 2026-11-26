@@ -26,7 +26,6 @@ import {
   exitCode,
   foldCaption,
   liveLines,
-  omittedOf,
   runEnd,
   type StepKind,
   stepOf,
@@ -48,11 +47,6 @@ import {
   timer,
 } from '../client/store.ts'
 import { disputeState, type FactorySay, planHead, readLines } from '../client/tools.ts'
-import { t, tn } from '../i18n/index.ts'
-import type { AgentKind, BgTask, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
-import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
-import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
-import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import {
   type Item,
   type Ev,
@@ -63,8 +57,14 @@ import {
   callOf,
   verdictCall,
   planItem,
+  omittedIn,
   type Group,
-} from './chat-turns.ts'
+} from '../client/transcript.ts'
+import { t, tn } from '../i18n/index.ts'
+import type { AgentKind, BgTask, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
+import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
+import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
+import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import type { ForkAt } from './chat.tsx'
 import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
@@ -723,7 +723,6 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
       </div>
     )
   }
-  if (i.end?.delivered) return null // its relay, the user event the agent got, shows it (SysMsg)
   const head = msgHead(e)
   if (i.end)
     return (
@@ -937,7 +936,7 @@ function CtxCard({
 export function ItemView(p: Parameters<typeof ItemBody>[0]) {
   const i = p.i,
     open = useContext(OpenEvent)
-  const evs = omittedOf(...(i.k === 'tool' ? [i.call, i.result] : [i.e, i.k === 'shell' ? i.end : undefined]))
+  const evs = omittedIn(i)
   return evs.length ? (
     <>
       <ItemBody {...p} />

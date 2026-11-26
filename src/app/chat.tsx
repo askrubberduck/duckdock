@@ -23,6 +23,7 @@ import {
   timer,
 } from '../client/store.ts'
 import { lineCall, planMirror } from '../client/tools.ts'
+import { type Turn, cardAt, duration, groupTurns, collapse, foldThreads } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
   midTurn,
@@ -51,7 +52,6 @@ import {
   Elapsed,
   since,
 } from './chat-rows.tsx'
-import { type Turn, duration, groupTurns, collapse, foldThreads, fromOf, tsOf } from './chat-turns.ts'
 import { turnMenu } from './items/turn.tsx'
 import { prefs } from './prefs.ts'
 import { type QuoteActs, SelPop } from './sel-pop.tsx'
@@ -261,6 +261,14 @@ export function Chat({
       prev = prevModels(cleared.events)
     return ts.map((turn, n) => ({ turn, shown: shown[n]!, prev: turn.end && prev.get(turn.end.seq) }))
   }, [cleared.events, cleared.events.length, cutKey])
+  const placed = (lane?.cards ?? []).map((c) => ({
+    c,
+    at: cardAt(
+      c.ts,
+      turns.map((x) => x.turn),
+      turns.map((x) => x.shown),
+    ),
+  }))
   const busy = midTurn(status)
   const forkSeq = fork?.back ? forkSeqOf(events) : 0
   const older = useRef<{ h: number; first: number } | null>(null) // scrollHeight and first seq while older events load
@@ -407,16 +415,11 @@ export function Chat({
               {lane?.head}
               {turns.map(({ turn, shown, prev }, n) => {
                 const live = busy && n === turns.length - 1
-                const from = fromOf(turn),
-                  until = n === turns.length - 1 ? Infinity : fromOf(turns[n + 1]!.turn)
                 const node = (c: { key: string; node: ReactNode }) => <Fragment key={c.key}>{c.node}</Fragment>
-                const mine = (lane?.cards ?? []).filter((c) => Number.isFinite(c.ts) && c.ts >= from && c.ts < until)
-                const ended = turn.end?.ts ?? Infinity,
-                  after = mine.filter((c) => c.ts >= ended).map(node) // after its footer
-                const at = shown.map(tsOf),
-                  cardsAt = (j: number) =>
-                    mine.filter((c) => c.ts < ended && at.findIndex((x) => x > c.ts) === j).map(node) // -1: after the items
-                const before = n === 0 ? lane?.cards.filter((c) => c.ts < from).map(node) : null
+                const mine = placed.filter((x) => x.at.n === n),
+                  cardsAt = (j: number) => mine.filter((x) => x.at.j === j).map((x) => node(x.c))
+                const after = cardsAt(Infinity) // after its footer
+                const before = n === 0 ? placed.filter((x) => x.at.n < 0).map((x) => node(x.c)) : null
                 // A finished session.compact turn (only its "/compact" message): one line, no agent block.
                 const only = turn.items.length === 1 && turn.items[0]!
                 if (turn.end && only && only.k === 'user' && only.e.text === '/compact')
@@ -433,7 +436,7 @@ export function Chat({
                         />
                         {t('chat.compacted')} · {fmtTime(turn.end.ts)}
                       </div>
-                      {mine.map(node)}
+                      {mine.map((x) => node(x.c))}
                     </Fragment>
                   )
                 return (
@@ -483,7 +486,7 @@ export function Chat({
                           )}
                         </Fragment>
                       ))}
-                      {cardsAt(-1)}
+                      {cardsAt(shown.length)}
                       {live && <LiveRows k={k} />}
                       <TurnFooter
                         turn={turn}
@@ -501,10 +504,10 @@ export function Chat({
                   </Fragment>
                 )
               })}
-              {lane?.cards
-                .filter((c) => !turns.length || !Number.isFinite(c.ts))
-                .map((c) => (
-                  <Fragment key={c.key}>{c.node}</Fragment>
+              {placed
+                .filter((x) => x.at.n === turns.length)
+                .map((x) => (
+                  <Fragment key={x.c.key}>{x.c.node}</Fragment>
                 ))}
               {busy && !loading && (
                 <div className="working">

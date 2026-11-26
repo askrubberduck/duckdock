@@ -10,9 +10,10 @@ import { type useRenderer } from '@opentui/react'
 import { useState, useRef, useEffect, useCallback } from 'react'
 
 import { pinned, hasOlder, loadOlder, notify, release, state, type Key } from '../../client/store.ts'
+import { openKey, type Thread } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { type Placed, scrollPct, anchorOf, thumb, edgeTop, newBelow, restoreTop } from '../keys.ts'
-import { openKey } from '../transcript.tsx'
+import { seqAt } from '../transcript.tsx'
 import { C } from '../views.tsx'
 import { type Away } from './use-away.ts'
 import { type Chat } from './use-chat.ts'
@@ -33,10 +34,12 @@ const FADE = (({ r, g, b }) => new Float32Array([0.5, 0, 0, r / 2, 0, 0.5, 0, g 
 )
 type ScrollModel = Pick<Nav, 'cur' | 'mainRef' | 'view'>
   & Pick<Seen, 'shownChat'>
-  & Pick<Chat, 'cleared' | 'nodes' | 'opened' | 'toggleStep'>
+  & Pick<Chat, 'cleared' | 'turns' | 'opened' | 'toggleStep'>
   & Pick<Away, 'away'> & { cols: number; lines: number; r: ReturnType<typeof useRenderer> }
 export function useScroll(m: ScrollModel) {
-  const { away, cleared, cols, cur, lines, mainRef, nodes, opened, r, shownChat, toggleStep, view } = m
+  const { away, cleared, cols, cur, lines, mainRef, turns, opened, r, shownChat, toggleStep, view } = m
+  // the entries' seqs, as their boxes' ids (ev-<seq>): items, and each turn's footer
+  const seqs = turns.flatMap((x) => [...x.shown.map(seqAt), ...(x.turn.end ? [x.turn.end.seq] : [])])
   // The transcript's scroll state, read every 500 ms while the chat works or sits scrolled up; else only after a
   // scroll (keys, wheel, the edge), which calls look, or a resize.
   const [up, setUp] = useState(false)
@@ -82,7 +85,7 @@ export function useScroll(m: ScrollModel) {
   const readAt = useRef(new Map<Key, ReturnType<typeof anchorOf>>())
   const seen = useRef(new Map<Key, number>())
   const tailSeq = useRef(-1)
-  tailSeq.current = nodes.at(-1)?.e.seq ?? -1
+  tailSeq.current = seqs.at(-1) ?? -1
   useEffect(() => (shownChat ? () => pinned(shownChat, false) : undefined), [shownChat])
   const [faded, setFaded] = useState(false) // content hidden above: the top row fades under the border
   // Only the text fades, in each frame after drawing; the cells' backgrounds and the scrollbar stay.
@@ -127,13 +130,7 @@ export function useScroll(m: ScrollModel) {
     if (edgeDrag.current)
       ((b.scrollTop = edgeTop(e.y - b.viewport.screenY, b.scrollHeight, b.viewport.height)), scrolled())
   }
-  const below =
-    up && cur
-      ? newBelow(
-          nodes.map((n) => n.e.seq),
-          seen.current.get(cur.key),
-        )
-      : 0
+  const below = up && cur ? newBelow(seqs, seen.current.get(cur.key)) : 0
   const readKey = cur?.key
   const transcriptRef = useCallback(
     (b: ScrollBoxRenderable | null) => {
@@ -164,8 +161,10 @@ export function useScroll(m: ScrollModel) {
     let n = 0
     const seqOf = (e: Placed) => Number(e.id.slice(3))
     // a thread's member: the thread's line (at its last member), opened
-    const run = nodes.find((x) => x.run?.seqs.includes(target.seq)),
-      seq = run ? run.e.seq : target.seq
+    const run = turns
+        .flatMap((x) => x.shown)
+        .find((x): x is Thread => x.k === 'thread' && x.run.seqs.includes(target.seq)),
+      seq = run ? seqAt(run) : target.seq
     if (run && !(opened.k === cur?.key && opened.seqs.has(openKey(run)))) toggleStep(openKey(run))
     const put = () => {
       const b = mainRef.current,

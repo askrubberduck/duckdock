@@ -9,17 +9,7 @@ import {
 import { useRenderer } from '@opentui/react'
 import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import {
-  boardRuns,
-  boardSayOf,
-  placeRuns,
-  boardSeen,
-  type BoardRun,
-  type BoardSay,
-  fromOf,
-  quoteOf,
-  who,
-} from '../client/board.ts'
+import { boardRuns, fromOf, quoteOf, who } from '../client/board.ts'
 import { ctxSize, FROM_LOOK, fmtTime, MARK_LOOK, msgHead, msgState, prevModels, turnFoot } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
 import { msgSegs } from '../client/quotes.ts'
@@ -31,21 +21,17 @@ import {
   saidBySub,
   agentWho,
   exitCode,
-  lastTodos,
   liveLines,
   nowStep,
-  omittedOf,
   runEnd,
   stepOf,
   thinkStep,
   TODO_GLYPH,
   todoCount,
-  hiddenIds,
   withWho,
   type StepKind,
 } from '../client/steps.ts'
 import {
-  deliveredOf,
   timer,
   imgExt,
   isAgentTool,
@@ -55,26 +41,23 @@ import {
   noticeLine,
   report,
   sessionOf,
-  shownEvents,
   state,
   summary,
 } from '../client/store.ts'
 import { ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
+import { changeAt, planHead, readLines, disputeState, toolArg, toolLabel } from '../client/tools.ts'
 import {
-  changeAt,
-  lineAskOf,
-  lineReplyOf,
-  planHead,
-  handedTo,
-  planOf,
-  readLines,
-  disputeState,
-  factorySayOf,
-  type FactorySay,
-  toolArg,
-  toolLabel,
-  verdictCallOf,
-} from '../client/tools.ts'
+  type Ev,
+  type Item,
+  type Thread,
+  foldThreads,
+  groupTurns,
+  lineAsk,
+  openKey,
+  ctxKey,
+  planItem,
+  verdictCall,
+} from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type FactoryItem, type Session, type SessionEvent, type SessionId, type UserOrigin } from '../protocol.ts'
 import { LineQuestion, Verdict, Diff, Approval, QChip, ReviewCard } from './cards.tsx'
@@ -82,152 +65,28 @@ import { cut, spinFrame, width as cols } from './keys.ts'
 import { endsCustom, mdNode, ticketMd } from './md.ts'
 import { C, useTick, Click } from './views.tsx'
 
-// A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
 // The open chat's factory item (its lane's): where a dispute stands (disputeState).
 export const LineItem = createContext<Pick<FactoryItem, 'dispute'> | undefined>(undefined)
+// A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
 export const chatNear = (near: string, id: string) =>
   state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id)
 
-// A transcript entry: an event, or a tool call with its result and (an Agent's) subagent steps. size counts the
-// events in it, so a memo'd entry redraws only when one joined it; the tree is rebuilt per events change.
-// of: on a background Agent's second result (its end, after the placeholder), the call; it is an entry of its own.
-// end: a shell's shell_end. ms: on a turn_end, the turn's duration since its turn_start; prev: the latest earlier
-// turn_end's model (look.ts turnFoot names the model only when it changes).
-// step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own); qa: a
-// question's answers, shown under each question. fold: a todos event before the last one (steps.ts lastTodos).
-// reply: a factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card.
-// said: a feed_post's bubble (boardSayOf). run: a run of board posts with one chat (boardRuns), one line at its last
-// member (placeRuns), the last's event its e; thread: its members, not top nodes.
-export interface Node {
-  run?: BoardRun
-  thread?: Node[]
-  fold?: boolean
-  ans?: Extract<SessionEvent, { type: 'approval_resolved' }>
-  qa?: Extract<SessionEvent, { type: 'answered' }>
-  reply?: ReturnType<typeof lineReplyOf>
-  e: SessionEvent
-  res?: Extract<SessionEvent, { type: 'tool_result' }>
-  end?: Extract<SessionEvent, { type: 'shell_end' }>
-  sent?: Extract<SessionEvent, { type: 'message_resolved' }> // a message_sent's resolution, on its row
-  kids: Node[]
-  size: number
-  up?: Node
-  of?: Node
-  ms?: number
-  prev?: string
-  step?: Extract<SessionEvent, { type: 'progress' }>
-  said?: BoardSay
-  told?: FactorySay // a factory_* call's words to the factory (factorySayOf)
+// A transcript entry: an item of the shared model (client/transcript.ts), or a run of board posts with one chat
+// (boardRuns), one line at its last member (foldThreads).
+export type Shown = Item | Thread
+// The transcript's turns, each with its shown items, and prev: the latest earlier turn's model (look.ts turnFoot names
+// the model only when it changes).
+export function turnsOf(es: SessionEvent[]) {
+  const ts = groupTurns(es),
+    shown = foldThreads(
+      ts.map((x) => x.items),
+      boardRuns(es),
+    ),
+    prev = prevModels(es)
+  return ts.map((turn, n) => ({ turn, shown: shown[n]!, prev: turn.end && prev.get(turn.end.seq) }))
 }
-export function tree(es: SessionEvent[]): Node[] {
-  const top: Node[] = [],
-    calls = new Map<string, Node>(),
-    shells = new Map<string, Node>(),
-    sent = new Map<string, Node>(),
-    plans = new Map<string, Node>(),
-    asked = new Map<string, Node>()
-  const bump = (n?: Node) => {
-    for (; n; n = n.up) n.size++
-  }
-  const hidden = hiddenIds(es),
-    handed = handedTo(es),
-    live = lastTodos(es),
-    card = es.findLast((e) => e.type === 'review'), // a chat's review: its latest card alone
-    delivered = deliveredOf(es),
-    got = new Set(es.flatMap((e) => (e.type === 'message' ? [e.id] : []))), // messages to this chat, not its own
-    seen = boardSeen(es),
-    models = prevModels(es)
-  let start: number | undefined, line: Node | undefined // line: the latest factory_ask, till its answer came
-  for (const e of shownEvents(es)) {
-    if (e.type === 'review' && e !== card) continue
-    if (e.type === 'handoff' && handed.has(e.to)) continue // a plan's hand-off: its plan's block shows it
-    // a message from another chat: its pending row till its agent took it, then its relay's From alone
-    if (e.type === 'user' && e.relay && !delivered.has(e.relay)) continue
-    if ((e.type === 'message' || (e.type === 'message_resolved' && got.has(e.id))) && delivered.has(e.id)) continue
-    if (e.type === 'turn_start') start = e.ts
-    const reply = line && e.type === 'user' ? lineReplyOf(e.origin) : undefined
-    if (reply) {
-      ;((line!.reply = reply), bump(line), (line = undefined))
-      continue
-    }
-    if ((e.type === 'tool_call' || e.type === 'tool_result') && hidden.has(e.id)) continue
-    if (e.type === 'message_resolved' && sent.has(e.id)) {
-      const m = sent.get(e.id)!
-      ;((m.sent = e), bump(m))
-      continue
-    }
-    if (e.type === 'shell_end') {
-      const sh = shells.get(e.id)
-      if (sh) ((sh.end = e), sh.size++)
-      continue
-    }
-    if (e.type === 'approval_resolved' && plans.has(e.id)) {
-      const p = plans.get(e.id)!
-      ;((p.ans = e), bump(p))
-      continue
-    }
-    if (e.type === 'answered' && asked.has(e.id)) {
-      const q = asked.get(e.id)!
-      ;((q.qa = e), bump(q))
-      continue
-    }
-    if (e.type === 'progress') {
-      const c = calls.get(e.parent)
-      if (c) ((c.step = e), bump(c))
-      continue
-    }
-    const c = e.type === 'tool_result' ? calls.get(e.id) : undefined
-    const end = c?.res && c.e.type === 'tool_call' && isAgentTool(c.e.name)
-    if (c && !end) {
-      ;((c.res = e as Node['res']), bump(c))
-      if (c.told && c.e.type === 'tool_call') c.told = factorySayOf(c.e, es, c.res!.output) // a proposal's key is its result's
-      if (!c.res!.isError && c.e.type === 'tool_call' && lineAskOf(c.e.name, c.e.input)) line = c // a refused ask (one open already) asks nothing
-      continue
-    }
-    const up = 'parent' in e && e.parent ? calls.get(e.parent) : undefined
-    const said = e.type === 'tool_call' ? boardSayOf(e, seen) : undefined,
-      told = e.type === 'tool_call' ? factorySayOf(e, es) : undefined
-    const n: Node = {
-      e,
-      kids: [],
-      size: 1,
-      up,
-      ...(said && { said }),
-      ...(told && { told }),
-      ...(end && { of: c }),
-      ...(e.type === 'turn_end' && start !== undefined && { ms: e.ts - start }),
-      ...(e.type === 'turn_end' && models.has(e.seq) && { prev: models.get(e.seq) }),
-      ...(e.type === 'todos' && e !== live && { fold: true }),
-    }
-    if (e.type === 'tool_call') calls.set(e.id, n)
-    if (e.type === 'shell') shells.set(e.id, n)
-    if (e.type === 'message_sent') sent.set(e.id, n)
-    if (e.type === 'approval_request' && planOf(e) !== undefined) plans.set(e.id, n)
-    if (e.type === 'question') asked.set(e.id, n)
-    ;(up ? up.kids : top).push(n)
-    bump(up)
-  }
-  // a run of board posts with one chat: one node at its last member, of its members (its size theirs)
-  return placeRuns(
-    [top],
-    boardRuns(es),
-    (n) => n.e.seq,
-    (run, thread) => ({
-      ...thread.at(-1)!,
-      run,
-      thread,
-      size: thread.reduce((k, m) => k + m.size, 0),
-    }),
-  )[0]!
-}
-// The lane cards shown before top node j (j = nodes.length: after the last), by time: a card between a turn's
-// opening message and its turn_start goes after the message, as the message is a node of its own.
-// What opens an entry (toggle, the opened set): its seq; a thread's, minus its seq (its last member opens alone).
-export const openKey = (n: Node) => (n.run ? -n.e.seq : n.e.seq)
-// A user event's context line opens apart from its pastes: minus its seq too (a user event is never a thread).
-export const ctxKey = (n: Node) => -n.e.seq
-export const cardsBefore = <T extends { ts: number }>(cards: T[], nodes: Node[], j: number) =>
-  cards.filter((c) => (j === nodes.length || c.ts < nodes[j]!.e.ts) && (!j || c.ts >= nodes[j - 1]!.e.ts))
+// An entry's place (its box's id, ev-<seq>): a thread's at its last member, where it shows.
+export const seqAt = (i: Shown) => (i.k === 'thread' ? i.items.at(-1)!.seq : i.seq)
 // A plain left click on a link (OpenTUI's markdown marks bare URLs and [label](url)) hands go its whole URL, even
 // wrapped or cut: the press notes the cell and its link, any drag (it selects) forgets them, and the release on
 // that cell opens the link only if it is still the one pressed. The link under the pointer is drawn bright.
@@ -484,7 +343,7 @@ const Live = ({ tail }: { tail?: string }) =>
   ) : null
 // The blocks the agent is still writing (store.ts liveBlocks): its thinking's latest line, its text with a cursor. sub:
 // a sub-agent's, under its open call's steps, each behind ⎿.
-export type LiveBlock = ReturnType<typeof liveBlocks>[number]
+type LiveBlock = ReturnType<typeof liveBlocks>[number]
 export function LiveBlocks({ blocks, width, sub }: { blocks: LiveBlock[]; width: number; sub?: boolean }) {
   return blocks.map((x, i) => {
     const row =
@@ -571,7 +430,7 @@ const KIND: Record<StepKind, string> = {
 // factory_ask (Session.asking), on its call.
 export const Entry = memo(
   function Entry({
-    n,
+    i,
     pending,
     open,
     syntax,
@@ -586,7 +445,7 @@ export const Entry = memo(
     opens,
     ctxOpen,
   }: {
-    n: Node
+    i: Shown
     pending: boolean
     open: boolean
     syntax: SyntaxStyle
@@ -599,18 +458,18 @@ export const Entry = memo(
     ask?: Session['asking']
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
     opens?: ReadonlySet<number> // a thread's: its members opened one by one
-    ctxOpen?: boolean // a user event's context shown (ctxKey)
+    ctxOpen?: boolean // a user item's context shown (ctxKey)
   }): ReactNode {
-    const e = n.e,
-      item = useContext(LineItem)
-    if (n.run) {
+    const item = useContext(LineItem),
+      own = openKey(i)
+    if (i.k === 'thread') {
       // a run of board posts with one chat (DD-178): one line; open, its posts and wakes as they show alone
-      const r = n.run,
+      const r = i.run,
         span = ` ${fmtTime(r.from)}–${fmtTime(r.to)}`,
         label = `${t('say.thread')} `,
         lead = 4 + label.length // ▸ # label
       const head = (
-        <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(openKey(n))}>
+        <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own)}>
           <text
             fg={C.dim}
             wrapMode="none"
@@ -628,12 +487,12 @@ export const Entry = memo(
           </text>
         </Click>
       )
-      const one = (k: Node) => (
+      const one = (k: Item) => (
         <Entry
-          key={k.e.seq}
-          n={k}
+          key={k.seq}
+          i={k}
           pending={false}
-          open={!!opens?.has(k.e.seq)}
+          open={!!opens?.has(openKey(k))}
           syntax={syntax}
           width={width}
           toggle={toggle}
@@ -647,128 +506,456 @@ export const Entry = memo(
           flexShrink={0}
         >
           {head}
-          {open && n.thread!.map(one)}
+          {open && i.items.map(one)}
         </box>
       )
     }
-    const line = e.type === 'tool_call' && !n.res?.isError ? lineAskOf(e.name, e.input) : undefined
-    if (line) {
-      const o = n.reply ? undefined : ask,
-        human = o?.to === 'human' && !o.product
-      // answered by the product: it was the human's question (the product answers no other), the product on the answer
-      return (
-        <LineQuestion
-          to={o?.to ?? (n.reply ? (n.reply.product ? 'human' : n.reply.by) : line.to)}
-          question={line.question}
-          options={line.options}
-          unanswered={o?.unanswered}
-          product={o?.product}
-          live={!!o && !o.answered}
-          prompt={human && !o.answered}
-          sent={human && !!o.answered}
-          reply={n.reply}
-        />
+    if (i.k === 'tool') {
+      const c = i.call,
+        asking = !!i.ask && !i.decision, // a call awaiting its approval shows as one
+        ok = !asking && !i.result?.isError
+      const line = lineAsk(i)
+      if (line) {
+        const o = i.reply ? undefined : ask,
+          human = o?.to === 'human' && !o.product
+        // answered by the product: it was the human's question (the product answers no other), the product on the answer
+        return (
+          <LineQuestion
+            to={o?.to ?? (i.reply ? (i.reply.product ? 'human' : i.reply.by) : line.to)}
+            question={line.question}
+            options={line.options}
+            unanswered={o?.unanswered}
+            product={o?.product}
+            live={!!o && !o.answered}
+            prompt={human && !o.answered}
+            sent={human && !!o.answered}
+            reply={i.reply}
+          />
+        )
+      }
+      const verdict = asking ? undefined : verdictCall(i)
+      if (verdict)
+        return (
+          <Verdict
+            criteria={verdict.criteria}
+            notes={verdict.notes}
+          />
+        )
+      const said = c && ok ? i.said : undefined
+      if (c && said) {
+        const a = said.to?.author
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <text fg={C.accentText}>
+              ↗ # {t(said.reply ? 'say.reply' : 'say.board')}
+              {a && ` · ${who(a)}`}
+              {said.tags.map((x, j) => (
+                <span key={j}>
+                  {' '}
+                  {x.kind === 'ticket' ? (
+                    <TicketText s={`#${x.ref}`} />
+                  ) : x.kind === 'chat' ? (
+                    `@${chatNear(c.session, x.ref)?.title ?? x.ref}`
+                  ) : (
+                    '@human'
+                  )}
+                </span>
+              ))}
+              <span fg={C.dim}> {fmtTime(c.ts)}</span>
+            </text>
+            {said.to && (
+              <text
+                fg={C.dim}
+                wrapMode="none"
+              >
+                {cut(`  ⎿  ${quoteOf(said.to)}`, width)}
+              </text>
+            )}
+            <Gutter
+              g={said.to ? '     ' : '  ⎿  '}
+              fg={C.dim}
+            >
+              <text fg={C.text}>
+                <TicketText s={said.text} />
+              </text>
+            </Gutter>
+          </box>
+        )
+      }
+      const told = c && ok ? i.told : undefined
+      const state = told && disputeState(told, item)
+      if (c && told)
+        return (
+          <Click
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+            click={(m) => m.button === MouseButton.LEFT && told.more && toggle?.(own)}
+          >
+            <text fg={C.accentText}>
+              ↗ ⚡ {t('fsay.to')} · {told.label}
+              {told.key && (
+                <>
+                  {' '}
+                  <TicketText s={told.key} />
+                </>
+              )}
+              {state && <span fg={state === 'waits' ? C.warn : C.dim}> {t(`fsay.${state}`)}</span>}
+              <span fg={C.dim}> {fmtTime(c.ts)}</span>
+            </text>
+            <Gutter
+              g="  ⎿  "
+              fg={C.dim}
+            >
+              <box
+                flexDirection="column"
+                flexShrink={0}
+              >
+                {told.title && (
+                  <text fg={C.text}>
+                    <b>
+                      <TicketText s={told.title} />
+                    </b>
+                  </text>
+                )}
+                {(open || told.lines.length > 0) && (
+                  <text fg={C.dim}>
+                    <TicketText s={open ? told.text.trim() : told.lines.join('\n')} />
+                  </text>
+                )}
+                {told.more && !open && <text fg={C.dim}>▸ {tn('fsay.chars', told.text.length)}</text>}
+              </box>
+            </Gutter>
+          </Click>
+        )
+      const plan = planItem(i)
+      if (plan) {
+        // a block with an accent rule; answered, its head alone (▸) until opened
+        const d = i.decision,
+          to = i.ans?.to,
+          far = i.ans?.host, // a copy on that host
+          runs = to && (far ? sessionOf(key(far, to)) : chatNear(i.call ? i.call.session : i.ask.session, to)),
+          shut = !!d && !open
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <Click click={(m) => m.button === MouseButton.LEFT && !!d && toggle?.(own)}>
+              <text
+                fg={!d ? C.accentText : C.dim}
+                wrapMode="none"
+              >
+                <b>{cut(planHead(plan, i.ans), width - 2)}</b>
+                {d && (shut ? ' ▸' : ' ▾')}
+              </text>
+            </Click>
+            {to && (
+              <text
+                fg={C.dim}
+                wrapMode="none"
+              >
+                {'  '}
+                {t('ap.planRunBy')} <span fg={C.accentText}>{(runs && runs.title) || to}</span>
+                {far && ` · ${far}`}
+                {runs && ` · ${t(`status.${runs.status}`)}`}
+              </text>
+            )}
+            {i.ans?.message && <text fg={C.dim}>{`  «${i.ans.message}»`}</text>}
+            {!shut && (
+              <box
+                border={['left']}
+                borderColor={d === 'deny' && !to ? C.dim : C.accent}
+                paddingLeft={1}
+                flexShrink={0}
+              >
+                <Md
+                  text={plan}
+                  syntax={syntax}
+                />
+              </box>
+            )}
+          </box>
+        )
+      }
+      if (pending && i.ask && asking) return <Approval e={i.ask} />
+      // the approval's answer, on its call's row
+      const decided = i.decision && (
+        <text fg={i.ans?.by && i.decision === 'deny' ? C.err : C.dim}>
+          {'  ⎿  '}
+          {(i.ans && answeredBy(i.ans)) ?? t(`decision.${i.decision}`)}
+          {i.ans?.by && i.ans.message ? ` · ${i.ans.message}` : ''}
+        </text>
       )
-    }
-    const verdict = e.type === 'tool_call' && !n.res?.isError ? verdictCallOf(e.name, e.input) : undefined
-    if (verdict)
-      return (
-        <Verdict
-          criteria={verdict.criteria}
-          notes={verdict.notes}
-        />
-      )
-    const said = e.type === 'tool_call' && !n.res?.isError ? n.said : undefined
-    if (said) {
-      const a = said.to?.author
+      if (!c)
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <text fg={C.dim}>
+              {MARK_LOOK.input.glyph} {t('ev.approval')}: {toolLabel(i.ask.tool)} {summary(i.ask.input)}
+            </text>
+            {decided}
+          </box>
+        )
+      const e = c,
+        r = i.result,
+        arg = toolArg(e.name, e.input),
+        runs = callRuns(r, !!turn, false, bg)
+      const kids = i.sub ?? [],
+        agent = kids.length > 0 || isAgentTool(e.name),
+        calls = kids.flatMap((k) => (k.k === 'tool' && k.call ? [k.call] : []))
+      const now = agentNow(i.step, calls.at(-1)),
+        uses = agentUses(calls.length, i.step)
+      const shell = !agent && stepOf(e).kind === 'shell'
+      if (!open && !agent) {
+        const s = stepOf(e, r, e.ts),
+          ch = s.change
+        const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : ''
+        const right =
+          end
+          || (s.error
+            ? ` ${s.error}`
+            : ch
+              ? ` +${ch.add} −${ch.del}`
+              : e.name === 'Read' && r
+                ? ` ${tn('tool.read', readLines(r.output))}`
+                : shell && runs
+                  ? ' ⠋ 0:00:00'
+                  : '')
+        const rw = Math.min(right.length, Math.floor(width / 3)),
+          title = cut(s.title, width - 2 - rw)
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own)}>
+              <text
+                fg={s.isError ? C.err : C.text}
+                wrapMode="none"
+                flexShrink={0}
+              >
+                <span fg={!r ? C.dim : s.isError ? C.err : C.ok}>{s.glyph ?? KIND[s.kind]}</span> <b>{title}</b>
+              </text>
+              <text
+                fg={C.dim}
+                wrapMode="none"
+                flexGrow={1}
+                flexShrink={1}
+              >
+                <TicketText s={cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))} />
+              </text>
+              {runs ? (
+                <RunAge from={e.ts} />
+              ) : (
+                right && (
+                  <text
+                    fg={s.isError ? C.err : end ? C.ok : C.dim}
+                    wrapMode="none"
+                    flexShrink={0}
+                  >
+                    {ch ? (
+                      <>
+                        {' '}
+                        <span fg={C.ok}>+{ch.add}</span> <span fg={C.dim}>−{ch.del}</span>
+                      </>
+                    ) : (
+                      cut(right, rw)
+                    )}
+                  </text>
+                )
+              )}
+            </Click>
+            {decided}
+            {runs && <Live tail={live} />}
+          </box>
+        )
+      }
+      const out = r ? report(r.output).trimEnd() : ''
+      const last = kids.findLast((k) => k.k === 'text'),
+        dup = agent && open && !r?.isError && saidBySub(last?.k === 'text' ? last.e.text : undefined, out)
+      const ch = r && !agent ? stepOf(e, r).change : null
+      const read = e.name === 'Read' && r && !r.isError
+      const duck = !ch && !agent ? stepOf(e, r) : undefined
+      const name = ch && !ch.write ? 'Update' : duck?.glyph ? duck.title : toolLabel(e.name),
+        what = ch ? stepOf(e, r).preview || changeAt(ch) : duck?.glyph ? duck.preview : arg,
+        whom = agent ? agentWho(e.input) : undefined,
+        room = width - 2 - name.length
       return (
         <box
           flexDirection="column"
           marginTop={1}
           flexShrink={0}
         >
-          <text fg={C.accentText}>
-            ↗ # {t(said.reply ? 'say.reply' : 'say.board')}
-            {a && ` · ${who(a)}`}
-            {said.tags.map((x, i) => (
-              <span key={i}>
-                {' '}
-                {x.kind === 'ticket' ? (
-                  <TicketText s={`#${x.ref}`} />
-                ) : x.kind === 'chat' ? (
-                  `@${chatNear(e.session, x.ref)?.title ?? x.ref}`
-                ) : (
-                  '@human'
-                )}
-              </span>
-            ))}
-            <span fg={C.dim}> {fmtTime(e.ts)}</span>
-          </text>
-          {said.to && (
+          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own)}>
             <text
-              fg={C.dim}
+              fg={C.text}
               wrapMode="none"
+              flexGrow={1}
+              flexShrink={1}
             >
-              {cut(`  ⎿  ${quoteOf(said.to)}`, width)}
+              <span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>
+              {whom ? (
+                <>
+                  {cut('(', room)}
+                  <span fg={C.text}>{cut(whom, room - 1)}</span>
+                  {cut(` · ${what})`, room - 1 - whom.length)}
+                </>
+              ) : (
+                cut(!what ? '' : duck?.glyph ? ` ${what}` : `(${what})`, room)
+              )}
             </text>
+            {shell
+              && (r ? (
+                <RunEndText
+                  ms={r.ts - e.ts}
+                  ok={!r.isError}
+                  code={exitCode(r.output)}
+                />
+              ) : (
+                runs && <RunAge from={e.ts} />
+              ))}
+          </Click>
+          {decided}
+          {runs && <Live tail={live} />}
+          {agent
+            && (open ? (
+              <box
+                flexDirection="column"
+                paddingLeft={2}
+                flexShrink={0}
+              >
+                {kids.map((k) => (
+                  <Entry
+                    key={k.seq}
+                    i={k}
+                    pending={false}
+                    turn={turn || bg} // a sub-agent still running: its steps are live
+                    open
+                    syntax={syntax}
+                    width={width - 2}
+                  />
+                ))}
+              </box>
+            ) : (
+              <text
+                fg={C.dim}
+                wrapMode="none"
+              >
+                {cut(
+                  `  ⎿  ${tn('count.toolUses', uses)} · ${t(runs ? 'ev.running' : !r ? 'chat.interrupted' : r.isError ? 'ev.failed' : 'ev.done')}${runs && now ? ` · ${now}` : ''}`,
+                  width,
+                )}
+              </text>
+            ))}
+          {agent && open && !r && sub && (
+            <box
+              flexDirection="column"
+              paddingLeft={2}
+              flexShrink={0}
+            >
+              <LiveBlocks
+                blocks={sub}
+                width={width - 2}
+                sub
+              />
+            </box>
           )}
-          <Gutter
-            g={said.to ? '     ' : '  ⎿  '}
-            fg={C.dim}
-          >
-            <text fg={C.text}>
-              <TicketText s={said.text} />
-            </text>
-          </Gutter>
+          {r && !dup && (
+            <Gutter
+              g="  ⎿  "
+              fg={r.isError ? C.err : C.dim}
+              top={open && kids.length ? 1 : 0}
+            >
+              {ch ? (
+                <Diff
+                  ch={ch}
+                  open={open}
+                />
+              ) : open && agent && !r.isError ? (
+                <Md
+                  text={out}
+                  syntax={syntax}
+                />
+              ) : open || read ? (
+                <text fg={r.isError ? C.err : C.dim}>
+                  {open ? out || t('panel.noOutput') : tn('tool.read', readLines(out))}
+                </text>
+              ) : (
+                <FirstLine
+                  out={out}
+                  fg={r.isError ? C.err : C.dim}
+                />
+              )}
+            </Gutter>
+          )}
         </box>
       )
     }
-    const told = e.type === 'tool_call' && !n.res?.isError ? n.told : undefined
-    const state = told && disputeState(told, item)
-    if (told)
+    if (i.k === 'done') {
+      // a background agent's end, else one whose call is not in the log
+      const e = i.e,
+        call = i.call
+      if (!call)
+        return (
+          <Gutter
+            g="  ⎿  "
+            fg={e.isError ? C.err : C.dim}
+          >
+            <FirstLine
+              out={report(e.output)}
+              fg={e.isError ? C.err : C.dim}
+            />
+          </Gutter>
+        )
+      const out = report(e.output).trim(),
+        done = t(e.isError ? 'ev.failed' : 'ev.done'),
+        lead = withWho(agentWho(call.input), '')
       return (
-        <Click
+        <box
           flexDirection="column"
           marginTop={1}
           flexShrink={0}
-          click={(m) => m.button === MouseButton.LEFT && told.more && toggle?.(e.seq)}
         >
-          <text fg={C.accentText}>
-            ↗ ⚡ {t('fsay.to')} · {told.label}
-            {told.key && (
-              <>
-                {' '}
-                <TicketText s={told.key} />
-              </>
-            )}
-            {state && <span fg={state === 'waits' ? C.warn : C.dim}> {t(`fsay.${state}`)}</span>}
-            <span fg={C.dim}> {fmtTime(e.ts)}</span>
+          <text
+            fg={C.text}
+            wrapMode="none"
+          >
+            <span fg={e.isError ? C.err : C.ok}>●</span> {call.name}{' '}
+            <b fg={C.text}>
+              {lead}"{cut(summary(call.input), width - 6 - call.name.length - done.length - lead.length)}"
+            </b>{' '}
+            {done}
           </text>
           <Gutter
             g="  ⎿  "
             fg={C.dim}
           >
-            <box
-              flexDirection="column"
-              flexShrink={0}
-            >
-              {told.title && (
-                <text fg={C.text}>
-                  <b>
-                    <TicketText s={told.title} />
-                  </b>
-                </text>
-              )}
-              {(open || told.lines.length > 0) && (
-                <text fg={C.dim}>
-                  <TicketText s={open ? told.text.trim() : told.lines.join('\n')} />
-                </text>
-              )}
-              {told.more && !open && <text fg={C.dim}>▸ {tn('fsay.chars', told.text.length)}</text>}
-            </box>
+            {open ? (
+              <Md
+                text={out}
+                syntax={syntax}
+              />
+            ) : (
+              <FirstLine
+                out={out}
+                fg={C.dim}
+              />
+            )}
           </Gutter>
-        </Click>
+        </box>
       )
+    }
+    const e = i.e
     switch (e.type) {
       case 'user':
         if (e.planFrom) {
@@ -825,7 +1012,7 @@ export const Entry = memo(
             {e.native && <text fg={C.dim}>{t('fork.native', { agent: e.native })}</text>}
             {e.context && (
               // the context a fork's first message took to its agent: a line a click opens
-              <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(ctxKey(n))}>
+              <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(ctxKey(i))}>
                 <box flexDirection="column">
                   <text
                     fg={C.dim}
@@ -959,255 +1146,9 @@ export const Entry = memo(
           </Click>
         )
       }
-      case 'tool_call': {
-        const r = n.res,
-          arg = toolArg(e.name, e.input),
-          runs = callRuns(r, !!turn, false, bg)
-        const agent = n.kids.length > 0 || isAgentTool(e.name),
-          calls = n.kids.flatMap((k) => (k.e.type === 'tool_call' ? [k.e] : []))
-        const now = agentNow(n.step, calls.at(-1)),
-          uses = agentUses(calls.length, n.step)
-        const shell = !agent && stepOf(e).kind === 'shell'
-        if (!open && !agent) {
-          const s = stepOf(e, r, e.ts),
-            ch = s.change
-          const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : ''
-          const right =
-            end
-            || (s.error
-              ? ` ${s.error}`
-              : ch
-                ? ` +${ch.add} −${ch.del}`
-                : e.name === 'Read' && r
-                  ? ` ${tn('tool.read', readLines(r.output))}`
-                  : shell && runs
-                    ? ' ⠋ 0:00:00'
-                    : '')
-          const rw = Math.min(right.length, Math.floor(width / 3)),
-            title = cut(s.title, width - 2 - rw)
-          return (
-            <box
-              flexDirection="column"
-              marginTop={1}
-              flexShrink={0}
-            >
-              <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
-                <text
-                  fg={s.isError ? C.err : C.text}
-                  wrapMode="none"
-                  flexShrink={0}
-                >
-                  <span fg={!r ? C.dim : s.isError ? C.err : C.ok}>{s.glyph ?? KIND[s.kind]}</span> <b>{title}</b>
-                </text>
-                <text
-                  fg={C.dim}
-                  wrapMode="none"
-                  flexGrow={1}
-                  flexShrink={1}
-                >
-                  <TicketText s={cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))} />
-                </text>
-                {runs ? (
-                  <RunAge from={e.ts} />
-                ) : (
-                  right && (
-                    <text
-                      fg={s.isError ? C.err : end ? C.ok : C.dim}
-                      wrapMode="none"
-                      flexShrink={0}
-                    >
-                      {ch ? (
-                        <>
-                          {' '}
-                          <span fg={C.ok}>+{ch.add}</span> <span fg={C.dim}>−{ch.del}</span>
-                        </>
-                      ) : (
-                        cut(right, rw)
-                      )}
-                    </text>
-                  )
-                )}
-              </Click>
-              {runs && <Live tail={live} />}
-            </box>
-          )
-        }
-        const out = r ? report(r.output).trimEnd() : ''
-        const said = n.kids.findLast((k) => k.e.type === 'assistant_text')?.e,
-          dup = agent && open && !r?.isError && saidBySub(said?.type === 'assistant_text' ? said.text : undefined, out)
-        const ch = r && !agent ? stepOf(e, r).change : null
-        const read = e.name === 'Read' && r && !r.isError
-        const duck = !ch && !agent ? stepOf(e, r) : undefined
-        const name = ch && !ch.write ? 'Update' : duck?.glyph ? duck.title : toolLabel(e.name),
-          what = ch ? stepOf(e, r).preview || changeAt(ch) : duck?.glyph ? duck.preview : arg,
-          who = agent ? agentWho(e.input) : undefined,
-          room = width - 2 - name.length
-        return (
-          <box
-            flexDirection="column"
-            marginTop={1}
-            flexShrink={0}
-          >
-            <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
-              <text
-                fg={C.text}
-                wrapMode="none"
-                flexGrow={1}
-                flexShrink={1}
-              >
-                <span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>
-                {who ? (
-                  <>
-                    {cut('(', room)}
-                    <span fg={C.text}>{cut(who, room - 1)}</span>
-                    {cut(` · ${what})`, room - 1 - who.length)}
-                  </>
-                ) : (
-                  cut(!what ? '' : duck?.glyph ? ` ${what}` : `(${what})`, room)
-                )}
-              </text>
-              {shell
-                && (r ? (
-                  <RunEndText
-                    ms={r.ts - e.ts}
-                    ok={!r.isError}
-                    code={exitCode(r.output)}
-                  />
-                ) : (
-                  runs && <RunAge from={e.ts} />
-                ))}
-            </Click>
-            {runs && <Live tail={live} />}
-            {agent
-              && (open ? (
-                <box
-                  flexDirection="column"
-                  paddingLeft={2}
-                  flexShrink={0}
-                >
-                  {n.kids.map((k) => (
-                    <Entry
-                      key={k.e.seq}
-                      n={k}
-                      pending={false}
-                      turn={turn || bg} // a sub-agent still running: its steps are live
-                      open
-                      syntax={syntax}
-                      width={width - 2}
-                    />
-                  ))}
-                </box>
-              ) : (
-                <text
-                  fg={C.dim}
-                  wrapMode="none"
-                >
-                  {cut(
-                    `  ⎿  ${tn('count.toolUses', uses)} · ${t(runs ? 'ev.running' : !r ? 'chat.interrupted' : r.isError ? 'ev.failed' : 'ev.done')}${runs && now ? ` · ${now}` : ''}`,
-                    width,
-                  )}
-                </text>
-              ))}
-            {agent && open && !r && sub && (
-              <box
-                flexDirection="column"
-                paddingLeft={2}
-                flexShrink={0}
-              >
-                <LiveBlocks
-                  blocks={sub}
-                  width={width - 2}
-                  sub
-                />
-              </box>
-            )}
-            {r && !dup && (
-              <Gutter
-                g="  ⎿  "
-                fg={r.isError ? C.err : C.dim}
-                top={open && n.kids.length ? 1 : 0}
-              >
-                {ch ? (
-                  <Diff
-                    ch={ch}
-                    open={open}
-                  />
-                ) : open && agent && !r.isError ? (
-                  <Md
-                    text={out}
-                    syntax={syntax}
-                  />
-                ) : open || read ? (
-                  <text fg={r.isError ? C.err : C.dim}>
-                    {open ? out || t('panel.noOutput') : tn('tool.read', readLines(out))}
-                  </text>
-                ) : (
-                  <FirstLine
-                    out={out}
-                    fg={r.isError ? C.err : C.dim}
-                  />
-                )}
-              </Gutter>
-            )}
-          </box>
-        )
-      }
-      case 'tool_result': {
-        // a background agent's end, else one whose call is not in the log
-        const call = n.of?.e
-        if (call?.type !== 'tool_call')
-          return (
-            <Gutter
-              g="  ⎿  "
-              fg={e.isError ? C.err : C.dim}
-            >
-              <FirstLine
-                out={report(e.output)}
-                fg={e.isError ? C.err : C.dim}
-              />
-            </Gutter>
-          )
-        const out = report(e.output).trim(),
-          done = t(e.isError ? 'ev.failed' : 'ev.done'),
-          lead = withWho(agentWho(call.input), '')
-        return (
-          <box
-            flexDirection="column"
-            marginTop={1}
-            flexShrink={0}
-          >
-            <text
-              fg={C.text}
-              wrapMode="none"
-            >
-              <span fg={e.isError ? C.err : C.ok}>●</span> {call.name}{' '}
-              <b fg={C.text}>
-                {lead}"{cut(summary(call.input), width - 6 - call.name.length - done.length - lead.length)}"
-              </b>{' '}
-              {done}
-            </text>
-            <Gutter
-              g="  ⎿  "
-              fg={C.dim}
-            >
-              {open ? (
-                <Md
-                  text={out}
-                  syntax={syntax}
-                />
-              ) : (
-                <FirstLine
-                  out={out}
-                  fg={C.dim}
-                />
-              )}
-            </Gutter>
-          </box>
-        )
-      }
       case 'shell': {
         // ! command, then its output (dim, the first SHELL lines unless open) and a failed exit
-        const end = n.end,
+        const end = i.k === 'shell' ? i.end : undefined,
           lines = end?.output.trimEnd().split('\n') ?? [],
           shown = open ? lines : lines.slice(0, SHELL)
         const bad = !!end && end.exitCode !== 0
@@ -1256,82 +1197,9 @@ export const Entry = memo(
           </box>
         )
       }
-      case 'shell_end':
-        return null
-      case 'approval_request': {
-        const plan = planOf(e)
-        if (plan !== undefined) {
-          // a block with an accent rule; answered, its head alone (▸) until opened
-          const d = n.ans?.decision,
-            to = n.ans?.to,
-            far = n.ans?.host, // a copy on that host
-            runs = to && (far ? sessionOf(key(far, to)) : chatNear(e.session, to)),
-            shut = !!d && !open
-          return (
-            <box
-              flexDirection="column"
-              marginTop={1}
-              flexShrink={0}
-            >
-              <Click click={(m) => m.button === MouseButton.LEFT && !!d && toggle?.(e.seq)}>
-                <text
-                  fg={!d ? C.accentText : C.dim}
-                  wrapMode="none"
-                >
-                  <b>{cut(planHead(plan, n.ans), width - 2)}</b>
-                  {d && (shut ? ' ▸' : ' ▾')}
-                </text>
-              </Click>
-              {to && (
-                <text
-                  fg={C.dim}
-                  wrapMode="none"
-                >
-                  {'  '}
-                  {t('ap.planRunBy')} <span fg={C.accentText}>{(runs && runs.title) || to}</span>
-                  {far && ` · ${far}`}
-                  {runs && ` · ${t(`status.${runs.status}`)}`}
-                </text>
-              )}
-              {n.ans?.message && <text fg={C.dim}>{`  «${n.ans.message}»`}</text>}
-              {!shut && (
-                <box
-                  border={['left']}
-                  borderColor={d === 'deny' && !to ? C.dim : C.accent}
-                  paddingLeft={1}
-                  flexShrink={0}
-                >
-                  <Md
-                    text={plan}
-                    syntax={syntax}
-                  />
-                </box>
-              )}
-            </box>
-          )
-        }
-        return pending ? (
-          <Approval e={e} />
-        ) : (
-          <text
-            fg={C.dim}
-            marginTop={1}
-          >
-            {MARK_LOOK.input.glyph} {t('ev.approval')}: {toolLabel(e.tool)} {summary(e.input)}
-          </text>
-        )
-      }
-      case 'approval_resolved':
-        return (
-          <text fg={e.by && e.decision === 'deny' ? C.err : C.dim}>
-            {'  ⎿  '}
-            {answeredBy(e) ?? t(`decision.${e.decision}`)}
-            {e.by && e.message ? ` · ${e.message}` : ''}
-          </text>
-        )
       case 'question': {
         // a block with a rule, as a plan's: each question under its header chip, then its answer; its options are in the prompt
-        const a = n.qa,
+        const a = i.k === 'q' ? i.end : undefined,
           done = !!a || !pending,
           ans = a?.answers
         return (
@@ -1384,36 +1252,6 @@ export const Entry = memo(
           </box>
         )
       }
-      case 'answered': // its question's gone from the log; else it shows under the question
-        return (
-          <text fg={C.dim}>
-            {'  ⎿  '}
-            {e.answers ? e.answers.map((a) => a.join(', ')).join(' · ') : t('q.declined')}
-          </text>
-        )
-      case 'turn_start':
-        return null
-      case 'turn_end': {
-        const f = turnFoot(e, n.ms, n.prev)
-        const parts = [
-          t('ev.turnDone', { n: e.turn }),
-          f.took,
-          f.at,
-          f.model,
-          f.cost,
-          f.files && `${tn('count.files', f.files)} +${f.add} −${f.del}`,
-        ]
-        return (
-          <text
-            fg={C.dim}
-            marginTop={1}
-          >
-            ── {parts.filter(Boolean).join(' · ')}
-          </text>
-        )
-      }
-      case 'status':
-        return null
       case 'notice': {
         const l = noticeLine(e)
         return (
@@ -1474,7 +1312,7 @@ export const Entry = memo(
         // the last list as a checklist, an earlier one as a line
         const c = todoCount(e.items),
           count = `${c.done}/${c.total}`
-        if (n.fold)
+        if (i.k === 'todos' && i.fold)
           return (
             <text
               fg={C.dim}
@@ -1542,15 +1380,24 @@ export const Entry = memo(
           </text>
         )
       case 'message': // pending: still waiting for the user (/deliver, /discard); resolved: a line, its relay shows the words
-        if (!pending)
+        if (!pending) {
+          const end = i.k === 'msg' ? i.end : undefined // its resolution (a discard: a delivered one is not shown)
           return (
-            <text
-              fg={C.dim}
+            <box
+              flexDirection="column"
               marginTop={1}
+              flexShrink={0}
             >
-              ✉ {msgHead(e)}
-            </text>
+              <text fg={C.dim}>✉ {msgHead(e)}</text>
+              {end && (
+                <text fg={C.dim}>
+                  {'  ⎿  '}
+                  {msgState(end).text}
+                </text>
+              )}
+            </box>
           )
+        }
         return (
           <box
             flexDirection="column"
@@ -1577,7 +1424,7 @@ export const Entry = memo(
       case 'review':
         return <ReviewCard v={e.review} />
       case 'message_sent': {
-        const said = msgState(n.sent)
+        const said = msgState(i.k === 'msg' ? i.end : undefined)
         return (
           <box
             flexDirection="column"
@@ -1599,20 +1446,10 @@ export const Entry = memo(
           </box>
         )
       }
-      case 'message_resolved':
-        return (
-          <text fg={C.dim}>
-            {'  ⎿  '}
-            {msgState(e).text}
-          </text>
-        )
     }
   },
   (a, b) =>
-    a.n.e === b.n.e
-    && a.n.size === b.n.size
-    && a.n.fold === b.n.fold
-    && a.n.prev === b.n.prev
+    Bun.deepEquals(a.i, b.i) // rebuilt for each events change (turnsOf): the same events, so the same entry
     && a.pending === b.pending
     && a.open === b.open
     && a.syntax === b.syntax
@@ -1624,9 +1461,9 @@ export const Entry = memo(
     && a.ctxOpen === b.ctxOpen,
 )
 
-// Under an entry, a line for each of its events with a part not shown; a click opens it (dump).
-export const Omitted = ({ n, dump }: { n: Node; dump: (seq: number) => void }) =>
-  omittedOf(n.e, n.res, n.end).map((e) => (
+// Under an entry, a line for each of its events with a part not shown (omittedIn); a click opens it (dump).
+export const Omitted = ({ evs, dump }: { evs: SessionEvent[]; dump: (seq: number) => void }) =>
+  evs.map((e) => (
     <Click
       key={e.seq}
       click={(m) => m.button === MouseButton.LEFT && dump(e.seq)}
@@ -1640,6 +1477,28 @@ export const Omitted = ({ n, dump }: { n: Node; dump: (seq: number) => void }) =
       </text>
     </Click>
   ))
+
+// A turn's footer: its number, how long it took, when it ended, its model when it changed, its cost and changes.
+// ms: its duration (client/transcript.ts duration).
+export function TurnFoot({ e, ms, prev }: { e: Ev<'turn_end'>; ms: number; prev?: string }) {
+  const f = turnFoot(e, ms, prev)
+  const parts = [
+    t('ev.turnDone', { n: e.turn }),
+    f.took,
+    f.at,
+    f.model,
+    f.cost,
+    f.files && `${tn('count.files', f.files)} +${f.add} −${f.del}`,
+  ]
+  return (
+    <text
+      fg={C.dim}
+      marginTop={1}
+    >
+      ── {parts.filter(Boolean).join(' · ')}
+    </text>
+  )
+}
 
 // Under a running turn: a rippling glyph, the turn's verb and age, and a tip; mounted only while it runs, so it
 // leaves the tick with it. No token count: the events carry none mid-turn.

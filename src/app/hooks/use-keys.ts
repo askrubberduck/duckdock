@@ -1,11 +1,11 @@
 import { useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react'
 
 import { rows, state } from '../../client/store.ts'
+import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import type { Project, Session, Workspace } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
-import type { Ev } from '../chat-turns.ts'
 /** @jsxImportSource react */
 // App's window keys: the keymap's commands, ⌘1…9 (workspaces, a chats-layout project's chats), the loadout's slots,
 // Esc, ⌥↑/↓ and the approval keys.
