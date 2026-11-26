@@ -212,7 +212,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
       plan={AGENT_TRAITS[cur.session.agent].plan ? { on: !!cur.session.plan, set: chatPlan } : undefined}
       strip={
         <>
-          {cur.session.newSettings && <div className="banner warn">{t('chat.newSettings')}</div>}
+          {cur.session.newSettings && <div className="strip-note">{t('chat.newSettings')}</div>}
           <RunningStrip
             client={client}
             host={cur.host.name}
@@ -277,14 +277,14 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         && !text.trim()
         && !att.atts.length && (
           <button
-            className="sm icon-only"
+            className="primary sm icon-only"
             title={`${t('cmd.interrupt')} (${kbd('.')})`}
             aria-label={t('cmd.interrupt')}
             onClick={() => interrupt()}
           >
             <Icon
               name="stop"
-              size={12}
+              size={14}
             />
           </button>
         )
