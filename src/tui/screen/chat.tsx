@@ -13,7 +13,7 @@ import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
-import { cardAt, ctxKey, duration, omittedIn, openKey, type OpenKey } from '../../client/transcript.ts'
+import { cardAt, ctxKey, duration, omittedIn, openKey, workingText, type OpenKey } from '../../client/transcript.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { bareToolName, midTurn } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
@@ -320,6 +320,7 @@ export function transcriptView(m: TranscriptViewModel) {
             from={turnSince(cur.key, started)}
             turn={started.turn}
             step={evs && nowStep(evs, state.pending.get(cur.key))}
+            text={workingText(started.turn, turns.at(-1), (g) => open || mine(g))}
             width={mainW - 5}
           />
         )}

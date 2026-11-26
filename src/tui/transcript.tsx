@@ -1679,34 +1679,32 @@ export const RemoteLine = ({ url }: { url: string }) => (
   </text>
 )
 
-// step: the turn's current one (steps.ts nowStep), named in place of the verb, with its own age.
 export function Working({
   from,
   turn,
   step,
+  text,
   width,
   tips,
 }: {
   from: number
   turn: number
   step?: ReturnType<typeof nowStep>
+  text: string
   width: number
   tips?: boolean // absent: the prefs file's, read once a turn (readTips)
 }) {
   useTick(true)
   const [tip] = useState(() => tips ?? readTips())
   const now = Date.now()
-  const named = step && !step.carded ? step : undefined // a running call's own row names it
-  const time = timer(now - Math.min(now, named?.at ?? from))
-  const verbs = t('work.verbs').split('\n'),
-    list = t('work.tipsTui').split('\n')
+  const age = step?.at !== undefined ? timer(now - Math.min(now, step.at)) : undefined
+  const list = t('work.tipsTui').split('\n')
   return (
     <box
       flexDirection="column"
       marginTop={1}
       flexShrink={0}
     >
-      {/* the time at the row's right, in the steps' time column */}
       <box flexDirection="row">
         <text
           fg={C.text}
@@ -1715,15 +1713,17 @@ export function Working({
         >
           {/* one spinner at a time: a running call's row has its own */}
           <span fg={C.dim}>{step?.carded ? ' ' : RIPPLE[Math.floor(now / 120) % RIPPLE.length]}</span>{' '}
-          {cut(named ? named.text : verbs[turn % verbs.length]!, width - time.length - 5)}…
+          {cut(step?.text ? `${step.text}…` : text, width - (age?.length ?? 0) - 3)}
         </text>
-        <text
-          fg={C.text}
-          wrapMode="none"
-          flexShrink={0}
-        >
-          {` ${time}`}
-        </text>
+        {age && (
+          <text
+            fg={C.text}
+            wrapMode="none"
+            flexShrink={0}
+          >
+            {` ${age}`}
+          </text>
+        )}
       </box>
       {tip && !step && (
         <text fg={C.dim}>
@@ -1731,6 +1731,7 @@ export function Working({
           {t('work.tip')}: {list[turn % list.length]}
         </text>
       )}
+      <text fg={C.dim}>{timer(now - Math.min(now, from))}</text>
     </box>
   )
 }

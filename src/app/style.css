@@ -1920,14 +1920,22 @@ button.run-line,
   line-height: var(--lh-xs);
   color: var(--fg-muted);
 }
-.working-tip {
+.working-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.working-tip,
+.working-time {
   flex-basis: 100%;
   padding-left: var(--sp-1);
   color: var(--fg-muted);
 }
-.working .clock {
+.working > .clock {
   margin-left: auto; /* at the row's right, in the steps' time column */
   color: var(--fg);
+}
+.working .clock {
   font: 500 var(--text-xs) / var(--lh-xs) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }

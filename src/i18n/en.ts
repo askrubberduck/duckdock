@@ -300,9 +300,7 @@ export const en = {
   'chat.copied': 'Copied',
   'chat.waiting': 'waiting for approval',
   'chat.loading': 'Loading chat…',
-  'work.verbs':
-    'Paddling\nDabbling\nPreening\nWaddling\nDiving\nQuacking\nRummaging in the reeds\nHunting bugs\nFlapping\nShaking off\nCircling the pond\nBuilding a nest\nPeeking out of the reeds\nTucking its head under a wing',
-  'work.duck': 'the duck is {verb}',
+  'work.phrases': 'The duck is at work…\nThe duck is on it…\nThe duck is busy…',
   'work.tip': 'Tip',
   'work.tipsTui':
     "↑ on the composer's first line brings back your earlier messages\n/expand shows tool results in full and nests subagent steps\n/usage shows the context window and plan limits\nesc interrupts the running turn\n/native continues this chat in the agent's own terminal UI\n/ in the composer lists the commands\n^k finds a chat, a workspace or an action; tab goes to the lists\n^f searches the messages of every chat\n! at the start of the composer runs a shell command\nesc esc clears the draft\nM-1 to M-9 open chat tab 1 to 9\n^v pastes a clipboard image or copied file as an attachment\nSelect chat text with the mouse: ^l quotes it, ^r replies to it\n/review asks the other agent family for a verdict\n/fork opens a new tab from a turn; /reset rewinds to it and keeps the files",

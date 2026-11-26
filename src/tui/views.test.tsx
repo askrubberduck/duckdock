@@ -13,7 +13,7 @@ import { useCleared } from '../client/cleared.ts'
 import { fmtTime, TRUST_LOOK } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
 import { report, state } from '../client/store.ts'
-import { cardAt, duration, omittedIn, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
+import { cardAt, duration, omittedIn, openKey, rowKey, workingText, type OpenKey } from '../client/transcript.ts'
 import { capDiff } from '../diff.ts'
 import { setLang, t, tn } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
@@ -323,12 +323,23 @@ test("a turn's footer (DD-169): the model short and only when it changes, the co
   ])
 })
 
-test('the working line (DD-169): a tip under it unless the prefs file says "tips": false', async () => {
-  const line = async (tips: boolean, width = 60) => {
+test('the working line (DD-169): a stable phrase or hidden message, then the tip and the turn clock', async () => {
+  const events: AgentEvent[] = [
+    { type: 'turn_start', turn: 3 },
+    { type: 'thinking', text: 'Think' },
+    { type: 'assistant_text', text: '\nChecking the fix\nSecond line' },
+    { type: 'tool_call', id: 'run', name: 'Bash', input: { command: 'bun run check' } },
+  ]
+  const latest = turnsOf(
+    events.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
+  ).at(-1)
+  const line = async (tips: boolean, width = 60, open: true | 'last' = true) => {
     const w = await testRender(
       <Working
         from={Date.now()}
-        turn={1}
+        turn={3}
+        text={workingText(3, latest, () => open)}
+        step={open === 'last' ? { carded: true } : undefined}
         width={width}
         tips={tips}
       />,
@@ -340,13 +351,22 @@ test('the working line (DD-169): a tip under it unless the prefs file says "tips
     const f = w.captureCharFrame()
     w.renderer.destroy()
     return f
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
   }
-  expect(await line(true)).toContain(`⎿  ${t('work.tip')}: `)
+  const tipped = await line(true)
+  expect(tipped[0]).toEndWith('The duck is at work…')
+  expect(tipped[1]).toStartWith(`⎿  ${t('work.tip')}: `)
+  expect(tipped[2]).toMatch(/^\d+\.\ds$/)
   const off = await line(false)
-  expect(off).toContain('…')
-  expect(off).not.toContain('⎿')
-  // narrow: the words cut to make room, the time still apart at the right
-  expect((await line(false, 24)).split('\n')[1]).toMatch(/… +\d+\.\ds\s*$/)
+  expect(off[0]).toEndWith('The duck is at work…')
+  expect(off[1]).toMatch(/^\d+\.\ds$/)
+  expect(off).toHaveLength(2)
+  const hidden = await line(true, 24, 'last')
+  expect(hidden[0]).toBe('Checking the fix')
+  expect(hidden[1]).toMatch(/^\d+\.\ds$/)
+  expect(hidden).toHaveLength(2)
   const dir = mkdtempSync(join(tmpdir(), 'dd-tips-')),
     file = join(dir, 'prefs.json')
   expect(readTips(file)).toBe(true) // no file

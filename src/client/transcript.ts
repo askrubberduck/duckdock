@@ -1,5 +1,6 @@
 // The transcript's model, the app's and the TUI's: a session's events as turns, a tool's call, result and approval as
 // one item, steps collapsed into groups, a turn's duration, an item's open key and where a lane card goes.
+import { t } from '../i18n/index.ts'
 import type { ApprovalDecision, SessionEvent, SessionId } from '../protocol.ts'
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from './board.ts'
 import { FOLD_MIN, hiddenIds, lastTodos, omittedOf, stepOf, thinkStep, type Step } from './steps.ts'
@@ -7,6 +8,7 @@ import { deliveredOf, isAgentTool, shownEvents } from './store.ts'
 import {
   duckActOf,
   factorySayOf,
+  firstLine,
   handedTo,
   lineAskOf,
   lineReplyOf,
@@ -330,6 +332,28 @@ export const splitUntaken = (events: SessionEvent[], untaken: readonly number[] 
     events: events.filter((e) => !w.has(e.seq)),
     waiting: events.filter((e): e is Ev<'user'> => e.type === 'user' && w.has(e.seq)),
   }
+}
+
+export function workingText(
+  turn: number,
+  latest: { turn: Turn; shown: readonly (Item | Group | Thread)[] } | undefined,
+  groupOpen: (g: Group) => boolean | 'last',
+) {
+  const shown = latest && !latest.turn.end && !latest.turn.cut ? latest.shown : []
+  for (let j = shown.length - 1; j >= 0; j--) {
+    const row = shown[j]!
+    if (row.k === 'text') break
+    if (row.k !== 'group' || !row.texts) continue
+    const text = row.items.findLast((i) => i.k === 'text')!
+    const open = groupOpen(row)
+    if (open !== true && !(open === 'last' && foldTail(row).includes(text))) {
+      const line = firstLine(text.e.text)
+      if (line) return line
+    }
+    break
+  }
+  const phrases = t('work.phrases').split('\n')
+  return phrases[turn % phrases.length]!
 }
 
 // cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
