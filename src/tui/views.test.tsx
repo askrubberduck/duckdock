@@ -229,22 +229,22 @@ test("a turn's footer (DD-169): the model short and only when it changes, the co
   ])
   s.renderer.destroy()
   expect(f.split('\n')).toEqual([
-    `── turn 1 done · 1s · ${fmtTime(2000)} · opus 5.5 · $2.32`,
-    `── turn 2 done · 1s · ${fmtTime(4000)} · <$0.01`,
-    `── turn 3 done · 1s · ${fmtTime(6000)} · sonnet 4.5 · $0.44`,
+    `── turn 1 done · 1.0s · ${fmtTime(2000)} · opus 5.5 · $2.32`,
+    `── turn 2 done · 1.0s · ${fmtTime(4000)} · <$0.01`,
+    `── turn 3 done · 1.0s · ${fmtTime(6000)} · sonnet 4.5 · $0.44`,
   ])
 })
 
 test('the working line (DD-169): a tip under it unless the prefs file says "tips": false', async () => {
-  const line = async (tips: boolean) => {
+  const line = async (tips: boolean, width = 60) => {
     const w = await testRender(
       <Working
         from={Date.now()}
         turn={1}
-        width={60}
+        width={width}
         tips={tips}
       />,
-      { width: 60, height: 5 },
+      { width, height: 5 },
     )
     await act(async () => {
       await w.renderOnce()
@@ -257,6 +257,8 @@ test('the working line (DD-169): a tip under it unless the prefs file says "tips
   const off = await line(false)
   expect(off).toContain('…')
   expect(off).not.toContain('⎿')
+  // narrow: the words cut to make room, the time still apart at the right
+  expect((await line(false, 24)).split('\n')[1]).toMatch(/… +\d+\.\ds\s*$/)
   const dir = mkdtempSync(join(tmpdir(), 'dd-tips-')),
     file = join(dir, 'prefs.json')
   expect(readTips(file)).toBe(true) // no file
@@ -392,7 +394,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
     '✻ Thinking  I should check the rules.',
     '$ Check gh-stack  gh stack --help                    ✕ exit 128 · 1.0s',
     '✎ Update  a.ts                                                   +2 −1',
-    `── turn 1 done · 6s · ${fmtTime(7000)}`, // look.ts turnFoot: the app's footer fields
+    `── turn 1 done · 6.0s · ${fmtTime(7000)}`, // look.ts turnFoot: the app's footer fields
   ])
   const open = await frame(es, true)
   open.s.renderer.destroy()

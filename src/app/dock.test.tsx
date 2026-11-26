@@ -324,11 +324,11 @@ test("a run script's row shows its title and last line, collapsed; a click expan
     endedAt: 42_000,
   }
   const p = runRow(dev, 182_000)
-  expect(p).toMatchObject({ name: 'Dev server', dot: 'ok', state: 'exit 0', time: '2m ago · took 41s' })
+  expect(p).toMatchObject({ name: 'Dev server', dot: 'ok', state: 'exit 0', time: '2m ago · took 41.0s' })
   expect(runRow({ ...dev, title: undefined, running: true, endedAt: undefined }, 84_000)).toMatchObject({
     name: 'dev',
     dot: 'ok pulse',
-    time: '1m 23s',
+    time: '1m 23.0s',
   })
   let changed = 0
   const props = {

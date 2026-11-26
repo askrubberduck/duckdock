@@ -4,7 +4,7 @@ import { t, tn } from '../i18n/index.ts'
 // description when it gives one), a short preview (command, path, pattern), whether it failed and how, the lines
 // it changed and how long it took.
 import { kindOf, type Session, type SessionEvent, type StepKind, type TodoItem } from '../protocol.ts'
-import { fmtDuration } from './store.ts'
+import { timer } from './store.ts'
 import {
   changeOf,
   diffChange,
@@ -188,13 +188,11 @@ export const thinkStep = (text: string): Step => ({
   done: true,
 })
 
-// A command's duration as its row says it: tenths under 10 s ("3.2s"), else fmtDuration's.
-const runFor = (ms: number) => (ms < 10_000 ? t('dur.s', { s: (Math.max(0, ms) / 1000).toFixed(1) }) : fmtDuration(ms))
-// A command's end: "✓ 3.2s", "✕ exit 1 · 41s"; code null: killed; undefined: a failure without one ("✕ 41s").
+// A command's end: "✓ 3.2s", "✕ exit 1 · 41.0s"; code null: killed; undefined: a failure without one ("✕ 41s").
 export const runEnd = (ms: number, ok: boolean, code?: number | null) =>
   ok
-    ? `✓ ${runFor(ms)}`
-    : `✕ ${code === null ? `${t('shell.killed')} · ` : code !== undefined ? `${t('shell.exit', { code })} · ` : ''}${runFor(ms)}`
+    ? `✓ ${timer(ms)}`
+    : `✕ ${code === null ? `${t('shell.killed')} · ` : code !== undefined ? `${t('shell.exit', { code })} · ` : ''}${timer(ms)}`
 // A failed command's exit code, as its agent words it ("Exit code 1", "exited with code 2").
 export const exitCode = (out: string) => {
   const m = /\bexit(?:ed)?(?: with)? code:? (\d+)/i.exec(out)

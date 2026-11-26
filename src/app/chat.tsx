@@ -8,7 +8,6 @@ import { useCleared } from '../client/cleared.ts'
 import { type copyHosts, fmtTime, fullTime, prevModels, tipsOn, turnFoot } from '../client/look.ts'
 import { nowStep, omittedOf } from '../client/steps.ts'
 import {
-  fmtDuration,
   hasOlder as olderOf,
   loadOlder as loadOlderOf,
   pendingApproval,
@@ -21,6 +20,7 @@ import {
   seeBeside,
   state,
   type Key,
+  timer,
 } from '../client/store.ts'
 import { lineCall, planMirror } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -117,7 +117,7 @@ function TurnFooter({
             size={12}
           />
         )}
-        {t(failed ? 'chat.turnFailed' : 'chat.interrupted')} · {fmtDuration(duration(turn))}
+        {t(failed ? 'chat.turnFailed' : 'chat.interrupted')} · {timer(duration(turn))}
       </div>
     ) : null
   }
@@ -518,7 +518,6 @@ export function Chat({
                       <Elapsed
                         key={step.at}
                         from={since(step.at)}
-                        fmt={fmtDuration}
                       />
                     </>
                   ) : (

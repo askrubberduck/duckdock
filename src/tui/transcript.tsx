@@ -46,7 +46,7 @@ import {
 } from '../client/steps.ts'
 import {
   deliveredOf,
-  fmtDuration,
+  timer,
   imgExt,
   isAgentTool,
   kb,
@@ -457,7 +457,7 @@ function RunAge({ from }: { from: number }) {
       flexShrink={0}
     >
       {' '}
-      {spinFrame(now)} {fmtDuration(now - Math.min(now, from))}
+      {spinFrame(now)} {timer(now - Math.min(now, from))}
     </text>
   )
 }
@@ -1677,6 +1677,7 @@ export function Working({
   const [tip] = useState(() => tips ?? readTips())
   const now = Date.now()
   const named = step && !step.carded ? step : undefined // a running call's own row names it
+  const time = timer(now - Math.min(now, named?.at ?? from))
   const verbs = t('work.verbs').split('\n'),
     list = t('work.tipsTui').split('\n')
   return (
@@ -1685,15 +1686,25 @@ export function Working({
       marginTop={1}
       flexShrink={0}
     >
-      <text
-        fg={C.text}
-        wrapMode="none"
-      >
-        {/* one spinner at a time: a running call's row has its own */}
-        <span fg={C.dim}>{step?.carded ? ' ' : RIPPLE[Math.floor(now / 120) % RIPPLE.length]}</span>{' '}
-        {named ? cut(named.text, width - 16) : verbs[turn % verbs.length]}…{' '}
-        <span fg={C.dim}>({fmtDuration(now - Math.min(now, named?.at ?? from))})</span>
-      </text>
+      {/* the time at the row's right, in the steps' time column */}
+      <box flexDirection="row">
+        <text
+          fg={C.text}
+          wrapMode="none"
+          flexGrow={1}
+        >
+          {/* one spinner at a time: a running call's row has its own */}
+          <span fg={C.dim}>{step?.carded ? ' ' : RIPPLE[Math.floor(now / 120) % RIPPLE.length]}</span>{' '}
+          {cut(named ? named.text : verbs[turn % verbs.length]!, width - time.length - 5)}…
+        </text>
+        <text
+          fg={C.text}
+          wrapMode="none"
+          flexShrink={0}
+        >
+          {` ${time}`}
+        </text>
+      </box>
       {tip && !step && (
         <text fg={C.dim}>
           {'  ⎿  '}

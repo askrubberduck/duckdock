@@ -5,7 +5,7 @@
 import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
-import { ago, ANSI, fmtDuration, key, setupText, tail, msg, notifyError } from '../client/store.ts'
+import { ago, ANSI, key, timer, setupText, tail, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
@@ -374,8 +374,8 @@ export const runRow = (s: ScriptState, now: number) => ({
   time: !s.startedAt
     ? undefined
     : s.running || !s.endedAt
-      ? fmtDuration(now - s.startedAt)
-      : t('script.ago', { ago: ago(now - s.endedAt), took: fmtDuration(s.endedAt - s.startedAt) }),
+      ? timer(now - s.startedAt)
+      : t('script.ago', { ago: ago(now - s.endedAt), took: timer(s.endedAt - s.startedAt) }),
 })
 
 // Two groups: setup and teardown, then the run scripts. The log fetched via script.log replaces what

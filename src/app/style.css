@@ -1873,7 +1873,9 @@ details.tool > .group-body {
   color: var(--fg-muted);
 }
 .working .clock {
+  margin-left: auto; /* at the row's right, in the steps' time column */
   color: var(--fg);
+  font: 500 var(--text-xs) / var(--lh-xs) var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 .handoff-row {

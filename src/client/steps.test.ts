@@ -262,7 +262,7 @@ test('codex: an added or deleted file is its content whatever it holds (an @@ li
 test("a command's end, exit code, live lines; the working line's step is the latest call or ! shell still running", () => {
   expect([runEnd(3240, true), runEnd(41_000, false, 1), runEnd(2000, false, null), runEnd(500, false)]).toEqual([
     '✓ 3.2s',
-    '✕ exit 1 · 41s',
+    '✕ exit 1 · 41.0s',
     '✕ killed · 2.0s',
     '✕ 0.5s',
   ])
