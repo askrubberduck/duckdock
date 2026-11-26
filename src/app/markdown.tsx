@@ -452,16 +452,17 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
     <div
       className="md-code"
       ref={el}
+      style={lang ? ({ '--corner': `${lang.length}ch` } as React.CSSProperties) : undefined}
     >
-      <header>
-        <span>{lang}</span>
+      <div className="corner">
+        {lang && <span>{lang}</span>}
         <IconButton
           icon="copy"
           className="reveal"
           label={t('chat.copy')}
           onClick={() => copy(code)}
         />
-      </header>
+      </div>
       <pre>
         <code>
           {lines ? (

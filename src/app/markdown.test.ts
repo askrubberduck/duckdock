@@ -25,11 +25,25 @@ test('lists: bullets, nested, ordered start, tasks', () => {
   )
 })
 
+// the block's markup before its code: the corner with the language and copy
+const corner = (h: string) => h.slice(h.indexOf('class="md-code"'), h.indexOf('<pre>'))
+const reserve = (h: string) => Number(/--corner:\s*(\d+)ch/.exec(corner(h))?.[1] ?? 0)
+
 test('code fence → CodeBlock with lang and copy, plain before highlighting', () => {
   const h = html('```ts\nconst a = 1 < 2;\n```')
-  expect(h).toContain('<div class="md-code"><header><span>ts</span>')
-  expect(h).toContain('aria-label="Copy"')
+  expect(corner(h)).toContain('>ts</span>')
+  expect(corner(h)).toContain('aria-label="Copy"')
   expect(h).toContain('<pre><code>const a = 1 &lt; 2;</code></pre>')
+})
+
+test('a code block shows its language only when set, and reserves the corner by its length', () => {
+  const plain = html('```\nplain\n```'),
+    ts = html('```ts\nx\n```'),
+    long = html('```typescript\nx\n```')
+  expect(corner(plain)).not.toContain('<span')
+  expect(corner(plain)).toContain('aria-label="Copy"')
+  expect(reserve(plain)).toBe(0)
+  expect(reserve(long)).toBeGreaterThan(reserve(ts))
 })
 
 test('GFM table with alignment', () => {
