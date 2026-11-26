@@ -113,6 +113,7 @@
   --sp-4: 16px;
   --sp-6: 24px;
   --sp-8: 32px;
+  --indent: calc(14px + var(--sp-2)); /* a nested chat row: a step's 14px icon slot and its gap */
   --r-xs: 2px;
   --r-sm: 4px;
   --r-md: 6px;

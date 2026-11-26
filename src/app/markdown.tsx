@@ -453,15 +453,15 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
       className="md-code"
       ref={el}
     >
-      <header>
-        <span>{lang}</span>
+      <div className="corner">
+        {lang && <span>{lang}</span>}
         <IconButton
           icon="copy"
           className="reveal"
           label={t('chat.copy')}
           onClick={() => copy(code)}
         />
-      </header>
+      </div>
       <pre>
         <code>
           {lines ? (
