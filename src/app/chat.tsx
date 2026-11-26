@@ -35,6 +35,7 @@ import {
   collapse,
   foldThreads,
   openKey,
+  workingText,
   type OpenKey,
   splitUntaken,
 } from '../client/transcript.ts'
@@ -193,12 +194,6 @@ function TurnFooter({
       />
     </div>
   )
-}
-
-// One line of a list, by turn: the working line's verb and tip change per turn, not per render.
-const pick = (k: 'work.verbs' | 'work.tipsApp', turn = 0) => {
-  const xs = t(k).split('\n')
-  return xs[turn % xs.length]!
 }
 
 export const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />
@@ -415,11 +410,13 @@ export function Chat({
   // shown: how it shows now (a live group opens by itself), its toggle the opposite, kept
   const toggle = (key: OpenKey, shown: boolean) => setOpen((s) => new Map(s).set(key, !shown))
   const opens = { isOpen: (key: OpenKey, dflt: boolean) => open.get(key) ?? dflt, toggle }
+  const groupOpen = (g: Group) => open.get(openKey(g)) ?? (g.unfold && 'last')
   const start = events.findLast((e) => e.type === 'turn_start')
   const src = from && !planMirror(events, from) ? link(from) : undefined // a plan's hand-off: its mirror block links it
   const lastStart = turnSince(k, start, turns.at(-1)?.turn.start)
-  // carded: a call of the turn runs; one spinner at a time, its row's: the working line only counts
   const step = status === 'working' ? nowStep(cleared.events, state.pending.get(k)) : undefined
+  const turn = start?.turn ?? 0
+  const tips = status === 'working' && !step && tipsOn(prefs().tips) ? t('work.tipsApp').split('\n') : undefined
   const last = lineCall(events)
 
   return (
@@ -538,7 +535,7 @@ export function Chat({
                             ) : i.k === 'group' ? (
                               <GroupRow
                                 g={i}
-                                open={open.get(openKey(i)) ?? (i.unfold && 'last')}
+                                open={groupOpen(i)}
                                 toggle={() => toggle(openKey(i), open.get(openKey(i)) ?? false)} // last: a click opens it all
                                 running={live}
                               />
@@ -600,10 +597,10 @@ export function Chat({
                 {busy && !loading && (
                   <div className="working">
                     {status !== 'working' ? <b className="mk-bang">!</b> : !step?.carded && <span className="spin" />}
-                    {step && !step.carded ? (
+                    {step?.at !== undefined ? (
                       <>
                         <span
-                          className="cursor working-step"
+                          className={step.carded ? 'working-step' : 'cursor working-step'}
                           title={step.text}
                         >{`${step.text}…`}</span>{' '}
                         <Elapsed
@@ -611,22 +608,23 @@ export function Chat({
                           from={since(step.at)}
                         />
                       </>
+                    ) : status === 'working' ? (
+                      <span className={step?.carded ? 'working-text' : 'cursor working-text'}>
+                        {workingText(turn, turns.at(-1), groupOpen)}
+                      </span>
                     ) : (
                       <>
-                        {status === 'working' ? (
-                          <span className="cursor">
-                            {t('work.duck', { verb: pick('work.verbs', start?.turn).toLowerCase() })}
-                          </span>
-                        ) : (
-                          t('chat.waiting')
-                        )}{' '}
-                        {/* waiting: since the request it waits on, not since the turn began */}
-                        <Elapsed from={status === 'working' ? lastStart : since(pendingApproval(k)?.ts ?? lastStart)} />
+                        {t('chat.waiting')} <Elapsed from={since(pendingApproval(k)?.ts ?? lastStart)} />
                       </>
                     )}
-                    {status === 'working' && !step && tipsOn(prefs().tips) && (
+                    {tips && (
                       <div className="working-tip">
-                        ⎿ {t('work.tip')}: {pick('work.tipsApp', start?.turn)}
+                        ⎿ {t('work.tip')}: {tips[turn % tips.length]}
+                      </div>
+                    )}
+                    {status === 'working' && (
+                      <div className="working-time">
+                        <Elapsed from={lastStart} />
                       </div>
                     )}
                   </div>

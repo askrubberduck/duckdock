@@ -271,20 +271,25 @@ export const liveLines = (tail: string, n: number) => tail.replace(/\s+$/, '').s
 
 // The running turn's current step, for the working line: a call the agent is still writing (store.ts state.pending):
 // its row's title (stepOf, never the raw name), at: when it began; carded: a call or ! shell of this turn still
-// running, whose own row names it, so the working line names none (a second copy of the row) and shows no tip.
+// running, whose row already has its own spinner.
 export function nowStep(
   evs: SessionEvent[],
   pending?: { name: string; at: number },
-): { text: string; at: number; carded?: never } | { carded: true } | undefined {
-  if (pending && !hiddenTool(pending.name))
-    return { text: stepOf({ name: pending.name, input: {} }, undefined, undefined, true).title, at: pending.at }
+): { text: string; at: number; carded?: true } | { text?: never; at?: never; carded: true } | undefined {
+  const named =
+    pending && !hiddenTool(pending.name)
+      ? { text: stepOf({ name: pending.name, input: {} }, undefined, undefined, true).title, at: pending.at }
+      : undefined
   const ended = new Set<string>()
   for (let i = evs.length - 1; i >= 0; i--) {
     const e = evs[i]!
-    if (e.type === 'turn_start') return
+    if (e.type === 'turn_start') break
     if (e.type === 'tool_result' || e.type === 'shell_end') ended.add(e.id)
-    else if (e.type === 'shell' && !ended.has(e.id)) return { carded: true }
-    else if (e.type === 'tool_call' && !e.parent && !ended.has(e.id) && kindIn(e) !== 'todo' && !hiddenTool(e.name))
-      return { carded: true }
+    else if (
+      (e.type === 'shell' && !ended.has(e.id))
+      || (e.type === 'tool_call' && !e.parent && !ended.has(e.id) && kindIn(e) !== 'todo' && !hiddenTool(e.name))
+    )
+      return named ? { ...named, carded: true } : { carded: true }
   }
+  return named
 }

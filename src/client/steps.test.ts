@@ -301,6 +301,11 @@ test("a command's end, exit code, live lines; the working line's step is the lat
     carded: true,
   })
   expect(nowStep([...evs, ev({ type: 'shell', id: 'd', command: 'ls' }, 4)])).toEqual({ carded: true })
+  expect(nowStep([...evs, ev({ type: 'shell', id: 'd', command: 'ls' }, 4)], { name: 'Read', at: 5000 })).toEqual({
+    text: t('step.readLive'),
+    at: 5000,
+    carded: true,
+  })
   // a call still being written: its row's title (stepOf), never the raw name
   const now = (name: string) => nowStep(evs, { name, at: 5000 })
   expect([now('edit'), now('mcp__duckdock__feed_post'), now('mcp__linear__get_issue')]).toEqual([
