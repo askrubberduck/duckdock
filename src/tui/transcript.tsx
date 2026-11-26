@@ -21,6 +21,7 @@ import {
   saidBySub,
   agentWho,
   exitCode,
+  foldHead,
   liveLines,
   nowStep,
   runEnd,
@@ -48,8 +49,10 @@ import { ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import { changeAt, planHead, readLines, disputeState, toolArg, toolLabel } from '../client/tools.ts'
 import {
   type Ev,
+  type Group,
   type Item,
   type Thread,
+  collapse,
   foldThreads,
   groupTurns,
   lineAsk,
@@ -71,15 +74,15 @@ export const LineItem = createContext<Pick<FactoryItem, 'dispute'> | undefined>(
 export const chatNear = (near: string, id: string) =>
   state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id)
 
-// A transcript entry: an item of the shared model (client/transcript.ts), or a run of board posts with one chat
-// (boardRuns), one line at its last member (foldThreads).
-export type Shown = Item | Thread
+// A transcript entry: an item of the shared model (client/transcript.ts), a run of back-to-back steps (collapse), or a
+// run of board posts with one chat (boardRuns), one line at its last member (foldThreads).
+export type Shown = Item | Group | Thread
 // The transcript's turns, each with its shown items, and prev: the latest earlier turn's model (look.ts turnFoot names
-// the model only when it changes).
-export function turnsOf(es: SessionEvent[]) {
+// the model only when it changes). cuts: when lane cards came (collapse).
+export function turnsOf(es: SessionEvent[], cuts: number[] = []) {
   const ts = groupTurns(es),
     shown = foldThreads(
-      ts.map((x) => x.items),
+      ts.map((x) => collapse(x, cuts)),
       boardRuns(es),
     ),
     prev = prevModels(es)
@@ -306,6 +309,11 @@ function From({
 const SHELL = 20 // a shell's output lines shown while not open
 const LIVE = 5 // a running command's last output lines shown under its row
 // A running command's spinner and age, at its row's right (hostd's clock may be ahead: never later than now).
+// A running fold's spinner, beside its chevron.
+function Spin() {
+  useTick(true)
+  return <span>{`${spinFrame()} `}</span>
+}
 function RunAge({ from }: { from: number }) {
   useTick(true)
   const now = Date.now()
@@ -450,14 +458,14 @@ export const Entry = memo(
     open: boolean
     syntax: SyntaxStyle
     width: number
-    toggle?: (seq: number) => void
+    toggle?: (seq: number, shown?: boolean) => void // shown: how it shows now (a live group opens by itself)
     live?: string
     turn?: boolean // its turn is the chat's live one (callRuns)
     bg?: boolean // a running background task carries its call on (store.ts taskRuns): it runs past its turn
     sub?: LiveBlock[] // an Agent call's: its sub-agent's blocks still being written
     ask?: Session['asking']
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
-    opens?: ReadonlySet<number> // a thread's: its members opened one by one
+    opens?: ReadonlyMap<number, boolean> // a thread's or a group's: its members opened one by one; none: as the group
     ctxOpen?: boolean // a user item's context shown (ctxKey)
   }): ReactNode {
     const item = useContext(LineItem),
@@ -492,7 +500,7 @@ export const Entry = memo(
           key={k.seq}
           i={k}
           pending={false}
-          open={!!opens?.has(openKey(k))}
+          open={!!opens?.get(openKey(k))}
           syntax={syntax}
           width={width}
           toggle={toggle}
@@ -507,6 +515,67 @@ export const Entry = memo(
         >
           {head}
           {open && i.items.map(one)}
+        </box>
+      )
+    }
+    if (i.k === 'group') {
+      // back-to-back steps (collapse), one line as a thread: count, kinds, failures, +/-; open, its steps on a │ line
+      const h = foldHead(i.steps),
+        stat = h.add || h.del ? ` +${h.add} −${h.del}` : '',
+        run = i.items.findLast((x) => x.k === 'tool' && !x.result) // live: its output
+      return (
+        <box
+          flexDirection="column"
+          marginTop={1}
+          flexShrink={0}
+        >
+          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own, open)}>
+            <text
+              fg={C.dim}
+              wrapMode="none"
+              flexGrow={1}
+              flexShrink={1}
+            >
+              {open ? '▾ ' : '▸ '}
+              {i.live && <Spin />}
+              <span fg={C.text}>{tn('count.steps', h.n)}</span>
+              {`  ${h.kinds.map((k) => KIND[k]).join(' ')}`}
+              {h.failed > 0 && <span fg={C.err}>{`  ${h.failed} ✕`}</span>}
+            </text>
+            {stat && (
+              <text
+                fg={C.dim}
+                wrapMode="none"
+                flexShrink={0}
+              >
+                {stat}
+              </text>
+            )}
+          </Click>
+          {open && (
+            <box
+              flexDirection="column"
+              border={['left']}
+              borderColor={C.dim}
+              paddingLeft={1}
+              flexShrink={0}
+            >
+              {i.items.map((k) => (
+                <Entry
+                  key={k.seq}
+                  i={k}
+                  pending={false}
+                  open={opens ? !!opens.get(openKey(k)) : open}
+                  syntax={syntax}
+                  width={width - 2}
+                  toggle={toggle}
+                  turn={turn}
+                  live={k === run ? live : undefined}
+                  go={go}
+                />
+              ))}
+            </box>
+          )}
         </box>
       )
     }

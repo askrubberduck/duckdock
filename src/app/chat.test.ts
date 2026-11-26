@@ -5,7 +5,7 @@ import { renderToString } from 'react-dom/server'
 
 import { fmtTime } from '../client/look.ts'
 import { createMockClient } from '../client/mock.ts'
-import { foldCaption } from '../client/steps.ts'
+import { foldCaption, foldHead } from '../client/steps.ts'
 import { state, timer } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
 import { collapse, duration, groupTurns, type Tool } from '../client/transcript.ts'
@@ -72,7 +72,7 @@ test('tools: call+result by id, orphan result, approval merged by id or its own 
   expect(turn!.items.flatMap((i) => (i.k === 'done' ? [[i.e.id, i.call]] : []))).toEqual([['orphan', undefined]]) // DD-180
 })
 
-test('collapse: ≥3 tools fold, the last text stays, a running turn keeps its last call and pending approval', () => {
+test('collapse: 2+ steps fold, thinking counts, the last text stays, a running call goes inside a live group, an unanswered approval stays out', () => {
   const done = groupTurns(
     evs(
       { type: 'turn_start', turn: 1 },
@@ -106,28 +106,64 @@ test('collapse: ≥3 tools fold, the last text stays, a running turn keeps its l
       ),
     )[0]!,
   )
-  expect(edits[0]).toMatchObject({ k: 'group', add: 4, del: 2 })
+  expect(edits[0]!.k === 'group' && foldHead(edits[0]!.steps)).toEqual({
+    n: 3,
+    kinds: ['edit'],
+    failed: 1,
+    add: 4,
+    del: 2,
+  })
 
-  const two = groupTurns(
-    evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), res('2'), { type: 'turn_end', turn: 1 }),
-  )[0]!
-  expect(kinds(collapse(two))).toEqual(['tool', 'tool'])
+  const two = collapse(
+    groupTurns(
+      evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), res('2'), { type: 'turn_end', turn: 1 }),
+    )[0]!,
+  )
+  expect(two).toMatchObject([{ k: 'group', live: false }])
 
-  const running = groupTurns(
-    evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), res('2'), call('3'), res('3'), call('4')),
-  )[0]!
-  const r = collapse(running)
-  expect(kinds(r)).toEqual(['group', 'tool'])
-  expect(r[1]).toMatchObject({ id: '4' })
-  expect(r[1]!.k === 'tool' && r[1]!.result).toBe(undefined)
+  const one = collapse(
+    groupTurns(evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), { type: 'turn_end', turn: 1 }))[0]!,
+  )
+  expect(kinds(one)).toEqual(['tool'])
 
-  // a call still running while later ones end (codex) stays out of the fold
+  const thinking = collapse(
+    groupTurns(
+      evs({ type: 'turn_start', turn: 1 }, { type: 'thinking', text: 'hm' }, call('1', 'Read'), res('1'), {
+        type: 'turn_end',
+        turn: 1,
+      }),
+    )[0]!,
+  )
+  expect(thinking[0]!.k === 'group' && foldHead(thinking[0]!.steps)).toMatchObject({ n: 2, kinds: ['think', 'read'] })
+
+  // a running 4th call: inside the group, which is live
+  const running = collapse(
+    groupTurns(
+      evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), res('2'), call('3'), res('3'), call('4')),
+    )[0]!,
+  )
+  expect(running).toMatchObject([{ k: 'group', live: true }])
+  expect(running[0]!.k === 'group' && running[0]!.items.map((x) => x.k === 'tool' && x.id)).toEqual([
+    '1',
+    '2',
+    '3',
+    '4',
+  ])
+
+  // a call still running while later ones end (codex): inside the group too
   const long = collapse(
     groupTurns(
       evs({ type: 'turn_start', turn: 1 }, call('1'), ...['2', '3', '4', '5'].flatMap((id) => [call(id), res(id)])),
     )[0]!,
   )
-  expect(long.map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['1', 'group', '5'])
+  expect(long).toMatchObject([{ k: 'group', live: true }])
+  expect(long[0]!.k === 'group' && long[0]!.items.length).toBe(5)
+
+  // an interrupted turn's call never ran on: its group is not live
+  const cut = collapse(
+    groupTurns(evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), { type: 'turn_end', turn: 1 }))[0]!,
+  )
+  expect(cut).toMatchObject([{ k: 'group', live: false }])
 
   const asking = groupTurns(
     evs(
@@ -139,7 +175,7 @@ test('collapse: ≥3 tools fold, the last text stays, a running turn keeps its l
       call('5'),
     ),
   )[0]!
-  expect(collapse(asking).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['1', '2', '3', 'q', '5']) // running calls stay in view
+  expect(collapse(asking).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['group', 'q', '5']) // the approval in view
 })
 
 test('a fold says what was done, commands with their result, and keeps its lines; ToolSearch shows nowhere and counts in no fold', () => {
@@ -168,9 +204,12 @@ test('a fold says what was done, commands with their result, and keeps its lines
   if (g?.k !== 'group') throw new Error('no fold')
   const head = () => renderToString(createElement(GroupRow, { g, open: false, toggle: () => {}, running: false }))
   expect(foldCaption(g.steps)).toBe('read 3 files, 1 edit, 1 command ✓')
-  expect(head().replaceAll('<!-- -->', '')).toContain(
-    '1 command ✓</span><span class="stat"><span class="add">+1</span> <span class="del">−2</span>',
-  )
+  // the head: its count, kinds and +/-; the caption only its tooltip
+  const h = head().replaceAll('<!-- -->', '')
+  expect(h).toContain('title="read 3 files, 1 edit, 1 command ✓"')
+  expect(h).toContain('<span>5 steps</span>')
+  expect(h).toContain('<span class="stat"><span class="add">+1</span> <span class="del">−2</span>')
+  expect(h.match(/<svg/g)).toHaveLength(4) // the chevron, then read, edit, shell once each
   setLang('ru')
   expect(foldCaption(g.steps)).toBe('прочитал 3 файла, 1 правка, 1 команда ✓')
   // failed commands: their count and the failures
@@ -258,7 +297,7 @@ test('two pending approvals both stay cards', () => {
       { type: 'approval_request', id: 'p2', tool: 'Edit', input: {} },
     ),
   )
-  expect(collapse(turn!).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['1', '2', '3', 'p1', 'p2'])
+  expect(collapse(turn!).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['group', 'p1', 'p2'])
 })
 
 test('a turn without turn_end is cut by the next turn_start; its trailing user message moves on', () => {
@@ -725,6 +764,8 @@ test("steps: one row each with its kind icon, the agent's description as title, 
         { type: 'user', text: 'go' },
         { type: 'turn_start', turn: 1 },
         { type: 'thinking', text: 'I should check the rules first.\nThen edit.' },
+        { type: 'turn_end', turn: 1 }, // a turn each: back-to-back steps would fold
+        { type: 'turn_start', turn: 2 },
         {
           type: 'tool_call',
           id: 'b',
@@ -732,10 +773,12 @@ test("steps: one row each with its kind icon, the agent's description as title, 
           input: { command: 'gh stack --help', description: 'Check gh-stack' },
         },
         { type: 'tool_result', id: 'b', output: 'Exit code 128\nStacked PRs let you', isError: true },
+        { type: 'turn_end', turn: 2 },
+        { type: 'turn_start', turn: 3 },
         { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts', old_string: 'x', new_string: 'y\nz' } },
         { type: 'tool_result', id: 'e', output: 'ok', isError: false },
         { type: 'assistant_text', text: 'done' },
-        { type: 'turn_end', turn: 1 },
+        { type: 'turn_end', turn: 3 },
       ),
     }),
   )
@@ -1057,8 +1100,10 @@ test('a call a running background task carries on runs past its turn', () => {
           { type: 'user', text: 'go' },
           { type: 'turn_start', turn: 1 },
           { type: 'tool_call', id: 'a', name: 'Agent', input: { description: 'look' }, kind: 'agent' },
+          { type: 'turn_end', turn: 1 }, // a turn each: two calls would fold
+          { type: 'turn_start', turn: 2 },
           { type: 'tool_call', id: 't', name: 'Bash', input: { command: 'npm run dev' } },
-          { type: 'turn_end', turn: 1 },
+          { type: 'turn_end', turn: 2 },
         ),
       }),
     )

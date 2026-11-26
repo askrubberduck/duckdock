@@ -28,13 +28,15 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { reveal, toggleRow, wsRows } from './panel.tsx'
-import { Entry, Omitted, RemoteLine, TurnFoot, turnsOf, useLinkClick, Working } from './transcript.tsx'
+import { Entry, Omitted, RemoteLine, type Shown, TurnFoot, turnsOf, useLinkClick, Working } from './transcript.tsx'
 import { C, Click } from './views.tsx'
 
 import tokensCss from '../app/ui/tokens.css' with { type: 'text' }
 
 // The entries the transcript shows, its footers aside (screen/chat.tsx renders them per turn).
-const shown = (es: SessionEvent[]) => turnsOf(es).flatMap((x) => x.shown)
+// These tests pin the rows of steps: a fold's steps as they show open (its own test below pins the fold).
+const unfold = (xs: Shown[]) => xs.flatMap((i) => (i.k === 'group' ? i.items : [i]))
+const shown = (es: SessionEvent[]) => unfold(turnsOf(es).flatMap((x) => x.shown))
 
 test("the palette is the app's dark tokens: every color a #rrggbb hex, text the dark --fg", () => {
   for (const [k, v] of Object.entries(C)) expect([k, v]).toEqual([k, expect.stringMatching(/^#[0-9a-f]{6}$/i)])
@@ -223,7 +225,7 @@ async function frame(
       <box flexDirection="column">
         {turns.map(({ turn: x, shown, prev }) => (
           <Fragment key={x.seq}>
-            {shown.map((i) => (
+            {unfold(shown).map((i) => (
               <Entry
                 key={openKey(i)}
                 i={i}
@@ -1532,4 +1534,76 @@ test('two board posts with one chat stay unfolded; a message of the human ends a
   expect(f).not.toContain('thread with')
   expect(f).toContain('↗ # reply on the feed · Other')
   expect(f).toContain('Ours do not overlap')
+})
+
+test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click opens it on a │ line; a live one is open, spins, and closes by a click', async () => {
+  const steps: AgentEvent[] = [
+    { type: 'turn_start', turn: 1 },
+    { type: 'thinking', text: 'look first' },
+    { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'make' } },
+    { type: 'tool_result', id: 'b', output: 'Exit code 2', isError: true },
+    { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts', old_string: 'x', new_string: 'y\nz' } },
+  ]
+  const mount = async (es: AgentEvent[]) => {
+    const [g] = turnsOf(
+      es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
+    ).flatMap((x) => x.shown)
+    if (g?.k !== 'group') throw new Error('no fold')
+    // as the chat screen: what the human toggled, else a live group open
+    const E = () => {
+      const r = useRenderer()
+      const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
+      const [seqs, set] = useState(new Map<number, boolean>())
+      return (
+        <Entry
+          i={g}
+          pending={false}
+          open={seqs.get(openKey(g)) ?? g.live}
+          syntax={st}
+          width={60}
+          toggle={(k, shown) => set((m) => new Map(m).set(k, !shown))}
+          opens={seqs}
+        />
+      )
+    }
+    const s = await testRender(<E />, { width: 60, height: 12 })
+    const lines = async () => {
+      await act(async () => {
+        await s.renderOnce()
+      })
+      return s
+        .captureCharFrame()
+        .split('\n')
+        .map((l) => l.trimEnd())
+    }
+    const click = async () => {
+      const y = (await lines()).findIndex((l) => l.includes('steps'))
+      await act(async () => {
+        await s.mockMouse.click(2, y)
+      })
+    }
+    return { s, lines, click }
+  }
+  const done = await mount([
+    ...steps,
+    { type: 'tool_result', id: 'e', output: 'ok', isError: false },
+    { type: 'turn_end', turn: 1 },
+  ])
+  const closed = (await done.lines()).filter(Boolean)
+  expect(closed).toHaveLength(1)
+  expect(closed[0]).toMatch(/^▸ 3 steps {2}✻ \$ ✎ {2}1 ✕ +\+2 −1$/)
+  await done.click()
+  const open = (await done.lines()).filter(Boolean)
+  expect(open[0]).toStartWith('▾ 3 steps')
+  expect(open.slice(1).every((l) => l.startsWith('│'))).toBe(true)
+  expect(open.join('\n')).toContain('make')
+  done.s.renderer.destroy()
+
+  const live = await mount(steps)
+  const on = (await live.lines()).filter(Boolean)
+  expect(on[0]).toMatch(/^▾ \S 3 steps/)
+  expect(on.join('\n')).toContain('make')
+  await live.click()
+  expect((await live.lines()).filter(Boolean)).toEqual([expect.stringMatching(/^▸ \S 3 steps/)])
+  live.s.renderer.destroy()
 })

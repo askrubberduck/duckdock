@@ -5,7 +5,7 @@ import { mapClaudeMessage } from '../adapters/claude.ts'
 import { mapCodexNotification } from '../adapters/codex.ts'
 import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
 import type { AdapterEvent, SessionEvent } from '../protocol.ts'
-import { exitCode, liveLines, nowStep, runEnd, saidBySub, type Step, stepOf, thinkStep } from './steps.ts'
+import { exitCode, foldHead, liveLines, nowStep, runEnd, saidBySub, type Step, stepOf, thinkStep } from './steps.ts'
 import { groupTurns, type Item } from './transcript.ts'
 
 // A log's steps as the app's rows make them: its turns' items (subagent steps after their Agent call), each tool
@@ -299,4 +299,26 @@ test("an Agent call's report its sub-agent's last text already says shows once",
   expect(saidBySub('Ducks swim.', 'Geese fly.')).toBe(false)
   expect(saidBySub(undefined, 'Ducks swim.')).toBe(false)
   expect(saidBySub('', '')).toBe(false) // no report: nothing to hide
+})
+
+test("a fold's head: each kind once in step order, at most 4; the failed steps; the lines its edits changed", () => {
+  const step = (kind: Step['kind'], isError = false, add = 0, del = 0): Step => ({
+    kind,
+    title: '',
+    preview: '',
+    isError,
+    change: add || del ? { path: 'a.ts', write: false, capped: false, add, del, lines: [] } : null,
+    done: true,
+  })
+  expect(
+    foldHead([
+      step('shell'),
+      step('read'),
+      step('shell', true),
+      step('think'),
+      step('edit', false, 3, 1),
+      step('search'),
+      step('edit', true),
+    ]),
+  ).toEqual({ n: 7, kinds: ['shell', 'read', 'think', 'edit'], failed: 2, add: 3, del: 1 })
 })

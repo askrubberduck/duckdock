@@ -2,7 +2,7 @@
 // one item, steps collapsed into groups, a turn's duration, an item's open key and where a lane card goes.
 import type { ApprovalDecision, SessionEvent, SessionId } from '../protocol.ts'
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from './board.ts'
-import { hiddenIds, lastTodos, omittedOf, stepOf, type Step } from './steps.ts'
+import { FOLD_MIN, hiddenIds, lastTodos, omittedOf, stepOf, thinkStep, type Step } from './steps.ts'
 import { deliveredOf, isAgentTool, shownEvents } from './store.ts'
 import {
   duckActOf,
@@ -62,9 +62,8 @@ export interface Group {
   k: 'group'
   seq: number
   items: Item[]
-  steps: Step[] // its tools' (foldCaption)
-  add: number
-  del: number
+  steps: Step[] // its tools' and thinking's (foldHead, foldCaption)
+  live: boolean // a tool in it runs: no result yet, no turn_end
 }
 
 // A run of board posts with one chat (boardRuns), folded into one row at its last member; its members leave their
@@ -289,8 +288,8 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   return turns
 }
 
-// Always shown: user messages, errors, a pending approval, the turn's last text and, while it runs, its
-// last tool. What lies between folds into a group once it holds ≥3 tools.
+// Always shown: user messages, errors, an unanswered approval and the turn's last text. What lies between folds into
+// a group once it holds FOLD_MIN steps (tool calls and thinking); a running call goes inside, its group live.
 export const planItem = (i: Item) =>
   i.k === 'tool' ? planOf(i.ask ?? (i.call && { tool: i.call.name, input: i.call.input })) : undefined
 
@@ -318,7 +317,6 @@ export const turnFrom = (turn: Turn) => Math.min(turn.start, ...turn.items.map(t
 // cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
 export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === 'text')
-  const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === 'tool')
   const keep = (i: Item) =>
     i.k === 'user'
     || i.k === 'shell'
@@ -331,28 +329,26 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
     || i.k === 'todos'
     || i.k === 'review'
     || i === lastText
-    || i === lastTool
     || !!planItem(i)
     || !!lineAsk(i)
     || !!verdictCall(i)
     || (i.k === 'tool' && /^(effect|say)$/.test(duckActOf(toolName(i)) ?? '')) // duckdock's: never folded
-    || (i.k === 'tool' && !i.result && !turn.end) // still running (codex keeps one while later ones end): in view
+    || (i.k === 'tool' && !!i.ask && !i.decision) // waits for the human: in view
   const out: (Item | Group)[] = []
   let run: Item[] = []
   const flush = () => {
-    const tools = run.filter((i): i is Tool => i.k === 'tool')
-    if (tools.length < 3) out.push(...run)
-    else {
-      const steps = tools.map((x) => stepOf(callOf(x), x.result))
+    const steps = run.flatMap((i) =>
+      i.k === 'tool' ? [stepOf(callOf(i), i.result)] : i.k === 'think' ? [thinkStep(i.e.text)] : [],
+    )
+    if (steps.length < FOLD_MIN) out.push(...run)
+    else
       out.push({
         k: 'group',
         seq: run[0]!.seq,
         items: run,
         steps,
-        add: steps.reduce((n, s) => n + (s.change?.add ?? 0), 0),
-        del: steps.reduce((n, s) => n + (s.change?.del ?? 0), 0),
+        live: !turn.end && run.some((i) => i.k === 'tool' && !i.result),
       })
-    }
     run = []
   }
   for (const i of turn.items) {
@@ -386,8 +382,9 @@ export const omittedIn = (i: Item) =>
 
 export const duration = (turn: Turn) => (turn.end?.ts ?? turn.last) - turn.start
 
-// What opens a shown item (a frontend's opened set): its seq; a thread's, minus its seq (its first member opens alone).
-export const openKey = (i: Item | Group | Thread) => (i.k === 'thread' ? -i.seq : i.seq)
+// What opens a shown item (a frontend's opened set): its seq; a thread's or a group's, minus its seq (its first member
+// opens alone).
+export const openKey = (i: Item | Group | Thread) => (i.k === 'thread' || i.k === 'group' ? -i.seq : i.seq)
 // A user item's context line opens apart from its pastes: minus its seq too (a user item is never a thread).
 export const ctxKey = (i: Item) => -i.seq
 

@@ -245,7 +245,7 @@ export function Chat({
   const target = state.target?.k === k ? state.target : null
   const [stuck, setStuck] = useState(!target)
   const seen = useRef(0) // events when the user scrolled away
-  const [open, setOpen] = useState<Set<number>>(new Set())
+  const [open, setOpen] = useState<Map<number, boolean>>(new Map()) // groups and threads the human opened or closed
   const cleared = useCleared(events)
   // length: the store may append in place
   // A lane card goes where it happened (ts): before the first turn, or in the turn it came in, before the first item
@@ -297,7 +297,7 @@ export function Chat({
     const holds = at && Number(at.dataset.seq) <= target.seq && Number(at.dataset.last) >= target.seq
     if (!holds) notify(t('toast.matchGone'), 'error')
     if (at) {
-      if (holds && at.dataset.group) setOpen((s) => new Set(s).add(Number(at.dataset.seq)))
+      if (holds && at.dataset.group) setOpen((s) => new Map(s).set(Number(at.dataset.seq), true))
       c.scrollTop += at.getBoundingClientRect().top - c.getBoundingClientRect().top - Math.floor(c.clientHeight / 3)
       const row = at.nextElementSibling
       row?.classList.add('hit-flash')
@@ -337,12 +337,8 @@ export function Chat({
     if (atEnd !== stuck) setStuck(atEnd)
     if (c.scrollTop < 40 && hasOlder && !cleared.hidden) loadOlder()
   }
-  const toggle = (seq: number) =>
-    setOpen((s) => {
-      const n = new Set(s)
-      n.has(seq) ? n.delete(seq) : n.add(seq)
-      return n
-    })
+  // shown: how it shows now (a live group opens by itself), its toggle the opposite, kept
+  const toggle = (seq: number, shown: boolean) => setOpen((s) => new Map(s).set(seq, !shown))
   const start = events.findLast((e) => e.type === 'turn_start')
   const src = from && !planMirror(events, from) ? link(from) : undefined // a plan's hand-off: its mirror block links it
   const lastStart = turnSince(k, start, turns.at(-1)?.turn.start)
@@ -458,16 +454,16 @@ export function Chat({
                           ) : i.k === 'thread' ? (
                             <ThreadRow
                               x={i}
-                              open={open.has(i.seq)}
-                              toggle={() => toggle(i.seq)}
+                              open={open.get(i.seq) ?? false}
+                              toggle={() => toggle(i.seq, open.get(i.seq) ?? false)}
                               running={live}
                               link={link}
                             />
                           ) : i.k === 'group' ? (
                             <GroupRow
                               g={i}
-                              open={open.has(i.seq)}
-                              toggle={() => toggle(i.seq)}
+                              open={open.get(i.seq) ?? i.live}
+                              toggle={() => toggle(i.seq, open.get(i.seq) ?? i.live)}
                               running={live}
                             />
                           ) : (

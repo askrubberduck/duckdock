@@ -10,7 +10,7 @@ import { type useRenderer } from '@opentui/react'
 import { useState, useRef, useEffect, useCallback } from 'react'
 
 import { pinned, hasOlder, loadOlder, notify, release, state, type Key } from '../../client/store.ts'
-import { openKey, type Thread } from '../../client/transcript.ts'
+import { openKey, type Group, type Thread } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { type Placed, scrollPct, anchorOf, thumb, edgeTop, newBelow, restoreTop } from '../keys.ts'
 import { seqAt } from '../transcript.tsx'
@@ -160,12 +160,16 @@ export function useScroll(m: ScrollModel) {
     if (!target?.ready) return
     let n = 0
     const seqOf = (e: Placed) => Number(e.id.slice(3))
-    // a thread's member: the thread's line (at its last member), opened
+    // a thread's member: the thread's line (at its last member), opened; a group's: its line, opened
     const run = turns
         .flatMap((x) => x.shown)
-        .find((x): x is Thread => x.k === 'thread' && x.run.seqs.includes(target.seq)),
+        .find((x): x is Thread | Group =>
+          x.k === 'thread'
+            ? x.run.seqs.includes(target.seq)
+            : x.k === 'group' && x.seq <= target.seq && target.seq <= x.items.at(-1)!.seq,
+        ),
       seq = run ? seqAt(run) : target.seq
-    if (run && !(opened.k === cur?.key && opened.seqs.has(openKey(run)))) toggleStep(openKey(run))
+    if (run && !(opened.k === cur?.key && opened.seqs.get(openKey(run)))) toggleStep(openKey(run), false)
     const put = () => {
       const b = mainRef.current,
         es = b ? entries(b) : []

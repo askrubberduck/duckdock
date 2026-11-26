@@ -45,6 +45,7 @@ import {
 } from '../transcript.tsx'
 import { C, Click, prsOf } from '../views.tsx'
 
+const NO_SEQS: ReadonlyMap<number, boolean> = new Map()
 type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
   & Pick<
     Chat,
@@ -138,7 +139,9 @@ export function transcriptView(m: TranscriptViewModel) {
           open={openLink}
         />
       ))
-  const mine = (i: Shown) => opened.k === cur?.key && opened.seqs.has(openKey(i))
+  // what the human opened or closed in this chat; a live group opens by itself
+  const seqs = opened.k === cur?.key ? opened.seqs : NO_SEQS,
+    mine = (i: Shown) => seqs.get(openKey(i)) ?? (i.k === 'group' && i.live)
   // no chat title: the open tab shows it; model, limits, cost and age are on the status line
   const rv = ws?.review,
     verdict = rv ? `${t('review.chip', { mark: rv.pass === null ? '…' : rv.pass ? '✓' : '✗', n: rv.round })} · ` : '' // first: the title is cut at its end
@@ -202,8 +205,15 @@ export function transcriptView(m: TranscriptViewModel) {
               <Fragment key={turn.seq}>
                 {n === 0 && cards(-1, 0)}
                 {shown.map((i, j) => {
-                  const ev = i.k === 'tool' ? i.ask : i.k === 'thread' ? undefined : i.e, // what may wait for the human
-                    id = i.k === 'tool' ? i.id : i.k === 'shell' ? i.e.id : undefined
+                  const ev = i.k === 'tool' ? i.ask : i.k === 'thread' || i.k === 'group' ? undefined : i.e, // what may wait for the human
+                    id =
+                      i.k === 'tool'
+                        ? i.id
+                        : i.k === 'shell'
+                          ? i.e.id
+                          : i.k === 'group'
+                            ? i.items.flatMap((x) => (x.k === 'tool' && !x.result ? [x.id] : [])).at(-1) // its running step's
+                            : undefined
                   return (
                     <Fragment key={openKey(i)}>
                       {cards(n, j)}
@@ -211,7 +221,7 @@ export function transcriptView(m: TranscriptViewModel) {
                         id={`ev-${seqAt(i)}`}
                         flexShrink={0}
                       >
-                        {i.seq === briefSeq && i.k !== 'thread' && !open && !mine(i) ? (
+                        {i.seq === briefSeq && i.k === 'user' && !open && !mine(i) ? (
                           <Click click={() => toggleStep(i.seq)}>
                             <text
                               height={1}
@@ -226,12 +236,8 @@ export function transcriptView(m: TranscriptViewModel) {
                             i={i}
                             pending={!!ev && (ev === pending || ev === quest || unsent.includes(ev))}
                             open={open || mine(i)}
-                            opens={i.k === 'thread' && opened.k === cur?.key ? opened.seqs : undefined}
-                            ctxOpen={
-                              i.k === 'user'
-                              && !!i.e.context
-                              && (open || (opened.k === cur?.key && opened.seqs.has(ctxKey(i))))
-                            }
+                            opens={i.k === 'thread' || (i.k === 'group' && !open) ? seqs : undefined} // /expand: a group's steps open
+                            ctxOpen={i.k === 'user' && !!i.e.context && (open || !!seqs.get(ctxKey(i)))}
                             syntax={syntax}
                             width={mainW - 5}
                             toggle={toggleStep}
@@ -244,7 +250,7 @@ export function transcriptView(m: TranscriptViewModel) {
                           />
                         )}
                         <Omitted
-                          evs={i.k === 'thread' ? [] : omittedIn(i)}
+                          evs={i.k === 'thread' || i.k === 'group' ? [] : omittedIn(i)}
                           dump={dump}
                         />
                       </box>

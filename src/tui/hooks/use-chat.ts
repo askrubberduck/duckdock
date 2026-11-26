@@ -27,7 +27,6 @@ export function useChat(m: ChatModel) {
   const started = evs?.findLast((e) => e.type === 'turn_start') // the running turn's, while status is working
   const [open, setOpen] = useState(false) // /expand: tool results in full, subagent steps nested
   const cleared = useCleared(evs ?? NONE, open) // /expand shows what came before a clear too
-  const turns = useMemo(() => turnsOf(cleared.events), [cleared.events])
   // The chat's ticket lane (client/ticket-lane.ts): its factory item's run, polled while shown, and the tracker's reading.
   const laneKey = cur ? ticketKey(cur.session.workspace.branch) : undefined,
     laneDep = `${cur?.key}/${laneKey}`
@@ -70,6 +69,10 @@ export function useChat(m: ChatModel) {
     `${laneDep}/${laneItem?.run}`,
   )
   const lane = cur && laneReviews?.length ? chatLane(cur.session, laneList, laneTicket, '', laneReviews) : lane0
+  // a fold never spans a lane card (collapse)
+  const cuts = (lane?.cards ?? []).map((c) => c.ts).filter(Number.isFinite),
+    cutKey = cuts.join()
+  const turns = useMemo(() => turnsOf(cleared.events, cuts), [cleared.events, cutKey])
   const briefSeq = lane && evs ? briefOf(lane, evs) : undefined // folded: ▸ a line, a click or /expand opens it
   // Messages from other chats waiting for this chat's user (unsent to its agent) among the loaded events, marked.
   const unsent = useMemo(() => {
@@ -77,12 +80,13 @@ export function useChat(m: ChatModel) {
     const done = new Set((evs ?? NONE).flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
     return liveEvents(evs ?? NONE).filter((e) => e.type === 'message' && !done.has(e.id))
   }, [evs])
-  const [opened, setOpened] = useState<{ k?: Key; seqs: Set<number> }>({ seqs: new Set() }) // steps opened one by one (a click), this chat's
+  // steps opened or closed one by one (a click), this chat's; shown: how it shows now (a live group opens by itself)
+  const [opened, setOpened] = useState<{ k?: Key; seqs: Map<number, boolean> }>({ seqs: new Map() })
   const toggleStep = useCallback(
-    (seq: number) =>
+    (seq: number, shown?: boolean) =>
       setOpened((o) => {
-        const seqs = new Set(o.k === cur?.key ? o.seqs : [])
-        seqs.has(seq) ? seqs.delete(seq) : seqs.add(seq)
+        const seqs = new Map(o.k === cur?.key ? o.seqs : [])
+        seqs.set(seq, !(shown ?? seqs.get(seq) ?? false))
         return { k: cur?.key, seqs }
       }),
     [cur?.key],
