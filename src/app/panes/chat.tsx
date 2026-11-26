@@ -148,9 +148,11 @@ export const chatBanners = (
     )}
     {wsRow?.ws.archivedAt && (
       <div className="banner warn flat">
-        {wsRow.ws.movedTo ? t('move.archivedNote', { host: wsRow.ws.movedTo.host }) : t('side.archivedNote')}{' '}
+        <span className="grow">
+          {wsRow.ws.movedTo ? t('move.archivedNote', { host: wsRow.ws.movedTo.host }) : t('side.archivedNote')}
+        </span>
         <button
-          className="link"
+          className="sm"
           disabled={!wsRow.host.connected}
           onClick={() => restoreWs(wsRow.host, wsRow.ws)}
         >
@@ -160,9 +162,9 @@ export const chatBanners = (
     )}
     {cur?.session.archivedAt && !wsRow?.ws.archivedAt && (
       <div className="banner warn flat">
-        {t('side.chatArchivedNote')}{' '}
+        <span className="grow">{t('side.chatArchivedNote')}</span>
         <button
-          className="link"
+          className="sm"
           disabled={!cur.host.connected}
           onClick={() => restoreChat(cur.host, cur.session)}
         >
@@ -522,7 +524,14 @@ export const changesAndTerms = (
       {activeTab?.note && (
         <div className="banner warn flat">
           <span className="grow">{t(...activeTab.note)}</span>
-          {activeTab.retry && <button onClick={activeTab.retry}>{t('tab.retry')}</button>}
+          {activeTab.retry && (
+            <button
+              className="sm"
+              onClick={activeTab.retry}
+            >
+              {t('tab.retry')}
+            </button>
+          )}
         </div>
       )}
     </div>

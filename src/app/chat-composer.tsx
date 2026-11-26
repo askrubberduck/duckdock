@@ -28,13 +28,14 @@ import { useSave } from './settings-kit.tsx'
 import { RuleEditor } from './settings-permissions.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
+import { Fold } from './ui/ui.tsx'
 
 type Ask = Ev<'approval_request'>
 
 export const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 
-// What an approval would do, in full: its file changes as diffs, a command wrapped, anything else as its input; then
-// the agent's reason and a wider grant.
+// What an approval would do: its file changes as diffs, a command wrapped, anything else as its input (a long one folded,
+// a click opens it); then the agent's reason and a wider grant.
 function AskPreview({ ask }: { ask: Ask }) {
   const o = (ask.input && typeof ask.input === 'object' ? ask.input : {}) as Record<string, unknown>
   const chs = askChanges(ask.tool, ask.input),
@@ -48,7 +49,9 @@ function AskPreview({ ask }: { ask: Ask }) {
         {ed.body && (
           <>
             <div className="ask-path mono small">{`${ed.body.path} · +${ed.body.add} −${ed.body.del}`}</div>
-            <DiffLines ch={ed.body} />
+            <Fold>
+              <DiffLines ch={ed.body} />
+            </Fold>
             {ed.folded > 0 && <div className="dim small">{tn('ap.ticketFolded', ed.folded)}</div>}
           </>
         )}
@@ -59,16 +62,18 @@ function AskPreview({ ask }: { ask: Ask }) {
     )
   return (
     <>
-      {chs.length ? (
-        chs.map((ch, i) => (
-          <Fragment key={i}>
-            {ch.path && <div className="ask-path mono small">{ch.path}</div>}
-            {ch.lines.length ? <DiffLines ch={ch} /> : <div className="ask-grant small">{t('ap.noDiff')}</div>}
-          </Fragment>
-        ))
-      ) : (
-        <pre className="log ask-what">{what}</pre>
-      )}
+      <Fold>
+        {chs.length ? (
+          chs.map((ch, i) => (
+            <Fragment key={i}>
+              {ch.path && <div className="ask-path mono small">{ch.path}</div>}
+              {ch.lines.length ? <DiffLines ch={ch} /> : <div className="ask-grant small">{t('ap.noDiff')}</div>}
+            </Fragment>
+          ))
+        ) : (
+          <pre className="log ask-what">{what}</pre>
+        )}
+      </Fold>
       {str(o.cwd) && !chs.length && <div className="dim small mono">{t('ap.cwd', { dir: str(o.cwd)! })}</div>}
       {str(o.reason) && <div className="dim small">{str(o.reason)}</div>}
       {str(o.grantRoot) && <div className="ask-grant small">{t('ap.grantRoot', { dir: str(o.grantRoot)! })}</div>}

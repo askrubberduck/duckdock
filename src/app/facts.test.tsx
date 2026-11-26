@@ -125,6 +125,8 @@ test("an approval request: the chat's tool approval and Needs you's document and
     /^<div class="ask strip" role="region" aria-label="[^"]+"><div class="ask-q"><span class="grow">/,
   )
   expect(strip).toContain('<div class="ask-foot"><div class="actions">')
+  // a long command or diff stays under the fold's cap until a click opens it (Fold)
+  expect(strip).toContain('<div class="fold-box shut"><pre class="log ask-what">')
   const m = await factory()
   await m.open('ENG-164')
   const doc = html(m.find((e) => e.props['data-need'] === 'ENG-164')!)
