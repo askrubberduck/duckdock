@@ -1570,6 +1570,7 @@ export const Entry = memo(
     && a.turn === b.turn
     && a.bg === b.bg
     && a.opens === b.opens
+    && Bun.deepEquals(a.sub, b.sub) // a sub-agent's blocks being written
     && a.ctxOpen === b.ctxOpen,
 )
 

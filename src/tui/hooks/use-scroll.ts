@@ -34,27 +34,32 @@ const FADE = (({ r, g, b }) => new Float32Array([0.5, 0, 0, r / 2, 0, 0.5, 0, g 
 )
 // Scrolled up, a change of `key` (a fold that closes at its turn's end, its body gone) keeps the top entry where it
 // was: its place is read in the render, on the layout before the change, and put back once the new one moved it.
-// Another chat: its own place (transcriptRef).
+// Another chat: its own place (transcriptRef). The view scrolled meanwhile (a key, the wheel, the end), another box or
+// another chat: nothing is put back.
+type Kept = { id: string; off: number; y: number; box: ScrollBoxRenderable; top: number }
 export function useKeepTop(ref: { current: ScrollBoxRenderable | null }, chat: unknown, key: string) {
-  const at = useRef<{ chat: unknown; key: string; a?: { id: string; off: number; y: number } }>({ chat, key })
+  const at = useRef<{ chat: unknown; key: string; a?: Kept }>({ chat, key })
   const b = ref.current
   if (at.current.key !== key || at.current.chat !== chat) {
     const es = b && at.current.chat === chat && !atEnd(b) ? entries(b) : [],
       a = b ? anchorOf(es, b.scrollTop) : undefined
-    at.current = { chat, key, a: a && { ...a, y: es.find((e) => e.id === a.id)!.y } }
+    at.current = { chat, key, a: a && { ...a, y: es.find((e) => e.id === a.id)!.y, box: b!, top: b!.scrollTop } }
   }
   useEffect(() => {
     const a = at.current.a
     if (!a) return
-    let n = 0
+    let n = 0,
+      timer: ReturnType<typeof setTimeout> | undefined
     const put = () => {
-      const b = ref.current,
-        x = b && entries(b).find((e) => e.id === a.id)
-      if (!b || !x) return
-      if (x.y === a.y) return void (n++ < 20 && setTimeout(put, 25)) // not laid out yet, or it did not move
+      const b = ref.current
+      if (b !== a.box || b.scrollTop !== a.top) return
+      const x = entries(b).find((e) => e.id === a.id)
+      if (!x) return
+      if (x.y === a.y) return void (n++ < 20 && (timer = setTimeout(put, 25))) // not laid out yet, or it did not move
       b.scrollTop = Math.max(0, x.y + a.off)
     }
     put()
+    return () => clearTimeout(timer)
   }, [chat, key])
 }
 type ScrollModel = Pick<Nav, 'cur' | 'mainRef' | 'view'>
