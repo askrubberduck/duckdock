@@ -560,7 +560,7 @@ test('a collapsed tool output of one long line takes one row: clipped by the wid
     { type: 'tool_call', id: 'm', name: 'mcp__docs__batch', input: { container: { kind: 'project' } } },
     { type: 'tool_result', id: 'm', output: json, isError: false },
     { type: 'tool_call', id: 'ag', name: 'Agent', input: { description: 'look' } },
-    { type: 'tool_result', id: 'ag', output: `${json}\nsecond`, isError: false },
+    { type: 'tool_result', id: 'ag', output: `${json}\nsecond`, isError: true }, // failed: a closed row shows it
     { type: 'tool_result', id: 'gone', output: json, isError: false },
     { type: 'tool_call', id: 'bg', name: 'Agent', input: { description: 'd'.repeat(60) } },
     { type: 'tool_result', id: 'bg', output: 'launched', isError: false },
@@ -575,8 +575,8 @@ test('a collapsed tool output of one long line takes one row: clipped by the wid
     expect.stringMatching(/^  ⎿  \{"verdict":"allow","acks":"x+$/),
   ])
   expect(rows).toContainEqual(expect.stringMatching(/^● Subagent "d+…"$/))
-  // the MCP step; the Agent's header, count, result; the stray result; the background Agent's three rows; its end's two
-  expect(rows).toHaveLength(10)
+  // the MCP step; the Agent's header, count, result; the stray result; the background Agent's two (its launch quiet); its end's two
+  expect(rows).toHaveLength(9)
 })
 
 // claude's Agent call names its agent (a teammate's name, else its subagent type): its rows say who runs.
@@ -620,6 +620,32 @@ test('a step row: a refusal on its call, no allow; a failed command keeps its re
   expect(rows).toContain(`  ⎿  ${t('decision.never')}`)
   expect(rows).toContainEqual(expect.stringMatching(/^\$ Run tests +test +3 tests failed · ✕ 1\.0s$/))
   expect(rows).toContain(`  ${t('chat.steer')}`)
+})
+
+test('a narrow step row keeps its target; a closed agent shows its report only when it failed', async () => {
+  const { f, s } = await frame(
+    [
+      {
+        type: 'tool_call',
+        id: 'b',
+        name: 'Bash',
+        input: { command: 'bun test', description: 'Run the whole test suite of the app' },
+      },
+      { type: 'tool_result', id: 'b', output: '3 tests failed in src/app/chat.test.ts', isError: true },
+      { type: 'tool_call', id: 'ok', name: 'Agent', input: { description: 'look' } },
+      { type: 'tool_result', id: 'ok', output: 'all fine', isError: false },
+      { type: 'tool_call', id: 'no', name: 'Agent', input: { description: 'try' } },
+      { type: 'tool_result', id: 'no', output: 'it broke', isError: true },
+    ],
+    false,
+    40,
+  )
+  s.renderer.destroy()
+  const rows = f.split('\n')
+  expect(rows[0]).toContain('bun test')
+  expect(rows[0]).toEndWith('✕ 1.0s')
+  expect(f).not.toContain('all fine')
+  expect(f).toContain('it broke')
 })
 
 test("a click on a link opens its whole URL: a bare one wrapped over two rows, a markdown link's label; a drag does not", async () => {
@@ -755,7 +781,7 @@ test("a collapsed output's line count survives wide, emoji and tab first lines",
     const { f, s } = await frame(
       [
         { type: 'tool_call', id: 'a', name: 'Agent', input: { description: 'test' } },
-        { type: 'tool_result', id: 'a', output: `${first}\nSECOND`, isError: false },
+        { type: 'tool_result', id: 'a', output: `${first}\nSECOND`, isError: true }, // failed: a closed row shows it
       ],
       false,
       40,

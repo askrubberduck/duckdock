@@ -30,6 +30,7 @@ import {
   foldCaption,
   foldHead,
   liveLines,
+  quietOut,
   runEnd,
   type StepKind,
   stepOf,
@@ -291,7 +292,9 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
             {tn('count.toolUses', uses)}
             {(runs || !r) && ` · ${t(runs ? 'ev.running' : 'chat.interrupted')}`}
             {runs && now && ` · ${now}`}
-            {out && ` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}
+            {out && (
+              <span className={quietOut(r) ? 'out' : 'err'}>{` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}</span>
+            )}
           </span>
         </>
       }
@@ -342,18 +345,14 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const shell = s.kind === 'shell',
     live = liveOf(k, x.id, x.call?.ts, spin) // every running call: its age; a command: its output too
   const why = failReason(s.error, shell && x.result && s.ms !== undefined ? exitCode(out) : undefined)
+  const decision = x.decision && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`))
   return (
     <>
       <Row
         at={openKey(x)}
         className={`tool${bad ? ' bad' : ''}`}
         title={
-          [
-            x.decision && !denied(x.decision) && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`)),
-            s.ms !== undefined && timer(s.ms),
-          ]
-            .filter(Boolean)
-            .join(' · ') || undefined
+          [!denied(x.decision) && decision, s.ms !== undefined && timer(s.ms)].filter(Boolean).join(' · ') || undefined
         }
         head={
           <>
@@ -373,9 +372,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
             <span className="sum">
               <TicketText s={s.preview} />
             </span>
-            {denied(x.decision) && (
-              <span className="err">{(x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`)}</span>
-            )}
+            {denied(x.decision) && <span className="err">{decision}</span>}
             {x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
             {live.age
               ?? (!ch && !(s.act && !s.error) && !(s.error && !why) && (
@@ -413,6 +410,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
           </>
         }
       >
+        {open && decision && !denied(x.decision) && <div className="decided">{decision}</div>}
         {open && !ch && input !== undefined && (
           <pre className="log input">{cmd ?? (typeof input === 'string' ? input : JSON.stringify(input, null, 2))}</pre>
         )}
@@ -1216,16 +1214,16 @@ function ItemBody({
           head={
             <>
               <Icon name={i.e.isError ? 'circleX' : isAgentTool(i.call?.name ?? '') ? 'sparkles' : 'terminal'} />
+              <b>{doneTitle(i.call?.name ?? '')}</b>
               {i.call && (
-                <>
-                  <b>{doneTitle(i.call.name)}</b>
-                  <span className="sum">
-                    {agentWho(i.call.input) && <span className="agent-name">{agentWho(i.call.input)} · </span>}
-                    {`"${summary(i.call.input)}"`}
-                  </span>
-                </>
+                <span className="sum">
+                  {agentWho(i.call.input) && <span className="agent-name">{agentWho(i.call.input)} · </span>}
+                  {`"${summary(i.call.input)}"`}
+                </span>
               )}
-              <span className={`hint${i.e.isError ? '' : ' out'}`}>{out.split('\n')[0]}</span>
+              <span className={`hint${quietOut(i.e) ? ' out' : ''}`}>
+                {quietOut(i.e) ? out.split('\n')[0] : <span className="err">{out.split('\n')[0]}</span>}
+              </span>
             </>
           }
         >

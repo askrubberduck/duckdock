@@ -27,6 +27,7 @@ import {
   foldHead,
   liveLines,
   nowStep,
+  quietOut,
   runEnd,
   stepOf,
   thinkStep,
@@ -836,9 +837,16 @@ export const Entry = memo(
         const s = stepOf(e, r, e.ts),
           ch = s.change
         const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : ''
-        // a failure's reason stays (half the row at most), cut before its command's end is
+        // room for the target first (a third of the row at most); of the rest, the title keeps up to half; the right
+        // (a failure's reason, half the row at most, cut before its command's end is) gets what is left
         const why = failReason(s.error, end && r ? exitCode(r.output) : undefined)
-        const cap = Math.floor(width / (why ? 2 : 3))
+        const room = width - 2,
+          keep = Math.min(s.preview ? s.preview.length + 2 : 0, Math.floor(room / 3)),
+          rest = room - keep,
+          cap = Math.max(
+            0,
+            Math.min(Math.floor(width / (why ? 2 : 3)), rest - Math.min(s.title.length, Math.floor(rest / 2))),
+          )
         const right = why
           ? ` ${cut(why, Math.max(1, cap - 1 - (end ? end.length + 2 : 0)))}${end && ` ·${end}`}`
           : end
@@ -849,9 +857,8 @@ export const Entry = memo(
                 : shell && runs
                   ? ' ⠋ 0:00:00'
                   : '')
-        // the title cut at 45% of the row, its target after it (the app's .tool b)
         const rw = Math.min(right.length, cap),
-          title = cut(s.title, Math.min(width - 2 - rw, Math.floor(width * 0.45)))
+          title = cut(s.title, Math.min(rest - rw, Math.floor(width * 0.45)))
         return (
           <box
             flexDirection="column"
@@ -990,34 +997,36 @@ export const Entry = memo(
               />
             </box>
           )}
-          {r && !dup && (
-            <Gutter
-              g="  ⎿  "
-              fg={r.isError ? C.err : C.dim}
-              top={open && kids.length ? 1 : 0}
-            >
-              {ch ? (
-                <Diff
-                  ch={ch}
-                  open={open}
-                />
-              ) : open && agent && !r.isError ? (
-                <Md
-                  text={out}
-                  syntax={syntax}
-                />
-              ) : open || read ? (
-                <text fg={r.isError ? C.err : C.dim}>
-                  {open ? out || t('panel.noOutput') : tn('tool.read', readLines(out))}
-                </text>
-              ) : (
-                <FirstLine
-                  out={out}
-                  fg={r.isError ? C.err : C.dim}
-                />
-              )}
-            </Gutter>
-          )}
+          {r
+            && !dup
+            && (open || !agent || !quietOut(r)) && ( // a closed agent's success: its result once open
+              <Gutter
+                g="  ⎿  "
+                fg={r.isError ? C.err : C.dim}
+                top={open && kids.length ? 1 : 0}
+              >
+                {ch ? (
+                  <Diff
+                    ch={ch}
+                    open={open}
+                  />
+                ) : open && agent && !r.isError ? (
+                  <Md
+                    text={out}
+                    syntax={syntax}
+                  />
+                ) : open || read ? (
+                  <text fg={r.isError ? C.err : C.dim}>
+                    {open ? out || t('panel.noOutput') : tn('tool.read', readLines(out))}
+                  </text>
+                ) : (
+                  <FirstLine
+                    out={out}
+                    fg={r.isError ? C.err : C.dim}
+                  />
+                )}
+              </Gutter>
+            )}
         </box>
       )
     }
@@ -1055,7 +1064,7 @@ export const Entry = memo(
           </text>
           <Gutter
             g="  ⎿  "
-            fg={C.dim}
+            fg={e.isError ? C.err : C.dim}
           >
             {open ? (
               <Md
@@ -1065,7 +1074,7 @@ export const Entry = memo(
             ) : (
               <FirstLine
                 out={out}
-                fg={C.dim}
+                fg={e.isError ? C.err : C.dim}
               />
             )}
           </Gutter>

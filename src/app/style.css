@@ -1020,9 +1020,16 @@ button.board-ic .icon {
   line-height: var(--lh-xs);
   color: var(--fg-muted);
 }
-.msg-user.steer > .who > .steer-mark {
+/* a steer message: its steer word stays; its time and copy show on hover or focus, and stay in the Tab order */
+.msg-user.steer > .who,
+.msg-user.steer > .who > .reveal {
   visibility: visible;
-} /* its time and copy on hover or focus, as any message's */
+}
+@media (hover: hover) {
+  .msg-user.steer:not(:hover, :focus-within) > .who > :not(.steer-mark) {
+    opacity: 0;
+  }
+}
 /* Not the user's words, received (chat-rows.tsx From): a strip in its source's colour (--c, set from look.ts
    FROM_LOOK), its text folded to 3 lines; one that only reminds or informs a tool row (.recv-line). Sent to another
    chat outlined. */
@@ -1248,7 +1255,7 @@ details.tool {
   min-width: 0;
 }
 /* a step's output: on hover or focus only; an error's reason stays */
-.tool > summary:not(:hover, :focus-within) > .hint.out {
+.tool > summary:not(:hover, :focus-within) .out {
   display: none;
 }
 .tool.bad > .icon,
@@ -1264,6 +1271,9 @@ details.tool > .group-body {
   font: var(--text-md)/var(--lh-md) var(--font-sans);
   color: var(--fg);
 } /* an Agent's steps and report */
+.tool .decided {
+  margin: var(--sp-1) 0 0 22px;
+} /* an opened step's approval: allowed, always allowed (its head says only a refusal) */
 .tool .log {
   margin: var(--sp-1) 0 var(--sp-2) 22px;
   max-height: 300px;

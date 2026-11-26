@@ -8,14 +8,14 @@ import { createMockClient } from '../client/mock.ts'
 import { foldCaption, foldHead } from '../client/steps.ts'
 import { state, timer } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
-import { collapse, duration, groupTurns, openKey, type Tool } from '../client/transcript.ts'
+import { collapse, duration, groupTurns, type Item, openKey, type Tool } from '../client/transcript.ts'
 import type { HostState } from '../client/types.ts'
 import { setLang } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { CODEX_PLAN, type AgentEvent, type BgTask, type SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
-import { OpenEvent, Deliver, GroupRow, ItemView, Omitted } from './chat-rows.tsx'
+import { OpenEvent, Deliver, GroupRow, ItemView, Omitted, Opens } from './chat-rows.tsx'
 import { retryOf, retrySend } from './chat-turns.ts'
 import { Chat } from './chat.tsx'
 
@@ -984,6 +984,33 @@ test('a step row: a refusal says so, an allow goes to its tooltip; its output on
   expect(rows[1]![1]).toContain('<span class="err">never allowed this session</span>')
   expect(rows[2]![1]).toMatch(/^<b>Subagent<\/b>/)
   expect(rows[2]![1]).not.toMatch(/\bdone\b/)
+  expect(rows[2]![1]).toContain('<span class="out"> · ok</span>') // a success's report: on hover or focus
+})
+
+test("an opened step reads its allow; a background task's failure is in err; a late result keeps its title", () => {
+  const [t1] = groupTurns(
+    evs(
+      { type: 'turn_start', turn: 1 },
+      { type: 'approval_request', id: 'a', tool: 'Bash', input: { command: 'a' } },
+      call('a'),
+      { type: 'approval_resolved', id: 'a', decision: 'always' },
+      res('a'),
+      { type: 'tool_result', id: 'gone', output: 'connection refused', isError: true },
+      { type: 'tool_result', id: 'late', output: 'finished', isError: false },
+    ),
+  )
+  const html = (i: Item) =>
+    renderToString(
+      createElement(
+        Opens.Provider,
+        { value: { isOpen: () => true, toggle: () => {} } },
+        createElement(ItemView, { i, running: false }),
+      ),
+    ).replace(/<!-- -->/g, '')
+  const [step, failed, late] = t1!.items
+  expect(html(step!)).toContain('<div class="decided">always allowed</div>')
+  expect(html(failed!)).toContain('<span class="err">connection refused</span>')
+  expect(html(late!)).toContain('<b>Background task</b>')
 })
 
 test('a message sent during a turn keeps its steer word in view; its time and copy show on hover', () => {

@@ -339,5 +339,7 @@ test('a failure reason that repeats the exit code of its end mark hides; another
   expect(failReason('Exit code 128', 128)).toBeUndefined()
   expect(failReason('3 tests failed', 1)).toBe('3 tests failed')
   expect(failReason('Exit code 2', 1)).toBe('Exit code 2') // another code: not a repeat
+  expect(failReason('Exit code 1: database connection refused', 1)).toBe('Exit code 1: database connection refused')
+  expect(failReason('exited with code 1.', 1)).toBeUndefined()
   expect(failReason('Exit code 1', undefined)).toBe('Exit code 1') // no end mark: the reason is all there is
 })

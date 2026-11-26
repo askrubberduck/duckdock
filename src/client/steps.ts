@@ -224,10 +224,17 @@ export const runEnd = (ms: number, ok: boolean, code?: number | null) =>
   ok
     ? `✓ ${timer(ms)}`
     : `✕ ${code === null ? `${t('shell.killed')} · ` : code !== undefined ? `${t('shell.exit', { code })} · ` : ''}${timer(ms)}`
-// A failure's reason as its row shows it: none when it only restates the exit code that its end mark shows (code: the
-// mark's; undefined: no mark). errorLine still picks that line: the row drops it, not the step.
-export const failReason = (error: string | undefined, code?: number | null) =>
-  error !== undefined && code != null && exitCode(error) === code ? undefined : error
+// A failure's reason as its row shows it: none when it is only the exit code that its end mark shows (code: the mark's;
+// undefined: no mark); a line with more text ("Exit code 1: connection refused") stays. errorLine still picks that
+// line: the row drops it, not the step.
+const ONLY_EXIT = /^\s*exit(?:ed)?(?: with)? code:? (\d+)\s*\.?\s*$/i
+export const failReason = (error: string | undefined, code?: number | null) => {
+  const m = error === undefined ? null : ONLY_EXIT.exec(error)
+  return m && code != null && +m[1]! === code ? undefined : error
+}
+// A result's output on its row: a success's on demand (the app: hover or focus; the TUI: its row open), a failure's
+// always, in err.
+export const quietOut = (r: { isError: boolean } | undefined) => !r?.isError
 // A failed command's exit code, as its agent words it ("Exit code 1", "exited with code 2").
 export const exitCode = (out: string) => {
   const m = /\bexit(?:ed)?(?: with)? code:? (\d+)/i.exec(out)
