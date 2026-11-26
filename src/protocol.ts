@@ -661,6 +661,9 @@ export interface Session {
   // The agent's guess at the next message (AdapterEvent suggestion), held in hostd's memory till the next turn
   // starts. The composer offers it while empty.
   suggestion?: string
+  // The human's messages sent while the agent works and not taken by it yet (Adapter.send unsettled), by their user
+  // events' seqs, oldest first. Held in hostd's memory; the clients show them under the transcript till taken.
+  untaken?: number[]
   // Remote Control is on (session.remote): the claude.ai session that mirrors this chat, as its link.
   remote?: string
   // A factory builder chat's open factory_ask (its item's FactoryItem.asking, while the item works), held in hostd's
