@@ -22,6 +22,7 @@ import {
   state,
   type Key,
   timer,
+  setInView,
 } from '../client/store.ts'
 import { lineCall, planMirror } from '../client/tools.ts'
 import {
@@ -36,6 +37,7 @@ import {
   foldThreads,
   openKey,
   workingText,
+  callsInView,
   type OpenKey,
   splitUntaken,
 } from '../client/transcript.ts'
@@ -411,6 +413,9 @@ export function Chat({
   const toggle = (key: OpenKey, shown: boolean) => setOpen((s) => new Map(s).set(key, !shown))
   const opens = { isOpen: (key: OpenKey, dflt: boolean) => open.get(key) ?? dflt, toggle }
   const groupOpen = (g: Group) => open.get(openKey(g)) ?? (g.unfold && 'last')
+  // the running turn's rows on screen: their background commands leave the strip above the composer
+  useEffect(() => setInView(k, callsInView(turns.at(-1), groupOpen)))
+  useEffect(() => () => setInView(k, new Set()), [k])
   const start = events.findLast((e) => e.type === 'turn_start')
   const src = from && !planMirror(events, from) ? link(from) : undefined // a plan's hand-off: its mirror block links it
   const lastStart = turnSince(k, start, turns.at(-1)?.turn.start)

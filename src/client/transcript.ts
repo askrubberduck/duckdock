@@ -356,6 +356,21 @@ export function workingText(
   return phrases[turn % phrases.length]!
 }
 
+// The calls whose rows the running turn shows now (no fold hides them): a background command among them shows
+// there, not in the strip above the composer (runningOf). An ended or cut turn shows none; a board thread hides its own.
+export function callsInView(
+  latest: { turn: Turn; shown: readonly (Item | Group | Thread)[] } | undefined,
+  groupOpen: (g: Group) => boolean | 'last',
+): Set<string> {
+  const shown = latest && !latest.turn.end && !latest.turn.cut ? latest.shown : []
+  const rows = shown.flatMap((r) => {
+    if (r.k !== 'group') return r.k === 'thread' ? [] : [r]
+    const open = groupOpen(r)
+    return open === true ? r.items : open === 'last' ? foldTail(r) : []
+  })
+  return new Set(rows.flatMap((i) => (i.k === 'tool' && i.call ? [i.id] : [])))
+}
+
 // cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
 export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
   const lastText = (turn.end || turn.cut) && turn.items.findLast((i) => i.k === 'text') // a running turn's may not be

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 
 import { runningOf, detailsOf, pollTask, type RunLine, detailId } from '../../client/running.ts'
+import { state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type ScriptState } from '../../protocol.ts'
 import { type Chat } from './use-chat.ts'
@@ -23,7 +24,7 @@ export function useRunning(m: RunningModel) {
   }, [runKey])
   const runNames = runScripts?.for === runKey && runKey ? runScripts.list : []
   // What runs in the open chat: the strip above its composer; ↓ (an empty composer) or a click opens /tasks, at that line.
-  const runLines = cur ? runningOf(cur.session, evs ?? [], runNames, Date.now()) : []
+  const runLines = cur ? runningOf(cur.session, evs ?? [], runNames, Date.now(), state.inView.get(cur.key)) : []
   const details = cur ? detailsOf(cur.session, runLines) : []
   const openRun = (x?: RunLine) =>
     setPop({ k: 'tasks', idx: Math.max(0, x ? details.findIndex((d) => d.id === detailId(x)) : 0) })
