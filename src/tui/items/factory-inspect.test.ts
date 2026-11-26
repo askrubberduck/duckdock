@@ -168,7 +168,7 @@ test("the inspector's panel: goal, where, came in, inspector read-only, criteria
   expect(ls).toContain('kind       duckdock · mini-1')
   expect(ls).toContainEqual(expect.stringMatching(/^ {11}agent · \d\d:\d\d$/))
   expect(ls).toContain('reviewer   → inspector codex (read-only)')
-  expect(ls).toContainEqual(expect.stringMatching(/^criteria   ✓ one {2}✗ two {2}· three$/))
+  expect(ls).toContainEqual(expect.stringMatching(/^criteria   ✓ one {2}✕ two {2}· three$/))
   expect(ls).toContain('           ◆ gate · go  «fix it»')
   expect(ls).toContain('           2 product «go» small')
   expect(ls).toContain('           4 you …')

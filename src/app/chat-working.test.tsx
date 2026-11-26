@@ -31,7 +31,7 @@ test("the working line's step has a class no other rule styles", () => {
     }),
   )
   state.pending.delete('h/s')
-  const cls = /<span class="([^"]*)" title="⠋ утка"/.exec(h)?.[1]?.split(' ')
+  const cls = /<span class="([^"]*)" title="утка"/.exec(h)?.[1]?.split(' ')
   expect(cls).toContain('cursor')
   const own = cls!.filter((c) => c !== 'cursor')
   const css = readFileSync(join(import.meta.dir, 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')

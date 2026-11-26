@@ -289,7 +289,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   for (const s of rail.filter((y) => y.mark !== 'f')) {
     const label = stationLabel(s)
     const detail = s.folded
-      ? s.folded.map((y) => `${y.mark === 'x' ? '✗' : '✓'} ${t(`page.st.${y.kind}`)}`).join(' · ')
+      ? s.folded.map((y) => `${y.mark === 'x' ? '✕' : '✓'} ${t(`page.st.${y.kind}`)}`).join(' · ')
       : s.kind === 'run' && s.item
         ? spent(s.item.turns, s.item.costUsd, true)
         : s.review
@@ -350,7 +350,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
           .filter((y) => !y.pass)
           .map((y): Line => [
             ['   └ ', 'dim'],
-            [`✗ ${y.text}`, 'err'],
+            [`✕ ${y.text}`, 'err'],
           ]),
       )
   }

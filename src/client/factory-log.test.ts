@@ -20,7 +20,7 @@ const CASES: [string, FactoryLog, string, string][] = [
     '✓ gate · go · decide .96',
     '✓ гейт · пустить · decide .96',
   ],
-  ['gate kill', logRow(1, 1, 'proposed', 'dropped'), '✗ gate · kill', '✗ гейт · снять'],
+  ['gate kill', logRow(1, 1, 'proposed', 'dropped'), '✕ gate · kill', '✕ гейт · снять'],
   ['entry', logRow(1, 0, null, 'proposed'), 'in → proposed', 'вход → предложена'],
   [
     'follow-up',
@@ -49,14 +49,14 @@ const CASES: [string, FactoryLog, string, string][] = [
   [
     'review failed',
     logRow(1, 3, 'reviewing', 'working', 'review failed: c3'),
-    '✗ review failed  c3',
-    '✗ ревью не прошло  c3',
+    '✕ review failed  c3',
+    '✕ ревью не прошло  c3',
   ],
   [
     'check failed',
     logRow(1, 3, 'reviewing', 'working', 'check failed: exit 1'),
-    '✗ check failed  exit 1',
-    '✗ проверка не прошла  exit 1',
+    '✕ check failed  exit 1',
+    '✕ проверка не прошла  exit 1',
   ],
   [
     'pr',

@@ -415,7 +415,7 @@ export function ReviewCard({ v }: { v: Review }) {
               key={c.id}
               fg={C.err}
             >
-              {'  ✗ '}
+              {`  ${CRITERION_LOOK.fail.glyph} `}
               {c.id} {c.text}
             </text>
           ))}

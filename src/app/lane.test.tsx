@@ -164,7 +164,7 @@ test("the lane's review card and dispute need are the Factory's Verdict and Disp
     />,
   )
   expect(h).toContain('class="fac-verdict" data-verdict="1/2" data-pass="false" open=""')
-  expect(h).toContain('<b class="err">✗</b> under 1 s<pre>1.8 s</pre>')
+  expect(h).toContain('<b class="err">✕</b> under 1 s<pre>1.8 s</pre>')
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const s = state.hosts.find((h) => h.name === 'local')!.sessions.find((x) => x.id === 'f00e')!

@@ -458,7 +458,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   const y = s
     .captureCharFrame()
     .split('\n')
-    .findIndex((l) => l.startsWith('$ Check'))
+    .findIndex((l) => l.startsWith('✕ Check'))
   await act(async () => {
     await s.mockMouse.click(30, y)
     await s.renderOnce()
@@ -480,7 +480,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   expect(clicked).toEqual([rowKey(3)]) // the Bash call's row opens it alone; other buttons open nothing
   expect(f.split('\n')).toEqual([
     '✻ Thinking  I should check the rules.',
-    '$ Check gh-stack  gh stack --help                    ✕ exit 128 · 1.0s',
+    '✕ Check gh-stack  gh stack --help                    ✕ exit 128 · 1.0s',
     '✎ Update  a.ts                                                   +2 −1',
     `── turn 1 done · 6.0s · ${fmtTime(7000)}`, // look.ts turnFoot: the app's footer fields
   ])
@@ -536,7 +536,7 @@ test('a step opened in place lays out at its full height (no row left at one lin
     .map((l) => l.trimEnd())
     .filter(Boolean)
   s.renderer.destroy()
-  expect(f).toEqual(['● Bash(ls)                        ✓ 0.0s', '  ⎿  a', '     b', '     c', 'after'])
+  expect(f).toEqual(['● Bash(ls)                          0.0s', '  ⎿  a', '     b', '     c', 'after'])
 })
 
 test('a title or preview with \\r or control characters stays one row', async () => {
@@ -552,7 +552,7 @@ test('a title or preview with \\r or control characters stays one row', async ()
   ])
   s.renderer.destroy()
   expect(f.split('\n')).toEqual([
-    '$ List  ls                                                      ✓ 1.0s',
+    '$ List  ls                                                        1.0s',
     '✻ Thinking  first',
   ])
 })
@@ -621,7 +621,7 @@ test('a step row: a refusal on its call, no allow; a failed command keeps its re
   s.renderer.destroy()
   const rows = f.split('\n')
   expect(rows).toContain(`  ⎿  ${t('decision.never')}`)
-  expect(rows).toContainEqual(expect.stringMatching(/^\$ Run tests +test +3 tests failed · ✕ 1\.0s$/))
+  expect(rows).toContainEqual(expect.stringMatching(/^✕ Run tests +test +3 tests failed · ✕ 1\.0s$/))
   expect(rows).toContain(`  ${t('chat.steer')}`)
 })
 
@@ -1558,16 +1558,16 @@ test("a plan's three outcomes in the transcript: approved, handed off naming the
       { type: 'approval_resolved', id: 'p', decision: 'deny', to: n },
     ]
     // one block, no "Continued in" row
-    expect(await frame(handed)).toEqual(['◇ Plan · 1 step · handed off ▸', 'run by Hosts archive · working'])
+    expect(await frame(handed)).toEqual(['▸ Plan · 1 step · handed off', 'run by Hosts archive · working'])
     expect(await frame([ask, { type: 'approval_resolved', id: 'p', decision: 'allow' }])).toEqual([
-      '◇ Plan · 1 step · approved ▸',
+      '▸ Plan · 1 step · approved',
     ])
     expect(
       await frame([ask, { type: 'approval_resolved', id: 'p', decision: 'deny', message: 'ask about the hub first' }]),
-    ).toEqual(['◇ Plan · 1 step · denied ▸', '«ask about the hub first»'])
+    ).toEqual(['▸ Plan · 1 step · denied', '«ask about the hub first»'])
     expect(
       await frame([{ type: 'user', text: 'Implement this plan:\n\n1. do it', planFrom: asSessionId('s') }]),
-    ).toEqual(['◇ plan from chat «Archive review» ▸'])
+    ).toEqual(['▸ plan from chat «Archive review»'])
   } finally {
     state.hosts = was
   }

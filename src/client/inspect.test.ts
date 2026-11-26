@@ -102,7 +102,7 @@ test('a reviewed item: its criteria by the verdict, its review rounds, its path 
     { label: 'r1', text: 'codex-reviewer · a1b2c3d · 1 open', tone: 'err' },
   ])
   const crits = s.find((x) => x.id === 'criteria')!.rows
-  expect(crits.map((c) => c.mark).join('')).toBe('✓✓✗○✓')
+  expect(crits.map((c) => c.mark).join('')).toBe('✓✓✕○✓')
   expect(s.find((x) => x.id === 'reviewer')!.rows[0]).toMatchObject({ agent: 'codex', tone: 'warn' })
   const path = s.find((x) => x.id === 'path')!.rows
   expect(path.find((r) => r.mark === '!')).toMatchObject({ text: '↺ Run 2 · ? you', tone: 'accent' }) // its builder asks the human

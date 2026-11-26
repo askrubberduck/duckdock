@@ -163,7 +163,7 @@ export const mainBar = (
                       title={t('review.tip')}
                       onClick={() => s && pickChat(s.host.name, s.session)}
                     >
-                      {t('review.chip', { mark: v.pass === null ? '…' : v.pass ? '✓' : '✗', n: v.round })}
+                      {t('review.chip', { mark: v.pass === null ? '…' : v.pass ? '✓' : '✕', n: v.round })}
                     </button>
                   )
                 })()}

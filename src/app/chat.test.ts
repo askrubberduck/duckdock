@@ -245,15 +245,15 @@ test('a fold says what was done, commands with their result, and keeps its lines
   const [g] = collapse(turn)
   if (g?.k !== 'group') throw new Error('no fold')
   const head = () => renderToString(createElement(GroupRow, { g, open: false, toggle: () => {}, running: false }))
-  expect(foldCaption(g.steps)).toBe('read 3 files, 1 edit, 1 command ✓')
+  expect(foldCaption(g.steps)).toBe('read 3 files, 1 edit, 1 command')
   // the head: its count, kinds and +/-; the caption only its tooltip
   const h = head().replaceAll('<!-- -->', '')
-  expect(h).toContain('title="read 3 files, 1 edit, 1 command ✓"')
+  expect(h).toContain('title="read 3 files, 1 edit, 1 command"')
   expect(h).toContain('<span>5 steps</span>')
   expect(h).toContain('<span class="stat"><span class="add">+1</span> <span class="del">−2</span>')
   expect(h.match(/<svg/g)).toHaveLength(4) // the chevron, then read, edit, shell once each
   setLang('ru')
-  expect(foldCaption(g.steps)).toBe('прочитал 3 файла, 1 правка, 1 команда ✓')
+  expect(foldCaption(g.steps)).toBe('прочитал 3 файла, 1 правка, 1 команда')
   // failed commands: their count and the failures
   const fails = groupTurns(
     evs(
@@ -266,7 +266,7 @@ test('a fold says what was done, commands with their result, and keeps its lines
   )[0]!
   const [f] = collapse(fails)
   expect(f?.k === 'group' && foldCaption(f.steps)).toBe('искал 1 раз, 9 команд, 1 ✕')
-  // a file read three times is one file; a command without its result yet has no ✓
+  // a file read three times is one file
   setLang('en')
   const read = (id: string): AgentEvent[] => [
     { type: 'tool_call', id, name: 'Read', input: { file_path: 'src/x.ts', offset: +id } },
@@ -721,11 +721,11 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
     )
   expect(chat()).toContain('<strong>edit</strong>')
   expect(chat()).not.toContain('&quot;plan&quot;')
-  expect(chat()).toContain('◇ Plan · 1 step')
+  expect(chat()).toContain('Plan · 1 step')
   expect(chat()).toMatch(/<div class="plan-block"><details open/)
-  expect(chat({ type: 'approval_resolved', id: 'p', decision: 'deny' })).toContain('◇ Plan · 1 step · denied')
+  expect(chat({ type: 'approval_resolved', id: 'p', decision: 'deny' })).toContain('Plan · 1 step · denied')
   expect(chat({ type: 'approval_resolved', id: 'p', decision: 'allow' })).toMatch(
-    /<details><summary>◇ Plan · 1 step · approved</,
+    /<details><summary><span class="chev">.*?<\/span>Plan · 1 step · approved</,
   )
   const html = renderToString(
     createElement(ApprovalStrip, {
@@ -767,14 +767,14 @@ test("a plan's three outcomes: approved, handed off (one block naming the chat t
     { type: 'approval_resolved', id: 'p', decision: 'deny', to: asSessionId('n') },
   ]
   const handed = plan(...handOff)
-  expect(handed).toContain('◇ Plan · 1 step · handed off')
+  expect(handed).toContain('Plan · 1 step · handed off')
   expect(handed).toMatch(/run by <button class="link">Hosts archive<\/button><span class="dim"> · working/)
   expect(handed).not.toContain('Continued in') // no row of its own
   expect(handed).not.toContain('denied')
   expect(handed).toMatch(/<details><summary>/) // folded
-  expect(plan({ type: 'approval_resolved', id: 'p', decision: 'allow' })).toContain('◇ Plan · 1 step · approved')
+  expect(plan({ type: 'approval_resolved', id: 'p', decision: 'allow' })).toContain('Plan · 1 step · approved')
   const denied = plan({ type: 'approval_resolved', id: 'p', decision: 'deny', message: 'ask about the hub first' })
-  expect(denied).toContain('◇ Plan · 1 step · denied')
+  expect(denied).toContain('Plan · 1 step · denied')
   expect(denied).toContain('«ask about the hub first»')
   expect(plan({ type: 'handoff', to: asSessionId('n'), agent: 'codex' })).toContain('Continued in Hosts archive') // an agent's hand-off keeps its row
 
@@ -782,12 +782,14 @@ test("a plan's three outcomes: approved, handed off (one block naming the chat t
     evs({ type: 'user', text: 'Implement this plan:\n\n1. do it', planFrom: asSessionId('s0') }),
     's0',
   )
-  expect(mirror).toMatch(/<details><summary>◇ plan from chat (<!-- -->)?«Archive review»<\/summary>/) // folded
+  expect(mirror).toMatch(
+    /<details><summary><span class="chev">.*?<\/span>plan from chat (<!-- -->)?«Archive review»<\/summary>/,
+  ) // folded
   expect(mirror).not.toContain('Continued from')
   expect(chat(evs({ type: 'user', text: 'go on' }), 's0')).toContain('Continued from Archive review')
   setLang('ru')
-  expect(plan(...handOff)).toContain('◇ План · 1 шаг · передан')
-  expect(chat(evs({ type: 'user', text: 'x', planFrom: asSessionId('s0') }), 's0')).toContain('◇ план из чата')
+  expect(plan(...handOff)).toContain('План · 1 шаг · передан')
+  expect(chat(evs({ type: 'user', text: 'x', planFrom: asSessionId('s0') }), 's0')).toContain('план из чата')
 })
 
 test("steps: one row each with its kind icon, the agent's description as title, the error line, an edit's +/-, no body until opened; thinking folds to its first line", () => {
@@ -827,9 +829,9 @@ test("steps: one row each with its kind icon, the agent's description as title, 
   const rows = [...html.matchAll(/<details class="tool[^"]*"><summary(?: title="[^"]*")?>(.*?)<\/summary>/g)].map((m) =>
     m[1]!.replace(/<!-- -->/g, ''),
   )
-  // icons by a path of theirs: brain, circleX (a failed step), pencil
+  // icons by a path of theirs: brain, x (a failed step), pencil
   const icon = (r: string, d: string) => r.startsWith('<svg') && r.slice(0, r.indexOf('</svg>')).includes(`d="${d}`)
-  expect([icon(rows[0]!, 'M12 18V5'), icon(rows[1]!, 'm15 9-6 6'), icon(rows[2]!, 'M21.174')]).toEqual([
+  expect([icon(rows[0]!, 'M12 18V5'), icon(rows[1]!, 'M18 6 6 18'), icon(rows[2]!, 'M21.174')]).toEqual([
     true,
     true,
     true,
@@ -912,7 +914,7 @@ test('a failed last turn leads with Retry (y), which resends its message; a late
 })
 
 // The human's decision (design chat-quiet, section 2): the icon says how it ended, the row has no done or failed word.
-test("a background task's end: its kind icon or circleX, a title of its own, no done or failed word; never a dot", () => {
+test("a background task's end: its kind icon or x, a title of its own, no done or failed word; never a dot", () => {
   const html = (isError: boolean) =>
     renderToString(
       createElement(Chat, {
@@ -937,9 +939,7 @@ test("a background task's end: its kind icon or circleX, a title of its own, no 
     )
   const row = (h: string) => h.match(/<details class="tool done[^"]*"[^>]*><summary>(.*?)<\/summary>/)![1]!
   expect(row(html(false))).toMatch(/^<svg[^>]*><path d="M12 19h8".*<b>Background task<\/b>/) // terminal
-  expect(row(html(true))).toMatch(
-    /^<svg[^>]*><circle cx="12" cy="12" r="10"><\/circle><path d="m15 9-6 6".*<b>Background task<\/b>/,
-  )
+  expect(row(html(true))).toMatch(/^<svg[^>]*><path d="M18 6 6 18".*<b>Background task<\/b>/)
   for (const h of [html(false), html(true)]) expect(row(h)).not.toMatch(/>(done|failed)</)
   expect(html(false)).not.toContain('class="dot')
 })
@@ -1208,7 +1208,7 @@ test('a running command: its age and live lines, named by its row alone; ended, 
     )
     expect(done).not.toContain('log live')
     expect(done).toContain('<span class="run-end err">✕ exit 2 · 1.0s</span>')
-    expect(done).toContain('<span class="run-end ok">✓ 1.0s</span>')
+    expect(done).toContain('<span class="run-end">1.0s</span>')
   } finally {
     state.outputs.clear()
   }

@@ -59,7 +59,7 @@ test("the verdict: in the reviewer's chat (its factory_verdict) and in Needs you
   )
   expect(c).toContain('class="fac-verdict" data-verdict="1/2" data-pass="false" open=""')
   expect(c).toContain('<b class="ok">✓</b> c1<pre>12 pass</pre>')
-  expect(c).toContain('<b class="err">✗</b> c2<pre>1.8 s</pre>')
+  expect(c).toContain('<b class="err">✕</b> c2<pre>1.8 s</pre>')
   expect(c).not.toContain('factory_verdict (MCP)')
   // refused by hostd: its tool row, no verdict
   expect(
@@ -88,7 +88,7 @@ test("the verdict: in the reviewer's chat (its factory_verdict) and in Needs you
   await m.open('ENG-161')
   const card = html(m.find((e) => e.props['data-need'] === 'ENG-161')!)
   expect(card).toContain('class="fac-verdict" data-verdict="4/5" data-pass="false" open=""')
-  expect(card).toContain('<b class="err">✗</b> the export runs under 1 s for 10k rows')
+  expect(card).toContain('<b class="err">✕</b> the export runs under 1 s for 10k rows')
   m.done()
 })
 

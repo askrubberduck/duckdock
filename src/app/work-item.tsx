@@ -202,7 +202,7 @@ export function Item({
     </div>
   )
   const detail = (s: Station): string => {
-    if (s.folded) return s.folded.map((x) => `${x.mark === 'x' ? '✗' : '✓'} ${t(`page.st.${x.kind}`)}`).join(' · ')
+    if (s.folded) return s.folded.map((x) => `${x.mark === 'x' ? '✕' : '✓'} ${t(`page.st.${x.kind}`)}`).join(' · ')
     if (s.kind === 'run' && s.item)
       return [s.ws && s.ws.sessions.find((x) => x.id === s.item!.session)?.agent, spent(s.item.turns, s.item.costUsd)]
         .filter(Boolean)

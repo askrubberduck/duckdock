@@ -1057,7 +1057,7 @@ button.board-ic .icon {
 }
 .recv .h b {
   color: var(--fg);
-  font-weight: 600;
+  font-weight: 500;
 }
 .recv .h .t {
   margin-left: auto;
@@ -1124,7 +1124,7 @@ button.board-ic .icon {
   align-self: flex-start;
 }
 .msg-title {
-  font-weight: 600;
+  font-weight: 500;
 }
 .msg-quote {
   border-left: 2px solid var(--border);
@@ -1237,7 +1237,7 @@ details.tool {
   flex: none;
   width: 14px;
   text-align: center;
-  color: var(--accent-text);
+  color: inherit;
 }
 .tool .sum {
   flex: 1;
@@ -1299,9 +1299,6 @@ details.tool > .group-body {
   padding-left: var(--sp-2);
   font-variant-numeric: tabular-nums;
 }
-.tool .run-end.ok {
-  color: var(--ok);
-}
 .tool .run-end.err {
   color: var(--err);
 }
@@ -1338,7 +1335,8 @@ details.tool > .group-body {
 .group-head .stat .add,
 .group-head .stat .del {
   font-weight: 500;
-}
+  color: var(--fg-muted);
+} /* colour only for errors */
 .tool .log.input,
 .tool.bad .log.input {
   color: var(--fg);
@@ -1561,7 +1559,7 @@ details.tool > .group-body {
 }
 .ask-q {
   color: var(--accent-text);
-  font-weight: 600;
+  font-weight: 500;
 }
 .ask-what {
   margin: 0;
@@ -1728,12 +1726,11 @@ details.tool > .group-body {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--accent-text);
 }
 .qa.done .qa-h {
   color: var(--fg-muted);
-  font-weight: 500;
 }
 .qa-h .dim {
   font-weight: 400;
@@ -1873,6 +1870,9 @@ details.tool > .group-body {
   color: var(--fg-muted);
 }
 .ev-notice > .g {
+  width: 14px;
+  flex: none;
+  text-align: center;
   font-family: var(--font-mono);
 }
 .ev-notice.warn {
@@ -1920,7 +1920,7 @@ details.tool > .group-body {
 }
 .handoff-row {
   display: flex;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   align-items: center;
 }
 .ctx-card {
@@ -1939,12 +1939,6 @@ details.tool > .group-body {
 }
 .ctx-card > summary::-webkit-details-marker {
   display: none;
-}
-.ctx-card > summary::before {
-  content: "▸";
-}
-.ctx-card[open] > summary::before {
-  content: "▾";
 }
 .ctx-card .ctx-title {
   color: var(--fg);
@@ -4496,9 +4490,12 @@ button.model-chip.inh .chip-val {
   margin-top: var(--sp-1);
 }
 .plan-block details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
   cursor: pointer;
   list-style: none;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--accent-text);
 }
 .plan-block details > summary::-webkit-details-marker {
@@ -4506,9 +4503,6 @@ button.model-chip.inh .chip-val {
 }
 .plan-block details:not([open]) > summary {
   color: var(--fg-muted);
-}
-.plan-block details:not([open]) > summary::after {
-  content: " ▸";
 }
 .plan-card {
   display: flex;

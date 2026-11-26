@@ -79,7 +79,7 @@ import { turnMenu } from './items/turn.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
 import { reduced } from './prefs.ts'
 import { copy } from './tauri.ts'
-import { Icon, type IconName } from './ui/icons.tsx'
+import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { Fold, IconButton, Stat } from './ui/ui.tsx'
 
@@ -117,7 +117,7 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
 }
 
 const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
-  ms === undefined ? null : <span className={`run-end${ok ? ' ok' : ' err'}`}>{runEnd(ms, ok, code)}</span>
+  ms === undefined ? null : <span className={`run-end${ok ? '' : ' err'}`}>{runEnd(ms, ok, code)}</span>
 
 // also: runs on the click too (a user message remembers its files).
 export const CopyBtn = ({ text, also }: { text: string; also?: () => void }) => (
@@ -144,7 +144,7 @@ const ICON: Record<StepKind, IconName> = {
 }
 
 // A step's mark in its row's icon slot (look.ts stepLook): the spinner, the approval's !, a duckdock act's glyph, or
-// its kind's icon (circleX failed).
+// its kind's icon (x failed).
 function Mark({ l }: { l: ReturnType<typeof stepLook> }) {
   return l.state === 'run' ? (
     <span
@@ -156,7 +156,7 @@ function Mark({ l }: { l: ReturnType<typeof stepLook> }) {
   ) : l.glyph ? (
     <span className="glyph">{l.glyph}</span>
   ) : (
-    <Icon name={l.state === 'err' ? 'circleX' : ICON[l.kind]} />
+    <Icon name={l.state === 'err' ? 'x' : ICON[l.kind]} />
   )
 }
 
@@ -632,10 +632,7 @@ export type Link = (id: string) => { title: string; agent?: AgentKind; status?: 
 
 export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
   <div className="handoff-row dim small">
-    <Icon
-      name="arrowUpRight"
-      size={12}
-    />
+    <Icon name="arrowUpRight" />
     {open ? (
       <button
         className="link"
@@ -865,7 +862,7 @@ function ReviewCard({ v, link }: { v: Review; link?: Link }) {
             className={`review-c small${c.pass ? ' dim' : ' err'}`}
           >
             <Icon
-              name={c.pass ? 'check' : 'circleX'}
+              name={c.pass ? 'check' : 'x'}
               size={12}
             />{' '}
             {c.id} {c.text}
@@ -984,6 +981,7 @@ function CtxCard({
       className="ctx-card"
       head={
         <>
+          <Chev />
           <span className="ctx-title">{title ? t('handoff.ctxFrom', { title }) : t('handoff.ctx')}</span>
           <span className="dim">
             {[...(ctx?.turns ? [tn('handoff.ctxTurns', ctx.turns)] : []), ctxSize(text)].join(' · ')}
@@ -1052,7 +1050,8 @@ function ItemBody({
               at={openKey(i)}
               head={
                 <>
-                  {`◇ ${t('ap.planFrom')} `}
+                  <Chev />
+                  {`${t('ap.planFrom')} `}
                   {open ? (
                     <button
                       className="link"
@@ -1180,10 +1179,7 @@ function ItemBody({
     case 'switch':
       return (
         <div className="handoff-row dim small">
-          <Icon
-            name={SWITCH_ICON[i.e.type]}
-            size={12}
-          />
+          <Icon name={SWITCH_ICON[i.e.type]} />
           {i.e.type === 'cleared'
             ? t('chat.cleared')
             : i.e.type === 'rewound'
@@ -1310,7 +1306,12 @@ function ItemBody({
             <Row
               at={openKey(i)}
               dflt={!i.decision}
-              head={planHead(plan, i.ans)}
+              head={
+                <>
+                  <Chev />
+                  {planHead(plan, i.ans)}
+                </>
+              }
             >
               <Markdown text={plan} />
               <div className="who dim small">

@@ -150,9 +150,9 @@ test('/review: the verdict card in the chat and on its header; a second round st
   await send(h, '/review')
   const s = await h.until(
     'the card',
-    (s) => s.includes('REJECT') && s.includes('src/app.ts:3') && s.includes('review ✗ r1'),
+    (s) => s.includes('REJECT') && s.includes('src/app.ts:3') && s.includes('review ✕ r1'),
   )
-  expect(s).toContain('✗ c1 the task in the prompt is done')
+  expect(s).toContain('✕ c1 the task in the prompt is done')
   expect(s).toContain('src/log.ts:1 console.log left in · r1f2')
   expect(s).not.toMatch(/↳ review r1 │/) // no tab of its own (store.ts tabbed): its line here opens it
   expect(s).toContain('Checked by: review r1') // the kind line (DD-173)

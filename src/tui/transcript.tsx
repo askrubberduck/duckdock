@@ -404,7 +404,7 @@ function RunAge({ from }: { from: number }) {
 const RunEndText = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
   ms === undefined ? null : (
     <text
-      fg={ok ? C.ok : C.err}
+      fg={ok ? C.dim : C.err}
       wrapMode="none"
       flexShrink={0}
     >
@@ -503,10 +503,6 @@ const KIND: Record<StepKind, string> = {
   todo: '☐',
   tool: '•',
 }
-// A step's mark colour by its state (look.ts stepLook); the TUI's running mark is its kind's glyph, the spinner at the right.
-const MARK_FG = { run: C.dim, ask: C.dim, err: C.err, ok: C.ok } as const
-const markFg = (isError: boolean, running: boolean) =>
-  MARK_FG[stepLook({ kind: 'tool', isError }, running, false).state]
 // Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
 // in full and subagent steps nested, else first lines and a count.
 // width: the transcript's, for the one-line tool headers. A step is one row until open: its kind, title, preview and,
@@ -783,8 +779,8 @@ export const Entry = memo(
                 fg={!d ? C.accentText : C.dim}
                 wrapMode="none"
               >
-                <b>{cut(planHead(plan, i.ans), width - 2)}</b>
-                {d && (shut ? ' ▸' : ' ▾')}
+                {d && (shut ? '▸ ' : '▾ ')}
+                <b>{cut(planHead(plan, i.ans), width - 4)}</b>
               </text>
             </Click>
             {to && (
@@ -884,7 +880,10 @@ export const Entry = memo(
                 wrapMode="none"
                 flexShrink={0}
               >
-                <span fg={MARK_FG[l.state]}>{l.glyph ?? KIND[l.kind]}</span> <b>{title}</b>
+                <span fg={l.state === 'err' ? C.err : C.dim}>
+                  {l.state === 'err' ? '✕' : (l.glyph ?? KIND[l.kind])}
+                </span>{' '}
+                <b>{title}</b>
               </text>
               <text
                 fg={C.dim}
@@ -899,18 +898,11 @@ export const Entry = memo(
               ) : (
                 right && (
                   <text
-                    fg={s.isError ? C.err : end ? C.ok : C.dim}
+                    fg={s.isError ? C.err : C.dim}
                     wrapMode="none"
                     flexShrink={0}
                   >
-                    {ch ? (
-                      <>
-                        {' '}
-                        <span fg={C.ok}>+{ch.add}</span> <span fg={C.dim}>−{ch.del}</span>
-                      </>
-                    ) : (
-                      cut(right, rw)
-                    )}
+                    {ch ? right : cut(right, rw)}
                   </text>
                 )
               )}
@@ -943,7 +935,7 @@ export const Entry = memo(
               flexGrow={1}
               flexShrink={1}
             >
-              <span fg={markFg(!!r?.isError, !r)}>●</span> <b>{cut(name, width - 2)}</b>
+              <span fg={r?.isError ? C.err : C.dim}>●</span> <b>{cut(name, width - 2)}</b>
               {whom ? (
                 <>
                   {cut('(', room)}
@@ -1072,7 +1064,7 @@ export const Entry = memo(
             fg={C.text}
             wrapMode="none"
           >
-            <span fg={markFg(e.isError, false)}>●</span> <b fg={C.text}>{title}</b> {lead}"
+            <span fg={e.isError ? C.err : C.dim}>●</span> <b fg={C.text}>{title}</b> {lead}"
             {cut(summary(call.input), width - 5 - title.length - lead.length)}"
           </text>
           <Gutter
@@ -1111,8 +1103,8 @@ export const Entry = memo(
                   fg={C.dim}
                   wrapMode="none"
                 >
-                  <b>{cut(`◇ ${t('ap.planFrom')} «${src?.title || e.planFrom}»`, width - 2)}</b>
-                  {open ? ' ▾' : ' ▸'}
+                  {open ? '▾ ' : '▸ '}
+                  <b>{cut(`${t('ap.planFrom')} «${src?.title || e.planFrom}»`, width - 4)}</b>
                 </text>
               </Click>
               {open && (
@@ -1309,7 +1301,7 @@ export const Entry = memo(
                 flexGrow={1}
                 flexShrink={1}
               >
-                <span fg={markFg(bad, !end)}>!</span> <b>{cut(e.command.split('\n')[0]!, width - 14)}</b>
+                <span fg={bad ? C.err : C.dim}>!</span> <b>{cut(e.command.split('\n')[0]!, width - 14)}</b>
               </text>
               {end ? (
                 <RunEndText
@@ -1359,9 +1351,7 @@ export const Entry = memo(
               ) : a && !ans ? (
                 `✕ ${t('q.declined')}`
               ) : a ? (
-                <>
-                  <span fg={C.ok}>✓</span> {t('q.answered')}
-                </>
+                `✓ ${t('q.answered')}`
               ) : (
                 `? ${tn('q.asked', e.questions.length)}`
               )}

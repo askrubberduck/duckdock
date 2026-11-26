@@ -1010,10 +1010,10 @@ export function factsOf(
   const at = ids.indexOf(factOf(wait) ?? '')
   return ids.map((id, n) => ({ id, mark: at < 0 || n < at ? 'd' : n === at ? 'c' : '' }))
 }
-// A fact on its scale: met ✓, the current ✋ when it waits for the human, else ✗; ahead ·. Its role: met ok, the
+// A fact on its scale: met ✓, the current ✋ when it waits for the human, else ✕; ahead ·. Its role: met ok, the
 // current the human's accent or err, ahead dim.
 export const factGlyph = (f: ReturnType<typeof factsOf>[number]) =>
-  f.mark === 'd' ? '✓' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? '✋' : '✗') : '·'
+  f.mark === 'd' ? '✓' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? '✋' : '✕') : '·'
 export const factRole = (f: ReturnType<typeof factsOf>[number]) =>
   f.mark === 'd' ? 'ok' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? 'accent' : 'err') : 'dim'
 // The project's runs joined to its release candidate: landed, merged, not yet released.

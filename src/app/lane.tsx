@@ -292,11 +292,11 @@ export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
 const head = (c: Card): [string, string, ReactNode] => {
   switch (c.k) {
     case 'check':
-      return ['no', '✗', t('lane.card.check')]
+      return ['no', '✕', t('lane.card.check')]
     case 'reviewers':
       return [
         c.pass ? 'ok' : 'no',
-        c.pass ? '✓' : '✗',
+        c.pass ? '✓' : '✕',
         <>
           {t('lane.card.reviewers')}
           {c.v && (
@@ -322,7 +322,7 @@ const head = (c: Card): [string, string, ReactNode] => {
         </>,
       ]
     case 'closed':
-      return ['no', '✗', t('lane.card.closed')]
+      return ['no', '✕', t('lane.card.closed')]
     case 'reviewing':
       return ['mid', '◐', `${t('lane.card.reviewers')} ${roundLine(c)}`]
     case 'review':

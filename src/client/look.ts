@@ -91,7 +91,7 @@ export const FACTORY_LOOK: Record<FactoryState, { glyph: string; role: Role }> =
 // A reviewer's criterion: passed, failed, or not yet checked.
 export const CRITERION_LOOK = {
   pass: { glyph: '✓', role: 'ok' },
-  fail: { glyph: '✗', role: 'err' },
+  fail: { glyph: '✕', role: 'err' },
   none: { glyph: '○', role: 'dim' },
 } as const satisfies Record<string, { glyph: string; role: Role }>
 // A view's last build: ready, building, failed.

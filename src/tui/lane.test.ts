@@ -23,10 +23,10 @@ test('the blockers line: the open one red with its status and title, the done on
   expect(text(b)).toContain('the merge waits until DD-27 is done')
 })
 
-test('criteria carry the latest verdict: ✓, ✗ with its reason, ○', () => {
+test('criteria carry the latest verdict: ✓, ✕ with its reason, ○', () => {
   const ls = laneLines(data(), 80).map(text)
   expect(ls).toContain(' ✓ Two consecutive full runs green')
-  expect(ls).toContain(' ✗ A regression test reproduces the leak')
+  expect(ls).toContain(' ✕ A regression test reproduces the leak')
   expect(ls).toContain('   no test fails on the old code')
   expect(ls).toContain(' ○ CI green on the reviewed sha')
   expect(ls).toContain(' checklist 2/3')
@@ -72,7 +72,7 @@ test('under 100 columns the rail comes first, then the task; at 100 and over, si
     'Release ·',
   ])
   expect(rail.slice(5).every((l) => l.startsWith('◌ '))).toBe(true) // ahead: dashed
-  expect(rail[1]).toContain('✓ Check · ✗ Reviewer') // run 1, folded
+  expect(rail[1]).toContain('✓ Check · ✕ Reviewer') // run 1, folded
   const wide = laneLines(data(), 140).map(text),
     row = wide.find((l) => l.startsWith('TASK'))!
   expect(row).toContain('EXECUTION')
