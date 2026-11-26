@@ -26,6 +26,7 @@ import {
   denied,
   doneTitle,
   exitCode,
+  failReason,
   foldCaption,
   foldHead,
   liveLines,
@@ -340,6 +341,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const cmd = str((input as { command?: unknown } | null)?.command)
   const shell = s.kind === 'shell',
     live = liveOf(k, x.id, x.call?.ts, spin) // every running call: its age; a command: its output too
+  const why = failReason(s.error, shell && x.result && s.ms !== undefined ? exitCode(out) : undefined)
   return (
     <>
       <Row
@@ -376,11 +378,11 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
             )}
             {x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
             {live.age
-              ?? (!ch && !(s.act && !s.error) && (
-                <span className={`hint${s.error || read ? '' : ' out'}`}>
-                  {s.error ? (
+              ?? (!ch && !(s.act && !s.error) && !(s.error && !why) && (
+                <span className={`hint${why || read ? '' : ' out'}`}>
+                  {why ? (
                     <>
-                      <span className="err">{s.error}</span>
+                      <span className="err">{why}</span>
                       {shell && x.result && ' ·'}
                     </>
                   ) : read ? (

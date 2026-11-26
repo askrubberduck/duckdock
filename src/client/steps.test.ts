@@ -5,7 +5,18 @@ import { mapClaudeMessage } from '../adapters/claude.ts'
 import { mapCodexNotification } from '../adapters/codex.ts'
 import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
 import type { AdapterEvent, SessionEvent } from '../protocol.ts'
-import { exitCode, foldHead, liveLines, nowStep, runEnd, saidBySub, type Step, stepOf, thinkStep } from './steps.ts'
+import {
+  exitCode,
+  failReason,
+  foldHead,
+  liveLines,
+  nowStep,
+  runEnd,
+  saidBySub,
+  type Step,
+  stepOf,
+  thinkStep,
+} from './steps.ts'
 import { groupTurns, type Item } from './transcript.ts'
 
 // A log's steps as the app's rows make them: its turns' items (subagent steps after their Agent call), each tool
@@ -321,4 +332,12 @@ test("a fold's head: each kind once in step order, at most 4; the failed steps; 
       step('edit', true),
     ]),
   ).toEqual({ n: 7, kinds: ['shell', 'read', 'think', 'edit'], failed: 2, add: 3, del: 1 })
+})
+
+// A failed command's row: a reason that only restates its end mark's exit code goes; a reason of its own stays.
+test('a failure reason that repeats the exit code of its end mark hides; another stays', () => {
+  expect(failReason('Exit code 128', 128)).toBeUndefined()
+  expect(failReason('3 tests failed', 1)).toBe('3 tests failed')
+  expect(failReason('Exit code 2', 1)).toBe('Exit code 2') // another code: not a repeat
+  expect(failReason('Exit code 1', undefined)).toBe('Exit code 1') // no end mark: the reason is all there is
 })

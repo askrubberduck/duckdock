@@ -23,6 +23,7 @@ import {
   denied,
   doneTitle,
   exitCode,
+  failReason,
   foldHead,
   liveLines,
   nowStep,
@@ -836,9 +837,10 @@ export const Entry = memo(
           ch = s.change
         const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : ''
         // a failure's reason stays (half the row at most), cut before its command's end is
-        const cap = Math.floor(width / (s.error ? 2 : 3))
-        const right = s.error
-          ? ` ${cut(s.error, Math.max(1, cap - 1 - (end ? end.length + 2 : 0)))}${end && ` ·${end}`}`
+        const why = failReason(s.error, end && r ? exitCode(r.output) : undefined)
+        const cap = Math.floor(width / (why ? 2 : 3))
+        const right = why
+          ? ` ${cut(why, Math.max(1, cap - 1 - (end ? end.length + 2 : 0)))}${end && ` ·${end}`}`
           : end
             || (ch
               ? ` +${ch.add} −${ch.del}`

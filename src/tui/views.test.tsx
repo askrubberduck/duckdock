@@ -477,7 +477,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   expect(clicked).toEqual([rowKey(3)]) // the Bash call's row opens it alone; other buttons open nothing
   expect(f.split('\n')).toEqual([
     '✻ Thinking  I should check the rules.',
-    '$ Check gh-stack  gh stack --help    Exit code 128 · ✕ exit 128 · 1.0s',
+    '$ Check gh-stack  gh stack --help                    ✕ exit 128 · 1.0s',
     '✎ Update  a.ts                                                   +2 −1',
     `── turn 1 done · 6.0s · ${fmtTime(7000)}`, // look.ts turnFoot: the app's footer fields
   ])

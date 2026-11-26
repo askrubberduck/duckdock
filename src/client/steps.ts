@@ -224,6 +224,10 @@ export const runEnd = (ms: number, ok: boolean, code?: number | null) =>
   ok
     ? `✓ ${timer(ms)}`
     : `✕ ${code === null ? `${t('shell.killed')} · ` : code !== undefined ? `${t('shell.exit', { code })} · ` : ''}${timer(ms)}`
+// A failure's reason as its row shows it: none when it only restates the exit code that its end mark shows (code: the
+// mark's; undefined: no mark). errorLine still picks that line: the row drops it, not the step.
+export const failReason = (error: string | undefined, code?: number | null) =>
+  error !== undefined && code != null && exitCode(error) === code ? undefined : error
 // A failed command's exit code, as its agent words it ("Exit code 1", "exited with code 2").
 export const exitCode = (out: string) => {
   const m = /\bexit(?:ed)?(?: with)? code:? (\d+)/i.exec(out)
