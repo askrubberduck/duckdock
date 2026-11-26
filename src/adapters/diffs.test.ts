@@ -119,7 +119,7 @@ test("opencode: edit's metadata.files patch, write's content", async () => {
     { diff: [{ path: '/tmp/proj/a.txt', hunks: [edit] }] },
   ])
   expect(rows(es)).toEqual([
-    ['read', 'read', '/tmp/proj/a.txt', ''],
+    ['read', 'Read', '/tmp/proj/a.txt', ''],
     ['edit', 'Update', '/tmp/proj/a.txt:3', '+1 -1'],
     ['edit', 'Write', '/tmp/proj/b.txt:1', '+2 -0'],
   ])

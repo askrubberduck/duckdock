@@ -1020,9 +1020,9 @@ button.board-ic .icon {
   line-height: var(--lh-xs);
   color: var(--fg-muted);
 }
-.msg-user.steer > .who {
+.msg-user.steer > .who > .steer-mark {
   visibility: visible;
-}
+} /* its time and copy on hover or focus, as any message's */
 /* Not the user's words, received (chat-rows.tsx From): a strip in its source's colour (--c, set from look.ts
    FROM_LOOK), its text folded to 3 lines; one that only reminds or informs a tool row (.recv-line). Sent to another
    chat outlined. */
@@ -1219,8 +1219,12 @@ details.tool {
 .tool b {
   color: var(--fg);
   font: 500 var(--text-xs)/var(--lh-xs) var(--font-sans);
-  flex: none;
-}
+  flex: 0 1 auto;
+  max-width: 45%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+} /* a step's title: cut before its target is */
 /* a duckdock act's mark (tools.ts duckGlyph), in the icon's slot */
 .tool .glyph {
   flex: none;
@@ -1229,6 +1233,7 @@ details.tool {
   color: var(--accent-text);
 }
 .tool .sum {
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
@@ -1242,18 +1247,15 @@ details.tool {
   max-width: 40%;
   min-width: 0;
 }
+/* a step's output: on hover or focus only; an error's reason stays */
+.tool > summary:not(:hover, :focus-within) > .hint.out {
+  display: none;
+}
 .tool.bad > .icon,
 .tool.bad > b,
 .tool.bad > summary > .icon,
 .tool.bad > summary > b {
   color: var(--err);
-}
-.tool.done .who-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--fg);
-  font-weight: 600;
 }
 .agent-name {
   color: var(--fg);

@@ -545,7 +545,7 @@ test('a late result whose call is not loaded is a done line from its own text', 
   const [t] = groupTurns(evs({ type: 'turn_start', turn: 1 }, late))
   expect(t!.items.map((i) => [i.k, i.k === 'done' && i.call])).toEqual([['done', undefined]])
   const cut = html({ type: 'turn_start', turn: 1 }, late, { type: 'turn_end', turn: 1 })
-  expect(cut).toContain('<span class="hint">Background command finished</span>')
+  expect(cut).toContain('<span class="hint out">Background command finished</span>')
   expect(cut).not.toContain('<b>?</b>')
   const full = html({ type: 'turn_start', turn: 1 }, call('b'), res('b'), late, { type: 'turn_end', turn: 1 })
   expect(full).toContain('<b>Bash</b>')
@@ -837,7 +837,7 @@ test("steps: one row each with its kind icon, the agent's description as title, 
   const text = rows.map((r) => r.replace(/<svg.*?<\/svg>/, ''))
   expect(text).toEqual([
     '<b>Thinking</b><span class="sum">I should check the rules first.</span>',
-    '<b>Check gh-stack</b><span class="sum">gh stack --help</span><span class="hint"><span class="err">Exit code 128</span></span><span class="run-end err">✕ exit 128 · 1.0s</span>',
+    '<b>Check gh-stack</b><span class="sum">gh stack --help</span><span class="hint"><span class="err">Exit code 128</span> ·</span><span class="run-end err">✕ exit 128 · 1.0s</span>',
     '<b>Update</b><span class="sum">a.ts</span><span class="stat" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span>',
   ])
   expect(html).toContain('<summary title="1.0s">') // a step's duration, call to result
@@ -911,7 +911,8 @@ test('a failed last turn leads with Retry (y), which resends its message; a late
   expect(html).toContain('<div class="foot err"><button class="primary sm">Retry turn<kbd>y</kbd></button>')
 })
 
-test("a background task's end: its kind icon and done, or circleX and failed; never a dot", () => {
+// The human's decision (design chat-quiet, section 2): the icon says how it ended, the row has no done or failed word.
+test("a background task's end: its kind icon or circleX, a title of its own, no done or failed word; never a dot", () => {
   const html = (isError: boolean) =>
     renderToString(
       createElement(Chat, {
@@ -935,11 +936,74 @@ test("a background task's end: its kind icon and done, or circleX and failed; ne
       }),
     )
   const row = (h: string) => h.match(/<details class="tool done[^"]*"[^>]*><summary>(.*?)<\/summary>/)![1]!
-  expect(row(html(false))).toMatch(/^<svg[^>]*><path d="M12 19h8".*<span class="dim">done<\/span>/) // terminal
+  expect(row(html(false))).toMatch(/^<svg[^>]*><path d="M12 19h8".*<b>Background task<\/b>/) // terminal
   expect(row(html(true))).toMatch(
-    /^<svg[^>]*><circle cx="12" cy="12" r="10"><\/circle><path d="m15 9-6 6".*<span class="err">failed<\/span>/,
+    /^<svg[^>]*><circle cx="12" cy="12" r="10"><\/circle><path d="m15 9-6 6".*<b>Background task<\/b>/,
   )
+  for (const h of [html(false), html(true)]) expect(row(h)).not.toMatch(/>(done|failed)</)
   expect(html(false)).not.toContain('class="dot')
+})
+
+// The human's decision (design chat-quiet, section 2): a step row stays quiet. A turn for each step: no fold.
+test('a step row: a refusal says so, an allow goes to its tooltip; its output on hover only; an agent row has no done word', () => {
+  const html = renderToString(
+    createElement(Chat, {
+      k: 'h/s',
+      agent: 'claude',
+      status: 'idle',
+      ws: 'w',
+      dir: '/w',
+      approve: () => {},
+      changes: () => {},
+      link: () => ({ title: '' }),
+      image: () => new Promise<never>(() => {}),
+      events: evs(
+        { type: 'user', text: 'go' },
+        { type: 'turn_start', turn: 1 },
+        { type: 'approval_request', id: 'a', tool: 'Bash', input: { command: 'a' } },
+        call('a'),
+        { type: 'approval_resolved', id: 'a', decision: 'allow' },
+        res('a'),
+        { type: 'turn_end', turn: 1 },
+        { type: 'turn_start', turn: 2 },
+        { type: 'approval_request', id: 'n', tool: 'Bash', input: { command: 'n' } },
+        { type: 'approval_resolved', id: 'n', decision: 'never' },
+        { type: 'turn_end', turn: 2 },
+        { type: 'turn_start', turn: 3 },
+        call('ag', 'Agent'),
+        res('ag'),
+        { type: 'turn_end', turn: 3 },
+      ),
+    }),
+  )
+  const rows = [
+    ...html.matchAll(/<details class="tool[^"]*"[^>]*><summary(?: title="([^"]*)")?>(.*?)<\/summary>/g),
+  ].map((m) => [m[1], m[2]!.replace(/<!-- -->/g, '').replace(/<svg.*?<\/svg>/, '')])
+  expect(rows[0]).toEqual([expect.stringMatching(/^allowed · /), expect.not.stringContaining('allowed')])
+  expect(rows[0]![1]).toContain('<span class="hint out">ok</span>') // the first output line: on hover or focus
+  expect(rows[1]![1]).toContain('<span class="err">never allowed this session</span>')
+  expect(rows[2]![1]).toMatch(/^<b>Subagent<\/b>/)
+  expect(rows[2]![1]).not.toMatch(/\bdone\b/)
+})
+
+test('a message sent during a turn keeps its steer word in view; its time and copy show on hover', () => {
+  const html = renderToString(
+    createElement(Chat, {
+      k: 'h/s',
+      agent: 'claude',
+      status: 'working',
+      ws: 'w',
+      dir: '/w',
+      approve: () => {},
+      changes: () => {},
+      link: () => ({ title: '' }),
+      image: () => new Promise<never>(() => {}),
+      events: evs({ type: 'user', text: 'go' }, { type: 'turn_start', turn: 1 }, { type: 'user', text: 'more' }),
+    }),
+  )
+  expect(html).toMatch(
+    /<div class="who reveal"><span class="steer-mark">during the turn<\/span><span>·<\/span><span title/,
+  )
 })
 
 test('a subagent outliving its turn (a codex child) keeps its steps, results and progress under its Agent call', () => {

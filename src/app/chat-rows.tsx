@@ -23,6 +23,8 @@ import {
   agentUses,
   saidBySub,
   agentWho,
+  denied,
+  doneTitle,
   exitCode,
   foldCaption,
   foldHead,
@@ -32,7 +34,6 @@ import {
   stepOf,
   thinkStep,
   todoCount,
-  withWho,
 } from '../client/steps.ts'
 import {
   isAgentTool,
@@ -54,7 +55,6 @@ import {
   type Thread,
   type Tool,
   lineAsk,
-  toolName,
   callOf,
   verdictCall,
   planItem,
@@ -281,14 +281,14 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
           ) : (
             <Icon name={r?.isError ? 'circleX' : 'sparkles'} />
           )}
-          <b>{toolName(x)}</b>
+          <b>{t('step.agent')}</b>
           <span className="sum">
             {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
             <TicketText s={summary(x.call?.input)} />
           </span>
           <span className="hint">
-            {tn('count.toolUses', uses)} ·{' '}
-            {t(runs ? 'ev.running' : !r ? 'chat.interrupted' : r.isError ? 'ev.failed' : 'ev.done')}
+            {tn('count.toolUses', uses)}
+            {(runs || !r) && ` · ${t(runs ? 'ev.running' : 'chat.interrupted')}`}
             {runs && now && ` · ${now}`}
             {out && ` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}
           </span>
@@ -330,7 +330,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
         running={running}
       />
     )
-  const bad = s.isError || x.decision === 'deny' || x.decision === 'never'
+  const bad = s.isError || denied(x.decision)
   const asking = !x.call && !!x.ask && !x.decision
   const spin = callRuns(x.result, running, asking, !!k && taskRuns(k, x.id))
   const out = x.result?.output ?? ''
@@ -345,7 +345,14 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
       <Row
         at={openKey(x)}
         className={`tool${bad ? ' bad' : ''}`}
-        title={s.ms === undefined ? undefined : timer(s.ms)}
+        title={
+          [
+            x.decision && !denied(x.decision) && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`)),
+            s.ms !== undefined && timer(s.ms),
+          ]
+            .filter(Boolean)
+            .join(' · ') || undefined
+        }
         head={
           <>
             {spin ? (
@@ -364,17 +371,18 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
             <span className="sum">
               <TicketText s={s.preview} />
             </span>
-            {x.decision && (
-              <span className={x.decision === 'deny' || x.decision === 'never' ? 'err' : 'dim'}>
-                {(x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`)}
-              </span>
+            {denied(x.decision) && (
+              <span className="err">{(x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`)}</span>
             )}
             {x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
             {live.age
               ?? (!ch && !(s.act && !s.error) && (
-                <span className="hint">
+                <span className={`hint${s.error || read ? '' : ' out'}`}>
                   {s.error ? (
-                    <span className="err">{s.error}</span>
+                    <>
+                      <span className="err">{s.error}</span>
+                      {shell && x.result && ' ·'}
+                    </>
                   ) : read ? (
                     tn('tool.read', readLines(out))
                   ) : (
@@ -1112,7 +1120,12 @@ function ItemBody({
             )
           )}
           <div className="who reveal">
-            {i.steer && <span>{t('chat.steer')} ·</span>}
+            {i.steer && (
+              <>
+                <span className="steer-mark">{t('chat.steer')}</span>
+                <span>·</span>
+              </>
+            )}
             <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span>
             <CopyBtn
               text={i.e.text}
@@ -1203,12 +1216,14 @@ function ItemBody({
               <Icon name={i.e.isError ? 'circleX' : isAgentTool(i.call?.name ?? '') ? 'sparkles' : 'terminal'} />
               {i.call && (
                 <>
-                  <b>{i.call.name}</b>
-                  <span className="who-name">{withWho(agentWho(i.call.input), `"${summary(i.call.input)}"`)}</span>
+                  <b>{doneTitle(i.call.name)}</b>
+                  <span className="sum">
+                    {agentWho(i.call.input) && <span className="agent-name">{agentWho(i.call.input)} · </span>}
+                    {`"${summary(i.call.input)}"`}
+                  </span>
                 </>
               )}
-              <span className={i.e.isError ? 'err' : 'dim'}>{t(i.e.isError ? 'ev.failed' : 'ev.done')}</span>
-              <span className="hint">{out.split('\n')[0]}</span>
+              <span className={`hint${i.e.isError ? '' : ' out'}`}>{out.split('\n')[0]}</span>
             </>
           }
         >

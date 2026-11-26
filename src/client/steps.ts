@@ -3,8 +3,15 @@ import { t, tn } from '../i18n/index.ts'
 // A transcript step as one row, shared by the app and the TUI: what kind it is (its icon), a title (the agent's own
 // description when it gives one), a short preview (command, path, pattern), whether it failed and how, the lines
 // it changed and how long it took.
-import { kindOf, type Session, type SessionEvent, type StepKind, type TodoItem } from '../protocol.ts'
-import { timer } from './store.ts'
+import {
+  kindOf,
+  type ApprovalDecision,
+  type Session,
+  type SessionEvent,
+  type StepKind,
+  type TodoItem,
+} from '../protocol.ts'
+import { isAgentTool, timer } from './store.ts'
 import {
   changeOf,
   diffChange,
@@ -93,7 +100,15 @@ export function stepOf(
     duck = act && !r?.isError ? duckRow(name, input, r?.output) : undefined // a failed one: today's row
   const title = duck
     ? duck.verb
-    : oneLine(str(o.description) ?? skill ?? (change ? (change.write ? 'Write' : 'Update') : toolLabel(name)))
+    : oneLine(
+        str(o.description)
+          ?? skill
+          ?? (change
+            ? t(change.write ? 'step.write' : 'step.edit')
+            : kind === 'read'
+              ? t('step.read')
+              : toolLabel(name)),
+      )
   // each file at its line: its own diff's, else (one file) the only diff's, whatever path that names
   const ls = kind === 'read' || kind === 'edit' ? (c.locations ?? []) : []
   const where = ls
@@ -165,6 +180,10 @@ export const agentWho = (input: unknown) => {
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   return str(o.name) ?? str(o.subagent_type)
 }
+// An agent's row and a background task's end: a word of their own, not the tool's raw name ("Agent", "Task").
+export const doneTitle = (name: string) => t(isAgentTool(name) ? 'step.agent' : 'step.bg')
+// An approval's decision that its step's row shows, in err; any other goes into the row's tooltip (the TUI drops it).
+export const denied = (d?: ApprovalDecision): d is 'deny' | 'never' => d === 'deny' || d === 'never'
 // "who · what", as an agent's row reads.
 export const withWho = (who: string | undefined, text: string) => (who ? `${who} · ${text}` : text)
 

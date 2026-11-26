@@ -102,7 +102,7 @@ test("a running foreground subagent's row shows its latest step", async () => {
   await client.call('local', 'session.send', { session: s, text: 'audit' })
   await h.until(
     "the subagent's latest step",
-    (x) => x.includes('Agent(auditor · Audit handlers)') && x.includes('2 tool uses · running · Read src/server.ts'),
+    (x) => x.includes('Subagent(auditor · Audit handlers)') && x.includes('2 tool uses · running · Read src/server.ts'),
     12_000,
   )
 }, 20_000)
@@ -125,7 +125,7 @@ test('a running subagent known only by its progress reports shows its latest ste
   const h = await mount()
   await h.until(
     "the progress-only subagent's step",
-    (x) => x.includes('Agent(general-purpose · Search the web)') && x.includes('3 tool uses · running · WebSearch'),
+    (x) => x.includes('Subagent(general-purpose · Search the web)') && x.includes('3 tool uses · running · WebSearch'),
   )
 })
 
