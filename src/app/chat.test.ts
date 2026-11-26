@@ -6,7 +6,7 @@ import { renderToString } from 'react-dom/server'
 import { fmtTime } from '../client/look.ts'
 import { createMockClient } from '../client/mock.ts'
 import { foldCaption } from '../client/steps.ts'
-import { fmtDuration, state } from '../client/store.ts'
+import { fmtDuration, state, timer } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
 import type { HostState } from '../client/types.ts'
 import { setLang } from '../i18n/index.ts'
@@ -15,7 +15,7 @@ import { CODEX_PLAN, type AgentEvent, type BgTask, type SessionEvent } from '../
 import { until } from '../test-hostd.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { OpenEvent, Deliver, GroupRow, ItemView, Omitted } from './chat-rows.tsx'
-import { clock, collapse, duration, groupTurns, retryOf, retrySend, type Tool } from './chat-turns.ts'
+import { collapse, duration, groupTurns, retryOf, retrySend, type Tool } from './chat-turns.ts'
 import { Chat } from './chat.tsx'
 
 afterEach(() => setLang('en'))
@@ -200,11 +200,18 @@ test('a fold says what was done, commands with their result, and keeps its lines
   expect(a?.k === 'group' && foldCaption(a.steps)).toBe('read 1 file, 1 command')
 })
 
-test('fmtDuration and clock', () => {
+test('fmtDuration, and the timer: tenths till an hour, a rounding that carries into the next unit', () => {
   expect([12_000, 72_000, 3_900_000].map(fmtDuration)).toEqual(['12s', '1m 12s', '1h 05m'])
   setLang('ru')
   expect([12_000, 72_000, 3_900_000].map(fmtDuration)).toEqual(['12с', '1м 12с', '1ч 05м'])
-  expect([7_000, 723_000, 3_723_000].map(clock)).toEqual(['0:07', '12:03', '1:02:03'])
+  expect([4_400, 59_960, 80_300, 3_599_960, 3_725_000].map((ms) => timer(ms))).toEqual([
+    '4.4с',
+    '1м 0.0с',
+    '1м 20.3с',
+    '1ч 0м',
+    '1ч 2м',
+  ])
+  expect([4_400, 80_600].map((ms) => timer(ms, false))).toEqual(['4с', '1м 21с'])
 })
 
 test('fmtTime: today, this week, older, another year', () => {
@@ -749,7 +756,7 @@ test("steps: one row each with its kind icon, the agent's description as title, 
     '<b>Check gh-stack</b><span class="sum">gh stack --help</span><span class="hint"><span class="err">Exit code 128</span></span><span class="run-end err">✕ exit 128 · 1.0s</span>',
     '<b>Update</b><span class="sum">a.ts</span><span class="stat" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span>',
   ])
-  expect(html).toContain('<summary title="1s">') // a step's duration, call to result
+  expect(html).toContain('<summary title="1.0s">') // a step's duration, call to result
   expect(html).toContain('<div class="think-body">')
   // A closed step holds no body: its input, output or diff render once it opens (a hundred closed edits: none of them).
   expect(html).not.toContain('<pre class="log')

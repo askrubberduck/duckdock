@@ -383,14 +383,6 @@ export const callOf = (x: Tool) => x.call ?? { name: toolName(x), input: x.ask?.
 
 export const duration = (turn: Turn) => (turn.end?.ts ?? turn.last) - turn.start
 
-// 0:07, 12:03, 1:02:03
-export function clock(ms: number) {
-  const s = Math.max(0, Math.floor(ms / 1000))
-  const mm = Math.floor(s / 60) % 60,
-    ss = String(s % 60).padStart(2, '0')
-  return s < 3600 ? `${mm}:${ss}` : `${Math.floor(s / 3600)}:${String(mm).padStart(2, '0')}:${ss}`
-}
-
 // The last turn failed (an error after its user message, no turn_end since): that message, for Retry to send again.
 // A delivered message (relay) is not the user's to resend.
 export function retryOf(events: SessionEvent[]): Ev<'user'> | undefined {

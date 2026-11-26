@@ -29,7 +29,7 @@ import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { ArchiveSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
 import type { Rework } from './lane.ts'
-import { ago, fmtDuration, type Mark } from './store.ts'
+import { ago, timer, type Mark } from './store.ts'
 import type { HostState } from './types.ts'
 
 export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
@@ -368,7 +368,7 @@ export function prevModels(es: readonly SessionEvent[]) {
 export function turnFoot(end: Extract<SessionEvent, { type: 'turn_end' }>, ms?: number, prev?: string) {
   const stat = end.diffstat ?? []
   return {
-    took: ms === undefined ? undefined : fmtDuration(ms),
+    took: ms === undefined ? undefined : timer(ms),
     at: fmtTime(end.ts),
     model: end.model && shortModel(end.model) !== (prev && shortModel(prev)) ? shortModel(end.model) : undefined,
     cost: end.costUsd === undefined ? undefined : usd(end.costUsd),

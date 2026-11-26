@@ -71,7 +71,7 @@ test('a running ! shell shows its output live, then how it ended', async () => {
   await h.keys('Enter')
   const s = await h.until(
     'the live output',
-    (s) => /! sleep 30\s{20,}\S \d+s/.test(s) && /⎿  tick \d+.*\n.*  tick \d+/.test(s),
+    (s) => /! sleep 30\s{20,}\S \d+\.\ds/.test(s) && /⎿  tick \d+.*\n.*  tick \d+/.test(s),
   )
   expect(s).not.toContain('running')
   await h.keys('Escape')

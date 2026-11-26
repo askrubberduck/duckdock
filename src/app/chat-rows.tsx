@@ -35,7 +35,6 @@ import {
   withWho,
 } from '../client/steps.ts'
 import {
-  fmtDuration,
   isAgentTool,
   liveBlocks,
   noticeLine,
@@ -46,6 +45,7 @@ import {
   summary,
   taskRuns,
   type Key,
+  timer,
 } from '../client/store.ts'
 import { disputeState, type FactorySay, planHead, readLines } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -54,7 +54,6 @@ import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
 import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import {
-  clock,
   type Item,
   type Ev,
   type Thread,
@@ -70,18 +69,21 @@ import type { ForkAt } from './chat.tsx'
 import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
+import { reduced } from './prefs.ts'
 import { copy } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { Fold, IconButton, Stat } from './ui/ui.tsx'
 
-export function Elapsed({ from, fmt = clock }: { from: number; fmt?: (ms: number) => string }) {
+// Reduced motion: whole seconds, a tick a second.
+export function Elapsed({ from }: { from: number }) {
   const [now, setNow] = useState(Date.now)
+  const calm = reduced()
   useEffect(() => {
-    const i = setInterval(() => setNow(Date.now()), 1000)
+    const i = setInterval(() => setNow(Date.now()), calm ? 1000 : 100)
     return () => clearInterval(i)
-  }, [])
-  return <span className="clock">{fmt(now - from)}</span>
+  }, [calm])
+  return <span className="clock">{timer(now - from, !calm)}</span>
 }
 
 // hostd's clock may be ahead of ours: a start never counts as later than now
@@ -99,10 +101,7 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
     age:
       on && from !== undefined ? (
         <span className="hint run-age">
-          <Elapsed
-            from={since(from)}
-            fmt={fmtDuration}
-          />
+          <Elapsed from={since(from)} />
         </span>
       ) : null,
     lines: tail ? <pre className="log live">{liveLines(tail, LIVE).join('\n')}</pre> : null,
@@ -311,7 +310,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
         className={`tool${bad ? ' bad' : ''}`}
         onToggle={(e) => setOpen(e.currentTarget.open)}
       >
-        <summary title={s.ms === undefined ? undefined : fmtDuration(s.ms)}>
+        <summary title={s.ms === undefined ? undefined : timer(s.ms)}>
           {spin ? (
             <span
               className="spin"

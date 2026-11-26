@@ -229,9 +229,9 @@ test("a turn's footer (DD-169): the model short and only when it changes, the co
   ])
   s.renderer.destroy()
   expect(f.split('\n')).toEqual([
-    `── turn 1 done · 1s · ${fmtTime(2000)} · opus 5.5 · $2.32`,
-    `── turn 2 done · 1s · ${fmtTime(4000)} · <$0.01`,
-    `── turn 3 done · 1s · ${fmtTime(6000)} · sonnet 4.5 · $0.44`,
+    `── turn 1 done · 1.0s · ${fmtTime(2000)} · opus 5.5 · $2.32`,
+    `── turn 2 done · 1.0s · ${fmtTime(4000)} · <$0.01`,
+    `── turn 3 done · 1.0s · ${fmtTime(6000)} · sonnet 4.5 · $0.44`,
   ])
 })
 
@@ -392,7 +392,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
     '✻ Thinking  I should check the rules.',
     '$ Check gh-stack  gh stack --help                    ✕ exit 128 · 1.0s',
     '✎ Update  a.ts                                                   +2 −1',
-    `── turn 1 done · 6s · ${fmtTime(7000)}`, // look.ts turnFoot: the app's footer fields
+    `── turn 1 done · 6.0s · ${fmtTime(7000)}`, // look.ts turnFoot: the app's footer fields
   ])
   const open = await frame(es, true)
   open.s.renderer.destroy()

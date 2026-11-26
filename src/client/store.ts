@@ -237,6 +237,17 @@ export function fmtDuration(ms: number) {
   if (s < 3600) return t('dur.ms', { m: Math.floor(s / 60), s: s % 60 })
   return t('dur.hm', { h: Math.floor(s / 3600), m: String(Math.floor(s / 60) % 60).padStart(2, '0') })
 }
+// A running or finished step's or turn's time, one format everywhere: "35.2s", "2m 35.2s", "1h 2m". tenths: off
+// with reduced motion (whole seconds). Rounds once, so 59.96 s reads "1m 0.0s", never "60.0s".
+export function timer(ms: number, tenths = true) {
+  const per = tenths ? 10 : 1,
+    x = Math.max(0, Math.round((ms / 1000) * per)),
+    min = 60 * per
+  const s = (k: number) => (tenths ? (k / 10).toFixed(1) : String(k))
+  if (x < min) return t('dur.s', { s: s(x) })
+  if (x < 60 * min) return t('dur.ms', { m: Math.floor(x / min), s: s(x % min) })
+  return t('dur.hm', { h: Math.floor(x / (60 * min)), m: Math.floor(x / min) % 60 })
+}
 // Since when, in one unit: "now", "3m", "2h", "5d".
 export function ago(ms: number) {
   const m = Math.floor(ms / 60_000),
