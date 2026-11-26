@@ -1171,3 +1171,24 @@ test("a chat retry resends the failed send's rid and makes one user message", as
   const again = (await events()).filter((e) => e.type === 'user' && e.seq > failed.seq)
   expect(again.map((e) => e.type === 'user' && e.text)).toEqual(['port the build to node 22'])
 })
+
+// A delivered message renders nothing (its relay shows the words): the model drops it, so it splits no fold.
+test('a delivered message leaves the model; the tools around it fold as one', () => {
+  const [turn] = groupTurns(
+    evs(
+      { type: 'turn_start', turn: 1 },
+      call('1'),
+      res('1'),
+      call('2'),
+      res('2'),
+      { type: 'message', id: 'm', from: asSessionId('o'), fromTitle: 'other', workspace: 'w', text: 'hi' },
+      call('3'),
+      res('3'),
+      { type: 'message_resolved', id: 'm', delivered: true },
+      { type: 'assistant_text', text: 'last' },
+      { type: 'turn_end', turn: 1 },
+    ),
+  )
+  expect(kinds(turn!.items)).toEqual(['tool', 'tool', 'tool', 'text'])
+  expect(kinds(collapse(turn!))).toEqual(['group', 'text'])
+})

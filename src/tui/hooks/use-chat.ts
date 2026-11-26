@@ -10,12 +10,12 @@ import { liveEvents } from '../../hostd/handoff.ts'
 import { type SessionEvent } from '../../protocol.ts'
 import { type Tickets, keyOf as ticketKey, type TicketView } from '../../tickets.ts'
 import { chatOrigin } from '../nav.ts'
-import { tree } from '../transcript.tsx'
+import { turnsOf } from '../transcript.tsx'
 import { type Nav } from './use-nav.ts'
 
 const LISTED_MS = 5 * 60_000
 const listed = ttlCache<Promise<unknown>>(LISTED_MS, 100)
-// The open chat: its waiting approval or question, its transcript's tree, and its ticket lane.
+// The open chat: its waiting approval or question, its transcript's turns, and its ticket lane.
 const NONE: SessionEvent[] = []
 type ChatModel = Pick<Nav, 'cur'> & { call: Client['call']; client: Client; tickets: Tickets }
 export function useChat(m: ChatModel) {
@@ -27,7 +27,7 @@ export function useChat(m: ChatModel) {
   const started = evs?.findLast((e) => e.type === 'turn_start') // the running turn's, while status is working
   const [open, setOpen] = useState(false) // /expand: tool results in full, subagent steps nested
   const cleared = useCleared(evs ?? NONE, open) // /expand shows what came before a clear too
-  const nodes = useMemo(() => tree(cleared.events), [cleared.events])
+  const turns = useMemo(() => turnsOf(cleared.events), [cleared.events])
   // The chat's ticket lane (client/ticket-lane.ts): its factory item's run, polled while shown, and the tracker's reading.
   const laneKey = cur ? ticketKey(cur.session.workspace.branch) : undefined,
     laneDep = `${cur?.key}/${laneKey}`
@@ -97,7 +97,7 @@ export function useChat(m: ChatModel) {
     open,
     setOpen,
     cleared,
-    nodes,
+    turns,
     laneBump,
     lane,
     briefSeq,

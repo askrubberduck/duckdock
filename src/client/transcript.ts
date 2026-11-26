@@ -2,7 +2,7 @@
 // one item, steps collapsed into groups, a turn's duration, an item's open key and where a lane card goes.
 import type { ApprovalDecision, SessionEvent, SessionId } from '../protocol.ts'
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from './board.ts'
-import { hiddenIds, lastTodos, stepOf, type Step } from './steps.ts'
+import { hiddenIds, lastTodos, omittedOf, stepOf, type Step } from './steps.ts'
 import { deliveredOf, isAgentTool, shownEvents } from './store.ts'
 import {
   duckActOf,
@@ -181,6 +181,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       continue
     }
     if (e.type === 'user' && e.relay && !delivered.has(e.relay)) continue // its pending row shows it till taken
+    if (e.type === 'message' && delivered.has(e.id)) continue // its relay, the user event the agent got, shows it
     const reply = asked && e.type === 'user' ? lineReplyOf(e.origin) : undefined
     if (reply) {
       ;((asked!.reply = reply), (asked = undefined))
@@ -378,6 +379,10 @@ export const toolName = (x: Tool) => (x.call ? x.call.name : x.ask.tool)
 
 // The call as stepOf takes it: an approval's tool and input before the call comes.
 export const callOf = (x: Tool) => x.call ?? { name: toolName(x), input: x.ask?.input }
+
+// An item's events with a part not shown (omittedOf): a line each under it.
+export const omittedIn = (i: Item) =>
+  omittedOf(...(i.k === 'tool' ? [i.call, i.result] : [i.e, i.k === 'shell' ? i.end : undefined]))
 
 export const duration = (turn: Turn) => (turn.end?.ts ?? turn.last) - turn.start
 

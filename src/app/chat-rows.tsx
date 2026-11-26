@@ -26,7 +26,6 @@ import {
   exitCode,
   foldCaption,
   liveLines,
-  omittedOf,
   runEnd,
   type StepKind,
   stepOf,
@@ -58,6 +57,7 @@ import {
   callOf,
   verdictCall,
   planItem,
+  omittedIn,
   type Group,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -723,7 +723,6 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
       </div>
     )
   }
-  if (i.end?.delivered) return null // its relay, the user event the agent got, shows it (SysMsg)
   const head = msgHead(e)
   if (i.end)
     return (
@@ -937,7 +936,7 @@ function CtxCard({
 export function ItemView(p: Parameters<typeof ItemBody>[0]) {
   const i = p.i,
     open = useContext(OpenEvent)
-  const evs = omittedOf(...(i.k === 'tool' ? [i.call, i.result] : [i.e, i.k === 'shell' ? i.end : undefined]))
+  const evs = omittedIn(i)
   return evs.length ? (
     <>
       <ItemBody {...p} />
