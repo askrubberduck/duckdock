@@ -23,7 +23,7 @@ import {
   timer,
 } from '../client/store.ts'
 import { lineCall, planMirror } from '../client/tools.ts'
-import { type Turn, cardAt, duration, groupTurns, collapse, foldThreads } from '../client/transcript.ts'
+import { type Turn, cardAt, duration, groupTurns, collapse, foldThreads, openKey } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
   midTurn,
@@ -245,7 +245,7 @@ export function Chat({
   const target = state.target?.k === k ? state.target : null
   const [stuck, setStuck] = useState(!target)
   const seen = useRef(0) // events when the user scrolled away
-  const [open, setOpen] = useState<Map<number, boolean>>(new Map()) // groups and threads the human opened or closed
+  const [open, setOpen] = useState<Map<number, boolean>>(new Map()) // groups and threads the human opened or closed, by openKey
   const cleared = useCleared(events)
   // length: the store may append in place
   // A lane card goes where it happened (ts): before the first turn, or in the turn it came in, before the first item
@@ -297,7 +297,7 @@ export function Chat({
     const holds = at && Number(at.dataset.seq) <= target.seq && Number(at.dataset.last) >= target.seq
     if (!holds) notify(t('toast.matchGone'), 'error')
     if (at) {
-      if (holds && at.dataset.group) setOpen((s) => new Map(s).set(Number(at.dataset.seq), true))
+      if (holds && at.dataset.group) setOpen((s) => new Map(s).set(Number(at.dataset.group), true))
       c.scrollTop += at.getBoundingClientRect().top - c.getBoundingClientRect().top - Math.floor(c.clientHeight / 3)
       const row = at.nextElementSibling
       row?.classList.add('hit-flash')
@@ -338,7 +338,7 @@ export function Chat({
     if (c.scrollTop < 40 && hasOlder && !cleared.hidden) loadOlder()
   }
   // shown: how it shows now (a live group opens by itself), its toggle the opposite, kept
-  const toggle = (seq: number, shown: boolean) => setOpen((s) => new Map(s).set(seq, !shown))
+  const toggle = (key: number, shown: boolean) => setOpen((s) => new Map(s).set(key, !shown))
   const start = events.findLast((e) => e.type === 'turn_start')
   const src = from && !planMirror(events, from) ? link(from) : undefined // a plan's hand-off: its mirror block links it
   const lastStart = turnSince(k, start, turns.at(-1)?.turn.start)
@@ -447,23 +447,23 @@ export function Chat({
                             id={`ev-${i.seq}`}
                             data-seq={i.seq}
                             data-last={i.k === 'group' || i.k === 'thread' ? i.items.at(-1)!.seq : i.seq}
-                            data-group={i.k === 'group' || i.k === 'thread' ? 1 : undefined}
+                            data-group={i.k === 'group' || i.k === 'thread' ? openKey(i) : undefined}
                           />
                           {i.k === 'user' && i.seq === lane?.brief?.seq ? (
                             lane.brief.node
                           ) : i.k === 'thread' ? (
                             <ThreadRow
                               x={i}
-                              open={open.get(i.seq) ?? false}
-                              toggle={() => toggle(i.seq, open.get(i.seq) ?? false)}
+                              open={open.get(openKey(i)) ?? false}
+                              toggle={() => toggle(openKey(i), open.get(openKey(i)) ?? false)}
                               running={live}
                               link={link}
                             />
                           ) : i.k === 'group' ? (
                             <GroupRow
                               g={i}
-                              open={open.get(i.seq) ?? i.live}
-                              toggle={() => toggle(i.seq, open.get(i.seq) ?? i.live)}
+                              open={open.get(openKey(i)) ?? i.live}
+                              toggle={() => toggle(openKey(i), open.get(openKey(i)) ?? i.live)}
                               running={live}
                             />
                           ) : (

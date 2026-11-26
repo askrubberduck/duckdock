@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { MouseButton, SyntaxStyle, rgbToHex } from '@opentui/core'
+import { MouseButton, type ScrollBoxRenderable, SyntaxStyle, rgbToHex } from '@opentui/core'
 import { useRenderer } from '@opentui/react'
 import { testRender } from '@opentui/react/test-utils'
 import { act, Fragment, useMemo, useState } from 'react'
@@ -27,8 +27,19 @@ import {
   type SessionEvent,
   type Workspace,
 } from '../protocol.ts'
+import { useKeepTop } from './hooks/use-scroll.ts'
 import { reveal, toggleRow, wsRows } from './panel.tsx'
-import { Entry, Omitted, RemoteLine, type Shown, TurnFoot, turnsOf, useLinkClick, Working } from './transcript.tsx'
+import {
+  Entry,
+  Omitted,
+  RemoteLine,
+  type Shown,
+  StepsLive,
+  TurnFoot,
+  turnsOf,
+  useLinkClick,
+  Working,
+} from './transcript.tsx'
 import { C, Click } from './views.tsx'
 
 import tokensCss from '../app/ui/tokens.css' with { type: 'text' }
@@ -1606,4 +1617,113 @@ test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click
   await live.click()
   expect((await live.lines()).filter(Boolean)).toEqual([expect.stringMatching(/^▸ \S 3 steps/)])
   live.s.renderer.destroy()
+})
+
+test("an open fold's steps get what the screen knows of each call by its id: output tails, a background task, a part not shown", async () => {
+  const [g] = turnsOf(
+    (
+      [
+        { type: 'turn_start', turn: 1 },
+        { type: 'tool_call', id: 'a', name: 'Bash', input: { command: 'make a' } },
+        { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'make b' } },
+        { type: 'tool_call', id: 'ag', name: 'Agent', input: { description: 'look' } },
+        { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts' } },
+        { type: 'tool_result', id: 'e', output: 'ok', isError: false, omitted: 'patch (6.0 MB)' },
+        { type: 'turn_end', turn: 1 },
+      ] as AgentEvent[]
+    ).map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
+  ).flatMap((x) => x.shown)
+  if (g?.k !== 'group') throw new Error('no fold')
+  const dumped: number[] = []
+  const E = () => {
+    const r = useRenderer()
+    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
+    return (
+      <StepsLive.Provider
+        value={{
+          live: (id) => ({ a: 'out of a', b: 'out of b' })[id],
+          bg: (id) => ['a', 'b', 'ag'].includes(id), // background tasks carry them past the turn
+          sub: () => undefined,
+          dump: (seq) => dumped.push(seq),
+        }}
+      >
+        <Entry
+          i={g}
+          pending={false}
+          open
+          opens={new Map()} // its steps closed: one row each
+          syntax={st}
+          width={70}
+        />
+      </StepsLive.Provider>
+    )
+  }
+  const s = await testRender(<E />, { width: 70, height: 30 })
+  await act(async () => {
+    await s.renderOnce()
+  })
+  const lines = s.captureCharFrame().split('\n')
+  const f = lines.join('\n')
+  expect(f).toContain('out of a')
+  expect(f).toContain('out of b')
+  expect(f).toContain(t('ev.running'))
+  expect(f).not.toContain(t('chat.interrupted'))
+  const y = lines.findIndex((l) => l.includes('⋯ patch (6.0 MB) not shown — open'))
+  expect(y).toBeGreaterThan(0)
+  await act(async () => {
+    await s.mockMouse.click(20, y)
+    await s.renderOnce()
+  })
+  s.renderer.destroy()
+  expect(dumped).toEqual([6])
+})
+
+test('scrolled up, a fold above the view that closes as its turn ends keeps the top line in place', async () => {
+  let end: () => void = () => {}
+  const ref: { current: ScrollBoxRenderable | null } = { current: null }
+  const App = () => {
+    const [live, setLive] = useState(true)
+    end = () => setLive(false)
+    useKeepTop(ref, 'x', live ? '-3' : '') // the live folds' keys
+    return (
+      <scrollbox
+        ref={(b: ScrollBoxRenderable | null) => void (ref.current = b)}
+        height={8}
+      >
+        <box
+          id="ev-1"
+          flexShrink={0}
+          flexDirection="column"
+        >
+          {Array.from({ length: live ? 12 : 1 }, (_, i) => (
+            <text key={i}>{`fold-${i}`}</text>
+          ))}
+        </box>
+        {Array.from({ length: 30 }, (_, i) => (
+          <box
+            key={i}
+            id={`ev-${i + 2}`}
+            flexShrink={0}
+          >
+            <text>{`paragraph-${i}`}</text>
+          </box>
+        ))}
+      </scrollbox>
+    )
+  }
+  const s = await testRender(<App />, { width: 30, height: 10 })
+  const top = async () => {
+    await act(async () => {
+      await s.renderOnce()
+      await Bun.sleep(60)
+      await s.renderOnce()
+    })
+    return s.captureCharFrame().split('\n')[0]!.trim()
+  }
+  await top()
+  ref.current!.scrollTop = 16
+  expect(await top()).toBe('paragraph-4')
+  await act(async () => end())
+  expect(await top()).toBe('paragraph-4')
+  s.renderer.destroy()
 })

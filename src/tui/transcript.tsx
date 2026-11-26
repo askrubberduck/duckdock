@@ -58,6 +58,7 @@ import {
   lineAsk,
   openKey,
   ctxKey,
+  omittedIn,
   planItem,
   verdictCall,
 } from '../client/transcript.ts'
@@ -68,6 +69,15 @@ import { cut, spinFrame, width as cols } from './keys.ts'
 import { endsCustom, mdNode, ticketMd } from './md.ts'
 import { C, useTick, Click } from './views.tsx'
 
+// What the chat screen knows of each call by its id, for a fold's steps (its own entry's props): its output so far,
+// whether a background task carries it on, its sub-agent's blocks; and the dump of an event not shown in full.
+export type StepLive = {
+  live: (id: string) => string | undefined
+  bg: (id: string) => boolean
+  sub: (i: Item) => LiveBlock[] | undefined
+  dump: (seq: number) => void
+}
+export const StepsLive = createContext<StepLive | undefined>(undefined)
 // The open chat's factory item (its lane's): where a dispute stands (disputeState).
 export const LineItem = createContext<Pick<FactoryItem, 'dispute'> | undefined>(undefined)
 // A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
@@ -309,6 +319,53 @@ function From({
 const SHELL = 20 // a shell's output lines shown while not open
 const LIVE = 5 // a running command's last output lines shown under its row
 // A running command's spinner and age, at its row's right (hostd's clock may be ahead: never later than now).
+// An open fold's steps on a │ line, each with what the screen knows of it (StepsLive) and its part not shown.
+function GroupBody({
+  items,
+  open,
+  ...rest
+}: { items: Item[]; open: (i: Item) => boolean } & Pick<
+  Parameters<typeof Entry>[0],
+  'syntax' | 'width' | 'toggle' | 'turn' | 'go'
+>) {
+  const x = useContext(StepsLive)
+  return (
+    <box
+      flexDirection="column"
+      border={['left']}
+      borderColor={C.dim}
+      paddingLeft={1}
+      flexShrink={0}
+    >
+      {items.map((k) => {
+        const id = k.k === 'tool' ? k.id : k.k === 'shell' ? k.e.id : undefined
+        return (
+          <box
+            key={k.seq}
+            flexDirection="column"
+            flexShrink={0}
+          >
+            <Entry
+              i={k}
+              pending={false}
+              open={open(k)}
+              {...rest}
+              live={id && x?.live(id)}
+              bg={k.k === 'tool' && !!k.call && !!x?.bg(k.id)}
+              sub={x?.sub(k)}
+            />
+            {x && (
+              <Omitted
+                evs={omittedIn(k)}
+                dump={x.dump}
+              />
+            )}
+          </box>
+        )
+      })}
+    </box>
+  )
+}
 // A running fold's spinner, beside its chevron.
 function Spin() {
   useTick(true)
@@ -521,8 +578,7 @@ export const Entry = memo(
     if (i.k === 'group') {
       // back-to-back steps (collapse), one line as a thread: count, kinds, failures, +/-; open, its steps on a │ line
       const h = foldHead(i.steps),
-        stat = h.add || h.del ? ` +${h.add} −${h.del}` : '',
-        run = i.items.findLast((x) => x.k === 'tool' && !x.result) // live: its output
+        stat = h.add || h.del ? ` +${h.add} −${h.del}` : ''
       return (
         <box
           flexDirection="column"
@@ -553,28 +609,15 @@ export const Entry = memo(
             )}
           </Click>
           {open && (
-            <box
-              flexDirection="column"
-              border={['left']}
-              borderColor={C.dim}
-              paddingLeft={1}
-              flexShrink={0}
-            >
-              {i.items.map((k) => (
-                <Entry
-                  key={k.seq}
-                  i={k}
-                  pending={false}
-                  open={opens ? !!opens.get(openKey(k)) : open}
-                  syntax={syntax}
-                  width={width - 2}
-                  toggle={toggle}
-                  turn={turn}
-                  live={k === run ? live : undefined}
-                  go={go}
-                />
-              ))}
-            </box>
+            <GroupBody
+              items={i.items}
+              open={(k) => (opens ? !!opens.get(openKey(k)) : open)}
+              syntax={syntax}
+              width={width - 2}
+              toggle={toggle}
+              turn={turn}
+              go={go}
+            />
           )}
         </box>
       )

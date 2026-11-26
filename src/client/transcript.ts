@@ -63,7 +63,8 @@ export interface Group {
   seq: number
   items: Item[]
   steps: Step[] // its tools' and thinking's (foldHead, foldCaption)
-  live: boolean // a tool in it runs: no result yet, no turn_end
+  key: number // its first step's seq: what opens it (openKey), the same as texts before it join the run
+  live: boolean // a call in it runs: no result yet, its turn neither ended nor cut
 }
 
 // A run of board posts with one chat (boardRuns), folded into one row at its last member; its members leave their
@@ -337,17 +338,24 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
   const out: (Item | Group)[] = []
   let run: Item[] = []
   const flush = () => {
-    const steps = run.flatMap((i) =>
-      i.k === 'tool' ? [stepOf(callOf(i), i.result)] : i.k === 'think' ? [thinkStep(i.e.text)] : [],
-    )
+    // steps: calls and thinking; a codex approval's own row (no call) is none, and runs nothing
+    const at = run.flatMap((i) =>
+        i.k === 'tool' && i.call
+          ? [{ seq: i.seq, step: stepOf(i.call, i.result) }]
+          : i.k === 'think'
+            ? [{ seq: i.seq, step: thinkStep(i.e.text) }]
+            : [],
+      ),
+      steps = at.map((x) => x.step)
     if (steps.length < FOLD_MIN) out.push(...run)
     else
       out.push({
         k: 'group',
         seq: run[0]!.seq,
+        key: at[0]!.seq,
         items: run,
         steps,
-        live: !turn.end && run.some((i) => i.k === 'tool' && !i.result),
+        live: !turn.end && !turn.cut && run.some((i) => i.k === 'tool' && !!i.call && !i.result),
       })
     run = []
   }
@@ -382,9 +390,9 @@ export const omittedIn = (i: Item) =>
 
 export const duration = (turn: Turn) => (turn.end?.ts ?? turn.last) - turn.start
 
-// What opens a shown item (a frontend's opened set): its seq; a thread's or a group's, minus its seq (its first member
-// opens alone).
-export const openKey = (i: Item | Group | Thread) => (i.k === 'thread' || i.k === 'group' ? -i.seq : i.seq)
+// What opens a shown item (a frontend's opened set): its seq; a thread's, minus its seq, a group's minus its key (its
+// first member opens alone).
+export const openKey = (i: Item | Group | Thread) => (i.k === 'thread' ? -i.seq : i.k === 'group' ? -i.key : i.seq)
 // A user item's context line opens apart from its pastes: minus its seq too (a user item is never a thread).
 export const ctxKey = (i: Item) => -i.seq
 

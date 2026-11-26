@@ -8,7 +8,7 @@ import { createMockClient } from '../client/mock.ts'
 import { foldCaption, foldHead } from '../client/steps.ts'
 import { state, timer } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
-import { collapse, duration, groupTurns, type Tool } from '../client/transcript.ts'
+import { collapse, duration, groupTurns, openKey, type Tool } from '../client/transcript.ts'
 import type { HostState } from '../client/types.ts'
 import { setLang } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
@@ -176,6 +176,48 @@ test('collapse: 2+ steps fold, thinking counts, the last text stays, a running c
     ),
   )[0]!
   expect(collapse(asking).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['group', 'q', '5']) // the approval in view
+})
+
+test("a fold's open key stays as texts before it join its run; a cut turn's fold is not live; a codex approval's own row is no step", () => {
+  const head: AgentEvent[] = [
+    { type: 'turn_start', turn: 1 },
+    { type: 'assistant_text', text: 'first' },
+    call('1'),
+    res('1'),
+    call('2'),
+    res('2'),
+  ]
+  const [before] = collapse(groupTurns(evs(...head))[0]!).filter((x) => x.k === 'group')
+  const [after] = collapse(groupTurns(evs(...head, { type: 'assistant_text', text: 'second' }))[0]!).filter(
+    (x) => x.k === 'group',
+  )
+  expect(after!.seq).not.toBe(before!.seq) // 'first' joined the run
+  expect(openKey(after!)).toBe(openKey(before!))
+
+  // an interrupt without turn_end: the next turn_start cuts the turn, its unfinished call runs no more
+  const [cut] = groupTurns(
+    evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), { type: 'turn_start', turn: 2 }),
+  )
+  expect(cut!.cut).toBe(true)
+  expect(collapse(cut!)).toMatchObject([{ k: 'group', live: false }])
+
+  const codex = (more: AgentEvent[]) =>
+    collapse(
+      groupTurns(
+        evs(
+          { type: 'turn_start', turn: 1 },
+          { type: 'approval_request', id: 'q', tool: 'Bash', input: { command: 'ls' } },
+          { type: 'approval_resolved', id: 'q', decision: 'allow' },
+          call('b'),
+          res('b'),
+          ...more,
+        ),
+      )[0]!,
+    )
+  expect(codex([]).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['q', 'b']) // one step: no fold
+  const two = codex([call('c'), res('c')])
+  expect(two).toMatchObject([{ k: 'group', live: false }])
+  expect(two[0]!.k === 'group' && foldHead(two[0]!.steps).n).toBe(2)
 })
 
 test('a fold says what was done, commands with their result, and keeps its lines; ToolSearch shows nowhere and counts in no fold', () => {

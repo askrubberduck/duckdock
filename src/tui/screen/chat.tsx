@@ -40,6 +40,8 @@ import {
   Omitted,
   seqAt,
   type Shown,
+  type StepLive,
+  StepsLive,
   TurnFoot,
   Working,
 } from '../transcript.tsx'
@@ -118,6 +120,13 @@ export function transcriptView(m: TranscriptViewModel) {
   const subLive = (i: Shown) => {
     const b = cur && turnRuns && i.k === 'tool' && i.call && !i.result ? liveBlocks(cur.key, i.id) : []
     return b.length ? b : undefined
+  }
+  // a fold's steps: each its own as a shown entry's
+  const stepsLive: StepLive = {
+    live: (id) => (cur ? outputOf(cur.key, id) : undefined),
+    bg: (id) => !!cur && taskRuns(cur.key, id),
+    sub: subLive,
+    dump,
   }
   // each lane card's place among the turns (cardAt)
   const placed = (lane?.cards ?? []).map((c) => ({
@@ -201,82 +210,77 @@ export function transcriptView(m: TranscriptViewModel) {
         )}
         <TicketsSeen>
           <LineItem.Provider value={lane?.item}>
-            {turns.map(({ turn, shown, prev }, n) => (
-              <Fragment key={turn.seq}>
-                {n === 0 && cards(-1, 0)}
-                {shown.map((i, j) => {
-                  const ev = i.k === 'tool' ? i.ask : i.k === 'thread' || i.k === 'group' ? undefined : i.e, // what may wait for the human
-                    id =
-                      i.k === 'tool'
-                        ? i.id
-                        : i.k === 'shell'
-                          ? i.e.id
-                          : i.k === 'group'
-                            ? i.items.flatMap((x) => (x.k === 'tool' && !x.result ? [x.id] : [])).at(-1) // its running step's
-                            : undefined
-                  return (
-                    <Fragment key={openKey(i)}>
-                      {cards(n, j)}
-                      <box
-                        id={`ev-${seqAt(i)}`}
-                        flexShrink={0}
-                      >
-                        {i.seq === briefSeq && i.k === 'user' && !open && !mine(i) ? (
-                          <Click click={() => toggleStep(i.seq)}>
-                            <text
-                              height={1}
-                              wrapMode="none"
-                              fg={C.dim}
-                            >
-                              ▸ {t('lane.brief')}
-                            </text>
-                          </Click>
-                        ) : (
-                          <Entry
-                            i={i}
-                            pending={!!ev && (ev === pending || ev === quest || unsent.includes(ev))}
-                            open={open || mine(i)}
-                            opens={i.k === 'thread' || (i.k === 'group' && !open) ? seqs : undefined} // /expand: a group's steps open
-                            ctxOpen={i.k === 'user' && !!i.e.context && (open || !!seqs.get(ctxKey(i)))}
-                            syntax={syntax}
-                            width={mainW - 5}
-                            toggle={toggleStep}
-                            live={cur && id ? outputOf(cur.key, id) : undefined}
-                            turn={i.seq > liveFrom}
-                            bg={!!cur && i.k === 'tool' && !!i.call && taskRuns(cur.key, i.id)}
-                            sub={subLive(i)}
-                            ask={i.k === 'tool' && i.call && i.call === lineCall ? cur?.session.asking : undefined}
-                            go={(id) => cur && tabTo(key(cur.host.name, id))}
+            <StepsLive.Provider value={stepsLive}>
+              {turns.map(({ turn, shown, prev }, n) => (
+                <Fragment key={turn.seq}>
+                  {n === 0 && cards(-1, 0)}
+                  {shown.map((i, j) => {
+                    const ev = i.k === 'tool' ? i.ask : i.k === 'thread' || i.k === 'group' ? undefined : i.e, // what may wait for the human
+                      id = i.k === 'tool' ? i.id : i.k === 'shell' ? i.e.id : undefined
+                    return (
+                      <Fragment key={openKey(i)}>
+                        {cards(n, j)}
+                        <box
+                          id={`ev-${seqAt(i)}`}
+                          flexShrink={0}
+                        >
+                          {i.seq === briefSeq && i.k === 'user' && !open && !mine(i) ? (
+                            <Click click={() => toggleStep(i.seq)}>
+                              <text
+                                height={1}
+                                wrapMode="none"
+                                fg={C.dim}
+                              >
+                                ▸ {t('lane.brief')}
+                              </text>
+                            </Click>
+                          ) : (
+                            <Entry
+                              i={i}
+                              pending={!!ev && (ev === pending || ev === quest || unsent.includes(ev))}
+                              open={open || mine(i)}
+                              opens={i.k === 'thread' || (i.k === 'group' && !open) ? seqs : undefined} // /expand: a group's steps open
+                              ctxOpen={i.k === 'user' && !!i.e.context && (open || !!seqs.get(ctxKey(i)))}
+                              syntax={syntax}
+                              width={mainW - 5}
+                              toggle={toggleStep}
+                              live={cur && id ? outputOf(cur.key, id) : undefined}
+                              turn={i.seq > liveFrom}
+                              bg={!!cur && i.k === 'tool' && !!i.call && taskRuns(cur.key, i.id)}
+                              sub={subLive(i)}
+                              ask={i.k === 'tool' && i.call && i.call === lineCall ? cur?.session.asking : undefined}
+                              go={(id) => cur && tabTo(key(cur.host.name, id))}
+                            />
+                          )}
+                          <Omitted
+                            evs={i.k === 'thread' || i.k === 'group' ? [] : omittedIn(i)}
+                            dump={dump}
                           />
-                        )}
-                        <Omitted
-                          evs={i.k === 'thread' || i.k === 'group' ? [] : omittedIn(i)}
-                          dump={dump}
-                        />
-                      </box>
-                    </Fragment>
-                  )
-                })}
-                {cards(n, shown.length)}
-                {turn.end && (
-                  <box
-                    id={`ev-${turn.end.seq}`}
-                    flexShrink={0}
-                  >
-                    <TurnFoot
-                      e={turn.end}
-                      ms={duration(turn)}
-                      prev={prev}
-                    />
-                    <Omitted
-                      evs={omittedOf(turn.end)}
-                      dump={dump}
-                    />
-                  </box>
-                )}
-                {cards(n, Infinity)}
-              </Fragment>
-            ))}
+                        </box>
+                      </Fragment>
+                    )
+                  })}
+                  {cards(n, shown.length)}
+                  {turn.end && (
+                    <box
+                      id={`ev-${turn.end.seq}`}
+                      flexShrink={0}
+                    >
+                      <TurnFoot
+                        e={turn.end}
+                        ms={duration(turn)}
+                        prev={prev}
+                      />
+                      <Omitted
+                        evs={omittedOf(turn.end)}
+                        dump={dump}
+                      />
+                    </box>
+                  )}
+                  {cards(n, Infinity)}
+                </Fragment>
+              ))}
+            </StepsLive.Provider>
           </LineItem.Provider>
         </TicketsSeen>
         {cards(turns.length, 0)}
