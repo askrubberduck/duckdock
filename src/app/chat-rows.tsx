@@ -285,7 +285,8 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
     uses = agentUses(sub.filter((i) => i.k === 'tool').length, x.step)
   const out = r ? report(r.output).trim() : '',
     dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
-  const runs = callRuns(r, running, false, !!k && taskRuns(k, x.id))
+  const runs = callRuns(r, running, false, !!k && taskRuns(k, x.id)),
+    l = stepLook({ kind: 'agent', isError: !!r?.isError, done: !!r }, runs, false)
   return (
     <Row
       at={openKey(x)}
@@ -293,7 +294,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
       tool={x.id}
       head={
         <>
-          <Mark l={stepLook({ kind: 'agent', isError: !!r?.isError, done: !!r }, runs, false)} />
+          <Mark l={l} />
           <b>{t('step.agent')}</b>
           <span className="sum">
             {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
@@ -301,7 +302,8 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
           </span>
           <span className="hint">
             {tn('count.toolUses', uses)}
-            {(runs || !r) && ` · ${t(runs ? 'ev.running' : 'chat.interrupted')}`}
+            {(l.state === 'run' || l.state === 'cut')
+              && ` · ${t(l.state === 'run' ? 'ev.running' : 'chat.interrupted')}`}
             {runs && now && ` · ${now}`}
             {out && (
               <span className={quietOut(r) ? 'out' : 'err'}>{` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}</span>

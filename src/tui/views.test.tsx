@@ -492,6 +492,26 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   expect(open.f).toMatch(/- x\n.*\+ y\n.*\+ z/)
 })
 
+test("an agent's head says it runs, was cut or is done, closed and open", async () => {
+  const call = { type: 'tool_call', id: 'a', name: 'Agent', input: { description: 'look', prompt: 'p' } } as const
+  for (const open of [false, true]) {
+    const head = async (es: AgentEvent[], turn?: boolean) => {
+      const x = await frame(es, open, 70, undefined, false, turn)
+      x.s.renderer.destroy()
+      return x.f
+        .split('\n')
+        .slice(0, open ? 1 : 2)
+        .join('\n')
+    }
+    const run = await head([{ type: 'turn_start', turn: 1 }, call], true)
+    const cut = await head([{ type: 'turn_start', turn: 1 }, call, { type: 'turn_end', turn: 1 }])
+    const done = await head([call, { type: 'tool_result', id: 'a', output: 'found it', isError: false }])
+    expect(run).toContain(t('ev.running'))
+    expect(cut).toContain(t('chat.interrupted'))
+    expect(done).not.toMatch(new RegExp(`${t('ev.running')}|${t('chat.interrupted')}`))
+  }
+})
+
 test('a step done with no output and one an interrupt cut read apart, closed and open', async () => {
   const grep = { type: 'tool_call', id: 'g', name: 'Grep', input: { pattern: 'x' } } as const
   for (const open of [false, true]) {

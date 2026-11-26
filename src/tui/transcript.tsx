@@ -968,13 +968,14 @@ export const Entry = memo(
               ) : (
                 runs && <RunAge from={e.ts} />
               ))}
-            {l.state === 'cut' && !agent && (
+            {/* a closed agent's ⎿ line says it; open, its head */}
+            {(l.state === 'cut' || l.state === 'run') && (!agent ? l.state === 'cut' : open) && (
               <text
                 fg={C.dim}
                 wrapMode="none"
                 flexShrink={0}
               >
-                {` ${t('chat.interrupted')}`}
+                {` ${t(l.state === 'cut' ? 'chat.interrupted' : 'ev.running')}`}
               </text>
             )}
           </Click>
