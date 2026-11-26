@@ -15,7 +15,7 @@ import { readTips } from '../client/prefs.ts'
 import { report, state } from '../client/store.ts'
 import { cardAt, duration, omittedIn, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
 import { capDiff } from '../diff.ts'
-import { t, tn } from '../i18n/index.ts'
+import { setLang, t, tn } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
   CODEX_PLAN,
@@ -103,12 +103,12 @@ test('the transcript follows the shared model: an approval on its call, a plan o
   s.renderer.destroy()
   const rows = f.split('\n')
   expect(rows[0]).toMatch(/^\$ Bash +ls/)
-  expect(rows[1]).toBe(`  ⎿  ${t('decision.allow')}`) // the approval's answer on its call's row, no row of its own
+  expect(f).not.toContain(t('decision.allow')) // an allow: no line (steps.ts denied), and no row of its own
   expect(f).not.toContain(t('ev.approval'))
   expect(rows.filter((l) => l.includes('Plan'))).toHaveLength(1) // the plan once, not its call's row too
   expect(f).not.toContain('ExitPlanMode')
-  expect(rows.slice(-2)).toEqual(['● Bash "make" done', '  ⎿  built']) // the late result: a row of its own
-  expect(rows.filter((l) => l.includes('⎿'))).toHaveLength(2) // no orphan answer, resolution or decision
+  expect(rows.slice(-2)).toEqual([`● ${t('step.bg')} "make"`, '  ⎿  built']) // the late result: a row of its own
+  expect(rows.filter((l) => l.includes('⎿'))).toHaveLength(1) // no orphan answer, resolution or decision
 })
 
 test("a codex call's id is its turn's: a later turn's result of that id does not overwrite it", async () => {
@@ -122,7 +122,11 @@ test("a codex call's id is its turn's: a later turn's result of that id does not
     { type: 'turn_end', turn: 2 },
   ])
   s.renderer.destroy()
-  expect(f.split('\n').slice(1, 4)).toEqual([expect.stringMatching(/^── turn 1 done/), '● Bash "one" done', '  ⎿  B'])
+  expect(f.split('\n').slice(1, 4)).toEqual([
+    expect.stringMatching(/^── turn 1 done/),
+    `● ${t('step.bg')} "one"`,
+    '  ⎿  B',
+  ])
 })
 
 test("a discarded message keeps its state under its head, as the app's row", async () => {
@@ -227,7 +231,10 @@ async function frame(
   bg?: boolean,
 ) {
   const turns = turnsOf(
-    es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
+    // an event's own ts (a test's long step) wins
+    es.map(
+      (e, i): SessionEvent => ({ session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000, ...e }) as SessionEvent,
+    ),
   )
   const E = () => {
     const r = useRenderer()
@@ -556,7 +563,7 @@ test('a collapsed tool output of one long line takes one row: clipped by the wid
     { type: 'tool_call', id: 'm', name: 'mcp__docs__batch', input: { container: { kind: 'project' } } },
     { type: 'tool_result', id: 'm', output: json, isError: false },
     { type: 'tool_call', id: 'ag', name: 'Agent', input: { description: 'look' } },
-    { type: 'tool_result', id: 'ag', output: `${json}\nsecond`, isError: false },
+    { type: 'tool_result', id: 'ag', output: `${json}\nsecond`, isError: true }, // failed: a closed row shows it
     { type: 'tool_result', id: 'gone', output: json, isError: false },
     { type: 'tool_call', id: 'bg', name: 'Agent', input: { description: 'd'.repeat(60) } },
     { type: 'tool_result', id: 'bg', output: 'launched', isError: false },
@@ -570,9 +577,9 @@ test('a collapsed tool output of one long line takes one row: clipped by the wid
     expect.stringMatching(/^  ⎿  \{"verdict":"allow","acks":"x+$/),
     expect.stringMatching(/^  ⎿  \{"verdict":"allow","acks":"x+$/),
   ])
-  expect(rows).toContainEqual(expect.stringMatching(/^● Agent "d+…" done$/))
-  // the MCP step; the Agent's header, count, result; the stray result; the background Agent's three rows; its end's two
-  expect(rows).toHaveLength(10)
+  expect(rows).toContainEqual(expect.stringMatching(/^● Subagent "d+…"$/))
+  // the MCP step; the Agent's header, count, result; the stray result; the background Agent's two (its launch quiet); its end's two
+  expect(rows).toHaveLength(9)
 })
 
 // claude's Agent call names its agent (a teammate's name, else its subagent type): its rows say who runs.
@@ -595,9 +602,80 @@ test("an Agent call's rows name its agent", async () => {
   ])
   s.renderer.destroy()
   const rows = f.split('\n')
-  expect(rows).toContain('● Agent(freeze · Fix app freeze)')
-  expect(rows).toContain('● Agent(Explore · Look around)')
-  expect(rows).toContain('● Agent Explore · "Look around" done')
+  expect(rows).toContain('● Subagent(freeze · Fix app freeze)')
+  expect(rows).toContain('● Subagent(Explore · Look around)')
+  expect(rows).toContain('● Subagent Explore · "Look around"') // its end: the icon says done
+})
+
+// The human's decision (design chat-quiet, section 2): a refusal shows, an allow does not; a failure's reason stays
+// before its command's end; a message sent during a turn says so.
+test('a step row: a refusal on its call, no allow; a failed command keeps its reason and its end; a steer mark', async () => {
+  const { f, s } = await frame([
+    { type: 'approval_request', id: 'n', tool: 'Bash', input: { command: 'rm' } },
+    { type: 'approval_resolved', id: 'n', decision: 'never' },
+    { type: 'turn_start', turn: 1 },
+    { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'test', description: 'Run tests' } },
+    { type: 'tool_result', id: 'b', output: '3 tests failed', isError: true },
+    { type: 'user', text: 'stop' },
+  ])
+  s.renderer.destroy()
+  const rows = f.split('\n')
+  expect(rows).toContain(`  ⎿  ${t('decision.never')}`)
+  expect(rows).toContainEqual(expect.stringMatching(/^\$ Run tests +test +3 tests failed · ✕ 1\.0s$/))
+  expect(rows).toContain(`  ${t('chat.steer')}`)
+})
+
+test('a narrow step row keeps its target; a closed agent shows its report only when it failed', async () => {
+  const { f, s } = await frame(
+    [
+      {
+        type: 'tool_call',
+        id: 'b',
+        name: 'Bash',
+        input: { command: 'bun test', description: 'Run the whole test suite of the app' },
+      },
+      { type: 'tool_result', id: 'b', output: '3 tests failed in src/app/chat.test.ts', isError: true },
+      { type: 'tool_call', id: 'ok', name: 'Agent', input: { description: 'look' } },
+      { type: 'tool_result', id: 'ok', output: 'all fine', isError: false },
+      { type: 'tool_call', id: 'no', name: 'Agent', input: { description: 'try' } },
+      { type: 'tool_result', id: 'no', output: 'it broke', isError: true },
+    ],
+    false,
+    40,
+  )
+  s.renderer.destroy()
+  const rows = f.split('\n')
+  expect(rows[0]).toContain('bun test')
+  expect(rows[0]).toEndWith('✕ 1.0s')
+  expect(f).not.toContain('all fine')
+  expect(f).toContain('it broke')
+})
+
+test('a narrow failed command keeps its end mark whole: the reason is cut first, in en and ru', async () => {
+  const es = [
+    {
+      type: 'tool_call',
+      id: 'b',
+      name: 'Bash',
+      input: { command: 'bun test', description: 'Run the whole test suite of the app' },
+    },
+    { type: 'tool_result', id: 'b', output: '3 tests failed', isError: true, ts: 81300 }, // 80.3 s after its call
+  ] as AgentEvent[]
+  try {
+    for (const [lang, mark] of [
+      ['en', '✕ 1m 20.3s'],
+      ['ru', '✕ 1м 20.3с'],
+    ] as const) {
+      setLang(lang)
+      const { f, s } = await frame(es, false, 40)
+      s.renderer.destroy()
+      const [row] = f.split('\n')
+      expect(row).toEndWith(mark)
+      expect(row).toContain('bun test')
+    }
+  } finally {
+    setLang('en')
+  }
 })
 
 test("a click on a link opens its whole URL: a bare one wrapped over two rows, a markdown link's label; a drag does not", async () => {
@@ -733,7 +811,7 @@ test("a collapsed output's line count survives wide, emoji and tab first lines",
     const { f, s } = await frame(
       [
         { type: 'tool_call', id: 'a', name: 'Agent', input: { description: 'test' } },
-        { type: 'tool_result', id: 'a', output: `${first}\nSECOND`, isError: false },
+        { type: 'tool_result', id: 'a', output: `${first}\nSECOND`, isError: true }, // failed: a closed row shows it
       ],
       false,
       40,

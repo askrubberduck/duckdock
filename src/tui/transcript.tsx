@@ -20,10 +20,14 @@ import {
   agentUses,
   saidBySub,
   agentWho,
+  denied,
+  doneTitle,
   exitCode,
+  failReason,
   foldHead,
   liveLines,
   nowStep,
+  quietOut,
   runEnd,
   stepOf,
   thinkStep,
@@ -798,9 +802,9 @@ export const Entry = memo(
         )
       }
       if (pending && i.ask && asking) return <Approval e={i.ask} />
-      // the approval's answer, on its call's row
-      const decided = i.decision && (
-        <text fg={i.ans?.by && i.decision === 'deny' ? C.err : C.dim}>
+      // the approval's answer, on its call's row: a refusal only (steps.ts denied)
+      const decided = denied(i.decision) && (
+        <text fg={C.err}>
           {'  ⎿  '}
           {(i.ans && answeredBy(i.ans)) ?? t(`decision.${i.decision}`)}
           {i.ans?.by && i.ans.message ? ` · ${i.ans.message}` : ''}
@@ -833,19 +837,26 @@ export const Entry = memo(
         const s = stepOf(e, r, e.ts),
           ch = s.change
         const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : ''
+        // a command's end mark whole first, then room for the target (a third of the row at most); a failure's reason
+        // gets up to half of what is left (cut, or gone if nothing fits), and the title the rest, 45% of the row at most
+        const why = failReason(s.error, end && r ? exitCode(r.output) : undefined)
+        const room = width - 2,
+          keep = Math.min(s.preview ? s.preview.length + 2 : 0, Math.floor(room / 3)),
+          free = room - keep - end.length,
+          wr = why ? Math.min(Math.floor(width / 2) - end.length, Math.floor(free / 2)) - (end ? 3 : 1) : 0
         const right =
-          end
-          || (s.error
-            ? ` ${s.error}`
-            : ch
-              ? ` +${ch.add} −${ch.del}`
-              : e.name === 'Read' && r
-                ? ` ${tn('tool.read', readLines(r.output))}`
-                : shell && runs
-                  ? ' ⠋ 0:00:00'
-                  : '')
-        const rw = Math.min(right.length, Math.floor(width / 3)),
-          title = cut(s.title, width - 2 - rw)
+          why && wr > 0
+            ? ` ${cut(why, wr)}${end && ` ·${end}`}`
+            : end
+              || (ch
+                ? ` +${ch.add} −${ch.del}`
+                : e.name === 'Read' && r
+                  ? ` ${tn('tool.read', readLines(r.output))}`
+                  : shell && runs
+                    ? ' ⠋ 0:00:00'
+                    : '')
+        const rw = end || why ? right.length : Math.min(right.length, Math.floor(width / 3)),
+          title = cut(s.title, Math.min(room - keep - rw, Math.floor(width * 0.45)))
         return (
           <box
             flexDirection="column"
@@ -900,7 +911,7 @@ export const Entry = memo(
       const ch = r && !agent ? stepOf(e, r).change : null
       const read = e.name === 'Read' && r && !r.isError
       const duck = !ch && !agent ? stepOf(e, r) : undefined
-      const name = ch && !ch.write ? 'Update' : duck?.glyph ? duck.title : toolLabel(e.name),
+      const name = agent ? t('step.agent') : ch && !ch.write ? 'Update' : duck?.glyph ? duck.title : toolLabel(e.name),
         what = ch ? stepOf(e, r).preview || changeAt(ch) : duck?.glyph ? duck.preview : arg,
         whom = agent ? agentWho(e.input) : undefined,
         room = width - 2 - name.length
@@ -966,7 +977,7 @@ export const Entry = memo(
                 wrapMode="none"
               >
                 {cut(
-                  `  ⎿  ${tn('count.toolUses', uses)} · ${t(runs ? 'ev.running' : !r ? 'chat.interrupted' : r.isError ? 'ev.failed' : 'ev.done')}${runs && now ? ` · ${now}` : ''}`,
+                  `  ⎿  ${tn('count.toolUses', uses)}${runs || !r ? ` · ${t(runs ? 'ev.running' : 'chat.interrupted')}` : ''}${runs && now ? ` · ${now}` : ''}`,
                   width,
                 )}
               </text>
@@ -984,34 +995,36 @@ export const Entry = memo(
               />
             </box>
           )}
-          {r && !dup && (
-            <Gutter
-              g="  ⎿  "
-              fg={r.isError ? C.err : C.dim}
-              top={open && kids.length ? 1 : 0}
-            >
-              {ch ? (
-                <Diff
-                  ch={ch}
-                  open={open}
-                />
-              ) : open && agent && !r.isError ? (
-                <Md
-                  text={out}
-                  syntax={syntax}
-                />
-              ) : open || read ? (
-                <text fg={r.isError ? C.err : C.dim}>
-                  {open ? out || t('panel.noOutput') : tn('tool.read', readLines(out))}
-                </text>
-              ) : (
-                <FirstLine
-                  out={out}
-                  fg={r.isError ? C.err : C.dim}
-                />
-              )}
-            </Gutter>
-          )}
+          {r
+            && !dup
+            && (open || !agent || !quietOut(r)) && ( // a closed agent's success: its result once open
+              <Gutter
+                g="  ⎿  "
+                fg={r.isError ? C.err : C.dim}
+                top={open && kids.length ? 1 : 0}
+              >
+                {ch ? (
+                  <Diff
+                    ch={ch}
+                    open={open}
+                  />
+                ) : open && agent && !r.isError ? (
+                  <Md
+                    text={out}
+                    syntax={syntax}
+                  />
+                ) : open || read ? (
+                  <text fg={r.isError ? C.err : C.dim}>
+                    {open ? out || t('panel.noOutput') : tn('tool.read', readLines(out))}
+                  </text>
+                ) : (
+                  <FirstLine
+                    out={out}
+                    fg={r.isError ? C.err : C.dim}
+                  />
+                )}
+              </Gutter>
+            )}
         </box>
       )
     }
@@ -1032,7 +1045,7 @@ export const Entry = memo(
           </Gutter>
         )
       const out = report(e.output).trim(),
-        done = t(e.isError ? 'ev.failed' : 'ev.done'),
+        title = doneTitle(call.name),
         lead = withWho(agentWho(call.input), '')
       return (
         <box
@@ -1044,15 +1057,12 @@ export const Entry = memo(
             fg={C.text}
             wrapMode="none"
           >
-            <span fg={e.isError ? C.err : C.ok}>●</span> {call.name}{' '}
-            <b fg={C.text}>
-              {lead}"{cut(summary(call.input), width - 6 - call.name.length - done.length - lead.length)}"
-            </b>{' '}
-            {done}
+            <span fg={e.isError ? C.err : C.ok}>●</span> <b fg={C.text}>{title}</b> {lead}"
+            {cut(summary(call.input), width - 5 - title.length - lead.length)}"
           </text>
           <Gutter
             g="  ⎿  "
-            fg={C.dim}
+            fg={e.isError ? C.err : C.dim}
           >
             {open ? (
               <Md
@@ -1062,7 +1072,7 @@ export const Entry = memo(
             ) : (
               <FirstLine
                 out={out}
-                fg={C.dim}
+                fg={e.isError ? C.err : C.dim}
               />
             )}
           </Gutter>
@@ -1219,6 +1229,7 @@ export const Entry = memo(
                 {t('attach.fileSent', { name: x.name, size: kb(x.bytes) })}
               </text>
             ))}
+            {i.k === 'user' && i.steer && <text fg={C.dim}>{`  ${t('chat.steer')}`}</text>}
           </box>
         )
       case 'assistant_text':

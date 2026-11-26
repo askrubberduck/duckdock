@@ -18,11 +18,9 @@ test('a on the approval confirms always with its scope named, as the app; y gran
     'the confirm',
     (s) => s.includes('Always allow Bash commands starting with rm -rf?') && s.includes('covers run without asking.'),
   )
-  expect(await h.frame()).not.toContain('⎿  always allowed')
   expect(approvals(h)).toEqual([]) // asked, not answered
   h.later(400) // CONFIRM_DELAY
   await h.keys('y')
-  await h.until('always allowed', (s) => s.includes('⎿  always allowed'))
   await h.until('the turn on', (s) => s.includes('Build dir removed and rebuilt.'))
   expect(approvals(h)).toEqual([['server-1', 'session.approve', expect.objectContaining({ decision: 'always' })]])
 })
@@ -67,7 +65,7 @@ test('! answers the approval on the notice line without opening its chat, then g
   await h.keys('C-k')
   await h.type('clean build dir')
   await h.keys('Enter')
-  await h.until('allowed in its chat', (s) => s.includes('⎿  allowed') && !s.includes('1 yes'))
+  await h.until('allowed in its chat', (s) => approvals(h).length === 1 && !s.includes('1 yes'))
   expect(approvals(h)).toEqual([['server-1', 'session.approve', expect.objectContaining({ decision: 'allow' })]])
 })
 
@@ -299,7 +297,10 @@ test('↓ then enter answers the highlighted one', async () => {
   await h.until("always' confirm", (s) => s.includes('Always allow Bash commands starting with rm -rf?'))
   h.later(400)
   await h.keys('y')
-  await h.until('always allowed', (s) => s.includes('⎿  always allowed'))
+  await h.until('always allowed', () => approvals(h).length === 1)
+  expect(approvals(h)).toEqual([
+    [expect.anything(), 'session.approve', expect.objectContaining({ decision: 'always' })],
+  ])
 })
 
 test('a bare enter on the prompt answers nothing', async () => {

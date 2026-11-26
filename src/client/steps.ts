@@ -3,8 +3,15 @@ import { t, tn } from '../i18n/index.ts'
 // A transcript step as one row, shared by the app and the TUI: what kind it is (its icon), a title (the agent's own
 // description when it gives one), a short preview (command, path, pattern), whether it failed and how, the lines
 // it changed and how long it took.
-import { kindOf, type Session, type SessionEvent, type StepKind, type TodoItem } from '../protocol.ts'
-import { timer } from './store.ts'
+import {
+  kindOf,
+  type ApprovalDecision,
+  type Session,
+  type SessionEvent,
+  type StepKind,
+  type TodoItem,
+} from '../protocol.ts'
+import { isAgentTool, timer } from './store.ts'
 import {
   changeOf,
   diffChange,
@@ -93,7 +100,15 @@ export function stepOf(
     duck = act && !r?.isError ? duckRow(name, input, r?.output) : undefined // a failed one: today's row
   const title = duck
     ? duck.verb
-    : oneLine(str(o.description) ?? skill ?? (change ? (change.write ? 'Write' : 'Update') : toolLabel(name)))
+    : oneLine(
+        str(o.description)
+          ?? skill
+          ?? (change
+            ? t(change.write ? 'step.write' : 'step.edit')
+            : kind === 'read'
+              ? t('step.read')
+              : toolLabel(name)),
+      )
   // each file at its line: its own diff's, else (one file) the only diff's, whatever path that names
   const ls = kind === 'read' || kind === 'edit' ? (c.locations ?? []) : []
   const where = ls
@@ -165,6 +180,10 @@ export const agentWho = (input: unknown) => {
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   return str(o.name) ?? str(o.subagent_type)
 }
+// An agent's row and a background task's end: a word of their own, not the tool's raw name ("Agent", "Task").
+export const doneTitle = (name: string) => t(isAgentTool(name) ? 'step.agent' : 'step.bg')
+// An approval's decision that its step's row shows, in err; any other goes into the row's tooltip (the TUI drops it).
+export const denied = (d?: ApprovalDecision): d is 'deny' | 'never' => d === 'deny' || d === 'never'
 // "who · what", as an agent's row reads.
 export const withWho = (who: string | undefined, text: string) => (who ? `${who} · ${text}` : text)
 
@@ -205,6 +224,17 @@ export const runEnd = (ms: number, ok: boolean, code?: number | null) =>
   ok
     ? `✓ ${timer(ms)}`
     : `✕ ${code === null ? `${t('shell.killed')} · ` : code !== undefined ? `${t('shell.exit', { code })} · ` : ''}${timer(ms)}`
+// A failure's reason as its row shows it: none when it is only the exit code that its end mark shows (code: the mark's;
+// undefined: no mark); a line with more text ("Exit code 1: connection refused") stays. errorLine still picks that
+// line: the row drops it, not the step.
+const ONLY_EXIT = /^\s*exit(?:ed)?(?: with)? code:? (\d+)\s*\.?\s*$/i
+export const failReason = (error: string | undefined, code?: number | null) => {
+  const m = error === undefined ? null : ONLY_EXIT.exec(error)
+  return m && code != null && +m[1]! === code ? undefined : error
+}
+// A result's output on its row: a success's on demand (the app: hover or focus; the TUI: its row open), a failure's
+// always, in err.
+export const quietOut = (r: { isError: boolean } | undefined) => !r?.isError
 // A failed command's exit code, as its agent words it ("Exit code 1", "exited with code 2").
 export const exitCode = (out: string) => {
   const m = /\bexit(?:ed)?(?: with)? code:? (\d+)/i.exec(out)
