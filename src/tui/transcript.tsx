@@ -7,7 +7,7 @@ import {
   type SyntaxStyle,
 } from '@opentui/core'
 import { useRenderer } from '@opentui/react'
-import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, memo, useContext, useEffect, useRef, type ReactNode } from 'react'
 
 import { boardRuns, fromOf, quoteOf, who } from '../client/board.ts'
 import {
@@ -21,7 +21,6 @@ import {
   stepLook,
   turnFoot,
 } from '../client/look.ts'
-import { readTips } from '../client/prefs.ts'
 import { msgSegs } from '../client/quotes.ts'
 import { answeredBy } from '../client/rules-edit.ts'
 import {
@@ -36,7 +35,6 @@ import {
   failReason,
   foldHead,
   liveLines,
-  nowStep,
   quietOut,
   runEnd,
   stepOf,
@@ -68,7 +66,7 @@ import {
   type Thread,
   collapse,
   foldThreads,
-  foldTail,
+  foldPreview,
   groupTurns,
   lineAsk,
   openKey,
@@ -335,17 +333,18 @@ function From({
 }
 const SHELL = 20 // a shell's output lines shown while not open
 const LIVE = 5 // a running command's last output lines shown under its row
-// A running command's spinner and age, at its row's right (hostd's clock may be ahead: never later than now).
-// An open fold's steps on a │ line, each with what the screen knows of it (StepsLive) and its part not shown.
 function GroupBody({
-  items,
+  group,
   open,
+  opens,
   ...rest
-}: { items: Item[]; open: (i: Item) => boolean } & Pick<
+}: { group: Group; open: boolean; opens?: ReadonlyMap<OpenKey, boolean> } & Pick<
   Parameters<typeof Entry>[0],
   'syntax' | 'width' | 'toggle' | 'turn' | 'go'
 >) {
   const x = useContext(StepsLive)
+  const preview = open ? undefined : foldPreview(group)
+  if (!open && !preview) return null
   return (
     <box
       flexDirection="column"
@@ -354,39 +353,65 @@ function GroupBody({
       paddingLeft={1}
       flexShrink={0}
     >
-      {items.map((k) => {
-        const id = k.k === 'tool' ? k.id : k.k === 'shell' ? k.e.id : undefined
-        return (
-          <box
-            key={k.seq}
-            flexDirection="column"
-            flexShrink={0}
-          >
-            <Entry
-              i={k}
-              pending={false}
-              open={open(k)}
-              {...rest}
-              live={id && x?.live(id)}
-              bg={k.k === 'tool' && !!k.call && !!x?.bg(k.id)}
-              sub={x?.sub(k)}
-            />
-            {x && (
-              <Omitted
-                evs={omittedIn(k)}
-                dump={x.dump}
+      {preview ? (
+        <>
+          {preview.text && (
+            <text
+              fg={C.dim}
+              wrapMode="none"
+            >
+              {cut(`↳ ${preview.text}`, rest.width)}
+            </text>
+          )}
+          {preview.tool && (
+            <box
+              key={preview.tool.seq}
+              flexDirection="column"
+              flexShrink={0}
+            >
+              <Entry
+                i={preview.tool}
+                pending={false}
+                open={false}
+                compact
+                syntax={rest.syntax}
+                width={rest.width}
+                turn={rest.turn}
+                bg={!!x?.bg(preview.tool.id)}
               />
-            )}
-          </box>
-        )
-      })}
+            </box>
+          )}
+        </>
+      ) : (
+        group.items.map((k) => {
+          const id = k.k === 'tool' ? k.id : k.k === 'shell' ? k.e.id : undefined
+          return (
+            <box
+              key={k.seq}
+              flexDirection="column"
+              flexShrink={0}
+            >
+              <Entry
+                i={k}
+                pending={false}
+                open={opens?.get(openKey(k)) ?? !opens}
+                {...rest}
+                live={id ? x?.live(id) : undefined}
+                bg={k.k === 'tool' && !!k.call && !!x?.bg(k.id)}
+                sub={x?.sub(k)}
+              />
+              {x && (
+                <Omitted
+                  evs={omittedIn(k)}
+                  dump={x.dump}
+                />
+              )}
+            </box>
+          )
+        })
+      )}
     </box>
   )
-}
-// A running fold's spinner, beside its chevron.
-function Spin() {
-  useTick(true)
-  return <span>{`${spinFrame()} `}</span>
 }
 function RunAge({ from }: { from: number }) {
   useTick(true)
@@ -447,6 +472,15 @@ export function LiveBlocks({ blocks, width, sub }: { blocks: LiveBlock[]; width:
         key={i}
         g="  ⎿  "
         fg={C.dim}
+      >
+        {row}
+      </Gutter>
+    ) : x.kind === 'text' ? (
+      <Gutter
+        key={i}
+        g="● "
+        fg={C.text}
+        top={1}
       >
         {row}
       </Gutter>
@@ -519,6 +553,7 @@ export const Entry = memo(
     i,
     pending,
     open,
+    compact,
     syntax,
     width,
     toggle,
@@ -533,10 +568,11 @@ export const Entry = memo(
   }: {
     i: Shown
     pending: boolean
-    open: boolean | 'last' // last: a running group's latest step alone (screen/chat.tsx mine)
+    open: boolean
+    compact?: boolean
     syntax: SyntaxStyle
     width: number
-    toggle?: (key: OpenKey, shown?: boolean) => void // shown: how it shows now (a live group opens by itself)
+    toggle?: (key: OpenKey, shown?: boolean) => void
     live?: string
     turn?: boolean // its turn is the chat's live one (callRuns)
     bg?: boolean // a running background task carries its call on (store.ts taskRuns): it runs past its turn
@@ -598,8 +634,7 @@ export const Entry = memo(
     }
     if (i.k === 'group') {
       // back-to-back steps (collapse), one line as a thread: count, kinds, failures, +/-; open, its steps on a │ line
-      const all = open === true, // last: a running fold the human did not toggle, its latest step alone
-        h = foldHead(i.steps, i.texts),
+      const h = foldHead(i.steps, i.texts),
         stat = h.add || h.del ? ` +${h.add} −${h.del}` : ''
       return (
         <box
@@ -607,15 +642,14 @@ export const Entry = memo(
           marginTop={1}
           flexShrink={0}
         >
-          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own, all)}>
+          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own, open)}>
             <text
               fg={C.dim}
               wrapMode="none"
               flexGrow={1}
               flexShrink={1}
             >
-              {all ? '▾ ' : '▸ '}
-              {i.live && <Spin />}
+              {open ? '▾ ' : '▸ '}
               <span fg={C.text}>{h.count}</span>
               {`  ${h.kinds.map((k) => KIND[k]).join(' ')}`}
               {h.failed > 0 && <span fg={C.err}>{`  ${h.failed} ✕`}</span>}
@@ -630,17 +664,16 @@ export const Entry = memo(
               </text>
             )}
           </Click>
-          {open && (
-            <GroupBody
-              items={open === 'last' ? foldTail(i) : i.items}
-              open={(k) => (opens ? !!opens.get(openKey(k)) : !!open)}
-              syntax={syntax}
-              width={width - 2}
-              toggle={toggle}
-              turn={turn}
-              go={go}
-            />
-          )}
+          <GroupBody
+            group={i}
+            open={open}
+            opens={opens}
+            syntax={syntax}
+            width={width - 2}
+            toggle={toggle}
+            turn={turn}
+            go={go}
+          />
         </box>
       )
     }
@@ -847,10 +880,25 @@ export const Entry = memo(
         agent = kids.length > 0 || isAgentTool(e.name),
         calls = kids.flatMap((k) => (k.k === 'tool' && k.call ? [k.call] : []))
       const now = agentNow(i.step, calls.at(-1)),
-        uses = agentUses(calls.length, i.step)
+        uses = agentUses(calls.length, i.step),
+        whom = agent ? agentWho(e.input) : undefined
+      const activity =
+        agent
+        && `${tn('count.toolUses', uses)}${runs || !r ? ` · ${t(runs ? 'ev.running' : 'chat.interrupted')}` : ''}${runs && now ? ` · ${now}` : ''}`
+      if (compact && agent) {
+        const label = [whom, arg].filter(Boolean).join(' · ')
+        return (
+          <text
+            fg={r?.isError ? C.err : C.dim}
+            wrapMode="none"
+          >
+            {cut(`${r?.isError ? '✕' : KIND.agent} ${t('step.agent')}(${label}) · ${activity}`, width)}
+          </text>
+        )
+      }
       const shell = !agent && stepOf(e).kind === 'shell'
       if (!open && !agent) {
-        const s = stepOf(e, r, e.ts, runs && !asking),
+        const s = stepOf(e, r, e.ts, compact ? undefined : runs && !asking),
           ch = s.change,
           l = stepLook(s, runs, asking)
         const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : ''
@@ -876,46 +924,58 @@ export const Entry = memo(
                       : '')
         const rw = end || why ? right.length : Math.min(right.length, Math.floor(width / 3)),
           title = cut(s.title, Math.min(room - keep - rw, Math.floor(width * 0.45)))
+        const head = (
+          <>
+            <text
+              fg={s.isError ? C.err : C.text}
+              wrapMode="none"
+              flexShrink={0}
+            >
+              <StepMark
+                l={l}
+                own={l.glyph ?? KIND[l.kind]}
+              />{' '}
+              <b>{title}</b>
+            </text>
+            <text
+              fg={C.dim}
+              wrapMode="none"
+              flexGrow={1}
+              flexShrink={1}
+            >
+              <TicketText s={cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))} />
+            </text>
+            {runs ? (
+              <RunAge from={e.ts} />
+            ) : (
+              right && (
+                <text
+                  fg={s.isError ? C.err : C.dim}
+                  wrapMode="none"
+                  flexShrink={0}
+                >
+                  {ch ? right : cut(right, rw)}
+                </text>
+              )
+            )}
+          </>
+        )
+        if (compact)
+          return (
+            <box
+              flexDirection="row"
+              flexShrink={0}
+            >
+              {head}
+            </box>
+          )
         return (
           <box
             flexDirection="column"
             marginTop={1}
             flexShrink={0}
           >
-            <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own)}>
-              <text
-                fg={s.isError ? C.err : C.text}
-                wrapMode="none"
-                flexShrink={0}
-              >
-                <StepMark
-                  l={l}
-                  own={l.glyph ?? KIND[l.kind]}
-                />{' '}
-                <b>{title}</b>
-              </text>
-              <text
-                fg={C.dim}
-                wrapMode="none"
-                flexGrow={1}
-                flexShrink={1}
-              >
-                <TicketText s={cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))} />
-              </text>
-              {runs ? (
-                <RunAge from={e.ts} />
-              ) : (
-                right && (
-                  <text
-                    fg={s.isError ? C.err : C.dim}
-                    wrapMode="none"
-                    flexShrink={0}
-                  >
-                    {ch ? right : cut(right, rw)}
-                  </text>
-                )
-              )}
-            </Click>
+            <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own)}>{head}</Click>
             {decided}
             {runs && <Live tail={live} />}
           </box>
@@ -930,7 +990,6 @@ export const Entry = memo(
       const duck = !ch ? st : undefined
       const name = st ? st.title : t('step.agent'),
         what = ch && st ? st.preview || changeAt(ch) : duck?.glyph ? duck.preview : arg,
-        whom = agent ? agentWho(e.input) : undefined,
         room = width - 2 - name.length,
         l = stepLook({ kind: agent ? 'agent' : 'tool', isError: !!r?.isError, done: !!r }, runs, asking)
       return (
@@ -1008,10 +1067,7 @@ export const Entry = memo(
                 fg={C.dim}
                 wrapMode="none"
               >
-                {cut(
-                  `  ⎿  ${tn('count.toolUses', uses)}${runs || !r ? ` · ${t(runs ? 'ev.running' : 'chat.interrupted')}` : ''}${runs && now ? ` · ${now}` : ''}`,
-                  width,
-                )}
+                {cut(`  ⎿  ${activity}`, width)}
               </text>
             ))}
           {agent && open && !r && sub && (
@@ -1612,6 +1668,7 @@ export const Entry = memo(
     Bun.deepEquals(a.i, b.i) // rebuilt for each events change (turnsOf): the same events, so the same entry
     && a.pending === b.pending
     && a.open === b.open
+    && a.compact === b.compact
     && a.syntax === b.syntax
     && a.width === b.width
     && a.live === b.live
@@ -1663,7 +1720,6 @@ export function TurnFoot({ e, ms, prev }: { e: Ev<'turn_end'>; ms: number; prev?
 
 // Under a running turn: a rippling glyph, the turn's verb and age, and a tip; mounted only while it runs, so it
 // leaves the tick with it. No token count: the events carry none mid-turn.
-const RIPPLE = ['·', '∘', '○', '◯', '○', '∘']
 // The chat's Remote Control link (session.remote), opened by a click as the transcript's links are (useLinkClick).
 export const RemoteLine = ({ url }: { url: string }) => (
   <text
@@ -1678,63 +1734,6 @@ export const RemoteLine = ({ url }: { url: string }) => (
     </a>
   </text>
 )
-
-export function Working({
-  from,
-  turn,
-  step,
-  text,
-  width,
-  tips,
-}: {
-  from: number
-  turn: number
-  step?: ReturnType<typeof nowStep>
-  text: string
-  width: number
-  tips?: boolean // absent: the prefs file's, read once a turn (readTips)
-}) {
-  useTick(true)
-  const [tip] = useState(() => tips ?? readTips())
-  const now = Date.now()
-  const age = step?.at !== undefined ? timer(now - Math.min(now, step.at)) : undefined
-  const list = t('work.tipsTui').split('\n')
-  return (
-    <box
-      flexDirection="column"
-      marginTop={1}
-      flexShrink={0}
-    >
-      <box flexDirection="row">
-        <text
-          fg={C.text}
-          wrapMode="none"
-          flexGrow={1}
-        >
-          {/* one spinner at a time: a running call's row has its own */}
-          <span fg={C.dim}>{step?.carded ? ' ' : RIPPLE[Math.floor(now / 120) % RIPPLE.length]}</span>{' '}
-          {cut(step?.text ? `${step.text}…` : text, width - (age?.length ?? 0) - 3)}
-        </text>
-        {age && (
-          <text
-            fg={C.text}
-            wrapMode="none"
-            flexShrink={0}
-          >
-            {` ${age}`}
-          </text>
-        )}
-      </box>
-      {tip && !step && (
-        <text fg={C.dim}>
-          {'  ⎿  '}
-          {t('work.tip')}: {list[turn % list.length]}
-        </text>
-      )}
-      <text fg={C.dim}>{timer(now - Math.min(now, from))}</text>
-    </box>
-  )
-}
 
 // An empty chat view's one duck (as the app's empty chat), its beak in the accent, and a line under it.
 const DUCK = ['    __', '___( o)', '\\ <_. )', " `---'"]

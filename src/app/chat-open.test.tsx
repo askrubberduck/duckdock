@@ -65,7 +65,10 @@ async function mount(events: AgentEvent[], k = 'h/s') {
     text: () => html(el),
     opens: () => all(el).find((e) => e.type === Opens.Provider)!.props.value as ContextType<typeof Opens>,
     act: async (f: () => unknown) => (await act(async () => void f()), await draw()),
-    more: (es: AgentEvent[]) => act(async () => more(es)).then(draw),
+    more: async (es: AgentEvent[]) => {
+      await act(async () => more(es))
+      await draw()
+    },
   }
 }
 
@@ -89,6 +92,31 @@ test('a row the human opened stays open as new events come', async () => {
   expect(c.text()).toContain('its body')
 })
 
+test('a group restores both previews after closing and leaves the answer below', async () => {
+  const c = await mount([
+    { type: 'turn_start', turn: 1 },
+    call('read-config'),
+    res('read-config'),
+    { type: 'assistant_text', text: 'Checking the fix.\nHere are the details.' },
+    call('run-checks'),
+  ])
+  const expectPreview = () => {
+    expect(c.text()).toMatch(/fold-preview.*Checking the fix\..*run-checks/)
+    expect(c.text()).not.toContain('Here are the details.')
+  }
+  expectPreview()
+  await c.act(() => c.opens().toggle('g:2', false))
+  expect(c.text()).toContain('Here are the details.')
+  await c.more([res('run-checks'), { type: 'assistant_text', text: 'The checks passed.' }])
+  expect(c.text()).toContain('aria-expanded="true"')
+  await c.act(() => c.opens().toggle('g:2', true))
+  expectPreview()
+  expect(c.text()).toMatch(/fold-preview.*Checking the fix\..*The checks passed\./)
+  await c.more([{ type: 'turn_end', turn: 1 }])
+  expectPreview()
+  expect(c.text()).toMatch(/fold-preview.*Checking the fix\..*The checks passed\./)
+})
+
 // Regression: the running strip's Show in chat of a background command, its row still its only card.
 test('Show in chat of a running background command opens the fold that holds its row', async () => {
   const c = await mount([
@@ -98,6 +126,8 @@ test('Show in chat of a running background command opens the fold that holds its
     res('x'),
     { type: 'tool_call', id: 'bg', name: 'Bash', input: { command: 'bg', run_in_background: true } },
     res('bg', 'started'),
+    call('latest'),
+    res('latest'),
     { type: 'turn_end', turn: 1 },
   ])
   expect(c.text()).not.toContain('<span class="sum">bg</span>') // the fold is closed

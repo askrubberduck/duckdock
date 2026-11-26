@@ -100,6 +100,10 @@ test("the tasks popup shows a bash task's command", async () => {
 test("a running foreground subagent's row shows its latest step", async () => {
   const h = await mount()
   await client.call('local', 'session.send', { session: s, text: 'audit' })
+  const group = await h.until('the folded calls', (x) => x.includes('▸ 2 tool uses'))
+  const rows = group.split('\n'),
+    y = rows.findIndex((row) => row.includes('▸ 2 tool uses'))
+  await h.mouse.click(rows[y]!.indexOf('▸ 2 tool uses'), y)
   await h.until(
     "the subagent's latest step",
     (x) => x.includes('Subagent(auditor · Audit handlers)') && x.includes('2 tool uses · running · Read src/server.ts'),

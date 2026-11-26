@@ -13,7 +13,7 @@ import { useCleared } from '../client/cleared.ts'
 import { fmtTime, TRUST_LOOK } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
 import { report, state } from '../client/store.ts'
-import { cardAt, duration, omittedIn, openKey, rowKey, workingText, type OpenKey } from '../client/transcript.ts'
+import { cardAt, duration, omittedIn, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
 import { capDiff } from '../diff.ts'
 import { setLang, t, tn } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
@@ -29,18 +29,9 @@ import {
 } from '../protocol.ts'
 import { useKeepTop } from './hooks/use-scroll.ts'
 import { reveal, toggleRow, wsRows } from './panel.tsx'
-import {
-  Entry,
-  Omitted,
-  RemoteLine,
-  type Shown,
-  StepsLive,
-  TurnFoot,
-  turnsOf,
-  useLinkClick,
-  Working,
-} from './transcript.tsx'
+import { Entry, Omitted, RemoteLine, type Shown, StepsLive, TurnFoot, turnsOf, useLinkClick } from './transcript.tsx'
 import { C, Click } from './views.tsx'
+import { Working } from './working.tsx'
 
 import tokensCss from '../app/ui/tokens.css' with { type: 'text' }
 
@@ -323,27 +314,17 @@ test("a turn's footer (DD-169): the model short and only when it changes, the co
   ])
 })
 
-test('the working line (DD-169): a stable phrase or hidden message, then the tip and the turn clock', async () => {
-  const events: AgentEvent[] = [
-    { type: 'turn_start', turn: 3 },
-    { type: 'thinking', text: 'Think' },
-    { type: 'assistant_text', text: '\nChecking the fix\nSecond line' },
-    { type: 'tool_call', id: 'run', name: 'Bash', input: { command: 'bun run check' } },
-  ]
-  const latest = turnsOf(
-    events.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
-  ).at(-1)
-  const line = async (tips: boolean, width = 60, open: true | 'last' = true) => {
+test('the working line (DD-169): a stable phrase, then the tip and the turn clock', async () => {
+  const line = async (tips: boolean, carded = false) => {
     const w = await testRender(
       <Working
         from={Date.now()}
         turn={3}
-        text={workingText(3, latest, () => open)}
-        step={open === 'last' ? { carded: true } : undefined}
-        width={width}
+        step={carded ? { carded: true } : undefined}
+        width={60}
         tips={tips}
       />,
-      { width, height: 5 },
+      { width: 60, height: 5 },
     )
     await act(async () => {
       await w.renderOnce()
@@ -363,10 +344,10 @@ test('the working line (DD-169): a stable phrase or hidden message, then the tip
   expect(off[0]).toEndWith('The duck is at work…')
   expect(off[1]).toMatch(/^\d+\.\ds$/)
   expect(off).toHaveLength(2)
-  const hidden = await line(true, 24, 'last')
-  expect(hidden[0]).toBe('Checking the fix')
-  expect(hidden[1]).toMatch(/^\d+\.\ds$/)
-  expect(hidden).toHaveLength(2)
+  const carded = await line(true, true)
+  expect(carded[0]).toBe('The duck is at work…')
+  expect(carded[1]).toMatch(/^\d+\.\ds$/)
+  expect(carded).toHaveLength(2)
   const dir = mkdtempSync(join(tmpdir(), 'dd-tips-')),
     file = join(dir, 'prefs.json')
   expect(readTips(file)).toBe(true) // no file
@@ -1720,12 +1701,13 @@ test("a thread and its first message's text as the agent got it open apart, as t
   expect(f).toContain('Post on the project feed by chat')
 })
 
-test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click opens it on a │ line; a live one shows its latest step, spins, and opens all by a click', async () => {
+test('a closed group previews the latest message and tool during and after the turn', async () => {
   const steps: AgentEvent[] = [
     { type: 'turn_start', turn: 1 },
     { type: 'thinking', text: 'look first' },
     { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'make' } },
     { type: 'tool_result', id: 'b', output: 'Exit code 2', isError: true },
+    { type: 'assistant_text', text: 'Checking the fix\nSecond line' },
     { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts', old_string: 'x', new_string: 'y\nz' } },
   ]
   const mount = async (es: AgentEvent[]) => {
@@ -1733,7 +1715,6 @@ test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click
       es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
     ).flatMap((x) => x.shown)
     if (g?.k !== 'group') throw new Error('no fold')
-    // as the chat screen: what the human toggled, else a running group its latest step
     const E = () => {
       const r = useRenderer()
       const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
@@ -1742,9 +1723,10 @@ test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click
         <Entry
           i={g}
           pending={false}
-          open={seqs.get(openKey(g)) ?? (g.unfold && 'last')}
+          open={seqs.get(openKey(g)) ?? false}
           syntax={st}
           width={60}
+          turn={!es.some((e) => e.type === 'turn_end')}
           toggle={(k, shown) => set((m) => new Map(m).set(k, !shown))}
           opens={seqs}
         />
@@ -1774,24 +1756,33 @@ test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click
     { type: 'turn_end', turn: 1 },
   ])
   const closed = (await done.lines()).filter(Boolean)
-  expect(closed).toHaveLength(1)
-  expect(closed[0]).toMatch(/^▸ 2 tool uses {2}✻ \$ ✎ {2}1 ✕ +\+2 −1$/)
+  expect(closed).toHaveLength(3)
+  expect(closed[0]).toMatch(/^▸ 2 tool uses, 1 message {2}✻ \$ ✎ {2}1 ✕ +\+2 −1$/)
+  expect(closed[1]).toContain('Checking the fix')
+  expect(closed[2]).toContain('a.ts')
   await done.click()
   const open = (await done.lines()).filter(Boolean)
   expect(open[0]).toStartWith('▾ 2 tool uses')
   expect(open.slice(1).every((l) => l.startsWith('│'))).toBe(true)
   expect(open.join('\n')).toContain('make')
+  await done.click()
+  expect((await done.lines()).filter(Boolean)).toEqual(closed)
   done.s.renderer.destroy()
 
   const live = await mount(steps)
   const on = (await live.lines()).filter(Boolean)
-  expect(on[0]).toMatch(/^▸ \S 2 tool uses/) // its latest step alone
+  expect(on[0]).toStartWith('▸ 2 tool uses')
+  expect(on[1]).toContain('Checking the fix')
   expect(on.join('\n')).toContain('a.ts')
   expect(on.join('\n')).not.toContain('make')
   await live.click()
   const all = (await live.lines()).filter(Boolean)
-  expect(all[0]).toMatch(/^▾ \S 2 tool uses/)
+  expect(all[0]).toStartWith('▾ 2 tool uses')
   expect(all.join('\n')).toContain('make')
+  await live.click()
+  const again = (await live.lines()).filter(Boolean)
+  expect(again.slice(0, 2)).toEqual(on.slice(0, 2))
+  expect(again[2]).toContain('a.ts')
   live.s.renderer.destroy()
 })
 

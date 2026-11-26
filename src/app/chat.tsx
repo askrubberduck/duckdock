@@ -55,6 +55,7 @@ import {
 import type { LoadFile, LoadImage } from './attach.tsx'
 import { HostDown } from './chat-cards.tsx'
 import type { Approve } from './chat-composer.tsx'
+import { GroupRow } from './chat-group.tsx'
 import {
   LiveRows,
   OpenEvent,
@@ -64,7 +65,6 @@ import {
   ChatKey,
   LineAsk,
   LinkRow,
-  GroupRow,
   ThreadRow,
   ItemView,
   Elapsed,
@@ -409,10 +409,9 @@ export function Chat({
     if (atEnd !== stuck) setStuck(atEnd)
     if (c.scrollTop < 40 && hasOlder && !cleared.hidden) loadOlder()
   }
-  // shown: how it shows now (a live group opens by itself), its toggle the opposite, kept
   const toggle = (key: OpenKey, shown: boolean) => setOpen((s) => new Map(s).set(key, !shown))
   const opens = { isOpen: (key: OpenKey, dflt: boolean) => open.get(key) ?? dflt, toggle }
-  const groupOpen = (g: Group) => open.get(openKey(g)) ?? (g.unfold && 'last')
+  const groupOpen = (g: Group) => open.get(openKey(g)) ?? false
   // the running turn's rows on screen: their background commands leave the strip above the composer
   useEffect(() => setInView(k, callsInView(turns.at(-1), groupOpen)))
   useEffect(() => () => setInView(k, new Set()), [k])
@@ -541,7 +540,7 @@ export function Chat({
                               <GroupRow
                                 g={i}
                                 open={groupOpen(i)}
-                                toggle={() => toggle(openKey(i), open.get(openKey(i)) ?? false)} // last: a click opens it all
+                                toggle={() => toggle(openKey(i), groupOpen(i))}
                                 running={live}
                               />
                             ) : (
@@ -614,9 +613,7 @@ export function Chat({
                         />
                       </>
                     ) : status === 'working' ? (
-                      <span className={step?.carded ? 'working-text' : 'cursor working-text'}>
-                        {workingText(turn, turns.at(-1), groupOpen)}
-                      </span>
+                      <span className={step?.carded ? 'working-text' : 'cursor working-text'}>{workingText(turn)}</span>
                     ) : (
                       <>
                         {t('chat.waiting')} <Elapsed from={since(pendingApproval(k)?.ts ?? lastStart)} />

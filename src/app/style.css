@@ -1563,6 +1563,24 @@ button.run-line,
 .steps-fold > .group-head > .err {
   color: var(--err);
 }
+.fold-preview {
+  gap: 0;
+}
+.fold-message {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-sm);
+  min-width: 0;
+}
+.fold-message > .icon {
+  color: var(--fg-muted);
+}
+.fold-message > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* the chat's approval card: no fill, no frame, one accent rule on its left */
 .ask {
   border-left: 2px solid var(--accent);

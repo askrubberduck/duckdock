@@ -101,12 +101,10 @@ test('a background command whose row shows leaves the strip; a fold that hides i
   }
   const run = latest([])
   expect(run.shown.map((x) => x.k)).toEqual(['group'])
-  // the auto-unfold shows its latest step and the calls still running: the command among them
-  expect([...callsInView(run, () => 'last')]).toEqual(['c', 'r'])
-  expect(callsInView(run, () => false).size).toBe(0) // folded by the human
-  // claude's run_in_background: answered at once, so the auto-unfold no longer shows it
+  expect([...callsInView(run, () => false)]).toEqual(['r'])
+  expect([...callsInView(run, () => true)]).toEqual(['c', 'r'])
   const placeholder = latest([{ type: 'tool_result', id: 'c', output: 'Running in background', isError: false }])
-  expect([...callsInView(placeholder, () => 'last')]).toEqual(['r'])
+  expect([...callsInView(placeholder, () => false)]).toEqual(['r'])
   expect([...callsInView(placeholder, () => true)]).toEqual(['c', 'r']) // opened by the human
   expect(callsInView(latest([], true), () => true).size).toBe(0) // the turn ended
   const s = chat('working', [task('b', 'bash', 'bun run dev', 1, { tool: 'c' }), task('x', 'bash', 'no row', 2)])
