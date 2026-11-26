@@ -63,7 +63,7 @@ test('the running strip lists what runs in the chat above the composer, no run s
     })
   await frame()
   const html = () => renderToStaticMarkup(el as ReactElement)
-  expect(html()).toContain('dev server · 1m 0s')
+  expect(html()).toContain('dev server · 1m 0.0s')
   expect(html()).not.toMatch(/[◐⧗▶]/) // the kind is an icon or a spinner
   expect(html()).toContain('<span class="spin"></span></span><span class="run-glyph"><svg') // running: the spinner, then the kind icon
   expect(html()).toContain('</svg></span><span class="run-text">Check handlers · 2 tool uses · Grep fetch')
@@ -122,7 +122,7 @@ test('the strip and the popover name each agent', async () => {
   await frame()
   const html = () => renderToStaticMarkup(el as ReactElement)
   expect(html()).toContain('freeze · Fix app freeze')
-  expect(html()).toContain('critic · Review the diff · 1s')
+  expect(html()).toContain('critic · Review the diff · 1.0s')
   await act(async () =>
     all(el)
       .find((e) => e.props.className === 'ghost run-line agent')!

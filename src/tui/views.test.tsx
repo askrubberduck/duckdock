@@ -236,15 +236,15 @@ test("a turn's footer (DD-169): the model short and only when it changes, the co
 })
 
 test('the working line (DD-169): a tip under it unless the prefs file says "tips": false', async () => {
-  const line = async (tips: boolean) => {
+  const line = async (tips: boolean, width = 60) => {
     const w = await testRender(
       <Working
         from={Date.now()}
         turn={1}
-        width={60}
+        width={width}
         tips={tips}
       />,
-      { width: 60, height: 5 },
+      { width, height: 5 },
     )
     await act(async () => {
       await w.renderOnce()
@@ -257,6 +257,8 @@ test('the working line (DD-169): a tip under it unless the prefs file says "tips
   const off = await line(false)
   expect(off).toContain('…')
   expect(off).not.toContain('⎿')
+  // narrow: the words cut to make room, the time still apart at the right
+  expect((await line(false, 24)).split('\n')[1]).toMatch(/… +\d+\.\ds\s*$/)
   const dir = mkdtempSync(join(tmpdir(), 'dd-tips-')),
     file = join(dir, 'prefs.json')
   expect(readTips(file)).toBe(true) // no file

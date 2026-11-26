@@ -88,7 +88,7 @@ test('remove chat asks y: esc and n cancel, y removes', async () => {
 test('the running strip above the composer opens the tasks popup with ↓', async () => {
   const h = await appHarness()
   await h.until('the strip', (s) =>
-    /│ ◐ Run the slow suite · .*↓ to view\s+│\n.*│ ⧗ bun run dev --watch · \d+m \d+s\s+│\n.*│ › /.test(s),
+    /│ ◐ Run the slow suite · .*↓ to view\s+│\n.*│ ⧗ bun run dev --watch · \d+m \d+\.\ds\s+│\n.*│ › /.test(s),
   )
   await h.until("the background agent's latest step", (s) =>
     s.includes('◐ Run the slow suite · 4 tool uses · Bash bun test e2e'),

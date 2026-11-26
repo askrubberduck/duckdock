@@ -40,10 +40,10 @@ test("Changes bases: this PR's branch, the PRs below nearest first (the nearest 
 
 test('check durations: seconds, minutes, hours; a running one counts to now; never started: none', () => {
   const at = (s: number) => new Date(Date.UTC(2026, 9, 1) + s * 1000).toISOString()
-  expect(duration({ name: 't', state: 'pass', startedAt: at(0), completedAt: at(6) })).toBe('6s')
-  expect(duration({ name: 't', state: 'pass', startedAt: at(0), completedAt: at(125) })).toBe('2m')
+  expect(duration({ name: 't', state: 'pass', startedAt: at(0), completedAt: at(6) })).toBe('6.0s')
+  expect(duration({ name: 't', state: 'pass', startedAt: at(0), completedAt: at(125) })).toBe('2m 5.0s')
   expect(duration({ name: 't', state: 'fail', startedAt: at(0), completedAt: at(3900) })).toBe('1h 5m')
-  expect(duration({ name: 't', state: 'pending', startedAt: at(0) }, Date.parse(at(30)))).toBe('30s')
+  expect(duration({ name: 't', state: 'pending', startedAt: at(0) }, Date.parse(at(30)))).toBe('30.0s')
   expect(duration({ name: 't', state: 'skipped' })).toBe('')
 })
 

@@ -394,7 +394,7 @@ test("the PR's checks (pr.view): a row each, its glyph and its time or skipped",
   const rows = checkItems({ prView: { for: 'local/p1#42', n: 42, v } }, { openLink: none }).map(
     (r) => `${r.glyph![0]} ${r.left} ${r.right}`,
   )
-  expect(rows).toContain('✓ Validate PR title 6s')
+  expect(rows).toContain('✓ Validate PR title 6.0s')
   expect(rows.find((r) => r.startsWith('… test'))).toBeDefined() // running
   expect(rows).toContain('– deploy preview skipped')
 })

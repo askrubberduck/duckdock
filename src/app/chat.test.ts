@@ -6,7 +6,7 @@ import { renderToString } from 'react-dom/server'
 import { fmtTime } from '../client/look.ts'
 import { createMockClient } from '../client/mock.ts'
 import { foldCaption } from '../client/steps.ts'
-import { fmtDuration, state, timer } from '../client/store.ts'
+import { state, timer } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
 import type { HostState } from '../client/types.ts'
 import { setLang } from '../i18n/index.ts'
@@ -200,10 +200,8 @@ test('a fold says what was done, commands with their result, and keeps its lines
   expect(a?.k === 'group' && foldCaption(a.steps)).toBe('read 1 file, 1 command')
 })
 
-test('fmtDuration, and the timer: tenths till an hour, a rounding that carries into the next unit', () => {
-  expect([12_000, 72_000, 3_900_000].map(fmtDuration)).toEqual(['12s', '1m 12s', '1h 05m'])
+test('the timer: tenths till an hour, a rounding that carries into the next unit', () => {
   setLang('ru')
-  expect([12_000, 72_000, 3_900_000].map(fmtDuration)).toEqual(['12с', '1м 12с', '1ч 05м'])
   expect([4_400, 59_960, 80_300, 3_599_960, 3_725_000].map((ms) => timer(ms))).toEqual([
     '4.4с',
     '1м 0.0с',

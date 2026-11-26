@@ -1677,6 +1677,7 @@ export function Working({
   const [tip] = useState(() => tips ?? readTips())
   const now = Date.now()
   const named = step && !step.carded ? step : undefined // a running call's own row names it
+  const time = timer(now - Math.min(now, named?.at ?? from))
   const verbs = t('work.verbs').split('\n'),
     list = t('work.tipsTui').split('\n')
   return (
@@ -1694,14 +1695,14 @@ export function Working({
         >
           {/* one spinner at a time: a running call's row has its own */}
           <span fg={C.dim}>{step?.carded ? ' ' : RIPPLE[Math.floor(now / 120) % RIPPLE.length]}</span>{' '}
-          {named ? cut(named.text, width - 16) : verbs[turn % verbs.length]}…
+          {cut(named ? named.text : verbs[turn % verbs.length]!, width - time.length - 5)}…
         </text>
         <text
           fg={C.text}
           wrapMode="none"
           flexShrink={0}
         >
-          {timer(now - Math.min(now, named?.at ?? from))}
+          {` ${time}`}
         </text>
       </box>
       {tip && !step && (

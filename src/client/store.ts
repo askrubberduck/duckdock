@@ -231,12 +231,6 @@ export function span(ms: number) {
       : u('dur.d', Math.floor(h / 24)) + u('dur.h', h % 24)
 }
 
-export function fmtDuration(ms: number) {
-  const s = Math.max(0, Math.round(ms / 1000))
-  if (s < 60) return t('dur.s', { s })
-  if (s < 3600) return t('dur.ms', { m: Math.floor(s / 60), s: s % 60 })
-  return t('dur.hm', { h: Math.floor(s / 3600), m: String(Math.floor(s / 60) % 60).padStart(2, '0') })
-}
 // A running or finished step's or turn's time, one format everywhere: "35.2s", "2m 35.2s", "1h 2m". tenths: off
 // with reduced motion (whole seconds). Rounds once, so 59.96 s reads "1m 0.0s", never "60.0s".
 export function timer(ms: number, tenths = true) {
@@ -265,7 +259,7 @@ export const taskList = (s: Session) =>
   [...(s.tasks ?? [])].sort(
     (a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt,
   )
-export const taskAge = (x: BgTask, now: number) => fmtDuration((x.endedAt ?? now) - x.startedAt)
+export const taskAge = (x: BgTask, now: number) => timer((x.endedAt ?? now) - x.startedAt)
 // The last n lines of a task's output tail, as plain text.
 export const lastLines = (s: string, n = 20) => s.replace(ANSI, '').trimEnd().split('\n').slice(-n).join('\n')
 // A subagent launcher (claude's Agent, formerly Task; opencode's task, subagent since 2.3): its result may be a placeholder.
