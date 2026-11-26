@@ -32,7 +32,7 @@ const entries = (b: ScrollBoxRenderable): Placed[] =>
 const FADE = (({ r, g, b }) => new Float32Array([0.5, 0, 0, r / 2, 0, 0.5, 0, g / 2, 0, 0, 0.5, b / 2, 0, 0, 0, 1]))(
   RGBA.fromHex(C.bg),
 )
-// Scrolled up, a change of `key` (a fold that closes at its turn's end, its body gone) keeps the top entry where it
+// Scrolled up, a change of `key` (a fold that absorbs earlier rows) keeps the top entry where it
 // was: its place is read in the render, on the layout before the change, and put back once the new one moved it.
 // Another chat: its own place (transcriptRef). The view scrolled meanwhile (a key, the wheel, the end), another box or
 // another chat: nothing is put back.
@@ -70,13 +70,13 @@ export function useScroll(m: ScrollModel) {
   const { away, cleared, cols, cur, lines, mainRef, turns, opened, r, shownChat, toggleStep, view } = m
   // the entries' seqs, as their boxes' ids (ev-<seq>): items, and each turn's footer
   const seqs = turns.flatMap((x) => [...x.shown.map(seqAt), ...(x.turn.end ? [x.turn.end.seq] : [])])
-  // the live folds: one ends, its body goes (it closes by itself)
+  // A new step can move earlier text into its group. Preserve the scroll position across that change.
   useKeepTop(
     mainRef,
     shownChat,
     turns
       .flatMap((x) => x.shown)
-      .flatMap((x) => (x.k === 'group' && x.unfold ? [openKey(x)] : []))
+      .flatMap((x) => (x.k === 'group' ? [`${openKey(x)}:${x.items.at(-1)!.seq}`] : []))
       .join(),
   )
   // The transcript's scroll state, read every 500 ms while the chat works or sits scrolled up; else only after a

@@ -15,7 +15,8 @@ import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { CODEX_PLAN, type AgentEvent, type BgTask, type SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
-import { OpenEvent, Deliver, GroupRow, ItemView, Omitted, Opens } from './chat-rows.tsx'
+import { GroupRow } from './chat-group.tsx'
+import { OpenEvent, Deliver, ItemView, Omitted, Opens } from './chat-rows.tsx'
 import { retryOf, retrySend } from './chat-turns.ts'
 import { Chat } from './chat.tsx'
 
@@ -71,7 +72,7 @@ test('tools: call+result by id, orphan result, approval merged by id or its own 
   expect(turn!.items.flatMap((i) => (i.k === 'done' ? [[i.e.id, i.call]] : []))).toEqual([['orphan', undefined]]) // DD-180
 })
 
-test("collapse: 2+ steps fold, thinking counts, a text folds in but an ended turn's last, a running call goes inside a live group, an unanswered approval stays out", () => {
+test('collapse groups steps and their intermediate text, leaving the answer and unanswered approvals visible', () => {
   const done = groupTurns(
     evs(
       { type: 'turn_start', turn: 1 },
@@ -119,7 +120,7 @@ test("collapse: 2+ steps fold, thinking counts, a text folds in but an ended tur
       evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), res('2'), { type: 'turn_end', turn: 1 }),
     )[0]!,
   )
-  expect(two).toMatchObject([{ k: 'group', live: false }])
+  expect(two).toMatchObject([{ k: 'group' }])
 
   const one = collapse(
     groupTurns(evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), { type: 'turn_end', turn: 1 }))[0]!,
@@ -139,13 +140,13 @@ test("collapse: 2+ steps fold, thinking counts, a text folds in but an ended tur
     kinds: ['think', 'read'],
   })
 
-  // a running 4th call: inside the group, which is live
+  // A running fourth call belongs to the same group.
   const running = collapse(
     groupTurns(
       evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), res('2'), call('3'), res('3'), call('4')),
     )[0]!,
   )
-  expect(running).toMatchObject([{ k: 'group', live: true }])
+  expect(running).toMatchObject([{ k: 'group' }])
   expect(running[0]!.k === 'group' && running[0]!.items.map((x) => x.k === 'tool' && x.id)).toEqual([
     '1',
     '2',
@@ -159,14 +160,8 @@ test("collapse: 2+ steps fold, thinking counts, a text folds in but an ended tur
       evs({ type: 'turn_start', turn: 1 }, call('1'), ...['2', '3', '4', '5'].flatMap((id) => [call(id), res(id)])),
     )[0]!,
   )
-  expect(long).toMatchObject([{ k: 'group', live: true }])
+  expect(long).toMatchObject([{ k: 'group' }])
   expect(long[0]!.k === 'group' && long[0]!.items.length).toBe(5)
-
-  // an interrupted turn's call never ran on: its group is not live
-  const cut = collapse(
-    groupTurns(evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), { type: 'turn_end', turn: 1 }))[0]!,
-  )
-  expect(cut).toMatchObject([{ k: 'group', live: false }])
 
   const asking = groupTurns(
     evs(
@@ -181,26 +176,21 @@ test("collapse: 2+ steps fold, thinking counts, a text folds in but an ended tur
   expect(collapse(asking).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['group', 'q', '5']) // the approval in view
 })
 
-test("a running turn's last fold unfolds between its steps till a row outside it comes; a cut turn's fold is not live; a codex approval's own row is no step", () => {
+test('a trailing answer stays outside the group when the turn ends or is interrupted', () => {
   const head: AgentEvent[] = [{ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), res('2')]
-  expect(collapse(groupTurns(evs(...head))[0]!)).toMatchObject([{ k: 'group', live: false, unfold: true }])
-  // a running turn's text folds in (it may not be its last); a row outside the fold closes it
-  expect(collapse(groupTurns(evs(...head, { type: 'assistant_text', text: 'said' }))[0]!)).toMatchObject([
-    { k: 'group', unfold: true, texts: 1 },
+  const answer = { type: 'assistant_text', text: 'said' } as const
+  const show = (...tail: AgentEvent[]) => collapse(groupTurns(evs(...head, ...tail))[0]!)
+  const active = show(answer)
+  expect(active).toMatchObject([
+    { k: 'group', texts: 0 },
+    { k: 'text', e: { text: 'said' } },
   ])
-  expect(collapse(groupTurns(evs(...head, { type: 'user', text: 'more' }))[0]!)).toMatchObject([
-    { k: 'group', unfold: false },
-    { k: 'user' },
-  ])
-  expect(collapse(groupTurns(evs(...head, { type: 'turn_end', turn: 1 }))[0]!)).toMatchObject([{ unfold: false }])
+  expect(show(answer, { type: 'turn_end', turn: 1 })).toEqual(active)
+  expect(show(answer, { type: 'turn_start', turn: 2 })).toEqual(active)
+  expect(show(answer, call('3'))).toMatchObject([{ k: 'group', texts: 1 }])
+})
 
-  // an interrupt without turn_end: the next turn_start cuts the turn, its unfinished call runs no more
-  const [cut] = groupTurns(
-    evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), { type: 'turn_start', turn: 2 }),
-  )
-  expect(cut!.cut).toBe(true)
-  expect(collapse(cut!)).toMatchObject([{ k: 'group', live: false, unfold: false }])
-
+test("a Codex approval's own row is no step", () => {
   const codex = (more: AgentEvent[]) =>
     collapse(
       groupTurns(
@@ -216,7 +206,7 @@ test("a running turn's last fold unfolds between its steps till a row outside it
     )
   expect(codex([]).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['q', 'b']) // one step: no fold
   const two = codex([call('c'), res('c')])
-  expect(two).toMatchObject([{ k: 'group', live: false }])
+  expect(two).toMatchObject([{ k: 'group' }])
   expect(two[0]!.k === 'group' && foldHead(two[0]!.steps).count).toBe('2 tool uses')
 })
 
@@ -251,7 +241,7 @@ test('a fold says what was done, commands with their result, and keeps its lines
   expect(h).toContain('title="read 3 files, 1 edit, 1 command"')
   expect(h).toContain('<span>5 tool uses, 1 message</span>')
   expect(h).toContain('<span class="stat"><span class="add">+1</span> <span class="del">−2</span>')
-  expect(h.match(/<svg/g)).toHaveLength(4) // the chevron, then read, edit, shell once each
+  expect(h.split('</button>')[0]!.match(/<svg/g)).toHaveLength(4) // the chevron, then read, edit, shell once each
   setLang('ru')
   expect(foldCaption(g.steps)).toBe('прочитал 3 файла, 1 правка, 1 команда')
   // failed commands: their count and the failures

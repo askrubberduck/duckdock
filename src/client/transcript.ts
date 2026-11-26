@@ -67,8 +67,6 @@ export interface Group {
   steps: Step[] // its tools' and thinking's (foldHead, foldCaption)
   texts: number // the agent's texts in it
   key: number // its first step's seq: what opens it (openKey)
-  live: boolean // a call in it runs: no result yet, its turn neither ended nor cut
-  unfold: boolean // shows its latest step by itself: live, or its running turn's last run (no row outside it came yet)
 }
 
 // A run of board posts with one chat (boardRuns), folded into one row at its last member; its members leave their
@@ -292,9 +290,6 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   return turns
 }
 
-// Always shown: user messages, errors, an unanswered approval and an ended turn's last text. What lies between,
-// the agent's other texts too, folds into a group once it holds FOLD_MIN steps (tool calls and thinking); a running
-// call goes inside, its group live.
 export const planItem = (i: Item) =>
   i.k === 'tool' ? planOf(i.ask ?? (i.call && { tool: i.call.name, input: i.call.input })) : undefined
 
@@ -319,9 +314,12 @@ export const tsOf = (i: Item | Group | Thread): number =>
 // Where a turn's lane cards begin: its earliest item, as the user message that opens it precedes its turn_start.
 export const turnFrom = (turn: Turn) => Math.min(turn.start, ...turn.items.map(tsOf))
 
-// A running fold the human did not toggle (Group.unfold): its latest step, and the calls that still run beside it.
-export const foldTail = (g: Group) =>
-  g.items.filter((i, j) => j === g.items.length - 1 || (i.k === 'tool' && !!i.call && !i.result))
+export function foldPreview(g: Group) {
+  const message = g.items.findLast((i) => i.k === 'text')
+  const text = message ? firstLine(message.e.text) : ''
+  const tool = g.items.findLast((i): i is Tool & { call: Ev<'tool_call'> } => i.k === 'tool' && !!i.call)
+  return text || tool ? { text, tool } : undefined
+}
 
 // Session.untaken: the human's sends mid-turn its agent has not taken yet. Out of their turn; the frontends show them
 // muted under the transcript till taken.
@@ -334,24 +332,7 @@ export const splitUntaken = (events: SessionEvent[], untaken: readonly number[] 
   }
 }
 
-export function workingText(
-  turn: number,
-  latest: { turn: Turn; shown: readonly (Item | Group | Thread)[] } | undefined,
-  groupOpen: (g: Group) => boolean | 'last',
-) {
-  const shown = latest && !latest.turn.end && !latest.turn.cut ? latest.shown : []
-  for (let j = shown.length - 1; j >= 0; j--) {
-    const row = shown[j]!
-    if (row.k === 'text') break
-    if (row.k !== 'group' || !row.texts) continue
-    const text = row.items.findLast((i) => i.k === 'text')!
-    const open = groupOpen(row)
-    if (open !== true && !(open === 'last' && foldTail(row).includes(text))) {
-      const line = firstLine(text.e.text)
-      if (line) return line
-    }
-    break
-  }
+export function workingText(turn: number) {
   const phrases = t('work.phrases').split('\n')
   return phrases[turn % phrases.length]!
 }
@@ -360,20 +341,20 @@ export function workingText(
 // there, not in the strip above the composer (runningOf). An ended or cut turn shows none; a board thread hides its own.
 export function callsInView(
   latest: { turn: Turn; shown: readonly (Item | Group | Thread)[] } | undefined,
-  groupOpen: (g: Group) => boolean | 'last',
+  groupOpen: (g: Group) => boolean,
 ): Set<string> {
   const shown = latest && !latest.turn.end && !latest.turn.cut ? latest.shown : []
   const rows = shown.flatMap((r) => {
     if (r.k !== 'group') return r.k === 'thread' ? [] : [r]
-    const open = groupOpen(r)
-    return open === true ? r.items : open === 'last' ? foldTail(r) : []
+    if (groupOpen(r)) return r.items
+    const tool = foldPreview(r)?.tool
+    return tool ? [tool] : []
   })
   return new Set(rows.flatMap((i) => (i.k === 'tool' && i.call ? [i.id] : [])))
 }
 
 // cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
 export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
-  const lastText = (turn.end || turn.cut) && turn.items.findLast((i) => i.k === 'text') // a running turn's may not be
   const keep = (i: Item) =>
     i.k === 'user'
     || i.k === 'shell'
@@ -385,44 +366,47 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
     || i.k === 'switch'
     || i.k === 'todos'
     || i.k === 'review'
-    || i === lastText
     || !!planItem(i)
-    || !!lineAsk(i)
+    || (i.k === 'tool' && !!i.call && !!lineAskOf(i.call.name, i.call.input)) // a refused ask still belongs beside the open question
     || !!verdictCall(i)
     || (i.k === 'tool' && /^(effect|say)$/.test(duckActOf(toolName(i)) ?? '')) // duckdock's: never folded
     || (i.k === 'tool' && !!i.ask && !i.decision) // waits for the human: in view
   const out: (Item | Group)[] = []
   let run: Item[] = []
-  const flush = (tail = false) => {
+  const flush = () => {
     // steps: calls and thinking; a codex approval's own row (no call) is none, and runs nothing
-    const at = run.flatMap((i) =>
-        i.k === 'tool' && i.call
-          ? [{ seq: i.seq, step: stepOf(i.call, i.result) }]
-          : i.k === 'think'
-            ? [{ seq: i.seq, step: thinkStep(i.e.text) }]
-            : [],
-      ),
-      steps = at.map((x) => x.step)
-    const live = !turn.end && !turn.cut && run.some((i) => i.k === 'tool' && !!i.call && !i.result)
+    const steps: Step[] = []
+    let key = 0,
+      end = 0
+    for (const [index, i] of run.entries()) {
+      const step =
+        i.k === 'tool' && i.call ? stepOf(i.call, i.result) : i.k === 'think' ? thinkStep(i.e.text) : undefined
+      if (!step) continue
+      if (!steps.length) key = i.seq
+      steps.push(step)
+      end = index + 1
+    }
     if (steps.length < FOLD_MIN) out.push(...run)
-    else
+    else {
+      // The streamed answer is already below the group. Keep it there when its event arrives.
+      const items = run.slice(0, end)
       out.push({
         k: 'group',
         seq: run[0]!.seq,
-        key: at[0]!.seq,
-        items: run,
+        key,
+        items,
         steps,
-        texts: run.filter((i) => i.k === 'text').length,
-        live,
-        unfold: live || (tail && !turn.end && !turn.cut),
+        texts: items.filter((i) => i.k === 'text').length,
       })
+      out.push(...run.slice(end))
+    }
     run = []
   }
   for (const i of turn.items) {
     if (run.length && cuts.some((c) => c >= tsOf(run.at(-1)!) && c < tsOf(i))) flush()
     keep(i) ? (flush(), out.push(i)) : run.push(i)
   }
-  flush(true)
+  flush()
   return out
 }
 

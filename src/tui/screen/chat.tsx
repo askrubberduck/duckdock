@@ -24,16 +24,7 @@ import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
-import {
-  callsInView,
-  cardAt,
-  ctxKey,
-  duration,
-  omittedIn,
-  openKey,
-  workingText,
-  type OpenKey,
-} from '../../client/transcript.ts'
+import { callsInView, cardAt, ctxKey, duration, omittedIn, openKey, type OpenKey } from '../../client/transcript.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { bareToolName, midTurn } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
@@ -63,9 +54,9 @@ import {
   type StepLive,
   StepsLive,
   TurnFoot,
-  Working,
 } from '../transcript.tsx'
 import { C, Click, prsOf } from '../views.tsx'
+import { Working } from '../working.tsx'
 
 const NO_SEQS: ReadonlyMap<OpenKey, boolean> = new Map()
 type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
@@ -138,6 +129,12 @@ export function transcriptView(m: TranscriptViewModel) {
   const lineCall = cur?.session.asking && evs && lineCallOf(evs) // its open factory_ask
   const turnRuns = !!cur && midTurn(cur.session.status),
     liveFrom = turnRuns && started ? started.seq : Infinity // the live turn's entries: past its turn_start
+  const liveRows = cur && turnRuns && (
+    <LiveBlocks
+      blocks={liveBlocks(cur.key)}
+      width={mainW - 4}
+    />
+  )
   // an Agent call's sub-agent blocks still being written; none: undefined, so its memo'd row stays as it is
   const subLive = (i: Shown) => {
     const b = cur && turnRuns && i.k === 'tool' && i.call && !i.result ? liveBlocks(cur.key, i.id) : []
@@ -170,9 +167,9 @@ export function transcriptView(m: TranscriptViewModel) {
           open={openLink}
         />
       ))
-  // what the human opened or closed in this chat; a running group shows its latest step by itself
+  // What the human opened in this chat.
   const seqs = opened.k === cur?.key ? opened.seqs : NO_SEQS,
-    mine = (i: Shown) => seqs.get(openKey(i)) ?? (i.k === 'group' && i.unfold && ('last' as const))
+    mine = (i: Shown) => seqs.get(openKey(i)) ?? false
   // the running turn's rows on screen: their background commands leave the strip above the composer (a bump: no loop)
   if (cur)
     setInView(
@@ -289,6 +286,7 @@ export function transcriptView(m: TranscriptViewModel) {
                     )
                   })}
                   {cards(n, shown.length)}
+                  {n === turns.length - 1 && liveRows}
                   {turn.end && (
                     <box
                       id={`ev-${turn.end.seq}`}
@@ -325,12 +323,7 @@ export function transcriptView(m: TranscriptViewModel) {
             </span>
           </text>
         )}
-        {cur && (
-          <LiveBlocks
-            blocks={turnRuns ? liveBlocks(cur.key) : []}
-            width={mainW - 4}
-          />
-        )}
+        {!turns.length && liveRows}
         {waiting.map((e) => (
           <text
             key={e.seq}
@@ -346,7 +339,6 @@ export function transcriptView(m: TranscriptViewModel) {
             from={turnSince(cur.key, started)}
             turn={started.turn}
             step={evs && nowStep(evs, state.pending.get(cur.key))}
-            text={workingText(started.turn, turns.at(-1), (g) => open || mine(g))}
             width={mainW - 5}
           />
         )}

@@ -28,8 +28,6 @@ import {
   doneTitle,
   exitCode,
   failReason,
-  foldCaption,
-  foldHead,
   liveLines,
   quietOut,
   runEnd,
@@ -66,8 +64,6 @@ import {
   ctxKey,
   rowKey,
   type OpenKey,
-  type Group,
-  foldTail,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
@@ -130,7 +126,7 @@ export const CopyBtn = ({ text, also }: { text: string; also?: () => void }) => 
   />
 )
 
-const ICON: Record<StepKind, IconName> = {
+export const STEP_ICON: Record<StepKind, IconName> = {
   think: 'brain',
   shell: 'terminal',
   read: 'file',
@@ -157,7 +153,7 @@ function Mark({ l }: { l: ReturnType<typeof stepLook> }) {
   ) : l.glyph ? (
     <span className="glyph">{l.glyph}</span>
   ) : (
-    <Icon name={l.state === 'err' ? 'x' : ICON[l.kind]} />
+    <Icon name={l.state === 'err' ? 'x' : STEP_ICON[l.kind]} />
   )
 }
 
@@ -277,7 +273,7 @@ function Row({
 }
 
 // An Agent call: one line with its step count and state; open, its steps and the report (hand-back frame dropped).
-function AgentRow({ x, running }: { x: Tool; running: boolean }) {
+function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact: boolean }) {
   const k = useContext(ChatKey)
   const r = x.result,
     sub = x.sub ?? [],
@@ -288,30 +284,32 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
     dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
   const runs = callRuns(r, running, false, !!k && taskRuns(k, x.id)),
     l = stepLook({ kind: 'agent', isError: !!r?.isError, done: !!r }, runs, false)
+  const className = `tool${r?.isError ? ' bad' : ''}`
+  const head = (
+    <>
+      <Mark l={l} />
+      <b>{t('step.agent')}</b>
+      <span className="sum">
+        {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
+        <TicketText s={summary(x.call?.input)} />
+      </span>
+      <span className="hint">
+        {tn('count.toolUses', uses)}
+        {(l.state === 'run' || l.state === 'cut') && ` · ${t(l.state === 'run' ? 'ev.running' : 'chat.interrupted')}`}
+        {runs && now && ` · ${now}`}
+        {!compact && out && (
+          <span className={quietOut(r) ? 'out' : 'err'}>{` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}</span>
+        )}
+      </span>
+    </>
+  )
+  if (compact) return <div className={className}>{head}</div>
   return (
     <Row
       at={openKey(x)}
-      className={`tool${r?.isError ? ' bad' : ''}`}
+      className={className}
       tool={x.id}
-      head={
-        <>
-          <Mark l={l} />
-          <b>{t('step.agent')}</b>
-          <span className="sum">
-            {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
-            <TicketText s={summary(x.call?.input)} />
-          </span>
-          <span className="hint">
-            {tn('count.toolUses', uses)}
-            {(l.state === 'run' || l.state === 'cut')
-              && ` · ${t(l.state === 'run' ? 'ev.running' : 'chat.interrupted')}`}
-            {runs && now && ` · ${now}`}
-            {out && (
-              <span className={quietOut(r) ? 'out' : 'err'}>{` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}</span>
-            )}
-          </span>
-        </>
-      }
+      head={head}
     >
       <div className="group-body">
         {sub.map((i) => (
@@ -336,18 +334,22 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
 // One step, one line: [kind icon or state] title preview … hint, and a file edit's +/- at the right. Open: its input
 // in full, then its diff or output. Its step (an edit's diff) worked out once per event, the body only while open:
 // a hundred closed edits would otherwise hold tens of thousands of diff lines in the page.
-function ToolRow({ x, running }: { x: Tool; running: boolean }) {
+export function ToolRow({ x, running, compact = false }: { x: Tool; running: boolean; compact?: boolean }) {
   const open = useContext(Opens).isOpen(openKey(x), false)
   const k = useContext(ChatKey)
   const input = x.call?.input ?? x.ask?.input
   const asking = !x.call && !!x.ask && !x.decision
   const spin = callRuns(x.result, running, asking, !!k && taskRuns(k, x.id))
-  const s = useMemo(() => stepOf(callOf(x), x.result, x.call?.ts, spin), [x.call, x.ask, x.result, spin])
+  const s = useMemo(
+    () => stepOf(callOf(x), x.result, x.call?.ts, compact ? undefined : spin),
+    [x.call, x.ask, x.result, compact, spin],
+  )
   if (x.sub || isAgentTool(x.call?.name ?? ''))
     return (
       <AgentRow
         x={x}
         running={running}
+        compact={compact}
       />
     )
   const bad = s.isError || denied(x.decision)
@@ -357,68 +359,72 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const read = s.kind === 'read' && !!x.result && !bad
   const cmd = str((input as { command?: unknown } | null)?.command)
   const shell = s.kind === 'shell',
-    live = liveOf(k, x.id, x.call?.ts, spin) // every running call: its age; a command: its output too
+    live = liveOf(compact ? undefined : k, x.id, x.call?.ts, spin)
   const why = failReason(s.error, shell && x.result && s.ms !== undefined ? exitCode(out) : undefined)
   const decision = x.decision && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`))
   const l = stepLook(s, spin, asking, bad)
+  const className = `tool${bad ? ' bad' : ''}`
+  const head = (
+    <>
+      <Mark l={l} />
+      <b>{s.title}</b>
+      <span className="sum">
+        <TicketText s={s.preview} />
+      </span>
+      {denied(x.decision) && <span className="err">{decision}</span>}
+      {!compact && x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
+      {live.age
+        ?? (l.state === 'cut' ? (
+          <span className="hint">{t('chat.interrupted')}</span>
+        ) : (
+          !compact
+          && !ch
+          && !(s.act && !s.error)
+          && !(s.error && !why) && (
+            <span className={`hint${why || read ? '' : ' out'}`}>
+              {why ? (
+                <>
+                  <span className="err">{why}</span>
+                  {shell && x.result && ' ·'}
+                </>
+              ) : read ? (
+                tn('tool.read', readLines(out))
+              ) : (
+                <>
+                  {first}
+                  {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
+                </>
+              )}
+            </span>
+          )
+        ))}
+      {shell && x.result && (
+        <RunEnd
+          ms={s.ms}
+          ok={!s.isError}
+          code={exitCode(out)}
+        />
+      )}
+      {ch && (
+        <Stat
+          className="stat"
+          title={ch.path}
+          add={ch.add}
+          del={ch.del}
+        />
+      )}
+    </>
+  )
+  if (compact) return <div className={className}>{head}</div>
   return (
     <>
       <Row
         at={openKey(x)}
-        className={`tool${bad ? ' bad' : ''}`}
+        className={className}
         title={
           [!denied(x.decision) && decision, s.ms !== undefined && timer(s.ms)].filter(Boolean).join(' · ') || undefined
         }
-        head={
-          <>
-            <Mark l={l} />
-            <b>{s.title}</b>
-            <span className="sum">
-              <TicketText s={s.preview} />
-            </span>
-            {denied(x.decision) && <span className="err">{decision}</span>}
-            {x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
-            {live.age
-              ?? (l.state === 'cut' ? (
-                <span className="hint">{t('chat.interrupted')}</span>
-              ) : (
-                !ch
-                && !(s.act && !s.error)
-                && !(s.error && !why) && (
-                  <span className={`hint${why || read ? '' : ' out'}`}>
-                    {why ? (
-                      <>
-                        <span className="err">{why}</span>
-                        {shell && x.result && ' ·'}
-                      </>
-                    ) : read ? (
-                      tn('tool.read', readLines(out))
-                    ) : (
-                      <>
-                        {first}
-                        {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
-                      </>
-                    )}
-                  </span>
-                )
-              ))}
-            {shell && x.result && (
-              <RunEnd
-                ms={s.ms}
-                ok={!s.isError}
-                code={exitCode(out)}
-              />
-            )}
-            {ch && (
-              <Stat
-                className="stat"
-                title={ch.path}
-                add={ch.add}
-                del={ch.del}
-              />
-            )}
-          </>
-        }
+        head={head}
       >
         {open && decision && !denied(x.decision) && <div className="decided">{decision}</div>}
         {open && !ch && input !== undefined && (
@@ -438,7 +444,7 @@ const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
     className="tool think"
     head={
       <>
-        <Icon name={ICON.think} />
+        <Icon name={STEP_ICON.think} />
         <b>{t('step.thinking')}</b>
         <span className="sum">{thinkStep(e.text).preview}</span>
       </>
@@ -462,7 +468,7 @@ export function LiveRows({ k, parent }: { k: Key; parent?: string }) {
         key={i}
         className="tool think live"
       >
-        <Icon name={ICON.think} />
+        <Icon name={STEP_ICON.think} />
         <b>{t('step.thinkingLive')}</b>
         <span className="sum">{x.line}</span>
       </div>
@@ -1258,7 +1264,7 @@ function ItemBody({
     case 'todos':
       return i.fold ? (
         <div className="tool">
-          <Icon name={ICON.todo} />
+          <Icon name={STEP_ICON.todo} />
           <b>{t('todos.updated')}</b>
           <span className="hint">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span>
         </div>
@@ -1366,62 +1372,6 @@ function ItemBody({
       )
     }
   }
-}
-
-export function GroupRow({
-  g,
-  open,
-  toggle,
-  running,
-}: {
-  g: Group
-  open: boolean | 'last' // last: a running fold the human did not toggle, its latest step alone
-  toggle: () => void
-  running: boolean
-}) {
-  const h = foldHead(g.steps, g.texts)
-  return (
-    <div className="group steps-fold">
-      <button
-        className="group-head ghost"
-        aria-expanded={open === true}
-        onClick={toggle}
-        title={foldCaption(g.steps)}
-      >
-        <Chev />
-        {g.live && <span className="spin" />}
-        <span>{h.count}</span>
-        <span className="kinds">
-          {h.kinds.map((k) => (
-            <Icon
-              key={k}
-              name={ICON[k]}
-              size={12}
-            />
-          ))}
-        </span>
-        {h.failed > 0 && <span className="err">{h.failed} ✕</span>}
-        {h.add || h.del ? (
-          <Stat
-            className="stat"
-            add={h.add}
-            del={h.del}
-          />
-        ) : null}
-      </button>
-      {open && (
-        <div className="group-body">
-          {(open === 'last' ? foldTail(g) : g.items).map((i) => (
-            <ItemView
-              key={i.seq}
-              i={i}
-              running={running}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  )
 }
 
 // A run of board posts with one chat (DD-178): one line, the chat a link, the post count, the newest post's start and

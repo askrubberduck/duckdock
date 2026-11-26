@@ -84,7 +84,7 @@ export function useChat(m: ChatModel) {
     const done = new Set((evs ?? NONE).flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
     return liveEvents(evs ?? NONE).filter((e) => e.type === 'message' && !done.has(e.id))
   }, [evs])
-  // steps opened or closed one by one (a click), this chat's; shown: how it shows now (a live group opens by itself)
+  // The chat's rows opened or closed one by one.
   const [opened, setOpened] = useState<{ k?: Key; seqs: Map<OpenKey, boolean> }>({ seqs: new Map() })
   const toggleStep = useCallback(
     (seq: OpenKey, shown?: boolean) =>
