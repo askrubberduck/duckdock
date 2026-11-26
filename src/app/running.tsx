@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { detailId, detailsOf, pollTask, runningOf, strip, type RunLine } from '../client/running.ts'
-import { lastLines, taskAge, notifyError } from '../client/store.ts'
+import { key, lastLines, taskAge, notifyError, state } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
@@ -56,7 +56,7 @@ export function RunningStrip({
   const [sel, setSel] = useState<string>()
   const [out, setOut] = useState<{ for: string; text: string }>()
   const [now, setNow] = useState(Date.now)
-  const all = runningOf(session, events, [], now),
+  const all = runningOf(session, events, [], now, state.inView.get(key(host, session.id))),
     { lines, more } = strip(all),
     items = detailsOf(session, all)
   const picked = items.find((x) => x.id === sel) ?? items[0],

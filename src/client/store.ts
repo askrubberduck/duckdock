@@ -49,6 +49,7 @@ export const state = {
   outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
   pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock
   target: null as Target | null, // a search hit being opened (reach)
+  inView: new Map<Key, ReadonlySet<string>>(), // the calls a chat's transcript shows in its running turn (callsInView)
 }
 // A running ! shell's or tool call's output so far, until its end came.
 export const outputOf = (k: Key, id: string) => state.outputs.get(`${k}#${id}`)
@@ -119,6 +120,15 @@ export const sessionOf = (k: Key) => {
 // It runs past its turn (callRuns) and keeps its output tail.
 export const taskRuns = (k: Key, id: string) =>
   !!sessionOf(k)?.tasks?.some((x) => x.status === 'running' && x.tool === id)
+
+// The transcript on screen says which calls it shows (callsInView); its strip (runningOf) leaves their commands out.
+// row:k: the strip's composer re-reads its row. A change only: the transcript sets it on each render.
+export function setInView(k: Key, ids: ReadonlySet<string>) {
+  const was = state.inView.get(k) ?? new Set<string>()
+  if (was.size === ids.size && [...ids].every((x) => was.has(x))) return
+  ids.size ? state.inView.set(k, ids) : state.inView.delete(k)
+  bump(`row:${k}`)
+}
 
 // Selecting a chat reads its events (connect's opened), once; it does not mark it seen. see(k) does, called by the
 // client while k's transcript is on screen (not behind a panel or in a hidden window). Live replies to the chat last

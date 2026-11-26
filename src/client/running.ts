@@ -1,6 +1,7 @@
 // What runs in a chat now, one line each, for the strip above its composer (TUI and app): background shell tasks,
 // subagents (Agent calls running in the turn, claude's background ones, codex's sub-agents) and its workspace's
 // running run scripts (by title, else id; script: the id). Newest first; scripts last, as hostd gives no start time for them.
+// inView: the calls the transcript shows now (transcript.ts callsInView); a command whose row shows there is not here.
 import { tn } from '../i18n/index.ts'
 import { midTurn, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
 import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
@@ -24,6 +25,7 @@ export function runningOf(
   es: SessionEvent[],
   scripts: { name: string; title?: string }[],
   now: number,
+  inView: ReadonlySet<string> = new Set(),
 ): RunLine[] {
   const tasks = (s.tasks ?? []).filter((x) => x.status === 'running')
   const byCall = new Map(tasks.flatMap((x) => (x.tool ? [[x.tool, x] as const] : [])))
@@ -62,7 +64,7 @@ export function runningOf(
     })
   }
   for (const x of tasks)
-    if (!shown.has(x.id))
+    if (!shown.has(x.id) && !(x.kind === 'bash' && x.tool && inView.has(x.tool)))
       out.push({
         kind: x.kind,
         task: x.id,

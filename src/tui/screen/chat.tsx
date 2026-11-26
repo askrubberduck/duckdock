@@ -8,12 +8,32 @@ import { quoteTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
 import { strip } from '../../client/running.ts'
 import { nowStep, omittedOf, openTodos } from '../../client/steps.ts'
-import { state, outputOf, turnSince, imgExt, kb, asksHuman, key, liveBlocks, taskRuns } from '../../client/store.ts'
+import {
+  state,
+  outputOf,
+  turnSince,
+  imgExt,
+  kb,
+  asksHuman,
+  key,
+  liveBlocks,
+  setInView,
+  taskRuns,
+} from '../../client/store.ts'
 import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
-import { cardAt, ctxKey, duration, omittedIn, openKey, workingText, type OpenKey } from '../../client/transcript.ts'
+import {
+  callsInView,
+  cardAt,
+  ctxKey,
+  duration,
+  omittedIn,
+  openKey,
+  workingText,
+  type OpenKey,
+} from '../../client/transcript.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { bareToolName, midTurn } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
@@ -153,6 +173,12 @@ export function transcriptView(m: TranscriptViewModel) {
   // what the human opened or closed in this chat; a running group shows its latest step by itself
   const seqs = opened.k === cur?.key ? opened.seqs : NO_SEQS,
     mine = (i: Shown) => seqs.get(openKey(i)) ?? (i.k === 'group' && i.unfold && ('last' as const))
+  // the running turn's rows on screen: their background commands leave the strip above the composer (a bump: no loop)
+  if (cur)
+    setInView(
+      cur.key,
+      callsInView(turns.at(-1), (g) => open || mine(g)),
+    )
   // no chat title: the open tab shows it; model, limits, cost and age are on the status line
   const rv = ws?.review,
     verdict = rv ? `${t('review.chip', { mark: rv.pass === null ? '…' : rv.pass ? '✓' : '✕', n: rv.round })} · ` : '' // first: the title is cut at its end
