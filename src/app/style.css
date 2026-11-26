@@ -991,8 +991,8 @@ button.board-ic .icon {
   padding: var(--sp-6) var(--sp-4);
   font-size: var(--text-md);
   line-height: var(--lh-md);
-  mask-image: linear-gradient(to bottom, transparent, black var(--sp-6));
-} /* text scrolled up fades under the bar; at the top only padding is faded */
+  mask-image: linear-gradient(to bottom, transparent, black var(--sp-6), black calc(100% - var(--sp-6)), transparent);
+} /* text scrolled past fades under the bar and above the strips; at either end only padding is faded */
 .chat-col {
   max-width: var(--chat-col);
   margin: 0 auto;
@@ -1027,16 +1027,6 @@ button.board-ic .icon {
   font-size: var(--text-xs);
   line-height: var(--lh-xs);
   color: var(--fg-muted);
-}
-/* a steer message: its steer word stays; its time and copy show on hover or focus, and stay in the Tab order */
-.msg-user.steer > .who,
-.msg-user.steer > .who > .reveal {
-  visibility: visible;
-}
-@media (hover: hover) {
-  .msg-user.steer:not(:hover, :focus-within) > .who > :not(.steer-mark) {
-    opacity: 0;
-  }
 }
 /* Not the user's words, received (chat-rows.tsx From): a strip in its source's colour (--c, set from look.ts
    FROM_LOOK), its text folded to 3 lines; one that only reminds or informs a tool row (.recv-line). Sent to another
@@ -1556,7 +1546,7 @@ button.run-line,
 .steps-fold > .group-head:hover {
   color: var(--fg);
 }
-.steps-fold > .group-head > .slot {
+.steps-fold > .group-head > .chev {
   width: 14px;
   flex: none;
   display: inline-flex;

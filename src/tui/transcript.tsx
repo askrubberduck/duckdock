@@ -68,6 +68,7 @@ import {
   type Thread,
   collapse,
   foldThreads,
+  foldTail,
   groupTurns,
   lineAsk,
   openKey,
@@ -532,7 +533,7 @@ export const Entry = memo(
   }: {
     i: Shown
     pending: boolean
-    open: boolean
+    open: boolean | 'last' // last: a running group's latest step alone (screen/chat.tsx mine)
     syntax: SyntaxStyle
     width: number
     toggle?: (key: OpenKey, shown?: boolean) => void // shown: how it shows now (a live group opens by itself)
@@ -597,7 +598,8 @@ export const Entry = memo(
     }
     if (i.k === 'group') {
       // back-to-back steps (collapse), one line as a thread: count, kinds, failures, +/-; open, its steps on a │ line
-      const h = foldHead(i.steps),
+      const all = open === true, // last: a running fold the human did not toggle, its latest step alone
+        h = foldHead(i.steps, i.texts),
         stat = h.add || h.del ? ` +${h.add} −${h.del}` : ''
       return (
         <box
@@ -605,16 +607,16 @@ export const Entry = memo(
           marginTop={1}
           flexShrink={0}
         >
-          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own, open)}>
+          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own, all)}>
             <text
               fg={C.dim}
               wrapMode="none"
               flexGrow={1}
               flexShrink={1}
             >
-              {open ? '▾ ' : '▸ '}
+              {all ? '▾ ' : '▸ '}
               {i.live && <Spin />}
-              <span fg={C.text}>{tn('count.steps', h.n)}</span>
+              <span fg={C.text}>{h.count}</span>
               {`  ${h.kinds.map((k) => KIND[k]).join(' ')}`}
               {h.failed > 0 && <span fg={C.err}>{`  ${h.failed} ✕`}</span>}
             </text>
@@ -630,8 +632,8 @@ export const Entry = memo(
           </Click>
           {open && (
             <GroupBody
-              items={i.items}
-              open={(k) => (opens ? !!opens.get(openKey(k)) : open)}
+              items={open === 'last' ? foldTail(i) : i.items}
+              open={(k) => (opens ? !!opens.get(openKey(k)) : !!open)}
               syntax={syntax}
               width={width - 2}
               toggle={toggle}
@@ -1036,7 +1038,7 @@ export const Entry = memo(
                 {ch ? (
                   <Diff
                     ch={ch}
-                    open={open}
+                    open={open === true}
                   />
                 ) : open && agent && !r.isError ? (
                   <Md
@@ -1154,7 +1156,7 @@ export const Entry = memo(
             <From
               e={e}
               o={e.origin}
-              open={open}
+              open={open === true}
               width={width}
               toggle={toggle}
               go={go}
@@ -1262,7 +1264,6 @@ export const Entry = memo(
                 {t('attach.fileSent', { name: x.name, size: kb(x.bytes) })}
               </text>
             ))}
-            {i.k === 'user' && i.steer && <text fg={C.dim}>{`  ${t('chat.steer')}`}</text>}
           </box>
         )
       case 'assistant_text':

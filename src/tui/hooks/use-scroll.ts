@@ -76,7 +76,7 @@ export function useScroll(m: ScrollModel) {
     shownChat,
     turns
       .flatMap((x) => x.shown)
-      .flatMap((x) => (x.k === 'group' && x.live ? [openKey(x)] : []))
+      .flatMap((x) => (x.k === 'group' && x.unfold ? [openKey(x)] : []))
       .join(),
   )
   // The transcript's scroll state, read every 500 ms while the chat works or sits scrolled up; else only after a

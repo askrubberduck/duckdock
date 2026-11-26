@@ -340,7 +340,7 @@ test("a fold's head: each kind once in step order, at most 4; the failed steps; 
       step('search'),
       step('edit', true),
     ]),
-  ).toEqual({ n: 7, kinds: ['shell', 'read', 'think', 'edit'], failed: 2, add: 3, del: 1 })
+  ).toEqual({ count: '6 tool uses', kinds: ['shell', 'read', 'think', 'edit'], failed: 2, add: 3, del: 1 })
 })
 
 // A failed command's row: a reason that only restates its end mark's exit code goes; a reason of its own stays.

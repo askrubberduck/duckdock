@@ -641,7 +641,7 @@ test("an Agent call's rows name its agent", async () => {
 
 // The human's decision (design chat-quiet, section 2): a refusal shows, an allow does not; a failure's reason stays
 // before its command's end; a message sent during a turn says so.
-test('a step row: a refusal on its call, no allow; a failed command keeps its reason and its end; a steer mark', async () => {
+test('a step row: a refusal on its call, no allow; a failed command keeps its reason and its end', async () => {
   const { f, s } = await frame([
     { type: 'approval_request', id: 'n', tool: 'Bash', input: { command: 'rm' } },
     { type: 'approval_resolved', id: 'n', decision: 'never' },
@@ -654,7 +654,6 @@ test('a step row: a refusal on its call, no allow; a failed command keeps its re
   const rows = f.split('\n')
   expect(rows).toContain(`  ⎿  ${t('decision.never')}`)
   expect(rows).toContainEqual(expect.stringMatching(/^✕ Run tests +test +3 tests failed · ✕ 1\.0s$/))
-  expect(rows).toContain(`  ${t('chat.steer')}`)
 })
 
 test('a narrow step row keeps its target; a closed agent shows its report only when it failed', async () => {
@@ -1701,7 +1700,7 @@ test("a thread and its first message's text as the agent got it open apart, as t
   expect(f).toContain('Post on the project feed by chat')
 })
 
-test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click opens it on a │ line; a live one is open, spins, and closes by a click', async () => {
+test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click opens it on a │ line; a live one shows its latest step, spins, and opens all by a click', async () => {
   const steps: AgentEvent[] = [
     { type: 'turn_start', turn: 1 },
     { type: 'thinking', text: 'look first' },
@@ -1714,7 +1713,7 @@ test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click
       es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
     ).flatMap((x) => x.shown)
     if (g?.k !== 'group') throw new Error('no fold')
-    // as the chat screen: what the human toggled, else a live group open
+    // as the chat screen: what the human toggled, else a running group its latest step
     const E = () => {
       const r = useRenderer()
       const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
@@ -1723,7 +1722,7 @@ test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click
         <Entry
           i={g}
           pending={false}
-          open={seqs.get(openKey(g)) ?? g.live}
+          open={seqs.get(openKey(g)) ?? (g.unfold && 'last')}
           syntax={st}
           width={60}
           toggle={(k, shown) => set((m) => new Map(m).set(k, !shown))}
@@ -1742,7 +1741,7 @@ test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click
         .map((l) => l.trimEnd())
     }
     const click = async () => {
-      const y = (await lines()).findIndex((l) => l.includes('steps'))
+      const y = (await lines()).findIndex((l) => l.includes('tool uses'))
       await act(async () => {
         await s.mockMouse.click(2, y)
       })
@@ -1756,20 +1755,23 @@ test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click
   ])
   const closed = (await done.lines()).filter(Boolean)
   expect(closed).toHaveLength(1)
-  expect(closed[0]).toMatch(/^▸ 3 steps {2}✻ \$ ✎ {2}1 ✕ +\+2 −1$/)
+  expect(closed[0]).toMatch(/^▸ 2 tool uses {2}✻ \$ ✎ {2}1 ✕ +\+2 −1$/)
   await done.click()
   const open = (await done.lines()).filter(Boolean)
-  expect(open[0]).toStartWith('▾ 3 steps')
+  expect(open[0]).toStartWith('▾ 2 tool uses')
   expect(open.slice(1).every((l) => l.startsWith('│'))).toBe(true)
   expect(open.join('\n')).toContain('make')
   done.s.renderer.destroy()
 
   const live = await mount(steps)
   const on = (await live.lines()).filter(Boolean)
-  expect(on[0]).toMatch(/^▾ \S 3 steps/)
-  expect(on.join('\n')).toContain('make')
+  expect(on[0]).toMatch(/^▸ \S 2 tool uses/) // its latest step alone
+  expect(on.join('\n')).toContain('a.ts')
+  expect(on.join('\n')).not.toContain('make')
   await live.click()
-  expect((await live.lines()).filter(Boolean)).toEqual([expect.stringMatching(/^▸ \S 3 steps/)])
+  const all = (await live.lines()).filter(Boolean)
+  expect(all[0]).toMatch(/^▾ \S 2 tool uses/)
+  expect(all.join('\n')).toContain('make')
   live.s.renderer.destroy()
 })
 

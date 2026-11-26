@@ -534,8 +534,8 @@ export function Chat({
                             ) : i.k === 'group' ? (
                               <GroupRow
                                 g={i}
-                                open={open.get(openKey(i)) ?? i.live}
-                                toggle={() => toggle(openKey(i), open.get(openKey(i)) ?? i.live)}
+                                open={open.get(openKey(i)) ?? (i.unfold && 'last')}
+                                toggle={() => toggle(openKey(i), open.get(openKey(i)) ?? false)} // last: a click opens it all
                                 running={live}
                               />
                             ) : (
