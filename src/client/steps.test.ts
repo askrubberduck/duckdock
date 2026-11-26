@@ -299,6 +299,12 @@ test("a command's end, exit code, live lines; the working line's step is the lat
   })
   expect(nowStep([...evs, ev({ type: 'shell', id: 'd', command: 'ls' }, 4)])).toEqual({ carded: true })
   expect(nowStep(evs, { name: 'edit', at: 5000 })).toEqual({ text: 'edit', at: 5000 }) // a call still being written
+  // its row's title (stepOf), never the raw name
+  const now = (name: string) => nowStep(evs, { name, at: 5000 })
+  expect([now('mcp__duckdock__feed_post'), now('mcp__linear__get_issue')]).toEqual([
+    { text: 'posted to the feed', at: 5000 },
+    { text: 'linear - get_issue (MCP)', at: 5000 },
+  ])
   // ToolSearch is no step: neither written nor running
   const ts = ev({ type: 'tool_call', id: 't', name: 'ToolSearch', input: { query: 'select:x' } }, 5)
   expect(nowStep([...evs, ts])).toBeUndefined()

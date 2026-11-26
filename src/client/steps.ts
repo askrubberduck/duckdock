@@ -250,13 +250,14 @@ export const callRuns = (result: unknown, live: boolean, asking = false, bg = fa
 export const liveLines = (tail: string, n: number) => tail.replace(/\s+$/, '').split('\n').slice(-n)
 
 // The running turn's current step, for the working line: a call the agent is still writing (store.ts state.pending):
-// its name, at: when it began; carded: a call or ! shell of this turn still running, whose own row names it, so the
-// working line names none (a second copy of the row) and shows no tip.
+// its row's title (stepOf, never the raw name), at: when it began; carded: a call or ! shell of this turn still
+// running, whose own row names it, so the working line names none (a second copy of the row) and shows no tip.
 export function nowStep(
   evs: SessionEvent[],
   pending?: { name: string; at: number },
 ): { text: string; at: number; carded?: never } | { carded: true } | undefined {
-  if (pending && !hiddenTool(pending.name)) return { text: pending.name, at: pending.at }
+  if (pending && !hiddenTool(pending.name))
+    return { text: stepOf({ name: pending.name, input: {} }).title, at: pending.at }
   const ended = new Set<string>()
   for (let i = evs.length - 1; i >= 0; i--) {
     const e = evs[i]!
