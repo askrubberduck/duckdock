@@ -1,5 +1,5 @@
 import { MARK_LOOK, usd } from '../client/look.ts'
-import { gaugeCells, windowLabel } from '../client/models.ts'
+import { gaugeCells, primaryWindows, windowLabel } from '../client/models.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { ctxLevel, ctxPct, MARKS, span, summary, windowLevel, type Mark } from '../client/store.ts'
@@ -532,8 +532,8 @@ export function statusSegs(
     ...(o.context
       ? [{ text: `${t('tui.ctx')} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, level: ctxLevel(ctxPct(o.context)) }]
       : []),
-    ...o.windows.flatMap((w): Seg[] =>
-      (w.label === '5h' || w.label === 'week') && w.usedPercent !== null
+    ...primaryWindows(o.windows).flatMap((w): Seg[] =>
+      w.usedPercent !== null
         ? [
             {
               text: `${windowLabel(w.label, true)} ${bar(w.usedPercent)}${w.usedPercent}%${w.resetsAt ? ` ${span(w.resetsAt - o.now)}` : ''}`,

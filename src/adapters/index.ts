@@ -39,7 +39,7 @@ export const usages: Record<AgentKind, ListUsage> = {
   claude: async (o) => (await import('./claude.ts')).listUsage(o),
   codex: async (o) => (await import('./codex.ts')).listUsage(o),
   opencode: async (o) => (await import('./opencode.ts')).listUsage(o),
-  antigravity: async () => ({ windows: [] }), // agy reports no plan limits
+  antigravity: async (o) => (await import('./antigravity.ts')).listUsage(o),
 }
 // An agent without providers of its own (AGENT_TRAITS.providers false) lists none.
 export const providerLists: Record<AgentKind, ListProviders> = {

@@ -91,6 +91,11 @@ test('opencode: an OpenRouter key is hashed', async () => {
   expect(a).toEqual({ id: keyId('or-secret'), agent: 'opencode', kind: 'apiKey', label: 'openrouter' })
 })
 
+test('antigravity: a Gemini API key is hashed', async () => {
+  const a = await resolveAccount('antigravity', { GEMINI_API_KEY: 'gm-secret' })
+  expect(a).toEqual({ id: keyId('gm-secret'), agent: 'antigravity', kind: 'apiKey', label: 'gemini' })
+})
+
 test('nothing readable: unknown', async () => {
   expect((await resolveAccount('antigravity', {})).id).toBe('unknown')
   expect((await resolveAccount('codex', {}, { readFile: () => null })).id).toBe('unknown')

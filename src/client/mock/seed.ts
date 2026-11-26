@@ -227,6 +227,17 @@ export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
       credits: { balance: '120', unlimited: false, source: 'codex' },
       fetchedAt: Date.now(),
     }
+  if (agent === 'antigravity')
+    return {
+      account: { kind: 'subscription' },
+      windows: [
+        { label: '5h:Gemini', usedPercent: 26, resetsAt: at(1) },
+        { label: 'week:Gemini', usedPercent: 6, resetsAt: at(160) },
+        { label: '5h:Claude and GPT', usedPercent: 0, resetsAt: null },
+        { label: 'week:Claude and GPT', usedPercent: 0, resetsAt: null },
+      ],
+      fetchedAt: Date.now(),
+    }
   return { windows: [], error: 'no usage API for opencode', fetchedAt: Date.now() }
 }
 

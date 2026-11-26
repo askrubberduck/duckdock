@@ -522,7 +522,40 @@ export const agyResult = {
       cachedWriteTokens: n.nullish(),
     }).nullish(),
   }),
+  // `agy -p /usage --output-format json` and `/credits` (no model call, num_turns 0).
+  usage: obj({
+    status: s.nullish(),
+    command: obj({
+      data: obj({
+        groups: list(
+          obj({
+            name: s,
+            buckets: list(
+              obj({
+                id: s.nullish(),
+                name: s.nullish(),
+                window: s.nullish(),
+                remaining_fraction: n.nullish(),
+                reset_time: s.nullish(),
+                disabled: b.nullish(),
+              }),
+            ),
+          }),
+        ).nullish(),
+      }).nullish(),
+    }).nullish(),
+  }),
+  credits: obj({
+    status: s.nullish(),
+    command: obj({
+      data: obj({
+        remaining_credits: n.nullish(),
+      }).nullish(),
+    }).nullish(),
+  }),
 }
+export type AgyUsageResult = z.infer<typeof agyResult.usage>
+export type AgyCreditsResult = z.infer<typeof agyResult.credits>
 
 // opencode serve's SSE events ({type, id, data}), by type; another type is never read. One serve per session: every
 // event is this session's.

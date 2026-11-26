@@ -2351,7 +2351,7 @@ export interface AgentAuth {
 // An agent the host lets start chats: not turned off in its settings. hostd refuses session.create otherwise.
 export const agentOn = (s: HostSettings | null | undefined, a: AgentKind) => !s?.agents?.[a]?.off
 export const agentOffText = (a: string) => `${a} is turned off on this host`
-// One plan limit window. label: "5h", "week", "week:<model>", else "<n>h" / "<n>d" / the provider's name.
+// One plan limit window. label: "5h", "week", "5h:<scope>", "week:<scope>", else "<n>h" / "<n>d" / the provider's name.
 export interface UsageWindow {
   label: string
   usedPercent: number | null
@@ -2369,7 +2369,7 @@ export interface AgentUsage {
     limit?: number | null
     currency?: string
     unlimited?: boolean
-    source: 'codex' | 'claude extra usage' | 'openrouter'
+    source: 'codex' | 'claude extra usage' | 'openrouter' | 'antigravity'
   }
   // An API key's USD on this host from hostd's usage rows, over the last 24 h and 30 days (rolling: hostd does not
   // know the client's tz); unpriced: a row of the 30 days has no cost.

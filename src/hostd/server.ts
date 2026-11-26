@@ -227,12 +227,13 @@ async function opencodeAuth(
 }
 
 // agy has no status command: listing the models (no model call) needs its login.
-async function antigravityAuth(path: string | null, home: Record<string, string>): Promise<AgentAuth> {
+async function antigravityAuth(path: string | null, keySet: boolean, home: Record<string, string>): Promise<AgentAuth> {
   if (!path) return { auth: 'unknown', detail: 'agy not found' }
+  if (keySet) return { auth: 'ok', detail: 'API key', info: [['login', AGENT_TRAITS.antigravity.key.env]] }
   const r = await run([path, 'models'], home)
   if (!r) return { auth: 'unknown', detail: 'agy models failed' }
   return r.code === 0
-    ? { auth: 'ok', detail: 'signed in' }
+    ? { auth: 'ok', detail: 'signed in', info: [['login', 'Google']] }
     : { auth: 'unknown', detail: r.out.split('\n').findLast(Boolean) ?? 'agy models failed' }
 }
 
@@ -383,6 +384,11 @@ async function hostStatus(
   try {
     cxKey = !!agentEnv('codex')[AGENT_TRAITS.codex.key.env]
   } catch {}
+  let agyKey = !!process.env[AGENT_TRAITS.antigravity.key.env]
+  try {
+    const v = agentEnv('antigravity')[AGENT_TRAITS.antigravity.key.env]
+    if (v !== undefined) agyKey = !!v
+  } catch {}
   const tools = await findTools(s, refresh)
   if (refresh || !ghLast || Date.now() - ghLast.at > GH_TTL_MS)
     ghLast = { at: Date.now(), v: asked(() => ghAuth(tools.gh?.path ?? null, ghEnv)) }
@@ -396,7 +402,7 @@ async function hostStatus(
     asked(() => claudeAuth(tools.claude?.path ?? null, keySet, homeEnv(s, 'claude'))),
     asked(() => codexAuth(tools.codex?.path ?? null, cxKey, homeEnv(s, 'codex'))),
     ocStatus(ocKey, refresh, () => asked(() => opencodeAuth(oc?.path ?? null, oc?.version, ocHome))),
-    asked(() => antigravityAuth(tools.antigravity?.path ?? null, homeEnv(s, 'antigravity'))),
+    asked(() => antigravityAuth(tools.antigravity?.path ?? null, agyKey, homeEnv(s, 'antigravity'))),
   ])
   const gh = await ghP
   // The other agents' checks can outlast a refresh of opencode's cached answer.

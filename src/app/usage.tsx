@@ -9,6 +9,7 @@ import {
   CTX_GRID,
   creditsText,
   paceText,
+  primaryWindows,
   spentText,
   resetText,
   usageNote,
@@ -314,7 +315,7 @@ export function ContextChip({
               )
             ) : (
               <>
-                {stripWindows(u).map((w) => (
+                {primaryWindows(u.windows).map((w) => (
                   <div
                     key={w.label}
                     className={`ctx-lim level ${level(w)}`}
@@ -357,17 +358,13 @@ function Cell({ k, title, go, children }: { k: string; title: string; go?: () =>
   )
 }
 
-// The limits cell's windows: the 5-hour and the week; a plan with neither, its first window.
-function stripWindows(u: AgentUsage) {
-  const ws = u.windows.filter((w) => w.label === '5h' || w.label === 'week')
-  return ws.length ? ws : u.windows.slice(0, 1)
-}
 // The limits cell's hint: the account, each shown window's reset, and the windows the cell leaves out (a model's week).
-const limitsTip = (u: AgentUsage | null) =>
-  [
+const limitsTip = (u: AgentUsage | null) => {
+  const shown = u ? primaryWindows(u.windows) : []
+  return [
     [u?.account?.plan, u?.account?.email ?? u?.account?.name].filter(Boolean).join(' · '),
     ...(u?.windows ?? []).map((w) =>
-      stripWindows(u!).includes(w)
+      shown.includes(w)
         ? w.resetsAt && `${windowLabel(w.label)}: ${resetText(w.resetsAt)}`
         : `${windowLabel(w.label)}: ${w.usedPercent ?? '?'}%`,
     ),
@@ -376,6 +373,7 @@ const limitsTip = (u: AgentUsage | null) =>
   ]
     .filter(Boolean)
     .join('\n')
+}
 
 const consoleOf = (a: AgentKind) => {
   const host = AGENT_TRAITS[a].console

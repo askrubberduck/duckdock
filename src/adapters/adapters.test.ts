@@ -19,7 +19,15 @@ import {
 import { decide } from '../rules.ts'
 import { parse } from '../settings-schema.ts'
 import { until } from '../test-hostd.ts'
-import { antigravity, flushAgy, listModels as listAgyModels, mapAgyUpdate, newAgyState } from './antigravity.ts'
+import {
+  agyUsage,
+  antigravity,
+  flushAgy,
+  listModels as listAgyModels,
+  listUsage as listAgyUsage,
+  mapAgyUpdate,
+  newAgyState,
+} from './antigravity.ts'
 import {
   agentChat,
   claude,
@@ -3739,4 +3747,97 @@ test("codex shared: a sub-agent's thread is its parent chat's, its ask too; a st
     await a.a.stop()
     await b.a.stop()
   }
+})
+
+test('agyUsage: multi-group windows, single-group bare labels, epoch 0 reset, disabled buckets and credits', () => {
+  const multi = agyUsage(
+    {
+      status: 'SUCCESS',
+      command: {
+        data: {
+          groups: [
+            {
+              name: 'Gemini Models',
+              buckets: [
+                {
+                  id: 'gemini-weekly',
+                  window: 'weekly',
+                  remaining_fraction: 0.935,
+                  reset_time: '2026-12-03T10:29:53Z',
+                },
+                { id: 'gemini-5h', window: '5h', remaining_fraction: 0.7406, reset_time: '2026-11-26T15:29:53Z' },
+                { id: 'gemini-off', window: '5h', remaining_fraction: 0, disabled: true },
+              ],
+            },
+            {
+              name: 'Claude and GPT models',
+              buckets: [
+                { id: '3p-weekly', window: 'weekly', remaining_fraction: 1, reset_time: '1970-01-01T00:00:00Z' },
+                { id: '3p-5h', window: '5h', remaining_fraction: 0, reset_time: '2026-11-26T18:00:00Z' },
+              ],
+            },
+          ],
+        },
+      },
+    },
+    { status: 'SUCCESS', command: { data: { remaining_credits: 42 } } },
+  )
+  expect(multi).toEqual({
+    account: { kind: 'subscription' },
+    windows: [
+      { label: '5h:Gemini', usedPercent: 26, resetsAt: Date.parse('2026-11-26T15:29:53Z') },
+      { label: 'week:Gemini', usedPercent: 6, resetsAt: Date.parse('2026-12-03T10:29:53Z') },
+      {
+        label: '5h:Claude and GPT',
+        usedPercent: 100,
+        resetsAt: Date.parse('2026-11-26T18:00:00Z'),
+        status: 'rejected',
+      },
+      { label: 'week:Claude and GPT', usedPercent: 0, resetsAt: null },
+    ],
+    credits: { balance: '42', source: 'antigravity' },
+  })
+  const single = agyUsage({
+    status: 'SUCCESS',
+    command: {
+      data: {
+        groups: [
+          {
+            name: 'Gemini Models',
+            buckets: [
+              { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.5, reset_time: '2026-12-03T10:29:53Z' },
+              { id: 'gemini-5h', window: '5h', remaining_fraction: 0.8, reset_time: '2026-11-26T15:29:53Z' },
+            ],
+          },
+        ],
+      },
+    },
+  })
+  expect(single.windows.map((w) => [w.label, w.usedPercent])).toEqual([
+    ['5h', 20],
+    ['week', 50],
+  ])
+})
+
+test('antigravity listUsage: reads -p /usage and /credits JSON; GEMINI_API_KEY skips spawning', async () => {
+  const dir = await temp('dd-agy-usage-')
+  const bin = join(dir, 'agy')
+  await writeFile(
+    bin,
+    `#!/bin/sh
+if [ "$2" = "/usage" ]; then
+  printf '{"status":"SUCCESS","command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"window":"5h","remaining_fraction":0.75,"reset_time":"2026-11-26T15:00:00Z"}]}]}}}'
+  exit 0
+fi
+exit 2
+`,
+  )
+  chmodSync(bin, 0o755)
+  const sub = await listAgyUsage({ binary: bin, cwd: dir, env: { GEMINI_API_KEY: '' } })
+  expect(sub).toEqual({
+    account: { kind: 'subscription' },
+    windows: [{ label: '5h', usedPercent: 25, resetsAt: Date.parse('2026-11-26T15:00:00Z') }],
+  })
+  const key = await listAgyUsage({ binary: '/nonexistent/agy', cwd: dir, env: { GEMINI_API_KEY: 'gm-key' } })
+  expect(key).toEqual({ account: { kind: 'apiKey' }, windows: [] })
 })

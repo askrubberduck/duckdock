@@ -218,7 +218,11 @@ const SIGN_IN: Record<AgentKind | 'gh', (info: Map<string, string>) => SignIn> =
     return { method, who: info.get('email') ?? info.get('account') }
   },
   opencode: (info) => ({ method: t('agents.signIn.providers'), who: info.get('provider') }),
-  antigravity: (info) => ({ method: info.get('login'), who: info.get('email') ?? info.get('account') }),
+  antigravity(info) {
+    const login = info.get('login')
+    if (login === 'GEMINI_API_KEY') return { method: t('agents.api'), who: login }
+    return { method: login, who: info.get('email') ?? info.get('account') }
+  },
   gh: (info) => ({ who: info.get('email') ?? info.get('account') }),
 }
 

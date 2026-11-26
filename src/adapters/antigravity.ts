@@ -1,5 +1,13 @@
 import { capDiff, content, hunk } from '../diff.ts'
-import { AGY_UPDATES, agyPeek, agyResult, agyUpdateParams, type AgyUpdate } from '../external-schema.ts'
+import {
+  AGY_UPDATES,
+  agyPeek,
+  agyResult,
+  agyUpdateParams,
+  type AgyCreditsResult,
+  type AgyUpdate,
+  type AgyUsageResult,
+} from '../external-schema.ts'
 import { exitOf, killGroup } from '../hostd/proc.ts'
 import {
   kindOf,
@@ -7,10 +15,13 @@ import {
   type AdapterEvent,
   type AdapterFactory,
   type AdapterStart,
+  type AgentUsage,
   type ApprovalDecision,
   type FileDiff,
   type ListModels,
+  type ListUsage,
   type ModelInfo,
+  type UsageWindow,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { AgentImport } from './import.ts'
@@ -162,6 +173,78 @@ export const listModels: ListModels = async (o) => {
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
   if (code !== 0) throw new Error(err.trim().split('\n').at(-1) || `agy models exited with ${code}`)
   return { models: agyModels(out) }
+}
+
+const agyWindow = (w: string | null | undefined, fallback: string) =>
+  w === '5h' ? '5h' : w === 'weekly' ? 'week' : w || fallback
+const windowRank = (w: string) => (w === '5h' ? 0 : w === 'week' ? 1 : 2)
+const shortGroup = (name: string) => name.replace(/\s+models$/i, '').trim()
+
+// `agy -p /usage --output-format json` and `/credits` as AgentUsage. Remaining fractions invert to used percent;
+// epoch 0 (untouched bucket's 1970-01-01T00:00:00Z) carries no reset time.
+export function agyUsage(u: AgyUsageResult, c: AgyCreditsResult | null = null): Omit<AgentUsage, 'fetchedAt'> {
+  const groups = (u.command?.data?.groups ?? []).filter((g) => g.buckets.some((b) => !b.disabled))
+  const scoped = groups.length > 1
+  const windows: UsageWindow[] = groups.flatMap((g) => {
+    const scope = scoped ? shortGroup(g.name) : ''
+    return g.buckets
+      .filter((b) => !b.disabled)
+      .map((b) => {
+        const base = agyWindow(b.window, b.id || b.name || 'limit')
+        const usedPercent =
+          b.remaining_fraction == null ? null : Math.round(Math.min(1, Math.max(0, 1 - b.remaining_fraction)) * 100)
+        const at = b.reset_time ? Date.parse(b.reset_time) : NaN
+        return {
+          rank: windowRank(base),
+          win: {
+            label: scope ? `${base}:${scope}` : base,
+            usedPercent,
+            resetsAt: at > 0 ? at : null,
+            ...(usedPercent !== null && usedPercent >= 100 && { status: 'rejected' as const }),
+          },
+        }
+      })
+      .sort((a, b) => a.rank - b.rank)
+      .map((x) => x.win)
+  })
+  const bal = c?.command?.data?.remaining_credits
+  return {
+    account: { kind: 'subscription' },
+    windows,
+    ...(typeof bal === 'number' && { credits: { balance: String(bal), source: 'antigravity' as const } }),
+  }
+}
+
+async function agyPrint(o: Parameters<ListUsage>[0], cmd: string, env: Record<string, string | undefined>) {
+  const p = Bun.spawn([o.binary ?? 'agy', '-p', cmd, '--output-format', 'json'], {
+    cwd: o.cwd,
+    env,
+    stdin: 'ignore',
+    stdout: 'pipe',
+    stderr: 'pipe',
+    signal: o.signal,
+  })
+  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
+  if (code !== 0)
+    throw new Error(err.trim().split('\n').at(-1) || out.trim().split('\n').at(-1) || `agy ${cmd} exited with ${code}`)
+  return JSON.parse(out) as unknown
+}
+
+export const listUsage: ListUsage = async (o) => {
+  const env: Record<string, string | undefined> = { ...process.env, ...o.env }
+  if (env.GEMINI_API_KEY) return { account: { kind: 'apiKey' }, windows: [] }
+  const [usageRaw, creditsRaw] = await Promise.all([
+    agyPrint(o, '/usage', env),
+    agyPrint(o, '/credits', env).catch(() => null),
+  ])
+  const u = parse(agyResult.usage, usageRaw, 'agy /usage')
+  let c: AgyCreditsResult | null = null
+  if (creditsRaw !== null) {
+    try {
+      c = parse(agyResult.credits, creditsRaw, 'agy /credits')
+    } catch {}
+  }
+  return agyUsage(u, c)
 }
 
 // The chat's MCP servers as ACP's stdio servers: duckdock's, then the project's.
