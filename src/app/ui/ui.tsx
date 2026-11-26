@@ -426,10 +426,19 @@ export function Fold({ children, open: on, toggle }: { children: ReactNode; open
   const [own, setOwn] = useState(false),
     [over, setOver] = useState(false)
   const open = on ?? own
-  useLayoutEffect(() => {
+  const measure = () => {
     const el = box.current
     if (el && !open) setOver(el.scrollHeight > el.clientHeight + 1)
-  })
+  }
+  useLayoutEffect(measure)
+  // a narrower window wraps the text taller: measure again, or a cut tail has no "more"
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el || open || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    for (const x of [el, ...el.children]) ro.observe(x)
+    return () => ro.disconnect()
+  }, [open, children])
   return (
     <>
       <div
