@@ -487,7 +487,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   const open = await frame(es, true)
   open.s.renderer.destroy()
   expect(open.f).toContain('Then more.')
-  expect(open.f).toContain('✕ Bash(gh stack --help)') // the failure's mark survives opening
+  expect(open.f).toContain('✕ Check gh-stack(gh stack --help)') // its closed title and the failure's mark survive opening
   expect(open.f).toContain('Stacked PRs')
   expect(open.f).toMatch(/- x\n.*\+ y\n.*\+ z/)
 })

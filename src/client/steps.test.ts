@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { mapClaudeMessage } from '../adapters/claude.ts'
 import { mapCodexNotification } from '../adapters/codex.ts'
 import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
-import { locale, setLang } from '../i18n/index.ts'
+import { locale, setLang, t, type MsgKey } from '../i18n/index.ts'
 import type { AdapterEvent, SessionEvent } from '../protocol.ts'
 import {
+  agentNow,
   exitCode,
   failReason,
   foldHead,
@@ -18,6 +19,7 @@ import {
   stepOf,
   thinkStep,
 } from './steps.ts'
+import { toolLabel } from './tools.ts'
 import { groupTurns, type Item } from './transcript.ts'
 
 // A log's steps as the app's rows make them: its turns' items (subagent steps after their Agent call), each tool
@@ -351,48 +353,69 @@ test('a failure reason that repeats the exit code of its end mark hides; another
   expect(failReason('Exit code 1', undefined)).toBe('Exit code 1') // no end mark: the reason is all there is
 })
 
-// A step without its result reads as running ("posting to the feed", "Editing"), with it as done; in both languages.
-test('a running step has the live title, an asking or cut one a neutral title, a done one the past title', () => {
+// A step without its result: running (runs true) a live title, asking or cut (false) a neutral one, not known
+// (undefined: a subagent's latest step) the done one. The working line and a subagent's line read the same.
+test("a step's title by whether it runs, asks or was cut, or is not known; in both languages", () => {
   const ok = { output: 'ok', isError: false }
-  const calls: [string, object][] = [
-    ['mcp__duckdock__feed_post', { text: 'hi' }],
-    ['mcp__duckdock__ticket_create', { items: [] }],
-    ['Read', { file_path: 'a.ts' }],
-    ['Edit', { file_path: 'a.ts', old_string: 'a', new_string: 'b' }],
-    ['write', { filePath: 'a.ts', content: 'x' }],
-    ['Bash', { command: 'ls' }],
-    ['Grep', { pattern: 'x' }],
+  const label = (name: string) => () => toolLabel(name)
+  const key = (k: MsgKey) => () => t(k)
+  // a call; its title running, asking or cut, not known, done
+  const calls: [string, object, ...(() => string)[]][] = [
+    [
+      'mcp__duckdock__feed_post',
+      { text: 'hi' },
+      key('act.postLive'),
+      label('mcp__duckdock__feed_post'),
+      key('act.post'),
+      key('act.post'),
+    ],
+    [
+      'mcp__duckdock__ticket_get',
+      { key: 'DD-1' },
+      key('act.readLive'),
+      label('mcp__duckdock__ticket_get'),
+      key('act.read'),
+      key('act.read'),
+    ],
+    ['Read', { file_path: 'a.ts' }, key('step.readLive'), label('Read'), key('step.read'), key('step.read')],
+    [
+      'Edit',
+      { file_path: 'a.ts', old_string: 'a', new_string: 'b' },
+      key('step.editLive'),
+      key('step.edit'),
+      label('Edit'),
+      key('step.edit'),
+    ],
+    [
+      'write',
+      { filePath: 'a.ts', content: 'x' },
+      key('step.writeLive'),
+      key('step.write'),
+      label('write'),
+      key('step.write'),
+    ],
+    ['Bash', { command: 'ls' }, key('step.shellLive'), label('Bash'), label('Bash'), label('Bash')],
+    ['Grep', { pattern: 'x' }, key('step.searchLive'), label('Grep'), label('Grep'), label('Grep')],
   ]
-  // running (callRuns), asking or cut (no result, not running), done
-  const titles = () =>
-    calls.map(([name, input]) => [
-      stepOf({ name, input }, undefined, 0, true).title,
-      stepOf({ name, input }).title,
-      stepOf({ name, input }, ok).title,
-    ])
   const was = locale()
-  const post = 'duckdock - feed_post (MCP)',
-    create = 'duckdock - ticket_create (MCP)'
   try {
-    expect(titles()).toEqual([
-      ['posting to the feed', post, 'posted to the feed'],
-      ['creating', create, 'created'],
-      ['Reading', 'Read', 'Read'],
-      ['Editing', 'Update', 'Update'],
-      ['Writing', 'Write', 'Write'],
-      ['Running', 'Bash', 'Bash'],
-      ['Searching', 'Grep', 'Grep'],
-    ])
-    setLang('ru')
-    expect(titles()).toEqual([
-      ['пишу в ленту', post, 'написал в ленту'],
-      ['завожу', create, 'завёл'],
-      ['Читаю', 'Read', 'Прочитал'],
-      ['Правлю', 'Правка', 'Правка'],
-      ['Пишу', 'Запись', 'Запись'],
-      ['Выполняю', 'Bash', 'Bash'],
-      ['Ищу', 'Grep', 'Grep'],
-    ])
+    for (const lang of ['en', 'ru'] as const) {
+      setLang(lang)
+      expect(
+        calls.map(([name, input]) => [
+          stepOf({ name, input }, undefined, 0, true).title,
+          stepOf({ name, input }, undefined, 0, false).title,
+          stepOf({ name, input }).title,
+          stepOf({ name, input }, ok).title,
+        ]),
+      ).toEqual(calls.map(([, , ...want]) => want.map((f) => f())))
+      // the working line: a call still being written runs; a subagent's latest step is not known
+      expect(nowStep([], { name: 'Read', at: 1 })).toEqual({ text: t('step.readLive'), at: 1 })
+      const get = { type: 'tool_call', id: 'g', name: 'mcp__duckdock__ticket_get', input: { key: 'DD-1' } }
+      expect(
+        agentNow(undefined, { session: 's', seq: 1, ts: 1, ...get } as Extract<SessionEvent, { type: 'tool_call' }>),
+      ).toBe(`${t('act.read')} DD-1`)
+    }
   } finally {
     setLang(was)
   }

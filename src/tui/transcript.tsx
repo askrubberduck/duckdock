@@ -922,17 +922,12 @@ export const Entry = memo(
       const out = r ? report(r.output).trimEnd() : ''
       const last = kids.findLast((k) => k.k === 'text'),
         dup = agent && open && !r?.isError && saidBySub(last?.k === 'text' ? last.e.text : undefined, out)
-      const ch = r && !agent ? stepOf(e, r).change : null
+      const st = agent ? undefined : stepOf(e, r, undefined, runs && !asking) // the closed row's title, open too
+      const ch = (r && st?.change) || null
       const read = e.name === 'Read' && r && !r.isError
-      const duck = !ch && !agent ? stepOf(e, r, undefined, runs && !asking) : undefined
-      const name = agent
-          ? t('step.agent')
-          : ch
-            ? t(ch.write ? 'step.write' : 'step.edit')
-            : duck?.glyph
-              ? duck.title
-              : toolLabel(e.name),
-        what = ch ? stepOf(e, r).preview || changeAt(ch) : duck?.glyph ? duck.preview : arg,
+      const duck = !ch ? st : undefined
+      const name = st ? st.title : t('step.agent'),
+        what = ch && st ? st.preview || changeAt(ch) : duck?.glyph ? duck.preview : arg,
         whom = agent ? agentWho(e.input) : undefined,
         room = width - 2 - name.length,
         l = stepLook({ kind: agent ? 'agent' : 'tool', isError: !!r?.isError, done: !!r }, runs, asking)

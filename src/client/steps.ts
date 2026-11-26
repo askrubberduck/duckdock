@@ -100,7 +100,9 @@ export function stepOf(
   c: CallLike,
   r?: Pick<Result, 'output' | 'isError' | 'diff' | 'patchCut'> & { ts?: number },
   at?: number,
-  runs = false, // the caller's callRuns: a missing result is not enough (an approval waits, a cut step stopped)
+  // without a result: true, it runs (callRuns): a live title; false, it asks or was cut: a neutral one; undefined (the
+  // caller does not know: a subagent's latest step, a fold): the done one
+  runs?: boolean,
 ): Step {
   const kind = kindIn(c),
     { name, input } = c
@@ -116,11 +118,11 @@ export function stepOf(
           ?? skill
           ?? (change
             ? t(change.write ? 'step.write' : 'step.edit')
-            : !r && kind === 'edit'
+            : !r && runs !== undefined && kind === 'edit'
               ? t(WRITE.test(name) ? (runs ? 'step.writeLive' : 'step.write') : runs ? 'step.editLive' : 'step.edit')
               : !r && runs && LIVE[kind]
                 ? t(LIVE[kind])
-                : kind === 'read' && r
+                : kind === 'read' && (r || runs === undefined)
                   ? t('step.read')
                   : toolLabel(name)),
       )
