@@ -1,5 +1,5 @@
 import { lineOf } from '../diff.ts'
-import { t, tn } from '../i18n/index.ts'
+import { t, tn, type MsgKey } from '../i18n/index.ts'
 // A transcript step as one row, shared by the app and the TUI: what kind it is (its icon), a title (the agent's own
 // description when it gives one), a short preview (command, path, pattern), whether it failed and how, the lines
 // it changed and how long it took.
@@ -82,6 +82,16 @@ const oneLine = (s: string) =>
 // A failure's line: the one giving the exit code when there is one (opencode's comes last), else the first.
 const errorLine = (s: string) => oneLine(s.match(/^.*\bexit(?:ed)?(?: with)? code\b.*$/im)?.[0] ?? s)
 
+// A running step's title by its kind ("Reading"), never the tool's raw name. An asking or cut step (no result, not
+// running) names its edit by the done row's noun, any other by its tool's label.
+const LIVE: Partial<Record<StepKind, MsgKey>> = {
+  read: 'step.readLive',
+  edit: 'step.editLive',
+  shell: 'step.shellLive',
+  search: 'step.searchLive',
+}
+const WRITE = /^(write|write_file|write_to_file)$/i
+
 // A call (or, before it comes, an approval's tool and input) with its result once it came: the result's diff, else
 // one worked out from the call (an older log, an import). Its preview: the file it works on, at the line its first
 // change is ("src/x.ts:42"; several files: each so, comma-separated) for a read or an edit, else what its input says (a search's
@@ -90,6 +100,9 @@ export function stepOf(
   c: CallLike,
   r?: Pick<Result, 'output' | 'isError' | 'diff' | 'patchCut'> & { ts?: number },
   at?: number,
+  // without a result: true, it runs (callRuns): a live title; false, it asks or was cut: a neutral one; undefined (the
+  // caller does not know: a subagent's latest step, a fold): the done one
+  runs?: boolean,
 ): Step {
   const kind = kindIn(c),
     { name, input } = c
@@ -97,7 +110,7 @@ export function stepOf(
   const change = r && !r.isError ? (r.diff ? diffChange(r.diff, r.patchCut) : changeOf(name, input, r.output)) : null
   const skill = kind === 'skill' ? (str(o.skill) ?? str(o.name)) : undefined
   const act = duckActOf(name),
-    duck = act && !r?.isError ? duckRow(name, input, r?.output) : undefined // a failed one: today's row
+    duck = act && !r?.isError ? duckRow(name, input, r?.output, runs) : undefined // a failed one: today's row
   const title = duck
     ? duck.verb
     : oneLine(
@@ -105,9 +118,13 @@ export function stepOf(
           ?? skill
           ?? (change
             ? t(change.write ? 'step.write' : 'step.edit')
-            : kind === 'read'
-              ? t('step.read')
-              : toolLabel(name)),
+            : !r && runs !== undefined && kind === 'edit'
+              ? t(WRITE.test(name) ? (runs ? 'step.writeLive' : 'step.write') : runs ? 'step.editLive' : 'step.edit')
+              : !r && runs && LIVE[kind]
+                ? t(LIVE[kind])
+                : kind === 'read' && (r || runs === undefined)
+                  ? t('step.read')
+                  : toolLabel(name)),
       )
   // each file at its line: its own diff's, else (one file) the only diff's, whatever path that names
   const ls = kind === 'read' || kind === 'edit' ? (c.locations ?? []) : []
@@ -250,13 +267,14 @@ export const callRuns = (result: unknown, live: boolean, asking = false, bg = fa
 export const liveLines = (tail: string, n: number) => tail.replace(/\s+$/, '').split('\n').slice(-n)
 
 // The running turn's current step, for the working line: a call the agent is still writing (store.ts state.pending):
-// its name, at: when it began; carded: a call or ! shell of this turn still running, whose own row names it, so the
-// working line names none (a second copy of the row) and shows no tip.
+// its row's title (stepOf, never the raw name), at: when it began; carded: a call or ! shell of this turn still
+// running, whose own row names it, so the working line names none (a second copy of the row) and shows no tip.
 export function nowStep(
   evs: SessionEvent[],
   pending?: { name: string; at: number },
 ): { text: string; at: number; carded?: never } | { carded: true } | undefined {
-  if (pending && !hiddenTool(pending.name)) return { text: pending.name, at: pending.at }
+  if (pending && !hiddenTool(pending.name))
+    return { text: stepOf({ name: pending.name, input: {} }, undefined, undefined, true).title, at: pending.at }
   const ended = new Set<string>()
   for (let i = evs.length - 1; i >= 0; i--) {
     const e = evs[i]!

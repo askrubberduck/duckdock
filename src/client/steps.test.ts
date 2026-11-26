@@ -4,8 +4,10 @@ import { join } from 'node:path'
 import { mapClaudeMessage } from '../adapters/claude.ts'
 import { mapCodexNotification } from '../adapters/codex.ts'
 import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
+import { locale, setLang, t, type MsgKey } from '../i18n/index.ts'
 import type { AdapterEvent, SessionEvent } from '../protocol.ts'
 import {
+  agentNow,
   exitCode,
   failReason,
   foldHead,
@@ -17,6 +19,7 @@ import {
   stepOf,
   thinkStep,
 } from './steps.ts'
+import { toolLabel } from './tools.ts'
 import { groupTurns, type Item } from './transcript.ts'
 
 // A log's steps as the app's rows make them: its turns' items (subagent steps after their Agent call), each tool
@@ -65,7 +68,7 @@ const row = (s: Step) => [
 test('recorded claude turn: a command, then thinking; a result whose call is not in the log is no step', async () => {
   expect(steps(claude(await lines('claude-turn.jsonl'))).map(row)).toEqual([
     ['shell', 'Bash', 'touch a.txt', false, '', '', 1000],
-    ['think', 'Thinking', 'hm', false, '', '', null],
+    ['think', 'Thought', 'hm', false, '', '', null],
   ])
 })
 
@@ -81,7 +84,7 @@ test('recorded opencode turns: reasoning and shell steps, a failed exit says its
   expect(steps(await opencode('bypass')).map(row)).toEqual([
     [
       'think',
-      'Thinking',
+      'Thought',
       'The user wants me to run `sleep 3 && echo first` and reply with the single word first. Let me run it.',
       false,
       '',
@@ -89,7 +92,7 @@ test('recorded opencode turns: reasoning and shell steps, a failed exit says its
       null,
     ],
     ['shell', 'shell', 'sleep 3 && echo first', false, '', '', 1000],
-    ['think', 'Thinking', 'The user wants me to reply with the word second.', false, '', '', null],
+    ['think', 'Thought', 'The user wants me to reply with the word second.', false, '', '', null],
   ])
   expect(
     steps(await opencode('exit3'))
@@ -213,7 +216,7 @@ test("opencode edit, write and apply_patch; a codex update's unified diff; codex
     }),
   ])
   expect(steps(cx).map(row)).toEqual([
-    ['think', 'Thinking', '**Planning** the change', false, '', '', null],
+    ['think', 'Thought', '**Planning** the change', false, '', '', null],
     ['edit', 'Update', '/p/u.ts:2', false, '', '+1 -1', 1000],
   ])
 })
@@ -298,7 +301,13 @@ test("a command's end, exit code, live lines; the working line's step is the lat
     carded: true,
   })
   expect(nowStep([...evs, ev({ type: 'shell', id: 'd', command: 'ls' }, 4)])).toEqual({ carded: true })
-  expect(nowStep(evs, { name: 'edit', at: 5000 })).toEqual({ text: 'edit', at: 5000 }) // a call still being written
+  // a call still being written: its row's title (stepOf), never the raw name
+  const now = (name: string) => nowStep(evs, { name, at: 5000 })
+  expect([now('edit'), now('mcp__duckdock__feed_post'), now('mcp__linear__get_issue')]).toEqual([
+    { text: 'Editing', at: 5000 },
+    { text: 'posting to the feed', at: 5000 },
+    { text: 'linear - get_issue (MCP)', at: 5000 },
+  ])
   // ToolSearch is no step: neither written nor running
   const ts = ev({ type: 'tool_call', id: 't', name: 'ToolSearch', input: { query: 'select:x' } }, 5)
   expect(nowStep([...evs, ts])).toBeUndefined()
@@ -342,4 +351,72 @@ test('a failure reason that repeats the exit code of its end mark hides; another
   expect(failReason('Exit code 1: database connection refused', 1)).toBe('Exit code 1: database connection refused')
   expect(failReason('exited with code 1.', 1)).toBeUndefined()
   expect(failReason('Exit code 1', undefined)).toBe('Exit code 1') // no end mark: the reason is all there is
+})
+
+// A step without its result: running (runs true) a live title, asking or cut (false) a neutral one, not known
+// (undefined: a subagent's latest step) the done one. The working line and a subagent's line read the same.
+test("a step's title by whether it runs, asks or was cut, or is not known; in both languages", () => {
+  const ok = { output: 'ok', isError: false }
+  const label = (name: string) => () => toolLabel(name)
+  const key = (k: MsgKey) => () => t(k)
+  // a call; its title running, asking or cut, not known, done
+  const calls: [string, object, ...(() => string)[]][] = [
+    [
+      'mcp__duckdock__feed_post',
+      { text: 'hi' },
+      key('act.postLive'),
+      label('mcp__duckdock__feed_post'),
+      key('act.post'),
+      key('act.post'),
+    ],
+    [
+      'mcp__duckdock__ticket_get',
+      { key: 'DD-1' },
+      key('act.readLive'),
+      label('mcp__duckdock__ticket_get'),
+      key('act.read'),
+      key('act.read'),
+    ],
+    ['Read', { file_path: 'a.ts' }, key('step.readLive'), label('Read'), key('step.read'), key('step.read')],
+    [
+      'Edit',
+      { file_path: 'a.ts', old_string: 'a', new_string: 'b' },
+      key('step.editLive'),
+      key('step.edit'),
+      label('Edit'),
+      key('step.edit'),
+    ],
+    [
+      'write',
+      { filePath: 'a.ts', content: 'x' },
+      key('step.writeLive'),
+      key('step.write'),
+      label('write'),
+      key('step.write'),
+    ],
+    ['Bash', { command: 'ls' }, key('step.shellLive'), label('Bash'), label('Bash'), label('Bash')],
+    ['Grep', { pattern: 'x' }, key('step.searchLive'), label('Grep'), label('Grep'), label('Grep')],
+  ]
+  const was = locale()
+  try {
+    for (const lang of ['en', 'ru'] as const) {
+      setLang(lang)
+      expect(
+        calls.map(([name, input]) => [
+          stepOf({ name, input }, undefined, 0, true).title,
+          stepOf({ name, input }, undefined, 0, false).title,
+          stepOf({ name, input }).title,
+          stepOf({ name, input }, ok).title,
+        ]),
+      ).toEqual(calls.map(([, , ...want]) => want.map((f) => f())))
+      // the working line: a call still being written runs; a subagent's latest step is not known
+      expect(nowStep([], { name: 'Read', at: 1 })).toEqual({ text: t('step.readLive'), at: 1 })
+      const get = { type: 'tool_call', id: 'g', name: 'mcp__duckdock__ticket_get', input: { key: 'DD-1' } }
+      expect(
+        agentNow(undefined, { session: 's', seq: 1, ts: 1, ...get } as Extract<SessionEvent, { type: 'tool_call' }>),
+      ).toBe(`${t('act.read')} DD-1`)
+    }
+  } finally {
+    setLang(was)
+  }
 })

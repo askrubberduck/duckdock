@@ -1,5 +1,5 @@
 import { applyPatch, content, hunk, lineOf as hunkLine, unified } from '../diff.ts'
-import { t, tn } from '../i18n/index.ts'
+import { t, tn, type MsgKey } from '../i18n/index.ts'
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
 import {
   bareToolName,
@@ -109,62 +109,66 @@ export const duckGlyph = (name: string) => DUCK(name)?.glyph
 export const firstLine = (s: string) => (s.split('\n').find((l) => l.trim()) ?? '').trim()
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 // A duckdock call's verb row: its verb, what it names (its keys link, ticket-links.ts) and, a read's, what a fold says
-// it read (saw). A create's keys are its result's (createdKeys).
+// it read (saw). A create's keys are its result's (createdKeys). No output yet: a running call's (runs) verb in its live
+// form, an asking or cut one's (runs false) its tool's label; runs undefined (not known): the done verb.
 export function duckRow(
   name: string,
   input: unknown,
-  output = '',
+  output?: string,
+  runs?: boolean,
 ): { verb: string; what: string; saw?: string } | undefined {
   const tool = DUCK(name) && bareToolName(name)
   if (!tool) return undefined
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const s = (k: string) => (typeof o[k] === 'string' ? (o[k] as string).trim() : '')
+  const v = (done: MsgKey, live: MsgKey) =>
+    output !== undefined || runs === undefined ? t(done) : runs ? t(live) : toolLabel(name)
   const key = s('key'),
     at = (...xs: string[]) => xs.filter(Boolean).join(' ')
   switch (tool) {
     case 'ticket_get':
-      return { verb: t('act.read'), what: key, saw: key || t('act.saw.ticket') }
+      return { verb: v('act.read', 'act.readLive'), what: key, saw: key || t('act.saw.ticket') }
     case 'ticket_search':
-      return { verb: t('act.search'), what: s('query'), saw: t('act.saw.tickets') }
+      return { verb: v('act.search', 'act.searchLive'), what: s('query'), saw: t('act.saw.tickets') }
     case 'feed_read':
-      return { verb: t('act.boardRead'), what: s('ticket'), saw: t('act.saw.board') }
+      return { verb: v('act.boardRead', 'act.boardReadLive'), what: s('ticket'), saw: t('act.saw.board') }
     case 'session_list':
-      return { verb: t('act.sessionList'), what: '', saw: t('act.saw.chats') }
+      return { verb: v('act.sessionList', 'act.sessionListLive'), what: '', saw: t('act.saw.chats') }
     case 'session_read': {
       const id = s('session')
       return {
-        verb: t('act.sessionRead'),
+        verb: v('act.sessionRead', 'act.sessionReadLive'),
         what: rows().find((r) => r.session.id === id)?.session.title || id,
         saw: t('act.saw.chat'),
       }
     }
     case 'review_read':
-      return { verb: t('act.reviewRead'), what: '', saw: t('act.saw.review') }
+      return { verb: v('act.reviewRead', 'act.reviewReadLive'), what: '', saw: t('act.saw.review') }
     case 'ticket_create': {
-      const keys = createdKeys(output)
+      const keys = createdKeys(output ?? '')
       const items = Array.isArray(o.items) ? (o.items as { ref?: unknown; title?: unknown }[]) : []
       return {
-        verb: t('act.create'),
+        verb: v('act.create', 'act.createLive'),
         what: items
           .map((x) => at(keys.get(String(x?.ref)) ?? '', typeof x?.title === 'string' ? x.title : ''))
           .join(' · '),
       }
     }
     case 'ticket_edit':
-      return { verb: t('act.edit'), what: at(key, s('title')) }
+      return { verb: v('act.edit', 'act.editLive'), what: at(key, s('title')) }
     case 'ticket_move':
       return {
-        verb: t('act.move'),
+        verb: v('act.move', 'act.moveLive'),
         what: at(key, s('state') && `→ ${t(`act.state.${s('state') === 'done' ? 'done' : 'started'}`)}`),
       }
     case 'ticket_comment':
-      return { verb: t('act.comment'), what: at(key, firstLine(s('text'))) }
+      return { verb: v('act.comment', 'act.commentLive'), what: at(key, firstLine(s('text'))) }
     case 'ticket_link': {
       const by = list(o.blockedBy),
         rel = list(o.relates),
         un = list(o.unlink)
       return {
-        verb: t('act.link'),
+        verb: v('act.link', 'act.linkLive'),
         what: [
           key,
           by.length && t('act.blockedBy', { keys: by.join(', ') }),
@@ -176,23 +180,31 @@ export function duckRow(
       }
     }
     case 'session_start':
-      return { verb: t('act.start'), what: at(s('ticket'), s('agent') && `· ${s('agent')}`) }
+      return { verb: v('act.start', 'act.startLive'), what: at(s('ticket'), s('agent') && `· ${s('agent')}`) }
     case 'factory_already':
-      return { verb: t('act.already'), what: at(s('ref'), firstLine(s('evidence')) && `· ${firstLine(s('evidence'))}`) }
+      return {
+        verb: v('act.already', 'act.alreadyLive'),
+        what: at(s('ref'), firstLine(s('evidence')) && `· ${firstLine(s('evidence'))}`),
+      }
     case 'factory_accept_verdict':
       return {
-        verb: t(o.revert === true ? 'act.revert' : o.accept === false ? 'act.sendBack' : 'act.accept'),
+        verb:
+          o.revert === true
+            ? v('act.revert', 'act.revertLive')
+            : o.accept === false
+              ? v('act.sendBack', 'act.sendBackLive')
+              : v('act.accept', 'act.acceptLive'),
         what: firstLine(s('note')),
       }
     case 'factory_enqueue':
-      return { verb: t('act.enqueue'), what: key }
+      return { verb: v('act.enqueue', 'act.enqueueLive'), what: key }
     case 'factory_decide':
       return {
-        verb: t('act.decide'),
+        verb: v('act.decide', 'act.decideLive'),
         what: at(s('subject'), s('verdict'), firstLine(s('reason')) && `· ${firstLine(s('reason'))}`),
       }
     case 'feed_post': // its own row, while it waits for its approval
-      return { verb: t('act.post'), what: firstLine(s('text')) }
+      return { verb: v('act.post', 'act.postLive'), what: firstLine(s('text')) }
     default: // words to the factory, the same
       return { verb: t('fsay.to'), what: '' }
   }

@@ -634,7 +634,7 @@ test('a click behind the new-chat form leaves the form and the selection alone',
 // DD-88: after a reset, the rewound events' line shows them and hides them again, a click each; /expand too.
 test("a reset chat: the rewound events' line shows them, then hides them again", async () => {
   const h = await fresh({ speed: 3 }) // the rewound event lands before the Write the turn plays next
-  await h.until('the chat', (s) => s.includes('✻ Thinking'))
+  await h.until('the chat', (s) => s.includes('✻ Thought'))
   const k = h.store.state.selected!,
     es = h.store.state.events.get(k)!
   const at = es.at(-1)!.seq + 1
@@ -647,11 +647,11 @@ test("a reset chat: the rewound events' line shows them, then hides them again",
       y = rows.findIndex((l) => line.test(l))
     await h.mouse.click(rows[y]!.search(line) + 1, y)
   }
-  await h.until('folded', (s) => /▸ \d+ rewound events — show/.test(s) && !s.includes('✻ Thinking'))
+  await h.until('folded', (s) => /▸ \d+ rewound events — show/.test(s) && !s.includes('✻ Thought'))
   await toggle(/▸ \d+ rewound events — show/)
-  await h.until('shown', (s) => /▾ \d+ rewound events — hide/.test(s) && s.includes('✻ Thinking'))
+  await h.until('shown', (s) => /▾ \d+ rewound events — hide/.test(s) && s.includes('✻ Thought'))
   await toggle(/▾ \d+ rewound events — hide/)
-  await h.until('hidden again', (s) => /▸ \d+ rewound events — show/.test(s) && !s.includes('✻ Thinking'))
+  await h.until('hidden again', (s) => /▸ \d+ rewound events — show/.test(s) && !s.includes('✻ Thought'))
 })
 
 // DD-177: a known ticket key in the chat is a link; a click on it opens the ticket's popup. SHA-256 stays text.
