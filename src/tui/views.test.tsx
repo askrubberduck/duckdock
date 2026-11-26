@@ -15,7 +15,7 @@ import { readTips } from '../client/prefs.ts'
 import { report, state } from '../client/store.ts'
 import { cardAt, duration, omittedIn, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
 import { capDiff } from '../diff.ts'
-import { t, tn } from '../i18n/index.ts'
+import { setLang, t, tn } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
   CODEX_PLAN,
@@ -231,7 +231,10 @@ async function frame(
   bg?: boolean,
 ) {
   const turns = turnsOf(
-    es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
+    // an event's own ts (a test's long step) wins
+    es.map(
+      (e, i): SessionEvent => ({ session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000, ...e }) as SessionEvent,
+    ),
   )
   const E = () => {
     const r = useRenderer()
@@ -646,6 +649,33 @@ test('a narrow step row keeps its target; a closed agent shows its report only w
   expect(rows[0]).toEndWith('✕ 1.0s')
   expect(f).not.toContain('all fine')
   expect(f).toContain('it broke')
+})
+
+test('a narrow failed command keeps its end mark whole: the reason is cut first, in en and ru', async () => {
+  const es = [
+    {
+      type: 'tool_call',
+      id: 'b',
+      name: 'Bash',
+      input: { command: 'bun test', description: 'Run the whole test suite of the app' },
+    },
+    { type: 'tool_result', id: 'b', output: '3 tests failed', isError: true, ts: 81300 }, // 80.3 s after its call
+  ] as AgentEvent[]
+  try {
+    for (const [lang, mark] of [
+      ['en', '✕ 1m 20.3s'],
+      ['ru', '✕ 1м 20.3с'],
+    ] as const) {
+      setLang(lang)
+      const { f, s } = await frame(es, false, 40)
+      s.renderer.destroy()
+      const [row] = f.split('\n')
+      expect(row).toEndWith(mark)
+      expect(row).toContain('bun test')
+    }
+  } finally {
+    setLang('en')
+  }
 })
 
 test("a click on a link opens its whole URL: a bare one wrapped over two rows, a markdown link's label; a drag does not", async () => {

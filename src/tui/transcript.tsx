@@ -837,28 +837,26 @@ export const Entry = memo(
         const s = stepOf(e, r, e.ts),
           ch = s.change
         const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : ''
-        // room for the target first (a third of the row at most); of the rest, the title keeps up to half; the right
-        // (a failure's reason, half the row at most, cut before its command's end is) gets what is left
+        // a command's end mark whole first, then room for the target (a third of the row at most); a failure's reason
+        // gets up to half of what is left (cut, or gone if nothing fits), and the title the rest, 45% of the row at most
         const why = failReason(s.error, end && r ? exitCode(r.output) : undefined)
         const room = width - 2,
           keep = Math.min(s.preview ? s.preview.length + 2 : 0, Math.floor(room / 3)),
-          rest = room - keep,
-          cap = Math.max(
-            0,
-            Math.min(Math.floor(width / (why ? 2 : 3)), rest - Math.min(s.title.length, Math.floor(rest / 2))),
-          )
-        const right = why
-          ? ` ${cut(why, Math.max(1, cap - 1 - (end ? end.length + 2 : 0)))}${end && ` ·${end}`}`
-          : end
-            || (ch
-              ? ` +${ch.add} −${ch.del}`
-              : e.name === 'Read' && r
-                ? ` ${tn('tool.read', readLines(r.output))}`
-                : shell && runs
-                  ? ' ⠋ 0:00:00'
-                  : '')
-        const rw = Math.min(right.length, cap),
-          title = cut(s.title, Math.min(rest - rw, Math.floor(width * 0.45)))
+          free = room - keep - end.length,
+          wr = why ? Math.min(Math.floor(width / 2) - end.length, Math.floor(free / 2)) - (end ? 3 : 1) : 0
+        const right =
+          why && wr > 0
+            ? ` ${cut(why, wr)}${end && ` ·${end}`}`
+            : end
+              || (ch
+                ? ` +${ch.add} −${ch.del}`
+                : e.name === 'Read' && r
+                  ? ` ${tn('tool.read', readLines(r.output))}`
+                  : shell && runs
+                    ? ' ⠋ 0:00:00'
+                    : '')
+        const rw = end || why ? right.length : Math.min(right.length, Math.floor(width / 3)),
+          title = cut(s.title, Math.min(room - keep - rw, Math.floor(width * 0.45)))
         return (
           <box
             flexDirection="column"
