@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
-import { agentHostLook, archiveLook, prevModels, signInLook, turnFoot } from './look.ts'
+import { agentHostLook, archiveLook, prevModels, signInLook, stepLook, turnFoot } from './look.ts'
 import { ago } from './store.ts'
 
 test('sign-in displays the method and identity reported by each CLI', () => {
@@ -120,4 +120,13 @@ test('archiveLook: off first, then the run in progress, the failure, a stale cop
   expect(look(on, { at: now - 3_600_000 }, { ...x, connected: false }).state).toBe('fresh')
   expect(look(on, {}, { ...x, connected: false }).state).toBe('never')
   expect(look(on, { at: now - 60_000 })).toMatchObject({ state: 'fresh', role: 'ok' })
+})
+
+test("a step's mark: running and asking come first, a failure drops a duckdock act's glyph", () => {
+  const duck = { kind: 'mcp', glyph: '⚡', isError: false } as const
+  expect(stepLook(duck, false, false)).toEqual({ state: 'ok', kind: 'mcp', glyph: '⚡' })
+  expect(stepLook(duck, true, false).state).toBe('run')
+  expect(stepLook(duck, false, true).state).toBe('ask')
+  expect(stepLook({ ...duck, isError: true }, false, false)).toEqual({ state: 'err', kind: 'mcp' })
+  expect(stepLook(duck, false, false, true)).toEqual({ state: 'err', kind: 'mcp' }) // a refusal fails it too
 })

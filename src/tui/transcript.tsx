@@ -10,7 +10,17 @@ import { useRenderer } from '@opentui/react'
 import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { boardRuns, fromOf, quoteOf, who } from '../client/board.ts'
-import { ctxSize, FROM_LOOK, fmtTime, MARK_LOOK, msgHead, msgState, prevModels, turnFoot } from '../client/look.ts'
+import {
+  ctxSize,
+  FROM_LOOK,
+  fmtTime,
+  MARK_LOOK,
+  msgHead,
+  msgState,
+  prevModels,
+  stepLook,
+  turnFoot,
+} from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
 import { msgSegs } from '../client/quotes.ts'
 import { answeredBy } from '../client/rules-edit.ts'
@@ -493,6 +503,10 @@ const KIND: Record<StepKind, string> = {
   todo: '☐',
   tool: '•',
 }
+// A step's mark colour by its state (look.ts stepLook); the TUI's running mark is its kind's glyph, the spinner at the right.
+const MARK_FG = { run: C.dim, ask: C.dim, err: C.err, ok: C.ok } as const
+const markFg = (isError: boolean, running: boolean) =>
+  MARK_FG[stepLook({ kind: 'tool', isError }, running, false).state]
 // Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
 // in full and subagent steps nested, else first lines and a count.
 // width: the transcript's, for the one-line tool headers. A step is one row until open: its kind, title, preview and,
@@ -835,7 +849,8 @@ export const Entry = memo(
       const shell = !agent && stepOf(e).kind === 'shell'
       if (!open && !agent) {
         const s = stepOf(e, r, e.ts),
-          ch = s.change
+          ch = s.change,
+          l = stepLook(s, !r, false)
         const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : ''
         // a command's end mark whole first, then room for the target (a third of the row at most); a failure's reason
         // gets up to half of what is left (cut, or gone if nothing fits), and the title the rest, 45% of the row at most
@@ -869,7 +884,7 @@ export const Entry = memo(
                 wrapMode="none"
                 flexShrink={0}
               >
-                <span fg={!r ? C.dim : s.isError ? C.err : C.ok}>{s.glyph ?? KIND[s.kind]}</span> <b>{title}</b>
+                <span fg={MARK_FG[l.state]}>{l.glyph ?? KIND[l.kind]}</span> <b>{title}</b>
               </text>
               <text
                 fg={C.dim}
@@ -928,7 +943,7 @@ export const Entry = memo(
               flexGrow={1}
               flexShrink={1}
             >
-              <span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>
+              <span fg={markFg(!!r?.isError, !r)}>●</span> <b>{cut(name, width - 2)}</b>
               {whom ? (
                 <>
                   {cut('(', room)}
@@ -1057,7 +1072,7 @@ export const Entry = memo(
             fg={C.text}
             wrapMode="none"
           >
-            <span fg={e.isError ? C.err : C.ok}>●</span> <b fg={C.text}>{title}</b> {lead}"
+            <span fg={markFg(e.isError, false)}>●</span> <b fg={C.text}>{title}</b> {lead}"
             {cut(summary(call.input), width - 5 - title.length - lead.length)}"
           </text>
           <Gutter
@@ -1294,8 +1309,7 @@ export const Entry = memo(
                 flexGrow={1}
                 flexShrink={1}
               >
-                <span fg={!end ? C.dim : bad ? C.err : C.ok}>!</span>{' '}
-                <b>{cut(e.command.split('\n')[0]!, width - 14)}</b>
+                <span fg={markFg(bad, !end)}>!</span> <b>{cut(e.command.split('\n')[0]!, width - 14)}</b>
               </text>
               {end ? (
                 <RunEndText

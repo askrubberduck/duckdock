@@ -15,6 +15,7 @@ import {
   msgState,
   reviewMeta as meta,
   reviewVerdict as verdictOf,
+  stepLook,
 } from '../client/look.ts'
 import { answeredBy } from '../client/rules-edit.ts'
 import {
@@ -140,6 +141,23 @@ const ICON: Record<StepKind, IconName> = {
   mcp: 'plug',
   todo: 'listChecks',
   tool: 'wrench',
+}
+
+// A step's mark in its row's icon slot (look.ts stepLook): the spinner, the approval's !, a duckdock act's glyph, or
+// its kind's icon (circleX failed).
+function Mark({ l }: { l: ReturnType<typeof stepLook> }) {
+  return l.state === 'run' ? (
+    <span
+      className="spin"
+      title={t('chat.running')}
+    />
+  ) : l.state === 'ask' ? (
+    <b className="mk-bang">!</b>
+  ) : l.glyph ? (
+    <span className="glyph">{l.glyph}</span>
+  ) : (
+    <Icon name={l.state === 'err' ? 'circleX' : ICON[l.kind]} />
+  )
 }
 
 // A meta line's own icon; chevronRight is only the disclosure.
@@ -275,14 +293,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
       tool={x.id}
       head={
         <>
-          {runs ? (
-            <span
-              className="spin"
-              title={t('chat.running')}
-            />
-          ) : (
-            <Icon name={r?.isError ? 'circleX' : 'sparkles'} />
-          )}
+          <Mark l={stepLook({ kind: 'agent', isError: !!r?.isError }, runs, false)} />
           <b>{t('step.agent')}</b>
           <span className="sum">
             {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
@@ -356,18 +367,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
         }
         head={
           <>
-            {spin ? (
-              <span
-                className="spin"
-                title={t('chat.running')}
-              />
-            ) : asking ? (
-              <b className="mk-bang">!</b>
-            ) : s.glyph && !bad ? (
-              <span className="glyph">{s.glyph}</span>
-            ) : (
-              <Icon name={bad ? 'circleX' : ICON[s.kind]} />
-            )}
+            <Mark l={stepLook(s, spin, asking, bad)} />
             <b>{s.title}</b>
             <span className="sum">
               <TicketText s={s.preview} />
@@ -428,7 +428,7 @@ const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
     className="tool think"
     head={
       <>
-        <Icon name="brain" />
+        <Icon name={ICON.think} />
         <b>{t('step.thinking')}</b>
         <span className="sum">{thinkStep(e.text).preview}</span>
       </>
@@ -452,7 +452,7 @@ export function LiveRows({ k, parent }: { k: Key; parent?: string }) {
         key={i}
         className="tool think live"
       >
-        <Icon name="brain" />
+        <Icon name={ICON.think} />
         <b>{t('step.thinkingLive')}</b>
         <span className="sum">{x.line}</span>
       </div>
@@ -477,14 +477,7 @@ function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
   const live = liveOf(useContext(ChatKey), i.e.id, i.e.ts, !end)
   const head = (
     <>
-      {!end ? (
-        <span
-          className="spin"
-          title={t('chat.running')}
-        />
-      ) : (
-        <Icon name={bad ? 'circleX' : 'terminal'} />
-      )}
+      <Mark l={stepLook({ kind: 'shell', isError: bad }, !end, false)} />
       <b>!</b>
       <span className="sum mono">{i.e.command}</span>
       {live.age ?? (
@@ -1213,7 +1206,13 @@ function ItemBody({
           tool={i.e.id}
           head={
             <>
-              <Icon name={i.e.isError ? 'circleX' : isAgentTool(i.call?.name ?? '') ? 'sparkles' : 'terminal'} />
+              <Mark
+                l={stepLook(
+                  { kind: isAgentTool(i.call?.name ?? '') ? 'agent' : 'shell', isError: i.e.isError },
+                  false,
+                  false,
+                )}
+              />
               <b>{doneTitle(i.call?.name ?? '')}</b>
               {i.call && (
                 <span className="sum">
@@ -1257,7 +1256,7 @@ function ItemBody({
     case 'todos':
       return i.fold ? (
         <div className="tool">
-          <Icon name="listChecks" />
+          <Icon name={ICON.todo} />
           <b>{t('todos.updated')}</b>
           <span className="hint">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span>
         </div>

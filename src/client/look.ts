@@ -29,6 +29,7 @@ import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { ArchiveSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
 import type { Rework } from './lane.ts'
+import type { Step, StepKind } from './steps.ts'
 import { ago, timer, type Mark } from './store.ts'
 import type { HostState } from './types.ts'
 
@@ -44,6 +45,19 @@ export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
   unread: { glyph: '●', role: 'accent' },
   bg: { glyph: '◑', role: 'ok' },
 }
+
+// A step row's mark, the app's and the TUI's: running, asking for its approval, failed (failed: the app counts a
+// refusal too), else done. glyph: a duckdock act's own mark, in place of its kind's; a failed step shows none.
+export const stepLook = (
+  s: Pick<Step, 'kind' | 'glyph' | 'isError'>,
+  running: boolean,
+  asking: boolean,
+  failed = s.isError,
+): { state: 'run' | 'ask' | 'err' | 'ok'; kind: StepKind; glyph?: string } => ({
+  state: running ? 'run' : asking ? 'ask' : failed ? 'err' : 'ok',
+  kind: s.kind,
+  ...(!failed && s.glyph && { glyph: s.glyph }),
+})
 
 // A project file's trust (its words: trust.<colour>): the TUI's glyph, the app's shield (side.tsx TrustIcon) in the same role.
 export const TRUST_LOOK: Record<Project['trustColor'], { glyph: string; role: Role }> = {
