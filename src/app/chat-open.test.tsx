@@ -84,3 +84,21 @@ test('a row the human opened stays open as new events come', async () => {
   expect(c.text()).toContain('later')
   expect(c.text()).toContain('its body')
 })
+
+// Regression: the running strip's Show in chat of a background command, its row still its only card.
+test('Show in chat of a running background command opens the fold that holds its row', async () => {
+  const c = await mount([
+    { type: 'user', text: 'go' },
+    { type: 'turn_start', turn: 1 },
+    call('x'),
+    res('x'),
+    { type: 'tool_call', id: 'bg', name: 'Bash', input: { command: 'bg', run_in_background: true } },
+    res('bg', 'started'),
+    { type: 'turn_end', turn: 1 },
+  ])
+  expect(c.text()).not.toContain('<span class="sum">bg</span>') // the fold is closed
+  let shown = false
+  await c.act(() => (shown = openTool({ tool: 'bg' } as BgTask)))
+  expect(shown).toBe(true)
+  expect(c.text()).toContain('<span class="sum">bg</span>')
+})

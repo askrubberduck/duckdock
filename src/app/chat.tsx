@@ -205,26 +205,30 @@ export const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`age
 const openers = new Set<(id: string) => boolean>()
 
 // A subagent's card (its task: its Agent call's id, else its own) opened and scrolled to: the ⑂ list's Show in chat.
-// The latest of them: a background one's report card, else its call's; the folds that hold it open with it.
-// false: no card (a task with no call: opencode's), or not in a loaded chat.
+// The latest of them: a background one's report card, else its call's; the folds that hold it open with it. No card
+// (a background command still running): its tool row, its folds opened. false: no call (opencode's task), or not in a
+// loaded chat.
 export const openTool = (a: BgTask) => !!a.tool && [...openers].some((f) => f(a.tool!))
 
-// The open keys down to a tool's latest card (its Agent row or its done row), outermost first.
+// What opens a tool's latest card (its Agent row or its done row), outermost first, and where it is (at: its data-tool).
+// No card: its latest tool row's folds, at its outermost row's anchor (a tool row has no data-tool).
 function cardPath(shown: readonly (readonly (Item | Group | Thread)[])[], id: string) {
-  let path: number[] | undefined
-  const walk = (xs: readonly (Item | Group | Thread)[], up: number[]) => {
+  let card: { path: number[]; at: () => string } | undefined, row: typeof card
+  const walk = (xs: readonly (Item | Group | Thread)[], up: number[], top: number) => {
     for (const x of xs) {
-      const at = [...up, openKey(x)]
+      const at = [...up, openKey(x)],
+        seq = up.length ? top : x.seq
       if (
         x.k === 'done' ? x.e.id === id : x.k === 'tool' && x.id === id && (!!x.sub || isAgentTool(x.call?.name ?? ''))
       )
-        path = at
-      if (x.k === 'group' || x.k === 'thread') walk(x.items, at)
-      else if (x.k === 'tool' && x.sub) walk(x.sub, at)
+        card = { path: at, at: () => `[data-tool="${CSS.escape(id)}"]` }
+      else if (x.k === 'tool' && x.id === id) row = { path: up, at: () => `#ev-${seq}` }
+      if (x.k === 'group' || x.k === 'thread') walk(x.items, at, seq)
+      else if (x.k === 'tool' && x.sub) walk(x.sub, at, seq)
     }
   }
-  for (const s of shown) walk(s, [])
-  return path
+  for (const s of shown) walk(s, [], 0)
+  return card ?? row
 }
 
 export function Chat({
@@ -286,7 +290,7 @@ export function Chat({
   const [stuck, setStuck] = useState(!target)
   const seen = useRef(0) // events when the user scrolled away
   const [open, setOpen] = useState<Map<number, boolean>>(new Map()) // rows the human opened or closed, by openKey or ctxKey
-  const reveal = useRef<string | null>(null) // the card openTool opened: scrolled to once it shows
+  const reveal = useRef<(() => string) | null>(null) // where the card openTool opened is: scrolled to once it shows
   const cleared = useCleared(events)
   // length: the store may append in place
   // A lane card goes where it happened (ts): before the first turn, or in the turn it came in, before the first item
@@ -348,25 +352,23 @@ export function Chat({
   }, [target, turns])
   useEffect(() => {
     const f = (id: string) => {
-      const path = cardPath(
+      const c = cardPath(
         turns.map((x) => x.shown),
         id,
       )
-      if (!path) return false
-      reveal.current = id
-      setOpen((s) => new Map([...s, ...path.map((p) => [p, true] as const)]))
+      if (!c) return false
+      reveal.current = c.at
+      setOpen((s) => new Map([...s, ...c.path.map((p) => [p, true] as const)]))
       return true
     }
     openers.add(f)
     return () => void openers.delete(f)
   }, [turns])
   useLayoutEffect(() => {
-    const id = reveal.current
+    const at = reveal.current
     reveal.current = null
-    if (id)
-      [...(el.current?.querySelectorAll(`[data-tool="${CSS.escape(id)}"]`) ?? [])]
-        .at(-1)
-        ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    const c = el.current
+    if (at && c) [...c.querySelectorAll(at())].at(-1)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }, [open])
   // the view shrinking (a phone's keyboard up, the composer growing) keeps the end in view; no scroll event says so
   useEffect(() => {
