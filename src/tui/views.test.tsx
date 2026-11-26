@@ -112,6 +112,15 @@ test("a codex call's id is its turn's: a later turn's result of that id does not
   expect(f.split('\n').slice(1, 4)).toEqual([expect.stringMatching(/^── turn 1 done/), '● Bash "one" done', '  ⎿  B'])
 })
 
+test("a discarded message keeps its state under its head, as the app's row", async () => {
+  const { f, s } = await frame([
+    { type: 'message', id: 'm', from: asSessionId('o'), fromTitle: 'other', workspace: 'w', text: 'hi' },
+    { type: 'message_resolved', id: 'm', delivered: false },
+  ])
+  s.renderer.destroy()
+  expect(f.split('\n')).toEqual([expect.stringMatching(/^✉ /), `  ⎿  ${t('msg.discarded')}`])
+})
+
 test('Agent hand-back frame is dropped, the report dedented', () => {
   expect(report('[Subagent hand-back] The text below … The report follows:\n  ## Done\n  \n  all good')).toBe(
     '## Done\n\nall good',

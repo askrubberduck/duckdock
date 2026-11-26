@@ -1380,15 +1380,24 @@ export const Entry = memo(
           </text>
         )
       case 'message': // pending: still waiting for the user (/deliver, /discard); resolved: a line, its relay shows the words
-        if (!pending)
+        if (!pending) {
+          const end = i.k === 'msg' ? i.end : undefined // its resolution (a discard: a delivered one is not shown)
           return (
-            <text
-              fg={C.dim}
+            <box
+              flexDirection="column"
               marginTop={1}
+              flexShrink={0}
             >
-              ✉ {msgHead(e)}
-            </text>
+              <text fg={C.dim}>✉ {msgHead(e)}</text>
+              {end && (
+                <text fg={C.dim}>
+                  {'  ⎿  '}
+                  {msgState(end).text}
+                </text>
+              )}
+            </box>
           )
+        }
         return (
           <box
             flexDirection="column"
