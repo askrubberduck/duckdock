@@ -110,7 +110,7 @@ test("fact rows: green with the detail, red with what to fix; the judgment the g
     factory: [false, 'project demo has no factory settings ([factory] in its settings)'],
   })
   expect(readyDoc(card(false, [unread]), 'x')).toContain(
-    "- ✗ Ticket read from the tracker — ENG-6 is no ticket of this repo's mapped tracker here",
+    "- ✕ Ticket read from the tracker — ENG-6 is no ticket of this repo's mapped tracker here",
   )
   expect(fixesOf(unread)).toBe(
     "ENG-6 is no ticket of this repo's mapped tracker here; project demo has no factory settings ([factory] in its settings)",
@@ -126,8 +126,8 @@ test('an epic: a section per open ticket with its facts and brief; none open say
   const d = readyDoc(card(true, [row('ENG-1'), row('ENG-2', { kind: [false, 'chore'] })]), 'x')
   expect(d).toContain('Epic: its open tickets (2), each with its facts')
   expect(d).toContain('### ✓ ENG-1 ENG-1 title · code')
-  expect(d).toContain('### ✗ ENG-2 ENG-2 title · code')
-  expect(d).toContain("- ✗ Kind known — “chore” is no kind of this project: fix the ticket's “Kind:” line")
+  expect(d).toContain('### ✕ ENG-2 ENG-2 title · code')
+  expect(d).toContain("- ✕ Kind known — “chore” is no kind of this project: fix the ticket's “Kind:” line")
   expect(d).not.toContain('## The builder gets')
   expect(readyDoc(card(true, []), 'x')).toContain('No open tickets under it.')
 })

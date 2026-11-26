@@ -177,7 +177,7 @@ export function threadDoc(ps: readonly Post[], sessions: readonly Session[]) {
             ? `*${v.summary}*\n\n${v.body}`
             : v.verdict
               ? [
-                  ...v.verdict.criteria.map((c) => `- ${c.pass ? '✓' : '✗'} ${c.id}: ${c.evidence}`),
+                  ...v.verdict.criteria.map((c) => `- ${c.pass ? '✓' : '✕'} ${c.id}: ${c.evidence}`),
                   v.verdict.notes,
                 ].join('\n')
               : v.fields.map(([k, x]) => `- ${k}: ${x}`).join('\n')

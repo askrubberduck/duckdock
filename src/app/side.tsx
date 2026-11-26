@@ -92,7 +92,7 @@ export function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; releas
       ) : m === 'error' ? (
         <span className="err">
           <Icon
-            name="circleX"
+            name="x"
             size={12}
           />
         </span>

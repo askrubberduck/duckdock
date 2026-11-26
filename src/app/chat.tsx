@@ -128,7 +128,7 @@ function TurnFooter({
         )}
         {failed && (
           <Icon
-            name="circleX"
+            name="x"
             size={12}
           />
         )}

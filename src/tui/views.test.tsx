@@ -458,7 +458,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   const y = s
     .captureCharFrame()
     .split('\n')
-    .findIndex((l) => l.startsWith('$ Check'))
+    .findIndex((l) => l.startsWith('✕ Check'))
   await act(async () => {
     await s.mockMouse.click(30, y)
     await s.renderOnce()
@@ -480,16 +480,48 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   expect(clicked).toEqual([rowKey(3)]) // the Bash call's row opens it alone; other buttons open nothing
   expect(f.split('\n')).toEqual([
     '✻ Thinking  I should check the rules.',
-    '$ Check gh-stack  gh stack --help                    ✕ exit 128 · 1.0s',
+    '✕ Check gh-stack  gh stack --help                    ✕ exit 128 · 1.0s',
     '✎ Update  a.ts                                                   +2 −1',
     `── turn 1 done · 6.0s · ${fmtTime(7000)}`, // look.ts turnFoot: the app's footer fields
   ])
   const open = await frame(es, true)
   open.s.renderer.destroy()
   expect(open.f).toContain('Then more.')
-  expect(open.f).toContain('● Bash(gh stack --help)')
+  expect(open.f).toContain('✕ Bash(gh stack --help)') // the failure's mark survives opening
   expect(open.f).toContain('Stacked PRs')
   expect(open.f).toMatch(/- x\n.*\+ y\n.*\+ z/)
+})
+
+test("an agent's head says it runs, was cut or is done, closed and open", async () => {
+  const call = { type: 'tool_call', id: 'a', name: 'Agent', input: { description: 'look', prompt: 'p' } } as const
+  for (const open of [false, true]) {
+    const head = async (es: AgentEvent[], turn?: boolean) => {
+      const x = await frame(es, open, 70, undefined, false, turn)
+      x.s.renderer.destroy()
+      return x.f
+        .split('\n')
+        .slice(0, open ? 1 : 2)
+        .join('\n')
+    }
+    const run = await head([{ type: 'turn_start', turn: 1 }, call], true)
+    const cut = await head([{ type: 'turn_start', turn: 1 }, call, { type: 'turn_end', turn: 1 }])
+    const done = await head([call, { type: 'tool_result', id: 'a', output: 'found it', isError: false }])
+    expect(run).toContain(t('ev.running'))
+    expect(cut).toContain(t('chat.interrupted'))
+    expect(done).not.toMatch(new RegExp(`${t('ev.running')}|${t('chat.interrupted')}`))
+  }
+})
+
+test('a step done with no output and one an interrupt cut read apart, closed and open', async () => {
+  const grep = { type: 'tool_call', id: 'g', name: 'Grep', input: { pattern: 'x' } } as const
+  for (const open of [false, true]) {
+    const done = await frame([grep, { type: 'tool_result', id: 'g', output: '', isError: false }], open)
+    const cut = await frame([{ type: 'turn_start', turn: 1 }, grep, { type: 'turn_end', turn: 1 }], open)
+    done.s.renderer.destroy()
+    cut.s.renderer.destroy()
+    expect(done.f).not.toContain(t('chat.interrupted'))
+    expect(cut.f.split('\n')[0]).toMatch(new RegExp(`${t('chat.interrupted')}$`))
+  }
 })
 
 test('a step opened in place lays out at its full height (no row left at one line)', async () => {
@@ -536,7 +568,7 @@ test('a step opened in place lays out at its full height (no row left at one lin
     .map((l) => l.trimEnd())
     .filter(Boolean)
   s.renderer.destroy()
-  expect(f).toEqual(['● Bash(ls)                        ✓ 0.0s', '  ⎿  a', '     b', '     c', 'after'])
+  expect(f).toEqual(['● Bash(ls)                          0.0s', '  ⎿  a', '     b', '     c', 'after'])
 })
 
 test('a title or preview with \\r or control characters stays one row', async () => {
@@ -552,7 +584,7 @@ test('a title or preview with \\r or control characters stays one row', async ()
   ])
   s.renderer.destroy()
   expect(f.split('\n')).toEqual([
-    '$ List  ls                                                      ✓ 1.0s',
+    '$ List  ls                                                        1.0s',
     '✻ Thinking  first',
   ])
 })
@@ -621,7 +653,7 @@ test('a step row: a refusal on its call, no allow; a failed command keeps its re
   s.renderer.destroy()
   const rows = f.split('\n')
   expect(rows).toContain(`  ⎿  ${t('decision.never')}`)
-  expect(rows).toContainEqual(expect.stringMatching(/^\$ Run tests +test +3 tests failed · ✕ 1\.0s$/))
+  expect(rows).toContainEqual(expect.stringMatching(/^✕ Run tests +test +3 tests failed · ✕ 1\.0s$/))
   expect(rows).toContain(`  ${t('chat.steer')}`)
 })
 
@@ -1558,16 +1590,16 @@ test("a plan's three outcomes in the transcript: approved, handed off naming the
       { type: 'approval_resolved', id: 'p', decision: 'deny', to: n },
     ]
     // one block, no "Continued in" row
-    expect(await frame(handed)).toEqual(['◇ Plan · 1 step · handed off ▸', 'run by Hosts archive · working'])
+    expect(await frame(handed)).toEqual(['▸ Plan · 1 step · handed off', 'run by Hosts archive · working'])
     expect(await frame([ask, { type: 'approval_resolved', id: 'p', decision: 'allow' }])).toEqual([
-      '◇ Plan · 1 step · approved ▸',
+      '▸ Plan · 1 step · approved',
     ])
     expect(
       await frame([ask, { type: 'approval_resolved', id: 'p', decision: 'deny', message: 'ask about the hub first' }]),
-    ).toEqual(['◇ Plan · 1 step · denied ▸', '«ask about the hub first»'])
+    ).toEqual(['▸ Plan · 1 step · denied', '«ask about the hub first»'])
     expect(
       await frame([{ type: 'user', text: 'Implement this plan:\n\n1. do it', planFrom: asSessionId('s') }]),
-    ).toEqual(['◇ plan from chat «Archive review» ▸'])
+    ).toEqual(['▸ plan from chat «Archive review»'])
   } finally {
     state.hosts = was
   }

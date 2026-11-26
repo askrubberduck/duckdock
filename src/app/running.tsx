@@ -11,7 +11,7 @@ import { Icon, type IconName } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 import { Confirm } from './ui/ui.tsx'
 
-// A task's kind icon, in place of running.ts's text glyph (the TUI's); the spinner only says running, circleX failed.
+// A task's kind icon, in place of running.ts's text glyph (the TUI's); the spinner only says running, x failed.
 const KIND_ICON: Record<RunLine['kind'], IconName> = { agent: 'sparkles', bash: 'terminal', script: 'play' }
 
 const TaskState = ({
@@ -27,7 +27,7 @@ const TaskState = ({
         <span className="spin" />
       ) : (
         <Icon
-          name={status === 'failed' ? 'circleX' : KIND_ICON[kind]}
+          name={status === 'failed' ? 'x' : KIND_ICON[kind]}
           size={12}
         />
       )}

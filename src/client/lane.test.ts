@@ -313,7 +313,7 @@ test('blockers: the open one open, the done one not; started, an open one holds 
   expect(blockersOf({ blockedBy: [view.blockedBy![1]!] }).holds).toBeUndefined()
 })
 
-test("criteria: the ticket's with the latest verdict (✓, ✗ with its evidence, ○ not judged), then the line's own", () => {
+test("criteria: the ticket's with the latest verdict (✓, ✕ with its evidence, ○ not judged), then the line's own", () => {
   expect(
     critsOf(view.body, pageItem().verdict).map((c) => [c.text, c.mark, c.mark === 'fail' ? c.evidence : undefined]),
   ).toEqual([
@@ -616,10 +616,10 @@ test("where a running item stands (nowOf): its wait, the human's question, a rol
   expect(nowOf(item('Q1', 'pr'), now)).toBeNull()
 })
 
-test("a fact's glyph: met ✓, the current ✋ when it is the human's, else ✗, ahead ·", () => {
+test("a fact's glyph: met ✓, the current ✋ when it is the human's, else ✕, ahead ·", () => {
   const g = (w: FactoryWhy) => factsOf(w, MERGE_FACTS).map(factGlyph).join('')
   expect(g(because('M6', { sha: 'x' }))).toBe('✓✓✓✓✓✋···')
-  expect(g(because('M3none', { sha: 'x' }))).toBe('✓✓✗······')
+  expect(g(because('M3none', { sha: 'x' }))).toBe('✓✓✕······')
   expect(g(because('M5', { paths: 'x', sha: 'x' }))).toBe('✓✓✓✓✋····')
 })
 
@@ -722,7 +722,7 @@ test('the release candidate: its runs, its R1–R5 by id from their wait or the 
   const wait = because('R3', { sha: '3f2a9c1e7b5d' })
   const runs = candidateOf([item('A1', 'merged', { releaseWhy: wait }), item('A2', 'merged'), item('A3', 'kept')])
   expect(runs.map((i) => i.key)).toEqual(['A1'])
-  expect(candidateFacts(runs).map((f) => `${f.id} ${factGlyph(f)}`)).toEqual(['R1 ✓', 'R2 ✓', 'R3 ✗', 'R4 ·', 'R5 ·'])
+  expect(candidateFacts(runs).map((f) => `${f.id} ${factGlyph(f)}`)).toEqual(['R1 ✓', 'R2 ✓', 'R3 ✕', 'R4 ·', 'R5 ·'])
   expect(candidateFacts([], 'a81f3c9e').map(factGlyph).join('')).toBe('✓✓✓✓✋') // only the sign-off left
   expect([
     releaseLine(wait),

@@ -616,7 +616,7 @@ export function TicketDetails({ v }: { v: TicketData }) {
 
 const STATE_ICON: Record<PrCheck['state'], IconName | 'spin'> = {
   pass: 'check',
-  fail: 'circleX',
+  fail: 'x',
   pending: 'spin',
   skipped: 'minus',
 } // coloured by look.ts CHECK_ROLE
@@ -762,7 +762,7 @@ function PrView({
             <span className={`badge ${pr.mergeable === 'clean' ? 'ok' : pr.mergeable === 'conflict' ? 'err' : ''}`}>
               {pr.mergeable === 'conflict' && (
                 <Icon
-                  name="circleX"
+                  name="x"
                   size={11}
                 />
               )}

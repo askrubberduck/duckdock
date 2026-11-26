@@ -46,7 +46,7 @@ export function factText(f: FactoryFact): { label: string; text: string } {
   }
 }
 // A fact's mark: held, failed, or (open blockers) waited for.
-export const factMark = (f: FactoryFact) => (f.ok ? '✓' : f.id === 'blockers' ? '⧗' : '✗')
+export const factMark = (f: FactoryFact) => (f.ok ? '✓' : f.id === 'blockers' ? '⧗' : '✕')
 // The prompt the builder gets, in its order: the factory's blocks, the ticket's brief after instruction, kind and why.
 export const briefParts = (
   r: FactoryReadyRow,
@@ -134,7 +134,7 @@ export function readyDoc(r: FactoryReady, where: string): string {
           r.rows.length ? t('factory.ready.epic', { n: r.rows.length }) : t('factory.ready.noKids'),
           '',
           ...r.rows.flatMap((x) => [
-            `### ${x.ready ? '✓' : '✗'} ${x.key} ${x.title}${x.kind ? ` · ${kindName(x.kind)}` : ''}`,
+            `### ${x.ready ? '✓' : '✕'} ${x.key} ${x.title}${x.kind ? ` · ${kindName(x.kind)}` : ''}`,
             '',
             ...facts(x),
             '',

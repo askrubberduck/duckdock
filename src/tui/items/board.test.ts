@@ -63,7 +63,7 @@ test('board rows: threads, heads with recipients, what a post is, two replies an
   vs.find((x) => x.id === 'v+')!.view!()
   vs.find((x) => x.id === 'r9')!.view!()
   expect(viewed.map((ps) => ps.map((p) => p.id))).toEqual([['v', 'r7', 'r8', 'r9'], ['r9']])
-  expect(threadDoc([posts[5]!], [clean])).toContain('- ✗ c2: ')
+  expect(threadDoc([posts[5]!], [clean])).toContain('- ✕ c2: ')
   expect(
     boardItems(
       { posts: [boardPost('x', 1, { text: 'y'.repeat(80) })], filter: { k: 'all' }, sessions: [], w: 40 },

@@ -153,7 +153,7 @@ export function transcriptView(m: TranscriptViewModel) {
     mine = (i: Shown) => seqs.get(openKey(i)) ?? (i.k === 'group' && i.live)
   // no chat title: the open tab shows it; model, limits, cost and age are on the status line
   const rv = ws?.review,
-    verdict = rv ? `${t('review.chip', { mark: rv.pass === null ? '…' : rv.pass ? '✓' : '✗', n: rv.round })} · ` : '' // first: the title is cut at its end
+    verdict = rv ? `${t('review.chip', { mark: rv.pass === null ? '…' : rv.pass ? '✓' : '✕', n: rv.round })} · ` : '' // first: the title is cut at its end
   title = cur
     ? `${verdict}${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}`
     : w

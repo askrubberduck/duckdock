@@ -171,7 +171,7 @@ export function TaskBox({ lane, width }: { lane: LaneData; width: number }) {
 const cardText = (c: Card): [ReactNode, string] => {
   switch (c.k) {
     case 'check':
-      return [<span fg={C.err}>✗</span>, `${t('lane.card.check')} · ${c.why}`]
+      return [<span fg={C.err}>✕</span>, `${t('lane.card.check')} · ${c.why}`]
     case 'reviewers': {
       const v = c.v,
         failed = v?.criteria.filter((x) => !x.pass).map((x) => x.text) ?? []
@@ -197,7 +197,7 @@ const cardText = (c: Card): [ReactNode, string] => {
     case 'merged':
       return [<span fg={C.ok}>✓</span>, [t('lane.card.merged'), c.url, c.sha?.slice(0, 7)].filter(Boolean).join(' ')]
     case 'closed':
-      return [<span fg={C.err}>✗</span>, [t('lane.card.closed'), c.url].filter(Boolean).join(' ')]
+      return [<span fg={C.err}>✕</span>, [t('lane.card.closed'), c.url].filter(Boolean).join(' ')]
     case 'review': {
       const r = c.r,
         n = (s: string) => r.findings.filter((f) => f.status === s).length

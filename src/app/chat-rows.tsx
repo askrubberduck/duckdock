@@ -15,6 +15,7 @@ import {
   msgState,
   reviewMeta as meta,
   reviewVerdict as verdictOf,
+  stepLook,
 } from '../client/look.ts'
 import { answeredBy } from '../client/rules-edit.ts'
 import {
@@ -78,7 +79,7 @@ import { turnMenu } from './items/turn.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
 import { reduced } from './prefs.ts'
 import { copy } from './tauri.ts'
-import { Icon, type IconName } from './ui/icons.tsx'
+import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { Fold, IconButton, Stat } from './ui/ui.tsx'
 
@@ -116,7 +117,7 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
 }
 
 const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
-  ms === undefined ? null : <span className={`run-end${ok ? ' ok' : ' err'}`}>{runEnd(ms, ok, code)}</span>
+  ms === undefined ? null : <span className={`run-end${ok ? '' : ' err'}`}>{runEnd(ms, ok, code)}</span>
 
 // also: runs on the click too (a user message remembers its files).
 export const CopyBtn = ({ text, also }: { text: string; also?: () => void }) => (
@@ -140,6 +141,23 @@ const ICON: Record<StepKind, IconName> = {
   mcp: 'plug',
   todo: 'listChecks',
   tool: 'wrench',
+}
+
+// A step's mark in its row's icon slot (look.ts stepLook): the spinner, the approval's !, a duckdock act's glyph, or
+// its kind's icon (x failed).
+function Mark({ l }: { l: ReturnType<typeof stepLook> }) {
+  return l.state === 'run' ? (
+    <span
+      className="spin"
+      title={t('chat.running')}
+    />
+  ) : l.state === 'ask' ? (
+    <b className="mk-bang">!</b>
+  ) : l.glyph ? (
+    <span className="glyph">{l.glyph}</span>
+  ) : (
+    <Icon name={l.state === 'err' ? 'x' : ICON[l.kind]} />
+  )
 }
 
 // A meta line's own icon; chevronRight is only the disclosure.
@@ -267,7 +285,8 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
     uses = agentUses(sub.filter((i) => i.k === 'tool').length, x.step)
   const out = r ? report(r.output).trim() : '',
     dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
-  const runs = callRuns(r, running, false, !!k && taskRuns(k, x.id))
+  const runs = callRuns(r, running, false, !!k && taskRuns(k, x.id)),
+    l = stepLook({ kind: 'agent', isError: !!r?.isError, done: !!r }, runs, false)
   return (
     <Row
       at={openKey(x)}
@@ -275,14 +294,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
       tool={x.id}
       head={
         <>
-          {runs ? (
-            <span
-              className="spin"
-              title={t('chat.running')}
-            />
-          ) : (
-            <Icon name={r?.isError ? 'circleX' : 'sparkles'} />
-          )}
+          <Mark l={l} />
           <b>{t('step.agent')}</b>
           <span className="sum">
             {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
@@ -290,7 +302,8 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
           </span>
           <span className="hint">
             {tn('count.toolUses', uses)}
-            {(runs || !r) && ` · ${t(runs ? 'ev.running' : 'chat.interrupted')}`}
+            {(l.state === 'run' || l.state === 'cut')
+              && ` · ${t(l.state === 'run' ? 'ev.running' : 'chat.interrupted')}`}
             {runs && now && ` · ${now}`}
             {out && (
               <span className={quietOut(r) ? 'out' : 'err'}>{` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}</span>
@@ -346,6 +359,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
     live = liveOf(k, x.id, x.call?.ts, spin) // every running call: its age; a command: its output too
   const why = failReason(s.error, shell && x.result && s.ms !== undefined ? exitCode(out) : undefined)
   const decision = x.decision && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`))
+  const l = stepLook(s, spin, asking, bad)
   return (
     <>
       <Row
@@ -356,18 +370,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
         }
         head={
           <>
-            {spin ? (
-              <span
-                className="spin"
-                title={t('chat.running')}
-              />
-            ) : asking ? (
-              <b className="mk-bang">!</b>
-            ) : s.glyph && !bad ? (
-              <span className="glyph">{s.glyph}</span>
-            ) : (
-              <Icon name={bad ? 'circleX' : ICON[s.kind]} />
-            )}
+            <Mark l={l} />
             <b>{s.title}</b>
             <span className="sum">
               <TicketText s={s.preview} />
@@ -375,22 +378,28 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
             {denied(x.decision) && <span className="err">{decision}</span>}
             {x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
             {live.age
-              ?? (!ch && !(s.act && !s.error) && !(s.error && !why) && (
-                <span className={`hint${why || read ? '' : ' out'}`}>
-                  {why ? (
-                    <>
-                      <span className="err">{why}</span>
-                      {shell && x.result && ' ·'}
-                    </>
-                  ) : read ? (
-                    tn('tool.read', readLines(out))
-                  ) : (
-                    <>
-                      {first}
-                      {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
-                    </>
-                  )}
-                </span>
+              ?? (l.state === 'cut' ? (
+                <span className="hint">{t('chat.interrupted')}</span>
+              ) : (
+                !ch
+                && !(s.act && !s.error)
+                && !(s.error && !why) && (
+                  <span className={`hint${why || read ? '' : ' out'}`}>
+                    {why ? (
+                      <>
+                        <span className="err">{why}</span>
+                        {shell && x.result && ' ·'}
+                      </>
+                    ) : read ? (
+                      tn('tool.read', readLines(out))
+                    ) : (
+                      <>
+                        {first}
+                        {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
+                      </>
+                    )}
+                  </span>
+                )
               ))}
             {shell && x.result && (
               <RunEnd
@@ -428,7 +437,7 @@ const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
     className="tool think"
     head={
       <>
-        <Icon name="brain" />
+        <Icon name={ICON.think} />
         <b>{t('step.thinking')}</b>
         <span className="sum">{thinkStep(e.text).preview}</span>
       </>
@@ -452,7 +461,7 @@ export function LiveRows({ k, parent }: { k: Key; parent?: string }) {
         key={i}
         className="tool think live"
       >
-        <Icon name="brain" />
+        <Icon name={ICON.think} />
         <b>{t('step.thinkingLive')}</b>
         <span className="sum">{x.line}</span>
       </div>
@@ -477,14 +486,7 @@ function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
   const live = liveOf(useContext(ChatKey), i.e.id, i.e.ts, !end)
   const head = (
     <>
-      {!end ? (
-        <span
-          className="spin"
-          title={t('chat.running')}
-        />
-      ) : (
-        <Icon name={bad ? 'circleX' : 'terminal'} />
-      )}
+      <Mark l={stepLook({ kind: 'shell', isError: bad, done: !!end }, !end, false)} />
       <b>!</b>
       <span className="sum mono">{i.e.command}</span>
       {live.age ?? (
@@ -639,10 +641,7 @@ export type Link = (id: string) => { title: string; agent?: AgentKind; status?: 
 
 export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
   <div className="handoff-row dim small">
-    <Icon
-      name="arrowUpRight"
-      size={12}
-    />
+    <Icon name="arrowUpRight" />
     {open ? (
       <button
         className="link"
@@ -735,8 +734,10 @@ function From({ i, link }: { i: Extract<Item, { k: 'user' }>; link?: Link }) {
       <button
         type="button"
         className="link small more"
+        aria-expanded={raw}
         onClick={() => o.toggle(ctxKey(i), raw)}
       >
+        <Chev />
         {t('msg.asGot')}
       </button>
       {raw && framed}
@@ -872,7 +873,7 @@ function ReviewCard({ v, link }: { v: Review; link?: Link }) {
             className={`review-c small${c.pass ? ' dim' : ' err'}`}
           >
             <Icon
-              name={c.pass ? 'check' : 'circleX'}
+              name={c.pass ? 'check' : 'x'}
               size={12}
             />{' '}
             {c.id} {c.text}
@@ -991,6 +992,7 @@ function CtxCard({
       className="ctx-card"
       head={
         <>
+          <Chev />
           <span className="ctx-title">{title ? t('handoff.ctxFrom', { title }) : t('handoff.ctx')}</span>
           <span className="dim">
             {[...(ctx?.turns ? [tn('handoff.ctxTurns', ctx.turns)] : []), ctxSize(text)].join(' · ')}
@@ -1059,7 +1061,8 @@ function ItemBody({
               at={openKey(i)}
               head={
                 <>
-                  {`◇ ${t('ap.planFrom')} `}
+                  <Chev />
+                  {`${t('ap.planFrom')} `}
                   {open ? (
                     <button
                       className="link"
@@ -1187,10 +1190,7 @@ function ItemBody({
     case 'switch':
       return (
         <div className="handoff-row dim small">
-          <Icon
-            name={SWITCH_ICON[i.e.type]}
-            size={12}
-          />
+          <Icon name={SWITCH_ICON[i.e.type]} />
           {i.e.type === 'cleared'
             ? t('chat.cleared')
             : i.e.type === 'rewound'
@@ -1213,7 +1213,13 @@ function ItemBody({
           tool={i.e.id}
           head={
             <>
-              <Icon name={i.e.isError ? 'circleX' : isAgentTool(i.call?.name ?? '') ? 'sparkles' : 'terminal'} />
+              <Mark
+                l={stepLook(
+                  { kind: isAgentTool(i.call?.name ?? '') ? 'agent' : 'shell', isError: i.e.isError, done: true },
+                  false,
+                  false,
+                )}
+              />
               <b>{doneTitle(i.call?.name ?? '')}</b>
               {i.call && (
                 <span className="sum">
@@ -1257,7 +1263,7 @@ function ItemBody({
     case 'todos':
       return i.fold ? (
         <div className="tool">
-          <Icon name="listChecks" />
+          <Icon name={ICON.todo} />
           <b>{t('todos.updated')}</b>
           <span className="hint">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span>
         </div>
@@ -1311,7 +1317,12 @@ function ItemBody({
             <Row
               at={openKey(i)}
               dflt={!i.decision}
-              head={planHead(plan, i.ans)}
+              head={
+                <>
+                  <Chev />
+                  {planHead(plan, i.ans)}
+                </>
+              }
             >
               <Markdown text={plan} />
               <div className="who dim small">

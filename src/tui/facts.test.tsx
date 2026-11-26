@@ -61,11 +61,11 @@ const criteria = [
   { id: 'c2', pass: false, evidence: '1.8 s' },
 ]
 
-test("the verdict: its block in the reviewer's chat is /factory's, criteria marked ✓ and ✗ with their evidence", async () => {
+test("the verdict: its block in the reviewer's chat is /factory's, criteria marked ✓ and ✕ with their evidence", async () => {
   const E = entries(call('v', 'mcp__duckdock__factory_verdict', { criteria, notes: 'slow' }))
   const chat = await draw(<E />)
-  expect(chat).toContain('✗ verdict 1/2')
-  expect(chat).toMatch(/ {2}✓ c1\n {4}12 pass\n {2}✗ c2\n {4}1\.8 s\n {2}slow/)
+  expect(chat).toContain('✕ verdict 1/2')
+  expect(chat).toMatch(/ {2}✓ c1\n {4}12 pass\n {2}✕ c2\n {4}1\.8 s\n {2}slow/)
   expect(chat).not.toContain('factory_verdict (MCP)')
   const fac = await draw(
     <Verdict

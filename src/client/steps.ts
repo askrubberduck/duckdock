@@ -139,14 +139,13 @@ export function stepOf(
 }
 
 // A fold's caption: what its steps did, what they read (duckdock's reads, then files, each once), searches, edits, other
-// tools, then commands with their result ("read 3 files, 1 command ✓", "read DD-1, the board, 2 files", "9 commands, 1 ✕"). The ✕ counts every failed step; ✓ only when none failed
-// and every command ended.
+// tools, then commands ("read 3 files, 1 command", "read DD-1, the board, 2 files", "9 commands, 1 ✕"). The ✕ counts every
+// failed step; a success has no mark.
 export function foldCaption(steps: Step[]) {
   const n = (k: StepKind) => steps.filter((s) => s.kind === k).length
   const failed = steps.filter((s) => s.isError).length,
     files = new Set(steps.flatMap((s) => s.files ?? [])).size,
     cmds = n('shell'),
-    ok = !failed && steps.every((s) => s.kind !== 'shell' || s.done),
     saw = [...new Set(steps.flatMap((s) => s.saw ?? []))],
     other = steps.length - n('read') - n('search') - n('edit') - n('think') - cmds - steps.filter((s) => s.saw).length // a failed read counts as a tool
   return [
@@ -156,7 +155,7 @@ export function foldCaption(steps: Step[]) {
     n('search') && tn('fold.search', n('search')),
     n('edit') && tn('fold.edit', n('edit')),
     other && tn('chat.tools', other),
-    cmds && tn('fold.cmd', cmds) + (ok ? ' ✓' : ''),
+    cmds && tn('fold.cmd', cmds),
     failed && `${failed} ✕`,
   ]
     .filter(Boolean)
@@ -219,10 +218,11 @@ export const thinkStep = (text: string): Step => ({
   done: true,
 })
 
-// A command's end: "✓ 3.2s", "✕ exit 1 · 41.0s"; code null: killed; undefined: a failure without one ("✕ 41s").
+// A command's end: its time ("3.2s"), a failure's with its mark ("✕ exit 1 · 41.0s"); code null: killed; undefined: a
+// failure without one ("✕ 41s").
 export const runEnd = (ms: number, ok: boolean, code?: number | null) =>
   ok
-    ? `✓ ${timer(ms)}`
+    ? timer(ms)
     : `✕ ${code === null ? `${t('shell.killed')} · ` : code !== undefined ? `${t('shell.exit', { code })} · ` : ''}${timer(ms)}`
 // A failure's reason as its row shows it: none when it is only the exit code that its end mark shows (code: the mark's;
 // undefined: no mark); a line with more text ("Exit code 1: connection refused") stays. errorLine still picks that
@@ -250,13 +250,13 @@ export const callRuns = (result: unknown, live: boolean, asking = false, bg = fa
 export const liveLines = (tail: string, n: number) => tail.replace(/\s+$/, '').split('\n').slice(-n)
 
 // The running turn's current step, for the working line: a call the agent is still writing (store.ts state.pending):
-// "⠋ name", at: when it began; carded: a call or ! shell of this turn still running, whose own row names it, so the
+// its name, at: when it began; carded: a call or ! shell of this turn still running, whose own row names it, so the
 // working line names none (a second copy of the row) and shows no tip.
 export function nowStep(
   evs: SessionEvent[],
   pending?: { name: string; at: number },
 ): { text: string; at: number; carded?: never } | { carded: true } | undefined {
-  if (pending && !hiddenTool(pending.name)) return { text: `⠋ ${pending.name}`, at: pending.at }
+  if (pending && !hiddenTool(pending.name)) return { text: pending.name, at: pending.at }
   const ended = new Set<string>()
   for (let i = evs.length - 1; i >= 0; i--) {
     const e = evs[i]!
