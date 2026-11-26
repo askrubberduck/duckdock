@@ -133,7 +133,7 @@ export function foldCaption(steps: Step[]) {
     cmds = n('shell'),
     ok = !failed && steps.every((s) => s.kind !== 'shell' || s.done),
     saw = [...new Set(steps.flatMap((s) => s.saw ?? []))],
-    other = steps.length - n('read') - n('search') - n('edit') - cmds - steps.filter((s) => s.saw).length // a failed read counts as a tool
+    other = steps.length - n('read') - n('search') - n('edit') - n('think') - cmds - steps.filter((s) => s.saw).length // a failed read counts as a tool
   return [
     saw.length
       ? t('fold.readOf', { what: [...saw, files && tn('count.files', files)].filter(Boolean).join(', ') })
@@ -147,6 +147,18 @@ export function foldCaption(steps: Step[]) {
     .filter(Boolean)
     .join(', ')
 }
+
+// A run of back-to-back steps (tool calls and thinking) folds into one row from this many on.
+export const FOLD_MIN = 2
+// A fold's head, the app's and the TUI's: its step count, its steps' kinds (each once, in step order, at most 4), how
+// many failed and the lines they changed; its caption (foldCaption) is its tooltip only.
+export const foldHead = (steps: Step[]) => ({
+  n: steps.length,
+  kinds: [...new Set(steps.map((s) => s.kind))].slice(0, 4),
+  failed: steps.filter((s) => s.isError).length,
+  add: steps.reduce((n, s) => n + (s.change?.add ?? 0), 0),
+  del: steps.reduce((n, s) => n + (s.change?.del ?? 0), 0),
+})
 
 // Who an Agent call (or its task) runs: its name (claude's teammates and named subagents), else its subagent type.
 export const agentWho = (input: unknown) => {

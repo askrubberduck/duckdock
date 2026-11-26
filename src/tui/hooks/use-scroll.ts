@@ -10,7 +10,7 @@ import { type useRenderer } from '@opentui/react'
 import { useState, useRef, useEffect, useCallback } from 'react'
 
 import { pinned, hasOlder, loadOlder, notify, release, state, type Key } from '../../client/store.ts'
-import { openKey, type Thread } from '../../client/transcript.ts'
+import { openKey, type Group, type Thread } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { type Placed, scrollPct, anchorOf, thumb, edgeTop, newBelow, restoreTop } from '../keys.ts'
 import { seqAt } from '../transcript.tsx'
@@ -32,6 +32,36 @@ const entries = (b: ScrollBoxRenderable): Placed[] =>
 const FADE = (({ r, g, b }) => new Float32Array([0.5, 0, 0, r / 2, 0, 0.5, 0, g / 2, 0, 0, 0.5, b / 2, 0, 0, 0, 1]))(
   RGBA.fromHex(C.bg),
 )
+// Scrolled up, a change of `key` (a fold that closes at its turn's end, its body gone) keeps the top entry where it
+// was: its place is read in the render, on the layout before the change, and put back once the new one moved it.
+// Another chat: its own place (transcriptRef). The view scrolled meanwhile (a key, the wheel, the end), another box or
+// another chat: nothing is put back.
+type Kept = { id: string; off: number; y: number; box: ScrollBoxRenderable; top: number }
+export function useKeepTop(ref: { current: ScrollBoxRenderable | null }, chat: unknown, key: string) {
+  const at = useRef<{ chat: unknown; key: string; a?: Kept }>({ chat, key })
+  const b = ref.current
+  if (at.current.key !== key || at.current.chat !== chat) {
+    const es = b && at.current.chat === chat && !atEnd(b) ? entries(b) : [],
+      a = b ? anchorOf(es, b.scrollTop) : undefined
+    at.current = { chat, key, a: a && { ...a, y: es.find((e) => e.id === a.id)!.y, box: b!, top: b!.scrollTop } }
+  }
+  useEffect(() => {
+    const a = at.current.a
+    if (!a) return
+    let n = 0,
+      timer: ReturnType<typeof setTimeout> | undefined
+    const put = () => {
+      const b = ref.current
+      if (b !== a.box || b.scrollTop !== a.top) return
+      const x = entries(b).find((e) => e.id === a.id)
+      if (!x) return
+      if (x.y === a.y) return void (n++ < 20 && (timer = setTimeout(put, 25))) // not laid out yet, or it did not move
+      b.scrollTop = Math.max(0, x.y + a.off)
+    }
+    put()
+    return () => clearTimeout(timer)
+  }, [chat, key])
+}
 type ScrollModel = Pick<Nav, 'cur' | 'mainRef' | 'view'>
   & Pick<Seen, 'shownChat'>
   & Pick<Chat, 'cleared' | 'turns' | 'opened' | 'toggleStep'>
@@ -40,6 +70,15 @@ export function useScroll(m: ScrollModel) {
   const { away, cleared, cols, cur, lines, mainRef, turns, opened, r, shownChat, toggleStep, view } = m
   // the entries' seqs, as their boxes' ids (ev-<seq>): items, and each turn's footer
   const seqs = turns.flatMap((x) => [...x.shown.map(seqAt), ...(x.turn.end ? [x.turn.end.seq] : [])])
+  // the live folds: one ends, its body goes (it closes by itself)
+  useKeepTop(
+    mainRef,
+    shownChat,
+    turns
+      .flatMap((x) => x.shown)
+      .flatMap((x) => (x.k === 'group' && x.live ? [openKey(x)] : []))
+      .join(),
+  )
   // The transcript's scroll state, read every 500 ms while the chat works or sits scrolled up; else only after a
   // scroll (keys, wheel, the edge), which calls look, or a resize.
   const [up, setUp] = useState(false)
@@ -160,12 +199,16 @@ export function useScroll(m: ScrollModel) {
     if (!target?.ready) return
     let n = 0
     const seqOf = (e: Placed) => Number(e.id.slice(3))
-    // a thread's member: the thread's line (at its last member), opened
+    // a thread's member: the thread's line (at its last member), opened; a group's: its line, opened
     const run = turns
         .flatMap((x) => x.shown)
-        .find((x): x is Thread => x.k === 'thread' && x.run.seqs.includes(target.seq)),
+        .find((x): x is Thread | Group =>
+          x.k === 'thread'
+            ? x.run.seqs.includes(target.seq)
+            : x.k === 'group' && x.seq <= target.seq && target.seq <= x.items.at(-1)!.seq,
+        ),
       seq = run ? seqAt(run) : target.seq
-    if (run && !(opened.k === cur?.key && opened.seqs.has(openKey(run)))) toggleStep(openKey(run))
+    if (run && !(opened.k === cur?.key && opened.seqs.get(openKey(run)))) toggleStep(openKey(run), false)
     const put = () => {
       const b = mainRef.current,
         es = b ? entries(b) : []

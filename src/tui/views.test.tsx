@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { MouseButton, SyntaxStyle, rgbToHex } from '@opentui/core'
+import { MouseButton, type ScrollBoxRenderable, SyntaxStyle, rgbToHex } from '@opentui/core'
 import { useRenderer } from '@opentui/react'
 import { testRender } from '@opentui/react/test-utils'
 import { act, Fragment, useMemo, useState } from 'react'
@@ -27,14 +27,27 @@ import {
   type SessionEvent,
   type Workspace,
 } from '../protocol.ts'
+import { useKeepTop } from './hooks/use-scroll.ts'
 import { reveal, toggleRow, wsRows } from './panel.tsx'
-import { Entry, Omitted, RemoteLine, TurnFoot, turnsOf, useLinkClick, Working } from './transcript.tsx'
+import {
+  Entry,
+  Omitted,
+  RemoteLine,
+  type Shown,
+  StepsLive,
+  TurnFoot,
+  turnsOf,
+  useLinkClick,
+  Working,
+} from './transcript.tsx'
 import { C, Click } from './views.tsx'
 
 import tokensCss from '../app/ui/tokens.css' with { type: 'text' }
 
 // The entries the transcript shows, its footers aside (screen/chat.tsx renders them per turn).
-const shown = (es: SessionEvent[]) => turnsOf(es).flatMap((x) => x.shown)
+// These tests pin the rows of steps: a fold's steps as they show open (its own test below pins the fold).
+const unfold = (xs: Shown[]) => xs.flatMap((i) => (i.k === 'group' ? i.items : [i]))
+const shown = (es: SessionEvent[]) => unfold(turnsOf(es).flatMap((x) => x.shown))
 
 test("the palette is the app's dark tokens: every color a #rrggbb hex, text the dark --fg", () => {
   for (const [k, v] of Object.entries(C)) expect([k, v]).toEqual([k, expect.stringMatching(/^#[0-9a-f]{6}$/i)])
@@ -223,7 +236,7 @@ async function frame(
       <box flexDirection="column">
         {turns.map(({ turn: x, shown, prev }) => (
           <Fragment key={x.seq}>
-            {shown.map((i) => (
+            {unfold(shown).map((i) => (
               <Entry
                 key={openKey(i)}
                 i={i}
@@ -1532,4 +1545,253 @@ test('two board posts with one chat stay unfolded; a message of the human ends a
   expect(f).not.toContain('thread with')
   expect(f).toContain('↗ # reply on the feed · Other')
   expect(f).toContain('Ours do not overlap')
+})
+
+test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click opens it on a │ line; a live one is open, spins, and closes by a click', async () => {
+  const steps: AgentEvent[] = [
+    { type: 'turn_start', turn: 1 },
+    { type: 'thinking', text: 'look first' },
+    { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'make' } },
+    { type: 'tool_result', id: 'b', output: 'Exit code 2', isError: true },
+    { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts', old_string: 'x', new_string: 'y\nz' } },
+  ]
+  const mount = async (es: AgentEvent[]) => {
+    const [g] = turnsOf(
+      es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
+    ).flatMap((x) => x.shown)
+    if (g?.k !== 'group') throw new Error('no fold')
+    // as the chat screen: what the human toggled, else a live group open
+    const E = () => {
+      const r = useRenderer()
+      const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
+      const [seqs, set] = useState(new Map<number, boolean>())
+      return (
+        <Entry
+          i={g}
+          pending={false}
+          open={seqs.get(openKey(g)) ?? g.live}
+          syntax={st}
+          width={60}
+          toggle={(k, shown) => set((m) => new Map(m).set(k, !shown))}
+          opens={seqs}
+        />
+      )
+    }
+    const s = await testRender(<E />, { width: 60, height: 12 })
+    const lines = async () => {
+      await act(async () => {
+        await s.renderOnce()
+      })
+      return s
+        .captureCharFrame()
+        .split('\n')
+        .map((l) => l.trimEnd())
+    }
+    const click = async () => {
+      const y = (await lines()).findIndex((l) => l.includes('steps'))
+      await act(async () => {
+        await s.mockMouse.click(2, y)
+      })
+    }
+    return { s, lines, click }
+  }
+  const done = await mount([
+    ...steps,
+    { type: 'tool_result', id: 'e', output: 'ok', isError: false },
+    { type: 'turn_end', turn: 1 },
+  ])
+  const closed = (await done.lines()).filter(Boolean)
+  expect(closed).toHaveLength(1)
+  expect(closed[0]).toMatch(/^▸ 3 steps {2}✻ \$ ✎ {2}1 ✕ +\+2 −1$/)
+  await done.click()
+  const open = (await done.lines()).filter(Boolean)
+  expect(open[0]).toStartWith('▾ 3 steps')
+  expect(open.slice(1).every((l) => l.startsWith('│'))).toBe(true)
+  expect(open.join('\n')).toContain('make')
+  done.s.renderer.destroy()
+
+  const live = await mount(steps)
+  const on = (await live.lines()).filter(Boolean)
+  expect(on[0]).toMatch(/^▾ \S 3 steps/)
+  expect(on.join('\n')).toContain('make')
+  await live.click()
+  expect((await live.lines()).filter(Boolean)).toEqual([expect.stringMatching(/^▸ \S 3 steps/)])
+  live.s.renderer.destroy()
+})
+
+test("an open fold's steps get what the screen knows of each call by its id: output tails, a background task, a part not shown", async () => {
+  const [g] = turnsOf(
+    (
+      [
+        { type: 'turn_start', turn: 1 },
+        { type: 'tool_call', id: 'a', name: 'Bash', input: { command: 'make a' } },
+        { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'make b' } },
+        { type: 'tool_call', id: 'ag', name: 'Agent', input: { description: 'look' } },
+        { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts' } },
+        { type: 'tool_result', id: 'e', output: 'ok', isError: false, omitted: 'patch (6.0 MB)' },
+        { type: 'turn_end', turn: 1 },
+      ] as AgentEvent[]
+    ).map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
+  ).flatMap((x) => x.shown)
+  if (g?.k !== 'group') throw new Error('no fold')
+  const dumped: number[] = []
+  const E = () => {
+    const r = useRenderer()
+    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
+    return (
+      <StepsLive.Provider
+        value={{
+          live: (id) => ({ a: 'out of a', b: 'out of b' })[id],
+          bg: (id) => ['a', 'b', 'ag'].includes(id), // background tasks carry them past the turn
+          sub: () => undefined,
+          dump: (seq) => dumped.push(seq),
+        }}
+      >
+        <Entry
+          i={g}
+          pending={false}
+          open
+          opens={new Map()} // its steps closed: one row each
+          syntax={st}
+          width={70}
+        />
+      </StepsLive.Provider>
+    )
+  }
+  const s = await testRender(<E />, { width: 70, height: 30 })
+  await act(async () => {
+    await s.renderOnce()
+  })
+  const lines = s.captureCharFrame().split('\n')
+  const f = lines.join('\n')
+  expect(f).toContain('out of a')
+  expect(f).toContain('out of b')
+  expect(f).toContain(t('ev.running'))
+  expect(f).not.toContain(t('chat.interrupted'))
+  const y = lines.findIndex((l) => l.includes('⋯ patch (6.0 MB) not shown — open'))
+  expect(y).toBeGreaterThan(0)
+  await act(async () => {
+    await s.mockMouse.click(20, y)
+    await s.renderOnce()
+  })
+  s.renderer.destroy()
+  expect(dumped).toEqual([6])
+})
+
+test('scrolled up, a fold above the view that closes as its turn ends keeps the top line in place; a scroll or another chat meanwhile wins', async () => {
+  let fold: (on: boolean) => void = () => {},
+    switchTo: (c: string) => void = () => {}
+  const ref: { current: ScrollBoxRenderable | null } = { current: null }
+  const App = () => {
+    const [live, setLive] = useState(true),
+      [chat, setChat] = useState('x')
+    fold = setLive
+    switchTo = setChat
+    useKeepTop(ref, chat, live ? '-3' : '') // the live folds' keys
+    return (
+      <scrollbox
+        ref={(b: ScrollBoxRenderable | null) => void (ref.current = b)}
+        height={8}
+      >
+        <box
+          id="ev-1"
+          flexShrink={0}
+          flexDirection="column"
+        >
+          {Array.from({ length: live ? 12 : 1 }, (_, i) => (
+            <text key={i}>{`fold-${i}`}</text>
+          ))}
+        </box>
+        {Array.from({ length: 30 }, (_, i) => (
+          <box
+            key={i}
+            id={`ev-${i + 2}`}
+            flexShrink={0}
+          >
+            <text>{`paragraph-${i}`}</text>
+          </box>
+        ))}
+      </scrollbox>
+    )
+  }
+  const s = await testRender(<App />, { width: 30, height: 10 })
+  const top = async () => {
+    await act(async () => {
+      await s.renderOnce()
+      await Bun.sleep(60)
+      await s.renderOnce()
+    })
+    return s.captureCharFrame().split('\n')[0]!.split(/\s+/)[0]! // the scrollbar apart
+  }
+  await top()
+  ref.current!.scrollTop = 16
+  expect(await top()).toBe('paragraph-4')
+  await act(async () => fold(false))
+  expect(await top()).toBe('paragraph-4')
+  // the human scrolls before the new layout: the scroll stays
+  await act(async () => fold(true))
+  ref.current!.scrollTop = 0
+  expect(await top()).toBe('fold-0')
+  // another chat before the new layout: its place is not this one's
+  ref.current!.scrollTop = 16
+  expect(await top()).toBe('paragraph-4')
+  await act(async () => fold(false))
+  await act(async () => switchTo('y'))
+  expect(await top()).toBe('paragraph-15')
+  s.renderer.destroy()
+})
+
+test("an open Agent in a fold shows its sub-agent's latest words as they come", async () => {
+  const [g] = turnsOf(
+    (
+      [
+        { type: 'turn_start', turn: 1 },
+        { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'make' } },
+        { type: 'tool_result', id: 'b', output: 'ok', isError: false },
+        { type: 'tool_call', id: 'ag', name: 'Agent', input: { description: 'look' } },
+      ] as AgentEvent[]
+    ).map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
+  ).flatMap((x) => x.shown)
+  if (g?.k !== 'group') throw new Error('no fold')
+  let say: (s: string) => void = () => {}
+  const E = () => {
+    const r = useRenderer()
+    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
+    const [text, setText] = useState('first live words')
+    say = setText
+    return (
+      <StepsLive.Provider
+        value={{
+          live: () => undefined,
+          bg: () => false,
+          sub: (i) =>
+            i.k === 'tool' && i.id === 'ag' ? [{ parent: 'ag', kind: 'text', text, end: 0, line: text }] : undefined,
+          dump: () => {},
+        }}
+      >
+        <Entry
+          i={g}
+          pending={false}
+          open
+          opens={new Map([[4, true]])} // the Agent's row opened
+          syntax={st}
+          width={70}
+          turn
+        />
+      </StepsLive.Provider>
+    )
+  }
+  const s = await testRender(<E />, { width: 70, height: 20 })
+  const f = async () => {
+    await act(async () => {
+      await s.renderOnce()
+    })
+    return s.captureCharFrame()
+  }
+  expect(await f()).toContain('first live words')
+  await act(async () => say('second live words'))
+  const after = await f()
+  s.renderer.destroy()
+  expect(after).toContain('second live words')
+  expect(after).not.toContain('first live words')
 })

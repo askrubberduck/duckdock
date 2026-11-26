@@ -21,6 +21,7 @@ import {
   saidBySub,
   agentWho,
   exitCode,
+  foldHead,
   liveLines,
   nowStep,
   runEnd,
@@ -48,13 +49,16 @@ import { ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import { changeAt, planHead, readLines, disputeState, toolArg, toolLabel } from '../client/tools.ts'
 import {
   type Ev,
+  type Group,
   type Item,
   type Thread,
+  collapse,
   foldThreads,
   groupTurns,
   lineAsk,
   openKey,
   ctxKey,
+  omittedIn,
   planItem,
   verdictCall,
 } from '../client/transcript.ts'
@@ -65,21 +69,30 @@ import { cut, spinFrame, width as cols } from './keys.ts'
 import { endsCustom, mdNode, ticketMd } from './md.ts'
 import { C, useTick, Click } from './views.tsx'
 
+// What the chat screen knows of each call by its id, for a fold's steps (its own entry's props): its output so far,
+// whether a background task carries it on, its sub-agent's blocks; and the dump of an event not shown in full.
+export type StepLive = {
+  live: (id: string) => string | undefined
+  bg: (id: string) => boolean
+  sub: (i: Item) => LiveBlock[] | undefined
+  dump: (seq: number) => void
+}
+export const StepsLive = createContext<StepLive | undefined>(undefined)
 // The open chat's factory item (its lane's): where a dispute stands (disputeState).
 export const LineItem = createContext<Pick<FactoryItem, 'dispute'> | undefined>(undefined)
 // A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
 export const chatNear = (near: string, id: string) =>
   state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id)
 
-// A transcript entry: an item of the shared model (client/transcript.ts), or a run of board posts with one chat
-// (boardRuns), one line at its last member (foldThreads).
-export type Shown = Item | Thread
+// A transcript entry: an item of the shared model (client/transcript.ts), a run of back-to-back steps (collapse), or a
+// run of board posts with one chat (boardRuns), one line at its last member (foldThreads).
+export type Shown = Item | Group | Thread
 // The transcript's turns, each with its shown items, and prev: the latest earlier turn's model (look.ts turnFoot names
-// the model only when it changes).
-export function turnsOf(es: SessionEvent[]) {
+// the model only when it changes). cuts: when lane cards came (collapse).
+export function turnsOf(es: SessionEvent[], cuts: number[] = []) {
   const ts = groupTurns(es),
     shown = foldThreads(
-      ts.map((x) => x.items),
+      ts.map((x) => collapse(x, cuts)),
       boardRuns(es),
     ),
     prev = prevModels(es)
@@ -306,6 +319,58 @@ function From({
 const SHELL = 20 // a shell's output lines shown while not open
 const LIVE = 5 // a running command's last output lines shown under its row
 // A running command's spinner and age, at its row's right (hostd's clock may be ahead: never later than now).
+// An open fold's steps on a │ line, each with what the screen knows of it (StepsLive) and its part not shown.
+function GroupBody({
+  items,
+  open,
+  ...rest
+}: { items: Item[]; open: (i: Item) => boolean } & Pick<
+  Parameters<typeof Entry>[0],
+  'syntax' | 'width' | 'toggle' | 'turn' | 'go'
+>) {
+  const x = useContext(StepsLive)
+  return (
+    <box
+      flexDirection="column"
+      border={['left']}
+      borderColor={C.dim}
+      paddingLeft={1}
+      flexShrink={0}
+    >
+      {items.map((k) => {
+        const id = k.k === 'tool' ? k.id : k.k === 'shell' ? k.e.id : undefined
+        return (
+          <box
+            key={k.seq}
+            flexDirection="column"
+            flexShrink={0}
+          >
+            <Entry
+              i={k}
+              pending={false}
+              open={open(k)}
+              {...rest}
+              live={id && x?.live(id)}
+              bg={k.k === 'tool' && !!k.call && !!x?.bg(k.id)}
+              sub={x?.sub(k)}
+            />
+            {x && (
+              <Omitted
+                evs={omittedIn(k)}
+                dump={x.dump}
+              />
+            )}
+          </box>
+        )
+      })}
+    </box>
+  )
+}
+// A running fold's spinner, beside its chevron.
+function Spin() {
+  useTick(true)
+  return <span>{`${spinFrame()} `}</span>
+}
 function RunAge({ from }: { from: number }) {
   useTick(true)
   const now = Date.now()
@@ -450,14 +515,14 @@ export const Entry = memo(
     open: boolean
     syntax: SyntaxStyle
     width: number
-    toggle?: (seq: number) => void
+    toggle?: (seq: number, shown?: boolean) => void // shown: how it shows now (a live group opens by itself)
     live?: string
     turn?: boolean // its turn is the chat's live one (callRuns)
     bg?: boolean // a running background task carries its call on (store.ts taskRuns): it runs past its turn
     sub?: LiveBlock[] // an Agent call's: its sub-agent's blocks still being written
     ask?: Session['asking']
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
-    opens?: ReadonlySet<number> // a thread's: its members opened one by one
+    opens?: ReadonlyMap<number, boolean> // a thread's or a group's: its members opened one by one; none: as the group
     ctxOpen?: boolean // a user item's context shown (ctxKey)
   }): ReactNode {
     const item = useContext(LineItem),
@@ -492,7 +557,7 @@ export const Entry = memo(
           key={k.seq}
           i={k}
           pending={false}
-          open={!!opens?.has(openKey(k))}
+          open={!!opens?.get(openKey(k))}
           syntax={syntax}
           width={width}
           toggle={toggle}
@@ -507,6 +572,53 @@ export const Entry = memo(
         >
           {head}
           {open && i.items.map(one)}
+        </box>
+      )
+    }
+    if (i.k === 'group') {
+      // back-to-back steps (collapse), one line as a thread: count, kinds, failures, +/-; open, its steps on a │ line
+      const h = foldHead(i.steps),
+        stat = h.add || h.del ? ` +${h.add} −${h.del}` : ''
+      return (
+        <box
+          flexDirection="column"
+          marginTop={1}
+          flexShrink={0}
+        >
+          <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(own, open)}>
+            <text
+              fg={C.dim}
+              wrapMode="none"
+              flexGrow={1}
+              flexShrink={1}
+            >
+              {open ? '▾ ' : '▸ '}
+              {i.live && <Spin />}
+              <span fg={C.text}>{tn('count.steps', h.n)}</span>
+              {`  ${h.kinds.map((k) => KIND[k]).join(' ')}`}
+              {h.failed > 0 && <span fg={C.err}>{`  ${h.failed} ✕`}</span>}
+            </text>
+            {stat && (
+              <text
+                fg={C.dim}
+                wrapMode="none"
+                flexShrink={0}
+              >
+                {stat}
+              </text>
+            )}
+          </Click>
+          {open && (
+            <GroupBody
+              items={i.items}
+              open={(k) => (opens ? !!opens.get(openKey(k)) : open)}
+              syntax={syntax}
+              width={width - 2}
+              toggle={toggle}
+              turn={turn}
+              go={go}
+            />
+          )}
         </box>
       )
     }
@@ -1458,6 +1570,7 @@ export const Entry = memo(
     && a.turn === b.turn
     && a.bg === b.bg
     && a.opens === b.opens
+    && Bun.deepEquals(a.sub, b.sub) // a sub-agent's blocks being written
     && a.ctxOpen === b.ctxOpen,
 )
 

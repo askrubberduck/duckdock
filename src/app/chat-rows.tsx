@@ -25,6 +25,7 @@ import {
   agentWho,
   exitCode,
   foldCaption,
+  foldHead,
   liveLines,
   runEnd,
   type StepKind,
@@ -1281,32 +1282,41 @@ export function GroupRow({
   toggle: () => void
   running: boolean
 }) {
-  const caption = foldCaption(g.steps)
+  const h = foldHead(g.steps)
   return (
     <div
-      className="group"
+      className="group steps-fold"
       data-tools={g.items.flatMap((i) => (i.k === 'tool' ? [i.id] : [])).join(' ')} // openTool unfolds it
     >
       <button
         className="group-head ghost"
         aria-expanded={open}
         onClick={toggle}
+        title={foldCaption(g.steps)}
       >
-        <Icon
-          name={open ? 'chevronDown' : 'chevronRight'}
-          size={12}
-        />
-        <span
-          className="sum"
-          title={caption}
-        >
-          {caption}
+        <span className="slot">
+          <Icon
+            name={open ? 'chevronDown' : 'chevronRight'}
+            size={12}
+          />
         </span>
-        {g.add || g.del ? (
+        {g.live && <span className="spin" />}
+        <span>{tn('count.steps', h.n)}</span>
+        <span className="kinds">
+          {h.kinds.map((k) => (
+            <Icon
+              key={k}
+              name={ICON[k]}
+              size={12}
+            />
+          ))}
+        </span>
+        {h.failed > 0 && <span className="err">{h.failed} ✕</span>}
+        {h.add || h.del ? (
           <Stat
             className="stat"
-            add={g.add}
-            del={g.del}
+            add={h.add}
+            del={h.del}
           />
         ) : null}
       </button>

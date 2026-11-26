@@ -1509,6 +1509,34 @@ details.tool > .group-body {
   flex-direction: column;
   gap: var(--sp-2);
 }
+/* a fold of back-to-back steps (chat-rows.tsx GroupRow): a muted head, its body's line under the chevron's 14px
+   slot, the steps' icons on the rows' text column (22px) */
+.steps-fold > .group-head {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  color: var(--fg-muted);
+}
+.steps-fold > .group-head:hover {
+  color: var(--fg);
+}
+.steps-fold > .group-head > .slot {
+  width: 14px;
+  flex: none;
+  display: inline-flex;
+  justify-content: center;
+}
+.steps-fold > .group-head > .kinds {
+  display: inline-flex;
+  gap: var(--sp-1);
+}
+.steps-fold > .group-head > .err {
+  color: var(--err);
+}
+.steps-fold > .group-body {
+  margin-left: 7px;
+  padding-left: calc(22px - 7px - 1px);
+}
 /* the chat's approval card */
 .ask {
   border: 1px solid var(--accent);
