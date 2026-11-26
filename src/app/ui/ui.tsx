@@ -419,11 +419,13 @@ export const Stat = ({
   </span>
 )
 
-// Content taller than its cap shows the cap and a more/less toggle; shorter, as it is.
-export function Fold({ children }: { children: ReactNode }) {
+// Content taller than its cap shows the cap and a more/less toggle; shorter, as it is. open and toggle: its state is
+// the caller's (a chat row's), else its own.
+export function Fold({ children, open: on, toggle }: { children: ReactNode; open?: boolean; toggle?: () => void }) {
   const box = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false),
+  const [own, setOwn] = useState(false),
     [over, setOver] = useState(false)
+  const open = on ?? own
   useLayoutEffect(() => {
     const el = box.current
     if (el && !open) setOver(el.scrollHeight > el.clientHeight + 1)
@@ -440,7 +442,7 @@ export function Fold({ children }: { children: ReactNode }) {
         <button
           type="button"
           className="link small"
-          onClick={() => setOpen(!open)}
+          onClick={toggle ?? (() => setOwn(!own))}
         >
           {t(open ? 'lane.less' : 'lane.more')}
         </button>
