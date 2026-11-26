@@ -8,6 +8,7 @@ import { createMockClient } from '../client/mock.ts'
 import { foldCaption } from '../client/steps.ts'
 import { state, timer } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
+import { collapse, duration, groupTurns, type Tool } from '../client/transcript.ts'
 import type { HostState } from '../client/types.ts'
 import { setLang } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
@@ -15,7 +16,7 @@ import { CODEX_PLAN, type AgentEvent, type BgTask, type SessionEvent } from '../
 import { until } from '../test-hostd.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { OpenEvent, Deliver, GroupRow, ItemView, Omitted } from './chat-rows.tsx'
-import { collapse, duration, groupTurns, retryOf, retrySend, type Tool } from './chat-turns.ts'
+import { retryOf, retrySend } from './chat-turns.ts'
 import { Chat } from './chat.tsx'
 
 afterEach(() => setLang('en'))

@@ -48,11 +48,6 @@ import {
   timer,
 } from '../client/store.ts'
 import { disputeState, type FactorySay, planHead, readLines } from '../client/tools.ts'
-import { t, tn } from '../i18n/index.ts'
-import type { AgentKind, BgTask, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
-import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
-import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
-import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import {
   type Item,
   type Ev,
@@ -64,7 +59,12 @@ import {
   verdictCall,
   planItem,
   type Group,
-} from './chat-turns.ts'
+} from '../client/transcript.ts'
+import { t, tn } from '../i18n/index.ts'
+import type { AgentKind, BgTask, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
+import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
+import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
+import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import type { ForkAt } from './chat.tsx'
 import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
