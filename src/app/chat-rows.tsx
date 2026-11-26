@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // A turn's rows in the chat feed: tool, agent, shell, thinking, message and review rows, folded groups, the omitted
 // marker, and the contexts the feed's provider sets (delivery, review acts, open event).
-import { createContext, type CSSProperties, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, type CSSProperties, type ReactNode, useContext, useEffect, useMemo, useState } from 'react'
 
 import { type BoardSay, fromOf, quoteOf, who } from '../client/board.ts'
 import {
@@ -59,10 +59,14 @@ import {
   verdictCall,
   planItem,
   omittedIn,
+  openKey,
+  ctxKey,
+  rowKey,
+  type OpenKey,
   type Group,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { AgentKind, BgTask, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
+import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
 import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
 import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
@@ -208,19 +212,47 @@ function LineAskRow({ x, q }: { x: Tool; q: NonNullable<ReturnType<typeof lineAs
   )
 }
 
-// A subagent's card (its task: its Agent call's id, else its own) opened and scrolled to: the ⑂ list's Show in chat.
-// The latest of them: a background one's report card, else its call's; a folded group that holds it opens first.
-// false: no card (a task with no call: opencode's), or not in the loaded chat.
-export function openTool(a: BgTask, again = true): boolean {
-  if (!a.tool) return false
-  const id = CSS.escape(a.tool),
-    el = [...document.querySelectorAll<HTMLDetailsElement>(`details[data-tool="${id}"]`)].at(-1)
-  if (el) return ((el.open = true), el.scrollIntoView({ block: 'start', behavior: 'smooth' }), true)
-  const head = document.querySelector<HTMLButtonElement>(`.group[data-tools~="${id}"] > .group-head`)
-  if (!head || !again) return false
-  head.click()
-  requestAnimationFrame(() => openTool(a, false))
-  return true
+// The chat's open rows (chat.tsx, one state by openKey and ctxKey): how a row shows, dflt while the human has not
+// touched it; toggle flips it (shown: how it shows now).
+export const Opens = createContext<{
+  isOpen: (key: OpenKey, dflt: boolean) => boolean
+  toggle: (key: OpenKey, shown: boolean) => void
+}>({ isOpen: (_, dflt) => dflt, toggle: () => {} })
+
+// A row that opens by its head: native details (keys and all), its open state the chat's (Opens) by at.
+function Row({
+  at,
+  dflt = false,
+  head,
+  title,
+  className,
+  style,
+  tool,
+  children,
+}: {
+  at: OpenKey
+  dflt?: boolean
+  head: ReactNode
+  title?: string
+  className?: string
+  style?: CSSProperties
+  tool?: string // openTool scrolls to it
+  children: ReactNode
+}) {
+  const o = useContext(Opens),
+    open = o.isOpen(at, dflt)
+  return (
+    <details
+      className={className}
+      style={style}
+      data-tool={tool}
+      open={open}
+      onToggle={(e) => e.currentTarget.open !== open && o.toggle(at, open)}
+    >
+      <summary title={title}>{head}</summary>
+      {children}
+    </details>
+  )
 }
 
 // An Agent call: one line with its step count and state; open, its steps and the report (hand-back frame dropped).
@@ -235,31 +267,34 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
     dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
   const runs = callRuns(r, running, false, !!k && taskRuns(k, x.id))
   return (
-    <details
+    <Row
+      at={openKey(x)}
       className={`tool${r?.isError ? ' bad' : ''}`}
-      data-tool={x.id}
+      tool={x.id}
+      head={
+        <>
+          {runs ? (
+            <span
+              className="spin"
+              title={t('chat.running')}
+            />
+          ) : (
+            <Icon name={r?.isError ? 'circleX' : 'sparkles'} />
+          )}
+          <b>{toolName(x)}</b>
+          <span className="sum">
+            {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
+            <TicketText s={summary(x.call?.input)} />
+          </span>
+          <span className="hint">
+            {tn('count.toolUses', uses)} ·{' '}
+            {t(runs ? 'ev.running' : !r ? 'chat.interrupted' : r.isError ? 'ev.failed' : 'ev.done')}
+            {runs && now && ` · ${now}`}
+            {out && ` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}
+          </span>
+        </>
+      }
     >
-      <summary>
-        {runs ? (
-          <span
-            className="spin"
-            title={t('chat.running')}
-          />
-        ) : (
-          <Icon name={r?.isError ? 'circleX' : 'sparkles'} />
-        )}
-        <b>{toolName(x)}</b>
-        <span className="sum">
-          {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
-          <TicketText s={summary(x.call?.input)} />
-        </span>
-        <span className="hint">
-          {tn('count.toolUses', uses)} ·{' '}
-          {t(runs ? 'ev.running' : !r ? 'chat.interrupted' : r.isError ? 'ev.failed' : 'ev.done')}
-          {runs && now && ` · ${now}`}
-          {out && ` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}
-        </span>
-      </summary>
       <div className="group-body">
         {sub.map((i) => (
           <ItemView
@@ -276,7 +311,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
         )}
         {out && !dup && (r!.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />)}
       </div>
-    </details>
+    </Row>
   )
 }
 
@@ -284,7 +319,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
 // in full, then its diff or output. Its step (an edit's diff) worked out once per event, the body only while open:
 // a hundred closed edits would otherwise hold tens of thousands of diff lines in the page.
 function ToolRow({ x, running }: { x: Tool; running: boolean }) {
-  const [open, setOpen] = useState(false)
+  const open = useContext(Opens).isOpen(openKey(x), false)
   const k = useContext(ChatKey)
   const input = x.call?.input ?? x.ask?.input
   const s = useMemo(() => stepOf(callOf(x), x.result, x.call?.ts), [x.call, x.ask, x.result])
@@ -307,69 +342,72 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
     live = liveOf(k, x.id, x.call?.ts, spin) // every running call: its age; a command: its output too
   return (
     <>
-      <details
+      <Row
+        at={openKey(x)}
         className={`tool${bad ? ' bad' : ''}`}
-        onToggle={(e) => setOpen(e.currentTarget.open)}
-      >
-        <summary title={s.ms === undefined ? undefined : timer(s.ms)}>
-          {spin ? (
-            <span
-              className="spin"
-              title={t('chat.running')}
-            />
-          ) : asking ? (
-            <b className="mk-bang">!</b>
-          ) : s.glyph && !bad ? (
-            <span className="glyph">{s.glyph}</span>
-          ) : (
-            <Icon name={bad ? 'circleX' : ICON[s.kind]} />
-          )}
-          <b>{s.title}</b>
-          <span className="sum">
-            <TicketText s={s.preview} />
-          </span>
-          {x.decision && (
-            <span className={x.decision === 'deny' || x.decision === 'never' ? 'err' : 'dim'}>
-              {(x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`)}
+        title={s.ms === undefined ? undefined : timer(s.ms)}
+        head={
+          <>
+            {spin ? (
+              <span
+                className="spin"
+                title={t('chat.running')}
+              />
+            ) : asking ? (
+              <b className="mk-bang">!</b>
+            ) : s.glyph && !bad ? (
+              <span className="glyph">{s.glyph}</span>
+            ) : (
+              <Icon name={bad ? 'circleX' : ICON[s.kind]} />
+            )}
+            <b>{s.title}</b>
+            <span className="sum">
+              <TicketText s={s.preview} />
             </span>
-          )}
-          {x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
-          {live.age
-            ?? (!ch && !(s.act && !s.error) && (
-              <span className="hint">
-                {s.error ? (
-                  <span className="err">{s.error}</span>
-                ) : read ? (
-                  tn('tool.read', readLines(out))
-                ) : (
-                  <>
-                    {first}
-                    {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
-                  </>
-                )}
+            {x.decision && (
+              <span className={x.decision === 'deny' || x.decision === 'never' ? 'err' : 'dim'}>
+                {(x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`)}
               </span>
-            ))}
-          {shell && x.result && (
-            <RunEnd
-              ms={s.ms}
-              ok={!s.isError}
-              code={exitCode(out)}
-            />
-          )}
-          {ch && (
-            <Stat
-              className="stat"
-              title={ch.path}
-              add={ch.add}
-              del={ch.del}
-            />
-          )}
-        </summary>
+            )}
+            {x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
+            {live.age
+              ?? (!ch && !(s.act && !s.error) && (
+                <span className="hint">
+                  {s.error ? (
+                    <span className="err">{s.error}</span>
+                  ) : read ? (
+                    tn('tool.read', readLines(out))
+                  ) : (
+                    <>
+                      {first}
+                      {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
+                    </>
+                  )}
+                </span>
+              ))}
+            {shell && x.result && (
+              <RunEnd
+                ms={s.ms}
+                ok={!s.isError}
+                code={exitCode(out)}
+              />
+            )}
+            {ch && (
+              <Stat
+                className="stat"
+                title={ch.path}
+                add={ch.add}
+                del={ch.del}
+              />
+            )}
+          </>
+        }
+      >
         {open && !ch && input !== undefined && (
           <pre className="log input">{cmd ?? (typeof input === 'string' ? input : JSON.stringify(input, null, 2))}</pre>
         )}
         {open && (ch ? <FileDiffs ch={ch} /> : out && <pre className="log">{out}</pre>)}
-      </details>
+      </Row>
       {live.lines}
     </>
   )
@@ -377,16 +415,21 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
 
 // The model's reasoning: its first line, all of it open.
 const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
-  <details className="tool think">
-    <summary>
-      <Icon name="brain" />
-      <b>{t('step.thinking')}</b>
-      <span className="sum">{thinkStep(e.text).preview}</span>
-    </summary>
+  <Row
+    at={rowKey(e.seq)}
+    className="tool think"
+    head={
+      <>
+        <Icon name="brain" />
+        <b>{t('step.thinking')}</b>
+        <span className="sum">{thinkStep(e.text).preview}</span>
+      </>
+    }
+  >
     <div className="think-body">
       <Markdown text={e.text} />
     </div>
-  </details>
+  </Row>
 )
 
 // The blocks the agent is still writing (client/store.ts liveBlocks), at its turn's end: its thinking as the row it
@@ -452,13 +495,16 @@ function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
     </>
   )
   return rest.length ? (
-    <details className={`tool${bad ? ' bad' : ''}`}>
-      <summary>{head}</summary>
+    <Row
+      at={openKey(i)}
+      className={`tool${bad ? ' bad' : ''}`}
+      head={head}
+    >
       <pre className="log">
         {end!.cut && `… ${t('shell.cut')}\n`}
         {out}
       </pre>
-    </details>
+    </Row>
   ) : (
     <>
       <div className={`tool${bad ? ' bad' : ''}`}>{head}</div>
@@ -529,8 +575,9 @@ function BoardSayRow({ p, ts, link }: { p: BoardSay; ts: number; link?: Link }) 
 const SAY_TONE = { waits: ' warn', kept: '', dropped: ' ok' } as const
 // The open chat's factory item (its lane's): where a dispute stands.
 export const LineItem = createContext<Pick<FactoryItem, 'dispute'> | undefined>(undefined)
-function FactorySayRow({ p, ts }: { p: FactorySay; ts: number }) {
-  const [open, setOpen] = useState(false),
+function FactorySayRow({ p, ts, at }: { p: FactorySay; ts: number; at: OpenKey }) {
+  const o = useContext(Opens),
+    open = o.isOpen(at, false),
     state = disputeState(p, useContext(LineItem))
   return (
     <div className="msg-out fac">
@@ -570,7 +617,7 @@ function FactorySayRow({ p, ts }: { p: FactorySay; ts: number }) {
       {p.more && (
         <button
           className="link small"
-          onClick={() => setOpen(!open)}
+          onClick={() => o.toggle(at, open)}
         >
           {open ? t('fsay.collapse') : `${tn('fsay.chars', p.text.length)} · ${t('fsay.expand')}`}
         </button>
@@ -603,8 +650,12 @@ export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => 
 
 // A message hostd sent the chat (fromOf). Asking for work: a strip in its source's colour, its head and its text folded;
 // else one line, a tool row's. Either shows the text the agent got, frame and all, on a click.
-function From({ e, link }: { e: Ev<'user'>; link?: Link }) {
-  const [raw, setRaw] = useState(false)
+// Its text's fold opens by its openKey, the text as the agent got it by its ctxKey (it shows no context card).
+function From({ i, link }: { i: Extract<Item, { k: 'user' }>; link?: Link }) {
+  const e = i.e,
+    o = useContext(Opens),
+    folded = !o.isOpen(openKey(i), false),
+    raw = o.isOpen(ctxKey(i), false)
   const f = fromOf(e.origin!),
     go = f.chat && link?.(f.chat.id).open,
     tone = { '--c': `var(--${f.tone})` } as CSSProperties
@@ -620,20 +671,23 @@ function From({ e, link }: { e: Ev<'user'>; link?: Link }) {
     framed = <pre className="log">{e.text}</pre>
   if (!f.strip)
     return (
-      <details
+      <Row
+        at={openKey(i)}
         className="tool recv-line"
         style={tone}
+        head={
+          <>
+            {glyph}
+            <b>{f.label}</b>
+            <span className="sum">
+              {f.what}: {f.text.split('\n', 1)[0]}
+            </span>
+            {time}
+          </>
+        }
       >
-        <summary>
-          {glyph}
-          <b>{f.label}</b>
-          <span className="sum">
-            {f.what}: {f.text.split('\n', 1)[0]}
-          </span>
-          {time}
-        </summary>
         {framed}
-      </details>
+      </Row>
     )
   return (
     <div
@@ -663,14 +717,17 @@ function From({ e, link }: { e: Ev<'user'>; link?: Link }) {
         <CopyBtn text={f.text} />
       </div>
       <div className="b">
-        <Fold>
+        <Fold
+          open={!folded}
+          toggle={() => o.toggle(openKey(i), !folded)}
+        >
           <Markdown text={f.text} />
         </Fold>
       </div>
       <button
         type="button"
         className="link small more"
-        onClick={() => setRaw(!raw)}
+        onClick={() => o.toggle(ctxKey(i), raw)}
       >
         {t('msg.asGot')}
       </button>
@@ -909,26 +966,33 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
 
 // The context a fork's first message took to its agent (its user event's context): folded, the source chat named.
 function CtxCard({
+  at,
   text,
   ctx,
   link,
 }: {
+  at: OpenKey
   text: string
   ctx?: { from?: string; title?: string; turns: number }
   link?: Link
 }) {
   const title = ctx?.title || (ctx?.from && link?.(ctx.from).title)
   return (
-    <details className="ctx-card">
-      <summary>
-        <span className="ctx-title">{title ? t('handoff.ctxFrom', { title }) : t('handoff.ctx')}</span>
-        <span className="dim">
-          {[...(ctx?.turns ? [tn('handoff.ctxTurns', ctx.turns)] : []), ctxSize(text)].join(' · ')}
-        </span>
-        <CopyBtn text={text} />
-      </summary>
+    <Row
+      at={at}
+      className="ctx-card"
+      head={
+        <>
+          <span className="ctx-title">{title ? t('handoff.ctxFrom', { title }) : t('handoff.ctx')}</span>
+          <span className="dim">
+            {[...(ctx?.turns ? [tn('handoff.ctxTurns', ctx.turns)] : []), ctxSize(text)].join(' · ')}
+          </span>
+          <CopyBtn text={text} />
+        </>
+      }
+    >
       <pre>{text}</pre>
-    </details>
+    </Row>
   )
 }
 
@@ -983,29 +1047,33 @@ function ItemBody({
           open = l?.open
         return (
           <div className="plan-block">
-            <details>
-              <summary>
-                {`◇ ${t('ap.planFrom')} `}
-                {open ? (
-                  <button
-                    className="link"
-                    onClick={(ev) => (ev.preventDefault(), open())}
-                  >
-                    {title}
-                  </button>
-                ) : (
-                  title
-                )}
-              </summary>
+            <Row
+              at={openKey(i)}
+              head={
+                <>
+                  {`◇ ${t('ap.planFrom')} `}
+                  {open ? (
+                    <button
+                      className="link"
+                      onClick={(ev) => (ev.preventDefault(), open())}
+                    >
+                      {title}
+                    </button>
+                  ) : (
+                    title
+                  )}
+                </>
+              }
+            >
               <Markdown text={i.e.text} />
-            </details>
+            </Row>
           </div>
         )
       }
       if (i.e.origin)
         return (
           <From
-            e={i.e}
+            i={i}
             link={link}
           />
         )
@@ -1015,6 +1083,7 @@ function ItemBody({
           {line}
           {i.e.context && (
             <CtxCard
+              at={ctxKey(i)}
               text={i.e.context}
               ctx={i.ctx}
               link={link}
@@ -1125,23 +1194,26 @@ function ItemBody({
     case 'done': {
       const out = report(i.e.output).trim()
       return (
-        <details
+        <Row
+          at={openKey(i)}
           className={`tool done${i.e.isError ? ' bad' : ''}`}
-          data-tool={i.e.id}
+          tool={i.e.id}
+          head={
+            <>
+              <Icon name={i.e.isError ? 'circleX' : isAgentTool(i.call?.name ?? '') ? 'sparkles' : 'terminal'} />
+              {i.call && (
+                <>
+                  <b>{i.call.name}</b>
+                  <span className="who-name">{withWho(agentWho(i.call.input), `"${summary(i.call.input)}"`)}</span>
+                </>
+              )}
+              <span className={i.e.isError ? 'err' : 'dim'}>{t(i.e.isError ? 'ev.failed' : 'ev.done')}</span>
+              <span className="hint">{out.split('\n')[0]}</span>
+            </>
+          }
         >
-          <summary>
-            <Icon name={i.e.isError ? 'circleX' : isAgentTool(i.call?.name ?? '') ? 'sparkles' : 'terminal'} />
-            {i.call && (
-              <>
-                <b>{i.call.name}</b>
-                <span className="who-name">{withWho(agentWho(i.call.input), `"${summary(i.call.input)}"`)}</span>
-              </>
-            )}
-            <span className={i.e.isError ? 'err' : 'dim'}>{t(i.e.isError ? 'ev.failed' : 'ev.done')}</span>
-            <span className="hint">{out.split('\n')[0]}</span>
-          </summary>
           <div className="group-body">{i.e.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />}</div>
-        </details>
+        </Row>
       )
     }
     case 'review':
@@ -1201,6 +1273,7 @@ function ItemBody({
           <FactorySayRow
             p={i.told}
             ts={i.call.ts}
+            at={openKey(i)}
           />
         )
       if (i.said && i.call && !asking && !i.result?.isError)
@@ -1220,8 +1293,11 @@ function ItemBody({
             to && (far ? { title: `${there ? there.title : to} · ${far}`, status: there?.status } : link?.(to))
         return (
           <div className={`plan-block${i.decision === 'deny' && !to ? ' denied' : ''}`}>
-            <details open={!i.decision}>
-              <summary>{planHead(plan, i.ans)}</summary>
+            <Row
+              at={openKey(i)}
+              dflt={!i.decision}
+              head={planHead(plan, i.ans)}
+            >
               <Markdown text={plan} />
               <div className="who dim small">
                 <CopyBtn text={plan} />
@@ -1235,7 +1311,7 @@ function ItemBody({
                   </MenuButton>
                 )}
               </div>
-            </details>
+            </Row>
             {to && (
               <div className="plan-note small">
                 {`${t('ap.planRunBy')} `}
@@ -1284,10 +1360,7 @@ export function GroupRow({
 }) {
   const h = foldHead(g.steps)
   return (
-    <div
-      className="group steps-fold"
-      data-tools={g.items.flatMap((i) => (i.k === 'tool' ? [i.id] : [])).join(' ')} // openTool unfolds it
-    >
+    <div className="group steps-fold">
       <button
         className="group-head ghost"
         aria-expanded={open}

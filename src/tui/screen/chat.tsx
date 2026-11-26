@@ -13,7 +13,7 @@ import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
-import { cardAt, ctxKey, duration, omittedIn, openKey } from '../../client/transcript.ts'
+import { cardAt, ctxKey, duration, omittedIn, openKey, type OpenKey } from '../../client/transcript.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { bareToolName, midTurn } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
@@ -47,7 +47,7 @@ import {
 } from '../transcript.tsx'
 import { C, Click, prsOf } from '../views.tsx'
 
-const NO_SEQS: ReadonlyMap<number, boolean> = new Map()
+const NO_SEQS: ReadonlyMap<OpenKey, boolean> = new Map()
 type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
   & Pick<
     Chat,
@@ -225,7 +225,7 @@ export function transcriptView(m: TranscriptViewModel) {
                           flexShrink={0}
                         >
                           {i.seq === briefSeq && i.k === 'user' && !open && !mine(i) ? (
-                            <Click click={() => toggleStep(i.seq)}>
+                            <Click click={() => toggleStep(openKey(i))}>
                               <text
                                 height={1}
                                 wrapMode="none"

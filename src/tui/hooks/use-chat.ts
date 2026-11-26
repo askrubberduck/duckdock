@@ -5,6 +5,7 @@ import { useCleared } from '../../client/cleared.ts'
 import { loadTickets, pendingApproval, pendingQuestion, state, type Key } from '../../client/store.ts'
 import { usePolled, onFactory, chatLane, hasPr, briefOf } from '../../client/ticket-lane.ts'
 import { planOf } from '../../client/tools.ts'
+import type { OpenKey } from '../../client/transcript.ts'
 import { type Client } from '../../client/types.ts'
 import { liveEvents } from '../../hostd/handoff.ts'
 import { type SessionEvent } from '../../protocol.ts'
@@ -81,9 +82,9 @@ export function useChat(m: ChatModel) {
     return liveEvents(evs ?? NONE).filter((e) => e.type === 'message' && !done.has(e.id))
   }, [evs])
   // steps opened or closed one by one (a click), this chat's; shown: how it shows now (a live group opens by itself)
-  const [opened, setOpened] = useState<{ k?: Key; seqs: Map<number, boolean> }>({ seqs: new Map() })
+  const [opened, setOpened] = useState<{ k?: Key; seqs: Map<OpenKey, boolean> }>({ seqs: new Map() })
   const toggleStep = useCallback(
-    (seq: number, shown?: boolean) =>
+    (seq: OpenKey, shown?: boolean) =>
       setOpened((o) => {
         const seqs = new Map(o.k === cur?.key ? o.seqs : [])
         seqs.set(seq, !(shown ?? seqs.get(seq) ?? false))

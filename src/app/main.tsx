@@ -50,7 +50,7 @@ import { linkActs } from './acts/links.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
 import { workspaceActs } from './acts/workspace.ts'
 import { commentBlock, type LineRange } from './changes.tsx'
-import { openTool } from './chat-rows.tsx'
+import { openTool } from './chat.tsx'
 import type { TextBox } from './chip-text.tsx'
 import { scriptDone, useDock, useScripts } from './dock.tsx'
 import type { Enqueue, FactoryCounts, FactoryView } from './factory.tsx'
@@ -1099,7 +1099,7 @@ function App({ client }: { client: Client }) {
           {
             open: (x) => sub.open(cur.key, key(cur.host.name, x.id)),
             create: () => subAt(cur),
-            show: (a) => openTool(a) || notify(t('sub.notLoaded')),
+            show: (a) => openTool(cur.key, a) || notify(t('sub.notLoaded')),
             cont: (a) => subAt(cur, undefined, subagentBrief(state.events.get(cur.key) ?? [], a)),
           },
         )
