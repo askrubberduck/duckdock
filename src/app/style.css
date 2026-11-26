@@ -2260,7 +2260,8 @@ button.link.omitted {
 .md-table tr:last-child td {
   border-bottom: none;
 }
-/* a code block: no header bar; its language (when set) and copy sit in a corner the code scrolls under */
+/* a code block: no header bar; its language (when set) and copy sit in a corner that the code keeps clear of:
+   --corner is the language's length (markdown.tsx), measured in the code's own wider ch */
 .md-code {
   position: relative;
   border: 1px solid var(--border);
@@ -2277,13 +2278,14 @@ button.link.omitted {
   gap: var(--sp-1);
   font: var(--text-xs)/var(--lh-xs) var(--font-mono);
   color: var(--fg-muted);
+  background: var(--surface-1); /* a first line wider than the block scrolls under it */
 }
 .md-code:is(:hover, :focus-within) .reveal {
   visibility: visible;
 }
 .md-code pre {
   margin: 0;
-  padding: var(--sp-3) calc(var(--h-sm) + var(--sp-8)) var(--sp-3) var(--sp-3);
+  padding: var(--sp-3) calc(var(--corner, 0ch) + var(--h-xs) + 2 * var(--sp-1) + var(--sp-2)) var(--sp-3) var(--sp-3);
   overflow-x: auto;
   white-space: pre;
   word-break: normal;

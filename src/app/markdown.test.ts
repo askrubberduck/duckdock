@@ -27,7 +27,7 @@ test('lists: bullets, nested, ordered start, tasks', () => {
 
 test('code fence → CodeBlock with lang and copy, plain before highlighting', () => {
   const h = html('```ts\nconst a = 1 < 2;\n```')
-  expect(h).toContain('<div class="md-code"><div class="corner"><span>ts</span>')
+  expect(h).toContain('<div class="md-code" style="--corner:2ch"><div class="corner"><span>ts</span>')
   expect(h).toContain('aria-label="Copy"')
   expect(h).toContain('<pre><code>const a = 1 &lt; 2;</code></pre>')
 })
