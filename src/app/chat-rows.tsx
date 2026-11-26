@@ -339,7 +339,9 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
   const open = useContext(Opens).isOpen(openKey(x), false)
   const k = useContext(ChatKey)
   const input = x.call?.input ?? x.ask?.input
-  const s = useMemo(() => stepOf(callOf(x), x.result, x.call?.ts), [x.call, x.ask, x.result])
+  const asking = !x.call && !!x.ask && !x.decision
+  const spin = callRuns(x.result, running, asking, !!k && taskRuns(k, x.id))
+  const s = useMemo(() => stepOf(callOf(x), x.result, x.call?.ts, spin), [x.call, x.ask, x.result, spin])
   if (x.sub || isAgentTool(x.call?.name ?? ''))
     return (
       <AgentRow
@@ -348,8 +350,6 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
       />
     )
   const bad = s.isError || denied(x.decision)
-  const asking = !x.call && !!x.ask && !x.decision
-  const spin = callRuns(x.result, running, asking, !!k && taskRuns(k, x.id))
   const out = x.result?.output ?? ''
   const [first, ...rest] = out.split('\n')
   const ch = s.change

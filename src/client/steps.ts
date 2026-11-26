@@ -82,7 +82,8 @@ const oneLine = (s: string) =>
 // A failure's line: the one giving the exit code when there is one (opencode's comes last), else the first.
 const errorLine = (s: string) => oneLine(s.match(/^.*\bexit(?:ed)?(?: with)? code\b.*$/im)?.[0] ?? s)
 
-// A step still without its result: its kind's live title ("Reading"), never the tool's raw name.
+// A running step's title by its kind ("Reading"), never the tool's raw name. An asking or cut step (no result, not
+// running) names its edit by the done row's noun, any other by its tool's label.
 const LIVE: Partial<Record<StepKind, MsgKey>> = {
   read: 'step.readLive',
   edit: 'step.editLive',
@@ -99,6 +100,7 @@ export function stepOf(
   c: CallLike,
   r?: Pick<Result, 'output' | 'isError' | 'diff' | 'patchCut'> & { ts?: number },
   at?: number,
+  runs = false, // the caller's callRuns: a missing result is not enough (an approval waits, a cut step stopped)
 ): Step {
   const kind = kindIn(c),
     { name, input } = c
@@ -106,7 +108,7 @@ export function stepOf(
   const change = r && !r.isError ? (r.diff ? diffChange(r.diff, r.patchCut) : changeOf(name, input, r.output)) : null
   const skill = kind === 'skill' ? (str(o.skill) ?? str(o.name)) : undefined
   const act = duckActOf(name),
-    duck = act && !r?.isError ? duckRow(name, input, r?.output) : undefined // a failed one: today's row
+    duck = act && !r?.isError ? duckRow(name, input, r?.output, runs) : undefined // a failed one: today's row
   const title = duck
     ? duck.verb
     : oneLine(
@@ -114,11 +116,13 @@ export function stepOf(
           ?? skill
           ?? (change
             ? t(change.write ? 'step.write' : 'step.edit')
-            : !r && LIVE[kind]
-              ? t(kind === 'edit' && WRITE.test(name) ? 'step.writeLive' : LIVE[kind])
-              : kind === 'read'
-                ? t('step.read')
-                : toolLabel(name)),
+            : !r && kind === 'edit'
+              ? t(WRITE.test(name) ? (runs ? 'step.writeLive' : 'step.write') : runs ? 'step.editLive' : 'step.edit')
+              : !r && runs && LIVE[kind]
+                ? t(LIVE[kind])
+                : kind === 'read' && r
+                  ? t('step.read')
+                  : toolLabel(name)),
       )
   // each file at its line: its own diff's, else (one file) the only diff's, whatever path that names
   const ls = kind === 'read' || kind === 'edit' ? (c.locations ?? []) : []
@@ -268,7 +272,7 @@ export function nowStep(
   pending?: { name: string; at: number },
 ): { text: string; at: number; carded?: never } | { carded: true } | undefined {
   if (pending && !hiddenTool(pending.name))
-    return { text: stepOf({ name: pending.name, input: {} }).title, at: pending.at }
+    return { text: stepOf({ name: pending.name, input: {} }, undefined, undefined, true).title, at: pending.at }
   const ended = new Set<string>()
   for (let i = evs.length - 1; i >= 0; i--) {
     const e = evs[i]!

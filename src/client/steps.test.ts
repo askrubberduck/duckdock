@@ -352,7 +352,7 @@ test('a failure reason that repeats the exit code of its end mark hides; another
 })
 
 // A step without its result reads as running ("posting to the feed", "Editing"), with it as done; in both languages.
-test('a running step has the live title, a done one the past title', () => {
+test('a running step has the live title, an asking or cut one a neutral title, a done one the past title', () => {
   const ok = { output: 'ok', isError: false }
   const calls: [string, object][] = [
     ['mcp__duckdock__feed_post', { text: 'hi' }],
@@ -363,27 +363,35 @@ test('a running step has the live title, a done one the past title', () => {
     ['Bash', { command: 'ls' }],
     ['Grep', { pattern: 'x' }],
   ]
-  const titles = () => calls.map(([name, input]) => [stepOf({ name, input }).title, stepOf({ name, input }, ok).title])
+  // running (callRuns), asking or cut (no result, not running), done
+  const titles = () =>
+    calls.map(([name, input]) => [
+      stepOf({ name, input }, undefined, 0, true).title,
+      stepOf({ name, input }).title,
+      stepOf({ name, input }, ok).title,
+    ])
   const was = locale()
+  const post = 'duckdock - feed_post (MCP)',
+    create = 'duckdock - ticket_create (MCP)'
   try {
     expect(titles()).toEqual([
-      ['posting to the feed', 'posted to the feed'],
-      ['creating', 'created'],
-      ['Reading', 'Read'],
-      ['Editing', 'Update'],
-      ['Writing', 'Write'],
-      ['Running', 'Bash'],
-      ['Searching', 'Grep'],
+      ['posting to the feed', post, 'posted to the feed'],
+      ['creating', create, 'created'],
+      ['Reading', 'Read', 'Read'],
+      ['Editing', 'Update', 'Update'],
+      ['Writing', 'Write', 'Write'],
+      ['Running', 'Bash', 'Bash'],
+      ['Searching', 'Grep', 'Grep'],
     ])
     setLang('ru')
     expect(titles()).toEqual([
-      ['пишу в ленту', 'написал в ленту'],
-      ['завожу', 'завёл'],
-      ['Читаю', 'Прочитал'],
-      ['Правлю', 'Правка'],
-      ['Пишу', 'Запись'],
-      ['Выполняю', 'Bash'],
-      ['Ищу', 'Grep'],
+      ['пишу в ленту', post, 'написал в ленту'],
+      ['завожу', create, 'завёл'],
+      ['Читаю', 'Read', 'Прочитал'],
+      ['Правлю', 'Правка', 'Правка'],
+      ['Пишу', 'Запись', 'Запись'],
+      ['Выполняю', 'Bash', 'Bash'],
+      ['Ищу', 'Grep', 'Grep'],
     ])
   } finally {
     setLang(was)

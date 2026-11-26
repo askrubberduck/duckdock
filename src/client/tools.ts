@@ -109,17 +109,19 @@ export const duckGlyph = (name: string) => DUCK(name)?.glyph
 export const firstLine = (s: string) => (s.split('\n').find((l) => l.trim()) ?? '').trim()
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 // A duckdock call's verb row: its verb, what it names (its keys link, ticket-links.ts) and, a read's, what a fold says
-// it read (saw). A create's keys are its result's (createdKeys). No output yet (the call runs): its verb's live form.
+// it read (saw). A create's keys are its result's (createdKeys). No output yet: a running call's verb in its live form,
+// an asking or cut one's (runs false) its tool's label.
 export function duckRow(
   name: string,
   input: unknown,
   output?: string,
+  runs = false,
 ): { verb: string; what: string; saw?: string } | undefined {
   const tool = DUCK(name) && bareToolName(name)
   if (!tool) return undefined
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const s = (k: string) => (typeof o[k] === 'string' ? (o[k] as string).trim() : '')
-  const v = (done: MsgKey, live: MsgKey) => t(output === undefined ? live : done)
+  const v = (done: MsgKey, live: MsgKey) => (output !== undefined ? t(done) : runs ? t(live) : toolLabel(name))
   const key = s('key'),
     at = (...xs: string[]) => xs.filter(Boolean).join(' ')
   switch (tool) {

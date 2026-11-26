@@ -848,7 +848,7 @@ export const Entry = memo(
         uses = agentUses(calls.length, i.step)
       const shell = !agent && stepOf(e).kind === 'shell'
       if (!open && !agent) {
-        const s = stepOf(e, r, e.ts),
+        const s = stepOf(e, r, e.ts, runs && !asking),
           ch = s.change,
           l = stepLook(s, runs, asking)
         const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : ''
@@ -924,7 +924,7 @@ export const Entry = memo(
         dup = agent && open && !r?.isError && saidBySub(last?.k === 'text' ? last.e.text : undefined, out)
       const ch = r && !agent ? stepOf(e, r).change : null
       const read = e.name === 'Read' && r && !r.isError
-      const duck = !ch && !agent ? stepOf(e, r) : undefined
+      const duck = !ch && !agent ? stepOf(e, r, undefined, runs && !asking) : undefined
       const name = agent
           ? t('step.agent')
           : ch

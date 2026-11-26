@@ -78,7 +78,7 @@ test('codex: a command shows the line its shell runs; a web search shows as a ro
     ...mapCodexNotification('item/completed', ws('bun docs'), started),
   ]
   expect(rows(es)).toEqual([
-    ['shell', 'Running', 'bun run test > /tmp/x', ''],
+    ['shell', 'Bash', 'bun run test > /tmp/x', ''],
     ['web', 'WebSearch', '', ''],
   ])
   expect(es.find((e) => e.type === 'tool_result')).toMatchObject({ id: 'w', output: 'bun docs' })

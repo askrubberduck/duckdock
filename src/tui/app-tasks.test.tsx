@@ -102,8 +102,7 @@ test("a running foreground subagent's row shows its latest step", async () => {
   await client.call('local', 'session.send', { session: s, text: 'audit' })
   await h.until(
     "the subagent's latest step",
-    (x) =>
-      x.includes('Subagent(auditor · Audit handlers)') && x.includes('2 tool uses · running · Reading src/server.ts'),
+    (x) => x.includes('Subagent(auditor · Audit handlers)') && x.includes('2 tool uses · running · Read src/server.ts'),
     12_000,
   )
 }, 20_000)
