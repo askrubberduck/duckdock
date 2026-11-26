@@ -65,7 +65,7 @@ const row = (s: Step) => [
 test('recorded claude turn: a command, then thinking; a result whose call is not in the log is no step', async () => {
   expect(steps(claude(await lines('claude-turn.jsonl'))).map(row)).toEqual([
     ['shell', 'Bash', 'touch a.txt', false, '', '', 1000],
-    ['think', 'Thinking', 'hm', false, '', '', null],
+    ['think', 'Thought', 'hm', false, '', '', null],
   ])
 })
 
@@ -81,7 +81,7 @@ test('recorded opencode turns: reasoning and shell steps, a failed exit says its
   expect(steps(await opencode('bypass')).map(row)).toEqual([
     [
       'think',
-      'Thinking',
+      'Thought',
       'The user wants me to run `sleep 3 && echo first` and reply with the single word first. Let me run it.',
       false,
       '',
@@ -89,7 +89,7 @@ test('recorded opencode turns: reasoning and shell steps, a failed exit says its
       null,
     ],
     ['shell', 'shell', 'sleep 3 && echo first', false, '', '', 1000],
-    ['think', 'Thinking', 'The user wants me to reply with the word second.', false, '', '', null],
+    ['think', 'Thought', 'The user wants me to reply with the word second.', false, '', '', null],
   ])
   expect(
     steps(await opencode('exit3'))
@@ -213,7 +213,7 @@ test("opencode edit, write and apply_patch; a codex update's unified diff; codex
     }),
   ])
   expect(steps(cx).map(row)).toEqual([
-    ['think', 'Thinking', '**Planning** the change', false, '', '', null],
+    ['think', 'Thought', '**Planning** the change', false, '', '', null],
     ['edit', 'Update', '/p/u.ts:2', false, '', '+1 -1', 1000],
   ])
 })

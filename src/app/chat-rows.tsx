@@ -487,7 +487,7 @@ function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
   const head = (
     <>
       <Mark l={stepLook({ kind: 'shell', isError: bad, done: !!end }, !end, false)} />
-      <b>!</b>
+      <b>{t('step.shell')}</b>
       <span className="sum mono">{i.e.command}</span>
       {live.age ?? (
         <span className="hint">

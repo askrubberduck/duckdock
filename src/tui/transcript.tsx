@@ -925,7 +925,13 @@ export const Entry = memo(
       const ch = r && !agent ? stepOf(e, r).change : null
       const read = e.name === 'Read' && r && !r.isError
       const duck = !ch && !agent ? stepOf(e, r) : undefined
-      const name = agent ? t('step.agent') : ch && !ch.write ? 'Update' : duck?.glyph ? duck.title : toolLabel(e.name),
+      const name = agent
+          ? t('step.agent')
+          : ch
+            ? t(ch.write ? 'step.write' : 'step.edit')
+            : duck?.glyph
+              ? duck.title
+              : toolLabel(e.name),
         what = ch ? stepOf(e, r).preview || changeAt(ch) : duck?.glyph ? duck.preview : arg,
         whom = agent ? agentWho(e.input) : undefined,
         room = width - 2 - name.length,

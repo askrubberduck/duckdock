@@ -479,7 +479,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   s.renderer.destroy()
   expect(clicked).toEqual([rowKey(3)]) // the Bash call's row opens it alone; other buttons open nothing
   expect(f.split('\n')).toEqual([
-    '✻ Thinking  I should check the rules.',
+    '✻ Thought  I should check the rules.',
     '✕ Check gh-stack  gh stack --help                    ✕ exit 128 · 1.0s',
     '✎ Update  a.ts                                                   +2 −1',
     `── turn 1 done · 6.0s · ${fmtTime(7000)}`, // look.ts turnFoot: the app's footer fields
@@ -585,7 +585,7 @@ test('a title or preview with \\r or control characters stays one row', async ()
   s.renderer.destroy()
   expect(f.split('\n')).toEqual([
     '$ List  ls                                                        1.0s',
-    '✻ Thinking  first',
+    '✻ Thought  first',
   ])
 })
 
