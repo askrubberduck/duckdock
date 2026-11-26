@@ -8,7 +8,7 @@ import { createMockClient } from '../client/mock.ts'
 import { foldCaption, foldHead } from '../client/steps.ts'
 import { state, timer } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
-import { collapse, duration, groupTurns, type Item, openKey, type Tool } from '../client/transcript.ts'
+import { collapse, duration, groupTurns, type Item, type Tool } from '../client/transcript.ts'
 import type { HostState } from '../client/types.ts'
 import { setLang } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
@@ -44,7 +44,6 @@ test('turns: user opens, steering inside, import tail without turn_start, footer
     [undefined, false, ['text']],
     [1, true, ['user', 'user', 'text']],
   ])
-  expect(ts[1]!.items.map((i) => i.k === 'user' && i.steer)).toEqual([false, true, false])
   expect(duration(ts[1]!)).toBe(7000 - 4000) // turn_start → turn_end
   // no turn_start: from the first event
   expect(duration(groupTurns(evs({ type: 'assistant_text', text: 'a' }, { type: 'turn_end', turn: 1 }))[0]!)).toBe(1000)
@@ -72,7 +71,7 @@ test('tools: call+result by id, orphan result, approval merged by id or its own 
   expect(turn!.items.flatMap((i) => (i.k === 'done' ? [[i.e.id, i.call]] : []))).toEqual([['orphan', undefined]]) // DD-180
 })
 
-test('collapse: 2+ steps fold, thinking counts, the last text stays, a running call goes inside a live group, an unanswered approval stays out', () => {
+test("collapse: 2+ steps fold, thinking counts, a text folds in but an ended turn's last, a running call goes inside a live group, an unanswered approval stays out", () => {
   const done = groupTurns(
     evs(
       { type: 'turn_start', turn: 1 },
@@ -89,6 +88,7 @@ test('collapse: 2+ steps fold, thinking counts, the last text stays, a running c
   )[0]!
   const shown = collapse(done)
   expect(kinds(shown)).toEqual(['group', 'text'])
+  expect(shown[0]!.k === 'group' && foldHead(shown[0]!.steps, shown[0]!.texts).count).toBe('3 tool uses, 1 message')
   expect(shown[0]!.k === 'group' && foldCaption(shown[0]!.steps)).toBe('read 2 files, 1 edit, 1 ✕')
 
   // the group's head sums its edits' lines (a failed edit changed nothing)
@@ -107,7 +107,7 @@ test('collapse: 2+ steps fold, thinking counts, the last text stays, a running c
     )[0]!,
   )
   expect(edits[0]!.k === 'group' && foldHead(edits[0]!.steps)).toEqual({
-    n: 3,
+    count: '3 tool uses',
     kinds: ['edit'],
     failed: 1,
     add: 4,
@@ -134,7 +134,10 @@ test('collapse: 2+ steps fold, thinking counts, the last text stays, a running c
       }),
     )[0]!,
   )
-  expect(thinking[0]!.k === 'group' && foldHead(thinking[0]!.steps)).toMatchObject({ n: 2, kinds: ['think', 'read'] })
+  expect(thinking[0]!.k === 'group' && foldHead(thinking[0]!.steps)).toMatchObject({
+    count: '1 tool use',
+    kinds: ['think', 'read'],
+  })
 
   // a running 4th call: inside the group, which is live
   const running = collapse(
@@ -178,28 +181,25 @@ test('collapse: 2+ steps fold, thinking counts, the last text stays, a running c
   expect(collapse(asking).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['group', 'q', '5']) // the approval in view
 })
 
-test("a fold's open key stays as texts before it join its run; a cut turn's fold is not live; a codex approval's own row is no step", () => {
-  const head: AgentEvent[] = [
-    { type: 'turn_start', turn: 1 },
-    { type: 'assistant_text', text: 'first' },
-    call('1'),
-    res('1'),
-    call('2'),
-    res('2'),
-  ]
-  const [before] = collapse(groupTurns(evs(...head))[0]!).filter((x) => x.k === 'group')
-  const [after] = collapse(groupTurns(evs(...head, { type: 'assistant_text', text: 'second' }))[0]!).filter(
-    (x) => x.k === 'group',
-  )
-  expect(after!.seq).not.toBe(before!.seq) // 'first' joined the run
-  expect(openKey(after!)).toBe(openKey(before!))
+test("a running turn's last fold unfolds between its steps till a row outside it comes; a cut turn's fold is not live; a codex approval's own row is no step", () => {
+  const head: AgentEvent[] = [{ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), res('2')]
+  expect(collapse(groupTurns(evs(...head))[0]!)).toMatchObject([{ k: 'group', live: false, unfold: true }])
+  // a running turn's text folds in (it may not be its last); a row outside the fold closes it
+  expect(collapse(groupTurns(evs(...head, { type: 'assistant_text', text: 'said' }))[0]!)).toMatchObject([
+    { k: 'group', unfold: true, texts: 1 },
+  ])
+  expect(collapse(groupTurns(evs(...head, { type: 'user', text: 'more' }))[0]!)).toMatchObject([
+    { k: 'group', unfold: false },
+    { k: 'user' },
+  ])
+  expect(collapse(groupTurns(evs(...head, { type: 'turn_end', turn: 1 }))[0]!)).toMatchObject([{ unfold: false }])
 
   // an interrupt without turn_end: the next turn_start cuts the turn, its unfinished call runs no more
   const [cut] = groupTurns(
     evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), { type: 'turn_start', turn: 2 }),
   )
   expect(cut!.cut).toBe(true)
-  expect(collapse(cut!)).toMatchObject([{ k: 'group', live: false }])
+  expect(collapse(cut!)).toMatchObject([{ k: 'group', live: false, unfold: false }])
 
   const codex = (more: AgentEvent[]) =>
     collapse(
@@ -217,7 +217,7 @@ test("a fold's open key stays as texts before it join its run; a cut turn's fold
   expect(codex([]).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['q', 'b']) // one step: no fold
   const two = codex([call('c'), res('c')])
   expect(two).toMatchObject([{ k: 'group', live: false }])
-  expect(two[0]!.k === 'group' && foldHead(two[0]!.steps).n).toBe(2)
+  expect(two[0]!.k === 'group' && foldHead(two[0]!.steps).count).toBe('2 tool uses')
 })
 
 test('a fold says what was done, commands with their result, and keeps its lines; ToolSearch shows nowhere and counts in no fold', () => {
@@ -249,7 +249,7 @@ test('a fold says what was done, commands with their result, and keeps its lines
   // the head: its count, kinds and +/-; the caption only its tooltip
   const h = head().replaceAll('<!-- -->', '')
   expect(h).toContain('title="read 3 files, 1 edit, 1 command"')
-  expect(h).toContain('<span>5 steps</span>')
+  expect(h).toContain('<span>5 tool uses, 1 message</span>')
   expect(h).toContain('<span class="stat"><span class="add">+1</span> <span class="del">−2</span>')
   expect(h.match(/<svg/g)).toHaveLength(4) // the chevron, then read, edit, shell once each
   setLang('ru')
@@ -358,7 +358,6 @@ test('a turn without turn_end is cut by the next turn_start; its trailing user m
     [1, true, ['user', 'tool']],
     [2, false, ['user', 'text']],
   ])
-  expect(ts[1]!.items[0]).toMatchObject({ k: 'user', steer: false })
 })
 
 test('a handoff after a turn is a row of its own; the next message opens a new turn', () => {
@@ -1035,26 +1034,6 @@ test("an opened step reads its allow; a background task's failure is in err; a l
   expect(html(step!)).toContain('<div class="decided">always allowed</div>')
   expect(html(failed!)).toContain('<span class="err">connection refused</span>')
   expect(html(late!)).toContain('<b>Background task</b>')
-})
-
-test('a message sent during a turn keeps its steer word in view; its time and copy show on hover', () => {
-  const html = renderToString(
-    createElement(Chat, {
-      k: 'h/s',
-      agent: 'claude',
-      status: 'working',
-      ws: 'w',
-      dir: '/w',
-      approve: () => {},
-      changes: () => {},
-      link: () => ({ title: '' }),
-      image: () => new Promise<never>(() => {}),
-      events: evs({ type: 'user', text: 'go' }, { type: 'turn_start', turn: 1 }, { type: 'user', text: 'more' }),
-    }),
-  )
-  expect(html).toMatch(
-    /<div class="who reveal"><span class="steer-mark">during the turn<\/span><span>·<\/span><span title/,
-  )
 })
 
 test('a subagent outliving its turn (a codex child) keeps its steps, results and progress under its Agent call', () => {

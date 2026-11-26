@@ -181,10 +181,13 @@ export function foldCaption(steps: Step[]) {
 
 // A run of back-to-back steps (tool calls and thinking) folds into one row from this many on.
 export const FOLD_MIN = 2
-// A fold's head, the app's and the TUI's: its step count, its steps' kinds (each once, in step order, at most 4), how
-// many failed and the lines they changed; its caption (foldCaption) is its tooltip only.
-export const foldHead = (steps: Step[]) => ({
-  n: steps.length,
+// A fold's head, the app's and the TUI's: "3 tool uses, 1 message" (thinking counts in neither), its steps' kinds
+// (each once, in step order, at most 4), how many failed and the lines they changed; its caption (foldCaption) is its
+// tooltip only.
+export const foldHead = (steps: Step[], texts = 0) => ({
+  count: [tn('count.toolUses', steps.filter((s) => s.kind !== 'think').length), texts && tn('count.messages', texts)]
+    .filter(Boolean)
+    .join(', '),
   kinds: [...new Set(steps.map((s) => s.kind))].slice(0, 4),
   failed: steps.filter((s) => s.isError).length,
   add: steps.reduce((n, s) => n + (s.change?.add ?? 0), 0),

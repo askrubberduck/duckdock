@@ -67,6 +67,7 @@ import {
   rowKey,
   type OpenKey,
   type Group,
+  foldTail,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
@@ -1104,7 +1105,7 @@ function ItemBody({
       )
       if (card && !i.e.text && !i.e.images?.length && !i.e.files?.length) return card
       const msg = (
-        <div className={`msg-user${i.steer ? ' steer' : ''}`}>
+        <div className="msg-user">
           {k && image ? (
             <MsgText
               k={k}
@@ -1123,12 +1124,6 @@ function ItemBody({
             )
           )}
           <div className="who reveal">
-            {i.steer && (
-              <>
-                <span className="steer-mark">{t('chat.steer')}</span>
-                <span>·</span>
-              </>
-            )}
             <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span>
             <CopyBtn
               text={i.e.text}
@@ -1380,27 +1375,22 @@ export function GroupRow({
   running,
 }: {
   g: Group
-  open: boolean
+  open: boolean | 'last' // last: a running fold the human did not toggle, its latest step alone
   toggle: () => void
   running: boolean
 }) {
-  const h = foldHead(g.steps)
+  const h = foldHead(g.steps, g.texts)
   return (
     <div className="group steps-fold">
       <button
         className="group-head ghost"
-        aria-expanded={open}
+        aria-expanded={open === true}
         onClick={toggle}
         title={foldCaption(g.steps)}
       >
-        <span className="slot">
-          <Icon
-            name={open ? 'chevronDown' : 'chevronRight'}
-            size={12}
-          />
-        </span>
+        <Chev />
         {g.live && <span className="spin" />}
-        <span>{tn('count.steps', h.n)}</span>
+        <span>{h.count}</span>
         <span className="kinds">
           {h.kinds.map((k) => (
             <Icon
@@ -1421,7 +1411,7 @@ export function GroupRow({
       </button>
       {open && (
         <div className="group-body">
-          {g.items.map((i) => (
+          {(open === 'last' ? foldTail(g) : g.items).map((i) => (
             <ItemView
               key={i.seq}
               i={i}

@@ -438,7 +438,14 @@ export function QuestionCard({ q, answer }: { q: Ev<'question'>; answer: (answer
             className="q-opt q-other"
             aria-checked={!!own(i)}
           >
-            <span className="q-mark" />
+            <span className="q-mark">
+              {x.multi && own(i) && (
+                <Icon
+                  name="check"
+                  size={10}
+                />
+              )}
+            </span>
             <input
               key={i}
               type={x.secret ? 'password' : 'text'}

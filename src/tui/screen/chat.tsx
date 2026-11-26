@@ -148,9 +148,9 @@ export function transcriptView(m: TranscriptViewModel) {
           open={openLink}
         />
       ))
-  // what the human opened or closed in this chat; a live group opens by itself
+  // what the human opened or closed in this chat; a running group shows its latest step by itself
   const seqs = opened.k === cur?.key ? opened.seqs : NO_SEQS,
-    mine = (i: Shown) => seqs.get(openKey(i)) ?? (i.k === 'group' && i.live)
+    mine = (i: Shown) => seqs.get(openKey(i)) ?? (i.k === 'group' && i.unfold && ('last' as const))
   // no chat title: the open tab shows it; model, limits, cost and age are on the status line
   const rv = ws?.review,
     verdict = rv ? `${t('review.chip', { mark: rv.pass === null ? '…' : rv.pass ? '✓' : '✕', n: rv.round })} · ` : '' // first: the title is cut at its end

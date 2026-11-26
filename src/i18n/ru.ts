@@ -55,6 +55,7 @@ export const ru: Record<keyof typeof en, string> = {
   'count.turns': '{n} ход|{n} хода|{n} ходов',
   'count.turnsShort': '{n}х',
   'count.toolUses': '{n} вызов инструмента|{n} вызова инструментов|{n} вызовов инструментов',
+  'count.messages': '{n} сообщение|{n} сообщения|{n} сообщений',
 
   'notify.approval': 'ждёт подтверждения: {tool}',
   'notify.question': 'задал вопрос',
@@ -286,7 +287,6 @@ export const ru: Record<keyof typeof en, string> = {
   'chat.suggestion': '{text}  (Tab — взять)',
   'chat.placeholderPhone': 'Сообщение',
   'chat.pick': 'Выберите воркспейс или',
-  'chat.steer': 'во время хода',
   'chat.copy': 'Копировать',
   'signin.title': 'Вход в {agent} на {host}',
   'signin.start': 'Запускаем вход…',

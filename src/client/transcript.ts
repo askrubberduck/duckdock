@@ -39,7 +39,7 @@ export type Tool = {
 
 export type Item =
   // ctx: a user event's context (a fork's first message): the chat it came from, the turns before it
-  | { k: 'user'; seq: number; e: Ev<'user'>; steer: boolean; ctx?: { from?: SessionId; title?: string; turns: number } }
+  | { k: 'user'; seq: number; e: Ev<'user'>; ctx?: { from?: SessionId; title?: string; turns: number } }
   | { k: 'text'; seq: number; e: Ev<'assistant_text'> }
   | { k: 'think'; seq: number; e: Ev<'thinking'> }
   | { k: 'error'; seq: number; e: Ev<'error'> }
@@ -63,8 +63,10 @@ export interface Group {
   seq: number
   items: Item[]
   steps: Step[] // its tools' and thinking's (foldHead, foldCaption)
-  key: number // its first step's seq: what opens it (openKey), the same as texts before it join the run
+  texts: number // the agent's texts in it
+  key: number // its first step's seq: what opens it (openKey)
   live: boolean // a call in it runs: no result yet, its turn neither ended nor cut
+  unfold: boolean // shows its latest step by itself: live, or its running turn's last run (no row outside it came yet)
 }
 
 // A run of board posts with one chat (boardRuns), folded into one row at its last member; its members leave their
@@ -204,7 +206,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         const dead = live && cur!.started ? cur! : undefined
         const tail = dead ? dead.items.splice(dead.items.findLastIndex((i) => i.k !== 'user') + 1) : []
         if (dead) dead.cut = true
-        Object.assign(open(e), { started: true, n: e.turn }).items.push(...tail.map((i) => ({ ...i, steer: false })))
+        Object.assign(open(e), { started: true, n: e.turn }).items.push(...tail)
       }
     } else if (e.type === 'user') {
       const before = (x: SessionEvent) => x.seq < e.seq
@@ -220,7 +222,6 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         k: 'user',
         seq: e.seq,
         e,
-        steer: !!(live && cur!.started),
         ...(ctx && { ctx }),
       })
     } else {
@@ -289,8 +290,9 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   return turns
 }
 
-// Always shown: user messages, errors, an unanswered approval and the turn's last text. What lies between folds into
-// a group once it holds FOLD_MIN steps (tool calls and thinking); a running call goes inside, its group live.
+// Always shown: user messages, errors, an unanswered approval and an ended turn's last text. What lies between,
+// the agent's other texts too, folds into a group once it holds FOLD_MIN steps (tool calls and thinking); a running
+// call goes inside, its group live.
 export const planItem = (i: Item) =>
   i.k === 'tool' ? planOf(i.ask ?? (i.call && { tool: i.call.name, input: i.call.input })) : undefined
 
@@ -315,9 +317,13 @@ export const tsOf = (i: Item | Group | Thread): number =>
 // Where a turn's lane cards begin: its earliest item, as the user message that opens it precedes its turn_start.
 export const turnFrom = (turn: Turn) => Math.min(turn.start, ...turn.items.map(tsOf))
 
+// A running fold the human did not toggle (Group.unfold): its latest step, and the calls that still run beside it.
+export const foldTail = (g: Group) =>
+  g.items.filter((i, j) => j === g.items.length - 1 || (i.k === 'tool' && !!i.call && !i.result))
+
 // cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
 export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
-  const lastText = turn.items.findLast((i) => i.k === 'text')
+  const lastText = (turn.end || turn.cut) && turn.items.findLast((i) => i.k === 'text') // a running turn's may not be
   const keep = (i: Item) =>
     i.k === 'user'
     || i.k === 'shell'
@@ -337,7 +343,7 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
     || (i.k === 'tool' && !!i.ask && !i.decision) // waits for the human: in view
   const out: (Item | Group)[] = []
   let run: Item[] = []
-  const flush = () => {
+  const flush = (tail = false) => {
     // steps: calls and thinking; a codex approval's own row (no call) is none, and runs nothing
     const at = run.flatMap((i) =>
         i.k === 'tool' && i.call
@@ -347,6 +353,7 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
             : [],
       ),
       steps = at.map((x) => x.step)
+    const live = !turn.end && !turn.cut && run.some((i) => i.k === 'tool' && !!i.call && !i.result)
     if (steps.length < FOLD_MIN) out.push(...run)
     else
       out.push({
@@ -355,7 +362,9 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
         key: at[0]!.seq,
         items: run,
         steps,
-        live: !turn.end && !turn.cut && run.some((i) => i.k === 'tool' && !!i.call && !i.result),
+        texts: run.filter((i) => i.k === 'text').length,
+        live,
+        unfold: live || (tail && !turn.end && !turn.cut),
       })
     run = []
   }
@@ -363,7 +372,7 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
     if (run.length && cuts.some((c) => c >= tsOf(run.at(-1)!) && c < tsOf(i))) flush()
     keep(i) ? (flush(), out.push(i)) : run.push(i)
   }
-  flush()
+  flush(true)
   return out
 }
 

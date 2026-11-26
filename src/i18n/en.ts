@@ -55,6 +55,7 @@ export const en = {
   'count.turns': '{n} turn|{n} turns',
   'count.turnsShort': '{n}t',
   'count.toolUses': '{n} tool use|{n} tool uses',
+  'count.messages': '{n} message|{n} messages',
 
   'notify.approval': 'needs approval: {tool}',
   'notify.question': 'asks you a question',
@@ -283,7 +284,6 @@ export const en = {
   'chat.suggestion': '{text}  (Tab takes it)',
   'chat.placeholderPhone': 'Message',
   'chat.pick': 'Pick a workspace, or',
-  'chat.steer': 'during the turn',
   'chat.copy': 'Copy',
   'signin.title': 'Sign in to {agent} on {host}',
   'signin.start': 'Starting the sign-in…',
