@@ -4,7 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { creditsText } from '../client/models.ts'
+import { creditsText, primaryWindows, windowGrid, windowLabel, windowPace } from '../client/models.ts'
 import type { AgentUsage, Session } from '../protocol.ts'
 import { ContextChip } from './usage.tsx'
 
@@ -91,4 +91,25 @@ test("a host's login switched from a subscription to a key: the key's reading re
     spent: { day: 1.2, month: 34.1, unpriced: false },
   })
   expect(html).toContain('$34.10')
+})
+
+test('scoped 5h and week windows localize, grid and pace like bare windows; strip shows first two', async () => {
+  const now = Date.parse('2026-11-26T12:00:00Z')
+  const w5 = { label: '5h:Gemini', usedPercent: 26, resetsAt: now + 2 * 3_600_000 }
+  const ww = { label: 'week:Gemini', usedPercent: 6, resetsAt: now + 5 * 86_400_000 }
+  const w3 = { label: '5h:Claude and GPT', usedPercent: 10, resetsAt: null }
+  expect(windowLabel('5h:Gemini')).toBe('5-hour · Gemini')
+  expect(windowLabel('5h:Gemini', true)).toBe('5h · Gemini')
+  expect(windowGrid('5h:Gemini')).toEqual({ groups: 5, per: 3 })
+  expect(windowPace(w5, now)).toBeCloseTo(0.6, 5)
+  expect(creditsText({ balance: '42', source: 'antigravity' })).toContain('42')
+  expect(primaryWindows([w5, ww, w3])).toEqual([w5, ww])
+  const html = await strip('e', {
+    account: { kind: 'subscription' },
+    windows: [w5, ww, w3],
+    fetchedAt: now,
+  })
+  expect(html).toContain('5-hour · Gemini')
+  expect(html).toContain('Week · Gemini')
+  expect(html).toContain('5-hour · Claude and GPT: 10%')
 })

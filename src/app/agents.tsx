@@ -61,16 +61,16 @@ import { Version } from './ui/version.tsx'
 import { Usage, useUsage } from './usage.tsx'
 
 // An agent's sign-in (one table, no agent branch): two cards, its CLI login first, then an API key (the env the agent
-// reads and the hostd secret behind it) or none, and why; or, with no cards, providers from the agent's catalog
+// reads and the hostd secret behind it); or, with no cards, providers from the agent's catalog
 // (agent-providers.tsx: a key, each a secret <AGENT>_<VAR> opencode reads from env, or the provider's own sign-in,
 // which is what its CLI login is). codex's key goes through a provider of duckdock's own (adapters/codex.ts
-// codexConfig): its ChatGPT login in ~/.codex/auth.json stays. agy takes no key.
-type Second = { key: { env: string; secret: string } } | { providers: true } | { none: MsgKey }
+// codexConfig): its ChatGPT login in ~/.codex/auth.json stays.
+type Second = { key: { env: string; secret: string } } | { providers: true }
 const SIGNIN: Record<AgentKind, Second> = {
   claude: { key: AGENT_TRAITS.claude.key },
   codex: { key: AGENT_TRAITS.codex.key },
   opencode: { providers: true },
-  antigravity: { none: 'agents.noKey.antigravity' },
+  antigravity: { key: AGENT_TRAITS.antigravity.key },
 }
 // The second card in use on this host: its key, or one of its provider keys, set as the agent's env reference.
 function secondOn(a: AgentKind, hs: HostSettings | null | undefined) {
@@ -233,7 +233,7 @@ export function AgentBody({
   const used = secondOn(a, hs)
   const [want, setWant] = useState<'cli' | 'second' | null>(null)
   // A providers agent has no choice: its CLI login is one provider's sign-in, listed and added among its providers.
-  const mode = 'providers' in second ? 'second' : 'none' in second ? 'cli' : (want ?? (used ? 'second' : 'cli'))
+  const mode = 'providers' in second ? 'second' : (want ?? (used ? 'second' : 'cli'))
   const set = (k: keyof AgentSettings) => (v: string) => s.go(() => setHost({ agents: { [a]: { [k]: v || null } } }))
   // A root host's way out (rootPatch): its env var lands in an open raw-env draft too.
   const fixRoot = (how: RootFix) =>
@@ -293,21 +293,14 @@ export function AgentBody({
         : auth?.auth === 'missing'
           ? ['warn', 'agents.status.missing']
           : null
-  const card = (
-    on: boolean,
-    icon: 'terminal' | 'key',
-    label: string,
-    sub: string | undefined,
-    act: () => unknown,
-    na = false,
-  ) => (
+  const card = (on: boolean, icon: 'terminal' | 'key', label: string, sub: string | undefined, act: () => unknown) => (
     <button
       type="button"
       role="radio"
       aria-checked={on}
       className={`auth-card${on ? ' on' : ''}`}
       onClick={act}
-      disabled={na || sign.busy}
+      disabled={sign.busy}
     >
       <Icon
         name={icon}
@@ -351,17 +344,9 @@ export function AgentBody({
               aria-label={t('agents.signin')}
             >
               {card(mode === 'cli', 'terminal', t('agents.cli'), loginCmd(a).join(' '), toCli)}
-              {card(
-                mode === 'second',
-                'key',
-                t('agents.api'),
-                'key' in second ? second.key.env : undefined,
-                () => setWant('second'),
-                'none' in second,
-              )}
+              {card(mode === 'second', 'key', t('agents.api'), second.key.env, () => setWant('second'))}
             </div>
           )}
-          {'none' in second && <small className="dim">{t(second.none)}</small>}
           {mode === 'second' && 'key' in second && (
             <KeyField
               name={second.key.secret}

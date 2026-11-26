@@ -77,23 +77,32 @@ export function nextEffort(efforts: string[], cur: string) {
 }
 
 // Usage display.
-// A usage window's name ("5-hour", "Week · opus"); short: the TUI status line's ("5h", "wk").
+// A usage window's name ("5-hour", "5-hour · Gemini", "Week · opus"); short: the TUI status line's ("5h", "wk").
 export function windowLabel(l: string, short = false) {
-  const week = t(short ? 'tui.week' : 'usage.week')
+  const h5 = t(short ? 'tui.5h' : 'usage.5h'),
+    week = t(short ? 'tui.week' : 'usage.week')
   return l === '5h'
-    ? t(short ? 'tui.5h' : 'usage.5h')
+    ? h5
     : l === 'week'
       ? week
-      : l.startsWith('week:')
-        ? `${week} · ${l.slice(5)}`
-        : l
+      : l.startsWith('5h:')
+        ? `${h5} · ${l.slice(3)}`
+        : l.startsWith('week:')
+          ? `${week} · ${l.slice(5)}`
+          : l
+}
+// The primary plan windows (the strip and TUI status bar): the bare 5h and week, else the first two (a multi-group
+// plan's first group).
+export function primaryWindows(ws: UsageWindow[]) {
+  const main = ws.filter((w) => w.label === '5h' || w.label === 'week')
+  return main.length ? main : ws.slice(0, 2)
 }
 // A window's length by its label, in its units: the hours of "5h", the days of a week; null: not known.
 const SPANS: Record<string, { n: number; ms: number; unit: 'h' | 'd' }> = {
   '5h': { n: 5, ms: 5 * 3_600_000, unit: 'h' },
   week: { n: 7, ms: 7 * 86_400_000, unit: 'd' },
 }
-const windowSpan = (l: string) => SPANS[l.startsWith('week') ? 'week' : l] ?? null
+const windowSpan = (l: string) => SPANS[l.startsWith('5h') ? '5h' : l.startsWith('week') ? 'week' : l] ?? null
 // A gauge's grid (the app's Gauge, the TUI's gaugeText): a window's hours, 3 segments each, or days, 2 each; the
 // context's 4 groups of 4; else 20 segments in one group.
 const PER = { h: 3, d: 2 }
@@ -153,7 +162,7 @@ const money = (x: number, currency = 'USD') =>
   new Intl.NumberFormat(locale(), { style: 'currency', currency }).format(x)
 export function creditsText(c: NonNullable<AgentUsage['credits']>) {
   if (c.unlimited) return t('usage.unlimited')
-  if (c.source === 'codex') return t('usage.balance', { n: c.balance ?? '0' })
+  if (c.source === 'codex' || c.source === 'antigravity') return t('usage.balance', { n: c.balance ?? '0' })
   if (c.source === 'openrouter')
     return c.limit != null
       ? t('usage.remaining', { left: money(Number(c.balance ?? 0)), limit: money(c.limit) })

@@ -1561,7 +1561,6 @@ export const en = {
   'agents.signin': 'Sign-in',
   'agents.cli': 'CLI login',
   'agents.api': 'API key',
-  'agents.noKey.antigravity': 'agy takes no API key. Sign in with the CLI: agy signs in on its first start.',
   'agents.status.ok': 'Signed in',
   'agents.status.missing': 'Not signed in',
   'agents.status.unknown': 'Sign-in state unknown',

@@ -40,6 +40,13 @@ test('sign-in displays the method and identity reported by each CLI', () => {
     who: 'Anthropic, OpenAI',
   })
   expect(signInLook('antigravity', { auth: 'ok', detail: 'signed in' }).method).toBeUndefined()
+  expect(signInLook('antigravity', { auth: 'ok', detail: 'signed in', info: [['login', 'Google']] }).method).toBe(
+    'Google',
+  )
+  expect(signInLook('antigravity', { auth: 'ok', detail: '', info: [['login', 'GEMINI_API_KEY']] })).toMatchObject({
+    method: t('agents.api'),
+    who: 'GEMINI_API_KEY',
+  })
 })
 
 test('a detected loss shows the old login method and the elapsed time', () => {

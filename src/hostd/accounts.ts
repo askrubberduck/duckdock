@@ -153,7 +153,11 @@ const RESOLVE: Record<
     resolve: async (agent, env, _o, unknown) =>
       env.OPENROUTER_API_KEY ? apiKey(agent, env.OPENROUTER_API_KEY, 'openrouter') : unknown,
   },
-  antigravity: { cached: false, resolve: async (_agent, _env, _o, unknown) => unknown },
+  antigravity: {
+    cached: false,
+    resolve: async (agent, env, _o, unknown) =>
+      env.GEMINI_API_KEY ? apiKey(agent, env.GEMINI_API_KEY, 'gemini') : unknown,
+  },
 }
 const resolve = (agent: AgentKind, env: Env, o: Opts) =>
   RESOLVE[agent].resolve(agent, env, o, { id: 'unknown', agent, kind: 'other' })

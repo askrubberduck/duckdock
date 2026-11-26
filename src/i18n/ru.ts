@@ -1566,7 +1566,6 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.signin': 'Вход',
   'agents.cli': 'Вход через CLI',
   'agents.api': 'API-ключ',
-  'agents.noKey.antigravity': 'agy не принимает API-ключ. Войдите через CLI: agy входит при первом запуске.',
   'agents.status.ok': 'Вход выполнен',
   'agents.status.missing': 'Вход не выполнен',
   'agents.status.unknown': 'Состояние входа неизвестно',
