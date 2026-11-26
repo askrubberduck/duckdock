@@ -1,5 +1,5 @@
 import { lineOf } from '../diff.ts'
-import { t, tn } from '../i18n/index.ts'
+import { t, tn, type MsgKey } from '../i18n/index.ts'
 // A transcript step as one row, shared by the app and the TUI: what kind it is (its icon), a title (the agent's own
 // description when it gives one), a short preview (command, path, pattern), whether it failed and how, the lines
 // it changed and how long it took.
@@ -82,6 +82,15 @@ const oneLine = (s: string) =>
 // A failure's line: the one giving the exit code when there is one (opencode's comes last), else the first.
 const errorLine = (s: string) => oneLine(s.match(/^.*\bexit(?:ed)?(?: with)? code\b.*$/im)?.[0] ?? s)
 
+// A step still without its result: its kind's live title ("Reading"), never the tool's raw name.
+const LIVE: Partial<Record<StepKind, MsgKey>> = {
+  read: 'step.readLive',
+  edit: 'step.editLive',
+  shell: 'step.shellLive',
+  search: 'step.searchLive',
+}
+const WRITE = /^(write|write_file|write_to_file)$/i
+
 // A call (or, before it comes, an approval's tool and input) with its result once it came: the result's diff, else
 // one worked out from the call (an older log, an import). Its preview: the file it works on, at the line its first
 // change is ("src/x.ts:42"; several files: each so, comma-separated) for a read or an edit, else what its input says (a search's
@@ -105,9 +114,11 @@ export function stepOf(
           ?? skill
           ?? (change
             ? t(change.write ? 'step.write' : 'step.edit')
-            : kind === 'read'
-              ? t('step.read')
-              : toolLabel(name)),
+            : !r && LIVE[kind]
+              ? t(kind === 'edit' && WRITE.test(name) ? 'step.writeLive' : LIVE[kind])
+              : kind === 'read'
+                ? t('step.read')
+                : toolLabel(name)),
       )
   // each file at its line: its own diff's, else (one file) the only diff's, whatever path that names
   const ls = kind === 'read' || kind === 'edit' ? (c.locations ?? []) : []

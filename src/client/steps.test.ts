@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { mapClaudeMessage } from '../adapters/claude.ts'
 import { mapCodexNotification } from '../adapters/codex.ts'
 import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
+import { locale, setLang } from '../i18n/index.ts'
 import type { AdapterEvent, SessionEvent } from '../protocol.ts'
 import {
   exitCode,
@@ -298,11 +299,11 @@ test("a command's end, exit code, live lines; the working line's step is the lat
     carded: true,
   })
   expect(nowStep([...evs, ev({ type: 'shell', id: 'd', command: 'ls' }, 4)])).toEqual({ carded: true })
-  expect(nowStep(evs, { name: 'edit', at: 5000 })).toEqual({ text: 'edit', at: 5000 }) // a call still being written
-  // its row's title (stepOf), never the raw name
+  // a call still being written: its row's title (stepOf), never the raw name
   const now = (name: string) => nowStep(evs, { name, at: 5000 })
-  expect([now('mcp__duckdock__feed_post'), now('mcp__linear__get_issue')]).toEqual([
-    { text: 'posted to the feed', at: 5000 },
+  expect([now('edit'), now('mcp__duckdock__feed_post'), now('mcp__linear__get_issue')]).toEqual([
+    { text: 'Editing', at: 5000 },
+    { text: 'posting to the feed', at: 5000 },
     { text: 'linear - get_issue (MCP)', at: 5000 },
   ])
   // ToolSearch is no step: neither written nor running
@@ -348,4 +349,43 @@ test('a failure reason that repeats the exit code of its end mark hides; another
   expect(failReason('Exit code 1: database connection refused', 1)).toBe('Exit code 1: database connection refused')
   expect(failReason('exited with code 1.', 1)).toBeUndefined()
   expect(failReason('Exit code 1', undefined)).toBe('Exit code 1') // no end mark: the reason is all there is
+})
+
+// A step without its result reads as running ("posting to the feed", "Editing"), with it as done; in both languages.
+test('a running step has the live title, a done one the past title', () => {
+  const ok = { output: 'ok', isError: false }
+  const calls: [string, object][] = [
+    ['mcp__duckdock__feed_post', { text: 'hi' }],
+    ['mcp__duckdock__ticket_create', { items: [] }],
+    ['Read', { file_path: 'a.ts' }],
+    ['Edit', { file_path: 'a.ts', old_string: 'a', new_string: 'b' }],
+    ['write', { filePath: 'a.ts', content: 'x' }],
+    ['Bash', { command: 'ls' }],
+    ['Grep', { pattern: 'x' }],
+  ]
+  const titles = () => calls.map(([name, input]) => [stepOf({ name, input }).title, stepOf({ name, input }, ok).title])
+  const was = locale()
+  try {
+    expect(titles()).toEqual([
+      ['posting to the feed', 'posted to the feed'],
+      ['creating', 'created'],
+      ['Reading', 'Read'],
+      ['Editing', 'Update'],
+      ['Writing', 'Write'],
+      ['Running', 'Bash'],
+      ['Searching', 'Grep'],
+    ])
+    setLang('ru')
+    expect(titles()).toEqual([
+      ['пишу в ленту', 'написал в ленту'],
+      ['завожу', 'завёл'],
+      ['Читаю', 'Прочитал'],
+      ['Правлю', 'Правка'],
+      ['Пишу', 'Запись'],
+      ['Выполняю', 'Bash'],
+      ['Ищу', 'Grep'],
+    ])
+  } finally {
+    setLang(was)
+  }
 })
