@@ -1335,8 +1335,11 @@ details.tool > .group-body {
 .group-head .stat .add,
 .group-head .stat .del {
   font-weight: 500;
+}
+/* the chat's +/- counts (a step's, a fold's, a turn's footer) are muted: colour only for errors; a diff's lines keep theirs */
+.chat :is(.stat, .foot) :is(.add, .del) {
   color: var(--fg-muted);
-} /* colour only for errors */
+}
 .tool .log.input,
 .tool.bad .log.input {
   color: var(--fg);

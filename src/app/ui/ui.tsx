@@ -17,7 +17,7 @@ import { msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { FactoryState } from '../../protocol.ts'
 import { letter } from '../keys.ts'
-import { Icon, type IconName } from './icons.tsx'
+import { Chev, Icon, type IconName } from './icons.tsx'
 
 // Borderless square button; label is its tooltip and accessible name.
 export const IconButton = ({
@@ -442,8 +442,10 @@ export function Fold({ children, open: on, toggle }: { children: ReactNode; open
         <button
           type="button"
           className="link small"
+          aria-expanded={open}
           onClick={toggle ?? (() => setOwn(!own))}
         >
+          <Chev />
           {t(open ? 'lane.less' : 'lane.more')}
         </button>
       )}

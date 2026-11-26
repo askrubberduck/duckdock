@@ -503,6 +503,10 @@ const KIND: Record<StepKind, string> = {
   todo: '☐',
   tool: '•',
 }
+// A step's mark (look.ts stepLook): ✕ failed, in err; else its own (its kind's glyph, the ●, a command's !), muted.
+const StepMark = ({ l, own }: { l: ReturnType<typeof stepLook>; own: string }) => (
+  <span fg={l.state === 'err' ? C.err : C.dim}>{l.state === 'err' ? '✕' : own}</span>
+)
 // Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
 // in full and subagent steps nested, else first lines and a count.
 // width: the transcript's, for the one-line tool headers. A step is one row until open: its kind, title, preview and,
@@ -846,7 +850,7 @@ export const Entry = memo(
       if (!open && !agent) {
         const s = stepOf(e, r, e.ts),
           ch = s.change,
-          l = stepLook(s, !r, false)
+          l = stepLook(s, runs, asking)
         const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : ''
         // a command's end mark whole first, then room for the target (a third of the row at most); a failure's reason
         // gets up to half of what is left (cut, or gone if nothing fits), and the title the rest, 45% of the row at most
@@ -865,7 +869,9 @@ export const Entry = memo(
                   ? ` ${tn('tool.read', readLines(r.output))}`
                   : shell && runs
                     ? ' ⠋ 0:00:00'
-                    : '')
+                    : l.state === 'cut'
+                      ? ` ${t('chat.interrupted')}`
+                      : '')
         const rw = end || why ? right.length : Math.min(right.length, Math.floor(width / 3)),
           title = cut(s.title, Math.min(room - keep - rw, Math.floor(width * 0.45)))
         return (
@@ -880,9 +886,10 @@ export const Entry = memo(
                 wrapMode="none"
                 flexShrink={0}
               >
-                <span fg={l.state === 'err' ? C.err : C.dim}>
-                  {l.state === 'err' ? '✕' : (l.glyph ?? KIND[l.kind])}
-                </span>{' '}
+                <StepMark
+                  l={l}
+                  own={l.glyph ?? KIND[l.kind]}
+                />{' '}
                 <b>{title}</b>
               </text>
               <text
@@ -921,7 +928,8 @@ export const Entry = memo(
       const name = agent ? t('step.agent') : ch && !ch.write ? 'Update' : duck?.glyph ? duck.title : toolLabel(e.name),
         what = ch ? stepOf(e, r).preview || changeAt(ch) : duck?.glyph ? duck.preview : arg,
         whom = agent ? agentWho(e.input) : undefined,
-        room = width - 2 - name.length
+        room = width - 2 - name.length,
+        l = stepLook({ kind: agent ? 'agent' : 'tool', isError: !!r?.isError, done: !!r }, runs, asking)
       return (
         <box
           flexDirection="column"
@@ -935,7 +943,11 @@ export const Entry = memo(
               flexGrow={1}
               flexShrink={1}
             >
-              <span fg={r?.isError ? C.err : C.dim}>●</span> <b>{cut(name, width - 2)}</b>
+              <StepMark
+                l={l}
+                own="●"
+              />{' '}
+              <b>{cut(name, width - 2)}</b>
               {whom ? (
                 <>
                   {cut('(', room)}
@@ -956,6 +968,15 @@ export const Entry = memo(
               ) : (
                 runs && <RunAge from={e.ts} />
               ))}
+            {l.state === 'cut' && !agent && (
+              <text
+                fg={C.dim}
+                wrapMode="none"
+                flexShrink={0}
+              >
+                {` ${t('chat.interrupted')}`}
+              </text>
+            )}
           </Click>
           {decided}
           {runs && <Live tail={live} />}
@@ -1064,8 +1085,11 @@ export const Entry = memo(
             fg={C.text}
             wrapMode="none"
           >
-            <span fg={e.isError ? C.err : C.dim}>●</span> <b fg={C.text}>{title}</b> {lead}"
-            {cut(summary(call.input), width - 5 - title.length - lead.length)}"
+            <StepMark
+              l={stepLook({ kind: 'agent', isError: e.isError, done: true }, false, false)}
+              own="●"
+            />{' '}
+            <b fg={C.text}>{title}</b> {lead}"{cut(summary(call.input), width - 5 - title.length - lead.length)}"
           </text>
           <Gutter
             g="  ⎿  "
@@ -1301,7 +1325,11 @@ export const Entry = memo(
                 flexGrow={1}
                 flexShrink={1}
               >
-                <span fg={bad ? C.err : C.dim}>!</span> <b>{cut(e.command.split('\n')[0]!, width - 14)}</b>
+                <StepMark
+                  l={stepLook({ kind: 'shell', isError: bad, done: !!end }, !end, false)}
+                  own="!"
+                />{' '}
+                <b>{cut(e.command.split('\n')[0]!, width - 14)}</b>
               </text>
               {end ? (
                 <RunEndText

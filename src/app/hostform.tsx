@@ -624,7 +624,7 @@ const ms = (n: number) => (n < 1000 ? `${n} ms` : `${(n / 1000).toFixed(1)} s`)
 const glyph = {
   warn: () => <Icon name="alert" />,
   ok: () => <Icon name="check" />,
-  fail: () => <Icon name="circleX" />,
+  fail: () => <Icon name="x" />,
   run: () => (
     <span
       className="spin"

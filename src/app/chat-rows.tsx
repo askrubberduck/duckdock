@@ -293,7 +293,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
       tool={x.id}
       head={
         <>
-          <Mark l={stepLook({ kind: 'agent', isError: !!r?.isError }, runs, false)} />
+          <Mark l={stepLook({ kind: 'agent', isError: !!r?.isError, done: !!r }, runs, false)} />
           <b>{t('step.agent')}</b>
           <span className="sum">
             {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
@@ -357,6 +357,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
     live = liveOf(k, x.id, x.call?.ts, spin) // every running call: its age; a command: its output too
   const why = failReason(s.error, shell && x.result && s.ms !== undefined ? exitCode(out) : undefined)
   const decision = x.decision && ((x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`))
+  const l = stepLook(s, spin, asking, bad)
   return (
     <>
       <Row
@@ -367,7 +368,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
         }
         head={
           <>
-            <Mark l={stepLook(s, spin, asking, bad)} />
+            <Mark l={l} />
             <b>{s.title}</b>
             <span className="sum">
               <TicketText s={s.preview} />
@@ -375,22 +376,28 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
             {denied(x.decision) && <span className="err">{decision}</span>}
             {x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
             {live.age
-              ?? (!ch && !(s.act && !s.error) && !(s.error && !why) && (
-                <span className={`hint${why || read ? '' : ' out'}`}>
-                  {why ? (
-                    <>
-                      <span className="err">{why}</span>
-                      {shell && x.result && ' ·'}
-                    </>
-                  ) : read ? (
-                    tn('tool.read', readLines(out))
-                  ) : (
-                    <>
-                      {first}
-                      {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
-                    </>
-                  )}
-                </span>
+              ?? (l.state === 'cut' ? (
+                <span className="hint">{t('chat.interrupted')}</span>
+              ) : (
+                !ch
+                && !(s.act && !s.error)
+                && !(s.error && !why) && (
+                  <span className={`hint${why || read ? '' : ' out'}`}>
+                    {why ? (
+                      <>
+                        <span className="err">{why}</span>
+                        {shell && x.result && ' ·'}
+                      </>
+                    ) : read ? (
+                      tn('tool.read', readLines(out))
+                    ) : (
+                      <>
+                        {first}
+                        {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
+                      </>
+                    )}
+                  </span>
+                )
               ))}
             {shell && x.result && (
               <RunEnd
@@ -477,7 +484,7 @@ function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
   const live = liveOf(useContext(ChatKey), i.e.id, i.e.ts, !end)
   const head = (
     <>
-      <Mark l={stepLook({ kind: 'shell', isError: bad }, !end, false)} />
+      <Mark l={stepLook({ kind: 'shell', isError: bad, done: !!end }, !end, false)} />
       <b>!</b>
       <span className="sum mono">{i.e.command}</span>
       {live.age ?? (
@@ -725,8 +732,10 @@ function From({ i, link }: { i: Extract<Item, { k: 'user' }>; link?: Link }) {
       <button
         type="button"
         className="link small more"
+        aria-expanded={raw}
         onClick={() => o.toggle(ctxKey(i), raw)}
       >
+        <Chev />
         {t('msg.asGot')}
       </button>
       {raw && framed}
@@ -1204,7 +1213,7 @@ function ItemBody({
             <>
               <Mark
                 l={stepLook(
-                  { kind: isAgentTool(i.call?.name ?? '') ? 'agent' : 'shell', isError: i.e.isError },
+                  { kind: isAgentTool(i.call?.name ?? '') ? 'agent' : 'shell', isError: i.e.isError, done: true },
                   false,
                   false,
                 )}

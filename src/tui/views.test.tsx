@@ -487,9 +487,21 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   const open = await frame(es, true)
   open.s.renderer.destroy()
   expect(open.f).toContain('Then more.')
-  expect(open.f).toContain('● Bash(gh stack --help)')
+  expect(open.f).toContain('✕ Bash(gh stack --help)') // the failure's mark survives opening
   expect(open.f).toContain('Stacked PRs')
   expect(open.f).toMatch(/- x\n.*\+ y\n.*\+ z/)
+})
+
+test('a step done with no output and one an interrupt cut read apart, closed and open', async () => {
+  const grep = { type: 'tool_call', id: 'g', name: 'Grep', input: { pattern: 'x' } } as const
+  for (const open of [false, true]) {
+    const done = await frame([grep, { type: 'tool_result', id: 'g', output: '', isError: false }], open)
+    const cut = await frame([{ type: 'turn_start', turn: 1 }, grep, { type: 'turn_end', turn: 1 }], open)
+    done.s.renderer.destroy()
+    cut.s.renderer.destroy()
+    expect(done.f).not.toContain(t('chat.interrupted'))
+    expect(cut.f.split('\n')[0]).toMatch(new RegExp(`${t('chat.interrupted')}$`))
+  }
 })
 
 test('a step opened in place lays out at its full height (no row left at one line)', async () => {

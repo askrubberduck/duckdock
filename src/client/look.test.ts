@@ -123,10 +123,11 @@ test('archiveLook: off first, then the run in progress, the failure, a stale cop
 })
 
 test("a step's mark: running and asking come first, a failure drops a duckdock act's glyph", () => {
-  const duck = { kind: 'mcp', glyph: '⚡', isError: false } as const
+  const duck = { kind: 'mcp', glyph: '⚡', isError: false, done: true } as const
   expect(stepLook(duck, false, false)).toEqual({ state: 'ok', kind: 'mcp', glyph: '⚡' })
   expect(stepLook(duck, true, false).state).toBe('run')
   expect(stepLook(duck, false, true).state).toBe('ask')
   expect(stepLook({ ...duck, isError: true }, false, false)).toEqual({ state: 'err', kind: 'mcp' })
   expect(stepLook(duck, false, false, true)).toEqual({ state: 'err', kind: 'mcp' }) // a refusal fails it too
+  expect(stepLook({ ...duck, done: false }, false, false).state).toBe('cut') // no result, not running: an interrupt
 })

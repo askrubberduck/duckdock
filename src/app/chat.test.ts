@@ -914,6 +914,30 @@ test('a failed last turn leads with Retry (y), which resends its message; a late
 })
 
 // The human's decision (design chat-quiet, section 2): the icon says how it ended, the row has no done or failed word.
+test('a step done with no output and one an interrupt cut read apart', () => {
+  const grep = { type: 'tool_call', id: 'g', name: 'Grep', input: { pattern: 'x' } } as const
+  const row = (...more: AgentEvent[]) =>
+    renderToString(
+      createElement(Chat, {
+        k: 'h/s',
+        agent: 'claude',
+        status: 'idle',
+        ws: 'w',
+        dir: '/w',
+        approve: () => {},
+        changes: () => {},
+        link: () => ({ title: '' }),
+        image: () => new Promise<never>(() => {}),
+        events: evs({ type: 'user', text: 'go' }, { type: 'turn_start', turn: 1 }, grep, ...more, {
+          type: 'turn_end',
+          turn: 1,
+        }),
+      }),
+    ).match(/<details class="tool[^"]*"><summary[^>]*>(.*?)<\/summary>/)![1]!
+  expect(row({ type: 'tool_result', id: 'g', output: '', isError: false })).not.toContain('interrupted')
+  expect(row()).toContain('<span class="hint">interrupted</span>')
+})
+
 test("a background task's end: its kind icon or x, a title of its own, no done or failed word; never a dot", () => {
   const html = (isError: boolean) =>
     renderToString(

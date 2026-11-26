@@ -47,14 +47,15 @@ export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
 }
 
 // A step row's mark, the app's and the TUI's: running, asking for its approval, failed (failed: the app counts a
-// refusal too), else done. glyph: a duckdock act's own mark, in place of its kind's; a failed step shows none.
+// refusal too), cut (no result and no longer running: an interrupt), else done. glyph: a duckdock act's own mark, in
+// place of its kind's; a failed step shows none.
 export const stepLook = (
-  s: Pick<Step, 'kind' | 'glyph' | 'isError'>,
+  s: Pick<Step, 'kind' | 'glyph' | 'isError' | 'done'>,
   running: boolean,
   asking: boolean,
   failed = s.isError,
-): { state: 'run' | 'ask' | 'err' | 'ok'; kind: StepKind; glyph?: string } => ({
-  state: running ? 'run' : asking ? 'ask' : failed ? 'err' : 'ok',
+): { state: 'run' | 'ask' | 'err' | 'cut' | 'ok'; kind: StepKind; glyph?: string } => ({
+  state: running ? 'run' : asking ? 'ask' : failed ? 'err' : s.done ? 'ok' : 'cut',
   kind: s.kind,
   ...(!failed && s.glyph && { glyph: s.glyph }),
 })

@@ -75,7 +75,7 @@ test('a running ! shell shows its output live, then how it ended', async () => {
   )
   expect(s).not.toContain('running')
   await h.keys('Escape')
-  await h.until('its end', (s) => /! sleep 30\s+✕ killed · \d/.test(s) && !/tick \d/.test(s))
+  await h.until('its end', (s) => /✕ sleep 30\s+✕ killed · \d/.test(s) && !/tick \d/.test(s))
 })
 
 // The demo's "Long refactor" chat ends on another chat's message waiting for its user: /deliver sends it on, as the
