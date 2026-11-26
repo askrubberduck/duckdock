@@ -58,6 +58,8 @@ import {
   lineAsk,
   openKey,
   ctxKey,
+  rowKey,
+  type OpenKey,
   omittedIn,
   planItem,
   verdictCall,
@@ -212,7 +214,7 @@ function From({
   o: UserOrigin
   open: boolean
   width: number
-  toggle?: (seq: number) => void
+  toggle?: (key: OpenKey) => void
   go?: (id: SessionId) => void
 }) {
   const f = fromOf(o),
@@ -272,7 +274,7 @@ function From({
       <Click
         flexDirection="column"
         marginTop={1}
-        click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}
+        click={(m) => m.button === MouseButton.LEFT && toggle?.(rowKey(e.seq))}
       >
         {head}
         {framed && (
@@ -304,7 +306,7 @@ function From({
       >
         <TicketText s={f.text} />
       </text>
-      <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
+      <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(rowKey(e.seq))}>
         <text
           fg={C.dim}
           height={1}
@@ -515,14 +517,14 @@ export const Entry = memo(
     open: boolean
     syntax: SyntaxStyle
     width: number
-    toggle?: (seq: number, shown?: boolean) => void // shown: how it shows now (a live group opens by itself)
+    toggle?: (key: OpenKey, shown?: boolean) => void // shown: how it shows now (a live group opens by itself)
     live?: string
     turn?: boolean // its turn is the chat's live one (callRuns)
     bg?: boolean // a running background task carries its call on (store.ts taskRuns): it runs past its turn
     sub?: LiveBlock[] // an Agent call's: its sub-agent's blocks still being written
     ask?: Session['asking']
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
-    opens?: ReadonlyMap<number, boolean> // a thread's or a group's: its members opened one by one; none: as the group
+    opens?: ReadonlyMap<OpenKey, boolean> // a thread's or a group's: its members opened one by one; none: as the group
     ctxOpen?: boolean // a user item's context shown (ctxKey)
   }): ReactNode {
     const item = useContext(LineItem),
@@ -1079,7 +1081,7 @@ export const Entry = memo(
               marginTop={1}
               flexShrink={0}
             >
-              <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
+              <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(rowKey(e.seq))}>
                 <text
                   fg={C.dim}
                   wrapMode="none"
@@ -1165,7 +1167,7 @@ export const Entry = memo(
                     ) : 'paste' in x ? (
                       <Click
                         key={i}
-                        click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}
+                        click={(m) => m.button === MouseButton.LEFT && toggle?.(rowKey(e.seq))}
                       >
                         <box flexDirection="column">
                           <text
@@ -1238,7 +1240,7 @@ export const Entry = memo(
           <Click
             flexDirection="column"
             marginTop={1}
-            click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}
+            click={(m) => m.button === MouseButton.LEFT && toggle?.(rowKey(e.seq))}
           >
             <text
               fg={C.dim}

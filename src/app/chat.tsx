@@ -35,6 +35,7 @@ import {
   collapse,
   foldThreads,
   openKey,
+  type OpenKey,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
@@ -201,20 +202,20 @@ const pick = (k: 'work.verbs' | 'work.tipsApp', turn = 0) => {
 
 export const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />
 
-// The chats on screen, each opening a tool's card it holds (openTool).
-const openers = new Set<(id: string) => boolean>()
+// The chats on screen by key, each opening a tool's card it holds (openTool): a subchat copies its parent's tool ids.
+const openers = new Map<Key, (id: string) => boolean>()
 
 // A subagent's card (its task: its Agent call's id, else its own) opened and scrolled to: the ⑂ list's Show in chat.
 // The latest of them: a background one's report card, else its call's; the folds that hold it open with it. No card
 // (a background command still running): its tool row, its folds opened. false: no call (opencode's task), or not in a
-// loaded chat.
-export const openTool = (a: BgTask) => !!a.tool && [...openers].some((f) => f(a.tool!))
+// loaded chat k.
+export const openTool = (k: Key, a: BgTask) => !!a.tool && !!openers.get(k)?.(a.tool)
 
 // What opens a tool's latest card (its Agent row or its done row), outermost first, and where it is (at: its data-tool).
 // No card: its latest tool row's folds, at its outermost row's anchor (a tool row has no data-tool).
 function cardPath(shown: readonly (readonly (Item | Group | Thread)[])[], id: string) {
-  let card: { path: number[]; at: () => string } | undefined, row: typeof card
-  const walk = (xs: readonly (Item | Group | Thread)[], up: number[], top: number) => {
+  let card: { path: OpenKey[]; at: () => string } | undefined, row: typeof card
+  const walk = (xs: readonly (Item | Group | Thread)[], up: OpenKey[], top: number) => {
     for (const x of xs) {
       const at = [...up, openKey(x)],
         seq = up.length ? top : x.seq
@@ -289,7 +290,7 @@ export function Chat({
   const target = state.target?.k === k ? state.target : null
   const [stuck, setStuck] = useState(!target)
   const seen = useRef(0) // events when the user scrolled away
-  const [open, setOpen] = useState<Map<number, boolean>>(new Map()) // rows the human opened or closed, by openKey or ctxKey
+  const [open, setOpen] = useState<Map<OpenKey, boolean>>(new Map()) // rows the human opened or closed, by openKey or ctxKey
   const reveal = useRef<(() => string) | null>(null) // where the card openTool opened is: scrolled to once it shows
   const cleared = useCleared(events)
   // length: the store may append in place
@@ -342,7 +343,12 @@ export function Chat({
     const holds = at && Number(at.dataset.seq) <= target.seq && Number(at.dataset.last) >= target.seq
     if (!holds) notify(t('toast.matchGone'), 'error')
     if (at) {
-      if (holds && at.dataset.group) setOpen((s) => new Map(s).set(Number(at.dataset.group), true))
+      const fold =
+        holds
+        && turns
+          .flatMap((x) => x.shown)
+          .find((x) => (x.k === 'group' || x.k === 'thread') && x.seq === Number(at.dataset.seq))
+      if (fold) setOpen((s) => new Map(s).set(openKey(fold), true))
       c.scrollTop += at.getBoundingClientRect().top - c.getBoundingClientRect().top - Math.floor(c.clientHeight / 3)
       const row = at.nextElementSibling
       row?.classList.add('hit-flash')
@@ -361,9 +367,9 @@ export function Chat({
       setOpen((s) => new Map([...s, ...c.path.map((p) => [p, true] as const)]))
       return true
     }
-    openers.add(f)
-    return () => void openers.delete(f)
-  }, [turns])
+    openers.set(k, f)
+    return () => void (openers.get(k) === f && openers.delete(k))
+  }, [k, turns])
   useLayoutEffect(() => {
     const at = reveal.current
     reveal.current = null
@@ -403,8 +409,8 @@ export function Chat({
     if (c.scrollTop < 40 && hasOlder && !cleared.hidden) loadOlder()
   }
   // shown: how it shows now (a live group opens by itself), its toggle the opposite, kept
-  const toggle = (key: number, shown: boolean) => setOpen((s) => new Map(s).set(key, !shown))
-  const opens = { isOpen: (key: number, dflt: boolean) => open.get(key) ?? dflt, toggle }
+  const toggle = (key: OpenKey, shown: boolean) => setOpen((s) => new Map(s).set(key, !shown))
+  const opens = { isOpen: (key: OpenKey, dflt: boolean) => open.get(key) ?? dflt, toggle }
   const start = events.findLast((e) => e.type === 'turn_start')
   const src = from && !planMirror(events, from) ? link(from) : undefined // a plan's hand-off: its mirror block links it
   const lastStart = turnSince(k, start, turns.at(-1)?.turn.start)
@@ -514,7 +520,6 @@ export function Chat({
                               id={`ev-${i.seq}`}
                               data-seq={i.seq}
                               data-last={i.k === 'group' || i.k === 'thread' ? i.items.at(-1)!.seq : i.seq}
-                              data-group={i.k === 'group' || i.k === 'thread' ? openKey(i) : undefined}
                             />
                             {i.k === 'user' && i.seq === lane?.brief?.seq ? (
                               lane.brief.node

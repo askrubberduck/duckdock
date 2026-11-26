@@ -1099,7 +1099,7 @@ function App({ client }: { client: Client }) {
           {
             open: (x) => sub.open(cur.key, key(cur.host.name, x.id)),
             create: () => subAt(cur),
-            show: (a) => openTool(a) || notify(t('sub.notLoaded')),
+            show: (a) => openTool(cur.key, a) || notify(t('sub.notLoaded')),
             cont: (a) => subAt(cur, undefined, subagentBrief(state.events.get(cur.key) ?? [], a)),
           },
         )

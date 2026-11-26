@@ -61,6 +61,8 @@ import {
   omittedIn,
   openKey,
   ctxKey,
+  rowKey,
+  type OpenKey,
   type Group,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -213,8 +215,8 @@ function LineAskRow({ x, q }: { x: Tool; q: NonNullable<ReturnType<typeof lineAs
 // The chat's open rows (chat.tsx, one state by openKey and ctxKey): how a row shows, dflt while the human has not
 // touched it; toggle flips it (shown: how it shows now).
 export const Opens = createContext<{
-  isOpen: (key: number, dflt: boolean) => boolean
-  toggle: (key: number, shown: boolean) => void
+  isOpen: (key: OpenKey, dflt: boolean) => boolean
+  toggle: (key: OpenKey, shown: boolean) => void
 }>({ isOpen: (_, dflt) => dflt, toggle: () => {} })
 
 // A row that opens by its head: native details (keys and all), its open state the chat's (Opens) by at.
@@ -228,7 +230,7 @@ function Row({
   tool,
   children,
 }: {
-  at: number
+  at: OpenKey
   dflt?: boolean
   head: ReactNode
   title?: string
@@ -414,7 +416,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
 // The model's reasoning: its first line, all of it open.
 const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
   <Row
-    at={e.seq}
+    at={rowKey(e.seq)}
     className="tool think"
     head={
       <>
@@ -573,7 +575,7 @@ function BoardSayRow({ p, ts, link }: { p: BoardSay; ts: number; link?: Link }) 
 const SAY_TONE = { waits: ' warn', kept: '', dropped: ' ok' } as const
 // The open chat's factory item (its lane's): where a dispute stands.
 export const LineItem = createContext<Pick<FactoryItem, 'dispute'> | undefined>(undefined)
-function FactorySayRow({ p, ts, at }: { p: FactorySay; ts: number; at: number }) {
+function FactorySayRow({ p, ts, at }: { p: FactorySay; ts: number; at: OpenKey }) {
   const o = useContext(Opens),
     open = o.isOpen(at, false),
     state = disputeState(p, useContext(LineItem))
@@ -969,7 +971,7 @@ function CtxCard({
   ctx,
   link,
 }: {
-  at: number
+  at: OpenKey
   text: string
   ctx?: { from?: string; title?: string; turns: number }
   link?: Link

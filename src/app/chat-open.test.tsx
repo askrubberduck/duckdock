@@ -3,8 +3,10 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
-import { act, type ReactNode, useState } from 'react'
+import { act, type ContextType, type ReactNode, useState } from 'react'
 
+import { rowKey } from '../client/transcript.ts'
+import { asSessionId } from '../ids.ts'
 import type { AgentEvent, BgTask, SessionEvent } from '../protocol.ts'
 import { Opens } from './chat-rows.tsx'
 import { Chat, openTool } from './chat.tsx'
@@ -27,9 +29,12 @@ const turn: AgentEvent[] = [
 ]
 
 // Chat's hooks in OpenTUI's test renderer, its tree read without a DOM (chat-rewound.test.tsx's way); more: new events.
-let done = () => {}
-afterEach(() => done())
-async function mount(events: AgentEvent[]) {
+const done: (() => void)[] = []
+afterEach(() => {
+  done.splice(0).forEach((f) => f())
+  delete (globalThis as { document?: unknown }).document
+})
+async function mount(events: AgentEvent[], k = 'h/s') {
   let el: ReactNode = null,
     more: (es: AgentEvent[]) => void = () => {}
   Object.assign(globalThis, {
@@ -39,7 +44,7 @@ async function mount(events: AgentEvent[]) {
     const [es, setEs] = useState(events)
     more = (x) => setEs((s) => [...s, ...x])
     el = Chat({
-      k: 'h/s',
+      k,
       agent: 'claude',
       status: 'idle',
       ws: 'w',
@@ -55,11 +60,10 @@ async function mount(events: AgentEvent[]) {
   const s = await testRender(<Host />, { width: 20, height: 2 })
   const draw = () => act(async () => void (await s.renderOnce()))
   await draw()
-  done = () => (s.renderer.destroy(), delete (globalThis as { document?: unknown }).document)
+  done.push(() => s.renderer.destroy())
   return {
     text: () => html(el),
-    opens: () =>
-      all(el).find((e) => e.type === Opens.Provider)!.props.value as { toggle: (k: number, shown: boolean) => void },
+    opens: () => all(el).find((e) => e.type === Opens.Provider)!.props.value as ContextType<typeof Opens>,
     act: async (f: () => unknown) => (await act(async () => void f()), await draw()),
     more: (es: AgentEvent[]) => act(async () => more(es)).then(draw),
   }
@@ -69,16 +73,16 @@ test("Show in chat opens a subagent's card in a closed fold by state, the fold w
   const c = await mount(turn)
   expect(c.text()).not.toContain('data-tool="ag"') // the fold is closed: no body
   let shown = false
-  await c.act(() => (shown = openTool({ tool: 'ag' } as BgTask)))
+  await c.act(() => (shown = openTool('h/s', { tool: 'ag' } as BgTask)))
   expect(shown).toBe(true)
   expect(c.text()).toMatch(/<details class="tool" data-tool="ag" open="">/)
-  expect(openTool({ tool: 'none' } as BgTask)).toBe(false)
+  expect(openTool('h/s', { tool: 'none' } as BgTask)).toBe(false)
 })
 
 test('a row the human opened stays open as new events come', async () => {
   const c = await mount(turn.slice(0, 4)) // one step: its own row, closed, no body
   expect(c.text()).not.toContain('its body')
-  await c.act(() => c.opens().toggle(3, false)) // the Bash row's openKey: its call's seq
+  await c.act(() => c.opens().toggle(rowKey(3), false)) // the Bash row's openKey: its call's seq
   expect(c.text()).toContain('its body')
   await c.more([{ type: 'assistant_text', text: 'later' }])
   expect(c.text()).toContain('later')
@@ -98,7 +102,47 @@ test('Show in chat of a running background command opens the fold that holds its
   ])
   expect(c.text()).not.toContain('<span class="sum">bg</span>') // the fold is closed
   let shown = false
-  await c.act(() => (shown = openTool({ tool: 'bg' } as BgTask)))
+  await c.act(() => (shown = openTool('h/s', { tool: 'bg' } as BgTask)))
   expect(shown).toBe(true)
   expect(c.text()).toContain('<span class="sum">bg</span>')
+})
+
+// A board run's first member's text as the agent got it opens apart from the run: their keys once were one number.
+const wake = (post: string, body: string): AgentEvent => ({
+  type: 'user',
+  text: `Post on the project feed by chat "Other" … ${body}`,
+  origin: { kind: 'board', post, author: { kind: 'chat', id: asSessionId('o'), title: 'Other' }, why: 'reply', body },
+})
+const THREAD: AgentEvent[] = [
+  wake('p1', 'Does your plan touch hub.ts?'),
+  { type: 'turn_start', turn: 1 },
+  {
+    type: 'tool_call',
+    id: 'a',
+    name: 'mcp__duckdock__feed_post',
+    input: { text: 'Ours do not overlap', parent: 'p1' },
+  },
+  { type: 'tool_result', id: 'a', output: 'Posted x.', isError: false },
+  { type: 'turn_end', turn: 1 },
+  wake('p2', 'Accepted'),
+]
+
+test("a thread and its first message's text as the agent got it open apart", async () => {
+  const c = await mount(THREAD),
+    raw = 'class="log">Post on the project feed by chat &quot;Other&quot; … Does your plan'
+  await c.act(() => c.opens().toggle('t:1', false)) // the thread: its first member's seq
+  expect(c.text()).toContain('Ours do not overlap')
+  expect(c.text()).not.toContain(raw)
+  await c.act(() => c.opens().toggle('c:1', false)) // its first member's as-got text
+  expect(c.text()).toContain(raw)
+  expect(c.text()).toContain('Ours do not overlap')
+})
+
+test('Show in chat opens the card in the chat it was asked for, not in a subchat with the same tool ids', async () => {
+  const parent = await mount(turn, 'h/p'),
+    sub = await mount(turn, 'h/sub')
+  await parent.more([{ type: 'assistant_text', text: 'later' }]) // the parent's finder registered again, last
+  await parent.act(() => openTool('h/p', { tool: 'ag' } as BgTask))
+  expect(parent.text()).toContain('data-tool="ag" open=""')
+  expect(sub.text()).not.toContain('data-tool="ag"')
 })

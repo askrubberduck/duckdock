@@ -390,11 +390,13 @@ export const omittedIn = (i: Item) =>
 
 export const duration = (turn: Turn) => (turn.end?.ts ?? turn.last) - turn.start
 
-// What opens a shown item (a frontend's opened set): its seq; a thread's, minus its seq, a group's minus its key (its
-// first member opens alone).
-export const openKey = (i: Item | Group | Thread) => (i.k === 'thread' ? -i.seq : i.k === 'group' ? -i.key : i.seq)
-// A user item's context line opens apart from its pastes: minus its seq too (a user item is never a thread).
-export const ctxKey = (i: Item) => -i.seq
+// What opens a shown item (a frontend's opened set), a space each: an item's by its seq (rowKey), a thread's by its
+// seq, a group's by its key (its first member opens alone), a user item's context line apart from its pastes (ctxKey).
+export type OpenKey = `${'s' | 't' | 'g' | 'c'}:${number}`
+export const rowKey = (seq: number): OpenKey => `s:${seq}`
+export const openKey = (i: Item | Group | Thread): OpenKey =>
+  i.k === 'thread' ? `t:${i.seq}` : i.k === 'group' ? `g:${i.key}` : rowKey(i.seq)
+export const ctxKey = (i: Item): OpenKey => `c:${i.seq}`
 
 // Where a lane card goes, by its time: before the first turn (n -1); in turn n before its shown item j (j = the items'
 // count: after them, Infinity: after its footer); after all turns (n = their count: an untimed card, or no turns).

@@ -13,7 +13,7 @@ import { useCleared } from '../client/cleared.ts'
 import { fmtTime, TRUST_LOOK } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
 import { report, state } from '../client/store.ts'
-import { cardAt, duration, omittedIn, openKey } from '../client/transcript.ts'
+import { cardAt, duration, omittedIn, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
 import { capDiff } from '../diff.ts'
 import { t, tn } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
@@ -220,7 +220,7 @@ async function frame(
   es: AgentEvent[],
   open = false,
   width = 70,
-  toggle?: (seq: number) => void,
+  toggle?: (key: OpenKey) => void,
   pending = false,
   turn?: boolean,
   live?: string,
@@ -446,7 +446,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
     { type: 'tool_result', id: 'e', output: 'ok', isError: false },
     { type: 'turn_end', turn: 1 },
   ]
-  const clicked: number[] = []
+  const clicked: OpenKey[] = []
   const { f, s } = await frame(es, false, 70, (seq) => clicked.push(seq))
   const y = s
     .captureCharFrame()
@@ -470,7 +470,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
     await s.renderOnce()
   })
   s.renderer.destroy()
-  expect(clicked).toEqual([3]) // the Bash call's row opens it alone; other buttons open nothing
+  expect(clicked).toEqual([rowKey(3)]) // the Bash call's row opens it alone; other buttons open nothing
   expect(f.split('\n')).toEqual([
     '✻ Thinking  I should check the rules.',
     '$ Check gh-stack  gh stack --help                    ✕ exit 128 · 1.0s',
@@ -1547,6 +1547,50 @@ test('two board posts with one chat stay unfolded; a message of the human ends a
   expect(f).toContain('Ours do not overlap')
 })
 
+test("a thread and its first message's text as the agent got it open apart, as the chat screen keys them", async () => {
+  const [x] = turnsOf(
+    THREAD.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
+  )
+    .flatMap((t) => t.shown)
+    .filter((i) => i.k === 'thread')
+  if (!x) throw new Error('no thread')
+  const E = () => {
+    const r = useRenderer()
+    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
+    const [seqs, set] = useState(new Map<OpenKey, boolean>())
+    return (
+      <Entry
+        i={x}
+        pending={false}
+        open={!!seqs.get(openKey(x))}
+        syntax={st}
+        width={110}
+        toggle={(k, shown) => set((m) => new Map(m).set(k, !(shown ?? m.get(k) ?? false)))}
+        opens={seqs}
+      />
+    )
+  }
+  const s = await testRender(<E />, { width: 110, height: 30 })
+  const lines = async () => {
+    await act(async () => void (await s.renderOnce()))
+    return s.captureCharFrame().split('\n')
+  }
+  const click = async (text: string) => {
+    const y = (await lines()).findIndex((l) => l.includes(text))
+    await act(async () => void (await s.mockMouse.click(4, y)))
+  }
+  await click('thread with')
+  let f = (await lines()).join('\n')
+  expect(f).toContain('Ours do not overlap')
+  expect(f).toContain('▸ as the agent got it')
+  expect(f).not.toContain('Post on the project feed by chat')
+  await click('▸ as the agent got it')
+  f = (await lines()).join('\n')
+  s.renderer.destroy()
+  expect(f).toContain('▾ # feed · thread with Other')
+  expect(f).toContain('Post on the project feed by chat')
+})
+
 test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click opens it on a │ line; a live one is open, spins, and closes by a click', async () => {
   const steps: AgentEvent[] = [
     { type: 'turn_start', turn: 1 },
@@ -1564,7 +1608,7 @@ test('back-to-back steps fold into one row: count, kinds, failures, +/-; a click
     const E = () => {
       const r = useRenderer()
       const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
-      const [seqs, set] = useState(new Map<number, boolean>())
+      const [seqs, set] = useState(new Map<OpenKey, boolean>())
       return (
         <Entry
           i={g}
@@ -1773,7 +1817,7 @@ test("an open Agent in a fold shows its sub-agent's latest words as they come", 
           i={g}
           pending={false}
           open
-          opens={new Map([[4, true]])} // the Agent's row opened
+          opens={new Map([[rowKey(4), true]])} // the Agent's row opened
           syntax={st}
           width={70}
           turn
