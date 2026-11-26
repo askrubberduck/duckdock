@@ -36,6 +36,7 @@ import {
   foldThreads,
   openKey,
   type OpenKey,
+  splitUntaken,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
@@ -255,7 +256,9 @@ export function Chat({
   answerAsk,
   lane,
   quote,
+  untaken,
 }: {
+  untaken?: number[] // Session.untaken: sent mid-turn, not taken by the agent yet
   quote?: QuoteActs // a selection in it: Add to chat, Reply (sel-pop.tsx)
   asking?: Session['asking'] // a factory builder's open question (its card takes the answer: answerAsk)
   answerAsk?: (text: string) => unknown
@@ -298,15 +301,16 @@ export function Chat({
   // after it; the needs-you card (ts Infinity) after them all.
   const cuts = (lane?.cards ?? []).map((c) => c.ts).filter(Number.isFinite),
     cutKey = cuts.join()
+  const split = useMemo(() => splitUntaken(cleared.events, untaken), [cleared.events, untaken?.join()])
   const turns = useMemo(() => {
-    const ts = groupTurns(cleared.events),
+    const ts = groupTurns(split.events),
       shown = foldThreads(
         ts.map((turn) => collapse(turn, cuts)),
         boardRuns(cleared.events),
       ),
       prev = prevModels(cleared.events)
     return ts.map((turn, n) => ({ turn, shown: shown[n]!, prev: turn.end && prev.get(turn.end.seq) }))
-  }, [cleared.events, cleared.events.length, cutKey])
+  }, [split.events, cleared.events.length, cutKey])
   const placed = (lane?.cards ?? []).map((c) => ({
     c,
     at: cardAt(
@@ -556,6 +560,22 @@ export function Chat({
                         ))}
                         {cardsAt(shown.length)}
                         {live && <LiveRows k={k} />}
+                        {live
+                          && split.waiting.map((e) => (
+                            <div
+                              key={e.seq}
+                              className="untaken"
+                            >
+                              <ItemView
+                                i={{ k: 'user', seq: e.seq, e }}
+                                running={false}
+                                k={k}
+                                image={image}
+                                file={file}
+                                link={link}
+                              />
+                            </div>
+                          ))}
                         <TurnFooter
                           turn={turn}
                           prev={prev}

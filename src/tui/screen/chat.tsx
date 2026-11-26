@@ -63,6 +63,7 @@ type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
     | 'started'
     | 'toggleStep'
     | 'unsent'
+    | 'waiting'
   >
   & Pick<Scroll, 'scrolled' | 'transcriptRef'>
   & Pick<Links, 'links' | 'openLink'>
@@ -81,6 +82,7 @@ export function transcriptView(m: TranscriptViewModel) {
     links,
     mainW,
     turns,
+    waiting,
     open,
     openLink,
     opened,
@@ -303,6 +305,16 @@ export function transcriptView(m: TranscriptViewModel) {
             width={mainW - 4}
           />
         )}
+        {waiting.map((e) => (
+          <text
+            key={e.seq}
+            fg={C.dim}
+            marginTop={1}
+            flexShrink={0}
+          >
+            {`❯ ${e.text}`}
+          </text>
+        ))}
         {cur?.session.status === 'working' && started && (
           <Working
             from={turnSince(cur.key, started)}

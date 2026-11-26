@@ -342,6 +342,7 @@ export const chatBody = (
                                 changes={(n) => showChanges(undefined, beside ? undefined : n)} // Changes lists the open chat's turns, not a subchat's
                                 link={chatLink}
                                 from={cur.session.handoffFrom}
+                                untaken={cur.session.untaken}
                                 fork={forkAt(cur)}
                                 retry={retry || undefined}
                                 image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}

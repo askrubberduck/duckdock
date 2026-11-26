@@ -1005,6 +1005,10 @@ button.board-ic .icon {
   flex-direction: column;
   gap: var(--sp-3);
 }
+/* sent mid-turn, not taken by the agent yet (Session.untaken): under the transcript, muted */
+.untaken {
+  opacity: 0.5;
+}
 .msg-user {
   align-self: flex-end;
   max-width: 80%;

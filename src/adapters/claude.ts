@@ -738,6 +738,7 @@ export function claudeOptions(
         duckdock: { type: 'stdio', command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env },
       },
     }),
+    extraArgs: { 'replay-user-messages': null }, // a send's replay: the agent read it (send's took)
     promptSuggestions: true, // a prompt_suggestion after each turn's result: Session.suggestion
     includePartialMessages: true, // stream_event: the answer as it is written (AdapterEvent delta)
     // a subagent's text and thinking as it finishes each (it sends no stream_event), under its call (parent_tool_use_id)
@@ -887,8 +888,11 @@ export const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
 export const claude: AdapterFactory = async (opts) => {
   const exe = mustExe(opts)
 
-  // took: a send's, settled as the SDK takes it to the CLI, or as the adapter ends with it still queued
-  const queue: { content: SDKUserMessage['message']['content']; took?: PromiseWithResolvers<void> }[] = []
+  // took: a send's, settled as the CLI replays it (replay-user-messages: the agent read it, mid-turn after the running
+  // tool), or rejected as the adapter ends first. fed: given to the CLI, not replayed yet.
+  type Sent = { content: SDKUserMessage['message']['content']; took?: PromiseWithResolvers<void> }
+  const queue: Sent[] = [],
+    fed: Sent[] = []
   let wake: (() => void) | null = null
   let closed = false
   async function* input(): AsyncGenerator<SDKUserMessage> {
@@ -903,13 +907,14 @@ export const claude: AdapterFactory = async (opts) => {
       const x = queue.shift()
       if (x === undefined) await new Promise<void>((r) => (wake = r))
       else {
-        x.took?.resolve()
+        fed.push(x)
         yield { type: 'user', message: { role: 'user', content: x.content }, parent_tool_use_id: null }
       }
     }
   }
   const lose = (why: string) => {
-    for (const x of queue.splice(0)) x.took?.reject(new Error(`claude: ${why} before the CLI took the text`))
+    for (const x of [...fed.splice(0), ...queue.splice(0)])
+      x.took?.reject(new Error(`claude: ${why} before the CLI took the text`))
   }
   const push = () => {
     wake?.()
@@ -987,6 +992,14 @@ export const claude: AdapterFactory = async (opts) => {
           break
         }
         if (m.type === 'assistant' || m.type === 'user' || m.type === 'result') heard = true
+        // A replay of a send: it and the sends before it (a slash command replays none) are taken.
+        // A turn's end: all it read. ponytail: a replay unmatched (an altered text) settles at the turn's end.
+        if (m.type === 'user' && 'isReplay' in m && m.isReplay && !m.parent_tool_use_id) {
+          const c = JSON.stringify(m.message.content),
+            n = fed.findIndex((x) => JSON.stringify(x.content) === c)
+          for (const x of fed.splice(0, n + 1)) x.took?.resolve()
+        }
+        if (m.type === 'result') for (const x of fed.splice(0)) x.took?.resolve()
         if (m.type === 'system' && m.subtype === 'init') agentSessionId = m.session_id
         if (
           m.type === 'system'

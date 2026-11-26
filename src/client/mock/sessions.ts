@@ -265,6 +265,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   const row = (host: string, s: Session) => ({ type: 'hosts' as const, host, change: { session: s } })
   const subchatsOf = (host: string, id: string) =>
     hosts.find((h) => h.name === host)!.sessions.filter((s) => s.parent === id)
+  const midSends = new Set<string>() // sessions whose next user event was sent mid-turn (Session.untaken)
   const guesses = new Map<string, string>() // session -> the suggestion its running turn ends with
   const reviews = new Map<string, boolean[]>() // by chat: the reviewer's answers, true a deny
   const runAsks = new Set<string>() // "chat/ask id": the asks of "run <command>", left to the human
@@ -288,6 +289,9 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     }
     // hostd's Session.suggestion: cleared as a turn starts, the agent's guess once it ends ("suggest <text>" sends)
     if (e.type === 'turn_start') delete s.suggestion
+    // hostd's Session.untaken: a send mid-turn till the agent takes it (claude: after the running tool's result)
+    if (e.type === 'user' && midSends.delete(id)) s.untaken = [...(s.untaken ?? []), ev.seq]
+    if (e.type === 'tool_result' || e.type === 'turn_end') delete s.untaken
     if (e.type === 'turn_end' && guesses.has(id)) ((s.suggestion = guesses.get(id)!), guesses.delete(id))
     if (e.type === 'turn_end' && s.context)
       s.context = { ...s.context, used: Math.min(s.context.window, s.context.used + 8_000) }
@@ -380,6 +384,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           earlier: fresh.type !== 'moved',
         })
     reviewAgain(host, s)
+    if (midTurn(s.status)) midSends.add(s.id)
     const steps = turn(host, p.session, p.text, true, refs, docs)
     const mark = { ...(planFrom && { planFrom }), ...(context && { context }), ...(forkNow && { native: s.agent }) }
     play(

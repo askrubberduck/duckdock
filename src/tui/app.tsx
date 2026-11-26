@@ -1082,6 +1082,7 @@ export function App({ deps }: { deps: AppDeps }) {
             started: chat.started,
             toggleStep: chat.toggleStep,
             unsent: chat.unsent,
+            waiting: chat.waiting,
             scrolled: scroll.scrolled,
             transcriptRef: scroll.transcriptRef,
             links: links.links,

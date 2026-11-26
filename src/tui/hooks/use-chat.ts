@@ -5,6 +5,7 @@ import { useCleared } from '../../client/cleared.ts'
 import { loadTickets, pendingApproval, pendingQuestion, state, type Key } from '../../client/store.ts'
 import { usePolled, onFactory, chatLane, hasPr, briefOf } from '../../client/ticket-lane.ts'
 import { planOf } from '../../client/tools.ts'
+import { splitUntaken } from '../../client/transcript.ts'
 import type { OpenKey } from '../../client/transcript.ts'
 import { type Client } from '../../client/types.ts'
 import { liveEvents } from '../../hostd/handoff.ts'
@@ -73,7 +74,9 @@ export function useChat(m: ChatModel) {
   // a fold never spans a lane card (collapse)
   const cuts = (lane?.cards ?? []).map((c) => c.ts).filter(Number.isFinite),
     cutKey = cuts.join()
-  const turns = useMemo(() => turnsOf(cleared.events, cuts), [cleared.events, cutKey])
+  const untaken = cur?.session.untaken,
+    split = useMemo(() => splitUntaken(cleared.events, untaken), [cleared.events, untaken?.join()])
+  const turns = useMemo(() => turnsOf(split.events, cuts), [split.events, cutKey])
   const briefSeq = lane && evs ? briefOf(lane, evs) : undefined // folded: ▸ a line, a click or /expand opens it
   // Messages from other chats waiting for this chat's user (unsent to its agent) among the loaded events, marked.
   const unsent = useMemo(() => {
@@ -103,6 +106,7 @@ export function useChat(m: ChatModel) {
     setOpen,
     cleared,
     turns,
+    waiting: split.waiting, // sent mid-turn, not taken yet: muted under the transcript
     laneBump,
     lane,
     briefSeq,

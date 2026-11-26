@@ -321,6 +321,17 @@ export const turnFrom = (turn: Turn) => Math.min(turn.start, ...turn.items.map(t
 export const foldTail = (g: Group) =>
   g.items.filter((i, j) => j === g.items.length - 1 || (i.k === 'tool' && !!i.call && !i.result))
 
+// Session.untaken: the human's sends mid-turn its agent has not taken yet. Out of their turn; the frontends show them
+// muted under the transcript till taken.
+export const splitUntaken = (events: SessionEvent[], untaken: readonly number[] = []) => {
+  if (!untaken.length) return { events, waiting: [] as Ev<'user'>[] }
+  const w = new Set(untaken)
+  return {
+    events: events.filter((e) => !w.has(e.seq)),
+    waiting: events.filter((e): e is Ev<'user'> => e.type === 'user' && w.has(e.seq)),
+  }
+}
+
 // cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
 export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
   const lastText = (turn.end || turn.cut) && turn.items.findLast((i) => i.k === 'text') // a running turn's may not be

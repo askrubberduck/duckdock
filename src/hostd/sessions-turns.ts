@@ -109,6 +109,7 @@ interface Live {
   quietFailed?: boolean // a quiet start failed: the command list does not retry until a send starts the agent
   tasks?: Map<string, { task: BgTask; out?: string }> // Session.tasks, with the output file the agent named
   suggestion?: string // Session.suggestion: the agent's guess at the next message, till the next turn starts
+  untaken?: number[] // Session.untaken: the human's sends mid-turn that the agent has not taken yet
   bgLive?: number // background tasks the agent process says it runs (AdapterEvent background), task events or not
   shells?: Map<string, () => void> // running session.shell runs: what stops each
   ran?: { command: string; output: string; exitCode: number | null }[] // ended since the last send, for its text
@@ -222,6 +223,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(restartCuts(l) && { restartCuts: true as const }),
       ...(l?.stale && l.adapter && (midTurn(s.status) || bg) && { newSettings: true as const }),
       ...(l?.suggestion && { suggestion: l.suggestion }),
+      ...(l?.untaken?.length && { untaken: [...l.untaken] }),
       ...(l?.autoStop && s.permission === 'auto' && { autoStop: l.autoStop }),
       ...itemOf(s.id),
       ...(approval && { approval: settings.redactStored(approval, l?.secrets) }),
@@ -1876,8 +1878,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(origin && { origin }),
         ...(planFrom && { planFrom }),
       }
+      let ev: SessionEvent | undefined
       db.raw.transaction(() => {
-        if (p.text || !told) append(s.id, said)
+        if (p.text || !told) ev = append(s.id, said)
         if (p.rid) cx.done(p.rid, {})
       })()
       if (!told && human(said)) reviewAgain(s.id, l) // the human's own words start the reviewer again
@@ -1885,7 +1888,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (title) retitle(s.id, title)
       if (title && !cmd && AGENT_TRAITS[s.agent].autoTitle && p.text.trim().split(/\s+/).length > titling.words)
         autoTitle(s.id, redact(p.text, l.secrets), title)
-      if (!midTurn(must(s.id).status)) startTurn(s.id) // read again: dismissProposal set it after s was read
+      const mid = midTurn(must(s.id).status)
+      if (!mid) startTurn(s.id) // read again: dismissProposal set it after s was read
       const a = await adapterFor(native ? must(s.id) : s) // must: with the fork's agent session id
       l.ctxSince = undefined
       // a command's run holds the context for the next send; a reused context has none of these runs: they go with the next
@@ -1904,6 +1908,17 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
             !steers
             ? ((l.ctxSince = lastTurn), a.send(p.text))
             : Promise.all([a.send(p.text), a.send(ctx)])
+      // Sent mid-turn: queued under the transcript till the agent takes it (a relay has its pending row)
+      const seq = mid && !relay ? ev?.seq : undefined
+      if (seq !== undefined) {
+        const off = () => {
+          l.untaken = l.untaken?.filter((x) => x !== seq)
+          if (db.has(s.id)) broadcast('session', must(s.id), true)
+        }
+        ;(l.untaken ??= []).push(seq)
+        broadcast('session', must(s.id), true)
+        void Promise.resolve(got).then(off, off)
+      }
       if (relay) (await got, relay.sent())
       else void Promise.resolve(got).catch(() => {})
       return {}
