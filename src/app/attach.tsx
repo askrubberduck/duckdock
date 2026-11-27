@@ -266,9 +266,8 @@ export function useAttachments(
     clear: (to = k) => to && setAll((m) => attsDrop(m, to)),
     restore: (xs: Att[], to = k) => {
       if (!to) return
-      setAll((m) =>
-        kept(readDraft(to), m.get(to) ?? []).length ? m : xs.length ? new Map(m).set(to, xs) : attsDrop(m, to),
-      )
+      const draft = readDraft(to)
+      setAll((m) => (kept(draft, m.get(to) ?? []).length ? m : xs.length ? new Map(m).set(to, xs) : attsDrop(m, to)))
     },
   }
 }

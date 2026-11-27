@@ -247,21 +247,18 @@ test('restore replaces dead untagged attachments when draft is empty, never swap
         await api.add([b]) // adds B.png with [Image #1] in draft
       })
       drafts.set('c1', '') // human deletes [Image #1], leaving B.png stale in all
+      // Restore and synchronously put [Image #1] back in the same React batch (as chatActs.send rollback does)
       await act(() => {
         api.restore([a], 'c1')
-      })
-      drafts.set('c1', '[Image #1]')
-      await act(() => {
+        drafts.set('c1', '[Image #1]')
         rerender()
       })
       expect(api.atts.map((x) => x.name)).toEqual(['A.png'])
-      // Restoring an empty attachment list drops stale entries so literal [Image #1] text stays plain text
+      // Restoring an empty attachment list drops stale entries even when literal [Image #1] is written synchronously after
       drafts.set('c1', '')
       await act(() => {
         api.restore([], 'c1')
-      })
-      drafts.set('c1', '[Image #1]')
-      await act(() => {
+        drafts.set('c1', '[Image #1]')
         rerender()
       })
       expect(api.atts).toEqual([])

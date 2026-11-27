@@ -360,7 +360,10 @@ export function useComposer(m: ComposerModel) {
           ),
         )
           .then((up) => {
-            if (hasFiles) setPendingSend(k, (was) => (was ? { ...was, baseSeq: seqNow(), pct: null } : null))
+            if (hasFiles) {
+              const baseSeq = seqNow()
+              setPendingSend(k, (was) => (was ? { ...was, baseSeq, pct: null } : null))
+            }
             return call(cur.host.name, 'session.send', { session: cur.session.id, text, ...up })
           })
           .catch((e) => {

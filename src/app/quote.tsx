@@ -59,8 +59,9 @@ export function useQuotes(
     clear: (to = k) => to && setAll((m) => new Map([...m].filter(([x]) => x !== to))),
     restore: (q: Quotes, to = k) => {
       if (!to) return
+      const draft = readDraft(to)
       setAll((m) => {
-        if (hasLiveQuotes(readDraft(to), m.get(to))) return m
+        if (hasLiveQuotes(draft, m.get(to))) return m
         if (q.added.length || q.pasted?.length || q.reply) return new Map(m).set(to, q)
         if (!m.has(to)) return m
         const n = new Map(m)

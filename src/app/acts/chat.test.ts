@@ -1,8 +1,15 @@
 import { expect, test } from 'bun:test'
 
+import { testRender } from '@opentui/react/test-utils'
+import { act, createElement, useState } from 'react'
+
 import { expandQuotes } from '../../client/quotes.ts'
+import { key, state } from '../../client/store.ts'
+import { pendingMatched } from '../../client/transcript.ts'
+import { asSessionId } from '../../ids.ts'
 import type { Att } from '../attach.tsx'
 import type { PendingSend } from '../hooks/use-composer.ts'
+import { useQuotes } from '../quote.tsx'
 import { chatActs, type ChatDeps } from './chat.ts'
 
 function sendHarness(initial = '', atts: Att[] = []) {
@@ -185,4 +192,131 @@ test('replyQuote sends the quote and its answer and leaves the draft', async () 
   expect(await chatActs(deps).replyQuote('the line', 'why?')).toBe(true)
   expect(calls).toEqual([['session.send', { session: 's1', text: '> the line\n\nwhy?' }]])
   expect(drafts).toBe(0)
+})
+
+test('batched rollback restores original quote even when a deleted quote lingers in state', async () => {
+  const k = 'h/s-quote-rollback'
+  const drafts = new Map([[k, '']])
+  let quotes!: ReturnType<typeof useQuotes>
+  let setDraft!: (text: string) => void
+  function Probe() {
+    const [text, setText] = useState('')
+    setDraft = (next) => {
+      drafts.set(k, next)
+      setText(next)
+    }
+    quotes = useQuotes(
+      k,
+      text,
+      { current: null },
+      (to, s) => {
+        const next = (drafts.get(to) ?? '') + s
+        drafts.set(to, next)
+        setText(next)
+      },
+      (to) => drafts.get(to) ?? '',
+    )
+    return createElement('text', null, text)
+  }
+  const view = await act(() => testRender(createElement(Probe), { width: 20, height: 2 }))
+  try {
+    await act(() => {
+      quotes.add('A, original quote')
+    })
+    expect(drafts.get(k)).toBe('[Quote #1] ')
+    const gate = Promise.withResolvers<unknown>()
+    const h = sendHarness(drafts.get(k)!)
+    const deps = {
+      ...h.deps,
+      draftFor: k,
+      text: drafts.get(k)!,
+      setDraft: (_to: string | undefined, v: string | ((was: string) => string)) =>
+        setDraft(typeof v === 'function' ? v(drafts.get(k) ?? '') : v),
+      draftNow: () => drafts.get(k) ?? '',
+      cur: { key: k, host: { name: 'h', connected: true }, session: { id: 's1' } },
+      wsRow: { host: { name: 'h' } },
+      quotes,
+      call: async () => gate.promise,
+    } as unknown as ChatDeps
+    await act(() => {
+      chatActs(deps).send()
+    })
+    // Human adds quote B while send is in flight, then deletes its tag so draft is empty again
+    await act(() => {
+      quotes.add('B, deleted quote')
+    })
+    await act(() => {
+      setDraft('')
+    })
+    await act(async () => {
+      gate.reject(new Error('send refused'))
+      await gate.promise.catch(() => {})
+      await Bun.sleep(5)
+    })
+    expect(quotes.out(drafts.get(k)!)).toContain('A, original quote')
+    expect(quotes.out(drafts.get(k)!)).not.toContain('B, deleted quote')
+  } finally {
+    await act(() => view.renderer.destroy())
+  }
+})
+
+test('upload completion snapshots baseSeq before deferred React state updater runs', async () => {
+  const sid = asSessionId('s-base-seq')
+  const k = key('h', sid)
+  const att: Att = { name: 'a.png', mime: 'image/png', bytes: 3, data: 'AAAA', n: 1, url: '' }
+  const deferred: ((was: PendingSend | undefined) => PendingSend | null)[] = []
+  let curPending: PendingSend | null = null
+  const gate = Promise.withResolvers<unknown>()
+  const h = sendHarness('look [Image #1]', [att])
+  state.events.set(k, [{ type: 'user', session: sid, seq: 1, ts: 1, text: 'earlier' }])
+  try {
+    const deps = {
+      ...h.deps,
+      draftFor: k,
+      cur: { key: k, host: { name: 'h', connected: true }, session: { id: sid } },
+      wsRow: { host: { name: 'h' } },
+      quotes: { out: (x: string) => x, clear() {} },
+      setPendingSend: (
+        _to: string | undefined,
+        v: PendingSend | null | ((was: PendingSend | undefined) => PendingSend | null),
+      ) => {
+        if (typeof v === 'function') deferred.push(v)
+        else curPending = v
+      },
+      call: async (_h: string, m: string) => {
+        if (m === 'blob.write') return { token: 't' }
+        // Simulate hostd broadcasting the matching user event before React flushes the queued updater
+        state.events.set(k, [
+          { type: 'user', session: sid, seq: 1, ts: 1, text: 'earlier' },
+          {
+            type: 'user',
+            session: sid,
+            seq: 2,
+            ts: 2,
+            text: 'look [Image #1]',
+            images: [{ id: 'i1', mime: 'image/png', bytes: 3 }],
+          },
+        ])
+        return gate.promise
+      },
+    } as unknown as ChatDeps
+    chatActs(deps).send()
+    await Bun.sleep(10)
+    // Flush queued React state updaters only after the real user event (seq 2) is already in state.events
+    for (const fn of deferred) curPending = fn(curPending ?? undefined)
+    expect(curPending).not.toBeNull()
+    expect(curPending!.baseSeq).toBe(1)
+    expect(
+      pendingMatched(state.events.get(k)!, {
+        text: curPending!.text,
+        baseSeq: curPending!.baseSeq,
+        uploading: curPending!.progress !== null,
+        attsCount: curPending!.atts.length,
+      }),
+    ).toBe(true)
+    gate.resolve({})
+    await Bun.sleep(5)
+  } finally {
+    state.events.delete(k)
+  }
 })

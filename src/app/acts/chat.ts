@@ -330,7 +330,10 @@ export function chatActs(deps: ChatDeps) {
           deps.setPendingSend(k, (was) => (was ? { ...was, progress: { done, total } } : null)),
         )
           .then((up) => {
-            if (hasFiles) deps.setPendingSend(k, (was) => (was ? { ...was, baseSeq: seqNow(), progress: null } : null))
+            if (hasFiles) {
+              const baseSeq = seqNow()
+              deps.setPendingSend(k, (was) => (was ? { ...was, baseSeq, progress: null } : null))
+            }
             return runRpc(up)
           })
           .catch((e) => {
