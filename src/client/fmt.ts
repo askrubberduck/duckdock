@@ -1,7 +1,3 @@
-// The board's vocabulary (the Factory screen's and the TUI's): every item as PHASE, at most one COND and one DETAIL, a
-// projection of its FactoryState and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
-// object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
-// not translated; phrases (the YOU strip's question, the history) are the screens' own, through i18n.
 import {
   factOf,
   needsHuman,
@@ -25,6 +21,11 @@ import {
   signsMerge,
   stagesOf,
 } from './lane.ts'
+// The board's vocabulary (the Factory screen's and the TUI's): every item as PHASE, at most one COND and one DETAIL, a
+// projection of its FactoryState and fields (no protocol of its own). COND by priority FAIL > YOU > STOP > WAIT <its
+// object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
+// not translated; phrases (the YOU strip's question, the history) are the screens' own, through i18n.
+import { usageLimitText } from './look.ts'
 
 export const PHASES = [
   'BACKLOG',
@@ -158,6 +159,7 @@ function youOf(i: FactoryItem, x: FmtCtx): string | null {
 // A WAIT's object and fact; null: it waits on nothing.
 function waitOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: string; detail: string } | null {
   if (i.busy) return { obj: 'GitHub', detail: 'to PR' }
+  if (i.usageLimit) return { obj: i.usageLimit.agent, detail: usageLimitText(i.usageLimit) }
   // its ticket unreadable: the tracker's, read again at its retry (not its agent's)
   if (i.why?.code === 'unreadable')
     return {

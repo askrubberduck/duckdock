@@ -2,7 +2,7 @@ import { accountsOf, billingParts, billingText, setCharge, tierText, ymd } from 
 import { spentText } from '../../client/models.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { AGENTS, type AgentUsage } from '../../protocol.ts'
+import { AGENTS, limitModeOf, type AgentUsage, type HostSettings, type LimitMode } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import type { Item, Run, SetPop } from './pop.ts'
 import { limitRows, line } from './usage.ts'
@@ -11,13 +11,32 @@ type Usage = Record<string, AgentUsage> // by "host/agent"
 
 // The accounts popup: each account once over every connected host, its plan, billing, hosts and limits; then refresh.
 export function accountsItems(
-  { usage, hosts, now }: { usage: Usage; hosts: HostState[]; now: number },
+  {
+    usage,
+    hosts,
+    now,
+    limits,
+  }: {
+    usage: Usage
+    hosts: HostState[]
+    now: number
+    limits?: { dock: LimitMode; host: Record<string, HostSettings> }
+  },
   {
     call,
     run,
     setUsage,
     setPop,
-  }: { call: Client['call']; run: Run; setUsage: (f: (m: Usage) => Usage) => void; setPop: SetPop },
+    saveDock,
+    reloadLimits,
+  }: {
+    saveDock?: (mode: LimitMode) => Promise<unknown>
+    reloadLimits?: (host: string) => Promise<unknown>
+    call: Client['call']
+    run: Run
+    setUsage: (f: (m: Usage) => Usage) => void
+    setPop: SetPop
+  },
 ): Item[] {
   const reread = (host: string, agent: (typeof AGENTS)[number]) =>
     call(host, 'agent.usage', { agent, refresh: true }).then(
@@ -68,7 +87,44 @@ export function accountsItems(
     ]
   })
   const loading = rs.some((r) => !r.u)
+  const settings: Item[] =
+    limits && saveDock && reloadLimits
+      ? [
+          line(t('usageLimit.title')),
+          {
+            left: t('usageLimit.all'),
+            right: t(`usageLimit.mode.${limits.dock}`),
+            keep: true,
+            run: () => run(saveDock(limits.dock === 'auto' ? 'manual' : 'auto')),
+          },
+          ...on.flatMap(({ name }) => {
+            const hs = limits.host[name]
+            return hs
+              ? AGENTS.map((agent): Item => {
+                  const own = hs.agents?.[agent]?.limitMode
+                  const resolved = t(`usageLimit.mode.${limitModeOf({ limitMode: limits.dock }, hs, agent)}`)
+                  return {
+                    left: `  ${agent} · ${name}`,
+                    right: own ? resolved : `${t('settings.asAllHosts')} · ${resolved}`,
+                    keep: true,
+                    run: () =>
+                      run(
+                        call(name, 'settings.setHost', {
+                          patch: {
+                            agents: {
+                              [agent]: { limitMode: own === 'manual' ? 'auto' : own === 'auto' ? null : 'manual' },
+                            },
+                          },
+                        }).then(() => reloadLimits(name)),
+                      ),
+                  }
+                })
+              : []
+          }),
+        ]
+      : []
   return [
+    ...settings,
     ...(rows.length ? rows : [line(t(loading ? 'common.loading' : 'accounts.empty'), C.dim)]),
     ...(off.length ? [line(t('accounts.offline', { hosts: off.join(', ') }), C.dim)] : []),
     {

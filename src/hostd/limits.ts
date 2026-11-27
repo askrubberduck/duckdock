@@ -41,6 +41,7 @@ export const HEAVY: Partial<Record<SessionEvent['type'], string[]>> = {
   tool_result: ['diff', 'output'],
   turn_end: ['diffstat'],
   error: ['message'],
+  usage_limit: ['message'],
   shell: ['command'],
   shell_end: ['output'],
 }

@@ -606,6 +606,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   // The next send starts each chat's agent afresh, in the tree as it is then.
   async function stopChats(ws: WorkspaceId, why: string, reason: StopReason) {
     for (const s of chatsIn(ws)) {
+      mods().api.clearLimit(s.id)
       mods().stopShells(s.id)
       await mods().stopAdapter(s.id, reason)
       mods().cutShort(s, `stopped: ${why}`)

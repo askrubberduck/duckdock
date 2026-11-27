@@ -56,6 +56,7 @@ import { isStep, type AgentImport, type Found, type Step } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { todosOf } from './todos.ts'
 import { claudeAcc } from './turn-usage.ts'
+import { usageLimit, limitOrError } from './usage-limit.ts'
 
 // Whole: hostd cuts it to TEXT_CAP after redacting.
 const stringify = (content: unknown): string =>
@@ -140,6 +141,8 @@ export function mapClaudeMessage(
   cost: {
     total: number
     inTurn?: boolean
+    limitMessage?: string
+    limitReset?: number
     model?: string
     used?: number
     sent?: number
@@ -221,6 +224,13 @@ export function mapClaudeMessage(
     out.push({ type: 'turn_started' })
   }
   if (m.type === 'assistant') {
+    if (!m.parent_tool_use_id && (m.error === 'rate_limit' || m.message.model === '<synthetic>')) {
+      const text = m.message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')
+      if (m.error === 'rate_limit' || usageLimit(text)) {
+        cost.limitMessage = text || 'Usage limit reached'
+        return out
+      }
+    }
     if (!m.parent_tool_use_id && m.message.model) cost.model = m.message.model
     const u = m.message.usage
     if (!m.parent_tool_use_id && !cost.compacted && u?.input_tokens !== undefined)
@@ -368,13 +378,22 @@ export function mapClaudeMessage(
   } else if (m.type === 'rate_limit_event') {
     const w = rateLimitWindow(m.rate_limit_info)
     if (w) out.push({ type: 'usage', windows: [w] })
+    const info = m.rate_limit_info
+    if (info.status === 'rejected' && !info.isUsingOverage && !info.overageInUse && info.resetsAt !== undefined)
+      cost.limitReset = Math.max(cost.limitReset ?? 0, info.resetsAt < 1e12 ? info.resetsAt * 1000 : info.resetsAt)
   } else if (m.type === 'result') {
     const stop = cost.stopped && m.subtype === 'error_during_execution'
     cost.stopped = false
-    if (m.subtype !== 'success' && !stop)
-      out.push({ type: 'error', message: `claude: ${m.subtype} ${m.errors.join('; ')}`.trim() })
-    else if (m.subtype === 'success' && m.is_error)
-      out.push({ type: 'error', message: `claude: ${m.result || 'API error'}` }) // a turn that ended on an API error
+    const problem =
+      cost.limitMessage
+      ?? (m.subtype !== 'success'
+        ? `${m.subtype} ${m.errors.join('; ')}`.trim()
+        : m.is_error
+          ? m.result || 'API error'
+          : undefined)
+    if (problem && !stop)
+      out.push(limitOrError(`claude: ${problem}`, { confirmed: !!cost.limitMessage, resetAt: cost.limitReset }))
+    cost.limitMessage = cost.limitReset = undefined
     const d = m.total_cost_usd - cost.total
     cost.total = m.total_cost_usd
     const ws = Object.entries(m.modelUsage ?? {})
@@ -987,7 +1006,14 @@ export const claude: AdapterFactory = async (opts) => {
   void (async () => {
     try {
       for await (const m of q) {
-        if (!heard && opts.resume && m.type === 'result' && m.subtype === 'error_during_execution') {
+        if (
+          !heard
+          && opts.resume
+          && m.type === 'result'
+          && m.subtype === 'error_during_execution'
+          && cost.limitReset === undefined
+          && !usageLimit(m.errors.join('; '))
+        ) {
           exit(`claude: ${m.errors.join('; ') || 'error_during_execution'}`, true)
           break
         }

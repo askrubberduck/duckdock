@@ -351,6 +351,17 @@ export type UserOrigin =
     }
   | { kind: 'review'; remind?: true; body: string }
 
+export const limitModeOf = (dock: DockSettings, host: HostSettings, agent: AgentKind) =>
+  host.agents?.[agent]?.limitMode ?? dock.limitMode ?? 'manual'
+export interface UsageLimit {
+  seq: number // the usage_limit history event and the identity checked by both actions
+  resetAt: number | null
+  scheduled: boolean
+  canSchedule: boolean
+  uncertain?: true
+  resuming?: true
+}
+
 // parent: the tool call (claude's Agent) whose subagent produced the event; absent on the main thread.
 export type AgentEvent =
   // relay: a delivered message event's id (its framed text), not the user's words. planFrom: a plan's hand-off, this
@@ -441,6 +452,7 @@ export type AgentEvent =
     } // model: as the agent reported it; native: the adapter's
   | { type: 'status'; status: SessionStatus }
   | { type: 'error'; message: string }
+  | { type: 'usage_limit'; message: string; resetAt: number | null }
   // What the agent says on the side, the chat going on: a request it sends again (n of `of`; text: why), a warning (its
   // config's, a deprecation), a turn it moved to another model (model; text: why), a compaction of its context it
   // began. Clients show the latest retry of a turn only (client/store.ts shownEvents).
@@ -641,6 +653,7 @@ export interface Session {
   // refuse, as a reviewer's (claude's write tools, codex's sandbox, opencode's rules, antigravity's plan mode).
   readOnly?: true
   movedFrom?: { host: string; session: SessionId } // copied here by workspace.import; host: the client's name for it
+  limit?: UsageLimit
   context?: ContextUsage // as the agent last reported it; absent until it did
   todos?: TodoItem[] // the agent's latest task list; absent before one and after a clear
   // Background tasks of the running agent (claude's Bash run_in_background, background Agents), held in hostd's
@@ -1689,6 +1702,7 @@ export interface FactoryItem {
   watch: string | null
   ask: { id: string; questions: Question[]; ts: number } | null
   waitUntil: number | null
+  usageLimit?: UsageLimit & { session: SessionId; agent: AgentKind }
   // asking: the builder's open factory.ask (it stays working, its turns not judged meanwhile); to: a role's name or
   // "human" (answered by factory.answer); unanswered: the role that gave no answer, the question now the human's.
   // question, options (its choices; the answer stays text, a pick its label): the builder's, untrusted.
@@ -2653,6 +2667,8 @@ export interface Methods {
   'session.shell': [ParamsOf['session.shell'], { id: string }]
   // Also stops the chat's running shells (SIGTERM to their groups, SIGKILL after 5 s).
   'session.interrupt': [ParamsOf['session.interrupt'], {}]
+  'session.resumeLimit': [ParamsOf['session.resumeLimit'], {}]
+  'session.scheduleLimit': [ParamsOf['session.scheduleLimit'], {}]
   // message: the user's words with the answer, to the agent with it (claude) and appended to the chat as a user event; a
   // plan's on its approval_resolved instead. to: a plan handed off to that chat (an existing one): the turn stops; host:
   // to's host, a copy of this chat there.
@@ -3382,6 +3398,7 @@ export const ONCE: readonly Method[] = [
   'session.return',
   'session.import',
   'session.send',
+  'session.resumeLimit',
   'session.shell',
   'session.deliver',
   'session.compact',
@@ -3637,6 +3654,8 @@ export type AdapterEvent =
   | { type: 'delta'; kind: LiveKind; id: string; chunk: string; parent?: string }
   // A tool call whose input is still coming; hostd sends it on as Notifications.pending.
   | { type: 'pending'; id: string; name: string }
+  // retry: the adapter can confirm that the agent never took the prompt.
+  | ({ type: 'usage_limit'; retry?: true } & Pick<Extract<AgentEvent, { type: 'usage_limit' }>, 'message' | 'resetAt'>)
   // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.
   | { type: 'turn_started' }
   // Plan limit windows (merged by label) and credits as the agent reported them mid-chat.

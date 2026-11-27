@@ -110,7 +110,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         p.chats === false && !src
           ? []
           : (src ? [src] : mods().chatsIn(w.id)).map((s) => {
-              const { env, ...opts } = db.sessionOpts(s.id)
+              const { env, limit: _, ...opts } = db.sessionOpts(s.id)
               const refs = Object.entries((env ?? {}) as Record<string, string>).filter(
                 ([k, v]) => usesSecret(v) || (envDropped.add(k), false),
               )
@@ -476,7 +476,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       mods().eventAt(src, p.seq, src.lastSeq)
       if (p.sub && p.newWorkspace) throw new Error("a subchat stays in its parent's workspace")
       if (p.sub && !canSubchat(src)) throw new Error('a factory chat or a subchat has no subchats')
-      const { handoffFrom: _, ...opts } = db.sessionOpts(src.id)
+      const { handoffFrom: _, limit: _limit, ...opts } = db.sessionOpts(src.id)
       // A subchat: untitled, so its first message names it; read-only, out of plan mode (read-only covers it).
       const make = (workspace: WorkspaceId) =>
         mods().api.create(

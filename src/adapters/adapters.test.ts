@@ -220,6 +220,61 @@ test("claude: a subagent's text, forwarded, is an assistant_text under its Agent
   ])
 })
 
+test('claude and opencode distinguish a provider limit from other terminal errors', async () => {
+  const messages = await lines('claude-turn.jsonl')
+  const assistant = messages.find((m) => m.type === 'assistant')
+  const result = messages.find((m) => m.type === 'result')
+  const cost = { total: 0 }
+  const resetsAt = Math.ceil(Date.now() / 1000) + 60
+  mapClaudeMessage(
+    {
+      type: 'rate_limit_event',
+      uuid: assistant.uuid,
+      session_id: assistant.session_id,
+      rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', resetsAt },
+    },
+    cost,
+  )
+  const text = "You've hit your weekly limit"
+  const shown = mapClaudeMessage(
+    {
+      ...assistant,
+      error: 'rate_limit',
+      message: {
+        ...assistant.message,
+        content: [{ type: 'text', text }],
+      },
+    },
+    cost,
+  )
+  expect(shown.some((e) => e.type === 'assistant_text')).toBe(false)
+  expect(mapClaudeMessage({ ...result, is_error: true, result: text }, cost)).toContainEqual({
+    type: 'usage_limit',
+    message: `claude: ${text}`,
+    resetAt: resetsAt * 1000,
+  })
+  for (const [message, type] of [
+    ['Too many requests', 'usage_limit'],
+    ['Context window exceeded', 'error'],
+    ['Invalid API key', 'error'],
+  ] as const) {
+    const st = newState('ses_2')
+    st.busy = true
+    expect(
+      mapOpencodeEvent(
+        {
+          type: 'session.execution.failed',
+          data: {
+            sessionID: 'ses_2',
+            error: { message, ...(type === 'usage_limit' && { statusCode: 429 }) },
+          },
+        },
+        st,
+      ).map((e) => e.type),
+    ).toEqual([type, 'turn_complete'])
+  }
+})
+
 // Recorded (opencode 2.3.2): a subagent call starts a background sub-agent session (session.tool.progress names it);
 // the call's result comes at once, the chat's turn ends, then the sub-agent works and ends.
 test("opencode: a subagent call's session goes under the call, its runs a background task of the chat", async () => {
@@ -1046,7 +1101,7 @@ test('codex notifications -> events', async () => {
     }, // an added file's content as its hunk
     { type: 'assistant_text', text: 'done' },
     { type: 'turn_complete' },
-    { type: 'error', message: 'codex: rate limited' },
+    { type: 'usage_limit', message: 'codex: rate limited', resetAt: null },
     { type: 'turn_complete' },
   ])
 })
@@ -3629,6 +3684,26 @@ test('antigravity: an update not of its shape is an error and the turn still end
     expect(d.got).toEqual([{ type: 'exit', message: 'agy exited with 3' }])
     await a.stop()
   }))
+
+for (const known of [false, true])
+  test(`antigravity: an ACP limit uses only a reset for its model when available (${known})`, () =>
+    withAgy(async () => {
+      const resetAt = known ? Date.now() + 60_000 : null
+      const finished = Promise.withResolvers<void>()
+      const c = agyChat({
+        env: { GEMINI_API_KEY: '', ...(resetAt !== null && { FAKE_AGY_RESET: new Date(resetAt).toISOString() }) },
+        emit: (e) => (c.got.push(e), e.type === 'turn_complete' && finished.resolve()),
+      })
+      const a = await c.start
+      await expect(a.send('limit')).rejects.toThrow()
+      await finished.promise
+      expect(c.got).toContainEqual({
+        type: 'usage_limit',
+        message: 'antigravity: agy session/prompt: Too many requests',
+        resetAt,
+      })
+      await a.stop()
+    }))
 
 test('antigravity: a send while the interrupt waits runs after its turn_complete', () =>
   withAgy(async (sent) => {

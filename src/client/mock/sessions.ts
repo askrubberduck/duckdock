@@ -30,6 +30,8 @@ import {
   agentOffText,
   agentOn,
   midTurn,
+  limitModeOf,
+  type LimitMode,
   planOf,
   REPLY,
   REVIEW_STOP,
@@ -269,6 +271,48 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   const guesses = new Map<string, string>() // session -> the suggestion its running turn ends with
   const reviews = new Map<string, boolean[]>() // by chat: the reviewer's answers, true a deny
   const runAsks = new Set<string>() // "chat/ask id": the asks of "run <command>", left to the human
+  const limitModes = new Map<string, LimitMode>()
+  const limitTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const clearLimit = (s: Session) => {
+    clearTimeout(limitTimers.get(s.id))
+    limitTimers.delete(s.id)
+    limitModes.delete(s.id)
+    delete s.limit
+  }
+  const updateLimit = (host: string, s: Session) => {
+    const l = s.limit
+    if (!l || l.resuming || shelved(s)) return
+    clearTimeout(limitTimers.get(s.id))
+    limitTimers.delete(s.id)
+    const mode = limitModes.get(s.id) ?? limitModeOf(mods().dockOf(host) ?? {}, mods().hostOf(host) ?? {}, s.agent)
+    l.canSchedule = l.resetAt !== null && l.resetAt > Date.now()
+    l.scheduled = l.resetAt !== null && mode === 'auto'
+    if (l.scheduled)
+      limitTimers.set(
+        s.id,
+        setTimeout(
+          () => {
+            if (s.limit !== l || shelved(s)) return clearLimit(s)
+            resumeLimit(host, s, l.seq)
+          },
+          Math.max(0, l.resetAt! - Date.now()),
+        ),
+      )
+    emit(row(host, s))
+  }
+  const resumeLimit = (host: string, s: Session, seq: number) => {
+    if (s.limit?.seq !== seq || s.limit.resuming || midTurn(s.status) || shelved(s))
+      throw new HostError('busy', 'chat cannot resume after the usage limit')
+    clearTimeout(limitTimers.get(s.id))
+    limitTimers.delete(s.id)
+    s.limit = { ...s.limit, resuming: true, canSchedule: false, scheduled: false }
+    emit(row(host, s))
+    play(host, s.id, turn(host, s.id, 'Continuing the task.', false))
+    return {}
+  }
+  const refreshLimits = (host: string) => {
+    for (const s of H(host).sessions) updateLimit(host, s)
+  }
   const push = (host: string, id: string, e: AgentEvent) => {
     const h = hosts.find((x) => x.name === host)
     const s = h?.sessions.find((x) => x.id === id)
@@ -277,7 +321,20 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     const arr = log.get(id) ?? []
     arr.push(ev)
     log.set(id, arr)
-    if (e.type === 'status') s.status = e.status
+    if (e.type === 'status') {
+      s.status = e.status
+      if (e.status === 'idle') {
+        if (s.limit?.resuming) clearLimit(s)
+        else updateLimit(host, s)
+      }
+    }
+    if (e.type === 'usage_limit')
+      s.limit = {
+        seq: ev.seq,
+        resetAt: e.resetAt,
+        scheduled: false,
+        canSchedule: false,
+      }
     if (e.type === 'todos') s.todos = e.items
     if (e.type === 'tool_call' && e.name === 'mcp__duckdock__factory_ask' && !s.asking) mods().lineAsk(s, id, e.input)
     if (e.type === 'cleared') delete s.todos
@@ -352,6 +409,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       return ref
     })
     if (p.text.startsWith('suggest ')) guesses.set(p.session, p.text.slice(8))
+    if (s.limit?.resuming) throw new HostError('busy', 'chat is resuming')
+    clearLimit(s)
     dismissProposal(host, s)
     // hostd's: the first send after a fork, rewind or move (the newest of them after the last turn_start) has context
     const evs = log.get(s.id) ?? []
@@ -419,6 +478,20 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         { type: 'tool_result', id: `r${n}`, output: 'import { serve } from "bun";\n\nserve({ ... })', isError: false },
       ],
     ]
+    if (text === 'usage limit' || text === 'usage limit unknown')
+      return [
+        ...head.slice(0, -2),
+        [
+          100,
+          {
+            type: 'usage_limit',
+            message: 'Usage limit reached.',
+            resetAt: text === 'usage limit' ? Date.now() + 45_000 : null,
+          },
+        ],
+        [0, { type: 'turn_end', turn: n }],
+        [0, { type: 'status', status: 'idle' }],
+      ]
     if (text.startsWith('run ') && s) return [...head, ...runSteps(host, s, n, text.slice(4))]
     return [
       ...head,
@@ -1015,6 +1088,20 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     'session.list': (host) => hosts.find((h) => h.name === host)!.sessions,
     'session.send': (host, p) => (send(host, p), {}),
+    'session.resumeLimit': (host, p) => resumeLimit(host, find(host, p.session).s, p.seq),
+    'session.scheduleLimit': (host, p) => {
+      const { s } = find(host, p.session)
+      if (
+        s.limit?.seq !== p.seq
+        || s.limit.resuming
+        || shelved(s)
+        || (p.on && (s.limit.resetAt === null || s.limit.resetAt <= Date.now()))
+      )
+        throw new HostError('busy', 'usage limit changed')
+      limitModes.set(s.id, p.on ? 'auto' : 'manual')
+      updateLimit(host, s)
+      return {}
+    },
     // Echoes the command; "false…" fails, "sleep…" runs until session.interrupt, printing "tick n" every 300 ms.
     'session.shell': (host, p) => {
       const { s } = find(host, p.session)
@@ -1340,5 +1427,6 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     halt: (id: string) => timers.get(id)?.forEach(clearTimeout),
     boardChat,
     refeed,
+    refreshLimits,
   }
 }

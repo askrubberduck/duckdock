@@ -98,6 +98,7 @@ export const KEYS: Binding[] = [
   { id: 'clearDraft', ctx: ['chats'], keys: [], label: 'tui.k.clearDraft', show: 'esc esc' },
   // The chat's draft text replaced elsewhere (its line over the composer; live while there is one).
   { id: 'lostCopy', ctx: ['chats'], keys: ['meta+c'], label: 'tui.k.lostCopy' },
+  { id: 'usageLimit', ctx: ['chats'], keys: [], label: 'usageLimit.title' },
   { id: 'lostDismiss', ctx: ['chats'], keys: ['meta+x'], label: 'tui.k.lostDismiss' },
   // ← → with nothing typed (else they move the cursor).
   { id: 'tabPrev', ctx: ['chats'], keys: ['left', 'meta+['], label: 'tui.k.tabPrev' },

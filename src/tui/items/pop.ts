@@ -66,6 +66,7 @@ export type Pop = { up?: Pop } & (
         | 'host'
         | 'usage'
         | 'accounts'
+        | 'usageLimit'
         | 'todos'
         | 'trust'
         | 'turns'

@@ -220,6 +220,7 @@ export function AgentBody({
   const usage = useUsage(client, host, a, h.connected && !!tool)
   const s = useSave()
   const sign = useSave()
+  const limitS = useSave()
   const adv = useSave()
   const homeS = useSave() // its own: its error shows under the field
   const envSave = useSave()
@@ -424,6 +425,20 @@ export function AgentBody({
             />
           </Row>
           <Err e={s.err} />
+          <Row
+            id="usage-limit-mode"
+            title={t('usageLimit.title')}
+            mark={<Mark s={limitS} />}
+          >
+            <Seg
+              name={`${a}-usage-limit`}
+              label={t('usageLimit.title')}
+              value={cur.limitMode ?? ''}
+              onChange={(v) => limitS.go(() => setHost({ agents: { [a]: { limitMode: v || null } } }))}
+              options={[{ value: '', label: t('settings.asAllHosts') }, ...limitModes()]}
+            />
+          </Row>
+          <Err e={limitS.err} />
           {file}
           <details className="card adv agent-adv">
             <summary>
@@ -875,6 +890,12 @@ function HostAgent({
   )
 }
 
+const limitModes = () =>
+  (['manual', 'auto'] as const).map((value) => ({
+    value,
+    label: t(`usageLimit.mode.${value}`),
+  }))
+
 // Settings › Agents: plan mode and writing style for every host (the app layer, dock.json; a host's own on its host
 // page), then a tab per agent, gh and TypeSafe. An agent's tab lists every host; a click on a row opens that host's
 // sections under it, one host at a time. gh lists every host too; TypeSafe is the head's host's. A tool on no host, or
@@ -913,7 +934,8 @@ export function AgentsPage({
   const { hs: got, setHost } = useHostSettings(client, h) // TypeSafe's, the head's host
   const planS = useSave(),
     streamS = useSave(),
-    styleS = useSave()
+    styleS = useSave(),
+    limitS = useSave()
   const [open, setOpen] = useState<string | null>(null) // the open host row: none till the human opens one
   const [sts, setSts] = useState<Record<string, Known>>(() => {
     const known: Record<string, Known> = {}
@@ -1052,6 +1074,21 @@ export function AgentsPage({
           />
         </Row>
         <Err e={styleS.err} />
+        <Row
+          id="usage-limit"
+          title={t('usageLimit.title')}
+          desc={t('usageLimit.all')}
+          mark={<Mark s={limitS} />}
+        >
+          <Seg
+            name="usage-limit"
+            label={t('usageLimit.title')}
+            value={dock?.limitMode ?? 'manual'}
+            onChange={(limitMode) => limitS.go(() => saveDock({ limitMode }))}
+            options={limitModes()}
+          />
+        </Row>
+        <Err e={limitS.err} />
       </fieldset>
       <Tabs>
         {TABS.map((x) => [

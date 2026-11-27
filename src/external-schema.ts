@@ -332,7 +332,7 @@ export const jsonRpc = obj({
   method: s.nullish(),
   params: z.unknown().optional(),
   result: z.unknown().optional(),
-  error: obj({ message: s.nullish() }).nullish(),
+  error: obj({ message: s.nullish(), code: n.nullish() }).nullish(),
 })
 const thread = { threadId: s.nullish() } // a sub-agent's notifications name its thread
 const note = <M extends string, S extends z.ZodRawShape>(method: M, params: S) =>
@@ -359,7 +359,13 @@ export const codexNotification = z.discriminatedUnion('method', [
   note('configWarning', { summary: s, details: s.nullish(), path: s.nullish() }),
   note('deprecationNotice', { summary: s, details: s.nullish() }),
   note('turn/started', { turn: id }),
-  note('turn/completed', { turn: obj({ status: s, error: obj({ message: s.nullish() }).nullish(), id: s.nullish() }) }),
+  note('turn/completed', {
+    turn: obj({
+      status: s,
+      error: obj({ message: s.nullish(), codexErrorInfo: z.unknown().optional() }).nullish(),
+      id: s.nullish(),
+    }),
+  }),
   note('thread/started', { thread: obj({ id: s, agentNickname: s.nullish(), agentRole: s.nullish() }) }),
   note('thread/closed', {}),
   note('item/started', { item: codexItem }),
@@ -571,7 +577,7 @@ export type AgyCreditsResult = z.infer<typeof agyResult.credits>
 // event is this session's.
 const ocModel = obj({ providerID: s, id: s })
 const ocTokens = obj({ input: n, output: n, reasoning: n, cache: obj({ read: n, write: n }) })
-const ocFailure = obj({ message: s.nullish() }).nullish()
+const ocFailure = obj({ message: s.nullish(), statusCode: n.nullish() }).nullish()
 const ocFormField = obj({
   key: s,
   type: s,

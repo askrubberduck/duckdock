@@ -548,6 +548,7 @@ export function createFactory(
 
   // A builder chat: its working item's open question, and whether any item it builds waits for the human (a park, a
   // dispute, an accept… in any state: needsHuman over its view, busy too; an answered question no more).
+  sessions.onLimit(line.limitCanResume)
   sessions.onItem((id) => {
     const r = cx.bySession(id),
       q = askingOf(r?.asking),

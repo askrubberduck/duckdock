@@ -1513,6 +1513,21 @@ export const Entry = memo(
           </text>
         )
       }
+      case 'usage_limit':
+        return (
+          <box
+            flexDirection="column"
+            flexShrink={0}
+          >
+            <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(rowKey(e.seq))}>
+              <text fg={C.warn}>
+                {open ? '▾ ' : '▸ '}
+                {t('usageLimit.reached')}
+              </text>
+            </Click>
+            {open && <text fg={C.dim}>{e.message}</text>}
+          </box>
+        )
       case 'error':
         return (
           <text

@@ -49,6 +49,8 @@ export type Ctx = Deps & {
   forget(id: string): void
   halt(id: string): void
   boardChat(host: string, s: Session, note: 'hatch' | 'gone'): void // hostd's quiet line when a chat comes or leaves
+  refreshLimits(host: string): void
+  dockOf(host: string): DockSettings | undefined
   refeed(host: string): void // Session.feedOff again, after a level of the feed moved
   // factory.ts: the line's items.
   lineAsk(s: Session, id: string, input: unknown): void

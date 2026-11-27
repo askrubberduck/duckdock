@@ -75,7 +75,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   const relayed = (id: SessionId, m: Msg) => db.events(id, m.seq).some((e) => e.type === 'user' && e.relay === m.id)
   const redrive = () => {
     for (const s of db.list())
-      if (s.pending)
+      if (s.pending && !db.sessionOpts(s.id).limit)
         for (const m of db.waiting(s.id))
           if (relayed(s.id, m))
             void api.deliver({ session: s.id, id: m.id, deliver: true }).catch((e: Error) => {
@@ -294,5 +294,9 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       return {}
     },
   }
-  return { notDelivering, redrive, caller, api }
+  const replayRelay = (id: SessionId, relay: string) => {
+    const m = db.waiting(id).find((e) => e.id === relay)
+    return m ? { id: relay, sent: () => resolve(id, m, true) } : undefined
+  }
+  return { notDelivering, redrive, replayRelay, caller, api }
 }

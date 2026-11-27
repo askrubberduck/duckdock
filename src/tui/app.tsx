@@ -757,8 +757,21 @@ export function App({ deps }: { deps: AppDeps }) {
                                             ? labsItems({ on: readLabs() }, { setPop })
                                             : m.kind === 'accounts'
                                               ? accountsItems(
-                                                  { usage: host.usage, hosts: state.hosts, now: Date.now() },
-                                                  { call, run, setUsage: host.setUsage, setPop },
+                                                  {
+                                                    usage: host.usage,
+                                                    hosts: state.hosts,
+                                                    now: Date.now(),
+                                                    limits: { dock: host.limitDock, host: host.limitHosts },
+                                                  },
+                                                  {
+                                                    call,
+                                                    run,
+                                                    setUsage: host.setUsage,
+                                                    setPop,
+                                                    saveDock: (limitMode) =>
+                                                      facSettings.dock({ limitMode }).then(host.loadLimitDock),
+                                                    reloadLimits: host.loadLimitHost,
+                                                  },
                                                 )
                                               : m.kind === 'devices'
                                                 ? devicesItems(
@@ -879,6 +892,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                             || m.kind === 'subs'
                                                             || m.kind === 'kitEdit'
                                                             || m.kind === 'kitPick'
+                                                            || m.kind === 'usageLimit'
                                                           ? (m.rows ?? [])
                                                           : activity.map((a): Item => ({ left: a, right: '' }))
             ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
@@ -1057,6 +1071,8 @@ export function App({ deps }: { deps: AppDeps }) {
             slashErr: comp.slashErr,
             submit: comp.submit,
             lostHere: actsChat.lostHere,
+            usageLimit: actsChat.usageLimit,
+            resumeLimit: actsChat.resumeLimit,
             uKey: host.uKey,
             usage: host.usage,
             reslash: slash.reslash,

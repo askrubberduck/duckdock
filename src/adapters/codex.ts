@@ -45,9 +45,10 @@ import { parse } from '../settings-schema.ts'
 import { shownCommand } from '../shell-words.ts'
 import { isStep, type AgentImport, type Found, type Step } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
-import { rpcLines } from './rpc.ts'
+import { rpcLines, RpcReplyError } from './rpc.ts'
 import { todosOf } from './todos.ts'
 import { addTokens, zeroTokens } from './turn-usage.ts'
+import { limitOrError, limitReset } from './usage-limit.ts'
 
 // A notification's or request's params, parsed (a bad one throws "<method>.params.<path> must be <what>"); null: a
 // method, or an item type, duckdock does not read.
@@ -91,7 +92,15 @@ export function mapCodexNotification(method: string, params: unknown, started = 
   const n = noteOf(method, params)
   return n ? mapNote(n, started) : []
 }
-function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
+const USAGE_ERRORS: ReadonlySet<unknown> = new Set([
+  'usageLimitExceeded',
+  'rateLimitExceeded',
+  'apiKeySpendLimitExceeded',
+  'projectSpendLimitExceeded',
+  'organizationSpendLimitExceeded',
+])
+
+function mapNote(n: CodexNotification, started: Set<string>, resetAt?: number | null): AdapterEvent[] {
   const { method, params } = n
   if (method === 'error') {
     if (!params.willRetry) return []
@@ -144,9 +153,15 @@ function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
   if (method === 'thread/name/updated') return params.threadName ? [{ type: 'title', title: params.threadName }] : []
   if (method === 'turn/completed') {
     const t = params.turn
+    const kind = t.error?.codexErrorInfo
     return [
       ...(t.status === 'failed'
-        ? [{ type: 'error' as const, message: `codex: ${t.error?.message ?? 'turn failed'}` }]
+        ? [
+            limitOrError(`codex: ${t.error?.message ?? 'turn failed'}`, {
+              resetAt: typeof kind === 'string' && kind.endsWith('SpendLimitExceeded') ? null : resetAt,
+              confirmed: USAGE_ERRORS.has(kind),
+            }),
+          ]
         : []),
       { type: 'turn_complete' },
     ]
@@ -944,6 +959,7 @@ export const codex: AdapterFactory = async (opts) => {
       if (e.type === 'output') opts.emit(e)
     }
   }
+  let limitWindows: UsageWindow[] = []
   function onNotification(n: CodexNotification) {
     const { method, params } = n
     // another thread's running turn (a sub-agent's, at any depth): a shared stop interrupts each
@@ -952,6 +968,7 @@ export const codex: AdapterFactory = async (opts) => {
     if (other && (method === 'turn/completed' || method === 'thread/closed')) others.delete(other)
     if (threadId && typeof params.threadId === 'string' && params.threadId !== threadId)
       return onSub(params.threadId, n)
+    if (method === 'account/rateLimits/updated') limitWindows = rateLimitsOf(params.rateLimits).windows
     if (method === 'thread/closed') bgsEnd()
     const it = method === 'item/completed' || method === 'item/started' ? params.item : undefined
     const th = method === 'thread/started' ? params.thread : undefined,
@@ -1041,7 +1058,7 @@ export const codex: AdapterFactory = async (opts) => {
       started.clear()
       for (const x of bgs.keys()) started.add(x) // its completion is its result alone
     }
-    for (const e of mapNote(n, started)) {
+    for (const e of mapNote(n, started, method === 'turn/completed' ? limitReset(limitWindows) : undefined)) {
       opts.emit(
         e.type === 'turn_complete'
           ? {
@@ -1136,7 +1153,12 @@ export const codex: AdapterFactory = async (opts) => {
       undo()
       turn = null
       proposal = undefined
-      fail(e)
+      opts.emit(
+        limitOrError(`codex: ${e.message}`, {
+          resetAt: limitReset(limitWindows),
+          ...(e instanceof RpcReplyError && { retry: true, confirmed: e.code === 429 }),
+        }),
+      )
       opts.emit({ type: 'turn_complete' })
     })
     return quiet(turn.then(() => {}))

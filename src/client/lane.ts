@@ -990,7 +990,7 @@ export const nowOf = (
   i: FactoryItem,
   now: number,
 ): { agent: AgentKind | null; mark?: 'wait' | 'ask'; fallback?: AgentKind | null } | null => {
-  const wait = !!i.waitUntil && i.waitUntil > now && { mark: 'wait' as const }
+  const wait = (!!i.usageLimit || (!!i.waitUntil && i.waitUntil > now)) && { mark: 'wait' as const }
   return i.state === 'working'
     ? { agent: i.agent, ...(wait || ((i.asking?.to === 'human' || i.ask) && { mark: 'ask' as const })) }
     : i.state === 'reviewing'

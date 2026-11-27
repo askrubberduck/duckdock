@@ -272,7 +272,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       const r = get(d.project, d.key)
       if (r && r.run === d.run) set(r, paid(r, usd))
       else store.chargeRunOf(d, usd)
-      if (d.outcome === 'asked') setD(d, { turns: d.turns + 1 })
+      if (d.outcome === 'asked' && !sessions.limitOf(e.session)) setD(d, { turns: d.turns + 1 })
       const over = r?.state === 'working' ? overOf(r, config(r.project)) : null
       if (over) park(r!, over)
     }
