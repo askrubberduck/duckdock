@@ -13,6 +13,8 @@ const QUOTA =
 const OTHER_LIMIT =
   /\b(?:context (?:window|length|limit)|input (?:length|limit)|(?:max(?:imum)?|too many) (?:output )?tokens|billing quota configuration)\b/i
 
+const UNIT: Record<string, number> = { h: 3_600_000, m: 60_000, s: 1000 }
+
 export function usageLimit(
   message: string,
   { resetAt, confirmed, retry }: { resetAt?: number | null; confirmed?: boolean; retry?: true } = {},
@@ -22,7 +24,10 @@ export function usageLimit(
     /\b(?:resets?(?:\s+at)?|try again (?:at|after))\s*:?\s*(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2}))/i.exec(
       message,
     )
-  const at = resetAt ?? (iso?.[1] ? Date.parse(iso[1]) : 0)
+  // agy: "Resets in 1h18m4s"
+  const rel = /\bresets? in\s+((?:\d+[hms]\s*)+)/i.exec(message)?.[1]
+  const ms = rel ? [...rel.matchAll(/(\d+)([hms])/gi)].reduce((s, [, n, u]) => s + +n! * UNIT[u!.toLowerCase()]!, 0) : 0
+  const at = resetAt ?? (iso?.[1] ? Date.parse(iso[1]) : ms ? Date.now() + ms : 0)
   return {
     type: 'usage_limit',
     message,
