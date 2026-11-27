@@ -1,12 +1,12 @@
 import { useState } from 'react'
 
+import { TICK_MS, useElapsed, useTick } from '../client/clock.ts'
 import { readTips } from '../client/prefs.ts'
 import type { nowStep } from '../client/steps.ts'
-import { timer } from '../client/store.ts'
 import { workingText } from '../client/transcript.ts'
 import { t } from '../i18n/index.ts'
 import { cut } from './keys.ts'
-import { C, useTick } from './views.tsx'
+import { C } from './views.tsx'
 
 const RIPPLE = ['·', '∘', '○', '◯', '○', '∘']
 
@@ -26,7 +26,8 @@ export function Working({
   useTick(true)
   const [tip] = useState(() => tips ?? readTips())
   const now = Date.now()
-  const age = step?.at !== undefined ? timer(now - Math.min(now, step.at)) : undefined
+  const age = useElapsed(step?.at) || undefined,
+    total = useElapsed(from)
   const list = t('work.tipsTui').split('\n')
   return (
     <box
@@ -41,7 +42,7 @@ export function Working({
           flexGrow={1}
         >
           {/* one spinner at a time: a running call's row has its own */}
-          <span fg={C.dim}>{step?.carded ? ' ' : RIPPLE[Math.floor(now / 120) % RIPPLE.length]}</span>{' '}
+          <span fg={C.dim}>{step?.carded ? ' ' : RIPPLE[Math.floor(now / TICK_MS) % RIPPLE.length]}</span>{' '}
           {cut(step?.text ? `${step.text}…` : workingText(turn), width - (age?.length ?? 0) - 3)}
         </text>
         {age && (
@@ -60,7 +61,7 @@ export function Working({
           {t('work.tip')}: {list[turn % list.length]}
         </text>
       )}
-      <text fg={C.dim}>{timer(now - Math.min(now, from))}</text>
+      <text fg={C.dim}>{total}</text>
     </box>
   )
 }

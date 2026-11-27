@@ -10,6 +10,7 @@ import { useRenderer } from '@opentui/react'
 import { createContext, memo, useContext, useEffect, useRef, type ReactNode } from 'react'
 
 import { boardRuns, fromOf, quoteOf, who } from '../client/board.ts'
+import { useElapsed } from '../client/clock.ts'
 import {
   ctxSize,
   FROM_LOOK,
@@ -45,7 +46,6 @@ import {
   type StepKind,
 } from '../client/steps.ts'
 import {
-  timer,
   imgExt,
   isAgentTool,
   kb,
@@ -82,7 +82,7 @@ import { type FactoryItem, type Session, type SessionEvent, type SessionId, type
 import { LineQuestion, Verdict, Diff, Approval, QChip, ReviewCard } from './cards.tsx'
 import { cut, spinFrame, width as cols } from './keys.ts'
 import { endsCustom, mdNode, ticketMd } from './md.ts'
-import { C, useTick, Click } from './views.tsx'
+import { C, Click } from './views.tsx'
 
 // What the chat screen knows of each call by its id, for a fold's steps (its own entry's props): its output so far,
 // whether a background task carries it on, its sub-agent's blocks; and the dump of an event not shown in full.
@@ -414,8 +414,7 @@ function GroupBody({
   )
 }
 function RunAge({ from }: { from: number }) {
-  useTick(true)
-  const now = Date.now()
+  const age = useElapsed(from)
   return (
     <text
       fg={C.dim}
@@ -423,7 +422,7 @@ function RunAge({ from }: { from: number }) {
       flexShrink={0}
     >
       {' '}
-      {spinFrame(now)} {timer(now - Math.min(now, from))}
+      {spinFrame()} {age}
     </text>
   )
 }

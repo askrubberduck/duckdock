@@ -98,6 +98,9 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
   It does not calculate the status again from raw rows.
 - The mock (`src/client/mock.ts`) follows hostd's rules. It imports the shared tables and sets, and refuses what
   hostd refuses.
+- A running time renders only through `Elapsed` (`src/app/ui/elapsed.tsx`, TUI `views.tsx`). It ticks on the one
+  shared ticker (`src/client/clock.ts`). `timer()` formats a finished duration. Never format a live time from a
+  `now` that you keep.
 - A value that you keep for a time is a `ttlCache` (`src/cache.ts`, zod- and node-free): `get`/`peek`, the
   single-flight `once` that drops a rejected promise, `clear` by key. Never a `Map` of `{ at, … }`. Use a finite
   `max` only when a cache miss reads the values again. A record that a contract counts on (a dedupe, a

@@ -170,6 +170,7 @@ export type Item = {
   lines?: Cell[][]
   left: string
   right: string
+  elapsedFrom?: number
   run?: () => unknown
   keep?: boolean
   fg?: string

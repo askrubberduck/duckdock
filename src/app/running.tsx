@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react'
 
 import { detailId, detailsOf, pollTask, runningOf, strip, type RunLine } from '../client/running.ts'
-import { key, lastLines, taskAge, notifyError, state } from '../client/store.ts'
+import { key, lastLines, notifyError, state } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
+import { Elapsed } from './ui/elapsed.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 import { Confirm } from './ui/ui.tsx'
@@ -55,17 +56,11 @@ export function RunningStrip({
   const [open, setOpen] = useState(false)
   const [sel, setSel] = useState<string>()
   const [out, setOut] = useState<{ for: string; text: string }>()
-  const [now, setNow] = useState(Date.now)
-  const all = runningOf(session, events, [], now, state.inView.get(key(host, session.id))),
+  const all = runningOf(session, events, [], state.inView.get(key(host, session.id))),
     { lines, more } = strip(all),
     items = detailsOf(session, all)
   const picked = items.find((x) => x.id === sel) ?? items[0],
     task = picked?.task
-  useEffect(() => {
-    if (!all.length) return
-    const i = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(i)
-  }, [!all.length])
   useEffect(() => {
     if (!open || !task || !connected) return
     const id = task.id
@@ -103,7 +98,15 @@ export function RunningStrip({
               size={12}
             />
           </span>
-          <span className="run-text">{x.text.slice(2)}</span>
+          <span className="run-text">
+            {x.text.slice(2)}
+            {x.startedAt !== undefined && (
+              <>
+                {' '}
+                · <Elapsed from={x.startedAt} />
+              </>
+            )}
+          </span>
           {!i && <span className="dim small">{t('run.openClick')}</span>}
         </button>
       ))}
@@ -147,7 +150,12 @@ export function RunningStrip({
                   {(x.name ?? x.agentType) && <span className="agent-name">{x.name ?? x.agentType} · </span>}
                   {x.description}
                 </span>
-                <span className="dim mono">{taskAge(x, now)}</span>
+                <span className="dim mono">
+                  <Elapsed
+                    from={x.startedAt}
+                    to={x.endedAt}
+                  />
+                </span>
               </button>
             ) : (
               line && (

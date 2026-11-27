@@ -1,7 +1,7 @@
 // pr.list rows as the app and TUI show them: a workspace's PR and the stack around it.
 import { t } from '../i18n/index.ts'
 import type { PrCheck, PullRequest } from '../protocol.ts'
-import { timer } from './store.ts'
+import type { ElapsedTime } from './clock.ts'
 
 // The PR of a branch: pass the live one (workspace.status) once loaded, else Workspace.branch. An open PR wins,
 // else the latest merged one, unless merged before since (Workspace.createdAt: a reused name's earlier PR). A fork PR
@@ -39,9 +39,9 @@ export function stackOf(prs: PullRequest[], pr: PullRequest): PullRequest[] | nu
   return all.length > 1 ? all : null
 }
 
-// A check's run time, as every timer reads (timer). Running ones count to now; never started: none.
-export function duration(c: PrCheck, now = Date.now()) {
-  return c.startedAt ? timer((c.completedAt ? Date.parse(c.completedAt) : now) - Date.parse(c.startedAt)) : ''
+export function checkTiming(c: PrCheck): ElapsedTime | undefined {
+  if (!c.startedAt || c.state === 'skipped' || (!c.completedAt && c.state !== 'pending')) return
+  return { from: Date.parse(c.startedAt), to: c.completedAt ? Date.parse(c.completedAt) : undefined }
 }
 
 // What the Changes tab can diff against, for an open PR: this PR's own branch (only what is not pushed to it), each

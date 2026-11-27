@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { canSquash, diffBases as withHints, duration } from '../client/prs.ts'
+import { canSquash, checkTiming, diffBases as withHints } from '../client/prs.ts'
 import type { PullRequest } from '../protocol.ts'
 import { checkMsg } from './panel.tsx'
 
@@ -38,13 +38,16 @@ test("Changes bases: this PR's branch, the PRs below nearest first (the nearest 
   expect(diffBases(undefined, null)).toEqual([])
 })
 
-test('check durations: seconds, minutes, hours; a running one counts to now; never started: none', () => {
-  const at = (s: number) => new Date(Date.UTC(2026, 9, 1) + s * 1000).toISOString()
-  expect(duration({ name: 't', state: 'pass', startedAt: at(0), completedAt: at(6) })).toBe('6.0s')
-  expect(duration({ name: 't', state: 'pass', startedAt: at(0), completedAt: at(125) })).toBe('2m 5.0s')
-  expect(duration({ name: 't', state: 'fail', startedAt: at(0), completedAt: at(3900) })).toBe('1h 5m')
-  expect(duration({ name: 't', state: 'pending', startedAt: at(0) }, Date.parse(at(30)))).toBe('30.0s')
-  expect(duration({ name: 't', state: 'skipped' })).toBe('')
+test('check timing uses the reported start and end and ticks only while pending', () => {
+  const from = Date.UTC(2026, 9, 1),
+    to = from + 6000
+  const startedAt = new Date(from).toISOString(),
+    completedAt = new Date(to).toISOString()
+  expect(checkTiming({ name: 't', state: 'pass', startedAt, completedAt })).toEqual({ from, to })
+  expect(checkTiming({ name: 't', state: 'pending', startedAt })).toEqual({ from, to: undefined })
+  expect(checkTiming({ name: 't', state: 'pending' })).toBeUndefined()
+  expect(checkTiming({ name: 't', state: 'pass', startedAt })).toBeUndefined()
+  expect(checkTiming({ name: 't', state: 'skipped', startedAt, completedAt })).toBeUndefined()
 })
 
 test('squash and merge only on a hostd that has pr.merge (0.2.51 on)', () => {

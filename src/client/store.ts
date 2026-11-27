@@ -269,7 +269,6 @@ export const taskList = (s: Session) =>
   [...(s.tasks ?? [])].sort(
     (a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt,
   )
-export const taskAge = (x: BgTask, now: number) => timer((x.endedAt ?? now) - x.startedAt)
 // The last n lines of a task's output tail, as plain text.
 export const lastLines = (s: string, n = 20) => s.replace(ANSI, '').trimEnd().split('\n').slice(-n).join('\n')
 // A subagent launcher (claude's Agent, formerly Task; opencode's task, subagent since 2.3): its result may be a placeholder.

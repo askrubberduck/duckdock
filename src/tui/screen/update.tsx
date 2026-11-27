@@ -1,3 +1,4 @@
+import { useTick } from '../../client/clock.ts'
 import { dropInstall, installOf, SELF, type Install } from '../../client/installs.ts'
 import { workState } from '../../client/look.ts'
 import { checkTitle } from '../../client/store.ts'
@@ -7,7 +8,7 @@ import { t, tn } from '../../i18n/index.ts'
 import { VERSION } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { cut, spinFrame } from '../keys.ts'
-import { C, Click, useTick } from '../views.tsx'
+import { C, Click } from '../views.tsx'
 
 const W = 44
 const btn = (label: string, click: () => void, kind: 'pri' | 'sec' | 'dim' = 'sec') => (

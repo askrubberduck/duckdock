@@ -1,3 +1,4 @@
+import { TICK_MS } from '../client/clock.ts'
 import { MARK_LOOK, usd } from '../client/look.ts'
 import { gaugeCells, primaryWindows, windowLabel } from '../client/models.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
@@ -554,8 +555,7 @@ export function statusSegs(
 // Chats working lead the title, after the spinner's frame-th step. board: the posts tagging the human unseen on the
 // boards not open (Project.boardYou), before and now: more of them ring, as a new wait does.
 export const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
-// The spinners' frame at now: one 120 ms step of the shared ticker (views.tsx onTick).
-export const spinFrame = (now = Date.now()) => SPIN[Math.floor(now / 120) % SPIN.length]
+export const spinFrame = (now = Date.now()) => SPIN[Math.floor(now / TICK_MS) % SPIN.length]
 export const shortVer = (v: string) => v.split('+')[0]! // VERSION less its build id
 export const VER = `duckdock ${shortVer(VERSION)}`
 export function attention(

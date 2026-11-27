@@ -1,11 +1,12 @@
 import { type ReactNode } from 'react'
 
+import { useTick } from '../client/clock.ts'
 import { TRUST_LOOK } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import { type Project, type SettingsView } from '../protocol.ts'
-import { type Cell, FILL_MS, LOG_CPS } from './items/pop.ts'
+import { type Cell, type Item, FILL_MS, LOG_CPS } from './items/pop.ts'
 import { choiceLine, cut, cutStart, spinFrame, width, windowStart } from './keys.ts'
-import { bg, Click, C, mark, textRow, useTick } from './views.tsx'
+import { bg, Click, C, Elapsed, mark, textRow } from './views.tsx'
 
 export interface Field {
   key: string
@@ -328,7 +329,7 @@ export function MenuList({
   pick,
 }: {
   q: string
-  items: { left: string; right: string; fg?: string; glyph?: [string, string]; lines?: Cell[][] }[]
+  items: Pick<Item, 'left' | 'right' | 'fg' | 'glyph' | 'lines' | 'elapsedFrom'>[]
   idx: number
   height: number
   prompt?: string
@@ -373,7 +374,13 @@ export function MenuList({
                   )}
                 </box>
               ) : (
-                textRow(String(n), it.left, it.right, it.fg, it.glyph).node(on, true)
+                textRow(
+                  String(n),
+                  it.left,
+                  it.elapsedFrom === undefined ? it.right : <Elapsed from={it.elapsedFrom} />,
+                  it.fg,
+                  it.glyph,
+                ).node(on, true)
               )}
             </Click>
           )

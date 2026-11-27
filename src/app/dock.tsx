@@ -14,6 +14,7 @@ import { links } from './markdown.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { copy, isRemote } from './tauri.ts'
 import { Term } from './term.tsx'
+import { Elapsed } from './ui/elapsed.tsx'
 import { Boundary, Empty, IconButton, Resizer, Tab, Tabs } from './ui/ui.tsx'
 
 type WsClient = ReturnType<typeof createWsClient>
@@ -275,7 +276,7 @@ type RowProps = {
   host: string
   changed: () => void
   note?: ReactNode
-  time?: string
+  time?: ReactNode
   code?: number | null
   log?: string
   command?: string
@@ -371,11 +372,12 @@ export const runRow = (s: ScriptState, now: number) => ({
   dot: dotOf(scriptPhase(s)),
   code: s.running ? undefined : s.code,
   state: scriptState(s),
-  time: !s.startedAt
-    ? undefined
-    : s.running || !s.endedAt
-      ? timer(now - s.startedAt)
-      : t('script.ago', { ago: ago(now - s.endedAt), took: timer(s.endedAt - s.startedAt) }),
+  time:
+    s.startedAt === undefined ? undefined : s.running ? (
+      <Elapsed from={s.startedAt} />
+    ) : s.endedAt === undefined ? undefined : (
+      t('script.ago', { ago: ago(now - s.endedAt), took: timer(s.endedAt - s.startedAt) })
+    ),
 })
 
 // Two groups: setup and teardown, then the run scripts. The log fetched via script.log replaces what
@@ -398,7 +400,6 @@ function Scripts({
   const [list, setList] = useState<Result<'script.list'> | null>(null)
   const [err, setErr] = useState('')
   const [logs, setLogs] = useState<Record<string, string>>({})
-  const [now, setNow] = useState(Date.now)
   const [, bump] = useState(0)
   useEffect(() => {
     setList(null)
@@ -427,11 +428,11 @@ function Scripts({
     }
     return () => void (live = false)
   }, [host, ws.id, tick, names.join('\0')])
-  const ticking = !!list?.run.some((s) => s.running)
   useEffect(() => {
-    const i = setInterval(() => setNow(Date.now()), ticking ? 1000 : 30_000)
+    const i = setInterval(() => bump((n) => n + 1), 30_000)
     return () => clearInterval(i)
-  }, [ticking])
+  }, [])
+  const now = Date.now()
   const setup = ws.setup
   const row = (name: string) => ({
     id: `${host}/${ws.id}/${name}`,

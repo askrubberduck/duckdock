@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // A turn's rows in the chat feed: tool, agent, shell, thinking, message and review rows, folded groups, the omitted
 // marker, and the contexts the feed's provider sets (delivery, review acts, open event).
-import { createContext, type CSSProperties, type ReactNode, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, type CSSProperties, type ReactNode, useContext, useMemo, useState } from 'react'
 
 import { type BoardSay, fromOf, quoteOf, who } from '../client/board.ts'
 import {
@@ -74,22 +74,11 @@ import type { ForkAt } from './chat.tsx'
 import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
-import { reduced } from './prefs.ts'
 import { copy } from './tauri.ts'
+import { Elapsed } from './ui/elapsed.tsx'
 import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { Fold, IconButton, Stat } from './ui/ui.tsx'
-
-// Reduced motion: whole seconds, a tick a second.
-export function Elapsed({ from }: { from: number }) {
-  const [now, setNow] = useState(Date.now)
-  const calm = reduced()
-  useEffect(() => {
-    const i = setInterval(() => setNow(Date.now()), calm ? 1000 : 100)
-    return () => clearInterval(i)
-  }, [calm])
-  return <span className="clock">{timer(now - from, !calm)}</span>
-}
 
 // hostd's clock may be ahead of ours: a start never counts as later than now
 export const since = (ts: number) => Math.min(Date.now(), ts)
