@@ -76,7 +76,7 @@ test('a slash command and a workspace row highlight under the pointer and act on
     return [s.split('\n')[y]!.indexOf(word) + 2, y] as const
   }
   const s = await h.until('the message', (s) => s.includes('❯ see ENG-142 and SHA-256'))
-  expect(s).not.toContain('ENG-142 · In Progress')
+  if (s.includes('ENG-142 · In Progress')) throw new Error(`the ticket popup before any click:\n${s}`)
   for (let i = 0; i < 20 && !(await h.frame()).includes('ENG-142 · In Progress'); i++) {
     const f = await h.until('the message', (s) => s.includes('❯ see ENG-142'))
     await h.mouse.click(...key(f, 'ENG-142'))

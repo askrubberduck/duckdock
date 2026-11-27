@@ -99,22 +99,23 @@ test('needsHuman over each thing an item can ask, and what it does not owe the h
       ...o,
     } as Parameters<typeof needsHuman>[0])
   const dispute = { criterion: 'c2', text: 't', why: 'w', ts: 0 }
-  expect(
-    [
-      {},
-      { asking: asking() },
-      { asking: asking({ answered: true }) },
-      { asking: asking({ to: 'architect' }) },
-      { asking: asking({ product: true }) },
-      { dispute },
-      { dispute: { ...dispute, product: true } },
-      { ask: { id: 'q1', ts: 0, questions: [] } },
-      { state: 'delivered' },
-      { state: 'delivered', acceptor: 'role:architect' },
-      { report: true },
-      { state: 'waiting-human' },
-      { watch: { at: 0 } },
-      { state: 'waiting-human', asking: asking(), busy: 'pr' },
-    ].map(i),
-  ).toEqual([false, true, false, false, false, true, false, true, true, false, true, true, true, false])
+  const cases: Record<string, [object, boolean]> = {
+    'nothing asked': [{}, false],
+    'a question to the human': [{ asking: asking() }, true],
+    'an answered question': [{ asking: asking({ answered: true }) }, false],
+    'a question to a role': [{ asking: asking({ to: 'architect' }) }, false],
+    'a question the product answers': [{ asking: asking({ product: true }) }, false],
+    'a dispute': [{ dispute }, true],
+    'a dispute the product decides': [{ dispute: { ...dispute, product: true } }, false],
+    "its chat's question": [{ ask: { id: 'q1', ts: 0, questions: [] } }, true],
+    'a document for the human to accept': [{ state: 'delivered' }, true],
+    'a document a role accepts': [{ state: 'delivered', acceptor: 'role:architect' }, false],
+    "a role's report to see": [{ report: true }, true],
+    'waiting for the human': [{ state: 'waiting-human' }, true],
+    "the watch's ask": [{ watch: { at: 0 } }, true],
+    'a busy item': [{ state: 'waiting-human', asking: asking(), busy: 'pr' }, false],
+  }
+  const of = (f: (c: [object, boolean]) => unknown) =>
+    Object.fromEntries(Object.entries(cases).map(([k, c]) => [k, f(c)]))
+  expect(of(([o]) => i(o))).toEqual(of(([, want]) => want))
 })

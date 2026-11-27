@@ -61,27 +61,41 @@ test('a step opens in place at its full height and closes; a plain click opens a
     await h.mouse.click(...at('the docs', answer))
     await h.until('the label opened', () => opened().length === 2)
     expect(opened()).toEqual([url, docs])
-    // a right click, a drag, a press dragged away and back, a ctrl-selection: none opens
+    // a right click, a drag, a press dragged away and back, a ctrl-selection, a link moved under a held press: none
+    // opens. After each, a plain click on the bare URL: the next URL opened is that one.
     const [dx, dy] = at('the docs', answer)
-    await h.mouse.click(dx, dy, MouseButton.RIGHT)
-    await h.mouse.drag(dx, dy, dx + 6, dy)
-    await h.mouse.pressDown(dx, dy)
-    await h.mouse.moveTo(dx + 5, dy)
-    await h.mouse.moveTo(dx, dy)
-    await h.mouse.release(dx, dy)
-    await h.mouse.pressDown(dx + 4, dy, MouseButton.LEFT, { modifiers: { ctrl: true } })
-    await h.mouse.release(dx, dy)
+    const none = async (what: string, gesture: () => Promise<unknown>) => {
+      const n = opened().length
+      await gesture()
+      rows = (await h.settled()).split('\n')
+      await h.mouse.click(...at(/end\b/, at('● echo: see')[1] + 1))
+      await h.until(`the bare URL opened after ${what}`, () => opened().length > n)
+      const got = opened().slice(n)
+      if (got.join() !== url) throw new Error(`${what} opened a link: ${got.join(', ')}`)
+    }
+    await none('a right click', () => h.mouse.click(dx, dy, MouseButton.RIGHT))
+    await none('a drag', () => h.mouse.drag(dx, dy, dx + 6, dy))
+    await none('a press dragged away and back', async () => {
+      await h.mouse.pressDown(dx, dy)
+      await h.mouse.moveTo(dx + 5, dy)
+      await h.mouse.moveTo(dx, dy)
+      await h.mouse.release(dx, dy)
+    })
+    await none('a ctrl-selection', async () => {
+      await h.mouse.pressDown(dx + 4, dy, MouseButton.LEFT, { modifiers: { ctrl: true } })
+      await h.mouse.release(dx, dy)
+    })
     // held while /expand opens the Read above: the label moves down, the release is on other text
-    await h.mouse.pressDown(dx, dy)
-    await h.type('/expand')
-    await h.keys('Enter')
-    await h.until(
-      'the label moved',
-      (s) => s.includes('● Read(src/app.ts)') && !s.split('\n')[dy]!.includes('the docs'),
-    )
-    await h.mouse.release(dx, dy)
-    await h.settled()
-    expect(opened()).toEqual([url, docs])
+    await none('a link moved under a held press', async () => {
+      await h.mouse.pressDown(dx, dy)
+      await h.type('/expand')
+      await h.keys('Enter')
+      await h.until(
+        'the label moved',
+        (s) => s.includes('● Read(src/app.ts)') && !s.split('\n')[dy]!.includes('the docs'),
+      )
+      await h.mouse.release(dx, dy)
+    })
 
     // Remote Control on: its line's claude.ai link opens on a click
     await h.type('/remote')
@@ -89,9 +103,10 @@ test('a step opens in place at its full height and closes; a plain click opens a
     rows = (
       await h.until('the Remote Control line', (s) => /Remote Control: https:\/\/claude\.ai\/code\/cse_/.test(s))
     ).split('\n')
+    const n = opened().length
     await h.mouse.click(...at('cse_'))
-    await h.until('the Remote Control link opened', () => opened().length === 3)
-    expect(opened()[2]).toMatch(/^https:\/\/claude\.ai\/code\/cse_mock\w+$/)
+    await h.until('the Remote Control link opened', () => opened().length > n)
+    expect(opened().at(-1)).toMatch(/^https:\/\/claude\.ai\/code\/cse_mock\w+$/)
   } finally {
     opener.argv = was
     await h.done()

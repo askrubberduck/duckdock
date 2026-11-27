@@ -32,37 +32,40 @@ test('the Gate: a write batch, an edit as its diff and the rest quoted, each row
             : r,
         )
   const m = await mount({ tickets: mockTickets(), call } as never)
-  await m.open('FP-1')
-  const row = () => m.find((e) => e.props['data-gate'] === 'FP-1')
-  expect(
-    all(m.find((e) => e.props['data-verdicts'], row()))
-      .filter((e) => e.type === 'button')
-      .map(label),
-  ).toEqual(['Kill', 'Defer', 'Clarify', 'Apply checked'])
-  expect(html(row())).not.toContain('fac-choices')
-  const boxes = () =>
-    all(WriteRows(all(row()).find((e) => e.type === WriteRows)!.props)).filter(
-      (e) => e.type === 'input' && e.props.type === 'checkbox',
-    ) // its rows, rendered
-  expect(boxes().map((b) => [b.props.checked, !!b.props.disabled])).toEqual([
-    [true, false],
-    [true, false],
-    [false, false],
-  ])
-  expect(html(row())).toContain('Kind: code') // the edit's diff
-  expect(html(row())).toContain('agent text · untrusted')
-  expect(html(row())).toContain('The PR head moved.')
-  expect(html(row())).toContain('confirmed again, it applies to the ticket as it is now')
-  expect(html(row())).toContain('2 of 3 checked')
-  await act(async () => boxes()[0]!.props.onChange())
-  await m.settle()
-  expect(html(row())).toContain('1 of 3 checked')
-  await act(async () => boxes()[2]!.props.onChange()) // the changed row, checked again
-  await m.settle()
-  expect(html(row())).toContain('2 of 3 checked')
-  await m.press('Apply checked', row())
-  expect(sent).toEqual([{ project: 'p1', key: 'FP-1', verdict: 'go', rows: [1, 2] }])
-  m.done()
+  try {
+    await m.open('FP-1')
+    const row = () => m.find((e) => e.props['data-gate'] === 'FP-1')
+    expect(
+      all(m.find((e) => e.props['data-verdicts'], row()))
+        .filter((e) => e.type === 'button')
+        .map(label),
+    ).toEqual(['Kill', 'Defer', 'Clarify', 'Apply checked'])
+    expect(html(row())).not.toContain('fac-choices')
+    const boxes = () =>
+      all(WriteRows(all(row()).find((e) => e.type === WriteRows)!.props)).filter(
+        (e) => e.type === 'input' && e.props.type === 'checkbox',
+      ) // its rows, rendered
+    expect(boxes().map((b) => [b.props.checked, !!b.props.disabled])).toEqual([
+      [true, false],
+      [true, false],
+      [false, false],
+    ])
+    expect(html(row())).toContain('Kind: code') // the edit's diff
+    expect(html(row())).toContain('agent text · untrusted')
+    expect(html(row())).toContain('The PR head moved.')
+    expect(html(row())).toContain('confirmed again, it applies to the ticket as it is now')
+    expect(html(row())).toContain('2 of 3 checked')
+    await act(async () => boxes()[0]!.props.onChange())
+    await m.settle()
+    expect(html(row())).toContain('1 of 3 checked')
+    await act(async () => boxes()[2]!.props.onChange()) // the changed row, checked again
+    await m.settle()
+    expect(html(row())).toContain('2 of 3 checked')
+    await m.press('Apply checked', row())
+    expect(sent).toEqual([{ project: 'p1', key: 'FP-1', verdict: 'go', rows: [1, 2] }])
+  } finally {
+    m.done()
+  }
 })
 
 // The mock's factory.answer hands the answer over at once: factory.list's ENG-166 is stubbed answered, not yet
@@ -78,10 +81,13 @@ test('answered, not yet with the builder (its turn still runs): off the YOU stri
         }))
       : mock.call(h, m as never, a as never)
   const m = await mount({ tickets: mockTickets(), call } as never)
-  expect(await m.you()).toContain('ENG-161') // the other needs stay
-  expect(await m.you()).not.toContain('ENG-166')
-  expect(html(m.v.el)).not.toContain('answer sent')
-  m.done()
+  try {
+    expect(await m.you()).toContain('ENG-161') // the other needs stay
+    expect(await m.you()).not.toContain('ENG-166')
+    expect(html(m.v.el)).not.toContain('answer sent')
+  } finally {
+    m.done()
+  }
 })
 
 // The mock never pauses autopass (hostd does on a defect it let through): factory.list's paused is stubbed.
@@ -96,10 +102,13 @@ test("a paused autopass: its badge in its project's submenu of the menu, and Res
       : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
   )
   const m = await mount({ tickets: mockTickets(), call } as never)
-  expect((await m.lineMenu()).find((x) => x?.label === 'demo · local')!.hint).toBe('autopass paused')
-  await m.lineMenu('demo · local › Resume autopass')
-  expect(calls.some(([x, p]) => x === 'factory.resume' && p.project === 'p1')).toBe(true)
-  m.done()
+  try {
+    expect((await m.lineMenu()).find((x) => x?.label === 'demo · local')!.hint).toBe('autopass paused')
+    await m.lineMenu('demo · local › Resume autopass')
+    expect(calls.some(([x, p]) => x === 'factory.resume' && p.project === 'p1')).toBe(true)
+  } finally {
+    m.done()
+  }
 })
 
 // The mock's watch never loses its admission (a weekly run does on hostd): factory.list's admission is stubbed lost.
@@ -129,23 +138,26 @@ test("the watch's admission on its project (admitted k/n, else shadow); one a we
   )
   const client = { tickets: mockTickets(), call } as never
   const m = await mount(client)
-  // its badge: on the Watch item of its project's submenu of the Line's menu
-  const watch = async () =>
-    (await m.lineMenu()).find((x) => x?.label === 'demo · local')!.sub!.find((x) => x?.label === 'Watch')!.hint
-  expect(await watch()).toContain('admitted 9/10')
-  lost = true
-  await m.lineMenu('Halt all') // any act reads the list again
-  expect(await watch()).toContain('shadow')
-  await m.open('demo')
-  const notice = m.find((e) => e.props['data-admission'] === 'p1')!
-  expect(html(notice)).toContain('the weekly run took the watch&#x27;s admission: 7/10 with you')
-  await act(async () =>
-    all(notice)
-      .find((e) => e.type === 'button')!
-      .props.onClick(),
-  )
-  expect(calls.find(([x]) => x === 'factory.watch_eval')![1]).toEqual({ project: 'p1' })
-  m.done()
+  try {
+    // its badge: on the Watch item of its project's submenu of the Line's menu
+    const watch = async () =>
+      (await m.lineMenu()).find((x) => x?.label === 'demo · local')!.sub!.find((x) => x?.label === 'Watch')!.hint
+    expect(await watch()).toContain('admitted 9/10')
+    lost = true
+    await m.lineMenu('Halt all') // any act reads the list again
+    expect(await watch()).toContain('shadow')
+    await m.open('demo')
+    const notice = m.find((e) => e.props['data-admission'] === 'p1')!
+    expect(html(notice)).toContain('the weekly run took the watch&#x27;s admission: 7/10 with you')
+    await act(async () =>
+      all(notice)
+        .find((e) => e.type === 'button')!
+        .props.onClick(),
+    )
+    expect(calls.find(([x]) => x === 'factory.watch_eval')![1]).toEqual({ project: 'p1' })
+  } finally {
+    m.done()
+  }
 })
 
 test('an out provider: its cell CLAUDE OUT, its next probe the tip; a click brings it back (factory.providerResume)', async () => {
