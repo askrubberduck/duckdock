@@ -499,7 +499,7 @@ const repoCmds = (b: string) =>
     '',
   ].join('\n')
 
-// The factory line's rig (hostd-factory*.test.ts). fakeGh, at a test file's top: gh on PATH records its arguments
+// The factory line's rig (factory-*.test.ts). fakeGh, at a test file's top: gh on PATH records its arguments
 // and prints a PR URL; pr view prints the file view (the PR's state), else open; pr list the file list (the merged PRs
 // of landedIs; given a head, for that --head alone), else none; pr close or pr list fails while ghFails; api prints the file
 // api (apiIs), else a PR with no reviews and no threads. gh repo and gh api user(/orgs) read ghFile's files: repos (the

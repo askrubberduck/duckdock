@@ -22,19 +22,22 @@ import {
   acceptorFor,
   actAfter,
   admissionFrom,
-  backoff,
   closestLesson,
   covers,
   maybeOut,
-  outEntry,
   probed,
   stillProbed,
   autopassOf,
+  backoff,
+  heldUntil,
+  nextTag,
+  outEntry,
+  statusText,
+  unreadUntil,
   blockerWhy,
   defectOf,
   fastLines,
   heldOf,
-  heldUntil,
   landedOutside,
   reviewNext,
   lessonModel,
@@ -43,7 +46,6 @@ import {
   openBlockers,
   overOf,
   readOf,
-  nextTag,
   releaseHeldOf,
   releaseNext,
   retryLeft,
@@ -56,9 +58,7 @@ import {
   fallbackOf,
   seatsOf,
   settleOf,
-  statusText,
   unready,
-  unreadUntil,
   watchLog,
   watchNote,
   zoneOf,
@@ -314,14 +314,19 @@ describe('watchdog', () => {
   const E = { session: asSessionId('s'), seq: 0, ts: 0 } // an event's envelope
   const w = FACTORY_WATCH,
     now = 10 * 3_600_000
-  test('repeats, then silence, then a long turn', () => {
-    expect(watchNote({ at: now, turn: now, tool: 'Bash', n: 5 }, w, now)).toBe('repeats Bash ×5')
-    expect(watchNote({ at: now - 15 * 60_000, turn: null, tool: 'Bash', n: 4 }, w, now)).toBe('silent 15m')
-    expect(watchNote({ at: now - 15 * 60_000 + 1, turn: null, tool: 'Bash', n: 1 }, w, now)).toBeNull()
-    expect(watchNote({ at: now, turn: now - 61.5 * 60_000, tool: 'Bash', n: 1 }, w, now)).toBe('turn 61m')
-    expect(watchNote({ at: now, turn: now - 59 * 60_000, tool: 'Bash', n: 1 }, w, now)).toBeNull()
-    expect(watchNote({ at: now, turn: 0, tool: 'Bash', n: 1 }, w, now)).toBeNull() // 0: no turn start known
-  })
+  test.each([
+    ['repeats from the 5th same call', { at: now, turn: now, tool: 'Bash', n: 5 }, 'repeats Bash ×5'],
+    ['no repeats at 4', { at: now, turn: now, tool: 'Bash', n: 4 }, null],
+    [
+      'silent at 15 minutes (repeats under it)',
+      { at: now - 15 * 60_000, turn: null, tool: 'Bash', n: 4 },
+      'silent 15m',
+    ],
+    ['not silent 1 ms short of it', { at: now - 15 * 60_000 + 1, turn: null, tool: 'Bash', n: 1 }, null],
+    ['a long turn past 60 minutes', { at: now, turn: now - 61.5 * 60_000, tool: 'Bash', n: 1 }, 'turn 61m'],
+    ['no long turn at 59 minutes', { at: now, turn: now - 59 * 60_000, tool: 'Bash', n: 1 }, null],
+    ['turn 0: no turn start known', { at: now, turn: 0, tool: 'Bash', n: 1 }, null],
+  ])('watchNote: %s', (_, a, want) => expect(watchNote(a, w, now)).toBe(want))
   test('a note stored when it changes, logged once per kind; cleared by the next event', () => {
     expect(watchLog(null, null)).toEqual({ set: false, log: null })
     expect(watchLog('silent 0m', null)).toEqual({ set: true, log: 'watch: silent 0m' })
@@ -525,10 +530,6 @@ describe('claim and review', () => {
 })
 
 describe('held window', () => {
-  test('its end follows heldDays by the change', () => {
-    expect(heldUntil({ held_until: 10 * DAY, held_days: 7 }, 9)).toBe(12 * DAY)
-    expect(heldUntil({ held_until: 10 * DAY, held_days: 7 }, 2)).toBe(5 * DAY)
-  })
   const merged = 1_000_000_000_000,
     until = merged + 7 * DAY,
     r = { reason: SHA, merged_at: merged }
@@ -582,14 +583,6 @@ describe('release', () => {
     expect(wait(releaseNext({ ...rel, signoff: false, recipe: undefined }, { tested }, cand))).toBe(
       'ready at aaaaaaaaaaaa',
     )
-  })
-  test('the next tag: the last number +1', () => {
-    expect([nextTag('v0.4.12'), nextTag('1.2'), nextTag('v1.0.0-rc1'), nextTag(null)]).toEqual([
-      'v0.4.13',
-      '1.3',
-      null,
-      null,
-    ])
   })
 })
 
@@ -724,11 +717,6 @@ describe('the gate read', () => {
     expect(blockerWhy('ENG-1', b('merged'))).toBe('landed')
     expect(blockerWhy('ENG-1', b('kept'))).toBe('landed')
   })
-  test("an unreadable ticket's wait doubles to 15 minutes", () => {
-    expect([null, 0, 1, 3, 4, 9].map((n) => unreadUntil(n, 1000) - 1000)).toEqual(
-      [1, 1, 2, 8, 15, 15].map((m) => m * 60_000),
-    )
-  })
 })
 
 test("landedOutside: another PR from the run's branch, into the base, merged since the run started", () => {
@@ -753,33 +741,6 @@ test("landedOutside: another PR from the run's branch, into the base, merged sin
 })
 
 describe('status', () => {
-  const base: Parameters<typeof statusText>[0]['r'] = {
-    key: 'ENG-1',
-    state: 'working',
-    reason: null,
-    run: 2,
-    turns: 3,
-    spent: 1.5,
-    round: 1,
-    sha: null,
-    merge_wait: null,
-    held_until: null,
-    release: null,
-    release_wait: null,
-  }
-  const text = (f: Partial<Omit<Parameters<typeof statusText>[0], 'r'>> & { r?: Partial<typeof base> }) =>
-    statusText({
-      edited: false,
-      rounds: [],
-      verdict: undefined,
-      pr: null,
-      merged: null,
-      runs: [],
-      fast: [],
-      why: null,
-      ...f,
-      r: { ...base, ...f.r },
-    })
   test('fast decisions: typed answers with their outcome', () => {
     const d = (outcome: 'applied' | 'shadow' | 'unsure', criterion = '') => ({
       subject: 'gate' as const,
@@ -807,86 +768,6 @@ describe('status', () => {
     expect(of('proposed', because('clarify', { note: 'J2' }))).toBe('not ready: clarify: J2')
     expect(of('proposed', because('other', { text: 'tracker status Todo' }))).toBeNull()
     expect(of('queued', because('notReady', { fact: 'x', text: 'y' }))).toBeNull()
-  })
-  test('the plain lines', () => {
-    expect(text({})).toBe(
-      [
-        "duckdock factory: ENG-1's status (this comment is edited as it goes)",
-        '',
-        'State: working',
-        'Run 2: 3 turns, $1.50, 1 review round',
-      ].join('\n'),
-    )
-    expect(
-      text({ r: { round: 2 }, edited: true })
-        .split('\n')
-        .slice(3),
-    ).toEqual([
-      'Run 2: 3 turns, $1.50, 2 review rounds',
-      'Ticket edited after run 2 started: this run goes on with the text it read then',
-    ])
-  })
-  test("why, only for the human's and the dead ends", () => {
-    expect(text({ r: { state: 'waiting-human', reason: 'a\n  b' } })).toContain('State: waiting-human (a b)')
-    expect(text({ r: { state: 'dropped', reason: 'x'.repeat(400) } })).toContain(`(${'x'.repeat(299)}…)`)
-    expect(text({ r: { state: 'queued', reason: 'waits for ENG-2' } })).toContain('State: queued\n')
-  })
-  test('the review, PR, merge, held window and release', () => {
-    const t = text({
-      r: { state: 'merged', held_until: Date.UTC(2026, 0, 9), release_wait: 'waits for R5 (x)' },
-      verdict: verdict(false),
-      pr: 'https://github.com/o/r/pull/7',
-      merged: SHA,
-      runs: [{ run: 1, state: 'dropped' }],
-      rounds: [
-        {
-          round: 1,
-          reviewer: 'bob',
-          sha: SHA2,
-          verdict: 'changes',
-          findings: (['open', 'open', 'fixed'] as const).map((status) => ({
-            path: 'a.ts',
-            line: 1,
-            text: '',
-            status,
-            url: null,
-          })),
-          changed: null,
-          ts: 0,
-          url: null,
-        },
-      ],
-      fast: ['', 'Fast decisions:', 'gate J1: yes'],
-    })
-    expect(t.split('\n').slice(4)).toEqual([
-      '',
-      'Review, round 1 at aaaaaaaaaaaa: failed',
-      'pass c1: one',
-      'FAIL c2: two',
-      'FAIL c3: three',
-      '',
-      'PR: https://github.com/o/r/pull/7',
-      'Review rounds: 1',
-      '- round 1 by bob at bbbbbbbbbbbb: changes, 1 fixed, 2 open',
-      `Merged: ${SHA}`,
-      'Held till 2026-01-09: escapes if reverted before',
-      'Release: waits for R5 (x)',
-      '',
-      'Fast decisions:',
-      'gate J1: yes',
-      '',
-      'Earlier runs: run 1 dropped',
-    ])
-    expect(text({ r: { state: 'kept', release: 'v1.2.3' }, pr: 'a note' })).toContain(
-      'Kept: not reverted in its held window\nRelease: v1.2.3',
-    )
-    expect(text({ r: { state: 'escaped', reason: 'revert r1' } })).toContain(
-      'State: escaped (revert r1)\nRun 2: 3 turns, $1.50, 1 review round\nEscaped: reverted in its held window',
-    )
-    expect(text({ r: { state: 'pr', merge_wait: 'waits for M3 (x)' } })).toContain('Merge: waits for M3 (x)')
-    expect(text({ r: { state: 'reviewing', sha: SHA, round: 2 }, verdict: verdict(true) })).toContain(
-      '\nReviewing: round 2 at aaaaaaaaaaaa\n',
-    )
   })
 })
 
@@ -968,10 +849,6 @@ const out = (o: Partial<Out> = {}): Out => ({
   ...o,
 })
 
-test('backoff: 5, 10, 20, 40, then 60 minutes', () => {
-  expect([0, 1, 2, 3, 4, 9].map((w) => (backoff(w, NOW) - NOW) / MIN)).toEqual([5, 10, 20, 40, 60, 60])
-})
-
 test("covers: its own account, and either side's unknown; another account or agent, no", () => {
   expect(covers(out(), 'claude', 'me')).toBe(true)
   expect(covers(out(), 'claude', 'you')).toBe(false)
@@ -985,27 +862,6 @@ test("maybeOut: none of the agent's out, no; its account not known yet, maybe; k
   expect(maybeOut([out()], 'claude', undefined)).toBe(true)
   expect(maybeOut([out()], 'claude', 'you')).toBe(false)
   expect(maybeOut([out()], 'claude', 'me')).toBe(true)
-})
-
-test('outEntry: afresh for 5 minutes; none while out; on from its waits while its probe is due or back within the hour', () => {
-  const e = {
-    key: 'claude:me',
-    agent: 'claude' as const,
-    account: 'me',
-    project: asProjectId('p1'),
-    err: '529 overloaded',
-  }
-  expect(outEntry(e, null, NOW)).toMatchObject({ until: NOW + 5 * MIN, waits: 1, reason: '529 overloaded' })
-  expect(outEntry(e, { until: NOW + MIN, waits: 1, back_at: null }, NOW)).toBeNull()
-  expect(outEntry(e, { until: NOW - MIN, waits: 2, back_at: null }, NOW)).toMatchObject({
-    until: NOW + 20 * MIN,
-    waits: 3,
-  })
-  expect(outEntry(e, { until: null, waits: 2, back_at: NOW - 30 * MIN }, NOW)).toMatchObject({ waits: 3 })
-  expect(outEntry(e, { until: null, waits: 2, back_at: NOW - 61 * MIN }, NOW)).toMatchObject({
-    until: NOW + 5 * MIN,
-    waits: 1,
-  })
 })
 
 test("probed: a full 5h or week window keeps it out till its reset; a model's week, an error beside a reading, no", () => {
@@ -1062,4 +918,187 @@ test("mergeHead: the first PR not stuck on red CI, the human's or a blocker; all
   expect(mergeHead(['a', 'b', 'c', 'd'], (k) => w[k]!)).toBe('c')
   expect(mergeHead(['a', 'b', 'd'], (k) => w[k]!)).toBe('d')
   expect(mergeHead(['a', 'b'], (k) => w[k]!)).toBe('a')
+})
+
+test.each([
+  ['the first reading', 0, 5],
+  ['doubles', 1, 10],
+  ['doubles again', 2, 20],
+  ['and again', 3, 40],
+  ['capped at an hour', 4, 60],
+  ['still capped', 9, 60],
+])('backoff: %s', (_, waits, min) => expect((backoff(waits, NOW) - NOW) / MIN).toBe(min))
+
+test.each([
+  ['afresh: out for 5 minutes, its reason', null, { until: NOW + 5 * MIN, waits: 1, reason: '529 overloaded' }],
+  ['none while out', { until: NOW + MIN, waits: 1, back_at: null }, null],
+  [
+    'its probe due: on from its waits',
+    { until: NOW - MIN, waits: 2, back_at: null },
+    { until: NOW + 20 * MIN, waits: 3 },
+  ],
+  ['back within the hour: on from its waits', { until: null, waits: 2, back_at: NOW - 30 * MIN }, { waits: 3 }],
+  ['back over an hour: afresh', { until: null, waits: 2, back_at: NOW - 61 * MIN }, { until: NOW + 5 * MIN, waits: 1 }],
+] as const)('outEntry: %s', (_, was, want) => {
+  const e = {
+    key: 'claude:me',
+    agent: 'claude' as const,
+    account: 'me',
+    project: asProjectId('p1'),
+    err: '529 overloaded',
+  }
+  const got = outEntry(e, was, NOW)
+  if (want === null) expect(got).toBeNull()
+  else expect(got).toMatchObject(want)
+})
+
+test('outEntry: its reason cut at 300', () => {
+  const e = {
+    key: 'claude:me',
+    agent: 'claude' as const,
+    account: 'me',
+    project: asProjectId('p1'),
+    err: 'x'.repeat(400),
+  }
+  expect(outEntry(e, null, NOW)!.reason).toBe('x'.repeat(300))
+})
+
+test.each([
+  [null, 1],
+  [0, 1],
+  [1, 2],
+  [3, 8],
+  [4, 15],
+  [9, 15],
+])("unreadUntil: an unreadable ticket's wait after %p waits is %p minutes, doubling to 15", (n, min) =>
+  expect(unreadUntil(n, 1000) - 1000).toBe(min * 60_000),
+)
+
+test.each([
+  ['v0.4.12', 'v0.4.13'],
+  ['1.2', '1.3'],
+  ['v1.0.0-rc1', null],
+  [null, null],
+])('nextTag: %p is followed by %p', (tag, want) => expect(nextTag(tag)).toBe(want))
+
+test.each([
+  ['a longer heldDays moves the end later', 9, 12 * DAY],
+  ['a shorter one moves it earlier', 2, 5 * DAY],
+])('heldUntil: %s', (_, days, want) => expect(heldUntil({ held_until: 10 * DAY, held_days: 7 }, days)).toBe(want))
+
+describe('statusText', () => {
+  const base: Parameters<typeof statusText>[0]['r'] = {
+    key: 'ENG-1',
+    state: 'working',
+    reason: null,
+    run: 2,
+    turns: 3,
+    spent: 1.5,
+    round: 1,
+    sha: null,
+    merge_wait: null,
+    held_until: null,
+    release: null,
+    release_wait: null,
+  }
+  type Of = Partial<Omit<Parameters<typeof statusText>[0], 'r'>> & { r?: Partial<typeof base> }
+  const text = (f: Of) =>
+    statusText({
+      edited: false,
+      rounds: [],
+      verdict: undefined,
+      pr: null,
+      merged: null,
+      runs: [],
+      fast: [],
+      why: null,
+      ...f,
+      r: { ...base, ...f.r },
+    })
+  const HEAD = "duckdock factory: ENG-1's status (this comment is edited as it goes)\n\n"
+  const round = {
+    round: 1,
+    reviewer: 'bob',
+    sha: SHA2,
+    verdict: 'changes' as const,
+    findings: (['open', 'open', 'fixed'] as const).map((status) => ({
+      path: 'a.ts',
+      line: 1,
+      text: '',
+      status,
+      url: null,
+    })),
+    changed: null,
+    ts: 0,
+    url: null,
+  }
+  // exact: the whole text, else a part of it. A rest parameter: a row without exact gets no done callback from bun.
+  test.each<[string, Of, string, boolean?]>([
+    ['the plain lines', {}, `${HEAD}State: working\nRun 2: 3 turns, $1.50, 1 review round`, true],
+    [
+      'rounds in the plural; an edited ticket said',
+      { r: { round: 2 }, edited: true },
+      `${HEAD}State: working\nRun 2: 3 turns, $1.50, 2 review rounds\nTicket edited after run 2 started: this run goes on with the text it read then`,
+      true,
+    ],
+    [
+      "the why of the human's, on one line",
+      { r: { state: 'waiting-human', reason: 'a\n  b' } },
+      'State: waiting-human (a b)',
+    ],
+    ["a dead end's why cut at 300", { r: { state: 'dropped', reason: 'x'.repeat(400) } }, `(${'x'.repeat(299)}…)`],
+    ['no why for a queued one', { r: { state: 'queued', reason: 'waits for ENG-2' } }, 'State: queued\n'],
+    [
+      'the review, PR, rounds, merge, held window, release, fast decisions and earlier runs',
+      {
+        r: { state: 'merged', held_until: Date.UTC(2026, 0, 9), release_wait: 'waits for R5 (x)' },
+        verdict: verdict(false),
+        pr: 'https://github.com/o/r/pull/7',
+        merged: SHA,
+        runs: [{ run: 1, state: 'dropped' }],
+        rounds: [round],
+        fast: ['', 'Fast decisions:', 'gate J1: yes'],
+      },
+      [
+        `${HEAD}State: merged`,
+        'Run 2: 3 turns, $1.50, 1 review round',
+        '',
+        'Review, round 1 at aaaaaaaaaaaa: failed',
+        'pass c1: one',
+        'FAIL c2: two',
+        'FAIL c3: three',
+        '',
+        'PR: https://github.com/o/r/pull/7',
+        'Review rounds: 1',
+        '- round 1 by bob at bbbbbbbbbbbb: changes, 1 fixed, 2 open',
+        `Merged: ${SHA}`,
+        'Held till 2026-01-09: escapes if reverted before',
+        'Release: waits for R5 (x)',
+        '',
+        'Fast decisions:',
+        'gate J1: yes',
+        '',
+        'Earlier runs: run 1 dropped',
+      ].join('\n'),
+      true,
+    ],
+    [
+      'kept, with its release',
+      { r: { state: 'kept', release: 'v1.2.3' }, pr: 'a note' },
+      'Kept: not reverted in its held window\nRelease: v1.2.3',
+    ],
+    [
+      'escaped',
+      { r: { state: 'escaped', reason: 'revert r1' } },
+      'State: escaped (revert r1)\nRun 2: 3 turns, $1.50, 1 review round\nEscaped: reverted in its held window',
+    ],
+    ["a pr's merge wait", { r: { state: 'pr', merge_wait: 'waits for M3 (x)' } }, 'Merge: waits for M3 (x)'],
+    [
+      'a review under way',
+      { r: { state: 'reviewing', sha: SHA, round: 2 }, verdict: verdict(true) },
+      '\nReviewing: round 2 at aaaaaaaaaaaa\n',
+    ],
+  ])('%s', (...[, f, want, exact]: [string, Of, string, boolean?]) =>
+    exact ? expect(text(f)).toBe(want) : expect(text(f)).toContain(want),
+  )
 })
