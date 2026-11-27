@@ -1145,6 +1145,15 @@ function ItemBody({
       return <Markdown text={i.e.text} />
     case 'think':
       return <ThinkRow e={i.e} />
+    case 'usage_limit':
+      return (
+        <details className="usage-limit-history">
+          <summary>
+            <span aria-hidden="true">◷</span> {t('usageLimit.reached')}
+          </summary>
+          <pre>{i.e.message}</pre>
+        </details>
+      )
     case 'error':
       return (
         <div className="banner err">

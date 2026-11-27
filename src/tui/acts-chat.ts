@@ -14,7 +14,7 @@ import {
 import { type Client } from '../client/types.ts'
 import { liveEvents } from '../hostd/handoff.ts'
 import { t } from '../i18n/index.ts'
-import { canSubchat, midTurn, type BgTask } from '../protocol.ts'
+import { canSubchat, midTurn, settled, type BgTask } from '../protocol.ts'
 import { editText } from './editor.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Chat } from './hooks/use-chat.ts'
@@ -23,7 +23,7 @@ import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
 import { type Running } from './hooks/use-running.ts'
 import { copyAt, hostPick } from './host-pick.ts'
-import { type TurnsHow } from './items/pop.ts'
+import { type Item, type TurnsHow } from './items/pop.ts'
 import { subsItems } from './items/subs.ts'
 import { neighbour } from './keys.ts'
 import { run } from './nav.ts'
@@ -144,6 +144,42 @@ export function chatActs(m: ChatActsModel) {
       }),
     )
   }
+  const resumeLimit = () => {
+    const l = cur?.session.limit
+    if (!cur || !l || !cur.host.connected || !settled(cur.session.status) || l.resuming) return false
+    void run(call(cur.host.name, 'session.resumeLimit', { session: cur.session.id, seq: l.seq }))
+    return true
+  }
+  const usageLimit = () => {
+    const l = cur?.session.limit
+    if (!cur || !l) return false
+    const { host, session, key: k } = cur
+    const event = state.events.get(k)?.find((e) => e.seq === l.seq)
+    const rows: Item[] = [
+      ...(host.connected && !l.resuming ? [{ left: t('usageLimit.resume'), right: '', run: resumeLimit }] : []),
+      ...(host.connected && (l.scheduled || l.canSchedule)
+        ? [
+            {
+              left: t(l.scheduled ? 'usageLimit.cancel' : 'usageLimit.schedule'),
+              right: '',
+              run: () =>
+                run(call(host.name, 'session.scheduleLimit', { session: session.id, seq: l.seq, on: !l.scheduled })),
+            },
+          ]
+        : []),
+      ...(event?.type === 'usage_limit'
+        ? [
+            {
+              left: t('usageLimit.details'),
+              right: '',
+              run: () =>
+                setPop({ k: 'choose', title: t('usageLimit.details'), text: event.message, opts: {}, at: Date.now() }),
+            },
+          ]
+        : []),
+    ]
+    return setPop({ k: 'menu', kind: 'usageLimit', q: '', idx: 0, title: t('usageLimit.title'), rows })
+  }
   const lostHere = cur ? shared.lost.filter((x) => x.key === cur.key) : []
   // An event's part not shown (session.dump) in the host's pager, the TUI suspended.
   const dump = (seq: number) => {
@@ -201,6 +237,7 @@ export function chatActs(m: ChatActsModel) {
     usage: () => (cur ? setPop({ k: 'menu', kind: 'usage', q: '', idx: 0 }) : false),
     todos: () => (cur ? setPop({ k: 'menu', kind: 'todos', q: '', idx: 0 }) : false),
     tasks: () => (cur ? openRun() : false),
+    usageLimit,
     expand: () => (cur ? setOpen((o) => !o) : false),
     editDraft: () => (cur ? void run(editDraft()) : false),
     remote: () =>
@@ -250,6 +287,6 @@ export function chatActs(m: ChatActsModel) {
         : notify(t('tui.ap.none'))
     },
   }
-  return { review, copyTo, lostHere, dump, ACT }
+  return { review, copyTo, lostHere, dump, usageLimit, resumeLimit, ACT }
 }
 export type ChatActs = ReturnType<typeof chatActs>

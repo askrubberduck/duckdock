@@ -227,6 +227,12 @@ export function Factory({
       .filter((i) => i.state !== 'dropped' || i.notReady)
       .map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}`, f: fmt(i, ctxOf(p)), pc: pc.get(p)! })),
   )
+  const openUsageChat = (k: string) => {
+    const tok = toks.find((x) => x.k === k)
+    const chat = tok?.i.usageLimit && chatOf(tok.p.host, tok.i, tok.i.usageLimit.session)
+    if (tok && chat) openChat(tok.p.host, chat)
+    else setOpen(k)
+  }
   const chatOf = (host: string, i: FactoryItem, id = i.session) =>
     state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
 
@@ -885,7 +891,7 @@ export function Factory({
           setUi: setFloorUi,
           toks,
           projects: projects.map((p) => ({ p, pc: pc.get(p)! })),
-          open: setOpen,
+          open: openUsageChat,
           menu,
           openRelease: (p) => setRel(`${p.host}/${p.id}`),
           stopped,
@@ -903,7 +909,7 @@ export function Factory({
             pc: pc.get(p)!,
             you: yous.some((y) => y.k.startsWith(`${p.host}/${p.id}/`)),
           })),
-          open: setOpen,
+          open: openUsageChat,
           menu,
           rank: (p, key, before) => act(client.call(p.host, 'factory.rank', { project: p.id, key, before })),
           enqueue: (p, key, before) => enqueueAt(client, act, p, key, before),

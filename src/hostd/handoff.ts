@@ -92,6 +92,8 @@ function line(e: AgentEvent, agent?: string): string | null {
               .join(', ')}${e.diffstat.length > 10 ? ', …' : ''})`
           : ''
       } ---`
+    case 'usage_limit':
+      return '[usage limit reached]'
     case 'error':
       return `[error] ${cut(firstLine(e.message), 200)}`
     case 'handoff':

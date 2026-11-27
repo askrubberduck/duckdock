@@ -549,12 +549,14 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const v = checkHost(merge(hostSettings.get(host) ?? {}, p.patch))
       hostSettings.set(host, v)
       mods().refeed(host) // HostSettings.feed
+      mods().refreshLimits(host)
       return v
     },
     'settings.labs': (host, p) => (labs.set(host, p.board), mods().refeed(host), {}),
     'settings.dock': (host, p) => {
       const d = parse(dockSettings, p.dock, 'dock') // server.ts dispatch's parse
       dock.set(host, d)
+      mods().refreshLimits(host)
       relayout(host)
       return {}
     },
@@ -646,6 +648,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   return {
     api,
     hostOf: (host: string) => hostSettings.get(host),
+    dockOf: (host: string) => dock.get(host),
     labsOn: (host: string) => labs.get(host) ?? true, // the client's Labs feed (settings.labs); the mock's own: on
     secretsOf, // the vault's host side (kits.ts vault.state)
     // a running chat's rate-limit update

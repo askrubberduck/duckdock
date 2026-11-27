@@ -146,28 +146,33 @@ test("a provider out before its account was known stands for the agent's account
   expect((await l.item('ENG-1')).waitUntil).toBe(p!.until)
 }, 20_000)
 
-test("a reviewer out with the other family free: its round's prompt goes to a new chat on that one, without the other's model", async () => {
-  const l = await line(
-    'commit',
-    { ...seats(1), reviewers: { pool: [{ agent: 'codex', model: 'gpt-5' }, { agent: 'claude' }] } },
-    undefined,
-    undefined,
-    probe().usage,
-  )
-  await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
-  const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0] : null), 10_000, "the reviewer's prompt")
-  const first = await l.item('ENG-1'),
-    was = first.reviewer
-  expect([first.agent, first.reviewerAgent, first.fallback]).toEqual(['claude', 'codex', null])
-  i.emits[0]!({ type: 'exit', message: 'codex: 503 overloaded' })
-  const j = await until(() => (l.a.revs[1]?.sends.length ? l.a.revs[1] : null), 10_000, 'the fallback')
-  expect(j.sends[0]).toBe(i.sends[0]!)
-  const now = await l.item('ENG-1')
-  expect([now.state, now.reviewer === was]).toEqual(['reviewing', false])
-  expect([now.reviewerAgent, now.fallback]).toEqual(['claude', 'codex']) // the item says who reviews it, and who was out
-  const chats = await l.c.call<Session[]>('session.list')
-  expect(chats.find((s) => s.id === was)?.model).toBe('gpt-5')
-  expect(chats.find((s) => s.id === now.reviewer)).toMatchObject({ agent: 'claude' })
-  expect(chats.find((s) => s.id === now.reviewer)?.model).not.toBe('gpt-5')
-  expect((await l.list()).providers.map((x: ProviderOut) => x.key)).toEqual(['codex:unknown'])
-}, 20_000)
+for (const providerFailure of ['outage', 'usage limit'] as const)
+  test(`a reviewer with a ${providerFailure} hands its round to a free provider in a new chat`, async () => {
+    const l = await line(
+      'commit',
+      { ...seats(1), reviewers: { pool: [{ agent: 'codex', model: 'gpt-5' }, { agent: 'claude' }] } },
+      undefined,
+      undefined,
+      probe().usage,
+    )
+    await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
+    const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0] : null), 10_000, "the reviewer's prompt")
+    const first = await l.item('ENG-1'),
+      was = first.reviewer
+    expect([first.agent, first.reviewerAgent, first.fallback]).toEqual(['claude', 'codex', null])
+    if (providerFailure === 'usage limit') {
+      i.emits[0]!({ type: 'usage_limit', message: 'codex: usage limit reached', resetAt: Date.now() + 60_000 })
+      i.emits[0]!({ type: 'turn_complete' })
+    } else i.emits[0]!({ type: 'exit', message: 'codex: 503 overloaded' })
+    const j = await until(() => (l.a.revs[1]?.sends.length ? l.a.revs[1] : null), 10_000, 'the fallback')
+    expect(j.sends[0]).toBe(i.sends[0]!)
+    const now = await l.item('ENG-1')
+    expect([now.state, now.reviewer === was]).toEqual(['reviewing', false])
+    expect([now.reviewerAgent, now.fallback]).toEqual(['claude', 'codex']) // the item says who reviews it, and who was out
+    const chats = await l.c.call<Session[]>('session.list')
+    expect(chats.find((s) => s.id === was)?.model).toBe('gpt-5')
+    expect(chats.find((s) => s.id === was)?.limit).toBeUndefined()
+    expect(chats.find((s) => s.id === now.reviewer)).toMatchObject({ agent: 'claude' })
+    expect(chats.find((s) => s.id === now.reviewer)?.model).not.toBe('gpt-5')
+    expect((await l.list()).providers.map((x: ProviderOut) => x.key)).toEqual(['codex:unknown'])
+  }, 20_000)

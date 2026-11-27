@@ -4,6 +4,7 @@ import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, stat
 import { basename, join } from 'node:path'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
+import { usageLimit } from '../adapters/usage-limit.ts'
 import { AGENT_TRAITS } from '../agents.ts'
 import { HANDLE_HELD_MS, handleFor, heldHandles, renamed } from '../ducks.ts'
 import type { Lifetime } from '../lifetime.ts'
@@ -66,6 +67,7 @@ import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
 import { exitOf, killGroup } from './proc.ts'
 import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redact.ts'
+import { createUsageLimits } from './sessions-limits.ts'
 import { once } from './sessions-workspaces.ts'
 import type { Ctx, Deps, Via } from './sessions.ts'
 import { checkSessionOpts } from './settings.ts'
@@ -101,6 +103,9 @@ interface Live {
   inFeed?: boolean // the chat was in the feed at its start: its feed tools and rules (feedMoved)
   stale?: boolean // Session.newSettings: they moved since its start; a turn or background tasks hold its restart
   account?: Promise<Account> // whose account the adapter runs on, resolved from its env at start
+  limitHit?: boolean
+  limitFailed?: boolean
+  retrySeq?: number
   started?: number // the current turn's start
   retrustSaid?: boolean // the transcript says its restart for a trust change waits for background tasks
   restart?: boolean // configure set options the running adapter can't take live: it restarts before the next turn
@@ -226,6 +231,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(l?.untaken?.length && { untaken: [...l.untaken] }),
       ...(l?.autoStop && s.permission === 'auto' && { autoStop: l.autoStop }),
       ...itemOf(s.id),
+      ...(limits.has(s.id) && { limit: limits.of(s) }),
       ...(approval && { approval: settings.redactStored(approval, l?.secrets) }),
       ...(question && { question: settings.redactStored(question, l?.secrets) }),
     }
@@ -284,7 +290,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ? { ...redact({ ...e, output: '' }, secrets), output: cap(e.output) }
         : e.type === 'thinking'
           ? { ...redact({ ...e, text: '' }, secrets), text: cap(e.text) }
-          : e.type === 'error'
+          : e.type === 'error' || e.type === 'usage_limit'
             ? { ...redact({ ...e, message: '' }, secrets), message: cap(e.message) }
             : e.type === 'notice'
               ? { ...redact({ ...e, text: '' }, secrets), text: cap(e.text) }
@@ -296,6 +302,19 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (REPLY.has(ev.type) || ACTIVITY.has(ev.type)) broadcast('session', must(id), true)
     return ev
   }
+  const limits = createUsageLimits({
+    db,
+    settings,
+    liveSession,
+    append,
+    images,
+    attachments,
+    notify: (id) => broadcast('session', must(id)),
+    before: (id) => lives.get(id)?.ending,
+    prepare: (s) => (mods().liveWs(s.workspace.id), notReleased(s)),
+    relayOf: (id, relay) => mods().replayRelay(id, relay),
+    send: (p, via) => api.send(p, via),
+  })
   // Session.todos from the log as it stands, for events written outside handle (rewind, fork, move, import): the last
   // list not rewound away, none after a clear. true: there is one.
   const syncTodos = (id: SessionId) => {
@@ -401,7 +420,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   const setStatus = (id: SessionId, status: SessionStatus) => {
     db.setStatus(id, status)
     broadcast('session', must(id))
-    if (settled(status)) mods().boardSettled(id)
+    if (settled(status) && !limits.has(id)) mods().boardSettled(id)
   }
   // A turn still waiting on an approval or question of the chat's, else just running.
   const turnStatus = (l: Live): SessionStatus => (l.asks.size ? 'needs-approval' : 'working')
@@ -682,6 +701,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return
     }
     if (e.type === 'turn_complete') return endTurn(id, e)
+    if (e.type === 'usage_limit') return hitLimit(id, l, e)
+    if (e.type === 'error' && limits.has(id)) l.limitFailed = true
+
     // A warning once a chat: each agent start says its config's again.
     if (e.type === 'notice' && e.kind === 'warning') {
       const text = capHead(e.text, settings.secretLines(l.secrets), TEXT_CAP)
@@ -718,6 +740,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
     if (e.type === 'plan') return setPlan(id, e.on)
     if (e.type === 'exit') {
+      const limit = usageLimit(e.message)
+      if (limit && midTurn(must(id).status)) {
+        hitLimit(id, l, limit)
+        void stopAdapter(id, 'exited')
+        return endTurn(id)
+      }
       append(id, { type: 'error', message: e.message })
       setStatus(id, 'error')
       void stopAdapter(id, 'exited') // next send resumes a fresh process
@@ -845,6 +873,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     setStatus(id, 'error')
   }
 
+  function hitLimit(id: SessionId, live: Live, e: Extract<AdapterEvent, { type: 'usage_limit' }>) {
+    if (live.limitHit || !midTurn(must(id).status)) return
+    live.limitHit = true
+    limits.hit(id, e, live.retrySeq)
+  }
+
   async function endTurn(id: SessionId, completed?: Extract<AdapterEvent, { type: 'turn_complete' }>) {
     const { costUsd, model, usage: use, proposal, native } = completed ?? {}
     const l = live(id)
@@ -917,6 +951,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         if (ev.type === 'approval_request') l.asks.set(ev.id, { ev, qs: null })
       } else append(id, { type: 'assistant_text', text: proposal.text })
     }
+    if (!l.limitHit && limits.has(id)) limits.finish(id, l.limitFailed)
     append(id, {
       type: 'turn_end',
       turn,
@@ -927,6 +962,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(known && { account: known.id }),
       ...(native && { native }),
     })
+    l.retrySeq = undefined
     setStatus(id, l.asks.size ? 'needs-approval' : 'idle')
     mods().queueDiff(must(id).workspace.id)
     if (accP && !known) {
@@ -955,6 +991,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   function startTurn(id: SessionId) {
     const l = live(id)
     l.turn = db.turns(id) + 1
+    l.limitHit = l.limitFailed = false
     l.suggestion = undefined // the broadcast of the turn's status carries its clear
     l.startTaken = false
     l.started = Date.now()
@@ -1008,7 +1045,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         emit: (e) => {
           if (l.gen !== gen) return
           // An agent that resumes lazily (claude) exits saying so.
-          if (e.type === 'exit' && e.resume && resumed)
+          if (e.type === 'exit' && e.resume && resumed && !usageLimit(e.message))
             return void (stopAdapter(s.id, 'exited'), resumeFailed(s.id, s.agent, resumed, e.message, starts))
           onEvent(s.id, e)
         },
@@ -1031,7 +1068,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         mcp?.drop(s.id)
         const message = redact((e as Error).message, l.secrets)
         // Reported before the rejection: a caller (the factory's outage) reads the chat's error as it catches it.
-        if (resumed && (e as { resume?: unknown }).resume === true)
+        const limit = usageLimit(`agent start failed: ${message}`, { retry: true })
+        if (limit && midTurn(must(s.id).status)) {
+          hitLimit(s.id, l, limit)
+          await endTurn(s.id)
+        } else if (resumed && (e as { resume?: unknown }).resume === true)
           await resumeFailed(s.id, s.agent, resumed, `agent start failed: ${message}`, starts)
         else if (!quiet || must(s.id).status !== 'idle') {
           append(s.id, { type: 'error', message: `agent start failed: ${message}` })
@@ -1694,6 +1735,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       eventAt(s, p.seq, s.lastSeq - 1)
       const stopped = stopAdapter(s.id, 'rewound') // drops the adapter before its first await: a send from here on starts afresh
       resetAgent(s.id)
+      limits.clear(s.id, false)
       append(s.id, { type: 'rewound', to: p.seq })
       syncTodos(s.id)
       await stopped
@@ -1764,7 +1806,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return must(id)
     },
     // via: hostd's own (Via); a relay's send the agent never took rejects. still is asked after the awaits below.
-    async send(p: Params<'session.send'>, { relay, still, origin, planFrom, told, exitPlan }: Via = {}) {
+    async send(p: Params<'session.send'>, { relay, still, origin, planFrom, told, exitPlan, limit }: Via = {}) {
       await configuring.get(p.session)?.catch(() => {}) // an agent switch under way: this goes to the agent it leaves
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
       // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
@@ -1783,7 +1825,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const [pics, docs] = attachmentsOf(p)
       // A slash command is sent alone: context in its text would become its arguments (a template may run them). After
       // told it is plain text: told must reach the agent now.
-      const cmd = !told && p.text.startsWith('/')
+      const cmd = (!told || !!limit?.replay) && p.text.startsWith('/')
       if (cmd && (pics.length || docs.length)) throw new Error('a slash command takes no images or files')
       const l = live(s.id)
       // The first send after a workspace.switch tells the agent its files changed under it.
@@ -1816,7 +1858,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ? { ...secretsOf(by.agent, s.workspace.projectId, db.sessionOpts(s.id)), ...l.secrets }
         : l.secrets
       // The agent gets the context as it is stored: a redelivery sends that text again.
-      const reused = again?.type === 'user' ? again.context : undefined
+      const reused = limit?.replay?.context ?? (again?.type === 'user' ? again.context : undefined)
       // A fork's agent that stayed its source's goes on in a fork of that agent's own session: no transcript. Decided
       // once: a user event since the fork (a command's, before a restart) keeps its outcome, and forks none again.
       const since = () => by && db.events(s.id, by.seq).findLast((e) => e.type === 'user')
@@ -1860,6 +1902,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const steers = AGENT_TRAITS[s.agent].steersCommand
       if (liveSession(s.id).agent !== s.agent) throw new Error(`chat ${s.title} changed its agent; send again`)
       if (still && !still()) return {}
+      limits.beforeSend(must(s.id), { limit, origin, relay, told })
       dismissProposal(s.id, l) // after still: a dropped send leaves the plan open
       // Images are kept as sent (not redacted); the text is, by append.
       const { refs, images: imgs } = images.store(s.id, pics)
@@ -1880,7 +1923,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       }
       let ev: SessionEvent | undefined
       db.raw.transaction(() => {
-        if (p.text || !told) ev = append(s.id, said)
+        if (!limit?.replay && (p.text || !told)) ev = append(s.id, said)
         if (p.rid) cx.done(p.rid, {})
       })()
       if (!told && human(said)) reviewAgain(s.id, l) // the human's own words start the reviewer again
@@ -1890,6 +1933,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         autoTitle(s.id, redact(p.text, l.secrets), title)
       const mid = midTurn(must(s.id).status)
       if (!mid) startTurn(s.id) // read again: dismissProposal set it after s was read
+      if (!mid) l.retrySeq = limit?.replay?.seq ?? (ev?.type === 'user' && ev.text === p.text ? ev.seq : undefined)
       const a = await adapterFor(native ? must(s.id) : s) // must: with the fork's agent session id
       l.ctxSince = undefined
       // a command's run holds the context for the next send; a reused context has none of these runs: they go with the next
@@ -1920,13 +1964,16 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         void Promise.resolve(got).then(off, off)
       }
       if (relay) (await got, relay.sent())
+      else if (limit) await got
       else void Promise.resolve(got).catch(() => {})
       return {}
     },
 
+    ...limits.api,
     async compact(p: Params<'session.compact'>) {
       await lives.get(p.session)?.ending
       let s = liveSession(p.session)
+      if (limits.has(s.id)) throw new HostError('busy', 'chat is waiting after a usage limit')
       if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
       if (!s.context) throw new Error(`session ${s.id} has no context to compact yet`)
       const a = await adapterFor(s)
@@ -2245,6 +2292,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const s = must(p.session)
       if (removingSessions.has(s.id)) throw new Error(`session ${s.id} is being removed`)
       if (s.archivedAt) throw new Error(`chat ${s.title} is archived already`)
+      limits.clear(s.id, false)
       db.setChatArchived(s.id, Date.now())
       if (!s.parent) mods().boardChat(s, 'gone')
       stopShells(s.id)
@@ -2301,6 +2349,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     bgOf,
     shellsOf,
     sweep,
+    sweepLimits: limits.sweepLimits,
     stopTurns,
     api,
   }

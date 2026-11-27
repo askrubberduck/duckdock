@@ -122,6 +122,10 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     if (o && accepting(o.r) === o.name) acceptToHuman(o.r, `role chat ${s.status}`)
   }
   function onRoleTurn(r: ItemRow, name: string, e: Extract<SessionEvent, { type: 'turn_end' }>) {
+    if (sessions.limitOf(e.session)) {
+      set(r, paid(r, costOf(e)))
+      return
+    }
     const open = (r.state === 'working' && askingOf(r.asking)?.to === name && r.answer == null) || accepting(r) === name
     set(r, {
       turns: r.turns + 1,
@@ -199,7 +203,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     if (!AGENT_TRAITS[role.agent].roles) return human("the role's agent is not claude (only claude's is read-only)") // settings refuse it; a row past them still gets no chat
     let s = o.chat()
     if ((!s || s.status === 'error') && !settings.agentOn('claude')) return human(agentOffText('claude')) // no new role chat
-    if (s && !settled(s.status)) return // its turn's end comes back here
+    if (s && (sessions.limitOf(s.id) || !settled(s.status))) return // its turn's end comes back here
     if (!s || s.status === 'error') {
       s = await sessions.create(
         {

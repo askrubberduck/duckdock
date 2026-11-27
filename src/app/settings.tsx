@@ -189,6 +189,7 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('agents.advTitle'),
     'proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME',
     t('settings.agents.defaultPermission'),
+    t('usageLimit.title'),
     'settings.json config.toml',
   ],
   env: () => [

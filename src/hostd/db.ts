@@ -17,6 +17,7 @@ import type {
   Params,
   DockSettings,
   HostSettings,
+  LimitMode,
   PermissionMode,
   Project,
   ProjectId,
@@ -727,7 +728,17 @@ interface RemoteRow {
   seq: number
 }
 // sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions.ts create's link).
+export type StoredLimit = {
+  seq: number
+  resetAt: number | null
+  mode?: LimitMode
+  attemptedAt?: number
+  uncertain?: true
+  resuming?: true
+  retrySeq?: number
+}
 type SessionOpts = {
+  limit?: StoredLimit
   env?: Record<string, string>
   model?: string
   effort?: string

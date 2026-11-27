@@ -80,6 +80,7 @@ export type Via = {
   planFrom?: SessionId
   told?: string
   exitPlan?: true
+  limit?: { seq: number; replay?: Extract<SessionEvent, { type: 'user' }> }
 }
 export type Ctx = Deps & {
   // The handlers one module calls of another's.
@@ -98,6 +99,7 @@ export type Ctx = Deps & {
     ): Promise<Session>
     send(p: Params<'session.send'>, via?: Via): Promise<{}>
     changed(id: SessionId): Session
+    clearLimit(id: SessionId): void
     remove(p: Params<'session.remove'>): Promise<{}>
   }
   // sessions-turns.ts: the live chats (lives), their adapters, turns, asks, tasks and shell runs.
@@ -155,6 +157,7 @@ export type Ctx = Deps & {
   workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>>
   // sessions-peers.ts: chats reading chats (session.peers, read, start and its task's deliver).
   notDelivering(s: Session): void
+  replayRelay(id: SessionId, relay: string): Relay | undefined
   caller(token: unknown): SessionId // the board's: a line's chat posts too
   // sessions-board.ts: the project board.
   boardSettled(id: SessionId): void
@@ -217,7 +220,7 @@ export function createSessions(
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
   const mods = (): Ctx => cx
   const { api: workspaces, ...w } = createWorkspaces(deps, mods) // first: a missing home throws before any timer starts
-  const { api: turns, sweep, stopTurns, withTasks, openAsks, ...t } = createTurns(deps, mods)
+  const { api: turns, sweep, sweepLimits, stopTurns, withTasks, openAsks, ...t } = createTurns(deps, mods)
   const { api: diff, diffSweep, diffsDone, ...d } = createDiff(deps, mods)
   const { api: transfer } = createTransfer(deps, mods)
   const { api: peers, redrive, ...p } = createPeers(deps, mods)
@@ -251,6 +254,7 @@ export function createSessions(
   for (const w of db.workspaces()) if (!w.archivedAt) cx.queueDiff(w.id) // its branch too: a renameBranch cut between git and the db
   const life = lifetime()
   sweep(life)
+  sweepLimits(life, held)
   diffSweep(life)
   return api
 }

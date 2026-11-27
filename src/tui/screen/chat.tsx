@@ -3,7 +3,7 @@ import { type ReactNode, Fragment } from 'react'
 
 import { useElapsed } from '../../client/clock.ts'
 import { kindLine } from '../../client/kind-line.ts'
-import { shortModel } from '../../client/look.ts'
+import { shortModel, usageLimitText } from '../../client/look.ts'
 import { prOf } from '../../client/prs.ts'
 import { quoteTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
@@ -27,7 +27,7 @@ import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
 import { callsInView, cardAt, ctxKey, duration, omittedIn, openKey, type OpenKey } from '../../client/transcript.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { bareToolName, midTurn } from '../../protocol.ts'
+import { bareToolName, midTurn, settled } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -396,7 +396,7 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
     Composer,
     'atts' | 'bang' | 'drafts' | 'inRows' | 'inputRef' | 'onText' | 'plan' | 'quotes' | 'slashErr' | 'submit'
   >
-  & Pick<ChatActs, 'lostHere'>
+  & Pick<ChatActs, 'lostHere' | 'usageLimit' | 'resumeLimit'>
   & Pick<HostInfo, 'uKey' | 'usage'>
   & Pick<Slash, 'reslash' | 'slashList'> & {
     effort: string
@@ -795,6 +795,34 @@ export function composerView(m: ComposerViewModel) {
       </box>
     )
   }
+  const l = cur?.session.limit
+  if (l)
+    composer = (
+      <>
+        <box
+          flexDirection="column"
+          backgroundColor={C.bg}
+          paddingLeft={2}
+          flexShrink={0}
+        >
+          <text fg={C.warn}>{`◷ ${usageLimitText(l)}`}</text>
+          <box
+            flexDirection="row"
+            gap={2}
+          >
+            {!l.resuming && settled(cur.session.status) && cur.host.connected && (
+              <Click click={m.resumeLimit}>
+                <text fg={C.text}>{t('usageLimit.resume')}</text>
+              </Click>
+            )}
+            <Click click={m.usageLimit}>
+              <text fg={C.dim}>{t('menu.more')}</text>
+            </Click>
+          </box>
+        </box>
+        {composer}
+      </>
+    )
   return { composer, slash, typed, segs }
 }
 

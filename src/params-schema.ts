@@ -512,6 +512,8 @@ export const PARAMS = {
     command: rule<string>('a non-empty string', (v) => isStr(v) && !!v.trim() && v.length <= 100_000),
   }),
   'session.interrupt': P(session),
+  'session.resumeLimit': P({ ...session, ...rid, seq: posInt }),
+  'session.scheduleLimit': P({ ...session, seq: posInt, on: bool }),
   'session.approve': P({
     ...session,
     id: str,

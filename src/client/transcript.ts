@@ -45,6 +45,7 @@ export type Item =
   | { k: 'text'; seq: number; e: Ev<'assistant_text'> }
   | { k: 'think'; seq: number; e: Ev<'thinking'> }
   | { k: 'error'; seq: number; e: Ev<'error'> }
+  | { k: 'usage_limit'; seq: number; e: Ev<'usage_limit'> }
   | { k: 'notice'; seq: number; e: Ev<'notice'> }
   | { k: 'handoff'; seq: number; e: Ev<'handoff'> | Ev<'forked'> }
   | {
@@ -233,6 +234,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === 'assistant_text') list.push({ k: 'text', seq: e.seq, e })
       else if (e.type === 'thinking') list.push({ k: 'think', seq: e.seq, e })
       else if (e.type === 'error') c.items.push({ k: 'error', seq: e.seq, e })
+      else if (e.type === 'usage_limit') c.items.push({ k: 'usage_limit', seq: e.seq, e })
       else if (e.type === 'notice') c.items.push({ k: 'notice', seq: e.seq, e })
       else if (e.type === 'handoff' || e.type === 'forked') c.items.push({ k: 'handoff', seq: e.seq, e })
       else if (
@@ -362,6 +364,7 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
     || i.k === 'q'
     || (i.k === 'done' && !(i.call && bgEnd(i.call)))
     || i.k === 'error'
+    || i.k === 'usage_limit'
     || i.k === 'handoff'
     || i.k === 'switch'
     || i.k === 'todos'

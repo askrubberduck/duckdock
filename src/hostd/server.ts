@@ -1369,6 +1369,8 @@ export async function startServer(
     'session.file': sessions.file,
     'session.shell': sessions.shell,
     'session.interrupt': sessions.interrupt,
+    'session.resumeLimit': sessions.resumeLimit,
+    'session.scheduleLimit': sessions.scheduleLimit,
     'session.approve': sessions.approve,
     'session.answer': sessions.answer,
     'session.deliver': sessions.deliver,
@@ -1473,6 +1475,8 @@ export async function startServer(
     // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
     'settings.setHost': (p) => {
       const r = mcpChanged(settings.setHost(p))
+      sessions.limitsChanged()
+      factorySeen(true)
       const library = isObj(p.patch) && 'kits' in p.patch // kits.dir moved the library
       broadcast('kits', { library })
       hub.kitsChanged(library)
@@ -1481,7 +1485,12 @@ export async function startServer(
     'mcp.offer': relay.offer,
     'mcp.relay': relay.relay,
     'mcp.answer': relay.answer,
-    'settings.dock': (p) => mcpChanged(settings.setDock(p)),
+    'settings.dock': (p) => {
+      const r = mcpChanged(settings.setDock(p))
+      sessions.limitsChanged()
+      factorySeen(true)
+      return r
+    },
     'settings.labs': settings.setLabs,
     'settings.setLocal': settings.setLocal,
     'settings.trust': (p: Params<'settings.trust'>) => trusted(p.project, settings.trust(p)),

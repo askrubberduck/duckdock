@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 
 import { installed, toInstall } from '../../client/installs.ts'
+import { dockRead } from '../../client/prefs.ts'
 import { type ProcView } from '../../client/procs.ts'
 import { rootBlocked } from '../../client/rules-edit.ts'
 import { hubOf, msg, loadUpdates, state } from '../../client/store.ts'
@@ -45,6 +46,19 @@ export function useHostInfo(m: HostInfoModel) {
   }, [uKey])
   // The accounts popup: every connected host's every agent, read on open.
   const accountsOpen = pop?.k === 'menu' && pop.kind === 'accounts'
+  const [limitHosts, setLimitHosts] = useState<Record<string, HostSettings>>({})
+  const [limitDock, setLimitDock] = useState<'manual' | 'auto'>('manual')
+  const loadLimitDock = () => {
+    const file = dockRead()
+    setLimitDock(file && 'dock' in file ? (file.dock.limitMode ?? 'manual') : 'manual')
+  }
+  const loadLimitHost = (host: string) =>
+    call(host, 'settings.get', {}).then((v) => setLimitHosts((m) => ({ ...m, [host]: v.host })))
+  useEffect(() => {
+    if (!accountsOpen) return
+    loadLimitDock()
+    for (const h of state.hosts) if (h.connected) void loadLimitHost(h.name).catch(() => {})
+  }, [accountsOpen])
   useEffect(() => {
     if (!accountsOpen) return
     for (const h of state.hosts.filter((h) => h.connected))
@@ -171,6 +185,10 @@ export function useHostInfo(m: HostInfoModel) {
     usage,
     setUsage,
     uKey,
+    limitHosts,
+    limitDock,
+    loadLimitHost,
+    loadLimitDock,
     sys,
     missing,
     style,

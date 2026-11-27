@@ -2,6 +2,15 @@ import { jsonRpc } from '../external-schema.ts'
 import { lines } from '../hostd/proc.ts'
 import { parse } from '../settings-schema.ts'
 
+export class RpcReplyError extends Error {
+  constructor(
+    message: string,
+    readonly code?: number,
+  ) {
+    super(message)
+  }
+}
+
 // A JSON-RPC peer on a process's stdio, a message a line (codex app-server, agy acp): our calls numbered from 1, the
 // peer's requests and notifications to the hooks. A request the hook declines (false), or with no hook, gets "unsupported".
 export function rpcLines(
@@ -55,7 +64,8 @@ export function rpcLines(
         else if (typeof m.id === 'number') {
           const c = calls.get(m.id) // ours are numbers
           calls.delete(m.id)
-          if (m.error) c?.fail(error(c.method, m.error.message ?? undefined))
+          if (m.error && c)
+            c.fail(new RpcReplyError(error(c.method, m.error.message ?? undefined).message, m.error.code ?? undefined))
           else c?.ok(m.result)
         }
       } catch (e) {

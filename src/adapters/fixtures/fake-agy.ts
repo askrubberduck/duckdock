@@ -35,7 +35,17 @@ async function askPerm(id: string, toolCall: object) {
   await new Promise((r) => answers.set(id, r));
 }
 
+if (process.argv.includes("/usage")) {
+  const reset = process.env.FAKE_AGY_RESET;
+  out({ status: "SUCCESS", command: { data: { groups: [
+    ...(reset ? [{ name: "Gemini Models", buckets: [{ window: "5h", remaining_fraction: 0, reset_time: reset }] }] : []),
+    { name: "Claude and GPT models", buckets: [{ window: "weekly", remaining_fraction: 0, reset_time: "2099-01-01T00:00:00Z" }] },
+  ] } } });
+  process.exit(0);
+}
+
 async function prompt(id: number, text: string) {
+  if (text === "limit") return out({ id, error: { code: 429, message: "Too many requests" } });
   if (text === "hang") {
     await new Promise<void>((r) => (cancel = r));
     return out({ id, result: { stopReason: "cancelled" } });

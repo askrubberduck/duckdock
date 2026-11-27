@@ -142,7 +142,10 @@ const rules = z.record(
 )
 const permissions = table({ rules })
 
+const limitMode = oneOf(['manual', 'auto'])
+export type LimitMode = z.infer<typeof limitMode>
 const agentSettings = table({
+  limitMode,
   binary: str, // executable path; default: PATH lookup
   off: bool, // turned off on this host: no new chat, no factory seat (agentOn); its running chats go on
   defaultPermission: oneOf(PERMISSIONS), // when session.create omits permission
@@ -634,6 +637,7 @@ export type ArchiveSettings = z.infer<typeof archiveSettings>
 // on per repository or per host, the human's 2026-11-17) and no wip (the host's shared places), both refused here. Kept
 // apart from HostSettings, as SyncedTrackers.
 export const dockSettings = table({
+  limitMode,
   plan: bool, // new chats start in plan mode, on every host (under each host's own plan); default true
   stream: bool, // live text on every host (under each host's own stream); default false
   style, // the writing style on every host (under each host's own); default "askrubberduck"

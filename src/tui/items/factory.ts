@@ -391,7 +391,8 @@ export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
     id,
     left: x.i.key,
     right: '',
-    run: () => a.setPop(cardOf(x, a, m.now)),
+    run: () =>
+      x.i.usageLimit ? (a.setPop(null), a.tabTo(key(x.host, x.i.usageLimit.session))) : a.setPop(cardOf(x, a, m.now)),
     view: () =>
       a.run(
         a.showTicket(x.i.key, a.findProject(x.host, x.id)?.approvedOrigin ?? undefined, undefined, {

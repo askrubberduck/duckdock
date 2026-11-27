@@ -51,6 +51,7 @@ import { type AgentImport, type Found, type Step } from './import.ts'
 import { fieldContent, fieldQuestion, type Field } from './questions.ts'
 import { todosOf } from './todos.ts'
 import { addTokens, ocTokens, zeroTokens } from './turn-usage.ts'
+import { limitOrError } from './usage-limit.ts'
 
 // Session rules come after the agent's own (build's) and the last match wins, so each set starts with `*`.
 // Subagents run under their own agent's rules, so ask denies them. readOnly: what ask would ask is denied.
@@ -471,7 +472,7 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
     case 'session.execution.interrupted': {
       const out: AdapterEvent[] =
         type === 'session.execution.failed'
-          ? [{ type: 'error', message: `opencode: ${d.error?.message ?? 'failed'}` }]
+          ? [limitOrError(`opencode: ${d.error?.message ?? 'failed'}`, { confirmed: d.error?.statusCode === 429 })]
           : []
       if (!st.busy) return out
       const usage = [...st.by].map(([model, { tokens, cost }]) => ({ model, tokens, costUsd: cost }))
@@ -540,6 +541,15 @@ export function opencodeModels(
 }
 // GET /api/agent: the primary agents a session can run as (subagents and hidden internal ones dropped). opencode lists
 // its default one (config default_agent, else build) first.
+class OpenCodeHttpError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}
+
 function opencodeAgentOptions(agents: OcAgent[]): AgentOption[] {
   const values = agents
     .filter((a) => a.mode !== 'subagent' && !a.hidden)
@@ -684,7 +694,7 @@ async function serve(o: {
         headers: { ...s.auth, 'content-type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
       })
-      if (!r.ok) throw new Error(`${method} ${path.split('?')[0]}: ${r.status} ${await r.text()}`) // whole: hostd cuts it once redacted
+      if (!r.ok) throw new OpenCodeHttpError(`${method} ${path.split('?')[0]}: ${r.status} ${await r.text()}`, r.status) // whole: hostd cuts it once redacted
       const t = await r.text()
       return t ? JSON.parse(t) : null
     },
@@ -1019,7 +1029,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     return api('POST', `/api/session/${st.sid}/prompt`, { text, files: opencodeFiles(images) })
   }
   const closeOnError = (e: Error) => {
-    fail(e)
+    opts.emit(limitOrError(`opencode: ${e.message}`, { confirmed: e instanceof OpenCodeHttpError && e.status === 429 }))
     if (st.busy) ((st.busy = false), opts.emit({ type: 'turn_complete' }))
   }
 

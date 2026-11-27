@@ -1,16 +1,17 @@
 /** @jsxImportSource react */
 // The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
-import { type JSX, Suspense, lazy, type Dispatch, type SetStateAction, type ReactNode } from 'react'
+import { useState, type JSX, Suspense, lazy, type Dispatch, type SetStateAction, type ReactNode } from 'react'
 
 import { download } from '../../client/attach.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
+import { usageLimitText } from '../../client/look.ts'
 import { addHostRule } from '../../client/rules-edit.ts'
 import { openTodos } from '../../client/steps.ts'
 import { wsLabel } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { AGENTS, type Project, type Session, type SessionEvent, type HostStatus } from '../../protocol.ts'
+import { AGENTS, settled, type Project, type Session, type SessionEvent, type HostStatus } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
@@ -34,9 +35,68 @@ import { dismissLost, lostOf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
 import { Term } from '../term.tsx'
 import { Icon } from '../ui/icons.tsx'
-import type { MenuItems } from '../ui/menu.tsx'
+import { MenuButton, type MenuItems } from '../ui/menu.tsx'
 import { Boundary, Empty } from '../ui/ui.tsx'
 import { ViewPane } from '../view.tsx'
+function UsageLimitStrip({
+  row,
+  call,
+  openEvent,
+}: {
+  row: Row
+  call: Client['call']
+  openEvent: ChatBodyActions['openEvent']
+}) {
+  const { events } = useTranscript(row.key)
+  const [details, setDetails] = useState<number>()
+  const limit = row.session.limit
+  if (!limit) return null
+  const event = events.findLast((e): e is Ev<'usage_limit'> => e.type === 'usage_limit' && e.seq === limit.seq)
+  const params = { session: row.session.id, seq: limit.seq }
+  const disabled = !row.host.connected || !settled(row.session.status) || limit.resuming
+  return (
+    <div className="usage-limit">
+      <span
+        className="usage-limit-status"
+        role="status"
+      >
+        <span aria-hidden="true">◷</span> {usageLimitText(limit)}
+      </span>
+      <div className="usage-limit-actions">
+        <button
+          type="button"
+          className="sm"
+          disabled={disabled}
+          onClick={() => run(call(row.host.name, 'session.resumeLimit', params))}
+        >
+          {t('usageLimit.resume')}
+        </button>
+        <MenuButton
+          label={t('menu.more')}
+          className="sm ghost"
+          items={() => [
+            {
+              label: t('usageLimit.details'),
+              act: () =>
+                event ? setDetails(details === limit.seq ? undefined : limit.seq) : void run(openEvent(limit.seq)),
+            },
+            limit.scheduled || limit.canSchedule
+              ? {
+                  label: t(limit.scheduled ? 'usageLimit.cancel' : 'usageLimit.schedule'),
+                  disabled,
+                  act: () => run(call(row.host.name, 'session.scheduleLimit', { ...params, on: !limit.scheduled })),
+                }
+              : null,
+          ]}
+        >
+          <Icon name="more" />
+        </MenuButton>
+      </div>
+      {details === limit.seq && event && <pre>{event.message}</pre>}
+    </div>
+  )
+}
+
 export type ChatBannersModel = {
   client: Client
   view: string
@@ -400,6 +460,14 @@ export const chatBody = (
             </SaveRule.Provider>
           </HostDown.Provider>
           <TodosLive row={cur} />
+          {cur.session.limit && (
+            <UsageLimitStrip
+              key={cur.key}
+              row={cur}
+              call={call}
+              openEvent={openEvent}
+            />
+          )}
           {composerEl}
         </Boundary>
       ) : (

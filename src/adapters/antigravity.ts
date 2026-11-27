@@ -27,8 +27,9 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { AgentImport } from './import.ts'
-import { rpcLines } from './rpc.ts'
+import { rpcLines, RpcReplyError } from './rpc.ts'
 import { todosOf } from './todos.ts'
+import { limitOrError, limitReset } from './usage-limit.ts'
 
 // Google Antigravity's CLI (agy) over ACP (`agy acp`, JSON-RPC on stdio): one process and one session per chat, a
 // session/prompt per turn. session/new and session/resume take the chat's MCP servers and its project prompt.
@@ -442,6 +443,29 @@ export const antigravity: AdapterFactory = async (opts) => {
     throw e
   }
 
+  const failedPrompt = async (err: Error) => {
+    const failure = limitOrError(`antigravity: ${err.message}`, {
+      confirmed: err instanceof RpcReplyError && err.code === 429,
+    })
+    const env = { ...process.env, ...opts.env }
+    if (failure.type !== 'usage_limit' || failure.resetAt !== null || env.GEMINI_API_KEY) return failure
+    try {
+      const group = model?.startsWith('gemini-')
+        ? 'gemini'
+        : /^(?:claude|gpt)-/.test(model ?? '')
+          ? 'claude and gpt'
+          : null
+      if (!group) return failure
+      const raw = await agyPrint({ ...opts, signal: AbortSignal.timeout(5000) }, '/usage', env)
+      const usage = parse(agyResult.usage, raw, 'agy /usage')
+      const groups = usage.command?.data?.groups?.filter((g) => shortGroup(g.name).toLowerCase() === group)
+      const { windows } = agyUsage({ command: { data: { groups } } })
+      return { ...failure, resetAt: limitReset(windows) }
+    } catch {
+      return failure
+    }
+  }
+
   // The turn's end: its last streamed text first.
   const done = (...es: AdapterEvent[]) => {
     for (const e of [...flushAgy(st), ...es]) opts.emit(e)
@@ -513,14 +537,11 @@ export const antigravity: AdapterFactory = async (opts) => {
               })
             })
             // agy gone: its exit event says so
-            .catch((err: Error) => {
+            .catch(async (err: Error) => {
+              const failure = ended ? undefined : await failedPrompt(err)
               endPrompt()
-              if (ended) done()
-              else
-                done(
-                  { type: 'error', message: `antigravity: ${err.message}` },
-                  { type: 'turn_complete', ...(model && { model }) },
-                )
+              if (ended || !failure) done()
+              else done(failure, { type: 'turn_complete', ...(model && { model }) })
             })
         })
         .catch((err) => {

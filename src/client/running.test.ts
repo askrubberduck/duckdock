@@ -114,6 +114,18 @@ test('a background command whose row shows leaves the strip; a fold that hides i
   expect(detailsOf(s, runningOf(s, [], [], new Set(['c']))).map((x) => x.id)).toEqual(['x', 'b'])
 })
 
+test('a usage limit keeps its own row between folded steps', () => {
+  const es = log([
+    { type: 'turn_start', turn: 1 },
+    { type: 'tool_call', id: 'a', name: 'Read', input: { file_path: 'a.ts' } },
+    { type: 'tool_call', id: 'b', name: 'Read', input: { file_path: 'b.ts' } },
+    { type: 'tool_call', id: 'c', name: 'Read', input: { file_path: 'c.ts' } },
+    { type: 'usage_limit', message: 'Usage limit reached', resetAt: null },
+    { type: 'tool_call', id: 'd', name: 'Read', input: { file_path: 'd.ts' } },
+  ])
+  expect(collapse(groupTurns(es)[0]!).map((i) => i.k)).toEqual(['group', 'usage_limit', 'tool'])
+})
+
 // An open task's output polls while the task runs; an ended one till two answers match, at most 5 reads (hostd
 // re-reads up to 1 MiB a read). The cleanup drops a late answer of the run it ends.
 test('a picked task polls its output while it runs, then till it settles', async () => {

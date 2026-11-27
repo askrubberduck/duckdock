@@ -156,6 +156,7 @@ export function acts(m: ActsModel) {
       || !b.ctx.includes('chats')
       || b.id === 'newChat'
       || b.id === 'approvals')
+    && (b.id !== 'usageLimit' || !!cur?.session.limit)
     && (b.id === 'approvals'
       ? pendList().length > 0
       : b.id === 'changesTab' || b.id === 'scriptsTab'

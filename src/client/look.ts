@@ -6,6 +6,7 @@ import type {
   AgentAuth,
   AgentKind,
   ArchiveStatus,
+  UsageLimit,
   BgTask,
   ChatReviewFinding,
   FactoryReview,
@@ -341,6 +342,22 @@ export function fmtTime(ts: number, now = Date.now()) {
   if (days > 0 && days < 7) return `${fmt({ weekday: 'short' }, ts)} ${time}`
   const year = new Date(ts).getFullYear() !== new Date(now).getFullYear()
   return `${fmt({ day: 'numeric', month: 'short', ...(year && { year: 'numeric' }) }, ts)}, ${time}`
+}
+export function usageLimitText(limit: UsageLimit) {
+  if (limit.resuming) return t('usageLimit.resuming')
+  if (limit.resetAt === null) return t('usageLimit.unknown')
+  const date = (ts: number) => new Date(ts).setHours(0, 0, 0, 0)
+  const days = Math.round((date(limit.resetAt) - date(Date.now())) / DAY)
+  const time = fmtTime(limit.resetAt)
+  const at =
+    days === 0
+      ? t('usageLimit.at', { time })
+      : days === 1
+        ? t('usageLimit.tomorrowAt', {
+            time: fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, limit.resetAt),
+          })
+        : time
+  return t(limit.scheduled ? 'usageLimit.scheduled' : 'usageLimit.manual', { at })
 }
 // An out provider on the factory page (ProviderOut): who and its next probe; in warn. probes: those failed since it went
 // out (its waits less the outage), a mark (PROBE) each.

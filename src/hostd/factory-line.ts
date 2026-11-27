@@ -39,6 +39,7 @@ import {
   actAfter,
   agentText,
   askShown,
+  roleAcceptor,
   defectOf,
   gist,
   reviewNext,
@@ -67,6 +68,7 @@ import {
 } from './factory-policy.ts'
 import {
   alreadyOf,
+  askingOf,
   droppedOf,
   rolesIn,
   said,
@@ -572,10 +574,15 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     // On an out provider with another pool entry in: the seat's prompt goes to a new chat there (the old one idles
     // out by itself); with none in, it waits. The seat's turns stay counted: both chats share its budget, so
     // providers out by turns never make a round endless.
-    if (s && settled(s.status) && !v && (await outFor(s.agent, r.project, s.id))) {
+    const canReplace = (s: Session) => {
+      const wait = sessions.limitOf(s.id)
+      return !wait?.resuming && !wait?.uncertain
+    }
+    if (s && settled(s.status) && !v && canReplace(s) && (await outFor(s.agent, r.project, s.id))) {
       const e = await seat(r, c!)
-      if (!e || !still(r, 'reviewing')) return
+      if (!e || !still(r, 'reviewing') || !canReplace(s)) return
       set(r, { ...NO_REVIEWER, wait_until: null, review_sent: r.review_turns })
+      sessions.clearLimit(s.id)
       log(r, r.state, r.state, `reviewer ${r.seat + 1}: ${s.agent} out, to ${e.agent}`)
       return again(r)
     }
@@ -606,7 +613,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     // A turn runs: its turn_end calls again. Failed at the provider (wait_until): sent to again (its agent restarts);
     // one with its verdict waits for nothing.
-    if (!settled(s.status) || (!v && r.wait_until! > Date.now())) return
+    if (!settled(s.status) || (!v && (sessions.limitOf(s.id) || r.wait_until! > Date.now()))) return
     const n = reviewNext(r, !!v, () => !!db.lastEvent(s.id, 'user')) // a new chat (a fallback's) gets the brief
     if ('cut' in n) set(r, { review_turns: r.review_sent })
     if (n.to === 'park') return park(r, n.reason)
@@ -726,8 +733,27 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       light ? undefined : verdictOf(r),
       !light && isDoc(r) ? resultOf(r) : null,
     )
+    const active = i.state === 'reviewing' ? i.reviewer : i.state === 'working' ? i.session : null
+    const role =
+      i.asking && !i.asking.answered && !i.asking.product
+        ? i.asking.to
+        : i.state === 'delivered'
+          ? roleAcceptor(i.acceptor)?.name
+          : undefined
+    const product = i.asking?.product || i.dispute?.product ? store.product(i.project) : null
+    const decision = product && store.decision(product.decision ?? 0)
+    const waiting = [
+      active,
+      role && mods().roleOf(r, role)?.id,
+      decision?.outcome === 'asked' && decision.key === i.key && product?.session,
+    ].flatMap((id) => {
+      const limit = id && sessions.limitOf(id)
+      const s = limit && id ? db.get(id) : null
+      return s && limit ? [{ ...limit, session: s.id, agent: s.agent }] : []
+    })[0]
     return {
       ...i,
+      ...(waiting && { usageLimit: waiting }),
       // reviewers: its seats (a document's at least one), the count its review line and its class tip both show
       limits: {
         ...limitsOf(r, config(r.project) ?? DEFAULTS),
@@ -904,7 +930,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
   }
   // An outage puts its chat's provider out (outEntry), and its items wait with it.
-  const markOut = async (id: SessionId, project: ProjectId, err: string) => {
+  const markOut = async (id: SessionId, project: ProjectId, err: string, resetAt?: number | null) => {
     const s = db.get(id)!,
       a = await accountOf(s.agent, project, id),
       key = `${s.agent}:${a.id}`,
@@ -915,7 +941,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       store.providerWas(key),
       Date.now(),
     )
-    if (fresh) store.putOut(fresh)
+    if (fresh) store.putOut(resetAt && resetAt > Date.now() ? { ...fresh, until: resetAt } : fresh)
     const e = store.providerOut(key)
     if (e) await hold(e)
   }
@@ -964,12 +990,18 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // ended it: its cost counts, nothing else; its provider goes out (markOut), the item waits with it, and nothing
   // judges it meanwhile.
   const outage = (r: ItemRow, id: SessionId, cost: number, f: Record<string, SQLQueryBindings> = {}) => {
-    const err = acts.get(id)?.err
-    if (!err || !OUTAGE.test(err)) return false
+    const limit = sessions.limitOf(id)
+    if (limit?.uncertain) {
+      set(r, paid(r, cost))
+      return true
+    }
+    const marked = limit && db.lastEvent(id, 'usage_limit')
+    const err = marked?.type === 'usage_limit' ? marked.message : acts.get(id)?.err
+    if (!err || (!limit && !OUTAGE.test(err))) return false
     const why = said(because('outage', { err: err.slice(0, 300) }))
-    set(r, { ...f, ...paid(r, cost), wait_until: backoff(0, Date.now()), ...why }) // till markOut sets the provider's
+    set(r, { ...(limit ? {} : f), ...paid(r, cost), wait_until: limit?.resetAt ?? backoff(0, Date.now()), ...why }) // till markOut sets the provider's
     log(r, r.state, r.state, why.reason)
-    void markOut(id, r.project, err).catch(() => {})
+    void markOut(id, r.project, err, limit?.resetAt).catch(() => {})
     const over = overOf(r, config(r.project))
     if (over) park(r, over)
     return true
@@ -1062,6 +1094,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (o) return mods().onRoleTurn(o.r, o.name, e)
     const r = bySession(e.session)
     if (!r) return charge(e.session, costOf(e))
+    if (sessions.limitOf(e.session) && outage(r, e.session, costOf(e))) return
     // Asked or disputing: its turn's end waits for the answer, judged by none (as an outage's wait: no defect, stall or turn).
     if (r.asking || r.dispute) {
       set(r, paid(r, costOf(e)))
@@ -1133,7 +1166,13 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     serial(r, async () => {
       const s = chat(r)
       if (!s) return gone(r)
-      if (!settled(s.status) || must(r.project, r.key).state !== 'working' || halted(r.project)) return
+      if (
+        !settled(s.status)
+        || sessions.limitOf(s.id)
+        || must(r.project, r.key).state !== 'working'
+        || halted(r.project)
+      )
+        return
       const o = await outFor(s.agent, r.project, s.id)
       if (o) return void set(r, { wait_until: Math.max(o.until, Date.now() + 60_000) }) // not again each tick
       // Its own turn failed (outage's reason): told to carry on; one held before a send: judged as it would have been.
@@ -1204,6 +1243,22 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       holds: (session: SessionId) => db.sessionOpts(session).factory === true, // a chat the line started
       // A chat an item on the line works or reviews with: session.archive refuses it.
       onLine: (session: SessionId) => !!byChat(session) || !!byReviewer(session),
+      limitCanResume(s: Session) {
+        if (!db.sessionOpts(s.id).factory) return true
+        if (halted(s.workspace.projectId)) return false
+        const r = bySession(s.id)
+        if (r) return r.state === 'working'
+        const q = byReviewer(s.id)
+        if (q) return q.state === 'reviewing' && !verdictOf(q, q.round, q.seat)
+        const role = mods().byRole(s.id)
+        if (role)
+          return (
+            (role.r.state === 'working' && askingOf(role.r.asking)?.to === role.name && role.r.answer == null)
+            || (role.r.state === 'delivered' && roleAcceptor(role.r.acceptor)?.name === role.name)
+          )
+        const project = mods().byProduct(s.id)
+        return !!project && store.decision(store.product(project)?.decision ?? 0)?.outcome === 'asked'
+      },
       named: (session: SessionId) => store.namesChat(session), // a chat whose events a prune keeps (server.ts)
       // A workspace an item still on the line works in: session.start never puts a user's chat there.
       busy: (workspace: string) => store.inWorkspace(workspace).some((r) => !OFF_LINE.includes(r.state)),
