@@ -7,7 +7,7 @@ import { fake } from '../adapters/fake.ts'
 import { startServer } from '../hostd/server.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { ALIVE, isKind, VERSION, type WorkspaceId } from '../protocol.ts'
-import { stopHostd, testHome, until } from '../test-hostd.ts'
+import { stopHostd, testHome, until, setEnv } from '../test-hostd.ts'
 import { connLimits, createClient as create, unplanned, verdict } from './conn.ts'
 
 const MAIN = join(import.meta.dir, '../main.ts')
@@ -23,7 +23,6 @@ const server = (await startServer(
 ))! // bridges spawned here are this hostd's children
 const was = { ssh: process.env.DUCKDOCK_SSH, home: process.env.DUCKDOCK_HOME, limits: { ...connLimits } }
 connLimits.retryMs = 100 // reconnects at 0, 0.1, 0.3, 0.7 s
-const setEnv = (k: string, v: string | undefined) => (v === undefined ? delete process.env[k] : (process.env[k] = v))
 // Runs fn with DUCKDOCK_SSH set to a script of body.
 async function withSsh(name: string, body: string, fn: () => Promise<void>) {
   const fakeSsh = join(home, name)

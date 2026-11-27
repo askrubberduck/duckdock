@@ -19,7 +19,7 @@ import {
   TRACKER_SECRETS,
   type Workspace,
 } from '../protocol.ts'
-import { stopHostd, testHome } from '../test-hostd.ts'
+import { stopHostd, testHome, setEnv } from '../test-hostd.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { git, tryGit } from './git.ts'
 import { claudeAs, cleanup, client, commit, fakeGh, line, polls, servers, start, temp, until } from './hostd-harness.ts'
@@ -204,7 +204,7 @@ test("a hub's connection answers a member's tickets with its trackers, and touch
     expect((await app.call<{ name: string }[]>('secret.list')).map((x) => x.name)).toEqual([TRACKER_SECRETS.jira])
   } finally {
     await hub.removeHost('local')
-    process.env.DUCKDOCK_HOME = was
+    setEnv('DUCKDOCK_HOME', was)
     app.close()
   }
 }, 60_000)
@@ -229,7 +229,7 @@ test('a client gives a hub its tracker tokens once hub.set makes it one', async 
     expect(await secrets()).toEqual([TRACKER_SECRETS.jira])
   } finally {
     await c.removeHost('local')
-    process.env.DUCKDOCK_HOME = was
+    setEnv('DUCKDOCK_HOME', was)
   }
 })
 

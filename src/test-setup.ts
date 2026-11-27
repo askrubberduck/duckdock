@@ -67,16 +67,23 @@ accountProbe.claudeProfile = () => null
 const { authProbe } = await import('./hostd/auth-probe.ts')
 authProbe.fixed = { auth: 'unknown', detail: 'not asked in tests' }
 
+// Each test starts with the fake agent's records empty: under --no-isolate a worker keeps its modules across files,
+// and a count of another file's starts or sends would land in this one's.
+const { beforeEach } = await import('bun:test')
+const { fakeCalls, fakeForks, fakeSends } = await import('./adapters/fake.ts')
+beforeEach(() => void (fakeCalls.splice(0), fakeSends.splice(0), fakeForks.calls.splice(0), (fakeForks.fail = false)))
+
 // No test may leave a hostd answering in a home it registered (src/test-hostd.ts): the run fails naming it. Report
 // only: nothing is stopped or signalled here. The registry is this process's own, so under --parallel each file's check covers
 // its own homes.
 const { afterAll } = await import('bun:test')
-const { leakedHostds } = await import('./test-hostd.ts')
+const { leakedHostds, runEnds } = await import('./test-hostd.ts')
 // No runFile group outlives its test process (proc.ts running). A SIGKILLed worker skips both: the fake scripts' own
 // waits are bounded for that.
 const { killRunning } = await import('./hostd/proc.ts')
 process.on('exit', killRunning)
 afterAll(async () => {
+  await runEnds() // the harnesses' templates and rigs
   killRunning()
   let left = await leakedHostds()
   for (let i = 0; i < 10 && left.length; i++) (await Bun.sleep(100), (left = await leakedHostds())) // a stopping one gets a moment

@@ -10,6 +10,8 @@ paths:
 
 - Cut the cost of each test: the wall time is the sum of all files. Share setup through the harnesses: `src/tui/app-harness.tsx` and `src/tui/tui-harness.ts` for the TUI,
   `src/hostd/hostd-harness.ts` for hostd.
+- `test:hostd` runs with `--no-isolate`: a worker keeps its modules and `globalThis` across its files. Put back what
+  a file changes, in `afterAll`: env (`setEnv` in `src/test-hostd.ts`), `mock.module`, `limits`, stubs.
 - Test what the App shows or does in-process with `app-harness.tsx` (`src/tui/app-*.test.tsx`). Use tmux only for the
   real terminal: exit code, tty modes, suspend, watchdog, SIGHUP.
 - Put a new test in the directory of its zone.
