@@ -68,10 +68,9 @@ export function useBoard(m: BoardModel) {
   // A post's host and project: all projects', the copy it was read from; else the board's.
   const homeOf = (b: BoardPop, p: Post | undefined): { host: string; project: ProjectId } | undefined =>
     b.all ? p && every.home.get(p.id) : b
-  // All projects': where a post goes, the one picked (to; none while its hosts are down: the draft waits), else the
-  // open one's.
-  const targetOf = (b: BoardPop): FeedScope | undefined =>
-    b.to ? scopes?.find((s) => s.key === b.to) : (scopeOf(scopes ?? [], b.host, b.project) ?? scopes?.[0])
+  // All projects': where a post goes, the one picked (to: the open one's on entry, ctrl+p's after); none while its
+  // hosts are down, so the draft waits.
+  const targetOf = (b: BoardPop): FeedScope | undefined => scopes?.find((s) => s.key === b.to)
   const [page, setPage] = useState<{ at: string; posts: Post[] }>()
   const posts = page && page.at === at ? page.posts : []
   const [fac, setFac] = useState<{ at: string; items: FactoryItem[] }>()
@@ -210,7 +209,18 @@ export function useBoard(m: BoardModel) {
     // a row of the list: All projects' turns the board into theirs, a project's filters them to it
     const pick = (v: (typeof views)[number]) =>
       v.key === ALL
-        ? edit(() => ({ all: true, bf: undefined, only: undefined, sel: undefined, idx: 0, untag: undefined }))
+        ? edit(() => {
+            const ss = feedScopes(state.hosts, { host: b.host, project: b.project })
+            return {
+              all: true,
+              to: (scopeOf(ss, b.host, b.project) ?? ss[0])?.key,
+              bf: undefined,
+              only: undefined,
+              sel: undefined,
+              idx: 0,
+              untag: undefined,
+            }
+          })
         : (view(v.f, v.only), v.only && edit(() => ({ to: v.only })))
     const typed = c.length === 1 && c >= ' ' && !k.ctrl && !k.meta
     const ro = ((ch) => bf.k === 'channel' && (!ch || !!ch.closed || humanIn(ch) !== 'in'))(
