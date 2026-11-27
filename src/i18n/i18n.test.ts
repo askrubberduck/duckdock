@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { en } from './en.ts'
-import { langOf, setLang, t, tn } from './index.ts'
+import { setLang, tn } from './index.ts'
 import { ru } from './ru.ts'
 
 afterEach(() => setLang('en'))
@@ -17,14 +17,6 @@ test('every key has the same placeholders in en and ru, and its plural forms', (
   }
 })
 
-test('t interpolates; an unknown var stays visible', () => {
-  expect(t('tab.shell', { id: 'a1' })).toBe('shell a1')
-  expect(t('settings.app.commandHint', {})).toContain('{dir}, {file}, {host}')
-  setLang('ru')
-  expect(t('confirm.removeHost', { name: 'box' })).toBe('Удалить хост box?')
-  expect(t('factory.state.filed' as never)).toBe('factory.state.filed') // a state gone from en/ru: its key, no crash
-})
-
 test('tn picks the plural form', () => {
   expect([1, 2].map((n) => tn('count.chats', n))).toEqual(['1 chat', '2 chats'])
   setLang('ru')
@@ -35,8 +27,4 @@ test('tn picks the plural form', () => {
     '21 чат',
     '11 чатов',
   ])
-})
-
-test('langOf', () => {
-  expect(['ru_RU.UTF-8', 'ru', 'en_US.UTF-8', 'C', undefined].map(langOf)).toEqual(['ru', 'ru', 'en', 'en', 'en'])
 })

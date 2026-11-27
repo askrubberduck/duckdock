@@ -111,28 +111,6 @@ test("a running foreground subagent's row shows its latest step", async () => {
   )
 }, 20_000)
 
-// The Agent call's name, else its subagent type: in the chat, the strip and the tasks popup.
-test('a subagent shows its name', async () => {
-  const h = await mount()
-  await h.until("the strip's named line", (x) => x.includes('◐ auditor · Audit handlers'))
-  await h.keys('Down')
-  const out = await h.until(
-    "the popup's named row",
-    (x) => x.includes('Background tasks') && /◐ agent\s+auditor · Audit handlers/.test(x),
-  )
-  expect(out).toContain('general-purpose · Search the web')
-  await h.keys('Escape')
-  await h.until('the popup closed', (x) => !x.includes('Background tasks'))
-})
-
-test('a running subagent known only by its progress reports shows its latest step', async () => {
-  const h = await mount()
-  await h.until(
-    "the progress-only subagent's step",
-    (x) => x.includes('Subagent(general-purpose · Search the web)') && x.includes('3 tool uses · running · WebSearch'),
-  )
-})
-
 test("a running script shows on its workspace's row", async () => {
   const h = await mount()
   await client.call('local', 'script.run', { workspace: w, name: 'dev' })

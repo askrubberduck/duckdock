@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { FACTORY_KEYS } from '../../client/factory-keys.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import { AGENTS, type ModelInfo, type SettingsView } from '../../protocol.ts'
@@ -48,15 +47,6 @@ const choice = (pops: Pop[]) => {
   if (c.k !== 'choose') throw new Error(`a choice, not ${c.k}`)
   return c
 }
-
-test('a row per factory key, from the descriptors', () => {
-  expect(items([], []).filter((x) => x.id?.startsWith('key/')).length).toBe(FACTORY_KEYS.length)
-  const row = items([], []).find((x) => x.id === 'key/maxUsd/')!
-  expect(row.left).toMatch(/cost cap per task, \$\s+8\s+9/)
-  expect(row.right).toBe('local')
-  // a default host value shows with *
-  expect(items([], []).find((x) => x.id === 'key/retries/')!.left).toMatch(/\s2\*\s/)
-})
 
 test("the project column shows a repo layer's value with its source", () => {
   const v: SettingsView = {

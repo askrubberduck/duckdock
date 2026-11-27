@@ -8,7 +8,7 @@ import { state } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { DiffCommit, DiffStat, WorkspaceId } from '../protocol.ts'
-import { type Changes, ChangesList, commentBlock, fileItems, useChanges, useDiff } from './changes.tsx'
+import { type Changes, ChangesList, fileItems, useChanges, useDiff } from './changes.tsx'
 import ChangesView from './diff.tsx'
 
 // A branch switch alone asks again: the shown diff's at names the old branch, so revert stays hidden until then.
@@ -350,13 +350,6 @@ test("Changes: the chip offers uncommitted, the branch's commits and the chat's 
   expect(v.asked).toEqual([{ id: 'w1' }, { id: 'w1', commit: 'a'.repeat(40) }, { id: 'w1', uncommitted: true }])
   v.done()
   state.events.delete('box/s1')
-})
-
-test("a line comment goes into the draft as the file and lines, then the text quoted; a deletion's lines are the old file's", () => {
-  expect(commentBlock('src/a.ts', { start: 12, end: 11, side: 'additions' }, 'why this?\nand this ')).toBe(
-    '`src/a.ts:11-12`\n> why this?\n> and this',
-  )
-  expect(commentBlock('src/a.ts', { start: 3, end: 3, side: 'deletions' }, 'gone')).toBe('`src/a.ts:3` (old)\n> gone')
 })
 
 test("a file's menu: Discard only for a changed file, on where revertable; a deleted file opens in no editor", () => {

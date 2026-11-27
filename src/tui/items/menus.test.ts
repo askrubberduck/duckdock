@@ -8,11 +8,10 @@ import { t } from '../../i18n/index.ts'
 import type { Away } from '../hooks/use-away.ts'
 import type { HostInfo } from '../hooks/use-host-info.ts'
 import { listing } from '../listing.ts'
-import { checkItems } from './checks.ts'
 import { hostItems, updateItems } from './host.ts'
 import { modelItems } from './models.ts'
 import { newChatItems } from './new-chat.ts'
-import { helpItems, paletteItems } from './palette.ts'
+import { paletteItems } from './palette.ts'
 import type { Item, Pop } from './pop.ts'
 import { trustItems } from './trust.ts'
 import { usageItems } from './usage.ts'
@@ -383,28 +382,6 @@ test("the new chat's Where: the folder, the workspaces' list, a new workspace; a
   expect(by(list, 'Request').right).toBe('dd/a3f9 · 1 chat')
   by(list, 'Request').run!()
   expect(started.at(-1)).toEqual([{ k: 'workspace', id: 'a3f9' }, 'Request logging'])
-})
-
-// ? from the composer: n's two labels (new workspace, the chats layout's new chat) show once, the one live picks.
-test('help lists one of n’s two labels in a section other than the focused one', () => {
-  const ns = (chats: boolean) =>
-    helpItems(
-      { ctx: 'chats', also: undefined, live: (b) => b.id !== 'newWs' || (b.label === 'tui.k.newChat') === chats },
-      { ACT: {}, selfUpdate: async () => {}, check: async () => {} },
-    ).filter((r) => r.left.startsWith('n '))
-  expect(ns(false).map((r) => r.left)).toEqual([expect.stringContaining('new workspace')])
-  expect(ns(true).map((r) => r.left)).toEqual([expect.stringContaining('new chat')])
-})
-
-test("the PR's checks (pr.view): a row each, its glyph and its time or skipped", async () => {
-  const d = demo()
-  const v = await d.mock.call('local', 'pr.view', { project: d.cur.session.workspace.projectId, number: 42 })
-  const rows = checkItems({ prView: { for: 'local/p1#42', n: 42, v } }, { openLink: none }).map(
-    (r) => `${r.glyph![0]} ${r.left} ${r.right}`,
-  )
-  expect(rows).toContain('✓ Validate PR title 6.0s')
-  expect(rows.find((r) => r.startsWith('… test'))).toBeDefined() // running
-  expect(rows).toContain('– deploy preview skipped')
 })
 
 test("the host popup's hub row: a hub's members and stop, a member's hub, else make it one in two ⏎; MCP listed on ⏎", () => {

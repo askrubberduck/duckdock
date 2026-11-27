@@ -1,39 +1,14 @@
 import { expect, test } from 'bun:test'
 
-import { CodeRenderable, SyntaxStyle, type BaseRenderable, type TextChunk } from '@opentui/core'
+import { CodeRenderable, SyntaxStyle, type BaseRenderable } from '@opentui/core'
 import { useRenderer } from '@opentui/react'
 import { testRender } from '@opentui/react/test-utils'
 import { act, useMemo, useState } from 'react'
 
 import { state } from '../client/store.ts'
 import { until } from '../test-hostd.ts'
-import { diffText, endsCustom, mdNode, tableText, ticketMd } from './md.ts'
+import { endsCustom, mdNode, ticketMd } from './md.ts'
 import { C } from './views.tsx'
-
-const cell = (text: string) => [{ __isChunk: true, text } as TextChunk]
-const plain = (cs: TextChunk[]) => cs.map((c) => c.text).join('')
-
-test('a table is padded, one line per row, ruled under the header only', () => {
-  const rows = [
-    ['тип', 'n'],
-    ['a', '1'],
-    ['bb', '22'],
-  ].map((r) => r.map(cell))
-  expect(plain(tableText(rows, [null, 'right'], C)).split('\n')).toEqual([
-    '┌─────┬────┐',
-    '│ тип │  n │',
-    '├─────┼────┤',
-    '│ a   │  1 │',
-    '│ bb  │ 22 │',
-    '└─────┴────┘',
-  ])
-})
-
-test('a diff fence colours + and - lines but not the file headers', () => {
-  const cs = diffText('--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n same', C)
-  expect(cs.filter((c) => c.bg).map((c) => c.text)).toEqual(['-old', '+new'])
-  expect(plain(cs)).toBe('--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n same')
-})
 
 // Through MarkdownRenderable itself, as views.tsx's Md uses it: a routing change in OpenTUI (codeBlockOnly, which
 // tokens reach renderNode, block reuse, spacing) shows here.

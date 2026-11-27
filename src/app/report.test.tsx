@@ -8,7 +8,10 @@ import { planSummary } from './accounts.tsx'
 import type { Client } from './modals.tsx'
 import { days, periods, Report, series } from './report.tsx'
 
-test('periods cover the range, empty ones included', () => {
+// The report's calendar and sums, one table each: periods cover the range (empty ones too); days are calendar days
+// across DST; series stacks by project per period (an unpriced row adds its priced part), by model, account and
+// provider; the plan summary is each account's fullest window, by its agent.
+test("the report's periods, days across DST, series and plan summary", () => {
   expect(periods(Date.parse('2026-10-26T00:00:00Z'), Date.parse('2026-11-03T00:00:00Z'), 'week', 'UTC')).toEqual([
     '2026-10-26',
     '2026-11-02',
@@ -18,9 +21,18 @@ test('periods cover the range, empty ones included', () => {
     '2026-10-28',
     '2026-10-29',
   ])
-})
-
-test('series stacks by project per period; an unpriced row adds its priced part', () => {
+  // days: a 25-hour day and a 23-hour one in America/New_York
+  const tz = process.env.TZ
+  process.env.TZ = 'America/New_York'
+  try {
+    const nov1 = new Date(2026, 10, 1).getTime() // a 25-hour day
+    expect(new Date(days(nov1, 1)).toISOString()).toBe('2026-11-02T05:00:00.000Z')
+    expect(new Date(days(new Date(2026, 2, 8).getTime(), 1)).toISOString()).toBe('2026-03-09T04:00:00.000Z') // a 23-hour one
+    expect(new Date(days(nov1, -29)).toISOString()).toBe('2026-10-03T04:00:00.000Z')
+  } finally {
+    if (tz === undefined) delete process.env.TZ
+    else process.env.TZ = tz
+  }
   const r = (period: string, name: string, cost: number | null) =>
     ({
       host: 'local',
@@ -77,9 +89,6 @@ test('series stacks by project per period; an unpriced row adds its priced part'
       ].sort((a, b) => b.value - a.value),
     },
   ])
-})
-
-test("plan summary: each account's fullest window, by its agent", () => {
   const u = (...ws: [string, number | null][]) => ({
     windows: ws.map(([label, usedPercent]) => ({ label, usedPercent, resetsAt: null })),
     fetchedAt: 0,
@@ -92,20 +101,6 @@ test("plan summary: each account's fullest window, by its agent", () => {
     ]).map(({ agent, w }) => `${agent} ${w.usedPercent}%`),
   ).toEqual(['claude 78%', 'codex 92%'])
   expect(planSummary([{ key: 'x', agent: 'codex', u: u(['5h', null]) }])).toEqual([])
-})
-
-test("a range's days are calendar days across DST", () => {
-  const tz = process.env.TZ
-  process.env.TZ = 'America/New_York'
-  try {
-    const nov1 = new Date(2026, 10, 1).getTime() // a 25-hour day
-    expect(new Date(days(nov1, 1)).toISOString()).toBe('2026-11-02T05:00:00.000Z')
-    expect(new Date(days(new Date(2026, 2, 8).getTime(), 1)).toISOString()).toBe('2026-03-09T04:00:00.000Z') // a 23-hour one
-    expect(new Date(days(nov1, -29)).toISOString()).toBe('2026-10-03T04:00:00.000Z')
-  } finally {
-    if (tz === undefined) delete process.env.TZ
-    else process.env.TZ = tz
-  }
 })
 
 // As devices.test: Report's hooks run in OpenTUI's test renderer; its tree is read without a DOM.

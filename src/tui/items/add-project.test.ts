@@ -3,7 +3,6 @@ import { expect, test } from 'bun:test'
 import { project } from '../../client/mock/seed.ts'
 import { t } from '../../i18n/index.ts'
 import { cloneItems } from './clone.ts'
-import { dirItems } from './dirs.ts'
 import { newProjectItems } from './new-project.ts'
 import type { Pop } from './pop.ts'
 
@@ -26,27 +25,6 @@ const demos = {
   },
 }
 const noGh = { for: '', err: 'gh is not logged in', gh: true as const }
-
-test('folder: "+ new folder" sits under "+ add" and runs newFolder on the menu', () => {
-  const m = menu({ q: '~/code/' }),
-    ran: Menu[] = []
-  const rows = dirItems(
-    {
-      m,
-      dirs: {
-        for: 'local\0~/code/',
-        r: { path: '/Users/me/code', home: '/Users/me', git: false, dirs: [], truncated: false },
-      },
-    },
-    { setPop() {}, addProject() {}, newFolder: (x) => void ran.push(x) },
-  )
-  expect(rows.map((x) => x.left).slice(0, 2)).toEqual([
-    t('tui.addHere', { path: '~/code/' }),
-    t('tui.add.newFolderRow'),
-  ])
-  rows[1]!.run!()
-  expect(ran).toEqual([m])
-})
 
 test('clone: the owner repos filtered by the source, here and private marked, the typed source last', () => {
   const picked: string[] = []

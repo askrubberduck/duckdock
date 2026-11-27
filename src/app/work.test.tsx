@@ -626,17 +626,6 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
   s.renderer.destroy()
 })
 
-test("Esc in the board's own dialog is the dialog's: the board stays", () => {
-  const inModal = { closest: (q: string) => (q === '.modal' ? {} : null) } as never,
-    outside = { closest: () => null } as never
-  expect([
-    boardDialogEsc({ k: 'work' }, inModal),
-    boardDialogEsc({ k: 'work' }, outside),
-    boardDialogEsc({ k: 'keys' }, inModal),
-    boardDialogEsc(null, inModal),
-  ]).toEqual([true, false, false, false])
-})
-
 // DD-55: the page's delivered document is Needs you's DocCard (facts.test), its document in full.
 test("the ticket page: a delivered document is the Factory's DocCard, with the document", async () => {
   setLinks({ labs: ['factory'] })
@@ -691,4 +680,16 @@ test("the ticket page: a delivered document is the Factory's DocCard, with the d
   expect(h).toContain('Cache the lookup per request.')
   expect(h).toContain('>Accept</button>')
   s.renderer.destroy()
+})
+
+// Esc on the board: a dialog of its own (in .modal) takes it, the board stays; elsewhere or on another view it is the board's.
+test("Esc in the board's own dialog is the dialog's: the board stays", () => {
+  const inModal = { closest: (q: string) => (q === '.modal' ? {} : null) } as never,
+    outside = { closest: () => null } as never
+  expect([
+    boardDialogEsc({ k: 'work' }, inModal),
+    boardDialogEsc({ k: 'work' }, outside),
+    boardDialogEsc({ k: 'keys' }, inModal),
+    boardDialogEsc(null, inModal),
+  ]).toEqual([true, false, false, false])
 })

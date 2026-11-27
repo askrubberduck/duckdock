@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "sh scripts/test.sh --path-ignore-patterns='src/tui/{tui*,drafts,last}.test.ts'",
-    "test:slow": "sh scripts/test.sh ./src/tui/tui*.test.ts ./src/tui/drafts.test.ts ./src/tui/last.test.ts",
+    "test": "sh scripts/test.sh --path-ignore-patterns='src/tui/tui*.test.ts'",
+    "test:slow": "sh scripts/test.sh ./src/tui/tui*.test.ts",
     "test:all": "sh scripts/test.sh",
     "test:ui": "bun test --parallel --timeout 15000 src/app src/i18n --path-ignore-patterns='src/app/{shared,desktop-layout,phone-layout,phone-screens}.test.{ts,tsx}'",
     "test:tui": "sh scripts/test.sh src/tui",

@@ -51,6 +51,7 @@ const MIN: [RegExp, number][] = [
   [/^--border-strong$/, 30],
 ]
 
+// The prefers-color-scheme block is the data-theme="dark" one: the APCA guard below reads one, so both must match.
 test('the two dark blocks are identical', () => {
   const media = block(':root:not([data-theme="light"]) {')
   const norm = (b: string) =>
