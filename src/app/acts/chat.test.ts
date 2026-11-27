@@ -19,6 +19,7 @@ function sendHarness(initial = '', atts: Att[] = []) {
   const pending: (PendingSend | null)[] = []
   let curPending: PendingSend | null = null
   let pulses = 0
+  let done = Promise.withResolvers<void>()
   return {
     get draft() {
       return draft
@@ -32,6 +33,9 @@ function sendHarness(initial = '', atts: Att[] = []) {
     get pulses() {
       return pulses
     },
+    get settled() {
+      return done.promise
+    },
     pending,
     sending,
     deps: {
@@ -44,8 +48,13 @@ function sendHarness(initial = '', atts: Att[] = []) {
       isSending: (k: string | undefined) => !!k && sending.has(k),
       setSending: (k: string | undefined, on: boolean) => {
         if (!k) return
-        if (on) sending.add(k)
-        else sending.delete(k)
+        if (on) {
+          sending.add(k)
+          done = Promise.withResolvers<void>()
+        } else {
+          sending.delete(k)
+          done.resolve()
+        }
       },
       setPendingSend: (
         _k: string | undefined,
@@ -117,7 +126,7 @@ test('a send expands its quotes and clears them immediately (optimistic)', async
   expect(h.draft).toBe('')
   expect(cleared).toBe(1)
   expect(h.pulses).toBe(1)
-  await Bun.sleep(0)
+  await h.settled
   expect(calls).toEqual([['session.send', { session: 's1', text: 'see\n> a chip\n\nwhy?' }]])
   expect(h.pending.at(-1)).toBeNull()
 })
@@ -152,7 +161,7 @@ test('session.send clears optimistically, reports upload progress, and rolls bac
   expect(h.sending.has('h/s1')).toBe(true)
   expect(h.pending[0]).toMatchObject({ text: 'look [Image #1]', atts: [att] })
   gate.reject(new Error('offline'))
-  await Bun.sleep(5)
+  await h.settled
   expect(h.sending.has('h/s1')).toBe(false)
   expect(h.pending.at(-1)).toBeNull()
   expect(h.draft).toBe('look [Image #1]')
@@ -173,7 +182,7 @@ test('a failed send does not overwrite a new draft typed meanwhile', async () =>
   chatActs(deps).send()
   h.draft = 'new message'
   gate.reject(new Error('boom'))
-  await Bun.sleep(5)
+  await h.settled
   expect(h.draft).toBe('new message')
 })
 
@@ -251,7 +260,7 @@ test('batched rollback restores original quote even when a deleted quote lingers
     await act(async () => {
       gate.reject(new Error('send refused'))
       await gate.promise.catch(() => {})
-      await Bun.sleep(5)
+      await h.settled
     })
     expect(quotes.out(drafts.get(k)!)).toContain('A, original quote')
     expect(quotes.out(drafts.get(k)!)).not.toContain('B, deleted quote')
@@ -267,6 +276,7 @@ test('upload completion snapshots baseSeq before deferred React state updater ru
   const deferred: ((was: PendingSend | undefined) => PendingSend | null)[] = []
   let curPending: PendingSend | null = null
   const gate = Promise.withResolvers<unknown>()
+  const sendCalled = Promise.withResolvers<void>()
   const h = sendHarness('look [Image #1]', [att])
   state.events.set(k, [{ type: 'user', session: sid, seq: 1, ts: 1, text: 'earlier' }])
   try {
@@ -297,11 +307,12 @@ test('upload completion snapshots baseSeq before deferred React state updater ru
             images: [{ id: 'i1', mime: 'image/png', bytes: 3 }],
           },
         ])
+        sendCalled.resolve()
         return gate.promise
       },
     } as unknown as ChatDeps
     chatActs(deps).send()
-    await Bun.sleep(10)
+    await sendCalled.promise
     // Flush queued React state updaters only after the real user event (seq 2) is already in state.events
     for (const fn of deferred) curPending = fn(curPending ?? undefined)
     expect(curPending).not.toBeNull()
@@ -315,7 +326,7 @@ test('upload completion snapshots baseSeq before deferred React state updater ru
       }),
     ).toBe(true)
     gate.resolve({})
-    await Bun.sleep(5)
+    await h.settled
   } finally {
     state.events.delete(k)
   }
