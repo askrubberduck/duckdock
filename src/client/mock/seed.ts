@@ -526,7 +526,14 @@ export function seedHosts() {
           kind: 'builder', // ENG-167's
           createdAt: Date.now() - 4 * 24 * HOUR - 1000,
         },
-        session('n001', 'claude', 'idle', 'summarise meeting notes', wn), // stays working
+        {
+          ...session('n001', 'claude', 'idle', 'summarise meeting notes', wn), // stays working
+          // Session.mcp: one server down, one waiting for a sign-in (session.mcpRestart clears one)
+          mcp: [
+            { name: 'notion', state: 'failed', error: 'spawn notion-mcp ENOENT' },
+            { name: 'linear', state: 'auth' },
+          ],
+        },
         session('l001', 'codex', 'idle', 'port to node 22', wl), // its turn fails
       ],
     },

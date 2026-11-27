@@ -491,6 +491,26 @@ test("Session.suggestion: the agent's guess after a turn, cleared as the next tu
   expect((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.suggestion).toBeUndefined()
 })
 
+// The chat shows the MCP servers its agent could not start or must sign in to, and only those, while the agent runs.
+test("Session.mcp: the agent's troubled MCP servers, restarted by session.mcpRestart, gone with the agent", async () => {
+  const c = await client((await start(await temp())).path)
+  const s = await chat(c, await temp(), 'folder')
+  const last = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
+  await c.call('session.send', { session: s.id, text: '!mcp duckdock:ok notion:failed linear:auth gh:starting' })
+  await until(() => last()?.mcp?.length === 2)
+  expect(last().mcp).toEqual([
+    { name: 'notion', state: 'failed', error: 'notion down' },
+    { name: 'linear', state: 'auth' },
+  ])
+  await c.call('session.mcpRestart', { session: s.id, server: 'notion' })
+  await until(() => last()?.mcp === undefined) // the agent's report replaces the list whole
+  await c.call('session.send', { session: s.id, text: '!mcp linear:auth' })
+  await until(() => last()?.mcp?.length === 1)
+  await c.call('session.send', { session: s.id, text: '!exit' })
+  await waitStatus(c, s.id, 'error')
+  await until(() => last()?.mcp === undefined)
+})
+
 test('an agent stopped with background work says why in the chat', async () => {
   const c = await h.client()
   const dir = await repo()

@@ -5,7 +5,8 @@ import type { Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
-import { canInterrupt, wsLabel, type Key } from '../../client/store.ts'
+import { mcpText } from '../../client/look.ts'
+import { canInterrupt, notifyError, wsLabel, type Key } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { installable } from '../../install-cmd.ts'
@@ -87,6 +88,7 @@ export type ComposerPaneActions = {
   interrupt: ChatActs['interrupt']
   histKey: ChatActs['histKey']
   settings: OpenSettings
+  mcpLogin: TabActs['mcpLogin']
 }
 
 export const agentMissing = (
@@ -201,7 +203,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
 // suggestion, the context) itself, so a reply re-renders it, not App.
 function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActions; row: Row }) {
   const { client, overlay, phone, noted, project, text, pending, att, bang, composer } = m
-  const { setOverlay, setNoted, call, chatPlan, chatSel, switchModel, busy, interrupt, histKey, settings } = a
+  const { setOverlay, setNoted, call, chatPlan, chatSel, switchModel, busy, interrupt, histKey, settings, mcpLogin } = a
   const { events, lastHeld, cost, used } = useTranscript(row.key)
   const cur = { ...row, session: useRow(row.key) ?? row.session }
   const held = !pending ? lastHeld : undefined
@@ -225,6 +227,28 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
       strip={
         <>
           {cur.session.newSettings && <div className="strip-note">{t('chat.newSettings')}</div>}
+          {cur.session.mcp?.map((x) => (
+            <div
+              key={x.name}
+              className="strip-note warn"
+              title={x.error}
+            >
+              {t(mcpText(x), { name: x.name })}{' '}
+              <button
+                className="link"
+                disabled={!cur.host.connected}
+                onClick={() =>
+                  x.state === 'auth'
+                    ? void mcpLogin(cur.host.name, cur.session, x.name)
+                    : void call(cur.host.name, 'session.mcpRestart', { session: cur.session.id, server: x.name }).catch(
+                        notifyError,
+                      )
+                }
+              >
+                {t(x.state === 'auth' ? 'mcp.signIn' : 'mcp.restart')}
+              </button>
+            </div>
+          ))}
           <RunningStrip
             client={client}
             host={cur.host.name}

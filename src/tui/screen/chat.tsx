@@ -592,6 +592,7 @@ export function composerView(m: ComposerViewModel) {
         bg: cur.session.bg ?? 0,
         plan,
         newSettings: !!cur.session.newSettings,
+        mcp: cur.session.mcp?.map((x) => (x.state === 'auth' ? `${x.name} ${t('mcp.authShort')}` : x.name)),
         todos: openTodos(cur.session),
       },
       mainW - 6,

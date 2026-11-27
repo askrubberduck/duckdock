@@ -33,6 +33,7 @@ import {
   type ListModels,
   type AgentLogin,
   type ListUsage,
+  type McpServer,
   type ModelInfo,
   type NativeAt,
   type Question,
@@ -786,6 +787,25 @@ async function connect(
   }
 }
 
+// An MCP server's state as codex reports it: its start (startupStatus/updated's status) or its connection
+// (mcpServerStatus/list's runtimeStatus); a failure for want of a sign-in, or authenticationRequired, waits for one.
+export function codexMcp(
+  name: string,
+  status: string | null | undefined,
+  error?: string | null,
+  reason?: string | null,
+): McpServer {
+  const state =
+    reason === 'reauthenticationRequired' || status === 'authenticationRequired'
+      ? 'auth'
+      : status === 'failed'
+        ? 'failed'
+        : status === 'ready' || status === 'connected' || status === 'disabled'
+          ? 'ok'
+          : 'starting' // starting, notStarted, or none known (a reload's server not yet up again)
+  return { name, state, ...(state === 'failed' && error && { error }) }
+}
+
 export const codex: AdapterFactory = async (opts) => {
   let stopped = false
   let threadId = ''
@@ -969,6 +989,14 @@ export const codex: AdapterFactory = async (opts) => {
     }
   }
   let limitWindows: UsageWindow[] = []
+  // The MCP servers by name, as their starts and restarts said: each change goes out whole (AdapterEvent mcp).
+  const mcps = new Map<string, McpServer>()
+  const mcpSet = (x: McpServer) => {
+    const was = mcps.get(x.name)
+    if (was?.state === x.state && was.error === x.error) return
+    mcps.set(x.name, x)
+    opts.emit({ type: 'mcp', servers: [...mcps.values()] })
+  }
   function onNotification(n: CodexNotification) {
     const { method, params } = n
     // another thread's running turn (a sub-agent's, at any depth): a shared stop interrupts each
@@ -977,6 +1005,11 @@ export const codex: AdapterFactory = async (opts) => {
     if (other && (method === 'turn/completed' || method === 'thread/closed')) others.delete(other)
     if (threadId && typeof params.threadId === 'string' && params.threadId !== threadId)
       return onSub(params.threadId, n)
+    if (method === 'mcpServer/startupStatus/updated')
+      // another chat's thread on a shared app-server before this one's is known: not this chat's
+      return params.threadId && params.threadId !== threadId
+        ? undefined
+        : mcpSet(codexMcp(params.name, params.status, params.error, params.failureReason))
     if (method === 'account/rateLimits/updated') limitWindows = rateLimitsOf(params.rateLimits).windows
     if (method === 'thread/closed') bgsEnd()
     const it = method === 'item/completed' || method === 'item/started' ? params.item : undefined
@@ -1273,6 +1306,18 @@ export const codex: AdapterFactory = async (opts) => {
     async configure(c: { model?: string; effort?: string; fast?: boolean; plan?: boolean }) {
       next = nextTurn(await allModels(call), c)
       plan = !!c.plan
+    },
+    // codex reloads its MCP servers' config, every thread's on this app-server (a shared one's too), and starts them
+    // again; this one's connection on the thread is then read. Unknown yet: starting, so its next start event decides.
+    async mcpRestart(name: string) {
+      await call('config/mcpServer/reload', undefined)
+      const r = parse(
+        CX.mcpStatus,
+        await call('mcpServerStatus/list', { threadId, serverName: name, detail: 'toolsAndAuthOnly' }),
+        'codex mcpServerStatus/list',
+      )
+      const x = r.data.find((d) => d.name === name)
+      if (x) mcpSet(codexMcp(name, x.runtimeStatus, x.toolsError))
     },
     async rename(title: string) {
       await call('thread/name/set', { threadId, name: title })

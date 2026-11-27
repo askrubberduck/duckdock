@@ -513,6 +513,7 @@ export function statusSegs(
     bg?: number
     plan?: boolean
     newSettings?: boolean // Session.newSettings
+    mcp?: string[] // Session.mcp's servers: down or waiting for a sign-in (the palette restarts or signs in)
     todos?: TodoItem[]
   },
   w: number,
@@ -522,6 +523,7 @@ export function statusSegs(
     ...(o.model ? [{ text: o.effort ? `${o.model} ${o.effort}` : o.model, level: '' }] : []),
     ...(o.plan ? [{ text: t('chat.plan'), level: 'plan' }] : []),
     ...(o.newSettings ? [{ text: t('chat.newSettings'), level: 'warn' }] : []),
+    ...(o.mcp?.length ? [{ text: `! MCP ${o.mcp.join(', ')}`, level: 'warn' }] : []),
     ...(o.bg ? [{ text: `${MARK_LOOK.bg.glyph} ${tn('tasks.count', o.bg)}`, level: '' }] : []),
     ...(todo
       ? [
