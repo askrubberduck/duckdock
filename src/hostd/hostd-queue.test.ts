@@ -1,9 +1,9 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { existsSync, readdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { MAX_QUEUED, type AdapterEvent, type AdapterFactory, type Session, type SessionEvent } from '../protocol.ts'
-import { chat, client, repo, shared, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { chat, cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 type Emit = (e: AdapterEvent) => void
 // A real adapter's shape: what it says about a message (turn_started, usage_limit, its text, a failure) comes
@@ -33,7 +33,12 @@ function rig() {
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 
-const h = shared()
+afterEach(cleanup)
+let home = ''
+async function boot(factory: AdapterFactory) {
+  home = await temp()
+  return client((await start(home, factory)).path)
+}
 type C = Awaited<ReturnType<typeof client>>
 const rowOf = async (c: C, id: string) => (await c.call<Session[]>('session.list')).find((x) => x.id === id)!
 const events = (c: C, id: string) => c.call<SessionEvent[]>('session.events', { session: id, since: 0 })
@@ -43,8 +48,7 @@ const texts = async (c: C, id: string) => (await rowOf(c, id)).queue?.map((x) =>
 // A chat at work on its first message, the agent rig's.
 async function working(agent = 'claude') {
   const a = rig()
-  h.use(a.factory)
-  const c = await h.client()
+  const c = await boot(a.factory)
   const s = await chat(c, await repo(), 'folder', { agent })
   await c.call('session.send', { session: s.id, text: 'T1' })
   await until(() => a.sends.length === 1, 5000, 'T1 sent')
@@ -119,7 +123,7 @@ test('a turn that ends with a mid-turn steer lets the rest of the queue go (R2-4
 test('a delivery that fails before its commit keeps the row and pauses; a retry of its rid runs again (R2-5)', async () => {
   const { a, c, s } = await working()
   await c.call('session.send', { session: s.id, text: 'A', images: [{ mime: 'image/png', data: PNG }] })
-  const dir = join(h.home(), 'images', s.id)
+  const dir = join(home, 'images', s.id)
   const [file] = readdirSync(dir)
   renameSync(join(dir, file!), join(dir, 'away'))
   a.end()
@@ -210,7 +214,7 @@ test('a full queue refuses before it writes a file; delete, rewind and archive d
   await expect(
     c.call('session.send', { session: s.id, text: 'full', images: [{ mime: 'image/png', data: PNG }] }),
   ).rejects.toMatchObject({ kind: 'busy' })
-  const dir = join(h.home(), 'images', s.id)
+  const dir = join(home, 'images', s.id)
   expect(existsSync(dir) ? readdirSync(dir) : []).toEqual([])
   for (const q of (await rowOf(c, s.id)).queue!)
     await c.call('session.queue', { session: s.id, id: q.id, action: 'delete' })
