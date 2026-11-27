@@ -414,6 +414,7 @@ export function transcriptView(m: TranscriptViewModel) {
             turn={started.turn}
             step={evs && nowStep(evs, state.pending.get(cur.key))}
             width={mainW - 5}
+            stat={cur.session.turnStat?.stat}
           />
         )}
       </scrollbox>

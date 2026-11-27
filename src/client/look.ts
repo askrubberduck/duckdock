@@ -25,6 +25,7 @@ import type {
   WorkspaceStatus,
   ViewState,
   McpTrouble,
+  DiffStat,
 } from '../protocol.ts'
 import { originKey } from '../protocol.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
@@ -407,18 +408,21 @@ export function prevModels(es: readonly SessionEvent[]) {
 // A finished turn's footer: how long it took (ms, when known), when it ended, the model (short, only when its short name
 // differs from prev's, the latest earlier turn's: a [1m] or dated id of the same model is no change), its cost, the files it changed.
 export function turnFoot(end: Extract<SessionEvent, { type: 'turn_end' }>, ms?: number, prev?: string) {
-  const stat = end.diffstat ?? []
   return {
     took: ms === undefined ? undefined : timer(ms),
     at: fmtTime(end.ts),
     model: end.model && shortModel(end.model) !== (prev && shortModel(prev)) ? shortModel(end.model) : undefined,
     cost: end.costUsd === undefined ? undefined : usd(end.costUsd),
-    files: stat.length,
-    add: stat.reduce((n, d) => n + d.added, 0),
-    del: stat.reduce((n, d) => n + d.removed, 0),
-    paths: stat.map((d) => d.path),
+    ...statFoot(end.diffstat ?? []),
   }
 }
+// A turn's files in its footer (turnFoot), or the running one's so far (Session.turnStat): count, lines, paths.
+export const statFoot = (stat: readonly DiffStat[]) => ({
+  files: stat.length,
+  add: stat.reduce((n, d) => n + d.added, 0),
+  del: stat.reduce((n, d) => n + d.removed, 0),
+  paths: stat.map((d) => d.path),
+})
 
 // A chat review card's words (app chat.tsx, TUI views.tsx): the round's verdict, its meta line (sep: between the round
 // and its sha), a finding's glyph and its state's note ("" while open).

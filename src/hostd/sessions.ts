@@ -154,6 +154,10 @@ export type Ctx = Deps & {
   baseOf(w: Workspace): Promise<Base | null>
   ownBase(w: Workspace, b?: string | null, base?: Base | null): Promise<string | null>
   turnDiff(w: Workspace, id: SessionId, n: number): Promise<{ patch: string; stat: DiffStat[] }>
+  turnEdited(id: SessionId, n: number): void // the agent edited in turn n: Session.turnStat is read again
+  runningTurn(id: SessionId): number | undefined // sessions-turns: the turn its live agent runs now
+  turnEnded(id: SessionId): void
+  turnStatOf(id: SessionId): { turn: number; stat: DiffStat[] } | undefined
   workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>>
   // sessions-peers.ts: chats reading chats (session.peers, read, start and its task's deliver).
   notDelivering(s: Session): void

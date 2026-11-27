@@ -533,6 +533,8 @@ export function seedHosts() {
             { name: 'notion', state: 'failed', error: 'spawn notion-mcp ENOENT' },
             { name: 'linear', state: 'auth' },
           ],
+          // Session.turnStat: its running turn's files so far, as its workspace.diff turn shows them (PATCH_TURN)
+          turnStat: { turn: 1, stat: [{ path: 'README.md', added: 2, removed: 1 }] },
         },
         session('l001', 'codex', 'idle', 'port to node 22', wl), // its turn fails
       ],

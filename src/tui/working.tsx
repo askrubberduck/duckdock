@@ -1,10 +1,12 @@
 import { useState } from 'react'
 
 import { TICK_MS, useElapsed, useTick } from '../client/clock.ts'
+import { statFoot } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
 import type { nowStep } from '../client/steps.ts'
 import { workingText } from '../client/transcript.ts'
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
+import type { DiffStat } from '../protocol.ts'
 import { cut } from './keys.ts'
 import { C } from './views.tsx'
 
@@ -16,12 +18,14 @@ export function Working({
   step,
   width,
   tips,
+  stat,
 }: {
   from: number
   turn: number
   step?: ReturnType<typeof nowStep>
   width: number
   tips?: boolean // absent: the prefs file's, read once a turn (readTips)
+  stat?: DiffStat[] // Session.turnStat's: the turn's files so far, beside its time
 }) {
   useTick(true)
   const [tip] = useState(() => tips ?? readTips())
@@ -29,6 +33,7 @@ export function Working({
   const age = useElapsed(step?.at) || undefined,
     total = useElapsed(from)
   const list = t('work.tipsTui').split('\n')
+  const f = stat && statFoot(stat)
   return (
     <box
       flexDirection="column"
@@ -60,7 +65,15 @@ export function Working({
           {t('work.tip')}: {list[turn % list.length]}
         </text>
       )}
-      <text fg={C.dim}>{total}</text>
+      <text fg={C.dim}>
+        {total}
+        {f && f.files > 0 && (
+          <>
+            {` · ${tn('count.files', f.files)} `}
+            <span fg={C.ok}>{`+${f.add}`}</span> <span fg={C.err}>{`−${f.del}`}</span>
+          </>
+        )}
+      </text>
     </box>
   )
 }
