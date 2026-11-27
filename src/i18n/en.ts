@@ -547,6 +547,13 @@ export const en = {
   'host.step.connect': 'Connect & authenticate',
   'host.step.platform': 'Platform',
   'host.step.hostd': 'duckdock on host',
+  'host.step.admin': 'Admin rights',
+  'host.admin.root': 'root',
+  'host.admin.nopass': 'sudo without a password',
+  'host.admin.pass': 'sudo with a password · asked during preparation',
+  'host.admin.none': 'no admin rights',
+  'host.admin.noneHint':
+    'sudo -n true failed, and the login is in none of the sudo, wheel and admin groups. You can add the host. To prepare the server, log in as root, or ask an admin to add this user to sudo.',
   'host.check.title': 'Check connection',
   'host.check.ready': 'Ready',
   'host.check.readyDeploy': 'Ready · duckdock is deployed on Add',
@@ -555,7 +562,8 @@ export const en = {
   'host.check.supported': '{platform} · supported',
   'host.check.missing': 'not installed · will deploy',
   'host.check.skipped': 'skipped',
-  'host.check.idle': 'Resolves the config, connects, reads the platform and looks for duckdock on the host.',
+  'host.check.idle':
+    'Resolves the config, connects, reads the platform, looks for duckdock on the host and checks admin rights without a password.',
   'host.hint.auth': 'No key offered is authorized on the host. Add the key to ssh-agent, or pick another identity:',
   'host.hint.hostkey': 'The host key is unknown or has changed. Connect once in a terminal to check and accept it:',
   'host.hint.newkey': 'The host key is new. Compare its fingerprint with the one the host shows, then trust it:',

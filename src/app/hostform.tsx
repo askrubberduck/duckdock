@@ -737,9 +737,17 @@ export function useCheck() {
   }
   return [c, start, reset] as const
 }
-const STEPS: Step[] = ['resolve', 'connect', 'platform', 'hostd']
+const STEPS: Step[] = ['resolve', 'connect', 'platform', 'hostd', 'admin']
 export const checkState = (c: Checks) =>
-  STEPS.some((s) => c[s]?.state === 'fail') ? 'fail' : c.hostd?.state === 'ok' ? 'ok' : 'run'
+  STEPS.some((s) => c[s]?.state === 'fail') ? 'fail' : c.admin?.state === 'ok' ? 'ok' : 'run'
+const ADMIN_TEXT: Record<string, Parameters<typeof t>[0]> = {
+  root: 'host.admin.root',
+  nopass: 'host.admin.nopass',
+  pass: 'host.admin.pass',
+  none: 'host.admin.none',
+}
+// The check's admin rights (deploy.ts Admin); none: a warning, preparing the server needs them.
+const noAdmin = (c: Checks) => c.admin?.state === 'ok' && c.admin.detail === 'none'
 // The check logged in as root (its connect step's uid, the last line: a login's rc may print before it): claude's
 // bypass will not start there (rootBlocked).
 export const rootLogin = (c: Checks) => c.connect?.state === 'ok' && c.connect.detail?.split('\n').at(-1) === '0'
@@ -798,7 +806,9 @@ export function CheckList({
             ? `${c.resolve?.detail ?? ''}${root ? ` · ${t('host.root.login')}` : ''}`
             : s === 'platform'
               ? t('host.check.supported', { platform: x.detail ?? '' })
-              : x.detail || t('host.check.missing')
+              : s === 'admin'
+                ? t(ADMIN_TEXT[x.detail ?? ''] ?? 'host.admin.none')
+                : x.detail || t('host.check.missing')
   return (
     <div
       className="check"
@@ -822,7 +832,7 @@ export function CheckList({
       <div className="steps">
         {STEPS.map((s, i) => {
           const x = c[s],
-            warn = s === 'connect' && root,
+            warn = (s === 'connect' && root) || (s === 'admin' && noAdmin(c)),
             wait = s === 'connect' && waits,
             state = warn ? 'warn' : wait ? 'run' : (x?.state ?? (failed >= 0 && i > failed ? 'skip' : 'pending')),
             r = wait ? t('host.key.wait') : x ? result(s, x) : state === 'skip' ? t('host.check.skipped') : ''
@@ -842,7 +852,12 @@ export function CheckList({
                 </span>
                 <span className="ms">{x?.ms !== undefined && !wait ? ms(x.ms) : state === 'run' ? '…' : ''}</span>
               </div>
-              {warn && <RootWarn fix={fix} />}
+              {warn && s === 'connect' && <RootWarn fix={fix} />}
+              {warn && s === 'admin' && (
+                <div className="fix warn">
+                  <span className="hint">{t('host.admin.noneHint')}</span>
+                </div>
+              )}
               {wait && login}
               {x?.state === 'fail' && !wait && (
                 <Fix
