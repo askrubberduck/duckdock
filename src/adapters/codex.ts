@@ -800,9 +800,9 @@ export function codexMcp(
       ? 'auth'
       : status === 'failed'
         ? 'failed'
-        : status === 'starting' || status === 'notStarted'
-          ? 'starting'
-          : 'ok'
+        : status === 'ready' || status === 'connected' || status === 'disabled'
+          ? 'ok'
+          : 'starting' // starting, notStarted, or none known (a reload's server not yet up again)
   return { name, state, ...(state === 'failed' && error && { error }) }
 }
 
@@ -1006,7 +1006,10 @@ export const codex: AdapterFactory = async (opts) => {
     if (threadId && typeof params.threadId === 'string' && params.threadId !== threadId)
       return onSub(params.threadId, n)
     if (method === 'mcpServer/startupStatus/updated')
-      return mcpSet(codexMcp(params.name, params.status, params.error, params.failureReason))
+      // another chat's thread on a shared app-server before this one's is known: not this chat's
+      return params.threadId && params.threadId !== threadId
+        ? undefined
+        : mcpSet(codexMcp(params.name, params.status, params.error, params.failureReason))
     if (method === 'account/rateLimits/updated') limitWindows = rateLimitsOf(params.rateLimits).windows
     if (method === 'thread/closed') bgsEnd()
     const it = method === 'item/completed' || method === 'item/started' ? params.item : undefined
@@ -1304,7 +1307,8 @@ export const codex: AdapterFactory = async (opts) => {
       next = nextTurn(await allModels(call), c)
       plan = !!c.plan
     },
-    // codex reloads its MCP servers' config and starts them again; this one's connection on the thread is then read.
+    // codex reloads its MCP servers' config, every thread's on this app-server (a shared one's too), and starts them
+    // again; this one's connection on the thread is then read. Unknown yet: starting, so its next start event decides.
     async mcpRestart(name: string) {
       await call('config/mcpServer/reload', undefined)
       const r = parse(

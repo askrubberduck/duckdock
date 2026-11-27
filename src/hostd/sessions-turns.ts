@@ -741,7 +741,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
     if (e.type === 'title') return agentTitle(id, l, e.title)
     if (e.type === 'mcp') {
-      const now = redact(mcpTrouble(e.servers), l.secrets)
+      // the name as the agent knows it (Restart and Sign in send it back); its error redacted and cut
+      const now = mcpTrouble(e.servers).map((x) =>
+        x.error ? { ...x, error: capRedacted(x.error, (v) => redact(v, l.secrets), 500, 'head') } : x,
+      )
       if (JSON.stringify(now) === JSON.stringify(l.mcp ?? [])) return
       l.mcp = now.length ? now : undefined
       return broadcast('session', must(id))

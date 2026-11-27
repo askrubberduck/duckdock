@@ -5,6 +5,7 @@ import type { Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
+import { mcpText } from '../../client/look.ts'
 import { canInterrupt, notifyError, wsLabel, type Key } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
@@ -232,9 +233,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
               className="strip-note warn"
               title={x.error}
             >
-              {t(x.state === 'auth' ? 'mcp.auth' : x.name === 'duckdock' ? 'mcp.ownFailed' : 'mcp.failed', {
-                name: x.name,
-              })}{' '}
+              {t(mcpText(x), { name: x.name })}{' '}
               <button
                 className="link"
                 disabled={!cur.host.connected}

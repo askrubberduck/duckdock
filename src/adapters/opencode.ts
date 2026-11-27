@@ -844,10 +844,9 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   // Its MCP servers, read whole at the start and at each change serve announces. A failed read says nothing: the state
   // is a hint, not the chat's work.
   const mcpNow = () =>
-    api('GET', `/api/mcp?${srv.loc}`).then(
-      (j) => !stopped && opts.emit({ type: 'mcp', servers: opencodeMcp(parse(OC.mcp, j, 'opencode mcp').data) }),
-      () => {},
-    )
+    api('GET', `/api/mcp?${srv.loc}`)
+      .then((j) => !stopped && opts.emit({ type: 'mcp', servers: opencodeMcp(parse(OC.mcp, j, 'opencode mcp').data) }))
+      .catch(() => {})
   function onEvent(ev: OcEvent) {
     if (ev.type === 'mcp.status.changed') return void mcpNow()
     // Asked in bypass too: no permission prompt. A field duckdock cannot show (external: a url to open) cancels it.

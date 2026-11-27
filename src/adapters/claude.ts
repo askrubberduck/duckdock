@@ -1034,10 +1034,10 @@ export const claude: AdapterFactory = async (opts) => {
     if (!closed) opts.emit({ type: 'mcp', servers: ss })
   }
   const mcpNow = () =>
-    q.mcpServerStatus().then(
-      (ss) => mcp(claudeMcp(ss)),
-      () => {},
-    )
+    q
+      .mcpServerStatus()
+      .then((ss) => mcp(claudeMcp(ss)))
+      .catch(() => {}) // the state is a hint: a failed read says nothing
   // The CLI resumes as it starts: one that exits before saying anything, or answers first with an error result
   // ("no conversation found" can come so), may not have; hostd checks whether the transcript is there.
   let heard = false,

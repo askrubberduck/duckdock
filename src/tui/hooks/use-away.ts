@@ -208,7 +208,7 @@ export function useAway(m: AwayModel) {
             void linkWays(u, () => viaHost().catch((e) => notify(`✕ ${(e as Error)?.message ?? e}`)))[how]?.(),
         )),
     )
-    if (code !== 0) return notify(`✕ ${t('tab.mcpLogin', { server, host })}: ${code}`)
+    if (code !== 0) return notify(`✕ ${t('mcp.loginFailed', { server, host, code })}`)
     await call(host, 'session.mcpRestart', { session: s.id, server }).catch((e: Error) => notify(`✕ ${e.message}`))
   }
 

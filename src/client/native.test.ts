@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { canLogout, loginArgv, logoutArgv, nativeCmd, withDir } from './native.ts'
+import { canLogout, loginArgv, logoutArgv, mcpLoginArgv, nativeCmd, withDir } from './native.ts'
 
 test("a login runs with the agent's config dir from the host's settings (the agent's own over the host's), never a secret", () => {
   expect(
@@ -45,4 +45,21 @@ test('an agent given by path runs with its dir first in PATH; a bare name as is'
   expect(r.stdout.toString().trim()).toBe(`${dir} --resume s1`)
   expect(withDir(['codex', 'login'])).toEqual(['codex', 'login'])
   rmSync(dir, { recursive: true })
+})
+
+// An MCP sign-in runs in the chat's workspace (a project's own servers), and a name that looks like a flag stays a name.
+test('an MCP sign-in runs the agent CLI in the workspace, its server after --', () => {
+  expect(mcpLoginArgv('claude', null, '/w/repo', '-x')).toEqual([
+    'sh',
+    '-c',
+    'cd "$1" && shift && exec "$@"',
+    'sh',
+    '/w/repo',
+    'claude',
+    'mcp',
+    'login',
+    '--',
+    '-x',
+  ])
+  expect(mcpLoginArgv('opencode', null, '/w', 'linear').slice(5)).toEqual(['opencode', 'mcp', 'auth', '--', 'linear'])
 })

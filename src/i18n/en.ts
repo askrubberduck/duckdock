@@ -133,6 +133,8 @@ export const en = {
   'mcp.auth': 'MCP server "{name}" waits for a sign-in',
   'mcp.restart': 'Restart',
   'mcp.signIn': 'Sign in',
+  'mcp.authShort': '(sign in)',
+  'mcp.loginFailed': 'Sign-in to {server} on {host} ended with code {code}',
   'tab.logout': '{agent} logout · {host}',
   'cmd.checkUpdate': 'Check for updates',
   'selfUpdate.none': 'duckdock {version} is the newest',

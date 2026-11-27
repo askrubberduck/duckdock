@@ -24,6 +24,7 @@ import type {
   Workspace,
   WorkspaceStatus,
   ViewState,
+  McpTrouble,
 } from '../protocol.ts'
 import { originKey } from '../protocol.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
@@ -386,6 +387,10 @@ export const shortModel = (id: string) =>
       v ? `${name} ${v}` : name,
     )
 
+// A troubled MCP server's line (Session.mcp), the app's strip and the TUI's palette: duckdock's own server says what
+// the agent loses with it.
+export const mcpText = (x: McpTrouble) =>
+  x.state === 'auth' ? 'mcp.auth' : x.name === 'duckdock' ? 'mcp.ownFailed' : ('mcp.failed' as const)
 // turnFoot's prev by a turn_end's seq: the latest earlier turn_end's model. A turn a stop cut has no turn_end and
 // counts for nothing.
 export function prevModels(es: readonly SessionEvent[]) {

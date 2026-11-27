@@ -1,5 +1,6 @@
 import { decisionRow, type journal } from '../../client/decisions.ts'
 import { MARK_LOOK } from '../../client/look.ts'
+import { mcpText } from '../../client/look.ts'
 import { find, hitPath, ago, lastActive, fuzzy } from '../../client/store.ts'
 import { track } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
@@ -76,7 +77,7 @@ export function paletteItems(
   const acts: Item[] = [
     ...(omitted ? [{ left: t('tui.openOmitted'), right: omitted.omitted!, run: () => dump(omitted.seq) }] : []),
     ...(cur?.session.mcp ?? []).map((x) => ({
-      left: `${t(x.state === 'auth' ? 'mcp.signIn' : 'mcp.restart')}: ${x.name}`,
+      left: `${t(mcpText(x), { name: x.name })} · ${t(x.state === 'auth' ? 'mcp.signIn' : 'mcp.restart')}`,
       right: 'MCP',
       fg: C.warn,
       run: () => mcp(x),

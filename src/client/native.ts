@@ -72,7 +72,7 @@ export function mcpLoginArgv(
   server: string,
   exe: string = AGENT_TRAITS[a].exe,
 ): string[] {
-  const cmd = [...homeEnv(a, s), ...withDir([exe, ...MCP_LOGIN_ARGS[a]!, server])]
+  const cmd = [...homeEnv(a, s), ...withDir([exe, ...MCP_LOGIN_ARGS[a]!, '--', server])] // a name never reads as a flag
   return ['sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', dir, ...cmd]
 }
 // `env VAR=home`, the agent's home-dir override from the host's settings, or nothing.

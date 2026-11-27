@@ -133,6 +133,8 @@ export const ru: Record<keyof typeof en, string> = {
   'mcp.auth': 'MCP-сервер «{name}» ждёт входа',
   'mcp.restart': 'Перезапустить',
   'mcp.signIn': 'Войти',
+  'mcp.authShort': '(нужен вход)',
+  'mcp.loginFailed': 'Вход в {server} на {host} завершился с кодом {code}',
   'tab.logout': 'выход {agent} · {host}',
   'cmd.checkUpdate': 'Проверить обновления',
   'selfUpdate.none': 'duckdock {version} — последняя версия',
