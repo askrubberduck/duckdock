@@ -134,7 +134,7 @@ export function shared() {
     alone = false
   const mine: Client[] = []
   // The host's rows as a fresh start leaves them: every table empty (an FTS5 table's own, not its shadow tables),
-  // the labs' board on (as start's), no secret, no gate view.
+  // the labs' board on (as start's), no secret, no gate view, no vault file.
   const fresh = () => {
     const db = openDb(home)
     const names = (sql: string) => (db.raw.query(sql).all() as { name: string }[]).map((x) => x.name)
@@ -149,6 +149,7 @@ export function shared() {
     db.raw.close()
     rmSync(join(home, 'secrets.json'), { force: true })
     rmSync(join(home, 'views'), { recursive: true, force: true }) // gate views: only an item leaving the gate drops one
+    rmSync(join(home, 'vault'), { recursive: true, force: true }) // a hub's vault: its own files (vault.json, secrets.json) outlive the wiped vault_files rows
   }
   const boot = async () => {
     home = await testHome()
@@ -217,6 +218,7 @@ export function shared() {
   afterAll(down)
   const self = {
     reset,
+    home: () => home,
     use: (f: AdapterFactory) => void (current = f),
     async client() {
       const c = await client(s!.path)

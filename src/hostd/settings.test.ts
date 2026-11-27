@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import {
   chmodSync,
   existsSync,
@@ -36,7 +36,7 @@ import {
 import { dockSettings, parse } from '../settings-schema.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, client, commit, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { client, commit, readBlob, repo, start, temp, until, waitStatus, shared } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 import { redact } from './redact.ts'
 import { BOARD_RULES } from './sessions-board.ts'
@@ -60,13 +60,14 @@ const WRITING = STYLE_TEXT.askrubberduck
 // A chat's instructions: the settings' part, then the board's rules (sessions-turns.ts).
 const ins = (x: string) => `${x}\n\n${BOARD_RULES}`
 
-afterEach(cleanup)
+const sh = shared()
 
-// hostd with an adapter that records what it was started with.
+// hostd with an adapter that records what it was started with: the file's shared one, or one of its own in home.
 async function hostd(adapter: AdapterFactory = fake, home?: string) {
-  home ??= await temp()
-  const starts: AdapterStart[] = []
-  const c = await client((await start(home, (o) => (starts.push(o), adapter(o)))).path)
+  const starts: AdapterStart[] = [],
+    agent: AdapterFactory = (o) => (starts.push(o), adapter(o))
+  const c = home ? await client((await start(home, agent)).path) : (sh.use(agent), await sh.client())
+  home ??= sh.home()
   // Approves the project file exactly as settings.get shows it.
   const trust = async (project: string) => {
     const v = await c.call<SettingsView>('settings.get', { project })
@@ -590,7 +591,7 @@ test('a deferred trust restart: said again after trust went back and changed aga
     const src = await repo()
     mkdirSync(join(src, '.duckdock'))
     writeFileSync(join(src, '.duckdock/settings.toml'), 'prompt = "p"\n')
-    const h = await hostd()
+    const h = await hostd(fake, await temp()) // sweepMs is read at start
     const project = await h.call<Project>('project.add', { path: src })
     const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'worktree', name: 'a' })
     const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
@@ -977,7 +978,7 @@ test('trusted: settings that do not read throw kind settings with their reason, 
 })
 
 test("settings that stop reading under a trusted project's running agent leave it alone: no restart", async () => {
-  const h = await hostd()
+  const h = await hostd(fake, await temp())
   const project = await h.call<Project>('project.add', { path: await repo() })
   await h.call('project.setTrust', { project: project.id, mode: 'trusted' })
   const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
@@ -1365,7 +1366,7 @@ test('the PR poll says a broken trusted file once while it stays, and again afte
   console.warn = (...a: unknown[]) => void warned.push(a.join(' '))
   try {
     const src = await repo()
-    const h = await hostd()
+    const h = await hostd(fake, await temp()) // prPollMs is read at start
     const project = await h.call<Project>('project.add', { path: src })
     await h.call('project.setTrust', { project: project.id, mode: 'trusted' })
     const toml = join(src, '.duckdock/settings.toml')
@@ -1628,14 +1629,14 @@ test('from: the layer of env, its names, scripts, files, prompt, plan and style'
   })
 })
 
-// Two hosts with a copy of one repository, its origin in two forms.
+// Two hosts with a copy of one repository, its origin in two forms: two hostds of their own.
 async function repoHosts() {
   const withOrigin = async (url: string) => {
     const d = await repo()
     await git(d, ['remote', 'add', 'origin', url])
     return d
   }
-  const [a, b] = [await hostd(), await hostd()]
+  const [a, b] = [await hostd(fake, await temp()), await hostd(fake, await temp())]
   const pa = await a.call<Project>('project.add', { path: await withOrigin('git@github.com:Me/x.git') })
   const pb = await b.call<Project>('project.add', { path: await withOrigin('https://github.com/me/x') })
   return { a, b, pa, pb }
