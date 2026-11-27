@@ -47,6 +47,7 @@ import {
 import { ALT, kbd, letter, MAC, MOD } from './keys.ts'
 import { hostBrowsing, setLinks, SLOT_KEY } from './models.tsx'
 import { notices } from './notices.ts'
+import { PrepHost } from './prep-host.tsx'
 import { useExpert } from './settings-host.tsx'
 import { useLoad } from './settings-kit.tsx'
 import type { SettingsTab } from './settings.tsx'
@@ -834,7 +835,7 @@ export const sshReason = (e: string) =>
 
 // Resolves once the host is connected: an add returns before its first connect (conn.ts addHost).
 const UP_MS = 120_000
-const whenUp = (client: Client, name: string) =>
+export const whenUp = (client: Client, name: string) =>
   new Promise<void>((res, rej) => {
     const up = () => !!client.hosts().find((h) => h.name === name)?.connected
     if (up()) return res()
@@ -863,6 +864,7 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
   const [making, setMaking] = useState(false)
   const [login, setLogin] = useState<string[] | null>(null)
   const [toSsh, setToSsh] = useState(false)
+  const [prep, setPrep] = useState(false)
   const isNew = mode === 'new',
     aliases = list ?? []
   const file = keyFile ?? `${aliasOf(raw) || 'server-1'}_ed25519`,
@@ -937,6 +939,34 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
       )
   }
   const root = !!check && rootLogin(check)
+  // Prepare server's add: user, the work user it made (the block's User then; a ~/.ssh/config alias gets a block of its
+  // own in duckdock's file). A root login that stays gets the root pick, once the host is up.
+  const addFor = async (user?: string) => {
+    const raw = isNew ? block : user ? (await client.sshHost(sel)).raw : undefined
+    await client.addHost(
+      name,
+      (s) => setLog((l) => l + s + (s.endsWith('\n') ? '' : '\n')),
+      raw && user ? put(raw, 'user', user) : raw,
+      isNew && toSsh,
+    )
+    if (root && !user && pick !== 'user') await whenUp(client, name).then(() => fixRoot(client.call, name, pick))
+    else await whenUp(client, name)
+  }
+  if (prep && check)
+    return (
+      <PrepHost
+        client={client}
+        alias={name}
+        target={target}
+        base={async () => (await client.sshHost(name)).raw}
+        check={check}
+        login={check.resolve?.detail?.split('@')[0] ?? ''}
+        identity={isNew ? formOf(block).key || undefined : picked?.identity}
+        add={addFor}
+        close={close}
+        back={() => setPrep(false)}
+      />
+    )
   const ql = q.trim().toLowerCase(),
     shown = aliases.filter((a) => !ql || `${a.alias} ${a.user ?? ''}@${a.hostname ?? ''}`.toLowerCase().includes(ql))
   return (
@@ -1185,6 +1215,14 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
             </>
           )}
         </button>
+        {st === 'ok' && (
+          <button
+            disabled={busy || (root && pick === 'user')}
+            onClick={() => setPrep(true)}
+          >
+            {t('prep.open')}
+          </button>
+        )}
         <button
           className="primary"
           // another user: the human changes User and checks again; this login would stay root

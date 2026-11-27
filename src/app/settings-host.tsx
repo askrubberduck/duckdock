@@ -12,6 +12,7 @@ import { RETENTION_DAYS, STYLES, type DockSettings, type HostSystem, type ToolSt
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { lab } from './models.tsx'
 import { prefs, setPrefs } from './prefs.ts'
+import { PrepAdded } from './prep-host.tsx'
 import { chip } from './settings-host-factory.tsx'
 import {
   useLoad,
@@ -452,7 +453,7 @@ export function AdvancedPage({
   disable,
   browse,
 }: {
-  client: Client
+  client: WsClient
   h: HostState
   browse: () => Promise<unknown> // a bare browser through this host (serve's url.open with no url)
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
@@ -464,6 +465,7 @@ export function AdvancedPage({
   const [st, stErr, recheck] = useStatus(client, host, h.connected)
   const [ask, setAsk] = useState<'remove' | 'disable' | null>(null)
   const [restart, setRestart] = useState(false)
+  const [prep, setPrep] = useState(false)
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected])
   const s = useSave(),
     rs = useSave(),
@@ -475,6 +477,32 @@ export function AdvancedPage({
         client={client}
         h={h}
       />
+      {host !== 'local' && (
+        <Sec
+          id="prep"
+          title={t('prep.title')}
+          head={
+            <>
+              <span className="dim small grow">{t('prep.secNote')}</span>
+              <button
+                className="sm"
+                onClick={() => setPrep(true)}
+              >
+                {t('prep.open')}
+              </button>
+            </>
+          }
+        >
+          {null}
+        </Sec>
+      )}
+      {prep && (
+        <PrepAdded
+          client={client}
+          alias={host}
+          close={() => setPrep(false)}
+        />
+      )}
       <Sec
         id="hostd"
         title="hostd"

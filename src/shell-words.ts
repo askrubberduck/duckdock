@@ -7,6 +7,8 @@ export function words(s: string): string[] | null {
 
 // A word as sh reads it back: bare when it is plain, else in single quotes.
 export const quoted = (w: string) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replaceAll("'", `'\\''`)}'`)
+// One sh word: in '', with each ' as '\''.
+export const quote = (a: string) => `'${a.replaceAll("'", `'\\''`)}'`
 
 export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'fish'])
 // A command as a chat shows it: a shell's -c line (/bin/zsh -lc '…', codex's every command) as the line it runs.

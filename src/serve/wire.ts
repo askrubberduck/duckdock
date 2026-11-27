@@ -4,6 +4,7 @@ import type { Op, StateMsg } from '../client/journal.ts'
 import type { Slot } from '../client/models.ts'
 import type { CopyOpts, MoveOpts } from '../client/move.ts'
 import type { BrowserProfile, DockRead, Lab, Links, OpenLinks } from '../client/prefs.ts'
+import type { SetupSelection } from '../client/setup-kit.ts'
 import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
@@ -11,6 +12,7 @@ import type { ClientUpdate, HostState, RowChange, SelfUpdate } from '../client/t
 import type { ArchiveStatus } from '../protocol.ts'
 import { type ErrorKind, HostError, type SessionEvent } from '../protocol.ts'
 import type { TicketAct, Tracker, TrackersPatch } from '../tickets.ts'
+import type { Prep } from './prep.ts'
 
 // ssh.aliases: duckdock's own blocks (own) and ~/.ssh/config's aliases, as `ssh -G` resolves them; added: a host already.
 export type SshAlias = { alias: string; own: boolean; added: boolean } & Partial<Resolved>
@@ -72,6 +74,9 @@ export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op
   'ssh.keys',
   'ssh.key.new',
   'ssh.key.login',
+  'host.prep',
+  'host.tailnet',
+  'kit.setup',
   'archive.now',
   'archive.restore',
   'selfUpdate.check',
@@ -104,6 +109,11 @@ export type ToServe =
   | { id: number; op: 'ssh.key.new'; name: string } // A new ed25519 key at ~/.ssh/<name>. Result {path}.
   // The argv of a password login that adds key's .pub to the host's authorized_keys, for pty.open on local. Result {argv}.
   | { id: number; op: 'ssh.key.login'; key: string; alias?: string; raw?: string }
+  // Prepare server: the terminal's argv (pty.open on local) that runs host-prep.sh on the host. Result {argv}.
+  | { id: number; op: 'host.prep'; prep: Prep; alias?: string; raw?: string }
+  | { id: number; op: 'host.tailnet'; alias: string } // Result {name}: the host's MagicDNS name, null: none
+  // The setup kit of these picks: kit.toml and install.sh to show, data (base64) for kit.put. Result as setupKitFiles.
+  | { id: number; op: 'kit.setup'; sel: SetupSelection; name: string }
   | { id: number; op: 'host.reconnect'; alias: string } // a known host that is down: connect now, not after the backoff
   // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.
   | ({ id: number; op: 'workspace.move'; from: string; to: string } & MoveOpts)

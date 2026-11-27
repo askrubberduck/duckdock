@@ -148,6 +148,15 @@ export function mockSsh() {
       fresh.delete(key),
       ['sh', '-c', 'printf "password: "; read -r p; echo "[mock] $0.pub added to ~/.ssh/authorized_keys"', key]
     ),
+    // Prepare server: each step's markers, as host-prep.sh prints them; a password asked when the login is no root.
+    prep: async (target: { alias?: string; raw?: string }, p: { steps: readonly string[] }) => [
+      'sh',
+      '-c',
+      'printf "[sudo] password: "; read -r x; for s in "$@"; do echo "@@duckdock begin $s"; sleep 1; echo "[mock] $s"; echo "@@duckdock end $s 0"; done',
+      'prep',
+      ...p.steps,
+    ],
+    tailnet: async (alias: string) => `${alias}.tail-mock.ts.net`,
     keys: async () => [
       { path: '~/.ssh/deploy_ed25519', agent: false },
       { path: '~/.ssh/id_ed25519', agent: true },

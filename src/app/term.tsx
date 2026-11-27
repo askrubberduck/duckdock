@@ -53,7 +53,8 @@ const KEYS: [string, Send][] = [
 export const ctrled = (d: string) =>
   d.length === 1 && /[@-_a-z]/i.test(d) ? String.fromCharCode(d.toUpperCase().charCodeAt(0) & 31) : d
 
-// onSettle: once the output goes quiet for a second after an Enter typed (a command likely done).
+// onSettle: once the output goes quiet for a second after an Enter typed (a command likely done). onText: the output as
+// text, as it comes (Prepare server reads its step marks).
 export function Term({
   client,
   host,
@@ -62,6 +63,7 @@ export function Term({
   active,
   onExit,
   onSettle,
+  onText,
 }: {
   client: ReturnType<typeof createWsClient>
   host: string
@@ -70,6 +72,7 @@ export function Term({
   active: boolean
   onExit: (code: number) => void
   onSettle?: () => void
+  onText?: (s: string) => void
 }) {
   const el = useRef<HTMLDivElement>(null)
   const ref = useRef<{ term: Terminal; fit: FitAddon } | null>(null)
@@ -78,6 +81,8 @@ export function Term({
   exit.current = onExit
   const settle = useRef(onSettle)
   settle.current = onSettle
+  const text = useRef(onText)
+  text.current = onText
   const { fontSize, fontFamily, scrollback, theme: scheme } = prefs()
   const phone = usePhone()
   const [ctrl, setCtrl] = useState(false)
@@ -97,8 +102,10 @@ export function Term({
     let armed = false,
       quiet: ReturnType<typeof setTimeout> | undefined
     const wait = () => (clearTimeout(quiet), (quiet = setTimeout(() => ((armed = false), settle.current?.()), 1000)))
+    const dec = new TextDecoder()
     const onData = (b: Uint8Array) => {
       if (armed) wait()
+      text.current?.(dec.decode(b, { stream: true }))
       pending += b.length
       if (pending > CEILING && !warned)
         ((warned = true), console.warn(`terminal ${argv.join(' ')}: ${pending} bytes pending`))

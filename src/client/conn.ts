@@ -27,6 +27,7 @@ import {
   TRACKER_WRITES,
   VERSION,
 } from '../protocol.ts'
+import { quote } from '../shell-words.ts'
 import { createTickets, runOp, trackerSecrets, type Trackers } from '../tickets.ts'
 import { deploy, ssh } from './deploy.ts'
 import { applyRow } from './host-rows.ts'
@@ -131,7 +132,6 @@ async function open(
   }
 }
 
-const quote = (a: string) => `'${a.replaceAll("'", `'\\''`)}'`
 // argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs); tty false: without one (a
 // hidden run, duckdock's own update).
 export const terminalArgv = (host: string, argv: string[], tty = true) =>
