@@ -412,36 +412,49 @@ export const antigravity: AdapterFactory = async (opts) => {
   })
   const kill = () => killGroup(p.pid, 'SIGTERM', () => p.kill())
 
-  try {
-    await call('initialize', { protocolVersion: 1, clientCapabilities: {} })
-    const params = {
-      cwd: opts.cwd,
-      mcpServers: agyServers(opts),
-      ...(opts.instructions && { _meta: { antigravity: { systemPrompt: { append: opts.instructions } } } }),
+  // Initialised lazily (as claude.ts), so session.create and session.send return at once instead of blocking on agy acp
+  // and its MCP servers; a startup or resume failure arrives as an exit event.
+  const ready = (async () => {
+    try {
+      await call('initialize', { protocolVersion: 1, clientCapabilities: {} })
+      if (stopped) return
+      const params = {
+        cwd: opts.cwd,
+        mcpServers: agyServers(opts),
+        ...(opts.instructions && { _meta: { antigravity: { systemPrompt: { append: opts.instructions } } } }),
+      }
+      // session/resume, not session/load: it takes the session back without replaying it as updates
+      const r = opts.resume
+        ? parse(
+            agyResult.session,
+            // resume: agy answered that it cannot (an unknown id); an agy that exited said nothing of the session
+            await call('session/resume', { sessionId: opts.resume, ...params }).catch((e: Error) =>
+              Promise.reject(ended ? e : Object.assign(e, { resume: true })),
+            ),
+            'agy session/resume',
+          )
+        : parse(agyResult.session, await call('session/new', params), 'agy session/new')
+      if (stopped) return
+      sessionId = r.sessionId ?? sessionId
+      if (!sessionId) throw new Error('agy session/new: no sessionId')
+      if (model && model !== r.models?.currentModelId) await call('session/set_model', { sessionId, modelId: model })
+      else if (!model) model = r.models?.currentModelId ?? undefined
+      if (stopped) return
+      if (effort) await call('session/set_config_option', { sessionId, configId: 'thought_level', value: effort })
+      if (stopped) return
+      if (plan || opts.resume) await call('session/set_mode', { sessionId, modeId: plan ? 'plan' : 'default' })
+      if (stopped) return
+      up = true
+    } catch (e) {
+      if (stopped) return
+      stopped = true
+      kill()
+      const err = e as Error & { resume?: unknown }
+      opts.emit({ type: 'exit', message: err.message, ...(opts.resume && err.resume === true && { resume: true }) })
+      throw e
     }
-    // session/resume, not session/load: it takes the session back without replaying it as updates
-    const r = opts.resume
-      ? parse(
-          agyResult.session,
-          // resume: agy answered that it cannot (an unknown id); an agy that exited said nothing of the session
-          await call('session/resume', { sessionId: opts.resume, ...params }).catch((e: Error) =>
-            Promise.reject(ended ? e : Object.assign(e, { resume: true })),
-          ),
-          'agy session/resume',
-        )
-      : parse(agyResult.session, await call('session/new', params), 'agy session/new')
-    sessionId = r.sessionId ?? sessionId
-    if (!sessionId) throw new Error('agy session/new: no sessionId')
-    if (model) await call('session/set_model', { sessionId, modelId: model })
-    else model = r.models?.currentModelId ?? undefined
-    if (effort) await call('session/set_config_option', { sessionId, configId: 'thought_level', value: effort })
-    if (plan || opts.resume) await call('session/set_mode', { sessionId, modeId: plan ? 'plan' : 'default' })
-    up = true
-  } catch (e) {
-    stopped = true
-    kill()
-    throw e
-  }
+  })()
+  ready.catch(() => {}) // callers chain on it; its failure emitted exit above
 
   const failedPrompt = async (err: Error) => {
     const failure = limitOrError(`antigravity: ${err.message}`, {
@@ -473,7 +486,7 @@ export const antigravity: AdapterFactory = async (opts) => {
   }
   return {
     get agentSessionId() {
-      return sessionId
+      return sessionId || null
     },
     send(text, images, exitPlan) {
       const restorePlan = () => {
@@ -492,6 +505,7 @@ export const antigravity: AdapterFactory = async (opts) => {
       const took = Promise.withResolvers<void>()
       took.promise.catch(() => {}) // the caller's to observe; reported as events too
       queue = queue
+        .then(() => ready)
         .then(() => turn)
         .then(() => (live() ? opts.beforeTool() : undefined))
         .then(async () => {
@@ -555,7 +569,7 @@ export const antigravity: AdapterFactory = async (opts) => {
       return took.promise
     },
     // session/cancel ends the prompt (stopReason cancelled), its turn_complete before a send queued meanwhile runs.
-    // Sends still waiting on their checkpoint go with it.
+    // Sends still waiting on ready or their checkpoint go with it.
     async interrupt() {
       epoch++
       const w = waiting
@@ -577,6 +591,8 @@ export const antigravity: AdapterFactory = async (opts) => {
       asks.delete(id)
     },
     async configure(c) {
+      await ready
+      if (!up) throw new Error(ended ?? 'antigravity: stopped')
       if (c.model && c.model !== model) await call('session/set_model', { sessionId, modelId: c.model })
       if (c.model) model = c.model
       if (c.effort && c.effort !== effort)
@@ -590,7 +606,7 @@ export const antigravity: AdapterFactory = async (opts) => {
     async stop() {
       stopped = true
       for (const [id, res] of asks) (asks.delete(id), res(null))
-      if (!ended) await Promise.race([call('session/close', { sessionId }).catch(() => {}), Bun.sleep(1000)])
+      if (up && !ended) await Promise.race([call('session/close', { sessionId }).catch(() => {}), Bun.sleep(1000)])
       kill()
       await exitOf(p)
     },

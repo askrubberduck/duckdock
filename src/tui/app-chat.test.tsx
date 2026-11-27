@@ -672,3 +672,30 @@ test('a click on a ticket key in a message opens its ticket popup', async () => 
   }
   await h.until('the ticket popup', (s) => s.includes('ENG-142 · In Progress'))
 })
+
+test('a slow session.send shows the optimistic message with Sending… and clears it once hostd accepts', async () => {
+  const { createMockClient } = await import('../client/mock.ts')
+  const gate = Promise.withResolvers<void>()
+  const client = createMockClient()
+  const orig = client.call.bind(client)
+  client.call = ((host, method, params) => {
+    if (method === 'session.send') return gate.promise.then(() => orig(host, method, params))
+    return orig(host, method, params)
+  }) as typeof client.call
+  const h = await fresh({ client })
+  await h.keys('C-k')
+  await h.type('Fix the login redirect loop')
+  await h.until('idle chat', (s) => /│› .*Fix the login redirect loop/.test(s))
+  await h.keys('Enter')
+  await h.until('empty chat', (s) => s.includes('The duck is listening'))
+  await h.keys('Enter')
+  await h.until('composer', (s) => s.includes('message (enter to send)'))
+  await send(h, 'slow message')
+  await h.until('optimistic pending row', (s) => s.includes('❯ slow message') && s.includes('Sending…'))
+  // A second submit while the first is in flight keeps the new draft in the composer without clobbering the first
+  await send(h, 'queued draft')
+  await h.until('new draft stays in composer', (s) => s.includes('queued draft') && s.includes('❯ slow message'))
+  gate.resolve()
+  await h.until('settled without Sending…', (s) => s.includes('❯ slow message') && !s.includes('Sending…'))
+  expect(h.calls.filter(([, m]) => m === 'session.send').length).toBe(1)
+})

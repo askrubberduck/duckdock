@@ -16,7 +16,7 @@ import { CODEX_PLAN, type AgentEvent, type BgTask, type SessionEvent } from '../
 import { until } from '../test-hostd.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { GroupRow } from './chat-group.tsx'
-import { OpenEvent, Deliver, ItemView, Omitted, Opens } from './chat-rows.tsx'
+import { OpenEvent, Deliver, ItemView, Omitted, Opens, PendingBubble } from './chat-rows.tsx'
 import { retryOf, retrySend } from './chat-turns.ts'
 import { Chat } from './chat.tsx'
 
@@ -1463,4 +1463,83 @@ test('read steps: empty output hides the line count; skills and instructions sho
   expect(inst).toContain('<b>Instruction</b>')
   expect(inst).toContain('frontends.md')
   expect(inst).not.toContain('Read 0 lines')
+})
+
+test('PendingBubble shows determinate upload progress and indeterminate sending state; Chat hides it once user arrives', () => {
+  setLang('en')
+  const uploading = renderToString(
+    createElement(PendingBubble, {
+      p: {
+        text: 'check screenshot',
+        atts: [
+          { name: 'a.png', mime: 'image/png', bytes: 2048, data: 'AAAA', n: 1, url: 'data:image/png;base64,AAAA' },
+        ],
+        baseSeq: 2,
+        progress: { done: 50, total: 100 },
+      },
+    }),
+  ).replace(/<!-- -->/g, '')
+  expect(uploading).toContain('msg-user pending msg-in')
+  expect(uploading).toContain('Uploading…')
+  expect(uploading).toContain('50%')
+  expect(uploading).toContain('width:50%')
+  expect(uploading).not.toContain('send-prog indet')
+
+  const sending = renderToString(
+    createElement(PendingBubble, {
+      p: { text: 'hello agy', atts: [], baseSeq: 2, progress: null },
+    }),
+  ).replace(/<!-- -->/g, '')
+  expect(sending).toContain('send-prog indet')
+  expect(sending).toContain('Sending…')
+
+  const baseProps = {
+    k: 'h/s',
+    agent: 'antigravity' as const,
+    status: 'idle' as const,
+    ws: 'w',
+    dir: '/d',
+    approve: () => {},
+    changes: () => {},
+    link: () => ({ title: '' }),
+    image: async () => ({ mime: 'image/png', data: '' }),
+    pendingSend: { text: 'hello agy', atts: [], baseSeq: 1, progress: null },
+  }
+  const before = renderToString(
+    createElement(Chat, { ...baseProps, events: evs({ type: 'user', text: 'earlier' }) }),
+  ).replace(/<!-- -->/g, '')
+  expect(before).toContain('msg-user pending msg-in')
+  expect(before).toContain('hello agy')
+  // Foreign user event (another client or board relay) never hides our pending bubble
+  const foreign = renderToString(
+    createElement(Chat, {
+      ...baseProps,
+      events: evs({ type: 'user', text: 'earlier' }, { type: 'user', text: 'from another client' }),
+    }),
+  ).replace(/<!-- -->/g, '')
+  expect(foreign).toContain('msg-user pending msg-in')
+  expect(foreign).toContain('hello agy')
+  // Even a matching text does not hide an attachment upload still in progress
+  const stillUploading = renderToString(
+    createElement(Chat, {
+      ...baseProps,
+      pendingSend: {
+        text: 'hello agy',
+        atts: [{ name: 'a.png', mime: 'image/png', bytes: 3, data: 'AAAA', n: 1, url: '' }],
+        baseSeq: 1,
+        progress: { done: 50, total: 100 },
+      },
+      events: evs({ type: 'user', text: 'earlier' }, { type: 'user', text: 'hello agy' }),
+    }),
+  ).replace(/<!-- -->/g, '')
+  expect(stillUploading).toContain('msg-user pending msg-in')
+  expect(stillUploading).toContain('50%')
+  const after = renderToString(
+    createElement(Chat, {
+      ...baseProps,
+      events: evs({ type: 'user', text: 'earlier' }, { type: 'user', text: 'hello agy' }),
+    }),
+  ).replace(/<!-- -->/g, '')
+  expect(after).not.toContain('msg-user pending')
+  expect(after.match(/hello agy/g)?.length).toBe(1)
 })

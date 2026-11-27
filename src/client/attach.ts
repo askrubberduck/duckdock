@@ -13,7 +13,11 @@ export async function uploaded(
   call: Client['call'],
   host: string,
   a: { images?: (Out & { mime: ImageMime; name?: string })[]; files?: (Out & { name: string })[] },
+  onProgress?: (done: number, total: number) => void,
 ) {
+  const total = [...(a.images ?? []), ...(a.files ?? [])].reduce((n, x) => n + x.data.length, 0)
+  let sent = 0
+  if (total > 0) onProgress?.(0, total)
   let token: string | undefined,
     end = 0
   const put = async ({ data, n }: Out) => {
@@ -23,6 +27,8 @@ export async function uploaded(
       const part = data.slice(i, i + CHUNK)
       ;({ token } = await call(host, 'blob.write', { ...(token && { token }), offset: end, data: part }))
       end += (part.length / 4) * 3 - (part.endsWith('==') ? 2 : part.endsWith('=') ? 1 : 0)
+      sent += part.length
+      if (total > 0) onProgress?.(sent, total)
     }
     if (!data.length && token === undefined) ({ token } = await call(host, 'blob.write', { offset: 0, data: '' }))
     return { token: token!, at, size: end - at, ...(n && { n }) }

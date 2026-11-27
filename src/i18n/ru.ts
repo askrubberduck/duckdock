@@ -315,6 +315,8 @@ export const ru: Record<keyof typeof en, string> = {
   'chat.findingMatch': 'Загружаю ранние сообщения до совпадения…',
   'chat.findingMatchStop': 'Остановить',
   'chat.send': 'Отправить',
+  'chat.sending': 'Отправка…',
+  'chat.uploading': 'Загрузка…',
   'chat.addToChat': 'Добавить в чат',
   'chat.reply': 'Ответить',
   'chat.replyPh': 'Ваш ответ на цитату',

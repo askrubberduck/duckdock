@@ -263,7 +263,12 @@ export function useAttachments(
     over,
     byTag: (s: string) => mine.find((a) => tag(a) === s),
     tags: mine.map(tag),
-    clear: () => k && setAll((m) => attsDrop(m, k)),
+    clear: (to = k) => to && setAll((m) => attsDrop(m, to)),
+    restore: (xs: Att[], to = k) => {
+      if (!to) return
+      const draft = readDraft(to)
+      setAll((m) => (kept(draft, m.get(to) ?? []).length ? m : xs.length ? new Map(m).set(to, xs) : attsDrop(m, to)))
+    },
   }
 }
 

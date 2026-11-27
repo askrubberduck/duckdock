@@ -3557,7 +3557,7 @@ test('antigravity: session/new takes the MCP servers and the project prompt; a t
       servers: { gh: { command: 'duckdock', args: ['mcp', '--relay', 'gh'], env: {} } },
     })
     const a = await c.start
-    expect(a.agentSessionId).toBe('s-1')
+    expect(a.agentSessionId).toBeNull() // lazy init: session/new runs in background
     expect(await c.turn(a, 'hi')).toEqual([
       { type: 'turn_started' },
       { type: 'context', used: 9000, window: 1048576 },
@@ -3568,6 +3568,7 @@ test('antigravity: session/new takes the MCP servers and the project prompt; a t
         usage: [{ model: 'gemini-3.8-flash-low', tokens: { in: 10, out: 2, cacheRead: 5, cacheWrite: 0 } }],
       },
     ])
+    expect(a.agentSessionId).toBe('s-1')
     await a.configure!({ model: 'gemini-3.8-flash-low', plan: true }) // the same model: not sent again
     await a.stop()
     expect((await sent()).map((m) => m.method)).toEqual([
@@ -3607,17 +3608,54 @@ test('antigravity: images go as ACP image blocks, with text or alone, without er
     ])
   }))
 
-test('antigravity: a resume is session/resume in its work mode; an id agy cannot read fails the start with resume', () =>
+test('antigravity: a resume is session/resume in its work mode; an id agy cannot read emits exit with resume', () =>
   withAgy(async (sent) => {
     const a = await agyChat({ resume: 'c-9' }).start
     expect(a.agentSessionId).toBe('c-9')
+    await a.configure!({}) // waits for lazy init before stop
     await a.stop()
     expect((await sent()).slice(1, 3)).toEqual([
       { method: 'session/resume', params: { sessionId: 'c-9', cwd: tmpdir(), mcpServers: [] } },
       { method: 'session/set_mode', params: { sessionId: 'c-9', modeId: 'default' } },
     ])
-    const bad = await agyChat({ resume: 'gone' }).start.catch((e) => e)
-    expect(bad).toMatchObject({ message: 'agy session/resume: Failed to read session gone', resume: true })
+    const exited = Promise.withResolvers<AdapterEvent>()
+    const b = await agyChat({
+      resume: 'gone',
+      emit: (e) => e.type === 'exit' && exited.resolve(e),
+    }).start
+    await expect(b.send('hi')).rejects.toThrow('Failed to read session gone')
+    expect(await exited.promise).toEqual({
+      type: 'exit',
+      message: 'agy session/resume: Failed to read session gone',
+      resume: true,
+    })
+  }))
+
+test('antigravity: lazy start returns immediately; interrupt during init drops the queued send cleanly', () =>
+  withAgy(async (sent) => {
+    const prev = process.env.FAKE_AGY_DELAY_INIT_MS
+    process.env.FAKE_AGY_DELAY_INIT_MS = '250'
+    try {
+      const got: AdapterEvent[] = []
+      const t0 = Date.now()
+      const a = await antigravity({
+        cwd: tmpdir(),
+        permission: 'bypass',
+        model: 'm1',
+        emit: (e) => got.push(e),
+        beforeTool: async () => {},
+      })
+      expect(Date.now() - t0).toBeLessThan(200)
+      const x = a.send('x')
+      await a.interrupt()
+      await expect(x).rejects.toThrow('interrupted before agy took the text')
+      expect(got).toEqual([{ type: 'turn_complete', model: 'm1' }])
+      await a.stop()
+      expect((await sent()).some((m) => m.method === 'session/prompt')).toBe(false)
+    } finally {
+      if (prev === undefined) delete process.env.FAKE_AGY_DELAY_INIT_MS
+      else process.env.FAKE_AGY_DELAY_INIT_MS = prev
+    }
   }))
 
 test("antigravity: an ask chat's permission requests are its approvals; a bypass chat's are allowed unasked", () =>

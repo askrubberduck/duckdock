@@ -9,12 +9,19 @@ import { tn } from '../i18n/index.ts'
 import type { TextBox } from './chip-text.tsx'
 import { Icon } from './ui/icons.tsx'
 
+const hasLiveQuotes = (s: string, q?: Quotes) =>
+  !!q
+  && (q.added.some((x) => s.includes(quoteTag(x.n)))
+    || (q.pasted ?? []).some((x) => s.includes(pasteTag(x)))
+    || !!q.reply)
+
 // Per chat key, as attachments are: a quote only ever goes with the chat it was added in.
 export function useQuotes(
   k: string | undefined,
   text: string,
   input: RefObject<TextBox | null>,
   append: (k: string, s: string) => void,
+  readDraft: (key: string) => string = () => '',
 ) {
   const [all, setAll] = useState(new Map<string, Quotes>())
   const mine = (k && all.get(k)) || { added: [] }
@@ -48,7 +55,20 @@ export function useQuotes(
     pasteByTag: (s: string) => pasted.find((p) => pasteTag(p) === s),
     // the text that goes: each chip in place
     out: (s: string) => quotesOut({ added: live, pasted }, s),
-    clear: () => k && setAll((m) => new Map([...m].filter(([x]) => x !== k))),
+    save: (): Quotes => ({ added: [...live], ...(pasted.length && { pasted: [...pasted] }) }),
+    clear: (to = k) => to && setAll((m) => new Map([...m].filter(([x]) => x !== to))),
+    restore: (q: Quotes, to = k) => {
+      if (!to) return
+      const draft = readDraft(to)
+      setAll((m) => {
+        if (hasLiveQuotes(draft, m.get(to))) return m
+        if (q.added.length || q.pasted?.length || q.reply) return new Map(m).set(to, q)
+        if (!m.has(to)) return m
+        const n = new Map(m)
+        n.delete(to)
+        return n
+      })
+    },
   }
 }
 

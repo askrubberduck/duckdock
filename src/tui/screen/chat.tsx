@@ -1,7 +1,7 @@
 import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode, Fragment } from 'react'
 
-import { useElapsed } from '../../client/clock.ts'
+import { useElapsed, useTick } from '../../client/clock.ts'
 import { kindLine } from '../../client/kind-line.ts'
 import { shortModel, usageLimitText } from '../../client/look.ts'
 import { prOf } from '../../client/prs.ts'
@@ -25,13 +25,22 @@ import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
-import { callsInView, cardAt, ctxKey, duration, omittedIn, openKey, type OpenKey } from '../../client/transcript.ts'
+import {
+  callsInView,
+  cardAt,
+  ctxKey,
+  duration,
+  omittedIn,
+  openKey,
+  pendingMatched,
+  type OpenKey,
+} from '../../client/transcript.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { bareToolName, midTurn, settled } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
-import { type Composer } from '../hooks/use-composer.ts'
+import { type Composer, type TuiPendingSend } from '../hooks/use-composer.ts'
 import { type HostInfo } from '../hooks/use-host-info.ts'
 import { type Links } from '../hooks/use-links.ts'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -39,7 +48,7 @@ import { type Prompts } from '../hooks/use-prompts.ts'
 import { type Running } from '../hooks/use-running.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
 import { type Slash } from '../hooks/use-slash.ts'
-import { cut, type Seg, statusSegs, asks } from '../keys.ts'
+import { cut, type Seg, spinFrame, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS } from '../nav.ts'
 import {
@@ -65,6 +74,46 @@ function RunText({ line, room }: { line: RunLine; room: number }) {
   return <span fg={C.text}>{cut(age ? `${label} · ${age}` : label, room)}</span>
 }
 
+function PendingSendRow({ p }: { p: TuiPendingSend }) {
+  useTick(true)
+  const status = p.pct !== null ? `${t('chat.uploading')} ${p.pct}%` : t('chat.sending')
+  return (
+    <text
+      fg={C.dim}
+      marginTop={1}
+      flexShrink={0}
+    >
+      {`❯ ${p.text}  `}
+      <span fg={C.accent}>{spinFrame()}</span>
+      {` ${status}`}
+    </text>
+  )
+}
+
+function PromptGlyph({
+  sending,
+  bang,
+  asks,
+  plan,
+  typing,
+}: {
+  sending: boolean
+  bang: boolean
+  asks: boolean
+  plan: boolean
+  typing: boolean
+}) {
+  useTick(sending)
+  return (
+    <text
+      fg={sending ? C.accent : bang ? C.shell : plan ? C.plan : typing ? C.accent : C.dim}
+      flexShrink={0}
+    >
+      {sending ? `${spinFrame()} ` : bang ? '! ' : asks ? '? ' : plan ? '◇ ' : '› '}
+    </text>
+  )
+}
+
 const NO_SEQS: ReadonlyMap<OpenKey, boolean> = new Map()
 type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
   & Pick<
@@ -83,6 +132,7 @@ type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
     | 'unsent'
     | 'waiting'
   >
+  & Pick<Composer, 'pendingSends'>
   & Pick<Scroll, 'scrolled' | 'transcriptRef'>
   & Pick<Links, 'links' | 'openLink'>
   & Pick<ChatActs, 'dump'> & { mainW: number; port: string; syntax: SyntaxStyle }
@@ -105,6 +155,7 @@ export function transcriptView(m: TranscriptViewModel) {
     openLink,
     opened,
     pending,
+    pendingSends,
     port,
     quest,
     scrolled,
@@ -191,8 +242,23 @@ export function transcriptView(m: TranscriptViewModel) {
     : w
       ? `${w.name} · ${t('tui.noChats')}`
       : t('tui.noSession')
+  const pendingSend = cur ? pendingSends.get(cur.key) : undefined
+  const showPending =
+    !!pendingSend
+    && !pendingMatched(evs ?? [], {
+      text: pendingSend.text,
+      baseSeq: pendingSend.baseSeq,
+      uploading: pendingSend.pct !== null,
+      attsCount: pendingSend.attsCount,
+    })
   body =
-    !cur || (!turns.length && !cleared.hidden && cur.session.status !== 'working' && !from && !cur.session.remote) ? (
+    !cur
+    || (!turns.length
+      && !cleared.hidden
+      && cur.session.status !== 'working'
+      && !from
+      && !cur.session.remote
+      && !showPending) ? (
       <Duck line={t(cur ? 'chat.listening' : 'tui.noChatHere')} />
     ) : (
       <scrollbox
@@ -341,6 +407,7 @@ export function transcriptView(m: TranscriptViewModel) {
             {`❯ ${e.text}`}
           </text>
         ))}
+        {showPending && pendingSend && <PendingSendRow p={pendingSend} />}
         {cur?.session.status === 'working' && started && (
           <Working
             from={turnSince(cur.key, started)}
@@ -394,7 +461,17 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
   & Pick<Running, 'openRun' | 'runLines'>
   & Pick<
     Composer,
-    'atts' | 'bang' | 'drafts' | 'inRows' | 'inputRef' | 'onText' | 'plan' | 'quotes' | 'slashErr' | 'submit'
+    | 'atts'
+    | 'bang'
+    | 'drafts'
+    | 'inRows'
+    | 'inputRef'
+    | 'onText'
+    | 'plan'
+    | 'quotes'
+    | 'sending'
+    | 'slashErr'
+    | 'submit'
   >
   & Pick<ChatActs, 'lostHere' | 'usageLimit' | 'resumeLimit'>
   & Pick<HostInfo, 'uKey' | 'usage'>
@@ -437,6 +514,7 @@ export function composerView(m: ComposerViewModel) {
     reslash,
     runLines,
     scopeOf,
+    sending,
     setQ,
     slashErr,
     slashList,
@@ -746,12 +824,13 @@ export function composerView(m: ComposerViewModel) {
             height={inRows}
             flexShrink={0}
           >
-            <text
-              fg={bang ? C.shell : plan ? C.plan : typing ? C.accent : C.dim}
-              flexShrink={0}
-            >
-              {bang ? '! ' : asksHuman(cur.session) ? '? ' : plan ? '◇ ' : '› '}
-            </text>
+            <PromptGlyph
+              sending={sending.has(cur.key)}
+              bang={bang}
+              asks={asksHuman(cur.session)}
+              plan={plan}
+              typing={typing}
+            />
             <textarea
               key={cur.key}
               ref={inputRef}

@@ -53,6 +53,11 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     | 'sendTip'
     | 'draftFor'
     | 'setDraft'
+    | 'draftNow'
+    | 'isSending'
+    | 'setSending'
+    | 'setPendingSend'
+    | 'pulseSend'
   > & {
     setNoted: Dispatch<SetStateAction<Key | null>>
     call: Client['call']
@@ -60,7 +65,6 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     setOverlay: Dispatch<SetStateAction<Overlay | null>>
     pickChat: WorkspaceActs['pickChat']
     setSel: Dispatch<SetStateAction<Slot | null>>
-    sending: RefObject<boolean>
     thePlan: string | undefined
     remoteBusy: Set<string>
     setRemoteBusy: Dispatch<SetStateAction<Set<string>>>
@@ -134,7 +138,13 @@ export function chatActs(deps: ChatDeps) {
       act: async () => approve('always', a.id),
     })
   const planAct = (a: PlanAct) => {
-    if (!deps.cur || !deps.pending || deps.thePlan === undefined || !deps.cur.host.connected || deps.sending.current)
+    if (
+      !deps.cur
+      || !deps.pending
+      || deps.thePlan === undefined
+      || !deps.cur.host.connected
+      || deps.isSending(deps.draftFor)
+    )
       return
     const r = deps.cur,
       seq = deps.pending.seq,
@@ -283,7 +293,7 @@ export function chatActs(deps: ChatDeps) {
   }
   function send() {
     if (
-      deps.sending.current
+      deps.isSending(deps.draftFor)
       || !deps.wsRow
       || (deps.missing && !deps.bang)
       || deps.offline
@@ -291,32 +301,74 @@ export function chatActs(deps: ChatDeps) {
       || (!deps.text.trim() && !deps.att.atts.length)
     )
       return
-    const unquote = deps.quotes.clear // this chat's quotes go with its attachments
+    const k = deps.draftFor
+    const optimistic = (
+      chatKey: Key | undefined,
+      host: string,
+      outText: string,
+      runRpc: (up: Awaited<ReturnType<typeof uploaded>>) => Promise<unknown>,
+    ) => {
+      const wasText = deps.text,
+        savedAtts = deps.att.atts,
+        savedQuotes = deps.quotes.save?.(),
+        atts = sendable(savedAtts),
+        hasFiles = atts.images.length > 0 || atts.files.length > 0,
+        seqNow = () => (chatKey ? (state.events.get(chatKey)?.at(-1)?.seq ?? 0) : 0)
+      deps.setSending(k, true)
+      deps.pulseSend(k)
+      deps.setDraft(k, '')
+      deps.att.clear(k)
+      deps.quotes.clear(k)
+      deps.setPendingSend(k, {
+        text: outText,
+        atts: savedAtts,
+        baseSeq: seqNow(),
+        progress: hasFiles ? { done: 0, total: 1 } : null,
+      })
+      void run(
+        uploaded(deps.call, host, atts, (done, total) =>
+          deps.setPendingSend(k, (was) => (was ? { ...was, progress: { done, total } } : null)),
+        )
+          .then((up) => {
+            if (hasFiles) {
+              const baseSeq = seqNow()
+              deps.setPendingSend(k, (was) => (was ? { ...was, baseSeq, progress: null } : null))
+            }
+            return runRpc(up)
+          })
+          .catch((e) => {
+            if (!deps.draftNow(k)) {
+              // Restore attachments and quotes before setDraft while readDraft(k) is still empty so stale tags in `all`
+              // never block restoration or attach the wrong file to restored tags.
+              deps.att.restore?.(savedAtts, k)
+              if (savedQuotes) deps.quotes.restore?.(savedQuotes, k)
+              deps.setDraft(k, wasText)
+            }
+            throw e
+          }),
+      ).finally(() => (deps.setPendingSend(k, null), deps.setSending(k, false)))
+    }
     if (deps.composing) {
       const host = deps.wsRow.host.name
       const m = deps.pickSel
-      const atts = sendable(deps.att.atts),
-        clear = deps.att.clear,
-        prompt = deps.quotes.out(deps.text),
+      const prompt = deps.quotes.out(deps.text),
         ws = deps.wsRow.ws.id
       const fast = fastOf(host, m, deps.project?.id)
-      sent(
-        uploaded(deps.call, host, atts)
-          .then((up) =>
-            deps.call(host, 'session.create', {
-              workspace: ws,
-              agent: m.agent,
-              ...(deps.perm && { permission: deps.perm }),
-              ...(m.model && { model: m.model }),
-              ...(m.effort && { effort: m.effort }),
-              ...(fast && { fast: true }),
-              ...(Object.keys(deps.pickOpts).length && { options: deps.pickOpts }),
-              ...(deps.plan && AGENT_TRAITS[m.agent].plan && { plan: deps.plan === 'on' }),
-              prompt,
-              ...up,
-            }),
-          )
-          .then((s) => (clear(), unquote(), setPrefs({ bypassNoted: true }), deps.pickChat(host, s))),
+      optimistic(undefined, host, prompt, (up) =>
+        deps
+          .call(host, 'session.create', {
+            workspace: ws,
+            agent: m.agent,
+            ...(deps.perm && { permission: deps.perm }),
+            ...(m.model && { model: m.model }),
+            ...(m.effort && { effort: m.effort }),
+            ...(fast && { fast: true }),
+            ...(Object.keys(deps.pickOpts).length && { options: deps.pickOpts }),
+            ...(deps.plan && AGENT_TRAITS[m.agent].plan && { plan: deps.plan === 'on' }),
+            prompt,
+            ...up,
+          })
+          .then((s) => (setPrefs({ bypassNoted: true }), deps.pickChat(host, s))),
       )
     } else if (deps.cur && deps.thePlan !== undefined && !deps.bang && !deps.text.trim().startsWith('/')) {
       // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.
@@ -328,16 +380,10 @@ export function chatActs(deps: ChatDeps) {
         deps.call(deps.cur.host.name, 'session.shell', { session: deps.cur.session.id, command: deps.text.slice(1) }),
       )
     else if (deps.cur) {
-      const atts = sendable(deps.att.atts),
-        host = deps.cur.host.name,
+      const host = deps.cur.host.name,
         session = deps.cur.session.id,
         text = deps.quotes.out(deps.text)
-      const clear = deps.att.clear // this chat's, even if another is open by the time it resolves
-      sent(
-        uploaded(deps.call, host, atts)
-          .then((up) => deps.call(host, 'session.send', { session, text, ...up }))
-          .then(() => (clear(), unquote())),
-      )
+      optimistic(deps.cur.key, host, text, (up) => deps.call(host, 'session.send', { session, text, ...up }))
     }
   }
   // A reply typed in the selection's popup (sel-pop.tsx): the quote first, then the text; the composer's draft stays.
@@ -345,21 +391,22 @@ export function chatActs(deps: ChatDeps) {
   function replyQuote(quote: string, text: string): Promise<boolean> {
     const r = deps.cur
     if ((deps.missing || deps.offline || deps.hostDown) && deps.sendTip) notify(deps.sendTip, 'error')
-    if (deps.sending.current || !r || deps.missing || deps.offline || deps.hostDown || !text.trim())
+    if (!r || deps.isSending(r.key) || deps.missing || deps.offline || deps.hostDown || !text.trim())
       return Promise.resolve(false)
-    deps.sending.current = true
+    deps.setSending(r.key, true)
     return run(
       deps.call(r.host.name, 'session.send', { session: r.session.id, text: withReply(quote, text) }).then(() => true),
     )
       .then((ok) => ok === true)
-      .finally(() => (deps.sending.current = false))
+      .finally(() => deps.setSending(r.key, false))
   }
   // The text (and images) go once hostd took them; refused, they stay. One send at a time; text typed meanwhile stays.
   function sent(p: Promise<unknown>) {
-    deps.sending.current = true
     const was = deps.text,
       k = deps.draftFor // that chat's, even if another is open by the time it resolves
-    void run(p.then(() => deps.setDraft(k, (x) => (x === was ? '' : x)))).finally(() => (deps.sending.current = false))
+    deps.setSending(k, true)
+    deps.pulseSend(k)
+    void run(p.then(() => deps.setDraft(k, (x) => (x === was ? '' : x)))).finally(() => deps.setSending(k, false))
   }
   // A running chat's model as a slot; configure changes it from the next turn.
   const chatSel = (r: Row): Slot => ({

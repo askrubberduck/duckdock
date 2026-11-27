@@ -191,7 +191,6 @@ function App({ client }: { client: Client }) {
   const [tabs, setTabs] = useState<TermTab[]>([])
   const tabsRef = useRef(tabs)
   tabsRef.current = tabs
-  const sending = useRef(false)
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: '', shown: '' }) // see histKey
   const [wsSel, setWsSel] = useState<string | null>(null) // "host/workspaceId"
   const [projSel, setProjSel] = useState<string | null>(null) // "host/projectId": a project picked without a workspace
@@ -317,6 +316,9 @@ function App({ client }: { client: Client }) {
     draftFor,
     text,
     setText,
+    sending,
+    pendingSend,
+    sentPulse,
     pending,
     quest,
     held,
@@ -647,7 +649,6 @@ function App({ client }: { client: Client }) {
     setOverlay,
     pickChat,
     setSel,
-    sending,
     thePlan,
     remoteBusy,
     setRemoteBusy,
@@ -667,7 +668,6 @@ function App({ client }: { client: Client }) {
     setOverlay,
     pickChat,
     setSel: none,
-    sending: sub.sending,
     thePlan: planOf(subState.pending),
     remoteBusy,
     setRemoteBusy,
@@ -770,6 +770,8 @@ function App({ client }: { client: Client }) {
     send,
     sendOff: noSend,
     sendTip,
+    sending,
+    sentPulse,
     why: offline ? sendTip : undefined,
   } // a down host: the banner over the chat
   const composerEl = composerOf(
@@ -1043,6 +1045,7 @@ function App({ client }: { client: Client }) {
     connecting,
     localSt,
     composerEl,
+    pendingSend,
   }
   const chatBodyActs: ChatBodyActions = {
     call,

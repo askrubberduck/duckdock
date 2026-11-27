@@ -70,10 +70,11 @@ import {
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
-import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
+import { AttChip, type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
 import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import type { ForkAt } from './chat.tsx'
+import type { PendingSend } from './hooks/use-composer.ts'
 import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
@@ -1025,6 +1026,53 @@ export function ItemView(p: Parameters<typeof ItemBody>[0]) {
   )
 }
 
+// Optimistic user bubble shown while attachments upload and hostd accepts session.send / session.create.
+export function PendingBubble({ p }: { p: PendingSend }) {
+  const pct =
+    p.progress && p.progress.total > 0 ? Math.min(100, Math.round((p.progress.done / p.progress.total) * 100)) : null
+  return (
+    <div
+      className="msg-user pending msg-in"
+      role="status"
+      aria-live="polite"
+    >
+      {p.atts.length > 0 && (
+        <div className="att-row">
+          {p.atts.map((a, i) => (
+            <AttChip
+              key={`${a.name}-${a.n}-${i}`}
+              name={a.name}
+              mime={a.mime}
+              bytes={a.bytes}
+              url={a.url}
+              data={a.data}
+            />
+          ))}
+        </div>
+      )}
+      {(p.text || !p.atts.length) && (
+        <div className="bubble">
+          <TicketText s={p.text} />
+          <span
+            className={`send-prog${pct === null ? ' indet' : ''}`}
+            aria-hidden
+          >
+            <i style={pct !== null ? { width: `${Math.max(4, pct)}%` } : undefined} />
+          </span>
+        </div>
+      )}
+      <div className="who">
+        <span
+          className="spin"
+          aria-hidden
+        />
+        <span>{t(pct !== null ? 'chat.uploading' : 'chat.sending')}</span>
+        {pct !== null && <span className="pct">{pct}%</span>}
+      </div>
+    </div>
+  )
+}
+
 function ItemBody({
   i,
   running,
@@ -1036,6 +1084,7 @@ function ItemBody({
   image,
   file,
   fork,
+  fresh,
 }: {
   fork?: ForkAt // a plan's ⋯: a new tab or workspace from it
   i: Item
@@ -1047,6 +1096,7 @@ function ItemBody({
   k?: Key
   image?: LoadImage
   file?: LoadFile
+  fresh?: boolean
 }) {
   switch (i.k) {
     case 'user':
@@ -1104,7 +1154,7 @@ function ItemBody({
       )
       if (card && !i.e.text && !i.e.images?.length && !i.e.files?.length) return card
       const msg = (
-        <div className="msg-user">
+        <div className={`msg-user${fresh ? ' msg-in' : ''}`}>
           {k && image ? (
             <MsgText
               k={k}

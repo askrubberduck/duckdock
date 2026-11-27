@@ -39,6 +39,7 @@ import {
   workingText,
   callsInView,
   type OpenKey,
+  pendingMatched,
   splitUntaken,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -65,11 +66,13 @@ import {
   ChatKey,
   LineAsk,
   LinkRow,
+  PendingBubble,
   ThreadRow,
   ItemView,
   Opens,
   since,
 } from './chat-rows.tsx'
+import type { PendingSend } from './hooks/use-composer.ts'
 import { turnMenu } from './items/turn.tsx'
 import { prefs } from './prefs.ts'
 import { type QuoteActs, SelPop } from './sel-pop.tsx'
@@ -254,8 +257,10 @@ export function Chat({
   lane,
   quote,
   untaken,
+  pendingSend,
 }: {
   untaken?: number[] // Session.untaken: sent mid-turn, not taken by the agent yet
+  pendingSend?: PendingSend | null // optimistic user message while upload / session.send is in flight
   quote?: QuoteActs // a selection in it: Add to chat, Reply (sel-pop.tsx)
   asking?: Session['asking'] // a factory builder's open question (its card takes the answer: answerAsk)
   answerAsk?: (text: string) => unknown
@@ -319,6 +324,22 @@ export function Chat({
   const busy = midTurn(status)
   const forkSeq = fork?.back ? forkSeqOf(events) : 0
   const older = useRef<{ h: number; first: number } | null>(null) // scrollHeight and first seq while older events load
+  // Hide the optimistic bubble once hostd broadcasts its real user event; animate live user events from elsewhere
+  // (never history, and never double-animate one that replaced the optimistic bubble).
+  const showPending =
+    !!pendingSend
+    && !pendingMatched(events, {
+      text: pendingSend.text,
+      baseSeq: pendingSend.baseSeq,
+      uploading: pendingSend.progress !== null,
+      attsCount: pendingSend.atts.length,
+    })
+  const initSeq = useRef<number | null>(events.length ? events.at(-1)!.seq : null)
+  if (initSeq.current === null && events.length && !pendingSend) initSeq.current = events.at(-1)!.seq
+  const pendingBase = useRef<number | null>(null)
+  if (pendingSend) pendingBase.current = pendingSend.baseSeq
+  const isFresh = (seq: number) =>
+    initSeq.current !== null && seq > initSeq.current && (pendingBase.current === null || seq <= pendingBase.current)
 
   useLayoutEffect(() => {
     const c = el.current
@@ -326,7 +347,7 @@ export function Chat({
     const o = older.current
     if (o && events[0]?.seq !== o.first) ((c.scrollTop += c.scrollHeight - o.h), (older.current = null)) // keep the view
     else if (!o && stuck) c.scrollTop = c.scrollHeight
-  }, [turns, stuck, busy])
+  }, [turns, stuck, busy, showPending])
   useEffect(() => void (target && !target.ready && setStuck(false)), [target])
   // The hit in the top third, lit 2 s: the last item at or before its seq (a folded group holding it opens). None at
   // its seq (rewound, cleared): it says so and stands at the one before.
@@ -473,7 +494,7 @@ export function Chat({
                     <span className="spin" />
                   </div>
                 )}
-                {!events.length && !loading && (
+                {!events.length && !loading && !showPending && (
                   <div className="empty-chat">
                     <span
                       className="logo"
@@ -555,6 +576,7 @@ export function Chat({
                                 image={image}
                                 file={file}
                                 fork={fork}
+                                fresh={i.k === 'user' && isFresh(i.seq)}
                               />
                             )}
                           </Fragment>
@@ -598,6 +620,7 @@ export function Chat({
                   .map((x) => (
                     <Fragment key={x.c.key}>{x.c.node}</Fragment>
                   ))}
+                {showPending && pendingSend && <PendingBubble p={pendingSend} />}
                 {busy && !loading && (
                   <div className="working">
                     {status !== 'working' ? <b className="mk-bang">!</b> : !step?.carded && <span className="spin" />}

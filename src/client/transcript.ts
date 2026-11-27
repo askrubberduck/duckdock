@@ -460,3 +460,19 @@ export function cardAt(ts: number, turns: readonly Turn[], shown: readonly (read
   const j = shown[n]!.findIndex((x) => tsOf(x) > ts)
   return { n, j: j < 0 ? shown[n]!.length : j }
 }
+
+// True once hostd broadcast the real user event matching an optimistic send: never while attachments are still
+// uploading, and never on a relay/board event or a different message from another client.
+export const pendingMatched = (
+  events: readonly SessionEvent[],
+  p: { text: string; baseSeq: number; uploading: boolean; attsCount: number },
+) =>
+  !p.uploading
+  && events.some(
+    (e) =>
+      e.type === 'user'
+      && e.seq > p.baseSeq
+      && !e.origin
+      && e.text === p.text
+      && (e.images?.length ?? 0) + (e.files?.length ?? 0) === p.attsCount,
+  )

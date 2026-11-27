@@ -23,6 +23,8 @@ export function Composer({
   send,
   sendOff,
   sendTip,
+  sending,
+  sentPulse,
   why,
   rows,
   placeholder,
@@ -45,6 +47,8 @@ export function Composer({
   send: () => void
   sendOff: boolean
   sendTip?: string
+  sending?: boolean
+  sentPulse?: boolean
   why?: string
   rows: number
   placeholder: string
@@ -60,7 +64,9 @@ export function Composer({
     <div className="composer">
       {warn}
       {strip}
-      <div className={`box${mode ? ` ${mode}` : ''}${att.over ? ' drop' : ''}`}>
+      <div
+        className={`box${mode ? ` ${mode}` : ''}${att.over ? ' drop' : ''}${sending ? ' sending' : ''}${sentPulse ? ' sent' : ''}`}
+      >
         {slash.popup}
         <ChipText
           input={input}
@@ -105,19 +111,34 @@ export function Composer({
           {chips}
           <span className="grow" />
           {model}
-          {stop || (
+          {sending ? (
             <button
-              className="primary sm icon-only"
-              disabled={(!text.trim() && !att.atts.length) || sendOff}
-              title={sendTip ?? t('chat.send')}
-              aria-label={t('chat.send')}
-              onClick={send}
+              className="primary sm icon-only sending"
+              disabled
+              aria-busy="true"
+              title={t('chat.sending')}
+              aria-label={t('chat.sending')}
             >
-              <Icon
-                name="arrowUp"
-                size={14}
+              <span
+                className="spin"
+                aria-hidden
               />
             </button>
+          ) : (
+            stop || (
+              <button
+                className="primary sm icon-only"
+                disabled={(!text.trim() && !att.atts.length) || sendOff}
+                title={sendTip ?? t('chat.send')}
+                aria-label={t('chat.send')}
+                onClick={send}
+              >
+                <Icon
+                  name="arrowUp"
+                  size={14}
+                />
+              </button>
+            )
           )}
         </div>
         {att.over && <div className="drop-zone">{t('attach.drop')}</div>}

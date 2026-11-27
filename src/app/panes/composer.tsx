@@ -57,7 +57,19 @@ export type ComposerPaneModel = {
   newPlan: boolean
   composer: Pick<
     Parameters<typeof Composer>[0],
-    'warn' | 'slash' | 'att' | 'quotes' | 'input' | 'text' | 'setText' | 'send' | 'sendOff' | 'sendTip' | 'why'
+    | 'warn'
+    | 'slash'
+    | 'att'
+    | 'quotes'
+    | 'input'
+    | 'text'
+    | 'setText'
+    | 'send'
+    | 'sendOff'
+    | 'sendTip'
+    | 'sending'
+    | 'sentPulse'
+    | 'why'
   >
 }
 export type ComposerPaneActions = {
