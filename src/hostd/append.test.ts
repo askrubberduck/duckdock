@@ -208,7 +208,7 @@ test("a ticket_edit's approval waits for its ticket's read and carries it (befor
     c.opts.emit({ type: 'assistant_text', text: 'after' })
     const asks = (n: number) => until(() => c.events().stored.filter((e) => e.type === 'approval_request').length >= n)
     await asks(1)
-    await Bun.sleep(20)
+    await until(() => c.events().stored.some((e) => e.type === 'assistant_text')) // the text emitted after the ask
     const es = c.events().stored.filter((e) => e.type === 'approval_request' || e.type === 'assistant_text')
     expect(es.map((e) => e.type)).toEqual(['approval_request', 'assistant_text'])
     expect(es[0]).toMatchObject({
@@ -233,12 +233,7 @@ test("a ticket_edit's approval waits for its ticket's read and carries it (befor
     expect(reads).toHaveLength(2)
     fail = false
     c.opts.emit({ type: 'approval_request', id: 'd', tool: 'mcp__duckdock__ticket_edit', input: { body: 'busy' } }) // another open on that ticket
-    for (
-      let i = 0;
-      i < 200 && !c.events().stored.some((e) => e.type === 'error' && /ticket_edit refused/.test(e.message));
-      i++
-    )
-      await Bun.sleep(5)
+    await until(() => c.events().stored.some((e) => e.type === 'error' && /ticket_edit refused/.test(e.message)))
     expect(c.events().stored.some((e) => e.type === 'approval_request' && e.id === 'd')).toBe(false) // never asked
     expect(c.events().stored.findLast((e) => e.type === 'error')).toMatchObject({
       message: expect.stringContaining('another ticket_edit of this ticket waits'),

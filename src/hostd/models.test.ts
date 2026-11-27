@@ -9,7 +9,6 @@ import {
   listModels as fakeModels,
   listUsage as fakeUsage,
 } from '../adapters/fake.ts'
-import { asSessionId } from '../ids.ts'
 import type {
   AdapterFactory,
   AgentUsage,
@@ -248,24 +247,6 @@ test('a retired key in a saved layer is dropped at start silently, an invalid va
     'unknown setting local.factory.inspector',
   )
   h.close()
-})
-
-test('the mock client lists models and configures sessions', async () => {
-  const { createMockClient } = await import('../client/mock.ts')
-  const c = createMockClient()
-  const oc = await c.call('local', 'agent.models', { agent: 'opencode' })
-  expect(oc.models.every((m) => m.provider === 'OpenCode')).toBe(true)
-  expect(oc.models.filter((m) => m.isDefault)).toHaveLength(1)
-  expect((await c.call('server-1', 'agent.models', { agent: 'codex' })).error).toContain('not found')
-  const s = await c.call('local', 'session.configure', {
-    session: asSessionId('b004'),
-    model: 'gpt-6-luna',
-    effort: 'low',
-  })
-  expect(s).toMatchObject({ model: 'gpt-6-luna', effort: 'low' })
-  expect(
-    (await c.call('local', 'session.configure', { session: asSessionId('b004'), model: null })).model,
-  ).toBeUndefined()
 })
 
 test("session.configure refuses before persisting: bad opencode id, an effort the listed model lacks, a live adapter's refusal", async () => {

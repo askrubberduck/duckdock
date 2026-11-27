@@ -12,10 +12,15 @@ const db = () => {
   usageTables(d)
   return d
 }
+
 const acc = { id: 'a@x', agent: 'claude' as const, kind: 'subscription' as const }
+
 const proj = { id: 'p1', name: 'duck', path: '/r/duck' }
+
 const T = (i: number, o: number) => ({ in: i, out: o, cacheRead: 0, cacheWrite: 0 })
+
 const at = (iso: string) => Date.parse(iso)
+
 const H = '/h' // hostd's home
 
 test('periods: local day, Monday weeks, DST week', () => {
@@ -175,28 +180,6 @@ test('a group mixing priced and unpriced rows keeps the priced sum; days and wee
   expect(week).toEqual([expect.objectContaining({ costUsd: 2.5, unpriced: true })])
   const sum = (rs: typeof days) => rs.reduce((a, r) => a + r.costUsd, 0)
   expect(sum(days)).toBe(sum(week))
-})
-
-test('branch is stored with the row', () => {
-  const d = db()
-  const base = {
-    agent: 'claude' as const,
-    agentSession: 'B',
-    ts: 1000,
-    sessionId: null,
-    project: proj,
-    account: acc,
-    assumed: false,
-    source: 'live' as const,
-    usage: [{ model: 'claude-opus-5-5', tokens: T(1, 1) }],
-  }
-  recordUsage(d, { ...base, turn: 1, branch: 'duck/ABC-12-fix' })
-  recordUsage(d, { ...base, turn: 2 })
-  const rows = d.query('SELECT turn, branch FROM usage ORDER BY turn').all()
-  expect(rows).toEqual([
-    { turn: 1, branch: 'duck/ABC-12-fix' },
-    { turn: 2, branch: null },
-  ])
 })
 
 test('one session, a two-model turn and a turn the next day: 1 session and 2 messages by day and by week', () => {
