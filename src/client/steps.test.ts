@@ -451,9 +451,10 @@ test('reading a skill or an instruction file shows as a skill or an instruction 
   try {
     setLang('en')
     const skill = read('/Users/vk/.agents/skills/caveman-help/SKILL.md')
-    expect(skill).toMatchObject({ kind: 'skill', title: 'caveman-help', preview: '' })
+    expect(skill).toMatchObject({ kind: 'skill', title: 'caveman-help', preview: '', fromRead: true })
     expect(skill.files).toBeUndefined()
-    expect(readNote(skill, '1→body\n')).toBe('')
+    expect(readNote(skill, '')).toBe('')
+    expect(readNote(skill, '1→body\n')).toBe('Read 1 line')
 
     const rule = read('/repo/.agents/rules/frontends.md')
     expect(rule).toMatchObject({

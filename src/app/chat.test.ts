@@ -1410,6 +1410,20 @@ test('read steps: empty output hides the line count; skills and instructions sho
   expect(skill).toContain('<b>caveman-help</b>')
   expect(skill).not.toContain('Read 0 lines')
 
+  const claudeSkillRead = render(
+    {
+      type: 'tool_call',
+      id: 's2',
+      name: 'Read',
+      input: { file_path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' },
+      locations: [{ path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' }],
+    },
+    '     1→---\n     2→name: caveman-help\n',
+  )
+  expect(claudeSkillRead).toContain('<b>caveman-help</b>')
+  expect(claudeSkillRead).toContain('<span class="hint">Read 2 lines</span>')
+  expect(claudeSkillRead).not.toContain('1→---')
+
   const inst = render({
     type: 'tool_call',
     id: 'i1',

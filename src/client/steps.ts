@@ -37,6 +37,7 @@ export interface Step {
   done: boolean // its result came
   files?: string[] // a read's: the files it read
   instruction?: string // an instruction file's path (.agents/rules/*.md, AGENTS.md, …)
+  fromRead?: true // a skill step recognized from a file read (readNote counts its lines when output exists)
   act?: DuckAct // a duckdock call's (tools.ts)
   glyph?: string // a duckdock call not failed: its row's mark, its title its verb, its preview what it names
   saw?: string // a duckdock read's not failed: what it read, as its fold says it
@@ -171,6 +172,7 @@ export function stepOf(
     ...(act && { act }),
     ...(duck && { glyph: duckGlyph(name)! }),
     ...(duck?.saw && { saw: duck.saw }),
+    ...(skillFile && { fromRead: true as const }),
     ...(instruction && { instruction: readPath }),
     ...(kind === 'read' && !instruction && { files: ls.length ? ls.map((l) => l.path) : [readPath ?? preview] }),
     ...(r?.isError && { error: errorLine(r.output) }),
@@ -179,8 +181,8 @@ export function stepOf(
 }
 
 // A read step's line count as its row shows it: none when the agent sent no output (agy's read_file).
-export const readNote = (s: Pick<Step, 'kind' | 'isError'>, out: string, bad = s.isError) => {
-  if (s.kind !== 'read' || bad) return ''
+export const readNote = (s: Pick<Step, 'kind' | 'isError' | 'fromRead'>, out: string, bad = s.isError) => {
+  if ((s.kind !== 'read' && !s.fromRead) || bad) return ''
   const n = readLines(out)
   return n ? tn('tool.read', n) : ''
 }
