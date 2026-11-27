@@ -22,7 +22,7 @@ import {
 import { stopHostd, testHome } from '../test-hostd.ts'
 import { accountProbe } from './accounts.ts'
 import { git, tryGit } from './git.ts'
-import { cleanup, client, commit, fakeGh, line, servers, start, temp, until } from './hostd-harness.ts'
+import { cleanup, client, commit, fakeGh, line, polls, servers, start, temp, until } from './hostd-harness.ts'
 import { createHubLine, type HubCall } from './hub-line.ts'
 import { limits } from './limits.ts'
 
@@ -537,7 +537,7 @@ test("with the hub down a member's enqueue of a tracker key is refused with kind
     // its started item goes on: its turn ends, the line judges it (no commits, retries 0: parked for the human)
     ms.m1.a.emits[0]!({ type: 'turn_complete' })
     await ms.m1.reach('ENG-1', 'waiting-human')
-    await Bun.sleep(600)
+    await polls(3)
     expect(await keys(ms.m1)).toEqual(['ENG-1 waiting-human 1'])
   } finally {
     limits.prPollMs = was

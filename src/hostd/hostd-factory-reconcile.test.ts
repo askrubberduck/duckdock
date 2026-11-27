@@ -3,7 +3,7 @@
 // relaying client has it (hostd-harness tracker).
 import { afterEach, expect, test } from 'bun:test'
 
-import { cleanup, fakeGh, line, until } from './hostd-harness.ts'
+import { cleanup, fakeGh, line, polls, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -48,6 +48,6 @@ test("one started then queued again is the human's: never dropped by its ticket;
   await c.call('factory.gate', { project: p.id, key: 'ENG-2', verdict: 'defer' })
   tk.put('ENG-2', 'No kind.', { kind: null, category: 'done', state: 'Done' })
   await until(async () => ((await item('ENG-2')).reason === 'done outside' ? true : null), 10_000, 'ENG-2 done outside')
-  await Bun.sleep(600) // three more polls
+  await polls(3) // three more polls
   expect((await item('ENG-1')).state).toBe('queued')
 }, 30_000)

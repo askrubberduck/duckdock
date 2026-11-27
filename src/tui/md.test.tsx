@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test'
 
-import { SyntaxStyle, type TextChunk } from '@opentui/core'
+import { CodeRenderable, SyntaxStyle, type BaseRenderable, type TextChunk } from '@opentui/core'
 import { useRenderer } from '@opentui/react'
 import { testRender } from '@opentui/react/test-utils'
 import { act, useMemo, useState } from 'react'
 
 import { state } from '../client/store.ts'
+import { until } from '../test-hostd.ts'
 import { diffText, endsCustom, mdNode, tableText, ticketMd } from './md.ts'
 import { C } from './views.tsx'
 
@@ -36,6 +37,15 @@ test('a diff fence colours + and - lines but not the file headers', () => {
 
 // Through MarkdownRenderable itself, as views.tsx's Md uses it: a routing change in OpenTUI (codeBlockOnly, which
 // tokens reach renderNode, block reuse, spacing) shows here.
+// tree-sitter styles each text block after its render: a render starts it, the next render shows it. Done once two
+// renders in a row start none.
+const highlighting = (r: BaseRenderable): boolean =>
+  (r instanceof CodeRenderable && r.isHighlighting) || r.getChildren().some(highlighting)
+const highlighted = async (s: Awaited<ReturnType<typeof testRender>>) => {
+  for (let i = 0; i < 2; i++) if ((await s.renderOnce(), highlighting(s.renderer.root))) return false
+  return true
+}
+
 async function frame(steps: string[], h = 18) {
   const node = mdNode(C)
   let set: (s: string) => void = () => {}
@@ -57,17 +67,10 @@ async function frame(steps: string[], h = 18) {
     )
   }
   const s = await testRender(<M />, { width: 30, height: h })
-  for (const step of steps)
-    await act(async () => {
-      set(step)
-      await s.renderOnce()
-      await Bun.sleep(300)
-      await s.renderOnce()
-    })
-  await act(async () => {
-    await Bun.sleep(1200)
-    await s.renderOnce()
-  })
+  for (const step of steps) {
+    await act(async () => set(step))
+    await act(async () => void (await until(() => highlighted(s), 5000, 'the highlight')))
+  }
   const f = s
     .captureCharFrame()
     .split('\n')

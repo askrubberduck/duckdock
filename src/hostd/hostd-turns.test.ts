@@ -438,7 +438,7 @@ test('an idle agent is stopped after a while and resumed on the next send; one w
     await c.call('session.send', { session: s.id, text: `!bg ${join(dir, 'bg.out')}` })
     await waitStatus(c, s.id, 'idle')
     expect(starts.at(-1)!.resume).toBe((await c.call<Session[]>('session.list'))[0]!.agentSessionId!)
-    await Bun.sleep(300)
+    await Bun.sleep(200) // past the idle stop (idleMs 100 and a sweep of 20 ms)
     expect(stops).toBe(1) // its background task still runs
   } finally {
     Object.assign(idleLimits, saved)
@@ -462,7 +462,7 @@ test('the idle stop keeps an agent whose background work makes no task events, a
     expect((await waitStatus(c, s.id, 'idle')).bg).toBe(1)
     await until(() => last()?.status === 'idle')
     expect(chatMark('local', last())).toBe('bg')
-    await Bun.sleep(300)
+    await Bun.sleep(200) // past the idle stop
     expect(stops).toBe(0)
     await c.call('session.send', { session: s.id, text: '!live 0' })
     await waitStatus(c, s.id, 'idle')

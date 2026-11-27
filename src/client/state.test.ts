@@ -107,7 +107,7 @@ test('check 2: a watcher blocked by an exclusive lock reads again once it is gon
   const s = openState(fresh()),
     snaps: Record<string, number>[] = []
   const stop = s.watch((x) => snaps.push(x.seen), 300)
-  await Bun.sleep(400)
+  await until(() => snaps.length, 5000) // the first read
   expect(snaps).toEqual([{}])
   // committed elsewhere, then that process takes an exclusive lock before this one reads
   const h = holder(s.dir, "INSERT INTO seen VALUES ('x', 1); BEGIN EXCLUSIVE", 60_000)

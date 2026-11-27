@@ -15,6 +15,7 @@ import {
   fakeGh,
   line,
   moveRig,
+  polls,
   servers,
   temp,
   tracker,
@@ -58,7 +59,7 @@ test('1: a code blocker merged but its commit not in origin/main holds its depen
   const base = (await git(src, ['symbolic-ref', '--short', 'HEAD'])).trim()
   await git(src, ['push', '-q', 'origin', `HEAD:refs/heads/${base}`]) // the project's branch on origin, without the commit
   await why('ENG-2', `waits for ENG-1 (merged, not in origin/${base})`)
-  await Bun.sleep(600) // polls past it
+  await polls(3) // polls past it
   expect((await item('ENG-2')).state).toBe('queued')
   await git(src, ['push', '-q', 'origin', `${sha}:refs/heads/${base}`])
   expect((await left('ENG-2')).blocked).toBe(false)
@@ -113,7 +114,7 @@ test('4: a ticket off the line: open, it waits; its own ticket unreadable, it wa
   await why('ENG-2', 'waits for ENG-9 (In Progress in the tracker)')
   tk.fail = 'linear: 503'
   await why('ENG-2', 'ticket unreadable: linear: 503')
-  await Bun.sleep(600)
+  await polls(3)
   expect((await item('ENG-2')).state).toBe('queued')
   tk.fail = null
   tk.put('ENG-2', 'x', {

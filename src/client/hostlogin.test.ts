@@ -90,6 +90,10 @@ process.exit(0);`,
 const was = { ssh: process.env.DUCKDOCK_SSH, fallbackMs: loginLimits.fallbackMs }
 process.env.DUCKDOCK_SSH = ssh
 const FALLBACK_MS = (loginLimits.fallbackMs = 1000)
+// A test that feeds data() itself has no process to race the fallback: it takes a short one.
+const FAST_MS = 300
+const fast = () => void (loginLimits.fallbackMs = FAST_MS)
+afterEach(() => void (loginLimits.fallbackMs = FALLBACK_MS))
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true })
   if (was.ssh === undefined) delete process.env.DUCKDOCK_SSH
@@ -121,7 +125,7 @@ test("remote login: the CLI's browser call reaches this side as an OSC, the brow
     )
     const p = Bun.spawn(r.argv, { terminal: { cols: 80, rows: 24, data: (_, b) => r.data(b) } })
     expect(await exitOf(p)).toBe(0)
-    await Bun.sleep(100)
+    await until(() => out.includes('logged in'), 5000, "the login's last output")
     await r.close()
 
     expect(out).toContain('waiting for the browser')
@@ -333,7 +337,7 @@ test('no Chromium-family browser: opening through the host says why, with the UR
   )
   const p = Bun.spawn(r.argv, { terminal: { cols: 200, rows: 24, data: (_, b) => r.data(b) } })
   expect(await exitOf(p)).toBe(0)
-  await Bun.sleep(100)
+  await until(() => out.includes('after') && errs.length, 5000, 'the output and the refusal')
   await r.close()
   const port = lines('ssh.args')
     .find((a) => a.startsWith('127.0.0.1:'))!
@@ -363,31 +367,33 @@ test('TUI: stdout reaches the terminal byte for byte, without the OSC (split acr
 }, 15000)
 
 test('a CLI that ignores the shims: its printed URL opens after a pause, unless an OSC came', async () => {
+  fast()
   rmSync(join(dir, 'browser.args'), { force: true })
   const r = await hostLogin('box', [], () => {}, browser)
   r.data(Buffer.from('Open this URL: https://auth.example/oauth/authorize?x=1\r\n'))
-  await Bun.sleep(FALLBACK_MS / 2)
+  await Bun.sleep(FAST_MS / 2)
   expect(existsSync(join(dir, 'browser.args'))).toBe(false)
-  await Bun.sleep(FALLBACK_MS / 2 + 500)
+  await until(() => has('browser.args'), 5000, 'the fallback')
   expect(lines('browser.args').at(-1)).toBe('https://auth.example/oauth/authorize?x=1')
   await r.close()
 
   rmSync(join(dir, 'browser.args'), { force: true })
   const q = await hostLogin('box', [], () => {}, null)
   q.data(Buffer.from('https://auth.example/printed\r\n\x1b]1337;DuckdockOpen=https://auth.example/osc\x07'))
-  await Bun.sleep(FALLBACK_MS + 300)
+  await Bun.sleep(FAST_MS + 300)
   expect(existsSync(join(dir, 'browser.args'))).toBe(false)
   await q.close()
 }, 15000)
 
 test('fallback: a URL in a prompt still waiting for its answer opens only after it, if no OSC came then', async () => {
   rmSync(join(dir, 'browser.args'), { force: true })
+  fast()
   const r = hostLogin('box', [], () => {}, browser)
   r.data(Buffer.from('Press Enter to open https://auth.example/login/device in your browser... '))
-  await Bun.sleep(FALLBACK_MS + 300)
+  await Bun.sleep(FAST_MS + 300)
   expect(existsSync(join(dir, 'browser.args'))).toBe(false)
   r.data(Buffer.from('\r\n'))
-  await Bun.sleep(FALLBACK_MS + 300)
+  await until(() => has('browser.args'), 5000, 'the fallback')
   expect(lines('browser.args').at(-1)).toBe('https://auth.example/login/device')
   await r.close()
 }, 15000)
@@ -484,6 +490,7 @@ test('the remote command line works under any login shell: sh, bash, zsh, csh, t
 }, 30000)
 
 test('printed-URL fallback: the latest authorization-looking URL, not a docs link; none: nothing opens, nothing is added', async () => {
+  fast()
   rmSync(join(dir, 'browser.args'), { force: true })
   const r = await hostLogin('box', [], () => {}, browser)
   r.data(
@@ -496,7 +503,7 @@ test('printed-URL fallback: the latest authorization-looking URL, not a docs lin
       'or https://example.com/x?redirect_uri=http%3A%2F%2Flocalhost%3A1455 then see https://docs.example/faq\r\n',
     ),
   )
-  await Bun.sleep(FALLBACK_MS + 500)
+  await until(() => has('browser.args'), 5000, 'the fallback')
   expect(lines('browser.args').at(-1)).toBe('https://example.com/x?redirect_uri=http%3A%2F%2Flocalhost%3A1455')
   await r.close()
 
@@ -504,7 +511,7 @@ test('printed-URL fallback: the latest authorization-looking URL, not a docs lin
   let out = ''
   const q = await hostLogin('box', [], (b) => void (out += Buffer.from(b).toString()), browser)
   q.data(Buffer.from('Docs: https://docs.example/getting-started and https://example.com/pricing\r\n'))
-  await Bun.sleep(FALLBACK_MS + 500)
+  await Bun.sleep(FAST_MS + 500)
   expect(existsSync(join(dir, 'browser.args'))).toBe(false)
   expect(out).toBe('Docs: https://docs.example/getting-started and https://example.com/pricing\r\n')
   await q.close()
@@ -740,12 +747,13 @@ const slow = chromish('slow-browser', 'sleep 1;')
 const OPEN = (u: string) => `\x1b]1337;DuckdockOpen=${u}\x07`
 
 test('close is final: an Open after Done launches nothing', async () => {
+  fast()
   rmSync(join(dir, 'browser.args'), { force: true })
   const r = await hostLogin('box', [], () => {}, browser)
   r.data(Buffer.from(`\x1b]1337;DuckdockDone\x07${OPEN('https://auth.example/late')}`))
   await r.close()
   r.data(Buffer.from(`${OPEN('https://auth.example/later')}https://auth.example/oauth/x\r\n`))
-  await Bun.sleep(FALLBACK_MS + 300)
+  await Bun.sleep(FAST_MS + 300)
   expect(existsSync(join(dir, 'browser.args'))).toBe(false)
 }, 15000)
 
@@ -764,16 +772,17 @@ test('endLogins waits for a close already in progress', async () => {
 }, 15000)
 
 test('fallback: an authorization URL printed after the first wait still opens, the whole wait after it', async () => {
+  fast()
   rmSync(join(dir, 'browser.args'), { force: true })
   let out = ''
   const r = await hostLogin('box', [], (b) => void (out += Buffer.from(b).toString()), browser)
   r.data(Buffer.from('Docs: https://docs.example/start\r\nPress Enter to continue\r\n'))
-  await Bun.sleep(FALLBACK_MS + 300)
+  await Bun.sleep(FAST_MS + 300)
   expect(out).toBe('Docs: https://docs.example/start\r\nPress Enter to continue\r\n')
   r.data(Buffer.from('Open https://auth.example/oauth/authorize?c=1\r\n'))
-  await Bun.sleep(FALLBACK_MS / 2)
+  await Bun.sleep(FAST_MS / 2)
   expect(existsSync(join(dir, 'browser.args'))).toBe(false) // debounced from this URL, not the first
-  await Bun.sleep(FALLBACK_MS / 2 + 500)
+  await until(() => has('browser.args'), 5000, 'the fallback')
   expect(lines('browser.args').at(-1)).toBe('https://auth.example/oauth/authorize?c=1')
   await r.close()
 }, 15000)
@@ -805,7 +814,8 @@ test('a login starting while endLogins runs is refused: no ssh, browser or profi
       browserB,
     ))().catch((e: Error) => e)
   await ending
-  await Bun.sleep(1000)
+  // B is refused before it spawns: settled, nothing of it may be left. An admitted B would run its sleep 30 out.
+  const refused = String(await b)
   const pid = (f: string) => (existsSync(join(dir, f)) ? Number(lines(f)[0]) : 0)
   const left = {
     ssh: !!pid('ssh.pid') && alive(pid('ssh.pid')),
@@ -814,7 +824,7 @@ test('a login starting while endLogins runs is refused: no ssh, browser or profi
   }
   await endLogins() // the old code's escapee, so the suite goes on
   expect(left).toEqual({ ssh: false, browser: false, profile: false })
-  expect(String(await b)).toContain(t('login.ending'))
+  expect(refused).toContain(t('login.ending'))
 }, 20000)
 
 test('a login closed before its ssh is attached kills that ssh at once', () => {
@@ -978,6 +988,7 @@ console.log("EXIT " + code);`,
 }, 15000)
 
 test('a local login has no printed-URL fallback: a CLI that opened its page itself is not asked about again', async () => {
+  fast()
   rmSync(join(dir, 'browser.args'), { force: true })
   const asked: string[] = []
   const r = hostLogin(
@@ -989,7 +1000,7 @@ test('a local login has no printed-URL fallback: a CLI that opened its page itse
     (u, via) => (asked.push(u), void via()),
   )
   r.data(Buffer.from('If your browser did not open, navigate to: https://auth.example/oauth/authorize?x=1\r\n'))
-  await Bun.sleep(FALLBACK_MS + 300)
+  await Bun.sleep(FAST_MS + 300)
   await r.close()
   expect(asked).toEqual([])
   expect(existsSync(join(dir, 'browser.args'))).toBe(false)
@@ -1060,7 +1071,7 @@ test(
       ).toEqual(['fwd', String(pid)]) // a tab
       expect(lines('tunnels').length).toBe(1)
       await r.close()
-      await Bun.sleep(200)
+      await Bun.sleep(50) // close has awaited its exits: a kill on them would land in this tick
       expect(alive(pid)).toBe(true) // the chat's tabs stay
       expect(lines('browser.args')[0]).toBe(`--user-data-dir=${profile}`)
       process.kill(pid) // the user quits it: kept, and the next link starts on it again
@@ -1091,7 +1102,14 @@ test(
         hostBrowse('two', 'http://127.0.0.1:1/two', b),
         hostBrowse('three', 'http://127.0.0.1:1/three', b),
       ])
-      await Bun.sleep(300)
+      // Each open resolves once its browser is spawned and the one before it is gone: the last one's start line comes.
+      await until(
+        () =>
+          started('http://127.0.0.1:1/three')
+          && launches().filter((l) => l[0] === 'start' && alive(Number(l[1]))).length === 1,
+        5000,
+        'the last start',
+      )
       // two's may be replaced before it shows (three's restart); whatever shows is on its own host's tunnel.
       for (const h of ['one', 'two', 'three'])
         if (h !== 'two' || proxyFor('http://127.0.0.1:1/two'))
@@ -1114,7 +1132,7 @@ test(
       await hostBrowse('one', 'http://127.0.0.1:1/one', b)
       await until(() => !!started('http://127.0.0.1:1/one'), 5000, 'browser')
       const two = hostBrowse('two', 'http://127.0.0.1:1/two', b).catch((e: Error) => e)
-      await Bun.sleep(200) // one's browser is dying (a second)
+      await until(() => !alive(Number(lines('tunnel.pid')[0])), 5000, "one's tunnel killed") // one's browser is dying (a second)
       await endLogins()
       expect(String(await two)).toContain(t('login.ending'))
       await until(() => !launches().some((l) => l[0] === 'start' && alive(Number(l[1]))), 5000)
@@ -1149,7 +1167,8 @@ test(
         stdio: ['ignore', 'ignore', 'ignore'],
       })
       symlinkSync(`${hostname()}-${reused.pid}`, join(near, 'SingletonLock'))
-      await Bun.sleep(100)
+      const ps = () => Bun.spawnSync(['ps', '-o', 'command=', '-p', String(reused.pid)]).stdout.toString()
+      await until(() => ps().includes(near), 5000, 'its command line')
       await expect(hostBrowse('near', 'http://127.0.0.1:1/near', b)).rejects.toThrow(
         t('open.profileBusy', { dir: near, pid: reused.pid }),
       )

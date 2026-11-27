@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import { HIT_OFF, HIT_ON, type MessageHit, type Params, type Session, type Workspace } from '../protocol.ts'
+import { until } from '../test-hostd.ts'
 import { bestRows, messageSearch, rowsOf, snippetParts, type Raw } from './search.ts'
 import { resetStore, state } from './store.ts'
 import type { HostState } from './types.ts'
@@ -128,8 +129,7 @@ test('recent: pages per host merged by key; a row shows only once no page left c
   let n = 0
   const s = messageSearch(client, 'recent', () => n++)
   s.set('kettle')
-  await new Promise((r) => setTimeout(r, 250))
-  await Promise.resolve()
+  await until(() => s.get().rows.length, 2000, 'the first pages') // past the typing wait
   let f = s.get()
   // a's last is ts 151, b's 101: only rows at 151 and above are final
   expect(f.rows.map((r) => r.m.ts)).toEqual(Array.from({ length: 50 }, (_, i) => 200 - i))

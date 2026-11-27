@@ -264,7 +264,7 @@ test("a sub-agent's block goes out with its parent; its own text ends it, the ma
     c.opts.emit({ type: 'delta', kind: 'thinking', id: 's2', chunk: 'hm\n', parent: 'call_s' })
     c.opts.emit({ type: 'tool_result', id: 'call_s', output: 'sub says', isError: false }) // its call's end ends it
     const n = lives().length
-    await Bun.sleep(300)
+    await Bun.sleep(150) // past a flush (LIVE_MS 100)
     expect(lives().length).toBe(n)
   } finally {
     await c.close()
@@ -285,7 +285,7 @@ test("a block streamed from a call's input (claude's plan file) ends at that cal
       input: { file_path: 'p.md', content: '# Plan\n1. Read\n' },
     })
     const n = lives().length
-    await Bun.sleep(300)
+    await Bun.sleep(150) // past a flush (LIVE_MS 100)
     expect(lives().length).toBe(n)
   } finally {
     await c.close()
@@ -362,7 +362,7 @@ test('a block the agent is still writing goes out redacted, as its text so far, 
     c.opts.emit({ type: 'delta', kind: 'text', id: 'm1', chunk: 'late' })
     c.opts.emit({ type: 'assistant_text', text: 'The key is hidden.' })
     const n = lives().length
-    await Bun.sleep(300) // its timer went with it: nothing more goes out
+    await Bun.sleep(150) // its timer (LIVE_MS 100) went with it: nothing more goes out
     expect(lives().length).toBe(n)
     expect(c.events().stored.some((e) => (e as { type: string }).type === 'delta')).toBe(false)
   } finally {

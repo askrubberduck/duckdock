@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path'
 
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, temp, until } from './hostd-harness.ts'
+import { cleanup, commit, fakeGh, line, polls, temp, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -86,7 +86,7 @@ test("all facts met: the recipe runs once in the candidate's own worktree, and i
   const { shows, item, src, list } = await landed({ test: 'true', recipe: `pwd >> ${marks}/ran && git tag v0.2.0` })
   await shows('v0.2.0')
   expect((await item('ENG-1')).state).toBe('merged')
-  await Bun.sleep(1000) // polls past it: never again on the same candidate
+  await polls(5) // polls past it: never again on the same candidate
   const ran = readFileSync(join(marks, 'ran'), 'utf8').trim().split('\n')
   expect(ran.length).toBe(1)
   expect(ran[0]).not.toBe(src) // its own worktree, gone after
@@ -142,7 +142,7 @@ test("signoff: waits for the human's sign-off on the candidate (R5), a wrong sha
   expect((await list()).signoff?.[p.id]?.slice(0, 12)).toBe(at) // the clients' Sign off, on the candidate
   expect((await item('ENG-1')).releaseWhy).toEqual({ code: 'R5', args: { sha: at } })
   await c.call('factory.release_signoff', { project: p.id, sha: '0000000' })
-  await Bun.sleep(600)
+  await polls(3)
   await shows(`waits for R5 (the human's sign-off on ${at})`)
   await expect(c.call('factory.release_signoff', { project: p.id, sha: 'x' })).rejects.toThrow(
     'sha must be 7 to 40 hex digits',
@@ -210,7 +210,7 @@ test('a failing git read decides nothing: no recipe till the last tag reads agai
   process.env.PATH = `${bin}:${path}`
   try {
     const { shows } = await landed({ test: 'true', recipe: `touch ${marks}/ran && git tag v0.2.0` })
-    await Bun.sleep(1500) // several polls
+    await polls(8) // several polls
     expect(existsSync(join(marks, 'ran'))).toBe(false)
     rmSync(join(marks, 'fail'))
     await shows('v0.2.0')
@@ -223,7 +223,7 @@ test('nothing of the line merged since the last tag (R1): no release', async () 
   const marks = await temp()
   const { push } = await landed({ test: 'true', recipe: `touch ${marks}/ran` }, true)
   await push("a commit of the human's")
-  await Bun.sleep(1500) // several polls
+  await polls(8) // several polls
   expect(existsSync(join(marks, 'ran'))).toBe(false)
 }, 30_000)
 
@@ -246,7 +246,7 @@ test('an origin off the approved one: no cut (said as its wait) till the human c
     15_000,
     'the wait said',
   )
-  await Bun.sleep(600) // several polls
+  await polls(3) // several polls
   expect(existsSync(join(marks, 'ran'))).toBe(false)
   await l.c.call('settings.approveOrigin', { project: l.p.id, now: other })
   await l.shows('v0.2.0')
@@ -270,7 +270,7 @@ test('a PR merged outside the line on an unapproved origin lands nothing till th
       isCrossRepository: false,
     },
   ])
-  await Bun.sleep(1000) // several polls
+  await polls(5) // several polls
   expect((await l.item('ENG-1')).state).toBe('working')
   await l.c.call('settings.approveOrigin', { project: l.p.id, now: other })
   await l.reach('ENG-1', 'merged')

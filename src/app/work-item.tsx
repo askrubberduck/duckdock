@@ -38,6 +38,9 @@ import { Icon } from './ui/icons.tsx'
 import { IconButton } from './ui/ui.tsx'
 import { TicketEdit, TicketActs } from './work-ticket.tsx'
 
+// How often an open item page asks factory.list again. Mutable for tests.
+export const workPoll = { ms: 3000 }
+
 // As the usage report writes it: ≈ estimated from the price table, + some turns without a price.
 export const cardUsd = (c: Card) =>
   c.costUsd === undefined ? '—' : `${c.estimated ? '≈' : ''}${usd(c.costUsd)}${c.unpriced ? '+' : ''}`
@@ -105,7 +108,7 @@ export function Item({
           () => {},
         ),
       ),
-    ).then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), 3000))))
+    ).then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), workPoll.ms))))
     return () => void ((live = false), clearTimeout(timer))
   }, [tick, up.join()])
   const act = (p: Promise<unknown>) =>

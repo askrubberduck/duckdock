@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 
 import { originKey, type Project } from '../protocol.ts'
 import { git } from './git.ts'
-import { cleanup, fakeGh, line, until, type Mode } from './hostd-harness.ts'
+import { aTick, cleanup, fakeGh, line, polls, until, type Mode } from './hostd-harness.ts'
 
 afterEach(cleanup)
 const { prIs, apiIs } = fakeGh()
@@ -179,7 +179,7 @@ test('Jira: started on start; a PR closed unmerged leaves the ticket as it is', 
   ).toBe(true)
   prIs({ state: 'CLOSED', mergeCommit: null })
   await reach('API-7', 'closed')
-  await Bun.sleep(300)
+  await polls(2)
   expect(moves()).toEqual(['jira:11'])
 }, 30_000)
 
@@ -217,7 +217,7 @@ test('nothing is written with the switch off or a project not trusted: the ticke
     const { c, p, reach, list } = await rig(linear, factory, 'commit', trust)
     await c.call('factory.enqueue', { project: p.id, key })
     await reach(key, 'pr')
-    await Bun.sleep(300)
+    await polls(2)
     expect([calls.some(isView), calls.filter((x) => !isView(x))]).toEqual([true, []])
     expect((await list()).log.some((l) => l.reason?.startsWith('tracker:'))).toBe(false)
     await cleanup()
@@ -242,7 +242,7 @@ test('a mapping without team or project: a key the tracker has no issue for is n
   await c.call('factory.enqueue', { project: p.id, key: 'HAND-1' })
   await reach('HAND-1', 'pr')
   await until(() => calls.length > 0, 10_000, 'the transitions read')
-  await Bun.sleep(300)
+  await polls(2)
   expect((await list()).log.some((l) => l.reason?.startsWith('tracker:'))).toBe(false)
 }, 30_000)
 
@@ -256,7 +256,7 @@ test('back from waiting-human, the run starts again but its ticket is not moved 
     10_000,
     'parked again',
   )
-  await Bun.sleep(300)
+  await aTick()
   expect(moves()).toEqual(['jira:11'])
 }, 30_000)
 
@@ -333,7 +333,7 @@ test('Jira: one status comment, made once then edited, through review rounds, me
     update: { fixVersions: [{ add: { name: 'v1.2.3' } }] },
   })
   expect((await list()).log.some((l) => l.reason === 'released in v1.2.3')).toBe(true)
-  await Bun.sleep(600) // more polls: the release is set once
+  await polls(3) // more polls: the release is set once
   expect(calls.filter((x) => x.method === 'PUT' && x.url.endsWith('/issue/API-9')).length).toBe(1)
 }, 30_000)
 
@@ -360,14 +360,14 @@ test('a failed status write is one log note; the next move writes the whole stat
   await c.call('factory.enqueue', { project: p.id, key: 'API-10' })
   await reach('API-10', 'pr')
   await until(async () => (await list()).log.some((l) => l.reason?.startsWith('tracker:')), 10_000, 'the note')
-  await Bun.sleep(300)
+  await polls(2)
   expect((await list()).log.filter((l) => l.reason?.startsWith('tracker:')).length).toBe(2) // the start's move, and the status's once (queued, working, pr)
   calls = []
   fail = null
   prIs({ state: 'CLOSED', mergeCommit: null })
   await reach('API-10', 'closed')
   await until(() => made().length > 0, 10_000, 'the status after the outage')
-  await Bun.sleep(300)
+  await polls(2)
   expect(made().length).toBe(1)
   expect(textOf(made()[0]!)).toContain('State: closed')
 }, 30_000)

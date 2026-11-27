@@ -258,7 +258,7 @@ test('a frame Bun drops past its backpressure limit cuts the socket: no page kee
       let closed = false
       ws.onclose = () => (closed = true)
       await until(() => statuses.length)
-      await Bun.sleep(500) // a socket left open stays open
+      await until(() => closed, 500).catch(() => {}) // a socket left open stays open: 500 ms; a closed one ends it
       return { closed, statuses }
     } finally {
       void fake.stop(true)
@@ -904,7 +904,7 @@ test('stdin EOF: serve exits and takes its children along', async () => {
   void t.p.stdin.end()
   await t.p.exited
   expect(Date.now() - t0).toBeLessThan(2000)
-  await Bun.sleep(100)
+  await until(() => [...kids, pid].every((k) => !alive(k)), 100, 'the children gone').catch(() => {})
   for (const k of [...kids, pid]) expect(alive(k)).toBe(false)
 })
 

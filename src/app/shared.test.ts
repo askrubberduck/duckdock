@@ -351,14 +351,18 @@ test('r3 budget over serve: 2k drafts of 50 KB: the snapshot once, typing sends 
   s0.close()
   const srv = await serve({ ...REAL, XDG_CONFIG_HOME: big })
   const sizes: number[] = []
-  let full = 0
+  let full = 0,
+    typed = false
   const c = createWsClient(srv.url)
   clients.push(c)
   c.on(
     (u) =>
       void (
         u.type === 'state'
-        && (u.snapshot ? (full = JSON.stringify(u).length) : u.delta && sizes.push(JSON.stringify(u).length))
+        && (u.snapshot
+          ? (full = JSON.stringify(u).length)
+          : u.delta
+            && (sizes.push(JSON.stringify(u).length), (typed ||= JSON.stringify(u.delta).includes('hello world'))))
       ),
   )
   const sh: typeof import('./shared.ts') = await import(`./shared.ts?p${++pages}`)
@@ -368,7 +372,7 @@ test('r3 budget over serve: 2k drafts of 50 KB: the snapshot once, typing sends 
   for (const ch of 'hello world')
     (sh.setDrafts((m) => new Map(m).set('local/b7', `${m.get('local/b7')}${ch}`)), await Bun.sleep(10))
   await until(() => sizes.length && sh.drafts().get('local/b7')?.endsWith('hello world'))
-  await Bun.sleep(300) // the last delta
+  await until(() => typed) // the last delta
   console.log(
     `snapshot ${(full / 1e6).toFixed(1)} MB once; ${sizes.length} deltas while typing 11 chars in ${Math.round(performance.now() - t0)} ms: ${sizes.join(', ')} bytes`,
   )
@@ -568,7 +572,7 @@ test('F14: a BUSY answer resends from the same seq, typing meanwhile after it in
   f.sh.setDrafts((m) => new Map(m).set('h/y', 'a'))
   f.sh.setDrafts((m) => new Map(m).set('h/y', 'ab'))
   replies.shift()!({ busy: true })
-  await Bun.sleep(300)
+  await until(() => replies.length) // the resend after BUSY
   replies.shift()!({ revs: { 'h/y': 2 } })
   await Bun.sleep(10)
   expect(sent.map((b) => [b.from, b.ops.map((o) => o.t === 'draft' && o.text)])).toEqual([

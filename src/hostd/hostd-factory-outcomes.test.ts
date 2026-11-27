@@ -6,7 +6,7 @@ import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Session } fr
 import { wilson } from '../stats.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, fakeGh, line, until } from './hostd-harness.ts'
+import { cleanup, fakeGh, line, polls, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -43,7 +43,7 @@ test("merged is held for heldDays from GitHub's merge time; once the window pass
   const at = new Date(Date.now() - 2 * DAY).toISOString() // merged while hostd was down
   const { it, reach, list, c, p } = await merged({ heldDays: 3 }, undefined, { baseRefName: 'main', mergedAt: at })
   expect(it.heldUntil).toBe(Date.parse(at) + 3 * DAY)
-  await Bun.sleep(600) // polls past it: in its window
+  await polls(3) // polls past it: in its window
   expect((await list()).items[0]!.state).toBe('merged')
   // heldDays changed: the window's end moves with it, longer, then shorter than its age
   await c.call('settings.setLocal', { project: p.id, patch: { factory: { heldDays: 5 } } })
@@ -85,7 +85,7 @@ test('an origin it cannot fetch decides nothing: merged past its window, noted o
   await git(src, ['remote', 'set-url', 'origin', '/nonexistent/origin'])
   await c.call('settings.approveOrigin', { project: p.id, now: '/nonexistent/origin' }) // the human's: unfetchable, not moved
   end(Date.now() - 1000)
-  await Bun.sleep(1500) // several polls
+  await polls(8) // several polls
   expect((await item('ENG-1')).state).toBe('merged')
   expect((await list()).log.filter((l) => l.reason?.startsWith('held check: git fetch')).length).toBe(1)
   await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'late' })).rejects.toThrow(
@@ -149,7 +149,7 @@ test("factory.escape: the user's, merged to escaped with a reason; refused other
     'ENG-1 is escaped; only a merged run',
   )
   end(1)
-  await Bun.sleep(600)
+  await polls(3)
   expect((await reach('ENG-1', 'escaped')).state).toBe('escaped') // off the window: never kept after
 }, 30_000)
 

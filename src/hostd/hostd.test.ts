@@ -98,7 +98,7 @@ test('a stopped hostd reads its DB no more: the diffs its start queued are dropp
     const s = (await startServer(home, () => fake))!
     await s.stop()
     query.mockClear()
-    await Bun.sleep(300)
+    await Bun.sleep(100) // past the diff timer (diffLimits.delayMs, 50 ms)
     expect(query).not.toHaveBeenCalled()
   } finally {
     query.mockRestore()

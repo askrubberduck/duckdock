@@ -5,7 +5,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { AdapterFactory, AdapterStart, FactoryItem, Workspace } from '../protocol.ts'
-import { cleanup, fakeGh, line, until, seats, ids } from './hostd-harness.ts'
+import { aTick, cleanup, fakeGh, line, until, seats, ids } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -149,7 +149,7 @@ test("gate: a builder's proposal gets no view by itself; the human's click build
   const token = await until(() => a.tokens[0] ?? null, 10_000, "the builder's agent")
   const { key } = await c.call<{ key: string }>('factory.propose', { token, title: 'more', prompt: 'do more' })
   expect((await reach(key, 'proposed')).source).toBe('agent')
-  await Bun.sleep(300)
+  await aTick()
   expect([seen.length, (await item(key)).views]).toEqual([0, undefined])
   expect(await c.call('view.run', { project: p.id, key, name: 'map' })).toEqual({
     name: 'map',

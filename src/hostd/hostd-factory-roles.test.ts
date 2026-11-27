@@ -51,7 +51,7 @@ test("1: a role answers with factory_answer; the builder gets it next, its waiti
   })
   await end(0) // asked: no defect, no turn, no stall; its $ counts
   await until(async () => (await item('ENG-1')).costUsd === 0.5 || null, 10_000, "the turn's $")
-  await Bun.sleep(300) // nothing else comes of it
+  await aTick() // nothing else comes of it
   expect(a.sends).toHaveLength(1)
   expect(await item('ENG-1')).toMatchObject({ state: 'working', turns: 0, attempts: 0, costUsd: 0.5 })
   await c.call('factory.role_answer', { token: r.token, text: 'Yes: src/store, behind tok-s3cr3t-5521.' })
@@ -102,7 +102,7 @@ test("1b: a role's $ is under the item's maxUsd: over it, parked, the ask closed
   await expect(c.call('factory.role_answer', { token: r.token, text: 'the client' })).rejects.toThrow(
     'no open question',
   )
-  await Bun.sleep(300)
+  await aTick()
   expect(a.sends).toHaveLength(1)
 }, 20_000)
 
@@ -284,6 +284,6 @@ test('a role row naming codex past the settings check gets no chat: its question
   await ask('architect', 'Which store?')
   await until(async () => ((await item('ENG-1')).asking?.to === 'human' ? true : null), 10_000, 'to the human')
   expect(await reasons()).toContain("to human: the role's agent is not claude (only claude's is read-only)")
-  await Bun.sleep(300)
+  await aTick()
   expect([a.roles.length, (await c.call<Session[]>('session.list')).length]).toEqual([0, 1])
 }, 20_000)

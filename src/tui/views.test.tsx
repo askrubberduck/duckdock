@@ -27,6 +27,7 @@ import {
   type SessionEvent,
   type Workspace,
 } from '../protocol.ts'
+import { until } from '../test-hostd.ts'
 import { useKeepTop } from './hooks/use-scroll.ts'
 import { reveal, toggleRow, wsRows } from './panel.tsx'
 import { Entry, Omitted, RemoteLine, type Shown, StepsLive, TurnFoot, turnsOf, useLinkClick } from './transcript.tsx'
@@ -741,16 +742,22 @@ test("a click on a link opens its whole URL: a bare one wrapped over two rows, a
     )
   }
   const s = await testRender(<E />, { width: 40, height: 10 })
-  await act(async () => {
-    await s.renderOnce()
-    await Bun.sleep(1200)
-    await s.renderOnce()
-  })
-  const rows = s.captureCharFrame().split('\n')
+  let rows: string[] = []
   const at = (t: string) => {
     const y = rows.findIndex((l) => l.includes(t))
     return [rows[y]!.indexOf(t) + 1, y] as const
   }
+  // The text is styled after its render (tree-sitter): wait until both links are live.
+  const live = async () => {
+    await s.renderOnce()
+    rows = s.captureCharFrame().split('\n')
+    return (
+      ['docs', '4f3f'].every((t) => rows.some((l) => l.includes(t)))
+      && s.renderer.getLinkAt(...at('4f3f')) === url
+      && s.renderer.getLinkAt(...at('docs')) === 'https://example.com/a_b'
+    )
+  }
+  await act(async () => void (await until(live, 5000, 'the links')))
   const [x2, y2] = at('4f3f'),
     [xd, yd] = at('docs')
   expect(y2).toBeGreaterThan(at('https')[1]) // the URL wraps
@@ -793,16 +800,25 @@ async function linkFixture() {
     )
   }
   const s = await testRender(<App />, { width: 50, height: 12 })
-  const settle = () =>
-    act(async () => {
-      await s.renderOnce()
-      await Bun.sleep(1200)
-      await s.renderOnce()
+  // The text is styled after its render (tree-sitter): the label's place once the link under it is u.
+  const settle = async (u: string) => {
+    let at: readonly [number, number] = [0, 0]
+    await act(async () => {
+      at = await until(
+        async () => {
+          await s.renderOnce()
+          const rows = s.captureCharFrame().split('\n'),
+            y = rows.findIndex((l) => l.includes('the docs')),
+            x = (rows[y]?.indexOf('the docs') ?? -1) + 1
+          return x > 0 && s.renderer.getLinkAt(x, y) === u ? ([x, y] as const) : undefined
+        },
+        5000,
+        `the link to ${u}`,
+      )
     })
-  await settle()
-  const rows = s.captureCharFrame().split('\n'),
-    y = rows.findIndex((l) => l.includes('the docs')),
-    x = rows[y]!.indexOf('the docs') + 1
+    return at
+  }
+  const [x, y] = await settle('https://example.com/old')
   return { s, x, y, opened, change, settle }
 }
 
@@ -829,7 +845,7 @@ test('a link that changes under a held press opens nothing', async () => {
   await act(async () => {
     change('https://example.com/new')
   })
-  await settle()
+  await settle('https://example.com/new')
   expect(s.renderer.getLinkAt(x, y)).toBe('https://example.com/new')
   await act(async () => {
     await s.mockMouse.release(x, y)

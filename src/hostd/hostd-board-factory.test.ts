@@ -6,7 +6,7 @@ import { afterEach, expect, test } from 'bun:test'
 import type { BoardChat, Post, Session, Workspace } from '../protocol.ts'
 import { createBoardStore } from './board-store.ts'
 import { openDb } from './db.ts'
-import { cleanup, ids, line, seats, until, waitStatus } from './hostd-harness.ts'
+import { aTick, cleanup, ids, line, seats, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -93,7 +93,7 @@ test('builder and reviewer talk on the board once the verdict is in; before it a
   await l.c.call('board.post', { token, text: `@${reviewer} early-question` })
   await l.c.call('board.say', { project: l.p.id, text: `@${builder} ping-in-review` }) // its tree is under review
   await expect(read(i.token)).rejects.toThrow('only after its verdict or answer')
-  await Bun.sleep(300)
+  await aTick()
   expect(i.sends.some((x) => x.includes('early-question'))).toBe(false) // held: its first look its own
   expect(l.a.sends.some((x) => x.includes('ping-in-review'))).toBe(false)
   const [first, ...rest] = ids(i.sends[0]!)

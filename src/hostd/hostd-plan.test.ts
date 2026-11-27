@@ -179,7 +179,7 @@ test('a Codex plan as it is written goes live, and its approval ends it', async 
   m.emit({ type: 'delta', kind: 'text', id: 'p', chunk: '2. Late.\n' })
   m.emit({ type: 'turn_complete', proposal: { id: 'p', text: '1. Check the result.' } })
   await waitStatus(c, s.id, 'needs-approval')
-  await Bun.sleep(300) // its timer went with the turn: what it gained last never goes out
+  await Bun.sleep(150) // its timer (LIVE_MS 100) went with the turn: what it gained last never goes out
   expect(JSON.stringify(lives())).not.toContain('Late.')
   c.close()
 })

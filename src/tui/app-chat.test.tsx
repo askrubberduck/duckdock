@@ -668,7 +668,7 @@ test('a click on a ticket key in a message opens its ticket popup', async () => 
   for (let i = 0; i < 20 && !(await h.frame()).includes('ENG-142 · In Progress'); i++) {
     const f = await h.until('the message', (s) => s.includes('❯ see ENG-142'))
     await h.mouse.click(...at(f, 'ENG-142'))
-    await Bun.sleep(100)
+    await h.until('the ticket popup', (s) => s.includes('ENG-142 · In Progress'), 100).catch(() => {})
   }
   await h.until('the ticket popup', (s) => s.includes('ENG-142 · In Progress'))
 })

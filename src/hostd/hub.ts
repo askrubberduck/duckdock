@@ -21,6 +21,7 @@ import type { DockSettings } from '../settings-schema.ts'
 import type { Trackers } from '../tickets.ts'
 import { createHubFeed } from './hub-feed.ts'
 import { createHubLine } from './hub-line.ts'
+import { limits } from './limits.ts'
 import type { McpRunner } from './mcp-run.ts'
 import { runFile } from './proc.ts'
 
@@ -28,7 +29,6 @@ import { runFile } from './proc.ts'
 const KEYS = new Set(['host', 'hostname', 'user', 'port'])
 // The hub itself among its kits' targets: no member's alias (an alias has no NUL).
 const SELF = '\0hub'
-const LEAVE_MS = 5000 // how often new connections are joined, and a dropped member off line tried for its hub.leave
 
 // run: this host's MCP servers, offered to the members and run here for their chats.
 // raw: this host's db (the claims); lines: hub.lines changed. dock: the app layer, whose archive to "hub" this hub pulls
@@ -197,10 +197,10 @@ export function createHub(
           (e: Error) => log(`${h.name}: hub.leave: ${e.message}`),
         )
   }
-  // Every LEAVE_MS: the joins of members just connected, the hub.leave of dropped ones back on line.
+  // Every hubLeaveMs: the joins of members just connected, the hub.leave of dropped ones back on line.
   const leaveTimer = setInterval(
     () => (void Promise.all([line.joins(), leaves()]).catch(() => {}), feed.retry(live())),
-    LEAVE_MS,
+    limits.hubLeaveMs,
   )
 
   connect()

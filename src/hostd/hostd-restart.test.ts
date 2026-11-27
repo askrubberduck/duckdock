@@ -6,6 +6,7 @@ import { fake } from '../adapters/fake.ts'
 import { type AdapterEvent, isKind, type Project, type Result, type Session, type SessionEvent } from '../protocol.ts'
 import { openDb } from './db.ts'
 import {
+  aTick,
   chat,
   cleanup,
   client,
@@ -229,7 +230,7 @@ test('a shutdown with hold: its next start resends no cut delivery and halts the
     (await c.call<Result<'factory.list'>>('factory.list', { project: p.id })).halted[p.id]?.by ?? null
   c = await client((await start(home, m.factory)).path)
   expect(await halted()).toBe('the human')
-  await Bun.sleep(300)
+  await aTick()
   const row = (await c.call<Session[]>('session.list')).find((x) => x.id === to.id)!
   expect([m.seen.sends, row.status, row.pending]).toEqual([[], 'idle', 1])
   expect(types(await c.call<SessionEvent[]>('session.events', { session: to.id, since: 0 })).slice(-2)).toEqual([

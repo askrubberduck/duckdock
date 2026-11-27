@@ -4,7 +4,7 @@
 // a relaying client has it (hostd-harness tracker), strict: a key never put is no ticket of the mapping.
 import { afterEach, expect, test } from 'bun:test'
 
-import { cleanup, fakeGh, line, ticketAt, until } from './hostd-harness.ts'
+import { cleanup, fakeGh, line, polls, ticketAt, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -152,7 +152,7 @@ test("the gate's clarify writes not ready to the ticket; only an edit of it retu
     'the clarify on its status',
   )
   tk.put('ENG-1', 'Unclear.', READY) // updatedAt alone (as a comment moves it): no edit, it stays
-  await Bun.sleep(800)
+  await polls(4)
   await why('ENG-1', 'clarify: which screen?')
   tk.put('ENG-1', 'The settings screen.', READY)
   await why('ENG-1', 'no auto rule matches')
@@ -169,7 +169,7 @@ test('a tracker outage enqueues nothing; once it answers, the ticket enters', as
   const { tk, list, why } = await rig({ intake: { status: 'Ready' } })
   tk.listFail = 'linear: 503'
   tk.put('ENG-1', 'x', READY)
-  await Bun.sleep(1000)
+  await polls(5)
   expect((await list()).items).toEqual([])
   tk.listFail = null
   await why('ENG-1', 'no auto rule matches')

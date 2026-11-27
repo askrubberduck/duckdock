@@ -25,6 +25,7 @@ import {
   fakeGh,
   line,
   moveRig,
+  polls,
   seats,
   start,
   temp,
@@ -133,7 +134,7 @@ async function bgTurn(key: string) {
     10_000,
     'turn 1 ended',
   )
-  await Bun.sleep(300)
+  await aTick()
   expect([(await l.item(key)).state, l.a.sends.length]).toEqual(['working', 1]) // no defect, no retry
   return { ...l, emit, s }
 }
@@ -175,7 +176,7 @@ test('a hostd stopped within the grace: its timer reads no closed database', asy
       'the background tasks to end',
     )
     await cleanup()
-    await Bun.sleep(600) // past the grace: a throw there fails this test
+    await Bun.sleep(450) // past the 300 ms grace: a throw there fails this test
   } finally {
     limits.factoryBgGraceMs = grace
   }
@@ -570,7 +571,7 @@ test('its own PR closed unmerged, the merged list unread (gh fails): undecided, 
   ghFails('list', true)
   prIs({ state: 'CLOSED', mergeCommit: null })
   landedIs(outside())
-  await Bun.sleep(600) // polls past it
+  await polls(3) // polls past it
   expect((await item('ENG-29')).state).toBe('pr')
   ghFails('list', false)
   await reach('ENG-29', 'merged')
@@ -583,7 +584,7 @@ test('its own PR closed unmerged, the line halted: it stays pr; resumed, the out
   await c.call('factory.halt', { project: p.id, on: true })
   prIs({ state: 'CLOSED', mergeCommit: null })
   landedIs(outside())
-  await Bun.sleep(600) // polls past it
+  await polls(3) // polls past it
   expect((await item('ENG-30')).state).toBe('pr')
   await c.call('factory.halt', { project: p.id, on: false })
   await reach('ENG-30', 'merged')
@@ -597,7 +598,7 @@ test("its own PR closed unmerged, origin's default branch unread: undecided, it 
   await git(src, ['remote', 'set-url', 'origin', join(src, 'gone')]) // ls-remote fails
   prIs({ state: 'CLOSED', mergeCommit: null })
   landedIs(outside())
-  await Bun.sleep(600) // polls past it
+  await polls(3) // polls past it
   expect((await item('ENG-31')).state).toBe('pr')
   await git(src, ['remote', 'set-url', 'origin', origin])
   await reach('ENG-31', 'merged')
@@ -611,7 +612,7 @@ test('its own PR not closed (gh fails): the item stays, and lands on a later pol
   ghFails('close', true)
   landedIs(outside())
   await until(() => (ghCalls().includes(CLOSE) ? true : null), 10_000, 'a close tried')
-  await Bun.sleep(600) // polls past it
+  await polls(3) // polls past it
   expect((await item('ENG-27')).state).toBe('pr')
   ghFails('close', false)
   await reach('ENG-27', 'merged')
@@ -644,7 +645,7 @@ test("the user drops a pr item by hand; only GitHub's state merges or closes it"
     'dropped',
   )
   prIs({ state: 'MERGED', mergeCommit: { oid: SHA } })
-  await Bun.sleep(600) // polls past it
+  await polls(3) // polls past it
   expect((await item('ENG-22')).state).toBe('dropped')
   expect(
     (await c.call<{ items: FactoryItem[] }>('factory.enqueue', { project: p.id, key: 'ENG-22' })).items[0]!.run,
@@ -804,6 +805,6 @@ test("a builder chat is titled with its ticket; neither its brief nor the agent'
   expect(await title()).toBe('ENG-41 Login works')
   emit({ type: 'title', title: 'Fix the login flow' })
   emit({ type: 'turn_complete', costUsd: 0.5 })
-  await Bun.sleep(300)
+  await aTick()
   expect(await title()).toBe('ENG-41 Login works')
 })

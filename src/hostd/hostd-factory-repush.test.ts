@@ -7,7 +7,7 @@ import { basename, dirname, join } from 'node:path'
 
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, temp, until, seats, ids } from './hostd-harness.ts'
+import { cleanup, commit, fakeGh, line, polls, temp, until, seats, ids } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -132,7 +132,7 @@ test('a worktree with local work the new head lacks is not moved: the item waits
   const forced = await push(true)
   view(forced)
   await until(() => (status().includes(`M2 (the PR head is ${forced.slice(0, 12)}`) ? true : null), 10_000, 'M2')
-  await Bun.sleep(600) // several polls
+  await polls(3) // several polls
   expect((await list()).log.filter((l) => l.reason?.includes('not reviewed')).map((l) => l.reason)).toEqual([
     expect.stringContaining('has commits the PR head lacks'),
   ])
@@ -152,7 +152,7 @@ test('an origin off the approved one holds the merge (M-wait originChanged) till
   const other = await elsewhere(src)
   view(first, true)
   await until(async () => ((await item('ENG-1')).mergeWhy?.code === 'originChanged' ? true : null), 10_000, 'held')
-  await Bun.sleep(400) // several polls
+  await polls(2) // several polls
   expect(merges()).toEqual([])
   await c.call('settings.approveOrigin', { project: p.id, now: other })
   await until(() => (merges().length ? true : null), 10_000, 'the merge')

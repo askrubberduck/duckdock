@@ -106,7 +106,7 @@ test("the human's resume brings it back at once; a probe under way meanwhile cha
   go() // the probe fails, too late
   await until(() => (l.a.sends.length > 1 ? true : null), 10_000, 'the carry-on')
   expect(l.a.sends[1]).toBe(CARRY_ON)
-  await Bun.sleep(500)
+  await aTick()
   expect((await l.list()).providers).toEqual([])
   expect(await l.item('ENG-1')).toMatchObject({ state: 'working', waitUntil: null, reason: null })
   // out again within the hour: the backoff goes on from its waits
