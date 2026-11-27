@@ -10,9 +10,11 @@ import {
   agentNow,
   exitCode,
   failReason,
+  foldCaption,
   foldHead,
   liveLines,
   nowStep,
+  readNote,
   runEnd,
   saidBySub,
   type Step,
@@ -421,6 +423,74 @@ test("a step's title by whether it runs, asks or was cut, or is not known; in bo
         agentNow(undefined, { session: 's', seq: 1, ts: 1, ...get } as Extract<SessionEvent, { type: 'tool_call' }>),
       ).toBe(`${t('act.read')} DD-1`)
     }
+  } finally {
+    setLang(was)
+  }
+})
+
+test('readNote hides empty read output and counts non-empty reads only', () => {
+  const was = locale()
+  try {
+    setLang('en')
+    const ok = { kind: 'read' as const, isError: false }
+    expect(readNote(ok, '')).toBe('')
+    expect(readNote(ok, '     1→a\n     2→b\n')).toBe('Read 2 lines')
+    expect(readNote(ok, 'plain\n')).toBe('Read 1 line')
+    expect(readNote({ kind: 'read', isError: true }, '     1→a\n')).toBe('')
+    expect(readNote(ok, '     1→a\n', true)).toBe('')
+    expect(readNote({ kind: 'skill', isError: false }, '     1→a\n')).toBe('')
+  } finally {
+    setLang(was)
+  }
+})
+
+test('reading a skill or an instruction file shows as a skill or an instruction and folds as one', () => {
+  const was = locale()
+  const ok = { output: '', isError: false }
+  const read = (path: string, name = 'read_file') => stepOf({ name, input: { Path: path }, locations: [{ path }] }, ok)
+  try {
+    setLang('en')
+    const skill = read('/Users/vk/.agents/skills/caveman-help/SKILL.md')
+    expect(skill).toMatchObject({ kind: 'skill', title: 'caveman-help', preview: '' })
+    expect(skill.files).toBeUndefined()
+    expect(readNote(skill, '1→body\n')).toBe('')
+
+    const rule = read('/repo/.agents/rules/frontends.md')
+    expect(rule).toMatchObject({
+      kind: 'read',
+      title: 'Instruction',
+      preview: 'frontends.md',
+      instruction: '/repo/.agents/rules/frontends.md',
+    })
+    expect(rule.files).toBeUndefined()
+    expect(read('/repo/.claude/rules/sql.md', 'Read')).toMatchObject({ title: 'Instruction', preview: 'sql.md' })
+    expect(read('/repo/.gemini/rules/sub/a.md')).toMatchObject({ title: 'Instruction', preview: 'sub/a.md' })
+    expect(read('/repo/AGENTS.md')).toMatchObject({ title: 'Instruction', preview: 'AGENTS.md' })
+    expect(read('/repo/CLAUDE.md', 'Read')).toMatchObject({ title: 'Instruction', preview: 'CLAUDE.md' })
+    expect(read('/repo/GEMINI.md')).toMatchObject({ title: 'Instruction', preview: 'GEMINI.md' })
+    // editing an instruction or skill file stays an edit
+    expect(
+      stepOf({ name: 'edit_file', input: { Path: '/repo/AGENTS.md' }, locations: [{ path: '/repo/AGENTS.md' }] }, ok)
+        .kind,
+    ).toBe('edit')
+    expect(
+      stepOf(
+        {
+          name: 'edit_file',
+          input: { Path: '/repo/.agents/skills/x/SKILL.md' },
+          locations: [{ path: '/repo/.agents/skills/x/SKILL.md' }],
+        },
+        ok,
+      ).kind,
+    ).toBe('edit')
+
+    const plain = read('/repo/src/a.ts')
+    const group = [skill, read('/Users/vk/.agents/skills/caveman-help/SKILL.md'), rule, read('/repo/AGENTS.md'), plain]
+    expect(foldCaption(group)).toBe('read 1 file, 1 skill, 2 instructions')
+    setLang('ru')
+    const ruRule = read('/repo/.agents/rules/frontends.md')
+    expect(ruRule.title).toBe('Инструкция')
+    expect(foldCaption(group)).toBe('прочитал 1 файл, 1 скилл, 2 инструкции')
   } finally {
     setLang(was)
   }

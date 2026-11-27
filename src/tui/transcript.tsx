@@ -37,6 +37,7 @@ import {
   foldHead,
   liveLines,
   quietOut,
+  readNote,
   runEnd,
   stepOf,
   thinkStep,
@@ -58,7 +59,7 @@ import {
   summary,
 } from '../client/store.ts'
 import { ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
-import { changeAt, planHead, readLines, disputeState, toolArg, toolLabel } from '../client/tools.ts'
+import { changeAt, planHead, disputeState, toolArg, toolLabel } from '../client/tools.ts'
 import {
   type Ev,
   type Group,
@@ -908,14 +909,15 @@ export const Entry = memo(
           keep = Math.min(s.preview ? s.preview.length + 2 : 0, Math.floor(room / 3)),
           free = room - keep - end.length,
           wr = why ? Math.min(Math.floor(width / 2) - end.length, Math.floor(free / 2)) - (end ? 3 : 1) : 0
+        const read = r ? readNote(s, r.output, s.isError || denied(i.decision)) : ''
         const right =
           why && wr > 0
             ? ` ${cut(why, wr)}${end && ` ·${end}`}`
             : end
               || (ch
                 ? ` +${ch.add} −${ch.del}`
-                : e.name === 'Read' && r
-                  ? ` ${tn('tool.read', readLines(r.output))}`
+                : read
+                  ? ` ${read}`
                   : shell && runs
                     ? ' ⠋ 0:00:00'
                     : l.state === 'cut'
@@ -985,7 +987,6 @@ export const Entry = memo(
         dup = agent && open && !r?.isError && saidBySub(last?.k === 'text' ? last.e.text : undefined, out)
       const st = agent ? undefined : stepOf(e, r, undefined, runs && !asking) // the closed row's title, open too
       const ch = (r && st?.change) || null
-      const read = e.name === 'Read' && r && !r.isError
       const duck = !ch ? st : undefined
       const name = st ? st.title : t('step.agent'),
         what = ch && st ? st.preview || changeAt(ch) : duck?.glyph ? duck.preview : arg,
@@ -1100,10 +1101,8 @@ export const Entry = memo(
                     text={out}
                     syntax={syntax}
                   />
-                ) : open || read ? (
-                  <text fg={r.isError ? C.err : C.dim}>
-                    {open ? out || t('panel.noOutput') : tn('tool.read', readLines(out))}
-                  </text>
+                ) : open ? (
+                  <text fg={r.isError ? C.err : C.dim}>{out || t('panel.noOutput')}</text>
                 ) : (
                   <FirstLine
                     out={out}
