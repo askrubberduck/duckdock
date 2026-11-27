@@ -1,18 +1,18 @@
 // The readiness card (factory.ready): the facts enqueue checks, read from the ticket now (E1 and E8 among them, never
 // refusing the card); an epic's open children, each with theirs; the brief and the factory's blocks shown are the
 // prompt the builder gets; the line's protected globs. Scripted agents, the tracker as a relaying client has it.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { FactoryReady, Project, Result } from '../protocol.ts'
-import { aTick, cleanup, fakeGh, line, temp, until } from './hostd-harness.ts'
+import { aTick, fakeGh, temp, until, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
 fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 const rig = async (factory: object = {}) => {
-  const l = await line('hang', factory)
+  const l = await h.line('hang', factory)
   l.tk.strict = true
   const ready = (key: string) => l.c.call<FactoryReady>('factory.ready', { project: l.p.id, key })
   return { ...l, ready }
@@ -137,7 +137,7 @@ test('4: E8: no trusted [factory], or a folder that is no git repo, is a red fac
 }, 30_000)
 
 test('factory.enqueue retried with its rid after the item went off the line starts no second run', async () => {
-  const l = await line('held')
+  const l = await h.line('held')
   const first = await l.enqueue('ENG-1', 'x', {}, { rid: 'r-enq' })
   await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
   await l.c.call('factory.stop', { project: l.p.id, key: 'ENG-1' })

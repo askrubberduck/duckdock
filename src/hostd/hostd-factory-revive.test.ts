@@ -1,18 +1,18 @@
 // An item queued again after its worktree's dir was deleted by hand (factory-line.ts start, sessions workspaceRevive):
 // the worktree comes back on its branch, else (the branch gone too) a fresh workspace; never a loop of
 // "workspace dir missing".
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { existsSync, rmSync } from 'node:fs'
 
 import type { Workspace } from '../protocol.ts'
-import { cleanup, fakeGh, line, until } from './hostd-harness.ts'
+import { fakeGh, until, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
 fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 for (const branchGone of [false, true])
   test(`queued again with its worktree dir deleted${branchGone ? ' and its branch' : ''}: works again`, async () => {
-    const { c, p, a, enqueue, item } = await line('hang', { wip: 1 })
+    const { c, p, a, enqueue, item } = await h.line('hang', { wip: 1 })
     await enqueue('ENG-1')
     const was = (await until(
       async () => ((await item('ENG-1')).session ? item('ENG-1') : null),
@@ -44,7 +44,7 @@ for (const branchGone of [false, true])
 // a loop of "archived; restore it first" or "no workspace".
 for (const how of ['archive', 'remove'] as const)
   test(`queued again with its workspace ${how}d: works again`, async () => {
-    const { c, p, a, enqueue, item } = await line('hang', { wip: 1 })
+    const { c, p, a, enqueue, item } = await h.line('hang', { wip: 1 })
     await enqueue('ENG-1')
     const was = (await until(
       async () => ((await item('ENG-1')).session ? item('ENG-1') : null),

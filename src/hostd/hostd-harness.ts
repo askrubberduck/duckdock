@@ -125,19 +125,34 @@ export async function start(home: string, factory: AdapterFactory = fake, usage?
 // One hostd for a whole test file, for its tests that need none of their own (start: a restart, its own home, two
 // hostds, a limit hostd reads at start). use(factory): this test's agent, fake again after it, read at each chat's
 // start. client(): one of it, closed after the test. After each test every project goes (its chats, workspaces and
-// line with it); a test that left a project, a chat, a workspace or a factory item fails, naming them, and the next
-// test gets a fresh hostd. It runs cleanup itself, after that.
+// line with it), then every row (fresh: a removed project's factory items stay in its tables); a test that left a
+// project, a chat or a workspace fails, naming them, and the next test gets a fresh hostd. It runs cleanup itself, after that.
 export function shared() {
   let s: { path: string; stop(): Promise<void> } | undefined,
     home = '',
-    agent: AdapterFactory = fake
+    current: AdapterFactory = fake
   const mine: Client[] = []
+  // The host's rows as a fresh start leaves them: every table empty (an FTS5 table's own, not its shadow tables),
+  // the labs' board on (as start's), no secret, no gate view.
+  const fresh = () => {
+    const db = openDb(home)
+    const names = (sql: string) => (db.raw.query(sql).all() as { name: string }[]).map((x) => x.name)
+    const fts = names("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%'")
+    const tables = names("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").filter(
+      (t) => !fts.some((f) => t.startsWith(`${f}_`)),
+    )
+    db.raw.transaction(() => {
+      for (const t of tables) db.raw.run(`DELETE FROM "${t}"`)
+    })()
+    db.setSettings('labs', { board: true })
+    db.raw.close()
+    rmSync(join(home, 'secrets.json'), { force: true })
+    rmSync(join(home, 'views'), { recursive: true, force: true }) // gate views: only an item leaving the gate drops one
+  }
   const boot = async () => {
     home = await testHome()
-    s = (await startServer(home, () => agent))!
-    const db = openDb(home)
-    db.setSettings('labs', { board: true }) // as start's
-    db.raw.close()
+    s = (await startServer(home, () => current))!
+    fresh()
   }
   const down = async () => {
     await s?.stop()
@@ -153,17 +168,15 @@ export function shared() {
         .filter((r) => r.status === 'rejected')
         .map((r) => `a failed project.remove: ${(r.reason as Error).message}`)
       const left = async () => {
-        const [ps, ss, ws, fs] = await Promise.all([
+        const [ps, ss, ws] = await Promise.all([
           c.call<Project[]>('project.list'),
           c.call<Session[]>('session.list'),
           c.call<Workspace[]>('workspace.list'),
-          c.call<Result<'factory.list'>>('factory.list'),
         ])
         const all = [
           ...ps.map((x) => `project ${x.name}`),
           ...ss.map((x) => `chat ${x.id} ${x.status}`),
           ...ws.map((x) => `workspace ${x.id}`),
-          ...fs.items.map((x) => `factory item ${x.key} ${x.state}`),
         ]
         return all.length ? all : null
       }
@@ -180,10 +193,11 @@ export function shared() {
   beforeAll(boot)
   afterEach(async () => {
     for (const c of mine.splice(0)) c.close()
-    agent = fake
+    current = fake
     let left: string[] | null
     try {
       left = await emptied()
+      if (!left) fresh()
     } catch (e) {
       left = [`its check failed: ${(e as Error).message}`]
     } finally {
@@ -197,14 +211,21 @@ export function shared() {
     throw new Error(`the test left on the shared hostd: ${left.join(', ')}`)
   })
   afterAll(down)
-  return {
-    use: (f: AdapterFactory) => void (agent = f),
+  const self = {
+    use: (f: AdapterFactory) => void (current = f),
     async client() {
       const c = await client(s!.path)
       mine.push(c)
       return c
     },
+    // As line, on this hostd: no own home, no usage.
+    async line(mode: Mode, factory: object = {}, wrap = (f: AdapterFactory) => f) {
+      const a = agent(mode)
+      self.use(wrap(a.factory))
+      return onLine(await self.client(), home, { path: s!.path }, a, factory) // not its stop: the file's
+    },
   }
+  return self
 }
 
 // Minimal NDJSON client. It answers hostd's pings (not in notes) until mute(): then it sends nothing, a hung client.
@@ -827,7 +848,17 @@ export async function line(
   home ??= await temp()
   const a = agent(mode)
   const s = await start(home, wrap(a.factory), usage)
-  const c = await client(s.path)
+  return onLine(await client(s.path), home, s, a, factory)
+}
+
+// A line's project on hostd s (in home) through c, a its agent: as line's.
+export async function onLine<S extends { path: string }>(
+  c: Client,
+  home: string,
+  s: S,
+  a: ReturnType<typeof agent>,
+  factory: object = {},
+) {
   const { src } = await moveRig()
   const p = await c.call<Project>('project.add', { path: src })
   await c.call('settings.setLocal', {

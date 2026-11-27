@@ -1,17 +1,16 @@
 // A builder's factory_already (DD-147): the base does its task already, no commits. Its turn's end claims the base,
 // a reviewer checks it; a pass ends the item in already (no PR, its ticket done and told), a fail sends it back.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { cleanup, fakeGh, ids, line, type Reviewer, seats, until } from './hostd-harness.ts'
-
-afterEach(cleanup)
+import { fakeGh, ids, line, type Reviewer, seats, until, shared } from './hostd-harness.ts'
 
 const { ghCalls, ghReset } = fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 const BODY = '## Goal\nfix\n\n## Acceptance criteria\n- the login works'
 
 async function claimed(factory: object = {}) {
   ghReset()
-  const l = await line('held', { ...seats(1), ...factory })
+  const l = await h.line('held', { ...seats(1), ...factory })
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // the line writes its tracker
   await l.enqueue('ENG-1', BODY)
   await l.reach('ENG-1', 'working')
@@ -77,7 +76,7 @@ test('refused from a chat that builds no item', async () => {
 
 test("without review seats the claim parks for the human, no PR; the human's Done already ends it", async () => {
   ghReset()
-  const l = await line('held')
+  const l = await h.line('held')
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   await l.enqueue('ENG-1', BODY)
   await l.reach('ENG-1', 'working')

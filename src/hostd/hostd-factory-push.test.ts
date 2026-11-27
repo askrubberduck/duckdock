@@ -1,17 +1,17 @@
 // factory notifications: hostd says a project's factory.list changed, on a factory call and on its own moves; a still
 // line says nothing.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { openDb } from './db.ts'
-import { aTick, cleanup, fakeGh, line, until } from './hostd-harness.ts'
+import { aTick, fakeGh, until, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
 fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 test("a factory call and the line's own moves each say factory {project}; a still line says nothing", async () => {
-  const { c, p, a, reach } = await line('held')
+  const { c, p, a, reach } = await h.line('held')
   const said = () => c.notes.filter((n) => n.method === 'factory')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   expect(said().at(-1)?.params).toEqual({ project: p.id }) // with the call, not a tick later
@@ -27,7 +27,7 @@ test("a factory call and the line's own moves each say factory {project}; a stil
 })
 
 test('a factory project changed outside any call says factory {project}: its settings file, another connection', async () => {
-  const { c, p, src, home } = await line('held')
+  const { c, p, src, home } = await h.line('held')
   const said = () => c.notes.filter((n) => n.method === 'factory').length
   await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
   await aTick()

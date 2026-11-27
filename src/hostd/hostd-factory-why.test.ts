@@ -1,18 +1,18 @@
 // Why a run exists (factory.ts whyBlock): its ticket's epic, key and title as the tracker gives them, stored with the
 // item, and the project's goal, both in the builder's first message after the constant parts, redacted.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import type { FactoryReady } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { cleanup, fakeGh, line, until } from './hostd-harness.ts'
+import { fakeGh, until, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
 fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 const SECRET = 'tok-s3cr3t-9931'
 
 test('a ticket with an epic: its title stored and the builder told the epic and the goal, redacted', async () => {
-  const { c, p, a, enqueue, reach, home } = await line('hang', {
+  const { c, p, a, enqueue, reach, home } = await h.line('hang', {
     product: { role: 'pm', goal: `Logins behind ${SECRET}` },
   })
   await c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
@@ -37,7 +37,7 @@ test('a ticket with an epic: its title stored and the builder told the epic and 
 }, 30_000)
 
 test('no epic and no goal: no why line', async () => {
-  const { a, enqueue, reach } = await line('hang')
+  const { a, enqueue, reach } = await h.line('hang')
   expect(await enqueue('ENG-1')).toMatchObject({ parent: null, parentTitle: null })
   await reach('ENG-1', 'working')
   const first = await until(() => a.sends[0] ?? null, 10_000, "the builder's prompt")

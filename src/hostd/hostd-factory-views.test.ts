@@ -1,14 +1,14 @@
 // A factory item's views (factory.ts viewsAt): accept's in its worktree as it enters reviewing, gate's in a detached
 // worktree of origin's head; a failed view never moves the item. Scripted agents, the view's own beside them.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { AdapterFactory, AdapterStart, FactoryItem, Workspace } from '../protocol.ts'
-import { aTick, cleanup, fakeGh, line, until, seats, ids } from './hostd-harness.ts'
+import { aTick, fakeGh, until, seats, ids, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
 fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 const SERVE = 'python3 -m http.server $PORT --bind 127.0.0.1'
 // Builder and reviewer chats have duckdock's MCP server; a view's has none: its turn ends, or "!exit" fails it.
@@ -39,7 +39,7 @@ const viewing =
 
 test('accept: views run as the item enters reviewing; a failed one leaves its path as it was', async () => {
   const seen: (AdapterStart & { text?: string })[] = []
-  const { c, p, a, enqueue, item, list, reach } = await line('commit', { ...seats(1) }, undefined, viewing(seen))
+  const { c, p, a, enqueue, item, list, reach } = await h.line('commit', { ...seats(1) }, viewing(seen))
   await c.call('settings.setLocal', {
     project: p.id,
     patch: {
@@ -95,7 +95,7 @@ test('accept: views run as the item enters reviewing; a failed one leaves its pa
 
 test("gate: a proposed item's view runs in a detached worktree, gone once the item leaves the gate", async () => {
   const seen: (AdapterStart & { text?: string })[] = []
-  const { c, p, enqueue, item } = await line('commit', {}, undefined, viewing(seen))
+  const { c, p, enqueue, item } = await h.line('commit', {}, viewing(seen))
   await c.call('settings.setLocal', {
     project: p.id,
     patch: { views: { map: { at: ['gate'], serve: SERVE, prompt: '{stage}[{range}]' } } },
@@ -117,7 +117,7 @@ test("gate: a proposed item's view runs in a detached worktree, gone once the it
 
 test('gate: two views and a click at once share one worktree, the only one made', async () => {
   const seen: (AdapterStart & { text?: string })[] = []
-  const { c, p, home, enqueue, item } = await line('commit', {}, undefined, viewing(seen))
+  const { c, p, home, enqueue, item } = await h.line('commit', {}, viewing(seen))
   await c.call('settings.setLocal', {
     project: p.id,
     patch: {
@@ -139,7 +139,7 @@ test('gate: two views and a click at once share one worktree, the only one made'
 
 test("gate: a builder's proposal gets no view by itself; the human's click builds it", async () => {
   const seen: (AdapterStart & { text?: string })[] = []
-  const { c, p, a, enqueue, reach, item } = await line('hang', {}, undefined, viewing(seen))
+  const { c, p, a, enqueue, reach, item } = await h.line('hang', {}, viewing(seen))
   await c.call('settings.setLocal', {
     project: p.id,
     patch: { views: { map: { at: ['gate'], serve: SERVE, prompt: 'm' } } },
@@ -161,7 +161,7 @@ test("gate: a builder's proposal gets no view by itself; the human's click build
 
 test('gate: a view taken out of the settings while its build waits ends failed, never left building', async () => {
   const seen: (AdapterStart & { text?: string })[] = []
-  const { c, p, enqueue, item } = await line('commit', {}, undefined, viewing(seen))
+  const { c, p, enqueue, item } = await h.line('commit', {}, viewing(seen))
   await c.call('settings.setLocal', {
     project: p.id,
     patch: {
@@ -185,7 +185,7 @@ test('gate: a view taken out of the settings while its build waits ends failed, 
 
 test('gate: a build still queued when its item is killed leaves no entry, never left building', async () => {
   const seen: (AdapterStart & { text?: string })[] = []
-  const { c, p, enqueue, item } = await line('commit', {}, undefined, viewing(seen))
+  const { c, p, enqueue, item } = await h.line('commit', {}, viewing(seen))
   await c.call('settings.setLocal', {
     project: p.id,
     patch: {
