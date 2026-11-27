@@ -12,6 +12,7 @@ import {
   approvalOf,
   codex,
   codexInput,
+  codexReview,
   codexUsage,
   decisionReply,
   listCommands as listCodexCommands,
@@ -563,6 +564,8 @@ test('codex: /review starts a review; /skill sends the skill with the text', asy
       { type: 'skill', name: 'fix-it', path: '/u/fix-it/SKILL.md' },
     ])
     expect(codexInput('/nope x', undefined, [])).toEqual([{ type: 'text', text: '/nope x', text_elements: [] }])
+    // only /review itself, its argument after a space, starts one
+    for (const t of ['/reviewer', 'please /review']) expect(codexReview(t, () => false)).toBeNull()
   } finally {
     await a.stop()
   }

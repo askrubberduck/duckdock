@@ -250,6 +250,29 @@ test('agy: a turn per user_input step at its time, each generation to the turn o
 // The price of a turn's usage.
 const t = (i: number, o: number, r = 0, w = 0) => ({ in: i, out: o, cacheRead: r, cacheWrite: w })
 
+// The rate card where a turn's price reaches the human: one row a rate, dollars for the tokens given.
+const long1h = () => {
+  const by = new Map<string, TurnUsage>()
+  addRequest(by, 'claude-haiku-5-5', t(0, 0, 0, 200_000), { cache1h: 200_000 }) // over 100K: the long tier
+  const u = by.get('claude-haiku-5-5')!
+  expect(u.long1h).toBe(200_000)
+  return priceOf('claude-haiku-5-5', u.tokens, u.long, u)
+}
+test.each<[string, () => number | null, number]>([
+  ['Sonnet 5.5 input, per million', () => priceOf('claude-sonnet-5-5', t(1_000_000, 0)), 2],
+  ['Sonnet 5.5 cache reads 0.05× input', () => priceOf('claude-sonnet-5-5', t(0, 0, 2_000_000, 0)), 0.2],
+  ['Sonnet 5.5 5-minute cache writes $2.50', () => priceOf('claude-sonnet-5-5', t(0, 0, 0, 2_000_000)), 5],
+  ['gpt-6.1 cache read and write', () => priceOf('gpt-6.1-sol', t(0, 0, 1_000_000, 1_000_000)), 0.1 + 2.5],
+  ['Opus 5.5 5-minute writes $5 (1.25× input)', () => priceOf('claude-opus-5-5', t(0, 0, 0, 1_000_000)), 5],
+  [
+    'Opus 5.5 1-hour writes $8 (2× input)',
+    () => priceOf('claude-opus-5-5', t(0, 0, 0, 1_000_000), undefined, { cache1h: 1_000_000 }),
+    8,
+  ],
+  ['a claude web search adds $0.01', () => priceOf('claude-opus-5-5', t(0, 0), undefined, { webSearches: 3 }), 0.03],
+  ["a long request's 1-hour writes pay the long tier's 2× input ($0.50)", long1h, 0.2],
+])('price: %s', (_, price, usd) => expect(price()!).toBeCloseTo(usd, 10))
+
 test('a request over the long-context threshold pays the long tier, whole; a turn sums its requests', () => {
   const by = new Map<string, TurnUsage>()
   addRequest(by, 'claude-haiku-5-5', t(10_000, 1_000, 80_000, 10_000)) // a 100K prompt: short

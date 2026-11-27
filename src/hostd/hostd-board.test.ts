@@ -82,10 +82,16 @@ test("a reply is about its post's tickets: it gets their tags, a longer key it n
 
 test("a post is stored with its tags; board.read gives others' posts since the cursor, then none", async () => {
   const { c, a, b, x, post } = await rig()
-  const r = await post(a.token, `on #dd-7: @${b.id} look; @${x.id} @${a.id} @human`)
+  // a mail address (a@<id>) and an unknown id are no tags
+  const mail = await post(a.token, `mail a@${b.id}, ask @unknown`)
+  expect(mail.tags).toEqual([])
+  const r = await post(a.token, `on #dd-7: @${b.id} look; @${x.id} @${a.id} @human @${b.id} #DD-7`) // each tag once
   expect(r.tags).toEqual([{ kind: 'ticket', ref: 'DD-7' }, { kind: 'chat', ref: b.id }, { kind: 'human' }])
   expect(r.author).toEqual({ kind: 'chat', id: a.id, title: a.title, handle: a.handle })
-  expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts.map((p) => p.id)).toEqual([r.id])
+  expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts.map((p) => p.id)).toEqual([
+    mail.id,
+    r.id,
+  ])
   expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts).toEqual([])
   expect((await c.call<{ posts: Post[] }>('board.read', { token: a.token })).posts).toEqual([]) // its own
   expect((await c.call<{ posts: Post[] }>('board.read', { token: x.token })).posts).toEqual([]) // another project's board

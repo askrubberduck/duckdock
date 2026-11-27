@@ -132,6 +132,10 @@ test('claude: a compaction and a prompt suggestion stream nothing; only the turn
     ' delta turn_started assistant_text', // its first deltas come before its first message
     ' suggestion',
   ])
+  // a blank suggestion is none
+  expect(
+    mapClaudeMessage({ type: 'prompt_suggestion', suggestion: '  ', uuid: 'u', session_id: 's' } as any, cost),
+  ).toEqual([])
   const text = (t: 'delta' | 'assistant_text') =>
     evs
       .flatMap((e) =>
