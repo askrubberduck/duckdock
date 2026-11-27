@@ -140,7 +140,8 @@ function procItems(
   { setProcs }: { setProcs: HostInfo['setProcs'] },
 ): Item[] {
   const p = procs.host === host ? procs.p : undefined
-  const load = (sys?.host === host && sys.s) || p?.load
+  // open: the process sample its rows below render; closed: host.system's, which keeps polling
+  const load = procs.open && p ? p.load : (sys?.host === host && sys.s) || p?.load
   const rows = load ? loadRows(load) : null
   const cpu = rows?.[0],
     mem = rows?.[1]

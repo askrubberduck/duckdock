@@ -299,9 +299,9 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
   const runs = host.filter((r) => r.run).map((r) => r.left)
   expect(runs[0]).toBe('log in claude') // the first a row selects
   expect(runs).toContain('log in GitHub')
-  expect(host.some((r) => r.left.startsWith('Resources: CPU 6% 62% · MEM'))).toBe(true)
+  expect(host.some((r) => r.left.startsWith('Resources: CPU 6% 42% · MEM'))).toBe(true)
   expect(host.some((r) => r.left.includes('■ DD  OVERALL'))).toBe(true)
-  expect(host.some((r) => r.left.includes('CPU     6%    62%'))).toBe(true)
+  expect(host.some((r) => r.left.includes('CPU     6%    42%'))).toBe(true)
   expect(host.some((r) => r.left.startsWith('hostd  '))).toBe(true)
   expect(host.some((r) => r.left.startsWith('load ('))).toBe(false)
   const u = await d.mock.call('local', 'agent.usage', { agent: d.cur.session.agent })

@@ -2433,8 +2433,8 @@ export interface HostSystem extends HostLoad {
   hostd: { version: string; pid: number; startedAt: number }
 }
 export type { HostGpu } from './external-schema.ts'
-// One process of hostd's tree. cpu: % of the whole host (0..100, normalized by cores) since the previous sample;
-// session, script: what started a root.
+// One process of hostd's tree. cpu: % of the whole host (0..100, normalized by cores): Linux since the previous
+// sample, macOS ps's recent average; session, script: what started a root.
 export interface HostProc {
   pid: number
   ppid: number
