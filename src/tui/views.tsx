@@ -36,6 +36,8 @@ const mix = (a: string, p: number, b: string) =>
     .join('')
 // dim and faint are the TUI's own steps, darker than the app's --fg-muted/--fg-faint; links are the accent.
 // Terminal-only, no app counterpart: bright, diffAdd, diffDel.
+// The categorical palette (tokens.css --series-*): a project's colour in the all-projects feed, as the app's.
+export const SERIES = Array.from({ length: 8 }, (_, i) => tok(`--series-${i + 1}`))
 export const C = {
   text: tok('--fg'),
   dim: '#a1a1aa',

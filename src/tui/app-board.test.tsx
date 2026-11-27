@@ -39,3 +39,40 @@ test('a paste goes to the board prompt, its lines as one line, and posts with en
     expect.objectContaining({ text: 'pasted lines' }), // trimmed by enter
   ])
 })
+
+// The list's All projects row (DD-239): every project's posts, each its project's; the prompt names where a post goes,
+// ctrl+p cycles it, and enter posts to that project alone.
+test('all projects: the list row opens them, the prompt names its project, ctrl+p picks another, enter posts there', async () => {
+  const h = await onPr42('B', { labs: ['board'] })
+  await h.until('the board', (s) => s.includes('post: '))
+  await h.keys('Tab', 'Up', 'Up') // All, @you, All projects
+  const to = (s: string) => /to (\S+)› /.exec(s)?.[1]
+  const first = to(await h.until('all projects', (s) => s.includes('Feed · All projects') && !!to(s)))
+  await h.keys('Tab', 'C-p')
+  await h.until('another project', (s) => !!to(s) && to(s) !== first)
+  await h.type('to the other')
+  await h.keys('Enter')
+  await h.until('posted', (s) => s.includes('to the other'))
+  const says = h.calls.filter(([, m]) => m === 'board.say')
+  expect(says).toHaveLength(1)
+  // a project's row filters to it (the others' boards are empty in the mock); Up goes back to All
+  await h.keys('Tab', 'Down', 'Down', 'Down')
+  await h.until('one project', (s) => !s.includes('to the other') && s.includes('No posts yet'))
+  await h.keys('Up', 'Up', 'Up')
+  await h.until('all again', (s) => s.includes('to the other'))
+  // a reply begun in All still posts once a project row hides its post
+  await h.keys('Tab', 'r')
+  await h.until('replying', (s) => /replying to You/.test(s))
+  await h.keys('Tab', 'Down', 'Down', 'Down', 'Tab')
+  await h.until('filtered', (s) => !s.includes('to the other'))
+  await h.type('late reply')
+  await h.keys('Enter')
+  await h.until('replied', () => h.calls.filter(([, m]) => m === 'board.say').length === 2)
+  expect(h.calls.filter(([, m]) => m === 'board.say').at(-1)![2]).toMatchObject({
+    text: 'late reply',
+    parent: expect.any(String),
+  })
+  const [host, , p] = says[0]!
+  const projects = h.calls.filter(([, m]) => m === 'board.list').map(([x, , q]) => `${x}/${(q as any).project}`)
+  expect(projects).toContain(`${host}/${(p as any).project}`)
+})

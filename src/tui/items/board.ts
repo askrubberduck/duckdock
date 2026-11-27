@@ -8,6 +8,7 @@ import {
   viewKey,
   who,
   type BoardFilter,
+  type FeedScope,
   type sideOf,
 } from '../../client/board.ts'
 import { duckLabel } from '../../client/ducks.ts'
@@ -17,7 +18,7 @@ import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Channel, FactoryItem, Post, Session } from '../../protocol.ts'
 import { cut } from '../keys.ts'
-import { C } from '../views.tsx'
+import { C, SERIES } from '../views.tsx'
 import type { Cell, Item, Pop } from './pop.ts'
 
 export const filterOf = (p: Pop): BoardFilter => (p.k === 'menu' && p.bf) || { k: 'all' }
@@ -45,7 +46,39 @@ const optionsLine = (p: Post, picked: string | undefined, pad: string): Cell[] =
 ]
 // The board's views in its list's order (↑↓ walks them): @you, All, No label, the labels in work, done, the chats,
 // Hidden; each with its glyph, name, colour and count.
-type View = { f: BoardFilter; glyph: string; name: string; fg: string; n: number }
+// key: the list's own (viewKey of f, else ALL or a project's p:<key> in all projects); only: the project it filters to.
+type View = { f: BoardFilter; glyph: string; name: string; fg: string; n: number; key?: string; only?: string }
+export const keyOf = (v: Pick<View, 'f' | 'key'>) => v.key ?? viewKey(v.f)
+// The board's key of the view it shows.
+export const shownKey = (b: Pick<BoardPop, 'bf' | 'only'>) => (b.only ? `p:${b.only}` : viewKey(b.bf ?? { k: 'all' }))
+// All projects' row, over a project's list: its posts for the human, summed.
+export const ALL = 'projects'
+export const allRow = (n: number): View => ({
+  key: ALL,
+  f: { k: 'all' },
+  glyph: '◇',
+  name: t('board.allProjects'),
+  fg: C.text,
+  n,
+})
+// All projects' list (DD-239): @you, All, then each project, a filter of All; you: the posts waiting for the human,
+// in a project (its key) or in all.
+export function allViewsOf(scopes: readonly FeedScope[], you: (key?: string) => number): View[] {
+  return [
+    { f: { k: 'you' }, glyph: '⚑', name: t('board.you'), fg: C.warn, n: you() },
+    { f: { k: 'all' }, glyph: '≡', name: t('board.all'), fg: C.text, n: 0 },
+    ...scopes.map((s) => ({
+      key: `p:${s.key}`,
+      only: s.key,
+      f: { k: 'all' as const },
+      glyph: '■',
+      name: s.name,
+      fg: projectFg(s),
+      n: you(s.key),
+    })),
+  ]
+}
+export const projectFg = (s: Pick<FeedScope, 'n'>) => SERIES[s.n % SERIES.length]!
 export function viewsOf(side: Side): View[] {
   const label = (l: Side['labels'][number], done: boolean): View => ({
     f: { k: 'ticket', key: l.key },
@@ -86,16 +119,15 @@ export function viewsOf(side: Side): View[] {
     { f: { k: 'hidden' }, glyph: '–', name: t('board.hidden'), fg: C.dim, n: 0 },
   ]
 }
-// The view ↑ or ↓ of f in the list.
-export function stepView(side: Side, f: BoardFilter, d: number): BoardFilter {
-  const vs = viewsOf(side),
-    i = vs.findIndex((v) => viewKey(v.f) === viewKey(f))
-  return vs[Math.max(0, Math.min(vs.length - 1, i + d))]!.f
+// The view ↑ or ↓ of the one shown (its key) in the list.
+export function stepView(vs: readonly View[], on: string, d: number): View {
+  const i = vs.findIndex((v) => keyOf(v) === on)
+  return vs[Math.max(0, Math.min(vs.length - 1, i + d))]!
 }
 // The list beside the feed, w wide: the view shown reversed (bright while the list has the keys), each count at the end.
-export function boardList(side: Side, f: BoardFilter, focus: boolean, w: number): Cell[][] {
-  return viewsOf(side).map((v) => {
-    const on = viewKey(v.f) === viewKey(f),
+export function boardList(vs: readonly View[], at: string, focus: boolean, w: number): Cell[][] {
+  return vs.map((v) => {
+    const on = keyOf(v) === at,
       n = v.n ? ` ${v.n}` : ''
     return [
       [
@@ -108,12 +140,11 @@ export function boardList(side: Side, f: BoardFilter, focus: boolean, w: number)
   })
 }
 // The list as one line of tabs (a narrow board): from the view shown on, cut to w.
-export function boardTabs(side: Side, f: BoardFilter, focus: boolean, w: number): Cell[] {
-  const vs = viewsOf(side),
-    i = Math.max(
-      0,
-      vs.findIndex((v) => viewKey(v.f) === viewKey(f)),
-    )
+export function boardTabs(vs: readonly View[], at: string, focus: boolean, w: number): Cell[] {
+  const i = Math.max(
+    0,
+    vs.findIndex((v) => keyOf(v) === at),
+  )
   let left = w
   const out: Cell[] = []
   for (const v of [...vs.slice(i), ...vs.slice(0, i)]) {
@@ -194,27 +225,32 @@ export function boardItems(
     posts,
     filter,
     muted = [],
-    sessions,
+    sessions: all,
     w,
+    where,
   }: {
     posts: readonly Post[]
     filter: BoardFilter
     muted?: readonly string[]
     sessions: readonly Session[]
     w: number
+    where?: (p: Post) => { name: string; fg: string; sessions: readonly Session[] } | undefined // all projects': its project
   },
   { view }: { view: (ps: Post[]) => unknown },
 ): Item[] {
   const ths = threads(posts, filter, muted)
   if (!ths.length) return [{ left: t('board.empty'), right: '', fg: C.dim }]
-  const title = (id: string) => sessions.find((s) => s.id === id)?.title || id
   const item = (p: Post, pad: string, open: () => unknown): Item => {
+    const at = where?.(p),
+      sessions = at?.sessions ?? all,
+      title = (id: string) => sessions.find((s) => s.id === id)?.title || id
     const a = p.author,
       muted = a.kind === 'chat' && !!sessions.find((s) => s.id === a.id)?.muted,
       to = p.tags.flatMap((x) => (x.kind === 'chat' ? [`${title(x.ref)}${p.woke.includes(x.ref) ? ' ✓' : ''}`] : []))
     const head: Cell[] = [
       [`${hhmm(p.ts)} `, C.dim],
       [pad, C.dim],
+      ...(at ? [[`${at.name} `, at.fg] satisfies Cell] : []),
       [who(a, sessions), a.kind === 'human' ? C.accentText : C.text, 'b'],
       ...((h) => (h ? [[` @${h}`, C.dim] satisfies Cell] : []))(
         a.kind === 'chat' ? (sessions.find((s) => s.id === a.id)?.handle ?? a.handle) : undefined,
@@ -233,7 +269,17 @@ export function boardItems(
       right: '',
       lines:
         v.kind === 'note' && v.quiet
-          ? [[[cut(`${hhmm(p.ts)} ${pad}${who(a, sessions)} → ${to.join(', ')} · ${v.summary}`, w), C.dim]]]
+          ? [
+              [
+                [
+                  cut(
+                    `${hhmm(p.ts)} ${pad}${at ? `${at.name} ` : ''}${who(a, sessions)} → ${to.join(', ')} · ${v.summary}`,
+                    w,
+                  ),
+                  C.dim,
+                ],
+              ],
+            ]
           : [
               head,
               [[cut(`${' '.repeat(6)}${pad}${g}`, w), fg]],

@@ -5046,6 +5046,30 @@ button.model-chip.inh .chip-val {
   font: 500 var(--text-2xs)/1 var(--font-mono);
   color: var(--fg);
 }
+/* the all-projects feed (board-all.tsx): a project's colour, a post's project, the project switch */
+.bd .pc,
+.menu .pc {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--pc);
+}
+.bd-pj {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--fg-muted);
+  font-size: var(--text-2xs);
+}
+.bd-sw {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
 .bd-compose {
   position: relative;
   display: flex;

@@ -606,6 +606,7 @@ export function App({ deps }: { deps: AppDeps }) {
               muted: board.muted,
               sessions: sessionsOf(m.host!),
               w: boardFeedW(cols),
+              ...(board.where && { where: board.where }),
             },
             { view: board.view },
           )
@@ -1221,7 +1222,8 @@ export function App({ deps }: { deps: AppDeps }) {
     scopeOf: prompts.scopeOf,
     posts: board.posts,
     items: board.items,
-    side: board.side,
+    views: board.views,
+    target: board.target,
     channels: board.channels,
     formFields: form.formFields,
     formPrompt: form.formPrompt,

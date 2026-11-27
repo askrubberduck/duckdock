@@ -61,6 +61,7 @@ export type PostDeps = {
   mute: (s: Session) => void
   answer: (p: Post, label: string) => void
   join: (p: Post) => (() => void) | undefined // a channel's call to the human, not taken yet: its Join
+  where?: (p: Post) => ReactNode // its project, in the all-projects feed (board-all.tsx)
 }
 
 export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDeps) {
@@ -114,6 +115,7 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
           name="bell"
           size={11}
         />
+        {d.where?.(p)}
         {t('board.factory')}
         {to}
         <span>{v.summary}</span>
@@ -122,6 +124,7 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
     )
   const head = groupHead(prev, p) && (
     <>
+      {d.where?.(p)}
       <b>{who(p.author, d.chats)}</b>
       {(s?.handle ?? (p.author.kind === 'chat' ? p.author.handle : undefined)) && (
         <span className="hdl">@{s?.handle ?? (p.author.kind === 'chat' && p.author.handle)}</span>

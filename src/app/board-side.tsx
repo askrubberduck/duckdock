@@ -1,14 +1,18 @@
 /** @jsxImportSource react */
 // The board's list beside its feed (sideOf): @you, All, No label, the labels in work by freshness (muted ones pale, last),
 // Done folded, the project's chats. Each is a view of the one feed; its unread count is per view.
-import type { MouseEvent, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 
-import { viewKey, type BoardFilter, type BoardLabel, type sideOf } from '../client/board.ts'
+import { feedScopes, scopeOf, viewKey, type BoardFilter, type BoardLabel, type sideOf } from '../client/board.ts'
 import { duckLabel } from '../client/ducks.ts'
 import { FACTORY_LOOK } from '../client/look.ts'
+import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import type { ProjectId } from '../protocol.ts'
 import { DuckMark } from './board-post.tsx'
+import { scopeMenu } from './items/board.ts'
 import { Icon } from './ui/icons.tsx'
+import { MenuButton } from './ui/menu.tsx'
 
 export type SideModel = { side: ReturnType<typeof sideOf>; f: BoardFilter; doneOpen: boolean; archOpen: boolean }
 export type SideActions = {
@@ -132,5 +136,50 @@ export function boardSide(
         ),
       )}
     </nav>
+  )
+}
+
+// The crumb's switch (DD-239): All projects, or one project's feed; a project's colour as the factory's lanes.
+export type FeedGo = (o: { host: string; project: ProjectId; all?: true }) => void
+const pcOf = (n: number) => ({ '--pc': `var(--series-${(n % 8) + 1})` }) as CSSProperties
+export const dot = (n: number) => (
+  <i
+    className="pc"
+    style={pcOf(n)}
+  />
+)
+
+// The crumb's switch: All projects or one project's feed.
+export function ScopeSwitch({
+  host,
+  project,
+  all,
+  go,
+}: {
+  host: string
+  project: ProjectId
+  all?: boolean
+  go: FeedGo
+}) {
+  const scopes = feedScopes(state.hosts, { host, project }),
+    cur = all ? undefined : scopeOf(scopes, host, project)
+  return (
+    <MenuButton
+      className="chip sm bd-sw"
+      label={t('board.pickProject')}
+      items={() =>
+        scopeMenu(
+          { scopes, on: cur?.key ?? (all ? null : '') },
+          { pick: (s) => go(s ? { host: s.host, project: s.project } : { host, project, all: true }), dot },
+        )
+      }
+    >
+      {cur && dot(cur.n)}
+      {cur?.name ?? (all ? t('board.allProjects') : project)}
+      <Icon
+        name="chevronDown"
+        size={11}
+      />
+    </MenuButton>
   )
 }
