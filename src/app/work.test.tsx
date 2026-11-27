@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
@@ -8,11 +8,15 @@ import { item, log, view } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { key, select, state } from '../client/store.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
+import { until } from '../test-hostd.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { all } from './factory-harness.tsx'
 import { boardDialogEsc } from './modals.tsx'
 import { setLinks } from './models.tsx'
+import { workPoll } from './work-item.tsx'
 import { Pips, Work } from './work.tsx'
+
+afterEach(() => void (workPoll.ms = 3000)) // a test that set it short and failed
 
 // The board's hooks run in OpenTUI's test renderer (as strip.test's); its tree is read, and its rows pressed, without a
 // DOM. document: MenuButton's popover listeners only.
@@ -373,6 +377,7 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
       (x) => (el = x),
     )
   }
+  workPoll.ms = 50 // the page's next factory.list comes soon
   const s = await testRender(<Host />, { width: 20, height: 2 })
   const frame = () =>
     act(async () => {
@@ -397,11 +402,7 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
   // merged and released: the release station done, with its version
   ;((it = item({ state: 'merged', asking: null, release: 'v0.2.95' })),
     (rows = [...rows, { ...pr, ts: at + 180_000, from: 'pr', to: 'merged', reason: 'a'.repeat(40) }]))
-  await act(async () => {
-    await Bun.sleep(3100)
-    await s.renderOnce()
-  }) // the page's next factory.list
-  await frame()
+  await until(async () => (await frame(), /v0\.2\.95/.test(html())), 5000, "the page's next factory.list")
   expect(stations().filter((x) => x.startsWith('release'))).toEqual(['release:d'])
   expect(html()).toMatch(/data-station="release"[^>]*>.*?v0\.2\.95/)
   s.renderer.destroy()

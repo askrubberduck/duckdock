@@ -542,7 +542,7 @@ test('archive stops a chat mid-turn and keeps it; archived it takes no send, tag
   expect(
     (await c.call<{ chats: { id: string }[] }>('board.read', { token: a.token })).chats.map((x) => x.id),
   ).not.toContain(b.id)
-  await Bun.sleep(300)
+  await Bun.sleep(150)
   expect(wakes()).toEqual([])
   // kept: in the list with its log
   expect((await c.call<Session[]>('session.list')).find((x) => x.id === b.id)?.archivedAt).toBe(s.archivedAt)

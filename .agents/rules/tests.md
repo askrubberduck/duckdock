@@ -17,8 +17,12 @@ paths:
   to the `--path-ignore-patterns` of `test:ui` and to the paths of `test:core`. `test:ui` stays pure.
 - Commit only tests that pin a contract or a regression. Keep TDD steps and tests of implementation details in a
   `__scratch__/` directory beside the code. Git ignores it, and bun runs it. Delete it when the work lands.
-- A test waits for a state by the clock (`until`, `waitStatus`), never by a fixed sleep or a count of polls. Use a
-  sleep only after that wait, for a thing that must not occur.
+- A test waits for a state by the clock (`until`, `waitStatus`), never by a fixed sleep or a count of polls. After
+  that wait, for a thing that must not occur, wait for the factory's own runs (`aTick`, `polls(n)` in
+  `hostd-harness.ts`), or advance fake timers (`jest.advanceTimersByTime`). Use a sleep only for a timer that neither
+  reaches, and size it to that timer.
+- A hostd interval that a test waits past is a field of `limits` (`src/hostd/limits.ts`), set short in
+  `src/test-setup.ts`. Never a constant that a test must outwait.
 - hostd moves on from some states by itself (a reason that a tick clears, an item that a sync drops). Read such a
   state from the journal (`factory.list`'s `log`), not from the item.
 - A test that fails under `bun run test:all` and passes alone two times is a load flake. Say so in the PR. Do not fix

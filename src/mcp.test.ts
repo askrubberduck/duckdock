@@ -556,10 +556,14 @@ test('concurrent first calls share one hostd connection; replies in chunks reach
     }) + '\n'
   void p.stdin.write(call(1, 'a') + call(2, 'b'))
   void p.stdin.flush()
-  await Bun.sleep(300)
+  // Both answers out before the ping and the EOF.
+  const rd = p.stdout.getReader()
+  let raw = ''
+  while (!/"id":1\b/.test(raw) || !/"id":2\b/.test(raw)) raw += await more(rd, 'mcp')
   void p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'ping' }) + '\n')
   void p.stdin.end()
-  const out = (await new Response(p.stdout).text())
+  for (let c; !(c = await rd.read()).done;) raw += new TextDecoder().decode(c.value)
+  const out = raw
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l))

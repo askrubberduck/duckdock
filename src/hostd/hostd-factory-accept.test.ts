@@ -16,7 +16,7 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, cleanup, client, commit, line, start, until, seats, ids } from './hostd-harness.ts'
+import { agent, aTick, cleanup, client, commit, line, start, until, seats, ids } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -113,7 +113,7 @@ test("1: a failed criterion disputed waits for the human, the builder's turn unj
   expect((await item('ENG-1')).dispute!.why).not.toContain('tok-s3cr3t-8812') // the agent's text, redacted
   const turns = (await item('ENG-1')).turns
   await end(1) // disputing: no defect, no turn, no retry
-  await Bun.sleep(300)
+  await aTick()
   expect(a.sends).toHaveLength(2)
   expect(await item('ENG-1')).toMatchObject({ state: 'working', attempts: 1, turns })
   await decide('drop')
@@ -164,7 +164,7 @@ test('1b: an open dispute outlives a restart, its builder unjudged; a stop close
   const b = agent('held')
   const c2 = await client((await start(home, b.factory)).path)
   const it = async () => await c2.call<{ items: FactoryItem[]; log: { reason: string | null }[] }>('factory.list', {})
-  await Bun.sleep(500)
+  await aTick()
   expect((await it()).items[0]).toMatchObject({ state: 'working', attempts: 1, dispute: { criterion: 'c2' } })
   expect(b.sends).toHaveLength(0) // not judged: no defect sent
   await c2.call('factory.stop', { project: p.id, key: 'ENG-1' })
@@ -299,7 +299,7 @@ test("5: enqueued with acceptor human under a role's level, the human accepts; c
     { kind: 'research', prompt: 'ENG-1: why are logins slow?', acceptor: 'human' },
   )
   expect((await deliver(0, 1)).acceptor).toBe('human')
-  await Bun.sleep(300)
+  await aTick()
   expect(a.roles).toHaveLength(0) // no role chat
   await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })
   expect((await item('ENG-1')).acceptedBy).toBe('human')

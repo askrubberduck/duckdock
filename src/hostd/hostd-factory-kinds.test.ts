@@ -16,7 +16,7 @@ import {
 import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-line.ts'
-import { agent, cleanup, client, fakeGh, line, start, tracker, until, seats, ids } from './hostd-harness.ts'
+import { agent, aTick, cleanup, client, fakeGh, line, start, tracker, until, seats, ids } from './hostd-harness.ts'
 
 afterEach(cleanup)
 const { ghCalls, ghReset } = fakeGh()
@@ -318,7 +318,7 @@ test("accept with the repo's tracker: the document as a comment, then done; trac
     calls = []
     await accept('accept', 'good')
     if (!tracker) {
-      await Bun.sleep(500)
+      await Bun.sleep(500) // the accept's own tracker write, not a tick's
       expect(calls).toEqual([])
       continue
     }
@@ -420,7 +420,7 @@ test('the comment is capped whole (header, note, document); a failed comment lea
       10_000,
       "the failure's note",
     )
-    await Bun.sleep(300)
+    await aTick()
     expect(calls.some((x) => x.variables?.input?.stateId === 'st-done')).toBe(false)
   }
 }, 40_000)
@@ -435,7 +435,7 @@ test("accept sends the comment through the repo's mapping alone: unmapped, or an
     await reach('ENG-1', 'delivered')
     calls = []
     await accept('accept')
-    await Bun.sleep(500)
+    await Bun.sleep(500) // the accept's own tracker write, not a tick's
     expect(calls).toEqual([])
     await cleanup()
   }

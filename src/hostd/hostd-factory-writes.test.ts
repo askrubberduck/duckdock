@@ -5,7 +5,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import type { FactoryDecision, FactoryItem, TrackerArgs } from '../protocol.ts'
-import { cleanup, fakeGh, line, until, type Mode, seats } from './hostd-harness.ts'
+import { aTick, cleanup, fakeGh, line, until, type Mode, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -286,7 +286,7 @@ test("the line's own writes to a ticket (its status comment, a link of this batc
   await write('comment', { key: 'ENG-1', text: 'after its status' })
   await c.call('factory.stop', { project: p.id, key: 'ENG-1' }) // its status comment rewritten
   await reach('ENG-1', 'waiting-human')
-  await Bun.sleep(300)
+  await aTick()
   await gate('FP-1', 'go')
   expect((await reach('FP-1', 'applied')).reason).toBe('linked ENG-1, commented ENG-2, commented ENG-1')
   await write('move', { key: 'ENG-2', state: 'done' })

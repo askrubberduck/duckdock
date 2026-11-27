@@ -420,7 +420,7 @@ async function tests() {
       expect(status()).toBe(was + 1) // asked, and held
       stop()
       late.resolve() // it fails now, past the stop
-      await Bun.sleep(400) // eight retry periods: none must come
+      await Bun.sleep(100) // two retry periods: none must come
       expect(status()).toBe(was + 1)
     } finally {
       stop()

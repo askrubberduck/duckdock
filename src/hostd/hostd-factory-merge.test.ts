@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { aTick, cleanup, commit, fakeGh, line, until } from './hostd-harness.ts'
+import { aTick, cleanup, commit, fakeGh, line, polls, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -53,7 +53,7 @@ async function atPr(merge: object | null, more: object = {}, pass = true) {
 test('no [factory.merge]: a PR with every fact met stays a draft, never merged', async () => {
   const { view, merges, item } = await atPr(null)
   view()
-  await Bun.sleep(1500) // several polls
+  await polls(8) // several polls
   expect([merges(), (await item('ENG-1')).state]).toEqual([[], 'pr'])
 })
 

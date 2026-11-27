@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import type { AdapterFactory, Session } from '../protocol.ts'
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, ids, line, until, type Reviewer, seats } from './hostd-harness.ts'
+import { aTick, cleanup, commit, fakeGh, ids, line, until, type Reviewer, seats } from './hostd-harness.ts'
 type Client = Awaited<ReturnType<typeof line>>['c']
 
 afterEach(cleanup)
@@ -46,7 +46,7 @@ test('not reviewed: a commit under .github/ waits for the human at its claim, no
   const it = await reach('ENG-1', 'waiting-human')
   expect(it.reason).toBe('protected paths changed: .github/workflows/ci.yml')
   expect([it.class, it.classBy]).toEqual(['deep', 'protected']) // raised before any reviewer
-  await Bun.sleep(300)
+  await aTick()
   expect([it.reviewer, a.revs.length, prs()]).toEqual([null, 0, []])
   // its idle builder chat waits for the human too (Session.owes): its sidebar mark is "!", not idle or background
   const chat = (await c.call<Session[]>('session.list')).find((s) => s.id === it.session)!
@@ -63,7 +63,7 @@ test('reviewed: a protected change gets its reviewer; the pass waits for the hum
   const it = await reach('ENG-2', 'waiting-human')
   expect(it.reason).toBe('protected paths changed: f1.txt')
   expect([it.class, it.classBy]).toEqual(['deep', 'protected'])
-  await Bun.sleep(300)
+  await aTick()
   expect(prs()).toEqual([])
   await c.call('factory.resolve', { project: p.id, key: 'ENG-2', to: 'pr' })
   const done = await reach('ENG-2', 'pr')

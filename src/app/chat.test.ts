@@ -1366,8 +1366,7 @@ test("a chat retry resends the failed send's rid and makes one user message", as
   )
   // Retry pressed twice, then once more after an answer it lost: one send of the failed message, by its rid.
   await Promise.all([retrySend(call, host.name, failed), retrySend(call, host.name, failed)])
-  await retrySend(call, host.name, failed)
-  await Bun.sleep(100)
+  await retrySend(call, host.name, failed) // the mock's send is synchronous: each call is done here
   expect(new Set(rids).size).toBe(1)
   const again = (await events()).filter((e) => e.type === 'user' && e.seq > failed.seq)
   expect(again.map((e) => e.type === 'user' && e.text)).toEqual(['port the build to node 22'])

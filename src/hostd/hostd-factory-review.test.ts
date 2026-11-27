@@ -105,7 +105,7 @@ test('claimed is reviewed by the other agent family in its worktree; a pass gets
   expect([ic.itemReviewOf, ic.title]).toEqual([bc.id, `reviewer: ${bc.title}`]) // linked to the builder it reviews, named so
   expect(prs()).toEqual([])
   await answer(c, i)
-  await Bun.sleep(300)
+  await aTick()
   expect([(await item('ENG-1')).state, prs()]).toEqual(['reviewing', []]) // mid-turn: nothing yet
   end(i, { usage: [{ model: 'gpt-5.6-luna', tokens: { in: 1_250_000, out: 0, cacheRead: 0, cacheWrite: 0 } }] }) // codex: tokens, no dollars
   const done = await reach('ENG-1', 'pr')
@@ -138,7 +138,7 @@ test("factory.verdict from the builder chat and from another item's reviewer is 
       criteria: ids(iy.sends[0]!).map((id) => ({ id, pass: true, evidence: 'x' })),
     }),
   ).rejects.toThrow('this chat reviews no item now')
-  await Bun.sleep(300)
+  await aTick()
   const now = await item('ENG-3')
   expect([now.state, now.verdict, now.attempts]).toEqual(['reviewing', undefined, 0])
   expect(AGENT_METHODS).toContain('factory.verdict') // an agent process may call it: one of the MCP token methods
@@ -480,7 +480,7 @@ test('a halt during the push stops short of the PR; it comes once the halt ends'
 
 test('a reviewer chat removed during the push: the item waits for the human, and no PR is made', async () => {
   ghReset()
-  const { c, p, a, reach, item } = await line('commit', ON)
+  const { c, p, a, reach, item, src } = await line('commit', ON)
   const hold = holdPush()
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-14' })
   const it = await reviewing(item, 'ENG-14')
@@ -491,7 +491,13 @@ test('a reviewer chat removed during the push: the item waits for the human, and
   await c.call('session.remove', { session: it.reviewer })
   hold.release()
   expect((await reach('ENG-14', 'waiting-human')).reason).toBe('its reviewer chat was removed')
-  await Bun.sleep(1000)
+  // the push runs on after the park: what comes after it must not outlive the test
+  await until(
+    () => git(src, ['ls-remote', 'origin', 'refs/heads/duckdock/eng-14']).then((x) => x.trim() || null),
+    10_000,
+    'the push',
+  )
+  await aTick() // a tick past it
   expect(prs()).toEqual([])
 }, 20_000)
 

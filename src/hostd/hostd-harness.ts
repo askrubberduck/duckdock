@@ -30,6 +30,7 @@ import { more, ownHome, stopHostd, testHome, until } from '../test-hostd.ts'
 import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { createFactoryStore, type Out } from './factory-store.ts'
+import { pulses } from './factory.ts'
 import { git } from './git.ts'
 import { limits } from './limits.ts'
 import { startServer } from './server.ts'
@@ -189,9 +190,23 @@ export const waitStatus = (c: Pick<Client, 'call'>, id: string, status: string, 
 // The criterion ids (c1, c2…) a reviewer's prompt lists.
 export const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 
-// Past the factory line's next tick and the one after (one may be under way): its decisions are made. I/O it
-// started (git, gh, a judgment) may still run: wait for that first.
-export const aTick = () => Bun.sleep(limits.factoryTickMs * 2 + 100)
+// At least ms, and n more runs started of each live line's ticks or PR polls (factory.ts pulses): the time gives the
+// I/O of the runs before it, the count holds on a loaded machine. A line that stops meanwhile counts as done. No live
+// line: a failure, not a wait that passes at once and so checks nothing.
+const pulsed = (k: 'ticks' | 'polls', n: number, ms: number) => {
+  if (!pulses.size) throw new Error(`no factory line runs: no ${k} to wait for`)
+  const at = [...pulses].map((p) => [p, p[k] + n] as const)
+  return Promise.all([
+    Bun.sleep(ms),
+    until(() => at.every(([p, end]) => p[k] >= end || !pulses.has(p)), 30_000, `${n} factory ${k}`),
+  ])
+}
+// Two more ticks of each line: its decisions are made. I/O it started (git, gh, a judgment) may still run: wait for
+// that first.
+export const aTick = () => pulsed('ticks', 2, limits.factoryTickMs * 2 + 100)
+// n more PR polls of each line (prPoll: intake, syncs, held windows, each PR's facts): for what must not come of them.
+// Their I/O may still run, as for aTick.
+export const polls = (n: number) => pulsed('polls', n, n * limits.prPollMs)
 
 export const types = (es: SessionEvent[]) => es.map((e) => e.type)
 

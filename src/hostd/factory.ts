@@ -84,6 +84,10 @@ import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
 import type { Views } from './views.ts'
 
+// Each live line's ticks and PR polls run so far: a test waits for a count of them (hostd-harness.ts aTick, polls),
+// not for a time that a loaded machine may not reach.
+export const pulses = new Set<{ ticks: number; polls: number }>()
+
 export type Deps = {
   db: Db
   raw: Db['raw']
@@ -529,13 +533,18 @@ export function createFactory(
 
   if (held) for (const p of db.projects()) if (config(p.id) && !halted(p.id)) line.halt({ project: p.id, on: true })
   const life = lifetime()
-  life.every(limits.prPollMs, prPoll, { unref: true })
-  life.after(0, prPoll) // a restart: no wait of a whole interval
+  const pulse = { ticks: 0, polls: 0 }
+  pulses.add(pulse)
+  life.add(() => pulses.delete(pulse))
+  const poll = () => (prPoll(), pulse.polls++)
+  life.every(limits.prPollMs, poll, { unref: true })
+  life.after(0, poll) // a restart: no wait of a whole interval
 
   // A restart left working chats idle (sessions marks them so): judged as they are. Reviews: tick's step.
   for (const r of store.workingChats()) void cx.serial(r, () => judgeNow(r))
-  life.every(limits.factoryTickMs, cx.tick, { unref: true })
-  life.after(0, cx.tick)
+  const tick = () => (cx.tick(), pulse.ticks++)
+  life.every(limits.factoryTickMs, tick, { unref: true })
+  life.after(0, tick)
 
   // A builder chat: its working item's open question, and whether any item it builds waits for the human (a park, a
   // dispute, an accept… in any state: needsHuman over its view, busy too; an answered question no more).

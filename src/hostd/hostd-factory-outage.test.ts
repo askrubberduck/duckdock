@@ -93,7 +93,7 @@ test('a carry-on whose agent fails to start at the provider waits again, not par
     10_000,
     'the second wait',
   )
-  await Bun.sleep(500) // the rejected send's catch has run
+  await aTick() // the rejected send's catch has run
   expect(await item()).toMatchObject({
     state: 'working',
     waitUntil: w.waitUntil,
@@ -117,7 +117,7 @@ test('a carry-on whose agent fails to resume its session at the provider (resume
   )
   const item = async () => (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!
   await until(async () => ((x) => (x.waitUntil! > Date.now() ? x : null))(await item()), 10_000, 'the second wait')
-  await Bun.sleep(500) // the rejected send's catch has run
+  await aTick() // the rejected send's catch has run
   expect(await item()).toMatchObject({ state: 'working' })
   expect((await item()).reason).toContain('a1: 503 overloaded')
 }, 30_000)

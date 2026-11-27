@@ -20,7 +20,7 @@ test("a factory call and the line's own moves each say factory {project}; a stil
   const n = said().length
   a.emits[0]!({ type: 'question', id: 'q1', questions: [{ text: '?', options: [{ label: 'y' }] }] }) // no call: the line moves on its own
   await until(() => (said().length > n ? true : null), 5_000, 'the ask said')
-  await Bun.sleep(300)
+  await aTick()
   const m = said().length
   await aTick()
   expect(said().length).toBe(m)
