@@ -4,10 +4,10 @@ import { join } from 'node:path'
 
 import { fakeSends } from '../adapters/fake.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
-import { cleanup, servers, temp, repo, start, client, waitStatus, chat, until, PNG, manual } from './hostd-harness.ts'
+import { servers, temp, repo, start, client, waitStatus, chat, until, PNG, manual, shared } from './hostd-harness.ts'
 import { keychainService, remoteDeps } from './remote.ts'
 
-afterEach(cleanup)
+const h = shared()
 
 // Remote Control through a fake bridge and a fake login: what hostd hands claude.ai, and what comes back.
 function fakeBridge(token: () => string | null = () => 'fake-oauth') {
@@ -29,6 +29,9 @@ function fakeBridge(token: () => string | null = () => 'fake-oauth') {
     }),
   }
   remoteDeps.token = async () => (b.tokens++, token())
+  // remote.ts keeps a login for the life of its hostd: a test's own key, so none kept by an earlier test on the shared one
+  // matches
+  remoteDeps.loginKey = (home) => `${run}\n${realDeps.loginKey(home)}`
   remoteDeps.bridge = async () =>
     ({
       createCodeSession: async (
@@ -87,11 +90,12 @@ const texts = (b: ReturnType<typeof fakeBridge>) =>
     ]
   })
 const realDeps = { ...remoteDeps }
-afterEach(() => void Object.assign(remoteDeps, realDeps))
+let run = 0
+afterEach(() => void (Object.assign(remoteDeps, realDeps), run++))
 
 test('remote: on mirrors redacted events; a message, an approval answer and an interrupt from claude.ai act on the chat; off closes', async () => {
   const b = fakeBridge()
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   await c.call('secret.set', { name: 'API_KEY', value: 'sk-remote-5ecret' })
   const s = await chat(c, await temp(), 'folder', { permission: 'ask' })
   const on = await c.call<Session>('session.remote', { session: s.id, on: true })
@@ -186,7 +190,7 @@ test('remote: the kept login is read again when its sources move', async () => {
   const b = fakeBridge()
   let key = 'a'
   remoteDeps.loginKey = () => key
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.remote', { session: s.id, on: true })
   await c.call('session.remote', { session: s.id, on: false })
@@ -209,7 +213,7 @@ test("remote: a login written to the configured claude home's credentials is rea
   )
   const dir = await temp()
   writeFileSync(join(dir, '.credentials.json'), '{"a":1}')
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   await c.call('settings.setHost', { patch: { env: { CLAUDE_CONFIG_DIR: dir } } })
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.remote', { session: s.id, on: true })
@@ -222,7 +226,7 @@ test("remote: a login written to the configured claude home's credentials is rea
 test('remote: a rejected login is read again once, then said in the chat and Remote stays off; no login at all likewise', async () => {
   const b = fakeBridge()
   b.create = () => ({ terminal: false, reason: 'oauth_rejected' })
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   const s = await chat(c, await temp(), 'folder')
   const r = await c.call<Session>('session.remote', { session: s.id, on: true })
   expect(r.remote).toBeUndefined()
@@ -247,7 +251,7 @@ test('remote: a rejected login is read again once, then said in the chat and Rem
 
 test("remote: what claude.ai or the SDK say on failure never reaches the chat; only duckdock's own words do", async () => {
   const b = fakeBridge(() => 'fake-oauth-T0KEN-value')
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   const s = await chat(c, await temp(), 'folder')
   const errors = async () =>
     (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).filter((e) => e.type === 'error')
@@ -270,7 +274,7 @@ test("remote: what claude.ai or the SDK say on failure never reaches the chat; o
 
 test("remote: the session's title and dir go to claude.ai redacted with today's secrets", async () => {
   const b = fakeBridge()
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.rename', { session: s.id, title: 'deploy with hunter2hunter2' })
   await c.call('secret.set', { name: 'PW', value: 'hunter2hunter2' })
@@ -319,7 +323,7 @@ test('remote: off wins over an on still creating its claude.ai session', async (
   const b = fakeBridge()
   const created = Promise.withResolvers<string>()
   b.create = () => created.promise
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   const s = await chat(c, await temp(), 'folder')
   const on = c.call<Session>('session.remote', { session: s.id, on: true })
   await until(() => b.creates.length === 1)
@@ -359,7 +363,7 @@ test('remote: the worker token is renewed before it ends; a closed bridge attach
 test('remote: the whole chat goes out, its history first: thinking, tool calls with their output, subagent steps, shell runs', async () => {
   const b = fakeBridge()
   const m = manual()
-  const c = await client((await start(await temp(), m.factory)).path)
+  const c = await (h.use(m.factory), h.client())
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.send', { session: s.id, text: 'first, with pw-0f-the-history' })
   m.emit({ type: 'assistant_text', text: 'hi' })
@@ -396,7 +400,7 @@ test('remote: the whole chat goes out, its history first: thinking, tool calls w
 test("remote: from claude.ai, images go with a message; always where the agent offers it; a model and a title as a client's; no permission mode", async () => {
   const b = fakeBridge()
   const m = manual()
-  const c = await client((await start(await temp(), m.factory)).path)
+  const c = await (h.use(m.factory), h.client())
   const s = await chat(c, await temp(), 'folder', { permission: 'ask' })
   await c.call('session.remote', { session: s.id, on: true })
   await b.opts.onInboundMessage({
@@ -453,7 +457,7 @@ test("remote: from claude.ai, images go with a message; always where the agent o
 test('remote: on during an approval asks it there too, its always kept; a resolved one is not asked again', async () => {
   const b = fakeBridge()
   const m = manual()
-  const c = await client((await start(await temp(), m.factory)).path)
+  const c = await (h.use(m.factory), h.client())
   const s = await chat(c, await temp(), 'folder', { permission: 'ask' })
   await c.call('session.send', { session: s.id, text: 'go' })
   m.emit({ type: 'approval_request', id: 'q0', tool: 'Bash', input: { command: 'ls' } })
@@ -525,7 +529,7 @@ test("remote: a start's re-attach failing late, after off and a new on, leaves t
 
 test('remote: a malformed frame from claude.ai is said in the chat; hostd stays up', async () => {
   const b = fakeBridge()
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.remote', { session: s.id, on: true })
   await b.opts.onInboundMessage({ type: 'user', message: { role: 'user' } })

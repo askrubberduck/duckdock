@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite'
-import { afterEach, expect, spyOn, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,12 +8,12 @@ import { fake } from '../adapters/fake.ts'
 import { DUCK_NAMES } from '../ducks.ts'
 import type { FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from '../protocol.ts'
 import { checkpoint, git } from './git.ts'
-import { cleanup, commit, temp, repo, start, client, waitStatus, types, chat, until } from './hostd-harness.ts'
+import { commit, temp, repo, start, client, waitStatus, types, chat, until, shared } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 import { diffLimits } from './sessions-diff.ts'
 import { shellLimits, titling } from './sessions-turns.ts'
 
-afterEach(cleanup)
+const h = shared()
 
 test('worktree session: send, events, diff, second client, restart', async () => {
   const src = await repo()
@@ -99,7 +99,8 @@ test('a stopped hostd reads its DB no more: the diffs its start queued are dropp
     await s.stop()
     query.mockClear()
     await Bun.sleep(100) // past the diff timer (diffLimits.delayMs, 50 ms)
-    expect(query).not.toHaveBeenCalled()
+    // this home's DB alone: the file's shared hostd queries its own meanwhile
+    expect(query.mock.contexts.filter((d) => (d as Database).filename.startsWith(home))).toEqual([])
   } finally {
     query.mockRestore()
     diffLimits.delayMs = was
@@ -140,8 +141,7 @@ test('folder workspace: branch is the one checked out in the project dir, refres
   const src = await repo()
   await git(src, ['checkout', '-qb', 'trunk'])
   const plain = await temp()
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const g = await c.call<Project>('project.add', { path: src })
   const f = await c.call<Workspace>('workspace.create', { project: g.id, mode: 'folder' })
   expect(f).toMatchObject({ mode: 'folder', branch: 'trunk' })
@@ -166,8 +166,7 @@ test("a folder's status measures its branch from where it left the default one, 
   const src = await repo()
   await git(src, ['branch', '-m', 'main'])
   await git(src, ['tag', 'main']) // stays at init: a short "main" would resolve to it
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const folder = async (dir: string) =>
     (
       await c.call<Workspace>('workspace.create', {
@@ -210,7 +209,7 @@ test("a folder's status measures its branch from where it left the default one, 
 test("a worktree's own base is live: its branch reset onto a newer main has no changes and is 0/0", async () => {
   const src = await repo()
   await git(src, ['branch', '-m', 'main'])
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   const w = await c.call<Workspace>('workspace.create', {
     project: (await c.call<Project>('project.add', { path: src })).id,
     mode: 'worktree',
@@ -235,7 +234,7 @@ test('a worktree cut from a local main with unpushed commits does not count them
   const clone = await temp()
   await git(clone, ['clone', '-q', src, '.'])
   for (const m of ['a', 'b']) await commit(clone, m, '--allow-empty')
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   const w = await c.call<Workspace>('workspace.create', {
     project: (await c.call<Project>('project.add', { path: clone })).id,
     mode: 'worktree',
@@ -253,8 +252,7 @@ test('a worktree cut from a local main with unpushed commits does not count them
 
 test('folder outside git: works, checkpoints skipped', async () => {
   const dir = await temp()
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const s = await chat(c, dir, 'folder', { agent: 'codex', prompt: 'plain' })
   expect(s.workspace).toMatchObject({ mode: 'folder', dir: realpathSync(dir), baseBranch: null, branch: null })
   await waitStatus(c, s.id, 'idle')
@@ -456,8 +454,7 @@ test("background tasks: an output path in duckdock's own home is refused, also t
 
 test('background tasks: listed on the session, output tail capped, stop by id only', async () => {
   const dir = await temp()
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const s = await chat(c, dir, 'folder')
   const out = join(dir, 'bg.log')
   writeFileSync(out, `${'x'.repeat(3620)}é${'y'.repeat(16_378)}tail\n`) // 20005 bytes: the 16 KB tail starts inside é
@@ -502,8 +499,7 @@ test('background tasks: listed on the session, output tail capped, stop by id on
 // An agent task's output is its transcript: the popup shows it as a chat, no JSON, no hook lines, still redacted.
 test("background tasks: an agent's output reads as its chat", async () => {
   const dir = await temp()
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const s = await chat(c, dir, 'folder')
   const K = 'Zq7w-agent-secret-0123456789'
   await c.call('secret.set', { name: 'K', value: K })
@@ -526,8 +522,7 @@ test("background tasks: an agent's output reads as its chat", async () => {
 
 test('release, reclaim, remove', async () => {
   const src = await repo()
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const s = await chat(c, src, 'worktree', { prompt: 'x' })
   await waitStatus(c, s.id, 'idle')
   const r = await c.call('session.release', { session: s.id })
@@ -553,8 +548,7 @@ test('release, reclaim, remove', async () => {
 
 test('remove folder session drops its checkpoints only', async () => {
   const dir = await repo()
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const s = await chat(c, dir, 'folder', { prompt: 'x' })
   await waitStatus(c, s.id, 'idle')
   await checkpoint(dir, 'other-1-end', tmpdir())
@@ -621,8 +615,7 @@ test('error is logged and turn continues; exit marks error and next send resumes
 test('projects: git and non-git add, idempotent add, folder workspace limit, remove guard', async () => {
   const src = await repo()
   const plain = await temp()
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   await expect(c.call('project.add', { path: join(plain, 'nope') })).rejects.toThrow(/no such directory/)
 
   const g = await c.call<Project>('project.add', { path: src })
@@ -738,8 +731,7 @@ test('a dot-named repo (.github) adds and gets a visible worktree dir', async ()
 })
 
 test("a chat's title is its prompt's first line, spaces collapsed", async () => {
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const s = await chat(c, await temp(), 'folder', {
     agent: 'codex',
     permission: 'ask',
@@ -751,8 +743,7 @@ test("a chat's title is its prompt's first line, spaces collapsed", async () => 
 
 test("an untitled chat takes its first message's line, a default-named workspace its first chat's; renames win", async () => {
   const src = await repo()
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const s = await chat(c, src, 'worktree')
   expect(s.title).toBe(s.workspace.name)
   expect(s.workspace.label).toBeUndefined()
@@ -880,7 +871,7 @@ test("a codex chat's long first message gets a short title later, the workspace 
   titling.title = (o) => new Promise((answer, fail) => asked.push({ text: o.text, answer, fail, signal: o.signal }))
   try {
     const src = await repo()
-    const c = await client((await start(await temp())).path)
+    const c = await h.client()
     const get = async (id: string) => (await c.call<Session[]>('session.list')).find((x) => x.id === id)!
     const fresh = async (ws?: string) =>
       ws
@@ -957,13 +948,13 @@ test("a codex chat's long first message gets a short title later, the workspace 
 })
 
 // A codex chat's first auto title renames a fresh duck worktree's placeholder branch, and only that. Four tests, each
-// its own hostd: a dozen chats with their worktrees in one went past the 15 s timeout under a full run's load.
+// on a fresh host: a dozen chats with their worktrees in one went past the 15 s timeout under a full run's load.
 async function renameRig() {
   const was = { ...titling }
   let reply = ''
   titling.title = async () => reply
   const src = await repo()
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   const project = await c.call<Project>('project.add', { path: src })
   const ws = async (id: string) =>
     (await c.call<Workspace[]>('workspace.list', { project: project.id })).find((x) => x.id === id)!
@@ -1155,8 +1146,7 @@ test('a restart adopts the branch a rename cut short left checked out', async ()
 
 test("a worktree's branch follows a checkout outside duckdock; a branch it checked out is not its own to remove", async () => {
   const src = await repo()
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const s = await chat(c, src, 'worktree')
   const now = async () => (await c.call<Workspace[]>('workspace.list')).find((x) => x.id === s.workspace.id)!.branch
   await git(s.workspace.dir, ['checkout', '-qb', 'feature'])
@@ -1255,8 +1245,7 @@ test('Workspace.diff: committed + uncommitted lines vs the base, fresh after a t
 
 test('two chats share a workspace; workspace.remove cleans worktree, branch and refs', async () => {
   const src = await repo()
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const proj = await c.call<Project>('project.add', { path: src })
   const w = await c.call<Workspace>('workspace.create', { project: proj.id, mode: 'worktree' })
   const a = await c.call<Session>('session.create', {
@@ -1325,8 +1314,7 @@ test('workspace.files honors .gitignore; non-git walk skips .git/node_modules', 
   writeFileSync(join(plain, 'node_modules/x/i.js'), '')
   writeFileSync(join(plain, 'sub/a.txt'), '')
   writeFileSync(join(plain, 'b.txt'), '')
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const folder = async (path: string) => {
     const p = await c.call<Project>('project.add', { path })
     return c.call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
@@ -1353,8 +1341,7 @@ test('workspace.read: text, binary, size cap; rejects escaping paths incl. symli
   symlinkSync(outside, join(dir, 'dirlink'))
   symlinkSync(join(dir, 'a.txt'), join(dir, 'inlink'))
   Bun.spawnSync(['mkfifo', join(dir, 'fifo')])
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const p = await c.call<Project>('project.add', { path: dir })
   const { id } = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
   const read = (path: string) => c.call<FileContent>('workspace.read', { id, path })
