@@ -114,6 +114,45 @@ function PromptGlyph({
   )
 }
 
+function QueuePendingLine({ p, aw }: { p: TuiPendingSend; aw: number }) {
+  useTick(true)
+  const status = p.pct !== null ? `${t('chat.uploading')} ${p.pct}%` : t('chat.sending')
+  const first =
+    p.text
+      .split('\n')
+      .find((l) => l.trim())
+      ?.trim() || (p.attsCount > 0 ? tn('queue.attCount', p.attsCount) : '')
+  return (
+    <text
+      height={1}
+      flexShrink={0}
+      wrapMode="none"
+      fg={C.dim}
+    >
+      {'  '}
+      <span fg={C.accent}>{spinFrame()}</span>
+      {`  ${cut(first, Math.max(8, aw - status.length - 8))}  ${status}`}
+    </text>
+  )
+}
+
+function QueueSpinRow({ text, room, suffix }: { text: string; room: number; suffix: string }) {
+  useTick(true)
+  return (
+    <text
+      height={1}
+      flexShrink={0}
+      wrapMode="none"
+      fg={C.dim}
+    >
+      {'  '}
+      <span fg={C.accent}>{spinFrame()}</span>
+      {`  ${cut(text, Math.max(8, room))}`}
+      {suffix && <span fg={C.dim}>{suffix}</span>}
+    </text>
+  )
+}
+
 const NO_SEQS: ReadonlyMap<OpenKey, boolean> = new Map()
 type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
   & Pick<
@@ -130,7 +169,6 @@ type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
     | 'started'
     | 'toggleStep'
     | 'unsent'
-    | 'waiting'
   >
   & Pick<Composer, 'pendingSends'>
   & Pick<Scroll, 'scrolled' | 'transcriptRef'>
@@ -150,7 +188,6 @@ export function transcriptView(m: TranscriptViewModel) {
     links,
     mainW,
     turns,
-    waiting,
     open,
     openLink,
     opened,
@@ -245,6 +282,7 @@ export function transcriptView(m: TranscriptViewModel) {
   const pendingSend = cur ? pendingSends.get(cur.key) : undefined
   const showPending =
     !!pendingSend
+    && !pendingSend.queued
     && !pendingMatched(evs ?? [], {
       text: pendingSend.text,
       baseSeq: pendingSend.baseSeq,
@@ -397,16 +435,6 @@ export function transcriptView(m: TranscriptViewModel) {
           </text>
         )}
         {!turns.length && liveRows}
-        {waiting.map((e) => (
-          <text
-            key={e.seq}
-            fg={C.dim}
-            marginTop={1}
-            flexShrink={0}
-          >
-            {`❯ ${e.text}`}
-          </text>
-        ))}
         {showPending && pendingSend && <PendingSendRow p={pendingSend} />}
         {cur?.session.status === 'working' && started && (
           <Working
@@ -469,12 +497,13 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
     | 'inputRef'
     | 'onText'
     | 'plan'
+    | 'pendingSends'
     | 'quotes'
     | 'sending'
     | 'slashErr'
     | 'submit'
   >
-  & Pick<ChatActs, 'lostHere' | 'usageLimit' | 'resumeLimit'>
+  & Pick<ChatActs, 'lostHere' | 'openQueue' | 'usageLimit' | 'resumeLimit'>
   & Pick<HostInfo, 'uKey' | 'usage'>
   & Pick<Slash, 'reslash' | 'slashList'> & {
     effort: string
@@ -503,9 +532,11 @@ export function composerView(m: ComposerViewModel) {
     quoteSel,
     model,
     onText,
+    openQueue,
     openRun,
     otherAnswer,
     pending,
+    pendingSends,
     pick,
     plan,
     pop,
@@ -566,6 +597,12 @@ export function composerView(m: ComposerViewModel) {
       hint = `  ${t('run.openKey')}`,
       aw = mainW - 4
     const todos = openTodos(cur.session) // the plan line above the prompt
+    const queued = asking || questing ? [] : (cur.session.queue ?? [])
+    const rawPending = asking || questing ? undefined : pendingSends.get(cur.key)
+    const qPending = rawPending?.queued && !queued.some((x) => x.rid === rawPending.rid) ? rawPending : undefined
+    const qShown = queued.slice(0, 3),
+      qMore = Math.max(0, queued.length - qShown.length),
+      qRows = queued.length || qPending ? 1 + qShown.length + (qMore ? 1 : 0) + (qPending ? 1 : 0) : 0
     const pics = atts.get(cur.key) ?? [],
       quoted = quotes.get(cur.key),
       first = (s: string) => s.split('\n').find((l) => l.trim()) ?? s,
@@ -577,8 +614,9 @@ export function composerView(m: ComposerViewModel) {
         + (lostHere.length ? 1 : 0)
         + (cur.session.parent && !(asking || questing) ? 1 : 0)
         + (todos ? 1 : 0)
+        + qRows
         + run.lines.length
-        + (run.more ? 1 : 0) // and the running strip's, the lost and plan lines
+        + (run.more ? 1 : 0) // and the running strip's, the lost, queue and plan lines
     // rows left above the composer (its bottom border) less the notes under the list
     const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 5 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)))
     segs = statusSegs(
@@ -819,6 +857,82 @@ export function composerView(m: ComposerViewModel) {
             <PlanLine
               items={todos}
               width={aw}
+            />
+          )}
+          {(queued.length > 0 || qPending) && (
+            <Click click={openQueue}>
+              <text
+                height={1}
+                flexShrink={0}
+                wrapMode="none"
+                fg={C.dim}
+              >
+                {cut(
+                  `◷ ${t('queue.title')} (${queued.length + (qPending ? 1 : 0)}) · ${t(
+                    qPending || queued.some((x) => x.sending)
+                      ? 'queue.sendingHead'
+                      : cur.session.queuePaused
+                        ? 'queue.paused'
+                        : cur.session.limit
+                          ? 'queue.limited'
+                          : 'queue.afterTurn',
+                  )}`,
+                  Math.max(12, aw - t('queue.tuiHint').length - 2),
+                )}
+                <span fg={C.dim}>{`  ${t('queue.tuiHint')}`}</span>
+              </text>
+            </Click>
+          )}
+          {qShown.map((x, idx) => {
+            const atts = x.attachments?.length ? `  [${tn('queue.attCount', x.attachments.length)}]` : ''
+            const state = x.sending ? `  ${t('queue.sending')}` : ''
+            const label =
+              first(x.text).trim() || (x.attachments?.length ? tn('queue.attCount', x.attachments.length) : '')
+            const suffix = `${first(x.text).trim() ? atts : ''}${state}`
+            const room = aw - 5 - suffix.length
+            return (
+              <Click
+                key={x.id}
+                click={openQueue}
+              >
+                {x.sending ? (
+                  <QueueSpinRow
+                    text={label}
+                    room={room}
+                    suffix={suffix}
+                  />
+                ) : (
+                  <text
+                    height={1}
+                    flexShrink={0}
+                    wrapMode="none"
+                    fg={C.text}
+                  >
+                    <span fg={C.dim}>{`  ${idx + 1}  `}</span>
+                    {cut(label, Math.max(8, room))}
+                    {suffix && <span fg={C.dim}>{suffix}</span>}
+                  </text>
+                )}
+              </Click>
+            )
+          })}
+          {qMore > 0 && (
+            <Click click={openQueue}>
+              <text
+                height={1}
+                flexShrink={0}
+                wrapMode="none"
+                fg={C.dim}
+              >
+                {'  '}
+                {t('run.more', { n: qMore })}
+              </text>
+            </Click>
+          )}
+          {qPending && (
+            <QueuePendingLine
+              p={qPending}
+              aw={aw}
             />
           )}
           <box

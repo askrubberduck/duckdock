@@ -13,8 +13,8 @@ import {
 } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { liveEvents } from '../hostd/handoff.ts'
-import { t } from '../i18n/index.ts'
-import { canSubchat, midTurn, settled, type BgTask } from '../protocol.ts'
+import { t, tn } from '../i18n/index.ts'
+import { canSubchat, midTurn, settled, type BgTask, type QueueAction } from '../protocol.ts'
 import { editText } from './editor.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Chat } from './hooks/use-chat.ts'
@@ -180,6 +180,24 @@ export function chatActs(m: ChatActsModel) {
     ]
     return setPop({ k: 'menu', kind: 'usageLimit', q: '', idx: 0, title: t('usageLimit.title'), rows })
   }
+  const openQueue = () => (cur ? setPop({ k: 'menu', kind: 'queue', q: '', idx: 0 }) : false)
+  const queueAct = (id: string, action: QueueAction) => {
+    if (!cur) return
+    const k = cur.key,
+      host = cur.host.name,
+      session = cur.session.id
+    void run(
+      call(host, 'session.queue', { session, id, action }).then((r) => {
+        if (action !== 'edit' || r.text === undefined) return
+        setPop((p) => (p?.k === 'menu' && p.kind === 'queue' ? null : p))
+        const was = m.drafts.current.get(k) ?? ''
+        const next = was.trim() ? `${was.trimEnd()}\n\n${r.text}` : r.text
+        setDraft(k, next)
+        focusOn('composer')
+        if (r.droppedAttachments) notify(tn('queue.droppedAtts', r.droppedAttachments))
+      }),
+    )
+  }
   const lostHere = cur ? shared.lost.filter((x) => x.key === cur.key) : []
   // An event's part not shown (session.dump) in the host's pager, the TUI suspended.
   const dump = (seq: number) => {
@@ -236,6 +254,7 @@ export function chatActs(m: ChatActsModel) {
     discard: () => resolveMsg(false),
     usage: () => (cur ? setPop({ k: 'menu', kind: 'usage', q: '', idx: 0 }) : false),
     todos: () => (cur ? setPop({ k: 'menu', kind: 'todos', q: '', idx: 0 }) : false),
+    queue: openQueue,
     tasks: () => (cur ? openRun() : false),
     usageLimit,
     expand: () => (cur ? setOpen((o) => !o) : false),
@@ -287,6 +306,6 @@ export function chatActs(m: ChatActsModel) {
         : notify(t('tui.ap.none'))
     },
   }
-  return { review, copyTo, lostHere, dump, usageLimit, resumeLimit, ACT }
+  return { review, copyTo, lostHere, dump, usageLimit, resumeLimit, openQueue, queueAct, ACT }
 }
 export type ChatActs = ReturnType<typeof chatActs>

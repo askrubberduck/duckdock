@@ -10,7 +10,7 @@ import { freeN, kept, tag } from '../../client/tags.ts'
 import { answerPlan, planOf } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { type SlashCommand } from '../../protocol.ts'
+import { queueHolds, type SlashCommand } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { type Pic, filePaths } from '../clip.ts'
 import { SLASH } from '../keys.ts'
@@ -19,7 +19,14 @@ import { type synced } from '../synced.ts'
 import { type Nav } from './use-nav.ts'
 
 // A message sent by this TUI while attachments upload and hostd accepts session.send.
-export type TuiPendingSend = { text: string; baseSeq: number; pct: number | null; attsCount: number }
+export type TuiPendingSend = {
+  text: string
+  baseSeq: number
+  pct: number | null
+  attsCount: number
+  queued?: boolean // shown in the queue block, till Session.queue holds its rid
+  rid?: string // its session.send's
+}
 
 // The composer: each chat's draft and images, the slash query's state, history recall and sending.
 type Shared = ReturnType<typeof synced>
@@ -344,12 +351,20 @@ export function useComposer(m: ComposerModel) {
     const text = quotesOut(quoted, value),
       attsCount = out.images.length + out.files.length,
       hasFiles = attsCount > 0,
+      rid = crypto.randomUUID(),
+      queued = queueHolds({ status: cur.session.status, queued: cur.session.queue?.length ?? 0 }),
       seqNow = () => state.events.get(k)?.at(-1)?.seq ?? 0
     drafts.current.delete(k)
     inputRef.current?.setText('')
     if (pics.length) setAtts(k, [])
     if (quoted) setQuotes(k, { added: [] })
-    setPendingSend(k, { text, baseSeq: seqNow(), pct: hasFiles ? 0 : null, attsCount })
+    setPendingSend(k, {
+      text,
+      baseSeq: seqNow(),
+      pct: hasFiles ? 0 : null,
+      attsCount,
+      ...(queued && { queued: true, rid }),
+    })
     // Refused: the text and its images come back, unless the chat got a new draft meanwhile.
     void run(
       trackSend(
@@ -364,7 +379,7 @@ export function useComposer(m: ComposerModel) {
               const baseSeq = seqNow()
               setPendingSend(k, (was) => (was ? { ...was, baseSeq, pct: null } : null))
             }
-            return call(cur.host.name, 'session.send', { session: cur.session.id, text, ...up })
+            return call(cur.host.name, 'session.send', { rid, session: cur.session.id, text, ...up })
           })
           .catch((e) => {
             if (!drafts.current.get(k) && !attsRef.current.get(k)?.length) {

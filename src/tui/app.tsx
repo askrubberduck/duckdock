@@ -75,6 +75,7 @@ import { newWsItems } from './items/new-ws.ts'
 import { decisionItems, paletteItems } from './items/palette.ts'
 import { permissionItems } from './items/permissions.ts'
 import { type Pop, type Item } from './items/pop.ts'
+import { queueItems } from './items/queue.ts'
 import { searchItems, messageRows } from './items/search.ts'
 import { ticketItems } from './items/tickets.ts'
 import { trustItems } from './items/trust.ts'
@@ -892,15 +893,17 @@ export function App({ deps }: { deps: AppDeps }) {
                                                               setPop,
                                                             },
                                                           )
-                                                        : m.kind === 'statuses'
-                                                            || m.kind === 'views'
-                                                            || m.kind === 'decisions'
-                                                            || m.kind === 'subs'
-                                                            || m.kind === 'kitEdit'
-                                                            || m.kind === 'kitPick'
-                                                            || m.kind === 'usageLimit'
-                                                          ? (m.rows ?? [])
-                                                          : activity.map((a): Item => ({ left: a, right: '' }))
+                                                        : m.kind === 'queue'
+                                                          ? queueItems({ cur: nav.cur }, { act: actsChat.queueAct })
+                                                          : m.kind === 'statuses'
+                                                              || m.kind === 'views'
+                                                              || m.kind === 'decisions'
+                                                              || m.kind === 'subs'
+                                                              || m.kind === 'kitEdit'
+                                                              || m.kind === 'kitPick'
+                                                              || m.kind === 'usageLimit'
+                                                            ? (m.rows ?? [])
+                                                            : activity.map((a): Item => ({ left: a, right: '' }))
             ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
   // The full list: the selection on its last row loads the next page.
   useEffect(() => {
@@ -1077,7 +1080,9 @@ export function App({ deps }: { deps: AppDeps }) {
             slashErr: comp.slashErr,
             submit: comp.submit,
             sending: comp.sending,
+            pendingSends: comp.pendingSends,
             lostHere: actsChat.lostHere,
+            openQueue: actsChat.openQueue,
             usageLimit: actsChat.usageLimit,
             resumeLimit: actsChat.resumeLimit,
             uKey: host.uKey,
@@ -1105,7 +1110,6 @@ export function App({ deps }: { deps: AppDeps }) {
             started: chat.started,
             toggleStep: chat.toggleStep,
             unsent: chat.unsent,
-            waiting: chat.waiting,
             pendingSends: comp.pendingSends,
             scrolled: scroll.scrolled,
             transcriptRef: scroll.transcriptRef,

@@ -1,6 +1,7 @@
 import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
+import { canSteerQueued } from '../../agents.ts'
 import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
 import { installOf, logText } from '../../client/installs.ts'
 import { todoCount } from '../../client/steps.ts'
@@ -133,47 +134,51 @@ export function popupView(m: PopupViewModel) {
                     ? t('review.findingsTitle')
                     : p.kind === 'todos'
                       ? `${t('todos.title')}${cur?.session.todos?.length ? ` ${todoCount(cur.session.todos).done}/${cur.session.todos.length}` : ''}`
-                      : p.kind === 'trust'
-                        ? t('tui.trust', { name: findProject(p.host!, p.project!)?.name ?? '' })
-                        : p.kind === 'tickets'
-                          ? t('tui.ticketsTitle')
-                          : p.kind === 'newWs'
-                            ? `${t('modal.newWs', { name: findProject(p.host!, p.project!)?.name ?? '' })} · ${newWsSrcs(
-                                findProject(p.host!, p.project!),
-                              )
-                                .map((s) => (s === (p.src ?? 'new') ? `[${t(`modal.src.${s}`)}]` : t(`modal.src.${s}`)))
-                                .join(' ')}`
-                            : p.kind === 'board'
-                              ? t('tui.boardTitle', {
-                                  project: p.all
-                                    ? t('board.allProjects')
-                                    : (findProject(p.host!, p.project!)?.name ?? ''),
-                                })
-                              : p.kind === 'factory'
-                                ? t('factory.title')
-                                : p.kind === 'facSettings'
-                                  ? `${t('factorySettings.open')} · ${p.host}`
-                                  : p.kind === 'labs'
-                                    ? t('labs.title')
-                                    : p.kind === 'accounts'
-                                      ? t('accounts.title')
-                                      : p.kind === 'devices'
-                                        ? t('settings.page.devices')
-                                        : p.kind === 'turns'
-                                          ? t(
-                                              p.how === 'review'
-                                                ? 'review.turn'
-                                                : p.how === 'reset'
-                                                  ? 'fork.reset'
-                                                  : p.how === 'workspace'
-                                                    ? 'fork.workspace'
-                                                    : p.how === 'host'
-                                                      ? 'fork.host'
-                                                      : p.how === 'sub'
-                                                        ? 'sub.here'
-                                                        : 'fork.tab',
-                                            )
-                                          : t('tui.k.log')
+                      : p.kind === 'queue'
+                        ? `${t('queue.title')}${cur?.session.queue?.length ? ` (${cur.session.queue.length})` : ''}`
+                        : p.kind === 'trust'
+                          ? t('tui.trust', { name: findProject(p.host!, p.project!)?.name ?? '' })
+                          : p.kind === 'tickets'
+                            ? t('tui.ticketsTitle')
+                            : p.kind === 'newWs'
+                              ? `${t('modal.newWs', { name: findProject(p.host!, p.project!)?.name ?? '' })} · ${newWsSrcs(
+                                  findProject(p.host!, p.project!),
+                                )
+                                  .map((s) =>
+                                    s === (p.src ?? 'new') ? `[${t(`modal.src.${s}`)}]` : t(`modal.src.${s}`),
+                                  )
+                                  .join(' ')}`
+                              : p.kind === 'board'
+                                ? t('tui.boardTitle', {
+                                    project: p.all
+                                      ? t('board.allProjects')
+                                      : (findProject(p.host!, p.project!)?.name ?? ''),
+                                  })
+                                : p.kind === 'factory'
+                                  ? t('factory.title')
+                                  : p.kind === 'facSettings'
+                                    ? `${t('factorySettings.open')} · ${p.host}`
+                                    : p.kind === 'labs'
+                                      ? t('labs.title')
+                                      : p.kind === 'accounts'
+                                        ? t('accounts.title')
+                                        : p.kind === 'devices'
+                                          ? t('settings.page.devices')
+                                          : p.kind === 'turns'
+                                            ? t(
+                                                p.how === 'review'
+                                                  ? 'review.turn'
+                                                  : p.how === 'reset'
+                                                    ? 'fork.reset'
+                                                    : p.how === 'workspace'
+                                                      ? 'fork.workspace'
+                                                      : p.how === 'host'
+                                                        ? 'fork.host'
+                                                        : p.how === 'sub'
+                                                          ? 'sub.here'
+                                                          : 'fork.tab',
+                                              )
+                                            : t('tui.k.log')
   }
   // A nested popup's title: its path, "palette › host · local" (Popup cuts it from the left).
   const trail = (p: Pop | undefined): string =>
@@ -234,7 +239,13 @@ export function popupView(m: PopupViewModel) {
                                   ? t('tui.env.keys')
                                   : pop.kind === 'todos'
                                     ? t('tui.todosKeys')
-                                    : t('tui.menuKeys')
+                                    : pop.kind === 'queue'
+                                      ? t(
+                                          cur && !canSteerQueued(cur.session)
+                                            ? 'queue.tuiKeysNoSteer'
+                                            : 'queue.tuiKeys',
+                                        )
+                                      : t('tui.menuKeys')
     const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), board || press('return')) // a post: selected
     // The board (B): its list of views beside the feed on a wide terminal, a line of tabs over it on a narrow one; the
     // view's head; the posts; the reply's line and the prompt.
