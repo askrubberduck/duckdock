@@ -1,7 +1,17 @@
 import { expect, test } from 'bun:test'
 
-import { createdKeys, createdLine, type Session } from '../protocol.ts'
-import { answerPlan, askChanges, askNetwork, changeOf, duckdockAsk, planOf, toolArg, toolLabel } from './tools.ts'
+import { createdKeys, createdLine, type AgentEvent, type Session, type SessionEvent } from '../protocol.ts'
+import {
+  answerPlan,
+  askChanges,
+  askNetwork,
+  changeOf,
+  duckdockAsk,
+  lineCall,
+  planOf,
+  toolArg,
+  toolLabel,
+} from './tools.ts'
 
 test('a plan hand-off starts the new chat from the source, then denies it to that chat and stops it; a cut plan is no plan', async () => {
   const calls: [string, any][] = []
@@ -141,4 +151,26 @@ test('codex approval extras: a rename shows both paths, a network ask its URL', 
     'https://example.com',
   )
   expect(askNetwork({ command: 'ls' })).toBeUndefined()
+})
+
+// The builder's open factory_ask (the chat's line card): hostd refuses a second ask while one is open.
+test('lineCall: the latest ask that succeeded; one still running only when none did; a refused one never', () => {
+  const evs = (...es: AgentEvent[]) =>
+    es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
+  const ask = (id: string): AgentEvent => ({
+    type: 'tool_call',
+    id,
+    name: 'mcp__duckdock__factory_ask',
+    input: { to: 'human', question: id },
+  })
+  const ok = (id: string, isError = false): AgentEvent => ({ type: 'tool_result', id, output: '{}', isError })
+  expect(
+    [
+      evs(ask('a1'), ok('a1'), ask('a2')),
+      evs(ask('a1'), ok('a1'), ask('a2'), ok('a2', true)),
+      evs(ask('a1'), ok('a1'), ask('a2'), ok('a2')),
+      evs(ask('a1')),
+      evs(ask('a1'), ok('a1', true)),
+    ].map((es) => lineCall(es)?.id),
+  ).toEqual(['a1', 'a1', 'a2', 'a1', undefined])
 })

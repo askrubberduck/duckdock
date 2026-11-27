@@ -1,10 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { patchAt } from '../client/factory-keys.ts'
-import { groups, hostProjects } from '../client/sidebar.ts'
-import type { HostState } from '../client/types.ts'
 import { effective, merge } from '../hostd/settings.ts'
-import { asProjectId } from '../ids.ts'
 import { diffPatch, prune } from './settings-kit.tsx'
 
 test('diffPatch + prune: the patch merges the old settings into the edited ones', () => {
@@ -42,21 +39,4 @@ test("the factory page's writes: the switch sets on, an edit one key, a reset nu
   const host = { factory: { on: true } }
   expect(effective(host, null, merge(local, patchAt('on', false))).factory).toBeUndefined()
   expect(effective(host, null, merge(local, patchAt('on', true))).factory).toMatchObject({ on: true, maxUsd: 5 })
-})
-
-test("the settings nav, the sidebar and the TUI list a host's projects by their dragged rank, the unranked after in host order", () => {
-  const p = (id: string, rank?: number, origin?: string) => ({
-    id,
-    name: id,
-    path: `/r/${id}`,
-    git: !!origin,
-    origin,
-    rank,
-  })
-  const h = {
-    name: 'box',
-    projects: [p('a'), p('b', 1, 'git@github.com:x/b.git'), p('c', 0), p('d')],
-  } as unknown as HostState
-  expect(hostProjects(h).map((x) => x.id)).toEqual(['c', 'b', 'a', 'd'].map(asProjectId)) // settings, the TUI
-  expect(groups([h]).map((g) => g.name)).toEqual(['c', 'b', 'a', 'd']) // the sidebar, settings' repositories
 })

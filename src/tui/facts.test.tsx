@@ -10,7 +10,7 @@ import { act, useMemo, type ReactNode } from 'react'
 import { openKey } from '../client/transcript.ts'
 import { asSessionId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
-import { Approval, AskBlock, Dispute, Verdict } from './cards.tsx'
+import { Approval, Verdict } from './cards.tsx'
 import { CardLine } from './lane.tsx'
 import { Entry, turnsOf } from './transcript.tsx'
 import { C } from './views.tsx'
@@ -76,23 +76,13 @@ test("the verdict: its block in the reviewer's chat is /factory's, criteria mark
   expect(chat).toBe(fac)
 })
 
-test("the dispute: in the builder's chat its words to the factory (DD-172); /factory's block adds the criterion's text and the evidence", async () => {
+// /factory's block, with the criterion's text and the evidence: app-factory.test's card acts.
+test("the dispute: in the builder's chat its words to the factory (DD-172)", async () => {
   const E = entries(call('d', 'mcp__duckdock__factory_dispute', { criterion: 'c2', why: 'speed is another ticket' }))
   const chat = await draw(<E />)
   expect(chat).toContain('↗ ⚡ to the factory · disputes c2')
   expect(chat).toContain('speed is another ticket')
   expect(chat).not.toContain("The builder's reason")
-  const fac = await draw(
-    <Dispute
-      criterion="c2"
-      text="runs under 1 s"
-      why="speed is another ticket"
-      evidence="1.8 s"
-      live
-    />,
-  )
-  expect(fac).toContain('⚖ The builder disputes c2: “runs under 1 s”')
-  expect(fac).toContain("The reviewer's evidence")
 })
 
 test("the chat's review card (DD-41's lane): a failed one unfolds on a click to the same verdict block", async () => {
@@ -148,22 +138,13 @@ test("the chat's review card (DD-41's lane): a failed one unfolds on a click to 
   )
 })
 
-test("the approval: the chat's pending one is the block /factory's choices draw (AskBlock), its question the app's", async () => {
+// /factory's document to accept in the same block, its title as head: app-factory.test's card acts.
+test("the approval: the chat's pending one is the block /factory's choices draw, its question the app's", async () => {
   const ask = { type: 'approval_request', id: 'a', tool: 'Bash', input: { command: 'bun run typecheck' } } as const
   const E = entries([ask], true)
   const chat = await draw(<E />)
   expect(chat).toMatch(/│ ! Run this command\?\n│ bun run typecheck/)
   expect(chat).toBe(await draw(<Approval e={{ ...ask, session: asSessionId('x'), seq: 1, ts: 1000 }} />))
-  // /factory's document to accept: the same block, its title as head
-  const doc = await draw(
-    <AskBlock
-      head="why are logins slow?"
-      live
-    >
-      <text>p95 login: 840 ms</text>
-    </AskBlock>,
-  )
-  expect(doc).toMatch(/│ why are logins slow\?\n│ p95 login: 840 ms/)
   // answered: one dim line, no block
   expect(await draw(<E2 />)).not.toContain('│')
 })

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { act } from 'react'
+import { testRender } from '@opentui/react/test-utils'
+import { act, type ReactNode } from 'react'
 
 import { decision, factoryItem, unsureClass } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
@@ -9,9 +10,12 @@ import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { because, type FactoryDecision, type Result } from '../protocol.ts'
+import { DocCard, LineQuestion } from './chat-cards.tsx'
+import { QuestionCard } from './chat-composer.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
-import { all, html, key, mount } from './factory-harness.tsx'
+import { all, html, key, label, mount } from './factory-harness.tsx'
 import { InspectBody } from './factory-inspect.tsx'
+import { Lessons } from './factory-lessons.tsx'
 import { Stages } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
 
@@ -25,6 +29,16 @@ const cells = (el: unknown) =>
   all(el as never)
     .filter((e) => e.props['data-cell'] && !e.props['data-cell'].includes('/'))
     .map((e) => `${[e.props.children].flat().join('')}${/\blit\b/.test(e.props.className) ? '*' : ''}`)
+
+// A walk's step: a failure names it.
+async function step(name: string, f: () => Promise<void>) {
+  try {
+    await f()
+  } catch (e) {
+    if (e instanceof Error) e.message = `${name}: ${e.message}`
+    throw e
+  }
+}
 
 test('the screen on the mock: the board cells, tickets at their stations; Drop a PR; halt all, resume; a ticket put on the line from its key', async () => {
   const mock = createMockClient()
@@ -165,64 +179,439 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
   m.done()
 })
 
-test('the YOU strip: one entry each thing owed, one button; its card opens with the form on top; answered, it is gone everywhere', async () => {
+// The YOU strip's lifecycle on the mock: each thing owed enters it with its kind's card; an act from the card, its one
+// button, its menu or ⌘↵ goes to the mock, which moves the item as hostd does; then it is gone from the strip, the
+// card and the count. The client's calls are recorded, none stubbed. The other answers of each kind: the next test.
+test('the YOU strip walk: each kind enters with its card and one button, is acted on, and is gone everywhere', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  const client = { tickets: mockTickets(), call: mock.call } as never
+  // the demo's server-1 chat asks to run rm -rf build (2 s in, at the mock's speed 1): Needs you counts it, the strip
+  // has no row for it
+  const rmAsk = () => state.hosts.find((h) => h.name === 'server-1')!.sessions.find((x) => x.id === '7c21')!.status
+  for (const end = performance.now() + 5000; rmAsk() !== 'needs-approval' && performance.now() < end;)
+    await Bun.sleep(10)
+  expect(rmAsk()).toBe('needs-approval')
+  const calls: [string, any][] = []
+  const call = (h: string, k: string, p: any) => (
+    k !== 'factory.list' && calls.push([k, p]),
+    (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, k, p)
+  )
+  const client = { tickets: mockTickets(), call } as never
   const counts: FactoryCounts[] = []
   const opened: string[] = []
-  const m = await mount(client, { onCounts: (n) => counts.push(n), openTicket: (k) => opened.push(k) })
-  const yous = await m.you()
-  expect(yous).toEqual(
-    expect.arrayContaining([
-      'ENG-160',
-      'ENG-161',
-      'ENG-158',
-      'ENG-163',
-      'FP-1',
-      'ENG-164',
-      'ENG-166',
-      'ENG-167',
-      'ENG-168',
-      'L3',
-    ]),
-  )
-  expect(counts.at(-1)).toEqual({ needs: yous.length, gate: 3, first: { host: 'local', id: 'p1' } })
-  // each entry: its key, YOU and the action, a line of question, one button
-  const entry = (k: string) => html(m.find((e) => e.props['data-you'] === k)!)
-  expect(entry('FP-1')).toMatch(
-    /<span class="an YOU">YOU<\/span><span>put on line\?<\/span>.*Put on the line<\/button>/,
-  )
-  expect(entry('ENG-161')).toContain('defect: no commits on the branch')
-  expect(entry('ENG-161')).toContain('>Answer</button>')
-  // the card: key · project · kind, the title, PHASE COND DETAIL, the answer form on top, its acts, its history
-  await m.open('ENG-161')
+  const m = await mount(client, {
+    onCounts: (n) => counts.push(n),
+    openTicket: (k) => opened.push(k),
+    extra: () => [
+      EnqueueForm({ client, lists: {}, setUp() {}, done() {} }),
+      Lessons({ client, host: 'local', project: asProjectId('p1'), tick: 0, act: (p) => p }),
+    ],
+  })
   const card = () => html(m.drawer())
-  expect(card()).toContain('ENG-161 · demo · code')
-  expect(card()).toMatch(
-    /<span class="an ph INSPECT">INSPECT<\/span><span class="an YOU">YOU<\/span><span class="dt">resolve<\/span>/,
+  try {
+    const sent = (k: string) => calls.filter(([x]) => x === k).map(([, p]) => p)
+    const need = (k: string) => m.find((e) => e.props['data-need'] === k)
+    const entry = (k: string) => html(m.find((e) => e.props['data-you'] === k)!)
+    // the strip opened: every kind the mock's demo owes, and the count the page sends
+    let yous = await m.you()
+    expect(yous).toEqual(
+      expect.arrayContaining([
+        'ENG-160',
+        'ENG-161',
+        'ENG-158',
+        'ENG-163',
+        'FP-1',
+        'ENG-164',
+        'ENG-166',
+        'ENG-167',
+        'ENG-168',
+        'FP-2',
+        'L3',
+      ]),
+    )
+    expect(counts.at(-1)).toEqual({ needs: yous.length + 1, gate: 3, first: { host: 'local', id: 'p1' } })
+    const gone = async (...ks: string[]) => {
+      const now = await m.you()
+      expect(now.toSorted()).toEqual(yous.filter((k) => !ks.includes(k)).toSorted())
+      // the count the page sends, once its effect ran on the list read again
+      for (let end = performance.now() + 2000; counts.at(-1)!.needs !== now.length + 1 && performance.now() < end;)
+        await m.settle()
+      expect(counts.at(-1)!.needs).toBe(now.length + 1)
+      yous = now
+    }
+    // each entry: its key, YOU and the action, a line of question, one button
+    await step('the entries', async () => {
+      expect(entry('FP-1')).toMatch(
+        /<span class="an YOU">YOU<\/span><span>put on line\?<\/span>.*Put on the line<\/button>/,
+      )
+      expect(entry('ENG-161')).toContain('defect: no commits on the branch')
+      expect(entry('ENG-161')).toContain('>Answer</button>')
+      expect(entry('FP-2')).toContain('confirm')
+      expect(entry('FP-2')).toContain('>Confirm</button>')
+    })
+
+    // a waiting item (a failed review): the card's head, PHASE COND DETAIL, its verdict (the chat's, facts.test), its
+    // details and Limits, its history; Queue again
+    await step('a waiting item', async () => {
+      await m.open('ENG-161')
+      expect(card()).toContain('ENG-161 · demo · code')
+      expect(card()).toMatch(
+        /<span class="an ph INSPECT">INSPECT<\/span><span class="an YOU">YOU<\/span><span class="dt">resolve<\/span>/,
+      )
+      expect(html(need('ENG-161'))).toContain('defect: no commits on the branch')
+      expect(html(need('ENG-161'))).toContain('class="fac-verdict" data-verdict="4/5" data-pass="false" open=""')
+      expect(html(need('ENG-161'))).toContain('<b class="err">✕</b> the export runs under 1 s for 10k rows')
+      expect(card()).toContain('<ol class="story"')
+      expect(card()).toContain('cost $3.1 of $10 · turns 12 of 30')
+      await act(async () =>
+        all(m.drawer())
+          .find((e) => e.type === 'details')!
+          .props.onToggle({ currentTarget: { open: true } }),
+      )
+      await m.settle()
+      const el = m.find((e) => e.type === InspectBody)!
+      let tree: ReactNode = null
+      function Probe() {
+        tree = InspectBody(el.props)
+        return <text>i</text>
+      }
+      const s = await act(() => testRender(<Probe />, { width: 20, height: 2 }))
+      await act(() => Bun.sleep(50))
+      expect(html(tree)).toMatch(/ENG-161 · code → needs you · /)
+      expect(html(tree)).toContain('<span class="dim">attempts</span><span>2 attempts</span>') // its $ and turns: Limits'
+      expect(html(tree)).not.toContain('$3.1')
+      s.renderer.destroy()
+      await m.press('Queue again', m.drawer())
+      expect(m.stateOf('ENG-161')).toBe('queued')
+      await gone('ENG-161')
+      expect(await m.menu('ENG-161')).not.toContain('Stop')
+    })
+
+    // a builder's question in its chat (session.answer): no Queue again, it only waits; answered, it runs on, then Stop
+    // parks it waiting for you
+    await step("a chat's question", async () => {
+      await m.open('ENG-163')
+      expect(html(need('ENG-163'))).toContain('asks you · ')
+      const q = all(need('ENG-163')!.props.children).find((e) => e.type === QuestionCard)!
+      expect(q.props.q.questions[0].text).toBe('Keep the old /login route as a redirect?')
+      expect(all(need('ENG-163')).some((e) => e.type === 'button' && e.props.children === 'Queue again')).toBe(false)
+      await act(async () => q.props.answer([['Yes']]))
+      await m.settle()
+      await gone('ENG-163')
+      // a running one's acts: on its card and in its menu; Open ticket the ticket page
+      expect(await m.acts('ENG-169')).toEqual(['Stop', 'Class: light', 'Class: standard', 'Class: deep', 'Open ticket'])
+      expect(await m.menu('ENG-169')).toEqual([
+        'Stop',
+        'Class: light',
+        'Class: standard',
+        'Class: deep',
+        'Open ticket',
+        'Open card',
+      ])
+      await m.acts('ENG-169', 'Open ticket')
+      expect(opened).toEqual(['ENG-169'])
+      await m.menu('ENG-163', 'Stop')
+      expect(sent('session.answer')).toEqual([{ session: 'a3f9', id: 'q1', answers: [['Yes']] }])
+      expect(sent('factory.stop')).toEqual([{ project: 'p1', key: 'ENG-163' }])
+      expect(m.stateOf('ENG-163')).toBe('waiting-human')
+      yous = await m.you()
+      expect(yous).toContain('ENG-163') // stopped: it waits for you again
+    })
+
+    // the Gate: the proposal's source, text and why; Clarify needs a note; Defer; the class picked goes with its go
+    await step('the Gate', async () => {
+      await m.open('FP-1')
+      const row = () => m.find((e) => e.props['data-gate'] === 'FP-1')
+      for (const x of [
+        'from ENG-163',
+        'no auto rule matches',
+        'The /login fix needs the session store out of the router first.',
+        'Read it before you put it on the line',
+      ])
+        expect(html(m.v.el)).toContain(x)
+      const verdicts = () => all(m.find((e) => e.props['data-verdicts'], row())).filter((e) => e.type === 'button')
+      expect(verdicts().map(label)).toEqual(['Kill', 'Defer', 'Clarify', 'Research first', 'Put on the line'])
+      const gate = async (text: string) => (
+        await act(async () =>
+          verdicts()
+            .find((b) => label(b) === text)!
+            .props.onClick({ stopPropagation() {} }),
+        ),
+        await m.settle()
+      )
+      await gate('Clarify') // no note: refused, shown
+      expect(html(m.v.el)).toContain('clarify needs a note')
+      await act(async () =>
+        all(row())
+          .find((e) => e.type === 'input')!
+          .props.onChange({ target: { value: 'which store?' } }),
+      )
+      await m.settle()
+      await gate('Clarify')
+      expect(html(m.v.el)).toContain('clarify: which store?') // why it is here
+      await gate('Defer')
+      expect(verdicts().map(label)).toEqual(['Kill', 'Research first', 'Put on the line']) // deferred: go later, research first, or kill
+      const deep = () => all(row()).find((e) => e.props['data-class'] === 'deep')!
+      await act(async () => deep().props.onClick())
+      await m.settle()
+      expect(deep().props['aria-pressed']).toBe(true)
+      await gate('Put on the line')
+      expect(sent('factory.gate')).toEqual([
+        { project: 'p1', key: 'FP-1', verdict: 'clarify' },
+        { project: 'p1', key: 'FP-1', verdict: 'clarify', note: 'which store?' },
+        { project: 'p1', key: 'FP-1', verdict: 'defer' },
+        { project: 'p1', key: 'FP-1', verdict: 'go', class: 'deep' },
+      ])
+      expect(row()).toBeUndefined() // off the gate: queued
+      await gone('FP-1')
+    })
+
+    // a delivered document: markdown, as a chat renders it, in DocCard (the chat lane's and the ticket page's); Reject
+    // with the note sends it back to work
+    await step('a document', async () => {
+      await m.open('ENG-164')
+      const doc = html(need('ENG-164'))
+      expect(doc).toContain('<strong>twice</strong>')
+      expect(doc).toContain(
+        '<div class="ask fac-doc-card" role="region" aria-label="why are logins slow?"><div class="ask-q"><span class="grow">why are logins slow?</span>',
+      ) // its title: the h3 says why it waits
+      expect(doc).toContain(
+        `<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`,
+      )
+      expect(doc).toContain('<div class="ask-foot"><input')
+      expect(card()).toContain('ENG-164 · demo · research') // its card's head: key, project, kind
+      await act(async () =>
+        all(need('ENG-164'))
+          .find((e) => e.type === 'input')!
+          .props.onChange({ target: { value: 'cite the profile' } }),
+      )
+      await m.settle()
+      await m.press('Reject', need('ENG-164'))
+      expect(sent('factory.accept')).toEqual([
+        { project: 'p1', key: 'ENG-164', verdict: 'reject', note: 'cite the profile' },
+      ])
+      expect(m.stateOf('ENG-164')).toBe('working')
+      await gone('ENG-164')
+    })
+
+    // a builder's question to the human (factory.answer): the chat's card, its answer field
+    await step("a builder's question", async () => {
+      expect(html(m.card('ENG-166'))).toContain('answer')
+      await m.open('ENG-166')
+      const asks = html(need('ENG-166'))
+      for (const x of [
+        'asks you · ',
+        'Should the export keep the v1 CSV columns',
+        'untrusted text',
+        'architect gave no answer',
+        'line-q',
+      ])
+        expect(asks).toContain(x)
+      await act(async () =>
+        all(need('ENG-166')!)
+          .find((e) => e.type === LineQuestion)!
+          .props.answer('Drop legacy_id.'),
+      )
+      await m.settle()
+      expect(sent('factory.answer')).toEqual([{ project: 'p1', key: 'ENG-166', text: 'Drop legacy_id.' }])
+      expect(need('ENG-166')).toBeUndefined()
+      await gone('ENG-166')
+    })
+
+    // a builder's dispute: the criterion, its why and the evidence, the builder's reason untrusted; Keep with a note
+    await step('a dispute', async () => {
+      expect(html(m.card('ENG-167'))).toContain('keep c2?')
+      await m.open('ENG-167')
+      const dis = html(need('ENG-167'))
+      for (const x of [
+        'class="ask fac-dispute" role="region" aria-label="disputes c2"',
+        '⚖ The builder disputes c2',
+        'the export runs under 1 s for 10k rows',
+        'speed is another ticket',
+        'The builder&#x27;s reason: untrusted text.',
+        'timed 1.8 s on the fixture',
+      ])
+        expect(dis).toContain(x)
+      await act(async () =>
+        all(need('ENG-167')!)
+          .find((e) => e.type === 'input')!
+          .props.onChange({ target: { value: 'It is in the ticket.' } }),
+      )
+      await m.settle()
+      await m.press('Keep', need('ENG-167'))
+      expect(sent('factory.dispute')).toEqual([
+        { project: 'p1', key: 'ENG-167', verdict: 'keep', note: 'It is in the ticket.' },
+      ])
+      expect(need('ENG-167')).toBeUndefined()
+      await gone('ENG-167')
+    })
+
+    // a document a role accepted under role+report: Seen, then done by its role
+    await step("a role's report", async () => {
+      await m.open('ENG-168')
+      expect(html(need('ENG-168'))).toContain('Accepted by architect: take a look')
+      expect(all(need('ENG-168')).some((e) => e.type === DocCard && e.props.doc?.includes('Add the v2 writer'))).toBe(
+        true,
+      )
+      await m.press('Seen', need('ENG-168'))
+      expect(sent('factory.accept').at(-1)).toEqual({ project: 'p1', key: 'ENG-168', verdict: 'seen' })
+      expect(need('ENG-168')).toBeUndefined()
+      await gone('ENG-168')
+    })
+
+    // the product: one the watch blocked, No on its card; its decision to confirm, the strip's one button
+    await step("the product's decisions", async () => {
+      await m.open('FP-3')
+      const dec = () => m.find((e) => e.props['data-decision'])!
+      expect(html(dec())).toMatch(
+        /<div class="ask" role="region" aria-label="[^"]*"><div class="ask-q"><span class="grow">/,
+      )
+      expect(html(dec())).toContain('the watch blocked pm&#x27;s go')
+      expect(html(dec())).toContain(
+        'watch: no (96%) on the journal: FP-0, the same task, was killed as done in ENG-164',
+      )
+      await m.press('No', dec())
+      await m.you('FP-2')
+      expect(sent('factory.confirm')).toEqual([
+        { project: 'p1', decision: 4, ok: false },
+        { project: 'p1', decision: 3, ok: true },
+      ])
+      await gone('FP-2')
+      expect(yous).toContain('FP-3') // the product's go refused: the gate's go is yours now
+    })
+
+    // a proposed lesson: ⌘↵ in a field outside the Factory is not its; the text edited, ⌘↵ approves it with the edit;
+    // the other rejected; the project's Lessons, read once open, by state
+    await step('the lessons', async () => {
+      const lesson = (id: number) =>
+        m.find((e) => e.props['data-lesson'] === id && all(e.props.children).some((x) => x.type === 'input'))
+      await m.open('L3')
+      expect(html(lesson(3))).toContain(
+        'lesson proposed from ENG-157: a model&#x27;s wording of agents&#x27; evidence, untrusted',
+      )
+      const field = () => all(lesson(3)).find((e) => e.type === 'input')!
+      expect(field().props.value).toBe(
+        'Keep an old route as a 301 for one release before removing it: clients cache the old URL.',
+      )
+      await act(async () =>
+        field().props.onChange({ target: { value: 'Keep an old route as a 301 for one release.' } }),
+      )
+      await m.settle()
+      const outside = { tagName: 'INPUT', closest: () => null, matches: () => true } // a sidebar rename
+      await act(
+        async () =>
+          void dispatchEvent(
+            Object.defineProperty(Object.assign(new Event('keydown'), { key: 'Enter', metaKey: true }), 'target', {
+              value: outside,
+            }),
+          ),
+      )
+      await m.settle()
+      expect(sent('factory.lesson')).toEqual([])
+      ;(await key('Enter', { metaKey: true }), await m.settle())
+      expect(sent('factory.lesson')).toEqual([
+        { project: 'p1', id: 3, verdict: 'approve', text: 'Keep an old route as a 301 for one release.' },
+      ])
+      await m.open('L4')
+      await m.press('Reject', lesson(4))
+      expect(sent('factory.lesson').at(-1)).toEqual({ project: 'p1', id: 4, verdict: 'reject' })
+      expect([lesson(3), lesson(4)]).toEqual([undefined, undefined])
+      await gone('L3', 'L4')
+      const sec = () => all(m.v.extra).find((e) => e.type === 'details')!
+      expect(sent('factory.lessons')).toEqual([])
+      await act(async () => sec().props.onToggle({ target: { open: true } }))
+      await m.settle()
+      const group = (st: string) => html(all(m.v.extra).find((e) => e.props['data-lessons'] === st))
+      expect(group('active')).toContain(
+        'L1</b> Run the login e2e suite before committing a router change: unit tests miss redirects. <span class="dim">helped 3 · harmed 0</span>',
+      )
+      expect(group('active')).toContain('L3</b> Keep an old route as a 301 for one release.')
+      expect(group('retired')).toContain('L2</b> Mock the session store in router tests.')
+      expect(group('retired')).toContain('L4</b> Never touch the CSV export&#x27;s columns.')
+    })
+
+    // Esc closes the open card
+    await step('Esc', async () => {
+      await m.open('ENG-163')
+      expect(m.drawer()).toBeDefined()
+      ;(await key('Escape'), await m.settle())
+      expect(m.drawer()).toBeUndefined()
+    })
+
+    // where they went: the gate's go and the confirmed proposal queued on hostd's list; on the board, the seen
+    // document done by its role
+    await step('where they went', async () => {
+      const states = async (...ks: string[]) => {
+        const { items } = await mock.call('local', 'factory.list', {})
+        return ks.map((k) => items.find((i) => i.key === k)?.state)
+      }
+      expect(await states('FP-1', 'FP-2')).toEqual(['queued', 'queued'])
+      await m.view('board')
+      expect(html(m.card('ENG-168'))).toContain('by architect')
+    })
+
+    // the form puts a ticket on the line by its key alone: the ticket's Kind is a fact, the form has none of its own
+    await step('the enqueue form', async () => {
+      const form = () => (m.v.extra as ReactNode[])[0]
+      expect(all(form()).some((e) => e.props['aria-label'] === 'Kind')).toBe(false)
+      await act(async () =>
+        all(form())
+          .find((e) => e.props['aria-label'] === 'Ticket key')!
+          .props.onChange({ target: { value: 'ENG-142' } }),
+      )
+      await m.settle()
+      await act(async () =>
+        all(form())
+          .find((e) => e.type === 'form')!
+          .props.onSubmit({ preventDefault() {} }),
+      )
+      await m.settle()
+      expect(html(form())).toMatch(
+        /data-fact="kind" data-ok="true"><b>✓<\/b><span>Kind known<\/span><span class="dim">code<\/span>/,
+      )
+      await m.press('Put on the line', form())
+      expect(sent('factory.enqueue')).toEqual([{ project: 'p1', key: 'ENG-142' }])
+    })
+  } finally {
+    m.done()
+  }
+}, 30_000)
+
+// The other answer of each kind, on a fresh mock: a document accepted, a criterion dropped, an answer the builder
+// got elsewhere first (the card's send refused, the error shown).
+test("the YOU strip's other answers: Accept a document, Drop a criterion, an answer refused once it was answered elsewhere", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const calls: [string, any][] = []
+  const call = (h: string, k: string, p: any) => (
+    k !== 'factory.list' && calls.push([k, p]),
+    (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, k, p)
   )
-  expect(card()).toContain('data-need="ENG-161"')
-  expect(card()).toContain('verdict 4/5')
-  expect(card()).toContain('<ol class="story"')
-  await m.press('Queue again', m.drawer())
-  expect(m.stateOf('ENG-161')).toBe('queued')
-  expect(await m.you()).not.toContain('ENG-161')
-  expect(counts.at(-1)!.needs).toBe(yous.length - 1)
-  // a running one's acts: on its card and in its menu; Open ticket the ticket page
-  expect(await m.acts('ENG-169')).toEqual(['Stop', 'Class: light', 'Class: standard', 'Class: deep', 'Open ticket'])
-  expect(await m.menu('ENG-169')).toEqual([
-    'Stop',
-    'Class: light',
-    'Class: standard',
-    'Class: deep',
-    'Open ticket',
-    'Open card',
-  ])
-  await m.acts('ENG-169', 'Open ticket')
-  expect(opened).toEqual(['ENG-169'])
-  m.done()
-})
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  try {
+    const need = (k: string) => m.find((e) => e.props['data-need'] === k)
+    await m.open('ENG-164')
+    await m.press('Accept', need('ENG-164'))
+    await m.open('ENG-167')
+    await m.press('Drop the criterion', need('ENG-167'))
+    expect(calls.filter(([k]) => k !== 'settings.get')).toEqual([
+      ['factory.accept', { project: 'p1', key: 'ENG-164', verdict: 'accept' }],
+      ['factory.dispute', { project: 'p1', key: 'ENG-167', verdict: 'drop' }],
+    ])
+    const { items } = await mock.call('local', 'factory.list', {})
+    expect(['ENG-164', 'ENG-167'].map((k) => items.find((i) => i.key === k)?.state)).toEqual(['accepted', 'working'])
+    expect(await m.you()).not.toEqual(expect.arrayContaining(['ENG-164']))
+    expect(await m.you()).not.toEqual(expect.arrayContaining(['ENG-167']))
+    await m.open('ENG-166')
+    const card = all(need('ENG-166')!).find((e) => e.type === LineQuestion)!
+    await mock.call('local', 'factory.answer', { project: asProjectId('p1'), key: 'ENG-166', text: 'from the chat' })
+    await act(async () => expect(card.props.answer('Drop legacy_id.')).rejects.toThrow('asks the human nothing now'))
+    await m.settle()
+    expect(html(m.v.el)).toContain('asks the human nothing now')
+  } finally {
+    m.done()
+  }
+}, 30_000)
 
 test('the views: Floor and Board by their tabs and F; the board a column a phase group, a row a project in All, a cell four and +N; the switcher filters all', async () => {
   const mock = createMockClient()

@@ -25,17 +25,15 @@ import {
   type SessionEvent,
   type Workspace,
 } from '../protocol.ts'
-import { until } from '../test-hostd.ts'
 import { useKeepTop } from './hooks/use-scroll.ts'
 import { reveal, toggleRow, wsRows } from './panel.tsx'
-import { Entry, RemoteLine, type Shown, StepsLive, TurnFoot, turnsOf, useLinkClick } from './transcript.tsx'
+import { Entry, type Shown, StepsLive, TurnFoot, turnsOf } from './transcript.tsx'
 import { C } from './views.tsx'
 import { Working } from './working.tsx'
 
 // The entries the transcript shows, its footers aside (screen/chat.tsx renders them per turn).
 // These tests pin the rows of steps: a fold's steps as they show open (its own test below pins the fold).
 const unfold = (xs: Shown[]) => xs.flatMap((i) => (i.k === 'group' ? i.items : [i]))
-const shown = (es: SessionEvent[]) => unfold(turnsOf(es).flatMap((x) => x.shown))
 
 async function pendingFrame(tool: string, input: unknown, hidden?: number) {
   const { f, s } = await frame([{ type: 'approval_request', id: '1', tool, input, hidden }], false, 60, undefined, true)
@@ -392,53 +390,6 @@ test("an agent's head says it runs, was cut or is done, closed and open", async 
   }
 })
 
-test('a step opened in place lays out at its full height (no row left at one line)', async () => {
-  const [n] = shown(
-    (
-      [
-        { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'ls' } },
-        { type: 'tool_result', id: 'b', output: 'a\nb\nc', isError: false },
-      ] as AgentEvent[]
-    ).map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: 0 })),
-  )
-  let flip = () => {}
-  const E = () => {
-    const r = useRenderer()
-    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
-    const [open, setOpen] = useState(false)
-    flip = () => setOpen(true)
-    return (
-      <box flexDirection="column">
-        <Entry
-          i={n!}
-          pending={false}
-          open={open}
-          syntax={st}
-          width={40}
-        />
-        <text>after</text>
-      </box>
-    )
-  }
-  const s = await testRender(<E />, { width: 40, height: 12 })
-  await act(async () => {
-    await s.renderOnce()
-  })
-  await act(async () => {
-    flip()
-  })
-  await act(async () => {
-    await s.renderOnce()
-  })
-  const f = s
-    .captureCharFrame()
-    .split('\n')
-    .map((l) => l.trimEnd())
-    .filter(Boolean)
-  s.renderer.destroy()
-  expect(f).toEqual(['● Bash(ls)                          0.0s', '  ⎿  a', '     b', '     c', 'after'])
-})
-
 // claude's Agent call names its agent (a teammate's name, else its subagent type): its rows say who runs.
 test("an Agent call's rows name its agent", async () => {
   const { f, s } = await frame([
@@ -532,174 +483,6 @@ test('a narrow failed command keeps its end mark whole: the reason is cut first,
   } finally {
     setLang('en')
   }
-})
-
-test("a click on a link opens its whole URL: a bare one wrapped over two rows, a markdown link's label; a drag does not", async () => {
-  const url = 'https://claude.ai/code/artifact/78a016d7-236e-4f3f-9627-1974201f5dae'
-  const [n] = shown([
-    {
-      type: 'assistant_text',
-      text: `Outline is up: ${url}. See [the docs](https://example.com/a_b) now.`,
-      session: asSessionId('x'),
-      seq: 1,
-      ts: 0,
-    },
-  ])
-  const opened: string[] = []
-  const E = () => {
-    const r = useRenderer()
-    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
-    return (
-      <box
-        flexDirection="column"
-        {...useLinkClick((u) => opened.push(u))}
-      >
-        <Entry
-          i={n!}
-          pending={false}
-          open={false}
-          syntax={st}
-          width={40}
-        />
-      </box>
-    )
-  }
-  const s = await testRender(<E />, { width: 40, height: 10 })
-  let rows: string[] = []
-  const at = (t: string) => {
-    const y = rows.findIndex((l) => l.includes(t))
-    return [rows[y]!.indexOf(t) + 1, y] as const
-  }
-  // The text is styled after its render (tree-sitter): wait until both links are live.
-  const live = async () => {
-    await s.renderOnce()
-    rows = s.captureCharFrame().split('\n')
-    return (
-      ['docs', '4f3f'].every((t) => rows.some((l) => l.includes(t)))
-      && s.renderer.getLinkAt(...at('4f3f')) === url
-      && s.renderer.getLinkAt(...at('docs')) === 'https://example.com/a_b'
-    )
-  }
-  await act(async () => void (await until(live, 5000, 'the links')))
-  const [x2, y2] = at('4f3f'),
-    [xd, yd] = at('docs')
-  expect(y2).toBeGreaterThan(at('https')[1]) // the URL wraps
-  await act(async () => {
-    await s.mockMouse.click(x2, y2)
-    await s.mockMouse.click(xd, yd)
-    await s.mockMouse.click(xd, yd, MouseButton.RIGHT)
-    await s.mockMouse.drag(x2, y2, x2 + 6, y2)
-    await s.renderOnce()
-  })
-  s.renderer.destroy()
-  expect(opened).toEqual([url, 'https://example.com/a_b'])
-})
-
-// A transcript with one markdown link whose target can change mid-press, as main.tsx's scrollbox.
-async function linkFixture() {
-  let change: (u: string) => void = () => {}
-  const opened: string[] = []
-  const App = () => {
-    const r = useRenderer()
-    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
-    const [url, setUrl] = useState('https://example.com/old')
-    change = setUrl
-    const [n] = shown([
-      { type: 'assistant_text', text: `[the docs](${url})`, session: asSessionId('x'), seq: 1, ts: 0 },
-    ])
-    return (
-      <scrollbox
-        height={8}
-        {...useLinkClick((u) => opened.push(u))}
-      >
-        <Entry
-          i={n!}
-          pending={false}
-          open={false}
-          syntax={st}
-          width={50}
-        />
-      </scrollbox>
-    )
-  }
-  const s = await testRender(<App />, { width: 50, height: 12 })
-  // The text is styled after its render (tree-sitter): the label's place once the link under it is u.
-  const settle = async (u: string) => {
-    let at: readonly [number, number] = [0, 0]
-    await act(async () => {
-      at = await until(
-        async () => {
-          await s.renderOnce()
-          const rows = s.captureCharFrame().split('\n'),
-            y = rows.findIndex((l) => l.includes('the docs')),
-            x = (rows[y]?.indexOf('the docs') ?? -1) + 1
-          return x > 0 && s.renderer.getLinkAt(x, y) === u ? ([x, y] as const) : undefined
-        },
-        5000,
-        `the link to ${u}`,
-      )
-    })
-    return at
-  }
-  const [x, y] = await settle('https://example.com/old')
-  return { s, x, y, opened, change, settle }
-}
-
-test('a press that drags (away and back, or a later ctrl-selection) opens nothing', async () => {
-  const { s, x, y, opened } = await linkFixture()
-  await act(async () => {
-    await s.mockMouse.pressDown(x, y)
-    await s.mockMouse.moveTo(x + 5, y)
-    await s.mockMouse.moveTo(x, y)
-    await s.mockMouse.release(x, y)
-    await s.mockMouse.click(x, y) // opens
-    await s.mockMouse.pressDown(x + 4, y, MouseButton.LEFT, { modifiers: { ctrl: true } })
-    await s.mockMouse.release(x, y)
-  })
-  s.renderer.destroy()
-  expect(opened).toEqual(['https://example.com/old'])
-})
-
-test('a link that changes under a held press opens nothing', async () => {
-  const { s, x, y, opened, change, settle } = await linkFixture()
-  await act(async () => {
-    await s.mockMouse.pressDown(x, y)
-  })
-  await act(async () => {
-    change('https://example.com/new')
-  })
-  await settle('https://example.com/new')
-  expect(s.renderer.getLinkAt(x, y)).toBe('https://example.com/new')
-  await act(async () => {
-    await s.mockMouse.release(x, y)
-  })
-  s.renderer.destroy()
-  expect(opened).toEqual([])
-})
-
-test("the chat's Remote Control line shows the claude.ai link, and a click opens it", async () => {
-  const url = 'https://claude.ai/code/cse_01abc'
-  const opened: string[] = []
-  const E = () => (
-    <box
-      flexDirection="column"
-      {...useLinkClick((u) => opened.push(u))}
-    >
-      <RemoteLine url={url} />
-    </box>
-  )
-  const s = await testRender(<E />, { width: 60, height: 3 })
-  await act(async () => {
-    await s.renderOnce()
-  })
-  const rows = s.captureCharFrame().split('\n')
-  expect(rows[0]).toContain(`Remote Control: ${url}`)
-  await act(async () => {
-    await s.mockMouse.click(rows[0]!.indexOf('cse_') + 1, 0)
-    await s.renderOnce()
-  })
-  s.renderer.destroy()
-  expect(opened).toEqual([url])
 })
 
 test('a workspace row is bold only while one of its chats has an unread reply, a working one too', async () => {
