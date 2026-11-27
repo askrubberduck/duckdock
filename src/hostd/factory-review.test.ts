@@ -833,10 +833,8 @@ describe('a PR head moved', () => {
     return { ...l, i, first, view, push, status, reviewingAt, creates, merges, verdict, head }
   }
 
-  test('a push on top of the reviewed commit, then a force-push: each reviewed on the new head, back to the same PR, merged at that head', async () => {
-    const { push, view, reviewingAt, status, verdict, reach, creates, merges, head, list, first, item, home, a } =
-      await atPr()
-    // on top: reviewed again on the new head, a pass back to the same PR, merged at that head
+  test('a push on top of the reviewed commit: reviewed again on the new head, a pass back to the same PR, merged at that head', async () => {
+    const { push, view, reviewingAt, status, verdict, reach, creates, merges, head, list, first } = await atPr()
     const next = await push(false)
     view(next)
     await reviewingAt(next)
@@ -856,12 +854,15 @@ describe('a PR head moved', () => {
     expect(merges()).toEqual([`pr merge ${URL} --squash --match-head-commit ${next}`])
     expect((await list()).log.map((l) => `${l.from}>${l.to}`)).toContain('pr>reviewing')
     expect(first).not.toBe(next)
-    // force-pushed: reviewed on the rewritten head; a fail goes to the builder, whose fix passes on the same PR
+  }, 40_000)
+
+  test('a force-push: reviewed on the rewritten head; a fail goes to the builder, whose fix passes on the same PR and merges', async () => {
+    const { push, view, reviewingAt, verdict, reach, creates, merges, head, item, home, a } = await atPr()
     const forced = await push(true)
     view(forced)
     await reviewingAt(forced)
     expect(await head()).toBe(forced) // the old commit replaced
-    await verdict(2, ['c1'])
+    await verdict(1, ['c1'])
     await reach('ENG-1', 'working')
     const fix = (
       await until(
@@ -878,17 +879,14 @@ describe('a PR head moved', () => {
       ),
     ).toBe(true)
     view(fix, true) // the line's push of the fix: the PR head
-    await verdict(3)
+    await verdict(2)
     await reach('ENG-1', 'pr')
     expect(creates()).toHaveLength(1)
-    await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
-    expect(merges()).toEqual([
-      `pr merge ${URL} --squash --match-head-commit ${next}`,
-      `pr merge ${URL} --squash --match-head-commit ${fix}`,
-    ])
-    expect((openDb(home).raw.query('SELECT round FROM factory_items').get() as { round: number }).round).toBe(4)
+    await until(() => (merges().length ? true : null), 10_000, 'the merge')
+    expect(merges()).toEqual([`pr merge ${URL} --squash --match-head-commit ${fix}`])
+    expect((openDb(home).raw.query('SELECT round FROM factory_items').get() as { round: number }).round).toBe(3)
     expect(await head()).toBe(fix)
-  }, 60_000)
+  }, 40_000)
 
   test('a worktree with local work the new head lacks is not moved: the item waits on M2, said once in its log', async () => {
     const { push, view, i, list, status, item } = await atPr()

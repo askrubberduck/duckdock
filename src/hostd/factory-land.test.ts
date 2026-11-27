@@ -450,8 +450,8 @@ describe('the held window', () => {
     expect(await escaped()).toMatchObject({ run: 2, from: 'merged', reason: `revert ${sha}` })
     expect(await item('ENG-1')).toMatchObject({ run: 3, state: 'queued' })
     expect(await metrics()).toMatchObject({ closed: { kept: 1, escaped: 1 }, inWindow: 0 })
-    // run 3 merged, the key again: factory.escape escapes run 3, run 4 goes on
-    await land('c'.repeat(40))
+    // run 3 merged with no landed SHA, the key again: factory.escape escapes run 3, run 4 goes on
+    await land('')
     await again()
     const it = await c.call<FactoryItem>('factory.escape', { project: p.id, key: 'ENG-1', reason: 'broke the login' })
     expect([it.run, it.state]).toEqual([4, 'queued'])
