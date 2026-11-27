@@ -1,5 +1,6 @@
 import { t } from '../i18n/index.ts'
 import type { HostProc, HostProcs, SessionId, WorkspaceId } from '../protocol.ts'
+import type { HostState } from './types.ts'
 
 // host.procs as the resources popover's rows. view: hostd's process tree, or its processes by what started them (a
 // chat's agent, a workspace script, hostd's own). sort: each level's order. closed: the folded rows' keys; a folded
@@ -16,6 +17,10 @@ export type ProcRow = {
   open: boolean
 }
 type Names = { chat: (s: SessionId) => string | undefined; workspace: (w: WorkspaceId) => string | undefined }
+export const procNames = (h?: Pick<HostState, 'sessions' | 'workspaces'>): Names => ({
+  chat: (id) => h?.sessions.find((s) => s.id === id)?.title,
+  workspace: (id) => h?.workspaces.find((w) => w.id === id)?.name,
+})
 
 // a figure and its unit, apart: the app sets the unit in a lighter face
 export const cpuParts = (n: number): [string, string] => [n.toFixed(1), '%']
@@ -23,13 +28,6 @@ export const memParts = (b: number): [string, string] =>
   b >= 2 ** 30 ? [(b / 2 ** 30).toFixed(2), 'GB'] : [(b / 2 ** 20).toFixed(1), 'MB']
 export const cpuText = (n: number) => cpuParts(n).join('')
 export const memText = (b: number) => memParts(b).join(' ')
-
-// share: duckdock's part of the host, 0..1 (cpu of all its cores, rss of all its memory)
-export const loadLevel = (share: number) => (share >= 0.8 ? 'err' : share >= 0.5 ? 'warn' : 'ok')
-
-export function procTotals(p: HostProcs) {
-  return { cpu: p.procs.reduce((n, x) => n + x.cpu, 0), rss: p.procs.reduce((n, x) => n + x.rss, 0) }
-}
 
 type Node = { key: string; label: string; cpu: number; rss: number; kids: Node[]; group?: true } // a group: its sums always
 const sum = (n: Node): { cpu: number; rss: number } =>

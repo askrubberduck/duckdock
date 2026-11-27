@@ -2410,24 +2410,31 @@ export interface HostStatus {
   agents: Record<AgentKind, AgentAuth>
   gh?: AgentAuth // gh's github.com login (its own or GH_TOKEN); absent from an older hostd
 }
-// The machine hostd runs on, read live (cheap: no subprocess after the first call).
-export interface HostSystem {
+// Live host CPU, memory and GPU load alongside duckdock's own tree share.
+export interface HostLoad {
+  cpus: number
+  cpuModel: string
+  cpuSpeed: number // MHz (0 if unknown)
+  cpuUsage: number // 0..1 overall host CPU utilization since the previous sample
+  ownCpu: number // 0..1 duckdock process tree CPU share
+  memTotal: number // bytes
+  memAvailable: number // bytes the system can give without swapping (Linux MemAvailable; macOS free + inactive + speculative)
+  ownMem: number // bytes (duckdock process tree RSS)
+  gpu: HostGpu | null // Linux with nvidia-smi only; its GPUs as one: model "2 × A100", util their mean, memory summed
+}
+// The machine hostd runs on, read live.
+export interface HostSystem extends HostLoad {
   hostname: string
   os: string // "Ubuntu 24.04.1 LTS", "macOS 26.1"
   kernel: string
   arch: string
-  cpus: number
-  cpuModel: string
-  load: [number, number, number] // 1, 5 and 15 min averages
-  memTotal: number // bytes
-  memAvailable: number // bytes the system can give without swapping (Linux MemAvailable; macOS free + inactive + speculative)
   uptimeS: number
   ips: { iface: string; address: string }[] // non-loopback, IPv4 first
   hostd: { version: string; pid: number; startedAt: number }
-  gpu?: HostGpu | null // Linux with nvidia-smi only; its GPUs as one: model "2 × A100", util their mean, memory summed
 }
 export type { HostGpu } from './external-schema.ts'
-// One process of hostd's tree. cpu: % of one core since the previous sample; session, script: what started a root.
+// One process of hostd's tree. cpu: % of the whole host (0..100, normalized by cores) since the previous sample;
+// session, script: what started a root.
 export interface HostProc {
   pid: number
   ppid: number
@@ -2437,11 +2444,10 @@ export interface HostProc {
   session?: SessionId // the chat whose agent this process is (an agent's root process only)
   script?: { workspace: WorkspaceId; name: string } // a workspace script
 }
-// hostd and its descendants by ppid, hostd first.
+// hostd and its descendants by ppid, hostd first, alongside the host's live load.
 export interface HostProcs {
   procs: HostProc[]
-  cores: number // the host's logical cpus: a full host is cores × 100%
-  mem: number // the host's memory, bytes
+  load: HostLoad
 }
 // Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),
 // user.signingkey (null: git picks the key itself).

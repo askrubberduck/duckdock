@@ -16,7 +16,7 @@ import {
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import { trimDollars } from './lane.ts'
-import { LOAD_HISTORY, loadOf, type Loads } from './system.ts'
+import { hotCause, LOAD_HISTORY, type Loads } from './system.ts'
 import type { Client } from './types.ts'
 
 export interface MetFact {
@@ -27,7 +27,6 @@ export interface MetFact {
   tone?: 'zero' | 'bad' | 'warn'
   w?: number
   meter?: number // 0–1
-  spark?: number[] // 0–1 each, oldest first
 }
 export interface MetRow {
   key: string // unique in its section: a project's host/id, all, a kind, a host
@@ -35,6 +34,7 @@ export interface MetRow {
   pc?: string // its project's colour
   all?: boolean
   hot?: string // a hot host's cause
+  hist?: HostSystem[] // a host row's system history for unified HostLoad rendering
   facts: MetFact[]
 }
 export interface MetSection {
@@ -301,45 +301,8 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
   const host: MetRow[] = hosts.flatMap(({ name, hist, check }) => {
     const s = hist.at(-1)
     if (!s) return []
-    const l = loadOf(s),
-      hot = l.cpu.hot || l.mem.hot
-    return [
-      {
-        key: name,
-        label: name,
-        ...(hot && { hot: [l.cpu.hot ? 'cpu' : 'mem', ...(check ? [`check ${check}`] : [])].join(' · ') }),
-        facts: [
-          {
-            k: `${name}/cpu`,
-            name: 'cpu',
-            value: l.cpu.text,
-            ...(l.cpu.hot && { tone: 'warn' as const }),
-            spark: hist.map((x) => loadOf(x).cpu.v),
-            w: 23,
-          },
-          {
-            k: `${name}/mem`,
-            name: 'mem',
-            value: l.mem.text,
-            ...(l.mem.hot && { tone: 'warn' as const }),
-            spark: hist.map((x) => loadOf(x).mem.v),
-            w: 25,
-          },
-          ...(l.gpu
-            ? [
-                {
-                  k: `${name}/gpu`,
-                  name: 'gpu',
-                  value: l.gpu.text,
-                  meter: l.gpu.v,
-                  spark: hist.map((x) => loadOf(x).gpu?.v ?? 0),
-                  w: 23,
-                },
-              ]
-            : []),
-        ],
-      },
-    ]
+    const hot = hotCause(s, check)
+    return [{ key: name, label: name, hist, ...(hot && { hot }), facts: [] }]
   })
 
   return [

@@ -1,12 +1,11 @@
 import { readdir, readFile } from 'node:fs/promises'
-import { availableParallelism, totalmem } from 'node:os'
 import { basename } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
-import type { HostProc, HostProcs } from '../protocol.ts'
+import type { HostProc } from '../protocol.ts'
 import { runFile } from './proc.ts'
 
-type Row = { pid: number; ppid: number; name: string; cpu: number; rss: number }
+export type ProcRow = { pid: number; ppid: number; name: string; cpu: number; rss: number }
 
 // ponytail: CLK_TCK 100 and 4 KiB pages assumed; read getconf if a host differs.
 const TICK = 100,
@@ -14,7 +13,7 @@ const TICK = 100,
 // Linux: the cpu ticks each pid had at the last sample, and when.
 let prev = { at: 0, ticks: new Map<number, number>() }
 
-async function linux(): Promise<Row[]> {
+async function linux(): Promise<ProcRow[]> {
   const at = performance.now(),
     ticks = new Map<number, number>()
   // async reads: the whole system's pids, a sync read each would stall hostd's event loop
@@ -39,7 +38,7 @@ async function linux(): Promise<Row[]> {
 }
 
 // macOS: ps's %cpu is the kernel's recent average, rss in KiB; comm is the full path, the last column.
-async function darwin(): Promise<Row[]> {
+async function darwin(): Promise<ProcRow[]> {
   // LC_ALL=C: a locale's decimal comma would break the %cpu column
   const r = await runFile(['ps', '-A', '-o', 'pid=,ppid=,rss=,%cpu=,comm='], {
     env: { LC_ALL: 'C' },
@@ -60,7 +59,7 @@ function treeOf<R extends { pid: number; ppid: number }>(rows: R[], root: number
   return out
 }
 
-async function sample(): Promise<Row[]> {
+async function sample(): Promise<ProcRow[]> {
   if (process.platform === 'darwin') return treeOf(await darwin(), process.pid)
   if (performance.now() - prev.at > 5000) {
     await linux() // no recent sample: the cpu takes a short one first
@@ -73,22 +72,32 @@ async function sample(): Promise<Row[]> {
   return rows
 }
 
-// One sample a second at most: two clients polling share it, and Linux's cpu needs a gap between samples.
+// One sample a second at most: host.system, host.procs and multiple clients share it.
 const cache = ttlCache<ReturnType<typeof sample>>(1000, 1)
+export const sampleProcs = () => cache.once('procs', false, sample)
 
-// hostd's process tree; sessions, scripts: the root pids of running agents and scripts.
-export async function hostProcs(
+export function ownTotals(rows: ProcRow[], cores: number) {
+  const cpuSum = rows.reduce((n, r) => n + r.cpu, 0)
+  return {
+    ownCpu: Math.min(1, Math.max(0, cpuSum / (cores * 100))),
+    ownMem: rows.reduce((n, r) => n + r.rss, 0),
+  }
+}
+
+export function buildProcs(
+  rows: ProcRow[],
+  cores: number,
   sessions: ReadonlyMap<number, NonNullable<HostProc['session']>>,
   scripts: ReadonlyMap<number, NonNullable<HostProc['script']>>,
-): Promise<HostProcs> {
-  const rows = await cache.once('procs', false, sample)
-  return {
-    procs: rows.map((r) => {
-      const session = sessions.get(r.pid),
-        script = scripts.get(r.pid)
-      return { ...r, cpu: Math.round(r.cpu * 10) / 10, ...(session && { session }), ...(script && { script }) }
-    }),
-    cores: availableParallelism(),
-    mem: totalmem(),
-  }
+): HostProc[] {
+  return rows.map((r) => {
+    const session = sessions.get(r.pid),
+      script = scripts.get(r.pid)
+    return {
+      ...r,
+      cpu: Math.min(100, Math.round((r.cpu / cores) * 10) / 10),
+      ...(session && { session }),
+      ...(script && { script }),
+    }
+  })
 }

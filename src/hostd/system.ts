@@ -1,24 +1,47 @@
 import { readFile } from 'node:fs/promises'
-import {
-  availableParallelism,
-  cpus,
-  freemem,
-  hostname,
-  loadavg,
-  networkInterfaces,
-  release,
-  totalmem,
-  uptime,
-} from 'node:os'
+import { availableParallelism, cpus, freemem, hostname, networkInterfaces, release, totalmem, uptime } from 'node:os'
 
 import { z } from 'zod'
 
+import { ttlCache } from '../cache.ts'
 import { type HostGpu, nvidiaSmiGpu } from '../external-schema.ts'
-import { type HostSystem, VERSION } from '../protocol.ts'
+import { type HostLoad, type HostProc, type HostProcs, type HostSystem, VERSION } from '../protocol.ts'
 import { runFile } from './proc.ts'
+import { buildProcs, ownTotals, sampleProcs, type ProcRow } from './procs.ts'
 
 const startedAt = Date.now()
 let osName: Promise<string> | undefined
+
+function snapCpu() {
+  let busy = 0,
+    total = 0
+  for (const c of cpus()) {
+    const t = c.times
+    const b = t.user + t.nice + t.sys + t.irq
+    busy += b
+    total += b + t.idle
+  }
+  return { busy, total }
+}
+let prevCpu = snapCpu()
+const cpuCache = ttlCache<Promise<number>>(1000, 1)
+const availCache = ttlCache<Promise<number>>(1000, 1)
+const gpuCache = ttlCache<Promise<HostGpu | null>>(1000, 1)
+
+// Overall host CPU utilization (0..1) from os.cpus() tick deltas; shared by host.system and host.procs.
+function hostCpuUsage(): Promise<number> {
+  return cpuCache.once('cpu', false, async () => {
+    let next = snapCpu()
+    if (next.total <= prevCpu.total) {
+      await Bun.sleep(50)
+      next = snapCpu()
+    }
+    const dTotal = next.total - prevCpu.total,
+      dBusy = next.busy - prevCpu.busy
+    prevCpu = next
+    return dTotal > 0 ? Math.max(0, Math.min(1, dBusy / dTotal)) : 0
+  })
+}
 
 async function readOs(): Promise<string> {
   if (process.platform === 'darwin') {
@@ -31,7 +54,7 @@ async function readOs(): Promise<string> {
 
 // Linux counts reclaimable cache in MemAvailable; macOS's free pages alone look near zero, so its inactive and
 // speculative pages (dropped on demand) count too.
-async function available(): Promise<number> {
+async function readAvailable(): Promise<number> {
   if (process.platform === 'linux') {
     const kb = (await readFile('/proc/meminfo', 'utf8').catch(() => '')).match(/^MemAvailable:\s+(\d+) kB/m)?.[1]
     if (kb) return Number(kb) * 1024
@@ -44,6 +67,7 @@ async function available(): Promise<number> {
   }
   return freemem()
 }
+const available = () => availCache.once('avail', false, readAvailable)
 
 // Link-local IPv6 (fe80::) says nothing a reader can use; IPv4 sorts first.
 const ips = () =>
@@ -71,29 +95,52 @@ export function parseNvidiaSmi(out: string): HostGpu | null {
 }
 
 let noSmi = process.platform !== 'linux' // macOS has no NVIDIA GPU; on Linux, set once nvidia-smi is missing
-async function gpu(): Promise<HostGpu | null> {
+async function readGpu(): Promise<HostGpu | null> {
   if (noSmi) return null
   const q = '--query-gpu=name,utilization.gpu,memory.used,memory.total'
   const r = await runFile(['nvidia-smi', q, '--format=csv,noheader,nounits'], { timeoutMs: 5000 }).catch(() => null)
   if (r?.code === 127) noSmi = true
   return r?.code === 0 ? parseNvidiaSmi(r.stdout) : null
 }
+const gpu = () => gpuCache.once('gpu', false, readGpu)
+
+async function readLoad(): Promise<{ load: HostLoad; rows: ProcRow[] }> {
+  const [rows, cpuUsage, memAvailable, hostGpu] = await Promise.all([sampleProcs(), hostCpuUsage(), available(), gpu()])
+  const cores = availableParallelism(),
+    c0 = cpus()[0]
+  return {
+    rows,
+    load: {
+      cpus: cores,
+      cpuModel: c0?.model.trim() ?? '',
+      cpuSpeed: c0?.speed ?? 0,
+      cpuUsage,
+      ...ownTotals(rows, cores),
+      memTotal: totalmem(),
+      memAvailable,
+      gpu: hostGpu,
+    },
+  }
+}
 
 export async function hostSystem(): Promise<HostSystem> {
-  const [l1, l5, l15] = loadavg() as [number, number, number]
+  const [os, { load }] = await Promise.all([(osName ??= readOs()), readLoad()])
   return {
+    ...load,
     hostname: hostname(),
-    os: await (osName ??= readOs()),
+    os,
     kernel: release(),
     arch: process.arch,
-    cpus: availableParallelism(),
-    cpuModel: cpus()[0]?.model.trim() ?? '',
-    load: [l1, l5, l15],
-    memTotal: totalmem(),
-    memAvailable: await available(),
     uptimeS: Math.round(uptime()),
     ips: ips(),
     hostd: { version: VERSION, pid: process.pid, startedAt },
-    gpu: await gpu(),
   }
+}
+
+export async function hostProcs(
+  sessions: ReadonlyMap<number, NonNullable<HostProc['session']>>,
+  scripts: ReadonlyMap<number, NonNullable<HostProc['script']>>,
+): Promise<HostProcs> {
+  const { load, rows } = await readLoad()
+  return { procs: buildProcs(rows, load.cpus, sessions, scripts), load }
 }

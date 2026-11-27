@@ -1,8 +1,104 @@
 import { ttlCache } from '../cache.ts'
-import { t } from '../i18n/index.ts'
-import type { FactoryItem, HostSystem } from '../protocol.ts'
+import { t, tn } from '../i18n/index.ts'
+import type { FactoryItem, HostLoad, HostSystem } from '../protocol.ts'
 
-const gb = (n: number) => `${(n / 2 ** 30).toFixed(1)} GB`
+export type LoadLevel = 'ok' | 'warn' | 'err'
+type LoadCell = 'own' | 'all' | 'half' | 'off'
+interface LoadRow {
+  key: 'cpu' | 'mem' | 'gpu'
+  label: 'CPU' | 'MEM' | 'GPU'
+  ownText: string | null // null for GPU -> renders "—"
+  ownShare: number // 0..1
+  allText: string
+  allShare: number // 0..1
+  level: LoadLevel
+  hot: boolean
+  spec: string
+}
+
+// One owner of host load thresholds across resources, settings and factory: <50% ok, 50-79% warn, >=80% err (HOT).
+const loadLevel = (share: number): LoadLevel => (share >= 0.8 ? 'err' : share >= 0.5 ? 'warn' : 'ok')
+
+const G = 2 ** 30,
+  M = 2 ** 20
+// Compact memory for locked 5-char columns: 1.15G, 18.4G, 128G, 640M.
+function compactMem(b: number) {
+  if (b >= 100 * G) return `${Math.round(b / G)}G`
+  if (b >= 10 * G) return `${(b / G).toFixed(1)}G`
+  if (b >= G) return `${(b / G).toFixed(2)}G`
+  return `${Math.round(b / M)}M`
+}
+const compactCap = (b: number) => `${Math.round(b / G)}G`
+
+const cpuSpec = (s: Pick<HostLoad, 'cpus' | 'cpuModel' | 'cpuSpeed'>) =>
+  [s.cpuModel, ...(s.cpuSpeed >= 100 ? [`${(s.cpuSpeed / 1000).toFixed(1)} GHz`] : []), tn('procs.cores', s.cpus)]
+    .filter(Boolean)
+    .join(' · ')
+
+// One owner of the CPU / MEM / GPU rows shared by Resources, Factory › Hosts, Settings › System and TUI.
+export function loadRows(s: HostLoad): LoadRow[] {
+  const ownCpu = Math.min(1, Math.max(0, s.ownCpu)),
+    allCpu = Math.min(1, Math.max(s.cpuUsage, ownCpu)),
+    cpuLvl = loadLevel(allCpu)
+  const ownMem = Math.max(0, s.ownMem),
+    usedMem = Math.max(s.memTotal - s.memAvailable, ownMem, 0),
+    ownMemShare = s.memTotal ? Math.min(1, ownMem / s.memTotal) : 0,
+    allMemShare = s.memTotal ? Math.min(1, usedMem / s.memTotal) : 0,
+    memLvl = loadLevel(allMemShare)
+  const out: LoadRow[] = [
+    {
+      key: 'cpu',
+      label: 'CPU',
+      ownText: `${Math.round(ownCpu * 100)}%`,
+      ownShare: ownCpu,
+      allText: `${Math.round(allCpu * 100)}%`,
+      allShare: allCpu,
+      level: cpuLvl,
+      hot: cpuLvl === 'err',
+      spec: cpuSpec(s),
+    },
+    {
+      key: 'mem',
+      label: 'MEM',
+      ownText: compactMem(ownMem),
+      ownShare: ownMemShare,
+      allText: compactMem(usedMem),
+      allShare: allMemShare,
+      level: memLvl,
+      hot: memLvl === 'err',
+      spec: compactCap(s.memTotal),
+    },
+  ]
+  if (s.gpu) {
+    const gpuShare = Math.min(1, Math.max(0, s.gpu.util)),
+      gpuLvl = loadLevel(gpuShare)
+    out.push({
+      key: 'gpu',
+      label: 'GPU',
+      ownText: null,
+      ownShare: 0,
+      allText: `${Math.round(gpuShare * 100)}%`,
+      allShare: gpuShare,
+      level: gpuLvl,
+      hot: gpuLvl === 'err',
+      spec: `${s.gpu.model} · ${(s.gpu.memUsed / G).toFixed(1)}/${compactCap(s.gpu.memTotal)}`,
+    })
+  }
+  return out
+}
+
+// Segment cells for the composite bar: duckdock's orange slice inside overall load.
+export function loadCells(ownShare: number, allShare: number, count = 20): LoadCell[] {
+  const allPos = Math.min(1, Math.max(0, allShare)) * count
+  const full = Math.floor(allPos),
+    hasHalf = allPos - full >= 0.25 && full < count
+  const ownRaw = Math.min(1, Math.max(0, ownShare)) * count
+  const own = ownShare > 0 ? Math.min(Math.max(1, Math.round(ownRaw)), Math.max(1, full + (hasHalf ? 1 : 0))) : 0
+  return Array.from({ length: count }, (_, i) =>
+    i < own ? 'own' : i < full ? 'all' : i === full && hasHalf ? 'half' : 'off',
+  )
+}
+
 function since(s: number) {
   const d = Math.floor(s / 86400),
     h = Math.floor((s % 86400) / 3600),
@@ -10,35 +106,22 @@ function since(s: number) {
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`
 }
 
-// host.system as facts, each its key, its label and value; panel (/factory's host panel): its load a / b / c, its
-// memory as what is available of it. warn: the load past its cores.
-type SystemKey = 'host' | 'ip' | 'os' | 'cpu' | 'load' | 'mem' | 'uptime' | 'hostd'
-export function systemFacts(s: HostSystem, now = Date.now(), panel = false) {
-  const used = s.memTotal - s.memAvailable
-  const facts: { key: SystemKey; label: string; value: string; warn?: boolean }[] = [
+// Non-duplicated host identity facts shown under <HostLoad /> in Settings › System and TUI's host popup.
+type SystemKey = 'host' | 'ip' | 'os' | 'uptime' | 'hostd'
+export function systemFacts(s: HostSystem, now = Date.now()) {
+  const facts: { key: SystemKey; label: string; value: string; lines?: string[] }[] = [
     { key: 'host', label: t('settings.sys.host'), value: s.hostname },
-    ...s.ips.map(({ iface, address }) => ({ key: 'ip' as const, label: `IP · ${iface}`, value: address })),
+    ...(s.ips.length
+      ? [
+          {
+            key: 'ip' as const,
+            label: 'IP',
+            value: s.ips.map(({ iface, address }) => `${iface} ${address}`).join(' · '),
+            lines: s.ips.map(({ iface, address }) => `${iface} · ${address}`),
+          },
+        ]
+      : []),
     { key: 'os', label: t('settings.sys.os'), value: `${s.os} · ${s.arch} · ${s.kernel}` },
-    { key: 'cpu', label: t('settings.sys.cpu'), value: `${s.cpus} × ${s.cpuModel}` },
-    {
-      key: 'load',
-      label: t('settings.sys.load'),
-      value: panel
-        ? s.load.map((x) => x.toFixed(2)).join(' / ')
-        : `${s.load.map((x) => x.toFixed(2)).join(' · ')}  (${Math.round((s.load[0] / s.cpus) * 100)}%)`,
-      warn: s.load[0] > s.cpus,
-    },
-    panel
-      ? {
-          key: 'mem',
-          label: t('factory.host.memory'),
-          value: t('factory.host.available', { n: gb(s.memAvailable), of: gb(s.memTotal) }),
-        }
-      : {
-          key: 'mem',
-          label: t('settings.sys.mem'),
-          value: `${gb(used)} / ${gb(s.memTotal)}  (${Math.round((used / s.memTotal) * 100)}%)`,
-        },
     { key: 'uptime', label: t('settings.sys.uptime'), value: since(s.uptimeS) },
     {
       key: 'hostd',
@@ -48,33 +131,28 @@ export function systemFacts(s: HostSystem, now = Date.now(), panel = false) {
   ]
   return facts
 }
-// host.system as label/value rows, for the app's System section and the TUI's host popup.
+// host.system as label/value rows, for the TUI's host popup.
 export const systemRows = (s: HostSystem, now = Date.now()): [string, string][] =>
   systemFacts(s, now).map((f) => [f.label, f.value])
 
-// A host's cpu and memory as the factory's host boards draw them: each a share (1 full), its text and whether it is
-// hot: the 1 min load past its cores, more than 90% of its memory taken; gpu: its util, its video memory in the
-// text, null when the host has none.
-export function loadOf(s: HostSystem) {
-  const used = s.memTotal - s.memAvailable,
-    g = s.gpu
-  return {
-    cpu: { v: s.cpus ? s.load[0] / s.cpus : 0, text: `${s.load[0].toFixed(1)}/${s.cpus}`, hot: s.load[0] > s.cpus },
-    mem: {
-      v: s.memTotal ? used / s.memTotal : 0,
-      text: `${(used / 2 ** 30).toFixed(1)}/${Math.round(s.memTotal / 2 ** 30)}G`,
-      hot: used > 0.9 * s.memTotal,
-    },
-    gpu: g && {
-      v: g.util,
-      text: `${Math.round(g.util * 100)}% ${(g.memUsed / 2 ** 30).toFixed(1)}/${Math.round(g.memTotal / 2 ** 30)}G`,
-    },
-  }
+// Latest load rows with their per-sample overall and duckdock share series in one pass over hist.
+export function loadHistory(hist: readonly HostLoad[]) {
+  if (!hist.length) return []
+  const samples = hist.map(loadRows)
+  return samples.at(-1)!.map((r, i) => ({
+    ...r,
+    allSeries: samples.map((x) => x[i]?.allShare ?? 0),
+    ownSeries: r.ownText !== null ? samples.map((x) => x[i]?.ownShare ?? 0) : null,
+  }))
 }
-// A host is hot when its cpu or its memory is.
-export const hot = (s: HostSystem) => {
-  const l = loadOf(s)
-  return l.cpu.hot || l.mem.hot
+
+// A host's hot cause ("cpu · check DD-1") when any load row (cpu, mem, gpu) is >=80%; undefined otherwise.
+export function hotCause(s: HostLoad, check?: string) {
+  const parts = loadRows(s)
+    .filter((r) => r.hot)
+    .map((r) => r.key)
+  if (!parts.length) return undefined
+  return [...parts, ...(check ? [`check ${check}`] : [])].join(' · ')
 }
 
 // A check started on a host (one of its items newly claimed): its cpu bar pulses for PULSE_MS. prev: the host's last

@@ -99,7 +99,7 @@ test('/factory: m the numbers, the sections in their order; esc closes them', as
   await h.keys('m')
   const s = await h.until(
     'the numbers',
-    (x) => /Factory ─+ esc/.test(x) && x.includes('HOSTS') && /cpu \d+\.\d\/\d+/.test(x),
+    (x) => /Factory ─+ esc/.test(x) && x.includes('HOSTS') && /CPU\s+\d+%\s+\d+%/.test(x),
   )
   expect(read()).toBeGreaterThan(0)
   const at = (w: string) => s.indexOf(w)
