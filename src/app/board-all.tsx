@@ -109,7 +109,7 @@ export function BoardAll({
   }
   const say = () => {
     const x = text.trim()
-    if (!x || busy) return
+    if (!x || busy || !dest) return // no copy to post to (its host gone): the text stays
     setBusy(true)
     void run(post(x, reply).then(() => (setText(''), setReply(open ? (thread?.post ?? null) : null)))).finally(() =>
       setBusy(false),
@@ -377,7 +377,7 @@ export function BoardAll({
               <span className="grow" />
               <button
                 className="sm primary"
-                disabled={busy || !text.trim() || !target}
+                disabled={busy || !text.trim() || !dest}
                 onClick={say}
               >
                 {t('board.post')} <kbd>{kbd('↵')}</kbd>
