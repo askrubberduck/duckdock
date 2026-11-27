@@ -147,9 +147,10 @@ export function wildcard(pattern: string, s: string) {
   if (re.endsWith(' .*')) re = re.slice(0, -3) + '( .*)?'
   return new RegExp(`^${re}$`, 's').test(s)
 }
-// The command words a shell ask's saved pattern names ("git push *"): "Always…"'s first cut. Any other wildcard: none.
+// The command words a shell ask's saved prefix pattern names ("git push *"): "Always…"'s first cut. An exact pattern
+// or one with another wildcard proposes nothing.
 export const shellPrefix = (save: string[] | null | undefined) => {
-  const p = save?.[0]?.replace(/ \*$/, '')
+  const p = save?.[0]?.endsWith(' *') ? save[0].slice(0, -2) : ''
   const ws = p && !/[*?]/.test(p) ? words(p) : null
   return ws?.length ? ws : undefined
 }

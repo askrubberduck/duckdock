@@ -697,12 +697,17 @@ export const neverRules = (us: PermissionUpdate[]) =>
       : [],
   )
 
-// The command words a Bash suggestion's rule names (Bash(git push:*), Bash(npm test)): "Always…"'s first cut.
+// The command words a Bash suggestion's prefix rule names (Bash(git push:*), Bash(npm run *)): "Always…"'s first cut.
+// An exact rule (Bash(npm test)) or one with another wildcard proposes nothing: its words are not a prefix.
 export const bashPrefix = (us: PermissionUpdate[] | undefined) => {
   for (const u of us ?? [])
     if (u.type === 'addRules' || u.type === 'replaceRules')
       for (const r of u.rules) {
-        const ws = r.toolName === 'Bash' && r.ruleContent ? words(r.ruleContent.replace(/:\*$/, '')) : null
+        const p =
+          r.toolName === 'Bash' && r.ruleContent && /(:\*| \*)$/.test(r.ruleContent)
+            ? r.ruleContent.replace(/(:\*| \*)$/, '')
+            : ''
+        const ws = p && !p.includes('*') ? words(p) : null
         if (ws?.length) return ws
       }
   return undefined

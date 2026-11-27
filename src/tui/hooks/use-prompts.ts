@@ -125,9 +125,10 @@ export function usePrompts(m: PromptsModel) {
         ask = r && pendingApproval(r.key)
       if (!quiet || p.done || !r || ask?.id !== p.id || focusRef.current !== 'composer' || popRef.current) return true
       if (bareToolName(ask.tool) === 'ticket_edit') return true // every edit is the human's
-      const w = alwaysWords(ask.tool, ask.input)
+      const w = alwaysWords(ask.tool, ask.input),
+        keep = firstCut(w, ask.prefix)
       editRule(
-        alwaysDraft(w, firstCut(w, ask.prefix), 'allow'),
+        alwaysDraft(w, keep, 'allow'),
         (rule) =>
           addHostRule(call, r.host.name, rule).then(
             () =>
@@ -135,6 +136,7 @@ export function usePrompts(m: PromptsModel) {
               && call(r.host.name, 'session.approve', { session: r.session.id, id: p.id, decision: rule.decision }),
           ),
         { clock: Date.now, setPop, say: notify },
+        keep < w.words.length ? t('perm.alwaysProposed') : undefined,
       )
       return true
     }

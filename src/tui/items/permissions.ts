@@ -37,10 +37,12 @@ const TOOL = 'tool:' // "tool:Edit" in the command's prompt: a tool rule
 // A rule's prompts, one after another: its answer (1 2 3), its command (or tool:<name>), for a deny its why, then the
 // commands it must catch and must not, ; between them; done gets the rule once every example holds (a failed one is
 // said and its prompt opens again). d: what they start from (a rule edited, "always" on a request's command).
+// note: said over the command line (a cut the agent proposed, so the human sees the line is not the whole command).
 export function editRule(
   d: RuleDraft,
   done: (r: PermissionRule) => Promise<unknown>,
   a: Pick<PermissionsActions, 'clock' | 'setPop' | 'say'>,
+  note?: string,
 ) {
   const finish = (x: RuleDraft) => {
     const r = ruleOf(x)
@@ -80,7 +82,7 @@ export function editRule(
   const line = (x: RuleDraft) =>
     a.setPop({
       k: 'rename',
-      text: t('tui.perm.line', { bar: '|' }),
+      text: note ? `${note} ${t('tui.perm.line', { bar: '|' })}` : t('tui.perm.line', { bar: '|' }),
       q: x.kind === 'tool' ? TOOL + x.line : x.line,
       save: async (v) => {
         const tool = v.trim().startsWith(TOOL)

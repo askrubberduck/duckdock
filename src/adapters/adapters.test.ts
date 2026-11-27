@@ -4167,9 +4167,12 @@ test("each agent's proposed rule prefix reaches its approval request", () => {
     },
   ]
   expect(bashPrefix(rules('git push:*'))).toEqual(['git', 'push'])
-  expect(bashPrefix(rules('npm test'))).toEqual(['npm', 'test'])
+  expect(bashPrefix(rules('npm run *'))).toEqual(['npm', 'run'])
+  expect(bashPrefix(rules('npm test'))).toBeUndefined() // exact: no prefix, the form keeps every word
+  expect(bashPrefix(rules('git * --force:*'))).toBeUndefined()
   expect(bashPrefix(undefined)).toBeUndefined()
   expect(shellPrefix(['git push *'])).toEqual(['git', 'push'])
   expect(shellPrefix(['git * --force'])).toBeUndefined()
+  expect(shellPrefix(['git status'])).toBeUndefined() // exact
   expect(shellPrefix(undefined)).toBeUndefined()
 })
