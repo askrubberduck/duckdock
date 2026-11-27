@@ -1012,6 +1012,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       } else append(id, { type: 'assistant_text', text: proposal.text })
     }
     if (!l.limitHit && limits.has(id)) limits.finish(id, l.limitFailed)
+    // A turn that ends on an error (its last reply) failed: the queue waits for the human. One the agent got past
+    // (more text after it) did not. ponytail: read from the log, not a flag of each adapter's.
+    const began = db.lastEvent(id, 'turn_start')?.seq ?? 0
+    if (db.events(id, began).findLast((e) => REPLY.has(e.type))?.type === 'error') msgQueue.pause(id)
     append(id, {
       type: 'turn_end',
       turn,

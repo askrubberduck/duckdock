@@ -88,11 +88,19 @@ export function createFiles(home: string) {
         if (!existsSync(src)) throw new Error(`no file ${id} in session ${session}`)
         return { id, buf: readFileSync(src) }
       })
-      for (const { id, buf } of bufs) {
-        const path = join(at, id)
-        rmSync(path, { force: true })
-        writeFileSync(path, buf, { mode: 0o600, flag: 'wx' })
-        paths.push(`${ATTACHMENTS}/${session}/${id}`)
+      const made: string[] = []
+      try {
+        for (const { id, buf } of bufs) {
+          const path = join(at, id)
+          const had = existsSync(path) // an earlier message's copy, the same bytes: it stays
+          rmSync(path, { force: true })
+          writeFileSync(path, buf, { mode: 0o600, flag: 'wx' })
+          if (!had) made.push(path)
+          paths.push(`${ATTACHMENTS}/${session}/${id}`)
+        }
+      } catch (e) {
+        for (const x of made) rmSync(x, { force: true }) // the delivery failed: none of its copies stays
+        throw e
       }
       return paths
     },

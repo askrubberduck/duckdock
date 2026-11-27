@@ -153,6 +153,24 @@ test('a queued message the agent fails after its handover pauses the rest of the
   expect(await users(c, s.id)).toEqual(['T1', 'A'])
 })
 
+test('a turn that ends on an error pauses the queue; one the agent got past does not (R4-1)', async () => {
+  const { a, c, s } = await working()
+  a.scripts.set('A', (emit) => {
+    emit({ type: 'error', message: 'a tool failed' })
+    emit({ type: 'assistant_text', text: 'went on' })
+    emit({ type: 'turn_complete' })
+  })
+  a.scripts.set('B', (emit) => {
+    emit({ type: 'error', message: 'agent failed' })
+    emit({ type: 'turn_complete' })
+  })
+  for (const text of ['A', 'B', 'C']) await c.call('session.send', { session: s.id, text })
+  a.end()
+  const paused = await until(async () => ((x) => (x.queuePaused ? x : null))(await rowOf(c, s.id)), 5000, 'paused')
+  expect(a.sends).toEqual(['T1', 'A', 'B'])
+  expect(paused.queue?.map((x) => x.text)).toEqual(['C'])
+})
+
 test('Stop pauses the queue; the next message resumes it, behind the rest', async () => {
   const { a, c, s } = await working()
   await c.call('session.send', { session: s.id, text: 'A' })

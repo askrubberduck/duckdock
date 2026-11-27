@@ -207,7 +207,14 @@ export function createMessageQueue({
       if (midTurn(sendStatus(s)) && !AGENT_TRAITS[s.agent].steersMidTurn)
         throw new HostError('busy', `${s.agent} takes a message after its turn`)
       // answered at the commit; the agent's receipt may wait for its running tool
-      return new Promise<{}>((ok, no) => void deliver(s.id, row, p.rid, true, () => ok({})).then(() => ok({}), no))
+      // a stop before the commit drops it: refused, so a retry of its rid runs again
+      let went = false
+      return new Promise<{}>((ok, no) => {
+        void deliver(s.id, row, p.rid, true, () => ((went = true), ok({}))).then(
+          () => went || no(new HostError('stale', 'the queued message waits: the chat stopped')),
+          no,
+        )
+      })
     }
     db.dequeue(s.id, row.id)
     drop(s.id, [row])
