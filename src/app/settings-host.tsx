@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { restartText } from '../client/look.ts'
 import { loadUpdates, notify, msg, notifyError } from '../client/store.ts'
-import { systemFacts } from '../client/system.ts'
+import { LOAD_HISTORY, systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
@@ -43,6 +43,7 @@ import {
   type WsClient,
 } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
+import { HostLoad } from './ui/host-load.tsx'
 import { Icon } from './ui/icons.tsx'
 import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -322,20 +323,22 @@ const SIGN_FORMAT: Record<string, string> = { ssh: 'SSH', openpgp: 'GPG', x509: 
 
 // The machine, refreshed every 5 s while the page is open.
 function SystemSec({ client, h }: { client: Client; h: HostState }) {
-  const [sys, setSys] = useState<HostSystem | null>(null)
+  const [hist, setHist] = useState<HostSystem[]>([])
   const [err, setErr] = useState('')
   useEffect(() => {
+    setHist([])
     if (!h.connected) return
     let on = true
     const load = () =>
       client.call(h.name, 'host.system', {}).then(
-        (s) => on && (setSys(s), setErr('')),
+        (s) => on && (setHist((xs) => [...xs, s].slice(-LOAD_HISTORY)), setErr('')),
         (e) => on && setErr(msg(e)),
       )
     void load()
     const id = setInterval(load, 5000)
     return () => ((on = false), clearInterval(id))
   }, [h.name, h.connected])
+  const sys = hist.at(-1) ?? null
   return (
     <Sec
       id="system"
@@ -344,16 +347,30 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
       <Err e={err} />
       <Loading on={!sys && !err && h.connected} />
       {sys && (
-        <div className="sys-grid">
-          {systemFacts(sys).map((f, i) => (
-            <div
-              key={i}
-              className="sys-tile"
-            >
-              <span className="dim small">{f.label}</span>
-              <b className="mono small">{f.value}</b>
-            </div>
-          ))}
+        <div className="sys-stack">
+          <HostLoad hist={hist} />
+          <div className="sys-grid">
+            {systemFacts(sys).map((f) => (
+              <div
+                key={f.key}
+                className="sys-tile"
+              >
+                <span className="dim small">{f.label}</span>
+                {f.lines ? (
+                  f.lines.map((l, j) => (
+                    <b
+                      key={j}
+                      className="mono small"
+                    >
+                      {l}
+                    </b>
+                  ))
+                ) : (
+                  <b className="mono small">{f.value}</b>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </Sec>

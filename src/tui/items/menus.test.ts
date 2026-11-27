@@ -262,10 +262,12 @@ test("the host popup's history row: the default, then 180 and 365 days, then off
 
 test('the host, usage and trust popups: their rows, and what a row runs', async () => {
   const d = demo()
+  const procs = await d.mock.call('local', 'host.procs', {})
   const host = hostItems(
     {
       host: 'local',
       sys: { host: 'local', s: await d.mock.call('local', 'host.system', {}) },
+      procs: { open: true, view: 'tree', closed: new Set(), host: 'local', p: procs },
       style: null,
       keep: null,
       signin: null,
@@ -291,12 +293,17 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       setHub: async () => {},
       setHubArm: none,
       setMcpOpen: none,
+      setProcs: none,
     },
   )
   const runs = host.filter((r) => r.run).map((r) => r.left)
   expect(runs[0]).toBe('log in claude') // the first a row selects
   expect(runs).toContain('log in GitHub')
+  expect(host.some((r) => r.left.startsWith('Resources: CPU 6% 42% · MEM'))).toBe(true)
+  expect(host.some((r) => r.left.includes('■ DD  OVERALL'))).toBe(true)
+  expect(host.some((r) => r.left.includes('CPU     6%    42%'))).toBe(true)
   expect(host.some((r) => r.left.startsWith('hostd  '))).toBe(true)
+  expect(host.some((r) => r.left.startsWith('load ('))).toBe(false)
   const u = await d.mock.call('local', 'agent.usage', { agent: d.cur.session.agent })
   const usage = usageItems(
     {

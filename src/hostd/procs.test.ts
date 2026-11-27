@@ -38,7 +38,20 @@ test("host.procs: hostd's tree, hostd first; an agent's process names its chat, 
     'the agent and the script',
   )
   expect(r.procs[0]!.pid).toBe(process.pid) // an in-process hostd
+  expect(r.load.cpus).toBeGreaterThan(0)
+  expect(r.load.cpuSpeed).toBeGreaterThanOrEqual(0)
+  expect(r.load.cpuUsage).toBeGreaterThanOrEqual(0)
+  expect(r.load.cpuUsage).toBeLessThanOrEqual(1)
+  expect(r.load.ownCpu).toBeGreaterThanOrEqual(0)
+  expect(r.load.ownCpu).toBeLessThanOrEqual(1)
+  expect(r.load.memAvailable).toBeGreaterThan(0)
+  expect(r.load.memAvailable).toBeLessThanOrEqual(r.load.memTotal)
+  expect(r.load.ownMem).toBeGreaterThan(0)
   const pids = new Set(r.procs.map((q) => q.pid))
+  for (const q of r.procs) {
+    expect(q.cpu).toBeGreaterThanOrEqual(0)
+    expect(q.cpu).toBeLessThanOrEqual(100)
+  }
   for (const q of r.procs.slice(1)) expect(pids.has(q.ppid)).toBe(true)
   expect(r.procs.find((q) => q.session)).toMatchObject({ name: 'sleep', session: s.id })
   expect(r.procs.find((q) => q.script)).toMatchObject({ script: { workspace: ws.id, name: 'dev' } })

@@ -1,12 +1,13 @@
 // /factory's m: the numbers (client/metrics.ts) over every project of every connected host, in monospace: a section's
 // title, a row a project (its label LABEL_W wide, all's last) and its facts, each padded to its width; a week's meter a
 // bar of METER_W, a host's sparks its last host.system answers. Zero faint, an escape or a closed PR err, hot warn.
-import { lineProjects, spark } from '../../client/lane.ts'
+import { lineProjects } from '../../client/lane.ts'
 import { metricsSections, type MetFact, type MetricsData, type MetSection } from '../../client/metrics.ts'
 import { t } from '../../i18n/index.ts'
 import type { ProjectId, Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { segW } from './factory-term.ts'
+import { hostLoadLines } from './host-load.ts'
 import type { Cell } from './pop.ts'
 
 const LABEL_W = 11,
@@ -27,7 +28,6 @@ const factCells = (f: MetFact): Cell[] => {
           ] as Cell,
         ]
       : []),
-    ...(f.spark?.length ? [[` ${spark(f.spark, [0, 1])}`, fg] as Cell] : []),
   ]
   const w = segW(cells)
   return f.w && w < f.w ? [...cells, [' '.repeat(f.w - w), C.dim]] : cells
@@ -41,12 +41,17 @@ export function metricsLines(ss: MetSection[]): Cell[][] {
     if (!s.rows.length && !s.notes.length) continue
     if (out.length) out.push([])
     out.push([[t(`factory.met.${s.id}`), C.faint, 'b']])
-    for (const r of s.rows)
-      out.push([
-        [r.label.slice(0, LABEL_W - 1).padEnd(LABEL_W), r.hot ? C.warn : r.all ? C.dim : C.text, 'b'],
-        ...factsCells(r.facts),
-        ...(r.hot ? [['  HOT', C.warn, 'b'] as Cell, [` ${r.hot}`, C.warn] as Cell] : []),
-      ])
+    for (const r of s.rows) {
+      if (s.id === 'host' && r.hist?.length) {
+        out.push([
+          [r.label, r.hot ? C.err : C.text, 'b'],
+          ...(r.hot ? [['  HOT', C.err, 'b'] as Cell, [` ${r.hot}`, C.err] as Cell] : []),
+        ])
+        for (const l of hostLoadLines(r.hist)) out.push(l.cells)
+        continue
+      }
+      out.push([[r.label.slice(0, LABEL_W - 1).padEnd(LABEL_W), r.all ? C.dim : C.text, 'b'], ...factsCells(r.facts)])
+    }
     for (const n of s.notes) out.push(factsCells(n))
   }
   return out.length ? out : [[[t('factory.met.none'), C.dim]]]

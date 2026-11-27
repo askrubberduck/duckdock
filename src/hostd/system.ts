@@ -1,24 +1,38 @@
 import { readFile } from 'node:fs/promises'
-import {
-  availableParallelism,
-  cpus,
-  freemem,
-  hostname,
-  loadavg,
-  networkInterfaces,
-  release,
-  totalmem,
-  uptime,
-} from 'node:os'
+import { cpus, freemem, hostname, networkInterfaces, release, totalmem, uptime } from 'node:os'
 
 import { z } from 'zod'
 
+import { ttlCache } from '../cache.ts'
 import { type HostGpu, nvidiaSmiGpu } from '../external-schema.ts'
-import { type HostSystem, VERSION } from '../protocol.ts'
+import { type HostLoad, type HostProc, type HostProcs, type HostSystem, VERSION } from '../protocol.ts'
 import { runFile } from './proc.ts'
+import { buildProcs, ownTotals, sampleProcs, type ProcRow } from './procs.ts'
 
 const startedAt = Date.now()
 let osName: Promise<string> | undefined
+
+function snapCpu() {
+  let busy = 0,
+    total = 0
+  for (const c of cpus()) {
+    const t = c.times
+    const b = t.user + t.nice + t.sys + t.irq
+    busy += b
+    total += b + t.idle
+  }
+  return { busy, total }
+}
+let prevCpu = snapCpu()
+
+// The host's cpu use (0..1) since the previous read, from os.cpus() tick deltas.
+function hostCpuUsage(): number {
+  const next = snapCpu(),
+    dTotal = next.total - prevCpu.total,
+    dBusy = next.busy - prevCpu.busy
+  prevCpu = next
+  return dTotal > 0 ? Math.max(0, Math.min(1, dBusy / dTotal)) : 0
+}
 
 async function readOs(): Promise<string> {
   if (process.platform === 'darwin') {
@@ -79,21 +93,48 @@ async function gpu(): Promise<HostGpu | null> {
   return r?.code === 0 ? parseNvidiaSmi(r.stdout) : null
 }
 
-export async function hostSystem(): Promise<HostSystem> {
-  const [l1, l5, l15] = loadavg() as [number, number, number]
+async function sampleLoad(): Promise<{ load: HostLoad; rows: ProcRow[] }> {
+  const [rows, memAvailable, hostGpu] = await Promise.all([sampleProcs(), available(), gpu()])
+  const cpuUsage = hostCpuUsage(),
+    cores = cpus().length,
+    c0 = cpus()[0]
   return {
+    rows,
+    load: {
+      cpus: cores,
+      cpuModel: c0?.model.trim() ?? '',
+      cpuSpeed: c0?.speed ?? 0,
+      cpuUsage,
+      ...ownTotals(rows, cores),
+      memTotal: totalmem(),
+      memAvailable,
+      gpu: hostGpu,
+    },
+  }
+}
+
+// One sample a second at most: host.system, host.procs and their clients share it; Linux's cpu needs a gap.
+const loads = ttlCache<ReturnType<typeof sampleLoad>>(1000, 1)
+const readLoad = () => loads.once('load', false, sampleLoad)
+
+export async function hostSystem(): Promise<HostSystem> {
+  const [os, { load }] = await Promise.all([(osName ??= readOs()), readLoad()])
+  return {
+    ...load,
     hostname: hostname(),
-    os: await (osName ??= readOs()),
+    os,
     kernel: release(),
     arch: process.arch,
-    cpus: availableParallelism(),
-    cpuModel: cpus()[0]?.model.trim() ?? '',
-    load: [l1, l5, l15],
-    memTotal: totalmem(),
-    memAvailable: await available(),
     uptimeS: Math.round(uptime()),
     ips: ips(),
     hostd: { version: VERSION, pid: process.pid, startedAt },
-    gpu: await gpu(),
   }
+}
+
+export async function hostProcs(
+  sessions: ReadonlyMap<number, NonNullable<HostProc['session']>>,
+  scripts: ReadonlyMap<number, NonNullable<HostProc['script']>>,
+): Promise<HostProcs> {
+  const { load, rows } = await readLoad()
+  return { procs: buildProcs(rows, load.cpus, sessions, scripts), load }
 }

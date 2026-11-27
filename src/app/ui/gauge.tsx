@@ -19,7 +19,7 @@ export function Lcd({ pct, className }: { pct: number | null; className?: string
 }
 
 // Any figure on the LCD, its unit in the sans. ghost: the unlit segments; by default an "8" for each digit.
-export function LcdText({
+function LcdText({
   text,
   unit,
   ghost = text.replace(/\d/g, '8'),

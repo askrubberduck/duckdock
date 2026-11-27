@@ -1,39 +1,20 @@
 /** @jsxImportSource react */
 // ⚙ the Factory's numbers (client/metrics.ts) over the projects shown (as hooks/use-metrics.ts read them), then its
 // settings. A popover at the top right; a drawer on a tablet, the whole screen on a phone (CSS).
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 
 import { fmtTime } from '../client/look.ts'
 import { metricsSections, type MetFact, type MetProject, type MetricsData } from '../client/metrics.ts'
-import { LOAD_HISTORY } from '../client/system.ts'
+import { cpuParts, memParts, procNames, procRows } from '../client/procs.ts'
+import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import type { HostSystem } from '../protocol.ts'
 import type { FactoryProject } from './factory-parts.tsx'
+import type { Client } from './modals.tsx'
+import { useHostProcs } from './procs.tsx'
+import { HostLoad } from './ui/host-load.tsx'
 
 const v = (o: Record<string, string>) => o as CSSProperties
-// 0–1 each, the newest at the right end of a 30-sample width
-const Spark = ({ xs }: { xs: number[] }) => (
-  <svg
-    className="spk"
-    viewBox="0 0 60 16"
-    preserveAspectRatio="none"
-    aria-hidden="true"
-  >
-    <line
-      x1="0"
-      y1="1"
-      x2="60"
-      y2="1"
-    />
-    <polyline
-      points={xs
-        .map(
-          (x, i) =>
-            `${(60 - (xs.length - 1 - i) * (60 / (LOAD_HISTORY - 1))).toFixed(1)},${(15 - Math.min(1, x) * 14).toFixed(1)}`,
-        )
-        .join(' ')}
-    />
-  </svg>
-)
 const Fact = ({ f }: { f: MetFact }) => (
   <span
     className={`mf${f.tone ? ` ${f.tone === 'zero' ? 'z' : f.tone}` : ''}`}
@@ -51,9 +32,70 @@ const Fact = ({ f }: { f: MetFact }) => (
         <s />
       </span>
     )}
-    {f.spark && <Spark xs={f.spark} />}
   </span>
 )
+
+function HostMetricCard({
+  host,
+  hist,
+  hot,
+  call,
+}: {
+  host: string
+  hist: HostSystem[]
+  hot?: string
+  call?: Client['call']
+}) {
+  const [open, setOpen] = useState(false)
+  const { p: procs } = useHostProcs(call, host, open)
+  const h = state.hosts.find((x) => x.name === host)
+  const top = procs ? procRows(procs, 'chats', 'mem', new Set(['own']), procNames(h)).filter((r) => r.depth === 0) : []
+  return (
+    <div className={`fh-card${hot ? ' hot' : ''}`}>
+      <div className="fh-top">
+        <span className="fh-name">{host}</span>
+        {hot && <span className="an-hot">HOT</span>}
+        {hot && <span className="fh-check">{hot}</span>}
+        <span className="grow" />
+        {call && (
+          <button
+            type="button"
+            className={`fh-btn${open ? ' on' : ''}`}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {t('procs.list')} {open ? '▾' : '▸'}
+          </button>
+        )}
+      </div>
+      <HostLoad hist={hist} />
+      {open && top.length > 0 && (
+        <div className="fh-procs">
+          <table>
+            <tbody>
+              {top.slice(0, 6).map((r) => {
+                const [cv, cu] = cpuParts(r.cpu),
+                  [mv, mu] = memParts(r.rss)
+                return (
+                  <tr key={r.key}>
+                    <td>{r.label}</td>
+                    <td className="num">
+                      <b>{cv}</b>
+                      {cu}
+                    </td>
+                    <td className="num">
+                      <b>{mv}</b> {mu}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export interface MetricsModel {
   data: MetricsData
@@ -61,10 +103,11 @@ export interface MetricsModel {
   title: string
   pc?: string // the one project picked: its colour
   checks: Record<string, string | undefined> // by host, a check running on it
+  call?: Client['call']
   settings?: () => void
   close: () => void
 }
-export function metricsPanel({ data, projects, title, pc, checks, settings, close }: MetricsModel) {
+export function metricsPanel({ data, projects, title, pc, checks, call, settings, close }: MetricsModel) {
   const { metrics, routes, loads, at } = data
   const hosts = [...new Set(projects.map((p) => p.host))]
   const ps: MetProject[] = projects.flatMap((p) => {
@@ -125,34 +168,44 @@ export function metricsPanel({ data, projects, title, pc, checks, settings, clos
                 aria-label={t(`factory.met.${s.id}`)}
               >
                 <h5>{t(`factory.met.${s.id}`)}</h5>
-                {s.rows.map((r) => (
-                  <div
-                    key={r.key}
-                    className={`mr${r.all ? ' tot' : ''}${s.id === 'host' ? ' hrow' : ''}${r.hot ? ' hot' : ''}`}
-                  >
-                    <span
-                      className="rl"
-                      style={r.pc ? v({ '--pc': r.pc }) : undefined}
-                    >
-                      {r.pc && <i className="pc" />}
-                      {r.label}
-                    </span>
-                    <span className="mfs">
-                      {r.facts.map((f) => (
-                        <Fact
-                          key={f.k}
-                          f={f}
+                {s.id === 'host' ? (
+                  <div className="ff-host">
+                    {s.rows.map((r) =>
+                      r.hist?.length ? (
+                        <HostMetricCard
+                          key={r.key}
+                          host={r.label}
+                          hist={r.hist}
+                          hot={r.hot}
+                          call={call}
                         />
-                      ))}
-                      {r.hot && (
-                        <span className="cause">
-                          <span className="an HOT">HOT</span>
-                          {r.hot}
-                        </span>
-                      )}
-                    </span>
+                      ) : null,
+                    )}
                   </div>
-                ))}
+                ) : (
+                  s.rows.map((r) => (
+                    <div
+                      key={r.key}
+                      className={`mr${r.all ? ' tot' : ''}`}
+                    >
+                      <span
+                        className="rl"
+                        style={r.pc ? v({ '--pc': r.pc }) : undefined}
+                      >
+                        {r.pc && <i className="pc" />}
+                        {r.label}
+                      </span>
+                      <span className="mfs">
+                        {r.facts.map((f) => (
+                          <Fact
+                            key={f.k}
+                            f={f}
+                          />
+                        ))}
+                      </span>
+                    </div>
+                  ))
+                )}
                 {s.notes.map((n, i) => (
                   <div
                     key={i}

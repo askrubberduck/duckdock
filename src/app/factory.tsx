@@ -979,6 +979,7 @@ export function Factory({
           title: `${t('factory.met.title')} · ${proj ? (projects[0]?.name ?? '') : t('factory.projects.all')}`,
           pc: proj && projects[0] ? pc.get(projects[0]) : undefined,
           checks: Object.fromEntries(shown.map(([h, r]) => [h, r.items.find((i) => i.state === 'claimed')?.key])),
+          call: client.call,
           settings: () => (settingsOf ? setUp(settingsOf.host, settingsOf.id) : setUp(up[0]!)),
           close: () => setMet(false),
         })}

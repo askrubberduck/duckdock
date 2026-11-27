@@ -5,10 +5,10 @@ import { membersOf } from '../../client/hub.ts'
 import { versionLook } from '../../client/installs.ts'
 import { fmtTime } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
-import { cpuText, memText, procRows, procTotals } from '../../client/procs.ts'
+import { cpuText, memText, procNames, procRows } from '../../client/procs.ts'
 import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
 import { dockHub, hubOf, notify, state } from '../../client/store.ts'
-import { systemRows } from '../../client/system.ts'
+import { loadRows, systemRows } from '../../client/system.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { byHand, offer, unwait, wait } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
@@ -20,6 +20,7 @@ import { type HostInfo, type Procs } from '../hooks/use-host-info.ts'
 import { width } from '../keys.ts'
 import { run } from '../nav.ts'
 import { C } from '../views.tsx'
+import { hostLoadLines } from './host-load.ts'
 import { type Item, type Run, type SetPop } from './pop.ts'
 
 const KEEP = [90, 180, 365]
@@ -132,18 +133,23 @@ function mcpItems(
   ]
 }
 
-// The host popup's resources row: duckdock's cpu and memory there; ⏎ lists its processes below it, a row a process or
-// a group (⏎ folds it), and the view's row (⏎ turns tree / by chat).
+// The host popup's resources row: duckdock vs overall cpu and memory; ⏎ lists the unified load rows and processes
+// below it, a row a process or a group (⏎ folds it), and the view's row (⏎ turns tree / by chat).
 function procItems(
-  { host, procs }: { host: string; procs: Procs },
+  { host, procs, sys }: { host: string; procs: Procs; sys: HostInfo['sys'] },
   { setProcs }: { setProcs: HostInfo['setProcs'] },
 ): Item[] {
-  const p = procs.host === host ? procs.p : undefined,
-    tot = p && procTotals(p)
+  const p = procs.host === host ? procs.p : undefined
+  // open: the process sample its rows below render; closed: host.system's, which keeps polling
+  const load = procs.open && p ? p.load : (sys?.host === host && sys.s) || p?.load
+  const rows = load ? loadRows(load) : null
+  const cpu = rows?.[0],
+    mem = rows?.[1]
   const head: Item = {
-    left: tot
-      ? `${t('procs.title')}: ${t('procs.cpu')} ${cpuText(tot.cpu)} · ${t('procs.mem')} ${memText(tot.rss)}`
-      : t('procs.title'),
+    left:
+      cpu && mem
+        ? `${t('procs.title')}: CPU ${cpu.ownText} ${cpu.allText}${cpu.level === 'err' ? ' HOT' : ''} · MEM ${mem.ownText} ${mem.allText}${mem.level === 'err' ? ' HOT' : ''}`
+        : t('procs.title'),
     right: `⏎ ${t('tui.mcp.list')}`,
     keep: true,
     run: () => setProcs((x) => ({ ...x, open: !x.open })),
@@ -151,11 +157,7 @@ function procItems(
   if (!procs.open) return [head]
   if (procs.host === host && procs.err) return [head, { left: `  ${procs.err}`, right: '', fg: C.err, keep: true }]
   if (!p) return [head, { left: `  ${t('common.loading')}`, right: '', fg: C.dim, keep: true }]
-  const h = state.hosts.find((x) => x.name === host)
-  const names = {
-    chat: (id: string) => h?.sessions.find((s) => s.id === id)?.title,
-    workspace: (id: string) => h?.workspaces.find((w) => w.id === id)?.name,
-  }
+  const names = procNames(state.hosts.find((x) => x.name === host))
   const view: Item = {
     left: `  ${[t('procs.tree'), t('procs.chats')].map((x, i) => ((i === 0) === (procs.view === 'tree') ? `[${x}]` : x)).join(' ')}`,
     right: '↻',
@@ -169,6 +171,7 @@ function procItems(
     }))
   return [
     head,
+    ...hostLoadLines([p.load]).map((x) => ({ left: x.left, right: '', keep: true, lines: [x.cells] })),
     view,
     ...procRows(p, procs.view, 'mem', procs.closed, names).map((r) => ({
       left: `  ${'  '.repeat(r.depth)}${r.kids ? (r.open ? '▾' : '▸') : ' '} ${r.label}`,
@@ -488,7 +491,7 @@ export function hostItems(
       : []),
     ...hubItems({ host, mcp, hubArm }, { run, setHub, setHubArm }),
     ...mcpItems({ host, mcp, mcpOpen }, { setMcpOpen }),
-    ...(procs && setProcs ? procItems({ host, procs }, { setProcs }) : []),
+    ...(procs && setProcs ? procItems({ host, procs, sys }, { setProcs }) : []),
     ...(lab ? [{ left: t('factorySettings.open'), right: '', run: () => openFacSettings(host) }] : []),
     ...(missing?.host === host ? (missing.tools as Installable[]) : []).map((tool) =>
       installRow(host, tool, missing!.st.tools[tool], () => run(install(host, tool))),

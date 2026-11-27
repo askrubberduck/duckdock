@@ -28,16 +28,19 @@ const route = (k: number, n: number, usd: number, model = 'opus'): FactoryRoute 
   auto: false,
   kinds: [{ kind: 'code', models: [{ agent: 'claude', model, k, n, lo: 0, hi: 1, usd, usdPerOk: null }], best: null }],
 })
-const sys = (load1: number): HostSystem => ({
+const sys = (cpuUsage: number): HostSystem => ({
   hostname: 'h',
   os: 'os',
   kernel: 'k',
   arch: 'arm64',
   cpus: 8,
   cpuModel: 'cpu',
-  load: [load1, 0, 0],
+  cpuSpeed: 2400,
+  cpuUsage,
+  ownCpu: 0.06,
   memTotal: 16 * 2 ** 30,
-  memAvailable: 8 * 2 ** 30,
+  memAvailable: 10 * 2 ** 30,
+  ownMem: 512 * 2 ** 20,
   uptimeS: 1,
   ips: [],
   hostd: { version: 'v', pid: 1, startedAt: 0 },
@@ -74,10 +77,10 @@ test('a row a project, all summed over them; none dims, an escape is bad; router
       },
     ],
     [
-      { name: 'mini', hist: [sys(2), sys(9)], check: 'DD-1' },
+      { name: 'mini', hist: [sys(0.25), sys(0.9)], check: 'DD-1' },
       {
         name: 'gpu',
-        hist: [{ ...sys(1), gpu: { model: 'T4', util: 0.4, memUsed: 3 * 2 ** 30, memTotal: 16 * 2 ** 30 } }],
+        hist: [{ ...sys(0.15), gpu: { model: 'T4', util: 0.4, memUsed: 3 * 2 ** 30, memTotal: 16 * 2 ** 30 } }],
       },
     ],
   )
@@ -101,17 +104,9 @@ test('a row a project, all summed over them; none dims, an escape is bad; router
   expect(sec('rt').rows[0]!.facts.map((f) => f.value)).toEqual(['claude opus', '3/6', '$1.67'])
   const h = sec('host').rows[0]!
   expect(h.hot).toBe('cpu · check DD-1')
-  expect(h.facts.map((f) => [f.name, f.value, f.tone])).toEqual([
-    ['cpu', '9.0/8', 'warn'],
-    ['mem', '8.0/16G', undefined],
-  ])
-  // the gpu bar only on a host that has one
-  expect(sec('host').rows[1]!.facts.find((f) => f.name === 'gpu')).toMatchObject({
-    value: '40% 3.0/16G',
-    meter: 0.4,
-    spark: [0.4],
-  })
-  expect(h.facts[0]!.spark).toEqual([0.25, 9 / 8])
+  expect(h.hist).toHaveLength(2)
+  expect(sec('host').rows[1]!.hot).toBeUndefined()
+  expect(sec('host').rows[1]!.hist?.[0]?.gpu?.model).toBe('T4')
 })
 
 test("all's $/result: every project's spent over the kept summed, one that kept nothing too", () => {
