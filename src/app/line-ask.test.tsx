@@ -1,15 +1,14 @@
 /** @jsxImportSource react */
 // A factory builder's factory_ask in its chat (DD-54): the line question card (LineQuestion), the one Needs you shows
-// too, with an answer field while it asks the human; the chat's waiting mark from hostd's Session.owes (needsHuman).
+// too, with an answer field while it asks the human. needsHuman's table: protocol.test; lineCall's: client/tools.test.
 import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 import { act, createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
-import { lineCall } from '../client/tools.ts'
 import { asProjectId } from '../ids.ts'
-import { type AgentEvent, needsHuman, type Session, type SessionEvent } from '../protocol.ts'
+import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { Chat } from './chat.tsx'
 import { all, settle } from './factory-harness.tsx'
@@ -92,16 +91,6 @@ test('a question to a role: asked <role>, no field; its answer shows, marked unt
   expect(done).toContain('In src/store.')
   expect(done).toContain('answer of architect')
   expect(done.match(/untrusted text/g)?.length).toBe(2)
-})
-
-test('the waiting mark: an item asking the human owes the human (Session.owes), till answered; asking a role or the product does not', () => {
-  const owes = (asking: NonNullable<Session['asking']> | null) =>
-    needsHuman({ state: 'working', asking, dispute: null, ask: null, acceptor: 'human', report: false, watch: null })
-  expect(owes(open())).toBe(true)
-  expect(owes(open('human', { answered: true }))).toBe(false)
-  expect(owes(open('architect'))).toBe(false)
-  expect(owes(open('human', { product: true }))).toBe(false)
-  expect(owes(null)).toBe(false)
 })
 
 test('the answer field sends its text, trimmed; empty, it sends nothing', async () => {
@@ -229,21 +218,6 @@ test('a refused answer keeps its text in the field, the field open again', async
   await settle(r, 30)
   expect(find('input').props).toMatchObject({ disabled: false, value: 'Keep them.' })
   r.renderer.destroy()
-})
-
-test('lineCall: the latest ask that succeeded; one still running only when none did; a refused one never', () => {
-  const ask = (id: string): AgentEvent => ({
-    type: 'tool_call',
-    id,
-    name: 'mcp__duckdock__factory_ask',
-    input: { to: 'human', question: id },
-  })
-  const ok = (id: string, isError = false): AgentEvent => ({ type: 'tool_result', id, output: '{}', isError })
-  expect(lineCall(evs(ask('a1'), ok('a1'), ask('a2')))?.id).toBe('a1')
-  expect(lineCall(evs(ask('a1'), ok('a1'), ask('a2'), ok('a2', true)))?.id).toBe('a1')
-  expect(lineCall(evs(ask('a1'), ok('a1'), ask('a2'), ok('a2')))?.id).toBe('a2')
-  expect(lineCall(evs(ask('a1')))?.id).toBe('a1')
-  expect(lineCall(evs(ask('a1'), ok('a1', true)))).toBeUndefined()
 })
 
 const OPTS = [{ label: 'Keep them', description: 'v1 readers go on' }, { label: 'Drop legacy_id' }]

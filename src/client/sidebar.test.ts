@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { asSessionId, asWorkspaceId } from '../ids.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import type { Project, Session, Workspace } from '../protocol.ts'
 import { hostState, project, session, workspace } from './lane-fixture.ts'
 import { createMockClient } from './mock.ts'
@@ -13,6 +13,7 @@ import {
   everywhere,
   groups,
   groupWss,
+  hostProjects,
   landing,
   liveKey,
   membersOn,
@@ -346,4 +347,12 @@ test("quiet across hosts reads the group's layout on the current host: local's c
   const g = groups([host('local', [p], [w], [chat(w, 'idle')]), host('box', [q], [v], [chat(v, 'idle')])])[0]!
   const mark = () => undefined
   expect([quiet(g, 'local', mark), quiet(g, 'box', mark)]).toEqual([true, false])
+})
+
+// The settings nav, the sidebar and the TUI list a host's projects in one order: hostProjects'.
+test("a host's projects by their dragged rank, the unranked after in host order: hostProjects and groups", () => {
+  const p = (id: string, o: Partial<Project> = {}) => proj(id, `/r/${id}`, o)
+  const h = host('box', [p('a'), p('b', { rank: 1, origin: 'git@github.com:x/b.git' }), p('c', { rank: 0 }), p('d')])
+  expect(hostProjects(h).map((x) => x.id)).toEqual(['c', 'b', 'a', 'd'].map(asProjectId))
+  expect(groups([h]).map((g) => g.name)).toEqual(['c', 'b', 'a', 'd'])
 })

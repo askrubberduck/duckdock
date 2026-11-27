@@ -43,7 +43,7 @@ test('the pointer over a button or a link highlights it until it leaves', async 
 
 // Menus and lists by mouse: hovered rows take the selection tone; a click is selecting the row and its key (a slash
 // command: tab, inserting it; a workspace row: enter, opening its chat).
-test('a slash command and a workspace row highlight under the pointer and act on a click', async () => {
+test('a slash command and a workspace row highlight under the pointer and act on a click; a ticket key in its chat opens its popup', async () => {
   const h = await fresh() // the other chat's ask line first: arriving between a point and its click, it moves the rows
   const at = (s: string, what: string) => {
     const y = s.split('\n').findIndex((l) => l.includes(what))
@@ -66,6 +66,23 @@ test('a slash command and a workspace row highlight under the pointer and act on
     'its chat open',
     (s) => /»\s+1\s+\S?\s*Fix the login redirect loop │/.test(s) && /│›\s+\S?\s*Fix the login redirect loop/.test(s),
   )
+
+  // DD-177: a known ticket key in its chat is a link; a click on it opens the ticket's popup. SHA-256 stays text.
+  await h.keys('Tab') // the click left the workspaces list focused: its composer
+  await send(h, 'see ENG-142 and SHA-256')
+  // Where the key is now (the agent's reply moves the rows): a click there, again till its popup shows.
+  const key = (s: string, word: string) => {
+    const y = s.split('\n').findIndex((l) => l.includes('❯ see ENG-142'))
+    return [s.split('\n')[y]!.indexOf(word) + 2, y] as const
+  }
+  const s = await h.until('the message', (s) => s.includes('❯ see ENG-142 and SHA-256'))
+  expect(s).not.toContain('ENG-142 · In Progress')
+  for (let i = 0; i < 20 && !(await h.frame()).includes('ENG-142 · In Progress'); i++) {
+    const f = await h.until('the message', (s) => s.includes('❯ see ENG-142'))
+    await h.mouse.click(...key(f, 'ENG-142'))
+    await h.until('the ticket popup', (s) => s.includes('ENG-142 · In Progress'), 100).catch(() => {})
+  }
+  await h.until('the ticket popup', (s) => s.includes('ENG-142 · In Progress'))
 })
 
 // A popup owns the mouse: a click on a row behind it neither selects that row nor presses the popup's enter
@@ -110,23 +127,4 @@ test("a reset chat: the rewound events' line shows them, then hides them again",
   await h.until('shown', (s) => /▾ \d+ rewound events — hide/.test(s) && s.includes('✻ Thought'))
   await toggle(/▾ \d+ rewound events — hide/)
   await h.until('hidden again', (s) => /▸ \d+ rewound events — show/.test(s) && !s.includes('✻ Thought'))
-})
-
-// DD-177: a known ticket key in the chat is a link; a click on it opens the ticket's popup. SHA-256 stays text.
-test('a click on a ticket key in a message opens its ticket popup', async () => {
-  const h = await fresh()
-  await send(h, 'see ENG-142 and SHA-256')
-  // Where the key is now (the agent's reply moves the rows): a click there, again till its popup shows.
-  const at = (s: string, word: string) => {
-    const y = s.split('\n').findIndex((l) => l.includes('❯ see ENG-142'))
-    return [s.split('\n')[y]!.indexOf(word) + 2, y] as const
-  }
-  const s = await h.until('the message', (s) => s.includes('❯ see ENG-142 and SHA-256'))
-  expect(s).not.toContain('ENG-142 · In Progress')
-  for (let i = 0; i < 20 && !(await h.frame()).includes('ENG-142 · In Progress'); i++) {
-    const f = await h.until('the message', (s) => s.includes('❯ see ENG-142'))
-    await h.mouse.click(...at(f, 'ENG-142'))
-    await h.until('the ticket popup', (s) => s.includes('ENG-142 · In Progress'), 100).catch(() => {})
-  }
-  await h.until('the ticket popup', (s) => s.includes('ENG-142 · In Progress'))
 })

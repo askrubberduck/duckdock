@@ -4,7 +4,7 @@ import { fresh, onPr42 } from './app-harness.tsx'
 
 // The TUI's changes tab in-process (app-harness.tsx): its base, its steps through the commits, its files and diff.
 
-test("b in changes switches the diff's base among the app's, asking hostd for that diff", async () => {
+test("b in changes switches the diff's base among the app's, asking hostd for that diff; ] steps to what is not committed, then each of the branch's commits, newest first", async () => {
   const h = await onPr42('C-d') // the changes tab
   await h.until('the branch diff', (s) => s.includes('2 files changed +8 −1 · diff · branch · ↑1'))
   await h.keys('b')
@@ -16,11 +16,6 @@ test("b in changes switches the diff's base among the app's, asking hostd for th
   )
   await h.keys('b')
   await h.until("the workspace's own base again", (s) => s.includes('2 files changed +8 −1 · diff · branch · ↑1'))
-})
-
-test("] in changes steps to what is not committed, then each of the branch's commits, newest first", async () => {
-  const h = await onPr42('C-d')
-  await h.until('the branch diff', (s) => s.includes('· diff · branch · ↑1'))
   await h.keys(']')
   await h.until('the uncommitted diff', (s) => s.includes('· diff · uncommitted'))
   await h.keys(']')

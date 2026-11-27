@@ -6,6 +6,7 @@ import {
   ghShorthand,
   hubJoins,
   hubLeaves,
+  needsHuman,
   repoKey,
   whyText,
   type FactoryWhyCode,
@@ -80,4 +81,40 @@ test('repoKey, ghShorthand and dirName over their accepted and refused inputs', 
     expect(ghShorthand(s)).toBeNull()
   for (const s of ['app', 'my.app-2', '.config', 'a'.repeat(100)]) expect(dirName(s)).toBe(true)
   for (const s of ['', '.', '..', '../x', 'a/b', 'a b', 'a'.repeat(101)]) expect(dirName(s)).toBe(false)
+})
+
+// needsHuman (the chat's waiting mark, Session.owes, and the line's YOU): each case the human owes an answer, and the
+// asks that are not the human's (a role's, the product's, an answered one), or anything of a busy item.
+test('needsHuman over each thing an item can ask, and what it does not owe the human', () => {
+  const asking = (o: object = {}) => ({ to: 'human', question: 'q', ts: 0, ...o })
+  const i = (o: object) =>
+    needsHuman({
+      state: 'working',
+      asking: null,
+      dispute: null,
+      ask: null,
+      acceptor: 'human',
+      report: false,
+      watch: null,
+      ...o,
+    } as Parameters<typeof needsHuman>[0])
+  const dispute = { criterion: 'c2', text: 't', why: 'w', ts: 0 }
+  expect(
+    [
+      {},
+      { asking: asking() },
+      { asking: asking({ answered: true }) },
+      { asking: asking({ to: 'architect' }) },
+      { asking: asking({ product: true }) },
+      { dispute },
+      { dispute: { ...dispute, product: true } },
+      { ask: { id: 'q1', ts: 0, questions: [] } },
+      { state: 'delivered' },
+      { state: 'delivered', acceptor: 'role:architect' },
+      { report: true },
+      { state: 'waiting-human' },
+      { watch: { at: 0 } },
+      { state: 'waiting-human', asking: asking(), busy: 'pr' },
+    ].map(i),
+  ).toEqual([false, true, false, false, false, true, false, true, true, false, true, true, true, false])
 })
