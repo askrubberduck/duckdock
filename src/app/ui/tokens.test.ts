@@ -51,6 +51,18 @@ const MIN: [RegExp, number][] = [
   [/^--border-strong$/, 30],
 ]
 
+// The prefers-color-scheme block is the data-theme="dark" one: the APCA guard below reads one, so both must match.
+test('the two dark blocks are identical', () => {
+  const media = block(':root:not([data-theme="light"]) {')
+  const norm = (b: string) =>
+    b
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .join('\n')
+  expect(norm(media)).toBe(norm(darkBlock))
+})
+
 for (const [scheme, t, grounds] of [
   ['light', light, ['--bg', '--surface-1', '--surface-3']],
   ['dark', dark, ['--bg', '--surface-1', '--surface-2', '--surface-3']],

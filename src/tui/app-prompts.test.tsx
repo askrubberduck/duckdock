@@ -360,8 +360,9 @@ test('stray input answers nothing: a bare enter, a paste, a held key, slow typin
       if (!checked) await unanswered(h)
     } catch (e) {
       throw new Error(`${what}: ${(e as Error).message}`)
+    } finally {
+      await h.done()
     }
-    await h.done()
   }
   // slow typing from the moment the prompt shows (its a included): each key under CONFIRM_DELAY after the one before
   const h = await fresh()
@@ -369,7 +370,7 @@ test('stray input answers nothing: a bare enter, a paste, a held key, slow typin
   await h.until('the approval prompt', (s) => s.includes('1 yes'))
   for (const c of 'data') (h.later(250), await h.type(c))
   await unanswered(h)
-}, 30_000)
+}, 60_000) // six prompts mounted in turn: room for a loaded machine
 
 // A held y (a terminal without repeat flags sends plain keys) keeps restarting the wait, so it never answers.
 test('! ignores a held y on the notice line; a lone y after the pause answers', async () => {

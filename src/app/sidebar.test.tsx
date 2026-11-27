@@ -103,8 +103,11 @@ const render = (x = h, more?: Record<string, unknown>, at: { chatKey?: string; d
 // A project's block: from its data-key to the next project's.
 const block = (html: string, name: string) => html.split('class="project').find((b) => b.includes(`>${name}</span>`))!
 
-test('a quiet project (an idle main only) is folded; a busy one open; the human folds or opens either', () => {
+test('a quiet project (an idle main only) is folded; a busy one open; the human folds or opens either; the trust shield only while yellow', () => {
   let html = render()
+  // the trust shield shows only while the project file waits for approval (lib yellow, web green)
+  expect(block(html, 'lib')).toContain('class="x trust warn"')
+  expect(block(html, 'web')).not.toContain('trust')
   expect(block(html, 'web')).toContain('aria-expanded="true"')
   expect(block(html, 'web')).toContain('Brin prototype')
   expect(block(html, 'lib')).toContain('aria-expanded="false"')

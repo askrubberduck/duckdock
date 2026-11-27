@@ -553,6 +553,45 @@ async function reach(devices: Record<string, Device>) {
 test('phones: every control within the safe frame, uncovered, docked without a double gap', async () => {
   expect(await reach(PHONES)).toEqual([])
 }, 120_000)
+// The detector's self-test: a broken unreachable() would pass the matrices above vacuously.
+// Each check pinned by a screen that breaks it: a control under the notch, one under a transparent layer that takes its
+// taps, a scroller's last control under the home bar once scrolled to its end, a docked control over a double gap.
+test('unreachable() reports each way a control is out of reach', async () => {
+  const d = PHONES['390x844']!,
+    fixed = (css: string, inner = 'x') => `<button style="position: fixed; left: 100px; ${css}">${inner}</button>`
+  const screens = {
+    notch: fixed('top: 10px'),
+    island: `${fixed('top: 300px')}<div class="modal-bg" style="opacity: 0"></div>`,
+    scroller: `<div style="position: fixed; inset: 100px 0 0; overflow: auto"><div style="height: 2000px"></div><button>x</button></div>`,
+    gap: shell(
+      'pane-main',
+      '',
+      '<div style="flex: 1"></div><button style="margin-bottom: 60px">x</button>',
+      '',
+      tabs('chats'),
+    ),
+    small: `<div style="position: fixed; top: 300px; left: 100px"><span role="button" style="display: block; width: 24px; height: 24px; min-width: 0 !important; min-height: 0 !important"></span></div>`,
+    clipped: `<div style="position: fixed; top: 100px; left: 0; width: 100px; overflow: hidden; white-space: nowrap"><span style="display: inline-block; width: 150px"></span><button>x</button></div>`,
+    // a button across .main's clipped bottom, its lower half past it under the tab bar
+    banded: shell(
+      'pane-main',
+      '',
+      '<div style="flex: none; height: 670px"></div><button style="flex: none; height: 40px; min-height: 0">x</button>',
+      '',
+      tabs('chats'),
+    ).replace('<main class="main">', '<main class="main" style="overflow: hidden">'),
+  }
+  const L = await layout([], Object.fromEntries(Object.entries(screens).map(([k, body]) => [k, { ...d, body }])))
+  const found = (k: keyof typeof screens) => unreachable(k, L[k]!, d.safe!, k === 'gap').join('\n')
+  expect(found('notch')).toContain('under the notch')
+  expect(found('island')).toContain('covered by invisible div.modal-bg')
+  expect(found('scroller')).toContain('under the bottom band')
+  expect(found('gap')).toContain('px under its last control')
+  expect(found('clipped')).toContain('clipped out by div')
+  expect(found('notch')).not.toContain('smaller than') // a bare button: the touch floor (style.css) holds it at 44
+  expect(found('small')).toContain('smaller than 44×44 (24×24)')
+  expect(found('banded')).toContain('under the bottom band')
+}, 30_000)
 test('tablets: every control within the safe frame, uncovered, docked without a double gap', async () => {
   expect(await reach(TABLETS)).toEqual([])
 }, 120_000)

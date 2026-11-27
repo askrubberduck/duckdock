@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // A chat's transcript mounted: its rows open through its one state (chat.tsx's open map, by openKey), Show in chat
-// sets it, a rerender keeps it; the rewound line, the history menu and the retry of a failed turn.
+// sets it, a rerender keeps it; the rewound line, the history menu and the retry of a failed turn; a line chat's
+// factory rows and the lane's cards in the transcript.
 import { afterEach, expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
@@ -11,12 +12,13 @@ import { createMockClient } from '../client/mock.ts'
 import { rowKey } from '../client/transcript.ts'
 import { t } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
-import type { AgentEvent, BgTask, SessionEvent } from '../protocol.ts'
+import type { AgentEvent, BgTask, FactoryItem, SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { ChatHistory } from './chat-history.tsx'
-import { Opens } from './chat-rows.tsx'
+import { LineItem, Opens } from './chat-rows.tsx'
 import { retryOf, retrySend } from './chat-turns.ts'
 import { Chat, openTool } from './chat.tsx'
+import { putDraft } from './drafts.ts'
 import { all, html, settle } from './factory-harness.tsx'
 
 const evs = (es: AgentEvent[]) =>
@@ -344,5 +346,92 @@ test("a chat retry resends the failed send's rid and makes one user message", as
   await retrySend(call, host.name, failed) // the mock's send is synchronous: each call is done here
   expect(new Set(rids).size).toBe(1)
   const again = (await events()).filter((e) => e.type === 'user' && e.seq > failed.seq)
-  expect(again.map((e) => e.type === 'user' && e.text)).toEqual(['port the build to node 22'])
+  expect(again.map((e) => e.type === 'user' && e.text)).toEqual(['port the build to node 22']) // each chat keeps its own draft (use-composer's putDraft): the same text keeps the map, an empty one drops the key
+  let drafts = putDraft(putDraft(new Map(), 'h/a', 'for a'), 'h/b', 'for b')
+  expect(putDraft(drafts, 'h/a', 'for a')).toBe(drafts)
+  drafts = putDraft(drafts, 'h/b', '')
+  expect([...drafts]).toEqual([['h/a', 'for a']])
+})
+
+// A rendered chat with its line item (LineItem) and the lane's cards, as the app's chat pane gives them.
+const page = (es: AgentEvent[], o: { dispute?: object | null; cards?: [number, string][] } = {}) =>
+  renderToString(
+    createElement(
+      LineItem.Provider,
+      { value: { dispute: o.dispute ?? null } as Pick<FactoryItem, 'dispute'> },
+      createElement(Chat, {
+        k: 'h/s',
+        agent: 'claude',
+        status: 'idle',
+        ws: 'w',
+        dir: '/w',
+        approve: () => {},
+        changes: () => {},
+        link: () => ({ title: '' }),
+        image: () => new Promise<never>(() => {}),
+        events: evs(es),
+        lane: {
+          cards: (o.cards ?? []).map(([ts, text]) => ({ ts, key: text, node: createElement('div', null, text) })),
+        },
+      }),
+    ),
+  )
+
+// DD-172: a dispute waits only while the chat's item has it open (cleared by a move or lost: no stuck waits); a long
+// result folds by characters; an asked factory_result keeps its approval's tool row. The lane's needs-you card
+// (ts Infinity) shows once in a chat with turns; a card after an empty /compact turn shows.
+test("a line chat's factory rows and the lane's cards in its transcript", () => {
+  const line: AgentEvent[] = [
+    { type: 'turn_start', turn: 1 },
+    {
+      type: 'tool_call',
+      id: 'd',
+      name: 'mcp__duckdock__factory_dispute',
+      input: { criterion: 'c2', why: 'An owner step.' },
+    },
+    { type: 'tool_result', id: 'd', output: 'ok', isError: false },
+    { type: 'tool_call', id: 'r', name: 'mcp__duckdock__factory_result', input: { text: `# T\n${'x'.repeat(900)}` } },
+    { type: 'tool_result', id: 'r', output: 'ok', isError: false },
+    { type: 'turn_end', turn: 1 },
+  ]
+  const waits = page(line, { dispute: { criterion: 'c2', text: 'x', why: 'An owner step.', evidence: '', ts: 1 } })
+  expect(waits).toContain('pill warn')
+  expect(waits).toContain('waits')
+  expect(page(line)).not.toContain('pill')
+  expect(waits).toContain(`${'x'.repeat(399)}…`)
+  expect(waits).not.toContain('x'.repeat(400))
+  expect(waits).toContain('document · 900 characters · expand')
+  const asked = page([
+    { type: 'turn_start', turn: 1 },
+    { type: 'tool_call', id: 'r', name: 'mcp__duckdock__factory_result', input: { text: '# T\nbody' } },
+    { type: 'approval_request', id: 'r', tool: 'mcp__duckdock__factory_result', input: { text: '# T\nbody' } },
+  ])
+  expect(asked).not.toContain('msg-out fac')
+  expect(asked).toContain('<b>to the factory</b>')
+
+  const turned = page(
+    [
+      { type: 'user', text: 'go' },
+      { type: 'turn_start', turn: 1 },
+      { type: 'assistant_text', text: 'done' },
+      { type: 'turn_end', turn: 1 },
+    ],
+    {
+      cards: [
+        [500, 'EARLY'],
+        [Infinity, 'NEED-CARD'],
+      ],
+    },
+  )
+  expect([turned.split('NEED-CARD').length, turned.split('EARLY').length]).toEqual([2, 2]) // each once
+  expect(turned.indexOf('EARLY')).toBeLessThan(turned.indexOf('done'))
+  const compact = page(
+    [
+      { type: 'user', text: '/compact' },
+      { type: 'turn_start', turn: 1 },
+      { type: 'turn_end', turn: 1 },
+    ],
+    { cards: [[7000, 'MERGED-CARD']] },
+  )
+  expect(compact).toContain('MERGED-CARD')
 })

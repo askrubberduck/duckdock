@@ -4,11 +4,11 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { state } from '../client/store.ts'
-import { Markdown, queueHighlight, TicketRefs, TicketText } from './markdown.tsx'
+import { LinkHost, Markdown, queueHighlight, TicketRefs, TicketText } from './markdown.tsx'
 
 const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { text }))
 
-test('links: only http(s) gets an href (mailto stays text); images never load', () => {
+test("links: only http(s) gets an href (mailto stays text); images never load; a link carries its chat's host", () => {
   const h = html(
     '[ok](https://e.com/x) [mail](mailto:a@b.c) [js](javascript:alert(1)) [js2]( JAVASCRIPT:x) [d](data:text/html,x) [f](file:///etc/passwd) ![pic](https://e.com/p.png)',
   )
@@ -18,6 +18,13 @@ test('links: only http(s) gets an href (mailto stays text); images never load', 
   expect(h).toContain(' js ')
   expect(h).not.toContain('<img')
   expect(h).toContain('<a href="https://e.com/p.png" title="https://e.com/p.png" rel="noreferrer">pic</a>')
+  // LinkHost: a click opens it through the chat's host
+  const hosted = renderToStaticMarkup(
+    createElement(LinkHost.Provider, { value: 'server-1' }, createElement(Markdown, { text: '[ok](https://e.com/x)' })),
+  )
+  expect(hosted).toContain(
+    '<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer" data-host="server-1">ok</a>',
+  )
 })
 
 test('raw HTML stays text', () => {
@@ -28,6 +35,9 @@ test('raw HTML stays text', () => {
   expect(h).toContain('&lt;img src=x onerror=&quot;alert(1)&quot;&gt;')
   expect(h).toContain('&lt;script&gt;')
   expect(h).toContain('<p class="md-raw">&lt;div onclick=&quot;x()&quot;&gt;block&lt;/div&gt;</p>')
+  // an entity decodes as text, never as a tag
+  expect(html('b &lt;i&gt; x')).toContain('b &lt;i&gt; x')
+  expect(html('b &lt;i&gt; x')).not.toContain('<i>')
 })
 
 // This thread's CPU time, not the wall clock: under a loaded machine the wall counts the waits for a core.

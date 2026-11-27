@@ -240,8 +240,14 @@ test("deep links: a project's opens its repo (one row per origin, a folder its h
       .map((e) => [e.key, !!e.props['aria-current']])
   const tabs = (r: R) => r.find((e) => e.type === Tab).map((e) => [text(e.props.children), e.props.on])
   const h2 = (r: R) => text(r.find((e) => e.type === 'h2')[0]!.props.children)
+  const opened: R[] = []
+  const at = async (init: Parameters<typeof open>[0]) => {
+    const x = await open(init)
+    opened.push(x)
+    return x
+  }
   try {
-    const r = await open({ tab: 'project', host: 'server-1', project: 'server-1/p5' })
+    const r = await at({ tab: 'project', host: 'server-1', project: 'server-1/p5' })
     const repos = r.find((e) => e.props.className?.startsWith?.('ghost nav-item') && e.key?.startsWith('r/'))
     expect(repos.map((e) => text(e.props.children))).toEqual([
       'demolocalserver-1',
@@ -264,24 +270,21 @@ test("deep links: a project's opens its repo (one row per origin, a folder its h
       ['s/hosts', false],
       ['s/misc', false],
     ])
-    r.done()
-    const sec = await open({ tab: 'project', host: 'server-1', project: 'server-1/p5', sec: 'trust' })
+    const sec = await at({ tab: 'project', host: 'server-1', project: 'server-1/p5', sec: 'trust' })
     expect(nav(sec, 's/').filter(([, on]) => on)).toEqual([['s/hosts', true]])
     expect(h2(sec)).toContain(t('settings.repo.hosts'))
-    sec.done()
     // a host's page opens on its overview; its checkpoints on the behaviour tab
-    const hp = await open({ tab: 'host', host: 'server-1' })
+    const hp = await at({ tab: 'host', host: 'server-1' })
     expect(tabs(hp)).toEqual([
       [t('settings.hostTab.overview'), true],
       [t('settings.hostTab.ssh'), false],
       [t('settings.hostTab.env'), false],
     ])
-    hp.done()
-    const c = await open({ tab: 'host', host: 'server-1', sec: 'checkpoints' })
+    const c = await at({ tab: 'host', host: 'server-1', sec: 'checkpoints' })
     expect(tabs(c).filter(([, on]) => on)).toEqual([[t('settings.hostTab.env'), true]])
     expect(c.find((e) => e.type === EnvTab)).toHaveLength(1)
-    c.done()
   } finally {
+    opened.forEach((x) => x.done())
     state.hosts = was
   }
 })
