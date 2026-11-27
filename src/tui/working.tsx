@@ -41,8 +41,7 @@ export function Working({
           wrapMode="none"
           flexGrow={1}
         >
-          {/* one spinner at a time: a running call's row has its own */}
-          <span fg={C.dim}>{step?.carded ? ' ' : RIPPLE[Math.floor(now / TICK_MS) % RIPPLE.length]}</span>{' '}
+          <span fg={C.dim}>{RIPPLE[Math.floor(now / TICK_MS) % RIPPLE.length]}</span>{' '}
           {cut(step?.text ? `${step.text}…` : workingText(turn), width - (age?.length ?? 0) - 3)}
         </text>
         {age && (

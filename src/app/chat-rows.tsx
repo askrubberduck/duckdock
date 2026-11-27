@@ -133,14 +133,16 @@ export const STEP_ICON: Record<StepKind, IconName> = {
   tool: 'wrench',
 }
 
-// A step's mark in its row's icon slot (look.ts stepLook): the spinner, the approval's !, a duckdock act's glyph, or
-// its kind's icon (x failed).
+// A step's mark in its row's icon slot (look.ts stepLook): its kind's icon pulsing while it runs (a spinner's other
+// size would shift the row), the approval's !, a duckdock act's glyph, or its kind's icon (x failed).
 function Mark({ l }: { l: ReturnType<typeof stepLook> }) {
   return l.state === 'run' ? (
     <span
-      className="spin"
+      className="mk-run"
       title={t('chat.running')}
-    />
+    >
+      <Icon name={STEP_ICON[l.kind]} />
+    </span>
   ) : l.state === 'ask' ? (
     <b className="mk-bang">!</b>
   ) : l.glyph ? (
@@ -296,7 +298,6 @@ function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact:
       </span>
     </>
   )
-  if (compact) return <div className={className}>{head}</div>
   return (
     <Row
       at={openKey(x)}
@@ -409,7 +410,6 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
       )}
     </>
   )
-  if (compact) return <div className={className}>{head}</div>
   return (
     <>
       <Row
