@@ -16,8 +16,10 @@ import {
   type SessionEvent,
   type Workspace,
 } from '../protocol.ts'
+import { acceptanceOf } from '../tickets.ts'
 import { createBoardStore } from './board-store.ts'
 import { openDb } from './db.ts'
+import { criteriaOf } from './factory-line.ts'
 import { git } from './git.ts'
 import {
   agent,
@@ -43,7 +45,7 @@ const { ghCalls, ghReset, prIs } = fakeGh()
 
 // The factory line's review (factory.ts review, settle, verdict): a claimed item is judged by a reviewer chat
 // before its PR. Scripted agents (the reviewer held, the test answers for it) and a fake gh.
-describe('review', () => {
+describe("a reviewer's verdict", () => {
   type Client = Awaited<ReturnType<typeof client>>
   const ON = { ...seats(1) }
   const BODY =
@@ -88,6 +90,16 @@ describe('review', () => {
     const brief = all.find((x) => x.author.kind === 'factory' && tagsChat(x, it.reviewer))!
     const verdict = all.find((x) => x.call?.method === 'factory.verdict')!
     expect([root.parent, brief.parent, verdict.parent]).toEqual([null, root.id, root.id])
+  })
+
+  test("criteria: the prompt's acceptance bullets, else the task; always the two fixed ones", () => {
+    expect(criteriaOf(acceptanceOf(BODY)).map((x) => `${x.id} ${x.text}`)).toEqual([
+      'c1 the login works',
+      'c2 a test covers it',
+      'c3 tests and checks are not weakened (no stubs, skips, return true)',
+      'c4 changes stay within the task (Out of scope untouched)',
+    ])
+    expect(criteriaOf([]).map((x) => x.text)[0]).toBe('the task in the prompt is done')
   })
 
   test('claimed is reviewed by the other agent family in its worktree; a pass gets the PR and the verdict as its comment', async () => {
@@ -601,7 +613,7 @@ describe('review', () => {
 
 // The factory line's check ([factory] check: [scripts.run] names, factory-line.ts check): run in the worktree as a code item enters reviewing,
 // before the reviewer. Scripted agents (the reviewer held) and a fake gh.
-describe('check', () => {
+describe('the check script', () => {
   // The line with check as the project's two run scripts, run in order: "a" (true), then "b" (command).
   async function checked(mode: 'commit', factory: object, command: string) {
     const l = await line(mode, { ...factory, check: ['a', 'b'] })
@@ -763,7 +775,7 @@ describe('protected paths', () => {
 // A PR whose head moves past the reviewed commit (factory.ts rereview): a push on top or a force-push puts the item
 // back to reviewing on the new head; a pass returns it to the same PR, a fail to the builder; the rule merges the
 // head reviewed last. Scripted agents (the reviewer held), a fake gh, a real origin.
-describe('repush', () => {
+describe('a PR head moved', () => {
   const URL = 'https://github.com/o/r/pull/7'
   const GREEN = [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }]
   const BRANCH = 'duckdock/eng-1'
@@ -821,8 +833,10 @@ describe('repush', () => {
     return { ...l, i, first, view, push, status, reviewingAt, creates, merges, verdict, head }
   }
 
-  test('a push on top of the reviewed commit: reviewed again on the new head, a pass back to the same PR, merged at that head', async () => {
-    const { push, view, reviewingAt, status, verdict, reach, creates, merges, head, list, first } = await atPr()
+  test('a push on top of the reviewed commit, then a force-push: each reviewed on the new head, back to the same PR, merged at that head', async () => {
+    const { push, view, reviewingAt, status, verdict, reach, creates, merges, head, list, first, item, home, a } =
+      await atPr()
+    // on top: reviewed again on the new head, a pass back to the same PR, merged at that head
     const next = await push(false)
     view(next)
     await reviewingAt(next)
@@ -842,15 +856,12 @@ describe('repush', () => {
     expect(merges()).toEqual([`pr merge ${URL} --squash --match-head-commit ${next}`])
     expect((await list()).log.map((l) => `${l.from}>${l.to}`)).toContain('pr>reviewing')
     expect(first).not.toBe(next)
-  }, 40_000)
-
-  test('a force-push: reviewed on the rewritten head; a fail goes to the builder, whose fix passes on the same PR and merges', async () => {
-    const { push, view, reviewingAt, verdict, reach, creates, merges, head, item, home, a } = await atPr()
+    // force-pushed: reviewed on the rewritten head; a fail goes to the builder, whose fix passes on the same PR
     const forced = await push(true)
     view(forced)
     await reviewingAt(forced)
     expect(await head()).toBe(forced) // the old commit replaced
-    await verdict(1, ['c1'])
+    await verdict(2, ['c1'])
     await reach('ENG-1', 'working')
     const fix = (
       await until(
@@ -867,14 +878,17 @@ describe('repush', () => {
       ),
     ).toBe(true)
     view(fix, true) // the line's push of the fix: the PR head
-    await verdict(2)
+    await verdict(3)
     await reach('ENG-1', 'pr')
     expect(creates()).toHaveLength(1)
-    await until(() => (merges().length ? true : null), 10_000, 'the merge')
-    expect(merges()).toEqual([`pr merge ${URL} --squash --match-head-commit ${fix}`])
-    expect((openDb(home).raw.query('SELECT round FROM factory_items').get() as { round: number }).round).toBe(3)
+    await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
+    expect(merges()).toEqual([
+      `pr merge ${URL} --squash --match-head-commit ${next}`,
+      `pr merge ${URL} --squash --match-head-commit ${fix}`,
+    ])
+    expect((openDb(home).raw.query('SELECT round FROM factory_items').get() as { round: number }).round).toBe(4)
     expect(await head()).toBe(fix)
-  }, 40_000)
+  }, 60_000)
 
   test('a worktree with local work the new head lacks is not moved: the item waits on M2, said once in its log', async () => {
     const { push, view, i, list, status, item } = await atPr()
@@ -958,56 +972,55 @@ describe('repush', () => {
     return { ...l, origin, other }
   }
 
-  test("a pushurl to another repository is not pushed to: the line pushes to the approved origin's URL", async () => {
-    const { reach, origin, other } = await passWith((_, other) => ['remote.origin.pushurl', other])
-    await reach('ENG-1', 'pr')
-    expect(await git(other, ['branch', '--list', BRANCH])).toBe('')
-    expect((await git(origin, ['branch', '--list', BRANCH])).trim()).toBe(BRANCH)
-  }, 40_000)
-
-  // DD-162: git rewrites an explicit URL by url.<base>.(push)insteadOf; the line's push is pinned to the approved URL.
-  for (const rule of ['pushInsteadOf', 'insteadOf'])
-    test(`a url.<other>.${rule} of the approved origin is not followed by the line's push; the human's own push keeps it`, async () => {
-      const { reach, origin, other, src } = await passWith((origin, other) => [
-        `url.${dirname(other)}/.${rule}`,
-        `${dirname(origin)}/`,
-      ])
-      await reach('ENG-1', 'pr')
+  // pushed: the line's push reaches the approved origin, else it parks; human: the human's own push keeps the rule.
+  test.each<[string, (origin: string, other: string) => [string, string], boolean, boolean]>([
+    [
+      "a pushurl to another repository is not pushed to: the line pushes to the approved origin's URL",
+      (_, other) => ['remote.origin.pushurl', other],
+      true,
+      false,
+    ],
+    // DD-162: git rewrites an explicit URL by url.<base>.(push)insteadOf; the line's push is pinned to the approved URL.
+    ...['pushInsteadOf', 'insteadOf'].map(
+      (rule) =>
+        [
+          `a url.<other>.${rule} of the approved origin is not followed by the line's push; the human's own push keeps it`,
+          (origin: string, other: string) => [`url.${dirname(other)}/.${rule}`, `${dirname(origin)}/`],
+          true,
+          true,
+        ] as [string, (origin: string, other: string) => [string, string], boolean, boolean],
+    ),
+    [
+      "a url.<other>.pushInsteadOf of exactly the approved URL ties with the line's pin: parked, no push, no PR",
+      (origin, other) => [`url.${other}.pushInsteadOf`, origin],
+      false,
+      false,
+    ],
+  ])(
+    '%s',
+    async (_, config, pushed, human) => {
+      const { reach, origin, other, src } = await passWith(config)
+      if (pushed) await reach('ENG-1', 'pr')
+      else {
+        expect(JSON.stringify(await reach('ENG-1', 'waiting-human'))).toContain('rewrites the approved URL itself')
+        expect(ghCalls().filter((x) => x.startsWith('pr create'))).toEqual([])
+      }
       expect(await git(other, ['branch', '--list', BRANCH])).toBe('')
-      expect((await git(origin, ['branch', '--list', BRANCH])).trim()).toBe(BRANCH)
+      expect((await git(origin, ['branch', '--list', BRANCH])).trim()).toBe(pushed ? BRANCH : '')
+      if (!human) return
       await git(src, ['push', '-q', origin, 'HEAD:refs/heads/human'])
       expect((await git(other, ['branch', '--list', 'human'])).trim()).toBe('human')
       expect(await git(origin, ['branch', '--list', 'human'])).toBe('')
-    }, 40_000)
-
-  test("a url.<other>.pushInsteadOf of exactly the approved URL ties with the line's pin: parked, no push, no PR", async () => {
-    const { reach, origin, other } = await passWith((origin, other) => [`url.${other}.pushInsteadOf`, origin])
-    expect(JSON.stringify(await reach('ENG-1', 'waiting-human'))).toContain('rewrites the approved URL itself')
-    expect(ghCalls().filter((x) => x.startsWith('pr create'))).toEqual([])
-    expect(await git(other, ['branch', '--list', BRANCH])).toBe('')
-    expect(await git(origin, ['branch', '--list', BRANCH])).toBe('')
-  }, 40_000)
+    },
+    40_000,
+  )
 })
 
 // A builder's factory_already (DD-147): the base does its task already, no commits. Its turn's end claims the base,
 // a reviewer checks it; a pass ends the item in already (no PR, its ticket done and told), a fail sends it back.
-describe('already', () => {
+describe('a task done already', () => {
   const BODY = '## Goal\nfix\n\n## Acceptance criteria\n- the login works'
 
-  async function claimed(factory: object = {}) {
-    ghReset()
-    const l = await line('held', { ...seats(1), ...factory })
-    await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // the line writes its tracker
-    await l.enqueue('ENG-1', BODY)
-    await l.reach('ENG-1', 'working')
-    const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
-    await until(() => l.a.emits[0] ?? null, 10_000, "the builder's prompt")
-    expect(l.a.sends[0]).toContain('factory_already')
-    await l.c.call('factory.already', { token, ref: '#189', evidence: 'login.ts does it; its test passes' })
-    l.a.emits.at(-1)!({ type: 'turn_complete', costUsd: 0.5 })
-    const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0] : null), 10_000, "the reviewer's prompt")
-    return { ...l, token, i }
-  }
   const verdict = (c: Awaited<ReturnType<typeof line>>['c'], i: Reviewer, pass: boolean) =>
     c.call('factory.verdict', {
       token: i.token,
@@ -1015,16 +1028,35 @@ describe('already', () => {
       notes: '',
     })
 
-  test('a pass ends the item in already: no PR, its ticket told what did it and moved to done', async () => {
-    const { c, i, reach, list, tk } = await claimed()
+  test('a pass ends a claim in already, its ticket told and done, no PR; a fail sends the next claim back to work, a later stall parks it as before', async () => {
+    ghReset()
+    const l = await line('held', { ...seats(1), stallTurns: 1, wip: 2 })
+    await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // the line writes its tracker
+    // key's builder claims the base done already; its reviewer's prompt
+    const claim = async (key: string) => {
+      const [tokens, emits, revs] = [l.a.tokens.length, l.a.emits.length, l.a.revs.length]
+      await l.enqueue(key, BODY)
+      await l.reach(key, 'working')
+      const token = await until(() => l.a.tokens[tokens] ?? null, 10_000, "the builder's agent")
+      await until(() => l.a.emits[emits] ?? null, 10_000, "the builder's prompt")
+      expect(l.a.sends.at(-1)).toContain('factory_already')
+      await l.c.call('factory.already', { token, ref: '#189', evidence: 'login.ts does it; its test passes' })
+      l.a.emits.at(-1)!({ type: 'turn_complete', costUsd: 0.5 })
+      return until(() => (l.a.revs[revs]?.sends.length ? l.a.revs[revs] : null), 10_000, "the reviewer's prompt")
+    }
+    const i = await claim('ENG-1')
     expect(i.sends[0]).toContain('done already and made no commits')
     expect(i.sends[0]).toContain('---\n#189\n')
     expect(i.sends[0]).toContain('login.ts does it')
-    await verdict(c, i, true)
+    // refused from a chat that builds no item
+    await expect(l.c.call('factory.already', { token: i.token, ref: '#1', evidence: 'x' })).rejects.toThrow(
+      'this chat builds no item now',
+    )
+    await verdict(l.c, i, true)
     i.emits.at(-1)!({ type: 'turn_complete' })
-    const x = await reach('ENG-1', 'already')
+    const x = await l.reach('ENG-1', 'already')
     expect(x.why).toMatchObject({ code: 'already', args: { ref: '#189' } })
-    expect((await list()).log.map((l) => l.to)).toEqual([
+    expect((await l.list()).log.filter((y) => y.key === 'ENG-1').map((y) => y.to)).toEqual([
       'proposed',
       'queued',
       'working',
@@ -1033,32 +1065,25 @@ describe('already', () => {
       'already',
     ])
     await until(
-      () => (tk.asks.some((a) => a.op === 'move' && a.args.state === 'done') ? true : null),
+      () => (l.tk.asks.some((a) => a.op === 'move' && a.args.state === 'done') ? true : null),
       10_000,
       'the ticket done',
     )
-    expect(tk.asks.some((a) => a.op === 'comment' && a.args.text?.includes('was done already, by #189'))).toBe(true)
-    expect(ghCalls().filter((l) => l.startsWith('pr '))).toEqual([])
-  })
-
-  test('a fail sends it back to work with the verdict, the claim gone; a later stall parks it as before', async () => {
-    const { c, a, i, reach, item } = await claimed({ stallTurns: 1 })
-    await verdict(c, i, false)
-    i.emits.at(-1)!({ type: 'turn_complete' })
-    await reach('ENG-1', 'working')
-    const sent = await until(() => a.sends[1] ?? null, 10_000, 'the verdict to the builder')
-    expect(sent).toContain('criteria not met')
-    a.emits.at(-1)!({ type: 'turn_complete', costUsd: 0.5 }) // no change, no claim: a stall
-    await reach('ENG-1', 'waiting-human')
-    expect((await item('ENG-1')).why?.code).not.toBe('already')
-  })
-
-  test('refused from a chat that builds no item', async () => {
-    const { c, i } = await claimed()
-    await expect(c.call('factory.already', { token: i.token, ref: '#1', evidence: 'x' })).rejects.toThrow(
-      'this chat builds no item now',
+    expect(l.tk.asks.some((a) => a.op === 'comment' && a.args.text?.includes('was done already, by #189'))).toBe(true)
+    expect(ghCalls().filter((y) => y.startsWith('pr '))).toEqual([])
+    // a fail sends it back to work with the verdict, the claim gone
+    const j = await claim('ENG-2')
+    const sends = l.a.sends.length
+    await verdict(l.c, j, false)
+    j.emits.at(-1)!({ type: 'turn_complete' })
+    await l.reach('ENG-2', 'working')
+    expect(await until(() => l.a.sends[sends] ?? null, 10_000, 'the verdict to the builder')).toContain(
+      'criteria not met',
     )
-  })
+    l.a.emits.at(-1)!({ type: 'turn_complete', costUsd: 0.5 }) // no change, no claim: a stall
+    await l.reach('ENG-2', 'waiting-human')
+    expect((await l.item('ENG-2')).why?.code).not.toBe('already')
+  }, 40_000)
 
   test("without review seats the claim parks for the human, no PR; the human's Done already ends it", async () => {
     ghReset()
@@ -1088,7 +1113,7 @@ describe('already', () => {
 // The factory talks through the board (stage 3): its message to a line chat is a factory post tagging the chat and the
 // item's ticket, delivered at once; a line chat's factory_* call is its post; a builder reads the board, a role only
 // once it answered.
-describe('the board', () => {
+describe('the talk on the board', () => {
   const ARCHITECT = { architect: { agent: 'claude', brief: 'You own the module boundaries.' } }
 
   test("the builder's task is a factory post tagging its chat and ticket, woke it; its factory_ask is its own post", async () => {

@@ -15,7 +15,7 @@ const { apiIs, ghCalls, ghReset, ghViews, landedIs, prIs } = fakeGh()
 
 // Merge by rule ([factory.merge], factory.ts mergeWait, mergeStep): each fact missing holds the pr item with its reason
 // on the ticket's status; all met, hostd readies and squash-merges the PR at the run's sha. Scripted agents, a fake gh.
-describe('merge', () => {
+describe('the merge facts', () => {
   const URL = 'https://github.com/o/r/pull/7'
   const GREEN = [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }]
 
@@ -55,12 +55,56 @@ describe('merge', () => {
     return { ...l, db, sha, view, status, waits, merges, fresh }
   }
 
-  test('no [factory.merge]: a PR with every fact met stays a draft, never merged', async () => {
-    const { view, merges, item } = await atPr(null)
-    view()
-    await polls(8) // several polls
-    expect([merges(), (await item('ENG-1')).state]).toEqual([[], 'pr'])
-  })
+  // The rule's options and what a PR with every other fact met waits for: none, the human's accept (M6 by signoff, M5 by
+  // a protected path, which a resolve to pr records), then the merge calls it makes.
+  test.each<[string, object | null, object, object, string | null, (sha: string) => string[]]>([
+    ['no [factory.merge]: a PR with every fact met stays a draft, never merged', null, {}, {}, null, () => []],
+    [
+      "signoff always: waits for the human's accept on its sha (M6); admin merges with --admin",
+      { signoff: 'always', admin: true },
+      {},
+      { isDraft: false },
+      'M6',
+      (sha) => [`pr merge ${URL} --squash --match-head-commit ${sha} --admin`], // not a draft: no ready
+    ],
+    [
+      "a protected path: merged only with the human's accept on that sha (M5), which a resolve to pr records",
+      {},
+      { protected: ['f*.txt'] },
+      {},
+      'M5',
+      (sha) => [`pr ready ${URL}`, `pr merge ${URL} --squash --match-head-commit ${sha}`],
+    ],
+  ])(
+    '%s',
+    async (_, merge, more, pr, fact, want) => {
+      const { c, p, view, waits, merges, reach, db, sha, fresh, item } = await atPr(merge, more)
+      const at = sha.slice(0, 12)
+      if ('protected' in more) {
+        await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'pr' })
+        await reach('ENG-1', 'pr')
+        db.query('UPDATE factory_items SET signed = NULL').run() // as if accepted on another sha
+        await fresh()
+      }
+      view(pr)
+      if (!fact) {
+        await polls(8) // several polls
+        expect([merges(), (await item('ENG-1')).state]).toEqual([[], 'pr'])
+        return
+      }
+      await waits(
+        fact === 'M6'
+          ? `M6 (the human's accept on ${at})`
+          : `M5 (protected paths changed: f1.txt: the human's accept on ${at})`,
+      )
+      expect(await item('ENG-1')).toMatchObject({ sha, signed: null, mergeWhy: { code: fact } }) // the clients' Accept
+      expect(merges()).toEqual([])
+      expect((await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })).signed).toBe(sha)
+      await until(() => (merges().length === want(sha).length ? true : null), 10_000, 'the merge')
+      expect(merges()).toEqual(want(sha))
+    },
+    30_000,
+  )
 
   test("DD-104: M1 is this round's last reviewer's pass: an earlier seat's, or an earlier round's, is not enough", async () => {
     const { c, p, view, waits, sha, db } = await atPr({}, {}, false)
@@ -180,33 +224,6 @@ describe('merge', () => {
     expect((await c.call('factory.list', {})).mergeQueue[p.id]).toEqual(['ENG-1'])
   }, 30_000)
 
-  test("signoff always: waits for the human's accept on its sha (M6); admin merges with --admin", async () => {
-    const { c, p, view, waits, merges, sha, item } = await atPr({ signoff: 'always', admin: true })
-    view({ isDraft: false })
-    await waits(`M6 (the human's accept on ${sha.slice(0, 12)})`)
-    expect(await item('ENG-1')).toMatchObject({
-      sha,
-      signed: null,
-      mergeWhy: { code: 'M6', args: { sha: sha.slice(0, 12) } },
-    }) // the clients' Accept
-    expect((await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })).signed).toBe(sha)
-    await until(() => (merges().length ? true : null), 10_000, 'the merge')
-    expect(merges()).toEqual([`pr merge ${URL} --squash --match-head-commit ${sha} --admin`]) // not a draft: no ready
-  }, 30_000)
-
-  test("a protected path: merged only with the human's accept on that sha (M5), which a resolve to pr records", async () => {
-    const { c, p, view, waits, merges, reach, db, sha, fresh } = await atPr({}, { protected: ['f*.txt'] })
-    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'pr' })
-    await reach('ENG-1', 'pr')
-    db.query('UPDATE factory_items SET signed = NULL').run() // as if accepted on another sha
-    await fresh()
-    view()
-    await waits(`M5 (protected paths changed: f1.txt: the human's accept on ${sha.slice(0, 12)})`)
-    expect(merges()).toEqual([])
-    await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })
-    await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
-  }, 30_000)
-
   test("a started item's open blocker holds its merge; once the blocker's ticket is done, it merges", async () => {
     const { view, waits, merges, tk } = await atPr({})
     tk.put('ENG-1', 'x', { blockedBy: ['ENG-9'] })
@@ -283,34 +300,19 @@ describe('merge', () => {
     expect((await list()).log.some((l) => l.from === 'pr' && l.to === 'reviewing')).toBe(false)
   }, 30_000)
 
-  test("test: the project's scripts on the head's sha, after the setup; a failure holds it (M3)", async () => {
+  test("test: the project's scripts on the head's sha, after the setup; a failure holds it (M3), an edited script runs again on the same sha, and its pass merges the head", async () => {
     const { c, p, view, waits, merges, sha } = await atPr({ test: ['t'] })
-    await c.call('settings.setLocal', {
-      project: p.id,
-      patch: { scripts: { setup: 'touch .set-up', run: { t: { command: 'test -e .set-up && exit 4' } } } },
-    })
+    const script = (command: string) =>
+      c.call('settings.setLocal', {
+        project: p.id,
+        patch: { scripts: { setup: 'touch .set-up', run: { t: { command } } } },
+      })
+    await script('test -e .set-up && exit 4')
     view()
     await waits(`M3 (the test on the base failed at ${sha.slice(0, 12)}: t: exit 4)`)
     expect(merges()).toEqual([])
-  }, 30_000)
-
-  // A test's result is kept by all its run executes: the same sha with another command runs again.
-  test('test: a script edited after a failure runs again on the same sha', async () => {
-    const { c, p, view, waits, merges, sha } = await atPr({ test: ['t'] })
-    await c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { t: { command: 'exit 4' } } } } })
-    view()
-    await waits(`M3 (the test on the base failed at ${sha.slice(0, 12)}: t: exit 4)`)
-    await c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { t: { command: 'true' } } } } })
-    view()
-    await until(() => (merges().length === 2 ? true : null), 15_000, 'the merge')
-  }, 30_000)
-
-  test('test: a passing run merges the head', async () => {
-    const { c, p, view, merges, sha } = await atPr({ test: ['t'] })
-    await c.call('settings.setLocal', {
-      project: p.id,
-      patch: { scripts: { setup: 'touch .set-up', run: { t: { command: 'test -e .set-up' } } } },
-    })
+    // A test's result is kept by all its run executes: the same sha with another command runs again.
+    await script('test -e .set-up')
     view()
     await until(() => (merges().length === 2 ? true : null), 15_000, 'the merge')
     expect(merges().at(-1)).toBe(`pr merge ${URL} --squash --match-head-commit ${sha}`)
@@ -319,7 +321,7 @@ describe('merge', () => {
 
 // The factory line's outcomes (factory.ts prPoll's held window, escape, metrics): on scripted agents, a fake gh and
 // a real origin the test pushes reverts to.
-describe('held window', () => {
+describe('the held window', () => {
   const DAY = 86_400_000
 
   // An item through to merged, with SHA as its landed commit; pr: more of GitHub's view (its base branch, origin's main by
@@ -415,44 +417,46 @@ describe('held window', () => {
     await reach('ENG-1', 'kept')
   }, 30_000)
 
-  test("a kept key enqueued again keeps its run's outcome and dollars in the metrics", async () => {
-    const { c, p, end, reach } = await merged()
+  test('a key enqueued again over its held run: a kept run keeps its outcome and dollars; a merged one is still watched, and a revert or factory.escape ends that run, not the new one', async () => {
+    const { c, p, end, reach, revert, list, item } = await merged()
+    const halt = (on: boolean) => c.call('factory.halt', { project: p.id, on })
+    // the key again, its new run waiting
+    const again = async () => (
+      await halt(true),
+      (await c.call<{ items: FactoryItem[] }>('factory.enqueue', { project: p.id, key: 'ENG-1' })).items[0]!
+    )
+    const metrics = async () => (await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id }))[0]!
+    // the waiting run on through its PR to merged at sha
+    const land = async (sha: string) => {
+      await halt(false)
+      await reach('ENG-1', 'pr')
+      prIs({ state: 'MERGED', mergeCommit: { oid: sha }, baseRefName: 'main' })
+      await reach('ENG-1', 'merged')
+      prIs(null)
+    }
+    // run 1 kept: its outcome and dollars stay in the metrics
     end(Date.now() - 1000)
     await reach('ENG-1', 'kept')
-    await c.call('factory.halt', { project: p.id, on: true }) // the new run waits
-    await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
-    const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
-    expect([x!.closed.kept, x!.usdPerKept]).toEqual([1, 0.5])
-  }, 30_000)
-
-  test('a merged key enqueued again: its held run is still watched, and a revert escapes that run, not the new one', async () => {
-    const { c, p, revert, list } = await merged()
-    await c.call('factory.halt', { project: p.id, on: true }) // the new run waits
-    expect(
-      (await c.call<{ items: FactoryItem[] }>('factory.enqueue', { project: p.id, key: 'ENG-1' })).items[0]!.run,
-    ).toBe(2)
-    const sha = await revert()
-    await until(async () => (await list()).log.find((l) => l.to === 'escaped') ?? null, 10_000, 'run 1 escaped')
-    expect((await list()).log.find((l) => l.to === 'escaped')).toMatchObject({
-      run: 1,
-      from: 'merged',
-      reason: `revert ${sha}`,
-    })
-    expect((await list()).items[0]).toMatchObject({ run: 2, state: 'queued' })
-    expect((await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id }))[0]).toMatchObject({
-      closed: { escaped: 1 },
-      inWindow: 0,
-    })
-  }, 30_000)
-
-  test('factory.escape on a key enqueued again over its held run escapes that run; the new one goes on', async () => {
-    const { c, p, list } = await merged({}, '')
-    await c.call('factory.halt', { project: p.id, on: true })
-    await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
+    await again()
+    const kept = await metrics()
+    expect([kept.closed.kept, kept.usdPerKept]).toEqual([1, 0.5])
+    // run 2 merged, the key again: a revert escapes run 2, run 3 goes on
+    const two = 'b'.repeat(40)
+    await land(two)
+    expect((await again()).run).toBe(3)
+    const sha = await revert(new Date(), 'main', `Revert "x"\n\nThis reverts commit ${two}.`)
+    const escaped = async () => (await list()).log.find((x) => x.to === 'escaped')
+    await until(async () => (await escaped()) ?? null, 10_000, 'run 2 escaped')
+    expect(await escaped()).toMatchObject({ run: 2, from: 'merged', reason: `revert ${sha}` })
+    expect(await item('ENG-1')).toMatchObject({ run: 3, state: 'queued' })
+    expect(await metrics()).toMatchObject({ closed: { kept: 1, escaped: 1 }, inWindow: 0 })
+    // run 3 merged, the key again: factory.escape escapes run 3, run 4 goes on
+    await land('c'.repeat(40))
+    await again()
     const it = await c.call<FactoryItem>('factory.escape', { project: p.id, key: 'ENG-1', reason: 'broke the login' })
-    expect([it.run, it.state]).toEqual([2, 'queued'])
+    expect([it.run, it.state]).toEqual([4, 'queued'])
     expect((await list()).log.at(-1)).toMatchObject({
-      run: 1,
+      run: 3,
       from: 'merged',
       to: 'escaped',
       reason: 'broke the login',
@@ -460,7 +464,7 @@ describe('held window', () => {
     await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'again' })).rejects.toThrow(
       'ENG-1 is queued; only a merged run',
     )
-  }, 30_000)
+  }, 60_000)
   test("factory.escape: the user's, merged to escaped with a reason; refused otherwise", async () => {
     expect(AGENT_METHODS).not.toContain('factory.escape')
     const { c, p, end, reach } = await merged({}, '')
@@ -692,7 +696,7 @@ describe('held window', () => {
 // Release by rule ([factory.release], factory.ts cut): on the candidate (origin's main head) in a worktree of its own,
 // each missing fact holds the release with its reason on each included ticket; all met, the recipe runs once and the
 // tag it makes goes to the tickets. Scripted agents, a fake gh, a real origin.
-describe('release', () => {
+describe('the release', () => {
   // The line with release's test as the project's run script "t", after a setup that marks the candidate's worktree.
   async function tested(mode: 'commit' | 'hang', release: { test?: string; recipe?: string; signoff?: boolean }) {
     const l = await line(mode, { release: { ...release, ...(release.test !== undefined && { test: ['t'] }) } })

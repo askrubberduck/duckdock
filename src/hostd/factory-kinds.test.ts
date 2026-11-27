@@ -40,11 +40,11 @@ import {
   linearMove,
   moveRig,
   type Reviewer,
-  seats,
   start,
   temp,
   tracker,
   until,
+  seats,
 } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -53,7 +53,7 @@ const { ghCalls, ghReset, prIs } = fakeGh()
 // Task kinds (factory.ts result, accept, the gate's research): a document kind's done is its builder's factory_result,
 // reviewed, then accepted or rejected by the human; never a PR. Scripted agents (held: the test ends each turn), a
 // fake gh, Linear's HTTP as recorded.
-describe('kinds', () => {
+describe('a document kind', () => {
   let commentFails = false
   const calls = fakeFetch(/linear\.app/, (r) =>
     String(r.body.query).includes('commentCreate')
@@ -479,7 +479,7 @@ describe('kinds', () => {
 // Kinds by config and the model router (factory.ts kindsOf, builderOf, routeOf; design 8b): an owner's kind of work in
 // [factory.kinds], its instruction and criteria; factory.route's shares by kind and builder model, and route.auto's pick.
 // Scripted agents (held: the test ends each turn).
-describe('route', () => {
+describe('the route', () => {
   const DAY = 86_400_000
 
   test("1: a configured document kind takes the document path, its criteria in the review; an unknown kind is refused; a built-in kind's done is fixed", async () => {

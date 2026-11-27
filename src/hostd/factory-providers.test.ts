@@ -20,16 +20,16 @@ import {
   fakeGh,
   line,
   putOut,
-  seats,
   start,
   until,
+  seats,
 } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
 
 // The factory line's provider outages (factory.ts outage, resume): a wait instead of a judgment, on scripted agents.
-describe('outage', () => {
+describe("a chat's provider out", () => {
   const OVERLOADED = 'claude: API Error: 529 overloaded'
   const CARRY_ON = `duckdock factory: the provider was out (${OVERLOADED}). Carry on with the task.`
   // The wait over and the provider back (as a probe would bring it).
@@ -181,7 +181,7 @@ describe('outage', () => {
 
 // A provider out for the whole host (factory.ts markOut, probeOuts, clearOut): its items wait, new starts on it wait,
 // the reviewer goes to the other family; a probe or the human brings it back, and the items carry on.
-describe('provider', () => {
+describe('a provider out for the host', () => {
   const status = accountProbe.claudeStatus
   afterEach(() => ((accountProbe.claudeStatus = status), resetAccounts()))
   const OVERLOADED = 'claude: API Error: 529 overloaded'
