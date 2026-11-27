@@ -20,11 +20,9 @@ import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
   agent,
-  cleanup,
   client,
   commit,
   fakeFetch,
-  line,
   moveRig,
   start,
   temp,
@@ -33,9 +31,10 @@ import {
   seats,
   watchReply,
   watchUser,
+  shared,
 } from './hostd-harness.ts'
 
-afterEach(cleanup)
+const h = shared()
 
 const ROLES = {
   pm: { agent: 'claude', brief: 'You own the roadmap of logins.' },
@@ -49,15 +48,15 @@ const SECRET = 'tok-s3cr3t-9931'
 // The watch's endpoint: says(user message) names its answer and how sure; each request kept. held: a request waits.
 let says: (user: string) => { answer: string; p?: number } = () => ({ answer: 'ok' }),
   held: Promise<void> | null = null
-const bodies = fakeFetch(/^http:\/\/watch\.test\//, async ({ body }) => {
-  if (held) await held
+const bodies = fakeFetch(/^http:\/\/watch\.test\//, async ({ body }, ended) => {
+  if (held) await Promise.race([held, ended])
   return watchReply(body, says(watchUser(body)))
 })
 afterEach(() => void ((says = () => ({ answer: 'ok' })), (held = null)))
 
 // ENG-1 working, its builder's token in hand; the product pm, the watch unless watch is null.
 async function product(factory: object = {}, watch: object | null = {}) {
-  const l = await line('held', {
+  const l = await h.line('held', {
     product: { role: 'pm', goal: 'Fast, safe logins' },
     ...(watch && { watch: { model: GATE, ...watch } }),
     ...factory,
@@ -170,6 +169,7 @@ test("1: a proposal no rule let pass gets the product's decision; the watch's ok
 }, 30_000)
 
 test('1b: a decision under watch outlives a restart: the watch asks again and it takes effect', async () => {
+  h.alone() // it stops its hostd: one of its own
   const { p, home, s, propose, pm, decide } = await product()
   await propose('a')
   let release!: () => void
@@ -402,6 +402,7 @@ test('5b: a dispute goes to the product first; its drop, past the watch, leaves 
 }, 40_000)
 
 test("7: factory_decide only from the product chat; the human's methods are no agent's; [factory.product] holds only while the project file is trusted", async () => {
+  h.alone() // it stops its hostd: one of its own
   const { c, p, a, propose, pm, decide, token } = await product()
   await propose('a')
   const m = await pm()
