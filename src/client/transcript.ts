@@ -68,6 +68,7 @@ export interface Group {
   steps: Step[] // its tools' and thinking's (foldHead, foldCaption)
   texts: number // the agent's texts in it
   key: number // its first step's seq: what opens it (openKey)
+  tail: boolean // the transcript's last entry: only it previews closed (foldPreview)
 }
 
 // A run of board posts with one chat (boardRuns), folded into one row at its last member; its members leave their
@@ -317,6 +318,7 @@ export const tsOf = (i: Item | Group | Thread): number =>
 export const turnFrom = (turn: Turn) => Math.min(turn.start, ...turn.items.map(tsOf))
 
 export function foldPreview(g: Group) {
+  if (!g.tail) return undefined
   const message = g.items.findLast((i) => i.k === 'text')
   const text = message ? firstLine(message.e.text) : ''
   const tool = g.items.findLast((i): i is Tool & { call: Ev<'tool_call'> } => i.k === 'tool' && !!i.call)
@@ -356,7 +358,8 @@ export function callsInView(
 }
 
 // cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
-export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
+// last: the transcript's last turn, where a closed group that ends it keeps its preview.
+export function collapse(turn: Turn, cuts: number[] = [], last = false): (Item | Group)[] {
   const keep = (i: Item) =>
     i.k === 'user'
     || i.k === 'shell'
@@ -406,6 +409,7 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
         items,
         steps,
         texts: items.filter((i) => i.k === 'text').length,
+        tail: false,
       })
       out.push(...run.slice(end))
     }
@@ -416,6 +420,8 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
     keep(i) ? (flush(), out.push(i)) : run.push(i)
   }
   flush()
+  const end = out.at(-1)
+  if (last && end?.k === 'group') end.tail = true
   return out
 }
 

@@ -110,7 +110,7 @@ export type Shown = Item | Group | Thread
 export function turnsOf(es: SessionEvent[], cuts: number[] = []) {
   const ts = groupTurns(es),
     shown = foldThreads(
-      ts.map((x) => collapse(x, cuts)),
+      ts.map((x, n) => collapse(x, cuts, n === ts.length - 1)),
       boardRuns(es),
     ),
     prev = prevModels(es)

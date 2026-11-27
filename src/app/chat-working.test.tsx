@@ -55,7 +55,7 @@ test('the working line keeps its phrase for the turn and puts the clock below th
   expect(render({ ...start, turn: 4 })).toContain('The duck is on it…')
 })
 
-test('the group previews the message on its own row and leaves the answer below it', () => {
+test('the group previews the message on its own row till the answer comes below it', () => {
   const start: AgentEvent[] = [
     { type: 'turn_start', turn: 3 },
     { type: 'thinking', text: 'Think' },
@@ -66,12 +66,14 @@ test('the group previews the message on its own row and leaves the answer below 
   const run = { type: 'tool_call', id: 'run', name: 'Bash', input: { command: 'bun run check' } } as const
   const result = { type: 'tool_result', id: 'run', output: 'done', isError: false } as const
   const answer = { type: 'assistant_text', text: 'The checks passed.' } as const
-  for (const html of [render(...start, run), render(...start, run, result), render(...start, run, result, answer)]) {
+  for (const html of [render(...start, run), render(...start, run, result)]) {
     const [feed, panel] = html.split('<div class="working">')
     expect(feed).toMatch(/fold-message.*?Checking the fix.*?bun run check/)
     expect(feed).not.toContain('Second line')
     expect(panel).toContain('The duck is at work…')
     expect(panel).toContain('working-time')
   }
-  expect(render(...start, run, result, answer)).toMatch(/fold-preview.*?Checking the fix.*?The checks passed\./)
+  const done = render(...start, run, result, answer)
+  expect(done).not.toContain('fold-preview')
+  expect(done).toContain('The checks passed.')
 })

@@ -97,7 +97,7 @@ test('a background command whose row shows leaves the strip; a fold that hides i
       ...(end ? [{ type: 'turn_end', turn: 1 } as AgentEvent] : []),
     ])
     const turn = groupTurns(es)[0]!
-    return { turn, shown: collapse(turn) }
+    return { turn, shown: collapse(turn, [], true) }
   }
   const run = latest([])
   expect(run.shown.map((x) => x.k)).toEqual(['group'])
