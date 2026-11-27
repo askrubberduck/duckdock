@@ -11,6 +11,7 @@ import {
   type StepKind,
   type TodoItem,
 } from '../protocol.ts'
+import { MARK_LOOK } from './look.ts'
 import { isAgentTool, timer } from './store.ts'
 import {
   changeOf,
@@ -190,7 +191,8 @@ export const readNote = (s: Pick<Step, 'kind' | 'isError' | 'fromRead'>, out: st
 // A fold's caption: what its steps did, what they read (duckdock's reads, then files, each once), skills, instructions,
 // searches, edits, other tools, then commands ("read 3 files, 1 command", "read DD-1, the board, 2 files", "9 commands, 1 ✕").
 // The ✕ counts every failed step; a success has no mark.
-export function foldCaption(steps: Step[]) {
+export function foldCaption(all: Step[]) {
+  const steps = all.filter((s) => !isEnd(s))
   const n = (k: StepKind) => steps.filter((s) => s.kind === k).length
   const failed = steps.filter((s) => s.isError).length,
     files = new Set(steps.flatMap((s) => s.files ?? [])).size,
@@ -229,7 +231,10 @@ export const FOLD_MIN = 2
 // (each once, in step order, at most 4), how many failed and the lines they changed; its caption (foldCaption) is its
 // tooltip only.
 export const foldHead = (steps: Step[], texts = 0) => ({
-  count: [tn('count.toolUses', steps.filter((s) => s.kind !== 'think').length), texts && tn('count.messages', texts)]
+  count: [
+    tn('count.toolUses', steps.filter((s) => s.kind !== 'think' && !isEnd(s)).length),
+    texts && tn('count.messages', texts),
+  ]
     .filter(Boolean)
     .join(', '),
   kinds: [...new Set(steps.map((s) => s.kind))].slice(0, 4),
@@ -245,6 +250,21 @@ export const agentWho = (input: unknown) => {
 }
 // An agent's row and a background task's end: a word of their own, not the tool's raw name ("Agent", "Task").
 export const doneTitle = (name: string) => t(isAgentTool(name) ? 'step.agent' : 'step.bg')
+// A background command's end (a late result, every agent's) as a step: the chat's background mark, its command once; a
+// fold counts no step for it (its call counts). A failure keeps its line; a success's output shows only opened.
+export const doneStep = (call: CallLike, r: Pick<Result, 'output' | 'isError'>): Step => ({
+  kind: 'shell',
+  glyph: MARK_LOOK.bg.glyph,
+  title: doneTitle(call.name),
+  preview: oneLine(toolArg(call.name, call.input)),
+  isError: r.isError,
+  change: null,
+  done: true,
+  ...(r.isError && { error: errorLine(r.output) }),
+})
+const isEnd = (s: Pick<Step, 'kind' | 'glyph'>) => s.kind === 'shell' && !!s.glyph
+// A late result that folds as its own step: a command's, not a subagent's (its report is content of its own).
+export const bgEnd = (call: CallLike) => !isAgentTool(call.name)
 // An approval's decision that its step's row shows, in err; any other goes into the row's tooltip (the TUI drops it).
 export const denied = (d?: ApprovalDecision): d is 'deny' | 'never' => d === 'deny' || d === 'never'
 // "who · what", as an agent's row reads.

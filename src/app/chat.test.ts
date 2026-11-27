@@ -446,6 +446,36 @@ test('a background command\'s end, turns later, is an entry of its own named by 
   expect(b.k === 'done' && [b.call?.name, b.e.output]).toEqual(['Bash', 'Background command finished'])
 })
 
+// Every agent's background command ends with a second result: it folds among the turn's steps, its command once, and
+// counts as no tool use (its call did). A subagent's end stays a row: its report is content.
+test("a background command's end folds into its turn's tool group; a subagent's does not", () => {
+  const [, t] = groupTurns(
+    evs(
+      { type: 'turn_start', turn: 1 },
+      call('b'),
+      res('b'),
+      call('ag', 'Agent'),
+      res('ag'),
+      { type: 'turn_end', turn: 1 },
+      { type: 'turn_start', turn: 2 },
+      call('r', 'Read'),
+      res('r'),
+      { type: 'tool_result', id: 'b', output: 'Background command "b" completed (exit code 0)', isError: false },
+      { type: 'tool_result', id: 'ag', output: 'report', isError: false },
+      { type: 'turn_end', turn: 2 },
+    ),
+  )
+  const shown = collapse(t!)
+  expect(shown.map((x) => x.k)).toEqual(['group', 'done'])
+  const g = shown[0]!
+  if (g.k !== 'group') throw new Error('no group')
+  expect([g.steps.map((s) => s.preview), foldHead(g.steps).count]).toEqual([['r', 'b'], '1 tool use'])
+  const html = renderToString(createElement(ItemView, { i: g.items[1]!, running: false }))
+  const head = html.match(/<summary>(.*?)<\/summary>/)![1]!
+  expect(head.split('>b<').length - 1).toBe(1) // the command once, no output line repeating it
+  expect(head).not.toContain('completed')
+})
+
 // DD-180: the late result has no parent; its call, a subagent's, sits under the Agent row.
 test("a subagent's background command's end goes under its Agent row, after the command", () => {
   const ts = groupTurns(
@@ -927,7 +957,7 @@ test('a step done with no output and one an interrupt cut read apart', () => {
   expect(row()).toContain('<span class="hint">interrupted</span>')
 })
 
-test("a background task's end: its kind icon or x, a title of its own, no done or failed word; never a dot", () => {
+test("a background task's end: the chat's background mark or x, a title of its own, no done or failed word; never a dot", () => {
   const html = (isError: boolean) =>
     renderToString(
       createElement(Chat, {
@@ -951,7 +981,7 @@ test("a background task's end: its kind icon or x, a title of its own, no done o
       }),
     )
   const row = (h: string) => h.match(/<details class="tool done[^"]*"[^>]*><summary>(.*?)<\/summary>/)![1]!
-  expect(row(html(false))).toMatch(/^<svg[^>]*><path d="M12 19h8".*<b>Background task<\/b>/) // terminal
+  expect(row(html(false))).toMatch(/^<span class="glyph">◑<\/span><b>Background task<\/b>/) // MARK_LOOK.bg
   expect(row(html(true))).toMatch(/^<svg[^>]*><path d="M18 6 6 18".*<b>Background task<\/b>/)
   for (const h of [html(false), html(true)]) expect(row(h)).not.toMatch(/>(done|failed)</)
   expect(html(false)).not.toContain('class="dot')

@@ -24,7 +24,9 @@ import {
   agentUses,
   saidBySub,
   agentWho,
+  bgEnd,
   denied,
+  doneStep,
   doneTitle,
   exitCode,
   failReason,
@@ -1197,32 +1199,46 @@ function ItemBody({
         </div>
       )
     case 'done': {
-      const out = report(i.e.output).trim()
+      const out = report(i.e.output).trim(),
+        s = i.call && bgEnd(i.call) && doneStep(i.call, i.e)
       return (
         <Row
           at={openKey(i)}
           className={`tool done${i.e.isError ? ' bad' : ''}`}
           tool={i.e.id}
           head={
-            <>
-              <Mark
-                l={stepLook(
-                  { kind: isAgentTool(i.call?.name ?? '') ? 'agent' : 'shell', isError: i.e.isError, done: true },
-                  false,
-                  false,
+            s ? (
+              <>
+                <Mark l={stepLook(s, false, false)} />
+                <b>{s.title}</b>
+                <span className="sum">{s.preview}</span>
+                {s.error && (
+                  <span className="hint">
+                    <span className="err">{s.error}</span>
+                  </span>
                 )}
-              />
-              <b>{doneTitle(i.call?.name ?? '')}</b>
-              {i.call && (
-                <span className="sum">
-                  {agentWho(i.call.input) && <span className="agent-name">{agentWho(i.call.input)} · </span>}
-                  {`"${summary(i.call.input)}"`}
+              </>
+            ) : (
+              <>
+                <Mark
+                  l={stepLook(
+                    { kind: isAgentTool(i.call?.name ?? '') ? 'agent' : 'shell', isError: i.e.isError, done: true },
+                    false,
+                    false,
+                  )}
+                />
+                <b>{doneTitle(i.call?.name ?? '')}</b>
+                {i.call && (
+                  <span className="sum">
+                    {agentWho(i.call.input) && <span className="agent-name">{agentWho(i.call.input)} · </span>}
+                    {`"${summary(i.call.input)}"`}
+                  </span>
+                )}
+                <span className={`hint${quietOut(i.e) ? ' out' : ''}`}>
+                  {quietOut(i.e) ? out.split('\n')[0] : <span className="err">{out.split('\n')[0]}</span>}
                 </span>
-              )}
-              <span className={`hint${quietOut(i.e) ? ' out' : ''}`}>
-                {quietOut(i.e) ? out.split('\n')[0] : <span className="err">{out.split('\n')[0]}</span>}
-              </span>
-            </>
+              </>
+            )
           }
         >
           <div className="group-body">{i.e.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />}</div>
