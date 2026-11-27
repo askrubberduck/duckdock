@@ -20,6 +20,7 @@ import {
   type TicketBefore,
   type UserOrigin,
 } from '../protocol.ts'
+import { commandOf } from '../rules.ts'
 import { TRACKER_NAME } from '../tickets-shared.ts'
 import { uploaded } from './attach.ts'
 import { rows, summary } from './store.ts'
@@ -49,6 +50,7 @@ const QUESTION: Record<string, 'ap.bash' | 'ap.edit' | 'ap.web' | 'ap.plan'> = {
   ExitPlanMode: 'ap.plan',
   [CODEX_PLAN]: 'ap.plan',
   Bash: 'ap.bash',
+  run_command: 'ap.bash',
   Write: 'ap.edit',
   Edit: 'ap.edit',
   MultiEdit: 'ap.edit',
@@ -605,7 +607,7 @@ export function askWhat(input: unknown) {
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const files = Array.isArray(o.files) ? o.files.filter((f): f is string => typeof f === 'string') : []
   return (
-    str(o.command)
+    str(commandOf(input))
     ?? (typeof input === 'string' ? input : files.length ? files.join('\n') : JSON.stringify(input, null, 2))
   )
 }

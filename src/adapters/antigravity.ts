@@ -1,6 +1,7 @@
 import { capDiff, content, hunk } from '../diff.ts'
 import {
   AGY_UPDATES,
+  agyArtifactInput,
   agyPeek,
   agyResult,
   agyUpdateParams,
@@ -89,10 +90,7 @@ const diffOf = (c: Omit<ToolCall, 'sessionUpdate'>): FileDiff[] =>
       : [],
   )
 
-// One session/update's params as events; none for an update duckdock does not read. A bad one throws.
-export function mapAgyUpdate(params: unknown, st: AgyState): AdapterEvent[] {
-  if (!AGY_UPDATES.has(agyPeek.safeParse(params).data?.update?.sessionUpdate)) return []
-  const u = parse(agyUpdateParams, params, 'agy session/update').update
+function mapUpdate(u: AgyUpdate, st: AgyState): AdapterEvent[] {
   switch (u.sessionUpdate) {
     // each chunk also as it comes (a delta of the block), the block whole at its flush; a block of blanks so far sends
     // nothing (its flush shows nothing to replace it), then all it held with its first word
@@ -153,6 +151,12 @@ export function mapAgyUpdate(params: unknown, st: AgyState): AdapterEvent[] {
   st.tools.delete(id)
   const isError = u.status === 'failed'
   return [...out, { type: 'tool_result', id, output, isError, ...(!isError && capDiff(diffOf(u))) }]
+}
+
+// One session/update's params as events; none for an update duckdock does not read. A bad one throws.
+export function mapAgyUpdate(params: unknown, st: AgyState): AdapterEvent[] {
+  if (!AGY_UPDATES.has(agyPeek.safeParse(params).data?.update?.sessionUpdate)) return []
+  return mapUpdate(parse(agyUpdateParams, params, 'agy session/update').update, st)
 }
 
 // `agy models`: "id\tName" lines (after a "Fetching…" line on stderr). The effort is part of the id.
@@ -291,6 +295,9 @@ export const antigravity: AdapterFactory = async (opts) => {
   let model = opts.model,
     effort = opts.effort,
     plan = !!opts.plan || !!opts.readOnly // read-only: plan mode, its writes refused
+  // Plan artifacts written with RequestFeedback: true in the current plan mode; proposal holds the latest for this turn.
+  const planPaths = new Set<string>()
+  let proposal: { id: string; text: string } | undefined
   let queue = Promise.resolve(),
     turn = Promise.resolve(), // the written prompt's: settles with its response, never rejects
     prompting = false, // a prompt is written and its response has not come
@@ -306,12 +313,33 @@ export const antigravity: AdapterFactory = async (opts) => {
   const received = () => heard && (heard.resolve(), (heard = null), opts.emit({ type: 'turn_started' }))
   function onUpdate(params: unknown) {
     // The prompt's receipt: its turn's first update (agy echoes the prompt first), not one a set_* left behind.
-    if (TURN.has(agyPeek.safeParse(params).data?.update?.sessionUpdate)) received()
-    let es: AdapterEvent[]
+    const kind = agyPeek.safeParse(params).data?.update?.sessionUpdate
+    if (TURN.has(kind)) received()
+    if (!AGY_UPDATES.has(kind)) return
+    let u: AgyUpdate
     try {
-      es = mapAgyUpdate(params, st)
+      u = parse(agyUpdateParams, params, 'agy session/update').update
     } catch (e) {
       return opts.emit({ type: 'error', message: `antigravity: ${(e as Error).message}` })
+    }
+    const es = mapUpdate(u, st)
+    if (
+      (u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update')
+      && u.status === 'completed'
+      && plan
+      && !opts.readOnly
+      && (u.kind === 'edit' || kindOf(nameOf(u, st)) === 'edit')
+    ) {
+      const input = agyArtifactInput.safeParse(u.rawInput).data
+      const diff = u.content?.find((x) => x.type === 'diff')
+      const path = input?.Path ?? diff?.path
+      const fb = input?.ArtifactMetadata?.RequestFeedback
+      if (fb === true && path) planPaths.add(path)
+      else if (fb === false && path) planPaths.delete(path)
+      if (fb === true || (fb == null && !!path && planPaths.has(path))) {
+        const text = diff?.newText ?? input?.Content ?? ''
+        if (text.trim()) proposal = { id: `plan:${u.toolCallId}`, text }
+      }
     }
     for (const e of es) {
       if (e.type === 'plan' && !e.on && opts.readOnly) {
@@ -321,7 +349,10 @@ export const antigravity: AdapterFactory = async (opts) => {
         )
         continue
       }
-      if (e.type === 'plan') plan = e.on
+      if (e.type === 'plan') {
+        plan = e.on
+        if (!plan) (planPaths.clear(), (proposal = undefined))
+      }
       opts.emit(e)
     }
   }
@@ -340,10 +371,17 @@ export const antigravity: AdapterFactory = async (opts) => {
       write({ id, result: { outcome: o ? { outcome: 'selected', optionId: o.optionId } : { outcome: 'cancelled' } } })
     }
     if (cancelling) return reply(null) // the interrupted prompt's last asks
-    // bypass allows all; an ask chat asks for all but duckdock's ticket and chat reads; a read-only one refuses those
+    // bypass allows all in work mode and reads in plan mode; plan mode refuses project edits and asks for commands;
+    // a read-only chat allows duckdock's reads alone.
+    const readTool = r.toolCall.kind === 'read' || r.toolCall.kind === 'search'
+    const editTool =
+      r.toolCall.kind === 'edit'
+      || r.toolCall.kind === 'delete'
+      || r.toolCall.kind === 'move'
+      || kindOf(tool) === 'edit'
     const read = !!opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)
-    if (read || (opts.permission === 'bypass' && !opts.readOnly)) return reply('allow')
-    if (opts.readOnly) return reply('deny')
+    if (read || (opts.permission === 'bypass' && !opts.readOnly && (!plan || readTool))) return reply('allow')
+    if (opts.readOnly || (plan && editTool)) return reply('deny')
     asks.set(aid, reply)
     opts.emit({ type: 'approval_request', id: aid, tool, input: r.toolCall.rawInput ?? {} })
   }
@@ -423,7 +461,12 @@ export const antigravity: AdapterFactory = async (opts) => {
     get agentSessionId() {
       return sessionId
     },
-    send(text, images) {
+    send(text, images, exitPlan) {
+      if (exitPlan && prompting) {
+        const err = new Error('finish the current turn before implementing the plan')
+        opts.emit({ type: 'error', message: `antigravity: ${err.message}` })
+        return Promise.reject(err)
+      }
       const e = epoch
       waiting++
       // No pre-tool hook: the start checkpoint precedes the whole turn.
@@ -433,10 +476,23 @@ export const antigravity: AdapterFactory = async (opts) => {
       queue = queue
         .then(() => turn)
         .then(() => (live() ? opts.beforeTool() : undefined))
-        .then(() => {
+        .then(async () => {
           if (!live()) return took.reject(new Error('antigravity: interrupted before agy took the text'))
+          if (exitPlan && plan && !opts.readOnly) {
+            try {
+              await call('session/set_mode', { sessionId, modeId: 'default' })
+            } catch (err) {
+              if (!stopped) opts.emit({ type: 'plan', on: true })
+              throw err
+            }
+            plan = false
+            planPaths.clear()
+            proposal = undefined
+            if (!live()) return took.reject(new Error('antigravity: interrupted before agy took the text'))
+          }
           waiting--
           prompting = true
+          proposal = undefined
           heard = took
           turn = call('session/prompt', { sessionId, prompt: agyPrompt(text, images) })
             .then((r) => {
@@ -449,10 +505,13 @@ export const antigravity: AdapterFactory = async (opts) => {
                 cacheRead: u.cachedReadTokens ?? 0,
                 cacheWrite: u.cachedWriteTokens ?? 0,
               }
+              const ready = stopReason === 'end_turn' && plan && !opts.readOnly ? proposal : undefined
+              proposal = undefined
               done({
                 type: 'turn_complete',
                 ...(model && { model }),
                 ...(model && tokens && { usage: [{ model, tokens }] }),
+                ...(ready && { proposal: ready }),
               })
             })
             // agy gone: its exit event says so
@@ -466,6 +525,7 @@ export const antigravity: AdapterFactory = async (opts) => {
             )
             .finally(() => {
               prompting = cancelling = false
+              proposal = undefined
               heard?.reject(new Error('antigravity: the turn ended before agy took the text'))
               heard = null
             })
@@ -485,6 +545,7 @@ export const antigravity: AdapterFactory = async (opts) => {
       epoch++
       const w = waiting
       waiting = 0
+      proposal = undefined
       for (const [id, res] of asks) (asks.delete(id), res(null))
       if (prompting) {
         cancelling = true
@@ -509,6 +570,7 @@ export const antigravity: AdapterFactory = async (opts) => {
       const on = !!c.plan || !!opts.readOnly
       if (on !== plan) await call('session/set_mode', { sessionId, modeId: on ? 'plan' : 'default' })
       plan = on
+      if (!plan) (planPaths.clear(), (proposal = undefined))
     },
     async stop() {
       stopped = true

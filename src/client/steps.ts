@@ -97,7 +97,7 @@ const WRITE = /^(write|write_file|write_to_file)$/i
 // A read of a skill or an instruction file (agy's read_file, codex, claude): shown as a skill or an instruction.
 const SKILL_FILE = /(?:^|[/\\])skills[/\\]([^/\\]+)[/\\]SKILL\.md$/i
 const INSTRUCTION_FILE =
-  /(?:^|[/\\])(?:\.(?:agents|claude|gemini)[/\\]rules[/\\](.+\.md)|((?:AGENTS|CLAUDE|GEMINI)\.md))$/i
+  /(?:^|[/\\])(?:(?:\.(?:agents|agent|claude|gemini)|_(?:agents|agent))[/\\](?:config[/\\])?rules[/\\](.+\.md)|((?:AGENTS|CLAUDE|GEMINI)\.md))$/i
 
 // A call (or, before it comes, an approval's tool and input) with its result once it came: the result's diff, else
 // one worked out from the call (an older log, an import). Its preview: the file it works on, at the line its first

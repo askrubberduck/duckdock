@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { decide, prefixOf, ruleText } from './rules.ts'
+import { commandOf, decide, prefixOf, ruleText } from './rules.ts'
 import { parse, permissionRule, type PermissionRule } from './settings-schema.ts'
 
 const R = (decision: PermissionRule['decision'], line: string, why?: string): PermissionRule => ({
@@ -95,6 +95,13 @@ test("a tool rule names a tool, by either agent's name for an MCP tool", () => {
   expect(decide(rules, 'duckdock.feed_post', {})?.decision).toBe('allow')
   expect(decide(rules, 'Write', { file_path: '/a' })?.decision).toBe('deny')
   expect(decide(rules, 'Edit', {})).toBeUndefined()
+})
+
+test('antigravity run_command uses CommandLine for commandOf and prefix rules', () => {
+  const rules = [R('allow', 'ls'), R('deny', 'git push')]
+  expect(commandOf({ CommandLine: 'ls -la' })).toBe('ls -la')
+  expect(decide(rules, 'run_command', { CommandLine: 'ls -la' })?.decision).toBe('allow')
+  expect(decide(rules, 'run_command', { CommandLine: 'ls && git push origin main' })?.decision).toBe('deny')
 })
 
 test('a rule is checked against its examples as it parses', () => {
