@@ -39,6 +39,7 @@ import {
   type ListModels,
   type ListProviders,
   type ListUsage,
+  type McpServer,
   type ModelInfo,
   type PermissionMode,
   type Question,
@@ -154,6 +155,18 @@ export const shellPrefix = (save: string[] | null | undefined) => {
   const ws = p && !/[*?]/.test(p) ? words(p) : null
   return ws?.length ? ws : undefined
 }
+// An MCP server's state as /api/mcp names it: needs_auth and needs_client_registration wait for a sign-in.
+export const opencodeMcp = (d: { name: string; status: { status: string; error?: string | null } }[]): McpServer[] =>
+  d.map(({ name, status: { status, error } }) => {
+    const state = status.startsWith('needs_')
+      ? 'auth'
+      : status === 'failed'
+        ? 'failed'
+        : status === 'pending'
+          ? 'starting'
+          : 'ok'
+    return { name, state, ...(state === 'failed' && error && { error }) }
+  })
 // An ask that "always" (or "never", deny) already answered: every resource it asks for matches a saved pattern of the
 // same action, of that kind.
 interface Grant {
@@ -265,7 +278,7 @@ function eventOf(ev: unknown, st: OpencodeState): OcEvent | null {
       ? own === st.sid
       : p?.type === 'shell.exited'
         ? typeof p.data?.id === 'string' && !!st.shells?.has(p.data.id)
-        : typeof own === 'string' && ours(st, own)
+        : p?.type === 'mcp.status.changed' || (typeof own === 'string' && ours(st, own))
   return p && OC_EVENTS.has(p.type) && mine ? parse(ocEvent, ev, 'opencode event') : null
 }
 const sessionOf = (p?: {
@@ -828,7 +841,15 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   const formAt = (id: string, f?: Form) => `/api/session/${f?.sessionID ?? st.sid}/form/${id}`
   const cancelForm = (id: string, f?: Form) => api('DELETE', formAt(id, f)).catch(fail)
 
+  // Its MCP servers, read whole at the start and at each change serve announces. A failed read says nothing: the state
+  // is a hint, not the chat's work.
+  const mcpNow = () =>
+    api('GET', `/api/mcp?${srv.loc}`).then(
+      (j) => !stopped && opts.emit({ type: 'mcp', servers: opencodeMcp(parse(OC.mcp, j, 'opencode mcp').data) }),
+      () => {},
+    )
   function onEvent(ev: OcEvent) {
+    if (ev.type === 'mcp.status.changed') return void mcpNow()
     // Asked in bypass too: no permission prompt. A field duckdock cannot show (external: a url to open) cancels it.
     if (ev.type === 'form.created') {
       const f = ev.data.form
@@ -962,6 +983,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     })()
       .catch(() => {})
       .finally(() => exit('opencode event stream ended'))
+    void mcpNow() // the stream is open: a change after this read comes as its event
     if (opts.resume) {
       // Our rules replace the session's stored ones (and any grants opencode itself saved, e.g. from its own TUI).
       await api('PATCH', `/api/session/${opts.resume}`, { permissions: rules }).catch((e: Error) =>
@@ -1076,6 +1098,10 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     },
     // A sub-agent's background task (its session): its interrupted run ends the task as stopped.
     // A background shell: serve kills and removes it (its output file too), and its task ends as stopped.
+    async mcpRestart(name) {
+      await api('POST', `/api/experimental/mcp/${encodeURIComponent(name)}/connect?${srv.loc}`)
+      await mcpNow()
+    },
     async stopTask(id) {
       if (st.shells?.get(id)?.task) return (await api('DELETE', `/api/shell/${id}?${srv.loc}`), shellStopped(id))
       const sub = st.subs?.get(id)

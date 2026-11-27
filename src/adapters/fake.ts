@@ -11,6 +11,7 @@ import {
   type ListCommands,
   type ListModels,
   type ListUsage,
+  type McpServer,
 } from '../protocol.ts'
 
 // What hostd asked of fakes, in order: starts and configure calls with their model/effort.
@@ -196,6 +197,18 @@ export const fake: AdapterFactory = async ({
     emit({ type: 'turn_complete', costUsd: 0.01, model: model ?? 'fake-default', native: { resume: sid, at: id } })
     // "!suggest <text>": as claude's prompt suggestion, after the turn's end
     if (text.startsWith('!suggest ')) emit({ type: 'suggestion', text: text.slice(9) })
+    // "!mcp <name>:<state> …": its MCP servers' states, as an agent reports them whole
+    if (text.startsWith('!mcp '))
+      emit({
+        type: 'mcp',
+        servers: text
+          .slice(5)
+          .split(' ')
+          .map((x) => {
+            const [name = '', state] = x.split(':')
+            return { name, state: state as McpServer['state'], ...(state === 'failed' && { error: `${name} down` }) }
+          }),
+      })
   }
 
   const adapter: Adapter = {
@@ -229,6 +242,10 @@ export const fake: AdapterFactory = async ({
     },
     async commands() {
       return [{ name: 'fake', description: 'a fake command' }]
+    },
+    // as an agent's restart: the server comes up
+    async mcpRestart(name) {
+      emit({ type: 'mcp', servers: [{ name, state: 'ok' }] })
     },
     async stopTask(id) {
       emit({

@@ -6,14 +6,14 @@ import { accountLine, loginHow, signIn } from '../../client/agent-login.ts'
 import { findBrowser, type Ask as LoginAsk } from '../../client/hostlogin.ts'
 import { loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
 import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
-import { nativeCmd, type LoginKind, loginArgv, loginName, logoutArgv } from '../../client/native.ts'
+import { nativeCmd, type LoginKind, loginArgv, loginName, logoutArgv, mcpLoginArgv } from '../../client/native.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
 import { flushSeen, notify, loadUpdates } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
-import { type AgentKind, type ToolStatus } from '../../protocol.ts'
+import { type AgentKind, type Session, type ToolStatus } from '../../protocol.ts'
 import { copyText, openUrl } from '../clip.ts'
 import { type Pop } from '../items/pop.ts'
 import { run } from '../nav.ts'
@@ -189,6 +189,29 @@ export function useAway(m: AwayModel) {
     notify(r === 'ok' ? t('login.ok', { agent, host }) : `✕ ${t(`login.${r}`, { agent, host, code })}`)
   }
 
+  // An MCP server's sign-in (Session.mcp's auth) by the chat's agent CLI, in this terminal in its workspace, its pages
+  // opened as the prefs say (a browser here when they ask); signed in, the running agent starts that server again.
+  async function mcpLogin(host: string, s: Session, server: string) {
+    const [st, hs] = await Promise.all([
+      call(host, 'host.status', {}).catch(() => null),
+      call(host, 'settings.get', {}).catch(() => null),
+    ])
+    const argv = mcpLoginArgv(s.agent, hs?.host, s.workspace.dir, server, st?.tools[s.agent]?.path),
+      how = readOpenLinks() === 'host' && host !== 'local' ? 'h' : 'b'
+    let code = -1
+    await suspended(
+      async () =>
+        void (code = await client.interactive(
+          host,
+          argv,
+          (u, viaHost) =>
+            void linkWays(u, () => viaHost().catch((e) => notify(`✕ ${(e as Error)?.message ?? e}`)))[how]?.(),
+        )),
+    )
+    if (code !== 0) return notify(`✕ ${t('tab.mcpLogin', { server, host })}: ${code}`)
+    await call(host, 'session.mcpRestart', { session: s.id, server }).catch((e: Error) => notify(`✕ ${e.message}`))
+  }
+
   // A logout row in the host popup: its CLI's logout in this terminal (opencode and gh pick the account there).
   async function logout(host: string, kind: LoginKind) {
     const [st, hs] = await Promise.all([
@@ -261,6 +284,6 @@ export function useAway(m: AwayModel) {
     r.destroy() // the destroy listener exits
   }
 
-  return { away, suspended, native, login, logout, install, selfUpdate, signing }
+  return { away, suspended, native, login, logout, mcpLogin, install, selfUpdate, signing }
 }
 export type Away = ReturnType<typeof useAway>

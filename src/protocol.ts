@@ -677,6 +677,9 @@ export interface Session {
   // The agent's guess at the next message (AdapterEvent suggestion), held in hostd's memory till the next turn
   // starts. The composer offers it while empty.
   suggestion?: string
+  // The agent's MCP servers that failed to start or wait for a sign-in (AdapterEvent mcp), held in hostd's memory
+  // while its agent runs. Absent: none, or an agent that does not say (antigravity).
+  mcp?: McpTrouble[]
   // The human's messages sent while the agent works and not taken by it yet (Adapter.send unsettled), by their user
   // events' seqs, oldest first. Held in hostd's memory; the clients show them under the transcript till taken.
   untaken?: number[]
@@ -2707,6 +2710,7 @@ export interface Methods {
   'session.taskOutput': [ParamsOf['session.taskOutput'], { text: string; truncated: boolean }]
   // Stops one running background task; its end arrives as a Session.tasks update.
   'session.stopTask': [ParamsOf['session.stopTask'], {}]
+  'session.mcpRestart': [ParamsOf['session.mcpRestart'], {}]
   // Hand the agent session to a native TUI and back.
   'session.release': [ParamsOf['session.release'], { agentSessionId: string | null; dir: string; exe?: string }] // exe: the agent's executable on the host (its settings path, else PATH)
   'session.reclaim': [ParamsOf['session.reclaim'], {}]
@@ -3693,6 +3697,9 @@ export type AdapterEvent =
   // The agent's guess at the user's next message, after a turn (claude's prompt suggestions); hostd keeps it as
   // Session.suggestion till the next turn starts.
   | { type: 'suggestion'; text: string }
+  // The agent's MCP servers as it reports them, whole each time (claude's init and mcpServerStatus, codex's startup
+  // status, opencode's /api/mcp); hostd keeps the troubled ones as Session.mcp.
+  | { type: 'mcp'; servers: McpServer[] }
   // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
   // `error` events, by contrast, are logged and the session keeps going.
   // resume: it exited before taking the resumed session back (the id is gone, say); hostd then forgets that id.
@@ -3767,10 +3774,18 @@ export interface Adapter {
   compact?(): void
   commands?(): Promise<SlashCommand[]>
   stopTask?(id: string): Promise<void>
+  // Starts an MCP server of its again (session.mcpRestart); its status comes as an mcp event.
+  mcpRestart?(name: string): Promise<void>
   // Names the agent's session, through the running agent (without it: import.ts renameAgentSession).
   rename?(title: string): Promise<void>
   stop(): Promise<void>
 }
+// An agent's MCP server: ok (connected or off), starting, failed (error: the agent's words) or auth (waits for a sign-in,
+// `<agent> mcp login <name>`, src/client/native.ts mcpLoginCmd).
+export type McpServer = { name: string; state: 'ok' | 'starting' | 'failed' | 'auth'; error?: string }
+export type McpTrouble = McpServer & { state: 'failed' | 'auth' }
+export const mcpTrouble = (ss: McpServer[]): McpTrouble[] =>
+  ss.filter((x): x is McpTrouble => x.state === 'failed' || x.state === 'auth')
 // A turn's end in the agent's own session (resume: its id, as AdapterStart's): at, what AdapterFactory.fork cuts after
 // (claude: the turn's last transcript entry, codex: the turn's id, opencode: its last assistant message).
 export interface NativeAt {

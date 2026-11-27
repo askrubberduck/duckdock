@@ -545,6 +545,7 @@ export const PARAMS = {
   }),
   'session.taskOutput': P({ ...session, task: str }),
   'session.stopTask': P({ ...session, task: str }),
+  'session.mcpRestart': P({ ...session, server: str }),
   'session.release': P(session),
   'session.reclaim': P(session),
   'session.remove': P(session),

@@ -29,6 +29,7 @@ export type SubChatActions = Pick<ComposerPaneActions, 'setOverlay' | 'setNoted'
   openEvent: TabActs['openEvent']
   settings: OpenSettings
   install: TabActs['install']
+  mcpLogin: TabActs['mcpLogin']
 }
 
 // The subchat's chat in the panel: the open chat's body and composer, of the subchat. No selection asks a subchat of

@@ -537,18 +537,30 @@ function App({ client }: { client: Client }) {
   const addHost = () => setOverlay({ k: 'host' })
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
-  const { closeTab, openView, native, openEvent, login, logout, install, kitTerm, selfUpdate, checkUpdate, patchTab } =
-    tabActs({
-      ...workspace,
-      nextTab,
-      setView,
-      setTabs,
-      client,
-      call,
-      tabsRef,
-      setOverlay,
-      settings,
-    })
+  const {
+    closeTab,
+    openView,
+    native,
+    openEvent,
+    login,
+    logout,
+    mcpLogin,
+    install,
+    kitTerm,
+    selfUpdate,
+    checkUpdate,
+    patchTab,
+  } = tabActs({
+    ...workspace,
+    nextTab,
+    setView,
+    setTabs,
+    client,
+    call,
+    tabsRef,
+    setOverlay,
+    settings,
+  })
   // The update waited for (the offer's When they go quiet): installed once no chat works.
   const update = hostBrowsing().update
   useEffect(() => {
@@ -813,6 +825,7 @@ function App({ client }: { client: Client }) {
       interrupt,
       histKey,
       settings,
+      mcpLogin,
     },
   )
   // The phone's tabs are the overlays: Factory, Work; Chats is none, at the list.
@@ -1092,6 +1105,7 @@ function App({ client }: { client: Client }) {
         call,
         settings,
         install,
+        mcpLogin,
       },
     )
   const subsHere = cur ? subchatsOf(cur.host, cur.session.id) : []

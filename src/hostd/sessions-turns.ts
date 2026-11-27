@@ -46,6 +46,8 @@ import {
   type StopReason,
   ROLE_DENIED_TOOLS,
   bareToolName,
+  mcpTrouble,
+  type McpTrouble,
   REVIEW_MS,
   REVIEW_STOP,
   stopOf,
@@ -116,6 +118,7 @@ interface Live {
   quietFailed?: boolean // a quiet start failed: the command list does not retry until a send starts the agent
   tasks?: Map<string, { task: BgTask; out?: string }> // Session.tasks, with the output file the agent named
   suggestion?: string // Session.suggestion: the agent's guess at the next message, till the next turn starts
+  mcp?: McpTrouble[] // Session.mcp: its agent's troubled MCP servers, while the agent runs
   untaken?: number[] // Session.untaken: the human's sends mid-turn that the agent has not taken yet
   bgLive?: number // background tasks the agent process says it runs (AdapterEvent background), task events or not
   shells?: Map<string, () => void> // running session.shell runs: what stops each
@@ -230,6 +233,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(restartCuts(l) && { restartCuts: true as const }),
       ...(l?.stale && l.adapter && (midTurn(s.status) || bg) && { newSettings: true as const }),
       ...(l?.suggestion && { suggestion: l.suggestion }),
+      ...(l?.mcp?.length && { mcp: l.mcp }),
       ...(l?.untaken?.length && { untaken: [...l.untaken] }),
       ...(l?.autoStop && s.permission === 'auto' && { autoStop: l.autoStop }),
       ...itemOf(s.id),
@@ -736,6 +740,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return broadcast('session', must(id)) // Session.bg
     }
     if (e.type === 'title') return agentTitle(id, l, e.title)
+    if (e.type === 'mcp') {
+      const now = redact(mcpTrouble(e.servers), l.secrets)
+      if (JSON.stringify(now) === JSON.stringify(l.mcp ?? [])) return
+      l.mcp = now.length ? now : undefined
+      return broadcast('session', must(id))
+    }
     if (e.type === 'suggestion') {
       l.suggestion = redact(e, l.secrets).text
       return broadcast('session', must(id))
@@ -1190,7 +1200,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const p = l?.adapter
     if (!l || !p) return
     const n = bgCount(l)
-    l.adapter = l.instance = l.gen = l.bgLive = l.restart = l.agentId = l.envKey = l.inFeed = l.pid = undefined
+    const had = !!l.mcp
+    l.adapter = l.instance = l.gen = l.bgLive = l.restart = l.agentId = l.envKey = l.inFeed = l.pid = l.mcp = undefined
     l.stale = false
     callsEnd(l)
     mcp?.drop(id)
@@ -1198,7 +1209,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const running = [...(l.tasks?.values() ?? [])].filter((x) => x.task.status === 'running')
     for (const x of running) x.task = { ...x.task, status: 'stopped', endedAt: Date.now() }
     if (n && db.has(id)) append(id, { type: 'agent_stopped', reason, tasks: n })
-    if (n && db.has(id)) broadcast('session', must(id)) // its tasks stopped, Session.bg gone
+    if ((n || had) && db.has(id)) broadcast('session', must(id)) // its tasks stopped, Session.bg and .mcp gone
     await (await p.catch(() => null))?.stop()
   }
 
@@ -2118,6 +2129,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const a = await l.adapter
       if (!a?.stopTask) throw new Error(`session ${p.session} cannot stop a task`)
       await a.stopTask(p.task)
+      return {}
+    },
+
+    async mcpRestart(p: Params<'session.mcpRestart'>) {
+      liveSession(p.session)
+      const a = await lives.get(p.session)?.adapter
+      if (!a?.mcpRestart) throw new Error(`session ${p.session} cannot restart an MCP server`)
+      await a.mcpRestart(p.server)
       return {}
     },
 

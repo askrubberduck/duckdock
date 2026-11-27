@@ -3,6 +3,7 @@ import { MARK_LOOK } from '../../client/look.ts'
 import { find, hitPath, ago, lastActive, fuzzy } from '../../client/store.ts'
 import { track } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
+import type { McpTrouble } from '../../protocol.ts'
 import { type Chat } from '../hooks/use-chat.ts'
 import { type Nav } from '../hooks/use-nav.ts'
 import { type Slash } from '../hooks/use-slash.ts'
@@ -50,11 +51,13 @@ export function paletteItems(
     desc,
     slashRun,
     decisions,
+    mcp,
   }: {
     ACT: Record<string, (id?: string) => unknown>
     dump: (seq: number) => void
     slashRun: (name: string) => void
     decisions: () => void // the factory's decisions journal (decisionItems)
+    mcp: (server: McpTrouble) => void // the open chat's MCP server: started again, or signed in to (Session.mcp)
   } & Pick<Nav, 'setFilter' | 'tabTo' | 'pickWs' | 'focusOn'>
     & Pick<ViewsLab, 'viewsOf' | 'openP' | 'rebuildP'>
     & Pick<Slash, 'unlisted' | 'desc'>,
@@ -72,6 +75,12 @@ export function paletteItems(
   const omitted = evs?.findLast((e) => e.omitted)
   const acts: Item[] = [
     ...(omitted ? [{ left: t('tui.openOmitted'), right: omitted.omitted!, run: () => dump(omitted.seq) }] : []),
+    ...(cur?.session.mcp ?? []).map((x) => ({
+      left: `${t(x.state === 'auth' ? 'mcp.signIn' : 'mcp.restart')}: ${x.name}`,
+      right: 'MCP',
+      fg: C.warn,
+      run: () => mcp(x),
+    })),
     ...keyed.map((b) => ({ left: t(b.desc ?? b.label), right: keyText(b), run: () => ACT[b.id]?.(b.keys[0]) })),
     // the open chat's workspace's views, by name (the app's palette's)
     ...(cur

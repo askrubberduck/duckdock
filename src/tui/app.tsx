@@ -639,6 +639,10 @@ export function App({ deps }: { deps: AppDeps }) {
                 unlisted: slash.unlisted,
                 desc: slash.desc,
                 slashRun: wsOps.slashRun,
+                mcp: (x) =>
+                  void (x.state === 'auth'
+                    ? away.mcpLogin(cur!.host.name, cur!.session, x.name)
+                    : run(call(cur!.host.name, 'session.mcpRestart', { session: cur!.session.id, server: x.name }))),
                 decisions: () =>
                   void run(
                     journal(call, connectedHosts()).then((rows) =>

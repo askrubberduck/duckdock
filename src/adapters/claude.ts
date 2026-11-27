@@ -45,6 +45,7 @@ import {
   type ListCommands,
   type ListModels,
   type ListUsage,
+  type McpServer,
   type ModelInfo,
   type PermissionMode,
   type Question,
@@ -712,6 +713,21 @@ export const bashPrefix = (us: PermissionUpdate[] | undefined) => {
       }
   return undefined
 }
+// The MCP servers as claude reports them (init's mcp_servers, mcpServerStatus): needs-auth waits for a sign-in,
+// pending is starting, connected and disabled are no trouble.
+export const claudeMcp = (ss: readonly { name: string; status: string; error?: string }[]): McpServer[] =>
+  ss.map((x) => ({
+    name: x.name,
+    state:
+      x.status === 'failed'
+        ? 'failed'
+        : x.status === 'needs-auth'
+          ? 'auth'
+          : x.status === 'pending'
+            ? 'starting'
+            : 'ok',
+    ...(x.error && { error: x.error }),
+  }))
 
 // query()'s options for an agent session. pending: approval resolvers by id, which approve() answers; asked: question
 // resolvers by id, which answer() answers (null: declined, as an abort). deny: takes a "never" answer's deny rules
@@ -1012,6 +1028,16 @@ export const claude: AdapterFactory = async (opts) => {
       return t ?? was
     })
   }
+  let mcpWas: McpServer[] = []
+  const mcp = (ss: McpServer[]) => {
+    mcpWas = ss
+    if (!closed) opts.emit({ type: 'mcp', servers: ss })
+  }
+  const mcpNow = () =>
+    q.mcpServerStatus().then(
+      (ss) => mcp(claudeMcp(ss)),
+      () => {},
+    )
   // The CLI resumes as it starts: one that exits before saying anything, or answers first with an error result
   // ("no conversation found" can come so), may not have; hostd checks whether the transcript is there.
   let heard = false,
@@ -1044,7 +1070,12 @@ export const claude: AdapterFactory = async (opts) => {
           for (const x of fed.splice(0, n + 1)) x.took?.resolve()
         }
         if (m.type === 'result') for (const x of fed.splice(0)) x.took?.resolve()
-        if (m.type === 'system' && m.subtype === 'init') agentSessionId = m.session_id
+        if (m.type === 'system' && m.subtype === 'init') {
+          agentSessionId = m.session_id
+          if (m.mcp_servers) mcp(claudeMcp(m.mcp_servers)) // a CLI that lists none says nothing of them
+        }
+        // A server still starting or down at the turn's end: asked again, so a late connect shows.
+        if (m.type === 'result' && mcpWas.some((x) => x.state !== 'ok')) void mcpNow()
         if (
           m.type === 'system'
           && (m.subtype === 'init' || m.subtype === 'status')
@@ -1137,6 +1168,10 @@ export const claude: AdapterFactory = async (opts) => {
     },
     async stopTask(id) {
       await q.stopTask(id)
+    },
+    async mcpRestart(name) {
+      await q.reconnectMcpServer(name)
+      await mcpNow()
     },
     // The transcript's custom-title, as /rename writes it; the CLI has no call for it.
     async rename(title) {

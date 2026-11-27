@@ -1534,6 +1534,12 @@ button.run-line,
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.composer > .strip-note.warn {
+  color: var(--warn);
+}
+.composer > .strip-note button.link {
+  color: inherit;
+}
 .todo-strip .cur {
   min-width: 0;
   overflow: hidden;

@@ -5,13 +5,13 @@ import type { RefObject, Dispatch, SetStateAction } from 'react'
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
 import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
-import { loginArgv, loginName, logoutArgv, nativeCmd, type LoginKind } from '../../client/native.ts'
+import { loginArgv, loginName, logoutArgv, mcpLoginArgv, nativeCmd, type LoginKind } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
-import { key, loadUpdates, notify, notifyAct, type Key } from '../../client/store.ts'
+import { key, loadUpdates, notify, notifyAct, notifyError, type Key } from '../../client/store.ts'
 import { byHand, hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
-import type { ToolStatus } from '../../protocol.ts'
+import type { Session, ToolStatus } from '../../protocol.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import type { OpenSettings } from '../main.tsx'
 import { run, type Client, type Overlay } from '../modals.tsx'
@@ -281,7 +281,41 @@ export function tabActs(deps: TabDeps) {
         ),
     })
   }
-  return { closeTab, openView, native, openEvent, login, logout, install, kitTerm, selfUpdate, checkUpdate, patchTab }
+  // An MCP server's sign-in (Session.mcp's auth) by the chat's agent CLI, in its workspace; signed in, the running agent
+  // starts that server again. A failed one keeps its tab, as a login's.
+  async function mcpLogin(host: string, s: Session, server: string) {
+    if (isRemote) return notify(t('devices.refused', { what: `${s.agent} mcp login` }), 'error') // a terminal tab
+    const [st, hs] = await Promise.all([
+      deps.call(host, 'host.status', {}).catch(() => null),
+      deps.call(host, 'settings.get', {}).catch(() => null),
+    ])
+    const id = openTab({
+      k: null,
+      host,
+      title: ['tab.mcpLogin', { server, host }],
+      argv: mcpLoginArgv(s.agent, hs?.host, s.workspace.dir, server, st?.tools[s.agent]?.path),
+      relay: true,
+      onExit: (code) => {
+        if (code !== 0) return
+        closeTab(id)
+        void deps.call(host, 'session.mcpRestart', { session: s.id, server }).catch(notifyError)
+      },
+    })
+  }
+  return {
+    closeTab,
+    openView,
+    native,
+    openEvent,
+    login,
+    logout,
+    mcpLogin,
+    install,
+    kitTerm,
+    selfUpdate,
+    checkUpdate,
+    patchTab,
+  }
 }
 export type TabActs = ReturnType<typeof tabActs>
 

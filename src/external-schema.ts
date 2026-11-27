@@ -352,6 +352,8 @@ export const codexNotification = z.discriminatedUnion('method', [
   note('turn/plan/updated', { plan: z.unknown().optional() }),
   note('thread/name/updated', { threadName: s.nullish() }),
   note('model/rerouted', { toModel: s, reason: s.nullish() }),
+  // An MCP server's start (threadId null: the app-server's own); failureReason reauthenticationRequired: a sign-in.
+  note('mcpServer/startupStatus/updated', { name: s, status: s, error: s.nullish(), failureReason: s.nullish() }),
   // A request codex sends again (willRetry; a failed turn's own error comes with turn/completed), and its warnings.
   note('error', { error: obj({ message: s, additionalDetails: s.nullish() }), willRetry: b.nullish() }),
   note('warning', { message: s }),
@@ -443,6 +445,8 @@ export const codexResult = {
   models: obj({ data: list(codexModel), nextCursor: s.nullish() }),
   account: codexAccount,
   rateLimits: obj({ rateLimits }),
+  // mcpServerStatus/list of one server on a thread: its connection now (authenticationRequired: a sign-in)
+  mcpStatus: obj({ data: list(obj({ name: s, runtimeStatus: s.nullish(), toolsError: s.nullish() })) }),
   // account/login/start: a browser login's page, or a device code's page and code
   login: obj({ loginId: s, authUrl: s.nullish(), verificationUrl: s.nullish(), userCode: s.nullish() }),
   loginDone: obj({ loginId: s.nullish(), success: b, error: s.nullish() }), // account/login/completed
@@ -628,6 +632,7 @@ export const ocEvent = z.discriminatedUnion('type', [
   }),
   ocEv('shell.exited', { id: s, exit: n.nullish(), status: s.nullish() }),
   ocEv('form.created', { form: obj({ id: s, sessionID: s.nullish(), fields: list(ocFormField) }) }),
+  ocEv('mcp.status.changed', { server: s }), // its serve's own servers: no session; /api/mcp tells the state
   ocEv('permission.asked', {
     id: s,
     action: s,
@@ -691,6 +696,8 @@ const ocMessage = obj({
 })
 export type OcMessage = z.infer<typeof ocMessage>
 export const oc = {
+  // /api/mcp: each server's state (connected, pending, failed, needs_auth…) and a failure's error
+  mcp: obj({ data: list(obj({ name: s, status: obj({ status: s, error: s.nullish() }) })) }),
   models: obj({ data: list(ocModelInfo) }),
   default: obj({ data: ocModel.nullish() }),
   providers: obj({ data: list(obj({ id: s, name: s })) }),

@@ -1220,6 +1220,15 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       emit(row(host, s))
       return {}
     },
+    // As hostd: the running agent starts the server again; here it comes up.
+    'session.mcpRestart': (host, p) => {
+      const { s } = find(host, p.session)
+      if (!s.mcp?.some((x) => x.name === p.server)) throw new Error(`no MCP server ${p.server} in session ${p.session}`)
+      s.mcp = s.mcp.filter((x) => x.name !== p.server)
+      if (!s.mcp.length) delete s.mcp
+      emit(row(host, s))
+      return {}
+    },
     'session.interrupt': (host, p) => {
       const { s } = find(host, p.session)
       shells.get(s.id)?.forEach((f) => f())

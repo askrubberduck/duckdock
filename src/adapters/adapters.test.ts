@@ -35,6 +35,7 @@ import {
   claudeAgentOptions,
   neverRules,
   bashPrefix,
+  claudeMcp,
   claudeCommands,
   claudeContent,
   claudeModels,
@@ -46,6 +47,7 @@ import {
 } from './claude.ts'
 import {
   approvalOf,
+  codexMcp,
   codex,
   codexConfig,
   neverKey,
@@ -66,6 +68,7 @@ import {
   STILL_LOADING,
   granted,
   shellPrefix,
+  opencodeMcp,
   wildcard,
   listModels as listOpencodeModels,
   listUsage as opencodeListUsage,
@@ -4175,4 +4178,40 @@ test("each agent's proposed rule prefix reaches its approval request", () => {
   expect(shellPrefix(['git * --force'])).toBeUndefined()
   expect(shellPrefix(['git status'])).toBeUndefined() // exact
   expect(shellPrefix(undefined)).toBeUndefined()
+})
+
+// A server waiting for a sign-in reads as auth, a dead one as failed with its error; the rest are no trouble.
+test("each agent's MCP server states map to one shape", () => {
+  expect(
+    claudeMcp([
+      { name: 'a', status: 'connected' },
+      { name: 'b', status: 'failed', error: 'spawn ENOENT' },
+      { name: 'c', status: 'needs-auth' },
+      { name: 'd', status: 'pending' },
+      { name: 'e', status: 'disabled' },
+    ]).map((x) => x.state),
+  ).toEqual(['ok', 'failed', 'auth', 'starting', 'ok'])
+  expect(claudeMcp([{ name: 'b', status: 'failed', error: 'spawn ENOENT' }])[0]).toEqual({
+    name: 'b',
+    state: 'failed',
+    error: 'spawn ENOENT',
+  })
+  expect(codexMcp('x', 'failed', 'boom', 'reauthenticationRequired').state).toBe('auth')
+  expect(codexMcp('x', 'failed', 'boom')).toEqual({ name: 'x', state: 'failed', error: 'boom' })
+  expect(codexMcp('x', 'authenticationRequired').state).toBe('auth')
+  expect(codexMcp('x', 'ready').state).toBe('ok')
+  expect(codexMcp('x', 'starting').state).toBe('starting')
+  expect(
+    opencodeMcp([
+      { name: 'a', status: { status: 'connected' } },
+      { name: 'b', status: { status: 'failed', error: 'NotFound' } },
+      { name: 'c', status: { status: 'needs_auth' } },
+      { name: 'd', status: { status: 'pending' } },
+    ]),
+  ).toEqual([
+    { name: 'a', state: 'ok' },
+    { name: 'b', state: 'failed', error: 'NotFound' },
+    { name: 'c', state: 'auth' },
+    { name: 'd', state: 'starting' },
+  ])
 })
