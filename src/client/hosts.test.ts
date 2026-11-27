@@ -200,7 +200,8 @@ const steps = (out: { step: string; state: string; detail?: string }[]) =>
 test("check: the draft's own lines are what ssh -G reads; every step through to a missing duckdock (will deploy)", () => {
   const s = stub(`*" id -u") echo 0 ;;
   *" uname -sm") echo "Linux x86_64" ;;
-  *"--version") exit 127 ;;`)
+  *"--version") exit 127 ;;
+  *"sudo -n true"*) echo root ;;`)
   const [ok, out] = inBun(
     `const s = []; const ok = await d.check({ raw: "Host draft\\n  HostName 10.0.0.9\\n  Port 2201\\n  ProxyJump hop\\n  #duckdock bin=/opt/dd/duckdock" }, (x) => s.push(x)); console.log(JSON.stringify([ok, s]))`,
     s.env,
@@ -211,6 +212,7 @@ test("check: the draft's own lines are what ssh -G reads; every step through to 
     'connect ok 0', // the login's uid: root here (hostform rootLogin)
     'platform ok Linux x86_64',
     'hostd ok',
+    'admin ok root',
   ])
   expect(readFileSync(join(s.d, 'calls'), 'utf8')).toContain(' draft /opt/dd/duckdock --version') // the draft's remote binary
   expect(out.every((x: { ms?: number; state: string }) => x.state === 'run' || x.ms! >= 0)).toBe(true)
@@ -219,13 +221,14 @@ test("check: the draft's own lines are what ssh -G reads; every step through to 
 test('check: a duckdock there is its version; an unsupported platform fails at its step', () => {
   const s = stub(`*" id -u") ;;
   *" uname -sm") echo "\${UNAME:-Linux aarch64}" ;;
-  *"--version") echo "0.2.81+1.abc" ;;`)
+  *"--version") echo "0.2.81+1.abc" ;;
+  *"sudo -n true"*) echo none ;;`)
   const run = (env = {}) =>
     inBun(
       `const s = []; await d.check({ raw: "Host draft\\n  HostName h" }, (x) => s.push(x)); console.log(JSON.stringify(s))`,
       { ...s.env, ...env },
     )
-  expect(steps(run()).at(-1)).toBe('hostd ok 0.2.81+1.abc')
+  expect(steps(run()).slice(-2)).toEqual(['hostd ok 0.2.81+1.abc', 'admin ok none'])
   expect(steps(run({ UNAME: 'SunOS sun4u' })).slice(2)).toEqual(['platform fail SunOS sun4u'])
 })
 
@@ -373,3 +376,37 @@ test('newKey refuses a taken name; keyLogin quotes only a checked key', () => {
     statSync(join(host, '.ssh', 'authorized_keys')).mode & 0o777,
   ]).toEqual([0o700, 0o600])
 })
+
+// The admin step's script, run here by the stub ssh against fake id and sudo: each of its four answers, none of them
+// a password prompt (sudo only with -n).
+test('check: admin rights without a password: root, sudo without a password, sudo with one, none; a failed probe is none', () => {
+  const fake = mkdtempSync(join(dir, 'fake-'))
+  writeFileSync(join(fake, 'id'), '#!/bin/sh\ncase $1 in -u) echo $F_UID ;; -Gn) echo $F_GROUPS ;; esac\n', {
+    mode: 0o755,
+  })
+  writeFileSync(
+    join(fake, 'sudo'),
+    '#!/bin/sh\necho "$*" >> $F_LOG\n[ "$1" = -n ] || exit 9\n[ "$2" = true ] && exit $F_NOPASS\nexit $F_LIST\n',
+    { mode: 0o755 },
+  )
+  const s = stub(`*"sudo -n true"*) [ -n "$F_DOWN" ] && exit 1; for a; do c=$a; done; PATH="${fake}:$PATH" sh -c "$c" ;;
+  *" id -u") echo 1000 ;;
+  *" uname -sm") echo "Linux x86_64" ;;
+  *"--version") echo 0.7.0 ;;`)
+  const admin = (env: Record<string, string>) =>
+    inBun(
+      `const s = []; await d.check({ raw: "Host box\\n  HostName h" }, (x) => s.push(x)); console.log(JSON.stringify(s.at(-1)))`,
+      { ...s.env, F_UID: '1000', F_GROUPS: 'me users', F_NOPASS: '1', F_LIST: '1', F_LOG: join(fake, 'log'), ...env },
+    )
+  expect(admin({ F_UID: '0' })).toMatchObject({ step: 'admin', state: 'ok', detail: 'root' })
+  expect(admin({ F_NOPASS: '0' })).toMatchObject({ step: 'admin', state: 'ok', detail: 'nopass' })
+  expect(admin({ F_GROUPS: 'me wheel' })).toMatchObject({ detail: 'pass' })
+  expect(admin({})).toMatchObject({ step: 'admin', state: 'ok', detail: 'none' })
+  expect(admin({ F_DOWN: '1' })).toMatchObject({ step: 'admin', state: 'ok', detail: 'none' })
+  expect(
+    readFileSync(join(fake, 'log'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .every((l) => l.startsWith('-n ')),
+  ).toBe(true)
+}, 30_000)

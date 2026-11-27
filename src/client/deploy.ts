@@ -267,8 +267,9 @@ export async function keyLogin(target: { alias?: string; raw?: string }, key: st
   ]
 }
 
-export type Step = 'resolve' | 'connect' | 'platform' | 'hostd'
-// ok detail: resolve "user@host:port[ via jump]", connect the login's uid (`id -u`; "0": root, rootLogin), platform `uname -sm`, hostd its version ("" = not there: deploy puts it).
+export type Step = 'resolve' | 'connect' | 'platform' | 'hostd' | 'admin'
+// ok detail: resolve "user@host:port[ via jump]", connect the login's uid (`id -u`; "0": root, rootLogin), platform `uname -sm`, hostd its version ("" = not there: deploy puts it), admin an Admin.
+// admin asks no password: none is no failure (a host to add needs no sudo), only what preparing the server may do.
 // fail: why is ssh's last stderr line, detail all of it; key: an unknown host key's fingerprint (scanKey), for trustKey.
 export type CheckStep = {
   step: Step
@@ -318,6 +319,17 @@ export async function check(
         },
       ],
       ['hostd', () => sh([...ssh(config), alias, bin, '--version'], 15_000, true, signal)],
+      // a probe that fails (a timeout, rc noise) is no rights found: it never keeps a host from being added
+      [
+        'admin',
+        () =>
+          sh([...ssh(config), alias, ADMIN], 15_000, false, signal)
+            .then(adminOf)
+            .catch((e: unknown): Admin => {
+              if (signal?.aborted) throw e // its UI gone: nothing more is emitted
+              return 'none'
+            }),
+      ],
     ]
     for (const [step, fn] of steps) {
       if (signal?.aborted) return false
@@ -337,6 +349,16 @@ export async function check(
     return true
   }
   return target.raw ? withDraft(alias, target.raw, go) : go()
+}
+// The login's admin rights, asking no password: root; sudo -n passes (nopass); else a sudo, wheel or admin group means
+// sudo with a password (pass); else none. One line with no "!" or newline: a csh login shell
+// runs it. The last line: a login's rc may print before it.
+export type Admin = 'root' | 'nopass' | 'pass' | 'none'
+const ADMIN = `sh -c 'if [ "$(id -u)" = 0 ]; then echo root; elif command -v sudo >/dev/null && sudo -n true 2>/dev/null; then echo nopass; elif command -v sudo >/dev/null && id -Gn | tr " " "\\n" | grep -qxE "sudo|wheel|admin"; then echo pass; else echo none; fi'`
+const adminOf = (out: string): Admin => {
+  const a = out.split('\n').at(-1)?.trim()
+  if (a === 'root' || a === 'nopass' || a === 'pass' || a === 'none') return a
+  throw Object.assign(new Error('no answer about admin rights'), { detail: out })
 }
 // BatchMode's refusal of a host key it can't confirm: an unknown one or a changed one alike (scanKey tells them apart).
 const UNKNOWN_KEY = /Host key verification failed/

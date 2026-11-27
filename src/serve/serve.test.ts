@@ -528,6 +528,8 @@ test("ssh.host.check (mock): a check from a socket gone (a reload) never reaches
       'platform ok',
       'hostd run',
       'hostd ok',
+      'admin run',
+      'admin ok',
     ])
   } finally {
     c.disconnect()
@@ -620,7 +622,13 @@ test('ssh hosts (mock): two checks at once each get their own steps only', async
       c.checkSsh({ alias: 'bad-key' }, (x) => b.push(`${x.step} ${x.state}`)),
     ])
     expect([okA, okB]).toEqual([true, false])
-    expect(a.filter((x) => !x.endsWith('run'))).toEqual(['resolve ok', 'connect ok', 'platform ok', 'hostd ok'])
+    expect(a.filter((x) => !x.endsWith('run'))).toEqual([
+      'resolve ok',
+      'connect ok',
+      'platform ok',
+      'hostd ok',
+      'admin ok',
+    ])
     expect(b.filter((x) => !x.endsWith('run'))).toEqual(['resolve ok', 'connect fail'])
   } finally {
     c.disconnect()

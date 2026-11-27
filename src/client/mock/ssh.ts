@@ -124,6 +124,11 @@ export function mockSsh() {
         !!(await step('connect', 812, ''))
         && !!(await step('platform', 64, 'Linux x86_64'))
         && !!(await step('hostd', 210, alias === 'staging-db' ? VERSION : ''))
+        && !!(await step(
+          'admin',
+          90,
+          r.user === 'root' ? 'root' : alias === 'pi' ? 'none' : alias === 'staging-db' ? 'nopass' : 'pass',
+        ))
       )
     },
     trust: async (target: { alias?: string; raw?: string }, key: string) => {

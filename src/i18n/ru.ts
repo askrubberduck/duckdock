@@ -550,6 +550,13 @@ export const ru: Record<keyof typeof en, string> = {
   'host.step.connect': 'Подключение и вход',
   'host.step.platform': 'Платформа',
   'host.step.hostd': 'duckdock на хосте',
+  'host.step.admin': 'Права администратора',
+  'host.admin.root': 'root',
+  'host.admin.nopass': 'sudo без пароля',
+  'host.admin.pass': 'sudo с паролем · спросим при подготовке',
+  'host.admin.none': 'нет прав администратора',
+  'host.admin.noneHint':
+    'sudo -n true не прошёл, и пользователя нет в группах sudo, wheel и admin. Хост можно добавить. Для подготовки сервера войдите под root или попросите администратора добавить пользователя в sudo.',
   'host.check.title': 'Проверка подключения',
   'host.check.ready': 'Готово',
   'host.check.readyDeploy': 'Готово · duckdock развернётся при добавлении',
@@ -558,7 +565,8 @@ export const ru: Record<keyof typeof en, string> = {
   'host.check.supported': '{platform} · поддерживается',
   'host.check.missing': 'не установлен · будет развёрнут',
   'host.check.skipped': 'пропущено',
-  'host.check.idle': 'Разбирает конфигурацию, подключается, определяет платформу и ищет duckdock на хосте.',
+  'host.check.idle':
+    'Разбирает конфигурацию, подключается, определяет платформу, ищет duckdock на хосте и проверяет права администратора без пароля.',
   'host.hint.auth': 'Ни один предложенный ключ не принят хостом. Добавьте ключ в ssh-agent или выберите другой:',
   'host.hint.hostkey':
     'Ключ хоста неизвестен или изменился. Подключитесь один раз в терминале, чтобы проверить и принять его:',

@@ -5,8 +5,19 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 
 import type { CheckStep } from '../client/deploy.ts'
 import { kv } from '../client/sshconfig.ts'
+import { t } from '../i18n/index.ts'
 import { settle } from './factory-harness.tsx'
-import { CheckList, formErrors, formOf, HostForm, keyFileError, put, useCheck, withKey } from './hostform.tsx'
+import {
+  CheckList,
+  checkState,
+  formErrors,
+  formOf,
+  HostForm,
+  keyFileError,
+  put,
+  useCheck,
+  withKey,
+} from './hostform.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out))
@@ -244,4 +255,20 @@ test('the key menu offers a new key; an existing key picked after it ends it', a
   expect(f.raw()).toContain('IdentityFile ~/.ssh/id_rsa')
   expect(keyFileError('id_rsa', [{ path: '~/.ssh/id_rsa', agent: false }])).toContain('~/.ssh/id_rsa exists')
   expect(keyFileError('a/b', [])).not.toBe('')
+})
+
+// The check is done only with its admin step; no admin rights warn under it and never fail it: a host to add needs none.
+test('the admin step: the check is ready after it; no rights warn without failing', () => {
+  const ok = (step: CheckStep['step'], detail = '') => ({ step, state: 'ok' as const, detail })
+  const c = { resolve: ok('resolve'), connect: ok('connect', '1000'), platform: ok('platform'), hostd: ok('hostd') }
+  expect(checkState(c)).toBe('run')
+  expect(checkState({ ...c, admin: ok('admin', 'none') })).toBe('ok')
+  const el = all(CheckList({ c: { ...c, admin: ok('admin', 'none') }, alias: 'box', term: 'ssh box' }))
+  expect(el.some((e) => e.props.className === 'step warn')).toBe(true)
+  expect(el.some((e) => e.props.children === t('host.admin.noneHint'))).toBe(true)
+  expect(
+    all(CheckList({ c: { ...c, admin: ok('admin', 'pass') }, alias: 'box', term: 'ssh box' })).some(
+      (e) => e.props.className === 'step warn',
+    ),
+  ).toBe(false)
 })
