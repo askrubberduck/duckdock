@@ -1,10 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
-import type { FactoryState, HostSystem } from '../protocol.ts'
-import { factoryItem } from './lane-fixture.ts'
+import type { HostSystem } from '../protocol.ts'
 import { spark } from './lane.ts'
-import { hotCause, loadCells, loadHistory, loadRows, notePulses, PULSE_MS, pulsing, systemFacts } from './system.ts'
+import { hotCause, loadCells, loadHistory, loadRows, systemFacts } from './system.ts'
 
 const G = 2 ** 30,
   M = 2 ** 20
@@ -93,17 +91,4 @@ test('loadRows, loadHistory, loadCells and systemFacts: unified rows, compact me
 test('a spark on a fixed 0–1 scale', () => {
   expect(spark([0, 0.5, 1, 1.4], [0, 1])).toBe('▁▅██') // past the scale: clamped
   expect(spark([0.5, 0.5], [0, 1])).toBe('▅▅') // not min–max: a flat half stays half
-})
-
-test('a check started on a host pulses its cpu bar for PULSE_MS: an item newly claimed, never on the first read', () => {
-  const p = asProjectId('p1'),
-    at = (state: FactoryState) => [factoryItem(p, 'DD-1', state, 0)]
-  notePulses('a', undefined, at('claimed'), 1000)
-  expect(pulsing('a', 1000)).toBe(false)
-  notePulses('a', at('claimed'), at('claimed'), 1000)
-  expect(pulsing('a', 1000)).toBe(false)
-  notePulses('a', at('working'), at('claimed'), 1000)
-  expect(pulsing('a', 1000)).toBe(true)
-  expect(pulsing('b', 1000)).toBe(false)
-  expect(pulsing('a', 1000 + PULSE_MS)).toBe(false)
 })

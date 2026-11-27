@@ -1,6 +1,5 @@
-import { ttlCache } from '../cache.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { FactoryItem, HostLoad, HostSystem } from '../protocol.ts'
+import type { HostLoad, HostSystem } from '../protocol.ts'
 
 export type LoadLevel = 'ok' | 'warn' | 'err'
 type LoadCell = 'own' | 'all' | 'half' | 'off'
@@ -141,17 +140,6 @@ export function hotCause(s: HostLoad, check?: string) {
   if (!parts.length) return undefined
   return [...parts, ...(check ? [`check ${check}`] : [])].join(' · ')
 }
-
-// A check started on a host (one of its items newly claimed): its cpu bar pulses for PULSE_MS. prev: the host's last
-// list (none: the first read, no pulse).
-export const PULSE_MS = 1500
-const pulses = ttlCache<true>(PULSE_MS, 100)
-export function notePulses(host: string, prev: FactoryItem[] | undefined, next: FactoryItem[], now = Date.now()) {
-  if (!prev) return
-  const was = new Set(prev.filter((i) => i.state === 'claimed').map((i) => `${i.project}/${i.key}`))
-  if (next.some((i) => i.state === 'claimed' && !was.has(`${i.project}/${i.key}`))) pulses.set(host, true, now)
-}
-export const pulsing = (host: string, now = Date.now()) => pulses.get(host, now) === true
 
 export const LOAD_HISTORY = 30
 export type Loads = Record<string, HostSystem[]> // by host, its last LOAD_HISTORY host.system answers, oldest first

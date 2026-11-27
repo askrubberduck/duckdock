@@ -6693,8 +6693,6 @@ html.phone .fac-stages-in.strip {
     transform: scale(1.8); /* the design's pop */
   }
 }
-/* a check just started on its host: its last step pulses with the host's bar (fac-lb-pulse) */
-
 /* a rework's arc: drawn from where it went back */
 
 @keyframes fac-loop-in {
