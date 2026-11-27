@@ -20,7 +20,7 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { stopHostd, testHome } from '../test-hostd.ts'
-import { accountProbe } from './accounts.ts'
+import { accountProbe, resetAccounts } from './accounts.ts'
 import { git, tryGit } from './git.ts'
 import { claudeAs, cleanup, client, commit, fakeGh, line, polls, servers, start, temp, until } from './hostd-harness.ts'
 import { createHubLine, type HubCall } from './hub-line.ts'
@@ -252,9 +252,7 @@ test('hub.set refuses a member twice, a block that is not one, and one that woul
 const READY = { category: 'todo', state: 'Ready' } as const
 const probe = accountProbe.claudeStatus
 beforeAll(() => claudeAs('a@b')) // a working account
-afterAll(() => {
-  accountProbe.claudeStatus = probe
-})
+afterAll(() => ((accountProbe.claudeStatus = probe), resetAccounts()))
 type Rig = Awaited<ReturnType<typeof line>>
 async function members(n: number) {
   const ms: Record<string, Rig> = {}

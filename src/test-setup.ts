@@ -32,6 +32,14 @@ await Bun.write(
 ;(await import('node:fs')).renameSync(`${gitconfig}.${process.pid}`, gitconfig)
 process.env.GIT_CONFIG_GLOBAL = gitconfig
 process.env.GIT_CONFIG_NOSYSTEM = '1'
+// Nor this machine's gh: the PR polls run every 200 ms (below) and a working item's asks gh about its branch. This gh
+// fails as the real one does on a test's local origin. A test that wants gh puts its own first (fakeGh).
+const bin = `${tmp}/dd-test-bin`
+;(await import('node:fs')).mkdirSync(bin, { recursive: true })
+await Bun.write(`${bin}/gh.${process.pid}`, '#!/bin/sh\necho "gh: none in tests" >&2\nexit 1\n')
+;(await import('node:fs')).chmodSync(`${bin}/gh.${process.pid}`, 0o755)
+;(await import('node:fs')).renameSync(`${bin}/gh.${process.pid}`, `${bin}/gh`)
+process.env.PATH = `${bin}:${process.env.PATH}`
 // Nor opencode's DB or agy's conversations; a test points them at its own (usage-fixtures.ts).
 const { vendorData } = await import('./hostd/usage-scan.ts')
 vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`

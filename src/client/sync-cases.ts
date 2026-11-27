@@ -45,13 +45,13 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
   const driver = createClient(['local']) // drives the chats, also while the client under test is down
   const K = await make(home)
   afterAll(async () => {
+    limits.outBytes = cap
+    if (was === undefined) delete process.env.DUCKDOCK_HOME
+    else process.env.DUCKDOCK_HOME = was
     await K.stop()
     for (const h of driver.hosts()) await driver.removeHost(h.name)
     await server.stop()
     await stopHostd(home)
-    limits.outBytes = cap
-    if (was === undefined) delete process.env.DUCKDOCK_HOME
-    else process.env.DUCKDOCK_HOME = was
     await rm(home, { recursive: true, force: true })
   })
 
