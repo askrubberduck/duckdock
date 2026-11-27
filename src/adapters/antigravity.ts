@@ -14,6 +14,7 @@ import {
   MCP_READ_TOOLS,
   type AdapterEvent,
   type AdapterFactory,
+  type AdapterImage,
   type AdapterStart,
   type AgentUsage,
   type ApprovalDecision,
@@ -247,6 +248,12 @@ export const listUsage: ListUsage = async (o) => {
   return agyUsage(u, c)
 }
 
+// A turn's prompt blocks: text (if non-empty, or when there are no images), then ACP image blocks (base64).
+export const agyPrompt = (text: string, images?: AdapterImage[]) => [
+  ...(text || !images?.length ? [{ type: 'text' as const, text }] : []),
+  ...(images ?? []).map((i) => ({ type: 'image' as const, mimeType: i.mime, data: i.data })),
+]
+
 // The chat's MCP servers as ACP's stdio servers: duckdock's, then the project's.
 const agyServers = (o: Pick<AdapterStart, 'mcp' | 'servers'>) =>
   [...(o.mcp ? [['duckdock', o.mcp] as const] : []), ...Object.entries(o.servers ?? {})].map(([name, s]) => ({
@@ -417,8 +424,6 @@ export const antigravity: AdapterFactory = async (opts) => {
       return sessionId
     },
     send(text, images) {
-      if (images?.length)
-        opts.emit({ type: 'error', message: 'antigravity: images are not sent; agy takes text only here' })
       const e = epoch
       waiting++
       // No pre-tool hook: the start checkpoint precedes the whole turn.
@@ -433,7 +438,7 @@ export const antigravity: AdapterFactory = async (opts) => {
           waiting--
           prompting = true
           heard = took
-          turn = call('session/prompt', { sessionId, prompt: [{ type: 'text', text }] })
+          turn = call('session/prompt', { sessionId, prompt: agyPrompt(text, images) })
             .then((r) => {
               const { stopReason, usage: u } = parse(agyResult.prompt, r, 'agy session/prompt')
               // answered before any update: taken all the same, unless cancelled before agy echoed it

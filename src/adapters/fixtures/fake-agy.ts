@@ -57,7 +57,8 @@ for await (const line of console) {
     continue;
   }
   if (m.method === "session/cancel") cancel();
-  else if (m.method === "session/prompt") void prompt(m.id, m.params.prompt[0].text);
+  else if (m.method === "session/prompt")
+    void prompt(m.id, m.params.prompt.find((b: { type: string; text?: string }) => b.type === "text")?.text ?? "");
   else if (m.method === "session/new") out({ id: m.id, result: { sessionId: "s-1", models: { currentModelId: "gemini-4-argon-medium" } } });
   else if (m.method === "session/resume" && m.params.sessionId === "gone")
     out({ id: m.id, error: { code: -32603, message: "Failed to read session gone" } });

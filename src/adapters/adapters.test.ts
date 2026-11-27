@@ -20,6 +20,7 @@ import { decide } from '../rules.ts'
 import { parse } from '../settings-schema.ts'
 import { until } from '../test-hostd.ts'
 import {
+  agyPrompt,
   agyUsage,
   antigravity,
   flushAgy,
@@ -2557,7 +2558,7 @@ test("claude: an Edit's structuredPatch rides on its tool_result as its file's d
   ])
 })
 
-test('images: claude base64 blocks then the text; codex local files; opencode data-URI files', () => {
+test('images: claude base64 blocks then the text; codex local files; opencode data-URI files; agy ACP image blocks', () => {
   const img = { mime: 'image/png' as const, data: 'iVBORw0K', path: '/h/images/s1/ab.png' }
   expect(claudeContent('hi')).toBe('hi')
   expect(claudeContent('look', [img])).toEqual([
@@ -2574,6 +2575,12 @@ test('images: claude base64 blocks then the text; codex local files; opencode da
   expect(codexInput('', [img])).toEqual([{ type: 'localImage', path: '/h/images/s1/ab.png' }])
   expect(opencodeFiles([img])).toEqual([{ uri: 'data:image/png;base64,iVBORw0K', name: 'ab.png' }])
   expect(opencodeFiles()).toEqual([])
+  expect(agyPrompt('hi')).toEqual([{ type: 'text', text: 'hi' }])
+  expect(agyPrompt('look', [img])).toEqual([
+    { type: 'text', text: 'look' },
+    { type: 'image', mimeType: 'image/png', data: 'iVBORw0K' },
+  ])
+  expect(agyPrompt('', [img])).toEqual([{ type: 'image', mimeType: 'image/png', data: 'iVBORw0K' }])
 })
 
 test("claude options: an untrusted project loads only the user's settings; AskUserQuestion is on", () => {
@@ -3467,10 +3474,14 @@ const agyChat = (o: Partial<AdapterStart>) => {
     beforeTool: async () => {},
     ...o,
   })
-  const turn = async (a: Awaited<typeof start>, text: string) => {
+  const turn = async (
+    a: Awaited<typeof start>,
+    text: string,
+    images?: Parameters<Awaited<typeof start>['send']>[1],
+  ) => {
     ended = Promise.withResolvers()
     got.length = 0
-    await a.send(text)
+    await a.send(text, images)
     await ended.promise
     return got.filter((e) => e.type !== 'delta') // the chunks as they come: their own test
   }
@@ -3517,6 +3528,23 @@ test('antigravity: session/new takes the MCP servers and the project prompt; a t
     })
     expect((await sent())[2].params).toEqual({ sessionId: 's-1', modelId: 'gemini-3.8-flash-low' })
     expect((await sent())[4].params).toEqual({ sessionId: 's-1', modeId: 'plan' })
+  }))
+
+test('antigravity: images go as ACP image blocks, with text or alone, without error', () =>
+  withAgy(async (sent) => {
+    const img = { mime: 'image/png' as const, data: 'iVBORw0K', path: '/h/images/s1/ab.png' }
+    const c = agyChat({})
+    const a = await c.start
+    expect((await c.turn(a, 'look', [img])).some((e) => e.type === 'error')).toBe(false)
+    expect((await c.turn(a, '', [img])).some((e) => e.type === 'error')).toBe(false)
+    await a.stop()
+    expect((await sent()).filter((m) => m.method === 'session/prompt').map((m) => m.params.prompt)).toEqual([
+      [
+        { type: 'text', text: 'look' },
+        { type: 'image', mimeType: 'image/png', data: 'iVBORw0K' },
+      ],
+      [{ type: 'image', mimeType: 'image/png', data: 'iVBORw0K' }],
+    ])
   }))
 
 test('antigravity: a resume is session/resume in its work mode; an id agy cannot read fails the start with resume', () =>
