@@ -19,6 +19,22 @@ const answers = new Map<number | string, (r: unknown) => void>();
 let cancel = () => {},
   cancelled = false;
 
+async function askPerm(id: string, toolCall: object) {
+  out({
+    id,
+    method: "session/request_permission",
+    params: {
+      sessionId: "s-1",
+      toolCall,
+      options: [
+        { optionId: "allow", name: "Allow", kind: "allow_once" },
+        { optionId: "deny", name: "Deny", kind: "reject_once" },
+      ],
+    },
+  });
+  await new Promise((r) => answers.set(id, r));
+}
+
 async function prompt(id: number, text: string) {
   if (text === "hang") {
     await new Promise<void>((r) => (cancel = r));
@@ -39,6 +55,70 @@ async function prompt(id: number, text: string) {
       if (m.method === "session/request_permission") await new Promise((r) => answers.set(m.id, r));
       if (cancelled) return out({ id, result: { stopReason: "cancelled" } });
     }
+  }
+  if (text === "plan" || text === "plan-cancel") {
+    const callId = text === "plan" ? "c-plan-1" : "c-plan-cancel";
+    const rawInput = {
+      Path: "/brain/plan.md",
+      Content: "fallback",
+      ArtifactMetadata: { RequestFeedback: true, UserFacing: true, Summary: "Plan" },
+    };
+    update({ sessionUpdate: "user_message_chunk", content: { type: "text", text } });
+    update({ sessionUpdate: "tool_call", toolCallId: callId, name: "write_file", kind: "edit", status: "in_progress", rawInput });
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: callId,
+      name: "write_file",
+      kind: "edit",
+      status: "completed",
+      rawInput,
+      content: [{ type: "diff", path: "/brain/plan.md", newText: "# Plan\n1. Edit file" }],
+    });
+    return out({ id, result: { stopReason: text === "plan" ? "end_turn" : "cancelled" } });
+  }
+  if (text === "plan-revise") {
+    const rawInput = { Path: "/brain/plan.md", Target: "Edit", Replacement: "Update" };
+    update({ sessionUpdate: "user_message_chunk", content: { type: "text", text } });
+    update({ sessionUpdate: "tool_call", toolCallId: "c-plan-2", name: "edit_file", kind: "edit", status: "in_progress", rawInput });
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "c-plan-2",
+      name: "edit_file",
+      kind: "edit",
+      status: "completed",
+      rawInput,
+      content: [{ type: "diff", path: "/brain/plan.md", oldText: "# Plan\n1. Edit file", newText: "# Plan\n1. Update file" }],
+    });
+    return out({ id, result: { stopReason: "end_turn" } });
+  }
+  if (text === "plan-walkthrough") {
+    const rawInput = {
+      Path: "/brain/plan.md",
+      Content: "Walkthrough",
+      ArtifactMetadata: { RequestFeedback: false, UserFacing: true },
+    };
+    update({ sessionUpdate: "user_message_chunk", content: { type: "text", text } });
+    update({ sessionUpdate: "tool_call", toolCallId: "c-walk", name: "write_file", kind: "edit", status: "completed", rawInput, content: [{ type: "diff", path: "/brain/plan.md", newText: "Walkthrough" }] });
+    return out({ id, result: { stopReason: "end_turn" } });
+  }
+  if (text === "plan-perms") {
+    cancelled = false;
+    cancel = () => {
+      cancelled = true;
+      for (const r of answers.values()) r(null);
+    };
+    update({ sessionUpdate: "user_message_chunk", content: { type: "text", text } });
+    const reqs: [string, object][] = [
+      ["p-read", { toolCallId: "t-read", name: "read_file", kind: "read", status: "pending", rawInput: { Path: "/Users/vk/.agents/skills/x/SKILL.md" } }],
+      ["p-mcp", { toolCallId: "t-mcp", name: "mcp_duckdock_ticket_get", kind: "other", status: "pending", rawInput: { key: "DD-1" } }],
+      ["p-edit", { toolCallId: "t-edit", name: "edit_file", kind: "edit", status: "pending", rawInput: { Path: "/repo/a.ts", Target: "a", Replacement: "b" } }],
+      ["p-cmd", { toolCallId: "t-cmd", name: "run_command", kind: "execute", status: "pending", rawInput: { CommandLine: "ls -la" } }],
+    ];
+    for (const [reqId, tc] of reqs) {
+      await askPerm(reqId, tc);
+      if (cancelled) return out({ id, result: { stopReason: "cancelled" } });
+    }
+    return out({ id, result: { stopReason: "end_turn" } });
   }
   if (text === "bad") update({ sessionUpdate: "tool_call", title: "no id" });
   update({ sessionUpdate: "user_message_chunk", content: { type: "text", text } });
@@ -62,5 +142,7 @@ for await (const line of console) {
   else if (m.method === "session/new") out({ id: m.id, result: { sessionId: "s-1", models: { currentModelId: "gemini-4-argon-medium" } } });
   else if (m.method === "session/resume" && m.params.sessionId === "gone")
     out({ id: m.id, error: { code: -32603, message: "Failed to read session gone" } });
+  else if (m.method === "session/set_mode" && process.env.FAKE_AGY_FAIL_MODE === m.params.modeId)
+    out({ id: m.id, error: { code: -32603, message: "mode switch refused" } });
   else out({ id: m.id, result: m.method === "initialize" ? { protocolVersion: 1 } : {} });
 }

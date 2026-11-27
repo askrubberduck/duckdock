@@ -49,6 +49,7 @@ const QUESTION: Record<string, 'ap.bash' | 'ap.edit' | 'ap.web' | 'ap.plan'> = {
   ExitPlanMode: 'ap.plan',
   [CODEX_PLAN]: 'ap.plan',
   Bash: 'ap.bash',
+  run_command: 'ap.bash',
   Write: 'ap.edit',
   Edit: 'ap.edit',
   MultiEdit: 'ap.edit',
@@ -606,6 +607,7 @@ export function askWhat(input: unknown) {
   const files = Array.isArray(o.files) ? o.files.filter((f): f is string => typeof f === 'string') : []
   return (
     str(o.command)
+    ?? str(o.CommandLine)
     ?? (typeof input === 'string' ? input : files.length ? files.join('\n') : JSON.stringify(input, null, 2))
   )
 }

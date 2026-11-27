@@ -485,12 +485,22 @@ const agyToolCall = obj({
   toolCallId: s,
   name: s.nullish(), // agy's own field: the tool's name (title is a label: "File a.txt", "ls -1")
   title: s.nullish(),
+  kind: s.nullish(),
   status: s.nullish(),
   rawInput: z.unknown().optional(),
   locations: list(obj({ path: s, line: n.nullish() })).nullish(),
   content: list(
     obj({ type: s, path: s.nullish(), oldText: s.nullish(), newText: s.nullish(), content: agyText.nullish() }),
   ).nullish(),
+})
+export const agyArtifactInput = obj({
+  Path: s.nullish(),
+  Content: s.nullish(),
+  ArtifactMetadata: obj({
+    RequestFeedback: b.nullish(),
+    UserFacing: b.nullish(),
+    Summary: s.nullish(),
+  }).nullish(),
 })
 const update = <U extends string, S extends z.ZodRawShape>(u: U, shape: S) =>
   obj({ sessionUpdate: z.literal(u), ...shape })

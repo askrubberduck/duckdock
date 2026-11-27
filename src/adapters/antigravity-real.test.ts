@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -94,4 +94,52 @@ test.skipIf(!real)(
     }
   },
   120_000,
+)
+
+test.skipIf(!real)(
+  'real agy acp: plan mode emits a proposal without blocking artifacts, and exitPlan executes edits in default mode',
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dd-agyplan-'))
+    const file = join(dir, 'note.txt')
+    writeFileSync(file, 'before\n')
+    try {
+      const log: AdapterEvent[] = []
+      let ended = Promise.withResolvers<void>()
+      const a = await antigravity({
+        cwd: dir,
+        permission: 'bypass',
+        plan: true,
+        model: 'gemini-3.8-flash-low',
+        emit(e) {
+          log.push(e)
+          if (e.type === 'approval_request') a.approve(e.id, 'allow')
+          if (e.type === 'turn_complete') ended.resolve()
+        },
+        beforeTool: async () => {},
+      })
+      const run = async (text: string, exitPlan?: true) => {
+        ended = Promise.withResolvers<void>()
+        log.length = 0
+        await a.send(text, undefined, exitPlan)
+        await ended.promise
+        return [...log]
+      }
+      const t1 = await run(
+        'Write a short plan artifact (write_file with ArtifactMetadata RequestFeedback: true, UserFacing: true) describing how to replace "before" with "after" in note.txt. Do not run shell commands and do not edit note.txt yet.',
+      )
+      const done1 = t1.at(-1)
+      expect(done1).toMatchObject({ type: 'turn_complete', proposal: { id: expect.stringMatching(/^plan:/) } })
+      const proposal = done1?.type === 'turn_complete' ? done1.proposal : undefined
+      expect(proposal?.text.trim().length).toBeGreaterThan(0)
+      expect(readFileSync(file, 'utf8')).toBe('before\n')
+
+      const t2 = await run(`Implement this plan:\n\n${proposal!.text}`, true)
+      expect(t2.some((e) => e.type === 'approval_request')).toBe(false)
+      expect(readFileSync(file, 'utf8')).toContain('after')
+      await a.stop()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  },
+  180_000,
 )

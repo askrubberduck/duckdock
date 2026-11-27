@@ -3478,10 +3478,11 @@ const agyChat = (o: Partial<AdapterStart>) => {
     a: Awaited<typeof start>,
     text: string,
     images?: Parameters<Awaited<typeof start>['send']>[1],
+    exitPlan?: true,
   ) => {
     ended = Promise.withResolvers()
     got.length = 0
-    await a.send(text, images)
+    await a.send(text, images, exitPlan)
     await ended.promise
     return got.filter((e) => e.type !== 'delta') // the chunks as they come: their own test
   }
@@ -3712,6 +3713,145 @@ test("antigravity models: agy models' id\\tname lines", async () => {
     { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)', efforts: [] },
   ])
 })
+
+test('antigravity plan: RequestFeedback artifacts yield proposal on end_turn; false, cancelled and readOnly do not', () =>
+  withAgy(async () => {
+    const c = agyChat({ plan: true })
+    const a = await c.start
+    expect((await c.turn(a, 'plan')).at(-1)).toMatchObject({
+      type: 'turn_complete',
+      proposal: { id: 'plan:c-plan-1', text: '# Plan\n1. Edit file' },
+    })
+    // edit_file without ArtifactMetadata on a tracked plan path still updates the proposal
+    expect((await c.turn(a, 'plan-revise')).at(-1)).toMatchObject({
+      type: 'turn_complete',
+      proposal: { id: 'plan:c-plan-2', text: '# Plan\n1. Update file' },
+    })
+    // RequestFeedback: false drops the path from tracked plans and yields no proposal
+    expect((await c.turn(a, 'plan-walkthrough')).at(-1)).not.toHaveProperty('proposal')
+    expect((await c.turn(a, 'plan-revise')).at(-1)).not.toHaveProperty('proposal')
+    // cancelled turn yields no proposal even after writing a plan artifact
+    expect((await c.turn(a, 'plan-cancel')).at(-1)).not.toHaveProperty('proposal')
+    await a.stop()
+
+    // read-only chats never emit a plan proposal
+    const ro = agyChat({ readOnly: true })
+    const r = await ro.start
+    expect((await ro.turn(r, 'plan')).at(-1)).not.toHaveProperty('proposal')
+    await r.stop()
+  }))
+
+test('antigravity plan permissions: bypass + plan allows reads and MCP reads, denies project edits, asks for run_command', () =>
+  withAgy(async (sent) => {
+    const asked: { tool: string; input: unknown }[] = []
+    const done = Promise.withResolvers<void>()
+    const c = agyChat({
+      plan: true,
+      permission: 'bypass',
+      mcp: { command: 'duckdock', args: ['mcp'], env: {} },
+      emit: (e) => {
+        c.got.push(e)
+        if (e.type === 'approval_request') (asked.push({ tool: e.tool, input: e.input }), a.approve(e.id, 'allow'))
+        if (e.type === 'turn_complete') done.resolve()
+      },
+    })
+    const a = await c.start
+    await a.send('plan-perms')
+    await done.promise
+    await a.stop()
+    expect(asked).toEqual([{ tool: 'run_command', input: { CommandLine: 'ls -la' } }])
+    expect((await sent()).filter((m) => m.answer).map((m) => [m.answer, m.result.outcome.optionId])).toEqual([
+      ['p-read', 'allow'],
+      ['p-mcp', 'allow'],
+      ['p-edit', 'deny'],
+      ['p-cmd', 'allow'],
+    ])
+  }))
+
+test('antigravity exitPlan: switches mode to default before prompt, restores bypass edits, and keeps plan on failure', () =>
+  withAgy(async (sent) => {
+    const c = agyChat({ plan: true, permission: 'bypass', mcp: { command: 'duckdock', args: ['mcp'], env: {} } })
+    const a = await c.start
+    // exitPlan right after a plan turn's turn_complete must not trip the mid-turn guard
+    expect((await c.turn(a, 'plan')).at(-1)).toMatchObject({ type: 'turn_complete', proposal: { id: 'plan:c-plan-1' } })
+    const es = await c.turn(a, 'plan-perms', undefined, true)
+    expect(es.some((e) => e.type === 'approval_request')).toBe(false)
+    // exitPlan mid-turn rejects and emits an error
+    const hang = a.send('hang')
+    await until(async () => (await sent()).filter((m) => m.method === 'session/prompt').length === 3)
+    await expect(a.send('later', undefined, true)).rejects.toThrow(
+      'finish the current turn before implementing the plan',
+    )
+    expect(c.got.some((e) => e.type === 'error' && e.message.includes('finish the current turn'))).toBe(true)
+    await a.interrupt()
+    await expect(hang).rejects.toThrow('the turn ended before agy took the text')
+    await a.stop()
+
+    const msgs = await sent()
+    const setDefault = msgs.findIndex((m) => m.method === 'session/set_mode' && m.params.modeId === 'default')
+    const implPrompt = msgs.findIndex((m) => m.method === 'session/prompt' && m.params.prompt[0]?.text === 'plan-perms')
+    expect(setDefault).toBeGreaterThan(-1)
+    expect(setDefault).toBeLessThan(implPrompt)
+    expect(msgs.filter((m) => m.answer).map((m) => m.result.outcome.optionId)).toEqual([
+      'allow',
+      'allow',
+      'allow',
+      'allow',
+    ])
+
+    // set_mode failure rejects send, restores plan in hostd, and keeps adapter in plan mode
+    const f = agyChat({
+      plan: true,
+      env: { FAKE_AGY_FAIL_MODE: 'default' },
+    })
+    const fa = await f.start
+    await expect(fa.send('hi', undefined, true)).rejects.toThrow('mode switch refused')
+    await until(() => f.got.some((e) => e.type === 'turn_complete'))
+    expect(f.got).toContainEqual({ type: 'plan', on: true })
+    expect(f.got.some((e) => e.type === 'error' && e.message.includes('mode switch refused'))).toBe(true)
+    // still in plan mode: a subsequent plan turn still produces a proposal
+    expect((await f.turn(fa, 'plan')).at(-1)).toMatchObject({
+      type: 'turn_complete',
+      proposal: { id: 'plan:c-plan-1', text: '# Plan\n1. Edit file' },
+    })
+    await fa.stop()
+
+    // interrupt or beforeTool error before session/set_mode restores plan: true and keeps agy in plan mode
+    const gate = Promise.withResolvers<void>()
+    let failBefore = false
+    const g = agyChat({
+      plan: true,
+      beforeTool: () => (failBefore ? Promise.reject(new Error('checkpoint failed')) : gate.promise),
+    })
+    const ga = await g.start
+    const interrupted = ga.send('go', undefined, true)
+    await ga.interrupt()
+    gate.resolve()
+    await expect(interrupted).rejects.toThrow('interrupted before agy took the text')
+    expect(g.got).toContainEqual({ type: 'plan', on: true })
+
+    g.got.length = 0
+    failBefore = true
+    await expect(ga.send('go', undefined, true)).rejects.toThrow('checkpoint failed')
+    await until(() => g.got.some((e) => e.type === 'turn_complete'))
+    expect(g.got).toContainEqual({ type: 'plan', on: true })
+    expect(g.got.some((e) => e.type === 'error' && e.message.includes('checkpoint failed'))).toBe(true)
+
+    // mid-turn exitPlan while in plan mode also restores plan: true
+    failBefore = false
+    g.got.length = 0
+    const active = ga.send('hang')
+    await until(async () =>
+      (await sent()).some((m) => m.method === 'session/prompt' && m.params.prompt[0]?.text === 'hang'),
+    )
+    await expect(ga.send('impl', undefined, true)).rejects.toThrow(
+      'finish the current turn before implementing the plan',
+    )
+    expect(g.got).toContainEqual({ type: 'plan', on: true })
+    await ga.interrupt()
+    await expect(active).rejects.toThrow('the turn ended before agy took the text')
+    await ga.stop()
+  }))
 
 test("codex shared: chats of one env share one app-server, each its own thread's events; the last stop ends it", async () => {
   const dir = await temp('dd-codex-')

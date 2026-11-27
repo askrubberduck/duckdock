@@ -3,8 +3,10 @@ import { expect, test } from 'bun:test'
 import { createdKeys, createdLine, type Session } from '../protocol.ts'
 import {
   answerPlan,
+  approvalQuestion,
   askChanges,
   askNetwork,
+  askWhat,
   changeOf,
   duckdockAsk,
   diffChange,
@@ -226,4 +228,11 @@ test('codex approval extras: a rename shows both paths, a network ask its URL', 
     'https://example.com',
   )
   expect(askNetwork({ command: 'ls' })).toBeUndefined()
+})
+
+test('antigravity run_command approval asks the bash question and displays CommandLine', () => {
+  expect(approvalQuestion({ tool: 'run_command', input: { CommandLine: 'ls -la' } })).toBe(
+    approvalQuestion({ tool: 'Bash', input: { command: 'ls -la' } }),
+  )
+  expect(askWhat({ CommandLine: 'ls -la', WaitMsBeforeAsync: 5000 })).toBe('ls -la')
 })
