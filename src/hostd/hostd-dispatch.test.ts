@@ -1,7 +1,7 @@
 // The dispatcher's tools (protocol.ts session.start, session.read, factory.submit): a user's chat starts a chat on a
 // ticket, reads what one did, and puts a ticket at the factory gate; a line's chat gets none of them, and nothing an
 // agent asks goes past the user's deliver or go. Scripted agents and Linear's HTTP as recorded.
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -25,79 +25,65 @@ import {
 } from '../protocol.ts'
 import { keyOf } from '../tickets.ts'
 import { openDb } from './db.ts'
-import { aTick, cleanup, line, repo, temp, until, waitStatus } from './hostd-harness.ts'
+import { aTick, cleanup, fakeFetch, line, linearMove, repo, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
 // Linear: ENG-1, -5, -6, -7 exist (ENG-6 is ENG-1 under another key: the same task), nothing else does; moves succeed.
 // blocks: by key, the keys a ticket is blocked by (its inverse blocks relations).
-const real = globalThis.fetch
 let blocks: Record<string, string[]> = {}
 afterEach(() => void (blocks = {}))
-beforeAll(() => {
-  globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    if (!url.includes('linear.app')) return real(url, init)
-    const body = JSON.parse(String(init!.body)),
-      q: string = body.query,
-      id = body.variables?.id
-    const known = ['ENG-1', 'ENG-5', 'ENG-6', 'ENG-7', 'ENG-8'].includes(id) // ENG-8: an epic, ENG-1 its child
-    return Response.json({
-      data: q.includes('description')
+fakeFetch(/linear\.app/, (r) => {
+  const q: string = r.body.query,
+    id = r.body.variables?.id
+  const known = ['ENG-1', 'ENG-5', 'ENG-6', 'ENG-7', 'ENG-8'].includes(id) // ENG-8: an epic, ENG-1 its child
+  if (!q.includes('description')) return linearMove(r)
+  return {
+    data: {
+      issue: known
         ? {
-            issue: known
-              ? {
-                  identifier: id === 'ENG-6' ? 'ENG-1' : id,
-                  title: 'Fix login',
-                  description:
-                    id === 'ENG-5'
-                      ? "Kind: code\n\nthe line's own task\n\n## Acceptance criteria\n- done"
-                      : 'Kind: code\n\nthe login form drops the password\n\n## Acceptance criteria\n- it keeps the password',
-                  url: 'https://linear.app/x',
-                  updatedAt: '2026-01-01T00:00:00Z',
-                  state: { name: 'Todo', type: 'unstarted' },
-                  comments: { nodes: [] },
-                  children: {
-                    nodes:
-                      id === 'ENG-8'
-                        ? [
-                            {
-                              identifier: 'ENG-1',
-                              title: 'Fix login',
-                              url: 'https://linear.app/x',
-                              updatedAt: '2026-01-01T00:00:00Z',
-                              state: { name: 'Todo', type: 'unstarted' },
-                            },
-                          ]
-                        : [],
-                  },
-                  inverseRelations: {
-                    nodes: (blocks[id] ?? []).map((k) => ({
-                      id: `r-${k}`,
-                      type: 'blocks',
-                      issue: {
-                        identifier: k,
-                        title: 't',
+            identifier: id === 'ENG-6' ? 'ENG-1' : id,
+            title: 'Fix login',
+            description:
+              id === 'ENG-5'
+                ? "Kind: code\n\nthe line's own task\n\n## Acceptance criteria\n- done"
+                : 'Kind: code\n\nthe login form drops the password\n\n## Acceptance criteria\n- it keeps the password',
+            url: 'https://linear.app/x',
+            updatedAt: '2026-01-01T00:00:00Z',
+            state: { name: 'Todo', type: 'unstarted' },
+            comments: { nodes: [] },
+            children: {
+              nodes:
+                id === 'ENG-8'
+                  ? [
+                      {
+                        identifier: 'ENG-1',
+                        title: 'Fix login',
                         url: 'https://linear.app/x',
                         updatedAt: '2026-01-01T00:00:00Z',
                         state: { name: 'Todo', type: 'unstarted' },
                       },
-                    })),
-                  },
-                }
-              : null,
-          }
-        : q.includes('issueUpdate')
-          ? { issueUpdate: { success: true } }
-          : {
-              issue: {
-                id: `uuid-${id}`,
-                team: { states: { nodes: [{ id: 'st-progress', name: 'In Progress', type: 'started', position: 1 }] } },
-              },
+                    ]
+                  : [],
             },
-    })
-  }) as typeof fetch
+            inverseRelations: {
+              nodes: (blocks[id] ?? []).map((k) => ({
+                id: `r-${k}`,
+                type: 'blocks',
+                issue: {
+                  identifier: k,
+                  title: 't',
+                  url: 'https://linear.app/x',
+                  updatedAt: '2026-01-01T00:00:00Z',
+                  state: { name: 'Todo', type: 'unstarted' },
+                },
+              })),
+            },
+          }
+        : null,
+    },
+  }
 })
-afterAll(() => void (globalThis.fetch = real))
 
 // A user's chat (its agent ran a turn: it holds a token), a line's builder on ENG-5 (working, held), the tracker mapped.
 async function rig(factory: object = {}, permission = 'ask') {

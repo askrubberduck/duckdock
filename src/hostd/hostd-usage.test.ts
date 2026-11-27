@@ -4,7 +4,19 @@ import { moveWorkspace } from '../client/move.ts'
 import type { SessionEvent, UsageReport } from '../protocol.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
-import { caller, chat, cleanup, client, manual, repo, start, temp, twoHosts, waitStatus } from './hostd-harness.ts'
+import {
+  caller,
+  chat,
+  claudeAs,
+  cleanup,
+  client,
+  manual,
+  repo,
+  start,
+  temp,
+  twoHosts,
+  waitStatus,
+} from './hostd-harness.ts'
 
 afterEach(cleanup)
 // The account resolves from the agent's env, which includes hostd's own: a key there means no `claude` run.
@@ -139,8 +151,7 @@ test("a turn's row is written at its end, its account pending until known; one a
     db.close()
 
     // Its next start resolves it with the host's account.
-    resetAccounts()
-    accountProbe.claudeStatus = async () => me
+    claudeAs('me@x', { subscriptionType: 'max' })
     c = await client((await start(home2, m.factory)).path)
     rows = []
     for (let i = 0; i < 50 && rows[0]?.[0] !== 'me@x'; i++) (await Bun.sleep(20), (rows = await accountsOf(c)))

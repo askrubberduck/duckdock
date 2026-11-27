@@ -1,7 +1,7 @@
 // The line's lessons and its search of past tasks (factory.ts lessonFrom, credit, lessonsBlock, similarOf): a fail or
 // an escape proposes one lesson, worded by the watch's model (claude here, its oneShot faked: no real model); the
 // human approves it; the builders name the ones they used; the code counts and retires them. Scripted agents.
-import { afterEach, expect, mock, test } from 'bun:test'
+import { afterAll, afterEach, expect, mock, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -25,14 +25,16 @@ const PROMPT = 'ENG-1: fix the login redirect\n\n## Acceptance criteria\n- the l
 // The model: says() is its lesson's text; each call's options kept (text: what it was asked).
 let says: () => string = () => '',
   bodies: Parameters<typeof claude.oneShot>[0][] = []
+const real = { ...claude }
 void mock.module('../adapters/claude.ts', () => ({
-  ...claude,
+  ...real,
   oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => (
     bodies.push(o),
     { text: JSON.stringify({ text: says() }), usd: 0.003 }
   ),
 }))
 afterEach(() => void ((says = () => ''), (bodies = [])))
+afterAll(() => void mock.module('../adapters/claude.ts', () => real)) // the worker's next file gets the real one
 
 // The reviewer's latest brief answered, fail failing, and its turn ended.
 const verdict = async (l: Line, i: Reviewer, fail: string, evidence: string) => {

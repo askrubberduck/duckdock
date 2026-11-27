@@ -8,8 +8,9 @@ process.env.DUCKDOCK_BUILD ??= '1.test'
 // killed run never reaches the tests' own cleanup. Its own pid, never a parent run's.
 process.env.DUCKDOCK_TEST_PID = String(process.pid)
 
-// Each hostd a test starts reads its login PATH through `$SHELL -lic`: the user's own zsh with its whole profile
-// (nvm and the like), per start. A test that cares passes its own SHELL.
+// A bridge's start and a refresh (proc.ts loginPath, reloadPath) read the login PATH through `$SHELL -lic`, and a
+// project's scripts run in `$SHELL -lc`: else the user's own zsh with its whole profile (nvm and the like) each time. A
+// test that cares passes its own SHELL.
 process.env.SHELL = '/bin/sh'
 
 // The claude SDK's transcript reader (session.import, a chat's title) never looks in the user's own config dir; a
@@ -31,6 +32,14 @@ await Bun.write(
 ;(await import('node:fs')).renameSync(`${gitconfig}.${process.pid}`, gitconfig)
 process.env.GIT_CONFIG_GLOBAL = gitconfig
 process.env.GIT_CONFIG_NOSYSTEM = '1'
+// Nor this machine's gh: the PR polls run every 200 ms (below) and a working item's asks gh about its branch. This gh
+// fails as the real one does on a test's local origin. A test that wants gh puts its own first (fakeGh).
+const bin = `${tmp}/dd-test-bin`
+;(await import('node:fs')).mkdirSync(bin, { recursive: true })
+await Bun.write(`${bin}/gh.${process.pid}`, '#!/bin/sh\necho "gh: none in tests" >&2\nexit 1\n')
+;(await import('node:fs')).chmodSync(`${bin}/gh.${process.pid}`, 0o755)
+;(await import('node:fs')).renameSync(`${bin}/gh.${process.pid}`, `${bin}/gh`)
+process.env.PATH = `${bin}:${process.env.PATH}`
 // Nor opencode's DB or agy's conversations; a test points them at its own (usage-fixtures.ts).
 const { vendorData } = await import('./hostd/usage-scan.ts')
 vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`
@@ -42,10 +51,11 @@ titling.title = async () => {
   throw new Error('auto titles are off in tests')
 }
 
-// The factory line ticks 8× as often, a hub joins 50×: tests wait for a count of ticks (hostd-harness.ts aTick), never
-// for a time.
+// The factory line ticks 8× as often, a hub joins 50×, the PR polls (the line's intake and PR facts, the hub's
+// placing) run every 200 ms: tests wait for a count of ticks or polls (hostd-harness.ts aTick, polls), never for a
+// time. hostd reads them at its start, so every hostd of a run gets the same.
 const { limits } = await import('./hostd/limits.ts')
-Object.assign(limits, { factoryTickMs: 250, hubLeaveMs: 100 })
+Object.assign(limits, { factoryTickMs: 250, hubLeaveMs: 100, prPollMs: 200 })
 
 // Nor the real claude for its login (hostd resolves the account at every adapter start); a test passes its own.
 const { accountProbe } = await import('./hostd/accounts.ts')

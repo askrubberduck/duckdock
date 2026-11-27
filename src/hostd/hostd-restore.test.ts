@@ -20,7 +20,8 @@ const asCall = (c: Awaited<ReturnType<typeof client>>) => ((m: string, p: unknow
 
 test('A pulled, then gone: B takes its archive held, its chats and transcripts back, its repo and worktree cloned', async () => {
   const user = await temp()
-  const saved = process.env.HOME
+  const saved = process.env.HOME,
+    tick = limits.checkpointTickMs
   process.env.HOME = user
   try {
     await withVendorData(user, () =>
@@ -125,7 +126,7 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
       }),
     )
   } finally {
-    limits.checkpointTickMs = 60_000
+    limits.checkpointTickMs = tick
     process.env.HOME = saved
   }
 }, 60_000)

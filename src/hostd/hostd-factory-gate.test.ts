@@ -1,6 +1,6 @@
 // The factory gate (factory.ts propose, gate, autopass): a line builder's proposal waits for the human's go, or the
 // owner's rule's, within the week's cap; a go gets its ticket in the mapped tracker. Scripted agents, a fake gh.
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import {
   AGENT_METHODS,
@@ -12,52 +12,35 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { aTick, cleanup, fakeGh, line, type Mode, until, seats } from './hostd-harness.ts'
+import { aTick, cleanup, fakeFetch, fakeGh, line, linearMove, type Mode, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
 
 // Linear as recorded: the started move (issue, issueUpdate), a create (teams, issueCreate) and its relation.
-let calls: any[] = [],
-  fail: Response | null = null,
+let fail: Response | null = null,
   held: Promise<void> | null = null
-const real = globalThis.fetch
-beforeAll(() => {
-  globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    if (!url.includes('linear.app')) return real(url, init)
-    const body = JSON.parse(String(init!.body)),
-      q: string = body.query
-    calls.push(body)
-    if (fail && q.includes('issueCreate')) return fail.clone()
-    if (held && q.includes('issueCreate')) await held
-    return Response.json({
-      data: q.includes('teams(')
-        ? { teams: { nodes: [{ id: 'team-1' }] } }
-        : q.includes('issueCreate')
-          ? {
-              issueCreate: {
-                success: true,
-                issue: { id: 'uuid-42', identifier: 'ENG-42', url: 'https://linear.app/x/issue/ENG-42' },
-              },
-            }
-          : q.includes('issueRelationCreate')
-            ? { issueRelationCreate: { success: true } }
-            : q.includes('issueUpdate')
-              ? { issueUpdate: { success: true } }
-              : {
-                  issue: {
-                    id: `uuid-${body.variables.id}`,
-                    team: {
-                      states: { nodes: [{ id: 'st-progress', name: 'In Progress', type: 'started', position: 1 }] },
-                    },
-                  },
-                },
-    })
-  }) as typeof fetch
+const calls = fakeFetch(/linear\.app/, async (r) => {
+  const q: string = r.body.query
+  if (fail && q.includes('issueCreate')) return fail.clone()
+  if (held && q.includes('issueCreate')) await held
+  return q.includes('teams(')
+    ? { data: { teams: { nodes: [{ id: 'team-1' }] } } }
+    : q.includes('issueCreate')
+      ? {
+          data: {
+            issueCreate: {
+              success: true,
+              issue: { id: 'uuid-42', identifier: 'ENG-42', url: 'https://linear.app/x/issue/ENG-42' },
+            },
+          },
+        }
+      : q.includes('issueRelationCreate')
+        ? { data: { issueRelationCreate: { success: true } } }
+        : linearMove(r)
 })
-afterAll(() => void (globalThis.fetch = real))
-afterEach(() => void ((calls = []), (fail = null), (held = null)))
-const creates = () => calls.filter((x) => x.query.includes('issueCreate')).length
+afterEach(() => void ((fail = null), (held = null)))
+const creates = () => calls.filter((x) => x.body.query.includes('issueCreate')).length
 // The repo mapped to Linear's ENG, synced here; the project trusted (a create is a write).
 async function mapped(c: Awaited<ReturnType<typeof line>>['c'], p: Awaited<ReturnType<typeof line>>['p']) {
   await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
@@ -260,13 +243,13 @@ test("go with the repo's tracker: a ticket (relates to its source's), the item o
     prompt: 'Extract the store\n\ndo Extract the store',
   })
   expect(await item('FP-1')).toBeUndefined()
-  const made = calls.find((x) => x.query.includes('issueCreate'))
-  expect(made.variables.input).toMatchObject({
+  const made = calls.find((x) => x.body.query.includes('issueCreate'))
+  expect(made!.body.variables.input).toMatchObject({
     teamId: 'team-1',
     title: 'Extract the store',
     description: 'Kind: code\n\ndo Extract the store',
   }) // the ticket is its spec from now on
-  expect(calls.find((x) => x.query.includes('issueRelationCreate')).variables.input).toEqual({
+  expect(calls.find((x) => x.body.query.includes('issueRelationCreate'))!.body.variables.input).toEqual({
     issueId: 'uuid-42',
     relatedIssueId: 'uuid-ENG-1',
     type: 'related',

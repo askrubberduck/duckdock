@@ -40,15 +40,18 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
   ))! // bridges spawned here are this hostd's children
   const cap = limits.outBytes
   limits.outBytes = 256 << 10 // replies carry 64 KB at most
+  const was = process.env.DUCKDOCK_HOME
   process.env.DUCKDOCK_HOME = home
   const driver = createClient(['local']) // drives the chats, also while the client under test is down
   const K = await make(home)
   afterAll(async () => {
+    limits.outBytes = cap
+    if (was === undefined) delete process.env.DUCKDOCK_HOME
+    else process.env.DUCKDOCK_HOME = was
     await K.stop()
     for (const h of driver.hosts()) await driver.removeHost(h.name)
     await server.stop()
     await stopHostd(home)
-    limits.outBytes = cap
     await rm(home, { recursive: true, force: true })
   })
 

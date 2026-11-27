@@ -1,7 +1,7 @@
 // Task kinds (factory.ts result, accept, the gate's research): a document kind's done is its builder's factory_result,
 // reviewed, then accepted or rejected by the human; never a PR. Scripted agents (held: the test ends each turn), a
 // fake gh, Linear's HTTP as recorded.
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import {
   AGENT_METHODS,
@@ -16,47 +16,43 @@ import {
 import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-line.ts'
-import { agent, aTick, cleanup, client, fakeGh, line, start, tracker, until, seats, ids } from './hostd-harness.ts'
+import {
+  agent,
+  aTick,
+  cleanup,
+  client,
+  fakeFetch,
+  fakeGh,
+  line,
+  linearMove,
+  start,
+  tracker,
+  until,
+  seats,
+  ids,
+} from './hostd-harness.ts'
 
 afterEach(cleanup)
 const { ghCalls, ghReset } = fakeGh()
 
-let calls: any[] = [],
-  commentFails = false
-const real = globalThis.fetch
-beforeAll(() => {
-  globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    if (!url.includes('linear.app')) return real(url, init)
-    const body = JSON.parse(String(init!.body)),
-      q: string = body.query
-    calls.push(body)
-    return Response.json({
-      data: q.includes('commentCreate')
-        ? { commentCreate: { success: !commentFails } }
-        : q.includes('issueUpdate')
-          ? { issueUpdate: { success: true } }
-          : {
-              issue: {
-                id: 'uuid-1',
-                team: {
-                  states: {
-                    nodes: [
-                      { id: 'st-progress', name: 'In Progress', type: 'started', position: 1 },
-                      { id: 'st-done', name: 'Done', type: 'completed', position: 2 },
-                    ],
-                  },
-                },
-              },
-            },
-    })
-  }) as typeof fetch
-})
-afterAll(() => void (globalThis.fetch = real))
-afterEach(() => void ((calls = []), (commentFails = false)))
+let commentFails = false
+const calls = fakeFetch(/linear\.app/, (r) =>
+  String(r.body.query).includes('commentCreate')
+    ? { data: { commentCreate: { success: !commentFails } } }
+    : linearMove(
+        r,
+        [
+          { id: 'st-progress', name: 'In Progress', type: 'started', position: 1 },
+          { id: 'st-done', name: 'Done', type: 'completed', position: 2 },
+        ],
+        'uuid-1',
+      ),
+)
+afterEach(() => void (commentFails = false))
 
 // The document's comment on the ticket, not the status's (factory.ts status).
 const isDocComment = (x: any) =>
-  x.query.includes('commentCreate') && x.variables.input.body.includes("'s result, accepted")
+  x.body.query.includes('commentCreate') && x.body.variables.input.body.includes("'s result, accepted")
 const DOC = '# Findings\n\nThe session lookup runs twice per request.'
 
 // ENG-1 of kind on the line, working, its builder's token in hand; envs: each agent start's MCP env.
@@ -315,7 +311,7 @@ test("accept with the repo's tracker: the document as a comment, then done; trac
     await expect(accept('accept')).rejects.toThrow('the line is halted')
     await expect(accept('reject', 'x')).rejects.toThrow('the line is halted')
     await c.call('factory.halt', { project: p.id, on: false })
-    calls = []
+    calls.length = 0
     await accept('accept', 'good')
     if (!tracker) {
       await Bun.sleep(500) // the accept's own tracker write, not a tick's
@@ -323,13 +319,13 @@ test("accept with the repo's tracker: the document as a comment, then done; trac
       continue
     }
     await until(
-      () => (calls.some((x) => x.variables?.input?.stateId === 'st-done') ? true : null),
+      () => (calls.some((x) => x.body.variables?.input?.stateId === 'st-done') ? true : null),
       10_000,
       'the done move',
     )
     const i = calls.findIndex(isDocComment),
-      done = calls.findIndex((x) => x.variables?.input?.stateId === 'st-done')
-    expect(calls[i].variables.input.body).toBe(`duckdock factory: ENG-1's result, accepted (good)\n\n${DOC}`)
+      done = calls.findIndex((x) => x.body.variables?.input?.stateId === 'st-done')
+    expect(calls[i]!.body.variables.input.body).toBe(`duckdock factory: ENG-1's result, accepted (good)\n\n${DOC}`)
     expect(i).toBeLessThan(done)
     await cleanup()
   }
@@ -350,7 +346,7 @@ test("the document is stored redacted, and shown and sent redacted with today's 
   expect((await reach('ENG-1', 'delivered')).result).not.toContain('new-s3cr3t-9921')
   await accept('accept')
   await until(() => (calls.some(isDocComment) ? true : null), 10_000, 'the comment')
-  const body: string = calls.find(isDocComment).variables.input.body
+  const body: string = calls.find(isDocComment)!.body.variables.input.body
   expect(body).toContain('The session lookup runs twice')
   expect([body.includes('old-s3cr3t-4417'), body.includes('new-s3cr3t-9921')]).toEqual([false, false])
 }, 30_000)
@@ -401,15 +397,15 @@ test('the comment is capped whole (header, note, document); a failed comment lea
     await judge(1)
     await reach('ENG-1', 'delivered')
     commentFails = fails
-    calls = []
+    calls.length = 0
     await accept('accept', 'n'.repeat(100))
     if (!fails) {
       await until(
-        () => (calls.some((x) => x.variables?.input?.stateId === 'st-done') ? true : null),
+        () => (calls.some((x) => x.body.variables?.input?.stateId === 'st-done') ? true : null),
         10_000,
         'the done move',
       )
-      const body: string = calls.find(isDocComment).variables.input.body
+      const body: string = calls.find(isDocComment)!.body.variables.input.body
       expect(body.length).toBeLessThanOrEqual(30_000)
       expect(body).toEndWith('(cut here: the whole document is on the line)')
       await cleanup()
@@ -421,7 +417,7 @@ test('the comment is capped whole (header, note, document); a failed comment lea
       "the failure's note",
     )
     await aTick()
-    expect(calls.some((x) => x.variables?.input?.stateId === 'st-done')).toBe(false)
+    expect(calls.some((x) => x.body.variables?.input?.stateId === 'st-done')).toBe(false)
   }
 }, 40_000)
 
@@ -433,7 +429,7 @@ test("accept sends the comment through the repo's mapping alone: unmapped, or an
     await end(0)
     await judge(1)
     await reach('ENG-1', 'delivered')
-    calls = []
+    calls.length = 0
     await accept('accept')
     await Bun.sleep(500) // the accept's own tracker write, not a tick's
     expect(calls).toEqual([])
@@ -451,7 +447,7 @@ test("the acceptor's note is redacted in the comment too", async () => {
   await reach('ENG-1', 'delivered')
   await accept('accept', 'rotate note-s3cr3t-5150 after')
   await until(() => (calls.some(isDocComment) ? true : null), 10_000, 'the comment')
-  const body: string = calls.find(isDocComment).variables.input.body
+  const body: string = calls.find(isDocComment)!.body.variables.input.body
   expect(body).toContain('rotate ')
   expect(body).not.toContain('note-s3cr3t-5150')
 }, 30_000)
