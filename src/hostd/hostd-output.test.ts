@@ -1,10 +1,10 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import type { SessionEvent } from '../protocol.ts'
-import { cleanup, temp, start, client, waitStatus, chat, until, types } from './hostd-harness.ts'
+import { temp, client, waitStatus, chat, until, types, shared } from './hostd-harness.ts'
 import { outputTail } from './sessions-turns.ts'
 
-afterEach(cleanup)
+const h = shared()
 
 test('outputTail: the last lines, a \\r-redrawn line as it shows last, capped', () => {
   expect(outputTail('a\nb\n')).toBe('a\nb')
@@ -21,11 +21,10 @@ const outs = (c: Awaited<ReturnType<typeof client>>, session: string) =>
     .map((n) => n.params as { id: string; tail: string })
 
 test("output, pending: a running shell's and tool call's tail (a call's pending first) goes to the chat's subscribers, redacted, before its end", async () => {
-  const { path } = await start(await temp())
-  const c = await client(path)
+  const c = await h.client()
   await c.call('secret.set', { name: 'TOK', value: 'tok-value-123' })
   const s = await chat(c, await temp(), 'folder', { env: { TOK: '${secret:TOK}' } } as any)
-  const other = await client(path)
+  const other = await h.client()
   await c.call('session.events', { session: s.id, since: 0 }) // subscribes
 
   await c.call('session.send', { session: s.id, text: '!out tok-value-123' })
@@ -61,12 +60,11 @@ test("output, pending: a running shell's and tool call's tail (a call's pending 
 })
 
 test("live: the answer as it is written goes to the chat's subscribers alone, whole and then what it gained, redacted, a line without its newline too; never logged", async () => {
-  const { path } = await start(await temp())
-  const c = await client(path)
+  const c = await h.client()
   await c.call('secret.set', { name: 'TOK', value: 'tok-value-123' })
   await c.call('settings.setHost', { patch: { stream: true } }) // live text, off by default
   const s = await chat(c, await temp(), 'folder', { env: { TOK: '${secret:TOK}' } } as any)
-  const other = await client(path)
+  const other = await h.client()
   await c.call('session.events', { session: s.id, since: 0 }) // subscribes
   await c.call('session.send', { session: s.id, text: '!stream the key is tok-value-123 and then some more' })
   await waitStatus(c, s.id, 'idle')
@@ -84,12 +82,11 @@ test("live: the answer as it is written goes to the chat's subscribers alone, wh
 // A client that subscribes mid-block drops its gains till a whole one: hostd sends it the open block whole at once,
 // not at the next LIVE_FULL_MS, so its text does not freeze.
 test('live: a late subscriber gets the open block whole', async () => {
-  const { path } = await start(await temp())
-  const c = await client(path)
+  const c = await h.client()
   await c.call('settings.setHost', { patch: { stream: true } })
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.events', { session: s.id, since: 0 })
-  const late = await client(path)
+  const late = await h.client()
   await c.call('session.send', { session: s.id, text: '!stream the quick brown fox jumps over the lazy dog again' })
   await until(() => c.notes.some((n) => n.method === 'live')) // the block is open, its second half 300 ms away
   await late.call('session.events', { session: s.id, since: 0 })
@@ -102,8 +99,7 @@ test('live: a late subscriber gets the open block whole', async () => {
 
 // A catch-up read of a chat already subscribed sends no open block whole again: only a new subscriber needs it.
 test('live: a catch-up read by a subscriber sends no block whole again', async () => {
-  const { path } = await start(await temp())
-  const c = await client(path)
+  const c = await h.client()
   await c.call('settings.setHost', { patch: { stream: true } })
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.events', { session: s.id, since: 0 })
@@ -118,8 +114,7 @@ test('live: a catch-up read by a subscriber sends no block whole again', async (
 // A call a running background task carries on (a codex terminal) keeps its output past its turn: it streams on to the
 // chat's subscribers, and session.taskOutput reads it, the task having no output file.
 test("output: a background task's call streams past its turn; taskOutput reads its tail", async () => {
-  const { path } = await start(await temp())
-  const c = await client(path)
+  const c = await h.client()
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.events', { session: s.id, since: 0 })
   await c.call('session.send', { session: s.id, text: '!bgout listening on 3000' })

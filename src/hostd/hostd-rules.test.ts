@@ -1,16 +1,15 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { SessionEvent, SettingsView } from '../protocol.ts'
-import { chat, cleanup, client, manual, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { chat, manual, temp, until, waitStatus, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
+const h = shared()
 
 test("the rules answer an ask chat's request before the human: the call and the rule stay in the log; a repo's allow is ignored", async () => {
-  const home = await temp(),
-    m = manual(),
-    c = await client((await start(home, m.factory)).path),
+  const m = manual(),
+    c = await (h.use(m.factory), h.client()),
     dir = await temp()
   mkdirSync(join(dir, '.duckdock'))
   writeFileSync(
@@ -61,7 +60,7 @@ test("the rules answer an ask chat's request before the human: the call and the 
 })
 
 test("a rule's edit replaces it whole: the old one's tool, why and examples do not stay", async () => {
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   const was = { decision: 'deny', tool: 'Bash', why: 'x', match: [['Bash']] }
   await c.call('settings.setHost', { patch: { permissions: { rules: { k: was } } } })
   await c.call('settings.setHost', {
