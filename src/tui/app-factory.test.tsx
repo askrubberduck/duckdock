@@ -185,6 +185,8 @@ test("/factory: a card's act each: keep a dispute, accept a document and a PR, g
       s.includes('⚖ The builder disputes c2')
       && s.includes('the export runs under 1 s for 10k rows')
       && s.includes('speed is another ticket')
+      && s.includes("The reviewer's evidence")
+      && s.includes('timed 1.8 s on the fixture')
       && s.includes('k Keep · d Drop the criterion'),
   )
   await pick(h, 'k', 'k Keep')
