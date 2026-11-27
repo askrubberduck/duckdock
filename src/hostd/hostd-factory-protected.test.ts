@@ -1,17 +1,16 @@
 // Protected paths (factory.ts touched): a reviewed item whose branch touches one is reviewed first, and a pass goes
 // to the human instead of a PR; an unreviewed one goes to the human at its claim. Scripted agents and a fake gh.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { AdapterFactory, Session } from '../protocol.ts'
 import { git } from './git.ts'
-import { aTick, cleanup, commit, fakeGh, ids, line, until, type Reviewer, seats } from './hostd-harness.ts'
+import { aTick, commit, fakeGh, ids, line, until, type Reviewer, seats, shared } from './hostd-harness.ts'
 type Client = Awaited<ReturnType<typeof line>>['c']
 
-afterEach(cleanup)
-
 const { ghCalls, ghReset, prIs } = fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 const prs = () => ghCalls().filter((l) => l.startsWith('pr '))
 const reviewer = (revs: Reviewer[]) =>
   until(() => (revs[0]?.sends.length ? revs[0]! : null), 10_000, "the reviewer's prompt")
@@ -28,10 +27,9 @@ const answer = async (c: Client, i: Reviewer, fail: string[] = []) => {
 test('not reviewed: a commit under .github/ waits for the human at its claim, no PR', async () => {
   ghReset()
   const cwds: string[] = []
-  const { c, p, a, reach } = await line(
+  const { c, p, a, reach } = await h.line(
     'held',
     {},
-    undefined,
     (f): AdapterFactory =>
       async (o) => (cwds.push(o.cwd), f(o)),
   )
@@ -55,7 +53,7 @@ test('not reviewed: a commit under .github/ waits for the human at its claim, no
 
 test('reviewed: a protected change gets its reviewer; the pass waits for the human, whose PR carries the table and merges past M1', async () => {
   ghReset()
-  const { c, p, a, reach, item } = await line('commit', { ...seats(1), protected: ['f*.txt'], merge: {} })
+  const { c, p, a, reach, item } = await h.line('commit', { ...seats(1), protected: ['f*.txt'], merge: {} })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
   const i = await reviewer(a.revs)
   expect((await item('ENG-2')).state).toBe('reviewing')
@@ -81,7 +79,7 @@ test('reviewed: a protected change gets its reviewer; the pass waits for the hum
 }, 30_000)
 
 test('reviewed: a failing review of a protected change goes back to the builder, not to the human', async () => {
-  const { c, p, a, list } = await line('commit', { ...seats(1), protected: ['f*.txt'] })
+  const { c, p, a, list } = await h.line('commit', { ...seats(1), protected: ['f*.txt'] })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
   await answer(c, await reviewer(a.revs), ['c1'])
   await until(
@@ -94,7 +92,7 @@ test('reviewed: a failing review of a protected change goes back to the builder,
 
 test("a protected change never raises the human's class", async () => {
   ghReset()
-  const { c, p, reach } = await line('commit', { protected: ['f*.txt'] })
+  const { c, p, reach } = await h.line('commit', { protected: ['f*.txt'] })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-9' })
   await c.call('factory.class', { project: p.id, key: 'ENG-9', class: 'light' })
   const it = await reach('ENG-9', 'waiting-human')

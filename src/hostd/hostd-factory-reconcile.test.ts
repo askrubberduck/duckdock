@@ -1,15 +1,15 @@
 // The line kept as the tracker has it (factory-gate.ts intakePoll): an item not started whose ticket is done or
 // canceled in the tracker leaves as done outside, its dependents' blocks cleared. Scripted agents, the tracker as a
 // relaying client has it (hostd-harness tracker).
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { cleanup, fakeGh, line, polls, until } from './hostd-harness.ts'
+import { fakeGh, polls, until, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
 fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 test('a queued or proposed item whose ticket is done in the tracker leaves, done outside; its dependent is unblocked', async () => {
-  const { tk, enqueue, item, list } = await line('hang', { wip: 1 })
+  const { tk, enqueue, item, list } = await h.line('hang', { wip: 1 })
   await enqueue('ENG-0') // working, hangs: holds the one place
   await until(async () => ((await item('ENG-0')).state === 'working' ? true : null), 10_000, 'ENG-0 working')
   await enqueue('ENG-1')
@@ -37,7 +37,7 @@ test('a queued or proposed item whose ticket is done in the tracker leaves, done
 }, 30_000)
 
 test("one started then queued again is the human's: never dropped by its ticket; a deferred one is", async () => {
-  const { c, p, tk, enqueue, item } = await line('hang', { wip: 1 })
+  const { c, p, tk, enqueue, item } = await h.line('hang', { wip: 1 })
   await enqueue('ENG-1')
   await until(async () => ((await item('ENG-1')).state === 'working' ? true : null), 10_000, 'ENG-1 working')
   await c.call('factory.stop', { project: p.id, key: 'ENG-1' })

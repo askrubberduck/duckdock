@@ -2,18 +2,18 @@
 // gate unless a [[factory.writes]] rule covers it; the go writes the checked rows in order (applied, or dropped at a
 // tracker error naming what ran), refused for a row whose ticket changed since. Scripted agents, a fake gh, the tracker
 // as a relaying client has it (hostd-harness tracker).
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import type { FactoryDecision, FactoryItem, TrackerArgs } from '../protocol.ts'
-import { aTick, cleanup, fakeGh, line, until, type Mode, seats } from './hostd-harness.ts'
+import { aTick, fakeGh, until, type Mode, seats, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
 fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 // ENG-1 on the line in mode, its builder's token in hand; the project trusted (a write is one). wrote: the writes the
 // tracker took (the line's own moves and status comments left out).
 async function builder(mode: Mode = 'hang', factory: object = {}) {
-  const l = await line(mode, factory)
+  const l = await h.line(mode, factory)
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   const wrote: [string, TrackerArgs][] = []
   l.tk.write = (op, args) => {
