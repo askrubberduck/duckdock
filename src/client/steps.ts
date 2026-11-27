@@ -18,6 +18,7 @@ import {
   duckActOf,
   duckGlyph,
   duckRow,
+  readLines,
   toolArg,
   toolLabel,
   type Change,
@@ -35,6 +36,8 @@ export interface Step {
   ms?: number // call to result
   done: boolean // its result came
   files?: string[] // a read's: the files it read
+  instruction?: string // an instruction file's path (.agents/rules/*.md, AGENTS.md, …)
+  fromRead?: true // a skill step recognized from a file read (readNote counts its lines when output exists)
   act?: DuckAct // a duckdock call's (tools.ts)
   glyph?: string // a duckdock call not failed: its row's mark, its title its verb, its preview what it names
   saw?: string // a duckdock read's not failed: what it read, as its fold says it
@@ -91,6 +94,10 @@ const LIVE: Partial<Record<StepKind, MsgKey>> = {
   search: 'step.searchLive',
 }
 const WRITE = /^(write|write_file|write_to_file)$/i
+// A read of a skill or an instruction file (agy's read_file, codex, claude): shown as a skill or an instruction.
+const SKILL_FILE = /(?:^|[/\\])skills[/\\]([^/\\]+)[/\\]SKILL\.md$/i
+const INSTRUCTION_FILE =
+  /(?:^|[/\\])(?:\.(?:agents|claude|gemini)[/\\]rules[/\\](.+\.md)|((?:AGENTS|CLAUDE|GEMINI)\.md))$/i
 
 // A call (or, before it comes, an approval's tool and input) with its result once it came: the result's diff, else
 // one worked out from the call (an older log, an import). Its preview: the file it works on, at the line its first
@@ -104,11 +111,19 @@ export function stepOf(
   // caller does not know: a subagent's latest step, a fold): the done one
   runs?: boolean,
 ): Step {
-  const kind = kindIn(c),
+  const baseKind = kindIn(c),
     { name, input } = c
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const readPath =
+    baseKind === 'read' && (c.locations?.length ?? 0) <= 1
+      ? (c.locations?.[0]?.path ?? str(o.file_path) ?? str(o.filePath) ?? str(o.path) ?? str(o.Path))
+      : undefined
+  const skillFile = readPath ? SKILL_FILE.exec(readPath)?.[1] : undefined
+  const instMatch = !skillFile && readPath ? INSTRUCTION_FILE.exec(readPath) : null
+  const instruction = instMatch ? (instMatch[1] ?? instMatch[2]) : undefined
+  const kind: StepKind = skillFile ? 'skill' : baseKind
   const change = r && !r.isError ? (r.diff ? diffChange(r.diff, r.patchCut) : changeOf(name, input, r.output)) : null
-  const skill = kind === 'skill' ? (str(o.skill) ?? str(o.name)) : undefined
+  const skill = kind === 'skill' ? (skillFile ?? str(o.skill) ?? str(o.name)) : undefined
   const act = duckActOf(name),
     duck = act && !r?.isError ? duckRow(name, input, r?.output, runs) : undefined // a failed one: today's row
   const title = duck
@@ -116,15 +131,17 @@ export function stepOf(
     : oneLine(
         str(o.description)
           ?? skill
-          ?? (change
-            ? t(change.write ? 'step.write' : 'step.edit')
-            : !r && runs !== undefined && kind === 'edit'
-              ? t(WRITE.test(name) ? (runs ? 'step.writeLive' : 'step.write') : runs ? 'step.editLive' : 'step.edit')
-              : !r && runs && LIVE[kind]
-                ? t(LIVE[kind])
-                : kind === 'read' && (r || runs === undefined)
-                  ? t('step.read')
-                  : toolLabel(name)),
+          ?? (instruction
+            ? t('step.instruction')
+            : change
+              ? t(change.write ? 'step.write' : 'step.edit')
+              : !r && runs !== undefined && kind === 'edit'
+                ? t(WRITE.test(name) ? (runs ? 'step.writeLive' : 'step.write') : runs ? 'step.editLive' : 'step.edit')
+                : !r && runs && LIVE[kind]
+                  ? t(LIVE[kind])
+                  : kind === 'read' && (r || runs === undefined)
+                    ? t('step.read')
+                    : toolLabel(name)),
       )
   // each file at its line: its own diff's, else (one file) the only diff's, whatever path that names
   const ls = kind === 'read' || kind === 'edit' ? (c.locations ?? []) : []
@@ -137,7 +154,13 @@ export function stepOf(
     })
     .join(', ')
   const preview = oneLine(
-    duck ? duck.what : kind === 'skill' ? (str(o.args) ?? '') : where || change?.path || toolArg(name, input),
+    duck
+      ? duck.what
+      : kind === 'skill'
+        ? (str(o.args) ?? '')
+        : instruction
+          ? instruction
+          : where || change?.path || toolArg(name, input),
   )
   return {
     kind,
@@ -149,26 +172,47 @@ export function stepOf(
     ...(act && { act }),
     ...(duck && { glyph: duckGlyph(name)! }),
     ...(duck?.saw && { saw: duck.saw }),
-    ...(kind === 'read' && { files: ls.length ? ls.map((l) => l.path) : [str(o.file_path) ?? str(o.path) ?? preview] }),
+    ...(skillFile && { fromRead: true as const }),
+    ...(instruction && { instruction: readPath }),
+    ...(kind === 'read' && !instruction && { files: ls.length ? ls.map((l) => l.path) : [readPath ?? preview] }),
     ...(r?.isError && { error: errorLine(r.output) }),
     ...(r?.ts !== undefined && at !== undefined && { ms: r.ts - at }),
   }
 }
 
-// A fold's caption: what its steps did, what they read (duckdock's reads, then files, each once), searches, edits, other
-// tools, then commands ("read 3 files, 1 command", "read DD-1, the board, 2 files", "9 commands, 1 ✕"). The ✕ counts every
-// failed step; a success has no mark.
+// A read step's line count as its row shows it: none when the agent sent no output (agy's read_file).
+export const readNote = (s: Pick<Step, 'kind' | 'isError' | 'fromRead'>, out: string, bad = s.isError) => {
+  if ((s.kind !== 'read' && !s.fromRead) || bad) return ''
+  const n = readLines(out)
+  return n ? tn('tool.read', n) : ''
+}
+
+// A fold's caption: what its steps did, what they read (duckdock's reads, then files, each once), skills, instructions,
+// searches, edits, other tools, then commands ("read 3 files, 1 command", "read DD-1, the board, 2 files", "9 commands, 1 ✕").
+// The ✕ counts every failed step; a success has no mark.
 export function foldCaption(steps: Step[]) {
   const n = (k: StepKind) => steps.filter((s) => s.kind === k).length
   const failed = steps.filter((s) => s.isError).length,
     files = new Set(steps.flatMap((s) => s.files ?? [])).size,
+    skills = new Set(steps.filter((s) => s.kind === 'skill').map((s) => s.title)).size,
+    instructions = new Set(steps.flatMap((s) => (s.instruction ? [s.instruction] : []))).size,
     cmds = n('shell'),
     saw = [...new Set(steps.flatMap((s) => s.saw ?? []))],
-    other = steps.length - n('read') - n('search') - n('edit') - n('think') - cmds - steps.filter((s) => s.saw).length // a failed read counts as a tool
+    other =
+      steps.length
+      - n('read')
+      - n('skill')
+      - n('search')
+      - n('edit')
+      - n('think')
+      - cmds
+      - steps.filter((s) => s.saw).length // a failed read counts as a tool
   return [
     saw.length
       ? t('fold.readOf', { what: [...saw, files && tn('count.files', files)].filter(Boolean).join(', ') })
       : files && tn('fold.read', files),
+    skills && tn('fold.skill', skills),
+    instructions && tn('fold.instruction', instructions),
     n('search') && tn('fold.search', n('search')),
     n('edit') && tn('fold.edit', n('edit')),
     other && tn('chat.tools', other),

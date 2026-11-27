@@ -30,6 +30,7 @@ import {
   failReason,
   liveLines,
   quietOut,
+  readNote,
   runEnd,
   type StepKind,
   stepOf,
@@ -49,7 +50,7 @@ import {
   type Key,
   timer,
 } from '../client/store.ts'
-import { disputeState, type FactorySay, planHead, readLines } from '../client/tools.ts'
+import { disputeState, type FactorySay, planHead } from '../client/tools.ts'
 import {
   type Item,
   type Ev,
@@ -345,7 +346,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
   const out = x.result?.output ?? ''
   const [first, ...rest] = out.split('\n')
   const ch = s.change
-  const read = s.kind === 'read' && !!x.result && !bad
+  const read = x.result ? readNote(s, out, bad) : ''
   const cmd = str((input as { command?: unknown } | null)?.command)
   const shell = s.kind === 'shell',
     live = liveOf(compact ? undefined : k, x.id, x.call?.ts, spin)
@@ -369,7 +370,8 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
           !compact
           && !ch
           && !(s.act && !s.error)
-          && !(s.error && !why) && (
+          && !(s.error && !why)
+          && (why || read || out) && (
             <span className={`hint${why || read ? '' : ' out'}`}>
               {why ? (
                 <>
@@ -377,7 +379,7 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
                   {shell && x.result && ' ·'}
                 </>
               ) : read ? (
-                tn('tool.read', readLines(out))
+                read
               ) : (
                 <>
                   {first}

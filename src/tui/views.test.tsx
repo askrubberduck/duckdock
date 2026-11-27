@@ -1962,3 +1962,54 @@ test("an open Agent in a fold shows its sub-agent's latest words as they come", 
   expect(after).toContain('second live words')
   expect(after).not.toContain('first live words')
 })
+
+test('read steps in TUI: empty output hides the line count; skills and instructions render their own rows', async () => {
+  setLang('en')
+  const { f, s } = await frame(
+    [
+      {
+        type: 'tool_call',
+        id: 'r1',
+        name: 'read_file',
+        input: { Path: '/repo/a.ts' },
+        locations: [{ path: '/repo/a.ts' }],
+      },
+      { type: 'tool_result', id: 'r1', output: '', isError: false },
+      { type: 'assistant_text', text: 'between 1' },
+      {
+        type: 'tool_call',
+        id: 'r2',
+        name: 'read',
+        input: { path: '/repo/b.ts' },
+        locations: [{ path: '/repo/b.ts' }],
+      },
+      { type: 'tool_result', id: 'r2', output: '1→a\n2→b\n', isError: false },
+      { type: 'assistant_text', text: 'between 2' },
+      {
+        type: 'tool_call',
+        id: 's1',
+        name: 'read_file',
+        input: { Path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' },
+        locations: [{ path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' }],
+      },
+      { type: 'tool_result', id: 's1', output: '', isError: false },
+      { type: 'assistant_text', text: 'between 3' },
+      {
+        type: 'tool_call',
+        id: 'i1',
+        name: 'read_file',
+        input: { Path: '/repo/.agents/rules/frontends.md' },
+        locations: [{ path: '/repo/.agents/rules/frontends.md' }],
+      },
+      { type: 'tool_result', id: 'i1', output: '', isError: false },
+    ],
+    false,
+    80,
+  )
+  s.renderer.destroy()
+  expect(f).not.toContain('Read 0 lines')
+  expect(f).toContain('Read 2 lines')
+  expect(f).toContain('✦ caveman-help')
+  expect(f).toContain('≡ Instruction')
+  expect(f).toContain('frontends.md')
+})

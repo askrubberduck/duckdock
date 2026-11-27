@@ -1363,3 +1363,75 @@ test('a delivered message leaves the model; the tools around it fold as one', ()
   expect(kinds(turn!.items)).toEqual(['tool', 'tool', 'tool', 'text'])
   expect(kinds(collapse(turn!))).toEqual(['group', 'text'])
 })
+
+test('read steps: empty output hides the line count; skills and instructions show their own titles', () => {
+  setLang('en')
+  const render = (c: Extract<AgentEvent, { type: 'tool_call' }>, output = '') => {
+    const [t1] = groupTurns(
+      evs(
+        { type: 'turn_start', turn: 1 },
+        c,
+        { type: 'tool_result', id: c.id, output, isError: false },
+        { type: 'turn_end', turn: 1 },
+      ),
+    )
+    return renderToString(createElement(ItemView, { i: t1!.items[0]!, running: false })).replace(/<!-- -->/g, '')
+  }
+  const emptyRead = render({
+    type: 'tool_call',
+    id: 'r1',
+    name: 'read_file',
+    input: { Path: '/repo/a.ts' },
+    locations: [{ path: '/repo/a.ts' }],
+  })
+  expect(emptyRead).toContain('<b>Read</b>')
+  expect(emptyRead).not.toContain('Read 0 lines')
+  expect(emptyRead).not.toContain('class="hint')
+
+  const fullRead = render(
+    {
+      type: 'tool_call',
+      id: 'r2',
+      name: 'Read',
+      input: { file_path: '/repo/a.ts' },
+      locations: [{ path: '/repo/a.ts' }],
+    },
+    '     1→one\n     2→two\n',
+  )
+  expect(fullRead).toContain('<span class="hint">Read 2 lines</span>')
+
+  const skill = render({
+    type: 'tool_call',
+    id: 's1',
+    name: 'read_file',
+    input: { Path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' },
+    locations: [{ path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' }],
+  })
+  expect(skill).toContain('<b>caveman-help</b>')
+  expect(skill).not.toContain('Read 0 lines')
+
+  const claudeSkillRead = render(
+    {
+      type: 'tool_call',
+      id: 's2',
+      name: 'Read',
+      input: { file_path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' },
+      locations: [{ path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' }],
+    },
+    '     1→---\n     2→name: caveman-help\n',
+  )
+  expect(claudeSkillRead).toContain('<b>caveman-help</b>')
+  expect(claudeSkillRead).toContain('<span class="hint">Read 2 lines</span>')
+  expect(claudeSkillRead).not.toContain('1→---')
+
+  const inst = render({
+    type: 'tool_call',
+    id: 'i1',
+    name: 'read_file',
+    input: { Path: '/repo/.agents/rules/frontends.md' },
+    locations: [{ path: '/repo/.agents/rules/frontends.md' }],
+  })
+  expect(inst).toContain('<b>Instruction</b>')
+  expect(inst).toContain('frontends.md')
+  expect(inst).not.toContain('Read 0 lines')
+})
