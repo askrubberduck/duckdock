@@ -319,7 +319,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     append,
     images,
     attachments,
-    notify: (id) => broadcast('session', must(id)),
+    // a limit cleared on an idle chat (dismissed, resumed by hand) lets the queue go: no setStatus comes
+    notify: (id) => {
+      broadcast('session', must(id))
+      if (!limits.has(id)) drainSoon(id)
+    },
     before: (id) => lives.get(id)?.ending,
     prepare: (s) => (mods().liveWs(s.workspace.id), notReleased(s)),
     relayOf: (id, relay) => mods().replayRelay(id, relay),
@@ -449,15 +453,17 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     broadcast('session', must(id))
     if (settled(status) && !limits.has(id)) mods().boardSettled(id)
     if (status === 'error') msgQueue.pause(id)
-    // The queue's one trigger: every way to idle passes here (a turn's end, a deny, a dismissed plan, a stop).
-    if (status === 'idle')
-      queueMicrotask(() => {
-        try {
-          msgQueue.drain(id)
-        } catch (e) {
-          console.warn(`duckdock hostd: queue: ${(e as Error)?.message ?? e}`)
-        }
-      })
+    // The queue's trigger: every way to idle passes here (a turn's end, a deny, a dismissed plan, a stop); else a limit's end.
+    if (status === 'idle') drainSoon(id)
+  }
+  function drainSoon(id: SessionId) {
+    queueMicrotask(() => {
+      try {
+        msgQueue.drain(id)
+      } catch (e) {
+        console.warn(`duckdock hostd: queue: ${(e as Error)?.message ?? e}`)
+      }
+    })
   }
   // A turn still waiting on an approval or question of the chat's, else just running.
   const turnStatus = (l: Live): SessionStatus => (l.asks.size ? 'needs-approval' : 'working')
