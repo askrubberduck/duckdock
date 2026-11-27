@@ -6,7 +6,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import type { CheckStep } from '../client/deploy.ts'
 import { kv } from '../client/sshconfig.ts'
 import { settle } from './factory-harness.tsx'
-import { CheckList, formErrors, formOf, HostForm, put, useCheck } from './hostform.tsx'
+import { CheckList, formErrors, formOf, HostForm, keyFileError, put, useCheck, withKey } from './hostform.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out))
@@ -58,7 +58,7 @@ test("no Name field (Settings › Connection): the Host line's errors show on th
   expect(Object.keys(formErrors('Host a*\n  HostName h'))).toEqual(['name']) // the dialog: its Name field says it
 })
 
-async function render(start: string, alias?: string) {
+async function render(start: string, alias?: string, more: Partial<Parameters<typeof HostForm>[0]> = {}) {
   let el: ReactNode,
     raw = ''
   function Host() {
@@ -74,6 +74,7 @@ async function render(start: string, alias?: string) {
       ],
       alias,
       expert: true,
+      ...more,
     })
     return <text>form</text>
   }
@@ -221,4 +222,26 @@ test('a root login warns at its connect step and offers the pick; another uid do
   radios[2]!.props.onChange()
   expect(picked).toEqual(['bypass'])
   expect(all(CheckList({ c: ok('1000'), ...props })).some((e) => e.props.fix)).toBe(false)
+})
+
+// Add host's new key: the menu's last item turns it on; a key picked after it turns it off, and the block keeps that
+// key's line, not the new one's IdentitiesOnly.
+test('the key menu offers a new key; an existing key picked after it ends it', async () => {
+  const on: boolean[] = []
+  const f = await render(withKey('Host b\n  HostName h', '~/.ssh/b_ed25519'), undefined, {
+    fresh: { on: true, path: '~/.ssh/b_ed25519', set: (v) => void on.push(v) },
+  })
+  const items = () => f.find((e) => typeof e.props.items === 'function').props.items()
+  expect(items().at(-1)).toMatchObject({ label: 'Create a new ed25519 key', hint: '~/.ssh/b_ed25519', checked: true })
+  expect(f.byId('hf-key').props.readOnly).toBe(true)
+  await act(async () =>
+    items()
+      .find((i: { label?: string }) => i?.label === '~/.ssh/id_rsa')
+      .act(),
+  )
+  await f.settle()
+  expect(on).toEqual([false])
+  expect(f.raw()).toContain('IdentityFile ~/.ssh/id_rsa')
+  expect(keyFileError('id_rsa', [{ path: '~/.ssh/id_rsa', agent: false }])).toContain('~/.ssh/id_rsa exists')
+  expect(keyFileError('a/b', [])).not.toBe('')
 })

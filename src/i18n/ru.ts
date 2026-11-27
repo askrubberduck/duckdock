@@ -468,6 +468,24 @@ export const ru: Record<keyof typeof en, string> = {
   'host.new': 'Новый хост',
   'host.reads': 'читает ~/.ssh/config',
   'host.writes': 'пишет в ~/.config/duckdock/ssh_config',
+  'host.writesUser': 'пишет в ~/.ssh/config',
+  'host.toSsh': 'Записать в ~/.ssh/config',
+  'host.toSshHelp':
+    'Блок Host попадёт в ~/.ssh/config с пометкой duckdock. Команда ssh {name} будет работать в любом терминале.',
+  'host.f.fresh': 'Создать новый ключ ed25519',
+  'host.f.freshHelp':
+    'Ключа ещё нет на сервере. При проверке вы один раз войдёте по паролю. duckdock добавит ключ в authorized_keys.',
+  'host.f.keyFile': 'Имя файла ключа',
+  'host.f.keyFileHelp': 'Пока вы не меняли имя, оно следует за полем «Имя».',
+  'host.err.keyFile': 'Имя файла: буквы, цифры, «.», «_» и «-»',
+  'host.err.keyTaken': 'Файл ~/.ssh/{name} есть. Выберите его в списке ключей или дайте другое имя',
+  'host.key.wait': 'ждёт пароль в терминале',
+  'host.key.waitHead': 'ждёт пароль',
+  'host.key.passNote':
+    'Введите пароль в терминале и нажмите Enter. duckdock не сохраняет пароль. Ключи на сервере остаются.',
+  'host.key.passFail':
+    'Вход не прошёл: неверный пароль, или сервер принимает только ключи. Попробуйте снова или выберите ключ, который уже есть на сервере.',
+  'host.key.retry': 'Войти снова',
   'host.filter': 'фильтр алиасов',
   'host.listLabel': 'Алиасы в ~/.ssh/config',
   'host.added': 'добавлен',
@@ -478,7 +496,7 @@ export const ru: Record<keyof typeof en, string> = {
   'host.noMatch': 'Нет алиасов по «{q}»',
   'host.noMatchNote': 'Алиасы берутся из ~/.ssh/config. Хост, которого там нет, добавьте в «Новый хост».',
   'host.footNote':
-    'Блоки с шаблонами вроде Host * действуют на все хосты и не показаны. duckdock читает этот файл и никогда его не меняет.',
+    'Блоки с шаблонами вроде Host * действуют на все хосты и не показаны. duckdock меняет в этом файле только свои блоки с пометкой.',
   'host.expert': 'Эксперт',
   'host.check': 'Проверить',
   'host.checking': 'Проверка…',
@@ -565,7 +583,7 @@ export const ru: Record<keyof typeof en, string> = {
   'host.root.fixFailed': 'Хост добавлен, но настройка для root не записана: {why}',
   'host.root.banner': 'hostd работает под root. Claude не запустится в режиме bypass: чаты, фабрика, ревью и views.',
   'host.root.toAuto': 'Режим auto',
-  'host.ro': 'Задан в ~/.ssh/config. duckdock читает этот файл и никогда его не меняет.',
+  'host.ro': 'Задан в ~/.ssh/config. duckdock меняет там только свои блоки с пометкой.',
   'host.adopt': 'Скопировать в duckdock для правки',
   'host.adopted': '{host} скопирован в ~/.config/duckdock/ssh_config',
   'host.file': '~/.config/duckdock/ssh_config · Host {host}',

@@ -35,7 +35,12 @@ import {
   formErrors,
   formOf,
   HostForm,
+  KeyFileField,
+  keyFileError,
+  KeyLogin,
+  put,
   rootLogin,
+  withKey,
   useCheck,
   type RootPick,
 } from './hostform.tsx'
@@ -851,25 +856,74 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
   const [busy, setBusy] = useState(false)
   const [log, setLog] = useState('')
   const [err, setErr] = useState('')
+  // New host's new key: its file name (null: follows the Name field), the path made already, its login's argv
+  const [fresh, setFresh] = useState(false)
+  const [keyFile, setKeyFile] = useState<string | null>(null)
+  const [made, setMade] = useState('')
+  const [making, setMaking] = useState(false)
+  const [login, setLogin] = useState<string[] | null>(null)
+  const [toSsh, setToSsh] = useState(false)
   const isNew = mode === 'new',
     aliases = list ?? []
-  const ok = isNew ? !Object.keys(formErrors(raw, { taken: (n) => aliases.some((a) => a.alias === n) })).length : !!sel
+  const file = keyFile ?? `${aliasOf(raw) || 'server-1'}_ed25519`,
+    keyPath = `~/.ssh/${file}`,
+    fileErr = isNew && fresh && made !== keyPath ? keyFileError(file, keys ?? []) : ''
+  const block = isNew && fresh ? withKey(raw, keyPath) : raw
+  const ok = isNew
+    ? !Object.keys(formErrors(block, { taken: (n) => aliases.some((a) => a.alias === n) })).length && !fileErr
+    : !!sel
   const name = isNew ? aliasOf(raw) : sel,
     st = check && checkState(check)
   const picked = aliases.find((a) => a.alias === sel)
-  const runCheck = () => {
+  const target = isNew ? { raw: block } : { alias: sel }
+  const runCheck = async () => {
     setErr('')
+    setLogin(null)
+    if (isNew && fresh && made !== keyPath) {
+      setMaking(true)
+      try {
+        setMade((await client.newSshKey(file)).path)
+        setKeyFile(file) // made: its name no longer follows the Name field
+      } catch (e) {
+        return setErr(msg(e))
+      } finally {
+        setMaking(false)
+      }
+    }
     startCheck(
-      (step, signal) => client.checkSsh(isNew ? { raw } : { alias: sel }, step, signal),
+      (step, signal) => client.checkSsh(target, step, signal),
       (e) => setErr(msg(e)),
     )
   }
+  // A new key the host refuses: the one password login that puts it there, then the check again.
+  const denied =
+    isNew
+    && fresh
+    && made === keyPath
+    && check?.connect?.state === 'fail'
+    && /Permission denied/i.test(check.connect.why ?? '')
+  // denied alone: target and keyPath change only with an edit, and an edit resets the check (denied goes false first)
+  useEffect(() => {
+    if (!denied || login) return
+    let live = true
+    client.sshKeyLogin(target, keyPath).then(
+      (r) => live && setLogin(r.argv),
+      (e: unknown) => live && setErr(msg(e)),
+    )
+    return () => void (live = false)
+  }, [denied])
+  const edit = (r: string) => (setRaw(r), resetCheck(), setLogin(null))
   const add = () => {
     setBusy(true)
     setLog('')
     setErr('')
     client
-      .addHost(name, (s) => setLog((l) => l + s + (s.endsWith('\n') ? '' : '\n')), isNew ? raw : undefined)
+      .addHost(
+        name,
+        (s) => setLog((l) => l + s + (s.endsWith('\n') ? '' : '\n')),
+        isNew ? block : undefined,
+        isNew && toSsh,
+      )
       .then(
         () => {
           notify(t('host.addedToast', { host: name }), 'ok')
@@ -913,17 +967,54 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
             ]}
           />
           <span className="grow" />
-          <span className="dlg-src">{t(isNew ? 'host.writes' : 'host.reads')}</span>
+          <span className="dlg-src">{t(isNew ? (toSsh ? 'host.writesUser' : 'host.writes') : 'host.reads')}</span>
         </div>
       </div>
       <div className="dlg-body">
         {isNew ? (
           <HostForm
-            raw={raw}
-            set={(r) => (setRaw(r), resetCheck())}
+            raw={block}
+            set={edit}
             aliases={aliases}
             keys={keys ?? []}
             expert={expert}
+            fresh={{
+              on: fresh,
+              path: keyPath,
+              set: (on) => (
+                setFresh(on),
+                on
+                  || setRaw((r) => {
+                    const x = put(r, 'identitiesonly', '')
+                    return formOf(x).key === keyPath ? put(x, 'identityfile', '') : x
+                  }),
+                resetCheck(),
+                setLogin(null)
+              ),
+            }}
+            after={
+              <>
+                {fresh && (
+                  <KeyFileField
+                    name={file}
+                    err={fileErr}
+                    fixed={made === keyPath}
+                    set={(n) => (setKeyFile(n), resetCheck(), setLogin(null))}
+                  />
+                )}
+                <div className="hf">
+                  <label className="chk">
+                    <input
+                      type="checkbox"
+                      checked={toSsh}
+                      onChange={(e) => setToSsh(e.target.checked)}
+                    />
+                    <span>{t('host.toSsh')}</span>
+                  </label>
+                  <small className="dim">{t('host.toSshHelp', { name: name || 'server-1' })}</small>
+                </div>
+              </>
+            }
           />
         ) : !list ? (
           <Empty>{t('common.loading')}</Empty>
@@ -1027,12 +1118,19 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
           <CheckList
             c={check}
             alias={name}
-            term={isNew ? cmdOf(raw) : `ssh ${sel}`}
-            identity={isNew ? formOf(raw).key : picked?.identity}
+            term={isNew ? cmdOf(block) : `ssh ${sel}`}
+            identity={isNew ? formOf(block).key : picked?.identity}
             dialog
             fix={{ pick, set: setPick }}
-            trust={(key) =>
-              client.trustSsh(isNew ? { raw } : { alias: sel }, key).then(runCheck, (e: unknown) => setErr(msg(e)))
+            trust={(key) => client.trustSsh(target, key).then(runCheck, (e: unknown) => setErr(msg(e)))}
+            login={
+              login && (
+                <KeyLogin
+                  client={client}
+                  argv={login}
+                  done={() => void runCheck()}
+                />
+              )
             }
           />
         )}
@@ -1069,8 +1167,8 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
           {t('common.cancel')}
         </button>
         <button
-          disabled={!ok || st === 'run' || busy}
-          onClick={runCheck}
+          disabled={!ok || st === 'run' || busy || making}
+          onClick={() => void runCheck()}
         >
           {st === 'run' ? (
             <>

@@ -1,9 +1,18 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
 import { hostsHarness } from './hosts-harness.ts'
-import { blocks, ownFile, sshAliases, systemConfig } from './hosts.ts'
+import { blocks, ownFile, readMarked, sshAliases, systemConfig, withMarked } from './hosts.ts'
 import { blockError, extra, kv, resolved } from './sshconfig.ts'
 
 const { dir, inBun, stub } = hostsHarness()
@@ -282,4 +291,85 @@ real("OpenSSH reads the draft's -F file; a bad option is refused on save and the
   inBun(`await d.setSshHost("dd-hash", 'Host dd-hash\\n  IdentityFile "~/.ssh/key #1" # mine'); console.log("[]")`, env)
   const g = Bun.spawnSync(['ssh', '-F', join(d, 'duckdock', 'ssh_config'), '-G', 'dd-hash']).stdout.toString()
   expect(resolved(g).identity).toBe(kv('  IdentityFile "~/.ssh/key #1" # mine')!.value)
+})
+
+test("~/.ssh/config: duckdock's marked block is set, replaced and removed; the user's lines stay byte for byte", () => {
+  // global options first (they stay global), then Host * and a host of the user's
+  const head = 'AddKeysToAgent yes\nInclude ~/.orbstack/ssh/config\n\n'
+  const rest = 'Host *\n  ServerAliveInterval 30\n\n# work\nHost work\n  HostName w.example.com\n'
+  const user = head + rest
+  const one = withMarked(user, 'box', 'Host box\n  HostName 10.0.0.2')
+  expect(one).toBe(`${head}# duckdock: box\nHost box\n  HostName 10.0.0.2\n# duckdock end: box\n\n${rest}`)
+  const two = withMarked(one, 'box', 'Host box\n  HostName 10.0.0.3\n  #duckdock bin=/opt/dd')
+  expect([...readMarked(two)]).toEqual([['box', 'Host box\n  HostName 10.0.0.3\n  #duckdock bin=/opt/dd']])
+  expect(withMarked(two, 'box', null)).toBe(user)
+  // a file of options alone: the block goes last; a new file has the block alone
+  expect(withMarked('AddKeysToAgent yes\n', 'a', 'Host a')).toBe(
+    'AddKeysToAgent yes\n\n# duckdock: a\nHost a\n# duckdock end: a\n',
+  )
+  expect(withMarked('', 'a', 'Host a')).toBe('# duckdock: a\nHost a\n# duckdock end: a\n')
+  // a mark without its Host line or its end, or a block of another name, is the user's
+  expect(readMarked('# duckdock: box\nHost other\n  HostName x\n# duckdock end: box\n').size).toBe(0)
+  expect(readMarked('# duckdock: box\nHost box\n  HostName x\nHost next\n').size).toBe(0)
+  expect(withMarked(user, 'work', null)).toBe(user)
+})
+
+test('setSshHost into ~/.ssh/config: through its symlink, mode kept; an edit of that alias goes there again', () => {
+  const s = stub('*) ;;'),
+    home = mkdtempSync(join(dir, 'home-'))
+  mkdirSync(join(home, 'dot'))
+  mkdirSync(join(home, '.ssh'))
+  writeFileSync(join(home, 'dot', 'config'), 'Host work\n  HostName w\n', { mode: 0o644 })
+  symlinkSync(join(home, 'dot', 'config'), join(home, '.ssh', 'config'))
+  inBun(
+    `await d.setSshHost("box", "Host box\\n  HostName 10.0.0.2", true); await d.setSshHost("box", "Host box\\n  HostName 10.0.0.3"); console.log(1)`,
+    { ...s.env, HOME: home },
+  )
+  expect(lstatSync(join(home, '.ssh', 'config')).isSymbolicLink()).toBe(true)
+  expect(readFileSync(join(home, 'dot', 'config'), 'utf8')).toBe(
+    '# duckdock: box\nHost box\n  HostName 10.0.0.3\n# duckdock end: box\n\nHost work\n  HostName w\n',
+  )
+  expect(statSync(join(home, 'dot', 'config')).mode & 0o777).toBe(0o644)
+  expect(existsSync(join(s.d, 'duckdock', 'ssh_config'))).toBe(false) // duckdock's own file got nothing
+})
+
+// A new key never overwrites a file: that may be a key in use. Its login's command carries the key alone, and a
+// .pub that is no key (a quote, a ;) never reaches the host's shell. A bun of its own: HOME is read at its start.
+test('newKey refuses a taken name; keyLogin quotes only a checked key', () => {
+  const home = mkdtempSync(join(dir, 'home-'))
+  const [made, again, bad, argv, evil, draft] = inBun(
+    `const e = (p) => p.then(() => '', (x) => x.message)
+    const made = await d.newKey('box_ed25519')
+    const again = await e(d.newKey('box_ed25519')), bad = await e(d.newKey('../x'))
+    const argv = await d.keyLogin({ alias: 'box' }, '~/.ssh/box_ed25519')
+    require('fs').writeFileSync(${JSON.stringify(join(home, '.ssh', 'evil.pub'))}, "ssh-ed25519 AAAA'; touch /tmp/x; ' c")
+    const draft = await d.keyLogin({ raw: 'Host box\\n  HostName 1.2.3.4\\n  ProxyCommand nc %h %p' }, '~/.ssh/box_ed25519')
+    console.log(JSON.stringify([made, again, bad, argv, await e(d.keyLogin({ alias: 'box' }, '~/.ssh/evil')), draft]))`,
+    { HOME: home },
+  )
+  expect([made, again, bad]).toEqual([
+    '~/.ssh/box_ed25519',
+    '~/.ssh/box_ed25519 exists',
+    expect.stringContaining('a key file name'),
+  ])
+  const b64 = readFileSync(join(home, '.ssh', 'box_ed25519.pub'), 'utf8').split(' ')[1]!
+  expect(argv.at(-2)).toBe('box')
+  expect(argv.at(-1)).toMatch(/^sh -c '[^']+' '(\S+) (\S+)'$/)
+  expect(argv.at(-1).endsWith(` 'ssh-ed25519 ${b64}'`)).toBe(true)
+  expect(argv).not.toContain('BatchMode=yes')
+  expect(evil).toContain('is no public key')
+  // a draft's own options reach the login, after duckdock's (ssh keeps the first value of each)
+  const o = (v: string) => draft.indexOf(v)
+  expect(o('proxycommand=nc %h %p')).toBeGreaterThan(o('PubkeyAuthentication=no'))
+  expect(draft.slice(-2, -1)).toEqual(['box'])
+  // the host's side, run here twice: one line, after a last line without its newline; 700 and 600
+  const host = mkdtempSync(join(dir, 'host-'))
+  mkdirSync(join(host, '.ssh'))
+  writeFileSync(join(host, '.ssh', 'authorized_keys'), 'ssh-rsa OLD me')
+  for (let i = 0; i < 2; i++) expect(Bun.spawnSync(['sh', '-c', argv.at(-1)], { env: { HOME: host } }).exitCode).toBe(0)
+  expect(readFileSync(join(host, '.ssh', 'authorized_keys'), 'utf8')).toBe(`ssh-rsa OLD me\nssh-ed25519 ${b64}\n`)
+  expect([
+    statSync(join(host, '.ssh')).mode & 0o777,
+    statSync(join(host, '.ssh', 'authorized_keys')).mode & 0o777,
+  ]).toEqual([0o700, 0o600])
 })

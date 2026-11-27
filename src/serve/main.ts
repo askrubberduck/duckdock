@@ -7,7 +7,7 @@ import { clipboardFiles, loadout } from '../client-schema.ts'
 import { archiveRunner } from '../client/archive-run.ts'
 import { clipAtts } from '../client/clip-files.ts'
 import { terminalArgv } from '../client/conn.ts'
-import { check, deploy, setSshHost, sshHost, sshHosts, sshKeys, trustKey } from '../client/deploy.ts'
+import { check, deploy, keyLogin, newKey, setSshHost, sshHost, sshHosts, sshKeys, trustKey } from '../client/deploy.ts'
 import {
   endLogins,
   hostBrowse,
@@ -103,6 +103,8 @@ export async function main() {
         check,
         trust: trustKey,
         keys: sshKeys,
+        newKey,
+        keyLogin,
         deploy: (a: string, log: (s: string) => void) => deploy(a, log).then(() => addAlias(a)),
       }
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('hex')
@@ -276,11 +278,11 @@ export async function main() {
         if (adding.has(m.alias)) throw new Error(`${m.alias} is being added already`)
         adding.add(m.alias)
         return byAlias(m.alias, async () => {
-          const was = m.raw === undefined ? undefined : await sshOps.set(m.alias, m.raw)
+          const was = m.raw === undefined ? undefined : await sshOps.set(m.alias, m.raw, m.user)
           try {
             await sshOps.deploy(m.alias, log)
           } catch (e) {
-            if (m.raw !== undefined) await sshOps.unset(m.alias, was) // a failed add leaves no block behind to refuse its name next time
+            if (m.raw !== undefined) await sshOps.unset(m.alias, was, m.user) // a failed add leaves no block behind to refuse its name next time
             throw e
           }
           await client.addHost(m.alias)
@@ -344,6 +346,11 @@ export async function main() {
         return {}
       case 'ssh.keys':
         return sshOps.keys()
+      case 'ssh.key.new':
+        return { path: await sshOps.newKey(m.name) }
+      case 'ssh.key.login':
+        if (m.raw === undefined) alias(m.alias ?? '')
+        return { argv: await sshOps.keyLogin({ alias: m.alias, raw: m.raw }, m.key) }
       case 'host.reconnect':
         known(client, m.alias)
         await client.addHost(m.alias)
