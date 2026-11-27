@@ -1,0 +1,1323 @@
+// The claude adapter: the SDK's messages as duckdock's events, its options, approvals, questions, diffs and todos.
+import { afterEach, describe, expect, test } from 'bun:test'
+import { chmodSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { stepOf } from '../client/steps.ts'
+import { cleanup, temp } from '../hostd/hostd-harness.ts'
+import type { AdapterEvent, AdapterStart, ApprovalDecision, SessionEvent } from '../protocol.ts'
+import {
+  agentChat,
+  claude,
+  claudeAgentOptions,
+  claudeModels,
+  claudeOptions,
+  claudeUsage,
+  mapClaudeMessage,
+  neverRules,
+  planSoFar,
+  rateLimitWindow,
+} from './claude.ts'
+import { lines } from './recorded-edits.ts'
+
+afterEach(cleanup)
+
+const fixture = (name: string) => Bun.file(join(import.meta.dir, 'fixtures', name)).json()
+
+const rows = (es: AdapterEvent[]) => {
+  const calls = es.filter((e) => e.type === 'tool_call') as Extract<SessionEvent, { type: 'tool_call' }>[]
+  return calls.map((c) => {
+    const r = es.find((e) => e.type === 'tool_result' && e.id === c.id) as
+      | Extract<SessionEvent, { type: 'tool_result' }>
+      | undefined
+    const s = stepOf(c, r)
+    return [s.kind, s.title, s.preview, s.change ? `+${s.change.add} -${s.change.del}` : '']
+  })
+}
+
+const edit = { oldStart: 1, newStart: 1, lines: [' one', ' two', '-three', '+THREE', ' four', ' five'] }
+
+const fixturePath = (n: string) => join(import.meta.dir, 'fixtures', n)
+
+const jsonl = async (f: string) =>
+  (await Bun.file(f).text())
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l))
+
+// The foreign form elicitation of codex-question.jsonl (constructed: no MCP server at hand asked one).
+const form = (await jsonl(fixturePath('codex-question.jsonl'))).find((m) => m.id === 'q2').params
+
+const todos = (es: AdapterEvent[]) => es.filter((e) => e.type === 'todos')
+
+const kinds = (es: AdapterEvent[]) =>
+  es.flatMap((e) => (e.type === 'tool_call' || e.type === 'tool_result' || e.type === 'todos' ? [e.type] : []))
+
+test("claude: the main thread's text and thinking as they are written are deltas, a block by message and index; a subagent's stay out", () => {
+  const cost = { total: 0 }
+  const se = (event: object, parent: string | null = null) =>
+    mapClaudeMessage(
+      { type: 'stream_event', event, parent_tool_use_id: parent, uuid: 'u', session_id: 's' } as never,
+      cost,
+    )
+  expect(se({ type: 'message_start', message: { id: 'msg_1' } })).toEqual([])
+  expect(se({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Hmm' } })).toEqual([
+    { type: 'delta', kind: 'thinking', id: 'msg_1:0', chunk: 'Hmm' },
+  ])
+  expect(se({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Hi' } })).toEqual([
+    { type: 'delta', kind: 'text', id: 'msg_1:1', chunk: 'Hi' },
+  ])
+  expect(se({ type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'x' } })).toEqual([])
+  expect(se({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'sub' } }, 'toolu_a')).toEqual(
+    [],
+  )
+})
+
+// Shapes from the SDK's SDKStatusMessage and SDKAPIRetryMessage.
+test('claude: a compaction is a notice as it starts, once; a retried request is a retry notice', () => {
+  const cost = { total: 0 }
+  const sys = (m: object) => mapClaudeMessage({ type: 'system', uuid: 'u', session_id: 's', ...m } as never, cost)
+  expect(sys({ subtype: 'status', status: 'compacting' })).toEqual([{ type: 'notice', kind: 'compact', text: '' }])
+  expect(sys({ subtype: 'status', status: 'compacting', permissionMode: 'default' })).toEqual([])
+  expect(sys({ subtype: 'status', status: null, compact_result: 'success' })).toEqual([])
+  expect(sys({ subtype: 'status', status: 'compacting' })).toHaveLength(1) // the next compaction
+  expect(
+    sys({
+      subtype: 'api_retry',
+      attempt: 2,
+      max_retries: 10,
+      retry_delay_ms: 1200,
+      error_status: 529,
+      error: 'overloaded',
+    }),
+  ).toEqual([{ type: 'notice', kind: 'retry', text: 'overloaded', n: 2, of: 10 }])
+  // SDKModelRefusalFallbackMessage, SDKInformationalMessage: a turn moved to another model, a warning line
+  const fallback = {
+    subtype: 'model_refusal_fallback',
+    trigger: 'refusal',
+    direction: 'retry',
+    original_model: 'claude-opus-5-5',
+    fallback_model: 'claude-sonnet-5',
+    request_id: null,
+    content: 'Switched to Sonnet for this response',
+  }
+  expect(sys(fallback)).toEqual([
+    { type: 'notice', kind: 'reroute', model: 'claude-sonnet-5', text: 'Switched to Sonnet for this response' },
+  ])
+  expect(sys({ subtype: 'informational', content: 'Stop hook blocked', level: 'warning' })).toEqual([
+    { type: 'notice', kind: 'warning', text: 'Stop hook blocked' },
+  ])
+  expect(sys({ subtype: 'informational', content: 'x', level: 'info' })).toEqual([])
+})
+
+// Recorded (claude-agent-sdk, includePartialMessages): a turn, /compact, a turn, then a later turn's prompt_suggestion.
+// The compaction's summary and the suggestion are side calls: neither streams, so no delta goes out beside a turn's.
+test('claude: a compaction and a prompt suggestion stream nothing; only the turns their text', async () => {
+  const cost = { total: 0 }
+  const ms = await lines('claude-compact-suggestion.jsonl')
+  // the recording itself: a stream's start for each of the three turns alone
+  expect(ms.filter((m) => m.type === 'stream_event' && m.event.type === 'message_start').length).toBe(3)
+  const evs = ms.flatMap((m) => mapClaudeMessage(m, cost))
+  const turns = evs
+    .map((e) => (e.type === 'delta' ? 'delta' : e.type))
+    .filter((t, i, a) => t !== a[i - 1] && t !== 'context')
+    .join(' ')
+    .split(' turn_complete')
+  expect(turns).toEqual([
+    'turn_started delta assistant_text',
+    ' turn_started', // /compact
+    ' turn_started delta assistant_text',
+    ' delta turn_started assistant_text', // its first deltas come before its first message
+    ' suggestion',
+  ])
+  const text = (t: 'delta' | 'assistant_text') =>
+    evs
+      .flatMap((e) =>
+        e.type === 'delta' ? (t === e.type && e.kind === 'text' ? [e.chunk] : []) : e.type === t ? [e.text] : [],
+      )
+      .join('')
+  expect(text('delta')).toBe(text('assistant_text'))
+})
+
+// Recorded (claude-agent-sdk, includePartialMessages, plan mode): the model Writes its plan file, then calls
+// ExitPlanMode with an empty input the CLI fills from that file.
+test("claude: plan mode's plan file Write grows as text by its call's id, its tool_call follows; another file's does not", async () => {
+  const cost = { total: 0 }
+  const evs = (await lines('claude-plan-stream.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))
+  const write = evs.find((e) => e.type === 'tool_call' && e.name === 'Write')
+  if (write?.type !== 'tool_call') throw new Error('no Write')
+  const plan = evs.filter((e) => e.type === 'delta' && e.id === write.id).map((e) => e.type === 'delta' && e.chunk)
+  expect(plan.length).toBeGreaterThan(3)
+  expect(plan.join('')).toBe((write.input as { content: string }).content)
+  expect(evs.findIndex((e) => e === write)).toBeGreaterThan(
+    evs.findLastIndex((e) => e.type === 'delta' && e.id === write.id),
+  )
+  expect(planSoFar('{"file_path": "/repo/README.md", "content": "# hi')).toBeNull() // not kept
+  expect(planSoFar('{"file_path": "/h/.claude/plans/p.md", "content": "a\nb')).toBeUndefined() // a raw newline: no throw
+  expect(planSoFar('{"file_path": "/h/.claude/plans/p.md", "content": "a\\nb\\u00')).toBe('a\nb') // a cut escape waits
+  expect(planSoFar('{"file_path": "/h/.claude/plans/p.md", "content": "done"}')).toBe('done')
+})
+
+// Recorded (claude-agent-sdk, forwardSubagentText): a subagent's reply comes as its own assistant message under the
+// Agent call, before the call's result.
+test("claude: a subagent's text, forwarded, is an assistant_text under its Agent call, before that call's result", async () => {
+  const cost = { total: 0 }
+  const evs = (await lines('claude-subagent-text.jsonl'))
+    .flatMap((m) => mapClaudeMessage(m, cost))
+    .filter((e) => e.type === 'tool_call' || e.type === 'tool_result' || e.type === 'assistant_text')
+  const call = evs.find((e) => e.type === 'tool_call' && e.name === 'Agent')
+  if (call?.type !== 'tool_call') throw new Error('no Agent call')
+  expect(evs.map((e) => [e.type, e.parent === call.id])).toEqual([
+    ['tool_call', false],
+    ['assistant_text', true],
+    ['tool_result', false],
+    ['assistant_text', false],
+  ])
+})
+
+test('claude SDK messages -> events', async () => {
+  const cost = { total: 0 }
+  expect((await lines('claude-turn.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))).toEqual([
+    { type: 'turn_started' },
+    { type: 'assistant_text', text: 'Creating the file.' },
+    { type: 'tool_call', id: 'toolu_1', name: 'Bash', input: { command: 'touch a.txt' }, kind: 'shell' },
+    { type: 'tool_result', id: 'toolu_1', output: '', isError: false },
+    { type: 'tool_result', id: 'toolu_2', output: 'boom', isError: true },
+    { type: 'thinking', text: 'hm' },
+    { type: 'assistant_text', text: 'done' },
+    {
+      type: 'turn_complete',
+      costUsd: 0.25,
+      model: 'claude-haiku',
+      usage: [{ model: 'claude-haiku', tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 } }],
+      native: { resume: 's-1', at: 'u4' }, // the turn's last answer, not its result (u5)
+    },
+    { type: 'turn_started' }, // a result with no answer before it still makes a turn
+    { type: 'error', message: 'claude: error_during_execution aborted' },
+    { type: 'turn_complete', costUsd: 0.125, model: 'claude-haiku' }, // total_cost_usd is cumulative per query()
+    { type: 'turn_started' },
+    { type: 'turn_complete', costUsd: 0.125, model: 'claude-haiku' }, // total dropped: reset by /clear
+  ])
+})
+
+// The CLI (2.1.310) on /clear: conversation_reset, then an init with a new session id, then a result of no turns.
+// context: answered later (getContextUsage), so left out of the order.
+test('claude /clear: a cleared event, and the agent session id moves to the new session', async () => {
+  const d = await temp()
+  await writeFile(
+    join(d, 'claude'),
+    `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`,
+  )
+  chmodSync(join(d, 'claude'), 0o755)
+  const log: AdapterEvent[] = []
+  let done = () => {}
+  const turn = () => new Promise<void>((r) => (done = r))
+  const a = await claude({
+    cwd: tmpdir(),
+    binary: join(d, 'claude'),
+    env: { FAKE_CLAUDE_TURN: 'claude-clear.jsonl' },
+    permission: 'bypass',
+    beforeTool: async () => {},
+    emit: (e) => (log.push(e), e.type === 'turn_complete' && done()),
+  })
+  try {
+    let t = turn()
+    void a.send('hi')
+    await t
+    expect(a.agentSessionId).toBe('s-1')
+    t = turn()
+    void a.send('/clear')
+    await t
+    expect(log.map((e) => e.type).filter((x) => x !== 'context')).toEqual([
+      'turn_started',
+      'assistant_text',
+      'turn_complete',
+      'cleared',
+      'turn_started',
+      'turn_complete',
+    ])
+    expect(a.agentSessionId).toBe('s-2')
+  } finally {
+    await a.stop()
+  }
+})
+
+// session.deliver resolves a message on send's promise: it settles as the SDK takes the text to the CLI, and one a stop
+// left queued (or a send after it) rejects, so the message stays pending for hostd's next start.
+test('claude send: resolves once the CLI took the text; a stop before that rejects', async () => {
+  const d = await temp()
+  await writeFile(
+    join(d, 'claude'),
+    `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`,
+  )
+  chmodSync(join(d, 'claude'), 0o755)
+  const a = await claude({
+    cwd: tmpdir(),
+    binary: join(d, 'claude'),
+    permission: 'bypass',
+    beforeTool: async () => {},
+    emit: () => {},
+  })
+  await a.send('hi')
+  const queued = a.send('second') // the SDK has not pulled it yet when stop runs
+  await a.stop()
+  await expect(queued).rejects.toThrow('stopped before the CLI took the text')
+  await expect(a.send('late')).rejects.toThrow('stopped before the CLI took the text')
+})
+
+test('claude resume: an agent the transcript saved is cleared before the first message unless the chat sets one', async () => {
+  const d = await temp()
+  await writeFile(
+    join(d, 'claude'),
+    `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`,
+  )
+  chmodSync(join(d, 'claude'), 0o755)
+  const sent = async (options?: Record<string, string>) => {
+    const log = join(d, `log-${options ? 'set' : 'unset'}`)
+    let done = () => {}
+    const ended = new Promise<void>((r) => (done = r))
+    const a = await claude({
+      cwd: tmpdir(),
+      binary: join(d, 'claude'),
+      env: { FAKE_CLAUDE_LOG: log },
+      resume: 'fake-claude-session',
+      ...(options && { options }),
+      permission: 'bypass',
+      beforeTool: async () => {},
+      emit: (e) => e.type === 'turn_complete' && done(),
+    })
+    try {
+      void a.send('hi')
+      await ended
+    } finally {
+      await a.stop()
+    }
+    return (await Bun.file(log).text())
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l))
+      .flatMap((m) =>
+        m.type === 'user'
+          ? ['user']
+          : m.request?.subtype === 'apply_flag_settings'
+            ? [`flags ${JSON.stringify(m.request.settings)}`]
+            : [],
+      )
+  }
+  expect(await sent()).toEqual(['flags {"agent":null}', 'user'])
+  expect(await sent({ agent: 'reviewer' })).toEqual(['user'])
+})
+
+// Started as 'plan', the CLI takes prePlanMode from the user's defaultMode (auto): an approved plan leaves a bypass
+// chat in auto, and bypass is gone for its later plan entries. Entered from bypass, plan runs no auto classifier and
+// every write tool asks: a bypass chat steps through default.
+test('claude plan: a plan chat starts in its work mode and enters plan before the first message', async () => {
+  const d = await temp()
+  await writeFile(
+    join(d, 'claude'),
+    `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`,
+  )
+  chmodSync(join(d, 'claude'), 0o755)
+  const o = { cwd: tmpdir(), permission: 'bypass' as const, emit: () => {}, beforeTool: async () => {} }
+  expect(claudeOptions({ ...o, plan: true }, 'claude', new Map()).permissionMode).toBe('bypassPermissions')
+  // refuse: the CLI refuses set_permission_mode; the chat exits and sends nothing
+  const sent = async (plan: boolean, refuse = false) => {
+    const log = join(d, `log-${plan}-${refuse}`)
+    let done = (_: string) => {}
+    const ended = new Promise<string>((r) => (done = r))
+    const a = await claude({
+      ...o,
+      binary: join(d, 'claude'),
+      env: { FAKE_CLAUDE_LOG: log, ...(refuse && { FAKE_CLAUDE_REFUSE: 'set_permission_mode' }) },
+      plan,
+      emit: (e) => (e.type === 'turn_complete' || e.type === 'exit') && done(e.type),
+    })
+    let end
+    try {
+      void a.send('hi') // refused: the exit rejects it
+      end = await ended
+    } finally {
+      await a.stop()
+    }
+    const got = (await Bun.file(log).text())
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l))
+      .flatMap((m) =>
+        m.type === 'user' ? ['user'] : m.request?.subtype === 'set_permission_mode' ? [m.request.mode] : [],
+      )
+    return [...got, end]
+  }
+  expect(await sent(true)).toEqual(['default', 'plan', 'user', 'turn_complete'])
+  expect(await sent(false)).toEqual(['user', 'turn_complete'])
+  expect(await sent(true, true)).toEqual(['default', 'exit'])
+})
+
+test("claude background_tasks_changed: a Monitor makes no task event, but counts; ambient ones don't", async () => {
+  const cost = { total: 0 }
+  const evs = (await lines('claude-monitor.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))
+  expect(evs.filter((e) => e.type === 'task' || e.type === 'background')).toEqual([{ type: 'background', live: 1 }])
+  const changed = (tasks: object[]) =>
+    mapClaudeMessage({ type: 'system', subtype: 'background_tasks_changed', tasks } as any, cost)
+  expect(changed([{ task_id: 'w', task_type: 'monitor_mcp', description: 'watch', ambient: true }])).toEqual([
+    { type: 'background', live: 0 },
+  ])
+})
+
+test("claude context: the main thread's last response usage against the model's window, compaction resets it", () => {
+  const cost = { total: 0 }
+  const usage = (input: number) => ({
+    input_tokens: input,
+    cache_read_input_tokens: 600_000,
+    cache_creation_input_tokens: 2_000,
+    output_tokens: 1_000,
+  })
+  const msgs = [
+    {
+      type: 'assistant',
+      parent_tool_use_id: null,
+      message: { model: 'claude-opus-5-5', content: [], usage: usage(10) },
+    },
+    {
+      type: 'assistant',
+      parent_tool_use_id: 'toolu_9',
+      message: { model: 'claude-haiku', content: [], usage: usage(5_000_000) },
+    }, // a subagent's: ignored
+    {
+      type: 'assistant',
+      parent_tool_use_id: null,
+      message: { model: 'claude-opus-5-5', content: [], usage: usage(90_000) },
+    },
+    {
+      type: 'result',
+      subtype: 'success',
+      total_cost_usd: 1,
+      modelUsage: { 'claude-haiku': { contextWindow: 200_000 }, 'claude-opus-5-5': { contextWindow: 1_000_000 } },
+    },
+    {
+      type: 'system',
+      subtype: 'compact_boundary',
+      compact_metadata: { trigger: 'manual', pre_tokens: 693_000, post_tokens: 31_000 },
+    },
+    {
+      type: 'result',
+      subtype: 'success',
+      total_cost_usd: 1.5,
+      modelUsage: { 'claude-opus-5-5': { contextWindow: 1_000_000 } },
+    },
+  ]
+  expect(msgs.flatMap((m) => mapClaudeMessage(m as any, cost)).filter((e) => e.type === 'context')).toEqual([
+    { type: 'context', used: 693_000, window: 1_000_000 },
+    { type: 'context', used: 31_000, window: 1_000_000 },
+  ])
+  expect(
+    mapClaudeMessage({ type: 'result', subtype: 'success', total_cost_usd: 2, modelUsage: {} } as any, cost).map(
+      (e) => e.type,
+    ),
+  ).toEqual(['turn_started', 'turn_complete']) // no window: nothing
+})
+
+test('claude: the turn an interrupt stopped ends without an error; the next one errs again', () => {
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0, stopped: true }
+  const ede = { type: 'result', subtype: 'error_during_execution', errors: ['aborted'], total_cost_usd: 0 } as any
+  expect(mapClaudeMessage(ede, cost).map((e) => e.type)).toEqual(['turn_started', 'turn_complete'])
+  expect(mapClaudeMessage(ede, cost).map((e) => e.type)).toEqual(['turn_started', 'error', 'turn_complete'])
+})
+
+test('claude context: within a compaction turn the compacted size stands; without post_tokens nothing is reported', () => {
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 }
+  const usage = { input_tokens: 500_000, output_tokens: 1_000 }
+  const result = {
+    type: 'result',
+    subtype: 'success',
+    total_cost_usd: 1,
+    modelUsage: { 'claude-opus-5-5': { contextWindow: 1_000_000 } },
+  }
+  const run = (msgs: unknown[]) =>
+    msgs.flatMap((m) => mapClaudeMessage(m as any, cost)).filter((e) => e.type === 'context')
+  const boundary = (post_tokens?: number) => ({
+    type: 'system',
+    subtype: 'compact_boundary',
+    compact_metadata: { trigger: 'manual', pre_tokens: 693_000, post_tokens },
+  })
+  const assistant = {
+    type: 'assistant',
+    parent_tool_use_id: null,
+    message: { model: 'claude-opus-5-5', content: [], usage },
+  }
+  expect(run([boundary(31_000), assistant, result])).toEqual([{ type: 'context', used: 31_000, window: 1_000_000 }])
+  expect(run([boundary(), assistant, result])).toEqual([]) // the runner asks the CLI instead
+  expect(cost).toMatchObject({ used: undefined, window: 1_000_000, compacted: false })
+  const ctx = { type: 'context' as const, used: 501_000, window: 1_000_000 }
+  expect(run([assistant, result])).toEqual([ctx, ctx]) // next turn counts again: mid-turn, then at its end
+})
+
+test('claude context: reported mid-turn once it moved 1% of the window', () => {
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0, window: 1_000_000 }
+  const said = (input_tokens: number) =>
+    mapClaudeMessage(
+      {
+        type: 'assistant',
+        parent_tool_use_id: null,
+        message: { model: 'claude-opus-5-5', content: [], usage: { input_tokens, output_tokens: 0 } },
+      } as any,
+      cost,
+    ).filter((e) => e.type === 'context')
+  expect(said(100_000)).toEqual([{ type: 'context', used: 100_000, window: 1_000_000 }])
+  expect(said(109_999)).toEqual([])
+  expect(said(110_000)).toEqual([{ type: 'context', used: 110_000, window: 1_000_000 }])
+})
+
+test("claude task_progress: a subagent's latest step, once per change, unless its own tool calls show (a summary still does)", () => {
+  const prog = (id: string, o: object = {}) =>
+    ({
+      type: 'system',
+      subtype: 'task_progress',
+      task_id: `t_${id}`,
+      tool_use_id: id,
+      description: 'd',
+      usage: { total_tokens: 1, tool_uses: 3, duration_ms: 1 },
+      last_tool_name: 'WebSearch',
+      ...o,
+    }) as any
+  const cost = { total: 0 }
+  expect(mapClaudeMessage(prog('toolu_a'), cost)).toEqual([
+    { type: 'progress', text: 'WebSearch', tools: 3, parent: 'toolu_a' },
+  ])
+  expect(mapClaudeMessage(prog('toolu_a'), cost)).toEqual([]) // the same report again: nothing new to store or send
+  expect(mapClaudeMessage(prog('toolu_a', { usage: { total_tokens: 2, tool_uses: 4, duration_ms: 2 } }), cost)).toEqual(
+    [{ type: 'progress', text: 'WebSearch', tools: 4, parent: 'toolu_a' }],
+  )
+  mapClaudeMessage(
+    {
+      type: 'assistant',
+      parent_tool_use_id: 'toolu_b',
+      message: { content: [{ type: 'tool_use', id: 'x', name: 'Read', input: {} }], usage: {} },
+    } as any,
+    cost,
+  )
+  expect(mapClaudeMessage(prog('toolu_b'), cost)).toEqual([])
+  expect(mapClaudeMessage(prog('toolu_b', { summary: 'Reading handlers' }), cost)).toEqual([
+    { type: 'progress', text: 'Reading handlers', tools: 3, parent: 'toolu_b' },
+  ])
+})
+
+test("claude subagent output carries its Agent call; a background agent's end is its second result", () => {
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 }
+  const msgs = [
+    {
+      type: 'assistant',
+      parent_tool_use_id: 'toolu_a',
+      message: {
+        content: [
+          { type: 'text', text: 'looking' },
+          { type: 'tool_use', id: 'toolu_b', name: 'Grep', input: {} },
+        ],
+      },
+    },
+    {
+      type: 'user',
+      parent_tool_use_id: 'toolu_a',
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_b', content: 'hit' }] },
+    },
+    {
+      type: 'system',
+      subtype: 'task_notification',
+      tool_use_id: 'toolu_a',
+      status: 'completed',
+      summary: 'foreground: dropped',
+    },
+    { type: 'system', subtype: 'task_started', tool_use_id: 'toolu_c', is_backgrounded: true },
+    {
+      type: 'system',
+      subtype: 'task_notification',
+      tool_use_id: 'toolu_c',
+      status: 'failed',
+      summary: 'Agent "scan" failed',
+    },
+    {
+      type: 'system',
+      subtype: 'task_notification',
+      tool_use_id: 'toolu_c',
+      status: 'completed',
+      summary: 'again: dropped',
+    },
+    { type: 'system', subtype: 'task_started', task_id: 't_d', tool_use_id: 'toolu_d' },
+    { type: 'system', subtype: 'task_updated', task_id: 't_d', patch: { is_backgrounded: true } },
+    {
+      type: 'system',
+      subtype: 'task_notification',
+      tool_use_id: 'toolu_d',
+      status: 'completed',
+      summary: 'moved, then done',
+    },
+  ]
+  expect(msgs.flatMap((m) => mapClaudeMessage(m as any, cost)).filter((e) => e.type !== 'task')).toEqual([
+    { type: 'assistant_text', text: 'looking', parent: 'toolu_a' },
+    { type: 'tool_call', id: 'toolu_b', name: 'Grep', input: {}, kind: 'search', parent: 'toolu_a' },
+    { type: 'tool_result', id: 'toolu_b', output: 'hit', isError: false, parent: 'toolu_a' },
+    { type: 'tool_result', id: 'toolu_c', output: 'Agent "scan" failed', isError: true },
+    { type: 'tool_result', id: 'toolu_d', output: 'moved, then done', isError: false },
+  ])
+})
+
+// task_started names neither: the Agent call's input does. A teammate's task is never "backgrounded": it always is.
+test("claude agent tasks carry the Agent call's name and subagent type; teammates are tasks too", () => {
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 }
+  const evs = [
+    {
+      type: 'assistant',
+      message: {
+        content: [
+          {
+            type: 'tool_use',
+            id: 'toolu_a',
+            name: 'Agent',
+            input: {
+              description: 'Fix app freeze',
+              prompt: '…',
+              subagent_type: 'oh-my-claudecode:executor',
+              name: 'freeze',
+              run_in_background: true,
+            },
+          },
+        ],
+      },
+    },
+    {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'a1',
+      tool_use_id: 'toolu_a',
+      description: 'Fix app freeze',
+      task_type: 'local_agent',
+      subagent_type: 'oh-my-claudecode:executor',
+      is_backgrounded: true,
+    },
+    {
+      type: 'assistant',
+      message: {
+        content: [
+          { type: 'tool_use', id: 'toolu_e', name: 'Agent', input: { description: 'Look around', prompt: '…' } },
+        ],
+      },
+    },
+    {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'a2',
+      tool_use_id: 'toolu_e',
+      description: 'Look around',
+      task_type: 'local_agent',
+      subagent_type: 'Explore',
+      is_backgrounded: true,
+    },
+    {
+      type: 'assistant',
+      message: {
+        content: [
+          {
+            type: 'tool_use',
+            id: 'toolu_t',
+            name: 'Agent',
+            input: { description: 'Review the diff', prompt: '…', name: 'critic' },
+          },
+        ],
+      },
+    },
+    {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 't1',
+      tool_use_id: 'toolu_t',
+      description: 'Review the diff',
+      task_type: 'in_process_teammate',
+    },
+  ]
+    .flatMap((m) => mapClaudeMessage(m as any, cost))
+    .flatMap((e) => (e.type === 'task' ? [e.task] : []))
+  expect(evs).toMatchObject([
+    { id: 'a1', kind: 'agent', name: 'freeze', agentType: 'oh-my-claudecode:executor', description: 'Fix app freeze' },
+    { id: 'a2', kind: 'agent', agentType: 'Explore' },
+    { id: 't1', kind: 'agent', name: 'critic', description: 'Review the diff', status: 'running' },
+  ])
+  expect(evs[1]!.name).toBeUndefined()
+})
+
+// The popup's output of a subagent task: its transcript as a chat, no JSON, no hook or meta lines.
+test("claude: a subagent's transcript reads as a short chat", async () => {
+  const chat = agentChat(await Bun.file(join(import.meta.dir, 'fixtures/claude-subagent.jsonl')).text())
+  expect(chat).toBe(
+    [
+      '> Find why the app freezes on open',
+      'Looking at the render loop.',
+      '[Bash] grep -rn useEffect src/app',
+      '[Read] src/app/main.tsx',
+      'The effect at main.tsx:12 has no deps: it runs every render.',
+    ].join('\n'),
+  )
+  // a line the tail cut in half is dropped, not shown as JSON
+  expect(
+    agentChat('ok","isSidechain":true}\n{"type":"assistant","message":{"content":[{"type":"text","text":"hi"}]}}'),
+  ).toBe('hi')
+})
+
+test('claude background tasks: a task event per change once backgrounded, with the output file the CLI named', () => {
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 }
+  const now = Date.now
+  Date.now = () => 5
+  const tasks = [
+    {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'fg',
+      tool_use_id: 'toolu_f',
+      description: 'ls',
+      task_type: 'local_bash',
+    },
+    {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'amb',
+      description: 'watch',
+      task_type: 'local_bash',
+      is_backgrounded: true,
+      ambient: true,
+    },
+    {
+      type: 'assistant',
+      message: {
+        content: [
+          {
+            type: 'tool_use',
+            id: 'toolu_b',
+            name: 'Bash',
+            input: { command: 'bun run dev --port 3000', run_in_background: true },
+          },
+        ],
+      },
+    },
+    {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'b1',
+      tool_use_id: 'toolu_b',
+      description: 'bun run dev',
+      task_type: 'local_bash',
+      is_backgrounded: true,
+    },
+    {
+      type: 'user',
+      message: {
+        role: 'user',
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: 'toolu_b',
+            content:
+              'Command running in background with ID: b1. Output is being written to: /tmp/b1.output. You will be notified when it completes. To check interim output, use Read on that file path.',
+          },
+        ],
+      },
+      tool_use_result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b1' },
+    },
+    // foreground output that merely looks like the placeholder names no file
+    {
+      type: 'user',
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 'toolu_f', content: 'Output is being written to: /etc/passwd' }],
+      },
+      tool_use_result: { stdout: '' },
+    },
+    {
+      type: 'user',
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: 'toolu_a', content: 'Async agent launched' }],
+      },
+      tool_use_result: { status: 'async_launched', outputFile: '/tmp/a1.output' },
+    },
+    {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'a1',
+      tool_use_id: 'toolu_a',
+      description: 'Audit',
+      task_type: 'local_agent',
+      is_backgrounded: true,
+    },
+    { type: 'system', subtype: 'task_updated', task_id: 'fg', patch: { is_backgrounded: true } },
+    { type: 'system', subtype: 'task_updated', task_id: 'b1', patch: { status: 'killed', end_time: 9 } },
+    {
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: 'a1',
+      tool_use_id: 'toolu_a',
+      status: 'completed',
+      output_file: '/tmp/a1.final',
+      summary: 'done',
+    },
+    // an MCP task's path is the server's to shape: never registered, never read
+    {
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_m', content: 'launched' }] },
+      tool_use_result: { status: 'async_launched', outputFile: '/etc/passwd' },
+    },
+    {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'm1',
+      tool_use_id: 'toolu_m',
+      description: 'mcp',
+      task_type: 'mcp_task',
+      is_backgrounded: true,
+    },
+    {
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: 'm1',
+      tool_use_id: 'toolu_m',
+      status: 'completed',
+      output_file: '/etc/shadow',
+      summary: 'done',
+    },
+  ]
+  const evs = tasks.flatMap((m) => mapClaudeMessage(m as any, cost)).filter((e) => e.type === 'task')
+  Date.now = now
+  const bash = { kind: 'bash', startedAt: 5, status: 'running' } as const,
+    b1 = { id: 'b1', description: 'bun run dev', command: 'bun run dev --port 3000', tool: 'toolu_b' }
+  expect(evs).toEqual([
+    { type: 'task', task: { ...b1, ...bash } },
+    { type: 'task', task: { ...b1, ...bash }, outputFile: '/tmp/b1.output' },
+    {
+      type: 'task',
+      task: { id: 'a1', kind: 'agent', description: 'Audit', tool: 'toolu_a', status: 'running', startedAt: 5 },
+      outputFile: '/tmp/a1.output',
+    },
+    { type: 'task', task: { id: 'fg', description: 'ls', tool: 'toolu_f', ...bash } },
+    { type: 'task', task: { ...b1, ...bash, status: 'stopped', endedAt: 9 }, outputFile: '/tmp/b1.output' },
+    {
+      type: 'task',
+      task: {
+        id: 'a1',
+        kind: 'agent',
+        description: 'Audit',
+        tool: 'toolu_a',
+        status: 'completed',
+        startedAt: 5,
+        endedAt: 5,
+      },
+      outputFile: '/tmp/a1.final',
+    },
+  ])
+})
+
+test('claude model list: the default row marks the alias it resolves to', async () => {
+  const ms = claudeModels(await fixture('claude-models.json'))
+  expect(ms.map((m) => m.id)).not.toContain('default')
+  expect(ms.filter((m) => m.isDefault)).toEqual([
+    { id: 'opus', name: 'Opus 5.5', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], isDefault: true, fast: 'fast' },
+  ])
+  expect(ms.filter((m) => m.fast).map((m) => m.id)).toEqual(['opus', 'claude-opus-5', 'claude-opus-4-8']) // supportsFastMode only
+  expect(ms.find((m) => m.id === 'claude-haiku-4-5-20251001')).toEqual({
+    id: 'claude-haiku-4-5-20251001',
+    name: 'Haiku 4.5',
+    efforts: [],
+  })
+  expect(ms.find((m) => m.id === 'claude-opus-4-6')?.efforts).toEqual(['low', 'medium', 'high', 'max'])
+})
+
+test('claude usage: plan windows with reset times, per-model weeks deduped, account without a model call', async () => {
+  const { accountInfo, usage } = await fixture('claude-usage.json')
+  expect(usage.session.total_cost_usd).toBe(0) // recorded from a real idle query: nothing was billed
+  const u = claudeUsage(accountInfo, usage)
+  expect(u.account).toEqual({ kind: 'subscription', plan: 'max', email: 'me@example.com' })
+  expect(u.windows).toEqual([
+    { label: '5h', usedPercent: 35, resetsAt: Date.parse('2026-10-14T17:49:59.942317+00:00') },
+    { label: 'week', usedPercent: 82, resetsAt: Date.parse('2026-10-15T21:59:59.942339+00:00') },
+    { label: 'week:Fable', usedPercent: 15, resetsAt: Date.parse('2026-10-15T21:59:59.942515+00:00') },
+  ])
+  expect(u.credits).toBeUndefined() // extra usage off
+  const apps = { ...usage.rate_limits, seven_day_oauth_apps: { utilization: 3, resets_at: null } }
+  expect(claudeUsage(accountInfo, { ...usage, rate_limits: apps }).windows.map((w) => w.label)).toContain(
+    'week:Oauth apps',
+  )
+  const low = { ...usage.rate_limits, five_hour: { ...usage.rate_limits.five_hour, utilization: 1 } }
+  expect(claudeUsage(accountInfo, { ...usage, rate_limits: low }).windows[0]?.usedPercent).toBe(1) // the answer's 1 is 1%
+  // minor units: $1000 limit arrives as 100000 cents
+  const on = {
+    ...usage.rate_limits,
+    extra_usage: { is_enabled: true, monthly_limit: 100000, used_credits: 1240, utilization: 1, currency: 'USD' },
+  }
+  expect(claudeUsage(accountInfo, { ...usage, rate_limits: on }).credits).toEqual({
+    used: 12.4,
+    limit: 1000,
+    currency: 'USD',
+    source: 'claude extra usage',
+  })
+  const yen = {
+    ...usage.rate_limits,
+    extra_usage: { is_enabled: true, monthly_limit: 5000, used_credits: 300, utilization: 6, currency: 'JPY' },
+  }
+  expect(claudeUsage(accountInfo, { ...usage, rate_limits: yen }).credits).toMatchObject({ used: 300, limit: 5000 })
+  // API key: no plan limits; the experimental call failing: the account still shows
+  expect(
+    claudeUsage(
+      { apiKeySource: 'ANTHROPIC_API_KEY' },
+      { ...usage, subscription_type: null, rate_limits_available: false, rate_limits: null },
+    ),
+  ).toEqual({ account: { kind: 'apiKey' }, windows: [] })
+  expect(claudeUsage(accountInfo, null)).toEqual({ account: { kind: 'other', email: 'me@example.com' }, windows: [] })
+})
+
+test('claude rate_limit_event -> a usage window', () => {
+  expect(
+    rateLimitWindow({ status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.81, resetsAt: 1792000000 }),
+  ).toEqual({ label: 'week', usedPercent: 81, resetsAt: 1792000000000, status: 'warning' })
+  expect(rateLimitWindow({ status: 'rejected', rateLimitType: 'five_hour', utilization: 1 })).toEqual({
+    label: '5h',
+    usedPercent: 100,
+    resetsAt: null,
+    status: 'rejected',
+  })
+  expect(rateLimitWindow({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.004 })?.usedPercent).toBe(0) // a fraction by source, not by size
+  expect(rateLimitWindow({ status: 'allowed', rateLimitType: 'overage' })).toBeNull()
+  const e = mapClaudeMessage(
+    {
+      type: 'rate_limit_event',
+      rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.4 },
+      uuid: 'u',
+      session_id: 's',
+    } as any,
+    { total: 0 },
+  )
+  expect(e).toEqual([{ type: 'usage', windows: [{ label: '5h', usedPercent: 40, resetsAt: null, status: 'ok' }] }])
+})
+
+test("claude: an Edit's structuredPatch rides on its tool_result as its file's diff, cut at whole hunks with the full totals", () => {
+  const msg = (r: unknown, ids = ['e1']) =>
+    ({
+      type: 'user',
+      tool_use_result: r,
+      message: { role: 'user', content: ids.map((id) => ({ type: 'tool_result', tool_use_id: id, content: 'ok' })) },
+    }) as never
+  const hunk = { oldStart: 3, oldLines: 1, newStart: 3, newLines: 1, lines: ['-a', '+b'] }
+  const ok = { type: 'tool_result' as const, id: 'e1', output: 'ok', isError: false }
+  const r = (structuredPatch: unknown[]) => ({ filePath: '/r/a.ts', structuredPatch })
+  expect(mapClaudeMessage(msg(r([hunk])), { total: 0 })).toEqual([
+    { ...ok, diff: [{ path: '/r/a.ts', hunks: [{ oldStart: 3, newStart: 3, lines: ['-a', '+b'] }] }] },
+  ])
+  expect(mapClaudeMessage(msg(r([])), { total: 0 })).toEqual([ok])
+  const big = { ...hunk, lines: Array(399).fill('+x') }
+  const [cut] = mapClaudeMessage(msg(r([big, hunk, hunk])), { total: 0 }) as unknown as {
+    diff: { hunks: { lines: string[] }[] }[]
+    patchCut: unknown
+  }[]
+  expect([cut!.diff[0]!.hunks.map((h) => h.lines.length), cut!.patchCut]).toEqual([[399], { add: 401, del: 2 }])
+  // not even the first hunk fits: the file with no hunks, and the totals
+  expect(mapClaudeMessage(msg(r([{ ...hunk, lines: Array(500).fill('+x') }])), { total: 0 })).toEqual([
+    { ...ok, diff: [{ path: '/r/a.ts', cut: true, hunks: [] }], patchCut: { add: 500, del: 0 } },
+  ])
+  // two results in one message: the diff goes to the one whose call named its file, else to neither
+  expect(mapClaudeMessage(msg(r([hunk]), ['e1', 'e2']), { total: 0 })).toEqual([ok, { ...ok, id: 'e2' }])
+  const cost = { total: 0 }
+  mapClaudeMessage(
+    {
+      type: 'assistant',
+      parent_tool_use_id: null,
+      message: {
+        model: 'm',
+        content: [
+          { type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: '/r/b.ts' } },
+          { type: 'tool_use', id: 'e2', name: 'Edit', input: { file_path: '/r/a.ts' } },
+        ],
+      },
+    } as never,
+    cost,
+  )
+  expect(mapClaudeMessage(msg(r([hunk]), ['e1', 'e2']), cost).filter((e) => e.type === 'tool_result')).toEqual([
+    ok,
+    { ...ok, id: 'e2', diff: [{ path: '/r/a.ts', hunks: [{ oldStart: 3, newStart: 3, lines: ['-a', '+b'] }] }] },
+  ])
+  // a created file: its content, written whole
+  expect(
+    mapClaudeMessage(msg({ type: 'create', filePath: '/r/n.ts', content: 'x\ny\n', structuredPatch: [] }), {
+      total: 0,
+    }),
+  ).toEqual([
+    { ...ok, diff: [{ path: '/r/n.ts', write: true, hunks: [{ oldStart: 0, newStart: 1, lines: ['+x', '+y'] }] }] },
+  ])
+})
+
+test("claude options: an untrusted project loads only the user's settings; AskUserQuestion is on", () => {
+  const o: AdapterStart = { cwd: '/x', permission: 'ask', emit: () => {}, beforeTool: async () => {} }
+  expect(claudeOptions(o, 'claude', new Map()).settingSources).toEqual(['user'])
+  expect(claudeOptions({ ...o, trusted: true }, 'claude', new Map()).settingSources).toEqual([
+    'user',
+    'project',
+    'local',
+  ])
+  expect(claudeOptions(o, 'claude', new Map()).disallowedTools).toBeUndefined()
+  expect([
+    claudeOptions(o, 'claude', new Map()).strictMcpConfig,
+    claudeOptions({ ...o, readOnly: true }, 'claude', new Map()).strictMcpConfig,
+  ]).toEqual([undefined, true]) // a reviewer: duckdock's MCP server alone
+})
+
+test('claude agent options: agents and output styles listed; the start takes them', () => {
+  expect(
+    claudeAgentOptions({
+      agents: [{ name: 'reviewer', description: 'Reviews' }],
+      output_style: 'default',
+      available_output_styles: ['default', 'Explanatory'],
+    }),
+  ).toEqual([
+    { id: 'agent', name: 'Agent', values: [{ id: 'reviewer', name: 'reviewer', description: 'Reviews' }] },
+    {
+      id: 'outputStyle',
+      name: 'Output style',
+      values: [
+        { id: 'default', name: 'default' },
+        { id: 'Explanatory', name: 'Explanatory' },
+      ],
+      default: 'default',
+    },
+  ])
+  expect(claudeAgentOptions({ agents: [], output_style: 'default', available_output_styles: [] })).toEqual([])
+  const o: AdapterStart = { cwd: '/x', permission: 'ask', emit: () => {}, beforeTool: async () => {} }
+  const c = claudeOptions(
+    { ...o, fast: true, options: { agent: 'reviewer', outputStyle: 'Explanatory' } },
+    'claude',
+    new Map(),
+  )
+  expect([c.agent, c.settings]).toEqual(['reviewer', { fastMode: true, outputStyle: 'Explanatory' }])
+  const d = claudeOptions(o, 'claude', new Map())
+  expect([d.agent, d.settings]).toEqual([undefined, undefined])
+})
+
+test('claude approvals: always says what it grants; suppressed, it is a plain allow; an abort drops the ask', async () => {
+  const events: AdapterEvent[] = []
+  const pending = new Map<string, (d: ApprovalDecision) => void>()
+  const o = claudeOptions(
+    { cwd: '/x', permission: 'ask', emit: (e) => void events.push(e), beforeTool: async () => {} },
+    'claude',
+    pending,
+  )
+  const grant = [
+    {
+      type: 'addRules' as const,
+      rules: [{ toolName: 'Bash', ruleContent: 'npm test:*' }],
+      behavior: 'allow' as const,
+      destination: 'localSettings' as const,
+    },
+  ]
+  const input = { command: 'npm test' }
+  const ask = (x: object) =>
+    o.canUseTool!('Bash', input, { signal: new AbortController().signal, toolUseID: 't1', requestId: 'r', ...x })
+  let r = ask({ suggestions: grant })
+  expect(events.at(-1)).toEqual({
+    type: 'approval_request',
+    id: 't1',
+    tool: 'Bash',
+    input,
+    always: "allow Bash(npm test:*) (in this project's local settings)",
+    prefix: ['npm', 'test'],
+  })
+  pending.get('t1')!('always')
+  expect(await r).toEqual({ behavior: 'allow', updatedInput: input, updatedPermissions: grant })
+  r = ask({ suggestions: grant, suppressAlwaysAllowRule: true, toolUseID: 't2' })
+  expect(events.at(-1)).toEqual({ type: 'approval_request', id: 't2', tool: 'Bash', input })
+  pending.get('t2')!('always')
+  expect(await r).toEqual({ behavior: 'allow', updatedInput: input })
+  const ac = new AbortController()
+  r = ask({ toolUseID: 't3', signal: ac.signal })
+  ac.abort()
+  expect(await r).toMatchObject({ behavior: 'deny' })
+  expect(pending.has('t3')).toBe(false)
+})
+
+test('claude never: a deny, its suggested rules as session deny rules, its directories refused unasked', async () => {
+  const events: AdapterEvent[] = []
+  const pending = new Map<string, (d: ApprovalDecision) => void>()
+  const denied: string[][] = []
+  const o = claudeOptions(
+    { cwd: '/x', permission: 'ask', emit: (e) => void events.push(e), beforeTool: async () => {} },
+    'claude',
+    pending,
+    undefined,
+    (rules) => void denied.push(rules),
+  )
+  const grant = [
+    {
+      type: 'addRules' as const,
+      rules: [{ toolName: 'Bash', ruleContent: 'npm test:*' }, { toolName: 'WebFetch' }],
+      behavior: 'allow' as const,
+      destination: 'localSettings' as const,
+    },
+  ]
+  const ask = (input: Record<string, unknown>, x: object) =>
+    o.canUseTool!('Bash', input, { signal: new AbortController().signal, toolUseID: 't1', requestId: 'r', ...x })
+  let r = ask({ command: 'npm test' }, { suggestions: grant })
+  pending.get('t1')!('never')
+  expect(await r).toMatchObject({ behavior: 'deny' })
+  expect(denied).toEqual([['Bash(npm test:*)', 'WebFetch']])
+  const dirs = [{ type: 'addDirectories' as const, directories: ['/y'], destination: 'session' as const }]
+  r = ask({ command: 'cat /y/z' }, { suggestions: dirs, toolUseID: 't2' })
+  pending.get('t2')!('never')
+  expect(await r).toMatchObject({ behavior: 'deny' })
+  const asks = events.filter((e) => e.type === 'approval_request').length
+  expect(await ask({ command: 'cat /y/z' }, { suggestions: dirs, toolUseID: 't2b' })).toMatchObject({
+    behavior: 'deny',
+  }) // the same call, no blockedPath: unasked
+  expect(await ask({ command: 'cat /y/w' }, { suggestions: dirs, toolUseID: 't3', blockedPath: '/y/w' })).toMatchObject(
+    { behavior: 'deny' },
+  ) // unasked
+  expect(
+    await o.canUseTool!(
+      'Read',
+      { file_path: '/y/sub/b' },
+      { signal: new AbortController().signal, toolUseID: 't4', requestId: 'r', suggestions: dirs },
+    ),
+  ).toMatchObject({ behavior: 'deny' })
+  expect(events.filter((e) => e.type === 'approval_request')).toHaveLength(asks)
+  void o.canUseTool!(
+    'Read',
+    { file_path: '/yy/b' },
+    { signal: new AbortController().signal, toolUseID: 't5', requestId: 'r' },
+  ) // not under /y: asked
+  expect(events.filter((e) => e.type === 'approval_request')).toHaveLength(asks + 1)
+  pending.get('t5')!('deny')
+  expect(denied).toHaveLength(1)
+  expect(neverRules(dirs)).toEqual([])
+})
+
+test("claude plan approval: a deny carries the user's words, else the default; allow leaves plan mode", async () => {
+  const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>()
+  const o = claudeOptions(
+    { cwd: '/x', permission: 'ask', plan: true, emit: () => {}, beforeTool: async () => {} },
+    'claude',
+    pending,
+  )
+  const input = { plan: '1. do it' }
+  const ask = (id: string, d: ApprovalDecision, m?: string, tool = 'ExitPlanMode') => {
+    const r = o.canUseTool!(tool, input, {
+      signal: new AbortController().signal,
+      toolUseID: id,
+      requestId: 'r',
+      suggestions: [],
+    })
+    pending.get(id)!(d, m)
+    return r
+  }
+  expect(await ask('p1', 'deny', 'use sqlite')).toEqual({
+    behavior: 'deny',
+    message:
+      'The human commented on the plan without approving it: use sqlite. Stay in plan mode: answer them or revise the plan, then call ExitPlanMode again.',
+  })
+  expect(await ask('p2', 'deny')).toEqual({
+    behavior: 'deny',
+    message: 'The human did not approve the plan; stay in plan mode and revise it with them',
+  })
+  expect(await ask('p3', 'allow')).toEqual({
+    behavior: 'allow',
+    updatedInput: input,
+    updatedPermissions: [{ type: 'setMode', mode: 'default', destination: 'session' }],
+  })
+  expect(await ask('b1', 'deny', 'not now', 'Bash')).toEqual({
+    behavior: 'deny',
+    message: 'Denied by the human: not now',
+  })
+})
+
+test('claude results: an API error is an error event; a resumed total starts at the stored cost; turns nobody prompted are reported', () => {
+  const cost = { total: 1.5 } // a resumed chat's stored cost
+  const result = (x: object) =>
+    ({
+      type: 'result',
+      subtype: 'success',
+      total_cost_usd: 2,
+      modelUsage: {},
+      is_error: false,
+      result: '',
+      ...x,
+    }) as any
+  expect(mapClaudeMessage(result({ is_error: true, result: 'API Error: 529 overloaded' }), cost)).toEqual([
+    { type: 'turn_started' },
+    { type: 'error', message: 'claude: API Error: 529 overloaded' },
+    { type: 'turn_complete', costUsd: 0.5 },
+  ])
+  // A background agent's answer after the turn opens none.
+  expect(
+    mapClaudeMessage(
+      {
+        type: 'assistant',
+        parent_tool_use_id: 'toolu_bg',
+        message: { content: [{ type: 'text', text: 'bg' }] },
+      } as any,
+      cost,
+    ),
+  ).toEqual([{ type: 'assistant_text', text: 'bg', parent: 'toolu_bg' }])
+  // A send queued meanwhile runs next: its turn opens with the result.
+  expect(mapClaudeMessage(result({ total_cost_usd: 2.25, queued_turn_count: 1 }), cost)).toEqual([
+    { type: 'turn_started' },
+    { type: 'turn_complete', costUsd: 0.25 },
+    { type: 'turn_started' },
+  ])
+  expect(
+    mapClaudeMessage(
+      { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'queued' }] } } as any,
+      cost,
+    ),
+  ).toEqual([{ type: 'assistant_text', text: 'queued' }])
+})
+
+describe('diffs', () => {
+  test("claude: Edit's structuredPatch and Write's created file, matched to their calls", async () => {
+    const cost = { total: 0 }
+    const es = (await lines('claude-edit.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))
+    expect(es.filter((e) => e.type === 'tool_result' && e.diff)).toMatchObject([
+      { diff: [{ path: '/tmp/proj/a.txt', hunks: [edit] }] },
+      {
+        diff: [
+          { path: '/tmp/proj/b.txt', write: true, hunks: [{ oldStart: 0, newStart: 1, lines: ['+hello', '+world'] }] },
+        ],
+      },
+    ])
+    expect(rows(es)).toEqual([
+      ['read', 'Read', '/tmp/proj/a.txt', ''],
+      ['edit', 'Update', '/tmp/proj/a.txt:3', '+1 -1'],
+      ['edit', 'Write', '/tmp/proj/b.txt:1', '+2 -0'],
+    ])
+  })
+})
+
+describe('questions', () => {
+  // The canUseTool input claude 2.1 (SDK 0.3.296) gave for AskUserQuestion under bypassPermissions, recorded live.
+  test('claude: AskUserQuestion is a question, also in bypass; the answer goes back as its answers, a decline or abort denies', async () => {
+    const rec = await Bun.file(fixturePath('claude-question.json')).json()
+    const events: AdapterEvent[] = []
+    const asked = new Map<string, (a: string[][] | null) => void>()
+    const o = claudeOptions(
+      { cwd: '/x', permission: 'bypass', emit: (e) => events.push(e), beforeTool: async () => {} },
+      'claude',
+      new Map(),
+      asked,
+    )
+    expect(o.disallowedTools).toBeUndefined()
+    const ask = (id: string, signal = new AbortController().signal) =>
+      o.canUseTool!(rec.tool, rec.input, { signal, toolUseID: id, requestId: 'r', suggestions: [] })
+    let r = ask('toolu_1')
+    expect(events).toEqual([
+      {
+        type: 'question',
+        id: 'toolu_1',
+        questions: [
+          {
+            header: 'Color',
+            text: 'Which color do you prefer?',
+            options: [
+              { label: 'Red', description: 'Choose red' },
+              { label: 'Blue', description: 'Choose blue' },
+            ],
+            multi: false,
+            custom: true,
+          },
+        ],
+      },
+    ])
+    asked.get('toolu_1')!([['Red', 'my own']])
+    expect(await r).toEqual({
+      behavior: 'allow',
+      updatedInput: { ...rec.input, answers: { 'Which color do you prefer?': 'Red, my own' } },
+    })
+    r = ask('toolu_2')
+    asked.get('toolu_2')!(null)
+    expect(await r).toEqual({ behavior: 'deny', message: 'The human declined to answer' })
+    const ac = new AbortController()
+    r = ask('toolu_3', ac.signal)
+    ac.abort()
+    expect(await r).toMatchObject({ behavior: 'deny' })
+    expect(asked.size).toBe(0)
+  })
+
+  test('claude: an approval shows why the CLI asks; the tool runs with its own input', async () => {
+    const events: AdapterEvent[] = []
+    const pending = new Map<string, (d: ApprovalDecision) => void>()
+    const o = claudeOptions(
+      { cwd: '/x', permission: 'bypass', emit: (e) => events.push(e), beforeTool: async () => {} },
+      'claude',
+      pending,
+      new Map(),
+    )
+    const input = { command: 'python3 - <<EOF' }
+    const r = o.canUseTool!('Bash', input, {
+      signal: new AbortController().signal,
+      toolUseID: 'toolu_1',
+      requestId: 'r',
+      decisionReason: 'unparsable command',
+    })
+    expect(events).toEqual([
+      { type: 'approval_request', id: 'toolu_1', tool: 'Bash', input: { ...input, reason: 'unparsable command' } },
+    ])
+    pending.get('toolu_1')!('allow')
+    expect(await r).toEqual({ behavior: 'allow', updatedInput: input })
+    // a tool's own reason stays
+    void o.canUseTool!(
+      'mcp__duckdock__factory_decide',
+      { reason: 'mine' },
+      {
+        signal: new AbortController().signal,
+        toolUseID: 'toolu_2',
+        requestId: 'r',
+        decisionReason: 'cli',
+      },
+    )
+    expect(events[1]).toMatchObject({ id: 'toolu_2', input: { reason: 'mine' } })
+  })
+
+  test('claude: an MCP form elicitation is asked and accepted with its content, or declined; a url one is declined', async () => {
+    const events: AdapterEvent[] = []
+    const asked = new Map<string, (a: string[][] | null) => void>()
+    const o = claudeOptions(
+      { cwd: '/x', permission: 'ask', emit: (e) => events.push(e), beforeTool: async () => {} },
+      'claude',
+      new Map(),
+      asked,
+    )
+    const elicit = (r: object) =>
+      o.onElicitation!(
+        { serverName: 'user-owned', message: form.message, ...r },
+        { signal: new AbortController().signal, requestId: 'r' },
+      )
+    let r = elicit({ mode: 'form', requestedSchema: form.requestedSchema })
+    const id = (events[0] as { id: string }).id
+    asked.get(id)!([['Production'], ['US'], ['2'], ['Yes']])
+    expect(await r).toEqual({ action: 'accept', content: { env: 'prod', regions: ['us'], replicas: 2, dry: true } })
+    r = elicit({ mode: 'form', requestedSchema: form.requestedSchema })
+    asked.get((events[1] as { id: string }).id)!(null)
+    expect(await r).toEqual({ action: 'decline' })
+    expect(await elicit({ mode: 'url', url: 'https://example.com' })).toEqual({ action: 'decline' })
+    expect(events.length).toBe(2)
+  })
+})
+
+describe('todos', () => {
+  test("claude TodoWrite -> todos once it succeeded, the active item in its activeForm; a subagent's or a failed one's: none", async () => {
+    const cost = { total: 0 },
+      es = (await lines('claude-todos.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))
+    expect(kinds(es)).toEqual(['tool_call', 'tool_result', 'todos', 'tool_call', 'tool_call', 'tool_result']) // the calls stay
+    expect(todos(es)).toEqual([
+      {
+        type: 'todos',
+        items: [
+          { text: 'Add the todos event', status: 'done' },
+          { text: 'Mapping claude TodoWrite', status: 'active' },
+          { text: 'Store Session.todos', status: 'pending' },
+        ],
+      },
+    ])
+  })
+})
