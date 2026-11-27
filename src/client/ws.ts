@@ -232,9 +232,9 @@ export function createWsClient(
     async interactive(): Promise<number> {
       throw new Error('interactive() is not available over serve; use openPty')
     },
-    async addHost(alias: string, onLog: (s: string) => void = () => {}, raw?: string) {
+    async addHost(alias: string, onLog: (s: string) => void = () => {}, raw?: string, user?: boolean) {
       log = onLog // ponytail: one log sink; concurrent host.adds share it
-      await rpc({ op: 'host.add', alias, raw })
+      await rpc({ op: 'host.add', alias, raw, user })
     },
     // Runs in serve (move.ts); progress lines go to onLog.
     moveWorkspace(from: string, to: string, o: MoveOpts, onLog: (s: string) => void = () => {}): Promise<MoveResult> {
@@ -249,6 +249,9 @@ export function createWsClient(
     sshHost: (alias: string): Promise<SshHost> => rpc({ op: 'ssh.host.get', alias }),
     setSshHost: (alias: string, raw: string): Promise<unknown> => rpc({ op: 'ssh.host.set', alias, raw }),
     sshKeys: (): Promise<SshKey[]> => rpc({ op: 'ssh.keys' }),
+    newSshKey: (name: string): Promise<{ path: string }> => rpc({ op: 'ssh.key.new', name }),
+    sshKeyLogin: (target: { alias?: string; raw?: string }, key: string): Promise<{ argv: string[] }> =>
+      rpc({ op: 'ssh.key.login', key, ...target }),
     trustSsh: (target: { alias?: string; raw?: string }, key: string): Promise<unknown> =>
       rpc({ op: 'ssh.host.trust', key, ...target }),
     // Check connection's steps go to onStep; resolves to whether every step passed. signal: its UI gone, serve kills its ssh.

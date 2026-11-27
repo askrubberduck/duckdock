@@ -6,10 +6,12 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { CheckStep, Step } from '../client/deploy.ts'
 import type { RootFix } from '../client/rules-edit.ts'
-import { aliasOf, blockError, DEFAULT_BIN, extra, kv, validAlias } from '../client/sshconfig.ts'
+import { aliasOf, blockError, DEFAULT_BIN, extra, kv, validAlias, validKeyFile } from '../client/sshconfig.ts'
+import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import type { SshAlias, SshKey } from '../serve/wire.ts'
 import { copy } from './tauri.ts'
+import { Term } from './term.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
@@ -122,13 +124,14 @@ const KEYWORDS = [
 const KW = new Set(KEYWORDS.map((k) => k.toLowerCase()))
 
 // The fields' keywords, in the order a new line goes in; any other option is edited in the raw block (Expert).
-const ORDER = ['host', 'hostname', 'user', 'port', 'identityfile', 'identityagent', 'proxyjump']
+const ORDER = ['host', 'hostname', 'user', 'port', 'identityfile', 'identitiesonly', 'identityagent', 'proxyjump']
 const NAME: Record<string, string> = {
   host: 'Host',
   hostname: 'HostName',
   user: 'User',
   port: 'Port',
   identityfile: 'IdentityFile',
+  identitiesonly: 'IdentitiesOnly',
   identityagent: 'IdentityAgent',
   proxyjump: 'ProxyJump',
 }
@@ -229,10 +232,108 @@ export const cmdOf = (raw: string) => {
   return ['ssh', ...c.flags.flat(), c.dest, ...(c.port ? ['-p', c.port] : [])].join(' ')
 }
 
+// Add host's new key: raw with its path and IdentitiesOnly (ssh offers that key alone); the file name's error, a name
+// that a key in ~/.ssh has too.
+export const withKey = (raw: string, path: string) => put(put(raw, 'identityfile', path), 'identitiesonly', 'yes')
+export const keyFileError = (name: string, keys: SshKey[]) =>
+  !validKeyFile(name)
+    ? t('host.err.keyFile')
+    : keys.some((k) => k.path === `~/.ssh/${name}`)
+      ? t('host.err.keyTaken', { name })
+      : ''
+// fixed: the key is made, its name stays.
+export function KeyFileField({
+  name,
+  err,
+  fixed,
+  set,
+}: {
+  name: string
+  err: string
+  fixed?: boolean
+  set: (name: string) => void
+}) {
+  return (
+    <div className="hf">
+      <label htmlFor="hf-kf">{t('host.f.keyFile')}</label>
+      <div className="combo prefixed">
+        <span
+          className="pre mono"
+          aria-hidden="true"
+        >
+          ~/.ssh/
+        </span>
+        <input
+          id="hf-kf"
+          className="mono"
+          value={name}
+          readOnly={fixed}
+          spellCheck={false}
+          autoComplete="off"
+          aria-invalid={!!err || undefined}
+          aria-describedby={err ? 'hf-kf-e' : undefined}
+          onChange={(e) => set(e.target.value.trim())}
+        />
+      </div>
+      {err ? (
+        <small
+          className="err"
+          id="hf-kf-e"
+        >
+          {err}
+        </small>
+      ) : (
+        <small className="dim">{t('host.f.keyFileHelp')}</small>
+      )}
+    </div>
+  )
+}
+// The new key's one password login, in a terminal on this machine: exit 0 (the key is in authorized_keys) calls done.
+export function KeyLogin({
+  client,
+  argv,
+  done,
+}: {
+  client: ReturnType<typeof createWsClient>
+  argv: string[]
+  done: () => void
+}) {
+  const [n, setN] = useState(0),
+    [failed, setFailed] = useState(false)
+  return (
+    <div className="fix">
+      <div className="dlg-term">
+        <Term
+          key={n}
+          client={client}
+          host="local"
+          argv={argv}
+          active
+          onExit={(code) => (code === 0 ? done() : setFailed(true))}
+        />
+      </div>
+      {failed ? (
+        <div className="cmd">
+          <span className="hint grow">{t('host.key.passFail')}</span>
+          <button
+            className="sm"
+            onClick={() => (setFailed(false), setN(n + 1))}
+          >
+            {t('host.key.retry')}
+          </button>
+        </div>
+      ) : (
+        <span className="hint">{t('host.key.passNote')}</span>
+      )}
+    </div>
+  )
+}
+
 type Wrap = (id: string, title: string, body: ReactNode, head?: ReactNode) => ReactNode
 // isNew: a Name field and names already taken refused. wrap: each group in a section of its own (the settings page);
 // without, one form (the dialog). setExpert: the Expert switch in its section's head (the dialog has it in its footer).
-// keys: ~/.ssh's private keys for the key menu, after the known aliases' own.
+// keys: ~/.ssh's private keys for the key menu, after the known aliases' own. fresh: the menu's new key (Add host's;
+// the dialog puts its path in IdentityFile). after: the dialog's own fields, before the command.
 export function HostForm({
   raw,
   set,
@@ -243,6 +344,8 @@ export function HostForm({
   expert,
   setExpert,
   wrap,
+  fresh,
+  after,
 }: {
   raw: string
   set: (raw: string) => void
@@ -253,13 +356,19 @@ export function HostForm({
   expert: boolean
   setExpert?: (on: boolean) => void
   wrap?: Wrap
+  fresh?: { on: boolean; path: string; set: (on: boolean) => void }
+  after?: ReactNode
 }) {
   const isNew = alias === undefined,
     f = formOf(raw),
     errs = formErrors(raw, isNew ? { taken: (n) => aliases.some((a) => a.alias === n) } : { alias })
   const [touched, setTouched] = useState(() => new Set<string>())
   const touch = (...ks: string[]) => setTouched((s) => new Set([...s, ...ks]))
-  const key = (k: string) => set(put(f.agent ? put(raw, 'identityagent', '') : raw, 'identityfile', k))
+  const key = (k: string) => (
+    set(put(f.agent ? put(raw, 'identityagent', '') : raw, 'identityfile', k)),
+    fresh?.on && fresh.set(false)
+  )
+  const isFresh = !!fresh?.on
   const inAgent = new Set(found.filter((k) => k.agent).map((k) => k.path))
   const keys = [
     ...new Set([...aliases.map((a) => a.identity).filter((k): k is string => !!k), ...found.map((k) => k.path)]),
@@ -322,7 +431,7 @@ export function HostForm({
           className={`mono${f.agent ? ' agent' : ''}`}
           value={f.agent ? '' : f.key}
           placeholder={f.agent ? t('host.f.agentPh') : '~/.ssh/id_ed25519'}
-          readOnly={readOnly || f.agent}
+          readOnly={readOnly || f.agent || isFresh}
           spellCheck={false}
           autoComplete="off"
           onChange={(e) => key(e.target.value.trim())}
@@ -334,18 +443,31 @@ export function HostForm({
             ...keys.map((k) => ({
               label: k,
               hint: inAgent.has(k) ? t('host.f.inAgent') : undefined,
-              checked: !f.agent && f.key === k,
+              checked: !f.agent && !isFresh && f.key === k,
               act: () => key(k),
             })),
             ...(keys.length ? [null] : []),
             {
               label: t('host.f.agent'),
               checked: f.agent,
-              act: () =>
+              act: () => (
                 set(
                   f.agent ? put(raw, 'identityagent', '') : put(put(raw, 'identityfile', ''), 'identityagent', AGENT),
                 ),
+                isFresh && fresh!.set(false)
+              ),
             },
+            ...(fresh
+              ? [
+                  null,
+                  {
+                    label: t('host.f.fresh'),
+                    hint: fresh.path,
+                    checked: isFresh,
+                    act: () => fresh.set(!isFresh),
+                  },
+                ]
+              : []),
           ]}
         >
           <Icon
@@ -354,7 +476,7 @@ export function HostForm({
           />
         </MenuButton>
       </div>
-      <small className="dim">{t(f.agent ? 'host.f.agentHelp' : 'host.f.keyHelp')}</small>
+      <small className="dim">{t(f.agent ? 'host.f.agentHelp' : isFresh ? 'host.f.freshHelp' : 'host.f.keyHelp')}</small>
     </div>
   )
   const jump = (
@@ -506,6 +628,7 @@ export function HostForm({
         {ident}
         {jump}
       </div>
+      {after}
       {cmd}
       {ex}
       {lists}
@@ -639,7 +762,8 @@ const glyph = {
 // Check connection's four steps as they come in; a failure opens under its step with what to do and ssh's own words.
 // term: the command that reaches the host from a terminal; identity: the key a Permission denied asks to add; trust:
 // adds an unknown host key the check showed to known_hosts and checks again. A root login warns under its step; fix:
-// the pick of what to do (Add host's, written once the host is added), else the warning alone.
+// the pick of what to do (Add host's, written once the host is added), else the warning alone. login: a new key's
+// password login (Add host's terminal), shown for a failed connect in place of its fix: the step waits on it.
 export function CheckList({
   c,
   alias,
@@ -648,6 +772,7 @@ export function CheckList({
   dialog,
   trust,
   fix,
+  login,
 }: {
   c: Checks
   alias: string
@@ -656,8 +781,10 @@ export function CheckList({
   dialog?: boolean
   trust?: (key: string) => Promise<unknown>
   fix?: { pick: RootPick; set: (p: RootPick) => void }
+  login?: ReactNode
 }) {
   const root = rootLogin(c)
+  const waits = !!login && c.connect?.state === 'fail'
   const failed = STEPS.findIndex((s) => c[s]?.state === 'fail'),
     st = checkState(c)
   const result = (s: Step, x: CheckStep) =>
@@ -684,6 +811,8 @@ export function CheckList({
           <span className="check-done ok">
             {dialog ? t(c.hostd?.detail ? 'host.check.readyNothing' : 'host.check.readyDeploy') : t('host.check.ready')}
           </span>
+        ) : waits ? (
+          <span className="dim small">{t('host.key.waitHead')}</span>
         ) : st === 'fail' ? (
           <span className="check-done fail">{t('host.check.failed', { n: failed + 1 })}</span>
         ) : (
@@ -694,8 +823,9 @@ export function CheckList({
         {STEPS.map((s, i) => {
           const x = c[s],
             warn = s === 'connect' && root,
-            state = warn ? 'warn' : (x?.state ?? (failed >= 0 && i > failed ? 'skip' : 'pending')),
-            r = x ? result(s, x) : state === 'skip' ? t('host.check.skipped') : ''
+            wait = s === 'connect' && waits,
+            state = warn ? 'warn' : wait ? 'run' : (x?.state ?? (failed >= 0 && i > failed ? 'skip' : 'pending')),
+            r = wait ? t('host.key.wait') : x ? result(s, x) : state === 'skip' ? t('host.check.skipped') : ''
           return (
             <Fragment key={s}>
               <div className={`step ${state}`}>
@@ -710,10 +840,11 @@ export function CheckList({
                     {r}
                   </span>
                 </span>
-                <span className="ms">{x?.ms !== undefined ? ms(x.ms) : state === 'run' ? '…' : ''}</span>
+                <span className="ms">{x?.ms !== undefined && !wait ? ms(x.ms) : state === 'run' ? '…' : ''}</span>
               </div>
               {warn && <RootWarn fix={fix} />}
-              {x?.state === 'fail' && (
+              {wait && login}
+              {x?.state === 'fail' && !wait && (
                 <Fix
                   x={x}
                   term={term}

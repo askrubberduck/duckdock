@@ -7030,6 +7030,27 @@ button.alias[aria-selected="true"] {
   color: var(--fg-muted);
   letter-spacing: 0.02em;
 }
+.hf label.chk {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-weight: 400;
+}
+.combo.prefixed .pre {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--sp-1) 0 var(--sp-2);
+  color: var(--fg-faint);
+  font-size: var(--text-xs);
+}
+/* Add host's password login: a terminal in the check */
+.dlg-term {
+  height: 140px;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
 .hf-grid {
   display: grid;
   gap: var(--sp-3);

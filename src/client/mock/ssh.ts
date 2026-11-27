@@ -1,6 +1,6 @@
 import { VERSION } from '../../protocol.ts'
 import type { CheckStep } from '../deploy.ts'
-import { aliasOf, blockError, extra, kv, type Resolved } from '../sshconfig.ts'
+import { aliasOf, blockError, extra, kv, type Resolved, validKeyFile } from '../sshconfig.ts'
 // Add host and Settings › Connection without ssh: made-up ~/.ssh/config aliases, duckdock's own blocks in memory. A
 // check fails at connect for ~/.ssh/id_rsa (the host takes no such key), for mac-mini's unknown host key until trusted, and
 // passes otherwise.
@@ -40,6 +40,7 @@ export function mockSsh() {
   }
   const MINI_KEY = 'ED25519 SHA256:yCdFP4PNojaoVS7fdKt4L9pfxm24+IQBrLJN/FOYVf8'
   let miniTrusted = false
+  const fresh = new Set<string>()
   const of = (a: string) => (own.has(a) ? fields(own.get(a)!) : config[a])
   return {
     hosts: async () =>
@@ -61,7 +62,7 @@ export function mockSsh() {
         own: false,
       }
     },
-    set: async (alias: string, raw: string) => {
+    set: async (alias: string, raw: string, _user?: boolean) => {
       const e = blockError(raw),
         was = own.get(alias)
       if (e || aliasOf(raw) !== alias)
@@ -69,7 +70,8 @@ export function mockSsh() {
       own.set(alias, raw)
       return was
     },
-    unset: async (alias: string, raw?: string) => void (raw === undefined ? own.delete(alias) : own.set(alias, raw)),
+    unset: async (alias: string, raw?: string, _user?: boolean) =>
+      void (raw === undefined ? own.delete(alias) : own.set(alias, raw)),
     // No ssh; mock hosts never reach the user's hosts file. Fails as a check would, for ~/.ssh/id_rsa.
     deploy: async (alias: string, log: (s: string) => void) => {
       await Bun.sleep(200) // a deploy takes a while: a second add meets the first in flight
@@ -91,7 +93,7 @@ export function mockSsh() {
         out({ step: s, state: 'run' }) && (await nap(ms), out({ step: s, state: 'ok', ms, detail }))
       if (!(await step('resolve', 38, `${r.user}@${r.hostname}:${r.port}${r.jump ? ` via ${r.jump}` : ''}`)))
         return false
-      if (r.identity === '~/.ssh/id_rsa') {
+      if (r.identity === '~/.ssh/id_rsa' || fresh.has(r.identity ?? '')) {
         out({ step: 'connect', state: 'run' })
         await nap(1200)
         out({
@@ -128,6 +130,19 @@ export function mockSsh() {
       if (key !== MINI_KEY) throw new Error('the host key changed since the check')
       miniTrusted = true
     },
+    // A made-up key; its login asks for a password and adds it, as the real terminal would.
+    // A check refuses a new key until its login (counted as done once its terminal opens).
+    newKey: async (name: string) => {
+      if (!validKeyFile(name)) throw new Error(`${name}: a key file name has letters, digits, ., _ and -`)
+      if (['deploy_ed25519', 'id_ed25519', 'id_rsa'].includes(name) || fresh.has(`~/.ssh/${name}`))
+        throw new Error(`~/.ssh/${name} exists`)
+      fresh.add(`~/.ssh/${name}`)
+      return `~/.ssh/${name}`
+    },
+    keyLogin: async (_target: { alias?: string; raw?: string }, key: string) => (
+      fresh.delete(key),
+      ['sh', '-c', 'printf "password: "; read -r p; echo "[mock] $0.pub added to ~/.ssh/authorized_keys"', key]
+    ),
     keys: async () => [
       { path: '~/.ssh/deploy_ed25519', agent: false },
       { path: '~/.ssh/id_ed25519', agent: true },

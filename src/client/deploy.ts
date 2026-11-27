@@ -5,16 +5,31 @@ import { dirname, join } from 'node:path'
 
 import { exitOf, runFile } from '../hostd/proc.ts'
 import { type HostInfo, rpcError } from '../protocol.ts'
-import { editOwn, readOwn, readSshAliases, remoteBin, SSH_CONFIG, withBlock, writeOwn } from './hosts.ts'
-import { aliasOf, DEFAULT_BIN, extra, resolved, type Resolved } from './sshconfig.ts'
+import {
+  editOwn,
+  readMarked,
+  readOwn,
+  readSshAliases,
+  readUser,
+  remoteBin,
+  SSH_CONFIG,
+  withBlock,
+  withMarked,
+  writeOwn,
+  writeUser,
+} from './hosts.ts'
+import { aliasOf, DEFAULT_BIN, extra, kv, resolved, type Resolved, validKeyFile } from './sshconfig.ts'
 
 // DUCKDOCK_SSH replaces the ssh command (e.g. "ssh -F /tmp/cfg"; tests point it at a local script) and with it
-// duckdock's ssh_config, which is otherwise passed once it exists. config: another -F file (a draft's).
-export const ssh = (config = process.env.DUCKDOCK_SSH || !existsSync(SSH_CONFIG) ? undefined : SSH_CONFIG) => [
+// duckdock's ssh_config, which is otherwise passed once it exists. config: another -F file (a draft's). batch false:
+// ssh may ask (a password, in a terminal).
+export const ssh = (
+  config = process.env.DUCKDOCK_SSH || !existsSync(SSH_CONFIG) ? undefined : SSH_CONFIG,
+  batch = true,
+) => [
   ...(process.env.DUCKDOCK_SSH ?? 'ssh').split(/\s+/).filter(Boolean),
   ...(config ? ['-F', config] : []),
-  '-o',
-  'BatchMode=yes',
+  ...(batch ? ['-o', 'BatchMode=yes'] : []),
   '-o',
   'ConnectTimeout=10',
 ]
@@ -130,8 +145,9 @@ export async function deploy(alias: string, log: (s: string) => void = console.l
 }
 
 // A draft block in a -F file of its own: duckdock's file with the block replaced, deleted after fn.
-async function withDraft<T>(alias: string, raw: string, fn: (config: string) => Promise<T>) {
-  const text = withBlock(alias, raw)
+const withDraft = <T>(alias: string, raw: string, fn: (config: string) => Promise<T>) =>
+  inFile(withBlock(alias, raw), fn)
+async function inFile<T>(text: string, fn: (config: string) => Promise<T>) {
   const dir = await mkdtemp(join(tmpdir(), 'dd-ssh-'))
   try {
     await writeFile(join(dir, 'ssh_config'), text)
@@ -144,20 +160,21 @@ async function withDraft<T>(alias: string, raw: string, fn: (config: string) => 
 // What an alias resolves to (`ssh -G`); an alias ssh can't parse the config for has its name alone.
 const resolve = (alias: string, config?: string) =>
   runFile([...ssh(config), '-G', alias], { timeoutMs: 10_000 }).then((r) => (r.code === 0 ? resolved(r.stdout) : null))
-// The Add host list: duckdock's own blocks, then ~/.ssh/config's aliases.
+// The Add host list: duckdock's own blocks, then ~/.ssh/config's aliases (own: duckdock's marked block there too).
 export async function sshHosts() {
-  const own = readOwn()
+  const own = readOwn(),
+    marked = readMarked()
   return Promise.all(
     [...new Set([...own.keys(), ...readSshAliases()])].map(async (alias) => ({
       alias,
-      own: own.has(alias),
+      own: own.has(alias) || marked.has(alias),
       ...(await resolve(alias)),
     })),
   )
 }
 // A block for the host form: duckdock's own as written; another's as ssh resolves it (read-only, or copied in).
 export async function sshHost(alias: string) {
-  const raw = readOwn().get(alias)
+  const raw = readOwn().get(alias) ?? readMarked().get(alias)
   if (raw) return { raw, own: true, bin: extra(raw, 'bin') }
   const r = await resolve(alias)
   if (!r) throw new Error(`ssh cannot resolve ${alias}`)
@@ -180,11 +197,15 @@ export async function sshHost(alias: string) {
   }
 }
 // Saved only once ssh reads the whole file back: a bad option there would break every host. Resolves to the block it
-// replaced (undefined: none), for restoreBlock.
-export const setSshHost = (alias: string, raw: string) =>
+// replaced (undefined: none), for restoreBlock. user: into ~/.ssh/config, marked; a block marked there already stays
+// there.
+export const setSshHost = (alias: string, raw: string, user = false) =>
   editOwn(async () => {
-    const was = readOwn().get(alias)
-    await withDraft(alias, raw, async (config) => {
+    const inUser = user || readMarked().has(alias),
+      was = (inUser ? readMarked() : readOwn()).get(alias)
+    const base = inUser ? readUser() : '',
+      text = inUser ? withMarked(base, alias, raw) : withBlock(alias, raw)
+    await inFile(text, async (config) => {
       const { code, stderr } = await runFile([...ssh(config), '-G', alias], { timeoutMs: 10_000 })
       // "<tmp file>: line 4: Bad configuration option: bogus": the reason; the line is the file's, not the block's
       if (code !== 0)
@@ -195,9 +216,56 @@ export const setSshHost = (alias: string, raw: string) =>
             .replace(/^: (line \d+: )?/, '') || `ssh -G: exit ${code}`,
         )
     })
-    writeOwn(withBlock(alias, raw))
+    // another program may have written ~/.ssh/config during the check: the block goes into what is there now
+    if (inUser) writeUser(readUser() === base ? text : withMarked(readUser(), alias, raw))
+    else writeOwn(text)
     return was
   })
+
+// A new ed25519 key without a passphrase at ~/.ssh/<name>, for a host that has no key of this machine yet (keyLogin
+// puts it there). Refused where a file of that name is: it may be a key in use.
+export async function newKey(name: string) {
+  if (!validKeyFile(name)) throw new Error(`${name}: a key file name has letters, digits, ., _ and -`)
+  const p = join(homedir(), '.ssh', name)
+  if (existsSync(p) || existsSync(`${p}.pub`)) throw new Error(`~/.ssh/${name} exists`)
+  await mkdir(dirname(p), { recursive: true, mode: 0o700 })
+  await run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', `duckdock-${name}`, '-f', p], 15_000)
+  return `~/.ssh/${name}`
+}
+// The one password login that adds key's .pub to the host's authorized_keys, for a terminal on this machine: once, no
+// duplicate, ~/.ssh 700 and the file 600. The key goes as the script's $0, its type and base64 only (checked: no
+// quote or ; can reach the shell); the comment stays here. Public keys are off, or an agent's keys use up the tries.
+// target: as check's; a draft's own lines go as -o options after these (ssh keeps the first value), so nothing
+// outlives this call.
+export async function keyLogin(target: { alias?: string; raw?: string }, key: string) {
+  const pub = (await readFile(key.replace(/^~(?=\/)/, homedir()) + '.pub', 'utf8')).trim().split(/\s+/)
+  if (!/^[\w@.-]+$/.test(pub[0] ?? '') || !/^[A-Za-z0-9+/]+=*$/.test(pub[1] ?? ''))
+    throw new Error(`${key}.pub is no public key`)
+  const alias = target.raw ? aliasOf(target.raw) : (target.alias ?? '')
+  const own = (target.raw ?? '').split('\n').flatMap((l) => {
+    const x = kv(l)
+    return x && x.key !== 'host' && x.key !== 'include' ? ['-o', `${x.key}=${x.value}`] : [] // ssh refuses -o Include
+  })
+  const f = '~/.ssh/authorized_keys'
+  const script = [
+    'umask 077',
+    'mkdir -p ~/.ssh',
+    'chmod 700 ~/.ssh',
+    `touch ${f}`,
+    `chmod 600 ${f}`,
+    `if grep -v "^[[:space:]]*#" ${f} | grep -qF "$0"; then echo "duckdock: the key is there already"; else { [ -z "$(tail -c1 ${f})" ] || echo; echo "$0"; } >> ${f} && echo "duckdock: key added to ${f}"; fi`,
+  ].join(' && ')
+  return [
+    ...ssh(undefined, false),
+    '-o',
+    'PubkeyAuthentication=no',
+    '-o',
+    'PreferredAuthentications=keyboard-interactive,password',
+    ...own,
+    alias,
+    `sh -c '${script}' '${pub[0]} ${pub[1]}'`,
+  ]
+}
 
 export type Step = 'resolve' | 'connect' | 'platform' | 'hostd'
 // ok detail: resolve "user@host:port[ via jump]", connect the login's uid (`id -u`; "0": root, rootLogin), platform `uname -sm`, hostd its version ("" = not there: deploy puts it).

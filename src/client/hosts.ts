@@ -1,6 +1,16 @@
 // `duckdock host add|rm|on|off|ls`: ssh aliases in ~/.config/duckdock/hosts, one per line. "local" is implicit. Hosts set up in
 // the app have their Host block in duckdock's own ssh_config (deploy.ts ssh() passes it with -F).
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -32,12 +42,66 @@ export const sshAliases = (config: string) =>
       config.split('\n').flatMap((l) => /^\s*host(?:\s*=\s*|\s+)(.+)$/i.exec(l)?.[1]!.trim().split(/\s+/) ?? []),
     ),
   ].filter((a) => !/[*?!]/.test(a) && validAlias(a))
-export const readSshAliases = () => {
+export const USER_CONFIG = join(homedir(), '.ssh', 'config')
+export const readUser = () => {
   try {
-    return sshAliases(readFileSync(join(homedir(), '.ssh', 'config'), 'utf8'))
+    return readFileSync(USER_CONFIG, 'utf8')
   } catch {
-    return []
+    return ''
   }
+}
+export const readSshAliases = () => sshAliases(readUser())
+
+// duckdock's blocks in ~/.ssh/config (Add host's "Write to ~/.ssh/config"): `# duckdock: <alias>`, that alias's Host
+// block, `# duckdock end: <alias>`. A mark without its Host line or its end is the user's. Every other line of the
+// file is the user's, kept byte for byte.
+const MARK = /^# duckdock: (\S+)\s*$/
+const END = (alias: string) => `# duckdock end: ${alias}`
+export function marked(text: string) {
+  const ls = text.split('\n'),
+    out = new Map<string, { from: number; to: number }>()
+  for (let i = 0; i < ls.length; i++) {
+    const a = MARK.exec(ls[i]!)?.[1]
+    if (!a || kv(ls[i + 1] ?? '')?.key !== 'host' || aliasOf(ls[i + 1]!) !== a) continue
+    let to = i + 2
+    while (to < ls.length && ls[to]!.trimEnd() !== END(a) && !['host', 'match'].includes(kv(ls[to]!)?.key ?? '')) to++
+    if (ls[to]?.trimEnd() !== END(a)) continue
+    out.set(a, { from: i, to })
+    i = to
+  }
+  return out
+}
+export const readMarked = (text = readUser()) => {
+  const ls = text.split('\n')
+  return new Map([...marked(text)].map(([a, r]) => [a, ls.slice(r.from + 1, r.to).join('\n')]))
+}
+// ~/.ssh/config with alias's marked block replaced by raw (null: removed). A new one goes before the first Host or
+// Match line: after the file's global options (they stay global), before a Host * (the block wins, as in duckdock's
+// own file).
+export function withMarked(text: string, alias: string, raw: string | null) {
+  if (raw !== null) checkBlock(alias, raw)
+  const ls = text.split('\n'),
+    r = marked(text).get(alias)
+  const block = raw === null ? [] : [`# duckdock: ${alias}`, ...raw.trimEnd().split('\n'), END(alias)]
+  if (r) {
+    const gap = raw === null && ls[r.to + 1] === '' ? 1 : 0 // a removed block takes its blank line along
+    ls.splice(r.from, r.to - r.from + 1 + gap, ...block)
+    return ls.join('\n')
+  }
+  if (raw === null) return text
+  const at = ls.findIndex((l) => ['host', 'match'].includes(kv(l)?.key ?? ''))
+  if (at < 0) return [...(text.trimEnd() ? [text.trimEnd(), ''] : []), ...block, ''].join('\n')
+  ls.splice(at, 0, ...block, '')
+  return ls.join('\n')
+}
+// Whole or not at all, as writeOwn; through a symlink (dotfiles) to its file, with that file's mode.
+export function writeUser(text: string) {
+  mkdirSync(dirname(USER_CONFIG), { recursive: true, mode: 0o700 })
+  const to = existsSync(USER_CONFIG) ? realpathSync(USER_CONFIG) : USER_CONFIG
+  const tmp = `${to}.${process.pid}.tmp`
+  rmSync(tmp, { force: true }) // a stale one would keep its own mode
+  writeFileSync(tmp, text, { mode: existsSync(to) ? statSync(to).mode & 0o777 : 0o600 })
+  renameSync(tmp, to)
 }
 // Under ssh_config's lock (editOwn): two processes adding at once would each write back the list it read. Added or
 // removed, a host is off no more (prefs.ts imports this module: loaded here once called).
@@ -99,13 +163,15 @@ export const readOwn = () =>
 export function withBlock(alias: string, raw: string | null) {
   const b = readOwn()
   if (raw === null) b.delete(alias)
-  else {
-    const e = blockError(raw)
-    if (e) throw new Error(`line ${e.line}: ${e.key ? `${e.key} ` : ''}${ERRORS[e.code]}`)
-    if (aliasOf(raw) !== alias) throw new Error(`the block is for ${aliasOf(raw)}, not ${alias}`)
-    b.set(alias, raw.trimEnd())
-  }
+  else b.set(alias, checkBlock(alias, raw).trimEnd())
   return ownFile(b)
+}
+function checkBlock(alias: string, raw: string) {
+  if (raw.split('\n').some((l) => l.trimEnd() === END(alias))) throw new Error('the block has its own end mark')
+  const e = blockError(raw)
+  if (e) throw new Error(`line ${e.line}: ${e.key ? `${e.key} ` : ''}${ERRORS[e.code]}`)
+  if (aliasOf(raw) !== alias) throw new Error(`the block is for ${aliasOf(raw)}, not ${alias}`)
+  return raw
 }
 // Whole or not at all: a reader (every ssh duckdock runs) never sees half a file.
 export function writeOwn(text: string) {
@@ -132,15 +198,24 @@ export function editOwn<T>(fn: () => T | Promise<T>): Promise<T> {
   editing = p.catch(() => {})
   return p
 }
-// alias's block put back as it was (undefined: none), unchecked: it was saved before.
-export const restoreBlock = (alias: string, raw?: string) =>
+// alias's block put back as it was (undefined: none), unchecked: it was saved before. user: its block in ~/.ssh/config.
+export const restoreBlock = (alias: string, raw?: string, user = false) =>
   editOwn(() => {
+    if (user) {
+      const text = readUser(),
+        next = withMarked(text, alias, raw ?? null)
+      if (next === text) return
+      if (next || lstatSync(USER_CONFIG).isSymbolicLink()) writeUser(next)
+      else rmSync(USER_CONFIG) // the add made the file: gone with its one block
+      return
+    }
     const b = readOwn()
     if (raw !== undefined) b.set(alias, raw)
     else if (!b.delete(alias)) return
     writeOwn(ownFile(b))
   })
-export const remoteBin = (alias: string) => extra(readOwn().get(alias) ?? '', 'bin') ?? DEFAULT_BIN
+export const remoteBin = (alias: string) =>
+  extra(readOwn().get(alias) ?? readMarked().get(alias) ?? '', 'bin') ?? DEFAULT_BIN
 
 export async function main([cmd, alias]: string[]) {
   const { deploy, info } = await import('./deploy.ts') // deploy.ts imports this module

@@ -464,6 +464,24 @@ export const en = {
   'host.new': 'New host',
   'host.reads': 'reads ~/.ssh/config',
   'host.writes': 'writes ~/.config/duckdock/ssh_config',
+  'host.writesUser': 'writes ~/.ssh/config',
+  'host.toSsh': 'Write to ~/.ssh/config',
+  'host.toSshHelp':
+    "The Host block goes into ~/.ssh/config, marked as duckdock's. Then ssh {name} works in any terminal.",
+  'host.f.fresh': 'Create a new ed25519 key',
+  'host.f.freshHelp':
+    'The server has no such key yet. During the check you log in with a password once. duckdock adds the key to authorized_keys.',
+  'host.f.keyFile': 'Key file name',
+  'host.f.keyFileHelp': 'It follows the Name field until you change it.',
+  'host.err.keyFile': 'A file name has letters, digits, ".", "_" and "-"',
+  'host.err.keyTaken': 'The file ~/.ssh/{name} exists. Pick it in the key list, or give another name',
+  'host.key.wait': 'waits for the password in the terminal',
+  'host.key.waitHead': 'waits for the password',
+  'host.key.passNote':
+    'Type the password in the terminal and press Enter. duckdock does not keep it. The keys on the server stay.',
+  'host.key.passFail':
+    'The login failed: a wrong password, or the server takes keys only. Try again, or pick a key that the server has.',
+  'host.key.retry': 'Log in again',
   'host.filter': 'filter aliases',
   'host.listLabel': 'Aliases in ~/.ssh/config',
   'host.added': 'added',
@@ -474,7 +492,7 @@ export const en = {
   'host.noMatch': 'No alias matches “{q}”',
   'host.noMatchNote': "Aliases come from ~/.ssh/config. A host that isn't there goes under New host.",
   'host.footNote':
-    "Wildcard blocks such as Host * apply to every host and aren't listed. duckdock reads this file and never edits it.",
+    "Wildcard blocks such as Host * apply to every host and aren't listed. duckdock edits only the blocks that it marked in this file.",
   'host.expert': 'Expert',
   'host.check': 'Check',
   'host.checking': 'Checking…',
@@ -562,7 +580,7 @@ export const en = {
   'host.root.banner':
     'hostd runs as root. Claude does not start in bypass mode: chats, the factory, reviews and views.',
   'host.root.toAuto': 'Use auto',
-  'host.ro': 'Defined in ~/.ssh/config. duckdock reads that file and never edits it.',
+  'host.ro': 'Defined in ~/.ssh/config. duckdock edits only the blocks that it marked there.',
   'host.adopt': 'Copy into duckdock to edit',
   'host.adopted': 'Copied {host} into ~/.config/duckdock/ssh_config',
   'host.file': '~/.config/duckdock/ssh_config · Host {host}',

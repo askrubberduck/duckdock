@@ -70,6 +70,8 @@ export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op
   'ssh.host.check.cancel',
   'ssh.host.trust',
   'ssh.keys',
+  'ssh.key.new',
+  'ssh.key.login',
   'archive.now',
   'archive.restore',
   'selfUpdate.check',
@@ -84,8 +86,9 @@ export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op
 
 export type ToServe =
   | { id: number; op: 'call'; host: string; method: string; params: unknown }
-  // host.add deploys (log frames), then saves and connects; raw: its block, saved first (as ssh.host.set).
-  | { id: number; op: 'host.add'; alias: string; raw?: string }
+  // host.add deploys (log frames), then saves and connects; raw: its block, saved first (as ssh.host.set); user: into
+  // ~/.ssh/config, marked as duckdock's.
+  | { id: number; op: 'host.add'; alias: string; raw?: string; user?: boolean }
   | { id: number; op: 'host.rm'; alias: string }
   // A host off or back on (prefs.ts setHostOn): off kept in the prefs file, sent back as a loadout message. Result {}.
   | { id: number; op: 'host.enable'; alias: string; on: boolean }
@@ -98,6 +101,9 @@ export type ToServe =
   // Adds the host key a failed check showed (its key) to known_hosts, while the host still offers it. Result {}.
   | { id: number; op: 'ssh.host.trust'; key: string; alias?: string; raw?: string }
   | { id: number; op: 'ssh.keys' } // Result SshKey[]: ~/.ssh's private keys, agent: loaded in ssh-agent
+  | { id: number; op: 'ssh.key.new'; name: string } // A new ed25519 key at ~/.ssh/<name>. Result {path}.
+  // The argv of a password login that adds key's .pub to the host's authorized_keys, for pty.open on local. Result {argv}.
+  | { id: number; op: 'ssh.key.login'; key: string; alias?: string; raw?: string }
   | { id: number; op: 'host.reconnect'; alias: string } // a known host that is down: connect now, not after the backoff
   // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.
   | ({ id: number; op: 'workspace.move'; from: string; to: string } & MoveOpts)

@@ -5,6 +5,8 @@
 // Aliases end up in ssh argv: no option-looking, blank or control-char names.
 export const validAlias = (a: string) => a !== 'local' && /^[^-\s\p{Cc}][^\s\p{Cc}]*$/u.test(a)
 export const DEFAULT_BIN = '~/.duckdock/bin/duckdock'
+// A key file name under ~/.ssh that duckdock makes (Add host's new key).
+export const validKeyFile = (n: string) => /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(n)
 // The remote binary goes into a remote shell command unquoted: a plain path, ~ allowed.
 const BIN = /^[\w~./@%+=:,-]+$/
 const KV = /^([A-Za-z][A-Za-z0-9]*)(?:\s*=\s*|\s+|$)(.*)$/
