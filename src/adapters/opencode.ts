@@ -444,7 +444,18 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
       st.shells?.delete(d.id)
       if (!task) return []
       const status = d.status === 'killed' ? 'stopped' : d.status === 'exited' && !d.exit ? 'completed' : 'failed'
-      return [{ type: 'task', task: { ...task, status, endedAt: Date.now() } }]
+      // its end in the chat too, as claude's notification: a second result of its call
+      const end: AdapterEvent[] = task.tool
+        ? [
+            {
+              type: 'tool_result',
+              id: task.tool,
+              output: status === 'stopped' ? 'killed' : d.exit == null ? status : `exit code ${d.exit}`,
+              isError: status !== 'completed',
+            },
+          ]
+        : []
+      return [{ type: 'task', task: { ...task, status, endedAt: Date.now() } }, ...end]
     }
     case 'session.retry.scheduled':
       return [{ type: 'notice', kind: 'retry', text: d.error?.message ?? '', ...(d.attempt && { n: d.attempt }) }]

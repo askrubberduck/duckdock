@@ -30,7 +30,9 @@ import {
   agentUses,
   saidBySub,
   agentWho,
+  bgEnd,
   denied,
+  doneStep,
   doneTitle,
   exitCode,
   failReason,
@@ -1130,8 +1132,44 @@ export const Entry = memo(
             />
           </Gutter>
         )
-      const out = report(e.output).trim(),
-        title = doneTitle(call.name),
+      const out = report(e.output).trim()
+      if (bgEnd(call)) {
+        const s = doneStep(call, e)
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <text
+              fg={C.text}
+              wrapMode="none"
+            >
+              <StepMark
+                l={stepLook(s, false, false)}
+                own={s.glyph!}
+              />{' '}
+              <b fg={C.text}>{s.title}</b> <span fg={C.dim}>{cut(s.preview, width - 3 - s.title.length)}</span>
+            </text>
+            {(open || s.error) && (
+              <Gutter
+                g="  ⎿  "
+                fg={e.isError ? C.err : C.dim}
+              >
+                {open ? (
+                  <Md
+                    text={out}
+                    syntax={syntax}
+                  />
+                ) : (
+                  <text fg={C.err}>{s.error}</text>
+                )}
+              </Gutter>
+            )}
+          </box>
+        )
+      }
+      const title = doneTitle(call.name),
         lead = withWho(agentWho(call.input), '')
       return (
         <box

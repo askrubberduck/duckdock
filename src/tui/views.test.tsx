@@ -98,8 +98,8 @@ test('the transcript follows the shared model: an approval on its call, a plan o
   expect(f).not.toContain(t('ev.approval'))
   expect(rows.filter((l) => l.includes('Plan'))).toHaveLength(1) // the plan once, not its call's row too
   expect(f).not.toContain('ExitPlanMode')
-  expect(rows.slice(-2)).toEqual([`● ${t('step.bg')} "make"`, '  ⎿  built']) // the late result: a row of its own
-  expect(rows.filter((l) => l.includes('⎿'))).toHaveLength(1) // no orphan answer, resolution or decision
+  expect(rows.at(-1)).toBe(`◑ ${t('step.bg')} make`) // the late result: its own step, the command once, quiet output
+  expect(rows.filter((l) => l.includes('⎿'))).toHaveLength(0) // no orphan answer, resolution or decision
 })
 
 test("a codex call's id is its turn's: a later turn's result of that id does not overwrite it", async () => {
@@ -115,8 +115,8 @@ test("a codex call's id is its turn's: a later turn's result of that id does not
   s.renderer.destroy()
   expect(f.split('\n').slice(1, 4)).toEqual([
     expect.stringMatching(/^── turn 1 done/),
-    `● ${t('step.bg')} "one"`,
-    '  ⎿  B',
+    `◑ ${t('step.bg')} one`,
+    expect.stringMatching(/^── turn 2 done/),
   ])
 })
 

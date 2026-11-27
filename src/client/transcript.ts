@@ -3,7 +3,7 @@
 import { t } from '../i18n/index.ts'
 import type { ApprovalDecision, SessionEvent, SessionId } from '../protocol.ts'
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from './board.ts'
-import { FOLD_MIN, hiddenIds, lastTodos, omittedOf, stepOf, thinkStep, type Step } from './steps.ts'
+import { bgEnd, doneStep, FOLD_MIN, hiddenIds, lastTodos, omittedOf, stepOf, thinkStep, type Step } from './steps.ts'
 import { deliveredOf, isAgentTool, shownEvents } from './store.ts'
 import {
   duckActOf,
@@ -360,7 +360,7 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
     || i.k === 'shell'
     || i.k === 'msg'
     || i.k === 'q'
-    || i.k === 'done'
+    || (i.k === 'done' && !(i.call && bgEnd(i.call)))
     || i.k === 'error'
     || i.k === 'handoff'
     || i.k === 'switch'
@@ -380,7 +380,13 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
       end = 0
     for (const [index, i] of run.entries()) {
       const step =
-        i.k === 'tool' && i.call ? stepOf(i.call, i.result) : i.k === 'think' ? thinkStep(i.e.text) : undefined
+        i.k === 'tool' && i.call
+          ? stepOf(i.call, i.result)
+          : i.k === 'think'
+            ? thinkStep(i.e.text)
+            : i.k === 'done' && i.call && bgEnd(i.call)
+              ? doneStep(i.call, i.e)
+              : undefined
       if (!step) continue
       if (!steps.length) key = i.seq
       steps.push(step)

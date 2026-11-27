@@ -298,9 +298,13 @@ test('opencode: a background shell is a task till it exits, and the turn its end
       st,
     ),
   ).toEqual([{ type: 'notice', kind: 'retry', text: 'overloaded', n: 2 }])
-  st.shells!.set('sh_x', { task: { id: 'sh_x', kind: 'bash', description: '', status: 'running', startedAt: 1 } })
+  // its end is its call's second result, as claude's notification: the chat shows it
+  st.shells!.set('sh_x', {
+    task: { id: 'sh_x', kind: 'bash', description: '', tool: 'c1', status: 'running', startedAt: 1 },
+  })
   expect(mapOpencodeEvent({ type: 'shell.exited', data: { id: 'sh_x', status: 'killed' } }, st)).toMatchObject([
     { task: { status: 'stopped' } },
+    { type: 'tool_result', id: 'c1', output: 'killed', isError: true },
   ])
   expect(mapOpencodeEvent({ type: 'shell.exited', data: { id: 'sh_other', status: 'killed' } }, st)).toEqual([])
 })
