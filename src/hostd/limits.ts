@@ -18,6 +18,7 @@ export const limits = {
   prsTtl: 60_000,
   prPollMs: 5 * 60_000,
   hubLeaveMs: 5000, // how often a hub joins new connections and tries a dropped member's hub.leave
+  hubHandleMs: 3000, // how long a chat's start waits for its hub's handle (hub-member.ts handle)
   checkpointTickMs: 60_000, // how often checkpoints.ts looks whether a round is due; read at start
   diffFileBytes: 256 << 10,
   diffBytes: 4 << 20,

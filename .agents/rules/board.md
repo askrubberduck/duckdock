@@ -40,6 +40,9 @@ paths:
 - Hold a handle while its chat lives, for a week after it leaves, and while the last week's posts name it. Hold
   each chat id too, so a handle never hides an id tag. A rename keeps the old handle as an alias. `tagsIn` reads
   ids, handles and aliases (`chatNames`).
+- With a joined hub, the hosts of an origin share one set of handles (DD-237). A chat asks the hub (`hub.ask`
+  `handle`), and the hub picks by the same rule (`handleOf`, `src/hostd/hub-policy.ts`). Off line, a chat takes a
+  local handle. At the next join a clash is renamed, and the old handle stays an alias.
 - A chat that comes or goes is a quiet factory post (`CHAT_NOTES`, `boardChat`), but not a workspace review's chat.
   No agent reads it and no count holds it.
 - A private channel (`channel.*`, the human, 2026-11-24) belongs to a chat. The chat calls in chats of its project

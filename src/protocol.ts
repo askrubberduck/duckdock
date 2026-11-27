@@ -3522,7 +3522,23 @@ export interface Notifications {
   // To the hub's connection (the one whose hub.join this host took): its claim on key of origin, in epoch, before a
   // put; answer with hub.answer, the same answer for the same id. rid: the hub's factory.enqueue's whose put it is.
   // drop: a claim this host holds whose put failed (no item): the key free of it, placed by no one.
-  'hub.ask': { id: string; op: 'claim' | 'drop'; origin: string; key: string; epoch: number; rid?: string }
+  // handle (DD-237): chat's handle in origin, key the one it wants (hub-policy.ts handleOf); granted with the handle it
+  // holds now, key if free, else the hub's pick by ws's breed. fixed: a rename's, refused (kind refused) if held.
+  // gone: when the chat left (archived or removed), its handle held a week after.
+  'hub.ask':
+    | { id: string; op: 'claim' | 'drop'; origin: string; key: string; epoch: number; rid?: string }
+    | {
+        id: string
+        op: 'handle'
+        origin: string
+        key: string
+        epoch: number
+        chat: SessionId
+        ws: string
+        aliases: string[]
+        fixed?: true
+        gone?: number
+      }
   // To the hub's connection: a post of this host's project of origin (not a channel's), written or hidden, for the
   // hub to relay to the other members of origin (board.relay). Sent from the outbox: again after a lost connection.
   'hub.post': { origin: string; epoch: number; post: RelayPost; chat?: RelayChat }

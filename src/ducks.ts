@@ -95,7 +95,7 @@ export const breedOf = (name: string) => DUCKS.find((d) => new RegExp(`(^|-)${d}
 export const HANDLE_HELD_MS = 7 * 24 * 60 * 60_000
 // The handles a project's chats hold now: every name and former name of a chat not archived, or archived lately.
 export function heldHandles(
-  chats: readonly Pick<Session, 'handle' | 'aliases' | 'archivedAt' | 'workspace'>[],
+  chats: readonly (Pick<Session, 'handle' | 'aliases' | 'archivedAt'> & { workspace: { archivedAt?: number } })[],
   now: number,
 ) {
   const out = new Set<string>()

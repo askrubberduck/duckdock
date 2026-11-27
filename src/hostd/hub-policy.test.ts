@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId } from '../ids.ts'
+import { HANDLE_HELD_MS } from '../ducks.ts'
+import { asProjectId, asSessionId } from '../ids.ts'
 import type { RoomProject } from '../protocol.ts'
-import { claimFor, holdsBack, place as placeIn, unknownRoom, type Room } from './hub-policy.ts'
+import { claimFor, handleOf, holdsBack, place as placeIn, unknownRoom, type Room } from './hub-policy.ts'
 
 const NOW = 1_000_000
 const O = 'github.com/o/r'
@@ -99,4 +100,16 @@ test('a halted project or a missing agent account is not a candidate', () => {
   expect(one({ factory: false })).toEqual({ host: 'b' })
   expect(one({}, { mine: false, hub: { name: 'other', epoch: 2 } })).toEqual({ host: 'b' }) // another hub took it
   expect(one({})).toEqual({ host: 'a' })
+})
+
+const A1 = asSessionId('a1'),
+  B1 = asSessionId('b1')
+test("handleOf: another host's chat holds its handle a week past its gone; a rename to it is refused, a start takes the next", () => {
+  const now = 10 * HANDLE_HELD_MS
+  const rows = [{ chat: B1, handle: 'mallard', aliases: ['teal'], gone: null }]
+  expect(handleOf(rows, { chat: A1, key: 'mallard', ws: 'swift-mallard' }, now)).toBe('brave-mallard')
+  expect(handleOf(rows, { chat: A1, key: 'teal', ws: 'x', fixed: true }, now)).toBeNull()
+  expect(handleOf(rows, { chat: B1, key: 'mallard', ws: 'x' }, now)).toBe('mallard') // its own
+  const gone = [{ ...rows[0]!, gone: now - HANDLE_HELD_MS }]
+  expect(handleOf(gone, { chat: A1, key: 'mallard', ws: 'x', fixed: true }, now)).toBe('mallard')
 })

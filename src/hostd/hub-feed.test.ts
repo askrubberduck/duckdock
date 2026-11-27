@@ -61,17 +61,22 @@ async function hubOf(ms: Record<string, Awaited<ReturnType<typeof host>>>) {
     call,
     all: () => names,
     own: () => {},
+    chat: line.chatNote,
     log: () => {},
   })
   const connect = async (name: string) => {
     const c = await client(join(ms[name]!.home, 'hostd.sock'))
-    c.on((n) => void (n.method === 'hub.post' && feed.take(name, n.params, live())))
+    c.on((n) => {
+      if (n.method === 'hub.post') feed.take(name, n.params, live())
+      if (n.method === 'hub.ask') void c.call('hub.answer', line.ask(name, n.params)).catch(() => {})
+    })
     conns[name] = c
     off.delete(name)
   }
   for (const n of names) await connect(n)
   line.setEpoch(1)
   return {
+    handles: () => raw.query<{ handle: string }, []>('SELECT handle FROM hub_handles').all(),
     joins: () => line.joins(),
     away: async (name: string) => (off.add(name), conns[name]!.close(), await line.joins()),
     back: async (name: string) => (await connect(name), await line.joins()),
@@ -131,4 +136,31 @@ test('a member away gets what it missed at its join, and a post written while it
   await hub.back('a')
   await until(async () => (await b.list()).find((x) => x.id === queued.id))
   await until(async () => ((await b.list()).find((x) => x.id === missed.id)?.hidden ? true : null))
+}, 60_000)
+
+// DD-237: the hub holds one set of handles for the origin.
+test('two hosts of one origin never hold one handle; one taken off line is renamed at the join, its old one still tagged', async () => {
+  const a = await host('calm-mallard'),
+    b = await host('calm-pintail')
+  const hub = await hubOf({ a, b })
+  await hub.joins()
+  await until(() => (hub.handles().length === 2 ? true : null)) // each join sent its chat's
+  const chatIn = async (name: string) => {
+    const ws = await b.c.call<Workspace>('workspace.create', { project: b.p.id, mode: 'worktree', name })
+    return b.c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
+  }
+  expect(a.chat.handle).toBe('mallard')
+  expect((await chatIn('swift-mallard')).handle).toBe('brave-mallard') // a holds mallard
+
+  await hub.away('b')
+  const away = await chatIn('quiet-mallard')
+  expect(away.handle).toBe('mallard') // b alone: free here
+  await hub.back('b')
+  const now = await until(async () => {
+    const s = (await b.c.call<Session[]>('session.list', {})).find((x) => x.id === away.id)!
+    return s.handle !== 'mallard' ? s : null
+  })
+  expect(now).toMatchObject({ handle: 'calm-mallard', aliases: ['mallard'] })
+  const p = await b.post('@mallard still you')
+  expect(p.tags).toContainEqual({ kind: 'chat', ref: away.id })
 }, 60_000)

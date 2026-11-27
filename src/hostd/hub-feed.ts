@@ -3,7 +3,7 @@
 // A member off line gets what it missed at its next join: the log keeps a week, each target's cursor its last sent seq.
 import type { Database } from 'bun:sqlite'
 
-import { isKind, type Notifications, type Params } from '../protocol.ts'
+import { CHAT_NOTES, isKind, type Notifications, type Params } from '../protocol.ts'
 import type { HubCall } from './hub-line.ts'
 import { table } from './schema.ts'
 
@@ -19,6 +19,7 @@ export function createHubFeed(o: {
   call: HubCall
   all: () => string[] // its members, on line or not
   own: (p: Params<'board.relay'>) => void // the hub's own board
+  chat?: (origin: string, chat: string, gone: boolean) => void // a hatch or gone post's chat (hub-line.ts chatNote)
   log: (s: string) => void
 }) {
   const { raw } = o
@@ -96,6 +97,8 @@ export function createHubFeed(o: {
         .query<{ hidden: number }, [string]>('SELECT hidden FROM hub_posts WHERE post = ? ORDER BY seq DESC LIMIT 1')
         .get(p.post.id)
       if (last && !!last.hidden === p.post.hidden) return
+      if (p.chat && p.post.note && CHAT_NOTES.includes(p.post.note))
+        o.chat?.(p.origin, p.chat.id, p.post.note === 'gone')
       for (const m of [SELF, ...o.all()]) known(m)
       const now = Date.now()
       raw.query('DELETE FROM hub_posts WHERE at < ?').run(now - KEEP_MS)
