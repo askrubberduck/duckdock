@@ -60,6 +60,18 @@ test('all projects: the list row opens them, the prompt names its project, ctrl+
   await h.until('one project', (s) => !s.includes('to the other') && s.includes('No posts yet'))
   await h.keys('Up', 'Up', 'Up')
   await h.until('all again', (s) => s.includes('to the other'))
+  // a reply begun in All still posts once a project row hides its post
+  await h.keys('Tab', 'r')
+  await h.until('replying', (s) => /replying to You/.test(s))
+  await h.keys('Tab', 'Down', 'Down', 'Down', 'Tab')
+  await h.until('filtered', (s) => !s.includes('to the other'))
+  await h.type('late reply')
+  await h.keys('Enter')
+  await h.until('replied', () => h.calls.filter(([, m]) => m === 'board.say').length === 2)
+  expect(h.calls.filter(([, m]) => m === 'board.say').at(-1)![2]).toMatchObject({
+    text: 'late reply',
+    parent: expect.any(String),
+  })
   const [host, , p] = says[0]!
   const projects = h.calls.filter(([, m]) => m === 'board.list').map(([x, , q]) => `${x}/${(q as any).project}`)
   expect(projects).toContain(`${host}/${(p as any).project}`)

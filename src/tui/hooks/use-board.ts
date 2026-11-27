@@ -167,6 +167,8 @@ export function useBoard(m: BoardModel) {
       ...(m && { up: m }),
     }))
   }
+  // every post loaded (a reply's post stays found when a project row filters it out), and those shown
+  const held = open?.all ? every.posts : posts
   const shown = open?.all ? every.posts.filter((p) => !open.only || every.where.get(p.id)?.key === open.only) : posts
   const youIn = (key?: string) =>
     every.posts.filter((p) => (!key || every.where.get(p.id)?.key === key) && youOpen(p, every.posts)).length
@@ -251,7 +253,7 @@ export function useBoard(m: BoardModel) {
         to = b.reply
           ? homeOf(
               b,
-              shown.find((x) => x.id === b.reply),
+              held.find((x) => x.id === b.reply),
             )
           : b.all
             ? targetOf(b)
@@ -264,7 +266,7 @@ export function useBoard(m: BoardModel) {
           text: b.reply || b.untag ? text : withTag(text, viewTag(bf)),
           ...(b.reply && { parent: b.reply }),
           ...((ch) => ch && { channel: ch })(
-            b.reply ? shown.find((x) => x.id === b.reply)?.channel : bf.k === 'channel' ? bf.id : undefined,
+            b.reply ? held.find((x) => x.id === b.reply)?.channel : bf.k === 'channel' ? bf.id : undefined,
           ),
         })
           .then(() => edit(() => ({ q: '', reply: undefined, sel: undefined })))
