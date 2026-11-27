@@ -19,11 +19,12 @@ import {
   until,
   waitStatus,
 } from './hostd/hostd-harness.ts'
-import type { AdapterStart, McpServer, Post, Project, Session, Workspace } from './protocol.ts'
+import type { AdapterStart, Post, Project, Session, Workspace } from './protocol.ts'
 import { more, testHome } from './test-hostd.ts'
 import type { TicketView } from './tickets.ts'
 
 const MAIN = join(import.meta.dir, 'main.ts')
+type McpServer = NonNullable<AdapterStart['mcp']> // the chat's MCP server as hostd gave it
 afterAll(cleanup)
 
 // One hostd for the file: a trusted project, its chats on the fake adapter.
@@ -123,7 +124,10 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
   expect(await s.close()).toBe(0)
 
   // The Labs' board off: no board tools, in a chat as in a line's.
-  for (const env of [{ DUCKDOCK_MCP_BOARD: '' }, { DUCKDOCK_MCP_BOARD: '', DUCKDOCK_MCP_BUILDER: '1' }]) {
+  for (const env of [{ DUCKDOCK_MCP_BOARD: '' }, { DUCKDOCK_MCP_BOARD: '', DUCKDOCK_MCP_BUILDER: '1' }] as Record<
+    string,
+    string
+  >[]) {
     const off = shim(me.mcp, env)
     const names = (await off.tools()).map((t) => t.name)
     expect(names).not.toContain('feed_post')

@@ -1,0 +1,706 @@
+// Jira through createTickets (tickets.ts, tickets-jira.ts) on the harness's fakeFetch: a Jira site that keeps its
+// issues, comments, statuses and links, so one flow reads what the steps before it wrote. Also both trackers at once:
+// which one owns a key, merged lists, errors that never carry a token.
+import { beforeEach, describe, expect, test } from 'bun:test'
+
+import { fakeFetch, type Req } from './hostd/hostd-harness.ts'
+import { originKey } from './protocol.ts'
+import {
+  acceptanceOf,
+  adfOf,
+  adfToMd,
+  createTickets,
+  kindOfBody,
+  patchTrackers,
+  runOp,
+  type Trackers,
+} from './tickets.ts'
+
+const LIN = 'lin_api_SECRETSECRET123'
+const JT = 'ATATT3xJIRASECRET456'
+const S = 'https://acme.atlassian.net'
+const JIRA = { site: S, email: 'me@acme.com', token: JT }
+const BOTH: Trackers = { linear: { apiKey: LIN }, jira: JIRA }
+const ORIGIN = 'https://github.com/acme/web'
+// mapped in lower case: keys are upper case, a mapping may not be
+const MAPPED: Trackers = { jira: JIRA, repos: { 'github.com/acme/web': { tracker: 'jira', project: 'api' } } }
+
+const LIN_NODE = {
+  identifier: 'ENG-1',
+  title: 'Fix login',
+  url: 'https://linear.app/acme/issue/ENG-1',
+  branchName: 'me/eng-1-fix-login',
+  priority: 2,
+  updatedAt: '2026-10-02T00:00:00.000Z',
+  state: { name: 'In Progress', type: 'started' },
+  assignee: { name: 'Me' },
+}
+// Jira's site: issues by key (level 1 epic, 0 standard, -1 subtask), their comments, statuses by category, links
+// (inward blocks or relates to outward). answer: a test's own reply in its place, while set.
+const STATUS = { new: 'To Do', indeterminate: 'In Progress', done: 'Done' } as const
+type Cat = keyof typeof STATUS
+const TRANSITIONS: Record<Cat, { id: string; name: string; to: Cat }[]> = {
+  new: [
+    { id: '11', name: 'Start', to: 'indeterminate' },
+    { id: '31', name: 'Finish', to: 'done' },
+  ],
+  indeterminate: [{ id: '31', name: 'Finish', to: 'done' }],
+  done: [],
+}
+type Issue = {
+  summary: string
+  cat: Cat
+  level: number
+  assignee?: string
+  updated: string
+  created?: string
+  priority?: string
+  labels?: string[]
+  reporter?: string
+  description: unknown
+  parent?: string
+  comments: { id: string; author: string; created: string; body: unknown }[]
+}
+let issues = new Map<string, Issue>(),
+  links: { id: string; type: string; inward: string; outward: string }[] = [],
+  made = 10,
+  answer: ((r: Req) => unknown) | null = null
+const put = (key: string, summary: string, o: Partial<Issue> = {}) =>
+  issues.set(key, {
+    summary,
+    cat: 'new',
+    level: 0,
+    updated: '2026-10-01T00:00:00.000+0000',
+    description: null,
+    comments: [],
+    ...o,
+  })
+function seed() {
+  issues = new Map()
+  ;((made = 10), (answer = null))
+  put('API-7', 'Paginate', {
+    assignee: 'Me',
+    priority: 'Major',
+    labels: ['ops'],
+    created: '2026-09-29T09:00:00.000+0000',
+    reporter: 'Lee',
+    description: adfOf('Hi'),
+    parent: 'API-1',
+    comments: [{ id: '10000', author: 'Dana', created: '2026-10-01T10:00:00.000+0000', body: adfOf('ok') }],
+  })
+  put('API-1', 'Ops', { level: 1 })
+  for (const k of ['API-2', 'API-3', 'API-4', 'API-5', 'API-6', 'OPS-3', 'OPS-9']) put(k, k)
+  const l = (id: string, type: string, inward: string, outward: string) => ({ id, type, inward, outward })
+  links = [
+    l('1', 'Blocks', 'API-1', 'API-7'),
+    l('2', 'Blocks', 'API-7', 'API-2'),
+    l('3', 'Relates', 'API-3', 'API-7'),
+    l('4', 'Relates', 'API-7', 'API-4'),
+    l('5', 'Cloners', 'API-7', 'API-5'),
+    l('6', 'Duplicate', 'API-7', 'API-2'),
+    l('7', 'Relates', 'API-7', 'API-2'),
+  ]
+}
+const LINK_TYPES: Record<string, object> = {
+  Blocks: { name: 'Blocks', inward: 'is blocked by', outward: 'blocks' },
+  Relates: { name: 'Relates', inward: 'relates to', outward: 'relates to' },
+  Cloners: { name: 'Cloners', inward: 'is cloned by', outward: 'clones' },
+  Duplicate: { name: 'Duplicate', inward: 'is duplicated by', outward: 'duplicates' },
+}
+const brief = (key: string) => {
+  const i = issues.get(key)!
+  return {
+    key,
+    fields: {
+      summary: i.summary,
+      updated: i.updated,
+      ...(i.created && { created: i.created }),
+      status: { name: STATUS[i.cat], statusCategory: { key: i.cat } },
+      assignee: i.assignee ? { displayName: i.assignee } : null,
+    },
+  }
+}
+const issuelinks = (key: string) =>
+  links.flatMap((x): object[] =>
+    x.inward === key
+      ? [{ id: x.id, type: LINK_TYPES[x.type], outwardIssue: brief(x.outward) }]
+      : x.outward === key
+        ? [{ id: x.id, type: LINK_TYPES[x.type], inwardIssue: brief(x.inward) }]
+        : [],
+  )
+const none = () => new Response(null, { status: 204 })
+function jira({ url, method, body }: Req): unknown {
+  const u = new URL(url),
+    p = u.pathname.replace('/rest/api/3', '')
+  if (p === '/search/jql') {
+    const jql = u.searchParams.get('jql')!,
+      parent = /^parent = "([^"]+)"/.exec(jql)?.[1],
+      project = /project = "([^"]+)"/.exec(jql)?.[1]
+    const keys = [...issues.keys()].filter((k) =>
+      parent
+        ? issues.get(k)!.parent === parent
+        : issues.get(k)!.assignee === 'Me'
+          && issues.get(k)!.cat !== 'done'
+          && (!project || k.startsWith(`${project}-`)),
+    )
+    return { issues: keys.map(brief) }
+  }
+  if (p === '/myself') return { displayName: 'Me' }
+  if (p.startsWith('/issue/createmeta/'))
+    return {
+      issueTypes: [
+        { id: '10', name: 'Epic', hierarchyLevel: 1 },
+        { id: '11', name: 'Bug', hierarchyLevel: 0 },
+        { id: '12', name: 'Task', hierarchyLevel: 0 },
+        { id: '13', name: 'Subtask', subtask: true, hierarchyLevel: -1 },
+      ],
+    }
+  if (p === '/issue' && method === 'POST') {
+    const f = body.fields,
+      key = `${f.project.key}-${++made}`
+    put(key, f.summary, {
+      description: f.description ?? null,
+      level: { '10': 1, '12': 0, '13': -1 }[f.issuetype.id as string],
+      ...(f.parent && { parent: f.parent.key }),
+    })
+    return { id: String(10_000 + made), key, self: `${S}/rest/api/3/issue/${key}` }
+  }
+  if (p === '/issueLink' && method === 'POST') {
+    links.push({
+      id: String(100 + ++made),
+      type: body.type.name,
+      inward: body.inwardIssue.key,
+      outward: body.outwardIssue.key,
+    })
+    return new Response(null, { status: 201 })
+  }
+  if (p.startsWith('/issueLink/') && method === 'DELETE')
+    return ((links = links.filter((x) => x.id !== p.slice('/issueLink/'.length))), none())
+  const m = /^\/issue\/([^/]+)(\/.*)?$/.exec(p)
+  const key = decodeURIComponent(m?.[1] ?? ''),
+    rest = m?.[2] ?? '',
+    i = issues.get(key)
+  if (!i)
+    return Response.json(
+      { errorMessages: ['Issue does not exist or you do not have permission to see it.'] },
+      { status: 404 },
+    )
+  if (rest === '/transitions' && method === 'GET')
+    return {
+      transitions: TRANSITIONS[i.cat].map((x) => ({
+        id: x.id,
+        name: x.name,
+        to: { name: STATUS[x.to], statusCategory: { key: x.to } },
+      })),
+    }
+  if (rest === '/transitions')
+    return ((i.cat = TRANSITIONS[i.cat].find((x) => x.id === body.transition.id)!.to), none())
+  if (rest === '/comment' && method === 'POST') {
+    const id = String(10_000 + ++made)
+    i.comments.push({ id, author: 'Me', created: '2026-10-09T00:00:00.000+0000', body: body.body })
+    return { id, body: body.body }
+  }
+  if (rest.startsWith('/comment/') && method === 'PUT') {
+    const id = rest.slice('/comment/'.length),
+      c = i.comments.find((x) => x.id === id)
+    if (id === '500') return new Response('{}', { status: 500 }) // the site down
+    if (!c) return Response.json({ errorMessages: ['Can not find a comment for the id'] }, { status: 404 })
+    c.body = body.body
+    return { id, body: body.body }
+  }
+  if (rest === '' && method === 'PUT') {
+    if (body.fields.summary !== undefined) i.summary = body.fields.summary
+    if (body.fields.description !== undefined) i.description = body.fields.description
+    return none()
+  }
+  if (rest === '' && method === 'GET') {
+    const fields = u.searchParams.get('fields')
+    if (fields === 'issuetype') return { key, fields: { issuetype: { hierarchyLevel: i.level } } }
+    if (fields === 'issuelinks') return { key, fields: { issuelinks: issuelinks(key) } }
+    return {
+      key,
+      fields: {
+        ...brief(key).fields,
+        description: i.description,
+        comment: {
+          comments: i.comments.map((c) => ({ author: { displayName: c.author }, created: c.created, body: c.body })),
+        },
+        ...(i.parent && { parent: { key: i.parent, fields: { summary: issues.get(i.parent)!.summary } } }),
+        ...(i.priority && { priority: { name: i.priority } }),
+        labels: i.labels ?? [],
+        ...(i.reporter && { reporter: { displayName: i.reporter } }),
+        issuelinks: issuelinks(key),
+      },
+    }
+  }
+  return Response.json({ errorMessages: [`the fake has no ${method} ${p}`] }, { status: 400 })
+}
+const calls = fakeFetch(/^https:\/\/(acme\.atlassian\.net|api\.linear\.app)\//, (r) => (answer ? answer(r) : jira(r)))
+beforeEach(seed)
+// The harness reads the authorization header in lower case; tickets.ts sends Authorization (HTTP: either).
+const lower = (url: string, init?: RequestInit) =>
+  fetch(url, {
+    ...init,
+    headers: Object.fromEntries(Object.entries(init?.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v])),
+  })
+const tickets = (c: Trackers) => createTickets(() => c, lower)
+const keys = (ts?: { key: string }[]) => ts?.map((x) => x.key)
+const path = (c: Req) => c.url.replace(`${S}/rest/api/3`, '')
+const writes = () => calls.filter((c) => c.method !== 'GET')
+
+const EDITED =
+  'Kind: code\n\nWhen a PR opens, the item moves to pr.\n\n## Acceptance criteria\n- a moved head starts a new review\n- a hostd test covers it'
+
+describe('a Jira ticket from the list to its links', () => {
+  test('list, view, create under parents with links, comment, edit (a stale one refused), move, link', async () => {
+    const t = tickets(MAPPED)
+
+    // The list by JQL, Basic auth; the repo's project scopes it.
+    expect((await t.list()).tickets.map((x) => [x.key, x.tracker, x.category])).toEqual([['API-7', 'jira', 'todo']])
+    expect(new URL(calls[0]!.url).searchParams.get('jql')).toBe(
+      'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC',
+    )
+    expect(calls[0]!.auth).toBe(`Basic ${btoa(`me@acme.com:${JT}`)}`)
+    await t.list(ORIGIN)
+    expect(new URL(calls.at(-1)!.url).searchParams.get('jql')).toBe(
+      'assignee = currentUser() AND statusCategory != Done AND project = "api" ORDER BY updated DESC',
+    )
+
+    // The view: ADF to markdown, its meta and parent, its children asked by JQL, its links both ways.
+    calls.splice(0)
+    const v = await t.view('API-7')
+    expect(calls.map((c) => c.url)).toContain(
+      `${S}/rest/api/3/issue/API-7?fields=summary,status,assignee,updated,description,comment,parent,issuelinks,priority,labels,created,reporter`,
+    )
+    expect(new URL(calls.at(-1)!.url).searchParams.get('jql')).toBe('parent = "API-7" ORDER BY created ASC')
+    expect([v.priority, v.labels, v.reporter, v.createdAt, v.parent, v.parentTitle]).toEqual([
+      'Major',
+      ['ops'],
+      'Lee',
+      '2026-09-29T09:00:00.000+0000',
+      'API-1',
+      'Ops',
+    ])
+    expect([v.ticket.url, v.body, v.comments]).toEqual([
+      `${S}/browse/API-7`,
+      'Hi',
+      [{ author: 'Dana', body: 'ok', createdAt: '2026-10-01T10:00:00.000+0000' }],
+    ])
+    expect([v.blockedBy, v.blocks, v.related].map(keys)).toEqual([['API-1'], ['API-2'], ['API-3', 'API-4', 'API-2']])
+
+    // An epic, a ticket and a subtask in the repo's project: issue types by hierarchy, parent keys, ADF bodies.
+    calls.splice(0)
+    expect(
+      await t.create(
+        [
+          { ref: 'e', title: 'Epic', body: 'why\n\nmore', epic: true },
+          { ref: 'a', title: 'A', body: '', parent: 'e' },
+          { ref: 's', title: 'S', body: '', parent: 'a' },
+        ],
+        ORIGIN,
+      ),
+    ).toEqual({
+      created: [
+        { ref: 'e', key: 'API-11', url: `${S}/browse/API-11` },
+        { ref: 'a', key: 'API-12', url: `${S}/browse/API-12` },
+        { ref: 's', key: 'API-13', url: `${S}/browse/API-13` },
+      ],
+    })
+    expect(calls[0]!.url).toBe(`${S}/rest/api/3/issue/createmeta/API/issuetypes`)
+    const tree = writes().map((x) => x.body.fields)
+    expect(tree.map((x) => [x.issuetype.id, x.parent?.key])).toEqual([
+      ['10', undefined],
+      ['12', 'API-11'],
+      ['13', 'API-12'],
+    ])
+    expect(tree[0]).toMatchObject({ project: { key: 'API' }, summary: 'Epic', description: adfOf('why\n\nmore') })
+    expect('description' in tree[1]!).toBe(false) // an empty body sends none: Jira refuses an empty ADF doc
+    expect(keys((await t.view('API-11')).children)).toEqual(['API-12'])
+
+    // Under existing tickets: one level under each, read from it.
+    calls.splice(0)
+    await t.create(
+      [
+        { ref: 'a', title: 'A', body: '', parent: 'API-1' },
+        { ref: 's', title: 'S', body: '', parent: 'API-2' },
+      ],
+      ORIGIN,
+    )
+    expect(writes().map((x) => [x.body.fields.issuetype.id, x.body.fields.parent.key])).toEqual([
+      ['12', 'API-1'],
+      ['13', 'API-2'],
+    ])
+    // A misfit is refused before any write: an epic under a ticket, a subtask in another project than its parent's.
+    calls.splice(0)
+    await expect(
+      t.create(
+        [
+          { ref: 'a', title: 'A', body: '' },
+          { ref: 'e', title: 'E', body: '', epic: true, parent: 'API-2' },
+        ],
+        ORIGIN,
+      ),
+    ).rejects.toThrow("jira: e can't be an epic under API-2")
+    await expect(
+      t.create(
+        [
+          { ref: 'a', title: 'A', body: '' },
+          { ref: 's', title: 'S', body: '', parent: 'OPS-3' },
+        ],
+        ORIGIN,
+      ),
+    ).rejects.toThrow("jira: subtask s must be in OPS-3's project, not API")
+    expect(writes()).toEqual([])
+
+    // Links after every item, keys resolved, the blocker as inwardIssue, a mutual relates once.
+    calls.splice(0)
+    expect(
+      await t.create(
+        [
+          { ref: 'a', title: 'A', body: '', blockedBy: ['b'], relates: ['b'] },
+          { ref: 'b', title: 'B', body: '', relates: ['a', 'OPS-9'] },
+        ],
+        ORIGIN,
+      ),
+    ).toEqual({
+      created: [
+        { ref: 'a', key: 'API-16', url: `${S}/browse/API-16` },
+        { ref: 'b', key: 'API-17', url: `${S}/browse/API-17` },
+      ],
+    })
+    expect(calls.findIndex((x) => x.url.endsWith('/issueLink'))).toBe(3) // after both creates
+    expect(calls.filter((x) => x.url.endsWith('/issueLink')).map((x) => x.body)).toEqual([
+      { type: { name: 'Blocks' }, inwardIssue: { key: 'API-17' }, outwardIssue: { key: 'API-16' } }, // b blocks a: a "is blocked by" b
+      { type: { name: 'Relates' }, inwardIssue: { key: 'API-16' }, outwardIssue: { key: 'API-17' } },
+      { type: { name: 'Relates' }, inwardIssue: { key: 'API-17' }, outwardIssue: { key: 'OPS-9' } },
+    ])
+    expect(keys((await t.view('API-16')).blockedBy)).toEqual(['API-17'])
+
+    // A comment as ADF; with its id, a PUT of it; one deleted, or another site's, is created anew; only "deleted" does.
+    calls.splice(0)
+    expect(await t.comment('API-7', 'line one\nline two\n\nnext')).toEqual({ id: `${S} 10021` })
+    expect(calls[0]).toMatchObject({
+      url: `${S}/rest/api/3/issue/API-7/comment`,
+      body: { body: adfOf('line one\nline two\n\nnext') },
+    })
+    expect(await runOp(t, 'comment', { key: 'API-7', text: 'v2', comment: `${S} 10021` })).toEqual({ id: `${S} 10021` })
+    expect(await t.comment('API-7', 'v3', undefined, false, `${S} 404`)).toEqual({ id: `${S} 10022` })
+    expect(await t.comment('API-7', 'moved', undefined, false, 'https://old.atlassian.net 10000')).toEqual({
+      id: `${S} 10023`,
+    }) // never PUT onto this site's 10000
+    await expect(t.comment('API-7', 'v4', undefined, false, `${S} 500`)).rejects.toThrow('jira: 500')
+    expect(calls.map((c) => `${c.method} ${path(c).replace('/issue/API-7', '')}`)).toEqual([
+      'POST /comment',
+      'PUT /comment/10021',
+      'PUT /comment/404',
+      'POST /comment',
+      'POST /comment',
+      'PUT /comment/500',
+    ])
+    expect((await t.view('API-7', undefined, true)).comments.map((c) => c.body)).toEqual(['ok', 'v2', 'v3', 'moved'])
+
+    // An edit: PUT the summary and the description as ADF; read back, Kind and criteria parse.
+    calls.splice(0)
+    await runOp(t, 'edit', { key: 'API-7', title: 'Paginate by cursor', body: EDITED })
+    const put = writes()[0]!
+    expect(put.url).toBe(`${S}/rest/api/3/issue/API-7`)
+    expect(put.body).toEqual({ fields: { summary: 'Paginate by cursor', description: adfOf(EDITED) } })
+    const ed = await t.view('API-7', undefined, true)
+    expect([ed.ticket.title, ed.body, kindOfBody(ed.body), acceptanceOf(ed.body).length]).toEqual([
+      'Paginate by cursor',
+      EDITED,
+      'code',
+      2,
+    ])
+    await runOp(t, 'edit', { key: 'API-7', title: 'T' })
+    expect(writes().at(-1)!.body).toEqual({ fields: { summary: 'T' } })
+    // The ticket changed in the tracker since its question: refused, nothing written; as it is, it writes.
+    calls.splice(0)
+    await expect(runOp(t, 'edit', { key: 'API-7', body: 'mine', was: { title: 'T', body: 'then' } })).rejects.toThrow(
+      'API-7 changed in the tracker since the question was asked',
+    )
+    await expect(runOp(t, 'edit', { key: 'API-7', body: 'mine', was: { title: 'T?', body: EDITED } })).rejects.toThrow(
+      'changed in the tracker since',
+    )
+    expect(writes()).toEqual([])
+    await runOp(t, 'edit', { key: 'API-7', body: 'mine', was: { title: 'T', body: EDITED } })
+    expect(writes().at(-1)!.body).toEqual({ fields: { description: adfOf('mine') } })
+
+    // Move: a transition into the status category; the app's statuses are the transitions, moveTo takes one.
+    expect(await t.statuses('API-7')).toEqual([
+      { id: '11', name: 'In Progress', category: 'started' },
+      { id: '31', name: 'Done', category: 'done' },
+    ])
+    expect(await t.moveTo('API-7', '11')).toEqual({ state: 'In Progress' })
+    expect(await t.move('API-7', 'done')).toEqual({ state: 'Done' })
+    expect(calls.at(-1)).toMatchObject({
+      url: `${S}/rest/api/3/issue/API-7/transitions`,
+      body: { transition: { id: '31' } },
+    })
+    await expect(t.move('API-7', 'started')).rejects.toThrow('jira: API-7 has no transition to a started status')
+    expect((await t.view('API-7', undefined, true)).ticket.state).toBe('Done')
+
+    // Link: an existing link skipped, the blocker inward; unlink deletes the blocks and relates links to those keys.
+    calls.splice(0)
+    await runOp(t, 'link', {
+      key: 'api-7',
+      blockedBy: ['API-1', 'API-5'],
+      relates: ['API-2', 'API-6'],
+      unlink: ['API-2'],
+    })
+    expect(writes().map((x) => [path(x), x.body])).toEqual([
+      ['/issueLink', { type: { name: 'Blocks' }, inwardIssue: { key: 'API-5' }, outwardIssue: { key: 'API-7' } }],
+      ['/issueLink', { type: { name: 'Relates' }, inwardIssue: { key: 'API-7' }, outwardIssue: { key: 'API-6' } }],
+      ['/issueLink/2', undefined],
+      ['/issueLink/7', undefined],
+    ])
+    const after = await t.view('API-7', undefined, true)
+    expect([after.blockedBy, after.blocks, after.related].map(keys)).toEqual([
+      ['API-1', 'API-5'],
+      undefined,
+      ['API-3', 'API-4', 'API-6'],
+    ])
+  })
+
+  test('a link that fails after the creates returns what was made, and the error', async () => {
+    answer = (r) => (r.url.endsWith('/issueLink') ? { errorMessages: ['no link type'] } : jira(r))
+    const r = await tickets(MAPPED).create([{ ref: 'x', title: 'X', body: '', relates: ['OPS-1'] }], ORIGIN)
+    expect(r).toEqual({
+      created: [{ ref: 'x', key: 'API-11', url: `${S}/browse/API-11` }],
+      error: 'jira: 200 no link type',
+    })
+  })
+
+  test('a reply with a null or empty body: a 2xx is success, any other status an error naming it', async () => {
+    for (const body of ['null', '']) {
+      for (const [status, ok] of [
+        [201, true],
+        [500, false],
+      ] as const) {
+        answer = (r) => (r.url.endsWith('/issueLink') ? new Response(body, { status }) : jira(r))
+        const link = runOp(tickets({ jira: JIRA }), 'link', { key: 'API-7', blockedBy: ['API-6'] })
+        if (ok) expect(await link).toEqual({})
+        else await expect(link).rejects.toThrow('jira: 500')
+      }
+    }
+  })
+})
+
+describe('both trackers', () => {
+  test('lists merge by update time; a key listed by Jira is asked there only', async () => {
+    answer = (r) =>
+      r.url.includes('linear') ? { data: { viewer: { assignedIssues: { nodes: [LIN_NODE] } } } } : jira(r)
+    const t = tickets(BOTH)
+    expect((await t.list()).tickets.map((x) => [x.key, x.tracker, x.category])).toEqual([
+      ['ENG-1', 'linear', 'started'],
+      ['API-7', 'jira', 'todo'],
+    ])
+    calls.splice(0)
+    await t.view('API-7')
+    expect(calls.every((c) => c.url.startsWith(S))).toBe(true)
+  })
+
+  // The listing says which tracker owns a key: views, however many, never evict it, so a key keeps going to its owner.
+  test('a listed key keeps its tracker past many views', async () => {
+    answer = (r) =>
+      r.url.includes('linear') ? { data: { viewer: { assignedIssues: { nodes: [LIN_NODE] } } } } : jira(r)
+    const t = tickets(BOTH)
+    await t.list()
+    for (let i = 0; i < 600; i++) await t.view('API-7', `https://github.com/acme/r${i}`)
+    calls.splice(0)
+    await t.view('API-7', undefined, true)
+    expect([...new Set(calls.map((c) => new URL(c.url).host))]).toEqual(['acme.atlassian.net'])
+  })
+
+  test('view: cached per tracker and origin; a key Linear has does not answer for a repo mapped to Jira', async () => {
+    put('ENG-7', 'Same key')
+    answer = (r) =>
+      r.url.includes('linear')
+        ? { data: { issue: { ...LIN_NODE, identifier: 'ENG-7', description: '', comments: { nodes: [] } } } }
+        : jira(r)
+    const t = tickets({ ...BOTH, repos: { 'github.com/acme/api': { tracker: 'jira' } } })
+    expect((await t.view('ENG-7')).ticket.tracker).toBe('linear')
+    expect((await t.view('ENG-7', 'git@github.com:acme/api.git')).ticket.tracker).toBe('jira')
+    expect(calls.map((c) => new URL(c.url).hostname)).toEqual([
+      'api.linear.app',
+      'acme.atlassian.net',
+      'acme.atlassian.net',
+    ]) // Jira: the issue and its children
+  })
+
+  test('errors never carry a token; none configured is unset', async () => {
+    answer = (r) => {
+      if (r.url.includes('linear')) return Response.json({ errors: [{ message: `bad key ${LIN}` }] }, { status: 401 })
+      throw new Error(`fetch failed: Basic ${btoa(`me@acme.com:${JT}`)} ${JT}`)
+    }
+    const t = tickets(BOTH)
+    const r = await t.list()
+    expect(r.tickets).toEqual([])
+    expect(r.error).toContain('linear: 401 bad key')
+    expect(r.error).toContain('jira: fetch failed')
+    for (const s of [LIN, JT, btoa(`me@acme.com:${JT}`)]) expect(r.error).not.toContain(s)
+    await expect(t.test('jira')).rejects.toThrow(/^jira: fetch failed: Basic \$\{secret:JIRA_BASIC\}/)
+    answer = () => {
+      throw new Error(`refused ${JT}`)
+    }
+    const e = await tickets({ jira: JIRA })
+      .comment('API-7', 'x')
+      .catch((x: Error) => x.message)
+    expect(e).toContain('jira: refused')
+    expect(e).not.toContain(JT)
+    expect(await tickets({}).list()).toMatchObject({ tickets: [], unset: true })
+  })
+
+  test("a response not of the expected shape fails as the tracker's error, naming the field", async () => {
+    answer = (r) =>
+      r.url.includes('linear')
+        ? { data: { viewer: { assignedIssues: { nodes: [{ ...LIN_NODE, identifier: 7 }] } } } }
+        : { issues: [{ fields: {} }] }
+    const r = await tickets(BOTH).list()
+    expect(r.error).toContain('linear: response.data.viewer.assignedIssues.nodes[0].identifier must be a string')
+    expect(r.error).toContain('jira: response.issues[0].key must be a string')
+    // optional fields absent or null still map
+    answer = () => ({
+      data: {
+        viewer: {
+          assignedIssues: { nodes: [{ ...LIN_NODE, state: null, assignee: null, branchName: null, priority: null }] },
+        },
+      },
+    })
+    expect((await tickets({ linear: { apiKey: LIN } }).list()).tickets).toMatchObject([
+      { key: 'ENG-1', state: '', category: 'todo' },
+    ])
+  })
+
+  test('a repo mapped to a tracker not set up says so; a Jira project saved by its origin key scopes the JQL', async () => {
+    const r = await tickets({ linear: { apiKey: LIN }, repos: { 'github.com/acme/api': { tracker: 'jira' } } }).list(
+      'git@github.com:acme/api.git',
+    )
+    expect(r).toEqual({ tickets: [], error: 'jira is mapped for this repo but not set up', fetchedAt: r.fetchedAt })
+    expect(calls).toEqual([])
+    // saved as Settings saves it (the origin's key), listed by another form of the same origin
+    const c = patchTrackers(
+      { jira: JIRA },
+      { repos: { [originKey('git@github.com:Acme/API.git')!]: { tracker: 'jira', project: 'DD' } } },
+    )
+    await tickets(c).list('https://github.com/acme/api')
+    expect(new URL(calls[0]!.url).searchParams.get('jql')).toBe(
+      'assignee = currentUser() AND statusCategory != Done AND project = "DD" ORDER BY updated DESC',
+    )
+  })
+
+  test("a repo's scope widens the default query past my tickets", async () => {
+    const at = (tracker: 'jira' | 'linear', scope: 'free' | 'all') => ({
+      ...BOTH,
+      repos: {
+        'github.com/acme/api': { tracker, scope, ...(tracker === 'jira' ? { project: 'DD' } : { team: 'ENG' }) },
+      },
+    })
+    answer = (r) => (r.body ? { data: { issues: { nodes: [LIN_NODE] } } } : { issues: [] })
+    for (const s of ['free', 'all'] as const) await tickets(at('jira', s)).list('github.com/acme/api')
+    expect(calls.map((c) => new URL(c.url).searchParams.get('jql'))).toEqual([
+      '(assignee = currentUser() OR assignee is EMPTY) AND statusCategory != Done AND project = "DD" ORDER BY updated DESC',
+      'statusCategory != Done AND project = "DD" ORDER BY updated DESC',
+    ])
+    const base = { state: { type: { nin: ['completed', 'canceled'] } }, team: { key: { eq: 'ENG' } } }
+    expect(keys((await tickets(at('linear', 'free')).list('github.com/acme/api')).tickets)).toEqual(['ENG-1'])
+    expect(calls[2]!.body.query).toContain('{ issues(first: 100')
+    expect(calls[2]!.body.variables.filter).toEqual({
+      ...base,
+      or: [{ assignee: { isMe: { eq: true } } }, { assignee: { null: true } }],
+    })
+    await tickets(at('linear', 'all')).list('github.com/acme/api')
+    expect([calls[3]!.body.query.includes('assignedIssues'), calls[3]!.body.variables.filter]).toEqual([false, base])
+  })
+
+  test('create with both and no mapping goes to the one that has the parent; Linear down or a DNS "not found" is no absence', async () => {
+    const opsJira = (r: Req) =>
+      r.url.includes('createmeta') ? { issueTypes: [{ id: '13', name: 'Subtask', hierarchyLevel: -1 }] } : jira(r)
+    put('OPS-1', 'Ops ticket')
+    answer = (r) => (r.url.includes('linear') ? { data: { issue: null } } : opsJira(r))
+    const r = await tickets(BOTH).create([{ ref: 'a', title: 'A', body: '', parent: 'OPS-1' }])
+    expect(keys(r.created)).toEqual(['OPS-11'])
+    expect(writes().find((x) => x.body?.fields)!.body.fields).toMatchObject({
+      project: { key: 'OPS' },
+      issuetype: { id: '13' },
+      parent: { key: 'OPS-1' },
+    })
+    await expect(tickets(BOTH).create([{ ref: 'a', title: 'A', body: '' }])).rejects.toThrow('which tracker?')
+    // Linear down is not Linear without it, nor is a proxy's or DNS's "not found": no write goes to Jira instead
+    for (const down of ['503 upstream', 'Host not found']) {
+      calls.splice(0)
+      answer = (r) => {
+        if (r.url.includes('linear')) throw new Error(down)
+        return opsJira(r)
+      }
+      await expect(tickets(BOTH).create([{ ref: 'a', title: 'A', body: '', parent: 'OPS-1' }])).rejects.toThrow(
+        `linear: ${down}`,
+      )
+      expect(calls.some((x) => x.url.includes('atlassian'))).toBe(false)
+    }
+    // only Linear's own GraphQL not-found counts as absent
+    answer = (r) =>
+      r.url.includes('linear')
+        ? { errors: [{ message: 'Entity not found: Issue', extensions: { type: 'invalid input' } }] }
+        : opsJira(r)
+    expect(keys((await tickets(BOTH).create([{ ref: 'a', title: 'A', body: '', parent: 'OPS-1' }])).created)).toEqual([
+      'OPS-12',
+    ])
+  })
+})
+
+// Atlassian Document Format to markdown (descriptions, comments) and back (adfOf: a paragraph per blank-line block).
+test('ADF to markdown: each node type; adfOf round trips', () => {
+  const p = (...content: object[]) => ({ type: 'paragraph', content })
+  const txt = (text: string, ...marks: object[]) => ({ type: 'text', text, ...(marks.length && { marks }) })
+  const doc = (...content: object[]) => ({ type: 'doc', content })
+  const cases: [unknown, string][] = [
+    [null, ''],
+    [
+      doc(
+        { type: 'heading', attrs: { level: 2 }, content: [txt('Steps')] },
+        p(
+          txt('Ask '),
+          { type: 'mention', attrs: { text: '@Dana' } },
+          txt(' about '),
+          txt('this', { type: 'link', attrs: { href: 'https://x.io' } }),
+          { type: 'text', text: ' and ', marks: [] },
+          txt('run', { type: 'code' }),
+        ),
+        {
+          type: 'bulletList',
+          content: [
+            {
+              type: 'listItem',
+              content: [
+                p(txt('one', { type: 'strong' })),
+                { type: 'orderedList', content: [{ type: 'listItem', content: [p(txt('sub'))] }] },
+              ],
+            },
+            { type: 'listItem', content: [p(txt('two'))] },
+          ],
+        },
+        { type: 'codeBlock', attrs: { language: 'sh' }, content: [txt('bun test')] },
+        { type: 'panel', content: [p(txt('note'))] },
+      ),
+      '## Steps\n\nAsk @Dana about [this](https://x.io) and `run`\n\n- **one**\n  1. sub\n- two\n\n```sh\nbun test\n```\n\nnote',
+    ],
+    [
+      doc(
+        { type: 'heading', attrs: { level: 2 }, content: [txt('Acceptance criteria')] },
+        {
+          type: 'taskList',
+          content: [
+            { type: 'taskItem', attrs: { state: 'TODO' }, content: [txt('one')] },
+            { type: 'taskItem', attrs: { state: 'DONE' }, content: [txt('two')] },
+          ],
+        },
+      ),
+      '## Acceptance criteria\n\n- [ ] one\n- [x] two',
+    ],
+    [adfOf('line one\nline two\n\nnext'), 'line one\nline two\n\nnext'],
+    [adfOf(EDITED), EDITED],
+  ]
+  expect(cases.map(([d]) => adfToMd(d as never))).toEqual(cases.map(([, md]) => md))
+  expect(acceptanceOf(cases[2]![1])).toEqual(['one', 'two'])
+})
