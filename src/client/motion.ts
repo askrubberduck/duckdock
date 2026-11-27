@@ -1,5 +1,5 @@
 // The line's motion (DD-130, DD-133): a change of state moves, a healthy line stays still. Each list read is set
-// against the host's last (none: the first read, nothing moves), as notePulses; what changed is noted by its kind and
+// against the host's last (none: the first read, nothing moves); what changed is noted by its kind and
 // key, the frontends draw it while it is new (ageOf). A row's key: host/project/key; a project's: host/project; a
 // provider's: host/agent:account; a tag's: host/project/tag.
 import { ttlCache } from '../cache.ts'

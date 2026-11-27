@@ -34,7 +34,6 @@ import { providerOut } from '../client/look.ts'
 import { gateChoices } from '../client/models.ts'
 import { noteMotion } from '../client/motion.ts'
 import { msg, state } from '../client/store.ts'
-import { notePulses } from '../client/system.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
 import { feed } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
@@ -176,11 +175,7 @@ export function Factory({
       up.flatMap((h) => [
         client.call(h, 'factory.list', {}).then(
           (r) =>
-            live
-            && (feed(h, r.items),
-            setLists(
-              (m) => (notePulses(h, m[h]?.items, r.items), noteMotion(h, m[h], r), outside(m[h], r), { ...m, [h]: r }),
-            )),
+            live && (feed(h, r.items), setLists((m) => (noteMotion(h, m[h], r), outside(m[h], r), { ...m, [h]: r }))),
           () => {},
         ),
         client.call(h, 'settings.get', {}).then(
