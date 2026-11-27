@@ -24,23 +24,14 @@ function snapCpu() {
   return { busy, total }
 }
 let prevCpu = snapCpu()
-const cpuCache = ttlCache<Promise<number>>(1000, 1)
-const availCache = ttlCache<Promise<number>>(1000, 1)
-const gpuCache = ttlCache<Promise<HostGpu | null>>(1000, 1)
 
-// Overall host CPU utilization (0..1) from os.cpus() tick deltas; shared by host.system and host.procs.
-function hostCpuUsage(): Promise<number> {
-  return cpuCache.once('cpu', false, async () => {
-    let next = snapCpu()
-    if (next.total <= prevCpu.total) {
-      await Bun.sleep(50)
-      next = snapCpu()
-    }
-    const dTotal = next.total - prevCpu.total,
-      dBusy = next.busy - prevCpu.busy
-    prevCpu = next
-    return dTotal > 0 ? Math.max(0, Math.min(1, dBusy / dTotal)) : 0
-  })
+// The host's cpu use (0..1) since the previous read, from os.cpus() tick deltas.
+function hostCpuUsage(): number {
+  const next = snapCpu(),
+    dTotal = next.total - prevCpu.total,
+    dBusy = next.busy - prevCpu.busy
+  prevCpu = next
+  return dTotal > 0 ? Math.max(0, Math.min(1, dBusy / dTotal)) : 0
 }
 
 async function readOs(): Promise<string> {
@@ -54,7 +45,7 @@ async function readOs(): Promise<string> {
 
 // Linux counts reclaimable cache in MemAvailable; macOS's free pages alone look near zero, so its inactive and
 // speculative pages (dropped on demand) count too.
-async function readAvailable(): Promise<number> {
+async function available(): Promise<number> {
   if (process.platform === 'linux') {
     const kb = (await readFile('/proc/meminfo', 'utf8').catch(() => '')).match(/^MemAvailable:\s+(\d+) kB/m)?.[1]
     if (kb) return Number(kb) * 1024
@@ -67,7 +58,6 @@ async function readAvailable(): Promise<number> {
   }
   return freemem()
 }
-const available = () => availCache.once('avail', false, readAvailable)
 
 // Link-local IPv6 (fe80::) says nothing a reader can use; IPv4 sorts first.
 const ips = () =>
@@ -95,18 +85,18 @@ export function parseNvidiaSmi(out: string): HostGpu | null {
 }
 
 let noSmi = process.platform !== 'linux' // macOS has no NVIDIA GPU; on Linux, set once nvidia-smi is missing
-async function readGpu(): Promise<HostGpu | null> {
+async function gpu(): Promise<HostGpu | null> {
   if (noSmi) return null
   const q = '--query-gpu=name,utilization.gpu,memory.used,memory.total'
   const r = await runFile(['nvidia-smi', q, '--format=csv,noheader,nounits'], { timeoutMs: 5000 }).catch(() => null)
   if (r?.code === 127) noSmi = true
   return r?.code === 0 ? parseNvidiaSmi(r.stdout) : null
 }
-const gpu = () => gpuCache.once('gpu', false, readGpu)
 
-async function readLoad(): Promise<{ load: HostLoad; rows: ProcRow[] }> {
-  const [rows, cpuUsage, memAvailable, hostGpu] = await Promise.all([sampleProcs(), hostCpuUsage(), available(), gpu()])
-  const cores = availableParallelism(),
+async function sampleLoad(): Promise<{ load: HostLoad; rows: ProcRow[] }> {
+  const [rows, memAvailable, hostGpu] = await Promise.all([sampleProcs(), available(), gpu()])
+  const cpuUsage = hostCpuUsage(),
+    cores = availableParallelism(),
     c0 = cpus()[0]
   return {
     rows,
@@ -122,6 +112,10 @@ async function readLoad(): Promise<{ load: HostLoad; rows: ProcRow[] }> {
     },
   }
 }
+
+// One sample a second at most: host.system, host.procs and their clients share it; Linux's cpu needs a gap.
+const loads = ttlCache<ReturnType<typeof sampleLoad>>(1000, 1)
+const readLoad = () => loads.once('load', false, sampleLoad)
 
 export async function hostSystem(): Promise<HostSystem> {
   const [os, { load }] = await Promise.all([(osName ??= readOs()), readLoad()])

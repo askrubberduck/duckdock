@@ -81,13 +81,13 @@ export function HostLoad({ hist }: { hist: readonly HostLoadData[] }) {
           key={r.key}
           className={`lrow${r.level !== 'ok' ? ` ${r.level}` : ''}`}
         >
-          <span className="lk">{r.label}</span>
+          <span className="lk">{r.key.toUpperCase()}</span>
           <span className={`c-own${r.ownText === null ? ' none' : ''}`}>{r.ownText ?? '—'}</span>
           <span className="c-all">{r.allText}</span>
           <div
             className="segs"
             role="meter"
-            aria-label={r.label}
+            aria-label={r.key.toUpperCase()}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(r.allShare * 100)}
@@ -103,7 +103,7 @@ export function HostLoad({ hist }: { hist: readonly HostLoadData[] }) {
             all={r.allSeries}
             own={r.ownSeries}
           />
-          <span className="lhot">{r.hot && <span className="an-hot">HOT</span>}</span>
+          <span className="lhot">{r.level === 'err' && <span className="an-hot">HOT</span>}</span>
           <div
             className="lspec-row"
             title={r.spec}

@@ -147,7 +147,7 @@ function procItems(
   const head: Item = {
     left:
       cpu && mem
-        ? `${t('procs.title')}: CPU ${cpu.ownText} ${cpu.allText}${cpu.hot ? ' HOT' : ''} · MEM ${mem.ownText} ${mem.allText}${mem.hot ? ' HOT' : ''}`
+        ? `${t('procs.title')}: CPU ${cpu.ownText} ${cpu.allText}${cpu.level === 'err' ? ' HOT' : ''} · MEM ${mem.ownText} ${mem.allText}${mem.level === 'err' ? ' HOT' : ''}`
         : t('procs.title'),
     right: `⏎ ${t('tui.mcp.list')}`,
     keep: true,

@@ -6,13 +6,11 @@ export type LoadLevel = 'ok' | 'warn' | 'err'
 type LoadCell = 'own' | 'all' | 'half' | 'off'
 interface LoadRow {
   key: 'cpu' | 'mem' | 'gpu'
-  label: 'CPU' | 'MEM' | 'GPU'
   ownText: string | null // null for GPU -> renders "—"
   ownShare: number // 0..1
   allText: string
   allShare: number // 0..1
-  level: LoadLevel
-  hot: boolean
+  level: LoadLevel // err: HOT
   spec: string
 }
 
@@ -29,62 +27,51 @@ function compactMem(b: number) {
   return `${Math.round(b / M)}M`
 }
 const compactCap = (b: number) => `${Math.round(b / G)}G`
+const pct = (x: number) => `${Math.round(x * 100)}%`
 
 const cpuSpec = (s: Pick<HostLoad, 'cpus' | 'cpuModel' | 'cpuSpeed'>) =>
   [s.cpuModel, ...(s.cpuSpeed >= 100 ? [`${(s.cpuSpeed / 1000).toFixed(1)} GHz`] : []), tn('procs.cores', s.cpus)]
     .filter(Boolean)
     .join(' · ')
 
-// One owner of the CPU / MEM / GPU rows shared by Resources, Factory › Hosts, Settings › System and TUI.
+const row = (r: Omit<LoadRow, 'level'>): LoadRow => ({ ...r, level: loadLevel(r.allShare) })
+
+// One owner of the CPU / MEM / GPU rows shared by Resources, Factory › Hosts, Settings › System and TUI. Overall is
+// at least duckdock's own: ps and os.cpus(), rss and MemAvailable drift apart; rss counts shared pages again.
 export function loadRows(s: HostLoad): LoadRow[] {
-  const ownCpu = Math.min(1, Math.max(0, s.ownCpu)),
-    allCpu = Math.min(1, Math.max(s.cpuUsage, ownCpu)),
-    cpuLvl = loadLevel(allCpu)
-  const ownMem = Math.max(0, s.ownMem),
-    usedMem = Math.max(s.memTotal - s.memAvailable, ownMem, 0),
-    ownMemShare = s.memTotal ? Math.min(1, ownMem / s.memTotal) : 0,
-    allMemShare = s.memTotal ? Math.min(1, usedMem / s.memTotal) : 0,
-    memLvl = loadLevel(allMemShare)
-  const out: LoadRow[] = [
-    {
+  const allCpu = Math.max(s.cpuUsage, s.ownCpu),
+    usedMem = Math.max(s.memTotal - s.memAvailable, s.ownMem),
+    share = (b: number) => (s.memTotal ? Math.min(1, b / s.memTotal) : 0)
+  return [
+    row({
       key: 'cpu',
-      label: 'CPU',
-      ownText: `${Math.round(ownCpu * 100)}%`,
-      ownShare: ownCpu,
-      allText: `${Math.round(allCpu * 100)}%`,
+      ownText: pct(s.ownCpu),
+      ownShare: s.ownCpu,
+      allText: pct(allCpu),
       allShare: allCpu,
-      level: cpuLvl,
-      hot: cpuLvl === 'err',
       spec: cpuSpec(s),
-    },
-    {
+    }),
+    row({
       key: 'mem',
-      label: 'MEM',
-      ownText: compactMem(ownMem),
-      ownShare: ownMemShare,
+      ownText: compactMem(s.ownMem),
+      ownShare: share(s.ownMem),
       allText: compactMem(usedMem),
-      allShare: allMemShare,
-      level: memLvl,
-      hot: memLvl === 'err',
+      allShare: share(usedMem),
       spec: compactCap(s.memTotal),
-    },
+    }),
+    ...(s.gpu
+      ? [
+          row({
+            key: 'gpu',
+            ownText: null,
+            ownShare: 0,
+            allText: pct(s.gpu.util),
+            allShare: s.gpu.util,
+            spec: `${s.gpu.model} · ${(s.gpu.memUsed / G).toFixed(1)}/${compactCap(s.gpu.memTotal)}`,
+          }),
+        ]
+      : []),
   ]
-  if (s.gpu) {
-    const gpuShare = Math.min(1, Math.max(0, s.gpu.util)),
-      gpuLvl = loadLevel(gpuShare)
-    out.push({
-      key: 'gpu',
-      label: 'GPU',
-      ownText: null,
-      ownShare: 0,
-      allText: `${Math.round(gpuShare * 100)}%`,
-      allShare: gpuShare,
-      level: gpuLvl,
-      hot: gpuLvl === 'err',
-      spec: `${s.gpu.model} · ${(s.gpu.memUsed / G).toFixed(1)}/${compactCap(s.gpu.memTotal)}`,
-    })
-  }
-  return out
 }
 
 // Segment cells for the composite bar: duckdock's orange slice inside overall load.
@@ -149,7 +136,7 @@ export function loadHistory(hist: readonly HostLoad[]) {
 // A host's hot cause ("cpu · check DD-1") when any load row (cpu, mem, gpu) is >=80%; undefined otherwise.
 export function hotCause(s: HostLoad, check?: string) {
   const parts = loadRows(s)
-    .filter((r) => r.hot)
+    .filter((r) => r.level === 'err')
     .map((r) => r.key)
   if (!parts.length) return undefined
   return [...parts, ...(check ? [`check ${check}`] : [])].join(' · ')

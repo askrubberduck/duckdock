@@ -43,10 +43,10 @@ test('loadRows, loadHistory, loadCells and systemFacts: unified rows, compact me
     ...sys(0.98, 76.7, 0.06, 1.15 * G),
     gpu: { model: 'T4', util: 0.4, memUsed: 3 * G, memTotal: 16 * G },
   }
-  expect(loadRows(b).map((r) => [r.label, r.ownText, r.allText, r.level, r.hot, r.spec])).toEqual([
-    ['CPU', '6%', '98%', 'err', true, 'Apple M1 · 2.4 GHz · 8 cores'],
-    ['MEM', '1.15G', '18.4G', 'warn', false, '24G'],
-    ['GPU', null, '40%', 'ok', false, 'T4 · 3.0/16G'],
+  expect(loadRows(b).map((r) => [r.key, r.ownText, r.allText, r.level, r.spec])).toEqual([
+    ['cpu', '6%', '98%', 'err', 'Apple M1 · 2.4 GHz · 8 cores'],
+    ['mem', '1.15G', '18.4G', 'warn', '24G'],
+    ['gpu', null, '40%', 'ok', 'T4 · 3.0/16G'],
   ])
   expect(loadRows({ ...a, cpus: 1, cpuSpeed: 0 })[0]!.spec).toBe('Apple M1 · 1 core')
   expect(loadRows({ ...a, memTotal: 256 * G, memAvailable: 128 * G, ownMem: 640 * M })[1]).toMatchObject({

@@ -1,7 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 
-import { ttlCache } from '../cache.ts'
 import type { HostProc } from '../protocol.ts'
 import { runFile } from './proc.ts'
 
@@ -59,7 +58,7 @@ function treeOf<R extends { pid: number; ppid: number }>(rows: R[], root: number
   return out
 }
 
-async function sample(): Promise<ProcRow[]> {
+export async function sampleProcs(): Promise<ProcRow[]> {
   if (process.platform === 'darwin') return treeOf(await darwin(), process.pid)
   if (performance.now() - prev.at > 5000) {
     await linux() // no recent sample: the cpu takes a short one first
@@ -71,10 +70,6 @@ async function sample(): Promise<ProcRow[]> {
     r.name = basename((await readFile(`/proc/${r.pid}/cmdline`, 'utf8').catch(() => '')).split('\0')[0] || '?')
   return rows
 }
-
-// One sample a second at most: host.system, host.procs and multiple clients share it.
-const cache = ttlCache<ReturnType<typeof sample>>(1000, 1)
-export const sampleProcs = () => cache.once('procs', false, sample)
 
 export function ownTotals(rows: ProcRow[], cores: number) {
   const cpuSum = rows.reduce((n, r) => n + r.cpu, 0)

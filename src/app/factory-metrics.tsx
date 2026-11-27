@@ -1,16 +1,17 @@
 /** @jsxImportSource react */
 // ⚙ the Factory's numbers (client/metrics.ts) over the projects shown (as hooks/use-metrics.ts read them), then its
 // settings. A popover at the top right; a drawer on a tablet, the whole screen on a phone (CSS).
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 
 import { fmtTime } from '../client/look.ts'
 import { metricsSections, type MetFact, type MetProject, type MetricsData } from '../client/metrics.ts'
 import { cpuParts, memParts, procNames, procRows } from '../client/procs.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { HostProcs, HostSystem } from '../protocol.ts'
+import type { HostSystem } from '../protocol.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
+import { useHostProcs } from './procs.tsx'
 import { HostLoad } from './ui/host-load.tsx'
 
 const v = (o: Record<string, string>) => o as CSSProperties
@@ -46,19 +47,7 @@ function HostMetricCard({
   call?: Client['call']
 }) {
   const [open, setOpen] = useState(false)
-  const [procs, setProcs] = useState<HostProcs | null>(null)
-  useEffect(() => {
-    if (!open || !call) return
-    let on = true
-    const load = () =>
-      call(host, 'host.procs', {}).then(
-        (x) => on && setProcs(x),
-        () => {},
-      )
-    void load()
-    const id = setInterval(load, 2000)
-    return () => ((on = false), clearInterval(id))
-  }, [open, host, call])
+  const { p: procs } = useHostProcs(call, host, open)
   const h = state.hosts.find((x) => x.name === host)
   const top = procs ? procRows(procs, 'chats', 'mem', new Set(['own']), procNames(h)).filter((r) => r.depth === 0) : []
   return (

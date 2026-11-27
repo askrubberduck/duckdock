@@ -39,31 +39,38 @@ export function ProcsButton({ h, call }: { h: HostState; call: Client['call'] })
   )
 }
 
-function Procs({ h, call, close }: { h: HostState; call: Client['call']; close: () => void }) {
+// host.procs every 2 s while on: its last answer, the last LOAD_HISTORY loads and the last error.
+export function useHostProcs(call: Client['call'] | undefined, host: string, on: boolean) {
   const [p, setP] = useState<HostProcs | null>(null)
   const [hist, setHist] = useState<HostLoadData[]>([])
   const [err, setErr] = useState('')
-  const [view, setView] = useState<ProcView>('tree')
-  const [sort, setSort] = useState<ProcSort>('mem')
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
-  const [all, setAll] = useState(false)
   useEffect(() => {
-    let on = true
+    if (!on || !call) return
+    let live = true
     setHist([])
     const load = () =>
-      call(h.name, 'host.procs', {}).then(
+      call(host, 'host.procs', {}).then(
         (x) => {
-          if (!on) return
+          if (!live) return
           setP(x)
           setErr('')
           setHist((s) => [...s, x.load].slice(-LOAD_HISTORY))
         },
-        (e) => on && setErr(msg(e)),
+        (e) => live && setErr(msg(e)),
       )
     void load()
     const id = setInterval(load, 2000)
-    return () => ((on = false), clearInterval(id))
-  }, [h.name])
+    return () => ((live = false), clearInterval(id))
+  }, [host, on])
+  return { p, hist, err }
+}
+
+function Procs({ h, call, close }: { h: HostState; call: Client['call']; close: () => void }) {
+  const { p, hist, err } = useHostProcs(call, h.name, true)
+  const [view, setView] = useState<ProcView>('tree')
+  const [sort, setSort] = useState<ProcSort>('mem')
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
+  const [all, setAll] = useState(false)
   const rows = p ? procRows(p, view, sort, closed, procNames(h)) : []
   const fold = (k: string) => setClosed((c) => (c.has(k) ? new Set([...c].filter((x) => x !== k)) : new Set([...c, k])))
   const head = (k: ProcSort, label: string) => (

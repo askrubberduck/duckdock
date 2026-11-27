@@ -24,7 +24,9 @@ export function hostLoadLines(hist: readonly HostLoad[]): { left: string; cells:
   return [
     { left: `       ■ DD  ${overallHdr}`, cells: headCells },
     ...rows.map((r) => {
-      const col = lvlColor(r.level),
+      const label = r.key.toUpperCase(),
+        hot = r.level === 'err',
+        col = lvlColor(r.level),
         cells = loadCells(r.ownShare, r.allShare, BAR_W)
       const ownN = cells.filter((c) => c === 'own').length,
         allN = cells.filter((c) => c === 'all' || c === 'half').length,
@@ -33,7 +35,7 @@ export function hostLoadLines(hist: readonly HostLoad[]): { left: string; cells:
       const ownStr = (r.ownText ?? '—').padStart(5)
       const allStr = r.allText.padStart(5)
       const rowCells: Cell[] = [
-        [`  ${r.label}  `, C.dim],
+        [`  ${label}  `, C.dim],
         [ownStr, r.ownText === null ? C.faint : C.accentText],
         ['  ', C.dim],
         [allStr, col, 'b'],
@@ -42,11 +44,11 @@ export function hostLoadLines(hist: readonly HostLoad[]): { left: string; cells:
         ...(allN ? [['█'.repeat(allN), col] as Cell] : []),
         ...(offN ? [['░'.repeat(offN), C.faint] as Cell] : []),
         ...(sp ? [[sp, spkColor(r.level)] as Cell] : []),
-        r.hot ? ([' HOT', C.err, 'b'] as Cell) : (['    ', C.faint] as Cell),
+        hot ? ([' HOT', C.err, 'b'] as Cell) : (['    ', C.faint] as Cell),
         [`  ${r.spec}`, C.faint],
       ]
       return {
-        left: `  ${r.label}  ${ownStr}  ${allStr}${r.hot ? ' HOT' : ''}  ${r.spec}`,
+        left: `  ${label}  ${ownStr}  ${allStr}${hot ? ' HOT' : ''}  ${r.spec}`,
         cells: rowCells,
       }
     }),
