@@ -28,6 +28,7 @@ import type {
 import { rpcError } from '../protocol.ts'
 import { more, ownHome, stopHostd, testHome, until } from '../test-hostd.ts'
 import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
+import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
 import { createFactoryStore, type Out } from './factory-store.ts'
 import { pulses } from './factory.ts'
@@ -550,7 +551,6 @@ export function fakeGh() {
     ;(prIs(null), landedIs(null), ghFails('close', false), ghFails('list', false), apiIs(null), createFails(null))
   })
   beforeAll(() => {
-    Object.assign(limits, { prPollMs: 200 })
     bin = mkdtempSync(join(tmpdir(), 'duckdock-gh-'))
     writeFileSync(
       join(bin, 'gh'),
@@ -780,3 +780,59 @@ export const putOut = (home: string, project: ProjectId, e: Partial<Out> = {}) =
     ...e,
   })
 export const allBack = (home: string) => openDb(home).raw.run('DELETE FROM factory_providers')
+
+// claude logged in on this host (accounts.ts resolves it at the next adapter start), o: more of its status.
+export function claudeAs(email: string, o: object = {}) {
+  accountProbe.claudeStatus = async () => ({ loggedIn: true, authMethod: 'claude.ai', email, ...o })
+  resetAccounts()
+}
+
+// A fake HTTP service for one test file: a request whose URL matches goes to answer (a Response, else its JSON), every
+// other to the real fetch. The result: each matching request, emptied after each test.
+export type Req = { url: string; method: string; auth?: string; body: any }
+export function fakeFetch(match: RegExp, answer: (r: Req) => unknown) {
+  const calls: Req[] = [],
+    real = globalThis.fetch
+  beforeAll(() => {
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (!match.test(String(url))) return real(url, init)
+      const r: Req = {
+        url: String(url),
+        method: init?.method ?? 'GET',
+        auth: (init?.headers as Record<string, string> | undefined)?.authorization,
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      }
+      calls.push(r)
+      const a = await answer(r)
+      return a instanceof Response ? a : Response.json(a)
+    }) as typeof fetch
+  })
+  afterAll(() => void (globalThis.fetch = real))
+  afterEach(() => void calls.splice(0))
+  return calls
+}
+
+// Linear's answer to a move: the issue's team states (by default In Progress alone), then the update's success.
+const PROGRESS = { id: 'st-progress', name: 'In Progress', type: 'started', position: 1 }
+export const linearMove = ({ body }: Req, states: object[] = [PROGRESS], id = `uuid-${body.variables?.id}`) => ({
+  data: String(body.query).includes('issueUpdate')
+    ? { issueUpdate: { success: true } }
+    : { issue: { id, team: { states: { nodes: states } } } },
+})
+
+// The watch's answer (TypeSafe, one choice question) to its request: the user message, then its choice and how sure;
+// "500" fails the call. 3 credits: $0.003 a call.
+export const watchUser = (body: any) =>
+  `${body.state}\n\n${(Object.values(body.questions)[0] as { instructions: string }).instructions}`
+export function watchReply(body: any, a: { answer: string; p?: number }) {
+  if (a.answer === '500') return new Response('down', { status: 500 })
+  const id = Object.keys(body.questions)[0]!
+  return Response.json(
+    {
+      model: 'gpt-6-sol',
+      answers: { [id]: { type: 'choice', choice: a.answer, probabilities: { [a.answer]: a.p ?? 0.97 } } },
+      usage: { input_tokens: 1000, output_tokens: 100 },
+    },
+    { headers: { 'X-System-One-Credits': '3' } },
+  )
+}

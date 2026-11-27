@@ -2,12 +2,24 @@
 // admissionOf, tick's weekly run): a revision goes the watch's way, as heavy as the revise rule lets it; the watch
 // decides alone only once admitted on the recorded set, else answers in shadow. The watch is typesafe, fetch
 // faked: no real model. Scripted agents (held: the test ends each turn; the product chat apart).
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { claudeOptions } from '../adapters/claude.ts'
 import { AGENT_METHODS, type FactoryDecision, type FactoryWatchEval, type FactoryMetrics } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { agent, aTick, cleanup, client, line, start, type Reviewer, until } from './hostd-harness.ts'
+import {
+  agent,
+  aTick,
+  cleanup,
+  client,
+  fakeFetch,
+  line,
+  start,
+  type Reviewer,
+  until,
+  watchReply,
+  watchUser,
+} from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -18,38 +30,15 @@ const ROLES = {
 const WATCH = 'typesafe'
 const GATE = { agent: 'typesafe' } as const // the watch's config; WATCH its spec (gateSpec)
 const PINNED = 'typesafe:jev-latest' // its evals' model: the host's typesafe model pinned
-// What the watch was asked: its state, then the one point's question.
-const userOf = (body: any) =>
-  `${body.state}\n\n${(Object.values(body.questions)[0] as { instructions: string }).instructions}`
-
-// The watch's endpoint, as hostd-factory-product's: says(user message) names its answer and how sure.
-type Says = { answer: string; p?: number }
-// answer "500": the call fails. held: a request waits on it.
-let says: (user: string) => Says = () => ({ answer: 'ok' }),
-  bodies: any[] = [],
+// The watch's endpoint, as hostd-factory-product's: says(user message) names its answer and how sure. held: a request
+// waits on it.
+let says: (user: string) => { answer: string; p?: number } = () => ({ answer: 'ok' }),
   held: Promise<void> | null = null
-const real = globalThis.fetch
-beforeAll(() => {
-  globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    if (!String(url).startsWith('http://watch.test/')) return real(url, init)
-    const body = JSON.parse(String(init!.body))
-    bodies.push(body)
-    if (held) await held
-    const [id, q] = Object.entries(body.questions)[0] as [string, { instructions: string }]
-    const a = says(`${body.state}\n\n${q.instructions}`)
-    if (a.answer === '500') return new Response('down', { status: 500 })
-    return Response.json(
-      {
-        model: 'gpt-6-sol',
-        answers: { [id]: { type: 'choice', choice: a.answer, probabilities: { [a.answer]: a.p ?? 0.97 } } },
-        usage: { input_tokens: 1000, output_tokens: 100 },
-      },
-      { headers: { 'X-System-One-Credits': '3' } },
-    ) // 3 credits: $0.003 a call
-  }) as typeof fetch
+const bodies = fakeFetch(/^http:\/\/watch\.test\//, async ({ body }) => {
+  if (held) await held
+  return watchReply(body, says(watchUser(body)))
 })
-afterAll(() => void (globalThis.fetch = real))
-afterEach(() => void ((says = () => ({ answer: 'ok' })), (bodies = []), (held = null)))
+afterEach(() => void ((says = () => ({ answer: 'ok' })), (held = null)))
 const REVISE_Q = 'Is it safe to take effect without the human'
 
 // ENG-1 working; the product pm; the watch admitted (an eval of 10/10 now) unless admitted is false.
@@ -130,7 +119,7 @@ test('1: the product revises its kill of FP-1 to go: light (1 task, $3), past th
     revises: id,
     watch: { point: 'loop', answer: 'ok' },
   })
-  const asked = bodies.slice(n).map((b) => userOf(b) as string)
+  const asked = bodies.slice(n).map((b) => watchUser(b.body) as string)
   expect(asked).toHaveLength(4) // light: the four points, no question of its weight
   expect(asked.some((u) => u.includes(REVISE_Q))).toBe(false)
   expect(asked[0]).toContain(`revising #${id} (kill) of the journal`)
@@ -260,7 +249,7 @@ test("5: watch_eval on the recorded set: 9/10 agreeing admits, 8/10 does not; an
   expect(ev).toMatchObject({ model: WATCH, n: 10, agree: 9, weekly: false })
   expect(bodies).toHaveLength(40)
   for (const b of bodies) expect(JSON.stringify(b)).not.toContain('LABEL-LEAK')
-  expect(bodies.some((b) => userOf(b).includes('omega task'))).toBe(false)
+  expect(bodies.some((b) => watchUser(b.body).includes('omega task'))).toBe(false)
   expect(await admission()).toMatchObject({ admitted: true, eval: { n: 10, agree: 9 } })
   says = (u) => (u.includes('alpha task') ? { answer: 'no' } : { answer: 'ok' })
   expect(await c.call<FactoryWatchEval>('factory.watch_eval', { project: p.id })).toMatchObject({ n: 10, agree: 8 })
@@ -458,12 +447,12 @@ test('r1-5: an eval sees the journal as it was when the decision was made; a dec
   await c.call('factory.confirm', { project: p.id, decision: d1.id, ok: false }) // after FP-2's decision
   await c.call('factory.confirm', { project: p.id, decision: d2.id, ok: true })
   expect((await decisions()).find((x) => x.id === d1.id)!.outcome).toBe('rejected')
-  bodies = []
+  bodies.length = 0
   expect(await c.call<FactoryWatchEval>('factory.watch_eval', { project: p.id })).toMatchObject({ n: 2 })
-  const fp2 = bodies.map((b) => userOf(b) as string).filter((u) => u.includes('on the gate of FP-2'))
+  const fp2 = bodies.map((b) => watchUser(b.body) as string).filter((u) => u.includes('on the gate of FP-2'))
   expect(fp2.length).toBeGreaterThan(0)
   for (const u of fp2) expect(u).not.toContain('(rejected')
-  expect(bodies.some((b) => userOf(b).includes('old task'))).toBe(false)
+  expect(bodies.some((b) => watchUser(b.body).includes('old task'))).toBe(false)
 }, 30_000)
 
 test("r1-6: an eval's dollars count as each answer comes: a run a stop cuts short still has them", async () => {

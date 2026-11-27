@@ -13,6 +13,7 @@ import { limits } from './limits.ts'
 afterEach(cleanup)
 
 test('a checkpoint whose push failed reaches the remote once it answers again', async () => {
+  const tick = limits.checkpointTickMs
   limits.checkpointTickMs = 100
   try {
     const { src, origin } = await moveRig()
@@ -28,7 +29,7 @@ test('a checkpoint whose push failed reaches the remote once it answers again', 
     await until(async () => !!(await tryGit(origin, ['rev-parse', '-q', '--verify', ref])), 20_000)
     expect(await tryGit(origin, ['rev-parse', '-q', '--verify', ref])).toBeTruthy()
   } finally {
-    limits.checkpointTickMs = 60_000
+    limits.checkpointTickMs = tick
   }
 }, 60_000)
 

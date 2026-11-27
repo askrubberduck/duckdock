@@ -6,7 +6,7 @@ import type { AgentUsage, ListUsage, ProviderOut, Session } from '../protocol.ts
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
 import { createFactoryStore } from './factory-store.ts'
-import { aTick, cleanup, fakeGh, line, putOut, until, seats } from './hostd-harness.ts'
+import { aTick, claudeAs, cleanup, fakeGh, line, putOut, until, seats } from './hostd-harness.ts'
 
 const status = accountProbe.claudeStatus
 afterEach(() => ((accountProbe.claudeStatus = status), resetAccounts()))
@@ -131,8 +131,7 @@ test('a queued item on an out provider holds no wip place: a newer one on a free
 }, 20_000)
 
 test("a provider out before its account was known stands for the agent's accounts; once known, the key is the account's", async () => {
-  accountProbe.claudeStatus = async () => ({ loggedIn: true, authMethod: 'claude.ai', email: 'me@x.io' })
-  resetAccounts()
+  claudeAs('me@x.io')
   const l = await line('held', { retries: 0 }, undefined, undefined, probe().usage)
   putOut(l.home, l.p.id) // as if out before its account was known
   await l.enqueue('ENG-1')

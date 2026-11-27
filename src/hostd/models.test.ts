@@ -24,7 +24,7 @@ import type {
 } from '../protocol.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
-import { cleanup, client, servers, temp, until } from './hostd-harness.ts'
+import { claudeAs, cleanup, client, servers, temp, until } from './hostd-harness.ts'
 import { configFiles, limits, startServer } from './server.ts'
 
 const saved = { ...limits }
@@ -362,14 +362,8 @@ test('agent.usage: credits with nothing to show (balance 0, nothing used, no lim
 
 test("agent.usage: the login's id, name and plan facts win over the adapter's plan", async () => {
   const { claudeStatus, claudeProfile } = accountProbe
-  accountProbe.claudeStatus = async () => ({
-    loggedIn: true,
-    authMethod: 'claude.ai',
-    subscriptionType: 'max',
-    email: 'a@x',
-  })
   accountProbe.claudeProfile = () => ({ planDisplayName: 'Ultra', organizationRateLimitTier: 'default_claude_max_20x' })
-  resetAccounts()
+  claudeAs('a@x', { subscriptionType: 'max' })
   try {
     const h = await hostd(fakeModels, undefined, fake, fakeUsage)
     await h.call('settings.setHost', { patch: { accounts: { 'claude:a@x': { name: 'Main' } } } })

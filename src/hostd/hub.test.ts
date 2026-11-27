@@ -22,7 +22,7 @@ import {
 import { stopHostd, testHome } from '../test-hostd.ts'
 import { accountProbe } from './accounts.ts'
 import { git, tryGit } from './git.ts'
-import { cleanup, client, commit, fakeGh, line, polls, servers, start, temp, until } from './hostd-harness.ts'
+import { claudeAs, cleanup, client, commit, fakeGh, line, polls, servers, start, temp, until } from './hostd-harness.ts'
 import { createHubLine, type HubCall } from './hub-line.ts'
 import { limits } from './limits.ts'
 
@@ -251,9 +251,7 @@ test('hub.set refuses a member twice, a block that is not one, and one that woul
 // (the one a member's join takes: its claim asks come there, this hub answers them).
 const READY = { category: 'todo', state: 'Ready' } as const
 const probe = accountProbe.claudeStatus
-beforeAll(() => {
-  accountProbe.claudeStatus = async () => ({ loggedIn: true, authMethod: 'claude.ai', email: 'a@b' }) // a working account
-})
+beforeAll(() => claudeAs('a@b')) // a working account
 afterAll(() => {
   accountProbe.claudeStatus = probe
 })
@@ -518,30 +516,24 @@ test('a host that joins its hub while its own intake poll reads a ticket takes n
 }, 30_000)
 
 test("with the hub down a member's enqueue of a tracker key is refused with kind hub; its started items go on", async () => {
-  const was = limits.prPollMs
-  limits.prPollMs = 200 // the members' own intake polls, read at their start
-  try {
-    // a scripted agent (held): the test ends its turn, so its item's progress shows
-    const ms = { m1: await line('held', { intake: { status: 'Ready' }, wip: 2, retries: 0 }) }
-    const alone = await line('hang', { intake: { status: 'Ready' } }) // no hub: its own intake
-    ms.m1.tk.put('ENG-1', 'One.', READY)
-    const hub = await hubOf(ms, 'hub', new Database(':memory:'))
-    await hub.tick()
-    await ms.m1.reach('ENG-1', 'working')
-    await until(() => (ms.m1.a.emits.length ? true : null), 10_000, 'its prompt')
-    hub.close() // the hub down: its member's intake waits for it, its own enqueue is refused; one with no hub goes on
-    ms.m1.tk.put('ENG-2', 'Two.', READY)
-    alone.tk.put('ENG-2', 'Two.', READY)
-    await alone.reach('ENG-2', 'proposed')
-    expect(isKind(await enq(ms.m1, 'ENG-2'), 'hub')).toBe(true)
-    // its started item goes on: its turn ends, the line judges it (no commits, retries 0: parked for the human)
-    ms.m1.a.emits[0]!({ type: 'turn_complete' })
-    await ms.m1.reach('ENG-1', 'waiting-human')
-    await polls(3)
-    expect(await keys(ms.m1)).toEqual(['ENG-1 waiting-human 1'])
-  } finally {
-    limits.prPollMs = was
-  }
+  // a scripted agent (held): the test ends its turn, so its item's progress shows
+  const ms = { m1: await line('held', { intake: { status: 'Ready' }, wip: 2, retries: 0 }) }
+  const alone = await line('hang', { intake: { status: 'Ready' } }) // no hub: its own intake
+  ms.m1.tk.put('ENG-1', 'One.', READY)
+  const hub = await hubOf(ms, 'hub', new Database(':memory:'))
+  await hub.tick()
+  await ms.m1.reach('ENG-1', 'working')
+  await until(() => (ms.m1.a.emits.length ? true : null), 10_000, 'its prompt')
+  hub.close() // the hub down: its member's intake waits for it, its own enqueue is refused; one with no hub goes on
+  ms.m1.tk.put('ENG-2', 'Two.', READY)
+  alone.tk.put('ENG-2', 'Two.', READY)
+  await alone.reach('ENG-2', 'proposed')
+  expect(isKind(await enq(ms.m1, 'ENG-2'), 'hub')).toBe(true)
+  // its started item goes on: its turn ends, the line judges it (no commits, retries 0: parked for the human)
+  ms.m1.a.emits[0]!({ type: 'turn_complete' })
+  await ms.m1.reach('ENG-1', 'waiting-human')
+  await polls(3)
+  expect(await keys(ms.m1)).toEqual(['ENG-1 waiting-human 1'])
 }, 60_000)
 
 test("the old hub's enqueue reply lost, the hub moved: the new hub sees the key on the member and places it nowhere else", async () => {

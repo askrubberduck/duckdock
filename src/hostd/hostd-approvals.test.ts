@@ -1,9 +1,9 @@
 // An auto chat's reviewer (approval-review.ts): the host's gate model (a fake TypeSafe endpoint, fetch faked) answers
 // what the rules left, before the human; its denies in a row stop it in that chat till the human writes.
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import type { Session, SessionEvent } from '../protocol.ts'
-import { chat, cleanup, client, manual, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { chat, cleanup, client, fakeFetch, manual, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -11,22 +11,17 @@ afterEach(cleanup)
 const RATE: Record<string, [string, number]> = { ls: ['0', 0.1], rm: ['3', 0.1], push: ['2', 0.1], slow: ['2', 0.1] }
 let slow = Promise.withResolvers<void>(),
   reviews = 0
-const real = globalThis.fetch
-beforeAll(() => {
-  globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    if (!String(url).startsWith('http://review.test/')) return real(url, init)
-    reviews++
-    const call = /<data label="the call">\n([^\n]*)/.exec(JSON.parse(String(init!.body)).state)![1]!
-    const cmd = /"command":"(\w+)/.exec(call)![1]!
-    if (cmd === 'slow') await slow.promise
-    const [risk, asked] = RATE[cmd]!
-    return Response.json({
-      model: 'jev-1',
-      answers: { risk: { type: 'score', probabilities: { [risk]: 0.9 } }, asked: { type: 'noul', noul: asked } },
-    })
-  }) as typeof fetch
+fakeFetch(/^http:\/\/review\.test\//, async ({ body }) => {
+  reviews++
+  const call = /<data label="the call">\n([^\n]*)/.exec(body.state)![1]!
+  const cmd = /"command":"(\w+)/.exec(call)![1]!
+  if (cmd === 'slow') await slow.promise
+  const [risk, asked] = RATE[cmd]!
+  return {
+    model: 'jev-1',
+    answers: { risk: { type: 'score', probabilities: { [risk]: 0.9 } }, asked: { type: 'noul', noul: asked } },
+  }
 })
-afterAll(() => void (globalThis.fetch = real))
 
 test("the reviewer answers an auto chat's asks: allow and deny in the log with their risk, high and not asked to the human; three denies stop it till the human writes", async () => {
   const home = await temp(),

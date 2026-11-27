@@ -1,11 +1,11 @@
 // The factory line moves its item's ticket (factory.ts ticket): started when its chat starts, done when its PR is
 // merged, through the repo's mapped tracker; its status is one comment edited in place (factory.ts status), its release
 // the ticket's fixVersion or label. Synced trackers (hostd serves them itself) on recorded shapes, a fake gh.
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { originKey, type Project } from '../protocol.ts'
 import { git } from './git.ts'
-import { aTick, cleanup, fakeGh, line, polls, until, type Mode } from './hostd-harness.ts'
+import { aTick, cleanup, fakeFetch, fakeGh, line, polls, type Req, until, type Mode } from './hostd-harness.ts'
 
 afterEach(cleanup)
 const { prIs, apiIs } = fakeGh()
@@ -13,9 +13,7 @@ const { prIs, apiIs } = fakeGh()
 // The trackers' HTTP, as recorded: Linear's issue (its view, its team's states), issueUpdate, comments and labels; Jira's
 // issue and its children (the view), transitions, comments, the issue's project and fixVersions, the project's versions.
 // fail: every call's answer but a view's (the line reads its ticket at enqueue and start).
-type Call = { url: string; method: string; body?: any }
-let calls: Call[] = [],
-  fail: Response | null = null
+let fail: Response | null = null
 const STATES = [
   { id: 'st-todo', name: 'Todo', type: 'unstarted', position: 0 },
   { id: 'st-review', name: 'In Review', type: 'started', position: 2 },
@@ -26,93 +24,86 @@ const TRANSITIONS = [
   { id: '11', name: 'Start', to: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } },
   { id: '31', name: 'Finish', to: { name: 'Done', statusCategory: { key: 'done' } } },
 ]
-const real = globalThis.fetch
-beforeAll(() => {
-  globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined
-    if (!/linear\.app|atlassian\.net/.test(url)) return real(url, init)
-    const method = init?.method ?? 'GET'
-    calls.push({ url, method, body })
-    if (fail && !isView({ url, method, body })) return fail.clone()
-    const q: string = body?.query ?? ''
-    const id = body?.variables?.id,
-      key = /\/issue\/([A-Z]+-\d+)\?fields=summary/.exec(url)?.[1]
-    const j = url.includes('linear.app')
-      ? {
-          data: q.includes('description')
-            ? {
-                issue: {
-                  identifier: id,
-                  title: 't',
-                  url: `https://linear.app/x/${id}`,
-                  description: 'Kind: code\n\nx\n\n## Acceptance criteria\n- it is done',
-                  updatedAt: '2026-01-01T00:00:00Z',
-                  state: { name: 'Todo', type: 'unstarted' },
-                  comments: { nodes: [] },
-                },
-              }
-            : q.includes('issueUpdate')
-              ? { issueUpdate: { success: true } }
-              : q.includes('commentCreate')
-                ? { commentCreate: { success: true, comment: { id: 'lc1' } } }
-                : q.includes('commentUpdate')
-                  ? { commentUpdate: { success: true } }
-                  : q.includes('issueLabelCreate')
-                    ? { issueLabelCreate: { success: true, issueLabel: { id: 'lb1' } } }
-                    : q.includes('issueAddLabel')
-                      ? { issueAddLabel: { success: true } }
-                      : q.includes('issueLabels')
-                        ? {
-                            issue: { id: 'uuid-1', team: { id: 't1' }, labels: { nodes: [] } },
-                            issueLabels: { nodes: [] },
-                          }
-                        : { issue: { id: 'uuid-1', team: { states: { nodes: STATES } } } },
-        }
-      : key
-        ? {
-            key,
-            fields: {
-              summary: 't',
-              status: { name: 'To Do', statusCategory: { key: 'new' } },
-              updated: '2026-01-01T00:00:00Z',
-              description: {
-                type: 'doc',
-                content: [
-                  { type: 'paragraph', content: [{ type: 'text', text: 'Kind: code' }] },
-                  { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Acceptance criteria' }] },
-                  {
-                    type: 'bulletList',
-                    content: [
-                      {
-                        type: 'listItem',
-                        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'it is done' }] }],
-                      },
-                    ],
-                  },
-                ],
+const calls = fakeFetch(/linear\.app|atlassian\.net/, (c) => {
+  if (fail && !isView(c)) return fail.clone()
+  const { url, method, body } = c
+  const q: string = body?.query ?? ''
+  const id = body?.variables?.id,
+    key = /\/issue\/([A-Z]+-\d+)\?fields=summary/.exec(url)?.[1]
+  const j = url.includes('linear.app')
+    ? {
+        data: q.includes('description')
+          ? {
+              issue: {
+                identifier: id,
+                title: 't',
+                url: `https://linear.app/x/${id}`,
+                description: 'Kind: code\n\nx\n\n## Acceptance criteria\n- it is done',
+                updatedAt: '2026-01-01T00:00:00Z',
+                state: { name: 'Todo', type: 'unstarted' },
+                comments: { nodes: [] },
               },
+            }
+          : q.includes('issueUpdate')
+            ? { issueUpdate: { success: true } }
+            : q.includes('commentCreate')
+              ? { commentCreate: { success: true, comment: { id: 'lc1' } } }
+              : q.includes('commentUpdate')
+                ? { commentUpdate: { success: true } }
+                : q.includes('issueLabelCreate')
+                  ? { issueLabelCreate: { success: true, issueLabel: { id: 'lb1' } } }
+                  : q.includes('issueAddLabel')
+                    ? { issueAddLabel: { success: true } }
+                    : q.includes('issueLabels')
+                      ? {
+                          issue: { id: 'uuid-1', team: { id: 't1' }, labels: { nodes: [] } },
+                          issueLabels: { nodes: [] },
+                        }
+                      : { issue: { id: 'uuid-1', team: { states: { nodes: STATES } } } },
+      }
+    : key
+      ? {
+          key,
+          fields: {
+            summary: 't',
+            status: { name: 'To Do', statusCategory: { key: 'new' } },
+            updated: '2026-01-01T00:00:00Z',
+            description: {
+              type: 'doc',
+              content: [
+                { type: 'paragraph', content: [{ type: 'text', text: 'Kind: code' }] },
+                { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Acceptance criteria' }] },
+                {
+                  type: 'bulletList',
+                  content: [
+                    {
+                      type: 'listItem',
+                      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'it is done' }] }],
+                    },
+                  ],
+                },
+              ],
             },
-          }
-        : url.includes('/search/jql')
-          ? { issues: [] }
-          : url.endsWith('/comment')
+          },
+        }
+      : url.includes('/search/jql')
+        ? { issues: [] }
+        : url.endsWith('/comment')
+          ? { id: '100' }
+          : url.endsWith('/comment/100')
             ? { id: '100' }
-            : url.endsWith('/comment/100')
-              ? { id: '100' }
-              : url.endsWith('/transitions')
-                ? method === 'POST'
-                  ? {}
-                  : { transitions: TRANSITIONS }
-                : url.includes('fields=project,fixVersions')
-                  ? { fields: { project: { id: '10000' }, fixVersions: [] } }
-                  : url.endsWith('/project/10000/versions')
-                    ? []
-                    : {}
-    return Response.json(j)
-  }) as typeof fetch
+            : url.endsWith('/transitions')
+              ? method === 'POST'
+                ? {}
+                : { transitions: TRANSITIONS }
+              : url.includes('fields=project,fixVersions')
+                ? { fields: { project: { id: '10000' }, fixVersions: [] } }
+                : url.endsWith('/project/10000/versions')
+                  ? []
+                  : {}
+  return j
 })
-afterAll(() => void (globalThis.fetch = real))
-afterEach(() => void ((calls = []), (fail = null)))
+afterEach(() => void (fail = null))
 // Jira on a key it has no issue for.
 const NO_ISSUE = () =>
   Response.json(
@@ -121,7 +112,7 @@ const NO_ISSUE = () =>
   )
 
 // A read of a ticket's view: Linear's issue with its description, Jira's issue with its fields and its children.
-function isView(c: Call) {
+function isView(c: Req) {
   return !!c.body?.query?.includes('description') || /fields=summary|\/search\/jql/.test(c.url)
 }
 // What reached the trackers: Linear's new state, Jira's transition.
@@ -213,7 +204,7 @@ test('nothing is written with the switch off or a project not trusted: the ticke
     [{}, 'ENG-5', 'ask'],
     [{}, 'ENG-6', 'unsafe'],
   ] as const) {
-    calls = []
+    calls.length = 0
     const { c, p, reach, list } = await rig(linear, factory, 'commit', trust)
     await c.call('factory.enqueue', { project: p.id, key })
     await reach(key, 'pr')
@@ -226,7 +217,7 @@ test('nothing is written with the switch off or a project not trusted: the ticke
     [null, 'ENG-3'],
     [{ tracker: 'linear', team: 'ENG' }, 'FIX-1'],
   ] as const) {
-    calls = []
+    calls.length = 0
     const { c, p } = await rig(map)
     await expect(c.call('factory.enqueue', { project: p.id, key })).rejects.toThrow(
       `${key} is no ticket of this repo's mapped tracker`,
@@ -263,7 +254,7 @@ test('back from waiting-human, the run starts again but its ticket is not moved 
 // Jira's comment writes: made (POST .../comment), edited (PUT .../comment/100); the last text sent.
 const made = () => calls.filter((x) => x.method === 'POST' && x.url.endsWith('/comment'))
 const edits = () => calls.filter((x) => x.method === 'PUT' && x.url.endsWith('/comment/100'))
-const textOf = (c: Call) =>
+const textOf = (c: Req) =>
   (c.body.body.content as any[]).map((p) => (p.content as any[]).map((n) => n.text ?? '\n').join('')).join('\n\n')
 
 test('Jira: one status comment, made once then edited, through review rounds, merge, held window and release (fixVersion set)', async () => {
@@ -362,7 +353,7 @@ test('a failed status write is one log note; the next move writes the whole stat
   await until(async () => (await list()).log.some((l) => l.reason?.startsWith('tracker:')), 10_000, 'the note')
   await polls(2)
   expect((await list()).log.filter((l) => l.reason?.startsWith('tracker:')).length).toBe(2) // the start's move, and the status's once (queued, working, pr)
-  calls = []
+  calls.length = 0
   fail = null
   prIs({ state: 'CLOSED', mergeCommit: null })
   await reach('API-10', 'closed')
