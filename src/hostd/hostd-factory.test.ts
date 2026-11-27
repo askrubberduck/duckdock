@@ -1,5 +1,5 @@
 // The factory line (factory.ts): the invariants of its design, on scripted agents and a fake gh.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -23,7 +23,6 @@ import {
   client,
   commit,
   fakeGh,
-  line,
   moveRig,
   polls,
   seats,
@@ -31,16 +30,17 @@ import {
   temp,
   tracker,
   until,
+  shared,
+  line,
 } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 
-afterEach(cleanup)
-
 const { createFails, ghCalls, ghFails, ghReset, landedIs, prIs } = fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 test('a chat that commits gets a draft PR; the log has the whole path', async () => {
   ghReset()
-  const { c, p, reach, list, a, tk } = await line('commit')
+  const { c, p, reach, list, a, tk } = await h.line('commit')
   tk.put('ENG-1', 'the body', { title: 'fix it' })
   await c.call('factory.enqueue', { project: p.id, key: 'eng-1' })
   const it = await reach('ENG-1', 'pr')
@@ -73,7 +73,7 @@ test('a chat that commits gets a draft PR; the log has the whole path', async ()
 
 test('an empty diff never becomes a PR: sent back, then waiting-human', async () => {
   ghReset()
-  const { c, p, reach, a } = await line('noop', { retries: 1 })
+  const { c, p, reach, a } = await h.line('noop', { retries: 1 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
   const it = await reach('ENG-2', 'waiting-human')
   expect(it.reason).toBe('defect: no commits on the branch')
@@ -85,7 +85,7 @@ test('an empty diff never becomes a PR: sent back, then waiting-human', async ()
 
 test('a trusted project file that breaks under a working item parks it with the file error, redacted', async () => {
   ghReset()
-  const l = await line('held', { retries: 0 })
+  const l = await h.line('held', { retries: 0 })
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   await l.c.call('secret.set', { name: 'PROBE', value: 'probe_secret_577' })
   await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-3' })
@@ -102,7 +102,7 @@ test('a trusted project file that breaks under a working item parks it with the 
 })
 
 test('a trusted project file that is broken: factory.list and factory.counts carry its error, redacted; a fix drops it', async () => {
-  const l = await line('held')
+  const l = await h.line('held')
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   await l.c.call('secret.set', { name: 'PROBE', value: 'probe_secret_o4' })
   expect((await l.list()).settingsError).toEqual({})
@@ -119,9 +119,10 @@ test('a trusted project file that is broken: factory.list and factory.counts car
 })
 
 // A builder's first turn ends with a background task running and no commits (WKS-80): not judged yet.
-async function bgTurn(key: string) {
+// own: a hostd of its own, for a test that stops it.
+async function bgTurn(key: string, own = false) {
   ghReset()
-  const l = await line('held', { retries: 0 })
+  const l = await (own ? line('held', { retries: 0 }) : h.line('held', { retries: 0 }))
   await l.c.call('factory.enqueue', { project: l.p.id, key })
   const emit = await until(() => l.a.emits[0] ?? null, 10_000, "the builder's turn")
   const s = (await l.c.call<Session[]>('session.list'))[0]!
@@ -167,7 +168,7 @@ test('a hostd stopped within the grace: its timer reads no closed database', asy
   const grace = limits.factoryBgGraceMs
   limits.factoryBgGraceMs = 300
   try {
-    const { emit, c, s } = await bgTurn('ENG-34')
+    const { emit, c, s } = await bgTurn('ENG-34', true)
     emit({ type: 'background', live: 0 })
     // the grace timer is armed once hostd sees the tasks end
     await until(
@@ -183,26 +184,26 @@ test('a hostd stopped within the grace: its timer reads no closed database', asy
 })
 
 test('limit: turns in a row without a file change', async () => {
-  const { c, p, reach } = await line('noop', { retries: 9, stallTurns: 2 })
+  const { c, p, reach } = await h.line('noop', { retries: 9, stallTurns: 2 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
   expect((await reach('ENG-4', 'waiting-human')).reason).toBe('2 turns without a file change')
 })
 
 test('limit: turns', async () => {
-  const { c, p, reach } = await line('dirty', { retries: 9, maxTurns: 2 })
+  const { c, p, reach } = await h.line('dirty', { retries: 9, maxTurns: 2 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-5' })
   const t = await reach('ENG-5', 'waiting-human')
   expect([t.reason, t.turns]).toEqual(['2 turns', 2])
 })
 
 test('limit: dollars', async () => {
-  const { c, p, reach } = await line('dirty', { retries: 9, maxUsd: 0.9 })
+  const { c, p, reach } = await h.line('dirty', { retries: 9, maxUsd: 0.9 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-6' })
   expect((await reach('ENG-6', 'waiting-human')).reason).toBe('over $0.9')
 })
 
 test('wip: one chat at a time; halt holds the queue, when and by whom; the next start', async () => {
-  const { c, p, list, reach } = await line('hang', { wip: 1 })
+  const { c, p, list, reach } = await h.line('hang', { wip: 1 })
   expect((await list()).next).toBe('empty')
   for (const k of ['ENG-7', 'ENG-8', 'ENG-9']) await c.call('factory.enqueue', { project: p.id, key: k })
   await reach('ENG-7', 'working')
@@ -231,7 +232,7 @@ test('wip: one chat at a time; halt holds the queue, when and by whom; the next 
 })
 
 test('an item waiting for the human holds its wip place', async () => {
-  const { c, p, reach, list } = await line('noop', { wip: 1, retries: 0 })
+  const { c, p, reach, list } = await h.line('noop', { wip: 1, retries: 0 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-16' })
   await reach('ENG-16', 'waiting-human')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-17' })
@@ -261,7 +262,7 @@ test('only hostd moves an item: no agent tool, resolve only from waiting-human',
       .map((t) => t.name),
   ).toEqual(['factory_verdict'])
 
-  const { c, p, reach, a, home } = await line('hang')
+  const { c, p, reach, a, home } = await h.line('hang')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-10' })
   await reach('ENG-10', 'working')
   await expect(c.call('factory.resolve', { project: p.id, key: 'ENG-10', to: 'queued' })).rejects.toThrow(
@@ -312,7 +313,7 @@ test("an item's stale session id never takes the chat that reuses it: not marked
 })
 
 test('a chat removed while its item waits: put back on, the item gets a new chat in its worktree', async () => {
-  const { c, p, reach, a } = await line('noop', { retries: 0 })
+  const { c, p, reach, a } = await h.line('noop', { retries: 0 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-20' })
   const it = await reach('ENG-20', 'waiting-human')
   await c.call('session.remove', { session: it.session })
@@ -323,7 +324,7 @@ test('a chat removed while its item waits: put back on, the item gets a new chat
 })
 
 test('a chat removed while its item works: the item waits for the human and frees its wip place', async () => {
-  const { c, p, reach, item } = await line('hang', { wip: 1 })
+  const { c, p, reach, item } = await h.line('hang', { wip: 1 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-21' })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-22' })
   const id = await until(async () => (await item('ENG-21'))?.session ?? null, 10_000, 'its chat')
@@ -334,7 +335,7 @@ test('a chat removed while its item works: the item waits for the human and free
 })
 
 test("a stale row with the same session id never hides the live item's events", async () => {
-  const { c, p, item, reach, home, a } = await line('held', { retries: 1 })
+  const { c, p, item, reach, home, a } = await h.line('held', { retries: 1 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-20' })
   const id = await until(async () => (await item('ENG-20'))?.session ?? null, 10_000, 'its chat')
   // scanned first (lowest rowid): a working item whose removed chat had this id
@@ -403,7 +404,7 @@ test("a hostd restart mid-turn keeps the item's chat: no second one", async () =
 }, 30_000)
 
 test('a waiting-human item resolved to queued is judged again in its own chat', async () => {
-  const { c, p, reach, a } = await line('noop', { retries: 0 })
+  const { c, p, reach, a } = await h.line('noop', { retries: 0 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-13' })
   const it = await reach('ENG-13', 'waiting-human')
   const ws = (await c.call<Session[]>('session.list'))[0]!.workspace
@@ -446,7 +447,7 @@ test("the project file's [factory] holds only while trusted: an edit stops the l
 })
 
 test("a ticket's duplicate is by key: the same text under another key goes on, the same key waits till it is off the line", async () => {
-  const { c, p, reach, enqueue } = await line('noop', { retries: 0 })
+  const { c, p, reach, enqueue } = await h.line('noop', { retries: 0 })
   await enqueue('ENG-16', 'fix the thing')
   await reach('ENG-16', 'waiting-human')
   expect((await enqueue('ENG-17', 'fix the thing')).state).toBe('queued')
@@ -456,7 +457,7 @@ test("a ticket's duplicate is by key: the same text under another key goes on, t
 })
 
 test('a worktree a killed hostd added but never saved is taken over: the item still gets its PR', async () => {
-  const { c, p, reach, src, home } = await line('commit')
+  const { c, p, reach, src, home } = await h.line('commit')
   const orphan = join(home, 'wt', 'orphan')
   await git(src, ['worktree', 'add', '-q', '-b', 'duckdock/eng-19', orphan]) // hostd died before its row
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-19' })
@@ -467,7 +468,7 @@ test('a worktree a killed hostd added but never saved is taken over: the item st
 const SHA = 'a'.repeat(40)
 
 test('a merged PR takes its item to merged, with the landed SHA; the key then starts a new run', async () => {
-  const { c, p, reach, list } = await line('commit')
+  const { c, p, reach, list } = await h.line('commit')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-20' })
   await reach('ENG-20', 'pr')
   await expect(c.call('factory.enqueue', { project: p.id, key: 'ENG-20' })).rejects.toThrow('already on the line (pr)')
@@ -499,7 +500,7 @@ test('a merged PR takes its item to merged, with the landed SHA; the key then st
 }, 30_000)
 
 test('a PR closed unmerged takes its item to closed; the key is free', async () => {
-  const { c, p, reach } = await line('commit')
+  const { c, p, reach } = await h.line('commit')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-21' })
   await reach('ENG-21', 'pr')
   prIs({ state: 'CLOSED', mergeCommit: null })
@@ -520,11 +521,11 @@ const outside = () => [
     isCrossRepository: false,
   },
 ]
-const done = (tk: Awaited<ReturnType<typeof line>>['tk']) =>
+const done = (tk: Awaited<ReturnType<typeof h.line>>['tk']) =>
   tk.asks.some((a) => a.op === 'move' && a.args.state === 'done')
 
 test('a working item whose branch has a PR merged outside the line: merged, held, its ticket done, its chat interrupted', async () => {
-  const { c, p, reach, a, tk } = await line('hang')
+  const { c, p, reach, a, tk } = await h.line('hang')
   await c.call('project.setTrust', { project: p.id, mode: 'trusted' }) // the line moves tickets of a trusted project
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-22' })
   await reach('ENG-22', 'working')
@@ -536,7 +537,7 @@ test('a working item whose branch has a PR merged outside the line: merged, held
 })
 
 test('a pr item whose own PR is open while another PR from its branch merged: merged, its own PR closed', async () => {
-  const { c, p, reach, tk } = await line('commit')
+  const { c, p, reach, tk } = await h.line('commit')
   await c.call('project.setTrust', { project: p.id, mode: 'trusted' }) // the line moves tickets of a trusted project
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-23' })
   await reach('ENG-23', 'pr')
@@ -554,7 +555,7 @@ test('a pr item whose own PR is open while another PR from its branch merged: me
 const CLOSE = 'pr close https://github.com/o/r/pull/7 --comment landed in #9'
 
 test('its own PR closed unmerged, another PR from its branch merged: merged, not closed', async () => {
-  const { c, p, reach } = await line('commit')
+  const { c, p, reach } = await h.line('commit')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-26' })
   await reach('ENG-26', 'pr')
   ghReset()
@@ -565,7 +566,7 @@ test('its own PR closed unmerged, another PR from its branch merged: merged, not
 })
 
 test('its own PR closed unmerged, the merged list unread (gh fails): undecided, it stays pr; read, merged', async () => {
-  const { c, p, reach, item } = await line('commit')
+  const { c, p, reach, item } = await h.line('commit')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-29' })
   await reach('ENG-29', 'pr')
   ghFails('list', true)
@@ -578,7 +579,7 @@ test('its own PR closed unmerged, the merged list unread (gh fails): undecided, 
 })
 
 test('its own PR closed unmerged, the line halted: it stays pr; resumed, the outside merge lands it', async () => {
-  const { c, p, reach, item } = await line('commit')
+  const { c, p, reach, item } = await h.line('commit')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-30' })
   await reach('ENG-30', 'pr')
   await c.call('factory.halt', { project: p.id, on: true })
@@ -591,7 +592,7 @@ test('its own PR closed unmerged, the line halted: it stays pr; resumed, the out
 })
 
 test("its own PR closed unmerged, origin's default branch unread: undecided, it stays pr; read, merged", async () => {
-  const { c, p, reach, item, src } = await line('commit')
+  const { c, p, reach, item, src } = await h.line('commit')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-31' })
   await reach('ENG-31', 'pr')
   const origin = (await git(src, ['remote', 'get-url', 'origin'])).trim()
@@ -605,7 +606,7 @@ test("its own PR closed unmerged, origin's default branch unread: undecided, it 
 })
 
 test('its own PR not closed (gh fails): the item stays, and lands on a later poll once the close goes through', async () => {
-  const { c, p, reach, item } = await line('commit')
+  const { c, p, reach, item } = await h.line('commit')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-27' })
   await reach('ENG-27', 'pr')
   ghReset()
@@ -619,7 +620,7 @@ test('its own PR not closed (gh fails): the item stays, and lands on a later pol
 })
 
 test("a mid-run item with its own PR: another PR from that PR's head merged (not the workspace's branch): merged", async () => {
-  const { c, p, home, reach } = await line('commit')
+  const { c, p, home, reach } = await h.line('commit')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-28' })
   await reach('ENG-28', 'pr')
   openDb(home).raw.query("UPDATE factory_items SET state = 'waiting-human'").run() // as after a pr stint
@@ -632,7 +633,7 @@ test("a mid-run item with its own PR: another PR from that PR's head merged (not
 
 test("the user drops a pr item by hand; only GitHub's state merges or closes it", async () => {
   expect(canMove('waiting-human', 'closed') || canMove('merged', 'pr')).toBe(false)
-  const { c, p, reach, item } = await line('commit')
+  const { c, p, reach, item } = await h.line('commit')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-22' })
   await reach('ENG-22', 'pr')
   await expect(c.call('factory.resolve', { project: p.id, key: 'ENG-22', to: 'queued' })).rejects.toThrow(
@@ -654,7 +655,7 @@ test("the user drops a pr item by hand; only GitHub's state merges or closes it"
 
 test('an open PR of the branch already is adopted: the one gh names, not a dead end', async () => {
   ghReset()
-  const { c, p, reach } = await line('commit')
+  const { c, p, reach } = await h.line('commit')
   createFails(
     'a pull request for branch "duckdock/eng-24" into branch "main" already exists:\nhttps://github.com/o/r/pull/9\n',
   )
@@ -664,7 +665,7 @@ test('an open PR of the branch already is adopted: the one gh names, not a dead 
 })
 
 test("gh names no PR: the item waits for the human with gh's own error", async () => {
-  const { c, p, reach } = await line('commit')
+  const { c, p, reach } = await h.line('commit')
   createFails('a pull request for branch "duckdock/eng-25" into branch "main" already exists:\n')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-25' })
   expect((await reach('ENG-25', 'waiting-human')).reason).toContain('into branch "main" already exists')
@@ -672,7 +673,7 @@ test("gh names no PR: the item waits for the human with gh's own error", async (
 
 test('the user sends a waiting item to a PR over the line: only with commits ahead and a clean tree', async () => {
   ghReset()
-  const { c, p, reach, list } = await line('dirty', { retries: 0 })
+  const { c, p, reach, list } = await h.line('dirty', { retries: 0 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-23' })
   const it = await reach('ENG-23', 'waiting-human')
   const to = () => c.call<FactoryItem>('factory.resolve', { project: p.id, key: 'ENG-23', to: 'pr' })
@@ -704,7 +705,7 @@ test('the user sends a waiting item to a PR over the line: only with commits ahe
 })
 
 test("the host's wip is its projects' shared places, taken in turn; the human's rank orders a project's queue, across a run", async () => {
-  const { c, p, enqueue, reach, item, tk } = await line('hang', { wip: 2 })
+  const { c, p, enqueue, reach, item, tk } = await h.line('hang', { wip: 2 })
   const q = await c.call<Project>('project.add', { path: (await moveRig()).src })
   await c.call('settings.setLocal', { project: q.id, patch: { factory: { stallTurns: 10, ...seats(0), wip: 2 } } })
   await c.call('settings.setHost', { patch: { factory: { wip: 1 } } })
@@ -738,7 +739,7 @@ test("the host's wip is its projects' shared places, taken in turn; the human's 
 // DD-138: a ticket dropped into its project's queue (factory.enqueue before): it goes there, the queue's other ranks
 // as factory.rank moves them; before a key that is not queued: refused, nothing enqueued; without: as before.
 test('enqueue before a queued key places it there; a key not queued is refused first; without it, its own rank', async () => {
-  const { c, p, enqueue, list, tk } = await line('hang')
+  const { c, p, enqueue, list, tk } = await h.line('hang')
   await c.call('factory.halt', { project: p.id, on: true }) // the queue holds: nothing starts
   for (const k of ['ENG-1', 'ENG-2', 'ENG-3']) await enqueue(k)
   const order = async () => queueOf((await list()).items, (x) => x.createdAt).map((x) => x.key)
@@ -765,7 +766,7 @@ test('enqueue before a queued key places it there; a key not queued is refused f
 // DD-138: the key to go before checked again at the placement (the ticket's read awaited between): gone from the queue
 // meanwhile (claimed), the ticket goes last and the result says so; one that waits at the gate keeps no place, said so.
 test('enqueue before: its key claimed during the read, last and said so; one waiting at the gate, said so', async () => {
-  const { c, p, enqueue, item, list, tk } = await line('hang', { wip: 1 })
+  const { c, p, enqueue, item, list, tk } = await h.line('hang', { wip: 1 })
   await c.call('factory.halt', { project: p.id, on: true })
   for (const k of ['ENG-1', 'ENG-2']) await enqueue(k)
   tk.put('ENG-3')
@@ -786,7 +787,7 @@ test('enqueue before: its key claimed during the read, last and said so; one wai
 }, 30_000)
 
 test('archive refuses a chat an item on the line works with; the item resolved, it archives', async () => {
-  const { c, p, reach } = await line('noop', { retries: 0 })
+  const { c, p, reach } = await h.line('noop', { retries: 0 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-23' })
   const it = await reach('ENG-23', 'waiting-human')
   const s = (await c.call<Session[]>('session.list')).find((x) => x.id === it.session)!
@@ -798,7 +799,7 @@ test('archive refuses a chat an item on the line works with; the item resolved, 
 })
 
 test("a builder chat is titled with its ticket; neither its brief nor the agent's own name retitles it", async () => {
-  const l = await line('held', { retries: 0 })
+  const l = await h.line('held', { retries: 0 })
   await l.enqueue('ENG-41', undefined, { title: 'Login works' })
   const emit = await until(() => l.a.emits[0] ?? null, 10_000, "the builder's turn")
   const title = async () => (await l.c.call<Session[]>('session.list')).find((s) => s.kind === 'builder')?.title

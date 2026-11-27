@@ -5,10 +5,10 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { originKey, type Project } from '../protocol.ts'
 import { git } from './git.ts'
-import { aTick, cleanup, fakeFetch, fakeGh, line, polls, type Req, until, type Mode } from './hostd-harness.ts'
+import { aTick, fakeFetch, fakeGh, polls, type Req, until, type Mode, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
 const { prIs, apiIs } = fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 // The trackers' HTTP, as recorded: Linear's issue (its view, its team's states), issueUpdate, comments and labels; Jira's
 // issue and its children (the view), transitions, comments, the issue's project and fixVersions, the project's versions.
@@ -132,7 +132,7 @@ async function rig(
   mode: Mode = 'commit',
   trust: 'trusted' | 'ask' | 'unsafe' = 'trusted',
 ) {
-  const l = await line(mode, factory)
+  const l = await h.line(mode, factory)
   const p = l.p as Project
   if (trust !== 'ask') await l.c.call('project.setTrust', { project: p.id, mode: trust })
   await l.c.call('secret.set', { name: 'DUCKDOCK_LINEAR_KEY', value: 'lin_api_x' })
@@ -211,7 +211,7 @@ test('nothing is written with the switch off or a project not trusted: the ticke
     await polls(2)
     expect([calls.some(isView), calls.filter((x) => !isView(x))]).toEqual([true, []])
     expect((await list()).log.some((l) => l.reason?.startsWith('tracker:'))).toBe(false)
-    await cleanup()
+    await h.reset()
   }
   for (const [map, key] of [
     [null, 'ENG-3'],
@@ -223,7 +223,7 @@ test('nothing is written with the switch off or a project not trusted: the ticke
       `${key} is no ticket of this repo's mapped tracker`,
     )
     expect(calls).toEqual([])
-    await cleanup()
+    await h.reset()
   }
 }, 90_000)
 

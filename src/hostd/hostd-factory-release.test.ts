@@ -1,20 +1,19 @@
 // Release by rule ([factory.release], factory.ts cut): on the candidate (origin's main head) in a worktree of its own,
 // each missing fact holds the release with its reason on each included ticket; all met, the recipe runs once and the
 // tag it makes goes to the tickets. Scripted agents, a fake gh, a real origin.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, polls, temp, until } from './hostd-harness.ts'
-
-afterEach(cleanup)
+import { commit, fakeGh, polls, temp, until, shared } from './hostd-harness.ts'
 
 const { landedIs, prIs } = fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 // The line with release's test as the project's run script "t", after a setup that marks the candidate's worktree.
 async function tested(mode: 'commit' | 'hang', release: { test?: string; recipe?: string; signoff?: boolean }) {
-  const l = await line(mode, { release: { ...release, ...(release.test !== undefined && { test: ['t'] }) } })
+  const l = await h.line(mode, { release: { ...release, ...(release.test !== undefined && { test: ['t'] }) } })
   if (release.test !== undefined)
     await l.c.call('settings.setLocal', {
       project: l.p.id,
@@ -97,10 +96,10 @@ test("all facts met: the recipe runs once in the candidate's own worktree, and i
 test('no recipe: ready on the ticket once the facts hold; a failing test (R4) and a dirtying one (R3) hold it', async () => {
   const one = await landed({ test: 'false' })
   await one.shows(`waits for R4 (test failed on ${await one.head()}: t: exit 1)`)
-  await cleanup()
+  await h.reset()
   const two = await landed({ test: 'touch dirt' })
   await two.shows(`waits for R3 (the test left the candidate's tree at ${await two.head()} dirty)`)
-  await cleanup()
+  await h.reset()
   const three = await landed({ test: 'true' })
   await three.shows(`ready at ${await three.head()}`)
 }, 60_000)

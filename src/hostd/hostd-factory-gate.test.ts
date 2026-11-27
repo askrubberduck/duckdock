@@ -12,10 +12,10 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { aTick, cleanup, fakeFetch, fakeGh, line, linearMove, type Mode, until, seats } from './hostd-harness.ts'
+import { aTick, fakeFetch, fakeGh, line, linearMove, type Mode, until, seats, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
 fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 // Linear as recorded: the started move (issue, issueUpdate), a create (teams, issueCreate) and its relation.
 let fail: Response | null = null,
@@ -42,7 +42,7 @@ const calls = fakeFetch(/linear\.app/, async (r) => {
 afterEach(() => void ((fail = null), (held = null)))
 const creates = () => calls.filter((x) => x.body.query.includes('issueCreate')).length
 // The repo mapped to Linear's ENG, synced here; the project trusted (a create is a write).
-async function mapped(c: Awaited<ReturnType<typeof line>>['c'], p: Awaited<ReturnType<typeof line>>['p']) {
+async function mapped(c: Awaited<ReturnType<typeof h.line>>['c'], p: Awaited<ReturnType<typeof h.line>>['p']) {
   await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
   await c.call('secret.set', { name: 'DUCKDOCK_LINEAR_KEY', value: 'lin_api_x' })
   await c.call('tracker.sync', {
@@ -51,8 +51,10 @@ async function mapped(c: Awaited<ReturnType<typeof line>>['c'], p: Awaited<Retur
 }
 
 // ENG-1 working on the line, its builder's token in hand.
-async function builder(factory: object = {}, mode: Mode = 'hang') {
-  const l = await line(mode, factory)
+// own: a hostd of its own. The create-cut-short test needs it: after the file's other tests on the shared hostd, FP-1
+// never gets its ENG-42 (alone it passes). The state that carries over is not found yet.
+async function builder(factory: object = {}, mode: Mode = 'hang', own = false) {
+  const l = await (own ? line(mode, factory) : h.line(mode, factory))
   await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
   await l.reach('ENG-1', 'working')
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
@@ -113,7 +115,7 @@ test("a builder's proposals wait in the gate: no wip place, no chat; a fourth fr
 }, 30_000)
 
 test('the reviewer cannot propose; the builder still can while its item is reviewed', async () => {
-  const { c, p, reach, a, list } = await line('commit', { ...seats(1) })
+  const { c, p, reach, a, list } = await h.line('commit', { ...seats(1) })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   await reach('ENG-1', 'reviewing')
   const i = await until(() => a.revs[0]?.token ?? null, 10_000, 'the reviewer')
@@ -309,7 +311,7 @@ test('proposals = 0 refuses factory_propose', async () => {
 }, 30_000)
 
 test('a create cut short (a restart) is not made again: the item goes on as FP-<n>, told to check the tracker for a duplicate', async () => {
-  const { c, p, propose, item, list, home } = await builder()
+  const { c, p, propose, item, list, home } = await builder({}, 'hang', true)
   await mapped(c, p)
   let release = () => {}
   held = new Promise((r) => (release = r))
@@ -344,7 +346,7 @@ test('limits hold before the first send: 0 is refused in [factory] and in a rule
   ] as const) {
     await expect(line('hang', f)).rejects.toThrow(`local.factory.${err}`)
   }
-  const { c, p, reach, a, home } = await line('hang')
+  const { c, p, reach, a, home } = await h.line('hang')
   await c.call('factory.halt', { project: p.id, on: true })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   openDb(home).raw.run('UPDATE factory_items SET max_turns = 0') // a row from before the check

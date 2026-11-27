@@ -191,7 +191,8 @@ export function shared() {
     }
   }
   beforeAll(boot)
-  afterEach(async () => {
+  // After each test, and in a test between its rigs: as a fresh host, or a failure naming what was left.
+  const reset = async () => {
     for (const c of mine.splice(0)) c.close()
     current = fake
     let left: string[] | null
@@ -209,9 +210,11 @@ export function shared() {
     await down().catch(() => {})
     await boot()
     throw new Error(`the test left on the shared hostd: ${left.join(', ')}`)
-  })
+  }
+  afterEach(reset)
   afterAll(down)
   const self = {
+    reset,
     use: (f: AdapterFactory) => void (current = f),
     async client() {
       const c = await client(s!.path)
@@ -222,7 +225,9 @@ export function shared() {
     async line(mode: Mode, factory: object = {}, wrap = (f: AdapterFactory) => f) {
       const a = agent(mode)
       self.use(wrap(a.factory))
-      return onLine(await self.client(), home, { path: s!.path }, a, factory) // not its stop: the file's
+      const stop = (): Promise<void> =>
+        Promise.reject(new Error('the shared hostd stops after its file: a test that stops it calls line'))
+      return onLine(await self.client(), home, { path: s!.path, stop }, a, factory)
     },
   }
   return self

@@ -1,24 +1,23 @@
 // A PR whose head moves past the reviewed commit (factory.ts rereview): a push on top or a force-push puts the item
 // back to reviewing on the new head; a pass returns it to the same PR, a fail to the builder; the rule merges the
 // head reviewed last. Scripted agents (the reviewer held), a fake gh, a real origin.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, polls, temp, until, seats, ids } from './hostd-harness.ts'
-
-afterEach(cleanup)
+import { commit, fakeGh, polls, temp, until, seats, ids, shared } from './hostd-harness.ts'
 
 const { ghCalls, ghReset, prIs } = fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 const URL = 'https://github.com/o/r/pull/7'
 const GREEN = [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }]
 const BRANCH = 'duckdock/eng-1'
 
 async function atPr() {
   ghReset()
-  const l = await line('commit', { ...seats(1), merge: {} })
+  const l = await h.line('commit', { ...seats(1), merge: {} })
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   await l.enqueue('ENG-1')
   const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's prompt")
@@ -160,7 +159,7 @@ test('an origin off the approved one holds the merge (M-wait originChanged) till
 
 test('an origin off the approved one before the PR: parked for the human, nothing pushed there, no PR', async () => {
   ghReset()
-  const l = await line('commit', { ...seats(1), merge: {} })
+  const l = await h.line('commit', { ...seats(1), merge: {} })
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   await l.enqueue('ENG-1')
   const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's prompt")
@@ -188,7 +187,7 @@ test('an origin off the approved one before the PR: parked for the human, nothin
 // same name in another directory) before the reviewer passes the item.
 async function passWith(config: (origin: string, other: string) => [string, string]) {
   ghReset()
-  const l = await line('commit', { ...seats(1), merge: {} })
+  const l = await h.line('commit', { ...seats(1), merge: {} })
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   const origin = (await git(l.src, ['remote', 'get-url', 'origin'])).trim()
   const other = join(await temp(), basename(origin))
