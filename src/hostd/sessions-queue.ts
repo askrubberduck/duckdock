@@ -55,6 +55,7 @@ export function createMessageQueue({
 }: QueueDeps) {
   const delivering = new Map<SessionId, string>() // the row on its way
   const paused = new Set<SessionId>()
+  const cuts = new Map<SessionId, number>() // each pause's count: a delivery started before one goes no further
 
   // The removed rows' images and files, but one another row or a user event refers to (content ids: the same bytes).
   const drop = (id: SessionId, rows: readonly QueuedRow[]) => {
@@ -130,23 +131,39 @@ export function createMessageQueue({
     return {}
   }
 
-  // Sends row through send's own path: still is asked at its commit. Failed before it, the row stays and the queue
-  // pauses, saying why; failed after it, the turn's error says it (a busy refusal leaves the queue as it is).
-  async function deliver(id: SessionId, row: QueuedRow, rid?: string, steer = false) {
+  // Sends row through send's own path: still is asked at its commit. It is on its way till the agent's receipt, so a
+  // turn's end meanwhile drains nothing. Failed before the commit, the row stays and the queue pauses, saying why (a
+  // busy refusal leaves the queue as it was); failed after it, the turn's error says it and the queue pauses. A stop
+  // or an error since its start (cuts) drops it at the commit. handed: the commit's own news (a steer's answer).
+  async function deliver(id: SessionId, row: QueuedRow, rid?: string, steer = false, handed?: () => void) {
+    const cut = cuts.get(id) ?? 0
+    let given = false
     delivering.set(id, row.id)
     notify(id)
     const waits = () => db.queued(id).some((r) => r.id === row.id)
     const still = () => {
       const s = db.get(id)
-      return !!s && waits() && (steer || drains(s, 1, false))
+      return !!s && waits() && (cuts.get(id) ?? 0) === cut && (steer || drains(s, 1, false))
     }
     try {
       await send(
         { session: id, text: row.text, ...(rid && { rid }) },
-        { fromQueue: { row, ...(steer && { steer: true as const }) }, still },
+        {
+          fromQueue: {
+            row,
+            ...(steer && { steer: true as const }),
+            handed: () => {
+              given = true
+              if (steer) paused.delete(id) // the human's go, once it went
+              handed?.()
+            },
+          },
+          still,
+        },
       )
     } catch (e) {
-      if (db.has(id) && waits() && !isKind(e, 'busy')) {
+      if (db.has(id) && given) pause(id)
+      else if (db.has(id) && waits() && !isKind(e, 'busy')) {
         pause(id)
         append(id, { type: 'notice', kind: 'warning', text: `queued message waits: ${(e as Error)?.message ?? e}` })
       }
@@ -165,6 +182,7 @@ export function createMessageQueue({
   }
 
   function pause(id: SessionId) {
+    cuts.set(id, (cuts.get(id) ?? 0) + 1)
     if (paused.has(id) || !db.queued(id).length) return
     paused.add(id)
     notify(id)
@@ -188,8 +206,8 @@ export function createMessageQueue({
       if (delivering.has(s.id)) throw new HostError('busy', 'a queued message is on its way')
       if (midTurn(sendStatus(s)) && !AGENT_TRAITS[s.agent].steersMidTurn)
         throw new HostError('busy', `${s.agent} takes a message after its turn`)
-      paused.delete(s.id)
-      return deliver(s.id, row, p.rid, true).then(() => ({}))
+      // answered at the commit; the agent's receipt may wait for its running tool
+      return new Promise<{}>((ok, no) => void deliver(s.id, row, p.rid, true, () => ok({})).then(() => ok({}), no))
     }
     db.dequeue(s.id, row.id)
     drop(s.id, [row])

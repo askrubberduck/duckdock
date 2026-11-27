@@ -1188,9 +1188,9 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const status = s.approval?.tool === CODEX_PLAN ? 'idle' : s.status
       if (midTurn(status) && !AGENT_TRAITS[s.agent].steersMidTurn)
         throw new HostError('busy', `${s.agent} takes a message after its turn`)
+      if (s.limit?.resuming) throw new HostError('busy', 'chat is resuming') // hostd's beforeSend, mid-turn too
       pausedQueues.delete(s.id)
       if (!midTurn(status)) {
-        if (s.limit?.resuming) throw new HostError('busy', 'chat is resuming')
         start(host, s, takeQueued(host, s, q.id)!)
         return {}
       }

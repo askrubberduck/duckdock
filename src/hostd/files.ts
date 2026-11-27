@@ -81,11 +81,14 @@ export function createFiles(home: string) {
       if (!refs.length) return []
       const at = workDir(dir, session)
       const paths: string[] = []
-      for (const { id } of refs) {
+      // all read first: a missing one fails the delivery with no copy left in the worktree
+      const bufs = refs.map(({ id }) => {
         if (!validId(id)) throw new Error('bad file id')
         const src = join(own(session), id)
         if (!existsSync(src)) throw new Error(`no file ${id} in session ${session}`)
-        const buf = readFileSync(src)
+        return { id, buf: readFileSync(src) }
+      })
+      for (const { id, buf } of bufs) {
         const path = join(at, id)
         rmSync(path, { force: true })
         writeFileSync(path, buf, { mode: 0o600, flag: 'wx' })

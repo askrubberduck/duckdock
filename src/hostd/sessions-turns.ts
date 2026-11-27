@@ -329,6 +329,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     relayOf: (id, relay) => mods().replayRelay(id, relay),
     send: (p, via) => api.send(p, via),
   })
+  // A chat's status as a send sees it: a plan or dead asks wait on the human's reply, which ends them.
+  const sendStatus = (s: Session): SessionStatus => {
+    const l = lives.get(s.id)
+    return l && (deadOf(l).length || proposalOf(l)) ? 'idle' : s.status
+  }
   const msgQueue = createMessageQueue({
     db,
     redact,
@@ -338,10 +343,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     images,
     attachments,
     notify: (id) => broadcast('session', must(id)),
-    sendStatus: (s) => {
-      const l = lives.get(s.id)
-      return l && (deadOf(l).length || proposalOf(l)) ? 'idle' : s.status
-    },
+    sendStatus,
     limited: (id) => limits.has(id),
     down: () => cx.down,
     send: (p, via) => api.send(p, via),
@@ -2014,7 +2016,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // The commit: from here to startTurn nothing awaits, so the queue's decision holds.
       if (still && !still()) return {}
       if (queue && msgQueue.holds(s.id)) return msgQueue.enqueue(s, p, pics, docs)
-      if (fromQueue?.steer && midTurn(must(s.id).status) && !AGENT_TRAITS[s.agent].steersMidTurn)
+      if (fromQueue?.steer && midTurn(sendStatus(must(s.id))) && !AGENT_TRAITS[s.agent].steersMidTurn)
         throw new HostError('busy', `${s.agent} takes a message after its turn`)
       limits.beforeSend(must(s.id), { limit, origin, relay, told })
       dismissProposal(s.id, l) // after still: a dropped send leaves the plan open
@@ -2046,6 +2048,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         if (!limit?.replay && (p.text || !told)) ev = append(s.id, said)
         if (p.rid) cx.done(p.rid, {})
       })()
+      fromQueue?.handed()
       if (!told && human(said)) reviewAgain(s.id, l) // the human's own words start the reviewer again
       const title = !relay && !origin && s.title === s.workspace.name && titleOf(redact(p.text, l.secrets))
       if (title) retitle(s.id, title)
@@ -2073,7 +2076,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
             ? ((l.ctxSince = lastTurn), a.send(p.text))
             : Promise.all([a.send(p.text), a.send(ctx)])
       if (relay) (await got, relay.sent())
-      else if (limit) await got
+      else if (limit || fromQueue) await got // a queued one's failure pauses its queue (sessions-queue.ts deliver)
       else void Promise.resolve(got).catch(() => {})
       return {}
     },

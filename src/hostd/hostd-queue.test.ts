@@ -137,6 +137,22 @@ test('a delivery that fails before its commit keeps the row and pauses; a retry 
   await waitStatus(c, s.id, 'idle')
 })
 
+test('a queued message the agent fails after its handover pauses the rest of the queue (R3-1)', async () => {
+  const { a, c, s } = await working()
+  a.scripts.set('A', (emit) => {
+    emit({ type: 'error', message: 'agent failed' })
+    emit({ type: 'turn_complete' })
+    throw new Error('agent failed')
+  })
+  await c.call('session.send', { session: s.id, text: 'A' })
+  await c.call('session.send', { session: s.id, text: 'B' })
+  a.end()
+  const paused = await until(async () => ((x) => (x.queuePaused ? x : null))(await rowOf(c, s.id)), 5000, 'paused')
+  expect(paused.queue?.map((x) => x.text)).toEqual(['B'])
+  expect(a.sends).toEqual(['T1', 'A'])
+  expect(await users(c, s.id)).toEqual(['T1', 'A'])
+})
+
 test('Stop pauses the queue; the next message resumes it, behind the rest', async () => {
   const { a, c, s } = await working()
   await c.call('session.send', { session: s.id, text: 'A' })

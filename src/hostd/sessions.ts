@@ -82,9 +82,10 @@ export type Via = {
   exitPlan?: true
   limit?: { seq: number; replay?: Extract<SessionEvent, { type: 'user' }> }
   // queue: the human's composer send (server.ts), which waits in Session.queue while queueHolds. fromQueue: a queued
-  // row on its way, deleted with its user event; steer: the human's, into a running turn too.
+  // row on its way, deleted with its user event (handed, then: send awaits the agent's receipt); steer: the human's,
+  // into a running turn too.
   queue?: true
-  fromQueue?: { row: QueuedRow; steer?: true }
+  fromQueue?: { row: QueuedRow; steer?: true; handed: () => void }
 }
 export type Ctx = Deps & {
   // The handlers one module calls of another's.
