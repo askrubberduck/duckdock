@@ -1,10 +1,17 @@
 import { expect, test } from 'bun:test'
 
-import { setLang } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
-import { type Account, HostError, type SessionEvent, type UsageReport, type UsageRow } from '../protocol.ts'
+import {
+  type Account,
+  type AgentUsage,
+  HostError,
+  type SessionEvent,
+  type UsageReport,
+  type UsageRow,
+} from '../protocol.ts'
+import { accountsOf } from './accounts.ts'
 import type { Client } from './types.ts'
-import { fetchReport, notes, spentOf, table, totals } from './usage.ts'
+import { fetchReport, spentOf, table, totals } from './usage.ts'
 
 const row = (o: Partial<UsageRow> = {}): UsageRow => ({
   period: '2026-10-26',
@@ -58,22 +65,6 @@ test('two hosts merge; a shared account is one; an offline host is named, the re
   expect(table(m, { by: 'project' })).toContain('duck')
 })
 
-test('a disconnected host is offline, apart from an outdated one; table labels accounts', async () => {
-  const c = fake({
-    local: { rows: [row()], accounts: [{ ...acc, label: 'max', name: 'Work' }], missing: 0, scanning: false },
-  })
-  const m = await fetchReport(
-    {
-      call: c.call,
-      hosts: () => [...c.hosts(), { name: 'gone', connected: false } as ReturnType<Client['hosts']>[number]],
-    },
-    { from: 0, to: 1, by: 'day', tz: 'UTC' },
-  )
-  expect([m.offline, m.outdated]).toEqual([['gone'], []])
-  expect(table(m, { by: 'account' })).toContain('claude · Work')
-  expect(table(m, { by: 'provider' }).split('\n')[1]).toContain('claude')
-})
-
 test('two logins on the same plan stay two rows, shown by email; a name from any host shows', async () => {
   const b: Account = { id: 'b@x', agent: 'claude', kind: 'subscription', label: 'max', email: 'b@x' }
   const m = await fetchReport(
@@ -103,38 +94,6 @@ test('totals count a session in several rows once', () => {
   expect([t.sessions, t.messages]).toEqual([2, 4])
 })
 
-test('a pending account reads as words; claude and codex on one email differ by agent and plan; ru text', () => {
-  const m = {
-    rows: [
-      { ...row({ account: 'pending' }), host: 'local' },
-      { ...row(), host: 'local' },
-      { ...row({ agent: 'codex' }), host: 'local' },
-    ],
-    accounts: [
-      { ...acc, label: 'max', email: 'a@x' },
-      { id: 'a@x', agent: 'codex', kind: 'subscription', label: 'pro', email: 'a@x' } as Account,
-    ],
-    offline: ['box'],
-    outdated: [],
-    missing: 2,
-    scanning: [],
-  }
-  const en = table(m, { by: 'account' })
-  expect(en).toContain('claude · account not known yet')
-  expect(en).not.toContain('· pending')
-  expect([en.includes('claude · a@x · max'), en.includes('codex · a@x · pro')]).toEqual([true, true])
-  setLang('ru')
-  try {
-    const ru = table(m, { by: 'account' })
-    expect(ru.split('\n')[0]).toStartWith('Шаг')
-    expect(ru).toContain('claude · аккаунт ещё не известен')
-    expect(ru.split('\n').at(-1)).toStartWith('Итого')
-    expect(notes(m)).toEqual(['Не в сети, не учтены: box', expect.stringContaining('2')])
-  } finally {
-    setLang('en')
-  }
-})
-
 test("a chat's spend sums its turns' cost and every token, cache included; undefined until a turn reports it", () => {
   const end = (costUsd?: number, n = 0) =>
     ({
@@ -149,4 +108,39 @@ test("a chat's spend sums its turns' cost and every token, cache included; undef
     used: 440,
   })
   expect(spentOf([end(undefined, 1)])).toEqual({ cost: undefined, used: 4 })
+})
+
+const reading = (id: string | undefined, fetchedAt: number, pct = 0): AgentUsage => ({
+  ...(id && { account: { id, kind: 'subscription' } }),
+  windows: [{ label: '5h', usedPercent: pct, resetsAt: null }],
+  fetchedAt,
+})
+
+test("accounts over hosts: one entry per account, its freshest reading and every host; a key's spend summed", () => {
+  const es = accountsOf([
+    { host: 'a', agent: 'claude', u: reading('me@x', 1, 10) },
+    { host: 'b', agent: 'claude', u: reading('me@x', 2, 20) },
+    { host: 'b', agent: 'codex', u: reading('me@x', 1) }, // same id, another agent: another account
+    { host: 'a', agent: 'opencode', u: reading(undefined, 1) },
+    { host: 'b', agent: 'opencode', u: reading(undefined, 1) },
+  ])
+  expect(es.map((e) => [e.key, e.hosts])).toEqual([
+    ['claude:me@x', ['a', 'b']],
+    ['codex:me@x', ['b']],
+    ['a/opencode', ['a']],
+    ['b/opencode', ['b']],
+  ])
+  expect(es[0]!.u!.windows[0]!.usedPercent).toBe(20)
+  // a key's spend adds up over its hosts, the freshest reading does not replace it
+  const key = (fetchedAt: number, day: number, month: number, unpriced = false): AgentUsage => ({
+    account: { id: 'k', kind: 'apiKey' },
+    windows: [],
+    spent: { day, month, unpriced },
+    fetchedAt,
+  })
+  const [k] = accountsOf([
+    { host: 'a', agent: 'claude', u: key(1, 1, 10) },
+    { host: 'b', agent: 'claude', u: key(2, 2, 20, true) },
+  ])
+  expect(k!.spent).toEqual({ day: 3, month: 30, unpriced: true })
 })

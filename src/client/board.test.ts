@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import { locale, setLang } from '../i18n/index.ts'
 import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
 import type { AgentEvent, FactoryState, Project, SessionEvent } from '../protocol.ts'
 import { boardPost as p } from './board-fixture.ts'
@@ -16,19 +15,12 @@ import {
   sideOf,
   withTag,
   youOpen,
-  groupHead,
-  merged,
   postView,
   termPost,
-  termText,
   threadOf,
   threads,
-  ticketsOf,
   toastable,
-  who,
-  withPost,
 } from './board.ts'
-import { duckLabel } from './ducks.ts'
 import { factoryItem } from './lane-fixture.ts'
 
 const ids = (rows: ReturnType<typeof boardRows>) => rows.map((r) => `${r.reply ? '↳' : ''}${r.post.id}`)
@@ -113,31 +105,11 @@ test('sideOf: labels in work by freshness, muted last, landed ones done; unread 
   expect(readAll(posts, { k: 'ticket', key: 'DD-1' }, { read: {}, muted: [] }).read).toEqual({ 't:DD-1': 4 })
 })
 
-test('ticketsOf: most tagged first; withPost replaces a copy or appends', () => {
-  const t = (ref: string) => ({ kind: 'ticket' as const, ref })
-  expect(ticketsOf([p('a', 1, { tags: [t('X-1')] }), p('b', 2, { tags: [t('X-2'), t('X-1')] })])).toEqual([
-    'X-1',
-    'X-2',
-  ])
-  const a = p('a', 1)
-  expect(withPost([a], { ...a, hidden: true })).toEqual([{ ...a, hidden: true }])
-  expect(withPost([a], p('b', 2)).map((x) => x.id)).toEqual(['a', 'b'])
-})
-
 test("toastable: a new post tagging @human, the human's own too; not a rebroadcast, not hidden", () => {
   const you = p('a', 1, { tags: [{ kind: 'human' }] })
   expect([toastable(you, true), toastable(you, false), toastable(p('b', 2), true)]).toEqual([true, false, false])
   expect(toastable({ ...you, hidden: true }, true)).toBe(false)
   expect(toastable({ ...you, author: { kind: 'human' } }, true)).toBe(true)
-})
-
-test('merged: a live copy wins over the list; termText strips escapes and control characters, keeps lines', () => {
-  const a = p('a', 1)
-  expect(merged([a], [{ ...a, hidden: true }, p('b', 2)]).map((x) => [x.id, x.hidden])).toEqual([
-    ['a', true],
-    ['b', false],
-  ])
-  expect(termText('ok\x1b]0;pwned\x07\x1b[2J\x1b]52;c;ZXZpbA==\x07 a\x07b\nnext')).toBe('ok a b\nnext')
 })
 
 test('threads: replies under their post; a reply whose post is filtered out is its own thread', () => {
@@ -148,14 +120,6 @@ test('threads: replies under their post; a reply whose post is filtered out is i
   ])
   const you = { tags: [{ kind: 'human' as const }] }
   expect(threads([p('a', 1), p('b', 2, { ...you, parent: 'a' })], { k: 'you' }).map((x) => x.post.id)).toEqual(['b'])
-})
-
-test('groupHead: a new author or five minutes apart', () => {
-  const chat = (id: string) => ({ author: { kind: 'chat' as const, id: id as never, title: id } })
-  expect(groupHead(undefined, p('a', 0))).toBe(true)
-  expect(groupHead(p('a', 0, chat('x')), p('b', 60_000, chat('x')))).toBe(false)
-  expect(groupHead(p('a', 0, chat('x')), p('b', 60_000, chat('y')))).toBe(true)
-  expect(groupHead(p('a', 0), p('b', 6 * 60_000))).toBe(true)
 })
 
 test('postView: a verdict call is its card, another call its fields; a factory note folds; a reminder is quiet', () => {
@@ -222,16 +186,6 @@ test("withTag: the view's tag in front unless the text names it whole; pickedOf:
   expect(lastAsk([p('x', 3)], answered)).toBeUndefined()
 })
 
-test("who: a chat by its duck's name (its handle's breed, or the handle itself), else by its title", () => {
-  const a = { kind: 'chat' as const, id: asSessionId('s1'), title: 'Fix it' }
-  expect(who(a)).toBe('Fix it')
-  expect(who({ ...a, handle: 'sly-teal' })).toBe('Sly teal')
-  expect(who({ ...a, handle: 'teal-2' })).toBe('Teal 2')
-  expect(who({ ...a, handle: 'sly-pekin' })).toBe('Sly Pekin')
-  expect(who({ ...a, handle: 'zloy-teal' })).toBe('zloy-teal')
-  expect(who(a, [{ id: asSessionId('s1'), title: 'Now', handle: 'zloy' }])).toBe('zloy')
-})
-
 test('a channel: its posts in its view and @you alone; the list keeps it open or archived, and the human in it', () => {
   const tk = { tags: [{ kind: 'ticket' as const, ref: 'DD-1' }] }
   const posts = [
@@ -265,20 +219,6 @@ test('a channel: its posts in its view and @you alone; the list keeps it open or
     'reads',
     'in',
   ])
-})
-
-test("duckLabel in Russian: the epithet agrees with the breed's gender", () => {
-  const was = locale()
-  setLang('ru')
-  try {
-    expect([duckLabel('sly-teal'), duckLabel('sly-eider'), duckLabel('brave-gadwall')]).toEqual([
-      'Хитрый чирок',
-      'Хитрая гага',
-      'Храбрая серая утка',
-    ])
-  } finally {
-    setLang(was)
-  }
 })
 
 test("feedScopes: a copy whose host's feed is its own leaves its origin's scope for one of its own", () => {

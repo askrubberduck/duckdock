@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test'
 
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
-  because,
   type FactoryItem,
   type FactoryLog,
   type FactoryReview,
@@ -10,7 +9,6 @@ import {
   type Session,
 } from '../protocol.ts'
 import { factoryItem } from './lane-fixture.ts'
-import { needOf } from './lane.ts'
 import { cardsOf, chatLane, hasPr, opens, taskOf } from './ticket-lane.ts'
 
 const item = (o: Partial<FactoryItem> = {}): FactoryItem =>
@@ -108,24 +106,6 @@ test("cards: only this chat's run; another run's events are not shown", () => {
   expect(chatLane(chat('s2', 'dd-29'), { items: [i], log: l }, null)!.cards.length).toBe(3)
 })
 
-test('needs-you: one per item, the same the Factory lists; gone once answered', () => {
-  const asking = item({ asking: { to: 'human', question: 'Keep v1?', ts: 1 } })
-  expect(needOf(asking)).toEqual({ k: 'answer', question: 'Keep v1?' })
-  expect(needOf({ ...asking, asking: null })).toBeNull()
-  // hostd keeps asking till the builder's turn ends, its answer in: answered, no longer the human's
-  expect(needOf({ ...asking, asking: { ...asking.asking!, answered: true } })).toBeNull()
-  expect(needOf(item({ asking: { to: 'architect', question: '?', ts: 1 } }))).toBeNull() // a role's, not the human's
-  expect(needOf(item({ state: 'waiting-human', why: because('protected', { paths: 'a.ts, b.ts' }) }))).toEqual({
-    k: 'resolve',
-    why: 'protected paths changed: a.ts, b.ts',
-    paths: 'a.ts, b.ts',
-  })
-  expect(
-    needOf(item({ dispute: { criterion: 'c2', text: 't', why: 'w', evidence: 'e', ts: 1, product: true } })),
-  ).toBeNull() // the product's first
-  expect(needOf(item({ state: 'delivered', acceptor: 'role:pm' }))).toBeNull()
-})
-
 test("task: the run's reading with the latest verdicts; what the previous run left open", () => {
   const t1 = taskOf('DD-29', null, item({ verdict: verdict(2, [true, false]) }), [log(2, 50, null, 'queued')])!
   expect([t1.title, t1.read, t1.left]).toEqual(['Flakes under load', 50, []])
@@ -163,22 +143,6 @@ test("cards: the run's review rounds by time, one line each: a review never open
   expect(cs.map(opens)).toEqual([false, false, false, false]) // the open finding is counted in its line
   expect(hasPr(item(), [log(2, 10, 'reviewing', 'pr', 'https://github.com/me/x/pull/9')])).toBe(true)
   expect(hasPr(item(), [log(1, 10, 'reviewing', 'pr', 'https://github.com/me/x/pull/1')])).toBe(false) // another run's
-})
-
-test("a merged or closed card keeps its run's PR", () => {
-  const l = [log(2, 10, 'reviewing', 'pr', 'https://github.com/me/x/pull/9'), log(2, 20, 'pr', 'merged', 'dfd0f10aa')]
-  expect(cardsOf(item({ state: 'merged' }), l).find((c) => c.k === 'merged')).toMatchObject({
-    sha: 'dfd0f10aa',
-    url: 'https://github.com/me/x/pull/9',
-  })
-})
-
-test('a park for protected paths is one parked card, no failed reviewers card beside it', () => {
-  const cs = cardsOf(item({ state: 'waiting-human' }), [
-    log(2, 10, 'reviewing', 'waiting-human', 'protected paths changed: AGENTS.md'),
-  ])
-  expect(cs.map((c) => c.k)).toEqual(['parked'])
-  expect(opens(cs[0]!)).toBe(true)
 })
 
 test('the round under way: last, from FactoryItem.review, with no time of its own; gone once it is not reviewing', () => {

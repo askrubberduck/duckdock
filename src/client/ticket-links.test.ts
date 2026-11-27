@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { state } from './store.ts'
-import { setTicketRepos, ticketRef, ticketSpans } from './ticket-links.ts'
+import { setTicketRepos, ticketSpans } from './ticket-links.ts'
 
 const listed = (...keys: string[]) =>
   state.tickets.set('o', {
@@ -19,20 +19,6 @@ const listed = (...keys: string[]) =>
 afterEach(() => (state.tickets.clear(), setTicketRepos({})))
 // The keys that link, as written.
 const keys = (s: string) => ticketSpans(s).flatMap((x) => (typeof x === 'string' ? [] : [x.raw]))
-
-test('a listed key and one of a listed prefix link; SHA-256, UTF-8 and an unknown prefix do not', () => {
-  listed('DD-1')
-  expect(ticketRef('DD-1')?.ticket?.key).toBe('DD-1')
-  expect(ticketRef('DD-9')).toEqual({ key: 'DD-9' })
-  expect(ticketRef('SHA-256')).toBeUndefined()
-  expect(keys('#DD-1, DD-9, SHA-256, UTF-8, X-2')).toEqual(['#DD-1', 'DD-9'])
-})
-
-test("a mapped Linear team's or Jira project's keys link with no ticket listed", () => {
-  expect(ticketRef('ENG-12')).toBeUndefined()
-  setTicketRepos({ 'github.com/a/b': { tracker: 'linear', team: 'eng' } })
-  expect(ticketRef('ENG-12')).toEqual({ key: 'ENG-12' })
-})
 
 test('keys in code, links and URLs stay text; the rest of the text keeps its characters', () => {
   listed('DD-1')

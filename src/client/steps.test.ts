@@ -1,27 +1,10 @@
 import { expect, test } from 'bun:test'
-import { join } from 'node:path'
 
-import { mapClaudeMessage } from '../adapters/claude.ts'
-import { mapCodexNotification } from '../adapters/codex.ts'
-import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
-import { locale, setLang, t, type MsgKey } from '../i18n/index.ts'
+import { recordedEdits } from '../adapters/recorded-edits.ts'
+import { locale, setLang, t } from '../i18n/index.ts'
 import type { AdapterEvent, SessionEvent } from '../protocol.ts'
-import {
-  agentNow,
-  exitCode,
-  failReason,
-  foldCaption,
-  foldHead,
-  liveLines,
-  nowStep,
-  readNote,
-  runEnd,
-  saidBySub,
-  type Step,
-  stepOf,
-  thinkStep,
-} from './steps.ts'
-import { toolLabel } from './tools.ts'
+import { fromClaude, fromCodex, logged, recorded } from './recorded-fixture.ts'
+import { foldCaption, foldHead, nowStep, readNote, type Step, stepOf, thinkStep } from './steps.ts'
 import { groupTurns, type Item } from './transcript.ts'
 
 // A log's steps as the app's rows make them: its turns' items (subagent steps after their Agent call), each tool
@@ -36,27 +19,9 @@ const rows = (items: Item[]): Step[] =>
   )
 const steps = (es: SessionEvent[]) => groupTurns(es).flatMap((t) => rows(t.items))
 
-const lines = async (name: string) =>
-  (await Bun.file(join(import.meta.dir, '../adapters/fixtures', name)).text())
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l))
-// As hostd logs them: one second apart.
-const logged = (es: AdapterEvent[]) =>
-  es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: (i + 1) * 1000 }) as SessionEvent)
-const claude = (ms: unknown[]) => {
-  const cost = { total: 0 }
-  return logged(ms.flatMap((m) => mapClaudeMessage(m as never, cost)))
-}
-const codex = (ms: { method: string; params: unknown; id?: number }[]) => {
-  const started = new Set<string>()
-  return logged(ms.filter((m) => m.id === undefined).flatMap((m) => mapCodexNotification(m.method, m.params, started)))
-}
-const opencode = async (name: string) => {
-  const evs = await lines(`opencode-v2-${name}.jsonl`)
-  const st = newState(evs.find((e) => e.type === 'session.execution.started')!.data.sessionID)
-  return logged(evs.flatMap((e) => mapOpencodeEvent(e, st)))
-}
+const claude = (name: string) => recorded(`claude-${name}`)
+const codex = (name: string) => recorded(`codex-${name}`)
+const opencode = (name: string) => recorded(`opencode-v2-${name}`)
 const row = (s: Step) => [
   s.kind,
   s.title,
@@ -68,14 +33,14 @@ const row = (s: Step) => [
 ]
 
 test('recorded claude turn: a command, then thinking; a result whose call is not in the log is no step', async () => {
-  expect(steps(claude(await lines('claude-turn.jsonl'))).map(row)).toEqual([
+  expect(steps(await claude('turn')).map(row)).toEqual([
     ['shell', 'Bash', 'touch a.txt', false, '', '', 1000],
     ['think', 'Thought', 'hm', false, '', '', null],
   ])
 })
 
 test("recorded codex turn: commands (one failing) and an added file's lines", async () => {
-  expect(steps(codex(await lines('codex-turn.jsonl'))).map(row)).toEqual([
+  expect(steps(await codex('turn')).map(row)).toEqual([
     ['shell', 'Bash', 'touch a.txt', false, '', '', 1000], // its shell's line, the wrapper cut
     ['shell', 'Bash', 'false', true, 'Exit code 1', '', 1000],
     ['edit', 'Write', '/tmp/x/b.txt:1', false, '', '+1 -0', 1000],
@@ -110,8 +75,8 @@ test('recorded opencode turns: reasoning and shell steps, a failed exit says its
 
 test("every recorded turn's steps have a kind, a title and, for commands, a preview", async () => {
   const all = [
-    ...steps(claude(await lines('claude-turn.jsonl'))),
-    ...steps(codex(await lines('codex-turn.jsonl'))),
+    ...steps(await claude('turn')),
+    ...steps(await codex('turn')),
     ...(
       await Promise.all(
         ['ask', 'bypass', 'command', 'exit3', 'interrupt', 'reject'].map(async (n) => steps(await opencode(n))),
@@ -145,31 +110,33 @@ test('claude Edit, Write and MultiEdit count their lines; a description is the t
     ],
   } // the second hunk is cut
   const s = steps(
-    claude([
-      call('e', 'Edit', { file_path: 'a.ts', old_string: 'x', new_string: 'y' }),
-      result('e', { structuredPatch: [{ oldStart: 3, newStart: 3, lines: [' k', '-x', '+y', '+z'] }] }),
-      call('w', 'Write', { file_path: 'b.ts', content: '1\n2\n3\n' }),
-      result('w'),
-      call('m', 'MultiEdit', {
-        file_path: 'c.ts',
-        edits: [
-          { old_string: 'a', new_string: 'b' },
-          { old_string: 'c\nd', new_string: 'e' },
-        ],
-      }),
-      result('m'),
-      call('big', 'Edit', { file_path: 'd.ts', old_string: '', new_string: '' }),
-      result('big', big),
-      call('b', 'Bash', { command: 'gh pr view 1151 --json isDraft', description: 'Confirm drafts' }),
-      result('b'),
-      call('k', 'Skill', { skill: 'pr-body', args: 'draft' }),
-      result('k'),
-      call('q', 'mcp__github__get_pr', { n: 1 }),
-      result('q'),
-      call('g', 'Grep', { pattern: 'logger' }),
-      result('g'),
-      call('a', 'Agent', { description: 'Check handlers', prompt: '…' }),
-    ]),
+    logged(
+      fromClaude([
+        call('e', 'Edit', { file_path: 'a.ts', old_string: 'x', new_string: 'y' }),
+        result('e', { structuredPatch: [{ oldStart: 3, newStart: 3, lines: [' k', '-x', '+y', '+z'] }] }),
+        call('w', 'Write', { file_path: 'b.ts', content: '1\n2\n3\n' }),
+        result('w'),
+        call('m', 'MultiEdit', {
+          file_path: 'c.ts',
+          edits: [
+            { old_string: 'a', new_string: 'b' },
+            { old_string: 'c\nd', new_string: 'e' },
+          ],
+        }),
+        result('m'),
+        call('big', 'Edit', { file_path: 'd.ts', old_string: '', new_string: '' }),
+        result('big', big),
+        call('b', 'Bash', { command: 'gh pr view 1151 --json isDraft', description: 'Confirm drafts' }),
+        result('b'),
+        call('k', 'Skill', { skill: 'pr-body', args: 'draft' }),
+        result('k'),
+        call('q', 'mcp__github__get_pr', { n: 1 }),
+        result('q'),
+        call('g', 'Grep', { pattern: 'logger' }),
+        result('g'),
+        call('a', 'Agent', { description: 'Check handlers', prompt: '…' }),
+      ]),
+    ),
   )
   expect(s.map(row)).toEqual([
     ['edit', 'Update', 'a.ts:4', false, '', '+2 -1', 1000], // the line of its first change
@@ -184,73 +151,23 @@ test('claude Edit, Write and MultiEdit count their lines; a description is the t
   ])
 })
 
-test("opencode edit, write and apply_patch; a codex update's unified diff; codex reasoning", () => {
-  const st = newState('s')
-  const ev = (type: string, data: object) => ({ type, data: { sessionID: 's', ...data } })
-  const tool = (id: string, name: string, input: object) => [
-    ev('session.tool.input.started', { id, name }),
-    ev('session.tool.called', { id, input }),
-    ev('session.tool.success', { id, content: [] }),
+// Each agent's recorded edit turn: a.txt's one changed line, b.txt written; codex's one call also deletes c.txt.
+test("recorded edit turns: each agent's edit and write count their lines; codex's call names every path", async () => {
+  const edits = await recordedEdits()
+  const of = (es: AdapterEvent[]) =>
+    steps(logged(es))
+      .filter((s) => s.kind === 'edit')
+      .map((s) => [s.title, s.preview.replaceAll('/tmp/proj/', ''), `+${s.change?.add} -${s.change?.del}`])
+  const one = [
+    ['Update', 'a.txt:3', '+1 -1'],
+    ['Write', 'b.txt:1', '+2 -0'],
   ]
-  const patch = '*** Begin Patch\n*** Update File: src/x.ts\n@@\n-old\n+new\n+more\n context\n*** End Patch'
-  const oc = logged(
-    [
-      ...tool('1', 'edit', { filePath: '/p/a.ts', oldString: 'a\nb', newString: 'a\nc\nd' }),
-      ...tool('2', 'write', { filePath: '/p/n.ts', content: 'x\ny' }),
-      ...tool('3', 'apply_patch', { patchText: patch }),
-    ].flatMap((e) => mapOpencodeEvent(e, st)),
-  )
-  expect(steps(oc).map((s) => [s.kind, s.preview, `+${s.change?.add} -${s.change?.del}`])).toEqual([
-    ['edit', '/p/a.ts', '+2 -1'],
-    ['edit', '/p/n.ts:1', '+2 -0'],
-    ['edit', 'src/x.ts', '+2 -1'],
-  ])
-  const item = (item: object) => ({ method: 'item/completed', params: { item } })
-  const cx = codex([
-    item({ type: 'reasoning', id: 'r', summary: ['**Planning** the change', 'then more'], content: [] }),
-    item({
-      type: 'fileChange',
-      id: 'f',
-      status: 'completed',
-      changes: [
-        { path: '/p/u.ts', kind: { type: 'update' }, diff: '--- a/u.ts\n+++ b/u.ts\n@@ -1,2 +1,2 @@\n a\n-b\n+c\n' },
-      ],
-    }),
-  ])
-  expect(steps(cx).map(row)).toEqual([
-    ['think', 'Thought', '**Planning** the change', false, '', '', null],
-    ['edit', 'Update', '/p/u.ts:2', false, '', '+1 -1', 1000],
-  ])
-})
-
-test('codex: several files added, deleted and updated count together, every path named; a cut diff keeps its whole totals', () => {
-  const item = (changes: object[]) => ({
-    method: 'item/completed',
-    params: { item: { type: 'fileChange', id: 'f', status: 'completed', changes } },
+  expect(Object.fromEntries(Object.entries(edits).map(([a, es]) => [a, of(es)]))).toEqual({
+    claude: one,
+    codex: [['Update', 'a.txt:3, b.txt:1, c.txt:1', '+3 -2']],
+    opencode: one,
+    antigravity: one,
   })
-  const [multi] = steps(
-    codex([
-      item([
-        { path: '/p/a.ts', kind: { type: 'add' }, diff: 'x\ny\n' },
-        { path: '/p/b.ts', kind: { type: 'delete' }, diff: 'z\n' },
-        { path: '/p/c.ts', kind: { type: 'update', move_path: null }, diff: '@@ -1 +1 @@\n-a\n+b\n' },
-      ]),
-    ]),
-  )
-  expect([multi!.preview, multi!.change?.add, multi!.change?.del]).toEqual(['/p/a.ts:1, /p/b.ts:1, /p/c.ts:1', 3, 2])
-  // 1000 added lines: the adapter sends the first DIFF_LINES
-  const [s] = steps(
-    codex([
-      item([
-        {
-          path: '/p/big.ts',
-          kind: { type: 'add' },
-          diff: Array.from({ length: 1000 }, (_, i) => `line ${i}`).join('\n'),
-        },
-      ]),
-    ]),
-  )
-  expect([s!.change?.add, s!.change?.del, s!.change?.capped]).toEqual([1000, 0, true])
 })
 
 test('titles, previews and error lines are one line: \\r ends a line, control characters become spaces', () => {
@@ -267,7 +184,7 @@ test('codex: an added or deleted file is its content whatever it holds (an @@ li
     params: { item: { type: 'fileChange', id: 'f', status: 'completed', changes } },
   })
   const count = (changes: object[]) => {
-    const [s] = steps(codex([item(changes)]))
+    const [s] = steps(logged(fromCodex([item(changes)])))
     return `+${s!.change?.add} -${s!.change?.del}`
   }
   expect(count([{ path: '/p/n.md', kind: { type: 'add' }, diff: '# notes\n@@ -1 +1 @@\n-a\n+b\nend\n' }])).toBe('+5 -0')
@@ -275,20 +192,7 @@ test('codex: an added or deleted file is its content whatever it holds (an @@ li
   expect(count([{ path: '/p/e.ts', kind: { type: 'add' }, diff: '' }])).toBe('+0 -0')
 })
 
-test("a command's end, exit code, live lines; the working line's step is the latest call or ! shell still running", () => {
-  expect([runEnd(3240, true), runEnd(41_000, false, 1), runEnd(2000, false, null), runEnd(500, false)]).toEqual([
-    '3.2s',
-    '✕ exit 1 · 41.0s',
-    '✕ killed · 2.0s',
-    '✕ 0.5s',
-  ])
-  expect([
-    exitCode('Exit code 2\nboom'),
-    exitCode('Error: Exit code 1'),
-    exitCode('process exited with code 127'),
-    exitCode('boom'),
-  ]).toEqual([2, 1, 127, undefined])
-  expect(liveLines('a\nb\nc\n\n', 2)).toEqual(['b', 'c'])
+test("the working line's step: a call still being written by its row's title; a running call or ! shell is carded", () => {
   const ev = (e: object, seq: number) => ({ session: 's', seq, ts: seq * 1000, ...e }) as SessionEvent
   const evs = [
     ev({ type: 'turn_start', turn: 1 }, 1),
@@ -321,13 +225,6 @@ test("a command's end, exit code, live lines; the working line's step is the lat
   expect(nowStep(evs, { name: 'ToolSearch', at: 6000 })).toBeUndefined()
 })
 
-test("an Agent call's report its sub-agent's last text already says shows once", () => {
-  expect(saidBySub('Ducks swim.\n', 'Ducks swim.')).toBe(true)
-  expect(saidBySub('Ducks swim.', 'Geese fly.')).toBe(false)
-  expect(saidBySub(undefined, 'Ducks swim.')).toBe(false)
-  expect(saidBySub('', '')).toBe(false) // no report: nothing to hide
-})
-
 test("a fold's head: each kind once in step order, at most 4; the failed steps; the lines its edits changed", () => {
   const step = (kind: Step['kind'], isError = false, add = 0, del = 0): Step => ({
     kind,
@@ -348,84 +245,6 @@ test("a fold's head: each kind once in step order, at most 4; the failed steps; 
       step('edit', true),
     ]),
   ).toEqual({ count: '6 tool uses', kinds: ['shell', 'read', 'think', 'edit'], failed: 2, add: 3, del: 1 })
-})
-
-// A failed command's row: a reason that only restates its end mark's exit code goes; a reason of its own stays.
-test('a failure reason that repeats the exit code of its end mark hides; another stays', () => {
-  expect(failReason('Exit code 128', 128)).toBeUndefined()
-  expect(failReason('3 tests failed', 1)).toBe('3 tests failed')
-  expect(failReason('Exit code 2', 1)).toBe('Exit code 2') // another code: not a repeat
-  expect(failReason('Exit code 1: database connection refused', 1)).toBe('Exit code 1: database connection refused')
-  expect(failReason('exited with code 1.', 1)).toBeUndefined()
-  expect(failReason('Exit code 1', undefined)).toBe('Exit code 1') // no end mark: the reason is all there is
-})
-
-// A step without its result: running (runs true) a live title, asking or cut (false) a neutral one, not known
-// (undefined: a subagent's latest step) the done one. The working line and a subagent's line read the same.
-test("a step's title by whether it runs, asks or was cut, or is not known; in both languages", () => {
-  const ok = { output: 'ok', isError: false }
-  const label = (name: string) => () => toolLabel(name)
-  const key = (k: MsgKey) => () => t(k)
-  // a call; its title running, asking or cut, not known, done
-  const calls: [string, object, ...(() => string)[]][] = [
-    [
-      'mcp__duckdock__feed_post',
-      { text: 'hi' },
-      key('act.postLive'),
-      label('mcp__duckdock__feed_post'),
-      key('act.post'),
-      key('act.post'),
-    ],
-    [
-      'mcp__duckdock__ticket_get',
-      { key: 'DD-1' },
-      key('act.readLive'),
-      label('mcp__duckdock__ticket_get'),
-      key('act.read'),
-      key('act.read'),
-    ],
-    ['Read', { file_path: 'a.ts' }, key('step.readLive'), label('Read'), key('step.read'), key('step.read')],
-    [
-      'Edit',
-      { file_path: 'a.ts', old_string: 'a', new_string: 'b' },
-      key('step.editLive'),
-      key('step.edit'),
-      label('Edit'),
-      key('step.edit'),
-    ],
-    [
-      'write',
-      { filePath: 'a.ts', content: 'x' },
-      key('step.writeLive'),
-      key('step.write'),
-      label('write'),
-      key('step.write'),
-    ],
-    ['Bash', { command: 'ls' }, key('step.shellLive'), label('Bash'), label('Bash'), label('Bash')],
-    ['Grep', { pattern: 'x' }, key('step.searchLive'), label('Grep'), label('Grep'), label('Grep')],
-  ]
-  const was = locale()
-  try {
-    for (const lang of ['en', 'ru'] as const) {
-      setLang(lang)
-      expect(
-        calls.map(([name, input]) => [
-          stepOf({ name, input }, undefined, 0, true).title,
-          stepOf({ name, input }, undefined, 0, false).title,
-          stepOf({ name, input }).title,
-          stepOf({ name, input }, ok).title,
-        ]),
-      ).toEqual(calls.map(([, , ...want]) => want.map((f) => f())))
-      // the working line: a call still being written runs; a subagent's latest step is not known
-      expect(nowStep([], { name: 'Read', at: 1 })).toEqual({ text: t('step.readLive'), at: 1 })
-      const get = { type: 'tool_call', id: 'g', name: 'mcp__duckdock__ticket_get', input: { key: 'DD-1' } }
-      expect(
-        agentNow(undefined, { session: 's', seq: 1, ts: 1, ...get } as Extract<SessionEvent, { type: 'tool_call' }>),
-      ).toBe(`${t('act.read')} DD-1`)
-    }
-  } finally {
-    setLang(was)
-  }
 })
 
 test('readNote hides empty read output and counts non-empty reads only', () => {

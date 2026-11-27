@@ -1,20 +1,16 @@
 import { expect, test } from 'bun:test'
 
-import { breedOf, handleFor, heldHandles, HANDLE_HELD_MS } from './ducks.ts'
+import { handleFor, heldHandles, HANDLE_HELD_MS } from './ducks.ts'
 
-test('breedOf: the duck a worktree name carries; handleFor: that breed, an epithet when held, else the first free', () => {
-  expect([breedOf('chipper-cinnamon'), breedOf('teal-2'), breedOf('sly-wood-duck'), breedOf('main')]).toEqual([
-    'cinnamon',
-    'teal',
-    'wood-duck',
-    undefined,
-  ])
-  expect(handleFor('calm-teal', new Set())).toBe('teal')
-  expect(handleFor('calm-teal', new Set(['teal']))).toBe('brave-teal')
-  expect(handleFor('main', new Set(['mallard']))).toBe('teal')
-})
-
-test('heldHandles: a live chat holds its handle and aliases; an archived one for a week after', () => {
+// One rule for hostd and the mock: a chat's handle is its worktree's breed, an epithet when that one is held, else the
+// first free breed. A live chat holds its handle and aliases; an archived one, or one of an archived workspace, for a
+// week after.
+test('handleFor and heldHandles: the breed, an epithet when held, else the first free; held a week after archive', () => {
+  expect([
+    handleFor('calm-teal', new Set()),
+    handleFor('calm-teal', new Set(['teal'])),
+    handleFor('main', new Set(['mallard'])),
+  ]).toEqual(['teal', 'brave-teal', 'teal'])
   const now = 10 * HANDLE_HELD_MS,
     ws = { archivedAt: undefined }
   const held = heldHandles(
@@ -23,7 +19,7 @@ test('heldHandles: a live chat holds its handle and aliases; an archived one for
       { handle: 'smew', archivedAt: now - HANDLE_HELD_MS + 1, workspace: ws },
       { handle: 'eider', archivedAt: now - HANDLE_HELD_MS, workspace: ws },
       { handle: 'scaup', workspace: { archivedAt: now - 2 * HANDLE_HELD_MS } },
-    ] as never,
+    ],
     now,
   )
   expect([...held]).toEqual(['teal', 'zloy', 'smew'])

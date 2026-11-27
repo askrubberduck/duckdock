@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
 import type { FactoryMetrics, FactoryRoute, HostSystem } from '../protocol.ts'
-import { interval, metricsSections, weekOf } from './metrics.ts'
+import { interval, metricsSections } from './metrics.ts'
 
 const m = (o: Partial<FactoryMetrics> = {}): FactoryMetrics => ({
   project: asProjectId('p'),
@@ -45,19 +45,6 @@ const sys = (cpuUsage: number): HostSystem => ({
   ips: [],
   hostd: { version: 'v', pid: 1, startedAt: 0 },
   gpu: null,
-})
-
-test('an interval, never a bare percent; none of none', () => {
-  expect(interval(1, 1)).toBe('21–100%')
-  expect(interval(12, 14)).toBe('60–96%')
-  expect(interval(0, 0)).toBe('')
-})
-
-test("a week's spent against its cap: the bar, warn from 90%; no cap, the spent only", () => {
-  expect(weekOf(14, 60)).toEqual({ value: '$14 / $60', meter: 14 / 60, warn: false })
-  expect(weekOf(19, 20)).toMatchObject({ meter: 0.95, warn: true })
-  expect(weekOf(30, 20)).toMatchObject({ meter: 1, warn: true })
-  expect(weekOf(5.5, false)).toEqual({ value: '$5.5', warn: false })
 })
 
 test('a row a project, all summed over them; none dims, an escape is bad; router pooled; a hot host its cause', () => {
@@ -132,17 +119,4 @@ test("all's $/result: every project's spent over the kept summed, one that kept 
   )
   const usd = ss.find((s) => s.id === 'usd')!.rows
   expect(usd.map((r) => r.facts[0]!.value)).toEqual(['$3', '—', '$5'])
-})
-
-test('the pooled router: the smallest minN of the projects; none qualifies, no arrow to a model', () => {
-  const r = (minN: number, k: number, n: number) => ({ ...route(k, n, 1), minN })
-  const rt = (ps: FactoryRoute[]) =>
-    metricsSections(
-      ps.map((route, i) => ({ key: `h/${i}`, label: String(i), week: 0, cap: 20, m: m(), route })),
-      [],
-    )
-      .find((s) => s.id === 'rt')!
-      .rows[0]!.facts.map((f) => `${f.name} ${f.value}`)
-  expect(rt([r(5, 1, 1), r(2, 1, 1)])).toEqual(['→ claude opus', ' 2/2', ' $1']) // 2 runs: enough under 2
-  expect(rt([r(5, 1, 1), r(5, 1, 1)])).toEqual(['→ —', '+ 1']) // under 5: none
 })

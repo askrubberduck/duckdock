@@ -1,22 +1,18 @@
 import { expect, jest, test } from 'bun:test'
 
-import { setLang } from '../i18n/index.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
 import {
   ACTIVITY,
   type AgentEvent,
   HostError,
   REPLY,
-  type Project,
   type Session,
   type SessionEvent,
   type SessionStatus,
-  type Workspace,
 } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import type { TicketList } from '../tickets.ts'
 import {
-  ago,
   returnable,
   subagentBrief,
   changed,
@@ -35,12 +31,7 @@ import {
   lastActive,
   pendingApproval,
   pendingQuestion,
-  ctxLevel,
-  find,
-  hitPath,
-  wsLabel,
   flushSeen,
-  ctxPct,
   hasOlder,
   isUnread,
   lastLines,
@@ -50,8 +41,6 @@ import {
   pinned,
   see,
   select,
-  shownDir,
-  span,
   state,
   subscribe,
   subscribeTo,
@@ -61,34 +50,12 @@ import {
   type Slice,
   taskList,
   ticketOf,
-  tokens,
   type SeenStore,
   dockHub,
   noticeLine,
   shownEvents,
 } from './store.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
-
-test('context ring: warn from 80%, err from 95%; percent capped at 100', () => {
-  expect([0, 79, 80, 94, 95, 100].map(ctxLevel)).toEqual(['', '', 'warn', 'warn', 'err', 'err'])
-  expect(ctxPct({ used: 693_000, window: 1_000_000 })).toBe(69)
-  expect(ctxPct({ used: 250_000, window: 200_000 })).toBe(100)
-})
-
-test('token counts and durations read short', () => {
-  expect([999, 693_000, 1_000_000, 1_050_000].map(tokens)).toEqual(['999', '693k', '1M', '1.1M'])
-  expect([0, 37 * 60e3, 226 * 60e3, 180 * 60e3, (2 * 24 + 4) * 3600e3, -5].map(span)).toEqual([
-    '0m',
-    '37m',
-    '3h46m',
-    '3h',
-    '2d4h',
-    '0m',
-  ])
-  setLang('ru')
-  expect(span(226 * 60e3)).toBe('3ч46м')
-  setLang('en')
-})
 
 test("background tasks: running count (none from older hostds), running listed first, output's last lines", () => {
   const task = (id: string, status: 'running' | 'completed', startedAt: number) => ({
@@ -103,72 +70,75 @@ test("background tasks: running count (none from older hostds), running listed f
   expect(lastLines('\x1b[31m1\x1b[0m\n2\n3\n\n', 2)).toBe('2\n3')
 })
 
-test('chat marks: input over working over error over bg over unread; aggregates take the most urgent, count unread and waiting', () => {
-  expect(
-    (['needs-approval', 'working', 'error', 'idle', 'released'] as SessionStatus[]).map((s) => markOf(s, true)),
-  ).toEqual(['input', 'working', 'error', 'unread', 'unread'])
-  expect(markOf('idle', true, true)).toBe('bg') // background tasks still run: in process, not just unread
-  expect(markOf('working', true, true)).toBe('working')
-  expect(markOf('idle', false)).toBeUndefined()
-  expect(marksOf('nohost', [])).toEqual({ mark: undefined, unread: 0, waiting: 0 })
-  const ss = (['idle', 'working', 'needs-approval', 'needs-approval'] as SessionStatus[]).map(
-    (status, i) => ({ id: `m${i}`, status }) as Session,
-  )
-  expect(marksOf('nohost', ss)).toEqual({ mark: 'input', unread: 0, waiting: 2 })
-})
-
-// One rule for "waiting for you": an approval of the chat's own, or hostd's Session.owes (its factory item waits for
-// the human: a question to the human, a park, a dispute…); bg: hostd's Session.bg, covering background work without
-// task events. A wait outranks bg: an idle builder whose item is parked shows "!", not a background mark (DD-73's).
-test('waits: an approval or the item owing the human; chatMark and waitingAfter follow it; bg from Session.bg', () => {
-  const ss = [
-    { id: 'w0', status: 'needs-approval' },
-    { id: 'w1', status: 'working', owes: true },
-    { id: 'w2', status: 'working' },
-    { id: 'w3', status: 'idle', bg: 1 },
-    { id: 'w4', status: 'idle' },
-    { id: 'w5', status: 'idle', bg: 1, owes: true },
-  ].map((s) => ({ ...s, workspace: { id: 'w' } }) as Session)
-  expect(ss.map(waits)).toEqual([true, true, false, false, false, true])
-  expect(ss.map((s) => chatMark('wh', s))).toEqual(['input', 'input', 'working', 'bg', undefined, 'input'])
-  expect(marksOf('wh', ss.slice(3))).toMatchObject({ mark: 'input', waiting: 1 })
-  state.hosts = [{ name: 'wh', connected: true, projects: [], workspaces: [], sessions: ss.slice(0, 5) }]
-  expect(waitingAfter('wh/w0').map((r) => r.session.id)).toEqual([asSessionId('w1'), asSessionId('w0')])
-  state.hosts = []
-})
-
-test('a running subagent marks its chat working; a background bash alone stays bg', () => {
-  const task = (kind: 'bash' | 'agent') => ({
-    id: kind,
-    kind,
-    description: '',
-    status: 'running' as const,
-    startedAt: 1,
-  })
-  const s = (kind: 'bash' | 'agent') =>
-    ({ id: `t-${kind}`, status: 'idle', bg: 1, tasks: [task(kind)], workspace: { id: 'w' } }) as Session
-  expect(chatMark('th', s('agent'))).toBe('working')
-  expect(chatMark('th', s('bash'))).toBe('bg')
-})
-
-test('a chat with a message waiting (Session.pending) stays unread once seen, until it is resolved', () => {
-  const s = { id: 'p0', status: 'idle', replySeq: 4, pending: 1, workspace: { id: 'w' } } as Session
-  state.seen.set('ph/p0', 4)
-  expect(chatMark('ph', s)).toBe('unread')
-  expect(marksOf('ph', [s]).unread).toBe(1)
-  expect(chatMark('ph', { ...s, pending: undefined })).toBeUndefined()
-  state.seen.delete('ph/p0')
-})
-
-test('marksOf: a chat without a tab (a checker, an archived chat) counts no unread; its other marks stay', () => {
-  const ss = [
-    { id: 'c0', status: 'idle' },
-    { id: 'c1', status: 'idle', replySeq: 3, reviewOf: 'c0' },
-    { id: 'c2', status: 'idle', replySeq: 3, itemReviewOf: 'c0' },
-    { id: 'c3', status: 'idle', replySeq: 3, archivedAt: 1 },
-  ].map((s) => ({ ...s, workspace: { id: 'w' } }) as Session)
-  expect(marksOf('ch', ss)).toEqual({ mark: undefined, unread: 0, waiting: 0 })
-  expect(marksOf('ch', [...ss, { ...ss[1]!, id: asSessionId('c4'), status: 'working' }]).mark).toBe('working')
+test('chat marks: one rule for the frontends: input over working over error over bg over unread, waits, subagents, pending messages, chats without a tab', () => {
+  {
+    // chat marks: input over working over error over bg over unread; aggregates take the most urgent, count unread and waiting
+    expect(
+      (['needs-approval', 'working', 'error', 'idle', 'released'] as SessionStatus[]).map((s) => markOf(s, true)),
+    ).toEqual(['input', 'working', 'error', 'unread', 'unread'])
+    expect(markOf('idle', true, true)).toBe('bg') // background tasks still run: in process, not just unread
+    expect(markOf('working', true, true)).toBe('working')
+    expect(markOf('idle', false)).toBeUndefined()
+    expect(marksOf('nohost', [])).toEqual({ mark: undefined, unread: 0, waiting: 0 })
+    const ss = (['idle', 'working', 'needs-approval', 'needs-approval'] as SessionStatus[]).map(
+      (status, i) => ({ id: `m${i}`, status }) as Session,
+    )
+    expect(marksOf('nohost', ss)).toEqual({ mark: 'input', unread: 0, waiting: 2 })
+  }
+  {
+    // waits: an approval or the item owing the human; chatMark and waitingAfter follow it; bg from Session.bg
+    // One rule for "waiting for you": an approval of the chat's own, or hostd's Session.owes (its factory item waits for
+    // the human: a question to the human, a park, a dispute…); bg: hostd's Session.bg, covering background work without
+    // task events. A wait outranks bg: an idle builder whose item is parked shows "!", not a background mark (DD-73's).
+    const ss = [
+      { id: 'w0', status: 'needs-approval' },
+      { id: 'w1', status: 'working', owes: true },
+      { id: 'w2', status: 'working' },
+      { id: 'w3', status: 'idle', bg: 1 },
+      { id: 'w4', status: 'idle' },
+      { id: 'w5', status: 'idle', bg: 1, owes: true },
+    ].map((s) => ({ ...s, workspace: { id: 'w' } }) as Session)
+    expect(ss.map(waits)).toEqual([true, true, false, false, false, true])
+    expect(ss.map((s) => chatMark('wh', s))).toEqual(['input', 'input', 'working', 'bg', undefined, 'input'])
+    expect(marksOf('wh', ss.slice(3))).toMatchObject({ mark: 'input', waiting: 1 })
+    state.hosts = [{ name: 'wh', connected: true, projects: [], workspaces: [], sessions: ss.slice(0, 5) }]
+    expect(waitingAfter('wh/w0').map((r) => r.session.id)).toEqual([asSessionId('w1'), asSessionId('w0')])
+    state.hosts = []
+  }
+  {
+    // a running subagent marks its chat working; a background bash alone stays bg
+    const task = (kind: 'bash' | 'agent') => ({
+      id: kind,
+      kind,
+      description: '',
+      status: 'running' as const,
+      startedAt: 1,
+    })
+    const s = (kind: 'bash' | 'agent') =>
+      ({ id: `t-${kind}`, status: 'idle', bg: 1, tasks: [task(kind)], workspace: { id: 'w' } }) as Session
+    expect(chatMark('th', s('agent'))).toBe('working')
+    expect(chatMark('th', s('bash'))).toBe('bg')
+  }
+  {
+    // a chat with a message waiting (Session.pending) stays unread once seen, until it is resolved
+    const s = { id: 'p0', status: 'idle', replySeq: 4, pending: 1, workspace: { id: 'w' } } as Session
+    state.seen.set('ph/p0', 4)
+    expect(chatMark('ph', s)).toBe('unread')
+    expect(marksOf('ph', [s]).unread).toBe(1)
+    expect(chatMark('ph', { ...s, pending: undefined })).toBeUndefined()
+    state.seen.delete('ph/p0')
+  }
+  {
+    // marksOf: a chat without a tab (a checker, an archived chat) counts no unread; its other marks stay
+    const ss = [
+      { id: 'c0', status: 'idle' },
+      { id: 'c1', status: 'idle', replySeq: 3, reviewOf: 'c0' },
+      { id: 'c2', status: 'idle', replySeq: 3, itemReviewOf: 'c0' },
+      { id: 'c3', status: 'idle', replySeq: 3, archivedAt: 1 },
+    ].map((s) => ({ ...s, workspace: { id: 'w' } }) as Session)
+    expect(marksOf('ch', ss)).toEqual({ mark: undefined, unread: 0, waiting: 0 })
+    expect(marksOf('ch', [...ss, { ...ss[1]!, id: asSessionId('c4'), status: 'working' }]).mark).toBe('working')
+  }
 })
 
 // A client whose chats have a backlog; emit() delivers a live event as conn.ts would, then the chat's row as hostd
@@ -250,65 +220,6 @@ test('seen seqs: saved ones load; a chat missing from a saved store is unread', 
   await Bun.sleep(10)
   expect(state.seen.get('g/y')).toBe(3)
   expect(['g/y', 'g/z'].map(isUnread)).toEqual([false, true])
-})
-
-test('finder: exact, then prefix (also of a word), substring, fuzzy; ties by last activity; label falls back to name', () => {
-  const p = { id: 'p1', name: 'duckdock' } as Project
-  const ws = (id: string, o: Partial<Workspace> = {}) =>
-    ({ id, projectId: 'p1', name: id, branch: `duckdock/${id}`, ...o }) as Workspace
-  const wa = ws('e441d159', { label: 'Login redirect' }),
-    wb = ws('25436d0c'),
-    wc = ws('feature', { branch: 'fix/login' })
-  const chat = (id: string, title: string, workspace: Workspace, createdAt: number) =>
-    ({ id, title, workspace, createdAt, status: 'idle' }) as Session
-  const h = {
-    name: 'local',
-    connected: true,
-    projects: [p],
-    workspaces: [wa, wb, wc],
-    sessions: [
-      chat('a0bf', 'Fix the login loop', wa, 1),
-      chat('b1', 'logs', wb, 3),
-      chat('d3', 'login', wb, 0),
-      chat('c2', 'blog post', wc, 2),
-    ],
-  } as HostState
-  const ids = (q: string) => find(q, [h]).map((x) => x.session?.id ?? `w:${x.ws.id}`)
-  expect([wsLabel(wa), wsLabel(wb)]).toEqual(['Login redirect', '25436d0c'])
-  expect(ids('')).toEqual(['w:25436d0c', 'b1', 'w:feature', 'c2', 'w:e441d159', 'a0bf', 'd3']) // by activity
-  expect(ids('LOGIN')).toEqual(['d3', 'w:feature', 'c2', 'w:e441d159', 'a0bf']) // exact, then prefixes (branch word, title word, label) by activity
-  expect(ids('edirect')).toEqual(['w:e441d159', 'a0bf']) // substring
-  expect(ids('logs')).toEqual(['b1', 'c2']) // exact, then fuzzy (b-log p-o-s-t)
-  expect(ids('zzz')).toEqual([])
-  const waiting = {
-    ...h,
-    sessions: h.sessions.map((x) => (x.id === 'd3' ? { ...x, status: 'needs-approval' as const } : x)),
-  }
-  const unread = {
-    ...waiting,
-    sessions: waiting.sessions.map((x) => (x.id === 'a0bf' ? { ...x, replySeq: 1 } : x)),
-  }
-  expect(find('', [unread]).map((x) => x.session?.id ?? `w:${x.ws.id}`)).toEqual([
-    'w:25436d0c',
-    'd3',
-    'w:e441d159',
-    'a0bf',
-    'b1',
-    'w:feature',
-    'c2',
-  ])
-  expect(find('login', [waiting])[0]!.session?.id).toBe(asSessionId('d3'))
-  expect(
-    find('25436d0c', [
-      { ...waiting, sessions: waiting.sessions.map((x) => (x.id === 'd3' ? { ...x, title: '25436d0c' } : x)) },
-    ])
-      .map((x) => x.session?.id ?? `w:${x.ws.id}`)
-      .slice(0, 2),
-  ).toEqual(['d3', 'w:25436d0c']) // a waiting chat before its same-named workspace
-  expect(find('25436', [h]).map((x) => x.key)).toEqual(['local/25436d0c', 'local/b1', 'local/d3']) // a workspace by its id
-  expect(hitPath(find('a0bf', [h])[0]!)).toBe('duckdock › Login redirect › Fix the login loop')
-  const hit = find('a0bf', [h])[0]!
-  expect(hitPath({ ...hit, session: { ...hit.session!, title: 'Login redirect' } })).toBe('duckdock › Login redirect') // titled as its workspace
 })
 
 test("activity: a chat's last send or turn end (hostd's Session.activeAt), else its creation", () => {
@@ -400,10 +311,6 @@ test("a turn's end in a git project lists its PRs fresh (an agent may have merge
   ])
 })
 
-test('ages read in one unit', () => {
-  expect([0, 59e3, 3 * 60e3, 2 * 3600e3 + 5, 5 * 86400e3].map(ago)).toEqual(['<1m', '<1m', '3m', '2h', '5d'])
-})
-
 // A host with one long chat; session.events honours since/limit/before like hostd.
 function long(host: string, n: number) {
   const fns = new Set<(u: ClientUpdate) => void>()
@@ -440,221 +347,227 @@ function long(host: string, n: number) {
   return { client, emit, calls }
 }
 
-test('long chats: a bounded tail, then older pages on demand', async () => {
-  const k = 'new/l'
-  const { client, calls } = long('new', 1000)
-  connect(client)
-  await Bun.sleep(10)
-  const seqs = () => state.events.get(k)!.map((e) => e.seq)
-  expect(calls[0]).toEqual({ session: 'l', since: 0, limit: 300 })
-  expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 701 + i))
-  expect(hasOlder(k)).toBe(true)
-  await Promise.all([loadOlder(k), loadOlder(k)]) // one request
-  expect(calls.length).toBe(2)
-  expect(calls[1]).toEqual({ session: 'l', since: 0, before: 701, limit: 300 })
-  expect(seqs()[0]).toBe(401)
-  await loadOlder(k)
-  await loadOlder(k)
-  expect(seqs()).toEqual(Array.from({ length: 1000 }, (_, i) => i + 1))
-  expect(hasOlder(k)).toBe(false)
-  await loadOlder(k) // nothing older: no call
-  expect(calls.length).toBe(4)
+test('long chats: a bounded tail, older pages on demand, again when scrolled up; a page that comes back after a trim is dropped', async () => {
+  {
+    // long chats: a bounded tail, then older pages on demand
+    const k = 'new/l'
+    const { client, calls } = long('new', 1000)
+    connect(client)
+    await Bun.sleep(10)
+    const seqs = () => state.events.get(k)!.map((e) => e.seq)
+    expect(calls[0]).toEqual({ session: 'l', since: 0, limit: 300 })
+    expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 701 + i))
+    expect(hasOlder(k)).toBe(true)
+    await Promise.all([loadOlder(k), loadOlder(k)]) // one request
+    expect(calls.length).toBe(2)
+    expect(calls[1]).toEqual({ session: 'l', since: 0, before: 701, limit: 300 })
+    expect(seqs()[0]).toBe(401)
+    await loadOlder(k)
+    await loadOlder(k)
+    expect(seqs()).toEqual(Array.from({ length: 1000 }, (_, i) => i + 1))
+    expect(hasOlder(k)).toBe(false)
+    await loadOlder(k) // nothing older: no call
+    expect(calls.length).toBe(4)
+  }
+  {
+    // a chat pinned at its bottom keeps a bounded tail as events come; scrolled up, older pages load again
+    const { client, emit } = long('pin', 1000)
+    connect(client)
+    await Bun.sleep(10)
+    const k = 'pin/l',
+      seqs = () => state.events.get(k)!.map((e) => e.seq)
+    for (let i = 0; i < 3; i++) await loadOlder(k)
+    expect(seqs().length).toBe(1000)
+    pinned(k, true)
+    expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 701 + i))
+    for (let s = 1001; s <= 1400; s++) emit(s)
+    expect(seqs().length).toBeLessThanOrEqual(600)
+    expect(seqs().at(-1)).toBe(1400)
+    pinned(k, false)
+    const first = seqs()[0]!
+    await loadOlder(k)
+    const older = seqs()[0]!
+    expect(older).toBeLessThan(first)
+    emit(1401)
+    expect(seqs()[0]).toBe(older) // scrolled up: nothing cut
+  }
+  {
+    // an older page that comes back after a trim is dropped, not merged with a gap
+    const { client, emit } = long('gap', 1000)
+    connect(client)
+    await Bun.sleep(10)
+    const k = 'gap/l',
+      seqs = () => state.events.get(k)!.map((e) => e.seq)
+    await loadOlder(k) // 401..1000
+    const { promise: gate, resolve } = Promise.withResolvers<void>(),
+      call = client.call
+    client.call = (async (...a: Parameters<typeof call>) => (await gate, call(...a))) as typeof call
+    const p = loadOlder(k)
+    pinned(k, true)
+    emit(1001) // 601 events: back to 702..1001
+    resolve()
+    await p
+    pinned(k, false)
+    expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 702 + i))
+  }
 })
 
-test('a chat pinned at its bottom keeps a bounded tail as events come; scrolled up, older pages load again', async () => {
-  const { client, emit } = long('pin', 1000)
-  connect(client)
-  await Bun.sleep(10)
-  const k = 'pin/l',
-    seqs = () => state.events.get(k)!.map((e) => e.seq)
-  for (let i = 0; i < 3; i++) await loadOlder(k)
-  expect(seqs().length).toBe(1000)
-  pinned(k, true)
-  expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 701 + i))
-  for (let s = 1001; s <= 1400; s++) emit(s)
-  expect(seqs().length).toBeLessThanOrEqual(600)
-  expect(seqs().at(-1)).toBe(1400)
-  pinned(k, false)
-  const first = seqs()[0]!
-  await loadOlder(k)
-  const older = seqs()[0]!
-  expect(older).toBeLessThan(first)
-  emit(1401)
-  expect(seqs()[0]).toBe(older) // scrolled up: nothing cut
-})
-
-test('an older page that comes back after a trim is dropped, not merged with a gap', async () => {
-  const { client, emit } = long('gap', 1000)
-  connect(client)
-  await Bun.sleep(10)
-  const k = 'gap/l',
-    seqs = () => state.events.get(k)!.map((e) => e.seq)
-  await loadOlder(k) // 401..1000
-  const { promise: gate, resolve } = Promise.withResolvers<void>(),
-    call = client.call
-  client.call = (async (...a: Parameters<typeof call>) => (await gate, call(...a))) as typeof call
-  const p = loadOlder(k)
-  pinned(k, true)
-  emit(1001) // 601 events: back to 702..1001
-  resolve()
-  await p
-  pinned(k, false)
-  expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 702 + i))
-})
-
-test('live events: appended in seq order without duplicates, a new array per change; huge tool output capped', async () => {
-  const { client, emit } = long('ord', 3)
-  connect(client)
-  await Bun.sleep(10)
-  const k = 'ord/l',
-    before = state.events.get(k)
-  for (const seq of [6, 4, 5, 4, 2, 7]) emit(seq)
-  expect(state.events.get(k)!.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7])
-  expect(state.events.get(k)).not.toBe(before)
-  expect(before!.length).toBe(3) // what a render memoized on is never mutated
-  emit(8, {
-    type: 'tool_result',
-    id: 't',
-    isError: false,
-    output: 'a'.repeat(100_000) + 'END',
-  } as Partial<SessionEvent>)
-  const out = (state.events.get(k)!.at(-1) as Extract<SessionEvent, { type: 'tool_result' }>).output
-  expect(out.length).toBeLessThan(64_100)
-  expect(out).toStartWith('aaa')
-  expect(out).toEndWith('END')
-  expect(out).toContain('36003 characters cut')
-})
-
-test('a live block grows by what it gained at its end; one past a gap waits for the next whole one', async () => {
-  const { client, push } = fake('lv', { l: [] })
-  connect(client)
-  await Bun.sleep(10)
-  const live = (at: number, chunk: string, full?: true) =>
-    push({
-      type: 'live',
-      host: 'lv',
-      session: asSessionId('l'),
-      id: 'b',
-      kind: 'text',
-      at,
-      chunk,
-      ...(full && { full }),
-    })
-  const text = () => state.live.get('lv/l')?.get('b')?.text
-  live(5, 'late') // joined mid-block: nothing till a whole one
-  expect(text()).toBeUndefined()
-  live(0, 'hello', true)
-  live(5, ' world')
-  expect(text()).toBe('hello world')
-  live(16, ' lost') // one at 11 was lost: kept as it was
-  live(21, '!')
-  expect(text()).toBe('hello world')
-  live(4, 'ing on and on', true) // a whole tail: it ends at 4 plus its length
-  live(17, '.')
-  expect(text()).toBe('ing on and on.')
-})
-
-// An interrupted turn ends without its calls' results: their tails go with it, a late one too; a ! shell's stays.
-test("a turn's end drops its calls' output tails, not a running ! shell's", async () => {
-  const { client, push, emit } = fake('ot', { l: [] })
-  connect(client)
-  await Bun.sleep(10)
-  const tail = (id: string) => push({ type: 'output', host: 'ot', session: asSessionId('l'), id, tail: 'x' })
-  emit('l', { type: 'turn_start', turn: 1 }, 1)
-  emit('l', { type: 'tool_call', id: 'c', name: 'Bash', input: { command: 'make' } }, 2)
-  emit('l', { type: 'shell', id: 'sh', command: 'sleep 9' }, 3)
-  ;(tail('c'), tail('sh'))
-  expect([state.outputs.has('ot/l#c'), state.outputs.has('ot/l#sh')]).toEqual([true, true])
-  emit('l', { type: 'turn_end', turn: 1 }, 4)
-  tail('c') // late, past its turn's end
-  expect([state.outputs.has('ot/l#c'), state.outputs.has('ot/l#sh')]).toEqual([false, true])
-  // an older turn's end (a page loaded back) ends no call of a later turn
-  emit('l', { type: 'turn_start', turn: 3 }, 8)
-  emit('l', { type: 'tool_call', id: 'd', name: 'Bash', input: { command: 'make' } }, 9)
-  tail('d')
-  emit('l', { type: 'turn_end', turn: 2 }, 7)
-  expect(state.outputs.has('ot/l#d')).toBe(true)
-})
-
-// A codex terminal runs on past its turn as a background task (BgTask.tool): its tail stays at the turn's end, and a
-// later one still shows, until its result.
-test('a call a running background task carries on keeps its output tail past its turn', async () => {
-  const { client, push, emit, sessions } = fake('ob', { l: [] })
-  connect(client)
-  await Bun.sleep(10)
-  const tail = (t: string) => push({ type: 'output', host: 'ob', session: asSessionId('l'), id: 'c', tail: t })
-  sessions[0]!.tasks = [{ id: 'c', kind: 'bash', description: 'dev', tool: 'c', status: 'running', startedAt: 1 }]
-  push({ type: 'hosts' })
-  emit('l', { type: 'turn_start', turn: 1 }, 1)
-  emit('l', { type: 'tool_call', id: 'c', name: 'Bash', input: { command: 'npm run dev' } }, 2)
-  tail('a')
-  emit('l', { type: 'turn_end', turn: 1 }, 3)
-  expect(state.outputs.get('ob/l#c')).toBe('a')
-  tail('a\nb') // past its turn's end
-  expect(state.outputs.get('ob/l#c')).toBe('a\nb')
-  sessions[0]!.tasks[0]!.status = 'completed' // codex ends the task, then sends the result
-  push({ type: 'hosts' })
-  emit('l', { type: 'tool_result', id: 'c', output: 'a\nb', isError: false }, 4)
-  expect(state.outputs.has('ob/l#c')).toBe(false)
-})
-
-// opencode's background shell: its call's result comes at once, the task runs on, its output streams under the call.
-test("a call's result keeps its tail, and a later one shows, while a background task carries the call on", async () => {
-  const { client, push, emit, sessions } = fake('os', { l: [] })
-  connect(client)
-  await Bun.sleep(10)
-  const tail = (t: string) => push({ type: 'output', host: 'os', session: asSessionId('l'), id: 'c', tail: t })
-  sessions[0]!.tasks = [{ id: 'sh', kind: 'bash', description: 'dev', tool: 'c', status: 'running', startedAt: 1 }]
-  push({ type: 'hosts' })
-  emit('l', { type: 'turn_start', turn: 1 }, 1)
-  emit('l', { type: 'tool_call', id: 'c', name: 'shell', input: { command: 'npm run dev' } }, 2)
-  tail('a')
-  emit('l', { type: 'tool_result', id: 'c', output: 'moved to the background', isError: false }, 3)
-  expect(state.outputs.get('os/l#c')).toBe('a')
-  emit('l', { type: 'turn_end', turn: 1 }, 4)
-  tail('a\nb')
-  expect(state.outputs.get('os/l#c')).toBe('a\nb')
-  sessions[0]!.tasks[0]!.status = 'completed'
-  push({ type: 'hosts' })
-  tail('a\nb\nc') // its task ended: no tail
-  expect(state.outputs.get('os/l#c')).toBe('a\nb')
-  emit('l', { type: 'turn_start', turn: 2 }, 5)
-  emit('l', { type: 'turn_end', turn: 2 }, 6) // the turn its end woke: the tail goes
-  expect(state.outputs.has('os/l#c')).toBe(false)
-})
-
-test("a sub-agent's live block keeps its parent; its own text or its call's result drops it, the main thread's text does not", async () => {
-  const { client, push, emit } = fake('lp', { l: [] })
-  connect(client)
-  await Bun.sleep(10)
-  const live = (id: string, parent?: string) =>
-    push({
-      type: 'live',
-      host: 'lp',
-      session: asSessionId('l'),
-      id,
-      kind: 'text',
-      at: 0,
-      chunk: id,
-      full: true,
-      ...(parent && { parent }),
-    })
-  const ids = () => [...(state.live.get('lp/l')?.values() ?? [])].map((x) => [x.text, x.parent])
-  ;(live('m'), live('s', 'call_s'))
-  expect(ids()).toEqual([
-    ['m', undefined],
-    ['s', 'call_s'],
-  ])
-  emit('l', { type: 'assistant_text', text: 'main' }, 1)
-  expect(ids()).toEqual([['s', 'call_s']])
-  emit('l', { type: 'assistant_text', text: 'sub', parent: 'call_s' }, 2)
-  expect(ids()).toEqual([])
-  live('s2', 'call_s')
-  emit('l', { type: 'tool_result', id: 'call_s', output: 'sub', isError: false }, 3)
-  expect(ids()).toEqual([])
-  live('toolu_w') // a call's input as text (claude's plan file): its tool_call ends it
-  emit('l', { type: 'tool_call', id: 'toolu_w', name: 'Write', input: {} }, 4)
-  expect(ids()).toEqual([])
+test("live events: appended in seq order, blocks grow at their end, output tails kept while a call or background task runs, a sub-agent's block keeps its parent", async () => {
+  {
+    // live events: appended in seq order without duplicates, a new array per change; huge tool output capped
+    const { client, emit } = long('ord', 3)
+    connect(client)
+    await Bun.sleep(10)
+    const k = 'ord/l',
+      before = state.events.get(k)
+    for (const seq of [6, 4, 5, 4, 2, 7]) emit(seq)
+    expect(state.events.get(k)!.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(state.events.get(k)).not.toBe(before)
+    expect(before!.length).toBe(3) // what a render memoized on is never mutated
+    emit(8, {
+      type: 'tool_result',
+      id: 't',
+      isError: false,
+      output: 'a'.repeat(100_000) + 'END',
+    } as Partial<SessionEvent>)
+    const out = (state.events.get(k)!.at(-1) as Extract<SessionEvent, { type: 'tool_result' }>).output
+    expect(out.length).toBeLessThan(64_100)
+    expect(out).toStartWith('aaa')
+    expect(out).toEndWith('END')
+    expect(out).toContain('36003 characters cut')
+  }
+  {
+    // a live block grows by what it gained at its end; one past a gap waits for the next whole one
+    const { client, push } = fake('lv', { l: [] })
+    connect(client)
+    await Bun.sleep(10)
+    const live = (at: number, chunk: string, full?: true) =>
+      push({
+        type: 'live',
+        host: 'lv',
+        session: asSessionId('l'),
+        id: 'b',
+        kind: 'text',
+        at,
+        chunk,
+        ...(full && { full }),
+      })
+    const text = () => state.live.get('lv/l')?.get('b')?.text
+    live(5, 'late') // joined mid-block: nothing till a whole one
+    expect(text()).toBeUndefined()
+    live(0, 'hello', true)
+    live(5, ' world')
+    expect(text()).toBe('hello world')
+    live(16, ' lost') // one at 11 was lost: kept as it was
+    live(21, '!')
+    expect(text()).toBe('hello world')
+    live(4, 'ing on and on', true) // a whole tail: it ends at 4 plus its length
+    live(17, '.')
+    expect(text()).toBe('ing on and on.')
+  }
+  {
+    // a turn's end drops its calls' output tails, not a running ! shell's
+    // An interrupted turn ends without its calls' results: their tails go with it, a late one too; a ! shell's stays.
+    const { client, push, emit } = fake('ot', { l: [] })
+    connect(client)
+    await Bun.sleep(10)
+    const tail = (id: string) => push({ type: 'output', host: 'ot', session: asSessionId('l'), id, tail: 'x' })
+    emit('l', { type: 'turn_start', turn: 1 }, 1)
+    emit('l', { type: 'tool_call', id: 'c', name: 'Bash', input: { command: 'make' } }, 2)
+    emit('l', { type: 'shell', id: 'sh', command: 'sleep 9' }, 3)
+    ;(tail('c'), tail('sh'))
+    expect([state.outputs.has('ot/l#c'), state.outputs.has('ot/l#sh')]).toEqual([true, true])
+    emit('l', { type: 'turn_end', turn: 1 }, 4)
+    tail('c') // late, past its turn's end
+    expect([state.outputs.has('ot/l#c'), state.outputs.has('ot/l#sh')]).toEqual([false, true])
+    // an older turn's end (a page loaded back) ends no call of a later turn
+    emit('l', { type: 'turn_start', turn: 3 }, 8)
+    emit('l', { type: 'tool_call', id: 'd', name: 'Bash', input: { command: 'make' } }, 9)
+    tail('d')
+    emit('l', { type: 'turn_end', turn: 2 }, 7)
+    expect(state.outputs.has('ot/l#d')).toBe(true)
+  }
+  {
+    // a call a running background task carries on keeps its output tail past its turn
+    // A codex terminal runs on past its turn as a background task (BgTask.tool): its tail stays at the turn's end, and a
+    // later one still shows, until its result.
+    const { client, push, emit, sessions } = fake('ob', { l: [] })
+    connect(client)
+    await Bun.sleep(10)
+    const tail = (t: string) => push({ type: 'output', host: 'ob', session: asSessionId('l'), id: 'c', tail: t })
+    sessions[0]!.tasks = [{ id: 'c', kind: 'bash', description: 'dev', tool: 'c', status: 'running', startedAt: 1 }]
+    push({ type: 'hosts' })
+    emit('l', { type: 'turn_start', turn: 1 }, 1)
+    emit('l', { type: 'tool_call', id: 'c', name: 'Bash', input: { command: 'npm run dev' } }, 2)
+    tail('a')
+    emit('l', { type: 'turn_end', turn: 1 }, 3)
+    expect(state.outputs.get('ob/l#c')).toBe('a')
+    tail('a\nb') // past its turn's end
+    expect(state.outputs.get('ob/l#c')).toBe('a\nb')
+    sessions[0]!.tasks[0]!.status = 'completed' // codex ends the task, then sends the result
+    push({ type: 'hosts' })
+    emit('l', { type: 'tool_result', id: 'c', output: 'a\nb', isError: false }, 4)
+    expect(state.outputs.has('ob/l#c')).toBe(false)
+  }
+  {
+    // a call's result keeps its tail, and a later one shows, while a background task carries the call on
+    // opencode's background shell: its call's result comes at once, the task runs on, its output streams under the call.
+    const { client, push, emit, sessions } = fake('os', { l: [] })
+    connect(client)
+    await Bun.sleep(10)
+    const tail = (t: string) => push({ type: 'output', host: 'os', session: asSessionId('l'), id: 'c', tail: t })
+    sessions[0]!.tasks = [{ id: 'sh', kind: 'bash', description: 'dev', tool: 'c', status: 'running', startedAt: 1 }]
+    push({ type: 'hosts' })
+    emit('l', { type: 'turn_start', turn: 1 }, 1)
+    emit('l', { type: 'tool_call', id: 'c', name: 'shell', input: { command: 'npm run dev' } }, 2)
+    tail('a')
+    emit('l', { type: 'tool_result', id: 'c', output: 'moved to the background', isError: false }, 3)
+    expect(state.outputs.get('os/l#c')).toBe('a')
+    emit('l', { type: 'turn_end', turn: 1 }, 4)
+    tail('a\nb')
+    expect(state.outputs.get('os/l#c')).toBe('a\nb')
+    sessions[0]!.tasks[0]!.status = 'completed'
+    push({ type: 'hosts' })
+    tail('a\nb\nc') // its task ended: no tail
+    expect(state.outputs.get('os/l#c')).toBe('a\nb')
+    emit('l', { type: 'turn_start', turn: 2 }, 5)
+    emit('l', { type: 'turn_end', turn: 2 }, 6) // the turn its end woke: the tail goes
+    expect(state.outputs.has('os/l#c')).toBe(false)
+  }
+  {
+    // a sub-agent's live block keeps its parent; its own text or its call's result drops it, the main thread's text does not
+    const { client, push, emit } = fake('lp', { l: [] })
+    connect(client)
+    await Bun.sleep(10)
+    const live = (id: string, parent?: string) =>
+      push({
+        type: 'live',
+        host: 'lp',
+        session: asSessionId('l'),
+        id,
+        kind: 'text',
+        at: 0,
+        chunk: id,
+        full: true,
+        ...(parent && { parent }),
+      })
+    const ids = () => [...(state.live.get('lp/l')?.values() ?? [])].map((x) => [x.text, x.parent])
+    ;(live('m'), live('s', 'call_s'))
+    expect(ids()).toEqual([
+      ['m', undefined],
+      ['s', 'call_s'],
+    ])
+    emit('l', { type: 'assistant_text', text: 'main' }, 1)
+    expect(ids()).toEqual([['s', 'call_s']])
+    emit('l', { type: 'assistant_text', text: 'sub', parent: 'call_s' }, 2)
+    expect(ids()).toEqual([])
+    live('s2', 'call_s')
+    emit('l', { type: 'tool_result', id: 'call_s', output: 'sub', isError: false }, 3)
+    expect(ids()).toEqual([])
+    live('toolu_w') // a call's input as text (claude's plan file): its tool_call ends it
+    emit('l', { type: 'tool_call', id: 'toolu_w', name: 'Write', input: {} }, 4)
+    expect(ids()).toEqual([])
+  }
 })
 
 test('changes coalesce: a burst notifies subscribers once', async () => {
@@ -846,16 +759,6 @@ test("seen: selecting a chat does not mark it seen; see() does, and follows that
   select('sh/b')
   emit('a', { type: 'turn_end', turn: 2 }, 5)
   expect(['sh/a', 'sh/b'].map(isUnread)).toEqual([true, true])
-})
-
-test('shownDir: dot-dirs only for a "." tail, dot-named git repos always', () => {
-  const dirs = [
-    { name: 'app', git: true },
-    { name: '.cache', git: false },
-    { name: '.github', git: true },
-  ]
-  expect(dirs.filter((d) => shownDir('', d)).map((d) => d.name)).toEqual(['app', '.github'])
-  expect(dirs.filter((d) => shownDir('.c', d)).map((d) => d.name)).toEqual(['app', '.cache', '.github'])
 })
 
 test('loadPrs: a listing answering after a newer request is dropped, so a refresh is never undone', async () => {

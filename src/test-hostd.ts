@@ -2,7 +2,7 @@
 // stop it themselves by asking it over its own socket: only the hostd that owns home/hostd.sock answers, so no
 // pidfile (stale after a crash, its pid since reused) can point a signal at another process. The preload only
 // reports a registered home whose socket still answers. Children a test spawns directly it kills by their handle.
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -41,6 +41,21 @@ export async function more(reader: ReadableStreamDefaultReader<Uint8Array>, what
   if (r.done) throw new Error(`${what} closed its output`)
   return new TextDecoder().decode(r.value)
 }
+
+// Whether a process still runs (signal 0 checks, sends nothing).
+export const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0)
+  } catch {
+    return false
+  }
+}
+
+// A stand-in command: an executable sh script dir/name running body. Returns its path.
+export const sh = (dir: string, name: string, body: string) => (
+  writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }),
+  join(dir, name)
+)
 
 // A temp dir to use as DUCKDOCK_HOME, registered.
 export async function testHome(prefix = 'dd-') {

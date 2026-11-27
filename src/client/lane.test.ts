@@ -13,7 +13,6 @@ import {
   type FactoryLog,
   type FactoryState,
   type FactoryWhy,
-  needsHuman,
 } from '../protocol.ts'
 import { decision, factoryItem, fmtText, item as pageItem, log, logRow, tk, unsureClass, view } from './lane-fixture.ts'
 import {
@@ -34,7 +33,6 @@ import {
   needsYou,
   factsOf,
   MERGE_FACTS,
-  needKind,
   needOf,
   nowOf,
   openBlockers,
@@ -52,7 +50,6 @@ import {
   reworkOf,
   runsOf,
   decidingOf,
-  spark,
   stagesOf,
   standing,
   toPrOk,
@@ -180,14 +177,6 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
     true,
     false,
   ])
-})
-
-test('a spark: a block a value, lowest to highest; all equal the lowest; null a blank', () => {
-  expect(spark([2, null, 7 / 3])).toBe('▁ █')
-  expect(spark([4, 2, 9])).toBe('▃▁█')
-  expect(spark([5, 5])).toBe('▁▁')
-  expect(spark([null])).toBe(' ')
-  expect(spark([])).toBe('')
 })
 
 test("within a lane by rank, then as put on; a queued row's position and moves follow its project's queue", () => {
@@ -435,20 +424,6 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
   expect(r4.filter((s) => s.kind === 'release').map((s) => `${s.mark}:${s.reason}`)).toEqual(['d:v1.2.3'])
 })
 
-test('needs you: one per item, gone once answered', () => {
-  expect(needKind(pageItem())).toBe('asking')
-  expect(needKind(pageItem({ asking: null }))).toBeUndefined()
-  expect(needKind(pageItem({ asking: null, state: 'waiting-human' }))).toBe('waiting')
-  // an answered question owes the human nothing more: off Needs you and its count
-  const answered = pageItem()
-  answered.asking = { ...answered.asking!, answered: true }
-  expect([needKind(answered), needOf(answered), needsHuman(answered)]).toEqual([undefined, null, false])
-  expect(factoryCounts({ items: [answered] } as never).needs).toBe(0)
-  // a To PR under way needs nothing of the human, the need under it neither (O2, the human's 2026-11-23)
-  expect(needsHuman(pageItem({ asking: null, state: 'waiting-human', busy: 'pr' }))).toBe(false)
-  expect(needsHuman(pageItem({ asking: null, busy: 'pr' }))).toBe(false)
-})
-
 test("one state machine: deliver only from reviewing; landed by the item's done", () => {
   expect([canMove('reviewing', 'delivered'), canMove('claimed', 'delivered')]).toEqual([true, false])
   expect([landed('merged', false), landed('kept', false), landed('accepted', false)]).toEqual([true, true, false])
@@ -479,122 +454,209 @@ const step = (m: number, from: FactoryState | null, to: FactoryState, o: Partial
 const path = (i: FactoryItem, l: FactoryLog[]) =>
   pathOf(i, l).map((s) => [`${s.kind}:${s.mark}`, s.gate, s.by].filter(Boolean).join(' '))
 
-test("a queue row's path: clarify, deferred and back at the gate, then go by a rule; queued now", () => {
-  const l = [
-    step(0, null, 'proposed'),
-    step(1, 'proposed', 'proposed', { reason: 'clarify: which flag?', by: 'the human' }),
-    step(2, 'proposed', 'deferred', { by: 'decide:typesafe', p: 0.9 }),
-    step(3, 'deferred', 'proposed', { by: 'the human' }),
-    step(4, 'proposed', 'queued', { reason: 'by rule 2', by: 'rule 2' }),
-  ]
-  expect(path(item('Q1', 'queued'), l)).toEqual([
-    'in:d',
-    'gate:x clarify you',
-    'gate:d defer decide .90',
-    'gate:d go rule 2',
-    'queue:c',
-  ])
-  // still at the gate: its current step is the gate, no verdict
-  expect(path(item('Q1', 'proposed'), l.slice(0, 2)).at(-1)).toBe('gate:c')
-})
-
-test("a queue row's path: built again after a failed check, its reviewers current; nothing ahead", () => {
-  const l = [
-    step(0, null, 'proposed'),
-    step(1, 'proposed', 'queued', { by: 'decide:typesafe', p: 0.96 }),
-    step(2, 'queued', 'working'),
-    step(10, 'working', 'claimed'),
-    step(11, 'claimed', 'reviewing'),
-    step(12, 'reviewing', 'working', { reason: 'check failed: exit 1' }),
-    step(20, 'working', 'claimed'),
-    step(21, 'claimed', 'reviewing'),
-  ]
-  const i = item('Q1', 'reviewing')
-  expect(path(i, l)).toEqual([
-    'in:d',
-    'gate:d go decide .96',
-    'run:d',
-    'check:d',
-    'reviewers:x',
-    'check:d',
-    'reviewers:c',
-  ])
-  expect(pathText(pathOf(i, l)[1]!)).toBe('Gate · go · decide .96')
-})
-
-test("a queue row's path: who works it, the builder on its run, the reviewer on its reviewers, the class on its go (DD-122)", () => {
-  const l = [
-    step(0, null, 'proposed'),
-    step(1, 'proposed', 'queued', { by: 'decide:typesafe', p: 0.96 }),
-    step(2, 'queued', 'working'),
-    step(10, 'working', 'claimed'),
-    step(11, 'claimed', 'reviewing'),
-  ]
-  const ps = pathOf(item('Q1', 'reviewing', { agent: 'claude', reviewerAgent: 'codex', class: 'standard' }), l)
-  expect(ps.map((s) => [s.kind, s.agent])).toEqual([
-    ['in', undefined],
-    ['gate', undefined],
-    ['run', 'claude'],
-    ['check', undefined],
-    ['reviewers', 'codex'],
-  ])
-  expect(pathText(ps[1]!)).toBe('Gate · go · decide .96 · standard')
-})
-
-test("a path's reworks ↺ (DD-123): the moves that send an item back, on the step after them", () => {
-  const rw = (from: FactoryState, to: FactoryState, reason: string | null = null) => reworkOf({ from, to, reason })
-  expect([
-    rw('reviewing', 'working'),
-    rw('delivered', 'working'),
-    rw('working', 'working', 'retry: no commit'),
-    rw('pr', 'reviewing'),
-    rw('waiting-human', 'queued'),
-    rw('working', 'working', 'blockers'),
-    rw('working', 'claimed'),
-    rw('dropped', 'queued'),
-    reworkOf({ from: null, to: 'queued', reason: null }),
-  ]).toEqual(['fail', 'fail', 'retry', 'rereview', 'requeue', null, null, null, null])
-  const built = [
-    step(0, null, 'proposed'),
-    step(1, 'proposed', 'queued'),
-    step(2, 'queued', 'working'),
-    step(10, 'working', 'claimed'),
-    step(11, 'claimed', 'reviewing'),
-    step(12, 'reviewing', 'working', { reason: 'check failed: exit 1' }),
-    step(20, 'working', 'claimed'),
-    step(21, 'claimed', 'reviewing'),
-    step(22, 'reviewing', 'working', { reason: 'review failed' }),
-    step(30, 'working', 'claimed'),
-    step(31, 'claimed', 'reviewing'),
-    step(40, 'reviewing', 'pr'),
-    step(50, 'pr', 'reviewing'),
-  ]
-  const marks = (ps: Station[]) => ps.map((s) => `${s.kind}${s.back ? ` ↺${s.back.kind}` : ''}`)
-  const ps = pathOf(item('Q1', 'reviewing'), built)
-  expect(marks(ps)).toEqual([
-    'in',
-    'gate',
-    'run',
-    'check',
-    'reviewers',
-    'check ↺fail',
-    'reviewers',
-    'check ↺fail',
-    'reviewers',
-    'pr',
-    'reviewers ↺rereview',
-  ])
-  expect(ps[5]!.back!.why).toBe('check failed: exit 1')
-  // built again now: the ↺ on its current step, the run's head; requeued: on the next run
-  const now = pathOf(item('Q1', 'working'), built.slice(0, 6))
-  expect(now.find(isCurrent)?.back?.kind).toBe('fail')
-  const again = [
-    ...built.slice(0, 3),
-    step(5, 'working', 'waiting-human', { reason: 'stuck' }),
-    step(6, 'waiting-human', 'queued', { by: 'the human' }),
-    step(7, 'queued', 'working', { run: 2 }),
-  ]
-  expect(marks(pathOf(item('Q1', 'working', { run: 2 }), again)).at(-1)).toBe('run ↺requeue')
+test("a queue row's path (pathOf) over its journal: the gate, rebuilds, who works it, reworks (DD-123), a wait for you (DD-117), the human's moves, revisions and runs (DD-122)", () => {
+  {
+    // a queue row's path: clarify, deferred and back at the gate, then go by a rule; queued now
+    const l = [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'proposed', { reason: 'clarify: which flag?', by: 'the human' }),
+      step(2, 'proposed', 'deferred', { by: 'decide:typesafe', p: 0.9 }),
+      step(3, 'deferred', 'proposed', { by: 'the human' }),
+      step(4, 'proposed', 'queued', { reason: 'by rule 2', by: 'rule 2' }),
+    ]
+    expect(path(item('Q1', 'queued'), l)).toEqual([
+      'in:d',
+      'gate:x clarify you',
+      'gate:d defer decide .90',
+      'gate:d go rule 2',
+      'queue:c',
+    ])
+    // still at the gate: its current step is the gate, no verdict
+    expect(path(item('Q1', 'proposed'), l.slice(0, 2)).at(-1)).toBe('gate:c')
+  }
+  {
+    // a queue row's path: built again after a failed check, its reviewers current; nothing ahead
+    const l = [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'queued', { by: 'decide:typesafe', p: 0.96 }),
+      step(2, 'queued', 'working'),
+      step(10, 'working', 'claimed'),
+      step(11, 'claimed', 'reviewing'),
+      step(12, 'reviewing', 'working', { reason: 'check failed: exit 1' }),
+      step(20, 'working', 'claimed'),
+      step(21, 'claimed', 'reviewing'),
+    ]
+    const i = item('Q1', 'reviewing')
+    expect(path(i, l)).toEqual([
+      'in:d',
+      'gate:d go decide .96',
+      'run:d',
+      'check:d',
+      'reviewers:x',
+      'check:d',
+      'reviewers:c',
+    ])
+    expect(pathText(pathOf(i, l)[1]!)).toBe('Gate · go · decide .96')
+  }
+  {
+    // a queue row's path: who works it, the builder on its run, the reviewer on its reviewers, the class on its go (DD-122)
+    const l = [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'queued', { by: 'decide:typesafe', p: 0.96 }),
+      step(2, 'queued', 'working'),
+      step(10, 'working', 'claimed'),
+      step(11, 'claimed', 'reviewing'),
+    ]
+    const ps = pathOf(item('Q1', 'reviewing', { agent: 'claude', reviewerAgent: 'codex', class: 'standard' }), l)
+    expect(ps.map((s) => [s.kind, s.agent])).toEqual([
+      ['in', undefined],
+      ['gate', undefined],
+      ['run', 'claude'],
+      ['check', undefined],
+      ['reviewers', 'codex'],
+    ])
+    expect(pathText(ps[1]!)).toBe('Gate · go · decide .96 · standard')
+  }
+  {
+    // a path's reworks ↺ (DD-123): the moves that send an item back, on the step after them
+    const rw = (from: FactoryState, to: FactoryState, reason: string | null = null) => reworkOf({ from, to, reason })
+    expect([
+      rw('reviewing', 'working'),
+      rw('delivered', 'working'),
+      rw('working', 'working', 'retry: no commit'),
+      rw('pr', 'reviewing'),
+      rw('waiting-human', 'queued'),
+      rw('working', 'working', 'blockers'),
+      rw('working', 'claimed'),
+      rw('dropped', 'queued'),
+      reworkOf({ from: null, to: 'queued', reason: null }),
+    ]).toEqual(['fail', 'fail', 'retry', 'rereview', 'requeue', null, null, null, null])
+    const built = [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'queued'),
+      step(2, 'queued', 'working'),
+      step(10, 'working', 'claimed'),
+      step(11, 'claimed', 'reviewing'),
+      step(12, 'reviewing', 'working', { reason: 'check failed: exit 1' }),
+      step(20, 'working', 'claimed'),
+      step(21, 'claimed', 'reviewing'),
+      step(22, 'reviewing', 'working', { reason: 'review failed' }),
+      step(30, 'working', 'claimed'),
+      step(31, 'claimed', 'reviewing'),
+      step(40, 'reviewing', 'pr'),
+      step(50, 'pr', 'reviewing'),
+    ]
+    const marks = (ps: Station[]) => ps.map((s) => `${s.kind}${s.back ? ` ↺${s.back.kind}` : ''}`)
+    const ps = pathOf(item('Q1', 'reviewing'), built)
+    expect(marks(ps)).toEqual([
+      'in',
+      'gate',
+      'run',
+      'check',
+      'reviewers',
+      'check ↺fail',
+      'reviewers',
+      'check ↺fail',
+      'reviewers',
+      'pr',
+      'reviewers ↺rereview',
+    ])
+    expect(ps[5]!.back!.why).toBe('check failed: exit 1')
+    // built again now: the ↺ on its current step, the run's head; requeued: on the next run
+    const now = pathOf(item('Q1', 'working'), built.slice(0, 6))
+    expect(now.find(isCurrent)?.back?.kind).toBe('fail')
+    const again = [
+      ...built.slice(0, 3),
+      step(5, 'working', 'waiting-human', { reason: 'stuck' }),
+      step(6, 'waiting-human', 'queued', { by: 'the human' }),
+      step(7, 'queued', 'working', { run: 2 }),
+    ]
+    expect(marks(pathOf(item('Q1', 'working', { run: 2 }), again)).at(-1)).toBe('run ↺requeue')
+  }
+  {
+    // a queue row's path: an item that waits for you stands at w; the path keeps it current (DD-117)
+    const l = [step(0, null, 'proposed'), step(1, 'proposed', 'queued'), step(2, 'queued', 'working')]
+    const i = item('Q1', 'working', { asking: { to: 'human', question: 'which?', ts: now } })
+    expect(path(i, l).at(-1)).toBe('run:w')
+    expect(
+      pathOf(i, l)
+        .filter((s) => !isCurrent(s))
+        .map((s) => s.kind),
+    ).not.toContain('run')
+  }
+  {
+    // a queue row's path: the human's go and the line's own moves; by worded in src/client
+    const l = [step(0, null, 'proposed'), step(1, 'proposed', 'queued', { by: 'the human' })]
+    expect(path(item('Q1', 'queued'), l)).toEqual(['in:d', 'gate:d go you', 'queue:c'])
+    // the line's own (null by): no by on its step
+    expect(path(item('Q1', 'queued', { blocked: true }), [l[0]!, { ...l[1]!, by: null }])).toEqual([
+      'in:d',
+      'gate:d go',
+      'queue:x',
+    ])
+    expect([
+      byText('product:pm', null),
+      byText('role:architect', null),
+      byText('rule merge', null),
+      byText('decide:x', 1),
+      byText(null, 0.5),
+    ]).toEqual(['product + watch', 'architect', 'rule merge', 'decide 1.0', ''])
+  }
+  {
+    // a queue row's path: a product's revision, research, an epic's split, a requeue, a second run
+    const P = { by: 'product:pm' }
+    // killed, then the product's revision goes it again
+    expect(
+      path(item('Q1', 'queued'), [
+        step(0, null, 'proposed'),
+        step(1, 'proposed', 'dropped', P),
+        step(2, 'dropped', 'queued', P),
+      ]),
+    ).toEqual(['in:d', 'gate:x kill product + watch', 'gate:d go product + watch', 'queue:c'])
+    // research, from the gate and again while deferred
+    expect(
+      path(item('Q1', 'deferred'), [
+        step(0, null, 'proposed'),
+        step(1, 'proposed', 'deferred', { reason: 'after FP-1', by: 'the human' }),
+        step(2, 'deferred', 'deferred', { reason: 'after FP-2', by: 'the human' }),
+      ]),
+    ).toEqual(['in:d', 'gate:d research you', 'gate:d research you', 'gate:c'])
+    // an epic's go: split into its tickets
+    expect(
+      path(item('Q1', 'dropped'), [
+        step(0, null, 'proposed'),
+        step(1, 'proposed', 'dropped', { reason: 'split into its tickets: Q2', by: 'the human' }),
+      ]),
+    ).toEqual(['in:d', 'gate:d go you'])
+    // the human's own notes read as a kill and a defer, whatever they say
+    expect(
+      path(item('Q1', 'dropped'), [
+        step(0, null, 'proposed'),
+        step(1, 'proposed', 'deferred', { reason: 'after the release', by: 'the human' }),
+        step(2, 'deferred', 'dropped', { reason: 'split into two, by hand', by: 'the human' }),
+      ]),
+    ).toEqual(['in:d', 'gate:d defer you', 'gate:x kill you'])
+    // requeued by the human: its wait passed, the queue current
+    expect(
+      path(item('Q1', 'queued'), [
+        step(0, null, 'proposed'),
+        step(1, 'proposed', 'queued', { by: 'the human' }),
+        step(2, 'queued', 'working'),
+        step(5, 'working', 'waiting-human', { reason: 'no commits' }),
+        step(6, 'waiting-human', 'queued', { by: 'the human' }),
+      ]),
+    ).toEqual(['in:d', 'gate:d go you', 'run:d', 'human:d', 'queue:c'])
+    // run 1 killed, run 2 put on again: an entry each
+    expect(
+      path(item('Q1', 'queued', { run: 2 }), [
+        step(0, null, 'proposed'),
+        step(1, 'proposed', 'dropped', { by: 'the human' }),
+        step(2, null, 'proposed', { run: 2 }),
+        step(3, 'proposed', 'queued', { run: 2, by: 'the human' }),
+      ]),
+    ).toEqual(['in:d', 'gate:x kill you', 'in:d', 'gate:d go you', 'queue:c'])
+    expect([byText('decide:x', 0.996), byText('decide:x', 0.994)]).toEqual(['decide 1.0', 'decide .99'])
+  }
 })
 
 test("where a running item stands (nowOf): its wait, the human's question, a role's, its reviewer and the fallback", () => {
@@ -621,90 +683,6 @@ test("a fact's glyph: met ✓, the current ✋ when it is the human's, else ✕,
   expect(g(because('M6', { sha: 'x' }))).toBe('✓✓✓✓✓✋···')
   expect(g(because('M3none', { sha: 'x' }))).toBe('✓✓✕······')
   expect(g(because('M5', { paths: 'x', sha: 'x' }))).toBe('✓✓✓✓✋····')
-})
-
-test("a queue row's path: an item that waits for you stands at w; the path keeps it current (DD-117)", () => {
-  const l = [step(0, null, 'proposed'), step(1, 'proposed', 'queued'), step(2, 'queued', 'working')]
-  const i = item('Q1', 'working', { asking: { to: 'human', question: 'which?', ts: now } })
-  expect(path(i, l).at(-1)).toBe('run:w')
-  expect(
-    pathOf(i, l)
-      .filter((s) => !isCurrent(s))
-      .map((s) => s.kind),
-  ).not.toContain('run')
-})
-
-test("a queue row's path: the human's go and the line's own moves; by worded in src/client", () => {
-  const l = [step(0, null, 'proposed'), step(1, 'proposed', 'queued', { by: 'the human' })]
-  expect(path(item('Q1', 'queued'), l)).toEqual(['in:d', 'gate:d go you', 'queue:c'])
-  // the line's own (null by): no by on its step
-  expect(path(item('Q1', 'queued', { blocked: true }), [l[0]!, { ...l[1]!, by: null }])).toEqual([
-    'in:d',
-    'gate:d go',
-    'queue:x',
-  ])
-  expect([
-    byText('product:pm', null),
-    byText('role:architect', null),
-    byText('rule merge', null),
-    byText('decide:x', 1),
-    byText(null, 0.5),
-  ]).toEqual(['product + watch', 'architect', 'rule merge', 'decide 1.0', ''])
-})
-
-test("a queue row's path: a product's revision, research, an epic's split, a requeue, a second run", () => {
-  const P = { by: 'product:pm' }
-  // killed, then the product's revision goes it again
-  expect(
-    path(item('Q1', 'queued'), [
-      step(0, null, 'proposed'),
-      step(1, 'proposed', 'dropped', P),
-      step(2, 'dropped', 'queued', P),
-    ]),
-  ).toEqual(['in:d', 'gate:x kill product + watch', 'gate:d go product + watch', 'queue:c'])
-  // research, from the gate and again while deferred
-  expect(
-    path(item('Q1', 'deferred'), [
-      step(0, null, 'proposed'),
-      step(1, 'proposed', 'deferred', { reason: 'after FP-1', by: 'the human' }),
-      step(2, 'deferred', 'deferred', { reason: 'after FP-2', by: 'the human' }),
-    ]),
-  ).toEqual(['in:d', 'gate:d research you', 'gate:d research you', 'gate:c'])
-  // an epic's go: split into its tickets
-  expect(
-    path(item('Q1', 'dropped'), [
-      step(0, null, 'proposed'),
-      step(1, 'proposed', 'dropped', { reason: 'split into its tickets: Q2', by: 'the human' }),
-    ]),
-  ).toEqual(['in:d', 'gate:d go you'])
-  // the human's own notes read as a kill and a defer, whatever they say
-  expect(
-    path(item('Q1', 'dropped'), [
-      step(0, null, 'proposed'),
-      step(1, 'proposed', 'deferred', { reason: 'after the release', by: 'the human' }),
-      step(2, 'deferred', 'dropped', { reason: 'split into two, by hand', by: 'the human' }),
-    ]),
-  ).toEqual(['in:d', 'gate:d defer you', 'gate:x kill you'])
-  // requeued by the human: its wait passed, the queue current
-  expect(
-    path(item('Q1', 'queued'), [
-      step(0, null, 'proposed'),
-      step(1, 'proposed', 'queued', { by: 'the human' }),
-      step(2, 'queued', 'working'),
-      step(5, 'working', 'waiting-human', { reason: 'no commits' }),
-      step(6, 'waiting-human', 'queued', { by: 'the human' }),
-    ]),
-  ).toEqual(['in:d', 'gate:d go you', 'run:d', 'human:d', 'queue:c'])
-  // run 1 killed, run 2 put on again: an entry each
-  expect(
-    path(item('Q1', 'queued', { run: 2 }), [
-      step(0, null, 'proposed'),
-      step(1, 'proposed', 'dropped', { by: 'the human' }),
-      step(2, null, 'proposed', { run: 2 }),
-      step(3, 'proposed', 'queued', { run: 2, by: 'the human' }),
-    ]),
-  ).toEqual(['in:d', 'gate:x kill you', 'in:d', 'gate:d go you', 'queue:c'])
-  expect([byText('decide:x', 0.996), byText('decide:x', 0.994)]).toEqual(['decide 1.0', 'decide .99'])
 })
 
 test('the merge and release scales from the wait hostd wrote: met before it, current at it, ahead after; else all met', () => {

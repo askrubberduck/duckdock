@@ -1,21 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { createdKeys, createdLine, type Session } from '../protocol.ts'
-import {
-  answerPlan,
-  approvalQuestion,
-  askChanges,
-  askNetwork,
-  askWhat,
-  changeOf,
-  duckdockAsk,
-  diffChange,
-  planOf,
-  planSteps,
-  readLines,
-  toolArg,
-  toolLabel,
-} from './tools.ts'
+import { answerPlan, askChanges, askNetwork, changeOf, duckdockAsk, planOf, toolArg, toolLabel } from './tools.ts'
 
 test('a plan hand-off starts the new chat from the source, then denies it to that chat and stops it; a cut plan is no plan', async () => {
   const calls: [string, any][] = []
@@ -135,60 +121,6 @@ test("a ticket_create's result: the keys the clients read back are the lines mcp
   expect([...createdKeys(out)]).toEqual([['a b', 'DD-170']])
 })
 
-test('an Edit diffs old_string against new_string by line, numbered from a cat -n result', () => {
-  const ch = changeOf(
-    'Edit',
-    { file_path: 'a.ts', old_string: 'a\n\nb', new_string: 'a\nx\n\nc' },
-    '    10\ta\n    11\tx',
-  )!
-  expect([ch.path, ch.add, ch.del]).toEqual(['a.ts', 2, 1])
-  expect(show(ch.lines)).toEqual(['10 a', '11+x', '12 ', '12-b', '13+c'])
-  expect(show(changeOf('Edit', { old_string: 'a\nb', new_string: 'a\nc' })!.lines)).toEqual([' a', '-b', '+c'])
-})
-
-test("MultiEdit, Write and codex's unified diff; other tools have no change", () => {
-  expect(
-    changeOf('MultiEdit', {
-      edits: [
-        { old_string: 'a', new_string: 'b' },
-        { old_string: 'c', new_string: '' },
-      ],
-    })!
-      .lines.map((l) => l.k)
-      .join(''),
-  ).toBe('-+-+')
-  expect(show(changeOf('Write', { file_path: 'w', content: 'x\ny\n' })!.lines)).toEqual(['1 x', '2 y'])
-  const cx = changeOf(
-    'Edit',
-    { changes: [{ path: 'p.ts', kind: 'update' }] },
-    '--- a/p.ts\n+++ b/p.ts\n@@ -4,2 +4,2 @@\n k\n-o\n+n',
-  )!
-  expect([cx.path, show(cx.lines)]).toEqual(['p.ts', ['4 k', '5-o', '5+n']])
-  expect(changeOf('Bash', { command: 'ls' })).toBeNull()
-})
-
-test("a result's diff numbers the lines, its files' paths joined; a cut one keeps the whole totals", () => {
-  const hunks = [{ oldStart: 7, newStart: 8, lines: [' k', '-o', '+n', '\\ No newline at end of file'] }]
-  const ch = diffChange([{ path: 'a', hunks }])
-  expect([ch.path, ch.write, ch.add, ch.del, show(ch.lines)]).toEqual(['a', false, 1, 1, ['8 k', '8-o', '9+n']])
-  expect(diffChange([{ path: 'a', write: true, hunks: [{ oldStart: 0, newStart: 1, lines: ['+x'] }] }]).write).toBe(
-    true,
-  )
-  expect(
-    diffChange([
-      { path: 'a', hunks },
-      { path: 'b', hunks: [{ oldStart: 0, newStart: 0, lines: ['-p', '+q'] }] },
-    ]).path,
-  ).toBe('a, b')
-  const capped = diffChange([{ path: 'a', hunks }], { add: 90, del: 70 })
-  expect([capped.capped, capped.add, capped.del]).toEqual([true, 90, 70])
-  expect(diffChange([{ path: 'a', hunks: [] }], { add: 500, del: 0 })).toMatchObject({
-    capped: true,
-    add: 500,
-    lines: [],
-  })
-})
-
 test("a removed '-- x' line is a line, not a header; the next file's headers are not lines", () => {
   const d =
     '--- a/p.sql\n+++ b/p.sql\n@@ -1,2 +1,1 @@\n--- comment\n k\n\\ No newline at end of file\n--- a/q\n+++ b/q\n@@ -3 +3 @@\n-o\n+n'
@@ -200,25 +132,6 @@ test("a removed '-- x' line is a line, not a header; the next file's headers are
   ])
 })
 
-test('a long edit diffs only its changed middle', () => {
-  const a = Array.from({ length: 1200 }, (_, i) => `l${i}`)
-  const b = a.map((l, i) => (i === 600 ? 'changed' : l))
-  const ch = changeOf('Edit', { old_string: a.join('\n'), new_string: b.join('\n') })!
-  expect([ch.add, ch.del, ch.lines.length]).toEqual([1, 1, 8])
-})
-
-test('Read counts numbered lines', () => {
-  expect(readLines('     1→a\n     2→b\n<system-reminder>x</system-reminder>')).toBe(2)
-  expect(readLines('plain\ntext\n')).toBe(2)
-  expect(readLines('')).toBe(0)
-})
-
-test("a plan's steps are its top-level numbered items, else its top-level bullets", () => {
-  expect(planSteps('## Plan\n\n1. a\n   - detail\n2) b\n10. c')).toBe(3)
-  expect(planSteps('- a\n  - nested\n* b')).toBe(2)
-  expect(planSteps('Just do it.')).toBe(0)
-})
-
 test('codex approval extras: a rename shows both paths, a network ask its URL', () => {
   const cs = askChanges('Edit', {
     changes: [{ path: 'a.ts', kind: { type: 'update', move_path: 'b.ts' }, diff: '@@ -1 +1 @@\n-x\n+y' }],
@@ -228,11 +141,4 @@ test('codex approval extras: a rename shows both paths, a network ask its URL', 
     'https://example.com',
   )
   expect(askNetwork({ command: 'ls' })).toBeUndefined()
-})
-
-test('antigravity run_command approval asks the bash question and displays CommandLine', () => {
-  expect(approvalQuestion({ tool: 'run_command', input: { CommandLine: 'ls -la' } })).toBe(
-    approvalQuestion({ tool: 'Bash', input: { command: 'ls -la' } }),
-  )
-  expect(askWhat({ CommandLine: 'ls -la', WaitMsBeforeAsync: 5000 })).toBe('ls -la')
 })

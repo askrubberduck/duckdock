@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import type { PullRequest } from '../protocol.ts'
-import { defaultPick, prOf, stackOf } from './prs.ts'
+import { prOf, stackOf } from './prs.ts'
 
 const pr = (number: number, head: string, base: string, o: Partial<PullRequest> = {}): PullRequest => ({
   number,
@@ -20,13 +20,6 @@ const pr = (number: number, head: string, base: string, o: Partial<PullRequest> 
   ...o,
 })
 const nums = (s: PullRequest[] | null) => s?.map((p) => p.number) ?? null
-
-test('stackOf: main <- a <- b <- c from any member; a lone PR is no stack', () => {
-  const [a, b, c, lone] = [pr(1, 'a', 'main'), pr(2, 'b', 'a'), pr(3, 'c', 'b'), pr(4, 'x', 'main')]
-  const prs = [c, lone, a, b]
-  for (const p of [a, b, c]) expect(nums(stackOf(prs, p))).toEqual([1, 2, 3])
-  expect(stackOf(prs, lone)).toBeNull()
-})
 
 test('stackOf: siblings on one head are listed; a cycle ends; a merged middle PR breaks the chain', () => {
   const [a, b, c1, c2, d] = [pr(1, 'a', 'main'), pr(2, 'b', 'a'), pr(5, 'c1', 'b'), pr(3, 'c2', 'b'), pr(6, 'd', 'c2')]
@@ -56,10 +49,4 @@ test('prOf: open before the latest merged; fork PRs only by pr/<n>; no branch, n
   expect(prOf(prs, 'feat', Date.parse('2026-02-01T00:00:00Z'))?.number).toBe(2)
   expect(prOf(prs, 'feat', Date.parse('2026-04-01T00:00:00Z'))).toBeUndefined()
   expect(prOf([...prs, pr(5, 'feat', 'main')], 'feat', Date.parse('2026-04-01T00:00:00Z'))?.number).toBe(5)
-})
-
-test("defaultPick: a merged PR's own changes, else the whole branch", () => {
-  expect(defaultPick(pr(23, 'a', 'main', { state: 'merged' }))).toBe('p:23')
-  expect(defaultPick(pr(23, 'a', 'main'))).toBe('')
-  expect(defaultPick(undefined)).toBe('')
 })

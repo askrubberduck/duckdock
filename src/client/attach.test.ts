@@ -1,18 +1,16 @@
 import { expect, test } from 'bun:test'
 
 import { uploaded } from './attach.ts'
-import type { Client } from './types.ts'
+import { createMockClient } from './mock.ts'
 
+// A send's attachments go up in blob chunks (1 MiB) before the message: the composer's bar reads done of total,
+// from 0, across every attachment.
 test('uploaded reports chunked progress from 0 to total across attachments', async () => {
   const seen: [number, number][] = []
-  const call = (async (_host: string, m: string) => {
-    expect(m).toBe('blob.write')
-    return { token: 'tok-1' }
-  }) as unknown as Client['call']
   const big = 'A'.repeat((1 << 20) + 12) // 2 chunks
   await uploaded(
-    call,
-    'h',
+    createMockClient().call,
+    'local',
     { images: [{ mime: 'image/png', data: big, name: 'a.png', n: 1 }], files: [{ data: 'BBBB', name: 'b.txt', n: 2 }] },
     (done, total) => seen.push([done, total]),
   )

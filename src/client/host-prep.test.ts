@@ -89,7 +89,7 @@ test('a bad value runs nothing', () => {
 
 // The command survives the shell that parses it: the script and each arg arrive as sent. The auth key goes only
 // through its 0600 file, and the file is gone after the run, also after a failed step.
-test('prepCommand runs the script with its args', () => {
+test('the Tailscale auth key: a 0600 file the script reads, never on stdout, gone after a pass and after a failed step', () => {
   const h = fakeHost()
   const upload = () => {
     const u = h.run(['sh', '-c', authKeyUpload], 'tskey-auth-secret\n')

@@ -1,20 +1,17 @@
 import { afterAll, afterEach, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { t } from '../i18n/index.ts'
-import { until } from '../test-hostd.ts'
+import { alive, sh, until } from '../test-hostd.ts'
 import { endLogins, freePort, hostForward, hostUnforward, resetLoginsForTests } from './hostlogin.ts'
 
 // hostForward (a view's port, for the app's iframe): ssh stand-ins. One takes -L's local port as ssh would, and records
 // its argv and pid per start.
 const dir = mkdtempSync(join(tmpdir(), 'dd-forward-'))
-const sh = (name: string, body: string) => (
-  writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }),
-  join(dir, name)
-)
 const tunnel = sh(
+  dir,
   'ssh-forward',
   `printf '%s\\n' "$@" > "${dir}/args"
 while [ $# -gt 0 ]; do [ "$1" = -L ] && p=\${2#127.0.0.1:} && p=\${p%%:*}; h=$1; shift; done
@@ -34,13 +31,6 @@ const starts = () =>
     .trimEnd()
     .split('\n')
     .map((l) => l.split(' ').map(Number) as [number, number, number])
-const alive = (pid: number) => {
-  try {
-    return process.kill(pid, 0)
-  } catch {
-    return false
-  }
-}
 
 test("a host's port forwarded here on the same number, one ssh -L per host and port while it is up; a client exiting closes it", async () => {
   rmSync(join(dir, 'starts'), { force: true })
@@ -111,7 +101,7 @@ test('the port taken here: another one; ssh failing: why', async () => {
   } finally {
     busy.stop(true)
   }
-  process.env.DUCKDOCK_SSH = sh('ssh-fails', "echo 'Permission denied (publickey).' >&2; exit 255")
+  process.env.DUCKDOCK_SSH = sh(dir, 'ssh-fails', "echo 'Permission denied (publickey).' >&2; exit 255")
   try {
     await expect(hostForward('box', freePort())).rejects.toThrow(
       t('open.tunnelFailed', { host: 'box', error: 'Permission denied (publickey).' }),

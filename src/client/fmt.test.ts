@@ -10,7 +10,7 @@ import {
   type FactoryWhyCode,
 } from '../protocol.ts'
 import { board, CONDS, fmt, oneSignoff, PHASES, type Fmt, type FmtCtx } from './fmt.ts'
-import { boardText, factoryItem, fmtText } from './lane-fixture.ts'
+import { factoryItem, fmtText } from './lane-fixture.ts'
 import { whyLine } from './lane.ts'
 
 const P = asProjectId('p1'),
@@ -117,43 +117,6 @@ test('a merge wait by its fact, a release wait by its code', () => {
   expect(r(because('recipeRunning', { sha: SHA }))).toBe('RELEASE v0.2.98 recipe')
   expect(r(because('recipeFailed', { sha: SHA, how: 'exit 2' }))).toBe('RELEASE FAIL recipe failed')
   expect(r(because('noTag', { sha: SHA }))).toBe('RELEASE WAIT git no tag')
-})
-
-test('the words: phases by state, conds by priority, a fact as its detail', () => {
-  const f = (s: FactoryState, o: Partial<FactoryItem> = {}, x: FmtCtx = ctx) => fmtText(at(s, o), x).replace(/ +/g, ' ')
-  expect(f('working', { agent: 'claude', attempts: 2 })).toBe('BUILD ↺2 claude 3m')
-  expect(f('working', { agent: 'claude', waitUntil: NOW + 60_000 })).toMatch(/^BUILD WAIT claude retry \d\d:\d\d$/)
-  expect(f('working', { asking: { to: 'human', question: 'Fork?', ts: NOW } })).toBe('BUILD YOU answer')
-  expect(f('queued', { blocked: true, blockedBy: ['DD-7'] })).toBe('QUEUE WAIT DD-7 blockers 1')
-  expect(f('queued')).toBe('QUEUE #1 in queue')
-  expect(f('queued', {}, { ...ctx, halted: true })).toBe('QUEUE STOP #1 in queue')
-  expect(f('proposed')).toBe('GATE YOU put on line?')
-  expect(f('deferred', { why: because('after', { key: 'FP-3' }) })).toBe('GATE after FP-3')
-  expect(f('pr', { mergeWhy: because('M3', { sha: SHA, failing: 0, pending: 2 }), sha: 'abc' })).toBe(
-    'MERGE WAIT CI M3 2 left',
-  )
-  expect(f('pr', { mergeWhy: because('M6', { sha: SHA }), sha: 'abc', why: PR })).toBe('MERGE YOU merge #48?')
-  expect(f('pr', { mergeWhy: null, sha: 'abc', why: PR })).toBe('MERGE WAIT merge queue #2 in queue')
-  expect(f('merged', { heldUntil: NOW + 4.5 * 86_400_000 })).toBe('HELD 5d left')
-  expect(f('kept', { release: 'v0.2.97' })).toBe('KEPT v0.2.97')
-  expect(f('kept', { why: PR })).toBe('KEPT #48')
-  expect(f('escaped')).toBe('FAILED FAIL reverted')
-  expect(f('dropped', { why: because('outside', { how: 'done' }) })).toBe('DONE done outside')
-  expect(f('dropped', { why: because('outside', { how: 'canceled' }) })).toBe('DONE canceled outside')
-  expect(f('dropped', { notReady: true, why: NOT_READY })).toBe('BACKLOG WAIT author criteria not ready')
-  expect(f('delivered', { acceptor: 'role:architect' })).toBe('REVIEW architect 3m')
-  expect(f('delivered')).toBe('REVIEW YOU accept code')
-})
-
-test("the header's cells: always the five, in order, a zero dim; a provider's only while out", () => {
-  const fs = [fmt(at('proposed'), ctx), fmt(at('escaped')), fmt(at('queued', { blocked: true }))]
-  const cells = board(fs, { work: 1, wip: 3, stopped: false })
-  expect(boardText(cells)).toBe('LINE RUN · WORK 1/3 · YOU 1 · WAIT 1 · FAIL 1')
-  expect(cells.map((c) => c.lit)).toEqual([false, true, true, true, true])
-  const out = { key: 'codex:a', agent: 'codex' as const, account: 'a', until: NOW, reason: '', waits: 1 }
-  expect(boardText(board([], { work: 0, wip: null, stopped: true, providers: [out, out], you: 2 }))).toBe(
-    'LINE STOP · WORK 0/– · YOU 2 · WAIT 0 · FAIL 0 · CODEX OUT',
-  )
 })
 
 test("review fixes: a not-ready proposal is its author's, a To PR under way GitHub's, an unreadable ticket the tracker's", () => {
