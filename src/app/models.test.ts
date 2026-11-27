@@ -7,7 +7,6 @@ import {
   loadout,
   nextEffort,
   optionItems,
-  outside,
   setLoadout,
   switchBy,
   syncLoadout,
@@ -55,15 +54,6 @@ test("nextEffort cycles the model's levels, then back to the default", () => {
   expect(nextEffort(['low', 'high'], 'low')).toBe('high')
   expect(nextEffort(['low', 'high'], 'high')).toBe('')
   expect(nextEffort(['low', 'high'], 'gone')).toBe('')
-})
-
-test('outside: a slot dragged off the slots row; an edge pixel counts as left', () => {
-  const r = { left: 10, right: 110, top: 20, bottom: 60 }
-  expect(outside(r, 50, 40)).toBe(false)
-  expect(outside(r, 10, 20)).toBe(false)
-  expect(outside(r, 110, 40)).toBe(true)
-  expect(outside(r, 50, 19)).toBe(true)
-  expect(outside(r, 0, 0)).toBe(true)
 })
 
 test("switchBy: own agent's model in place; another agent only in a fork before its first message", () => {

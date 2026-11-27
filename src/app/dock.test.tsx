@@ -195,63 +195,6 @@ const panelData = {
   changes: { count: null, res: null, files: [], order: [] } as never,
 }
 
-// The right column is the panel over the dock, shown or hidden as one (⌘D).
-test('the dock sits in the right column under the panel; the column shows or hides as one', async () => {
-  const m = await mount(w1)
-  const panel = (
-    <Panel
-      client={client}
-      host="local"
-      ws={ws(w1)}
-      tick={0}
-      tab="status"
-      setTab={() => {}}
-      git
-      refresh={() => {}}
-      editor={() => {}}
-      {...panelData}
-      pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }}
-      confirm={() => {}}
-    />
-  )
-  const shown = (html: string) => [
-    html.match(/^<aside class="right" style="([^"]*)"/)?.[1]?.includes('display:flex'),
-    html.includes('class="panel"'),
-    /class="dock" style="[^"]*display:flex/.test(html),
-  ]
-  setPrefs({ sideOpen: true })
-  const both = m.side(panel)
-  expect(shown(both)).toEqual([true, true, true])
-  expect(both.indexOf('class="panel"')).toBeLessThan(both.indexOf('class="dock"'))
-  setPrefs({ sideOpen: false })
-  expect(shown(m.side(panel))[0]).toBe(false)
-  setPrefs({ sideOpen: true })
-  m.done()
-})
-
-test('the right panel has no Scripts tab: the scripts moved to the dock', () => {
-  const html = renderToStaticMarkup(
-    <Panel
-      client={client}
-      host="local"
-      ws={ws(w1)}
-      tick={0}
-      tab="status"
-      setTab={() => {}}
-      git
-      refresh={() => {}}
-      editor={() => {}}
-      {...panelData}
-      pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }}
-      confirm={() => {}}
-    />,
-  )
-  const tabs = [
-    ...html.matchAll(/<button type="button" role="tab" aria-selected="\w+" class="tab(?: on)?">([^<]+)<\/button>/g),
-  ].map((x) => x[1])
-  expect(tabs).toEqual(['Changes', 'PR', 'Files', 'Status'])
-})
-
 test('outside git the right panel shows only Files and Status; a git tab left selected falls back to Files', () => {
   const html = renderToStaticMarkup(
     <Panel

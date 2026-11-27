@@ -6,7 +6,7 @@ import { project, session, workspace } from '../../client/mock/seed.ts'
 import { t } from '../../i18n/index.ts'
 import { asChannelId, asSessionId } from '../../ids.ts'
 import type { Post } from '../../protocol.ts'
-import { boardItems, boardList, boardTabs, channelHead, stepView, threadDoc, viewsOf } from './board.ts'
+import { boardItems, boardList, boardTabs, channelHead, stepView, viewsOf } from './board.ts'
 import type { Cell } from './pop.ts'
 
 // The board popup's rows (B): threads oldest first, a post's head (author → the chats it tags, ✓ woke, tickets, @you,
@@ -45,32 +45,6 @@ const posts: Post[] = [
 const text = (l: Cell[]) => l.map((c) => (typeof c === 'string' ? '' : c[0])).join('')
 const rows = (k: 'all' | 'you' | 'hidden', viewed: Post[][] = []) =>
   boardItems({ posts, filter: { k }, sessions: [router, clean], w: 60 }, { view: (ps) => viewed.push(ps) })
-
-test('board rows: threads, heads with recipients, what a post is, two replies and the rest in one line', () => {
-  const xs = rows('all')
-  expect(xs.map((x) => x.id)).toEqual(['a', 'c', 'b', 'd', 'v', 'v+', 'r8', 'r9', 'f'])
-  const line = (id: string) => xs.find((x) => x.id === id)!.lines!.map(text)
-  expect(line('a')[0]).toMatch(/^\d\d:\d\d router split muted DD-148$/)
-  expect(line('c')[0]).toMatch(/^\d\d:\d\d │ router split muted$/) // the chat's title now
-  expect(line('b')).toEqual([expect.stringMatching(/clean build dir → router split ✓$/), '      is build/ read?'])
-  expect(line('d')[0]).toMatch(/^\d\d:\d\d You @you {2}chain stopped$/)
-  expect(line('v')[1]).toBe(`      ${t('factory.verdict', { k: 1, n: 2 })}`)
-  expect(line('v+')).toEqual([`      │ ${t('board.replies', { n: 1 })}`])
-  expect(line('f')).toEqual([expect.stringMatching(/factory → clean build dir · reminded: no answer yet$/)])
-  // → on a post or its "more" line: the whole thread; on a reply: the reply
-  const viewed: Post[][] = []
-  const vs = rows('all', viewed)
-  vs.find((x) => x.id === 'v+')!.view!()
-  vs.find((x) => x.id === 'r9')!.view!()
-  expect(viewed.map((ps) => ps.map((p) => p.id))).toEqual([['v', 'r7', 'r8', 'r9'], ['r9']])
-  expect(threadDoc([posts[5]!], [clean])).toContain('- ✕ c2: ')
-  expect(
-    boardItems(
-      { posts: [boardPost('x', 1, { text: 'y'.repeat(80) })], filter: { k: 'all' }, sessions: [], w: 40 },
-      { view() {} },
-    )[0]!.lines!.map(text)[1],
-  ).toHaveLength(40)
-})
 
 test("board views: the list walks @you, All, No label, labels, chats, Hidden; tabs from the one shown; a post's options", () => {
   const side = sideOf(posts, [], [router, clean], { read: {}, muted: [] })

@@ -212,16 +212,17 @@ test("the project's writing style: a saved one, set back to the host's, saves it
   expect(saved).toMatchObject({ style: null })
 })
 
-test("settings' repositories: one row per origin across hosts, a folder its host's; a project's deep link opens its repo there", async () => {
+// Settings opened by a deep link (init): the repositories' nav, a repo's sub-pages and a host's tabs.
+test("deep links: a project's opens its repo (one row per origin, a folder its host's), a sec the sub-page or the host tab that holds it", async () => {
   const mock = createMockClient()
   const was = state.hosts
   state.hosts = mock.hosts()
-  try {
-    const r = await host(() =>
+  const open = (init: Parameters<typeof Settings>[0]['init']) =>
+    host(() =>
       Settings({
         client: { call: mock.call, ...noDock } as never,
         tickets: mockTickets() as never,
-        init: { tab: 'project', host: 'server-1', project: 'server-1/p5' },
+        init,
         close() {},
         login() {},
         logout() {},
@@ -232,52 +233,30 @@ test("settings' repositories: one row per origin across hosts, a folder its host
         fileItems: () => [],
       }),
     )
-    const nav = r.find((e) => e.props.className?.startsWith?.('ghost nav-item') && e.key?.startsWith('r/'))
-    expect(nav.map((e) => text(e.props.children))).toEqual([
+  type R = Awaited<ReturnType<typeof open>>
+  const nav = (r: R, at: string) =>
+    r
+      .find((e) => e.props.className?.startsWith?.('ghost nav-item') && e.key?.startsWith(at))
+      .map((e) => [e.key, !!e.props['aria-current']])
+  const tabs = (r: R) => r.find((e) => e.type === Tab).map((e) => [text(e.props.children), e.props.on])
+  const h2 = (r: R) => text(r.find((e) => e.type === 'h2')[0]!.props.children)
+  try {
+    const r = await open({ tab: 'project', host: 'server-1', project: 'server-1/p5' })
+    const repos = r.find((e) => e.props.className?.startsWith?.('ghost nav-item') && e.key?.startsWith('r/'))
+    expect(repos.map((e) => text(e.props.children))).toEqual([
       'demolocalserver-1',
       'notes · local',
       'legacylocal',
       'appserver-1',
     ])
-    expect(nav.filter((e) => e.props['aria-current']).map((e) => e.key)).toEqual(['r/o:github.com/me/demo'])
-    expect(text(r.find((e) => e.type === 'h2')[0]!.props.children)).toContain(t('settings.on', { host: 'server-1' }))
-    expect(r.find((e) => e.type === Tab).map((e) => [text(e.props.children), e.props.on])).toEqual([
+    expect(nav(r, 'r/').filter(([, on]) => on)).toEqual([['r/o:github.com/me/demo', true]])
+    expect(h2(r)).toContain(t('settings.on', { host: 'server-1' }))
+    expect(tabs(r)).toEqual([
       ['local', false],
       ['server-1', true],
     ])
-    r.done()
-  } finally {
-    state.hosts = was
-  }
-})
-
-test("a repo's sub-pages: listed under the open repo only, Git by default; a deep link's sec opens the page that holds it", async () => {
-  const mock = createMockClient()
-  const was = state.hosts
-  state.hosts = mock.hosts()
-  const open = (sec?: string) =>
-    host(() =>
-      Settings({
-        client: { call: mock.call, ...noDock } as never,
-        tickets: mockTickets() as never,
-        init: { tab: 'project', host: 'server-1', project: 'server-1/p5', sec },
-        close() {},
-        login() {},
-        logout() {},
-        install() {},
-        addHost() {},
-        reconnect() {},
-        openFile() {},
-        fileItems: () => [],
-      }),
-    )
-  const subs = (r: Awaited<ReturnType<typeof open>>) =>
-    r
-      .find((e) => e.props.className?.startsWith?.('ghost nav-item') && e.key?.startsWith('s/'))
-      .map((e) => [e.key, !!e.props['aria-current']])
-  try {
-    const r = await open()
-    expect(subs(r)).toEqual([
+    // its sub-pages, under the open repo only, Git by default
+    expect(nav(r, 's/')).toEqual([
       ['s/git', true],
       ['s/env', false],
       ['s/scripts', false],
@@ -286,46 +265,19 @@ test("a repo's sub-pages: listed under the open repo only, Git by default; a dee
       ['s/misc', false],
     ])
     r.done()
-    const h = await open('trust')
-    expect(subs(h).filter(([, on]) => on)).toEqual([['s/hosts', true]])
-    expect(text(h.find((e) => e.type === 'h2')[0]!.props.children)).toContain(t('settings.repo.hosts'))
-    h.done()
-  } finally {
-    state.hosts = was
-  }
-})
-
-test("a host's page opens on its overview; a deep link to its checkpoints opens the behaviour tab", async () => {
-  const mock = createMockClient()
-  const was = state.hosts
-  state.hosts = mock.hosts()
-  const open = (sec?: string) =>
-    host(() =>
-      Settings({
-        client: { call: mock.call, ...noDock } as never,
-        tickets: mockTickets() as never,
-        init: { tab: 'host', host: 'server-1', sec },
-        close() {},
-        login() {},
-        logout() {},
-        install() {},
-        addHost() {},
-        reconnect() {},
-        openFile() {},
-        fileItems: () => [],
-      }),
-    )
-  const tabs = (r: Awaited<ReturnType<typeof open>>) =>
-    r.find((e) => e.type === Tab).map((e) => [text(e.props.children), e.props.on])
-  try {
-    const r = await open()
-    expect(tabs(r)).toEqual([
+    const sec = await open({ tab: 'project', host: 'server-1', project: 'server-1/p5', sec: 'trust' })
+    expect(nav(sec, 's/').filter(([, on]) => on)).toEqual([['s/hosts', true]])
+    expect(h2(sec)).toContain(t('settings.repo.hosts'))
+    sec.done()
+    // a host's page opens on its overview; its checkpoints on the behaviour tab
+    const hp = await open({ tab: 'host', host: 'server-1' })
+    expect(tabs(hp)).toEqual([
       [t('settings.hostTab.overview'), true],
       [t('settings.hostTab.ssh'), false],
       [t('settings.hostTab.env'), false],
     ])
-    r.done()
-    const c = await open('checkpoints')
+    hp.done()
+    const c = await open({ tab: 'host', host: 'server-1', sec: 'checkpoints' })
     expect(tabs(c).filter(([, on]) => on)).toEqual([[t('settings.hostTab.env'), true]])
     expect(c.find((e) => e.type === EnvTab)).toHaveLength(1)
     c.done()

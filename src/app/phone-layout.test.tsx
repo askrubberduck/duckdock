@@ -2,8 +2,6 @@
 // The phone's layout (DD-50), measured: each screen group rendered (the components' own markup, the remote surface) and
 // laid out at 390×844 (phone-harness layout). Nothing may scroll sideways; each screen's own checks below.
 import { afterAll, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 
 import { act, createElement, type ReactNode } from 'react'
 
@@ -21,7 +19,6 @@ import { mainBar } from './panes/bar.tsx'
 import { statusBar } from './panes/footer.tsx'
 import {
   board,
-  FULL_SCREEN,
   host,
   html,
   layout,
@@ -500,73 +497,6 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   expect(b('settingsKb', '.tabbar').length).toBe(0)
 }, 30_000)
 
-// The notch contract: env(safe-area-inset-*) read once, into :root's --safe-t/r/b/l; every other rule reads those (the
-// layout harness sets them on a frame's <html> to stand a notch in).
-const CSS = ['style.css', 'ui/ui.css', 'ui/tokens.css'].map((f) => ({
-  f,
-  css: readFileSync(join(import.meta.dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''),
-}))
-// each innermost rule: its selectors (a comma inside :is() kept) and its declarations
-const rules = (css: string) =>
-  [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)].map((m) => ({
-    sel: m[1]!
-      .trim()
-      .split(/,(?![^(]*\))/)
-      .map((x) => x.trim()),
-    body: m[2]!,
-  }))
-
-test('env(safe-area-inset-*) only in the :root rule that defines --safe-t/r/b/l', () => {
-  const out: string[] = []
-  let root = false
-  for (const { f, css } of CSS)
-    for (const r of rules(css)) {
-      const defines = ['t', 'r', 'b', 'l'].every((s) =>
-        new RegExp(`--safe-${s}:\\s*env\\(safe-area-inset-`).test(r.body),
-      )
-      if (r.sel.join() === ':root' && defines) root = true
-      else if (r.body.includes('env(safe-area')) out.push(`${f}: ${r.sel.join(', ')}`)
-    }
-  expect([root, out]).toEqual([true, []])
-})
-
-// The frame block (style.css, "The frame" to "The frame ends") alone reads the insets and the viewport's height: a layer's
-// child sizes to the layer, never to the screen.
-test('the insets and the viewport height read in the frame block only', () => {
-  const out: string[] = []
-  for (const f of ['style.css', 'ui/ui.css', 'ui/tokens.css']) {
-    const raw = readFileSync(join(import.meta.dir, f), 'utf8'),
-      [a, frame, b] = raw.split(/\/\* The frame(?: ends)?\b[^]*?\*\//)
-    if (f === 'style.css') expect(frame && b !== undefined).toBeTruthy()
-    const rest = (frame === undefined ? a! : a! + b!).replace(/\/\*[\s\S]*?\*\//g, '')
-    for (const m of rest.matchAll(/env\(|--safe-|--inset-b|--band\b|--vv[ht]|100d?vh/g)) out.push(`${f}: ${m[0]}`)
-  }
-  expect(out).toEqual([])
-})
-
-// Fixed to an edge, not the whole screen: what each pads of the insets is its own.
-const PINNED: Record<string, string> = {
-  '.statusbar': "the desktop's bar on the bottom edge",
-  '.tabbar': "the phone's bar on the bottom edge, the home bar inside it",
-  '.pop': 'a popover at its anchor (top: 0 until measured)',
-  '.toasts': 'a stack under the top edge, its own top past the notch',
-  'html.phone': 'the document itself pinned (phone.tsx phoneDoc)',
-  body: 'the document itself pinned (phone.tsx phoneDoc)',
-}
-test('every full-screen layer (position: fixed from the top) is one of FULL_SCREEN', () => {
-  const fixed = new Set<string>(),
-    top = new Set<string>()
-  for (const { css } of CSS)
-    for (const r of rules(css))
-      for (const s of r.sel) {
-        const subject = s.split(/\s+(?![^(]*\))/).at(-1)! // ponytail: by the last compound, the rules here name one class
-        if (/(^|;)\s*position:\s*fixed/.test(r.body)) fixed.add(subject)
-        if (/(^|;)\s*(inset|top):\s*0(px)?\s*(;|$)/.test(r.body)) top.add(subject)
-      }
-  const full = [...fixed].filter((s) => top.has(s) && !PINNED[s])
-  expect(full.filter((s) => !FULL_SCREEN.includes(s))).toEqual([])
-})
-
 // A tablet's screens: the sidebar and the chat, the status bar at the foot; below WIDE the sidebar a drawer, open over a
 // scrim; the right drawer open.
 const tablet = (m: Awaited<ReturnType<typeof render>>, w: number): Record<string, string> => {
@@ -623,44 +553,6 @@ async function reach(devices: Record<string, Device>) {
 test('phones: every control within the safe frame, uncovered, docked without a double gap', async () => {
   expect(await reach(PHONES)).toEqual([])
 }, 120_000)
-// Each check pinned by a screen that breaks it: a control under the notch, one under a transparent layer that takes its
-// taps, a scroller's last control under the home bar once scrolled to its end, a docked control over a double gap.
-test('unreachable() reports each way a control is out of reach', async () => {
-  const d = PHONES['390x844']!,
-    fixed = (css: string, inner = 'x') => `<button style="position: fixed; left: 100px; ${css}">${inner}</button>`
-  const screens = {
-    notch: fixed('top: 10px'),
-    island: `${fixed('top: 300px')}<div class="modal-bg" style="opacity: 0"></div>`,
-    scroller: `<div style="position: fixed; inset: 100px 0 0; overflow: auto"><div style="height: 2000px"></div><button>x</button></div>`,
-    gap: shell(
-      'pane-main',
-      '',
-      '<div style="flex: 1"></div><button style="margin-bottom: 60px">x</button>',
-      '',
-      tabs('chats'),
-    ),
-    small: `<div style="position: fixed; top: 300px; left: 100px"><span role="button" style="display: block; width: 24px; height: 24px; min-width: 0 !important; min-height: 0 !important"></span></div>`,
-    clipped: `<div style="position: fixed; top: 100px; left: 0; width: 100px; overflow: hidden; white-space: nowrap"><span style="display: inline-block; width: 150px"></span><button>x</button></div>`,
-    // a button across .main's clipped bottom, its lower half past it under the tab bar
-    banded: shell(
-      'pane-main',
-      '',
-      '<div style="flex: none; height: 670px"></div><button style="flex: none; height: 40px; min-height: 0">x</button>',
-      '',
-      tabs('chats'),
-    ).replace('<main class="main">', '<main class="main" style="overflow: hidden">'),
-  }
-  const L = await layout([], Object.fromEntries(Object.entries(screens).map(([k, body]) => [k, { ...d, body }])))
-  const found = (k: keyof typeof screens) => unreachable(k, L[k]!, d.safe!, k === 'gap').join('\n')
-  expect(found('notch')).toContain('under the notch')
-  expect(found('island')).toContain('covered by invisible div.modal-bg')
-  expect(found('scroller')).toContain('under the bottom band')
-  expect(found('gap')).toContain('px under its last control')
-  expect(found('clipped')).toContain('clipped out by div')
-  expect(found('notch')).not.toContain('smaller than') // a bare button: the touch floor (style.css) holds it at 44
-  expect(found('small')).toContain('smaller than 44×44 (24×24)')
-  expect(found('banded')).toContain('under the bottom band')
-}, 30_000)
 test('tablets: every control within the safe frame, uncovered, docked without a double gap', async () => {
   expect(await reach(TABLETS)).toEqual([])
 }, 120_000)

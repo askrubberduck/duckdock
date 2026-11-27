@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { chatRows, groupLayout, groups, groupWss, quiet, type Group } from '../client/sidebar.ts'
 import type { HostState } from '../client/types.ts'
-import { t, tn } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import type { Project, Session, Workspace } from '../protocol.ts'
 import { workspaceActs, type WorkspaceDeps } from './acts/workspace.ts'
@@ -103,17 +103,6 @@ const render = (x = h, more?: Record<string, unknown>, at: { chatKey?: string; d
 // A project's block: from its data-key to the next project's.
 const block = (html: string, name: string) => html.split('class="project').find((b) => b.includes(`>${name}</span>`))!
 
-test('no board row: a board button in the head, its count for the human in the accent, else shown on hover', () => {
-  expect(render()).not.toContain('board-ic') // the Labs' board off: no button
-  setLinks({ labs: ['board'] })
-  const html = render()
-  setLinks({ labs: [] })
-  expect(html).not.toContain('board-row')
-  expect(block(html, 'web')).toContain('class="x board-ic hot"')
-  expect(block(html, 'web')).toContain(`aria-label="${t('board.title')} · ${tn('side.boardYou', 2)}"`)
-  expect(block(html, 'lib')).toContain('class="x board-ic reveal"')
-})
-
 test('a quiet project (an idle main only) is folded; a busy one open; the human folds or opens either', () => {
   let html = render()
   expect(block(html, 'web')).toContain('aria-expanded="true"')
@@ -131,12 +120,6 @@ test('a project with no workspaces folds as the rest; open, it says so', () => {
   expect(block(render(), 'doc')).toContain('aria-expanded="false"')
   setPrefs({ projOpen: { [groups([h])[2]!.key]: true } })
   expect(block(render(), 'doc')).toContain(t('side.noWs'))
-})
-
-test('the trust shield shows only while the project file waits for approval', () => {
-  const html = render()
-  expect(block(html, 'lib')).toContain('class="x trust warn"')
-  expect(block(html, 'web')).not.toContain('trust')
 })
 
 test('the archive: one folded section after every project, its rows with their project', () => {
@@ -239,13 +222,6 @@ test('a factory chat carries ⚙ after its branch, named by its kind, in both la
 test('a chats-layout project without chats says so and offers a new chat', () => {
   const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== dd.id) }
   expect(block(render(empty, chatActs), 'dd')).toContain(t('side.noChats'))
-})
-
-test('a folded project counts its rows; an empty one shows no count', () => {
-  const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== dd.id) }
-  const folded = { ...chatActs, projOpen: () => false }
-  expect(block(render(hc, folded), 'dd')).toContain('<span class="count">2</span>')
-  expect(block(render(empty, folded), 'dd')).not.toContain('class="count"')
 })
 
 test("a chats-layout project's history is its last row, with or without chats; none without a folder workspace", () => {

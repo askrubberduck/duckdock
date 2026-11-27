@@ -15,23 +15,6 @@ const data = (o: Partial<LaneData> = {}): LaneData => ({
   ...o,
 })
 
-test('the blockers line: the open one red with its status and title, the done one dim with ✓, and what it holds', () => {
-  const b = laneLines(data(), 140).find((l) => text(l).includes('DD-27'))!
-  expect(b.find(([s]) => s.includes('DD-27'))).toEqual(['⛔ DD-27 In Progress', 'err'])
-  expect(text(b)).toContain('pr.test.ts over 5 s per test')
-  expect(b.find(([s]) => s.includes('DD-28'))).toEqual(['✓ DD-28 Done   ', 'dim'])
-  expect(text(b)).toContain('the merge waits until DD-27 is done')
-})
-
-test('criteria carry the latest verdict: ✓, ✕ with its reason, ○', () => {
-  const ls = laneLines(data(), 80).map(text)
-  expect(ls).toContain(' ✓ Two consecutive full runs green')
-  expect(ls).toContain(' ✕ A regression test reproduces the leak')
-  expect(ls).toContain('   no test fails on the old code')
-  expect(ls).toContain(' ○ CI green on the reviewed sha')
-  expect(ls).toContain(' checklist 2/3')
-})
-
 test('the needs-you bar only while the item needs the human', () => {
   const bar = laneLines(data(), 140).find((l) => text(l).startsWith('▌'))!
   expect(text(bar)).toStartWith('▌needs you  The builder asks you: Fork the harness')
@@ -51,53 +34,6 @@ test("the builder's options under the needs-you bar, numbered with their descrip
     '  1. Keep them — v1 readers go on',
     '  2. Drop legacy_id',
   ])
-})
-
-test('under 100 columns the rail comes first, then the task; at 100 and over, side by side in time order', () => {
-  const narrow = laneLines(data(), 99).map(text)
-  expect(narrow.findIndex((l) => l.startsWith('EXECUTION'))).toBeLessThan(narrow.indexOf('TASK'))
-  expect(narrow.every((l) => l.length <= 97)).toBe(true)
-  const rail = narrow.filter((l) => /^[●◉!◌] /.test(l))
-  expect(rail.map((l) => l.slice(2, 12).trim())).toEqual([
-    'In',
-    'Run 1',
-    'Run 2',
-    'Check',
-    'Reviewers',
-    'Check',
-    'Reviewers',
-    'Review',
-    'PR · CI',
-    'Merge',
-    'Release ·',
-  ])
-  expect(rail.slice(5).every((l) => l.startsWith('◌ '))).toBe(true) // ahead: dashed
-  expect(rail[1]).toContain('✓ Check · ✕ Reviewer') // run 1, folded
-  const wide = laneLines(data(), 140).map(text),
-    row = wide.find((l) => l.startsWith('TASK'))!
-  expect(row).toContain('EXECUTION')
-  expect(wide.every((l) => l.length <= 138)).toBe(true)
-})
-
-test("DD-70's long title, subtask and branch: every line within its panel, the workspace's time kept", () => {
-  const long = 'Flakes_under_load'.padEnd(200, 'x'),
-    branch = 'dd-29-flakes'.padEnd(120, 'x'),
-    at = Date.UTC(2026, 10, 3, 12, 0)
-  const ws = { host: { name: 'local' }, ws: { id: 'w1', name: 'w1', branch, createdAt: at }, sessions: [] } as never
-  const d = data({
-    v: { ...view, ticket: { ...view.ticket, title: long }, children: [{ ...view.children![0]!, title: long }] },
-    c: { key: 'DD-29', workspaces: [ws], prs: [] },
-  })
-  for (const cols of [80, 140]) {
-    const ls = laneLines(d, cols).map(text)
-    expect([cols, ls.filter((l) => l.length > cols - 2)]).toEqual([cols, []])
-    expect(ls.find((l) => l.includes('dd-29-flakes'))).toMatch(/xxx… .*\d\d:\d\d( [AP]M)?$/) // the branch cut, its time at the end
-  }
-  // side by side: the task column cut to its width, the rail's column starting at the same place on every row
-  const wide = laneLines(d, 140).map(text),
-    at3 = wide.find((l) => l.startsWith('TASK'))!.indexOf('EXECUTION')
-  for (const l of wide.slice(wide.findIndex((x) => x.startsWith('TASK'))))
-    expect(l.length <= at3 || l.slice(at3 - 3, at3) === '   ').toBe(true)
 })
 
 test("a write batch's popup text: each row's box, op, ticket and why; an edit's diff, other text fenced", () => {

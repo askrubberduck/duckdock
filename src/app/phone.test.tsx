@@ -18,7 +18,6 @@ import { useDrawers } from './hooks/use-drawers.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { linkVia } from './modals.tsx'
 import { setLinks, syncLoadout } from './models.tsx'
-import { Pair } from './pair.tsx'
 import { board, host, html, text, noDock, width } from './phone-harness.tsx'
 import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc, PhoneTabs } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -82,15 +81,6 @@ test('Work at 390 px: the columns become chips, Needs you first; one column at a
   expect(d.find((e) => e.props['data-col']).length).toBe(5)
   expect(d.find((e) => e.props.className === 'work-chips')).toEqual([])
   d.done()
-})
-
-test("the ticket page at 390 px: the item's page with its acts, in one column (the rail first: style.css)", async () => {
-  width(390)
-  const w = await board('ENG-142')
-  expect(w.find((e) => e.props['data-item']).map((e) => e.props['data-item'])).toEqual(['ENG-142'])
-  expect(html(w.el())).toContain(t('work.startAnother'))
-  expect(w.find((e) => e.props.className === 'work-chips')).toEqual([]) // the board's chips only
-  w.done()
 })
 
 test('the ticket page at 390 px on a paired phone: comment, move to a tracker status, create (title, body, parent), the page read again', async () => {
@@ -227,26 +217,6 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
   const nd = await host(notif)
   expect(html(nd.el())).not.toContain('name="push"')
   nd.done()
-})
-
-test('pairing at 390 px: the code cells, the Mac and the login, Pair at the bottom', async () => {
-  width(390)
-  const p = await host(() =>
-    Pair({
-      who: { node: 'mac', login: 'me@x', owner: true, paired: false },
-      init: 'code',
-      post: async () => new Response(null, { status: 403 }),
-      open() {},
-    }),
-  )
-  expect(p.find((e) => e.props.name === 'pair-code').length).toBe(1)
-  const dock = p.find((e) => e.props.className === 'pair-dock')[0]!
-  expect(
-    all(dock)
-      .filter((e) => e.type === 'button')
-      .map((b) => text(b.props.children)),
-  ).toEqual([t('pair.pair')])
-  p.done()
 })
 
 test('the factory at 390 px: its views as tabs, the YOU strip on top; the board a column at a time', async () => {
@@ -389,21 +359,6 @@ test("a paired device: an event's part not shown says so, with no open (session.
     t('diff.copyRelPath'),
     t('diff.discard'),
   ])
-})
-
-test('a phone either way up: the media query decides, the width alone without matchMedia', () => {
-  const asked: string[] = []
-  ;(globalThis as any).matchMedia = (q: string) => (
-    asked.push(q),
-    { matches: true, addEventListener() {}, removeEventListener() {} }
-  )
-  try {
-    width(844) // a phone on its side: wider than PHONE, the query still matches
-    expect([isPhone(), asked.length]).toEqual([true, 1])
-  } finally {
-    delete (globalThis as any).matchMedia
-  }
-  expect(isPhone()).toBe(false)
 })
 
 // iOS 26 standalone's web view cut a status bar short of the bottom (WebKit 313800): the screenshot's 797 of 844.

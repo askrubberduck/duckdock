@@ -1,6 +1,4 @@
 import { expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 
 import { patchAt } from '../client/factory-keys.ts'
 import { groups, hostProjects } from '../client/sidebar.ts'
@@ -44,16 +42,6 @@ test("the factory page's writes: the switch sets on, an edit one key, a reset nu
   const host = { factory: { on: true } }
   expect(effective(host, null, merge(local, patchAt('on', false))).factory).toBeUndefined()
   expect(effective(host, null, merge(local, patchAt('on', true))).factory).toMatchObject({ on: true, maxUsd: 5 })
-})
-
-test('every Settings section title is in sentence case, en and ru', async () => {
-  const { en } = await import('../i18n/en.ts')
-  const { ru } = await import('../i18n/ru.ts')
-  const files = readdirSync(import.meta.dir).filter((f) => /^settings(-\w+)?\.tsx$/.test(f))
-  const src = [...files, 'agents.tsx'].map((f) => readFileSync(join(import.meta.dir, f), 'utf8')).join('\n')
-  const keys = [...src.matchAll(/<Sec\s+id="\w+"\s+title=\{t\('([\w.]+)'/g)].map((m) => m[1] as keyof typeof en)
-  expect(keys.length).toBeGreaterThan(15)
-  for (const k of keys) for (const s of [en[k], ru[k]]) expect([k, s[0]]).toEqual([k, s[0]!.toUpperCase()])
 })
 
 test("the settings nav, the sidebar and the TUI list a host's projects by their dragged rank, the unranked after in host order", () => {

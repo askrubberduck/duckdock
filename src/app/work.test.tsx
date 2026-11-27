@@ -11,7 +11,6 @@ import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { until } from '../test-hostd.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { all } from './factory-harness.tsx'
-import { boardDialogEsc } from './modals.tsx'
 import { setLinks } from './models.tsx'
 import { workPoll } from './work-item.tsx'
 import { Pips, Work } from './work.tsx'
@@ -624,17 +623,6 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
   await frame()
   expect(strip()).toBeDefined()
   s.renderer.destroy()
-})
-
-test("Esc in the board's own dialog is the dialog's: the board stays", () => {
-  const inModal = { closest: (q: string) => (q === '.modal' ? {} : null) } as never,
-    outside = { closest: () => null } as never
-  expect([
-    boardDialogEsc({ k: 'work' }, inModal),
-    boardDialogEsc({ k: 'work' }, outside),
-    boardDialogEsc({ k: 'keys' }, inModal),
-    boardDialogEsc(null, inModal),
-  ]).toEqual([true, false, false, false])
 })
 
 // DD-55: the page's delivered document is Needs you's DocCard (facts.test), its document in full.

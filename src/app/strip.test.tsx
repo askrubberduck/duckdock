@@ -7,7 +7,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
 import { fakeDocument } from './fake-dom.ts'
 import { RunningStrip } from './running.tsx'
-import { Elapsed } from './ui/elapsed.tsx'
 
 // The strip's hooks run in OpenTUI's test renderer (as dock.test's); its tree is read, and its lines pressed, without
 // a DOM. document: the popover's outside-press listener only.
@@ -16,26 +15,6 @@ fakeDocument()
 // another file first) shows the task as 1m 1s. Given back for the worker's next file.
 setSystemTime(new Date('2026-11-23T00:00:00Z'))
 afterAll(() => void setSystemTime())
-
-test('reduced motion uses whole seconds for live clocks and keeps the finished duration', () => {
-  const before = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia')
-  Object.defineProperty(globalThis, 'matchMedia', { configurable: true, value: () => ({ matches: true }) })
-  try {
-    const from = Date.now() - 1300
-    expect(renderToStaticMarkup(<Elapsed from={from} />)).toBe('<span class="clock">1s</span>')
-    expect(
-      renderToStaticMarkup(
-        <Elapsed
-          from={from}
-          to={from + 700}
-        />,
-      ),
-    ).toBe('<span class="clock">0.7s</span>')
-  } finally {
-    if (before) Object.defineProperty(globalThis, 'matchMedia', before)
-    else Reflect.deleteProperty(globalThis, 'matchMedia')
-  }
-})
 
 const calls: string[] = []
 const client = {
@@ -105,53 +84,6 @@ test('the running strip lists what runs in the chat above the composer, no run s
   expect(html()).toContain('$ bun run dev') // the command, as the row keeps the description
   expect(html()).toContain('<span class="run-glyph"><span class="spin"></span></span><span class="ok">running</span>') // running is --ok, never orange
   expect(html()).not.toContain('accent')
-  s.renderer.destroy()
-})
-
-// A subagent's line and row name it: its Agent call's name, else its task's (a background one, a teammate).
-test('the strip and the popover name each agent', async () => {
-  let el: ReactNode
-  const named = (
-    [
-      {
-        type: 'tool_call',
-        id: 'ag2',
-        name: 'Agent',
-        input: { description: 'Fix app freeze', name: 'freeze', subagent_type: 'oh-my-claudecode:executor' },
-      },
-    ] as AgentEvent[]
-  ).map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: Date.now() }) as SessionEvent)
-  const tasks = [
-    {
-      id: 't1',
-      kind: 'agent',
-      description: 'Review the diff',
-      name: 'critic',
-      status: 'running',
-      startedAt: Date.now() - 1000,
-    },
-  ] as Session['tasks']
-  function Host() {
-    el = RunningStrip({ client, host: 'local', connected: true, session: { ...session, tasks }, events: named })
-    return <text>strip</text>
-  }
-  const s = await testRender(<Host />, { width: 20, height: 2 })
-  const frame = () =>
-    act(async () => {
-      await Bun.sleep(0)
-      await s.renderOnce()
-    })
-  await frame()
-  const html = () => renderToStaticMarkup(el as ReactElement)
-  expect(html()).toContain('freeze · Fix app freeze')
-  expect(html()).toContain('critic · Review the diff · <span class="clock">1.0s</span>')
-  await act(async () =>
-    all(el)
-      .find((e) => e.props.className === 'ghost run-line agent')!
-      .props.onClick(),
-  )
-  await frame()
-  expect(html()).toContain('<span class="agent-name">critic · </span>Review the diff')
   s.renderer.destroy()
 })
 

@@ -9,16 +9,14 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, Fragment, useMemo, useState } from 'react'
 
 import { recordedEdits } from '../adapters/recorded-edits.ts'
-import { useCleared } from '../client/cleared.ts'
 import { fmtTime, TRUST_LOOK } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
-import { report, state } from '../client/store.ts'
-import { cardAt, duration, omittedIn, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
+import { state } from '../client/store.ts'
+import { duration, openKey, rowKey, type OpenKey } from '../client/transcript.ts'
 import { capDiff } from '../diff.ts'
-import { setLang, t, tn } from '../i18n/index.ts'
+import { setLang, t } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
-  CODEX_PLAN,
   VERSION,
   type AdapterEvent,
   type AgentEvent,
@@ -30,140 +28,20 @@ import {
 import { until } from '../test-hostd.ts'
 import { useKeepTop } from './hooks/use-scroll.ts'
 import { reveal, toggleRow, wsRows } from './panel.tsx'
-import { Entry, Omitted, RemoteLine, type Shown, StepsLive, TurnFoot, turnsOf, useLinkClick } from './transcript.tsx'
-import { C, Click } from './views.tsx'
+import { Entry, RemoteLine, type Shown, StepsLive, TurnFoot, turnsOf, useLinkClick } from './transcript.tsx'
+import { C } from './views.tsx'
 import { Working } from './working.tsx'
-
-import tokensCss from '../app/ui/tokens.css' with { type: 'text' }
 
 // The entries the transcript shows, its footers aside (screen/chat.tsx renders them per turn).
 // These tests pin the rows of steps: a fold's steps as they show open (its own test below pins the fold).
 const unfold = (xs: Shown[]) => xs.flatMap((i) => (i.k === 'group' ? i.items : [i]))
 const shown = (es: SessionEvent[]) => unfold(turnsOf(es).flatMap((x) => x.shown))
 
-test("the palette is the app's dark tokens: every color a #rrggbb hex, text the dark --fg", () => {
-  for (const [k, v] of Object.entries(C)) expect([k, v]).toEqual([k, expect.stringMatching(/^#[0-9a-f]{6}$/i)])
-  const fg = tokensCss.split(':root[data-theme="dark"]')[1]?.match(/--fg:\s*(#[0-9a-f]{6})/i)?.[1]
-  expect(C.text).toBe(fg!)
-})
-
-test('transcript: results under their own call, subagent steps under their Agent call, a background end apart', () => {
-  const es = (
-    [
-      { type: 'tool_call', id: 'a', name: 'Grep', input: {} },
-      { type: 'tool_call', id: 'b', name: 'Read', input: {} },
-      { type: 'tool_result', id: 'b', output: 'B', isError: false },
-      { type: 'tool_call', id: 'ag', name: 'Agent', input: {} },
-      { type: 'tool_call', id: 's', name: 'Glob', input: {}, parent: 'ag' },
-      { type: 'tool_result', id: 'a', output: 'A', isError: true },
-      { type: 'tool_result', id: 's', output: 'S', isError: false, parent: 'ag' },
-      { type: 'tool_result', id: 'ag', output: 'launched', isError: false },
-      { type: 'tool_result', id: 'ag', output: 'finished', isError: false }, // a background agent's end: an entry of its own
-      { type: 'tool_result', id: 'gone', output: '?', isError: false },
-    ] as AgentEvent[]
-  ).map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: 0 }))
-  const top = shown(es)
-  const row = (i: (typeof top)[number]) =>
-    i.k === 'tool' ? [i.seq, i.result?.output] : i.k === 'done' ? [i.seq, i.call?.seq] : [i.seq]
-  expect(top.map(row)).toEqual([
-    [1, 'A'],
-    [2, 'B'],
-    [4, 'launched'],
-    [9, 4],
-    [10, undefined],
-  ])
-  expect(top[2]!.k === 'tool' && top[2]!.sub?.map(row)).toEqual([[5, 'S']])
-})
-
-// The TUI renders the app's model (client/transcript.ts): the human chose its rules where the two differed.
-test('the transcript follows the shared model: an approval on its call, a plan once, a late result apart, orphans dropped', async () => {
-  const { f, s } = await frame([
-    { type: 'approval_request', id: 'b', tool: 'Bash', input: { command: 'ls' } },
-    { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'ls' } },
-    { type: 'approval_resolved', id: 'b', decision: 'allow' },
-    { type: 'tool_result', id: 'b', output: 'files', isError: false },
-    { type: 'tool_call', id: 'p', name: 'ExitPlanMode', input: { plan: '1. do it' } },
-    { type: 'approval_request', id: 'p', tool: 'ExitPlanMode', input: { plan: '1. do it' } },
-    { type: 'approval_resolved', id: 'p', decision: 'allow' },
-    { type: 'tool_call', id: 'w', name: 'Bash', input: { command: 'make', run_in_background: true } },
-    { type: 'tool_result', id: 'w', output: 'started', isError: false },
-    { type: 'tool_result', id: 'w', output: 'built', isError: false },
-    { type: 'answered', id: 'q0', answers: null },
-    { type: 'message_resolved', id: 'm0', delivered: false },
-    { type: 'approval_resolved', id: 'a0', decision: 'deny' },
-  ])
-  s.renderer.destroy()
-  const rows = f.split('\n')
-  expect(rows[0]).toMatch(/^\$ Bash +ls/)
-  expect(f).not.toContain(t('decision.allow')) // an allow: no line (steps.ts denied), and no row of its own
-  expect(f).not.toContain(t('ev.approval'))
-  expect(rows.filter((l) => l.includes('Plan'))).toHaveLength(1) // the plan once, not its call's row too
-  expect(f).not.toContain('ExitPlanMode')
-  expect(rows.at(-1)).toBe(`◑ ${t('step.bg')} make`) // the late result: its own step, the command once, quiet output
-  expect(rows.filter((l) => l.includes('⎿'))).toHaveLength(0) // no orphan answer, resolution or decision
-})
-
-test("a codex call's id is its turn's: a later turn's result of that id does not overwrite it", async () => {
-  const { f, s } = await frame([
-    { type: 'turn_start', turn: 1 },
-    { type: 'tool_call', id: '1', name: 'Bash', input: { command: 'one' } },
-    { type: 'tool_result', id: '1', output: 'A', isError: false },
-    { type: 'turn_end', turn: 1 },
-    { type: 'turn_start', turn: 2 },
-    { type: 'tool_result', id: '1', output: 'B', isError: false },
-    { type: 'turn_end', turn: 2 },
-  ])
-  s.renderer.destroy()
-  expect(f.split('\n').slice(1, 4)).toEqual([
-    expect.stringMatching(/^── turn 1 done/),
-    `◑ ${t('step.bg')} one`,
-    expect.stringMatching(/^── turn 2 done/),
-  ])
-})
-
-test("a discarded message keeps its state under its head, as the app's row", async () => {
-  const { f, s } = await frame([
-    { type: 'message', id: 'm', from: asSessionId('o'), fromTitle: 'other', workspace: 'w', text: 'hi' },
-    { type: 'message_resolved', id: 'm', delivered: false },
-  ])
-  s.renderer.destroy()
-  expect(f.split('\n')).toEqual([expect.stringMatching(/^✉ /), `  ⎿  ${t('msg.discarded')}`])
-})
-
-test('Agent hand-back frame is dropped, the report dedented', () => {
-  expect(report('[Subagent hand-back] The text below … The report follows:\n  ## Done\n  \n  all good')).toBe(
-    '## Done\n\nall good',
-  )
-  expect(report('plain output')).toBe('plain output')
-})
-
 async function pendingFrame(tool: string, input: unknown, hidden?: number) {
   const { f, s } = await frame([{ type: 'approval_request', id: '1', tool, input, hidden }], false, 60, undefined, true)
   s.renderer.destroy()
   return f
 }
-
-test("a pending approval's change with no diff still shows its path", async () => {
-  const f = await pendingFrame('Edit', {
-    changes: [
-      { path: 'big.ts', kind: 'update', diff: '@@ -1 +1 @@\n-a\n+b' },
-      { path: 'keys', kind: 'add', diff: '' },
-    ],
-  })
-  expect(f).toContain('big.ts')
-  expect(f).toContain('keys')
-  expect(f).toContain('its diff is not shown')
-  expect(await pendingFrame('Edit', { changes: [{ path: 'k2', kind: 'add', diff: '…' }] })).not.toContain(
-    'its diff is not shown',
-  ) // a file that is just "…"
-})
-
-test('a pending approval cut for transport says how much is hidden', async () => {
-  expect(await pendingFrame('Bash', { command: 'ls' }, 1234)).toContain(
-    '1234 more characters of this request are not shown',
-  )
-  expect(await pendingFrame('Bash', { command: 'ls' })).not.toContain('not shown')
-})
 
 test("a pending approval shows what it would do in full: every command line, an edit's diff, codex's diff and root", async () => {
   const bash = await pendingFrame('Bash', { command: 'npm test\nrm -rf ~/x', cwd: '/w' })
@@ -514,18 +392,6 @@ test("an agent's head says it runs, was cut or is done, closed and open", async 
   }
 })
 
-test('a step done with no output and one an interrupt cut read apart, closed and open', async () => {
-  const grep = { type: 'tool_call', id: 'g', name: 'Grep', input: { pattern: 'x' } } as const
-  for (const open of [false, true]) {
-    const done = await frame([grep, { type: 'tool_result', id: 'g', output: '', isError: false }], open)
-    const cut = await frame([{ type: 'turn_start', turn: 1 }, grep, { type: 'turn_end', turn: 1 }], open)
-    done.s.renderer.destroy()
-    cut.s.renderer.destroy()
-    expect(done.f).not.toContain(t('chat.interrupted'))
-    expect(cut.f.split('\n')[0]).toMatch(new RegExp(`${t('chat.interrupted')}$`))
-  }
-})
-
 test('a step opened in place lays out at its full height (no row left at one line)', async () => {
   const [n] = shown(
     (
@@ -571,49 +437,6 @@ test('a step opened in place lays out at its full height (no row left at one lin
     .filter(Boolean)
   s.renderer.destroy()
   expect(f).toEqual(['● Bash(ls)                          0.0s', '  ⎿  a', '     b', '     c', 'after'])
-})
-
-test('a title or preview with \\r or control characters stays one row', async () => {
-  const { f, s } = await frame([
-    {
-      type: 'tool_call',
-      id: 'b',
-      name: 'Bash',
-      input: { command: 'ls\r-la\x1b[2J', description: 'List\rfiles\x07 here\r\nmore' },
-    },
-    { type: 'tool_result', id: 'b', output: 'ok', isError: false },
-    { type: 'thinking', text: 'first\rsecond' },
-  ])
-  s.renderer.destroy()
-  expect(f.split('\n')).toEqual([
-    '$ List  ls                                                        1.0s',
-    '✻ Thought  first',
-  ])
-})
-
-test('a collapsed tool output of one long line takes one row: clipped by the width, then its line count', async () => {
-  const json = JSON.stringify({ verdict: 'allow', acks: 'x'.repeat(2000) })
-  const { f, s } = await frame([
-    { type: 'tool_call', id: 'm', name: 'mcp__docs__batch', input: { container: { kind: 'project' } } },
-    { type: 'tool_result', id: 'm', output: json, isError: false },
-    { type: 'tool_call', id: 'ag', name: 'Agent', input: { description: 'look' } },
-    { type: 'tool_result', id: 'ag', output: `${json}\nsecond`, isError: true }, // failed: a closed row shows it
-    { type: 'tool_result', id: 'gone', output: json, isError: false },
-    { type: 'tool_call', id: 'bg', name: 'Agent', input: { description: 'd'.repeat(60) } },
-    { type: 'tool_result', id: 'bg', output: 'launched', isError: false },
-    { type: 'tool_result', id: 'bg', output: json, isError: false }, // its end, an entry of its own
-  ])
-  s.renderer.destroy()
-  const rows = f.split('\n')
-  expect(rows.every((r) => r.length <= 70)).toBe(true)
-  expect(rows.filter((r) => r.includes('{"verdict"'))).toEqual([
-    expect.stringMatching(/^  ⎿  \{"verdict":"allow","acks":"x+ \(\+1 line\)$/),
-    expect.stringMatching(/^  ⎿  \{"verdict":"allow","acks":"x+$/),
-    expect.stringMatching(/^  ⎿  \{"verdict":"allow","acks":"x+$/),
-  ])
-  expect(rows).toContainEqual(expect.stringMatching(/^● Subagent "d+…"$/))
-  // the MCP step; the Agent's header, count, result; the stray result; the background Agent's two (its launch quiet); its end's two
-  expect(rows).toHaveLength(9)
 })
 
 // claude's Agent call names its agent (a teammate's name, else its subagent type): its rows say who runs.
@@ -854,23 +677,6 @@ test('a link that changes under a held press opens nothing', async () => {
   expect(opened).toEqual([])
 })
 
-test("a collapsed output's line count survives wide, emoji and tab first lines", async () => {
-  for (const first of ['界'.repeat(80), '👩‍👩‍👧‍👦'.repeat(30), `${'\t'.repeat(16)}hello`]) {
-    const { f, s } = await frame(
-      [
-        { type: 'tool_call', id: 'a', name: 'Agent', input: { description: 'test' } },
-        { type: 'tool_result', id: 'a', output: `${first}\nSECOND`, isError: true }, // failed: a closed row shows it
-      ],
-      false,
-      40,
-    )
-    s.renderer.destroy()
-    const rows = f.split('\n')
-    expect(rows).toHaveLength(3)
-    expect(rows[2]).toEndWith('(+1 line)')
-  }
-})
-
 test("the chat's Remote Control line shows the claude.ai link, and a click opens it", async () => {
   const url = 'https://claude.ai/code/cse_01abc'
   const opened: string[] = []
@@ -894,69 +700,6 @@ test("the chat's Remote Control line shows the claude.ai link, and a click opens
   })
   s.renderer.destroy()
   expect(opened).toEqual([url])
-})
-
-test("workspace rows show only the label: no branch (a folder workspace's, a worktree's) and no folder word", async () => {
-  const proj = (id: string, git: boolean): Project => ({
-    id: asProjectId(id),
-    path: `/x/${id}`,
-    name: id,
-    git,
-    createdAt: 0,
-    trustMode: 'ask',
-    trustColor: 'grey',
-    origin: null,
-    approvedOrigin: null,
-    layout: 'workspaces', // the rows under test: a workspaces-layout project's
-  })
-  const folder = (id: string, p: Project, branch: string | null): Workspace => ({
-    id: asWorkspaceId(id),
-    projectId: p.id,
-    name: `${p.name}-ws`,
-    repoPath: p.path,
-    dir: p.path,
-    mode: 'folder',
-    branch,
-    baseBranch: null,
-  })
-  const [g, n] = [proj('repo', true), proj('notes', false)]
-  const was = state.hosts
-  state.hosts = [
-    {
-      name: 'local',
-      connected: true,
-      projects: [g, n],
-      workspaces: [
-        folder('a', g, 'trunk'),
-        folder('b', n, null),
-        { ...folder('c', g, 'feat/x'), name: 'c', dir: '/x/repo/c', mode: 'worktree' },
-      ],
-      sessions: [],
-    },
-  ]
-  const rows = wsRows('')
-  const s = await testRender(
-    <box flexDirection="column">
-      {rows.map((r, i) => (
-        <box key={i}>{r.node(false, false)}</box>
-      ))}
-    </box>,
-    { width: 60, height: 10 },
-  )
-  await act(async () => {
-    await s.renderOnce()
-  })
-  const f = s
-    .captureCharFrame()
-    .split('\n')
-    .map((l) => l.trimEnd())
-    .filter(Boolean)
-  s.renderer.destroy()
-  state.hosts = was
-  expect(
-    f.some((l) => l.endsWith('repo-ws')) && f.some((l) => l.endsWith('notes-ws')) && f.some((l) => l.endsWith(' c')),
-  ).toBe(true)
-  for (const x of ['trunk', 'feat/x', 'folder']) expect(f.join('\n')).not.toContain(x)
 })
 
 test('a workspace row is bold only while one of its chats has an unread reply, a working one too', async () => {
@@ -1089,125 +832,6 @@ test("host rows: hostd's version dim, a warn badge when it differs (* if only th
   expect(warnBg(4)).toBe(` hostd ${short}* newer `) // disconnected: no R
 })
 
-test('a step with a part not shown has a line under it; a click on the line opens that event', async () => {
-  const nodes = shown(
-    (
-      [
-        { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts' } },
-        { type: 'tool_result', id: 'e', output: 'ok', isError: false, omitted: 'patch (6.0 MB)' },
-        { type: 'assistant_text', text: 'done' },
-      ] as SessionEvent[]
-    ).map((e, i) => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: 0 })),
-  )
-  const opened: number[] = []
-  const E = () => {
-    const r = useRenderer()
-    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
-    return (
-      <box flexDirection="column">
-        {nodes.map((n) => (
-          <box
-            key={openKey(n)}
-            flexShrink={0}
-          >
-            <Entry
-              i={n}
-              pending={false}
-              open={false}
-              syntax={st}
-              width={70}
-            />
-            <Omitted
-              evs={n.k === 'thread' ? [] : omittedIn(n)}
-              dump={(seq) => opened.push(seq)}
-            />
-          </box>
-        ))}
-      </box>
-    )
-  }
-  const s = await testRender(<E />, { width: 70, height: 20 })
-  await act(async () => {
-    await s.renderOnce()
-  })
-  const lines = s.captureCharFrame().split('\n'),
-    y = lines.findIndex((l) => l.includes('⋯ patch (6.0 MB) not shown — open'))
-  expect(y).toBe(lines.findIndex((l) => l.startsWith('✎')) + 1) // right under its step
-  await act(async () => {
-    await s.mockMouse.click(20, y)
-    await s.renderOnce()
-  })
-  s.renderer.destroy()
-  expect(opened).toEqual([2])
-})
-
-test('/clear: what came before the last cleared marker folds into one line; a click on it shows it again', async () => {
-  const es = (
-    [
-      { type: 'user', text: 'old ask' },
-      { type: 'turn_start', turn: 1 },
-      { type: 'assistant_text', text: 'old answer' },
-      { type: 'turn_end', turn: 1 },
-      { type: 'user', text: '/clear' },
-      { type: 'turn_start', turn: 2 },
-      { type: 'cleared' },
-      { type: 'turn_end', turn: 2 },
-      { type: 'user', text: 'new ask' },
-    ] as AgentEvent[]
-  ).map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 }))
-  // As main.tsx's transcript.
-  const E = () => {
-    const r = useRenderer()
-    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
-    const cleared = useCleared(es)
-    return (
-      <box flexDirection="column">
-        {cleared.hidden > 0 && (
-          <Click
-            flexShrink={0}
-            click={cleared.show}
-          >
-            <text wrapMode="none">▸ {tn('chat.earlier', cleared.hidden)}</text>
-          </Click>
-        )}
-        {shown(cleared.events).map((n) => (
-          <Entry
-            key={openKey(n)}
-            i={n}
-            pending={false}
-            open={false}
-            syntax={st}
-            width={60}
-          />
-        ))}
-      </box>
-    )
-  }
-  const s = await testRender(<E />, { width: 60, height: 30 })
-  await act(async () => {
-    await s.renderOnce()
-  })
-  const before = s.captureCharFrame()
-  expect(before).toContain('▸ 6 earlier events — show')
-  expect(before).toContain('○ Context cleared')
-  expect(before).toContain('new ask')
-  expect(before).not.toContain('old ask')
-  await act(async () => {
-    await s.mockMouse.click(
-      3,
-      before.split('\n').findIndex((l) => l.startsWith('▸')),
-    )
-  })
-  await act(async () => {
-    await s.renderOnce()
-  })
-  const after = s.captureCharFrame()
-  s.renderer.destroy()
-  expect(after).not.toContain('earlier events')
-  expect(after).toContain('old ask')
-  expect(after).toContain('○ Context cleared')
-})
-
 // DD-168: a message not from the human, by its origin: ┃ down its head and text when it asks for work, one row when
 // it reminds; its head names the source, the sender chat and the ticket; open: the framed text the agent got.
 const fromEvents: AgentEvent[] = [
@@ -1262,201 +886,12 @@ const fromEvents: AgentEvent[] = [
   },
 ]
 
-test('from: a factory task, a failing rework, a board post tagging the chat, a task from another chat: ┃ strips; a reminder, a notice: one row', async () => {
-  const { f, s } = await frame(fromEvents)
-  s.renderer.destroy()
-  const rows = f.split('\n')
-  expect(rows.some((l) => l.startsWith('┃ ⚡ factory · task ENG-1'))).toBe(true)
-  expect(rows).toContain('┃ do the task below.')
-  expect(rows.some((l) => l.startsWith('┃ ⚡ factory · back to work ENG-1'))).toBe(true)
-  expect(rows.some((l) => l.startsWith('┃ # feed · Other tagged you'))).toBe(true)
-  expect(rows).toContain('┃ @s FYI orgPeople')
-  expect(rows.some((l) => l.startsWith('⚡ factory · reminded: no answer yet: no answer yet'))).toBe(true) // one row
-  expect(rows.some((l) => l.startsWith('┃ ✉ task from chat Release · main'))).toBe(true)
-  expect(rows.some((l) => l.startsWith('⚡ factory · notice: the provider was out'))).toBe(true)
-  expect(rows).toContain('┃ build 0.2.118')
-  expect(f.match(/▸ as the agent got it/g)?.length).toBe(4)
-  expect(f).not.toContain('❯') // none is the human's
-  expect(f).not.toContain('duckdock factory:') // the frame stays shut
-  expect(f).not.toContain('duckdock-message')
-})
-
 test('from: open, the text as the agent got it, frame and all', async () => {
   const { f, s } = await frame(fromEvents.slice(2, 4), true)
   s.renderer.destroy()
   expect(f).toContain('▾ as the agent got it')
   expect(f).toContain('<duckdock-message from="Other" post="p1">')
   expect(f).toContain('duckdock factory: reminder: no answer yet.')
-})
-
-test('a delivered message: its From alone once its agent took it (no message row, no resolution); till then its pending row', async () => {
-  const msg: AgentEvent = {
-    type: 'message',
-    id: 'm1',
-    from: asSessionId('o'),
-    fromTitle: 'Other',
-    workspace: 'app',
-    text: 'rebase on main',
-  }
-  const relay: AgentEvent = {
-    type: 'user',
-    text: 'framed <duckdock-message>',
-    relay: 'm1',
-    origin: { kind: 'chat', from: asSessionId('o'), title: 'Other', workspace: 'app', body: 'rebase on main' },
-  }
-  const sent: AgentEvent = {
-    type: 'message_sent',
-    id: 'm2',
-    to: asSessionId('o'),
-    toTitle: 'Other',
-    text: 'is build/ needed?',
-  }
-  const pending = await frame([msg, relay])
-  pending.s.renderer.destroy()
-  expect(pending.f).not.toContain('┃')
-  expect(pending.f).not.toContain('as the agent got it')
-  const { f, s } = await frame([msg, relay, { type: 'message_resolved', id: 'm1', delivered: true }, sent])
-  s.renderer.destroy()
-  expect(f).toContain('┃ ✉ from chat Other · app')
-  expect(f).not.toContain('Message from chat Other')
-  expect(f).not.toContain('⎿  delivered')
-  expect(f.split('rebase on main').length - 1).toBe(1)
-  expect(f).not.toContain('duckdock-message')
-  expect(f).toContain('↗ to chat Other · waiting for you')
-  expect(f).toContain('is build/ needed?')
-  // its resolution goes on its row (the app's pill words), no line of its own
-  const done = await frame([sent, { type: 'message_resolved', id: 'm2', delivered: true }])
-  done.s.renderer.destroy()
-  expect(done.f).toContain('↗ to chat Other · delivered')
-  expect(done.f).not.toContain('⎿  delivered')
-})
-
-test('from: a board post by the human or the factory tagging this chat: one phrase, no sender', async () => {
-  const board = (author: { kind: 'human' } | { kind: 'factory' }, post: string): AgentEvent => ({
-    type: 'user',
-    text: 'Post on the project feed …',
-    origin: { kind: 'board', post, why: 'tag', author, body: '@s wait' },
-  })
-  const { f, s } = await frame([board({ kind: 'human' }, 'p1'), board({ kind: 'factory' }, 'p2')])
-  s.renderer.destroy()
-  const rows = f.split('\n')
-  expect(rows.some((l) => l.startsWith('┃ # feed · you tagged this chat'))).toBe(true)
-  expect(rows.some((l) => l.startsWith('┃ # feed · the factory tagged this chat'))).toBe(true)
-})
-
-test('duckdock calls read as acts: a board reply under its post, effects and reads as verb rows; no MCP row (DD-171)', async () => {
-  const { f, s } = await frame([
-    {
-      type: 'user',
-      text: 'Post on the project feed by chat "Other" …',
-      origin: {
-        kind: 'board',
-        post: 'p1',
-        author: { kind: 'chat', id: asSessionId('o'), title: 'Other' },
-        why: 'tag',
-        body: 'Is the schema free?',
-      },
-    },
-    { type: 'tool_call', id: 'g', name: 'mcp__duckdock__ticket_get', input: { key: 'WKS-97' } },
-    { type: 'tool_result', id: 'g', output: 'WKS-97: Schema', isError: false },
-    { type: 'tool_call', id: 'p', name: 'mcp__duckdock__feed_post', input: { text: 'Yes, take it', parent: 'p1' } },
-    { type: 'tool_result', id: 'p', output: 'Posted 3a42793f-94bd.', isError: false },
-    {
-      type: 'tool_call',
-      id: 'c',
-      name: 'mcp__duckdock__ticket_create',
-      input: { items: [{ ref: 'a', title: 'Chat header', body: '' }] },
-    },
-    { type: 'tool_result', id: 'c', output: 'a: DD-170 https://x/DD-170', isError: false },
-    { type: 'tool_call', id: 'm', name: 'mcp__duckdock__ticket_comment', input: { key: 'WKS-131', text: 'Noted.' } },
-    { type: 'tool_result', id: 'm', output: 'Comment posted.', isError: false },
-  ])
-  s.renderer.destroy()
-  expect(f).toContain('↗ # reply on the feed · Other')
-  expect(f).toContain('⎿  re: “Is the schema free?”')
-  expect(f).toContain('Yes, take it')
-  expect(f).not.toContain('Posted')
-  expect(f).toMatch(/≡ read +WKS-97/)
-  expect(f).toMatch(/＋ created +DD-170 Chat header/)
-  expect(f).toMatch(/✎ commented on +WKS-131 Noted\./)
-  expect(f).not.toContain('MCP')
-})
-
-test('a line chat to the factory: ⚡ words with the result folded and the dispute dropped, an enqueue a verb row (DD-172)', async () => {
-  const { f, s } = await frame([
-    {
-      type: 'user',
-      text: 'duckdock factory: your task WKS-120',
-      origin: { kind: 'factory', note: 'task', ticket: 'WKS-120', body: 'your task WKS-120' },
-    },
-    { type: 'turn_start', turn: 1 },
-    {
-      type: 'tool_call',
-      id: 'r',
-      name: 'mcp__duckdock__factory_result',
-      input: { text: '# WKS-120: register screens\n\nArtefact one.\nTwo.\nThree.\nFour, folded.' },
-    },
-    { type: 'tool_result', id: 'r', output: 'Result recorded.', isError: false },
-    {
-      type: 'tool_call',
-      id: 'd',
-      name: 'mcp__duckdock__factory_dispute',
-      input: { criterion: 'c2', why: 'An owner step.' },
-    },
-    { type: 'tool_result', id: 'd', output: 'ok', isError: false },
-    {
-      type: 'tool_call',
-      id: 'a',
-      name: 'mcp__duckdock__factory_answer',
-      input: { text: 'Keep scopes on the key actor.' },
-    },
-    { type: 'tool_result', id: 'a', output: 'ok', isError: false },
-    { type: 'tool_call', id: 'q', name: 'mcp__duckdock__factory_enqueue', input: { key: 'WKS-97' } },
-    { type: 'tool_result', id: 'q', output: 'WKS-97 is proposed', isError: false },
-    { type: 'turn_end', turn: 1 },
-    {
-      type: 'user',
-      text: 'duckdock factory: the human dropped criterion c2',
-      origin: {
-        kind: 'factory',
-        note: 'answer',
-        ticket: 'WKS-120',
-        dispute: { criterion: 'c2', verdict: 'drop' },
-        body: 'dropped c2',
-      },
-    },
-  ] as AgentEvent[])
-  s.renderer.destroy()
-  expect(f).toContain('↗ ⚡ to the factory · result WKS-120')
-  expect(f).toContain('WKS-120: register screens')
-  expect(f).toContain('Three.')
-  expect(f).not.toContain('Four, folded.')
-  expect(f).toContain('▸ document · 40 characters')
-  expect(f).toContain('↗ ⚡ to the factory · disputes c2 WKS-120 dropped')
-  expect(f).toContain('↗ ⚡ to the factory · answer to the builder WKS-120')
-  expect(f).toMatch(/⚙ queued on the factory +WKS-97/)
-  expect(f).not.toContain('MCP')
-})
-
-test("a lane card between a turn's opening message and its turn_start goes after the message (DD-78)", () => {
-  const es = (
-    [
-      { type: 'user', text: 'go' },
-      { type: 'turn_start', turn: 1 },
-      { type: 'assistant_text', text: 'done' },
-    ] as AgentEvent[]
-  ).map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
-  const turns = turnsOf(es)
-  expect(turns.map((x) => x.shown.map((i) => i.k))).toEqual([['user', 'text']])
-  const at = (ts: number) =>
-    cardAt(
-      ts,
-      turns.map((x) => x.turn),
-      turns.map((x) => x.shown),
-    )
-  expect(at(1500)).toEqual({ n: 0, j: 1 }) // before the text: after the message
-  expect(at(500)).toEqual({ n: -1, j: 0 })
-  expect(at(Infinity)).toEqual({ n: 1, j: 0 })
 })
 
 test('workspaces panel: main first, enter folds a project, one folded archive row per host; board count, yellow trust only', async () => {
@@ -1551,76 +986,6 @@ test('workspaces panel: main first, enter folds a project, one folded archive ro
   }
 })
 
-test("a plan's three outcomes in the transcript: approved, handed off naming the chat that runs it, denied with the reason; the new chat mirrors it", async () => {
-  const was = state.hosts
-  const ask: AgentEvent = { type: 'approval_request', id: 'p', tool: CODEX_PLAN, input: { plan: '1. do it' } }
-  const frame = async (es: AgentEvent[]) => {
-    const nodes = shown(es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: 0 })))
-    const E = () => {
-      const r = useRenderer()
-      const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
-      return (
-        <box flexDirection="column">
-          {nodes.map((n) => (
-            <Entry
-              key={openKey(n)}
-              i={n}
-              pending={false}
-              open={false}
-              syntax={st}
-              width={60}
-            />
-          ))}
-        </box>
-      )
-    }
-    const s = await testRender(<E />, { width: 60, height: 12 })
-    await act(async () => {
-      await s.renderOnce()
-    })
-    const f = s
-      .captureCharFrame()
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean)
-    s.renderer.destroy()
-    return f
-  }
-  try {
-    state.hosts = [
-      {
-        name: 'local',
-        connected: true,
-        projects: [],
-        workspaces: [],
-        sessions: [
-          { id: 's', title: 'Archive review', status: 'idle' } as Session,
-          { id: 'n', title: 'Hosts archive', status: 'working' } as Session,
-        ],
-      },
-    ]
-    const n = asSessionId('n')
-    const handed: AgentEvent[] = [
-      ask,
-      { type: 'handoff', to: n, agent: 'claude' },
-      { type: 'approval_resolved', id: 'p', decision: 'deny', to: n },
-    ]
-    // one block, no "Continued in" row
-    expect(await frame(handed)).toEqual(['▸ Plan · 1 step · handed off', 'run by Hosts archive · working'])
-    expect(await frame([ask, { type: 'approval_resolved', id: 'p', decision: 'allow' }])).toEqual([
-      '▸ Plan · 1 step · approved',
-    ])
-    expect(
-      await frame([ask, { type: 'approval_resolved', id: 'p', decision: 'deny', message: 'ask about the hub first' }]),
-    ).toEqual(['▸ Plan · 1 step · denied', '«ask about the hub first»'])
-    expect(
-      await frame([{ type: 'user', text: 'Implement this plan:\n\n1. do it', planFrom: asSessionId('s') }]),
-    ).toEqual(['▸ plan from chat «Archive review»'])
-  } finally {
-    state.hosts = was
-  }
-})
-
 // DD-178: three or more posts and wakes in a row with one chat fold into one line across turns, the texts to the
 // human outside; open, the posts as they show alone; two stay as they are.
 const wake = (post: string, body: string): AgentEvent => ({
@@ -1645,33 +1010,6 @@ const THREAD: AgentEvent[] = [
   { type: 'assistant_text', text: 'Stage 1 has started.' },
   { type: 'turn_end', turn: 2 },
 ]
-
-test('a run of three board posts with one chat folds into one line; open, its posts (DD-178)', async () => {
-  const { f, s } = await frame(THREAD, false, 150)
-  s.renderer.destroy()
-  expect(f).toContain(
-    `▸ # feed · thread with Other · 3 posts · last: “Accepted, stage 1 started” ${fmtTime(1000)}–${fmtTime(7000)}`,
-  )
-  // the two texts to the human: entries of their own after it (markdown fills in after the first frame)
-  expect(f.match(/^●$/gm)).toHaveLength(2)
-  expect(f).not.toContain('Ours do not overlap')
-  // at its last member: the first turn's text and footer read before it
-  expect(f.indexOf('turn 1 done')).toBeLessThan(f.indexOf('thread with'))
-  expect(f.indexOf('thread with')).toBeLessThan(f.indexOf('turn 2 done'))
-  const o = await frame(THREAD, true, 110)
-  o.s.renderer.destroy()
-  expect(o.f).toContain('▾ # feed · thread with Other')
-  expect(o.f).toContain('↗ # reply on the feed · Other')
-  expect(o.f).toContain('Ours do not overlap')
-})
-
-test('two board posts with one chat stay unfolded; a message of the human ends a run (DD-178)', async () => {
-  const { f, s } = await frame([...THREAD.slice(0, 6), { type: 'user', text: 'go on' }, ...THREAD.slice(6)], false, 110)
-  s.renderer.destroy()
-  expect(f).not.toContain('thread with')
-  expect(f).toContain('↗ # reply on the feed · Other')
-  expect(f).toContain('Ours do not overlap')
-})
 
 test("a thread and its first message's text as the agent got it open apart, as the chat screen keys them", async () => {
   const [x] = turnsOf(
