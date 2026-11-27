@@ -1,6 +1,16 @@
 // What the hostd test files share: a fresh home per call, cleaned up after each test.
 import { afterAll, afterEach, beforeAll } from 'bun:test'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,7 +36,7 @@ import type {
   Workspace,
 } from '../protocol.ts'
 import { rpcError } from '../protocol.ts'
-import { atEnd, more, ownHome, stopHostd, testHome, until } from '../test-hostd.ts'
+import { atEnd, more, ownHome, setEnv, stopHostd, testHome, until } from '../test-hostd.ts'
 import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
@@ -836,4 +846,101 @@ export function watchReply(body: any, a: { answer: string; p?: number }) {
     },
     { headers: { 'X-System-One-Credits': '3' } },
   )
+}
+
+// The PR rig (pr.test.ts, workspace-revert.test.ts). realTemp, mainRepo: temp and repo by their real path, the repo's
+// branch main. ghFixture, at a test file's top: gh on PATH runs fixtures/fake-gh.ts; its result writes the data a
+// test gives and returns gh's argv log. PATH and the FAKE_GH_* vars come back after each test.
+export const realTemp = async () => realpathSync(await temp())
+export async function mainRepo() {
+  const d = realpathSync(await repo())
+  await git(d, ['branch', '-M', 'main'])
+  return d
+}
+export function ghFixture() {
+  const keys = ['PATH', 'FAKE_GH_PRS', 'FAKE_GH_LOG', 'FAKE_GH_AUTH'],
+    was = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+  afterEach(() => keys.forEach((k) => setEnv(k, was[k])))
+  return async (data: object) => {
+    const bin = await realTemp()
+    writeFileSync(
+      join(bin, 'gh'),
+      `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dir, 'fixtures/fake-gh.ts')}" "$@"\n`,
+    )
+    chmodSync(join(bin, 'gh'), 0o755)
+    process.env.PATH = `${bin}:${was.PATH}`
+    process.env.FAKE_GH_PRS = join(bin, 'prs.json')
+    process.env.FAKE_GH_LOG = join(bin, 'log')
+    writeFileSync(process.env.FAKE_GH_PRS, JSON.stringify(data))
+    writeFileSync(process.env.FAKE_GH_LOG, '')
+    return () =>
+      readFileSync(join(bin, 'log'), 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as string[])
+  }
+}
+// A file named and holding file's name, committed.
+export const addCommit = async (d: string, file: string) => {
+  writeFileSync(join(d, file), `${file}\n`)
+  await git(d, ['add', file])
+  await commit(d, file)
+}
+// A bare origin with main, feat-a, feat-b (on feat-a), feat-r, and PR refs pull/7/head (feat-b) and
+// pull/8/head (a fork's commit); src is a clone of it with only main local.
+// Built once (~23 git calls), then copied; the copies' remotes point at the copied origin.
+const originRig = template(async (dir) => {
+  const seed = dir()
+  await repo({}, seed)
+  await git(seed, ['branch', '-M', 'main'])
+  const origin = dir()
+  await git(origin, ['init', '-q', '--bare', '-b', 'main'])
+  await git(seed, ['remote', 'add', 'origin', origin])
+  await git(seed, ['push', '-q', 'origin', 'main'])
+  await git(seed, ['checkout', '-qb', 'feat-a'])
+  await addCommit(seed, 'a.txt')
+  await git(seed, ['checkout', '-qb', 'feat-b'])
+  await addCommit(seed, 'b.txt')
+  await git(seed, ['checkout', '-qb', 'feat-r', 'main'])
+  await addCommit(seed, 'r.txt')
+  await git(seed, ['checkout', '-qb', 'fork', 'main'])
+  await addCommit(seed, 'f.txt')
+  await git(seed, [
+    'push',
+    '-q',
+    'origin',
+    'feat-a',
+    'feat-b',
+    'feat-r',
+    'feat-b:refs/pull/7/head',
+    'fork:refs/pull/8/head',
+  ])
+  const src = dir()
+  await git(origin, ['clone', '-q', origin, join(src, 'src')])
+  return { origin, src, seed }
+})
+export async function prOrigin() {
+  const t = await originRig()
+  const [origin, seed, src] = [realpathSync(t.origin), realpathSync(t.seed), join(realpathSync(t.src), 'src')]
+  await git(seed, ['remote', 'set-url', 'origin', origin])
+  await git(src, ['remote', 'set-url', 'origin', origin])
+  return { origin, src, seed }
+}
+// gh's pr view of a PR, open by default.
+export const prView = (head: string, base: string, o: object = {}) => ({
+  headRefName: head,
+  baseRefName: base,
+  isCrossRepository: false,
+  state: 'OPEN',
+  ...o,
+})
+// fake-gh's pr view of prOrigin's PRs.
+export const PR_VIEWS = {
+  view: {
+    7: prView('feat-b', 'feat-a'),
+    8: prView('main', 'main', { isCrossRepository: true }),
+    9: prView('-x', 'main'),
+    10: prView('feat-a', 'main', { state: 'MERGED' }),
+    11: prView('main', 'main'),
+  },
 }

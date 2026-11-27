@@ -1,37 +1,57 @@
 import { afterEach, expect, test } from 'bun:test'
-import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, realpathSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { claude } from '../adapters/claude.ts'
-import { codex } from '../adapters/codex.ts'
 import { fake } from '../adapters/fake.ts'
-import { opencode } from '../adapters/opencode.ts'
-import type { AdapterFactory, Project, Session, SessionEvent, Workspace } from '../protocol.ts'
-import { VERSION } from '../protocol.ts'
+import { type Project, type Session, type SessionEvent, VERSION, type Workspace } from '../protocol.ts'
 import { git } from './git.ts'
 import { handoffText } from './handoff.ts'
 import {
-  cleanup,
-  servers,
-  temp,
-  repo,
-  start,
-  client,
-  waitStatus,
+  answered,
   chat,
-  withClaudeDir,
-  claudeTranscript,
   CL1,
   CL2,
+  claudeTranscript,
+  cleanup,
+  client,
+  repo,
   said,
-  answered,
+  servers,
+  start,
+  temp,
   until,
+  waitStatus,
+  withClaudeDir,
 } from './hostd-harness.ts'
 import { startServer } from './server.ts'
-import { titling } from './sessions-turns.ts'
 
 afterEach(cleanup)
+
+// An imported chat's events, less session/seq/ts. agents: host settings for the agents (a fake's binary and env).
+async function imported(home: string, agent: string, id: string, o: { secret?: string; agents?: object } = {}) {
+  return withClaudeDir(home, async () => {
+    const c = await client((await start(await temp())).path)
+    if (o.secret) await c.call('secret.set', { name: 'TOKEN', value: o.secret })
+    if (o.agents) await c.call('settings.setHost', { patch: { agents: o.agents } })
+    const s = await c.call<Session>('session.import', { agent, agentSessionId: id })
+    const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+    return { c, s, events: es.map(({ session: _, seq: __, ts: ___, ...e }) => e) }
+  })
+}
+
+// A fake agent binary: the fixture script under bun; --version says a v2.
+async function fakeBin(script: string) {
+  const bin = join(await temp(), 'agent')
+  writeFileSync(
+    bin,
+    `#!/bin/sh\n[ "$1" = --version ] && echo 2.0.32 && exit 0\nexec ${process.execPath} ${join(import.meta.dir, '../adapters/fixtures', script)} "$@"\n`,
+    { mode: 0o755 },
+  )
+  return bin
+}
+
+const SECRET = 'sk-imported-0123456789abcdef'
 
 test("import lands in the project's folder workspace, creating both on demand", async () => {
   const dir = await repo()
@@ -93,29 +113,6 @@ test("workspace.history lists the dir's agent sessions no live chat holds; a rem
   })
 })
 
-// An imported chat's events, less session/seq/ts. agents: host settings for the agents (a fake's binary and env).
-async function imported(home: string, agent: string, id: string, o: { secret?: string; agents?: object } = {}) {
-  return withClaudeDir(home, async () => {
-    const c = await client((await start(await temp())).path)
-    if (o.secret) await c.call('secret.set', { name: 'TOKEN', value: o.secret })
-    if (o.agents) await c.call('settings.setHost', { patch: { agents: o.agents } })
-    const s = await c.call<Session>('session.import', { agent, agentSessionId: id })
-    const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
-    return { c, s, events: es.map(({ session: _, seq: __, ts: ___, ...e }) => e) }
-  })
-}
-// A fake agent binary: the fixture script under bun; --version says a v2.
-async function fakeBin(script: string) {
-  const bin = join(await temp(), 'agent')
-  writeFileSync(
-    bin,
-    `#!/bin/sh\n[ "$1" = --version ] && echo 2.0.32 && exit 0\nexec ${process.execPath} ${join(import.meta.dir, '../adapters/fixtures', script)} "$@"\n`,
-    { mode: 0o755 },
-  )
-  return bin
-}
-
-const SECRET = 'sk-imported-0123456789abcdef'
 test('import: a claude session through the SDK: its chain (no rewound branch), its /rename title; secrets redacted', async () => {
   const dir = await repo()
   const home = await temp()
@@ -379,209 +376,6 @@ test('import: a session whose messages cannot be read still makes the chat, sayi
   c.close()
 })
 
-// The fake adapter, naming its session when told: a send "!title <name>" emits that name as it starts the turn.
-const naming: AdapterFactory = async (o) => {
-  const a = await fake(o)
-  return {
-    ...a,
-    send: (text, images) => (
-      text.startsWith('!title ') && o.emit({ type: 'title', title: text.slice(7) }),
-      a.send(text, images)
-    ),
-  }
-}
-
-test("a chat takes its agent's own name for it, the label and a fresh duck worktree's branch too; a duckdock rename wins", async () => {
-  const was = { ...titling }
-  let asked = 0
-  titling.title = async () => (asked++, 'Never\nnever-used')
-  try {
-    const src = await repo()
-    const c = await client((await start(await temp(), naming)).path)
-    const get = async (id: string) => (await c.call<Session[]>('session.list')).find((x) => x.id === id)!
-    let last: Session | undefined
-    const untilSession = (f: (s: Session) => boolean, id: string) =>
-      until(async () => f((last = await get(id))), 10_000, `session ${id}`).catch((e: Error) => {
-        throw new Error(`${e.message}: ${JSON.stringify(last)}`)
-      })
-    const s = await chat(c, src, 'worktree')
-    await c.call('session.send', { session: s.id, text: '!title Fix the Safari login loop that never ends' })
-    await untilSession(
-      (x) =>
-        x.title === 'Fix the Safari login loop that never ends'
-        && x.workspace.branch === 'duckdock/fix-the-safari-login-loop',
-      s.id,
-    )
-    expect((await get(s.id)).workspace).toMatchObject({
-      label: 'Fix the Safari login loop that never ends',
-      name: s.workspace.name,
-      dir: s.workspace.dir,
-    })
-    await waitStatus(c, s.id, 'idle')
-
-    // A later name from the agent (a rename in it) follows, with the label; the branch stays.
-    await c.call('session.send', { session: s.id, text: '!title Login loop, part 2' })
-    await untilSession((x) => x.title === 'Login loop, part 2', s.id)
-    expect((await get(s.id)).workspace).toMatchObject({
-      label: 'Login loop, part 2',
-      branch: 'duckdock/fix-the-safari-login-loop',
-    })
-    await waitStatus(c, s.id, 'idle')
-
-    // Renamed in duckdock, and the agent cannot take it (the fake's is no claude session): the agent's names wait.
-    await c.call('session.rename', { session: s.id, title: 'Mine' })
-    await c.call('session.send', { session: s.id, text: "!title The agent's name" })
-    await waitStatus(c, s.id, 'idle')
-    expect((await get(s.id)).title).toBe('Mine')
-
-    // A name without an ascii letter makes no slug: the branch stays.
-    const r = await chat(c, src, 'worktree')
-    await c.call('session.send', { session: r.id, text: '!title Стенд 1' })
-    await untilSession((x) => x.title === 'Стенд 1', r.id)
-    await waitStatus(c, r.id, 'idle')
-    await Bun.sleep(200)
-    expect((await get(r.id)).workspace.branch).toBe(`duckdock/${r.workspace.name}`)
-    expect(asked).toBe(0) // claude names its sessions: no title call of hostd's own
-    c.close()
-  } finally {
-    Object.assign(titling, was)
-  }
-})
-
-// The real claude adapter on fixtures/fake-claude.ts, its session's transcript in a temp claude config dir.
-test("a claude chat takes claude's name for its session, read from its transcript through the SDK at a turn's end", async () => {
-  const home = await temp(),
-    dir = await repo()
-  claudeTranscript(home, CL1, dir, [said('hi'), { type: 'ai-title', aiTitle: 'Greeting the user', sessionId: CL1 }])
-  await withClaudeDir(home, async () => {
-    const c = await client((await start(await temp(), claude)).path)
-    await c.call('settings.setHost', {
-      patch: { agents: { claude: { binary: await fakeBin('fake-claude.ts'), env: { FAKE_CLAUDE_SESSION: CL1 } } } },
-    })
-    const s = await chat(c, dir, 'folder')
-    await c.call('session.send', { session: s.id, text: 'hi' })
-    await waitStatus(c, s.id, 'idle')
-    const title = async () => (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.title
-    for (let i = 0; (await title()) !== 'Greeting the user'; i++) {
-      if (i > 300) throw new Error(`not retitled: ${await title()}`)
-      await Bun.sleep(10)
-    }
-    // A rename in duckdock is claude's too (a custom-title in its transcript); its echo at the next turn's end changes
-    // nothing, and a later /rename in claude follows again.
-    await c.call('session.rename', { session: s.id, title: 'Mine' })
-    await until(() => customTitles(home, CL1).includes('Mine'))
-    await c.call('session.send', { session: s.id, text: 'again' })
-    await waitStatus(c, s.id, 'idle')
-    await Bun.sleep(200)
-    expect(await title()).toBe('Mine')
-    appendFileSync(
-      join(home, `.claude/projects/-x/${CL1}.jsonl`),
-      JSON.stringify({ type: 'custom-title', customTitle: "Claude's", sessionId: CL1 }) + '\n',
-    )
-    await c.call('session.send', { session: s.id, text: 'more' })
-    for (let i = 0; (await title()) !== "Claude's"; i++) {
-      if (i > 300) throw new Error(`not retitled: ${await title()}`)
-      await Bun.sleep(10)
-    }
-    c.close()
-  })
-})
-
-const customTitles = (home: string, id: string) =>
-  readFileSync(join(home, `.claude/projects/-x/${id}.jsonl`), 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => {
-      try {
-        return JSON.parse(l)
-      } catch {
-        return {}
-      }
-    })
-    .filter((e) => e.type === 'custom-title')
-    .map((e) => e.customTitle as string)
-
-test("a chat renamed before its first message keeps the name over claude's first title, across a hostd restart", async () => {
-  const home = await temp(),
-    dir = await repo(),
-    hd = await temp()
-  claudeTranscript(home, CL2, dir, [said('hi'), { type: 'ai-title', aiTitle: 'Greeting the user', sessionId: CL2 }])
-  await withClaudeDir(home, async () => {
-    let server = await start(hd, claude)
-    let c = await client(server.path)
-    await c.call('settings.setHost', {
-      patch: { agents: { claude: { binary: await fakeBin('fake-claude.ts'), env: { FAKE_CLAUDE_SESSION: CL2 } } } },
-    })
-    const s = await chat(c, dir, 'folder')
-    await c.call('session.rename', { session: s.id, title: 'Mine' })
-    c.close()
-    await server.stop()
-    server = await start(hd, claude)
-    c = await client(server.path)
-    // The first turn's end reads the session's name: its ai title, or duckdock's once claude has it.
-    for (const text of ['hi', 'again']) {
-      await c.call('session.send', { session: s.id, text })
-      await waitStatus(c, s.id, 'idle')
-    }
-    await Bun.sleep(200)
-    expect((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.title).toBe('Mine')
-    await until(() => customTitles(home, CL2).includes('Mine'))
-    c.close()
-  })
-})
-
-// The real adapters on their fakes: a rename goes through the running agent, and with none running, through a
-// short-lived server of the agent's (as import reads it); the agent's echo changes nothing.
-for (const [agent, factory, script, env, renamed] of [
-  [
-    'codex',
-    codex,
-    'fake-codex.ts',
-    'FAKE_CODEX_LOG',
-    (m: any, t: string) => m.method === 'thread/name/set' && m.params.threadId === 'th-1' && m.params.name === t,
-  ],
-  [
-    'opencode',
-    opencode,
-    'fake-opencode.ts',
-    'FAKE_OPENCODE_LOG',
-    (m: any, t: string) => m.method === 'PATCH' && m.path === '/api/session/ses_fake' && m.body?.title === t,
-  ],
-] as const) {
-  test(`a rename in duckdock renames the ${agent} session too, running or not`, async () => {
-    const hd = await temp(),
-      dir = await repo(),
-      log = join(await temp(), 'log')
-    const asked = (t: string) =>
-      existsSync(log)
-      && readFileSync(log, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .some((l) => renamed(JSON.parse(l), t))
-    let server = await start(hd, factory)
-    let c = await client(server.path)
-    await c.call('settings.setHost', {
-      patch: { agents: { [agent]: { binary: await fakeBin(script), env: { [env]: log } } } },
-    })
-    const s = await chat(c, dir, 'folder', { agent })
-    const title = async () => (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.title
-    await c.call('session.send', { session: s.id, text: 'hi' })
-    await waitStatus(c, s.id, 'idle')
-    await c.call('session.rename', { session: s.id, title: 'Mine' })
-    await until(() => asked('Mine'))
-    await Bun.sleep(200)
-    expect(await title()).toBe('Mine')
-    c.close()
-    await server.stop()
-    server = await start(hd, factory)
-    c = await client(server.path)
-    await c.call('session.rename', { session: s.id, title: 'Mine again' })
-    await until(() => asked('Mine again'))
-    expect(await title()).toBe('Mine again')
-    c.close()
-  })
-}
-
 test('workspace.remove refuses chats created meanwhile; double removes share one run', async () => {
   const src = await repo()
   const server = await start(await temp())
@@ -711,7 +505,7 @@ test('host.info: pid and busy; host.shutdown refuses while busy unless force', a
     'hostd is busy: 1 chats working or with background tasks, 0 running scripts',
   )
   expect(await c.call('host.shutdown', { force: true })).toEqual({})
-  for (let i = 0; i < 100 && !shut; i++) await Bun.sleep(20)
+  await until(() => shut, 2000, 'the shutdown')
   expect(shut).toBe(1)
   expect(existsSync(server.path)).toBe(false)
 })

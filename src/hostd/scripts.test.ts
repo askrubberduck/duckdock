@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { asProjectId } from '../ids.ts'
 import type { Project, Result, SettingsView, Workspace } from '../protocol.ts'
-import { cleanup, client, repo as baseRepo, start, temp as baseTemp, until } from './hostd-harness.ts'
+import { cleanup, client, realTemp, repo as baseRepo, start, until } from './hostd-harness.ts'
 import { limits, runNamed } from './scripts.ts'
 import { limits as serverLimits } from './server.ts'
 import type { Settings } from './settings.ts'
@@ -16,7 +16,6 @@ afterEach(async () => {
   Object.assign(limits, saved)
   Object.assign(serverLimits, savedServer)
 })
-const temp = async () => realpathSync(await baseTemp())
 async function repo(toml?: string) {
   const d = realpathSync(await baseRepo({ 'sub/x': 'x\n' }))
   if (toml !== undefined) setToml(d, toml)
@@ -28,7 +27,7 @@ const setToml = (d: string, toml: string) => {
 }
 
 async function hostd(home?: string) {
-  const s = await start(home ?? (await temp()))
+  const s = await start(home ?? (await realTemp()))
   const c = await client(s.path)
   const { call } = c
   // Login shells read the user's profile; tests run plain sh.
@@ -145,7 +144,7 @@ test('script.run setup: reruns it on demand, folder workspaces too, restarting a
 })
 
 test('untrusted, unsafe and edited-since-approval project files run no scripts', async () => {
-  const marker = join(await temp(), 'ran')
+  const marker = join(await realTemp(), 'ran')
   const toml = `[scripts]\nsetup = "touch ${marker}-setup"\n[scripts.run.dev]\ncommand = "touch ${marker}-run"\n`
   const h = await hostd()
   for (const mode of [undefined, 'unsafe'] as const) {
@@ -172,7 +171,7 @@ test('untrusted, unsafe and edited-since-approval project files run no scripts',
 })
 
 test('teardown runs before the worktree goes; a hung teardown is stopped and removal goes on', async () => {
-  const out = join(await temp(), 'td')
+  const out = join(await realTemp(), 'td')
   const src = await repo(`[scripts]\nteardown = "test -f README.md && echo present >> ${out}"\n`)
   const h = await hostd()
   const p = await h.project(src, 'trusted')
@@ -233,7 +232,7 @@ cwd = "../"
 command = "true"
 cwd = "out"
 `)
-  const outside = await temp()
+  const outside = await realTemp()
   const h = await hostd()
   const p = await h.project(src, 'trusted')
   const w1 = await h.worktree(p, 'w1')
@@ -479,8 +478,8 @@ test('a client that stops reading is dropped once its unsent output passes the c
 })
 
 test('a restarted hostd kills script groups its predecessor left running', async () => {
-  const home = await temp()
-  const pidFile = join(await temp(), 'child.pid')
+  const home = await realTemp()
+  const pidFile = join(await realTemp(), 'child.pid')
   // env: what test-setup set at runtime, which Bun.spawn leaves out by default (else it scans the user's transcripts).
   const proc = Bun.spawn(
     [
@@ -523,7 +522,7 @@ test('a restarted hostd kills script groups its predecessor left running', async
 
 // Each step's env resolves as that step starts: the setup runs before a later step's missing secret stops the run.
 test('runNamed: the setup runs before a later step fails on a missing secret', async () => {
-  const dir = await temp()
+  const dir = await realTemp()
   const settings = {
     effective: () => ({ scripts: { setup: 'touch .set-up', run: { t: { command: 'true' } } } }),
     shell: () => 'sh',
