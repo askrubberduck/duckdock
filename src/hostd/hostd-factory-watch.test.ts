@@ -1,5 +1,5 @@
 // The factory line's watchdog and Needs you (factory.ts watchOf, ask, outage, factory.stop): on scripted agents.
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -14,20 +14,21 @@ import {
   client,
   commit,
   fakeGh,
+  line,
   putOut,
   start,
   until,
   seats,
-  shared,
 } from './hostd-harness.ts'
 
+afterEach(cleanup)
+
 const { ghReset } = fakeGh()
-const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 const OVERLOADED = 'claude: API Error: 529 overloaded'
 
 // The item's chat started and its first turn under way (held: the test ends it).
 const held = async (o: object = {}, key = 'ENG-1') => {
-  const l = await h.line('held', o)
+  const l = await line('held', o)
   await l.c.call('factory.enqueue', { project: l.p.id, key })
   await until(() => (l.a.emits.length ? true : null), 10_000, 'its prompt')
   return { ...l, it: await l.item(key) }
@@ -111,7 +112,7 @@ test("a secret answer repeated in a later question is redacted in the item's ask
 }, 20_000)
 
 test('stopped while its worktree is made: no chat, no prompt; queued again, it gets both', async () => {
-  const { a, c, p, item, src } = await h.line('held')
+  const { a, c, p, item, src } = await line('held')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   // as soon as start has moved it: it is then in workspaceCreate
   const it = await until(
@@ -148,7 +149,6 @@ test('an approval request still parks, a question pending or not', async () => {
 })
 
 test('a turn failed at the provider: only its cost counts, the item waits (a restart too), then its chat is told to carry on', async () => {
-  h.alone() // it stops its hostd: one of its own
   const one = await held({ retries: 0, stallTurns: 1 })
   one.a.emits[0]!({ type: 'error', message: OVERLOADED })
   one.a.emits[0]!({ type: 'turn_complete', costUsd: 0.5 })
@@ -200,7 +200,7 @@ test("factory.stop parks a working item and interrupts its chat; the interrupted
 }, 20_000)
 
 test("a reviewer turn failed at the provider: not counted, the round's prompt sent again once the wait is over", async () => {
-  const { c, p, a, item, home } = await h.line('commit', { ...seats(1) })
+  const { c, p, a, item, home } = await line('commit', { ...seats(1) })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0] : null), 10_000, "the reviewer's prompt")
   const turns = (await item('ENG-1')).turns
@@ -219,7 +219,6 @@ test("a reviewer turn failed at the provider: not counted, the round's prompt se
 }, 20_000)
 
 test('a question pending when hostd stops: it waits on across the restart, and its wait counts', async () => {
-  h.alone() // it stops its hostd: one of its own
   const one = await held()
   one.a.emits[0]!({ type: 'question', id: 'q1', questions: [{ text: '?', options: [{ label: 'y' }] }] })
   await until(async () => ((await one.item('ENG-1')).ask ? true : null), 10_000, 'the ask')
@@ -282,7 +281,6 @@ test("a turn's dollars go to the run whose chat it is, whatever it does now: sto
 }, 30_000)
 
 test("a question's wait ends with every way out: its chat removed, its item stopped", async () => {
-  h.alone() // it stops its hostd: one of its own
   for (const out of ['remove', 'stop'] as const) {
     const { a, c, p, item, list, it, reach } = await held()
     a.emits[0]!({ type: 'question', id: 'q1', questions: [{ text: '?', options: [{ label: 'y' }] }] })

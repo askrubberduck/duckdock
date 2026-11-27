@@ -1,17 +1,17 @@
 // The ticket is the spec (protocol.ts factory.enqueue): hostd reads it by key, again at each run's first start, and a
 // run keeps what it read. Scripted agents, a fake gh, the tracker as a relaying client has it (hostd-harness tracker),
 // strict: a key never put is no ticket.
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import type { Result } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { fakeGh, until, shared } from './hostd-harness.ts'
+import { cleanup, fakeGh, line, until } from './hostd-harness.ts'
 
+afterEach(cleanup)
 fakeGh()
-const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 const rig = async (factory: object = {}) => {
-  const l = await h.line('hang', factory)
+  const l = await line('hang', factory)
   l.tk.strict = true
   const notes = async (key: string) =>
     (await l.list()).log.filter((x) => x.key === key && x.from === x.to).map((x) => x.reason)

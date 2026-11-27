@@ -2,7 +2,7 @@
 // acceptance): the builder disputes a criterion its review failed and the human keeps or drops it; a document kind's
 // acceptor may be a role's read-only chat, its acceptance held, reported or reverted. Scripted agents (held: the test
 // ends each turn; reviewer and role chats apart).
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { claudeOptions } from '../adapters/claude.ts'
 import {
@@ -16,9 +16,9 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, aTick, client, commit, start, until, seats, ids, shared } from './hostd-harness.ts'
+import { agent, aTick, cleanup, client, commit, line, start, until, seats, ids } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 const ARCHITECT = { architect: { agent: 'claude', brief: 'You own the module boundaries.' } }
 const PROMPT =
@@ -32,9 +32,10 @@ async function on(
 ) {
   const envs: Record<string, string>[] = [],
     starts: AdapterStart[] = []
-  const l = await h.line(
+  const l = await line(
     'held',
     { ...seats(1), retries: 5, ...factory },
+    undefined,
     (f): AdapterFactory =>
       async (x) => (envs.push(x.mcp?.env ?? {}), starts.push(x), f(x)),
   )
@@ -152,7 +153,6 @@ test("1: a failed criterion disputed waits for the human, the builder's turn unj
 }, 60_000)
 
 test('1b: an open dispute outlives a restart, its builder unjudged; a stop closes it', async () => {
-  h.alone() // it stops its hostd: one of its own
   const { c, p, home, s, item, end, work, judge, dispute, sent } = await on({})
   await work(0)
   await judge(1, ['c2'])
@@ -223,7 +223,6 @@ test("2: [factory.accept] research = role:architect: the role's read-only chat a
 }, 60_000)
 
 test('3: role+report: what the role accepted waits in Needs you till the human has seen it; a role mid-verdict over a restart is asked once more', async () => {
-  h.alone() // it stops its hostd: one of its own
   const { c, p, home, s, item, deliver, role } = await on(
     { accept: { default: 'role+report:architect' } },
     { kind: 'plan', prompt: 'ENG-1: plan the v2 export' },

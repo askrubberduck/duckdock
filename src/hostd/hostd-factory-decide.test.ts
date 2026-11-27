@@ -8,9 +8,9 @@ import { join } from 'node:path'
 import type { FactoryDecision, FactoryReady, FactoryWatchEval, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { commit, fakeFetch, until, seats, shared } from './hostd-harness.ts'
+import { cleanup, commit, fakeFetch, line, until, seats } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 const DECIDE = 'typesafe' // gateSpec of GATE: the journal's by
 const GATE = { agent: 'typesafe' } as const
@@ -58,7 +58,7 @@ const OK: Record<string, A> = {
 
 // ENG-1 working; the decide model, admitted on the questions named (an eval of 10/10 now); a product pm unless product is false.
 async function fastLine(admit: string[] = [], o: { product?: boolean; factory?: object } = {}) {
-  const l = await h.line('held', {
+  const l = await line('held', {
     decide: { model: GATE },
     ...(o.product !== false && { product: { role: 'pm' } }),
     ...o.factory,

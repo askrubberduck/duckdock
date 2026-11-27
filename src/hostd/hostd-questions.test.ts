@@ -1,14 +1,14 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import type { AdapterFactory, SessionEvent } from '../protocol.ts'
 import { transcript } from './handoff.ts'
-import { chat, client, manual, shared, start, temp, types, until, waitStatus } from './hostd-harness.ts'
+import { cleanup, temp, start, client, waitStatus, chat, types, manual, until } from './hostd-harness.ts'
 import { idleLimits } from './sessions-turns.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 test('a question waits for its answer; a secret answer is stored masked but reaches the agent', async () => {
-  const c = await h.client()
+  const c = await client((await start(await temp())).path)
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.send', { session: s.id, text: '?' })
   await waitStatus(c, s.id, 'needs-approval')
@@ -35,7 +35,7 @@ test('a question waits for its answer; a secret answer is stored masked but reac
 
 test('answers not fitting the questions are refused; the question stays pending', async () => {
   const m = manual()
-  const c = await (h.use(m.factory), h.client())
+  const c = await client((await start(await temp(), m.factory)).path)
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.send', { session: s.id, text: 'hi' })
   m.emit({ type: 'question', id: 'q0', questions: [] }) // nothing to answer: declined, not shown
@@ -73,7 +73,7 @@ test('answers not fitting the questions are refused; the question stays pending'
 })
 
 test('an interrupt declines a pending question; answering it afterwards is refused', async () => {
-  const c = await h.client()
+  const c = await client((await start(await temp())).path)
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.send', { session: s.id, text: '?' })
   await waitStatus(c, s.id, 'needs-approval')
@@ -104,7 +104,7 @@ test('the handoff transcript gives the question and its answers', () => {
 })
 
 test('a secret answer the agent repeats is redacted from what it says next', async () => {
-  const c = await h.client()
+  const c = await client((await start(await temp())).path)
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.send', { session: s.id, text: '?' })
   await waitStatus(c, s.id, 'needs-approval')
@@ -124,7 +124,7 @@ test("a secret answer stays redacted after the agent's idle stop and resume", as
       const a = await m.factory(o)
       return { ...a, stop: async () => (stops++, a.stop()) }
     }
-    const c = await client((await start(await temp(), f)).path) // sweepMs is read at start: a hostd of its own
+    const c = await client((await start(await temp(), f)).path)
     const s = await chat(c, await temp(), 'folder')
     await c.call('session.send', { session: s.id, text: 'hi' })
     m.emit({ type: 'question', id: 'q1', questions: [{ text: 'pin?', options: [], custom: true, secret: true }] })
@@ -146,7 +146,7 @@ test("a secret answer stays redacted after the agent's idle stop and resume", as
 
 test('a secret answer is redacted from tool output already streaming', async () => {
   const m = manual()
-  const c = await (h.use(m.factory), h.client())
+  const c = await client((await start(await temp(), m.factory)).path)
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.events', { session: s.id, since: 0 }) // subscribes to output
   await c.call('session.send', { session: s.id, text: 'hi' })

@@ -1,17 +1,17 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { asSessionId } from '../ids.ts'
 import { HIT_OFF, HIT_ON, type MessageHit } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { chat, repo, temp, waitStatus, shared } from './hostd-harness.ts'
+import { chat, cleanup, client, repo, start, temp, waitStatus } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 type Found = { hits: MessageHit[]; total: number }
 
 // session.search over hostd: the echo agent's chats, one archived and one removed.
 test("session.search finds a chat's messages, an archived workspace's too, and none of a removed chat", async () => {
-  const c = await h.client()
+  const c = await client((await start(await temp())).path)
   const a = await chat(c, await repo(), 'worktree'),
     b = await chat(c, await repo(), 'folder')
   for (const [s, text] of [
@@ -25,21 +25,21 @@ test("session.search finds a chat's messages, an archived workspace's too, and n
 
   const r = await find('flock')
   expect(r.total).toBe(4) // each chat's user message and the agent's echo of it
-  const mine = r.hits.find((x) => x.session === a.id && x.role === 'user')!
+  const mine = r.hits.find((h) => h.session === a.id && h.role === 'user')!
   expect(mine.snippet).toBe(`where did we fix ${HIT_ON}flock${HIT_OFF} on macOS`)
-  expect(r.hits.filter((x) => x.role === 'agent').map((x) => x.snippet)).toContainEqual(
+  expect(r.hits.filter((h) => h.role === 'agent').map((h) => h.snippet)).toContainEqual(
     `…o: where did we fix ${HIT_ON}flock${HIT_OFF} on macOS`,
   )
-  expect((await find('fix mac')).hits.map((x) => x.session)).toEqual([a.id, a.id]) // all words; the last a prefix
+  expect((await find('fix mac')).hits.map((h) => h.session)).toEqual([a.id, a.id]) // all words; the last a prefix
   expect((await find('"flock" OR x')).total).toBe(0) // FTS5 syntax is a word like any other
 
   await c.call('workspace.archive', { id: a.workspace.id, force: true })
-  expect((await find('macos')).hits.map((x) => x.session)).toEqual([a.id, a.id])
+  expect((await find('macos')).hits.map((h) => h.session)).toEqual([a.id, a.id])
 
   await c.call('session.remove', { session: b.id })
   const left = await find('flock', 'recent')
   expect(left.total).toBe(2)
-  expect(left.hits.map((x) => x.session)).toEqual([a.id, a.id])
+  expect(left.hits.map((h) => h.session)).toEqual([a.id, a.id])
   expect(left.hits[0]!.seq).toBeGreaterThan(left.hits[1]!.seq) // newest first
 })
 
@@ -71,10 +71,10 @@ test('chat_search: only the chat messages, rewound ones left out, paged below th
   db.appendEvent(s, { type: 'rewound', to: 7 })
   db.appendEvent(s, { type: 'user', text: 'kettle after' }) // seq 10
   const all = find('kettle')
-  expect(all.hits.map((x) => x.seq).sort((a, b) => a - b)).toEqual([1, 7, 10])
+  expect(all.hits.map((h) => h.seq).sort((a, b) => a - b)).toEqual([1, 7, 10])
   const [top] = db.search({ q: 'kettle', mode: 'recent' }).hits
   expect(top!.seq).toBe(10)
-  expect(find('kettle', top).hits.map((x) => x.seq)).toEqual([kept.seq, 1])
+  expect(find('kettle', top).hits.map((h) => h.seq)).toEqual([kept.seq, 1])
 
   db.remove(s)
   expect(find('kettle').total).toBe(0)

@@ -1,16 +1,17 @@
 // A builder's factory_already (DD-147): the base does its task already, no commits. Its turn's end claims the base,
 // a reviewer checks it; a pass ends the item in already (no PR, its ticket done and told), a fail sends it back.
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
-import { fakeGh, ids, type Reviewer, seats, until, shared } from './hostd-harness.ts'
+import { cleanup, fakeGh, ids, line, type Reviewer, seats, until } from './hostd-harness.ts'
+
+afterEach(cleanup)
 
 const { ghCalls, ghReset } = fakeGh()
-const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 const BODY = '## Goal\nfix\n\n## Acceptance criteria\n- the login works'
 
 async function claimed(factory: object = {}) {
   ghReset()
-  const l = await h.line('held', { ...seats(1), ...factory })
+  const l = await line('held', { ...seats(1), ...factory })
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // the line writes its tracker
   await l.enqueue('ENG-1', BODY)
   await l.reach('ENG-1', 'working')
@@ -22,7 +23,7 @@ async function claimed(factory: object = {}) {
   const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0] : null), 10_000, "the reviewer's prompt")
   return { ...l, token, i }
 }
-const verdict = (c: Awaited<ReturnType<typeof h.line>>['c'], i: Reviewer, pass: boolean) =>
+const verdict = (c: Awaited<ReturnType<typeof line>>['c'], i: Reviewer, pass: boolean) =>
   c.call('factory.verdict', {
     token: i.token,
     criteria: ids(i.sends[0]!).map((id) => ({ id, pass, evidence: `checked ${id}` })),
@@ -76,7 +77,7 @@ test('refused from a chat that builds no item', async () => {
 
 test("without review seats the claim parks for the human, no PR; the human's Done already ends it", async () => {
   ghReset()
-  const l = await h.line('held')
+  const l = await line('held')
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   await l.enqueue('ENG-1', BODY)
   await l.reach('ENG-1', 'working')

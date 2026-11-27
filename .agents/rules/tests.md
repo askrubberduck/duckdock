@@ -10,15 +10,6 @@ paths:
 
 - Cut the cost of each test: the wall time is the sum of all files. Share setup through the harnesses: `src/tui/app-harness.tsx` and `src/tui/tui-harness.ts` for the TUI,
   `src/hostd/hostd-harness.ts` for hostd.
-- A hostd test file takes one hostd for all its tests: `const h = shared()` in `hostd-harness.ts`, then `h.client()`,
-  `h.use(factory)`, `h.line()`. After each test the harness removes every project and wipes the DB. It fails the test
-  that leaves a chat or a workspace, or a project that it cannot remove. Give a test its own hostd only for these
-  cases: a restart, a stop, a kill, its own home, two hostds, a `limits` field that hostd reads at start. For such a
-  test, call `start()`, or `h.alone()` before `h.line()`.
-- On `shared()`, do not change what hostd reads at start. Change only what it reads at each use: `fetch`, `PATH`,
-  settings through RPC, a `limits` field read at each use. A stub lives for its file only: put it back in `afterAll`.
-- Under `--parallel`, bun runs each file with fresh modules and a fresh `globalThis` (bun 1.4.5). One hostd cannot
-  serve two files.
 - Test what the App shows or does in-process with `app-harness.tsx` (`src/tui/app-*.test.tsx`). Use tmux only for the
   real terminal: exit code, tty modes, suspend, watchdog, SIGHUP.
 - Put a new test in the directory of its zone.

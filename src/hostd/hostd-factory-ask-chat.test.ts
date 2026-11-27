@@ -1,16 +1,16 @@
 // A builder's factory_ask in its own chat (DD-54): the chat's Session carries the item's open question (asking) while
 // it is open, and the answer the builder gets next reads back as the line's (its user event's origin, lineReplyOf), the
 // human's, a role's or the product's.
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { lineReplyOf } from '../client/tools.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
-import { until, shared } from './hostd-harness.ts'
+import { cleanup, line, until } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 async function asking(roles?: object, factory: object = {}) {
-  const l = await h.line('held', factory)
+  const l = await line('held', factory)
   if (roles) await l.c.call('settings.setLocal', { project: l.p.id, patch: { roles } })
   await l.enqueue('ENG-1', 'x', { title: 'split the router' })
   await l.reach('ENG-1', 'working')
@@ -111,6 +111,6 @@ test("the item leaves working (stopped, parked, then dropped): its chat's questi
     await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'dropped' })
     await reach('ENG-1', 'dropped')
     expect((await chat()).asking).toBeUndefined()
-    await c.call('project.remove', { id: p.id, force: true }) // the next pass on a host without it
+    await cleanup()
   }
 }, 60_000)

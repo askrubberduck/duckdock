@@ -12,11 +12,12 @@ import { lessonIds } from './factory-lessons.ts'
 import { CLOSE, closeness, wordsOf } from './factory-policy.ts'
 import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
-import { commit, fakeGh, until, type Reviewer, seats, ids, shared } from './hostd-harness.ts'
-type Line = Awaited<ReturnType<typeof h.line>>
+import { cleanup, commit, fakeGh, line, until, type Reviewer, seats, ids } from './hostd-harness.ts'
+type Line = Awaited<ReturnType<typeof line>>
+
+afterEach(cleanup)
 
 const { prIs } = fakeGh()
-const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 const GATE = { agent: 'claude', model: 'sonnet' } as const // the watch's model
 const SECRET = 'tok-s3cr3t-9931'
 const PROMPT = 'ENG-1: fix the login redirect\n\n## Acceptance criteria\n- the login works\n- a test covers it'
@@ -66,7 +67,7 @@ const first = (l: Line, text: string) =>
   until(() => l.a.sends.find((s) => s.includes(text)) ?? null, 10_000, `the first message of "${text}"`)
 // Two rounds of fail through the reviewer chat, the same criterion (commit: the builder commits each time it is told).
 async function failing(factory: object, prompt = PROMPT) {
-  const l = await h.line('commit', { ...seats(1), retries: 2, ...factory })
+  const l = await line('commit', { ...seats(1), retries: 2, ...factory })
   await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
   await l.enqueueText('ENG-1', prompt)
   const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's brief")
@@ -112,7 +113,7 @@ test("1: a review's fail proposes one lesson, proposed and not active, from host
 }, 30_000)
 
 test("2: approved, a lesson is in the next task's first message with its number (the human's edit); rejected, it is not", async () => {
-  const l = await h.line('held')
+  const l = await line('held')
   seed(l, 1, 'proposed', 'Run the e2e suite.')
   seed(l, 2, 'proposed', 'Mock the session store everywhere.')
   expect((await l.list()).lessons.map((x) => x.id)).toEqual([1, 2])
@@ -165,7 +166,7 @@ test('3: kept with "lessons: L12" in a commit helps L12 alone (never L1); escape
     1, 12, 7, 8, 4,
   ])
   says = () => 'Run the login e2e suite before a router change.'
-  const l = await h.line('held', { watch: { model: GATE } })
+  const l = await line('held', { watch: { model: GATE } })
   seed(l, 1, 'active', 'Run the e2e suite.')
   seed(l, 12, 'active', 'Keep old routes as 301s.')
   // what the claim's own write holds (a restart after it loses nothing): the ids, already
@@ -204,7 +205,7 @@ test('3: kept with "lessons: L12" in a commit helps L12 alone (never L1); escape
 }, 40_000)
 
 test("4: the first message's start, the lessons and the instruction, is byte for byte the same for two tasks, up to the task's text", async () => {
-  const l = await h.line('held', { wip: 2 })
+  const l = await line('held', { wip: 2 })
   seed(l, 1, 'active', 'Run the e2e suite.')
   seed(l, 2, 'active', 'Keep old routes as 301s.')
   await l.enqueue('ENG-1', 'x', { title: 'fix the login' })
@@ -221,7 +222,7 @@ test("4: the first message's start, the lessons and the instruction, is byte for
 }, 20_000)
 
 test("5: the builder's first message has up to 3 similar past tasks of the project with how and why they ended, never its own; none alike, no block", async () => {
-  const l = await h.line('commit')
+  const l = await line('commit')
   const drop = async (key: string, prompt: string) => {
     await l.enqueueText(key, prompt)
     await l.reach(key, 'pr')
@@ -262,7 +263,7 @@ test("6: no agent approves a lesson (factory.lesson is the human's)", () => {
 
 test("6b: a typesafe watch words no lesson (free text is claude's): the product's claude model does", async () => {
   says = () => 'Run the login e2e suite before a router change.'
-  const l = await h.line('held', { watch: { model: { agent: 'typesafe' } }, product: { role: 'pm' } })
+  const l = await line('held', { watch: { model: { agent: 'typesafe' } }, product: { role: 'pm' } })
   await l.c.call('settings.setLocal', {
     project: l.p.id,
     patch: { roles: { pm: { agent: 'claude', model: 'opus-pm', brief: 'You own the roadmap.' } } },
@@ -295,7 +296,7 @@ test("7: a secret on a cut's edge leaves no part of it: in the model's lesson, t
 
 test("8: a past task is found by its journal's reasons and by its failed review's evidence and notes", async () => {
   // a reason only the journal has: the builder's question to the human
-  const l = await h.line('held')
+  const l = await line('held')
   await l.enqueue('ENG-1', 'x', { title: 'repair the sign-in' })
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
   await l.c.call('factory.ask', { token, to: 'human', question: 'Which keycloak realm?' })
@@ -306,7 +307,7 @@ test("8: a past task is found by its journal's reasons and by its failed review'
     '- ENG-1 (ENG-1: repair the sign-in) — dropped — by the human',
   )
   // the reviewer's evidence and notes
-  const f = await h.line('commit', { ...seats(1), retries: 0, wip: 3 })
+  const f = await line('commit', { ...seats(1), retries: 0, wip: 3 })
   await f.enqueue('ENG-1', 'x', { title: 'repair the sign-in' })
   const i = await until(() => (f.a.revs[0]?.sends.length ? f.a.revs[0]! : null), 10_000, "the reviewer's brief")
   await f.c.call('factory.verdict', {
@@ -337,7 +338,7 @@ test("8: a past task is found by its journal's reasons and by its failed review'
 test("10: a secret rotated while the reviewer runs: its old value, in the evidence or the model's answer, is redacted with the chat's own secrets (the lesson, its request, the search)", async () => {
   const OLD = 'old-r0tated-7713'
   says = () => `Never print the token ${OLD} in a test.`
-  const l = await h.line('commit', { ...seats(1), retries: 0, watch: { model: GATE } })
+  const l = await line('commit', { ...seats(1), retries: 0, watch: { model: GATE } })
   await l.c.call('settings.setLocal', { project: l.p.id, patch: { env: { API_TOKEN: '${secret:API_TOKEN}' } } })
   await l.c.call('secret.set', { name: 'API_TOKEN', value: OLD })
   await l.enqueueText('ENG-1', PROMPT)

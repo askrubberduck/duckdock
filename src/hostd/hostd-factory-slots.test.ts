@@ -1,13 +1,13 @@
 // factory.list's slots: the host's wip cap and the places held by project, over all its projects (factory-line held).
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import type { FactoryItem, Project, Result } from '../protocol.ts'
-import { aTick, moveRig, seats, shared } from './hostd-harness.ts'
+import { aTick, cleanup, line, moveRig, seats } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 test("two projects under the host's wip 2: held is what tick started, by project, even listed for one", async () => {
-  const { c, p, enqueue, reach, list, tk } = await h.line('hang', { wip: 2 })
+  const { c, p, enqueue, reach, list, tk } = await line('hang', { wip: 2 })
   const q = await c.call<Project>('project.add', { path: (await moveRig()).src })
   await c.call('settings.setLocal', { project: q.id, patch: { factory: { stallTurns: 10, ...seats(0), wip: 2 } } })
   expect((await list()).slots).toEqual({ wip: null, held: {} })

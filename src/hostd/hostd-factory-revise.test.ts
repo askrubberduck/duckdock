@@ -10,17 +10,18 @@ import { openDb } from './db.ts'
 import {
   agent,
   aTick,
+  cleanup,
   client,
   fakeFetch,
+  line,
   start,
   type Reviewer,
   until,
   watchReply,
   watchUser,
-  shared,
 } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 const ROLES = {
   pm: { agent: 'claude', brief: 'You own the roadmap of logins.' },
@@ -33,8 +34,8 @@ const PINNED = 'typesafe:jev-latest' // its evals' model: the host's typesafe mo
 // waits on it.
 let says: (user: string) => { answer: string; p?: number } = () => ({ answer: 'ok' }),
   held: Promise<void> | null = null
-const bodies = fakeFetch(/^http:\/\/watch\.test\//, async ({ body }, ended) => {
-  if (held) await Promise.race([held, ended])
+const bodies = fakeFetch(/^http:\/\/watch\.test\//, async ({ body }) => {
+  if (held) await held
   return watchReply(body, says(watchUser(body)))
 })
 afterEach(() => void ((says = () => ({ answer: 'ok' })), (held = null)))
@@ -42,7 +43,7 @@ const REVISE_Q = 'Is it safe to take effect without the human'
 
 // ENG-1 working; the product pm; the watch admitted (an eval of 10/10 now) unless admitted is false.
 async function product(factory: object = {}, admitted = true) {
-  const l = await h.line('held', {
+  const l = await line('held', {
     product: { role: 'pm', goal: 'Fast, safe logins' },
     watch: { model: GATE },
     ...factory,
@@ -271,7 +272,6 @@ test("5: watch_eval on the recorded set: 9/10 agreeing admits, 8/10 does not; an
 }, 30_000)
 
 test('6: the weekly run, once a week from the persisted last one (a restart repeats none); falling below the bar takes the admission, to Needs you', async () => {
-  h.alone() // it stops its hostd: one of its own
   const { p, db, s, home, record, admission } = await product()
   record(['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa'])
   await aTick() // a tick: the eval of now is not due
@@ -456,7 +456,6 @@ test('r1-5: an eval sees the journal as it was when the decision was made; a dec
 }, 30_000)
 
 test("r1-6: an eval's dollars count as each answer comes: a run a stop cuts short still has them", async () => {
-  h.alone() // it stops its hostd: one of its own
   const { c, p, s, home, record } = await product({}, false)
   record(['alpha', 'beta'])
   let release!: () => void
@@ -526,7 +525,6 @@ test("r2-2: a dispute decision in effect is revised while it is the latest on it
 }, 30_000)
 
 test("r2-3: the watch's dollars count per call; a stop between calls makes no more", async () => {
-  h.alone() // it stops its hostd: one of its own
   const { c, p, s, home, record } = await product({}, false)
   record(['alpha'])
   let release!: () => void

@@ -5,7 +5,7 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { fake, fakeCalls, fakeForks, fakeSends } from '../adapters/fake.ts'
+import { fake } from '../adapters/fake.ts'
 import { type Call } from '../client/move.ts'
 import type {
   AdapterEvent,
@@ -120,124 +120,6 @@ export async function start(home: string, factory: AdapterFactory = fake, usage?
   db.raw.close()
   servers.push(s)
   return s
-}
-
-// One hostd for a whole test file, for its tests that need none of their own (start: a restart, its own home, two
-// hostds, a limit hostd reads at start). use(factory): this test's agent, fake again after it, read at each chat's
-// start. client(): one of it, closed after the test. After each test every project goes (its chats, workspaces and
-// line with it), then every row (fresh: a removed project's factory items stay in its tables); a test that left a
-// chat or a workspace, or a project it cannot remove, fails, naming them, and the next test gets a fresh hostd. It runs cleanup itself, after that.
-export function shared() {
-  let s: { path: string; stop(): Promise<void> } | undefined,
-    home = '',
-    current: AdapterFactory = fake,
-    alone = false
-  const mine: Client[] = []
-  // The host's rows as a fresh start leaves them: every table empty (an FTS5 table's own, not its shadow tables),
-  // the labs' board on (as start's), no secret, no gate view, no vault file.
-  const fresh = () => {
-    const db = openDb(home)
-    const names = (sql: string) => (db.raw.query(sql).all() as { name: string }[]).map((x) => x.name)
-    const fts = names("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%'")
-    const tables = names("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").filter(
-      (t) => !fts.some((f) => t.startsWith(`${f}_`)),
-    )
-    db.raw.transaction(() => {
-      for (const t of tables) db.raw.run(`DELETE FROM "${t}"`)
-    })()
-    db.setSettings('labs', { board: true })
-    db.raw.close()
-    rmSync(join(home, 'secrets.json'), { force: true })
-    rmSync(join(home, 'views'), { recursive: true, force: true }) // gate views: only an item leaving the gate drops one
-    rmSync(join(home, 'vault'), { recursive: true, force: true }) // a hub's vault: its own files (vault.json, secrets.json) outlive the wiped vault_files rows
-  }
-  const boot = async () => {
-    home = await testHome()
-    s = (await startServer(home, () => current))!
-    fresh()
-  }
-  const down = async () => {
-    await s?.stop()
-    await stopHostd(home)
-    await rm(home, { recursive: true, force: true })
-  }
-  // What the test left once every project is removed, or null.
-  const emptied = async () => {
-    const c = await client(s!.path)
-    try {
-      const ps = await c.call<Project[]>('project.list')
-      const failed = (await Promise.allSettled(ps.map((p) => c.call('project.remove', { id: p.id, force: true }))))
-        .filter((r) => r.status === 'rejected')
-        .map((r) => `a failed project.remove: ${(r.reason as Error).message}`)
-      const left = async () => {
-        const [ps, ss, ws] = await Promise.all([
-          c.call<Project[]>('project.list'),
-          c.call<Session[]>('session.list'),
-          c.call<Workspace[]>('workspace.list'),
-        ])
-        const all = [
-          ...ps.map((x) => `project ${x.name}`),
-          ...ss.map((x) => `chat ${x.id} ${x.status}`),
-          ...ws.map((x) => `workspace ${x.id}`),
-        ]
-        return all.length ? all : null
-      }
-      // A stopping chat leaves the list a moment later.
-      const rest = await until(async () => ((await left()) ? null : true), 5000, 'the host empty').then(
-        () => null,
-        left,
-      )
-      return failed.length || rest ? [...failed, ...(rest ?? [])] : null
-    } finally {
-      c.close()
-    }
-  }
-  beforeAll(boot)
-  // After each test, and in a test between its rigs: as a fresh host, or a failure naming what was left.
-  const reset = async () => {
-    alone = false
-    for (const c of mine.splice(0)) c.close()
-    current = fake
-    let left: string[] | null
-    try {
-      left = await emptied()
-      if (!left) fresh()
-    } catch (e) {
-      left = [`its check failed: ${(e as Error).message}`]
-    } finally {
-      ;(fakeCalls.splice(0), fakeSends.splice(0), fakeForks.calls.splice(0), (fakeForks.fail = false))
-      resetAccounts()
-      await cleanup()
-    }
-    if (!left) return
-    await down().catch(() => {})
-    await boot()
-    throw new Error(`the test left on the shared hostd: ${left.join(', ')}`)
-  }
-  afterEach(reset)
-  afterAll(down)
-  const self = {
-    reset,
-    home: () => home,
-    use: (f: AdapterFactory) => void (current = f),
-    async client() {
-      const c = await client(s!.path)
-      mine.push(c)
-      return c
-    },
-    // As line, on this hostd: no own home, no usage.
-    // alone(): this test's lines get hostds of their own (line), for a test that stops or restarts one.
-    alone: () => void (alone = true),
-    async line(mode: Mode, factory: object = {}, wrap = (f: AdapterFactory) => f) {
-      if (alone) return line(mode, factory, undefined, wrap)
-      const a = agent(mode)
-      self.use(wrap(a.factory))
-      const stop = (): Promise<void> =>
-        Promise.reject(new Error('the shared hostd stops after its file: a test that stops it calls line'))
-      return onLine(await self.client(), home, { path: s!.path, stop }, a, factory)
-    },
-  }
-  return self
 }
 
 // Minimal NDJSON client. It answers hostd's pings (not in notes) until mute(): then it sends nothing, a hung client.
@@ -860,17 +742,7 @@ export async function line(
   home ??= await temp()
   const a = agent(mode)
   const s = await start(home, wrap(a.factory), usage)
-  return onLine(await client(s.path), home, s, a, factory)
-}
-
-// A line's project on hostd s (in home) through c, a its agent: as line's.
-export async function onLine<S extends { path: string }>(
-  c: Client,
-  home: string,
-  s: S,
-  a: ReturnType<typeof agent>,
-  factory: object = {},
-) {
+  const c = await client(s.path)
   const { src } = await moveRig()
   const p = await c.call<Project>('project.add', { path: src })
   await c.call('settings.setLocal', {
@@ -916,14 +788,11 @@ export function claudeAs(email: string, o: object = {}) {
 }
 
 // A fake HTTP service for one test file: a request whose URL matches goes to answer (a Response, else its JSON), every
-// other to the real fetch. ended: settles when the test ends, for an answer the test holds (a held answer that
-// outlived a failed test would hold its call on the shared hostd for good). The result: each matching request,
-// emptied after each test.
+// other to the real fetch. The result: each matching request, emptied after each test.
 export type Req = { url: string; method: string; auth?: string; body: any }
-export function fakeFetch(match: RegExp, answer: (r: Req, ended: Promise<void>) => unknown) {
+export function fakeFetch(match: RegExp, answer: (r: Req) => unknown) {
   const calls: Req[] = [],
     real = globalThis.fetch
-  let end = Promise.withResolvers<void>()
   beforeAll(() => {
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       if (!match.test(String(url))) return real(url, init)
@@ -934,12 +803,12 @@ export function fakeFetch(match: RegExp, answer: (r: Req, ended: Promise<void>) 
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       }
       calls.push(r)
-      const a = await answer(r, end.promise)
+      const a = await answer(r)
       return a instanceof Response ? a : Response.json(a)
     }) as typeof fetch
   })
   afterAll(() => void (globalThis.fetch = real))
-  afterEach(() => void (calls.splice(0), end.resolve(), (end = Promise.withResolvers<void>())))
+  afterEach(() => void calls.splice(0))
   return calls
 }
 

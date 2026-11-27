@@ -1,14 +1,14 @@
 // Roles and factory_ask (factory.ts ask, roleStep, roleAnswer, answer): a builder's question goes to a role's read-only
 // chat in its worktree, or to the human; the answer comes as its next message, its turn's end meanwhile unjudged.
 // Scripted agents (held: the test ends each turn; a role chat is apart, as a reviewer).
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import type { AdapterFactory, AdapterStart, FactoryMetrics, Session, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, aTick, client, commit, start, until, seats, shared } from './hostd-harness.ts'
+import { agent, aTick, cleanup, client, commit, line, start, until, seats } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 const ARCHITECT = { architect: { agent: 'claude', brief: 'You own the module boundaries.' } }
 
@@ -16,9 +16,10 @@ const ARCHITECT = { architect: { agent: 'claude', brief: 'You own the module bou
 async function asking(factory: object = {}, roles: object | null = ARCHITECT) {
   const envs: Record<string, string>[] = [],
     starts: AdapterStart[] = []
-  const l = await h.line(
+  const l = await line(
     'held',
     factory,
+    undefined,
     (f): AdapterFactory =>
       async (o) => (envs.push(o.mcp?.env ?? {}), starts.push(o), f(o)),
   )
@@ -228,7 +229,6 @@ test("5: the role's chat is read-only (plan mode) in the item's worktree, briefe
 }, 20_000)
 
 test('6: the open question outlives a restart; a role cut short by it is asked once more, then the human; a stop closes the ask', async () => {
-  h.alone() // it stops its hostd: one of its own
   const { c, p, home, s, ask, role, end } = await asking()
   await ask('architect', 'Which store?')
   await role()

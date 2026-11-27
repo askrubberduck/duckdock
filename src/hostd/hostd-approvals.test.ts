@@ -1,11 +1,11 @@
 // An auto chat's reviewer (approval-review.ts): the host's gate model (a fake TypeSafe endpoint, fetch faked) answers
 // what the rules left, before the human; its denies in a row stop it in that chat till the human writes.
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import type { Session, SessionEvent } from '../protocol.ts'
-import { chat, fakeFetch, manual, temp, until, waitStatus, shared } from './hostd-harness.ts'
+import { chat, cleanup, client, fakeFetch, manual, start, temp, until, waitStatus } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 // risk: the level per command in the call, "0".."3"; asked: P(the human asked for it).
 const RATE: Record<string, [string, number]> = { ls: ['0', 0.1], rm: ['3', 0.1], push: ['2', 0.1], slow: ['2', 0.1] }
@@ -24,8 +24,9 @@ fakeFetch(/^http:\/\/review\.test\//, async ({ body }) => {
 })
 
 test("the reviewer answers an auto chat's asks: allow and deny in the log with their risk, high and not asked to the human; three denies stop it till the human writes", async () => {
-  const m = manual(),
-    c = await (h.use(m.factory), h.client())
+  const home = await temp(),
+    m = manual(),
+    c = await client((await start(home, m.factory)).path)
   await c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-test-key-1' })
   await c.call('settings.setHost', {
     patch: { typesafe: { url: 'http://review.test/v1' }, permissions: { review: { model: { agent: 'typesafe' } } } },
@@ -74,8 +75,9 @@ test("the reviewer answers an auto chat's asks: allow and deny in the log with t
 
 test("a review the turn's end overtook goes nowhere: no ask on an idle chat", async () => {
   slow = Promise.withResolvers<void>()
-  const m = manual(),
-    c = await (h.use(m.factory), h.client())
+  const home = await temp(),
+    m = manual(),
+    c = await client((await start(home, m.factory)).path)
   await c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-test-key-1' })
   await c.call('settings.setHost', {
     patch: { typesafe: { url: 'http://review.test/v1' }, permissions: { review: { model: { agent: 'typesafe' } } } },
@@ -95,8 +97,9 @@ test("a review the turn's end overtook goes nowhere: no ask on an idle chat", as
 })
 
 test("a rule's ask in an auto chat goes to the human: the reviewer gets no call", async () => {
-  const m = manual(),
-    c = await (h.use(m.factory), h.client())
+  const home = await temp(),
+    m = manual(),
+    c = await client((await start(home, m.factory)).path)
   await c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-test-key-1' })
   await c.call('settings.setHost', {
     patch: {
