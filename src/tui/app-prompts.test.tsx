@@ -303,57 +303,73 @@ test('↓ then enter answers the highlighted one', async () => {
   ])
 })
 
-test('a bare enter on the prompt answers nothing', async () => {
-  const h = await toApproval()
-  await h.keys('Enter')
-  await unanswered(h)
-})
-
-test('a paste, then enter, answers nothing and leaves no draft', async () => {
-  const h = await toApproval()
-  await h.paste('hello world')
-  await h.burst('\r')
-  await unanswered(h)
-  await h.keys('Tab') // the composer under the workspaces panel: the paste is not in it
-  expect(await h.until('the composer', (s) => s.includes('› type a message'))).not.toContain('hello world')
-})
-
-test("a held key (kitty's repeat flag) answers nothing, enter or y", async () => {
-  const h = await toApproval()
-  await h.burst('\x1b[13;1:2u')
-  h.later(600)
-  await h.burst('\x1b[121;1:2u')
-  await unanswered(h)
-})
-
-test('slow typing from the moment the prompt shows answers nothing (its a included)', async () => {
+// Stray input on the approval prompt answers nothing: each case on a fresh prompt, the prompt still waiting after it.
+test('stray input answers nothing: a bare enter, a paste, a held key, slow typing, a finder burst with y, tab tab y', async () => {
+  type H = Awaited<ReturnType<typeof appHarness>>
+  const cases: [string, (h: H) => Promise<unknown>, boolean?][] = [
+    ['a bare enter', (h) => h.keys('Enter')],
+    [
+      'a paste, then enter, and no draft',
+      async (h) => {
+        await h.paste('hello world')
+        await h.burst('\r')
+        await unanswered(h)
+        await h.keys('Tab') // the composer under the workspaces panel: the paste is not in it
+        expect(await h.until('the composer', (s) => s.includes('› type a message'))).not.toContain('hello world')
+      },
+      true,
+    ],
+    [
+      "a held key (kitty's repeat flag), enter or y",
+      async (h) => {
+        await h.burst('\x1b[13;1:2u')
+        h.later(600)
+        await h.burst('\x1b[121;1:2u')
+      },
+    ],
+    [
+      "another chat opened from the finder in the same burst as y: neither it nor the prompt's chat",
+      async (h) => {
+        await h.keys('C-k')
+        await h.until('the palette', (s) => s.includes('chats · workspaces · actions'))
+        await h.type('add req')
+        h.later(300)
+        await h.burst('\ry')
+        await h.until('the other chat open', (s) => / 1 \S? ?add request logging │/.test(s))
+        h.later(1000)
+        expect(await h.settled()).toContain('clean build dir: Claude wants to run: rm -rf build — M-! answers it') // still waiting
+        expect(approvals(h)).toEqual([])
+      },
+      true,
+    ],
+    [
+      'tab tab y in one burst: it leaves the prompt',
+      async (h) => {
+        await h.burst('\t\ty')
+        // Still waiting: its prompt (the y typed into the composer brings it back) or, from a list, the ask line.
+        expect(await h.settled()).toMatch(/1 yes|clean build dir: Claude wants to run: rm -rf build/)
+        expect(approvals(h)).toEqual([])
+      },
+      true,
+    ],
+  ]
+  for (const [what, act, checked] of cases) {
+    const h = await toApproval()
+    try {
+      await act(h)
+      if (!checked) await unanswered(h)
+    } catch (e) {
+      throw new Error(`${what}: ${(e as Error).message}`)
+    }
+    await h.done()
+  }
+  // slow typing from the moment the prompt shows (its a included): each key under CONFIRM_DELAY after the one before
   const h = await fresh()
   await h.keys('C-k', 'Enter')
   await h.until('the approval prompt', (s) => s.includes('1 yes'))
-  for (const c of 'data') (h.later(250), await h.type(c)) // each key under CONFIRM_DELAY after the one before
+  for (const c of 'data') (h.later(250), await h.type(c))
   await unanswered(h)
-})
-
-test("another chat opened from the finder in the same burst as y gets no answer, nor does the prompt's chat", async () => {
-  const h = await toApproval()
-  await h.keys('C-k')
-  await h.until('the palette', (s) => s.includes('chats · workspaces · actions'))
-  await h.type('add req')
-  h.later(300)
-  await h.burst('\ry')
-  await h.until('the other chat open', (s) => / 1 \S? ?add request logging │/.test(s))
-  h.later(1000)
-  expect(await h.settled()).toContain('clean build dir: Claude wants to run: rm -rf build — M-! answers it') // still waiting
-  expect(approvals(h)).toEqual([])
-})
-
-test('tab tab y in one burst leaves the prompt; the y answers nothing', async () => {
-  const h = await toApproval()
-  await h.burst('\t\ty')
-  // Still waiting: its prompt (the y typed into the composer brings it back) or, from a list, the ask line.
-  expect(await h.settled()).toMatch(/1 yes|clean build dir: Claude wants to run: rm -rf build/)
-  expect(approvals(h)).toEqual([])
-})
+}, 30_000)
 
 // A held y (a terminal without repeat flags sends plain keys) keeps restarting the wait, so it never answers.
 test('! ignores a held y on the notice line; a lone y after the pause answers', async () => {

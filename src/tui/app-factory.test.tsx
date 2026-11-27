@@ -163,9 +163,21 @@ test('/factory: enter on a strip entry its card, the head, PHASE COND DETAIL and
   await h.until('the screen', (x) => !x.includes('i details ›') && x.includes('LINE RUN'))
 })
 
-// A builder's dispute: its criterion, the builder's why and the reviewer's evidence, before keep or drop.
-test("/factory: a disputing ticket's card, its dispute's facts; k keeps the criterion", async () => {
+// A ticket's card and its act, one card after another on one screen. A dispute's facts (criterion, the builder's why, the reviewer's evidence), k keeps it; a delivered
+// document in the approval block, a accepts it; a gate proposal, g lets it go; a PR's accept on its sha (M6); the
+// release candidate's sign-off (R5); a builder's question, a answers it (factory.answer); c sets a queued ticket's
+// class; h halts its project alone, last.
+test("/factory: a card's act each: keep a dispute, accept a document and a PR, go, sign off, answer, class, halt", async () => {
   const h = await line()
+  const back = () => h.until('back to the screen', (s) => !s.includes('i details ›') && s.includes('LINE RUN'))
+  // the screen again (a card the act left open closed), k up to the ticket, else j down to it (to), its card
+  const card = async (re: RegExp) => {
+    if ((await h.settled()).includes('i details ›')) (await h.keys('Escape'), await back())
+    for (let i = 0; i < 40 && !re.test(await h.frame()); i++) await h.keys('k')
+    await to(h, re)
+  }
+  const did = (m: string, p: object) => expect(acts(h)).toContainEqual(['local', m, expect.objectContaining(p)])
+
   await to(h, /›(YOU )?ENG-167/)
   await h.until(
     "the dispute's facts",
@@ -176,18 +188,10 @@ test("/factory: a disputing ticket's card, its dispute's facts; k keeps the crit
       && s.includes('k Keep · d Drop the criterion'),
   )
   await pick(h, 'k', 'k Keep')
-  await h.until('back to the screen', (s) => !s.includes('i details ›') && s.includes('LINE RUN'))
-  expect(acts(h)).toContainEqual([
-    'local',
-    'factory.dispute',
-    expect.objectContaining({ key: 'ENG-167', verdict: 'keep' }),
-  ])
-})
+  await back()
+  did('factory.dispute', { key: 'ENG-167', verdict: 'keep' })
 
-// A delivered document: its card shows it in the approval block with the untrusted note; a accepts it.
-test("/factory: a delivered research ticket's document; a accepts it, back to the screen", async () => {
-  const h = await line()
-  await to(h, /›(YOU )?ENG-164/)
+  await card(/›(YOU )?ENG-164/)
   await h.until(
     'its document',
     (s) =>
@@ -197,86 +201,49 @@ test("/factory: a delivered research ticket's document; a accepts it, back to th
   )
   await pick(h, 'a', 'a Accept · r Reject')
   await h.until('back to the screen', (s) => !s.includes('a Accept · r Reject') && s.includes('LINE RUN'))
-  expect(acts(h)).toContainEqual([
-    'local',
-    'factory.accept',
-    expect.objectContaining({ key: 'ENG-164', verdict: 'accept' }),
-  ])
-})
+  did('factory.accept', { key: 'ENG-164', verdict: 'accept' })
 
-// A gate proposal: g puts it on the line (factory.gate go).
-test("/factory: a proposal's card; g lets it go", async () => {
-  const h = await line()
-  await to(h, /›(YOU )?FP-1\b/)
+  await card(/›(YOU )?FP-1\b/)
   await h.until('its acts', (s) => s.includes('g Go') || s.includes('g Let it go'))
   await pick(h, 'g', 'k ')
   await h.until('back to the screen', (s) => !s.includes('i details ›'))
-  expect(acts(h)).toContainEqual(['local', 'factory.gate', expect.objectContaining({ key: 'FP-1', verdict: 'go' })])
-})
+  did('factory.gate', { key: 'FP-1', verdict: 'go' })
 
-// The merge's accept on its sha (M6): a.
-test("/factory: a PR waiting for the human's accept (M6); a accepts its sha", async () => {
-  const h = await line()
-  await to(h, /›(YOU )?ENG-160/)
+  await card(/›(YOU )?ENG-160/)
   await h.until('its accept', (s) => /a Accept [0-9a-f]{12}/.test(s))
   await pick(h, 'a', 'a Accept')
-  await h.until('back to the screen', (s) => !s.includes('i details ›'))
-  expect(acts(h)).toContainEqual([
-    'local',
-    'factory.accept',
-    expect.objectContaining({ key: 'ENG-160', verdict: 'accept' }),
-  ])
-})
+  await back()
+  did('factory.accept', { key: 'ENG-160', verdict: 'accept' })
 
-// The release candidate's sign-off (R5): l.
-test("/factory: the release candidate's sign-off (R5); l signs it off", async () => {
-  const h = await line()
-  await to(h, /›(YOU )?ENG-158/)
+  await card(/›(YOU )?ENG-158/)
   await h.until('its sign-off', (s) => s.includes('l Sign off release'))
   await pick(h, 'l', 'l Sign off')
-  await h.until('back to the screen', (s) => !s.includes('i details ›'))
-  expect(acts(h)).toContainEqual(['local', 'factory.release_signoff', expect.objectContaining({ project: 'p1' })])
-})
+  await back()
+  did('factory.release_signoff', { project: 'p1' })
 
-// The builder's question to the human: a, the answer typed (factory.answer).
-test("/factory: a builder's question to the human; a answers it", async () => {
-  const h = await line()
-  await to(h, /›(YOU )?ENG-166/)
+  await card(/›(YOU )?ENG-166/)
   await h.until('its question', (s) => s.includes('a Answer'))
   await pick(h, 'a', 'a Answer')
   await h.until('the answer line', (s) => s.includes('enter save'))
   await h.type('keep them')
   await h.keys('Enter')
   await h.until('answered', (s) => !s.includes('enter save'))
-  expect(acts(h)).toContainEqual([
-    'local',
-    'factory.answer',
-    expect.objectContaining({ key: 'ENG-166', text: 'keep them' }),
-  ])
-})
+  did('factory.answer', { key: 'ENG-166', text: 'keep them' })
 
-// A queued ticket: c sets its class, back to its card.
-test("/factory: c on a queued ticket's card sets its class", async () => {
-  const h = await line()
-  await to(h, /›ENG-162/)
+  await card(/›ENG-162/)
   await pick(h, 'c', 'c Class: standard')
   await h.until('its classes', (s) => s.includes('1 light · 2 standard · 3 deep'))
   h.later(400)
   await h.keys('3')
   await h.until('back to its card', (s) => !s.includes('1 light · 2 standard') && s.includes('i details ›'))
   expect(h.calls).toContainEqual(['local', 'factory.class', expect.objectContaining({ key: 'ENG-162', class: 'deep' })])
-})
-
-// h on a ticket's card halts its project alone (factory.halt), back to the screen.
-test("/factory: h on a ticket's card halts its project", async () => {
-  const h = await line()
-  await to(h, /›ENG-162/)
+  await card(/›ENG-162/) // opened again: its choices new, a letter right after ignored
   await pick(h, 'h', 'h Halt')
   await h.until('back to the screen', (s) => !s.includes('i details ›'))
   expect(h.calls.filter(([, m]) => m === 'factory.halt')).toEqual([
     ['local', 'factory.halt', { project: 'p1', on: true }],
   ])
-})
+}, 30_000)
 
 // Its lab turned off elsewhere (the app writes the same prefs file): the open screen closes.
 test('/factory closes once its lab is turned off elsewhere', async () => {

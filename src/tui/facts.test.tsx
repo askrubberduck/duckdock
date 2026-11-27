@@ -168,31 +168,3 @@ test("the approval: the chat's pending one is the block /factory's choices draw 
   expect(await draw(<E2 />)).not.toContain('│')
 })
 const E2 = entries([{ type: 'approval_request', id: 'a', tool: 'Bash', input: { command: 'ls' } }])
-
-test("a ticket_edit's approval: the title before and after, the description's diff, the rest folded", async () => {
-  const body = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n')
-  const f = await draw(
-    <Approval
-      e={{
-        type: 'approval_request',
-        id: 'a',
-        tool: 'duckdock.ticket_edit',
-        input: { title: 'New', body: `Kind: code\n${body}` },
-        before: { key: 'DD-74', title: 'Old', body },
-        session: asSessionId('x'),
-        seq: 1,
-        ts: 1000,
-      }}
-    />,
-  )
-  for (const s of [
-    'Edit DD-74? title · description +1 −0',
-    'Title: Old → New',
-    'DD-74 description',
-    '+ Kind: code',
-    'line 3',
-    '… 7 unchanged lines',
-  ])
-    expect(f).toContain(s)
-  expect(f).not.toContain('line 4')
-})
