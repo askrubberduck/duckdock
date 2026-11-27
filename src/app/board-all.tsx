@@ -49,7 +49,7 @@ export function BoardAll({
   openTicket?: (key: string) => void
 }) {
   const scopes = feedScopes(state.hosts, { host, project })
-  const { posts, where, loaded } = useFeedAll(client, scopes, { fail: notifyError })
+  const { posts, where, home, loaded } = useFeedAll(client, scopes, { fail: notifyError })
   const [v, setV] = useState<View>({ k: 'all' })
   const [to, setTo] = useState(() => scopeOf(scopes, host, project)?.key ?? scopes[0]?.key ?? '')
   const [text, setText] = useState('')
@@ -62,7 +62,7 @@ export function BoardAll({
     answering = useRef<PostId | null>(null),
     stick = useRef(true)
 
-  const sessionsOf = (s: FeedScope) => state.hosts.find((h) => h.name === s.host)?.sessions ?? []
+  const sessionsOf = (s: { host: string }) => state.hosts.find((h) => h.name === s.host)?.sessions ?? []
   const mutedOf = (s: FeedScope | undefined) => (s && prefs().board?.[`${s.host}/${s.project}`]?.muted) || []
   // A post's project; a mute of its labels (its project's board marks) keeps it out of All, as there.
   const kept = posts.filter((p) => {
@@ -76,8 +76,10 @@ export function BoardAll({
   const thread = open ? threadOf(posts, open) : undefined
   const youIn = (key?: string) =>
     posts.filter((p) => (!key || where.get(p.id)?.key === key) && youOpen(p, posts)).length
-  const target = reply ? where.get(reply.id) : scopes.find((s) => s.key === to)
-  const chats = target ? sessionsOf(target).filter((s) => taggable(s, target.project)) : []
+  // where a post goes: the reply's post's own copy, else the project picked; target names its project
+  const target = reply ? where.get(reply.id) : scopes.find((s) => s.key === to),
+    dest = reply ? home.get(reply.id) : target
+  const chats = dest ? sessionsOf(dest).filter((s) => taggable(s, dest.project)) : []
   const comp = complete(text, caret, chats, [])
 
   useLayoutEffect(() => {
@@ -94,7 +96,7 @@ export function BoardAll({
   }
   // To the post's project when it answers one (its channel kept), else to the project picked.
   const post = (x: string, parent?: Post | null) => {
-    const s = parent ? where.get(parent.id) : target
+    const s = parent ? home.get(parent.id) : target
     if (!s) return Promise.resolve()
     return client
       .call(s.host, 'board.say', {
@@ -117,10 +119,11 @@ export function BoardAll({
     const th = p && threadOf(posts, p.id)
     ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
   }
-  const depsOf = (s: FeedScope | undefined): PostDeps => {
-    const ss = s ? sessionsOf(s) : []
+  // A post's deps by the copy it was read from (its host's chats, hides and mutes there), labelled with its scope.
+  const depsOf = (c: { host: string; project: ProjectId } | undefined, s: FeedScope | undefined): PostDeps => {
+    const ss = c ? sessionsOf(c) : []
     return {
-      chats: s ? ss.filter((x) => liveIn(x, s.project)) : [],
+      chats: c ? ss.filter((x) => liveIn(x, c.project)) : [],
       chat: (id) => ss.find((x) => x.id === id),
       ticket: (key) => (
         <TicketChip
@@ -132,8 +135,8 @@ export function BoardAll({
       picked: (p) => pickedOf(p, posts) ?? (answering.current === p.id ? '' : undefined),
       reply: (p) => (setReply(p), box.current?.focus()),
       thread: openThread,
-      hide: (p) => s && void run(client.call(s.host, 'board.hide', { id: p.id, hidden: !p.hidden })),
-      mute: (x) => s && void run(client.call(s.host, 'board.mute', { session: x.id, muted: !x.muted })),
+      hide: (p) => c && void run(client.call(c.host, 'board.hide', { id: p.id, hidden: !p.hidden })),
+      mute: (x) => c && void run(client.call(c.host, 'board.mute', { session: x.id, muted: !x.muted })),
       join: () => undefined,
       answer: (p, label) => {
         if (answering.current) return
@@ -149,8 +152,9 @@ export function BoardAll({
         ),
     }
   }
-  const deps = new Map(scopes.map((s) => [s.key, depsOf(s)]))
-  const dOf = (p: Post) => deps.get(where.get(p.id)?.key ?? '') ?? depsOf(undefined)
+  const deps = new Map(scopes.flatMap((s) => s.on.map((c) => [`${c.host}/${c.project}`, depsOf(c, s)] as const)))
+  const dOf = (p: Post) =>
+    ((c) => (c && deps.get(`${c.host}/${c.project}`)) || depsOf(undefined, undefined))(home.get(p.id))
   // A post goes on from the one above only in the same project.
   const prevOf = (p: Post, above: Post | undefined) =>
     above && where.get(above.id) === where.get(p.id) ? above : undefined

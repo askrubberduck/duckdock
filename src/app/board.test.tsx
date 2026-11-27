@@ -335,6 +335,8 @@ test('all projects: every project once (one origin on two hosts), posts in time 
   const pages: Record<string, Post[]> = {
     'local/p1': [boardPost('a', 1, { project: p1 }), boardPost('c', 3, { project: p1 })],
     'vps/p3': [boardPost('b', 2, { project: p3, author: { kind: 'human' } })],
+    // the vps copy of duck: a post of its own (no hub relayed it) and a's relayed copy, shown once
+    'vps/p2': [boardPost('a', 1, { project: p2 }), boardPost('d', 4, { project: p2 })],
   }
   const calls: [string, string, unknown][] = []
   const client = {
@@ -359,9 +361,10 @@ test('all projects: every project once (one origin on two hosts), posts in time 
       .flatMap((x) => [x.props.children].flat())
       .filter((x) => typeof x === 'string')
       .join(' ')
-  // duck reads local's board (the first connected copy), its vps copy read too; site reads vps
+  // each copy read: duck's on local and vps, site on vps
   expect(calls.filter((c) => c[1] === 'board.list').map((c) => `${c[0]}/${(c[2] as any).project}`)).toEqual([
     'local/p1',
+    'vps/p2',
     'vps/p3',
   ])
   expect(calls.filter((c) => c[1] === 'board.seen').map((c) => `${c[0]}/${(c[2] as any).project}`)).toEqual([
@@ -374,12 +377,12 @@ test('all projects: every project once (one origin on two hosts), posts in time 
     all(feed)
       .map((e) => e.props['data-post'])
       .filter(Boolean),
-  ).toEqual(['a', 'b', 'c'])
+  ).toEqual(['a', 'b', 'c', 'd'])
   expect(
     all(feed)
       .filter((e) => e.props.className === 'bd-pj')
       .map(text),
-  ).toEqual(['duck', 'site', 'duck'])
+  ).toEqual(['duck', 'site', 'duck']) // d goes on from c: one author, one project
   // the open project is where a post goes
   const box = els().find((e) => e.type === 'textarea')!
   await act(async () => box.props.onChange({ target: { value: 'ship it', selectionStart: 7 } }))

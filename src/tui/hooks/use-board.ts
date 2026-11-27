@@ -65,9 +65,9 @@ export function useBoard(m: BoardModel) {
     at = one && `${host}/${project}`
   const scopes = open?.all ? feedScopes(state.hosts, { host: open.host, project: open.project }) : null
   const every = useFeedAll(client, scopes, { term: termPost, fail: (e) => void run(Promise.reject(e)) })
-  // A post's project and host: all projects', its scope's; else the board's.
+  // A post's host and project: all projects', the copy it was read from; else the board's.
   const homeOf = (b: BoardPop, p: Post | undefined): { host: string; project: ProjectId } | undefined =>
-    b.all ? p && every.where.get(p.id) : b
+    b.all ? p && every.home.get(p.id) : b
   // All projects': where a post goes, the one picked (to), else the open one's.
   const targetOf = (b: BoardPop): FeedScope | undefined =>
     (scopes ?? []).find((s) => s.key === b.to) ?? scopeOf(scopes ?? [], b.host, b.project) ?? scopes?.[0]
@@ -167,7 +167,7 @@ export function useBoard(m: BoardModel) {
       ...(m && { up: m }),
     }))
   }
-  const shown = open?.all ? every.posts : posts
+  const shown = open?.all ? every.posts.filter((p) => !open.only || every.where.get(p.id)?.key === open.only) : posts
   const youIn = (key?: string) =>
     every.posts.filter((p) => (!key || every.where.get(p.id)?.key === key) && youOpen(p, every.posts)).length
   const views = scopes
@@ -175,7 +175,11 @@ export function useBoard(m: BoardModel) {
     : [allRow(feedScopes(state.hosts).reduce((n, s) => n + s.you, 0)), ...viewsOf(side)]
   // all projects': a post's project, its colour and its host's chats (items/board.ts boardItems)
   const where = scopes
-    ? (p: Post) => ((s) => s && { name: s.name, fg: projectFg(s), sessions: sessionsOf(s.host) })(every.where.get(p.id))
+    ? (p: Post) =>
+        ((s, c) => s && c && { name: s.name, fg: projectFg(s), sessions: sessionsOf(c.host) })(
+          every.where.get(p.id),
+          every.home.get(p.id),
+        )
     : undefined
   // where the prompt posts: the reply's post's project, else the one picked
   const target = open?.all && (open.reply ? every.where.get(open.reply) : targetOf(open))
@@ -192,7 +196,7 @@ export function useBoard(m: BoardModel) {
       empty = !b.q,
       c = k.sequence,
       bf = filterOf(b)
-    const view = (to: typeof bf, only = b.only) =>
+    const view = (to: typeof bf, only?: string) =>
       edit(() => ({
         bf: to.k === 'all' && to.bots !== false ? undefined : to,
         only,
@@ -220,7 +224,7 @@ export function useBoard(m: BoardModel) {
       const on = !mk.muted.includes(bf.key)
       save({ ...mk, muted: on ? [...mk.muted, bf.key] : mk.muted.filter((x) => x !== bf.key) })
     } else if (b.bl && empty && c === 'f' && bf.k === 'all')
-      view(bf.bots === false ? { k: 'all' } : { k: 'all', bots: false })
+      view(bf.bots === false ? { k: 'all' } : { k: 'all', bots: false }, b.only)
     else if (b.bl && id !== 'escape') {
       if (id === 'backspace') edit((x) => ({ q: x.q.slice(0, -1) }))
       else if (typed && !(empty && (c === 'm' || c === 'f'))) edit((x) => ({ q: x.q + c }))

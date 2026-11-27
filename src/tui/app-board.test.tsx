@@ -55,6 +55,11 @@ test('all projects: the list row opens them, the prompt names its project, ctrl+
   await h.until('posted', (s) => s.includes('to the other'))
   const says = h.calls.filter(([, m]) => m === 'board.say')
   expect(says).toHaveLength(1)
+  // a project's row filters to it (the others' boards are empty in the mock); Up goes back to All
+  await h.keys('Tab', 'Down', 'Down', 'Down')
+  await h.until('one project', (s) => !s.includes('to the other') && s.includes('No posts yet'))
+  await h.keys('Up', 'Up', 'Up')
+  await h.until('all again', (s) => s.includes('to the other'))
   const [host, , p] = says[0]!
   const projects = h.calls.filter(([, m]) => m === 'board.list').map(([x, , q]) => `${x}/${(q as any).project}`)
   expect(projects).toContain(`${host}/${(p as any).project}`)
