@@ -20,10 +20,10 @@ import {
   waitStatus,
 } from './hostd/hostd-harness.ts'
 import type { AdapterStart, Post, Project, Session, Workspace } from './protocol.ts'
+import { MAIN } from './serve/serve-fixture.ts'
 import { more, testHome } from './test-hostd.ts'
 import type { TicketView } from './tickets.ts'
 
-const MAIN = join(import.meta.dir, 'main.ts')
 type McpServer = NonNullable<AdapterStart['mcp']> // the chat's MCP server as hostd gave it
 afterAll(cleanup)
 
@@ -343,9 +343,13 @@ test('dispatcher tools: session.read, session.start and factory.submit', async (
     await c.call<{ items: { key: string; after?: string[] }[] }>('factory.list', { project: p.id })
   ).items.find((x) => x.key === 'ENG-4')!
   expect(item.after ?? []).not.toContain('ENG-2')
-  // A chat whose worktree is gone: its diff unavailable.
-  rmSync(quiet.ws.dir, { recursive: true, force: true })
-  expect(await s.text('session_read', { session: quiet.id })).toContain('Diffstat:\n  diff unavailable\nLast result:\n')
+  // A chat that never ran a turn, its worktree gone: no result, its diff unavailable.
+  const ws2 = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', branch: 'unrun' })
+  const unrun = await c.call<Session>('session.create', { workspace: ws2.id, agent: 'claude', permission: 'bypass' })
+  rmSync(ws2.dir, { recursive: true, force: true })
+  expect(await s.text('session_read', { session: unrun.id })).toEndWith(
+    `\n${unrun.id} [idle] ${unrun.title}\nTurns: 0, $0.00\nDiffstat:\n  diff unavailable\nLast result:\n(none yet)`,
+  )
   await s.close()
 })
 
@@ -477,6 +481,10 @@ test('no hostd listening: a tool error, and none is started', async () => {
   await rm(empty, { recursive: true, force: true })
 })
 
+// The bug: agents' shims are refused session.review and session.review_read (not in AGENT_METHODS, server.ts takes them
+// for the human's), so review_request and review_read never work on a real hostd. Runs there once that is fixed.
+test.todo('review tools on a real hostd: review_request starts a round, review_read gives its verdict')
+
 // A fake hostd: a real one gives no hand over where its replies split, how many connections it took, nor a
 // session.start whose prompt could not be queued.
 test('concurrent first calls share one hostd connection; replies in chunks reach both, the shim lives on', async () => {
@@ -519,46 +527,51 @@ test('concurrent first calls share one hostd connection; replies in chunks reach
       },
     },
   })
-  const proc = Bun.spawn(['bun', MAIN, 'mcp'], {
-    env: {
-      ...process.env,
-      DUCKDOCK_HOME: dir,
-      DUCKDOCK_MCP_TOKEN: 't',
-      DUCKDOCK_MCP_TICKETS: '1',
-      DUCKDOCK_MCP_BOARD: '1',
-    },
-    stdin: 'pipe',
-    stdout: 'pipe',
-  })
-  const call = (id: number, name: string, args: object) =>
-    JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) + '\n'
-  void proc.stdin.write(call(1, 'ticket_search', { query: 'a' }) + call(2, 'ticket_search', { query: 'b' }))
-  void proc.stdin.flush()
-  // Both answers out before the next call, the ping and the EOF.
-  const rd = proc.stdout.getReader()
-  let raw = ''
-  while (!/"id":1\b/.test(raw) || !/"id":2\b/.test(raw)) raw += await more(rd, 'mcp')
-  void proc.stdin.write(
-    call(3, 'session_start', { ticket: 'ENG-1', agent: 'codex', prompt: 'fix it' })
-      + JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'ping' })
-      + '\n',
-  )
-  void proc.stdin.end()
-  for (let r; !(r = await rd.read()).done;) raw += new TextDecoder().decode(r.value)
-  const out = raw
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => JSON.parse(l))
-  fakeHostd.stop(true)
-  await rm(dir, { recursive: true, force: true })
-  expect(opened).toBe(1)
-  const text = (id: number) => out.find((m) => m.id === id)?.result.content[0].text as string
-  expect(text(1)).toStartWith('ENG-a [Todo]')
-  expect(text(2)).toStartWith('ENG-b [Todo]')
-  expect(text(3)).toBe(
-    'Started chat cd34 in workspace eng-1-fix. Your prompt could not be put there: feed_post with @<chat id> sends it; session_read follows it.',
-  )
-  expect(out.find((m) => m.id === 4)).toMatchObject({ result: {} })
+  let proc: Bun.Subprocess<'pipe', 'pipe'> | undefined
+  try {
+    proc = Bun.spawn(['bun', MAIN, 'mcp'], {
+      env: {
+        ...process.env,
+        DUCKDOCK_HOME: dir,
+        DUCKDOCK_MCP_TOKEN: 't',
+        DUCKDOCK_MCP_TICKETS: '1',
+        DUCKDOCK_MCP_BOARD: '1',
+      },
+      stdin: 'pipe',
+      stdout: 'pipe',
+    })
+    const call = (id: number, name: string, args: object) =>
+      JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) + '\n'
+    void proc.stdin.write(call(1, 'ticket_search', { query: 'a' }) + call(2, 'ticket_search', { query: 'b' }))
+    void proc.stdin.flush()
+    // Both answers out before the next call, the ping and the EOF.
+    const rd = proc.stdout.getReader()
+    let raw = ''
+    while (!/"id":1\b/.test(raw) || !/"id":2\b/.test(raw)) raw += await more(rd, 'mcp')
+    void proc.stdin.write(
+      call(3, 'session_start', { ticket: 'ENG-1', agent: 'codex', prompt: 'fix it' })
+        + JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'ping' })
+        + '\n',
+    )
+    void proc.stdin.end()
+    for (let r; !(r = await rd.read()).done;) raw += new TextDecoder().decode(r.value)
+    const out = raw
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
+    expect(opened).toBe(1)
+    const text = (id: number) => out.find((m) => m.id === id)?.result.content[0].text as string
+    expect(text(1)).toStartWith('ENG-a [Todo]')
+    expect(text(2)).toStartWith('ENG-b [Todo]')
+    expect(text(3)).toBe(
+      'Started chat cd34 in workspace eng-1-fix. Your prompt could not be put there: feed_post with @<chat id> sends it; session_read follows it.',
+    )
+    expect(out.find((m) => m.id === 4)).toMatchObject({ result: {} })
+  } finally {
+    proc?.kill()
+    fakeHostd.stop(true)
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 // What agents see: each tool's inputSchema is its zod schema, no $schema, and every field typed (a rule() field
@@ -587,7 +600,8 @@ test("every tool's inputSchema has a type for each of its fields and no $schema"
 
 test('tool arguments parse with the zod schema before hostd; rid is required of a create and a comment', async () => {
   const s = shim(me.mcp, { DUCKDOCK_MCP_BUILDER: '1' }),
-    n = tk.asks.length
+    mine = () => tk.asks.filter((x) => x.args.key === 'ENG-1' && x.op !== 'get').length, // the shim's, not the line's reads
+    n = mine()
   const err = (name: string, args: object) => s.call(name, args)
   expect(await err('ticket_comment', { key: 'ENG-1' })).toEqual({
     content: [{ type: 'text', text: 'text must be a string' }],
@@ -609,11 +623,11 @@ test('tool arguments parse with the zod schema before hostd; rid is required of 
     ['ticket_comment', { key: 'ENG-1', text: 'hi', rid: '' }, 'rid must be 1 to 100 characters'],
   ]
   for (const [name, args, text] of cases) expect([name, (await err(name, args)).content[0].text]).toEqual([name, text])
-  expect(tk.asks.length).toBe(n) // none reached hostd's tracker
+  expect(mine()).toBe(n) // none reached hostd's tracker
   expect((await err('ticket_comment', { key: null, text: 'hi', rid: 'r9' })).content?.[0]?.text).not.toBe(
     'key must be a string',
   ) // null: unset
-  expect(tk.asks.length).toBe(n + 1)
+  expect(mine()).toBe(n + 1)
   const tools = await s.tools()
   for (const name of ['ticket_create', 'ticket_comment'])
     expect(tools.find((t) => t.name === name).inputSchema.required).toContain('rid')

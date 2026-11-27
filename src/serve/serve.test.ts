@@ -10,7 +10,7 @@ import { takeFrom } from '../client/dock-take.ts'
 import { findBrowsers } from '../client/hostlogin.ts'
 import type { Slot } from '../client/models.ts'
 import { loginCmd } from '../client/native.ts'
-import { readHostBrowser, readLabs, readLoadout, readOpenLinks, writeLoadout } from '../client/prefs.ts'
+import { readDock, readHostBrowser, readLabs, readLoadout, readOpenLinks, writeLoadout } from '../client/prefs.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { createWsClient, wsLimits } from '../client/ws.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
@@ -794,6 +794,7 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
     ]) // one entry per distinct non-empty copy, with its hosts
     expect(takeFrom(undefined, apps)).toEqual([]) // not read yet
     writeFileSync(dock, ' \n')
+    expect([readDock(dock), readDock(dock, true)]).toEqual([undefined, {}]) // blank: nothing to send; a save starts from none
     expect(await c.getDock()).toEqual({ dock: {}, missing: true }) // blank: missing
     writeFileSync(dock, '{}')
     const empty = await c.getDock()
@@ -819,6 +820,7 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
     expect(JSON.parse(readFileSync(dock, 'utf8'))).toEqual({ branchPrefix: 'x/', factory: { maxUsd: 5 } })
     // A file that does not parse: shown with why, offered nothing, a patch refused and the file kept.
     writeFileSync(dock, '{ broken')
+    expect(readDock(dock)).toBeUndefined() // unparseable: nothing sent to the hosts
     await until(() => docks.some((g) => 'error' in g))
     expect(docks.at(-1)).toEqual({ type: 'dock', error: expect.stringContaining(`${dock}: `) })
     const broken = await c.getDock()
