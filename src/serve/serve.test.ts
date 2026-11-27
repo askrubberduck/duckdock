@@ -516,7 +516,13 @@ test('add an ssh host (mock): aliases, a block, its checks, the add, its failure
       c.checkSsh({ alias: 'box' }, (x) => b.push(`${x.step} ${x.state}`)),
     ])
     expect([okA, okB]).toEqual([true, false])
-    expect(a.filter((x) => !x.endsWith('run'))).toEqual(['resolve ok', 'connect ok', 'platform ok', 'hostd ok', 'admin ok'])
+    expect(a.filter((x) => !x.endsWith('run'))).toEqual([
+      'resolve ok',
+      'connect ok',
+      'platform ok',
+      'hostd ok',
+      'admin ok',
+    ])
     expect(b.filter((x) => !x.endsWith('run'))).toEqual(['resolve ok', 'connect fail'])
 
     // A check whose page is gone is cancelled: its later steps never run.
@@ -806,7 +812,10 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
       branchPrefix: 'x/',
       factory: { maxUsd: 5, retries: 1 },
     })
-    expect((await c.setDock({ factory: { retries: null } })).dock).toEqual({ branchPrefix: 'x/', factory: { maxUsd: 5 } })
+    expect((await c.setDock({ factory: { retries: null } })).dock).toEqual({
+      branchPrefix: 'x/',
+      factory: { maxUsd: 5 },
+    })
     expect(JSON.parse(readFileSync(dock, 'utf8'))).toEqual({ branchPrefix: 'x/', factory: { maxUsd: 5 } })
     // A file that does not parse: shown with why, offered nothing, a patch refused and the file kept.
     writeFileSync(dock, '{ broken')
@@ -817,6 +826,10 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
     expect(takeFrom(broken, apps)).toEqual([])
     await expect(c.setDock({ factory: { maxUsd: 6 } })).rejects.toThrow('fix or remove it before saving app settings')
     expect(readFileSync(dock, 'utf8')).toBe('{ broken')
+    // Gone again: a patch starts it from none.
+    await rm(dock, { force: true })
+    expect((await c.setDock({ branchPrefix: 'y/' })).dock).toEqual({ branchPrefix: 'y/' })
+    expect(JSON.parse(readFileSync(dock, 'utf8'))).toEqual({ branchPrefix: 'y/' })
     await rm(dock, { force: true })
   } finally {
     c.disconnect()

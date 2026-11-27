@@ -151,9 +151,7 @@ test('pair a device: its code, its token, its pages and push; revoke closes them
   expect((await a.rpc({ op: 'push.subscribe', endpoint: 'http://web.push.apple.com/x', ...keys })).error).toBe(
     "not a push service's endpoint",
   )
-  expect((await a.rpc({ op: 'push.subscribe', endpoint: 'https://web.push.apple.com/x', ...keys })).result).toEqual(
-    {},
-  )
+  expect((await a.rpc({ op: 'push.subscribe', endpoint: 'https://web.push.apple.com/x', ...keys })).result).toEqual({})
   expect(devices.subs().find((s) => s.device === device)).toMatchObject({
     endpoint: 'https://web.push.apple.com/x',
     lang: 'ru',

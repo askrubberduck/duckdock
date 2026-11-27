@@ -174,7 +174,19 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
   expect(await w.close()).toBe(0)
   // Without trackers: no ticket tool, none callable.
   const none = shim(me.mcp, { DUCKDOCK_MCP_TICKETS: '', DUCKDOCK_MCP_WRITE: '' })
-  expect((await none.tools()).map((t) => t.name).filter((n) => n.startsWith('ticket'))).toEqual([])
+  expect((await none.tools()).map((t) => t.name)).toEqual([
+    'session_list',
+    'feed_post',
+    'feed_read',
+    'channel_create',
+    'channel_invite',
+    'channel_leave',
+    'session_read',
+    'session_start',
+    'factory_enqueue',
+    'review_request',
+    'review_read',
+  ])
   expect(await none.req('tools/call', { name: 'ticket_get', arguments: {} })).toMatchObject({ error: { code: -32602 } })
   await none.close()
 })
