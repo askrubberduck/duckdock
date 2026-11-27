@@ -456,10 +456,11 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
         <Seg
           name="host-feed"
           label={t('settings.feed')}
-          value={hs?.feed === false ? 'off' : 'on'}
-          onChange={(v) => feedS.go(() => setHost({ feed: v === 'on' ? null : false }))}
+          value={hs?.feed === false ? 'off' : hs?.feed === 'local' ? 'local' : 'on'}
+          onChange={(v) => feedS.go(() => setHost({ feed: v === 'on' ? null : v === 'local' ? 'local' : false }))}
           options={[
             { value: 'on', label: t('tui.on'), disabled: !lab('board') },
+            { value: 'local', label: t('settings.host.feedLocal'), disabled: !lab('board') },
             { value: 'off', label: t('tui.off'), disabled: !lab('board') },
           ]}
         />

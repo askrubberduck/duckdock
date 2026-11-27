@@ -32,7 +32,7 @@ import type {
   ToolStatus,
   Trust,
 } from '../../protocol.ts'
-import { DEFAULT_REMOTE, HostError, hubJoins, hubLeaves, layoutOf, withCharge } from '../../protocol.ts'
+import { DEFAULT_REMOTE, HostError, hubJoins, hubLeaves, layoutOf, projectFeed, withCharge } from '../../protocol.ts'
 import { dockSettings, parse } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, mockInstall, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'
@@ -96,8 +96,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       x.layout = layoutOf(x.git, eff.layout)
       if (eff.subchats) x.subchats = true
       else delete x.subchats
-      if (eff.feed === false) x.feed = false
-      else delete x.feed
+      const f = projectFeed(hostSettings.get(host)?.feed, eff.feed !== false)
+      if (f === undefined) delete x.feed
+      else x.feed = f
     }
     mods().refeed(host) // Project.feed moved its chats' Session.feedOff
     emit({ type: 'hosts', host }) // every project of the host
@@ -554,7 +555,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'settings.setHost': (host, p) => {
       const v = checkHost(merge(hostSettings.get(host) ?? {}, p.patch))
       hostSettings.set(host, v)
-      mods().refeed(host) // HostSettings.feed
+      relayout(host) // HostSettings.feed: its projects' Project.feed ('local'), their chats' Session.feedOff
       mods().refreshLimits(host)
       return v
     },

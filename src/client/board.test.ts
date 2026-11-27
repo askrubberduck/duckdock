@@ -2,11 +2,12 @@ import { expect, test } from 'bun:test'
 
 import { locale, setLang } from '../i18n/index.ts'
 import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
-import type { AgentEvent, FactoryState, SessionEvent } from '../protocol.ts'
+import type { AgentEvent, FactoryState, Project, SessionEvent } from '../protocol.ts'
 import { boardPost as p } from './board-fixture.ts'
 import {
   boardRows,
   boardRuns,
+  feedScopes,
   humanIn,
   labelsOf,
   lastAsk,
@@ -278,4 +279,26 @@ test("duckLabel in Russian: the epithet agrees with the breed's gender", () => {
   } finally {
     setLang(was)
   }
+})
+
+test("feedScopes: a copy whose host's feed is its own leaves its origin's scope for one of its own", () => {
+  const proj = (feed?: 'local'): Project => ({
+    id: asProjectId('p'),
+    path: '/a/web',
+    name: 'web',
+    git: true,
+    createdAt: 0,
+    trustMode: 'ask',
+    trustColor: 'grey',
+    origin: 'git@github.com:o/web.git',
+    approvedOrigin: 'git@github.com:o/web.git',
+    layout: 'workspaces',
+    ...(feed && { feed }),
+  })
+  const h = (name: string, p: Project) => ({ name, connected: true, projects: [p], workspaces: [], sessions: [] })
+  const scopes = feedScopes([h('a', proj('local')), h('b', proj()), h('c', proj())])
+  expect(scopes.map((s) => [s.host, s.on.map((x) => x.host), !!s.local])).toEqual([
+    ['b', ['b', 'c'], false],
+    ['a', ['a'], true],
+  ])
 })
