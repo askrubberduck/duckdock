@@ -177,7 +177,7 @@ test('hostd home is 0700 and the DB 0600; corrupt secrets.json is not quoted', a
   expect(() => s.list()).toThrow(/^(?![\s\S]*hunter2)[\s\S]*secrets\.json is not valid JSON/)
 })
 
-test('secrets.json that does not read fails closed: kind settings, redaction keeps the last good values', async () => {
+test('secrets.json that does not read fails closed: kind settings, redaction keeps the last good values; against its schema every value in it is still redacted; a chmod is seen both ways', async () => {
   const home = await temp()
   const s = secretStore(home),
     path = join(home, 'secrets.json')
@@ -202,13 +202,9 @@ test('secrets.json that does not read fails closed: kind settings, redaction kee
   }
   rmSync(path)
   expect([s.error(), s.values()]).toEqual([undefined, {}])
-})
 
-test('secrets.json against its schema: redaction still takes every value in it; a chmod is seen both ways', async () => {
-  const home = await temp(),
-    path = join(home, 'secrets.json')
   writeFileSync(path, '{"TOK": {"value": "hunter2-tok", "updatedAt": 1}, "BAD": {"value": 42}}', { mode: 0o600 })
-  const s = secretStore(home) // no good read before
+  // none good now: the file against its schema
   const hidden = (x: string) => redact(x, s.values(), s.strays())
   expect(hidden('a hunter2-tok b')).toBe('a ${secret:?} b') // a marker that names no secret
   // not JSON: every fragment, whatever its key, a cut last one, each line of one a raw newline breaks
@@ -401,16 +397,12 @@ test("every stored secret is redacted, not only the chat's own; an export redact
   expect(chats).toContain('remember ${secret:OTHER}')
 })
 
-test('an RPC error and an unknown method reach the client redacted', async () => {
+test('secrets reach the client redacted: an RPC error, an unknown method, a chat renamed to a title holding one (stored and broadcast)', async () => {
   const h = await twoSecrets()
   expect(await h.call('project.add', { path: `/nonexistent/${A}` }).catch((e: Error) => e.message)).toBe(
     'no such directory: /nonexistent/${secret:A}',
   )
   expect(await h.call(`no.such.${B}`).catch((e: Error) => e.message)).toBe('unknown method no.such.${secret:B}')
-})
-
-test('a chat renamed to a title holding a secret is stored and broadcast redacted', async () => {
-  const h = await twoSecrets()
   const project = await h.call<Project>('project.add', { path: await repo() })
   const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
   const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })

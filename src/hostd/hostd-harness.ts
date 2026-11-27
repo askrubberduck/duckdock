@@ -849,7 +849,7 @@ export function watchReply(body: any, a: { answer: string; p?: number }) {
 }
 
 // The PR rig (pr.test.ts, workspace-revert.test.ts). realTemp, mainRepo: temp and repo by their real path, the repo's
-// branch main. ghFixture, at a test file's top: gh on PATH runs fixtures/fake-gh.ts; its result writes the data a
+// branch main. ghFixture, called at a test file's top level (it registers an afterEach; inside a test it would not): gh on PATH runs fixtures/fake-gh.ts; its result writes the data a
 // test gives and returns gh's argv log. PATH and the FAKE_GH_* vars come back after each test.
 export const realTemp = async () => realpathSync(await temp())
 export async function mainRepo() {

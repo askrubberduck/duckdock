@@ -1,13 +1,17 @@
 // What a client reads of a host's files: fs.list for a project's folder, workspace.files and workspace.read,
 // bounded and kept inside the workspace.
-import { afterEach, expect, mock, test } from 'bun:test'
+import { afterAll, afterEach, expect, mock, test } from 'bun:test'
 import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { FileContent, Project, Workspace } from '../protocol.ts'
+import { setEnv } from '../test-hostd.ts'
 import { cleanup, client, repo, start, temp } from './hostd-harness.ts'
 
 afterEach(cleanup)
+// The real node:fs, taken before a test mocks it: under --no-isolate a mock stays for the worker's later files.
+const realFs = { ...(await import('node:fs')) }
+afterAll(() => void mock.module('node:fs', () => realFs))
 
 test('fs.list: dirs only (symlinked ones too), git flag, ~, bounded; project.add expands ~', async () => {
   const d = await temp()
@@ -21,7 +25,7 @@ test('fs.list: dirs only (symlinked ones too), git flag, ~, bounded; project.add
   const server = await start(await temp())
   const c = await client(server.path)
   const home = process.env.HOME
-  process.env.HOME = d
+  setEnv('HOME', d)
   try {
     const r = await c.call('fs.list', { path: d })
     expect(r).toEqual({
@@ -62,7 +66,7 @@ test('fs.list: dirs only (symlinked ones too), git flag, ~, bounded; project.add
     expect((await c.call<Project>('project.add', { path: '~/r' })).path).toBe(realpathSync(join(d, 'r')))
     await expect(c.call('project.add', { path: 'r' })).rejects.toThrow(/absolute/)
   } finally {
-    process.env.HOME = home
+    setEnv('HOME', home)
   }
   c.close()
 })
@@ -96,7 +100,7 @@ test('workspace.files honors .gitignore; non-git walk skips .git/node_modules', 
   c.close()
 })
 
-test('workspace.read: text, binary, size cap; rejects escaping paths incl. symlinks', async () => {
+test("workspace.read: text, binary, size cap; rejects escaping paths incl. symlinks, and duckdock's own home as a folder workspace", async () => {
   const dir = await temp()
   const outside = await temp()
   writeFileSync(join(outside, 'secret'), 's\n')
@@ -107,7 +111,8 @@ test('workspace.read: text, binary, size cap; rejects escaping paths incl. symli
   symlinkSync(outside, join(dir, 'dirlink'))
   symlinkSync(join(dir, 'a.txt'), join(dir, 'inlink'))
   Bun.spawnSync(['mkfifo', join(dir, 'fifo')])
-  const server = await start(await temp())
+  const home = await temp()
+  const server = await start(home)
   const c = await client(server.path)
   const p = await c.call<Project>('project.add', { path: dir })
   const { id } = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
@@ -131,18 +136,14 @@ test('workspace.read: text, binary, size cap; rejects escaping paths incl. symli
   await expect(read('dirlink/secret')).rejects.toThrow(/escapes/)
   await expect(read(join(outside, 'secret'))).rejects.toThrow(/relative/)
   await expect(read('fifo')).rejects.toThrow(/not a file/) // opened non-blocking: no hang
-  c.close()
-})
-
-test("workspace.read/diff: duckdock's own home as a folder workspace is refused", async () => {
-  const home = await temp()
-  const server = await start(home)
-  const c = await client(server.path)
+  // duckdock's own home as a folder workspace: neither read nor diff
   writeFileSync(join(home, 'secrets.json'), '{}')
-  const p = await c.call<Project>('project.add', { path: home })
-  const { id } = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
-  await expect(c.call('workspace.read', { id, path: 'secrets.json' })).rejects.toThrow(/own files/)
-  await expect(c.call('workspace.diff', { id })).rejects.toThrow(/own files/)
+  const own = await c.call<Workspace>('workspace.create', {
+    project: (await c.call<Project>('project.add', { path: home })).id,
+    mode: 'folder',
+  })
+  await expect(c.call('workspace.read', { id: own.id, path: 'secrets.json' })).rejects.toThrow(/own files/)
+  await expect(c.call('workspace.diff', { id: own.id })).rejects.toThrow(/own files/)
   c.close()
 })
 
@@ -172,6 +173,6 @@ test('workspace.read: a parent dir swapped for an outside link after the check i
     await expect(c.call('workspace.read', { id, path: 'sub/f' })).rejects.toThrow(/escapes/)
     c.close()
   } finally {
-    void mock.module('node:fs', () => ({ ...fs, openSync: open }))
+    void mock.module('node:fs', () => realFs)
   }
 })
