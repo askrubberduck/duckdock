@@ -92,6 +92,28 @@ test('collapse groups steps and their intermediate text, leaving the answer and 
   expect(shown[0]!.k === 'group' && foldHead(shown[0]!.steps, shown[0]!.texts).count).toBe('3 tool uses, 1 message')
   expect(shown[0]!.k === 'group' && foldCaption(shown[0]!.steps)).toBe('read 2 files, 1 edit, 1 ✕')
 
+  // A text after a background command whose end comes in a later turn says the agent waits: it folds in.
+  // Its end inside the turn: the text after it is the answer again.
+  const bg = (end: boolean) =>
+    collapse(
+      groupTurns(
+        evs(
+          { type: 'turn_start', turn: 1 },
+          call('1'),
+          res('1'),
+          call('2'),
+          res('2'),
+          { type: 'tool_call', id: '3', name: 'Bash', input: { command: 'bun test', run_in_background: true } },
+          res('3'),
+          ...(end ? [res('3')] : []),
+          { type: 'assistant_text', text: 'tests run' },
+          { type: 'turn_end', turn: 1 },
+        ),
+      )[0]!,
+    )
+  expect(kinds(bg(false))).toEqual(['group'])
+  expect(kinds(bg(true))).toEqual(['group', 'text'])
+
   // the group's head sums its edits' lines (a failed edit changed nothing)
   const edits = collapse(
     groupTurns(
