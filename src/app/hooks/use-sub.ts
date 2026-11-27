@@ -10,7 +10,6 @@ export function useSub(cur: Row | undefined) {
   // focus: the panel has the focus, so dropped and pasted files and the y/n keys go to it
   const [focus, setFocus] = useState(false)
   const input = useRef<TextBox>(null)
-  const sending = useRef(false)
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: '', shown: '' })
   const typeIn = useRef(false) // a panel opened by an act takes the focus; a parent revisited with its panel open does not
   const open = (parent: Key, sub: Key) => ((typeIn.current = true), setSubs((m) => ({ ...m, [parent]: sub })))
@@ -31,6 +30,6 @@ export function useSub(cur: Row | undefined) {
     if (!row) setFocus(false)
   }, [row?.key])
   const close = () => (cur && setSubs(({ [cur.key]: _, ...m }) => m), setFocus(false))
-  return { row, focus: focus && !!row, setFocus, input, sending, hist, open, close }
+  return { row, focus: focus && !!row, setFocus, input, hist, open, close }
 }
 export type SubState = ReturnType<typeof useSub>

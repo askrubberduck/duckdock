@@ -55,6 +55,8 @@ export function subChat(m: SubChatModel, a: SubChatActions) {
         send: acts.send,
         sendOff: s.noSend,
         sendTip: s.sendTip,
+        sending: s.sending,
+        sentPulse: s.sentPulse,
         why: s.offline ? s.sendTip : undefined,
       },
     },
@@ -71,6 +73,7 @@ export function subChat(m: SubChatModel, a: SubChatActions) {
       lane: null,
       waiting: [],
       composerEl,
+      pendingSend: s.pendingSend,
       beside: true,
     },
     {

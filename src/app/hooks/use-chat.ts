@@ -64,7 +64,22 @@ export function useChat({
 }) {
   const composing = !!wsRow && (compose || !cur)
   const draftFor = !wsRow ? undefined : composing ? `new:${wsKey}` : cur?.key
-  const { text, setDraft, setText, att, quotes, bang } = useComposer({
+  const {
+    text,
+    setDraft,
+    setText,
+    draftNow,
+    att,
+    quotes,
+    bang,
+    sending,
+    pendingSend,
+    sentPulse,
+    isSending,
+    setSending,
+    setPendingSend,
+    pulseSend,
+  } = useComposer({
     client,
     draftFor,
     attachTo: attach && (view === 'chat' || view === 'changes') ? draftFor : undefined, // the composer is under All changes too
@@ -138,6 +153,14 @@ export function useChat({
     text,
     setDraft,
     setText,
+    draftNow,
+    sending,
+    pendingSend,
+    sentPulse,
+    isSending,
+    setSending,
+    setPendingSend,
+    pulseSend,
     pending,
     quest,
     held,

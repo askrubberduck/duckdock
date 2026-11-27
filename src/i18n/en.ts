@@ -312,6 +312,8 @@ export const en = {
   'chat.findingMatch': 'Loading earlier messages to the match…',
   'chat.findingMatchStop': 'Stop',
   'chat.send': 'Send',
+  'chat.sending': 'Sending…',
+  'chat.uploading': 'Uploading…',
   'chat.addToChat': 'Add to chat',
   'chat.reply': 'Reply',
   'chat.replyPh': 'Your answer to the quote',

@@ -154,5 +154,9 @@ for await (const line of console) {
     out({ id: m.id, error: { code: -32603, message: "Failed to read session gone" } });
   else if (m.method === "session/set_mode" && process.env.FAKE_AGY_FAIL_MODE === m.params.modeId)
     out({ id: m.id, error: { code: -32603, message: "mode switch refused" } });
-  else out({ id: m.id, result: m.method === "initialize" ? { protocolVersion: 1 } : {} });
+  else if (m.method === "initialize") {
+    const delay = Number(process.env.FAKE_AGY_DELAY_INIT_MS || 0);
+    if (delay > 0) await Bun.sleep(delay);
+    out({ id: m.id, result: { protocolVersion: 1 } });
+  } else out({ id: m.id, result: {} });
 }

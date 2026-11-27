@@ -18,6 +18,9 @@ import { isShell, unbang, COMPOSER_MAX, textRows, run } from '../nav.ts'
 import { type synced } from '../synced.ts'
 import { type Nav } from './use-nav.ts'
 
+// A message sent by this TUI while attachments upload and hostd accepts session.send.
+export type TuiPendingSend = { text: string; baseSeq: number; pct: number | null }
+
 // The composer: each chat's draft and images, the slash query's state, history recall and sending.
 type Shared = ReturnType<typeof synced>
 type ComposerModel = Pick<Nav, 'cur' | 'focus' | 'focusOn' | 'pop'> & {
@@ -199,6 +202,33 @@ export function useComposer(m: ComposerModel) {
     setInRows(textRows(ta))
   }
   const answering = useRef(new Set<Key>()) // chats whose factory.answer is under way (submit)
+  const sendingN = useRef(new Map<Key, number>())
+  const [sending, setSending] = useState(() => new Set<Key>())
+  const [pendingSends, setPendingSends] = useState(() => new Map<Key, TuiPendingSend>())
+  const trackSend = <T>(k: Key, p: Promise<T>): Promise<T> => {
+    sendingN.current.set(k, (sendingN.current.get(k) ?? 0) + 1)
+    setSending(new Set(sendingN.current.keys()))
+    return p.finally(() => {
+      const n = (sendingN.current.get(k) ?? 1) - 1
+      if (n <= 0) sendingN.current.delete(k)
+      else sendingN.current.set(k, n)
+      setSending(new Set(sendingN.current.keys()))
+    })
+  }
+  const setPendingSend = (
+    k: Key,
+    v: TuiPendingSend | null | ((was: TuiPendingSend | undefined) => TuiPendingSend | null),
+  ) =>
+    setPendingSends((m) => {
+      const next = typeof v === 'function' ? v(m.get(k)) : v
+      if (next === null) {
+        if (!m.has(k)) return m
+        const n = new Map(m)
+        n.delete(k)
+        return n
+      }
+      return new Map(m).set(k, next)
+    })
   function submit() {
     if (!cur) return
     if (hist.current.i >= 0 && inputRef.current)
@@ -213,11 +243,14 @@ export function useComposer(m: ComposerModel) {
       const command = value.slice(1).trim()
       if (command)
         void run(
-          call(cur.host.name, 'session.shell', { session: cur.session.id, command }).then(() => {
-            if (drafts.current.get(k) !== value) return // typed on meanwhile
-            drafts.current.delete(k)
-            if (selectedRow()?.key === k) (inputRef.current?.setText(''), setBang(false))
-          }),
+          trackSend(
+            k,
+            call(cur.host.name, 'session.shell', { session: cur.session.id, command }).then(() => {
+              if (drafts.current.get(k) !== value) return // typed on meanwhile
+              drafts.current.delete(k)
+              if (selectedRow()?.key === k) (inputRef.current?.setText(''), setBang(false))
+            }),
+          ),
         )
       return
     }
@@ -248,11 +281,14 @@ export function useComposer(m: ComposerModel) {
     // As in the app; refused: the text stays.
     if (value.trim() === '/compact')
       return void run(
-        call(cur.host.name, 'session.compact', { session: cur.session.id }).then(() => {
-          if (drafts.current.get(k) !== value) return // typed on meanwhile
-          drafts.current.delete(k)
-          if (selectedRow()?.key === k) inputRef.current?.setText('')
-        }),
+        trackSend(
+          k,
+          call(cur.host.name, 'session.compact', { session: cur.session.id }).then(() => {
+            if (drafts.current.get(k) !== value) return // typed on meanwhile
+            drafts.current.delete(k)
+            if (selectedRow()?.key === k) inputRef.current?.setText('')
+          }),
+        ),
       )
     // A line builder asking the human: the prompt (its ? mark) answers it (factory.answer), as the app's card does, one
     // send at a time; refused, the text stays. A /command goes the usual way; images are no part of an answer.
@@ -303,26 +339,39 @@ export function useComposer(m: ComposerModel) {
       )
     }
     const pics = attsRef.current.get(k) ?? []
+    const text = quotesOut(quoted, value),
+      baseSeq = state.events.get(k)?.at(-1)?.seq ?? 0,
+      hasFiles = out.images.length > 0 || out.files.length > 0
     drafts.current.delete(k)
     inputRef.current?.setText('')
     if (pics.length) setAtts(k, [])
     if (quoted) setQuotes(k, { added: [] })
+    setPendingSend(k, { text, baseSeq, pct: hasFiles ? 0 : null })
     // Refused: the text and its images come back, unless the chat got a new draft meanwhile.
     void run(
-      uploaded(call, cur.host.name, out)
-        .then((up) =>
-          call(cur.host.name, 'session.send', { session: cur.session.id, text: quotesOut(quoted, value), ...up }),
+      trackSend(
+        k,
+        uploaded(call, cur.host.name, out, (done, total) =>
+          setPendingSend(k, (was) =>
+            was ? { ...was, pct: total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null } : null,
+          ),
         )
-        .catch((e) => {
-          if (!drafts.current.get(k) && !attsRef.current.get(k)?.length) {
-            if (hist.current.k === k) hist.current.i = -1 // a recalled message showing meanwhile gives way
-            drafts.current.set(k, value)
-            setAtts(k, pics)
-            if (quoted) setQuotes(k, quoted)
-            if (selectedRow()?.key === k) (inputRef.current?.setText(value), inputRef.current?.gotoBufferEnd())
-          }
-          throw e
-        }),
+          .then((up) => {
+            if (hasFiles) setPendingSend(k, (was) => (was ? { ...was, pct: null } : null))
+            return call(cur.host.name, 'session.send', { session: cur.session.id, text, ...up })
+          })
+          .catch((e) => {
+            if (!drafts.current.get(k) && !attsRef.current.get(k)?.length) {
+              if (hist.current.k === k) hist.current.i = -1 // a recalled message showing meanwhile gives way
+              drafts.current.set(k, value)
+              setAtts(k, pics)
+              if (quoted) setQuotes(k, quoted)
+              if (selectedRow()?.key === k) (inputRef.current?.setText(value), inputRef.current?.gotoBufferEnd())
+            }
+            throw e
+          })
+          .finally(() => setPendingSend(k, null)),
+      ),
     )
   }
 
@@ -361,6 +410,8 @@ export function useComposer(m: ComposerModel) {
     histKey,
     onText,
     submit,
+    sending,
+    pendingSends,
   }
 }
 export type Composer = ReturnType<typeof useComposer>

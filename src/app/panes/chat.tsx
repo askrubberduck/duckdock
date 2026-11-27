@@ -18,8 +18,9 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import { loadDiff, type useChanges, type LineRange } from '../changes.tsx'
 import { HostDown, SaveRule } from '../chat-cards.tsx'
 import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
-import { Deliver, LineItem, OpenEvent, ReviewAct } from '../chat-rows.tsx'
+import { Deliver, LineItem, OpenEvent, PendingBubble, ReviewAct } from '../chat-rows.tsx'
 import { Chat } from '../chat.tsx'
+import type { PendingSend } from '../hooks/use-composer.ts'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { FileMenus } from '../items/files.tsx'
@@ -133,6 +134,7 @@ export type ChatBodyModel = {
   connecting: boolean
   localSt: HostStatus | null | undefined
   composerEl: ReactNode
+  pendingSend?: PendingSend | null
   beside?: boolean // the subchat panel's: its chat is on screen beside the open one
 }
 export type ChatBodyActions = {
@@ -309,6 +311,7 @@ export const chatBody = (
     connecting,
     localSt,
     composerEl,
+    pendingSend,
     beside,
   }: ChatBodyModel,
   {
@@ -333,14 +336,24 @@ export const chatBody = (
     {view === 'chat'
       && (composing ? (
         <div className="compose">
-          <div className="empty-chat">
-            <span
-              className="logo"
-              role="img"
-              aria-label="duckdock"
-            />
-            <p>{t('chat.listening')}</p>
-          </div>
+          {pendingSend ? (
+            <div className="chat-wrap">
+              <div className="chat">
+                <div className="chat-col">
+                  <PendingBubble p={pendingSend} />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="empty-chat">
+              <span
+                className="logo"
+                role="img"
+                aria-label="duckdock"
+              />
+              <p>{t('chat.listening')}</p>
+            </div>
+          )}
           {composerEl}
         </div>
       ) : cur ? (
@@ -403,6 +416,7 @@ export const chatBody = (
                                 link={chatLink}
                                 from={cur.session.handoffFrom}
                                 untaken={cur.session.untaken}
+                                pendingSend={pendingSend}
                                 fork={forkAt(cur)}
                                 retry={retry || undefined}
                                 image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}

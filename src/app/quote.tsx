@@ -48,7 +48,15 @@ export function useQuotes(
     pasteByTag: (s: string) => pasted.find((p) => pasteTag(p) === s),
     // the text that goes: each chip in place
     out: (s: string) => quotesOut({ added: live, pasted }, s),
-    clear: () => k && setAll((m) => new Map([...m].filter(([x]) => x !== k))),
+    save: (): Quotes => ({ added: [...live], ...(pasted.length && { pasted: [...pasted] }) }),
+    clear: (to = k) => to && setAll((m) => new Map([...m].filter(([x]) => x !== to))),
+    restore: (q: Quotes, to = k) =>
+      to
+      && (q.added.length || q.pasted?.length || q.reply)
+      && setAll((m) => {
+        const cur = m.get(to)
+        return cur && (cur.added.length || cur.pasted?.length || cur.reply) ? m : new Map(m).set(to, q)
+      }),
   }
 }
 

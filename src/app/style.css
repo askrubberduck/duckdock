@@ -1016,6 +1016,75 @@ button.board-ic .icon {
   flex-direction: column;
   align-items: flex-end;
   gap: var(--sp-0-5);
+  transition: opacity var(--dur) var(--ease);
+}
+.msg-user.msg-in {
+  animation: msg-in 160ms var(--ease) both;
+}
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.msg-user.pending .bubble {
+  opacity: 0.78;
+  position: relative;
+  overflow: hidden;
+  padding-bottom: calc(var(--sp-2) + 2px);
+}
+.send-prog {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  overflow: hidden;
+}
+.send-prog > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 120ms linear;
+}
+.send-prog.indet > i {
+  width: 38%;
+  animation: send-sweep 1.15s var(--ease) infinite;
+}
+@keyframes send-sweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+.msg-user.pending .who {
+  visibility: visible;
+  opacity: 1;
+  gap: 5px;
+}
+.msg-user.pending .who .spin {
+  width: 10px;
+  height: 10px;
+  color: var(--accent);
+}
+.msg-user.pending .who .pct {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .send-prog.indet > i {
+    width: 100%;
+    transform: none;
+    animation: pulse 1.2s ease-in-out infinite !important;
+  }
 }
 .bubble {
   background: var(--surface-3);
@@ -2034,8 +2103,31 @@ button.link.omitted {
 .slash-note {
   padding: var(--sp-1) var(--sp-2) 0;
 }
-.composer .box:focus-within {
+.composer .box:focus-within,
+.composer .box.sending {
   border-color: var(--ring);
+}
+.composer .box.sent {
+  animation: composer-send 240ms var(--ease);
+}
+@keyframes composer-send {
+  0% {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  100% {
+    border-color: var(--border);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.composer button.primary.sending .spin {
+  color: inherit;
+  width: 11px;
+  height: 11px;
+}
+.composer button.primary.sending:disabled {
+  opacity: 0.92;
+  cursor: progress;
 }
 /* the composer's mode: plan (blue: purple is a merged PR) and ! shell (pink, the TUI's shell colour) tint the frame, the focus ring and the fill; shell text is mono */
 .composer .box.plan {
