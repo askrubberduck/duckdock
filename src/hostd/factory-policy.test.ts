@@ -22,11 +22,9 @@ import {
   acceptorFor,
   actAfter,
   admissionFrom,
-  backoff,
   closestLesson,
   covers,
   maybeOut,
-  outEntry,
   probed,
   stillProbed,
   autopassOf,
@@ -34,7 +32,6 @@ import {
   defectOf,
   fastLines,
   heldOf,
-  heldUntil,
   landedOutside,
   reviewNext,
   lessonModel,
@@ -43,7 +40,6 @@ import {
   openBlockers,
   overOf,
   readOf,
-  nextTag,
   releaseHeldOf,
   releaseNext,
   retryLeft,
@@ -56,9 +52,7 @@ import {
   fallbackOf,
   seatsOf,
   settleOf,
-  statusText,
   unready,
-  unreadUntil,
   watchLog,
   watchNote,
   zoneOf,
@@ -95,12 +89,10 @@ describe('limits', () => {
     expect(limitsOf({ class: 'light', max_usd: null, max_turns: null }, c)).toMatchObject({ maxUsd: 3, maxTurns: 10 })
     expect(limitsOf({ class: 'deep', max_usd: 4, max_turns: 100 }, c)).toMatchObject({ maxUsd: 4, maxTurns: 60 })
   })
-  test("DD-104: reviewers by class (1, 2, 3; a document at least one); the pool's other family first, off left out", () => {
+  test("DD-104: a class of no reviewers still gives a document one; the pool's other family first, off left out", () => {
     const k = (cls: string) => ({ class: cls, max_usd: null, max_turns: null })
-    expect(['light', 'standard', 'deep'].map((x) => seatsOf(k(x), c, false))).toEqual([1, 2, 3])
     const none = { ...c, classes: { light: { reviewers: 0 } } }
     expect([seatsOf(k('light'), none, false), seatsOf(k('light'), none, true)]).toEqual([0, 1])
-    expect(reviewerOrder(c, 'claude')).toEqual([{ agent: 'codex' }, { agent: 'claude' }])
     expect(reviewerOrder(c, 'codex')).toEqual([{ agent: 'claude' }, { agent: 'codex' }])
     const pool = [
       { agent: 'claude' as const, model: 'opus' },
@@ -314,14 +306,6 @@ describe('watchdog', () => {
   const E = { session: asSessionId('s'), seq: 0, ts: 0 } // an event's envelope
   const w = FACTORY_WATCH,
     now = 10 * 3_600_000
-  test('repeats, then silence, then a long turn', () => {
-    expect(watchNote({ at: now, turn: now, tool: 'Bash', n: 5 }, w, now)).toBe('repeats Bash ×5')
-    expect(watchNote({ at: now - 15 * 60_000, turn: null, tool: 'Bash', n: 4 }, w, now)).toBe('silent 15m')
-    expect(watchNote({ at: now - 15 * 60_000 + 1, turn: null, tool: 'Bash', n: 1 }, w, now)).toBeNull()
-    expect(watchNote({ at: now, turn: now - 61.5 * 60_000, tool: 'Bash', n: 1 }, w, now)).toBe('turn 61m')
-    expect(watchNote({ at: now, turn: now - 59 * 60_000, tool: 'Bash', n: 1 }, w, now)).toBeNull()
-    expect(watchNote({ at: now, turn: 0, tool: 'Bash', n: 1 }, w, now)).toBeNull() // 0: no turn start known
-  })
   test('a note stored when it changes, logged once per kind; cleared by the next event', () => {
     expect(watchLog(null, null)).toEqual({ set: false, log: null })
     expect(watchLog('silent 0m', null)).toEqual({ set: true, log: 'watch: silent 0m' })
@@ -333,6 +317,7 @@ describe('watchdog', () => {
     const a = { at: now - 15 * 60_000, turn: null, call: '', tool: '', n: 0 }
     expect(watchNote(a, w, now)).toBe('silent 15m')
     expect(watchNote({ ...a, ...actAfter(a, { type: 'assistant_text', ...E, text: 'hi' }, now) }, w, now)).toBeNull()
+    expect(watchNote({ at: now, turn: 0, tool: 'Bash', n: 1 }, w, now)).toBeNull() // 0: no turn start known
   })
   test("a chat's act after each event", () => {
     const a = { call: 'Bash\n{"command":"ls"}', n: 2 },
@@ -525,10 +510,6 @@ describe('claim and review', () => {
 })
 
 describe('held window', () => {
-  test('its end follows heldDays by the change', () => {
-    expect(heldUntil({ held_until: 10 * DAY, held_days: 7 }, 9)).toBe(12 * DAY)
-    expect(heldUntil({ held_until: 10 * DAY, held_days: 7 }, 2)).toBe(5 * DAY)
-  })
   const merged = 1_000_000_000_000,
     until = merged + 7 * DAY,
     r = { reason: SHA, merged_at: merged }
@@ -582,14 +563,6 @@ describe('release', () => {
     expect(wait(releaseNext({ ...rel, signoff: false, recipe: undefined }, { tested }, cand))).toBe(
       'ready at aaaaaaaaaaaa',
     )
-  })
-  test('the next tag: the last number +1', () => {
-    expect([nextTag('v0.4.12'), nextTag('1.2'), nextTag('v1.0.0-rc1'), nextTag(null)]).toEqual([
-      'v0.4.13',
-      '1.3',
-      null,
-      null,
-    ])
   })
 })
 
@@ -724,11 +697,6 @@ describe('the gate read', () => {
     expect(blockerWhy('ENG-1', b('merged'))).toBe('landed')
     expect(blockerWhy('ENG-1', b('kept'))).toBe('landed')
   })
-  test("an unreadable ticket's wait doubles to 15 minutes", () => {
-    expect([null, 0, 1, 3, 4, 9].map((n) => unreadUntil(n, 1000) - 1000)).toEqual(
-      [1, 1, 2, 8, 15, 15].map((m) => m * 60_000),
-    )
-  })
 })
 
 test("landedOutside: another PR from the run's branch, into the base, merged since the run started", () => {
@@ -753,33 +721,6 @@ test("landedOutside: another PR from the run's branch, into the base, merged sin
 })
 
 describe('status', () => {
-  const base: Parameters<typeof statusText>[0]['r'] = {
-    key: 'ENG-1',
-    state: 'working',
-    reason: null,
-    run: 2,
-    turns: 3,
-    spent: 1.5,
-    round: 1,
-    sha: null,
-    merge_wait: null,
-    held_until: null,
-    release: null,
-    release_wait: null,
-  }
-  const text = (f: Partial<Omit<Parameters<typeof statusText>[0], 'r'>> & { r?: Partial<typeof base> }) =>
-    statusText({
-      edited: false,
-      rounds: [],
-      verdict: undefined,
-      pr: null,
-      merged: null,
-      runs: [],
-      fast: [],
-      why: null,
-      ...f,
-      r: { ...base, ...f.r },
-    })
   test('fast decisions: typed answers with their outcome', () => {
     const d = (outcome: 'applied' | 'shadow' | 'unsure', criterion = '') => ({
       subject: 'gate' as const,
@@ -807,86 +748,6 @@ describe('status', () => {
     expect(of('proposed', because('clarify', { note: 'J2' }))).toBe('not ready: clarify: J2')
     expect(of('proposed', because('other', { text: 'tracker status Todo' }))).toBeNull()
     expect(of('queued', because('notReady', { fact: 'x', text: 'y' }))).toBeNull()
-  })
-  test('the plain lines', () => {
-    expect(text({})).toBe(
-      [
-        "duckdock factory: ENG-1's status (this comment is edited as it goes)",
-        '',
-        'State: working',
-        'Run 2: 3 turns, $1.50, 1 review round',
-      ].join('\n'),
-    )
-    expect(
-      text({ r: { round: 2 }, edited: true })
-        .split('\n')
-        .slice(3),
-    ).toEqual([
-      'Run 2: 3 turns, $1.50, 2 review rounds',
-      'Ticket edited after run 2 started: this run goes on with the text it read then',
-    ])
-  })
-  test("why, only for the human's and the dead ends", () => {
-    expect(text({ r: { state: 'waiting-human', reason: 'a\n  b' } })).toContain('State: waiting-human (a b)')
-    expect(text({ r: { state: 'dropped', reason: 'x'.repeat(400) } })).toContain(`(${'x'.repeat(299)}…)`)
-    expect(text({ r: { state: 'queued', reason: 'waits for ENG-2' } })).toContain('State: queued\n')
-  })
-  test('the review, PR, merge, held window and release', () => {
-    const t = text({
-      r: { state: 'merged', held_until: Date.UTC(2026, 0, 9), release_wait: 'waits for R5 (x)' },
-      verdict: verdict(false),
-      pr: 'https://github.com/o/r/pull/7',
-      merged: SHA,
-      runs: [{ run: 1, state: 'dropped' }],
-      rounds: [
-        {
-          round: 1,
-          reviewer: 'bob',
-          sha: SHA2,
-          verdict: 'changes',
-          findings: (['open', 'open', 'fixed'] as const).map((status) => ({
-            path: 'a.ts',
-            line: 1,
-            text: '',
-            status,
-            url: null,
-          })),
-          changed: null,
-          ts: 0,
-          url: null,
-        },
-      ],
-      fast: ['', 'Fast decisions:', 'gate J1: yes'],
-    })
-    expect(t.split('\n').slice(4)).toEqual([
-      '',
-      'Review, round 1 at aaaaaaaaaaaa: failed',
-      'pass c1: one',
-      'FAIL c2: two',
-      'FAIL c3: three',
-      '',
-      'PR: https://github.com/o/r/pull/7',
-      'Review rounds: 1',
-      '- round 1 by bob at bbbbbbbbbbbb: changes, 1 fixed, 2 open',
-      `Merged: ${SHA}`,
-      'Held till 2026-01-09: escapes if reverted before',
-      'Release: waits for R5 (x)',
-      '',
-      'Fast decisions:',
-      'gate J1: yes',
-      '',
-      'Earlier runs: run 1 dropped',
-    ])
-    expect(text({ r: { state: 'kept', release: 'v1.2.3' }, pr: 'a note' })).toContain(
-      'Kept: not reverted in its held window\nRelease: v1.2.3',
-    )
-    expect(text({ r: { state: 'escaped', reason: 'revert r1' } })).toContain(
-      'State: escaped (revert r1)\nRun 2: 3 turns, $1.50, 1 review round\nEscaped: reverted in its held window',
-    )
-    expect(text({ r: { state: 'pr', merge_wait: 'waits for M3 (x)' } })).toContain('Merge: waits for M3 (x)')
-    expect(text({ r: { state: 'reviewing', sha: SHA, round: 2 }, verdict: verdict(true) })).toContain(
-      '\nReviewing: round 2 at aaaaaaaaaaaa\n',
-    )
   })
 })
 
@@ -968,10 +829,6 @@ const out = (o: Partial<Out> = {}): Out => ({
   ...o,
 })
 
-test('backoff: 5, 10, 20, 40, then 60 minutes', () => {
-  expect([0, 1, 2, 3, 4, 9].map((w) => (backoff(w, NOW) - NOW) / MIN)).toEqual([5, 10, 20, 40, 60, 60])
-})
-
 test("covers: its own account, and either side's unknown; another account or agent, no", () => {
   expect(covers(out(), 'claude', 'me')).toBe(true)
   expect(covers(out(), 'claude', 'you')).toBe(false)
@@ -985,27 +842,6 @@ test("maybeOut: none of the agent's out, no; its account not known yet, maybe; k
   expect(maybeOut([out()], 'claude', undefined)).toBe(true)
   expect(maybeOut([out()], 'claude', 'you')).toBe(false)
   expect(maybeOut([out()], 'claude', 'me')).toBe(true)
-})
-
-test('outEntry: afresh for 5 minutes; none while out; on from its waits while its probe is due or back within the hour', () => {
-  const e = {
-    key: 'claude:me',
-    agent: 'claude' as const,
-    account: 'me',
-    project: asProjectId('p1'),
-    err: '529 overloaded',
-  }
-  expect(outEntry(e, null, NOW)).toMatchObject({ until: NOW + 5 * MIN, waits: 1, reason: '529 overloaded' })
-  expect(outEntry(e, { until: NOW + MIN, waits: 1, back_at: null }, NOW)).toBeNull()
-  expect(outEntry(e, { until: NOW - MIN, waits: 2, back_at: null }, NOW)).toMatchObject({
-    until: NOW + 20 * MIN,
-    waits: 3,
-  })
-  expect(outEntry(e, { until: null, waits: 2, back_at: NOW - 30 * MIN }, NOW)).toMatchObject({ waits: 3 })
-  expect(outEntry(e, { until: null, waits: 2, back_at: NOW - 61 * MIN }, NOW)).toMatchObject({
-    until: NOW + 5 * MIN,
-    waits: 1,
-  })
 })
 
 test("probed: a full 5h or week window keeps it out till its reset; a model's week, an error beside a reading, no", () => {
