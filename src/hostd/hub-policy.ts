@@ -1,5 +1,6 @@
 // Where a hub puts a ticket of an origin (hub-line.ts): a pure choice over its members' rooms (protocol.ts FactoryRoom).
-import type { FactoryRoom, HubClaim, RoomProject } from '../protocol.ts'
+import { HANDLE, handleFor, heldHandles } from '../ducks.ts'
+import type { FactoryRoom, HubClaim, Notifications, RoomProject, SessionId } from '../protocol.ts'
 
 export const FRESH_MS = 60_000 // a room older than this is a member off line
 
@@ -72,4 +73,23 @@ export function claimFor(c: Pick<HubClaim, 'state' | 'host' | 'hosts' | 'from' |
   const holder =
     c.state === 'held' ? c.host! : c.state === 'releasing' ? c.from! : c.state === 'moving' ? c.to! : c.hosts.join(', ')
   return (c.state === 'held' || c.state === 'moving') && holder === host ? { grant: true as const } : { holder }
+}
+
+// A chat's handle in an origin as the hub keeps them (hub.ask handle, DD-237), by the hosts' rule (ducks.ts): held are
+// the other chats' handles and aliases, a week past their gone. Its key if free, else the next of its breed; a rename's
+// (fixed) refused instead.
+export type HandleRow = { chat: SessionId; handle: string; aliases: string[]; gone: number | null }
+export function handleOf(
+  rows: readonly HandleRow[],
+  q: Pick<Extract<Notifications['hub.ask'], { op: 'handle' }>, 'chat' | 'key' | 'ws' | 'fixed'>,
+  now: number,
+): string | null {
+  const held = heldHandles(
+    rows
+      .filter((r) => r.chat !== q.chat)
+      .map((r) => ({ handle: r.handle, aliases: r.aliases, archivedAt: r.gone ?? undefined, workspace: {} })),
+    now,
+  )
+  if (HANDLE.test(q.key) && q.key !== 'human' && !held.has(q.key)) return q.key
+  return q.fixed ? null : handleFor(q.ws, held)
 }

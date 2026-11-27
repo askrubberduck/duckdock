@@ -13,6 +13,7 @@ import {
   cleanName,
   handOffOk,
   HostError,
+  isKind,
   agentOffText,
   implementPlan,
   planOf,
@@ -63,6 +64,7 @@ import { askerOf, gateEnv } from './decide.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
 import { checkpoint, git, removeCheckpoints } from './git.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, handoffTitle, liveEvents, nativeCut } from './handoff.ts'
+import type { HandleAsk } from './hub-member.ts'
 import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
 import { exitOf, killGroup } from './proc.ts'
@@ -1340,7 +1342,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     })
   }
 
-  function insert(
+  async function insert(
     id: SessionId,
     agent: AgentKind,
     permission: Session['permission'],
@@ -1349,13 +1351,17 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     agentSessionId: string | null,
     opts?: object,
   ) {
-    const w = db.workspace(workspace)!
-    const handle = handleIn(w.projectId, w.name)
+    let w = db.workspace(workspace)!
+    const got = await fromHub(w.projectId, { chat: id, ws: w.name, key: handleIn(w.projectId, w.name), aliases: [] })
+    w = mods().liveWs(workspace) // still there after the hub's answer
+    // the hub's, unless this host took it meanwhile (a concurrent start, a post's name): then a local one, sent after
+    const handle = got && !heldIn(w.projectId).has(got) ? got : handleIn(w.projectId, w.name)
     db.insert(
       { id, agent, agentSessionId, status: 'idle', permission, title, createdAt: Date.now(), handle },
       workspace,
       opts,
     )
+    if (got && got !== handle) void syncHandle(id)
     const s = must(id)
     broadcast('session', s)
     if (!s.parent) mods().boardChat(s, 'hatch')
@@ -1381,12 +1387,46 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   function rehome(id: SessionId) {
     const s = must(id)
     const held = heldIn(s.workspace.projectId, id)
-    if (!s.handle || !held.has(s.handle)) return
-    db.setHandle(
-      id,
-      handleFor(s.workspace.name, held),
-      (s.aliases ?? []).filter((a) => !held.has(a)),
-    )
+    if (s.handle && held.has(s.handle)) {
+      db.setHandle(
+        id,
+        handleFor(s.workspace.name, held),
+        (s.aliases ?? []).filter((a) => !held.has(a)),
+      )
+      broadcast('session', must(id))
+    }
+    void syncHandle(id) // live again on the hub too
+  }
+  // The handles of a project's origin, one set across its hosts (DD-237): the hub's answer to a chat's ask (server.ts
+  // handlesVia). null: no origin, no hub, or none answering (the local one stands till the next join). A rename's
+  // (fixed) refusal is thrown.
+  let viaHub: (q: HandleAsk) => Promise<string> | null = () => null
+  async function fromHub(project: ProjectId, q: Omit<HandleAsk, 'origin'>) {
+    const origin = mods().boardOrigin(project),
+      r = origin && viaHub({ ...q, origin })
+    if (!r) return null
+    return r.catch((e: unknown) => {
+      if (q.fixed && isKind(e, 'refused')) throw e
+      return null
+    })
+  }
+  // A chat's handle and aliases to its origin's hub (a join, a restore, a move): one the hub gives another is renamed
+  // here, its old one kept as an alias (the hub learns it at the next sync).
+  async function syncHandle(id: SessionId) {
+    const s = db.get(id)
+    if (!s?.handle) return
+    const gone = s.archivedAt ?? s.workspace.archivedAt
+    const got = await fromHub(s.workspace.projectId, {
+      chat: id,
+      ws: s.workspace.name,
+      key: s.handle,
+      aliases: s.aliases ?? [],
+      ...(gone !== undefined && { gone }),
+    })
+    const now = db.get(id)
+    if (!got || !now || got === now.handle || heldIn(now.workspace.projectId, id).has(got)) return
+    const r = renamed(now, new Set(), got)
+    db.setHandle(id, r.handle, r.aliases)
     broadcast('session', must(id))
   }
 
@@ -1686,7 +1726,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
       const id = newId()
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? 'bypass'
-      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
+      await insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
         ...opts,
         ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }),
         ...(link?.factory && { factory: true }),
@@ -1770,7 +1810,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           }))
       const w = mods().liveWs(created.id)
       const id = newId()
-      const s = insert(
+      const s = await insert(
         id,
         p.agent,
         p.permission ?? settings.defaultPermission(p.agent, proj.id) ?? 'bypass',
@@ -2171,9 +2211,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // check: refuses a model/effort pair (resolved: undefined is the agent's default). A running adapter
     // takes it before it is persisted, so a refusal there changes nothing.
     // A new title, a new handle (its old one kept as an alias, still tagged), or both.
-    rename(p: Params<'session.rename'>) {
-      const s = liveSession(p.session)
+    async rename(p: Params<'session.rename'>) {
+      let s = liveSession(p.session)
       if (p.handle !== undefined && p.handle !== s.handle) {
+        const { aliases } = renamed(s, heldIn(s.workspace.projectId, s.id), p.handle) // refused here first
+        await fromHub(s.workspace.projectId, { chat: s.id, ws: s.workspace.name, key: p.handle, aliases, fixed: true })
+        s = liveSession(p.session) // as it is after the hub's answer
         const r = renamed(s, heldIn(s.workspace.projectId, s.id), p.handle)
         db.setHandle(s.id, r.handle, r.aliases)
       }
@@ -2322,6 +2365,15 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     liveAgain(id: SessionId) {
       for (const x of lives.get(id)?.texts?.values() ?? []) ((x.fullAt = 0), (x.timer ??= setTimeout(x.send, LIVE_MS)))
     },
+    // Where a chat's handle is asked (server.ts: the hub in process, else this host's hub, else none).
+    handlesVia(f: typeof viaHub) {
+      viaHub = f
+    },
+    // A join of this host's hub taken: each chat whose handle is still held goes to it again, a clash renamed here.
+    handlesAgain() {
+      const now = Date.now()
+      for (const s of db.list()) if (heldHandles([s], now).size) void syncHandle(s.id)
+    },
     // This hostd's latest turn start of a chat (the usage scan's, for a turn running now).
     turnStarted: (id: SessionId) => lives.get(id)?.started,
     // The running agents' processes, each its chat (host.procs).
@@ -2330,6 +2382,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   return {
     rehome,
     handleIn,
+    syncHandle,
     withTasks,
     liveSession,
     append,

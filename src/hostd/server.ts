@@ -626,6 +626,7 @@ export async function startServer(
     send: (s, p) => send(s, { method: 'hub.ask', params: p }),
     post: (s, p) => send(s, { method: 'hub.post', params: p }),
     outbox: createOutbox(db.raw),
+    joined: () => sessions.handlesAgain(),
   })
   // A blob's bytes for a kit, the blob gone.
   const takeBlob = (token: string) => {
@@ -1143,6 +1144,8 @@ export async function startServer(
   )
   // This host's feed posts: to its members if it is a hub, else to its hub (hub-member.ts outbox), else nowhere.
   sessions.boardRelayTo((p) => void (hub.post(p) || member.post(p)))
+  // Its chats' handles: from its line if it is a hub, else from its hub (DD-237), else this host's alone.
+  sessions.handlesVia((q) => hub.handle(q) ?? member.handle(q))
   life.add(hub.stop)
   life.add(() => signins.forEach((cancel) => cancel()))
   // The host env layer for git's network calls; a missing secret leaves hostd's own env, as gh's callers do.

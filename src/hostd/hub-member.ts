@@ -11,14 +11,16 @@ import {
   type Params,
 } from '../protocol.ts'
 import type { Outbox } from './board-store.ts'
+import { limits } from './limits.ts'
 
+// A handle ask (DD-237) as a chat's host makes it: its id and epoch come with the send.
+export type HandleAsk = Omit<Extract<Notifications['hub.ask'], { op: 'handle' }>, 'id' | 'epoch' | 'op'>
+type Bare<A> = A extends unknown ? Omit<A, 'id' | 'epoch'> : never // each op's own fields
+type Q = Bare<Notifications['hub.ask']>
 type Ask = {
-  op: Notifications['hub.ask']['op']
-  origin: string
-  key: string
+  q: Q
   epoch: number
-  rid?: string
-  res: (e: number) => void
+  res: (a: Params<'hub.answer'>) => void
   rej: (e: Error) => void
   timer: Timer
 }
@@ -30,6 +32,7 @@ export function createHubMember<S>(o: {
   // The feed's posts for the hub (DD-236): kept in outbox, sent as hub.post on the joined connection.
   post: (s: S, p: Notifications['hub.post']) => void
   outbox: Outbox
+  joined?: () => void // a join taken: the chats' handles go to the hub again (DD-237)
 }) {
   let sock: S | null = null
   const asks = new Map<string, Ask>()
@@ -38,8 +41,7 @@ export function createHubMember<S>(o: {
     for (const [id, a] of asks)
       if (a.epoch !== keep) (asks.delete(id), clearTimeout(a.timer), a.rej(new HostError('hub', why)))
   }
-  const send = (id: string, a: Ask) =>
-    sock && o.send(sock, { id, op: a.op, origin: a.origin, key: a.key, epoch: a.epoch, ...(a.rid && { rid: a.rid }) })
+  const send = (id: string, a: Ask) => sock && o.send(sock, { ...a.q, id, epoch: a.epoch })
   // ponytail: a row goes once written on the socket, no ack; a connection lost mid-write loses it. Add hub acks if seen.
   const flush = () => {
     if (!sock || !cur().name) return
@@ -54,24 +56,21 @@ export function createHubMember<S>(o: {
         `this host's hub is ${h.name ?? 'none'} in epoch ${h.epoch}, not ${p.hub ?? 'this connection'} in epoch ${p.epoch ?? 'none'}: refused`,
       )
   }
-  const ask = (op: Ask['op'], origin: string, key: string, rid?: string) => {
+  const ask = (q: Q, ms = HUB_ASK_MS) => {
     const h = cur()
     if (!sock)
-      return Promise.reject(new HostError('hub', `this host's hub ${h.name} is not connected: ${key} waits for it`))
+      return Promise.reject(new HostError('hub', `this host's hub ${h.name} is not connected: ${q.key} waits for it`))
     const id = crypto.randomUUID()
-    return new Promise<number>((res, rej) => {
+    return new Promise<Params<'hub.answer'>>((res, rej) => {
       const a: Ask = {
-        op,
-        origin,
-        key,
+        q,
         epoch: h.epoch,
-        rid,
         res,
         rej,
         timer: setTimeout(() => {
           asks.delete(id)
-          rej(new HostError('hub', `this host's hub ${h.name} did not answer for ${key}`))
-        }, HUB_ASK_MS),
+          rej(new HostError('hub', `this host's hub ${h.name} did not answer for ${q.key}`))
+        }, ms),
       }
       asks.set(id, a)
       send(id, a)
@@ -94,6 +93,7 @@ export function createHubMember<S>(o: {
       sock = s
       for (const [id, a] of asks) send(id, a) // a restarted hub: the same ids again
       flush()
+      o.joined?.()
       return {}
     },
     leave(p: Params<'hub.leave'>) {
@@ -113,7 +113,7 @@ export function createHubMember<S>(o: {
       asks.delete(p.id)
       clearTimeout(a.timer)
       if (p.error) a.rej(new HostError(p.kind ?? 'hub', p.error, p.host))
-      else a.res(p.epoch)
+      else a.res(p)
       return {}
     },
     // A post of a project of origin for the hub to relay: none without a hub; kept till its connection takes it.
@@ -127,11 +127,21 @@ export function createHubMember<S>(o: {
     // The hub's claim on key before a put: its epoch, to check again just before the put; null: no hub, no claim.
     // rid: the hub's factory.enqueue's whose put it is (none: this host's own).
     claim: (origin: string, key: string, rid?: string): Promise<number> | null =>
-      cur().name ? ask('claim', origin, key, rid) : null,
+      cur().name ? ask({ op: 'claim', origin, key, ...(rid && { rid }) }).then((a) => a.epoch) : null,
     // A claim of epoch whose put failed, no item made: the hub frees it (dropped). Another epoch: built from the
     // rooms, it has none.
     drop: (origin: string, key: string, epoch: number) =>
-      cur().name && cur().epoch === epoch ? ask('drop', origin, key) : Promise.resolve(epoch),
+      cur().name && cur().epoch === epoch
+        ? ask({ op: 'drop', origin, key }).then((a) => a.epoch)
+        : Promise.resolve(epoch),
+    // A chat's handle from the hub (hub.ask handle); null: no hub. Waits limits.hubHandleMs at most: a chat's start
+    // takes its local one then, set right at the next join.
+    handle: (q: HandleAsk): Promise<string> | null =>
+      cur().name
+        ? ask({ ...q, op: 'handle' }, limits.hubHandleMs).then(
+            (a) => a.handle ?? Promise.reject(new HostError('hub', `the hub gave no handle for @${q.key}`)),
+          )
+        : null,
   }
 }
 export type HubMember = ReturnType<typeof createHubMember>

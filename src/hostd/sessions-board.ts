@@ -351,11 +351,15 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   })
   // A post for the other hosts of its project's origin (DD-236), through the hub: not a channel's, nor one relayed here.
   let relayTo: (p: Omit<Notifications['hub.post'], 'epoch'>) => void = () => {}
+  // The origin a project's posts and handles share with other hosts (its approved one's key); none: this host's alone.
+  const boardOrigin = (project: ProjectId) => {
+    const proj = db.project(project),
+      url = proj && settings.approvedOrigin(proj)
+    return (url && originKey(url)) || undefined
+  }
   function relay(post: Post, chat?: Session) {
     const a = post.author,
-      proj = db.project(post.project),
-      url = proj && settings.approvedOrigin(proj),
-      origin = url && originKey(url)
+      origin = boardOrigin(post.project)
     if (post.channel || a.kind === 'remote' || !origin) return
     relayTo({
       origin,
@@ -839,5 +843,5 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     const ch = p.channel ? store.channel(p.channel) : null
     return !!ch && !inChannel(ch, reader)
   }
-  return { api, boardSettled, boardRedrive, boardRules, boardChat, boardHandles, boardPrivate, feedOff }
+  return { api, boardSettled, boardRedrive, boardRules, boardChat, boardHandles, boardOrigin, boardPrivate, feedOff }
 }

@@ -599,13 +599,15 @@ export const PARAMS = {
   }),
   'hub.join': P({ hub: hubName, epoch }),
   'hub.leave': P({ hub: hubName, epoch }),
-  // The hub's answer to a member's hub.ask: granted, or refused with error (kind hub or claimed; host: the holder).
+  // The hub's answer to a member's hub.ask: granted, or refused with error (kind hub, claimed or a handle's refused;
+  // host: the holder). handle: a handle ask's, the one the chat holds now.
   'hub.answer': P({
     id: chars(1, 200),
     epoch,
     error: chars(1, 2000).optional(),
-    kind: z.enum(['hub', 'claimed']).optional(),
+    kind: z.enum(['hub', 'claimed', 'refused']).optional(),
     host: hubName.optional(),
+    handle: handle.optional(),
   }),
   'board.relay': P({
     hub: hubName,

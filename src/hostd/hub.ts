@@ -16,11 +16,12 @@ import { blocks } from '../client/hosts.ts'
 import { kitSync } from '../client/kit-sync.ts'
 import { aliasOf, kv, validAlias } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
-import type { HubLines, Method, Notifications, Params, Result } from '../protocol.ts'
+import { HostError, type HubLines, type Method, type Notifications, type Params, type Result } from '../protocol.ts'
 import type { DockSettings } from '../settings-schema.ts'
 import type { Trackers } from '../tickets.ts'
 import { createHubFeed } from './hub-feed.ts'
 import { createHubLine } from './hub-line.ts'
+import type { HandleAsk } from './hub-member.ts'
 import { limits } from './limits.ts'
 import type { McpRunner } from './mcp-run.ts'
 import { runFile } from './proc.ts'
@@ -90,6 +91,7 @@ export function createHub(
     call: (host, method, params) => (client ? client.call(host, method, params) : Promise.reject(new Error('no hub'))),
     all: () => members().filter((m) => !leaving().includes(m)),
     own: board,
+    chat: line.chatNote,
     log,
   })
   // The members to relay to now: on line, joined in the epoch.
@@ -277,6 +279,12 @@ export function createHub(
     // A hub's own feed post for its members (sessions-board.ts relay): none while it has no member.
     post: (p: Omit<Notifications['hub.post'], 'epoch'>) =>
       members().length && line.epoch() ? (feed.take(alias(), { ...p, epoch: line.epoch() }, live()), true) : false,
+    // A handle of the hub's own chat (DD-237), from its line in process: none while it has no member.
+    handle: (q: HandleAsk): Promise<string> | null => {
+      if (!members().length || !line.epoch()) return null
+      const h = line.handle(q)
+      return h ? Promise.resolve(h) : Promise.reject(new HostError('refused', `@${q.key} is taken in ${q.origin}`))
+    },
     stop: () => (clearInterval(leaveTimer), disconnect()),
   }
 }

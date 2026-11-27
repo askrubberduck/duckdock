@@ -388,6 +388,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           mods().append(id, { type: 'moved', fromHost: p.fromHost })
           mods().syncTodos(id)
           broadcast('session', must(id))
+          void mods().syncHandle(id)
         }
         if (!old) mods().markImported(w.id, { branch, tip: created ? null : tip })
         const out = db.workspace(w.id)!

@@ -163,11 +163,13 @@ export type Ctx = Deps & {
   boardSettled(id: SessionId): void
   boardChat(s: Session, note: 'hatch' | 'gone'): void // sessions-turns.ts: a chat came or left, a quiet factory post
   boardHandles(project: ProjectId, since: number, notBy?: SessionId): string[] // the handles its posts since carry
+  boardOrigin(project: ProjectId): string | undefined // the origin its posts and handles share with other hosts
   boardPrivate(post: PostId, reader: SessionId): boolean // sessions-peers.ts: a channel's post the reader is not in
   // sessions-turns.ts: a chat's handle (ducks.ts). handleIn: one for a chat coming to a project (a moved one's kept if
-  // free); rehome: a restored chat's, again if another took it meanwhile.
+  // free); rehome: a restored chat's, again if another took it meanwhile; syncHandle: a chat's to its origin's hub.
   handleIn(project: ProjectId, ws: string, want?: string): string
   rehome(id: SessionId): void
+  syncHandle(id: SessionId): Promise<void>
   boardRules(id: SessionId): string // sessions-turns.ts: the board's part of every chat's instructions
   feedOff(s: Session): FeedOff | undefined // sessions-turns.ts: Session.feedOff, and an agent's restart when it moves
 }

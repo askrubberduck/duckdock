@@ -55,7 +55,7 @@ titling.title = async () => {
 // placing) run every 200 ms: tests wait for a count of ticks or polls (hostd-harness.ts aTick, polls), never for a
 // time. hostd reads them at its start, so every hostd of a run gets the same.
 const { limits } = await import('./hostd/limits.ts')
-Object.assign(limits, { factoryTickMs: 250, hubLeaveMs: 100, prPollMs: 200 })
+Object.assign(limits, { factoryTickMs: 250, hubLeaveMs: 100, hubHandleMs: 500, prPollMs: 200 })
 
 // Nor the real claude for its login (hostd resolves the account at every adapter start); a test passes its own.
 const { accountProbe } = await import('./hostd/accounts.ts')

@@ -20,8 +20,21 @@ import {
   type Notifications,
   type Params,
   type Result,
+  type SessionId,
 } from '../protocol.ts'
-import { claimFor, fit, holders, holdsBack, online, place, unknownRoom, type Room } from './hub-policy.ts'
+import type { HandleAsk } from './hub-member.ts'
+import {
+  claimFor,
+  fit,
+  handleOf,
+  holders,
+  holdsBack,
+  online,
+  place,
+  unknownRoom,
+  type HandleRow,
+  type Room,
+} from './hub-policy.ts'
 import { table } from './schema.ts'
 
 export type HubCall = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
@@ -87,6 +100,36 @@ export function createHubLine({ raw, self, call, members, log, lines, joined: to
   table(raw, 'CREATE TABLE IF NOT EXISTS hub_active (origin TEXT PRIMARY KEY, epoch INTEGER NOT NULL)')
   // Each member's last room, kept over a restart: a member off line since still holds what it had.
   table(raw, 'CREATE TABLE IF NOT EXISTS hub_rooms (host TEXT PRIMARY KEY, json TEXT NOT NULL)')
+  // Each origin's chat handles (DD-237, hub-policy.ts handleOf): aliases JSON, gone when the chat left (null: live).
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS hub_handles (
+      origin TEXT NOT NULL,
+      chat TEXT NOT NULL,
+      handle TEXT NOT NULL,
+      aliases TEXT NOT NULL,
+      gone INTEGER,
+      PRIMARY KEY (origin, chat)
+    )
+  `,
+  )
+  const handles = (origin: string): HandleRow[] =>
+    raw
+      .query<{ chat: SessionId; handle: string; aliases: string; gone: number | null }, [string]>(
+        'SELECT chat, handle, aliases, gone FROM hub_handles WHERE origin = ?',
+      )
+      .all(origin)
+      .map((r) => ({ ...r, aliases: JSON.parse(r.aliases) as string[] }))
+  // A chat's handle in its origin now (null: a rename's taken), kept with its aliases and gone.
+  const handle = (q: HandleAsk): string | null => {
+    const h = handleOf(handles(q.origin), q, Date.now())
+    if (h)
+      raw
+        .query('INSERT OR REPLACE INTO hub_handles (origin, chat, handle, aliases, gone) VALUES (?, ?, ?, ?, ?)')
+        .run(q.origin, q.chat, h, JSON.stringify(q.aliases), q.gone ?? null)
+    return h
+  }
 
   const epoch = () => raw.query<{ epoch: number }, []>('SELECT epoch FROM hub_epoch').get()?.epoch ?? 0
   if (lost) raw.transaction(() => (raw.run('UPDATE hub_epoch SET blind = epoch'), raw.run('DELETE FROM hub_active')))()
@@ -424,6 +467,12 @@ export function createHubLine({ raw, self, call, members, log, lines, joined: to
       const no = (error: string): Params<'hub.answer'> => ({ id: p.id, epoch: e, error, kind: 'hub' })
       const a = raw.transaction((): Params<'hub.answer'> => {
         if (!e || p.epoch !== e) return no(`the hub's epoch is ${e}, not ${p.epoch}`)
+        if (p.op === 'handle') {
+          const h = handle(p)
+          return h
+            ? { id: p.id, epoch: e, handle: h }
+            : { id: p.id, epoch: e, error: `@${p.key} is taken in ${p.origin}`, kind: 'refused' }
+        }
         if (p.op === 'drop') {
           // only host's own held claim (no item made): one moving or another's stays as it is
           const c = claimOf(p.origin, p.key)
@@ -445,6 +494,12 @@ export function createHubLine({ raw, self, call, members, log, lines, joined: to
       queueMicrotask(changed)
       return a
     },
+    handle, // the hub's own chats' (hub.ts), in process
+    // A relayed chat's coming or going (hub-feed.ts): its handle held a week past its gone.
+    chatNote: (origin: string, chat: string, gone: boolean) =>
+      void raw
+        .query('UPDATE hub_handles SET gone = ? WHERE origin = ? AND chat = ?')
+        .run(gone ? Date.now() : null, origin, chat),
     enqueue: (p: Params<'hub.enqueue'>): Promise<HubClaim> =>
       one(async () => {
         const key = p.key.toUpperCase()
