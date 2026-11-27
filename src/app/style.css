@@ -1361,9 +1361,11 @@ details.tool > .group-body {
   color: var(--err);
   border-color: color-mix(in srgb, var(--err) 30%, transparent);
 }
-.tool .spin {
-  width: 14px;
-  height: 14px;
+.mk-run {
+  flex: none;
+  display: inline-flex;
+  color: var(--ok);
+  animation: pulse 1.2s ease-in-out infinite;
 }
 .tool .run-end {
   flex: none;

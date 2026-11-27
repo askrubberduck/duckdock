@@ -346,7 +346,7 @@ test('the working line (DD-169): a stable phrase, then the tip and the turn cloc
   expect(off[1]).toMatch(/^\d+\.\ds$/)
   expect(off).toHaveLength(2)
   const carded = await line(true, true)
-  expect(carded[0]).toBe('The duck is at work…')
+  expect(carded[0]).toEndWith('The duck is at work…')
   expect(carded[1]).toMatch(/^\d+\.\ds$/)
   expect(carded).toHaveLength(2)
   const dir = mkdtempSync(join(tmpdir(), 'dd-tips-')),

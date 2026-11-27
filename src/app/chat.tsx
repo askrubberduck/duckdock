@@ -623,11 +623,11 @@ export function Chat({
                 {showPending && pendingSend && <PendingBubble p={pendingSend} />}
                 {busy && !loading && (
                   <div className="working">
-                    {status !== 'working' ? <b className="mk-bang">!</b> : !step?.carded && <span className="spin" />}
+                    {status !== 'working' ? <b className="mk-bang">!</b> : <span className="spin" />}
                     {step?.at !== undefined ? (
                       <>
                         <span
-                          className={step.carded ? 'working-step' : 'cursor working-step'}
+                          className="cursor working-step"
                           title={step.text}
                         >{`${step.text}…`}</span>{' '}
                         <Elapsed
@@ -636,7 +636,7 @@ export function Chat({
                         />
                       </>
                     ) : status === 'working' ? (
-                      <span className={step?.carded ? 'working-text' : 'cursor working-text'}>{workingText(turn)}</span>
+                      <span className="cursor working-text">{workingText(turn)}</span>
                     ) : (
                       <>
                         {t('chat.waiting')} <Elapsed from={since(pendingApproval(k)?.ts ?? lastStart)} />

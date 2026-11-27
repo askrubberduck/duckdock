@@ -335,7 +335,7 @@ export const liveLines = (tail: string, n: number) => tail.replace(/\s+$/, '').s
 
 // The running turn's current step, for the working line: a call the agent is still writing (store.ts state.pending):
 // its row's title (stepOf, never the raw name), at: when it began; carded: a call or ! shell of this turn still
-// running, whose row already has its own spinner.
+// running, whose row already shows it: no tip under the working line.
 export function nowStep(
   evs: SessionEvent[],
   pending?: { name: string; at: number },
