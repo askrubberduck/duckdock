@@ -1606,6 +1606,7 @@ export const ru: Record<keyof typeof en, string> = {
   'perm.catches': 'ловит',
   'perm.always': 'Всегда…',
   'perm.alwaysCut': 'Клик по слову отрезает его и всё после.',
+  'perm.alwaysProposed': 'Так предложил агент.',
   'perm.alwaysFirst': 'В запросе несколько команд: правило покроет только первую.',
   'perm.alwaysSave': 'Сохранить и ответить',
   'perm.alwaysCatches': 'Ловит: {line}',

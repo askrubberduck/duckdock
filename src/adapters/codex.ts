@@ -336,6 +336,7 @@ function approvalOfRequest(
   always: string
   mcp?: true
   grant?: Record<string, unknown> // a permissions request's profile: what accept grants
+  prefix?: string[]
 } | null {
   const id = (item: string, sub?: string | null) => (sub ? `${item}:${sub}` : item)
   const { method, params } = r
@@ -379,6 +380,7 @@ function approvalOfRequest(
         id: id(params.itemId, params.approvalId),
         tool: 'Bash',
         input: { command: params.command, cwd: params.cwd, reason: params.reason, ...(net && { network: net }) },
+        ...(!net && params.proposedExecpolicyAmendment?.length && { prefix: params.proposedExecpolicyAmendment }),
         always: net
           ? `network access to ${net.host} for the rest of this chat's agent session`
           : "this exact command for the rest of this chat's agent session",
@@ -846,7 +848,14 @@ export const codex: AdapterFactory = async (opts) => {
     if (key && never.has(key)) d = 'deny'
     else if (opts.permission === 'ask') {
       const decision = new Promise<ApprovalDecision>((r) => pending.set(a.id, r))
-      opts.emit({ type: 'approval_request', id: a.id, tool: a.tool, input: a.input, always: a.always })
+      opts.emit({
+        type: 'approval_request',
+        id: a.id,
+        tool: a.tool,
+        input: a.input,
+        always: a.always,
+        ...(a.prefix && { prefix: a.prefix }),
+      })
       d = await decision
       if (d === 'never' && key) never.add(key)
     }

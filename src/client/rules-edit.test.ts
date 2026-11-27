@@ -6,6 +6,7 @@ import {
   alwaysWords,
   draftOf,
   examples,
+  firstCut,
   permSummary,
   rootBlocked,
   rootPatch,
@@ -27,6 +28,14 @@ test('"Always…" takes the request\'s first command, cut to the words kept; a t
     decision: 'ask',
     tool: 'Write',
   })
+})
+
+test('"Always…" first cuts where the agent proposed, only when the command starts with that prefix', () => {
+  const w = alwaysWords('Bash', { command: "/bin/zsh -lc 'git push origin main'" })
+  expect(firstCut(w, ['git', 'push'])).toBe(2)
+  expect(firstCut(w, ['git', 'pull'])).toBe(4) // another command's prefix: every word
+  expect(firstCut(w, undefined)).toBe(4)
+  expect(firstCut(alwaysWords('Write', { file_path: '/a' }), ['Write'])).toBe(1)
 })
 
 test("a draft's examples are checked as typed; save waits for every one; a rule's round trip keeps them", () => {

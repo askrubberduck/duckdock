@@ -52,6 +52,7 @@ import {
   type UsageWindow,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { words } from '../shell-words.ts'
 import { isStep, type AgentImport, type Found, type Step } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { todosOf } from './todos.ts'
@@ -696,6 +697,22 @@ export const neverRules = (us: PermissionUpdate[]) =>
       : [],
   )
 
+// The command words a Bash suggestion's prefix rule names (Bash(git push:*), Bash(npm run *)): "Always…"'s first cut.
+// An exact rule (Bash(npm test)) or one with another wildcard proposes nothing: its words are not a prefix.
+export const bashPrefix = (us: PermissionUpdate[] | undefined) => {
+  for (const u of us ?? [])
+    if (u.type === 'addRules' || u.type === 'replaceRules')
+      for (const r of u.rules) {
+        const p =
+          r.toolName === 'Bash' && r.ruleContent && /(:\*| \*)$/.test(r.ruleContent)
+            ? r.ruleContent.replace(/(:\*| \*)$/, '')
+            : ''
+        const ws = p && !p.includes('*') ? words(p) : null
+        if (ws?.length) return ws
+      }
+  return undefined
+}
+
 // query()'s options for an agent session. pending: approval resolvers by id, which approve() answers; asked: question
 // resolvers by id, which answer() answers (null: declined, as an abort). deny: takes a "never" answer's deny rules
 // (a deny result carries no updatedPermissions; the adapter adds them to the session's flag settings).
@@ -827,7 +844,8 @@ export function claudeOptions(
       // (factory_decide's); the tool gets toolInput alone
       const input =
         decisionReason && toolInput.reason === undefined ? { ...toolInput, reason: decisionReason } : toolInput
-      opts.emit({ type: 'approval_request', id, tool, input, ...(always && { always }) })
+      const prefix = tool === 'Bash' ? bashPrefix(grant) : undefined // none where the CLI forbids an always rule
+      opts.emit({ type: 'approval_request', id, tool, input, ...(always && { always }), ...(prefix && { prefix }) })
       const { d, m, stop } = await decision
       if (d === 'never') {
         const rules = neverRules(grant ?? []),
