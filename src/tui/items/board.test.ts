@@ -83,10 +83,11 @@ test("board views: the list walks @you, All, No label, labels, chats, Hidden; ta
     ['s2 clean build dir', 3],
     ['Hidden', 0],
   ])
-  expect(stepView(side, { k: 'all' }, 1)).toEqual({ k: 'none' })
-  expect(stepView(side, { k: 'you' }, -1)).toEqual({ k: 'you' })
-  expect(text(boardList(side, { k: 'ticket', key: 'DD-148' }, true, 20)[3]!)).toBe('# DD-148           2')
-  expect(text(boardTabs(side, { k: 'ticket', key: 'DD-148' }, false, 40))).toBe(' DD-148 2  s1 router split 3 ')
+  const vs = viewsOf(side)
+  expect(stepView(vs, 'all', 1).f).toEqual({ k: 'none' })
+  expect(stepView(vs, 'you', -1).f).toEqual({ k: 'you' })
+  expect(text(boardList(vs, 't:DD-148', true, 20)[3]!)).toBe('# DD-148           2')
+  expect(text(boardTabs(vs, 't:DD-148', false, 40))).toBe(' DD-148 2  s1 router split 3 ')
   expect(rows('you').map((x) => x.id)).toEqual(['d'])
   expect(rows('hidden').map((x) => x.id)).toEqual(['h'])
   const ask = boardPost('o', 1, { options: [{ label: 'merge' }, { label: 'wait' }] })

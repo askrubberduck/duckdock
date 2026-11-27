@@ -929,7 +929,7 @@ function App({ client }: { client: Client }) {
     work: { n: workN, on: working, open: () => setOverlay({ k: 'work' }) },
     report: { on: overlay?.k === 'report' || overlay?.k === 'accounts', open: () => setOverlay({ k: 'report' }) },
     board: {
-      on: overlay?.k === 'board' ? key(overlay.host, overlay.project) : null,
+      on: overlay?.k === 'board' && !overlay.all ? key(overlay.host, overlay.project) : null,
       open: (host, project) => setOverlay({ k: 'board', host, project }),
     },
     factory: {

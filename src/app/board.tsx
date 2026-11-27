@@ -46,7 +46,7 @@ import {
   type Session,
 } from '../protocol.ts'
 import { clock, postRow, type PostDeps } from './board-post.tsx'
-import { boardSide } from './board-side.tsx'
+import { boardSide, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { labelMenu } from './items/board.ts'
 import { isMod, kbd, keyChar, MAC } from './keys.ts'
 import { TicketRefs } from './markdown.tsx'
@@ -92,12 +92,14 @@ export function Board({
   openTicket,
   openFactory,
   openChat,
+  go,
 }: {
   client: Client
   host: string
   project: ProjectId
   at?: PostId // scrolled to on open; absent: the newest
   close: () => void
+  go: FeedGo // another project's feed, or all projects'
   openTicket?: (key: string) => void
   openFactory?: (key: string) => void // the factory on the ticket's card
   openChat?: (host: string, s: Session) => void
@@ -169,7 +171,6 @@ export function Board({
   const chats = h?.sessions.filter((s) => liveIn(s, project)) ?? [] // the list's, out of the feed ones greyed
   const feedOff = h?.projects.find((p) => p.id === project)?.feed === false
   const chat = (id: string) => h?.sessions.find((s) => s.id === id)
-  const projName = h?.projects.find((p) => p.id === project)?.name ?? project
   const feedThreads = threads(posts, f, marks.muted)
   const thread = open ? threadOf(posts, open) : undefined
   const tickets = ticketsOf(posts)
@@ -395,7 +396,12 @@ export function Board({
             name="board"
             size={13}
           />
-          <b>{t('board.title')}</b> <span className="dim">{projName}</span>
+          <b>{t('board.title')}</b>
+          <ScopeSwitch
+            host={host}
+            project={project}
+            go={go}
+          />
         </span>
         <span className="grow" />
         <button

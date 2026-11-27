@@ -67,7 +67,7 @@ export function useWatch({
       off = client.on((u) => void (u.type === 'factory' && read(u)))
     return () => void (onViewEnd(null), clearInterval(timer), off())
   }, [viewsOn])
-  // A post tagging the human, its board not open: a toast whose Open shows it there; the window in the background and
+  // A post tagging the human, its board (or all projects') not open: a toast whose Open shows it there; the window in the background and
   // the pref on, a desktop notification too.
   const ov = useRef(overlay)
   ov.current = overlay
@@ -75,7 +75,7 @@ export function useWatch({
     const off = client.on((u) => {
       if (u.type !== 'post' || !lab('board') || !toastable(u, !!u.new)) return
       const o = ov.current
-      if (o?.k === 'board' && o.host === u.host && o.project === u.project) return
+      if (o?.k === 'board' && (o.all || (o.host === u.host && o.project === u.project))) return // all projects': shown
       if (mutedPost(u, prefs().board?.[`${u.host}/${u.project}`]?.muted ?? [])) return // its labels muted
       const who = whoOf(u.author),
         project =

@@ -10,6 +10,7 @@ import type { ClientUpdate } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
 import type { Post } from '../protocol.ts'
+import { BoardAll } from './board-all.tsx'
 import { Board, complete } from './board.tsx'
 import { all, settle } from './factory-harness.tsx'
 
@@ -96,7 +97,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
 
   let el: ReactNode
   function Host() {
-    el = Board({ client, host: 'local', project: p1, close() {} })
+    el = Board({ client, host: 'local', project: p1, close() {}, go() {} })
     return <text>board</text>
   }
   const s = await act(() => testRender(<Host />, { width: 20, height: 2 }))
@@ -274,7 +275,7 @@ test('a channel: listed, read only till the human joins, then the composer posts
   } as never
   let el: ReactNode
   function Host() {
-    el = Board({ client, host: 'local', project: p1, close() {} })
+    el = Board({ client, host: 'local', project: p1, close() {}, go() {} })
     return <text>board</text>
   }
   const s = await act(() => testRender(<Host />, { width: 20, height: 2 }))
@@ -307,5 +308,88 @@ test('a channel: listed, read only till the human joins, then the composer posts
     'board.say',
     { project: p1, text: 'release at once', channel: asChannelId('c1') },
   ])
+  act(() => s.renderer.destroy())
+})
+
+test('all projects: every project once (one origin on two hosts), posts in time order with their project, a post to the picked one', async () => {
+  const p2 = asProjectId('p2'),
+    p3 = asProjectId('p3')
+  const git = (id: typeof p1, name: string, origin: string | null) => ({
+    id,
+    name,
+    git: true,
+    path: `/r/${name}`,
+    origin,
+    approvedOrigin: origin,
+    boardYou: 1,
+  })
+  state.hosts = [
+    { name: 'local', connected: true, projects: [git(p1, 'duck', 'https://x/duck')], sessions: [] },
+    {
+      name: 'vps',
+      connected: true,
+      projects: [git(p2, 'duck', 'https://x/duck'), git(p3, 'site', 'https://x/site')],
+      sessions: [],
+    },
+  ] as never
+  const pages: Record<string, Post[]> = {
+    'local/p1': [boardPost('a', 1, { project: p1 }), boardPost('c', 3, { project: p1 })],
+    'vps/p3': [boardPost('b', 2, { project: p3, author: { kind: 'human' } })],
+  }
+  const calls: [string, string, unknown][] = []
+  const client = {
+    call: async (h: string, m: string, p: any) => {
+      calls.push([h, m, p])
+      if (m === 'board.list') return pages[`${h}/${p.project}`] ?? []
+      if (m === 'board.say') return boardPost('n', 20, { text: p.text })
+      return {}
+    },
+    on: () => () => {},
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = BoardAll({ client, host: 'vps', project: p3, close() {}, go() {} })
+    return <text>board</text>
+  }
+  const s = await act(() => testRender(<Host />, { width: 20, height: 2 }))
+  await settle(s, 10)
+  const els = () => all(el)
+  const text = (e: ReactElement<any>) =>
+    all(e)
+      .flatMap((x) => [x.props.children].flat())
+      .filter((x) => typeof x === 'string')
+      .join(' ')
+  // duck reads local's board (the first connected copy), its vps copy read too; site reads vps
+  expect(calls.filter((c) => c[1] === 'board.list').map((c) => `${c[0]}/${(c[2] as any).project}`)).toEqual([
+    'local/p1',
+    'vps/p3',
+  ])
+  expect(calls.filter((c) => c[1] === 'board.seen').map((c) => `${c[0]}/${(c[2] as any).project}`)).toEqual([
+    'local/p1',
+    'vps/p2',
+    'vps/p3',
+  ])
+  const feed = els().find((e) => e.props.className === 'bd-feed')!
+  expect(
+    all(feed)
+      .map((e) => e.props['data-post'])
+      .filter(Boolean),
+  ).toEqual(['a', 'b', 'c'])
+  expect(
+    all(feed)
+      .filter((e) => e.props.className === 'bd-pj')
+      .map(text),
+  ).toEqual(['duck', 'site', 'duck'])
+  // the open project is where a post goes
+  const box = els().find((e) => e.type === 'textarea')!
+  await act(async () => box.props.onChange({ target: { value: 'ship it', selectionStart: 7 } }))
+  await settle(s, 10)
+  await act(async () =>
+    els()
+      .find((e) => e.type === 'button' && text(e).includes(t('board.post')))!
+      .props.onClick(),
+  )
+  await settle(s, 10)
+  expect(calls.filter((c) => c[1] === 'board.say')).toEqual([['vps', 'board.say', { project: p3, text: 'ship it' }]])
   act(() => s.renderer.destroy())
 })

@@ -12,6 +12,7 @@ import type { LinkActs } from '../acts/links.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import { AddProject } from '../add-project.tsx'
+import { BoardAll } from '../board-all.tsx'
 import { Board } from '../board.tsx'
 import { Factory, type FactoryCounts } from '../factory.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
@@ -155,21 +156,33 @@ export const boards = (
         className="work"
         close={() => setOverlay(null)}
       >
-        <Board
-          key={`${overlay.host}/${overlay.project}/${overlay.at ?? ''}`}
-          client={client}
-          host={overlay.host}
-          project={overlay.project}
-          at={overlay.at}
-          close={() => setOverlay(null)}
-          openTicket={(item) => setOverlay({ k: 'work', item })}
-          openChat={(h, s) => (setOverlay(null), pickChat(h, s))}
-          openFactory={
-            lab('factory')
-              ? (key) => openFactory(undefined, undefined, `${overlay.host}/${overlay.project}/${key}`)
-              : undefined
-          }
-        />
+        {overlay.all ? (
+          <BoardAll
+            client={client}
+            host={overlay.host}
+            project={overlay.project}
+            close={() => setOverlay(null)}
+            go={(o) => setOverlay({ k: 'board', ...o })}
+            openTicket={(item) => setOverlay({ k: 'work', item })}
+          />
+        ) : (
+          <Board
+            key={`${overlay.host}/${overlay.project}/${overlay.at ?? ''}`}
+            go={(o) => setOverlay({ k: 'board', ...o })}
+            client={client}
+            host={overlay.host}
+            project={overlay.project}
+            at={overlay.at}
+            close={() => setOverlay(null)}
+            openTicket={(item) => setOverlay({ k: 'work', item })}
+            openChat={(h, s) => (setOverlay(null), pickChat(h, s))}
+            openFactory={
+              lab('factory')
+                ? (key) => openFactory(undefined, undefined, `${overlay.host}/${overlay.project}/${key}`)
+                : undefined
+            }
+          />
+        )}
       </Boundary>
     )}
     {overlay?.k === 'report' && (

@@ -30,9 +30,10 @@ import {
 import { duckLabel } from './ducks.ts'
 import { titleOf } from './lane.ts'
 import { FROM_LOOK } from './look.ts'
+import { groups } from './sidebar.ts'
 import { ANSI, rows } from './store.ts'
 import { disputeCallOf, firstLine, verdictCallOf } from './tools.ts'
-import type { Client } from './types.ts'
+import type { Client, HostState } from './types.ts'
 
 // The board's views, filters of its one feed. all: bots false leaves out the factory and its chats (PostAuthor line),
 // and a muted label's posts; you: the posts that wait for the human (youOpen); none: the posts without a label; ticket,
@@ -423,6 +424,43 @@ export function onPost(c: Pick<Client, 'on'>, host: string, project: ProjectId, 
     fn(p, !!fresh)
   })
 }
+
+// A project of the all-projects feed (DD-239): a sidebar group (one origin on several hosts is one), its feed on. It
+// reads one host's board, the open one's, else its first connected: the hub relays the other hosts' posts to it. on:
+// each connected copy, each read at once (board.seen); you: their posts for the human, the most of them (a relayed
+// post counts on each); n: its colour, by its place.
+export interface FeedScope {
+  key: string
+  name: string
+  host: string
+  project: ProjectId
+  on: { host: string; project: ProjectId }[]
+  you: number
+  n: number
+}
+export function feedScopes(hosts: HostState[], cur?: { host: string; project: ProjectId }): FeedScope[] {
+  return groups(hosts)
+    .flatMap((g) => {
+      const on = g.on.filter((x) => x.h.connected && x.p.feed !== false)
+      const main = on.find((x) => x.h.name === cur?.host && x.p.id === cur.project) ?? on[0]
+      return main
+        ? [
+            {
+              key: g.key,
+              name: g.name,
+              host: main.h.name,
+              project: main.p.id,
+              on: on.map((x) => ({ host: x.h.name, project: x.p.id })),
+              you: Math.max(...on.map((x) => x.p.boardYou ?? 0)),
+            },
+          ]
+        : []
+    })
+    .map((s, n) => ({ ...s, n }))
+}
+// The scope a project of a host reads in, if any.
+export const scopeOf = (scopes: readonly FeedScope[], host: string, project: ProjectId) =>
+  scopes.find((s) => s.on.some((x) => x.host === host && x.project === project))
 
 // The posts this client loaded (a board's pages, merged) or heard live (onPost), for HELD_MS: what a chat's reply to
 // one names. Each hold drops the stale ones.

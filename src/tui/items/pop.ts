@@ -108,6 +108,9 @@ export type Pop = { up?: Pop } & (
       bl?: true // the board's list of views has the keys (tab), not its feed
       untag?: true // the board's prompt without its view's tag (x took it off)
       reply?: PostId
+      all?: true // the board of all projects (DD-239); host and project: the open one's, where a post goes by default
+      only?: string // all projects' view of one project (its FeedScope key)
+      to?: string // all projects': the project a post goes to (ctrl+p cycles); none: the open one
       src?: NewWsSrc // newWs (n): where the workspace comes from, tab cycles; q is a new branch's name or the filter
       chat?: true // newWs: a new chat's workspace (startChat makes it); newChat: its list of the project's workspaces
       // add's tab (shift+tab cycles; none: folder): folder's q is the path; clone's the source typed; new's the name.

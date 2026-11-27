@@ -23,6 +23,8 @@ import {
   boardList,
   boardOf,
   boardTabs,
+  projectFg,
+  shownKey,
   channelHead,
   filterOf,
   hhmm,
@@ -49,7 +51,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
   & Pick<ChatForm, 'formFields' | 'formPrompt' | 'submitForm'>
   & Pick<Slash, 'slashList'>
   & Pick<Composer, 'slashErr'>
-  & Pick<Board, 'posts' | 'items' | 'side' | 'channels'> & {
+  & Pick<Board, 'posts' | 'items' | 'views' | 'target' | 'channels'> & {
     cols: number
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
@@ -142,7 +144,11 @@ export function popupView(m: PopupViewModel) {
                                 .map((s) => (s === (p.src ?? 'new') ? `[${t(`modal.src.${s}`)}]` : t(`modal.src.${s}`)))
                                 .join(' ')}`
                             : p.kind === 'board'
-                              ? t('tui.boardTitle', { project: findProject(p.host!, p.project!)?.name ?? '' })
+                              ? t('tui.boardTitle', {
+                                  project: p.all
+                                    ? t('board.allProjects')
+                                    : (findProject(p.host!, p.project!)?.name ?? ''),
+                                })
                               : p.kind === 'factory'
                                 ? t('factory.title')
                                 : p.kind === 'facSettings'
@@ -209,7 +215,7 @@ export function popupView(m: PopupViewModel) {
                         : 'tui.newWsPickKeys',
                   )
                 : pop.kind === 'board'
-                  ? t('tui.boardKeys')
+                  ? t(pop.all ? 'tui.boardAllKeys' : 'tui.boardKeys')
                   : fac
                     ? t(pop.legend ? 'factory.legend.keys' : pop.metrics ? 'factory.met.keys' : 'tui.factoryKeys')
                     : pop.kind === 'facSettings'
@@ -252,7 +258,7 @@ export function popupView(m: PopupViewModel) {
           flexDirection="column"
           flexGrow={1}
         >
-          {!wide && segsText(boardTabs(m.side, f, !!b.bl, feedW))}
+          {!wide && segsText(boardTabs(m.views, shownKey(b), !!b.bl, feedW))}
           {head && segsText(head)}
           <MenuList
             q={b.q}
@@ -286,7 +292,11 @@ export function popupView(m: PopupViewModel) {
               wrapMode="none"
             >
               <span fg={C.accent}>{'❯ '}</span>
-              <span fg={C.dim}>{t('tui.boardPrompt')}</span>
+              {m.target ? (
+                <span fg={projectFg(m.target)}>{`${t('board.to', { project: m.target.name })}› `}</span>
+              ) : (
+                <span fg={C.dim}>{t('tui.boardPrompt')}</span>
+              )}
               {!to && !b.untag && withTag(b.q, viewTag(f)) !== b.q && <span fg={C.accent}>{`${viewTag(f)} `}</span>}
               {!to && b.untag && <span fg={C.dim}>{`${t('tui.boardNoTag')} `}</span>}
               <span fg={C.text}>{b.q}</span>
@@ -306,7 +316,7 @@ export function popupView(m: PopupViewModel) {
             flexShrink={0}
             marginRight={1}
           >
-            {boardList(m.side, f, !!b.bl, LIST_W).map((l, i) => segsText(l, '', i))}
+            {boardList(m.views, shownKey(b), !!b.bl, LIST_W).map((l, i) => segsText(l, '', i))}
           </box>
           {feed}
         </box>
