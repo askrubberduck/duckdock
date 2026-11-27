@@ -68,9 +68,10 @@ export function useBoard(m: BoardModel) {
   // A post's host and project: all projects', the copy it was read from; else the board's.
   const homeOf = (b: BoardPop, p: Post | undefined): { host: string; project: ProjectId } | undefined =>
     b.all ? p && every.home.get(p.id) : b
-  // All projects': where a post goes, the one picked (to), else the open one's.
+  // All projects': where a post goes, the one picked (to; none while its hosts are down: the draft waits), else the
+  // open one's.
   const targetOf = (b: BoardPop): FeedScope | undefined =>
-    (scopes ?? []).find((s) => s.key === b.to) ?? scopeOf(scopes ?? [], b.host, b.project) ?? scopes?.[0]
+    b.to ? scopes?.find((s) => s.key === b.to) : (scopeOf(scopes ?? [], b.host, b.project) ?? scopes?.[0])
   const [page, setPage] = useState<{ at: string; posts: Post[] }>()
   const posts = page && page.at === at ? page.posts : []
   const [fac, setFac] = useState<{ at: string; items: FactoryItem[] }>()
