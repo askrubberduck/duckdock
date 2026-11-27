@@ -325,17 +325,6 @@ export function foldPreview(g: Group) {
   return text || tool ? { text, tool } : undefined
 }
 
-// Session.untaken: the human's sends mid-turn its agent has not taken yet. Out of their turn; the frontends show them
-// muted under the transcript till taken.
-export const splitUntaken = (events: SessionEvent[], untaken: readonly number[] = []) => {
-  if (!untaken.length) return { events, waiting: [] as Ev<'user'>[] }
-  const w = new Set(untaken)
-  return {
-    events: events.filter((e) => !w.has(e.seq)),
-    waiting: events.filter((e): e is Ev<'user'> => e.type === 'user' && w.has(e.seq)),
-  }
-}
-
 export function workingText(turn: number) {
   const phrases = t('work.phrases').split('\n')
   return phrases[turn % phrases.length]!

@@ -48,6 +48,7 @@ export type Ctx = Deps & {
   setEvents(id: string, evs: SessionEvent[]): void
   forget(id: string): void
   halt(id: string): void
+  clearQueue(host: string, s: Session): void // hostd's: before a stop's idle, so it drains nothing
   boardChat(host: string, s: Session, note: 'hatch' | 'gone'): void // hostd's quiet line when a chat comes or leaves
   refreshLimits(host: string): void
   dockOf(host: string): DockSettings | undefined

@@ -23,7 +23,7 @@ import type {
   WorkspaceId,
 } from '../protocol.ts'
 import type { Blobs } from './blob.ts'
-import type { Db, ProjectRow } from './db.ts'
+import type { Db, ProjectRow, QueuedRow } from './db.ts'
 import type { Scripts } from './scripts.ts'
 import { createBoard } from './sessions-board.ts'
 import { type Base, createDiff } from './sessions-diff.ts'
@@ -81,6 +81,10 @@ export type Via = {
   told?: string
   exitPlan?: true
   limit?: { seq: number; replay?: Extract<SessionEvent, { type: 'user' }> }
+  // queue: the human's composer send (server.ts), which waits in Session.queue while queueHolds. fromQueue: a queued
+  // row on its way, deleted with its user event; steer: the human's, into a running turn too.
+  queue?: true
+  fromQueue?: { row: QueuedRow; steer?: true }
 }
 export type Ctx = Deps & {
   // The handlers one module calls of another's.
@@ -119,6 +123,8 @@ export type Ctx = Deps & {
   liveSecrets(id: SessionId): Record<string, string> | undefined
   bgOf(id: SessionId): number
   shellsOf(id: SessionId): number
+  clearQueue(id: SessionId, tell?: boolean): void
+  pauseQueue(id: SessionId): void
   // sessions-workspaces.ts: projects, workspaces and their git worktrees, one op at a time per workspace (serial).
   mustWs(id: WorkspaceId): Workspace
   mustProject(id: string): ProjectRow
@@ -226,7 +232,7 @@ export function createSessions(
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
   const mods = (): Ctx => cx
   const { api: workspaces, ...w } = createWorkspaces(deps, mods) // first: a missing home throws before any timer starts
-  const { api: turns, sweep, sweepLimits, stopTurns, withTasks, openAsks, ...t } = createTurns(deps, mods)
+  const { api: turns, sweep, sweepLimits, initQueues, stopTurns, withTasks, openAsks, ...t } = createTurns(deps, mods)
   const { api: diff, diffSweep, diffsDone, ...d } = createDiff(deps, mods)
   const { api: transfer } = createTransfer(deps, mods)
   const { api: peers, redrive, ...p } = createPeers(deps, mods)
@@ -256,6 +262,7 @@ export function createSessions(
     for (const e of db.openShells(s.id))
       cx.append(s.id, { type: 'shell_end', id: e.id, output: 'hostd restarted', exitCode: null })
   }
+  initQueues() // before any send: a queue opens paused
   if (!held) (redrive(), boardRedrive())
   for (const w of db.workspaces()) if (!w.archivedAt) cx.queueDiff(w.id) // its branch too: a renameBranch cut between git and the db
   const life = lifetime()

@@ -29,6 +29,16 @@ export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'r
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
 export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
 export const settled = (status: SessionStatus) => status === 'idle' || status === 'error'
+// The human's send goes to the chat's queue (Session.queue): a turn runs, or messages wait before it. hostd and the mock.
+export const queueHolds = (q: { status: SessionStatus; queued: number }) => midTurn(q.status) || q.queued > 0
+// The queue's head goes to the agent now: settled, not paused, no usage limit holds it, none on its way already.
+export const canDrain = (q: {
+  status: SessionStatus
+  queued: number
+  paused: boolean
+  limited: boolean
+  delivering: boolean
+}) => settled(q.status) && q.queued > 0 && !q.paused && !q.limited && !q.delivering
 // A chat a hostd restart would cut short: a turn at work, background work, or a wait on the human that the restart
 // would not keep (Session.restartCuts). A wait it keeps (hostd's openAsks) does not count: the update and a hostd
 // replace go on past it.
@@ -683,9 +693,10 @@ export interface Session {
   // The agent's MCP servers that failed to start or wait for a sign-in (AdapterEvent mcp), held in hostd's memory
   // while its agent runs. Absent: none, or an agent that does not say (antigravity).
   mcp?: McpTrouble[]
-  // The human's messages sent while the agent works and not taken by it yet (Adapter.send unsettled), by their user
-  // events' seqs, oldest first. Held in hostd's memory; the clients show them under the transcript till taken.
-  untaken?: number[]
+  // The human's messages queued while the agent works (stored in SQLite queued_messages), oldest first.
+  queue?: QueuedMessage[]
+  // Queue paused after an interrupt, error, or hostd restart: messages wait for manual send, edit, or delete.
+  queuePaused?: true
   // Remote Control is on (session.remote): the claude.ai session that mirrors this chat, as its link.
   remote?: string
   // A factory builder chat's open factory_ask (its item's FactoryItem.asking, while the item works), held in hostd's
@@ -693,6 +704,20 @@ export interface Session {
   asking?: NonNullable<FactoryItem['asking']> & { project: ProjectId; key: string }
   // A factory builder chat whose item waits for the human (needsHuman): its chat and workspace ask as an approval does.
   owes?: true
+}
+
+// A message queued in hostd (queued_messages) waiting for the current turn to end, or being steered now (sending).
+export const MAX_QUEUED = 20
+export const QUEUE_PREVIEW = 2_000
+export type QueueAction = ParamsOf['session.queue']['action']
+export interface QueuedMessage {
+  id: string
+  text: string
+  truncated?: true
+  attachments?: { name?: string; kind: 'image' | 'file' }[]
+  at: number
+  sending?: true
+  rid?: string // its session.send's: the client drops its pending row by it
 }
 
 // startedAt/endedAt: hostd's clock (ms). The ended ones kept are the latest 20. tool: the call that started it
@@ -2670,6 +2695,9 @@ export interface Methods {
   // <home>/files/<session>/ until the chat is removed; the agent's text ends with their paths, the stored user event
   // has the text alone.
   'session.send': [ParamsOf['session.send'], {}]
+  // Acts on a queued message (Session.queue): delete drops it, edit drops it and returns its text to the composer,
+  // steer sends it now (mid-turn where steersMidTurn, or starts a new turn when idle).
+  'session.queue': [ParamsOf['session.queue'], { text?: string; droppedAttachments?: number }]
   // A user event's image (ImageRef.id), read on the host.
   'session.image': [ParamsOf['session.image'], { mime: ImageMime; data: string }]
   // A user event's file (FileRef.id), copied into a blob the client reads (blob.read).
@@ -3414,6 +3442,7 @@ export const ONCE: readonly Method[] = [
   'session.return',
   'session.import',
   'session.send',
+  'session.queue',
   'session.resumeLimit',
   'session.shell',
   'session.deliver',

@@ -627,3 +627,28 @@ test("the mock answers a chat's run asks as hostd: the rules first, then an auto
     mockLimits.speed = speed
   }
 })
+
+// R2-6: the mock pauses and resumes its queue by hostd's rules, not its own copy.
+test("the mock's queue: a Stop pauses it, a steer resumes it and sends the row", async () => {
+  const c = createMockClient()
+  const h = c
+    .hosts()
+    .find((h) => h.connected && h.sessions.some((s) => s.status === 'working' && s.agent === 'claude'))!
+  const id = h.sessions.find((s) => s.status === 'working' && s.agent === 'claude')!.id
+  const row = () =>
+    c
+      .hosts()
+      .find((x) => x.name === h.name)!
+      .sessions.find((s) => s.id === id)!
+  await c.call(h.name, 'session.send', { session: id, text: 'queued one', rid: 'r1' })
+  expect(row().queue?.map((q) => [q.text, q.rid])).toEqual([['queued one', 'r1']])
+  await c.call(h.name, 'session.interrupt', { session: id })
+  expect(row()).toMatchObject({ status: 'idle', queuePaused: true })
+  await c.call(h.name, 'session.queue', { session: id, id: row().queue![0]!.id, action: 'steer' })
+  expect(row().queue).toBeUndefined()
+  const said = async () =>
+    (await c.call(h.name, 'session.events', { session: id, since: 0 })).some(
+      (e) => e.type === 'user' && e.text === 'queued one',
+    )
+  await until(said, 5000, 'its user event')
+})

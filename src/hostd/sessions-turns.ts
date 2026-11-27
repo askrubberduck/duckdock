@@ -72,6 +72,7 @@ import { eventBytes } from './limits.ts'
 import { exitOf, killGroup } from './proc.ts'
 import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redact.ts'
 import { createUsageLimits } from './sessions-limits.ts'
+import { createMessageQueue } from './sessions-queue.ts'
 import { once } from './sessions-workspaces.ts'
 import type { Ctx, Deps, Via } from './sessions.ts'
 import { checkSessionOpts } from './settings.ts'
@@ -119,7 +120,6 @@ interface Live {
   tasks?: Map<string, { task: BgTask; out?: string }> // Session.tasks, with the output file the agent named
   suggestion?: string // Session.suggestion: the agent's guess at the next message, till the next turn starts
   mcp?: McpTrouble[] // Session.mcp: its agent's troubled MCP servers, while the agent runs
-  untaken?: number[] // Session.untaken: the human's sends mid-turn that the agent has not taken yet
   bgLive?: number // background tasks the agent process says it runs (AdapterEvent background), task events or not
   shells?: Map<string, () => void> // running session.shell runs: what stops each
   ran?: { command: string; output: string; exitCode: number | null }[] // ended since the last send, for its text
@@ -238,7 +238,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(l?.adapter
         && midTurn(s.status)
         && mods().turnStatOf(s.id)?.turn === l.turn && { turnStat: mods().turnStatOf(s.id) }),
-      ...(l?.untaken?.length && { untaken: [...l.untaken] }),
+      ...msgQueue.view(s, l?.secrets),
       ...(l?.autoStop && s.permission === 'auto' && { autoStop: l.autoStop }),
       ...itemOf(s.id),
       ...(limits.has(s.id) && { limit: limits.of(s) }),
@@ -323,6 +323,23 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     before: (id) => lives.get(id)?.ending,
     prepare: (s) => (mods().liveWs(s.workspace.id), notReleased(s)),
     relayOf: (id, relay) => mods().replayRelay(id, relay),
+    send: (p, via) => api.send(p, via),
+  })
+  const msgQueue = createMessageQueue({
+    db,
+    redact,
+    done: cx.done,
+    liveSession,
+    append,
+    images,
+    attachments,
+    notify: (id) => broadcast('session', must(id)),
+    sendStatus: (s) => {
+      const l = lives.get(s.id)
+      return l && (deadOf(l).length || proposalOf(l)) ? 'idle' : s.status
+    },
+    limited: (id) => limits.has(id),
+    down: () => cx.down,
     send: (p, via) => api.send(p, via),
   })
   // Session.todos from the log as it stands, for events written outside handle (rewind, fork, move, import): the last
@@ -431,6 +448,16 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     db.setStatus(id, status)
     broadcast('session', must(id))
     if (settled(status) && !limits.has(id)) mods().boardSettled(id)
+    if (status === 'error') msgQueue.pause(id)
+    // The queue's one trigger: every way to idle passes here (a turn's end, a deny, a dismissed plan, a stop).
+    if (status === 'idle')
+      queueMicrotask(() => {
+        try {
+          msgQueue.drain(id)
+        } catch (e) {
+          console.warn(`duckdock hostd: queue: ${(e as Error)?.message ?? e}`)
+        }
+      })
   }
   // A turn still waiting on an approval or question of the chat's, else just running.
   const turnStatus = (l: Live): SessionStatus => (l.asks.size ? 'needs-approval' : 'working')
@@ -456,8 +483,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
   const deadOf = (l: Live) =>
     [...l.asks.values()].filter(({ dead, ev }) => dead && !(ev.type === 'approval_request' && ev.tool === CODEX_PLAN)) // a plan cuts no turn
+  const proposalOf = (l: Live) =>
+    [...l.asks.values()].find(({ ev }) => ev.type === 'approval_request' && ev.tool === CODEX_PLAN)
   function dismissProposal(id: SessionId, l: Live) {
-    const ask = [...l.asks.values()].find(({ ev }) => ev.type === 'approval_request' && ev.tool === CODEX_PLAN)
+    const ask = proposalOf(l)
     if (!ask) return
     l.asks.delete(ask.ev.id)
     append(id, { type: 'approval_resolved', id: ask.ev.id, decision: 'deny' })
@@ -1795,6 +1824,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       notMidTurn(s)
       mods().notDelivering(s)
       eventAt(s, p.seq, s.lastSeq - 1)
+      msgQueue.clear(s.id, false) // written after the point it rewinds to
       const stopped = stopAdapter(s.id, 'rewound') // drops the adapter before its first await: a send from here on starts afresh
       resetAgent(s.id)
       limits.clear(s.id, false)
@@ -1868,27 +1898,39 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return must(id)
     },
     // via: hostd's own (Via); a relay's send the agent never took rejects. still is asked after the awaits below.
-    async send(p: Params<'session.send'>, { relay, still, origin, planFrom, told, exitPlan, limit }: Via = {}) {
+    // queue: queued while msgQueue.holds, at once and again at the commit below (a turn may have begun meanwhile).
+    async send(
+      p: Params<'session.send'>,
+      { relay, still, origin, planFrom, told, exitPlan, limit, queue, fromQueue }: Via = {},
+    ) {
       await configuring.get(p.session)?.catch(() => {}) // an agent switch under way: this goes to the agent it leaves
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
+      const checked = () => {
+        const s = liveSession(p.session)
+        mods().liveWs(s.workspace.id)
+        notReleased(s)
+        if (p.text.length > MAX_SEND)
+          throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
+        const [pics, docs] = attachmentsOf(p)
+        // A slash command is sent alone: context in its text would become its arguments (a template may run them).
+        // After told it is plain text: told must reach the agent now.
+        const cmd = (!told || !!limit?.replay) && p.text.startsWith('/')
+        if (cmd && (pics.length || docs.length)) throw new Error('a slash command takes no images or files')
+        return { s, pics, docs, cmd }
+      }
+      if (queue && msgQueue.holds(p.session)) {
+        const { s, pics, docs } = checked()
+        return msgQueue.enqueue(s, p, pics, docs)
+      }
       // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
       // their turn ends and this starts the next.
       const d = lives.get(p.session)
       if (d && deadOf(d).length) {
         liveSession(p.session)
         const t = await deadReply(p.session, d)
-        if (t) return resume(p, { relay, still, origin, planFrom, told: t })
+        if (t) return resume(p, { relay, still, origin, planFrom, told: t, fromQueue })
       }
-      const s = liveSession(p.session)
-      mods().liveWs(s.workspace.id)
-      notReleased(s)
-      if (p.text.length > MAX_SEND)
-        throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
-      const [pics, docs] = attachmentsOf(p)
-      // A slash command is sent alone: context in its text would become its arguments (a template may run them). After
-      // told it is plain text: told must reach the agent now.
-      const cmd = (!told || !!limit?.replay) && p.text.startsWith('/')
-      if (cmd && (pics.length || docs.length)) throw new Error('a slash command takes no images or files')
+      const { s, pics, docs, cmd } = checked()
       const l = live(s.id)
       // The first send after a workspace.switch tells the agent its files changed under it.
       const sw = db.lastEvent(s.id, 'branch_switch')
@@ -1963,12 +2005,21 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const ctx = context ?? [note, bash, told].filter(Boolean).join('\n\n')
       const steers = AGENT_TRAITS[s.agent].steersCommand
       if (liveSession(s.id).agent !== s.agent) throw new Error(`chat ${s.title} changed its agent; send again`)
+      // The commit: from here to startTurn nothing awaits, so the queue's decision holds.
       if (still && !still()) return {}
+      if (queue && msgQueue.holds(s.id)) return msgQueue.enqueue(s, p, pics, docs)
+      if (fromQueue?.steer && midTurn(must(s.id).status) && !AGENT_TRAITS[s.agent].steersMidTurn)
+        throw new HostError('busy', `${s.agent} takes a message after its turn`)
       limits.beforeSend(must(s.id), { limit, origin, relay, told })
       dismissProposal(s.id, l) // after still: a dropped send leaves the plan open
-      // Images are kept as sent (not redacted); the text is, by append.
-      const { refs, images: imgs } = images.store(s.id, pics)
-      const stored = attachments.store(mods().dirOf(s.workspace), s.id, docs)
+      // Images are kept as sent (not redacted); the text is, by append. A queued row's are stored already.
+      const row = fromQueue?.row
+      const { refs, images: imgs } = row
+        ? { refs: row.images ?? [], images: images.load(s.id, row.images ?? []) }
+        : images.store(s.id, pics)
+      const stored = row
+        ? { refs: row.files ?? [], paths: attachments.materialize(mods().dirOf(s.workspace), s.id, row.files ?? []) }
+        : attachments.store(mods().dirOf(s.workspace), s.id, docs)
       // Its rid done with its user event: a retry gets {} and sends nothing, the agent's receipt or not (at least once
       // is hostd's own resend, sessions-peers.ts redrive). Only told, no text: no user event.
       const said: AgentEvent = {
@@ -1985,6 +2036,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       }
       let ev: SessionEvent | undefined
       db.raw.transaction(() => {
+        if (row) db.dequeue(s.id, row.id) // still saw it: no await since
         if (!limit?.replay && (p.text || !told)) ev = append(s.id, said)
         if (p.rid) cx.done(p.rid, {})
       })()
@@ -2014,17 +2066,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
             !steers
             ? ((l.ctxSince = lastTurn), a.send(p.text))
             : Promise.all([a.send(p.text), a.send(ctx)])
-      // Sent mid-turn: queued under the transcript till the agent takes it (a relay has its pending row)
-      const seq = mid && !relay ? ev?.seq : undefined
-      if (seq !== undefined) {
-        const off = () => {
-          l.untaken = l.untaken?.filter((x) => x !== seq)
-          if (db.has(s.id)) broadcast('session', must(s.id), true)
-        }
-        ;(l.untaken ??= []).push(seq)
-        broadcast('session', must(s.id), true)
-        void Promise.resolve(got).then(off, off)
-      }
       if (relay) (await got, relay.sent())
       else if (limit) await got
       else void Promise.resolve(got).catch(() => {})
@@ -2032,6 +2073,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     },
 
     ...limits.api,
+    ...msgQueue.api,
     async compact(p: Params<'session.compact'>) {
       await lives.get(p.session)?.ending
       let s = liveSession(p.session)
@@ -2065,6 +2107,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       must(p.session)
       stopShells(p.session)
       const l = lives.get(p.session)
+      msgQueue.pause(p.session) // first: the idle it brings drains nothing
       if (l) dismissProposal(p.session, l)
       if (l && deadOf(l).length) await deadReply(p.session, l) // declined: their turn ends
       await (await l?.adapter)?.interrupt()
@@ -2348,6 +2391,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         const s = must(p.session)
         for (const c of subchatsOf(s.id)) await api.remove({ session: c.id })
         stopShells(s.id)
+        msgQueue.clear(s.id, false)
         await stopAdapter(s.id, 'released') // the chat goes, and its line with it
         await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
         await stopAdapter(s.id, 'released') // belt: liveSession should have kept any new one from starting
@@ -2366,6 +2410,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (removingSessions.has(s.id)) throw new Error(`session ${s.id} is being removed`)
       if (s.archivedAt) throw new Error(`chat ${s.title} is archived already`)
       limits.clear(s.id, false)
+      msgQueue.clear(s.id, false)
       db.setChatArchived(s.id, Date.now())
       if (!s.parent) mods().boardChat(s, 'gone')
       stopShells(s.id)
@@ -2439,6 +2484,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     shellsOf,
     sweep,
     sweepLimits: limits.sweepLimits,
+    initQueues: msgQueue.init,
+    clearQueue: msgQueue.clear,
+    pauseQueue: msgQueue.pause,
     stopTurns,
     api,
   }
