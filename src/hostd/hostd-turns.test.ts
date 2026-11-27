@@ -1,4 +1,4 @@
-import { expect, mock, test } from 'bun:test'
+import { afterEach, expect, mock, test } from 'bun:test'
 import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -9,6 +9,7 @@ import type { AdapterEvent, AdapterFactory, AdapterStart, Session, SessionEvent,
 import { createBlobs, MAX_LIVE } from './blob.ts'
 import { git } from './git.ts'
 import {
+  cleanup,
   servers,
   temp,
   repo,
@@ -24,12 +25,11 @@ import {
   twoHosts,
   caller,
   manual,
-  shared,
 } from './hostd-harness.ts'
 import { limits } from './server.ts'
 import { idleLimits } from './sessions-turns.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 const turnsOf = (es: SessionEvent[]) =>
   es.flatMap((e) =>
@@ -42,7 +42,7 @@ const turnsOf = (es: SessionEvent[]) =>
 
 test("turns the agent starts itself: hostd opens one, numbers it, ends it once; one begun while a turn's end is recorded waits for it", async () => {
   const m = manual()
-  const c = await (h.use(m.factory), h.client())
+  const c = await client((await start(await temp(), m.factory)).path)
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.send', { session: s.id, text: 'hi' })
   m.emit({ type: 'assistant_text', text: 'a' })
@@ -70,7 +70,7 @@ test("turns the agent starts itself: hostd opens one, numbers it, ends it once; 
 
 test('approving one of several pending approvals leaves the chat waiting for the others', async () => {
   const m = manual()
-  const c = await (h.use(m.factory), h.client())
+  const c = await client((await start(await temp(), m.factory)).path)
   const s = await chat(c, await temp(), 'folder', { permission: 'ask' })
   await c.call('session.send', { session: s.id, text: 'hi' })
   m.emit({ type: 'approval_request', id: 'a1', tool: 'Bash', input: {} })
@@ -87,7 +87,7 @@ test('approving one of several pending approvals leaves the chat waiting for the
 
 test('a failed turn end is logged, not kept: the next send still goes', async () => {
   const m = manual()
-  const c = await (h.use(m.factory), h.client())
+  const c = await client((await start(await temp(), m.factory)).path)
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.send', { session: s.id, text: 'one' })
   m.emit({ type: 'turn_complete', costUsd: 1n as unknown as number }) // the turn_end can't be stored
@@ -413,7 +413,7 @@ test("session.dump writes an event's omitted payload in full, redacted, to a fil
 })
 
 test("methods are the handlers' own, not Object's", async () => {
-  const c = await h.client()
+  const c = await client((await start(await temp())).path)
   for (const m of ['constructor', '__proto__', 'toString', 'hasOwnProperty'])
     await expect(c.call(m)).rejects.toThrow(`unknown method ${m}`)
 })
@@ -479,7 +479,7 @@ test('the idle stop keeps an agent whose background work makes no task events, a
 })
 
 test("Session.suggestion: the agent's guess after a turn, cleared as the next turn starts", async () => {
-  const c = await h.client()
+  const c = await client((await start(await temp())).path)
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.send', { session: s.id, text: '!suggest run the tests' })
   await waitStatus(c, s.id, 'idle')
@@ -540,7 +540,7 @@ test("Session.turnStat: the running turn's files after an edit, its diff live, g
 })
 
 test('an agent stopped with background work says why in the chat', async () => {
-  const c = await h.client()
+  const c = await client((await start(await temp())).path)
   const dir = await repo()
   const s = await chat(c, dir, 'worktree')
   const stopped = async () =>
@@ -651,7 +651,7 @@ test('workspace.import: a baseBranch that is no branch is not taken (the default
 })
 
 test('a running background task or shell run makes a workspace busy; force stops them', async () => {
-  const c = await h.client()
+  const c = await client((await start(await temp())).path)
   const s = await chat(c, await repo(), 'worktree')
   const w = s.workspace
   await c.call('session.send', { session: s.id, text: `!bg ${join(w.dir, 'bg.out')}` })
@@ -711,7 +711,7 @@ test('a resumed agent that fails while its transcript is still there keeps its s
 
 test("a turn begun behind the last one's end takes its own start checkpoint", async () => {
   const m = manual()
-  const c = await (h.use(m.factory), h.client())
+  const c = await client((await start(await temp(), m.factory)).path)
   const src = await repo()
   const s = await chat(c, src, 'worktree')
   await c.call('session.send', { session: s.id, text: 'one' })
@@ -725,7 +725,7 @@ test("a turn begun behind the last one's end takes its own start checkpoint", as
 
 test('a folder workspace with a working chat is busy too; a send over 1 MB is refused', async () => {
   const m = manual()
-  const c = await (h.use(m.factory), h.client())
+  const c = await client((await start(await temp(), m.factory)).path)
   const s = await chat(c, await temp(), 'folder')
   await expect(c.call('session.send', { session: s.id, text: 'x'.repeat((1 << 20) + 1) })).rejects.toThrow(
     'message too long',
@@ -752,7 +752,7 @@ test("the chat keeps its agent's session id: one changed mid-run (a /clear) is s
       stop: async () => {},
     }
   }
-  const c = await (h.use(f), h.client())
+  const c = await client((await start(await temp(), f)).path)
   const s = await chat(c, await temp(), 'folder')
   const idOf = async () => (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.agentSessionId
   await c.call('session.send', { session: s.id, text: 'one' })

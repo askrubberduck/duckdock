@@ -1,15 +1,15 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { fake } from '../adapters/fake.ts'
 import { type AdapterStart, ROLE_DENIED_TOOLS, type Session, type SessionEvent } from '../protocol.ts'
-import { chat, repo, until, waitStatus, shared } from './hostd-harness.ts'
+import { chat, cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 const subchatRig = async () => {
   const starts: AdapterStart[] = []
-  h.use(async (o) => (starts.push(o), fake(o)))
-  const c = await h.client()
+  const server = await start(await temp(), async (o) => (starts.push(o), fake(o)))
+  const c = await client(server.path)
   const s = await chat(c, await repo(), 'worktree')
   await c.call('session.events', { session: s.id, since: 0 })
   await c.call('session.send', { session: s.id, text: 'one' })

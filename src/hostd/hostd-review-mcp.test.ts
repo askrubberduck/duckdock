@@ -1,16 +1,16 @@
 // A chat's own review over MCP (protocol.ts session.review, session.review_read): the review button's round, its task
 // the chat's current turn. Scripted agents (the reviewer held).
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import type { Result, Review, Session, Workspace } from '../protocol.ts'
-import { agent, fakeGh, moveRig, until, waitStatus, shared } from './hostd-harness.ts'
+import { agent, cleanup, client, fakeGh, moveRig, start, temp, until, waitStatus } from './hostd-harness.ts'
 
+afterEach(cleanup)
 fakeGh()
-const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 test("session.review: the caller's chat reviewed on its current turn's task, once at a time; session.review_read its verdict", async () => {
   const a = agent('commit')
-  const c = await (h.use(a.factory), h.client())
+  const c = await client((await start(await temp(), a.factory)).path)
   const p = await c.call('project.add', { path: (await moveRig()).src })
   const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
   const chat = await c.call<Session>('session.create', {

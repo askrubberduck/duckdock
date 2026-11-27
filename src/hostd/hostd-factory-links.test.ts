@@ -1,7 +1,7 @@
 // Links (factory.ts blocks, blockersOf, cycleOf): an item waits for its blockers, its ticket's blocked-by links read
 // again at each check (an FP-<n>'s: the gate's), each cleared by fact (a commit in origin/main, a document accepted, a
 // ticket done), not by its state. Scripted agents, a fake gh, a real origin, the tracker as a relaying client has it.
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import type { FactoryItem, Project, TicketDraft } from '../protocol.ts'
@@ -10,8 +10,10 @@ import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
   agent,
+  cleanup,
   client,
   fakeGh,
+  line,
   moveRig,
   polls,
   servers,
@@ -20,15 +22,14 @@ import {
   until,
   type Mode,
   seats,
-  shared,
 } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 
+afterEach(cleanup)
 const { prIs } = fakeGh()
-const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 async function rig(mode: Mode = 'commit', factory: object = {}) {
-  const l = await h.line(mode, factory)
+  const l = await line(mode, factory)
   // key's ticket, blocked by blockedBy's (keys: open tickets)
   const enqueue = (key: string, blockedBy?: (string | Partial<Ticket>)[], kind?: string, parent?: string) =>
     l.enqueue(key, 'x', { ...(blockedBy && { blockedBy }), ...(kind && { kind }), ...(parent && { parent }) })

@@ -25,9 +25,9 @@ import {
 } from '../protocol.ts'
 import { keyOf } from '../tickets.ts'
 import { openDb } from './db.ts'
-import { aTick, fakeFetch, linearMove, repo, temp, until, waitStatus, shared } from './hostd-harness.ts'
+import { aTick, cleanup, fakeFetch, line, linearMove, repo, temp, until, waitStatus } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 // Linear: ENG-1, -5, -6, -7 exist (ENG-6 is ENG-1 under another key: the same task), nothing else does; moves succeed.
 // blocks: by key, the keys a ticket is blocked by (its inverse blocks relations).
@@ -87,7 +87,7 @@ fakeFetch(/linear\.app/, (r) => {
 
 // A user's chat (its agent ran a turn: it holds a token), a line's builder on ENG-5 (working, held), the tracker mapped.
 async function rig(factory: object = {}, permission = 'ask') {
-  const l = await h.line('held', factory)
+  const l = await line('held', factory)
   await l.c.call('secret.set', { name: 'DUCKDOCK_LINEAR_KEY', value: 'lin_api_x' })
   await l.c.call('tracker.sync', {
     trackers: { linear: {}, repos: { [originKey(l.p.origin!)!]: { tracker: 'linear', team: 'ENG' } } },
@@ -356,7 +356,7 @@ test('factory_enqueue: only a from = chat rule lets it go, within the week cap, 
     state: 'proposed',
     reason: 'no auto rule matches',
   }) // a builder's rule is no chat's
-  await h.reset()
+  await cleanup()
   const ok = await rig({ auto: [{ from: 'chat' }] })
   expect(await ok.c.call('factory.submit', { token: ok.token, key: 'ENG-1' })).toEqual({
     key: 'ENG-1',
@@ -364,7 +364,7 @@ test('factory_enqueue: only a from = chat rule lets it go, within the week cap, 
     reason: 'go by rule 1',
   })
   expect((await ok.item('ENG-1')).reason).toBe('go by rule 1') // it waits for ENG-5's place on the line
-  await h.reset()
+  await cleanup()
   const capped = await rig({ auto: [{ from: 'chat', maxUsd: 5 }], weekUsd: 1 })
   expect(await capped.c.call('factory.submit', { token: capped.token, key: 'ENG-1' })).toEqual({
     key: 'ENG-1',
@@ -372,7 +372,7 @@ test('factory_enqueue: only a from = chat rule lets it go, within the week cap, 
     reason: 'week cap ($0 of $1)',
   })
   expect((await capped.item('ENG-1')).reason).toBe('week cap ($0 of $1)')
-  await h.reset()
+  await cleanup()
   const paused = await rig({ auto: [{ from: 'chat' }] })
   openDb(paused.home).setSettings(`factory:${paused.p.id}`, { paused: true })
   expect(await paused.c.call('factory.submit', { token: paused.token, key: 'ENG-1' })).toEqual({

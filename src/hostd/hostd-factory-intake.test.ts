@@ -2,16 +2,16 @@
 // enters the gate by itself (proposed, source tracker:<status>); a fact failed: it waits with "not ready: <fact>: <what
 // to fix>" on its status, checked again when its ticket changes or the human puts it on. Scripted agents, the tracker as
 // a relaying client has it (hostd-harness tracker), strict: a key never put is no ticket of the mapping.
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
-import { fakeGh, polls, ticketAt, until, shared } from './hostd-harness.ts'
+import { cleanup, fakeGh, line, polls, ticketAt, until } from './hostd-harness.ts'
 
+afterEach(cleanup)
 fakeGh()
-const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 const READY = { category: 'todo', state: 'Ready' } as const
 const rig = async (factory: object = {}) => {
-  const l = await h.line('hang', factory)
+  const l = await line('hang', factory)
   l.tk.strict = true
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // its status comments are writes
   const why = (key: string, reason: string) =>

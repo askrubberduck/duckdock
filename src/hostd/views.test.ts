@@ -1,5 +1,5 @@
 // Views (views.ts) of a workspace: the fake agent builds (its turn appends the prompt to fake.txt), python serves.
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { symlinkSync } from 'node:fs'
 import { join } from 'node:path'
@@ -7,10 +7,10 @@ import { join } from 'node:path'
 import { buildingIn, feed } from '../client/views.ts'
 import { asProjectId } from '../ids.ts'
 import type { Project, Workspace } from '../protocol.ts'
-import { repo, temp, shared } from './hostd-harness.ts'
+import { cleanup, client, repo, start, temp } from './hostd-harness.ts'
 import { checkProject } from './settings.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 const SERVE = 'python3 -m http.server $PORT --bind 127.0.0.1'
 
@@ -35,10 +35,12 @@ test('[views]: serve with $PORT, at within gate and accept, keep inside the repo
 })
 
 test("a workspace's view: keep copied, built once, served on its last port, reused; run builds again; a failure is its log", async () => {
-  const src = await repo({ '.gitignore': 'kept/\n' })
+  const home = await temp(),
+    src = await repo({ '.gitignore': 'kept/\n' })
   mkdirSync(join(src, 'kept'))
   writeFileSync(join(src, 'kept', 'base.txt'), 'from main\n')
-  const c = await h.client()
+  const s = await start(home)
+  const c = await client(s.path)
   const p = await c.call<Project>('project.add', { path: src })
   await c.call('settings.setLocal', {
     project: p.id,
@@ -75,8 +77,10 @@ test("a workspace's view: keep copied, built once, served on its last port, reus
 })
 
 test("each view its own port: a second view, or another listener on the workspace's last port, gets one the OS gives", async () => {
-  const src = await repo({ '.gitignore': 'a/\nb/\nkept/\n' })
-  const c = await h.client()
+  const home = await temp(),
+    src = await repo({ '.gitignore': 'a/\nb/\nkept/\n' })
+  const s = await start(home)
+  const c = await client(s.path)
   const p = await c.call<Project>('project.add', { path: src })
   await c.call('settings.setLocal', {
     project: p.id,
@@ -98,10 +102,12 @@ test("each view its own port: a second view, or another listener on the workspac
 })
 
 test("keep is never copied through a link in the view's directory", async () => {
-  const src = await repo({ '.gitignore': 'kept/\n' })
+  const home = await temp(),
+    src = await repo({ '.gitignore': 'kept/\n' })
   mkdirSync(join(src, 'kept'))
   writeFileSync(join(src, 'kept', 'base.txt'), 'x')
-  const c = await h.client()
+  const s = await start(home)
+  const c = await client(s.path)
   const p = await c.call<Project>('project.add', { path: src })
   await c.call('settings.setLocal', {
     project: p.id,
@@ -116,8 +122,10 @@ test("keep is never copied through a link in the view's directory", async () => 
 })
 
 test('serves started together: two views never share a port, one view twice spawns one child', async () => {
-  const src = await repo({ '.gitignore': 'spawns-*\n' })
-  const c = await h.client()
+  const home = await temp(),
+    src = await repo({ '.gitignore': 'spawns-*\n' })
+  const s = await start(home)
+  const c = await client(s.path)
   const p = await c.call<Project>('project.add', { path: src })
   const counted = (n: string) => `echo x >> spawns-${n}; exec ${SERVE}`
   await c.call('settings.setLocal', {

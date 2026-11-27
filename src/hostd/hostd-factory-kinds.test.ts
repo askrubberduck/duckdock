@@ -23,17 +23,17 @@ import {
   client,
   fakeFetch,
   fakeGh,
+  line,
   linearMove,
   start,
   tracker,
   until,
   seats,
   ids,
-  shared,
 } from './hostd-harness.ts'
 
+afterEach(cleanup)
 const { ghCalls, ghReset } = fakeGh()
-const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 let commentFails = false
 const calls = fakeFetch(/linear\.app/, (r) =>
@@ -58,9 +58,10 @@ const DOC = '# Findings\n\nThe session lookup runs twice per request.'
 // ENG-1 of kind on the line, working, its builder's token in hand; envs: each agent start's MCP env.
 async function doc(factory: object = {}, kind = 'research') {
   const envs: Record<string, string>[] = []
-  const l = await h.line(
+  const l = await line(
     'held',
     factory,
+    undefined,
     (f): AdapterFactory =>
       async (o) => (envs.push(o.mcp?.env ?? {}), f(o)),
   )
@@ -98,7 +99,6 @@ async function doc(factory: object = {}, kind = 'research') {
 }
 
 test("1: a research item's factory_result is reviewed and delivered (no PR, no wip place, kept over a restart), then accepted", async () => {
-  h.alone() // it stops its hostd: one of its own
   ghReset()
   const { c, p, a, reach, hand, end, home, s } = await doc({ ...seats(1) })
   expect(a.sends[0]).toContain('hand it in with the factory_result tool')
@@ -246,7 +246,7 @@ test('4: reject sends it back to the same chat with the note, as an attempt; pas
 }, 30_000)
 
 test("5: the gate's research verdict queues a research item from the proposal and defers it after that", async () => {
-  const l = await h.line('hang')
+  const l = await line('hang')
   await l.enqueue('ENG-1', 'x', { title: 'fix it' })
   await l.reach('ENG-1', 'working')
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
@@ -285,7 +285,7 @@ test("5: the gate's research verdict queues a research item from the proposal an
 
 test("6: a code item is as before: kind code, no document, a PR; accept is the human's and only for a delivered item", async () => {
   ghReset()
-  const { c, p, a, reach, enqueue } = await h.line('commit')
+  const { c, p, a, reach, enqueue } = await line('commit')
   expect((await enqueue('ENG-1', 'x', { kind: 'essay' })).reason).toStartWith(
     "not ready: kind: ENG-1's Kind must be one of",
   ) // its ticket's Kind line
@@ -300,7 +300,6 @@ test("6: a code item is as before: kind code, no document, a PR; accept is the h
 }, 20_000)
 
 test("accept with the repo's tracker: the document as a comment, then done; tracker = false: neither; a halt refuses both verdicts", async () => {
-  h.alone() // it stops its hostd: one of its own
   for (const tracker of [true, false]) {
     const { c, p, hand, end, reach, accept, judge, mapped } = await doc({ tracker })
     await mapped()
@@ -390,7 +389,6 @@ test('the document is the one doc names: a row written after it (a crash between
 }, 20_000)
 
 test('the comment is capped whole (header, note, document); a failed comment leaves the ticket where it is', async () => {
-  h.alone() // it stops its hostd: one of its own
   for (const fails of [false, true]) {
     const { hand, end, judge, reach, accept, mapped, list } = await doc()
     await mapped()
@@ -424,7 +422,6 @@ test('the comment is capped whole (header, note, document); a failed comment lea
 }, 40_000)
 
 test("accept sends the comment through the repo's mapping alone: unmapped, or another team's key, nothing goes", async () => {
-  h.alone() // it stops its hostd: one of its own
   for (const map of [null, { tracker: 'linear', team: 'OPS' }]) {
     const { hand, end, judge, reach, accept, mapped } = await doc()
     await mapped(map)

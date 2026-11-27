@@ -13,6 +13,7 @@ import { git } from './git.ts'
 import {
   agent,
   aTick,
+  cleanup,
   client,
   commit,
   fakeGh,
@@ -23,12 +24,12 @@ import {
   waitStatus,
   seats,
   ids,
-  shared,
 } from './hostd-harness.ts'
 type Client = Awaited<ReturnType<typeof client>>
 
+afterEach(cleanup)
+
 const { ghCalls, ghReset } = fakeGh()
-const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 const ON = { ...seats(1) }
 const BODY =
   '## Goal\nfix\n\n## Acceptance criteria\n- the login works\n- a test covers it\n\n## Out of scope\nthe rest' // a ticket's description
@@ -56,7 +57,7 @@ const reviewer = (revs: Reviewer[], n = 0) =>
   until(() => (revs[n]?.sends.length ? revs[n]! : null), 10_000, "the reviewer's prompt")
 
 test("the review goes in the builder's thread on the board: the factory's brief to the reviewer, the reviewer's verdict", async () => {
-  const { c, a, p, item, enqueue } = await h.line('commit', ON)
+  const { c, a, p, item, enqueue } = await line('commit', ON)
   await enqueue('ENG-3', BODY)
   const it = await reviewing(item, 'ENG-3')
   const i = await reviewer(a.revs)
@@ -86,7 +87,7 @@ test("criteria: the prompt's acceptance bullets, else the task; always the two f
 
 test('claimed is reviewed by the other agent family in its worktree; a pass gets the PR and the verdict as its comment', async () => {
   ghReset()
-  const { c, a, reach, list, item, enqueue } = await h.line('commit', ON)
+  const { c, a, reach, list, item, enqueue } = await line('commit', ON)
   await enqueue('ENG-1', BODY)
   const it = await reviewing(item, 'ENG-1')
   const i = await reviewer(a.revs)
@@ -119,7 +120,7 @@ test('claimed is reviewed by the other agent family in its worktree; a pass gets
 })
 
 test("factory.verdict from the builder chat and from another item's reviewer is refused; the item stays as it was", async () => {
-  const { c, p, a, reach, item } = await h.line('commit', { ...ON, wip: 2, retries: 0 })
+  const { c, p, a, reach, item } = await line('commit', { ...ON, wip: 2, retries: 0 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
   const x = await reviewing(item, 'ENG-2')
   const ix = await reviewer(a.revs)
@@ -145,7 +146,7 @@ test("factory.verdict from the builder chat and from another item's reviewer is 
 
 test('a reviewer that commits, then passes: void, waiting-human, no PR', async () => {
   ghReset()
-  const { c, p, a, reach, item } = await h.line('commit', ON)
+  const { c, p, a, reach, item } = await line('commit', ON)
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
   await reviewing(item, 'ENG-4')
   const i = await reviewer(a.revs)
@@ -159,7 +160,7 @@ test('a reviewer that commits, then passes: void, waiting-human, no PR', async (
 })
 
 test('a verdict missing a criterion is a tool error; a turn without a verdict gets a reminder, a second one the human', async () => {
-  const { c, p, a, reach, item } = await h.line('commit', ON)
+  const { c, p, a, reach, item } = await line('commit', ON)
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-5' })
   await reviewing(item, 'ENG-5')
   const i = await reviewer(a.revs)
@@ -181,7 +182,7 @@ test('a verdict missing a criterion is a tool error; a turn without a verdict ge
 
 const agentOf2 = (chats: Session[], id: string | null) => chats.find((s) => s.id === id)?.agent
 test('DD-104: two reviewers in turn, the other family first: a pass needs both; a fail of the second goes back to the builder, the next round from the first seat in a new chat', async () => {
-  const { c, a, reach, list, item, enqueue } = await h.line('commit', { ...seats(2), retries: 1 })
+  const { c, a, reach, list, item, enqueue } = await line('commit', { ...seats(2), retries: 1 })
   await enqueue('ENG-9', BODY)
   const first = await reviewing(item, 'ENG-9')
   const i1 = await reviewer(a.revs)
@@ -218,7 +219,7 @@ test('DD-104: two reviewers in turn, the other family first: a pass needs both; 
 }, 30_000)
 
 test("DD-104: the second reviewer failing at the provider waits, as the first would: the first seat's verdict is not its", async () => {
-  const { c, a, item, enqueue } = await h.line('commit', seats(2))
+  const { c, a, item, enqueue } = await line('commit', seats(2))
   await enqueue('ENG-8', BODY)
   const i1 = await reviewer(a.revs)
   await answer(c, i1)
@@ -230,7 +231,7 @@ test("DD-104: the second reviewer failing at the provider waits, as the first wo
 }, 20_000)
 
 test('DD-104: a pool with every entry off goes to the human: no reviewer would ever come', async () => {
-  const { c, p, reach, enqueue } = await h.line('commit', {
+  const { c, p, reach, enqueue } = await line('commit', {
     ...seats(1),
     reviewers: { pool: [{ agent: 'codex', off: true }] },
   })
@@ -243,13 +244,14 @@ test('DD-104: a pool with every entry off goes to the human: no reviewer would e
 
 test("the builder's effort and fast start the builder, a pool entry's its reviewer", async () => {
   const starts: string[] = []
-  const { c, a, item, enqueue } = await h.line(
+  const { c, a, item, enqueue } = await line(
     'commit',
     {
       ...ON,
       builder: { agent: 'claude', effort: 'low', fast: true },
       reviewers: { pool: [{ agent: 'codex', effort: 'high' }] },
     },
+    undefined,
     (f) => async (o) => (
       starts.push(`${o.mcp?.env.DUCKDOCK_MCP_REVIEWER ? 'reviewer' : 'builder'} ${o.effort} ${!!o.fast}`),
       f(o)
@@ -264,9 +266,10 @@ test("the builder's effort and fast start the builder, a pool entry's its review
 
 test('a replacement builder chat (the last one failed) starts with its effort', async () => {
   const starts: (string | undefined)[] = []
-  const l = await h.line(
+  const l = await line(
     'held',
     { builder: { agent: 'claude', effort: 'low' } },
+    undefined,
     (f) => async (o) => (starts.push(o.effort), f(o)),
   )
   await l.enqueue('ENG-1')
@@ -279,7 +282,7 @@ test('a replacement builder chat (the last one failed) starts with its effort', 
 })
 
 test('a fail goes back to the builder chat with what failed; the next round reuses the reviewer; past retries, the human', async () => {
-  const { c, a, reach, list, item, enqueue } = await h.line('commit', { ...ON, retries: 1 })
+  const { c, a, reach, list, item, enqueue } = await line('commit', { ...ON, retries: 1 })
   await enqueue('ENG-6', BODY)
   const first = await reviewing(item, 'ENG-6')
   const i = await reviewer(a.revs)
@@ -312,7 +315,7 @@ test('a fail goes back to the builder chat with what failed; the next round reus
 }, 20_000)
 
 test("a fail's rework fences the reviewer's notes as another agent's text", async () => {
-  const { c, a, enqueue, item } = await h.line('commit', { ...ON, retries: 1 })
+  const { c, a, enqueue, item } = await line('commit', { ...ON, retries: 1 })
   await enqueue('ENG-8', BODY)
   await reviewing(item, 'ENG-8')
   const i = await reviewer(a.revs)
@@ -329,7 +332,7 @@ test("a fail's rework fences the reviewer's notes as another agent's text", asyn
 }, 20_000)
 
 test("a fail parked past retries, reworked: the same builder chat gets what failed and the human's note, working again", async () => {
-  const { c, p, a, reach, item, enqueue } = await h.line('commit', { ...ON, retries: 0 })
+  const { c, p, a, reach, item, enqueue } = await line('commit', { ...ON, retries: 0 })
   await enqueue('ENG-6', BODY)
   await reviewing(item, 'ENG-6')
   const i = await reviewer(a.revs)
@@ -373,7 +376,7 @@ test('a hostd restart while reviewing reminds the same reviewer chat: no second 
 
 test('a pass while halted is kept; the PR comes only once the halt ends', async () => {
   ghReset()
-  const { c, p, a, reach, item } = await h.line('commit', ON)
+  const { c, p, a, reach, item } = await line('commit', ON)
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-8' })
   await reviewing(item, 'ENG-8')
   const i = await reviewer(a.revs)
@@ -405,7 +408,7 @@ test('a kept pass does not outlive its reviewer chat: removed, the item waits fo
 
 // Stops one's hostd mid-review, lets edit change its db, starts another on the same home.
 async function restart(
-  one: Awaited<ReturnType<typeof h.line>>,
+  one: Awaited<ReturnType<typeof line>>,
   edit: (db: ReturnType<typeof openDb>) => void = () => {},
 ) {
   one.c.close()
@@ -456,7 +459,7 @@ function holdPush(cmd = 'git', sub = 'push') {
 
 test('a halt during the push stops short of the PR; it comes once the halt ends', async () => {
   ghReset()
-  const { c, p, a, reach, item, src } = await h.line('commit', ON)
+  const { c, p, a, reach, item, src } = await line('commit', ON)
   const hold = holdPush()
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-13' })
   await reviewing(item, 'ENG-13')
@@ -477,7 +480,7 @@ test('a halt during the push stops short of the PR; it comes once the halt ends'
 
 test('a reviewer chat removed during the push: the item waits for the human, and no PR is made', async () => {
   ghReset()
-  const { c, p, a, reach, item, src } = await h.line('commit', ON)
+  const { c, p, a, reach, item, src } = await line('commit', ON)
   const hold = holdPush()
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-14' })
   const it = await reviewing(item, 'ENG-14')
@@ -511,7 +514,7 @@ test('limits counted but not acted on (a hostd killed in between) still hold at 
 
 test('a commit made during the push stays out of the PR: the reviewed SHA is what is pushed', async () => {
   ghReset()
-  const { c, p, a, reach, src, item } = await h.line('commit', ON)
+  const { c, p, a, reach, src, item } = await line('commit', ON)
   const hold = holdPush()
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-16' })
   await reviewing(item, 'ENG-16')
@@ -544,7 +547,7 @@ test('a halt holds a review across a restart: no reminder, no turn', async () =>
 
 test('a limit lowered during the push holds: no PR, the item waits for the human', async () => {
   ghReset()
-  const { c, p, a, reach, item } = await h.line('commit', ON)
+  const { c, p, a, reach, item } = await line('commit', ON)
   const hold = holdPush()
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-18' })
   await reviewing(item, 'ENG-18')
@@ -561,7 +564,7 @@ test('a limit lowered during the push holds: no PR, the item waits for the human
 
 test('a halt while the PR is made holds its comment: posted only once the halt ends', async () => {
   ghReset()
-  const { c, p, a, reach, item } = await h.line('commit', ON)
+  const { c, p, a, reach, item } = await line('commit', ON)
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-19' })
   await reviewing(item, 'ENG-19')
   const i = await reviewer(a.revs)
@@ -579,7 +582,7 @@ test('a halt while the PR is made holds its comment: posted only once the halt e
 }, 20_000)
 
 test('a verdict outside a review turn of the round is refused: one held from an earlier round judges nothing', async () => {
-  const { c, p, a, item, home } = await h.line('commit', ON)
+  const { c, p, a, item, home } = await line('commit', ON)
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-20' })
   await reviewing(item, 'ENG-20')
   const i = await reviewer(a.revs)

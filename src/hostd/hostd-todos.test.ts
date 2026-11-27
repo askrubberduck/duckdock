@@ -1,24 +1,26 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import type { Session, SessionEvent, TodoItem } from '../protocol.ts'
 import {
   answered,
   chat,
+  cleanup,
   CL1,
   claudeTranscript,
+  client,
   repo,
   said,
+  start,
   temp,
   until,
   waitStatus,
   withClaudeDir,
-  shared,
 } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 test('todos: logged, kept as Session.todos and broadcast; a clear drops them', async () => {
-  const c = await h.client()
+  const c = await client((await start(await temp())).path)
   const s = await chat(c, await temp(), 'folder')
   const items: TodoItem[] = [
     { text: 'a', status: 'done' },
@@ -43,7 +45,7 @@ test('todos: logged, kept as Session.todos and broadcast; a clear drops them', a
 })
 
 test('fork and rewind take Session.todos from the events they keep', async () => {
-  const c = await h.client()
+  const c = await client((await start(await temp())).path)
   const s = await chat(c, await temp(), 'folder')
   const items: TodoItem[] = [{ text: 'a', status: 'active' }]
   await c.call('session.send', { session: s.id, text: 'before' })
@@ -77,7 +79,7 @@ test("an imported claude chat keeps its TodoWrite's list; a failed one applies n
     said([{ type: 'tool_result', tool_use_id: 'toolu_2', content: 'InputValidationError', is_error: true }]),
   ])
   await withClaudeDir(home, async () => {
-    const c = await h.client()
+    const c = await client((await start(await temp())).path)
     const s = await c.call<Session>('session.import', { agent: 'claude', agentSessionId: CL1 })
     const evs = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
     expect(evs.filter((e) => e.type === 'todos')).toMatchObject([{ items: [{ text: 'kept', status: 'pending' }] }])

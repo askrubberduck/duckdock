@@ -1,16 +1,17 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { fakeForks, fakeSends } from '../adapters/fake.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
 import { FORKED_EARLIER } from './handoff.ts'
-import { chat, client, manual, repo, start, temp, until, waitStatus, shared } from './hostd-harness.ts'
+import { chat, cleanup, client, manual, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 type User = Extract<SessionEvent, { type: 'user' }>
 
 test("a fork's first send, its agent the source's, goes on in a fork of that agent's session at a turn's end; a cut mid-turn, another agent or a failed fork take the transcript", async () => {
-  const c = await h.client()
+  const server = await start(await temp())
+  const c = await client(server.path)
   const s = await chat(c, await repo(), 'worktree')
   await c.call('session.events', { session: s.id, since: 0 })
   await c.call('session.send', { session: s.id, text: 'one' })
@@ -109,7 +110,7 @@ test('a native fork is decided once: a slash command first forks, the next messa
 
 test("a fork's permission set after session.commands started its agent: that agent stops, the next start takes the new one", async () => {
   const m = manual()
-  const c = await (h.use(m.factory), h.client())
+  const c = await client((await start(await temp(), m.factory)).path)
   const s = await chat(c, await temp(), 'folder', { permission: 'bypass' })
   await c.call('session.send', { session: s.id, text: 'go' })
   await until(() => m.seen.starts.length > 0, 5000, 'the agent')

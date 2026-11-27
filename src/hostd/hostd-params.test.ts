@@ -1,11 +1,11 @@
 // Dispatch checks params once (params-schema.ts): a malformed call is refused naming its path before the handler runs.
 // Each agent method's handler resolves its token first, so a field's error under a bogus token proves it never ran.
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { AGENT_METHODS, type Method } from '../protocol.ts'
-import { shared } from './hostd-harness.ts'
+import { cleanup, client, start, temp } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 const token = 'bogus'
 const bad: Partial<Record<Method, [object, string]>> = {
@@ -41,7 +41,7 @@ const bad: Partial<Record<Method, [object, string]>> = {
 }
 
 test('every agent method refuses malformed params by path, before its handler', async () => {
-  const c = await h.client()
+  const c = await client((await start(await temp())).path)
   for (const m of AGENT_METHODS) {
     await expect(c.call(m, { token: 5 })).rejects.toThrow(/^token must be a string$/)
     if (m === 'session.peers') continue // a token alone
@@ -51,7 +51,7 @@ test('every agent method refuses malformed params by path, before its handler', 
 })
 
 test("params: an object, extra keys passing; a human method's field by its path", async () => {
-  const c = await h.client()
+  const c = await client((await start(await temp())).path)
   await expect(c.call('host.info', [1])).rejects.toThrow(/^params must be an object$/)
   expect(await c.call('project.list', { extra: 1 })).toEqual([])
   await expect(c.call('pr.view', { project: 'p', number: -1 })).rejects.toThrow(/^number must be a positive integer$/)

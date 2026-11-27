@@ -1,13 +1,13 @@
 // An item's class (factory.ts classesOf, limitsOf, fixClass): set once at go without a decide model (its kind's, else
 // the default), the human's kept, the class's limits under the host's and the project's settings. Scripted agents.
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
-import { shared } from './hostd-harness.ts'
+import { cleanup, line } from './hostd-harness.ts'
 
-const h = shared()
+afterEach(cleanup)
 
 test("no decide: the default class at go, or the kind's; the host's and the project's class settings merge key by key", async () => {
-  const { c, p, item, enqueue } = await h.line('hang', { kinds: { plan: { class: 'light' } }, classes: {} })
+  const { c, p, item, enqueue } = await line('hang', { kinds: { plan: { class: 'light' } }, classes: {} })
   await enqueue('ENG-1')
   expect(await item('ENG-1')).toMatchObject({
     class: 'standard',
@@ -34,7 +34,7 @@ test("no decide: the default class at go, or the kind's; the host's and the proj
 }, 30_000)
 
 test("the class's limits park the item; the human's class is kept across a new run, refused once the run is done", async () => {
-  const { c, p, reach, item } = await h.line('dirty', {
+  const { c, p, reach, item } = await line('dirty', {
     retries: 9,
     class: 'light',
     classes: { light: { maxTurns: 2, reviewers: 0 } },
