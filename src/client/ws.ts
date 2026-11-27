@@ -7,6 +7,7 @@ import { type DockSettings, HostError, type Method, type Params, type Result } f
 import type { ArchiveStatus } from '../protocol.ts'
 import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
+import type { Prep } from '../serve/prep.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import {
   type FromServe,
@@ -26,6 +27,7 @@ import type { Batch } from './journal.ts'
 import type { Slot } from './models.ts'
 import type { CopyOpts, CopyResult, MoveOpts, MoveResult } from './move.ts'
 import type { DockRead, Links } from './prefs.ts'
+import type { SetupSelection } from './setup-kit.ts'
 import type { Client, ClientUpdate, HostState, SelfUpdate } from './types.ts'
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, 'id'> : never) : never
@@ -252,6 +254,11 @@ export function createWsClient(
     newSshKey: (name: string): Promise<{ path: string }> => rpc({ op: 'ssh.key.new', name }),
     sshKeyLogin: (target: { alias?: string; raw?: string }, key: string): Promise<{ argv: string[] }> =>
       rpc({ op: 'ssh.key.login', key, ...target }),
+    prepArgv: (target: { alias?: string; raw?: string }, prep: Prep): Promise<{ argv: string[] }> =>
+      rpc({ op: 'host.prep', prep, ...target }),
+    tailnetName: (alias: string): Promise<{ name: string | null }> => rpc({ op: 'host.tailnet', alias }),
+    setupKit: (sel: SetupSelection, name: string): Promise<{ toml: string; install: string | null; data: string }> =>
+      rpc({ op: 'kit.setup', sel, name }),
     trustSsh: (target: { alias?: string; raw?: string }, key: string): Promise<unknown> =>
       rpc({ op: 'ssh.host.trust', key, ...target }),
     // Check connection's steps go to onStep; resolves to whether every step passed. signal: its UI gone, serve kills its ssh.

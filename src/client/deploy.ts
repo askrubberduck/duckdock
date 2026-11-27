@@ -222,6 +222,23 @@ export const setSshHost = (alias: string, raw: string, user = false) =>
     return was
   })
 
+// An ssh for a terminal on this machine, up to its destination: ssh may ask (a password). first: options that win over
+// the target's. A draft's own lines go as -o options (ssh keeps the first value), so no temp file outlives the call.
+export function terminalSsh(target: { alias?: string; raw?: string }, first: string[] = []) {
+  const alias = target.raw ? aliasOf(target.raw) : (target.alias ?? '')
+  const own = (target.raw ?? '').split('\n').flatMap((l) => {
+    const x = kv(l)
+    return x && x.key !== 'host' && x.key !== 'include' ? ['-o', `${x.key}=${x.value}`] : [] // ssh refuses -o Include
+  })
+  return [...ssh(undefined, false), ...first, ...own, alias]
+}
+// fn with the target's alias and the -F file it resolves in (a draft's own, while fn runs).
+export const withTarget = <T>(
+  target: { alias?: string; raw?: string },
+  fn: (alias: string, config?: string) => Promise<T>,
+) =>
+  target.raw ? withDraft(aliasOf(target.raw), target.raw, (c) => fn(aliasOf(target.raw!), c)) : fn(target.alias ?? '')
+
 // A new ed25519 key without a passphrase at ~/.ssh/<name>, for a host that has no key of this machine yet (keyLogin
 // puts it there). Refused where a file of that name is: it may be a key in use.
 export async function newKey(name: string) {
@@ -235,17 +252,11 @@ export async function newKey(name: string) {
 // The one password login that adds key's .pub to the host's authorized_keys, for a terminal on this machine: once, no
 // duplicate, ~/.ssh 700 and the file 600. The key goes as the script's $0, its type and base64 only (checked: no
 // quote or ; can reach the shell); the comment stays here. Public keys are off, or an agent's keys use up the tries.
-// target: as check's; a draft's own lines go as -o options after these (ssh keeps the first value), so nothing
-// outlives this call.
+// target: as check's (terminalSsh).
 export async function keyLogin(target: { alias?: string; raw?: string }, key: string) {
   const pub = (await readFile(key.replace(/^~(?=\/)/, homedir()) + '.pub', 'utf8')).trim().split(/\s+/)
   if (!/^[\w@.-]+$/.test(pub[0] ?? '') || !/^[A-Za-z0-9+/]+=*$/.test(pub[1] ?? ''))
     throw new Error(`${key}.pub is no public key`)
-  const alias = target.raw ? aliasOf(target.raw) : (target.alias ?? '')
-  const own = (target.raw ?? '').split('\n').flatMap((l) => {
-    const x = kv(l)
-    return x && x.key !== 'host' && x.key !== 'include' ? ['-o', `${x.key}=${x.value}`] : [] // ssh refuses -o Include
-  })
   const f = '~/.ssh/authorized_keys'
   const script = [
     'umask 077',
@@ -256,13 +267,12 @@ export async function keyLogin(target: { alias?: string; raw?: string }, key: st
     `if grep -v "^[[:space:]]*#" ${f} | grep -qF "$0"; then echo "duckdock: the key is there already"; else { [ -z "$(tail -c1 ${f})" ] || echo; echo "$0"; } >> ${f} && echo "duckdock: key added to ${f}"; fi`,
   ].join(' && ')
   return [
-    ...ssh(undefined, false),
-    '-o',
-    'PubkeyAuthentication=no',
-    '-o',
-    'PreferredAuthentications=keyboard-interactive,password',
-    ...own,
-    alias,
+    ...terminalSsh(target, [
+      '-o',
+      'PubkeyAuthentication=no',
+      '-o',
+      'PreferredAuthentications=keyboard-interactive,password',
+    ]),
     `sh -c '${script}' '${pub[0]} ${pub[1]}'`,
   ]
 }

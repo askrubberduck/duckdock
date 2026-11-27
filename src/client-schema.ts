@@ -17,3 +17,5 @@ export type ClipboardFiles = z.infer<typeof clipboardFiles>
 export const clipboardPaths = z.object({ paths: z.array(z.string()), change: z.number().int() })
 // Only net, which browserProfile writes; the rest passes as the browser left it.
 export const browserPrefs = z.looseObject({ net: z.looseObject({}).catch({}) })
+// `tailscale status --json`, the one field Prepare server reads: this node's MagicDNS name (a trailing dot).
+export const tailscaleStatus = z.object({ Self: z.object({ DNSName: z.string() }).optional() })

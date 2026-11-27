@@ -740,7 +740,7 @@ export function useCheck() {
 const STEPS: Step[] = ['resolve', 'connect', 'platform', 'hostd', 'admin']
 export const checkState = (c: Checks) =>
   STEPS.some((s) => c[s]?.state === 'fail') ? 'fail' : c.admin?.state === 'ok' ? 'ok' : 'run'
-const ADMIN_TEXT: Record<string, Parameters<typeof t>[0]> = {
+export const ADMIN_TEXT: Record<string, Parameters<typeof t>[0]> = {
   root: 'host.admin.root',
   nopass: 'host.admin.nopass',
   pass: 'host.admin.pass',
