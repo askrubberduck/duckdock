@@ -130,7 +130,8 @@ export async function start(home: string, factory: AdapterFactory = fake, usage?
 export function shared() {
   let s: { path: string; stop(): Promise<void> } | undefined,
     home = '',
-    current: AdapterFactory = fake
+    current: AdapterFactory = fake,
+    alone = false
   const mine: Client[] = []
   // The host's rows as a fresh start leaves them: every table empty (an FTS5 table's own, not its shadow tables),
   // the labs' board on (as start's), no secret, no gate view.
@@ -193,6 +194,7 @@ export function shared() {
   beforeAll(boot)
   // After each test, and in a test between its rigs: as a fresh host, or a failure naming what was left.
   const reset = async () => {
+    alone = false
     for (const c of mine.splice(0)) c.close()
     current = fake
     let left: string[] | null
@@ -222,7 +224,10 @@ export function shared() {
       return c
     },
     // As line, on this hostd: no own home, no usage.
+    // alone(): this test's lines get hostds of their own (line), for a test that stops or restarts one.
+    alone: () => void (alone = true),
     async line(mode: Mode, factory: object = {}, wrap = (f: AdapterFactory) => f) {
+      if (alone) return line(mode, factory, undefined, wrap)
       const a = agent(mode)
       self.use(wrap(a.factory))
       const stop = (): Promise<void> =>
@@ -909,11 +914,14 @@ export function claudeAs(email: string, o: object = {}) {
 }
 
 // A fake HTTP service for one test file: a request whose URL matches goes to answer (a Response, else its JSON), every
-// other to the real fetch. The result: each matching request, emptied after each test.
+// other to the real fetch. ended: settles when the test ends, for an answer the test holds (a held answer that
+// outlived a failed test would hold its call on the shared hostd for good). The result: each matching request,
+// emptied after each test.
 export type Req = { url: string; method: string; auth?: string; body: any }
-export function fakeFetch(match: RegExp, answer: (r: Req) => unknown) {
+export function fakeFetch(match: RegExp, answer: (r: Req, ended: Promise<void>) => unknown) {
   const calls: Req[] = [],
     real = globalThis.fetch
+  let end = Promise.withResolvers<void>()
   beforeAll(() => {
     globalThis.fetch = (async (url: string, init?: RequestInit) => {
       if (!match.test(String(url))) return real(url, init)
@@ -924,12 +932,12 @@ export function fakeFetch(match: RegExp, answer: (r: Req) => unknown) {
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       }
       calls.push(r)
-      const a = await answer(r)
+      const a = await answer(r, end.promise)
       return a instanceof Response ? a : Response.json(a)
     }) as typeof fetch
   })
   afterAll(() => void (globalThis.fetch = real))
-  afterEach(() => void calls.splice(0))
+  afterEach(() => void (calls.splice(0), end.resolve(), (end = Promise.withResolvers<void>())))
   return calls
 }
 

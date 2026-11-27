@@ -20,10 +20,10 @@ const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 // Linear as recorded: the started move (issue, issueUpdate), a create (teams, issueCreate) and its relation.
 let fail: Response | null = null,
   held: Promise<void> | null = null
-const calls = fakeFetch(/linear\.app/, async (r) => {
+const calls = fakeFetch(/linear\.app/, async (r, ended) => {
   const q: string = r.body.query
   if (fail && q.includes('issueCreate')) return fail.clone()
-  if (held && q.includes('issueCreate')) await held
+  if (held && q.includes('issueCreate')) await Promise.race([held, ended])
   return q.includes('teams(')
     ? { data: { teams: { nodes: [{ id: 'team-1' }] } } }
     : q.includes('issueCreate')
@@ -51,10 +51,8 @@ async function mapped(c: Awaited<ReturnType<typeof h.line>>['c'], p: Awaited<Ret
 }
 
 // ENG-1 working on the line, its builder's token in hand.
-// own: a hostd of its own. The create-cut-short test needs it: after the file's other tests on the shared hostd, FP-1
-// never gets its ENG-42 (alone it passes). The state that carries over is not found yet.
-async function builder(factory: object = {}, mode: Mode = 'hang', own = false) {
-  const l = await (own ? line(mode, factory) : h.line(mode, factory))
+async function builder(factory: object = {}, mode: Mode = 'hang') {
+  const l = await h.line(mode, factory)
   await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
   await l.reach('ENG-1', 'working')
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
@@ -311,7 +309,10 @@ test('proposals = 0 refuses factory_propose', async () => {
 }, 30_000)
 
 test('a create cut short (a restart) is not made again: the item goes on as FP-<n>, told to check the tracker for a duplicate', async () => {
-  const { c, p, propose, item, list, home } = await builder({}, 'hang', true)
+  // After the file's other tests on the shared hostd, FP-1 never gets its ENG-42 (alone it passes); the state that
+  // carries over is not found yet.
+  h.alone()
+  const { c, p, propose, item, list, home } = await builder()
   await mapped(c, p)
   let release = () => {}
   held = new Promise((r) => (release = r))

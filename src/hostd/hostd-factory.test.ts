@@ -119,10 +119,9 @@ test('a trusted project file that is broken: factory.list and factory.counts car
 })
 
 // A builder's first turn ends with a background task running and no commits (WKS-80): not judged yet.
-// own: a hostd of its own, for a test that stops it.
-async function bgTurn(key: string, own = false) {
+async function bgTurn(key: string) {
   ghReset()
-  const l = await (own ? line('held', { retries: 0 }) : h.line('held', { retries: 0 }))
+  const l = await h.line('held', { retries: 0 })
   await l.c.call('factory.enqueue', { project: l.p.id, key })
   const emit = await until(() => l.a.emits[0] ?? null, 10_000, "the builder's turn")
   const s = (await l.c.call<Session[]>('session.list'))[0]!
@@ -165,10 +164,11 @@ test('background tasks that end with no turn after them: judged once the grace i
 })
 
 test('a hostd stopped within the grace: its timer reads no closed database', async () => {
+  h.alone() // it stops its hostd: one of its own
   const grace = limits.factoryBgGraceMs
   limits.factoryBgGraceMs = 300
   try {
-    const { emit, c, s } = await bgTurn('ENG-34', true)
+    const { emit, c, s } = await bgTurn('ENG-34')
     emit({ type: 'background', live: 0 })
     // the grace timer is armed once hostd sees the tasks end
     await until(
