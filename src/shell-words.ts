@@ -5,6 +5,9 @@ export function words(s: string): string[] | null {
   return c && (c.parts[0] ?? [])
 }
 
+// A word as sh reads it back: bare when it is plain, else in single quotes.
+export const quoted = (w: string) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replaceAll("'", `'\\''`)}'`)
+
 export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'fish'])
 // A command as a chat shows it: a shell's -c line (/bin/zsh -lc '…', codex's every command) as the line it runs.
 export function shownCommand(cmd: string): string {

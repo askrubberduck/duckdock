@@ -5,6 +5,7 @@
 // "!". hostd runs the hidden ones (hostd/host-ops.ts), a client the terminal ones (client/install.ts). Zod- and
 // node-free: the app bundles it.
 import { isAgent } from './agents.ts'
+import type { Manager } from './install-argv.ts'
 import type { AgentKind, Tool, ToolStatus } from './protocol.ts'
 
 // $1 the installer's URL, $2 its vendor, $3 the shell it needs, then env assignments: downloads it (curl, else wget)
@@ -23,13 +24,27 @@ export const SUDO_EXIT = 77
 // How a command runs: hidden (sudo -n, stdin closed), or in a terminal (the default).
 export type Hidden = { hidden?: boolean }
 
+// Linux's package managers in the order PKG tries them, each with its install of $p (setup-kit.ts picks names by it).
+const LINUX_PKG = {
+  'apt-get': 'apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y $p',
+  dnf: 'dnf install -y $p',
+  yum: 'yum install -y $p',
+  apk: 'apk add $p',
+  pacman: 'pacman -S --noconfirm $p',
+  zypper: 'zypper install -y $p',
+} as const satisfies Record<Exclude<Manager, 'brew'>, string>
+export const LINUX_MANAGERS = Object.keys(LINUX_PKG) as (keyof typeof LINUX_PKG)[]
 // $1 the package. brew needs no sudo; macOS without it gets a note. An ssh terminal has no login PATH: brew's dirs.
 // apt waits up to 5 min for another apt's dpkg lock (an unattended upgrade) instead of failing at once.
-const PKG = (hidden?: boolean) =>
+export const PKG = (hidden?: boolean) =>
   [
     'p=$1; PATH=$PATH:/opt/homebrew/bin:/usr/local/bin',
     'if [ "$(uname -s)" = Darwin ]; then command -v brew >/dev/null && exec brew install "$p"; echo "duckdock: no Homebrew on this Mac. Install it (https://brew.sh, needs an admin account), then run: brew install $p"; exit 1; fi',
-    'if command -v apt-get >/dev/null; then c="apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y $p"; elif command -v dnf >/dev/null; then c="dnf install -y $p"; elif command -v yum >/dev/null; then c="yum install -y $p"; elif command -v apk >/dev/null; then c="apk add $p"; elif command -v pacman >/dev/null; then c="pacman -S --noconfirm $p"; elif command -v zypper >/dev/null; then c="zypper install -y $p"; else echo "duckdock: no known package manager here. Ask your admin to install the package $p"; exit 1; fi',
+    `${Object.entries(LINUX_PKG)
+      .map(([m, c], i) => `${i ? 'elif' : 'if'} command -v ${m} >/dev/null; then c="${c}"`)
+      .join(
+        '; ',
+      )}; else echo "duckdock: no known package manager here. Ask your admin to install the package $p"; exit 1; fi`,
     '[ "$(id -u)" = 0 ] && exec sh -c "$c"',
     'command -v sudo >/dev/null || { echo "duckdock: installing $p needs root and there is no sudo here. Ask your admin to run: $c"; exit 1; }',
     ...(hidden
@@ -77,7 +92,8 @@ const OPENCODE_V1 = `for o in opencode "$HOME/.opencode/bin/opencode"; do v=$("$
 // codegraph: its npm package (npm may be brew's node). graphify: the graphifyy Python package (uv, else pipx: pip
 // --user lands off PATH on macOS and is refused by PEP 668 distros), then `graphify install`, which puts its skill
 // into ~/.claude/skills.
-const CODEGRAPH = `${BREW_PATH}; command -v npm >/dev/null || { echo "duckdock: installing codegraph needs npm (Node.js)"; exit 1; }; exec npm i -g @colbymchenry/codegraph`
+export const CODEGRAPH_NPM = '@colbymchenry/codegraph'
+const CODEGRAPH = `${BREW_PATH}; command -v npm >/dev/null || { echo "duckdock: installing codegraph needs npm (Node.js)"; exit 1; }; exec npm i -g ${CODEGRAPH_NPM}`
 const GRAPHIFY = [
   `${BREW_PATH}; PATH=$HOME/.local/bin:$PATH`,
   'if command -v uv >/dev/null; then uv tool install --upgrade graphifyy; elif command -v pipx >/dev/null; then pipx install graphifyy; else echo "duckdock: installing graphify needs uv or pipx"; exit 1; fi || exit 1',
