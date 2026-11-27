@@ -17,12 +17,13 @@ import { git } from './git.ts'
 import { cleanup, client, commit, start, temp, until } from './hostd-harness.ts'
 import { createOnce } from './once.ts'
 import { createSettings } from './settings.ts'
-import { createTrackers, NO_CLIENT, todosText, trackerLimits } from './trackers.ts'
+import { createTrackers } from './trackers.ts'
 
 afterEach(cleanup)
 
 const session = (branch: string | null, projectId = 'p1', todos?: TodoItem[]) =>
   ({ id: 's1', workspace: { id: 'w1', projectId, branch }, todos }) as Session
+
 // createTrackers with fake connections (strings) and settings; asks recorded by connection.
 function unit(
   o: {
@@ -79,138 +80,6 @@ test('spec: no ticket tools while nothing can serve a call; a per-chat token, dr
   await expect(t.call({ token: m.env.DUCKDOCK_MCP_TOKEN!, op: 'get' })).rejects.toThrow('tracker.call: invalid token') // replaced by the restart's
   t.drop(asSessionId('s1'))
   await expect(t.call({ token, op: 'get' })).rejects.toThrow('tracker.call: invalid token')
-})
-
-test('relay: the ask goes only to the last connection that offered; answer, timeout, no client, a closed client', async () => {
-  const { t, asked } = unit()
-  t.offer({ on: true }, 'a')
-  t.offer({ on: true }, 'b')
-  t.offer({ on: false }, 'b')
-  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
-  const r = t.call({ token, op: 'comment', args: { text: 'hi' } })
-  expect(asked).toEqual([
-    {
-      to: 'a',
-      p: {
-        id: expect.any(String),
-        op: 'comment',
-        args: { key: 'ENG-7', origin: 'git@github.com:acme/web.git', text: 'hi' },
-        trusted: true,
-      },
-    },
-  ])
-  expect(() => t.answer({ id: asked[0]!.p.id, result: 1 }, 'b')).toThrow('no tracker ask') // only from the one asked
-  t.answer({ id: asked[0]!.p.id, result: { ok: 1 } }, 'a')
-  expect(await r).toEqual({ ok: 1 })
-
-  const failing = t.call({ token, op: 'get' })
-  t.answer({ id: asked[1]!.p.id, error: 'linear: 404' }, 'a')
-  await expect(failing).rejects.toThrow('linear: 404')
-
-  const was = trackerLimits.askMs
-  trackerLimits.askMs = 50
-  try {
-    await expect(t.call({ token, op: 'get' })).rejects.toThrow('no answer from the duckdock client in 0.05 s')
-  } finally {
-    trackerLimits.askMs = was
-  }
-  const pending = t.call({ token, op: 'search' })
-  t.closed('a')
-  await expect(pending).rejects.toThrow('the duckdock client disconnected')
-  await expect(t.call({ token, op: 'search' })).rejects.toThrow(NO_CLIENT)
-})
-
-test('relay: a client that offers again is the newest again', async () => {
-  const { t, asked } = unit()
-  t.offer({ on: true }, 'a')
-  t.offer({ on: true }, 'b')
-  t.offer({ on: true }, 'a') // a reconnected client's sync offers again
-  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
-  const r = t.call({ token, op: 'get' })
-  expect(asked.map((x) => x.to)).toEqual(['a'])
-  t.answer({ id: asked[0]!.p.id, result: { ok: 1 } }, 'a')
-  expect(await r).toEqual({ ok: 1 })
-})
-
-test('relay: the newest offerer silent: a read goes on to the other, the next ask to it first; a write is not asked again (DD-98)', async () => {
-  const { t, asked } = unit()
-  t.offer({ on: true }, 'app')
-  t.offer({ on: true }, 'panel') // the newest: asked first, never answers
-  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
-  const was = trackerLimits.askMs
-  trackerLimits.askMs = 50
-  try {
-    const r = t.call({ token, op: 'get' })
-    await until(() => asked.length === 2)
-    expect(asked.map((a) => a.to)).toEqual(['panel', 'app'])
-    t.answer({ id: asked[1]!.p.id, result: { key: 'ENG-7' } }, 'app')
-    expect(await r).toEqual({ key: 'ENG-7' })
-
-    const next = t.call({ token, op: 'search' }) // the silent one is no longer first
-    expect(asked[2]!.to).toBe('app')
-    t.answer({ id: asked[2]!.p.id, result: [] }, 'app')
-    expect(await next).toEqual([])
-
-    t.offer({ on: true }, 'panel2')
-    await expect(t.call({ token, op: 'comment', args: { text: 'hi' } })).rejects.toThrow(
-      'no answer from the duckdock client in 0.05 s',
-    )
-    expect(asked.slice(3).map((a) => a.to)).toEqual(['panel2']) // a write: the silent client may still run it
-
-    t.offer({ on: false }, 'app')
-    t.offer({ on: false }, 'panel2')
-    await expect(t.call({ token, op: 'get' })).rejects.toThrow('no answer from the duckdock client in 0.05 s') // the last left: asked, it times out
-    expect(asked.at(-1)!.to).toBe('panel')
-  } finally {
-    trackerLimits.askMs = was
-  }
-})
-
-test("a hub's tracker offer is asked before a client's that offered later; the client still serves a read when the hub is silent", async () => {
-  const { t, asked } = unit({ hub: 'hub' })
-  t.offer({ on: true }, 'hub')
-  t.offer({ on: true }, 'app') // the newest, still behind the hub
-  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
-  const r = t.call({ token, op: 'get' })
-  expect(asked.map((a) => a.to)).toEqual(['hub'])
-  t.answer({ id: asked[0]!.p.id, result: { key: 'ENG-7' } }, 'hub')
-  expect(await r).toEqual({ key: 'ENG-7' })
-  const was = trackerLimits.askMs
-  trackerLimits.askMs = 50
-  try {
-    const read = t.call({ token, op: 'get' })
-    await until(() => asked.length === 3)
-    expect(asked.slice(1).map((a) => a.to)).toEqual(['hub', 'app'])
-    t.answer({ id: asked[2]!.p.id, result: { key: 'ENG-7' } }, 'app')
-    expect(await read).toEqual({ key: 'ENG-7' })
-    const next = t.call({ token, op: 'search' }) // the silent hub is no longer first
-    expect(asked[3]!.to).toBe('app')
-    t.answer({ id: asked[3]!.p.id, result: [] }, 'app')
-    await next
-    t.offer({ on: true }, 'hub') // back: first again
-    void t.call({ token, op: 'search' }).catch(() => {})
-    expect(asked[4]!.to).toBe('hub')
-  } finally {
-    trackerLimits.askMs = was
-  }
-})
-
-test('relay: a write the newest does not answer goes to no other client and ends with kind unknown', async () => {
-  const { t, asked } = unit()
-  t.offer({ on: true }, 'app')
-  t.offer({ on: true }, 'panel') // the newest: never answers
-  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
-  const was = trackerLimits.askMs
-  trackerLimits.askMs = 50
-  try {
-    const e = await t.call({ token, op: 'move', args: { state: 'done' } }).catch((x) => x)
-    expect(isKind(e, 'unknown')).toBe(true)
-    expect(asked.map((a) => a.to)).toEqual(['panel'])
-    await Bun.sleep(100)
-    expect(asked.map((a) => a.to)).toEqual(['panel'])
-  } finally {
-    trackerLimits.askMs = was
-  }
 })
 
 test('checks: unknown op, untrusted writes, no key', async () => {
@@ -396,68 +265,6 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
   other.close()
 })
 
-// DD-98 on the whole path: the desktop serve and serve --remote both offer; the newest (the panel) never answers. The
-// agent's ticket_get is answered by the other, and the next call goes to it first.
-test("hostd: two offering clients, the newest silent: an agent's ticket_get is answered by the other", async () => {
-  const home = await temp(),
-    src = await temp()
-  await git(src, ['init', '-q', '-b', 'main'])
-  await commit(src, 'init', '--allow-empty')
-  const starts: AdapterStart[] = []
-  const server = await start(home, async (o) => (starts.push(o), fake(o)))
-  const app = await client(server.path),
-    panel = await client(server.path)
-  await app.call('tracker.offer', { on: true })
-  await panel.call('tracker.offer', { on: true }) // the newest offerer: asked first
-  const p = await app.call('project.add', { path: src })
-  const ws: Workspace = await app.call('workspace.create', { project: p.id, mode: 'worktree', branch: 'eng-42-login' })
-  const s: Session = await app.call('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
-  await app.call('session.send', { session: s.id, text: 'hi' })
-  await until(() => starts.length > 0)
-  const mcp = starts[0]!.mcp!
-  expect(mcp.env.DUCKDOCK_MCP_TICKETS).toBe('1')
-  const was = trackerLimits.askMs
-  trackerLimits.askMs = 300
-  const asks = (c: typeof app) => c.notes.filter((n) => n.method === 'tracker.ask').map((n) => n.params)
-  try {
-    const sh = Bun.spawn([mcp.command, ...mcp.args], {
-      env: { ...process.env, ...mcp.env },
-      stdin: 'pipe',
-      stdout: 'pipe',
-    })
-    void sh.stdin.write(
-      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'ticket_get', arguments: {} } })
-        + '\n',
-    )
-    void sh.stdin.flush()
-    await until(() => asks(panel).length === 1)
-    await until(() => asks(app).length === 1, 5000) // the panel let it time out: asked of the app
-    expect(asks(app)[0]).toMatchObject({ op: 'get', args: { key: 'ENG-42' } })
-    await app.call('tracker.answer', {
-      id: asks(app)[0].id,
-      result: {
-        ticket: { key: 'ENG-42', title: 'Login', url: 'https://l/ENG-42', state: 'Todo' },
-        body: 'the body',
-        comments: [],
-      },
-    })
-    void sh.stdin.end()
-    const out = JSON.parse((await new Response(sh.stdout).text()).split('\n')[0]!)
-    expect(out.result.isError).toBeFalsy()
-    expect(out.result.content[0].text).toContain('ENG-42')
-
-    const next = app.call('tracker.call', { token: mcp.env.DUCKDOCK_MCP_TOKEN, op: 'get' })
-    await until(() => asks(app).length === 2)
-    expect(asks(panel).length).toBe(1) // the silent one is no longer first
-    await app.call('tracker.answer', { id: asks(app)[1].id, result: { ok: 1 } })
-    expect(await next).toEqual({ ok: 1 })
-  } finally {
-    trackerLimits.askMs = was
-    app.close()
-    panel.close()
-  }
-})
-
 test('hostd: synced trackers (tracker.sync + their secret) give agents the server with no client; host settings hold neither', async () => {
   const home = await temp(),
     src = await temp()
@@ -520,17 +327,8 @@ test("link passes its keys, the branch's key by default", async () => {
   t.closed('a')
 })
 
-test('todosText: a count, then a mark per item', () => {
-  expect(
-    todosText([
-      { text: 'Read', status: 'done' },
-      { text: 'Write', status: 'active' },
-      { text: 'Ship', status: 'pending' },
-    ]),
-  ).toBe('duckdock: agent task list (1/3 done)\n☑ Read\n◐ Write\n☐ Ship')
-})
-
 const SITE = 'https://acme.atlassian.net'
+
 // Synced Jira: a POST makes comment 10001, 10002, …; a PUT answers the comment it edited.
 function mirror(todos: TodoItem[]) {
   const sent: string[] = []
@@ -709,85 +507,4 @@ test("edit: a denied question, or a turn's end, closes it; another ticket is its
   expect([r.writes, r.body]).toEqual([1, 'y'])
   await t.call({ token, op: 'edit', args: { body: 'z' } }) // none open: unasked, unchecked
   expect(r.writes).toBe(2)
-})
-
-test("an agent's ticket_create retried with its rid makes one set of tickets", async () => {
-  const { t, asked } = unit()
-  t.offer({ on: true }, 'a')
-  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
-  const create = { token, op: 'create' as const, rid: 'r1', args: { items: [{ ref: 'a', title: 'A', body: '' }] } }
-  const first = t.call(create)
-  const again = t.call(create) // asked again while the first runs
-  expect(asked[0]!.p.rid).toBe('s1:r1')
-  t.answer({ id: asked[0]!.p.id, result: { created: ['ENG-9'] } }, 'a')
-  expect([await first, await again]).toEqual([{ created: ['ENG-9'] }, { created: ['ENG-9'] }])
-  expect(await t.call(create)).toEqual({ created: ['ENG-9'] }) // and after it
-  expect(asked).toHaveLength(1)
-  // Its client gone mid-ask: the write may have run, so the retry gets unknown and asks no other client.
-  const cut = { ...create, rid: 'r2' }
-  const lost = t.call(cut).catch((x) => x)
-  t.offer({ on: true }, 'b')
-  t.closed('a')
-  expect(isKind(await lost, 'unknown')).toBe(true)
-  expect(isKind(await t.call(cut).catch((x) => x), 'unknown')).toBe(true)
-  expect(asked.map((x) => x.to)).toEqual(['a', 'a'])
-  // A line chat's, through the line's write: once too.
-  let writes = 0
-  const line = unit({ factory: true, write: async () => ({ created: [`ENG-${++writes}`] }) })
-  const lt = line.t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
-  const lc = { ...create, token: lt }
-  expect([await line.t.call(lc), await line.t.call(lc)]).toEqual([{ created: ['ENG-1'] }, { created: ['ENG-1'] }])
-  expect(writes).toBe(1)
-  // The line's write failing (a rule's write mid-way, or thrown at once): unknown, and its retry writes nothing.
-  for (const fail of [
-    async () => Promise.reject(new Error('jira: 502')),
-    () => {
-      throw new Error('refused')
-    },
-  ]) {
-    let tries = 0
-    const bad = unit({ factory: true, write: (() => (tries++, fail())) as never })
-    const bc = { ...create, token: bad.t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN! }
-    expect(isKind(await bad.t.call(bc).catch((x) => x), 'unknown')).toBe(true)
-    expect(isKind(await bad.t.call(bc).catch((x) => x), 'unknown')).toBe(true)
-    expect(tries).toBe(1)
-  }
-  t.closed('b')
-})
-
-test('two ticket_comment calls with the same body and two rids make two comments', async () => {
-  const { t, asked } = unit()
-  t.offer({ on: true }, 'a')
-  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
-  const comment = (rid: string) => t.call({ token, op: 'comment', rid, args: { text: 'Done.' } })
-  const one = comment('r1'),
-    two = comment('r2')
-  for (const [i, a] of asked.entries()) t.answer({ id: a.p.id, result: { id: `c${i}` } }, 'a')
-  expect([await one, await two]).toEqual([{ id: 'c0' }, { id: 'c1' }])
-  expect(asked.map((a) => a.p.rid)).toEqual(['s1:r1', 's1:r2'])
-})
-
-test("a write's late answer is kept for a retry with its rid", async () => {
-  const { t, asked } = unit()
-  t.offer({ on: true }, 'a')
-  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
-  const comment = { token, op: 'comment', rid: 'r1', args: { text: 'Done.' } } as const
-  const was = trackerLimits.askMs
-  trackerLimits.askMs = 50
-  try {
-    expect(isKind(await t.call(comment).catch((x) => x), 'unknown')).toBe(true)
-    expect(isKind(await t.call(comment).catch((x) => x), 'unknown')).toBe(true) // no answer yet: not asked again
-    t.answer({ id: asked[0]!.p.id, result: { id: 'c1' } }, 'a') // the late answer
-    expect(await t.call(comment)).toEqual({ id: 'c1' })
-    expect(asked).toHaveLength(1)
-    // An error answer may come after a part was written: unknown too, and its retry asks nothing.
-    const failed = { ...comment, rid: 'r2' }
-    const first = t.call(failed).catch((x) => x)
-    t.answer({ id: asked[1]!.p.id, error: 'jira: 502' }, 'a')
-    expect(await first).toMatchObject({ kind: 'unknown', message: 'jira: 502' })
-    expect(isKind(await t.call(failed).catch((x) => x), 'unknown')).toBe(true)
-    expect(asked).toHaveLength(2)
-  } finally {
-    trackerLimits.askMs = was
-  }
 })

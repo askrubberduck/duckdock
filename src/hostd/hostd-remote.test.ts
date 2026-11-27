@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { fakeSends } from '../adapters/fake.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
-import { cleanup, servers, temp, repo, start, client, waitStatus, chat, until, PNG, manual } from './hostd-harness.ts'
+import { chat, cleanup, client, manual, PNG, repo, servers, start, temp, until, waitStatus } from './hostd-harness.ts'
 import { keychainService, remoteDeps } from './remote.ts'
 
 afterEach(cleanup)
@@ -65,6 +65,7 @@ function fakeBridge(token: () => string | null = () => 'fake-oauth') {
     }) as never
   return b
 }
+
 // The messages written, one line each.
 const texts = (b: ReturnType<typeof fakeBridge>) =>
   b.out.flatMap((o) => {
@@ -86,7 +87,9 @@ const texts = (b: ReturnType<typeof fakeBridge>) =>
                 : x.type),
     ]
   })
+
 const realDeps = { ...remoteDeps }
+
 afterEach(() => void Object.assign(remoteDeps, realDeps))
 
 test('remote: on mirrors redacted events; a message, an approval answer and an interrupt from claude.ai act on the chat; off closes', async () => {
@@ -566,4 +569,24 @@ test('remote: a start that cannot reach claude.ai keeps Remote on and says so on
   await restart()
   await until(() => b.attaches.length === 2)
   expect(b.attaches[1]!.sessionId).toBe('cse_fake1')
+})
+
+// Claude Code's keychain item (2.1.330, its m8): the plain name for its default home; for a CLAUDE_CONFIG_DIR set, the
+// first 8 hex of sha256 over the dir as given, NFC (shasum -a 256 of "/Users/x/.claude-work": 74ed04d5…);
+// CLAUDE_SECURESTORAGE_CONFIG_DIR, when defined, decides instead: empty, plain; else its own hash.
+test('keychainService: plain for the default home, suffixed by a CLAUDE_CONFIG_DIR, SECURESTORAGE first', () => {
+  const work = '/Users/x/.claude-work'
+  expect(keychainService({}, '/Users/x/.claude')).toBe('Claude Code-credentials')
+  expect(keychainService({ CLAUDE_CONFIG_DIR: work }, work)).toBe('Claude Code-credentials-74ed04d5')
+  // the same dir in NFD and NFC ("café", e and U+0301 against U+00E9): one item
+  const nfd = '/Users/x/café',
+    nfc = '/Users/x/café'
+  expect(nfd).not.toBe(nfc)
+  expect(keychainService({ CLAUDE_CONFIG_DIR: nfd }, nfd)).toBe(keychainService({ CLAUDE_CONFIG_DIR: nfc }, nfc))
+  expect(keychainService({ CLAUDE_CONFIG_DIR: work, CLAUDE_SECURESTORAGE_CONFIG_DIR: '' }, work)).toBe(
+    'Claude Code-credentials',
+  )
+  expect(keychainService({ CLAUDE_SECURESTORAGE_CONFIG_DIR: work }, '/Users/x/.claude')).toBe(
+    'Claude Code-credentials-74ed04d5',
+  )
 })
