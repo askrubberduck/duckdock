@@ -54,10 +54,14 @@ test('loadRows, loadHistory, loadCells and systemFacts: unified rows, compact me
     allText: '128G',
     spec: '256G',
   })
-  // Overall clamps to at least own when ps and os.cpus() drift slightly.
-  const clamped = loadRows(sys(0.02, 1, 0.1, 2 * G))
-  expect(clamped[0]!.allText).toBe('10%')
-  expect(clamped[1]!.allText).toBe('2.00G')
+  // Overall stays what the host measured when duckdock's own reads higher (ps's averaged cpu, rss's shared pages);
+  // the bar keeps own's slice inside overall.
+  const above = loadRows(sys(0.02, 1, 0.9, 12 * G))
+  expect(above.map((r) => [r.allText, r.level])).toEqual([
+    ['2%', 'ok'],
+    ['246M', 'ok'],
+  ])
+  expect(loadCells(above[0]!.ownShare, above[0]!.allShare, 10).filter((c) => c !== 'off')).toEqual(['own'])
 
   const hist = loadHistory([a, b])
   expect(hist[0]!.allSeries).toEqual([0.24, 0.98])

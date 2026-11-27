@@ -215,20 +215,13 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
             cx.call(host, 'factory.halt', { project: x.id, on: true })
       return {}
     },
+    // one load sample for host.system and host.procs, as hostd's
     'host.system': (host) => ({
+      ...cx.call(host, 'host.procs', {}).load,
       hostname: `${host}.mock`,
       os: 'Mock OS 1.0',
       kernel: '1.0.0',
       arch: 'arm64',
-      cpus: 8,
-      cpuModel: 'Mock CPU',
-      cpuSpeed: 2400,
-      cpuUsage: 0.42,
-      ownCpu: 0.06,
-      memTotal: 16 * 2 ** 30,
-      memAvailable: 6 * 2 ** 30,
-      ownMem: 856 * 2 ** 20,
-      gpu: null,
       uptimeS: 86400,
       ips: [{ iface: 'en0', address: '192.168.1.42' }],
       hostd: { version: 'mock', pid: 4242, startedAt: Date.now() - 3600_000 },
@@ -263,7 +256,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
           cpus: 8,
           cpuModel: 'Mock CPU',
           cpuSpeed: 2400,
-          cpuUsage: 0.62,
+          cpuUsage: 0.42,
           ownCpu: procs.reduce((n, r) => n + r.cpu, 0) / 100,
           memTotal: 16 * 2 ** 30,
           memAvailable: 6 * 2 ** 30,

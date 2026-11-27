@@ -36,11 +36,11 @@ const cpuSpec = (s: Pick<HostLoad, 'cpus' | 'cpuModel' | 'cpuSpeed'>) =>
 
 const row = (r: Omit<LoadRow, 'level'>): LoadRow => ({ ...r, level: loadLevel(r.allShare) })
 
-// One owner of the CPU / MEM / GPU rows shared by Resources, Factory › Hosts, Settings › System and TUI. Overall is
-// at least duckdock's own: ps and os.cpus(), rss and MemAvailable drift apart; rss counts shared pages again.
+// One owner of the CPU / MEM / GPU rows shared by Resources, Factory › Hosts, Settings › System and TUI. Overall shows
+// what the host measured, even below duckdock's own: ps averages its cpu over time, rss counts shared pages again.
 export function loadRows(s: HostLoad): LoadRow[] {
-  const allCpu = Math.max(s.cpuUsage, s.ownCpu),
-    usedMem = Math.max(s.memTotal - s.memAvailable, s.ownMem),
+  const allCpu = s.cpuUsage,
+    usedMem = s.memTotal - s.memAvailable,
     share = (b: number) => (s.memTotal ? Math.min(1, b / s.memTotal) : 0)
   return [
     row({

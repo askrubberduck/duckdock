@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { availableParallelism, cpus, freemem, hostname, networkInterfaces, release, totalmem, uptime } from 'node:os'
+import { cpus, freemem, hostname, networkInterfaces, release, totalmem, uptime } from 'node:os'
 
 import { z } from 'zod'
 
@@ -96,7 +96,7 @@ async function gpu(): Promise<HostGpu | null> {
 async function sampleLoad(): Promise<{ load: HostLoad; rows: ProcRow[] }> {
   const [rows, memAvailable, hostGpu] = await Promise.all([sampleProcs(), available(), gpu()])
   const cpuUsage = hostCpuUsage(),
-    cores = availableParallelism(),
+    cores = cpus().length,
     c0 = cpus()[0]
   return {
     rows,

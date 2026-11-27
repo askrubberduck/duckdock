@@ -140,7 +140,7 @@ function procItems(
   { setProcs }: { setProcs: HostInfo['setProcs'] },
 ): Item[] {
   const p = procs.host === host ? procs.p : undefined
-  const load = p?.load ?? (sys?.host === host ? sys.s : undefined)
+  const load = (sys?.host === host && sys.s) || p?.load
   const rows = load ? loadRows(load) : null
   const cpu = rows?.[0],
     mem = rows?.[1]

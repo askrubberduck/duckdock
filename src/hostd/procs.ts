@@ -90,7 +90,7 @@ export function buildProcs(
       script = scripts.get(r.pid)
     return {
       ...r,
-      cpu: Math.min(100, Math.round((r.cpu / cores) * 10) / 10),
+      cpu: Math.min(100, r.cpu / cores),
       ...(session && { session }),
       ...(script && { script }),
     }
