@@ -30,7 +30,9 @@ import {
   agentOn,
   HostError,
   layoutOf,
+  feedRelays,
   originKey,
+  projectFeed,
   repoKey,
   TRACKER_SECRETS,
   type AgentKind,
@@ -785,7 +787,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // Project.boardYou: sessions-board.ts sets it once the board's tables exist; till then none.
   // on: the Labs' board turned on (settings.labs); sessions-board.ts sends the wakes it queued. moved: the Labs', the
   // host's or a project's (absent: every chat's) feed moved; sessions-board.ts sends its chats again (Session.feedOff).
-  const board = { you: (_: ProjectId) => 0, on: () => {}, moved: (_?: ProjectId) => {} }
+  // reach: this host's chats came to (true) or left the other hosts of their origins (HostSettings.feed off or 'local').
+  const board = { you: (_: ProjectId) => 0, on: () => {}, moved: (_?: ProjectId) => {}, reach: (_: boolean) => {} }
   // The kits' instructions on this host (hostd/kits.ts sets it once made): every chat's after the style and prompt.
   // The vault's values on its own host (hostd/vault.ts sets it): redacted as the host's own.
   const vault = { values: (): Record<string, string> => ({}), strays: (): [string, string][] => [] }
@@ -925,7 +928,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       ...(f.remote !== DEFAULT_REMOTE && { remote: f.remote }),
       layout,
       ...(eff.subchats && { subchats: true as const }),
-      ...(eff.feed === false && { feed: false as const }),
+      ...((f) => f !== undefined && { feed: f })(projectFeed(host().feed, eff.feed !== false)),
       ...(views.length && { views }),
       ...(you && { boardYou: you }),
     }
@@ -1045,6 +1048,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
     boardOn: () => db.settings('labs').board === true,
     hostFeed: () => host().feed !== false, // HostSettings.feed: off, every chat of this host is out of the feed
+    feedRelays: () => feedRelays(host().feed), // HostSettings.feed 'local': the hub carries no post out or in
     // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
     projectFeed: (projectId: ProjectId) => {
       try {
@@ -1110,10 +1114,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       }
     },
     setHost(p: Params<'settings.setHost'>) {
-      const was = host().feed !== false
-      const v = checkHost(merge(host(), p.patch))
+      const old = host(),
+        v = checkHost(merge(old, p.patch))
+      const reaches = (h: HostSettings) => h.feed !== false && feedRelays(h.feed)
+      if (reaches(old) && !reaches(v)) board.reach(false) // its gone notes while it still relays
       put('host', v)
-      if ((v.feed !== false) !== was) board.moved()
+      if (!reaches(old) && reaches(v)) board.reach(true)
+      if ((v.feed !== false) !== (old.feed !== false)) board.moved()
+      if (feedRelays(v.feed) !== feedRelays(old.feed)) for (const row of db.projects()) observe(row) // Project.feed
       return v
     },
     setLabs(p: Params<'settings.labs'>) {

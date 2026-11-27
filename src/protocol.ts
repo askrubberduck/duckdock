@@ -68,6 +68,13 @@ export const feedOffBy = (
           : s.feedOff === 'chat'
             ? 'chat'
             : undefined
+// HostSettings.feed (DD-244): unset or true, on; false, off; 'local', on for this host alone: the hub carries none of
+// its posts out, brings none in, and gives its chats no handles. A project's feed cannot lift it.
+export type HostFeed = boolean | 'local'
+export const feedRelays = (host: HostFeed | undefined) => host !== 'local'
+// Project.feed as hostd and the mock send it: projectOn, the project's own feed as its layers give it.
+export const projectFeed = (host: HostFeed | undefined, projectOn: boolean): false | 'local' | undefined =>
+  !projectOn ? false : host === 'local' ? 'local' : undefined
 // A post's tags of chats out of the feed, refused (hostd's and the mock's text): name, the chat's @handle or id.
 export const outOfFeed = (out: { name: string; off: FeedOff }[]) =>
   `${out.map((x) => `${x.name} is out of the feed (${x.off === 'host' ? 'off on this host' : x.off === 'chat' ? 'off for it' : `off for its ${x.off}`})`).join('; ')}: untag it`
@@ -867,7 +874,9 @@ export interface Project {
   layout: ProjectLayout // hostd's layoutOf of the gated layers' layout, as views; a change is sent as a project notification
   views?: string[] // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
   subchats?: true // ProjectSettings.subchats as the gated layers give it: a chats layout nests subchats under their parent
-  feed?: false // ProjectSettings.feed as the gated layers give it: its chats are out of the feed
+  // ProjectSettings.feed as the gated layers give it: false, its chats are out of the feed; 'local', its host's feed is
+  // its own (HostSettings.feed, protocol.ts projectFeed): no other host of its origin shares it
+  feed?: false | 'local'
   boardYou?: number // board posts tagging @human since the human last opened the board (board.seen); absent: none
   rank?: number // its place among the host's projects as the human dragged them (project.order); absent: after those, by creation
 }
@@ -974,7 +983,7 @@ export interface MovedChat {
 // An env value that names host secret NAME: hostd puts the secret's value in its place.
 export const secretRef = (name: string) => `\${secret:${name}}`
 // The ${secret:NAME} names env values of these settings use: host, every agent's, project and local layers.
-export const secretNames = (s: HostSettings & ProjectSettings): string[] =>
+export const secretNames = (s: Pick<HostSettings & ProjectSettings, 'env' | 'agents'>): string[] =>
   [
     ...new Set(
       [s.env, ...Object.values(s.agents ?? {}).map((a) => a?.env)]

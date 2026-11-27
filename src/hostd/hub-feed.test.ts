@@ -77,6 +77,13 @@ async function hubOf(ms: Record<string, Awaited<ReturnType<typeof host>>>) {
   line.setEpoch(1)
   return {
     handles: () => raw.query<{ handle: string }, []>('SELECT handle FROM hub_handles').all(),
+    // the hub's feed log sent to name up to its end, and post among it
+    sent: (name: string, post: string) =>
+      raw
+        .query<{ n: number }, [string, string]>(
+          'SELECT COUNT(*) AS n FROM hub_posts, hub_feed_seen s WHERE post = ? AND s.host = ? AND s.seq >= hub_posts.seq',
+        )
+        .get(post, name)!.n > 0,
     joins: () => line.joins(),
     away: async (name: string) => (off.add(name), conns[name]!.close(), await line.joins()),
     back: async (name: string) => (await connect(name), await line.joins()),
@@ -163,4 +170,39 @@ test('two hosts of one origin never hold one handle; one taken off line is renam
   expect(now).toMatchObject({ handle: 'calm-mallard', aliases: ['mallard'] })
   const p = await b.post('@mallard still you')
   expect(p.tags).toContainEqual({ kind: 'chat', ref: away.id })
+}, 60_000)
+
+// DD-244: a host's feed for itself alone. The hub carries none of its posts out and brings none in; the other hosts
+// stop listing its chats. A project's feed on does not lift it; the host's on again relays and lists them again.
+test("a host's feed for this host alone: its posts stay there, others' do not come, and back on both go again", async () => {
+  const a = await host('calm-mallard'),
+    b = await host('calm-pintail')
+  const hub = await hubOf({ a, b })
+  await hub.joins()
+  const listed = async (id: string) =>
+    (await b.c.call<{ chats: { id: string }[] }>('board.read', { token: b.token })).chats.some((x) => x.id === id)
+  const ws = await a.c.call<Workspace>('workspace.create', { project: a.p.id, mode: 'worktree', name: 'swift-goose' })
+  const other = await a.c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
+  await until(async () => (await listed(other.id)) || null) // its hatch relayed
+
+  await a.c.call('settings.setLocal', { project: a.p.id, patch: { feed: true } })
+  await a.c.call('settings.setHost', { patch: { feed: 'local' } })
+  expect((await a.c.call<Project[]>('project.list')).find((x) => x.id === a.p.id)?.feed).toBe('local')
+  await until(async () => !(await listed(other.id)) || null) // its gone relayed
+  fakeSends.length = 0
+  const out = await a.post(`@${other.handle} for this host`)
+  await until(async () => (woke(other) ? true : null)) // the feed works on a
+  const into = await b.post(`@${a.chat.handle} from b`)
+  await until(() => hub.sent('a', into.id) || null) // a took it while local
+
+  await a.c.call('settings.setHost', { patch: { feed: null } })
+  await until(async () => (await listed(a.chat.id)) || null) // its chats' hatches again
+  const back = await b.post('back on')
+  await until(async () => (await a.list()).find((x) => x.id === back.id))
+  const again = await a.post('and from a')
+  await until(async () => (await b.list()).find((x) => x.id === again.id))
+  // the relay keeps its order: what a dropped while local came before these, and never comes
+  expect((await a.list()).some((x) => x.id === into.id)).toBe(false)
+  expect((await b.list()).some((x) => x.id === out.id)).toBe(false)
+  expect(fakeSends.some((x) => x.text.includes('from b'))).toBe(false) // woke nobody on a
 }, 60_000)

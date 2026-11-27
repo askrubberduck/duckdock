@@ -473,19 +473,22 @@ export function hostItems(
           },
         ]
       : []),
-    // the host's own feed (the Labs' on): off, every chat of the host is out of it, whatever a project says
+    // the host's own feed (the Labs' on), cycled on, this host only, off: off, every chat of the host is out of it,
+    // whatever a project says
     ...(feed?.host === host && setFeed
       ? [
           {
-            left: `${t('settings.feed')}: ${t(feed.off ? 'tui.off' : 'tui.on')}`,
+            left: `${t('settings.feed')}: ${t(feed.feed === false ? 'tui.off' : feed.feed === 'local' ? 'settings.host.feedLocal' : 'tui.on')}`,
             right: '↻',
             keep: true,
-            run: () =>
+            run: () => {
+              const next = feed.feed === false ? null : feed.feed === 'local' ? false : ('local' as const)
               void run(
-                call(host, 'settings.setHost', { patch: { feed: feed.off ? null : false } }).then(() =>
-                  setFeed({ host, off: !feed.off }),
+                call(host, 'settings.setHost', { patch: { feed: next } }).then(() =>
+                  setFeed({ host, feed: next ?? undefined }),
                 ),
-              ),
+              )
+            },
           },
         ]
       : []),

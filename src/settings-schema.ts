@@ -439,7 +439,9 @@ export const hostSettings = table({
     TABLE,
   ),
   plan: bool, // new chats start in plan mode (AGENT_TRAITS plan); default true
-  feed: bool, // false: this host's chats are out of the feed, whatever a project says (Session.feedOff 'host'); default true
+  // false: this host's chats are out of the feed, whatever a project says (Session.feedOff 'host'); "local": in it on
+  // this host alone (protocol.ts feedRelays); default true
+  feed: z.union([bool, z.literal('local')], { error: 'true, false or "local"' }),
   stream: bool, // chats show the agent's text as it writes it (Notifications.live); default false
   style, // the writing style before the prompt (STYLES); default "askrubberduck"
   // Under every project's own [factory] (file, local), merged key by key; its on (FactorySettings) turns the line on everywhere.

@@ -428,7 +428,8 @@ export function onPost(c: Pick<Client, 'on'>, host: string, project: ProjectId, 
 // A project of the all-projects feed (DD-239): a sidebar group (one origin on several hosts is one), its feed on. It
 // reads one host's board, the open one's, else its first connected: the hub relays the other hosts' posts to it. on:
 // each connected copy, each read at once (board.seen); you: their posts for the human, the most of them (a relayed
-// post counts on each); n: its colour, by its place.
+// post counts on each); n: its colour, by its place. local: a copy whose host's feed is its own (Project.feed 'local',
+// DD-244), a scope of its own: the hub relays it nothing.
 export interface FeedScope {
   key: string
   name: string
@@ -437,24 +438,40 @@ export interface FeedScope {
   on: { host: string; project: ProjectId }[]
   you: number
   n: number
+  local?: true
 }
 export function feedScopes(hosts: HostState[], cur?: { host: string; project: ProjectId }): FeedScope[] {
+  type Copy = ReturnType<typeof groups>[number]['on'][number]
+  const scope = (key: string, name: string, on: Copy[], local: boolean) => {
+    const main = on.find((x) => x.h.name === cur?.host && x.p.id === cur.project) ?? on[0]
+    return main
+      ? [
+          {
+            key,
+            name,
+            host: main.h.name,
+            project: main.p.id,
+            on: on.map((x) => ({ host: x.h.name, project: x.p.id })),
+            you: Math.max(...on.map((x) => x.p.boardYou ?? 0)),
+            ...(local && { local: true as const }),
+          },
+        ]
+      : []
+  }
   return groups(hosts)
     .flatMap((g) => {
       const on = g.on.filter((x) => x.h.connected && x.p.feed !== false)
-      const main = on.find((x) => x.h.name === cur?.host && x.p.id === cur.project) ?? on[0]
-      return main
-        ? [
-            {
-              key: g.key,
-              name: g.name,
-              host: main.h.name,
-              project: main.p.id,
-              on: on.map((x) => ({ host: x.h.name, project: x.p.id })),
-              you: Math.max(...on.map((x) => x.p.boardYou ?? 0)),
-            },
-          ]
-        : []
+      return [
+        ...scope(
+          g.key,
+          g.name,
+          on.filter((x) => x.p.feed !== 'local'),
+          false,
+        ),
+        ...on
+          .filter((x) => x.p.feed === 'local')
+          .flatMap((x) => scope(`${g.key}\0${x.h.name}/${x.p.id}`, t('board.scopeLocal', { name: g.name }), [x], true)),
+      ]
     })
     .map((s, n) => ({ ...s, n }))
 }
