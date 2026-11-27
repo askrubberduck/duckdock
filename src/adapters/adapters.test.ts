@@ -3772,11 +3772,13 @@ test('antigravity exitPlan: switches mode to default before prompt, restores byp
   withAgy(async (sent) => {
     const c = agyChat({ plan: true, permission: 'bypass', mcp: { command: 'duckdock', args: ['mcp'], env: {} } })
     const a = await c.start
+    // exitPlan right after a plan turn's turn_complete must not trip the mid-turn guard
+    expect((await c.turn(a, 'plan')).at(-1)).toMatchObject({ type: 'turn_complete', proposal: { id: 'plan:c-plan-1' } })
     const es = await c.turn(a, 'plan-perms', undefined, true)
     expect(es.some((e) => e.type === 'approval_request')).toBe(false)
     // exitPlan mid-turn rejects and emits an error
     const hang = a.send('hang')
-    await until(async () => (await sent()).filter((m) => m.method === 'session/prompt').length === 2)
+    await until(async () => (await sent()).filter((m) => m.method === 'session/prompt').length === 3)
     await expect(a.send('later', undefined, true)).rejects.toThrow(
       'finish the current turn before implementing the plan',
     )
@@ -3787,9 +3789,9 @@ test('antigravity exitPlan: switches mode to default before prompt, restores byp
 
     const msgs = await sent()
     const setDefault = msgs.findIndex((m) => m.method === 'session/set_mode' && m.params.modeId === 'default')
-    const firstPrompt = msgs.findIndex((m) => m.method === 'session/prompt')
+    const implPrompt = msgs.findIndex((m) => m.method === 'session/prompt' && m.params.prompt[0]?.text === 'plan-perms')
     expect(setDefault).toBeGreaterThan(-1)
-    expect(setDefault).toBeLessThan(firstPrompt)
+    expect(setDefault).toBeLessThan(implPrompt)
     expect(msgs.filter((m) => m.answer).map((m) => m.result.outcome.optionId)).toEqual([
       'allow',
       'allow',
@@ -3813,6 +3815,42 @@ test('antigravity exitPlan: switches mode to default before prompt, restores byp
       proposal: { id: 'plan:c-plan-1', text: '# Plan\n1. Edit file' },
     })
     await fa.stop()
+
+    // interrupt or beforeTool error before session/set_mode restores plan: true and keeps agy in plan mode
+    const gate = Promise.withResolvers<void>()
+    let failBefore = false
+    const g = agyChat({
+      plan: true,
+      beforeTool: () => (failBefore ? Promise.reject(new Error('checkpoint failed')) : gate.promise),
+    })
+    const ga = await g.start
+    const interrupted = ga.send('go', undefined, true)
+    await ga.interrupt()
+    gate.resolve()
+    await expect(interrupted).rejects.toThrow('interrupted before agy took the text')
+    expect(g.got).toContainEqual({ type: 'plan', on: true })
+
+    g.got.length = 0
+    failBefore = true
+    await expect(ga.send('go', undefined, true)).rejects.toThrow('checkpoint failed')
+    await until(() => g.got.some((e) => e.type === 'turn_complete'))
+    expect(g.got).toContainEqual({ type: 'plan', on: true })
+    expect(g.got.some((e) => e.type === 'error' && e.message.includes('checkpoint failed'))).toBe(true)
+
+    // mid-turn exitPlan while in plan mode also restores plan: true
+    failBefore = false
+    g.got.length = 0
+    const active = ga.send('hang')
+    await until(async () =>
+      (await sent()).some((m) => m.method === 'session/prompt' && m.params.prompt[0]?.text === 'hang'),
+    )
+    await expect(ga.send('impl', undefined, true)).rejects.toThrow(
+      'finish the current turn before implementing the plan',
+    )
+    expect(g.got).toContainEqual({ type: 'plan', on: true })
+    await ga.interrupt()
+    await expect(active).rejects.toThrow('the turn ended before agy took the text')
+    await ga.stop()
   }))
 
 test("codex shared: chats of one env share one app-server, each its own thread's events; the last stop ends it", async () => {

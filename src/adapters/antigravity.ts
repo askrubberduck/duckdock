@@ -62,7 +62,7 @@ const TURN: ReadonlySet<unknown> = new Set([
   'tool_call_update',
   'plan',
 ])
-type ToolCall = Extract<AgyUpdate, { sessionUpdate: 'tool_call' }>
+type ToolCall = Extract<AgyUpdate, { sessionUpdate: 'tool_call' | 'tool_call_update' }>
 const nameOf = (c: Omit<ToolCall, 'sessionUpdate'>, st: AgyState) => toolName(c.name ?? c.title ?? 'tool', st)
 
 // The streamed message and thought, whole, once something else comes (a tool call, the turn's end).
@@ -90,7 +90,10 @@ const diffOf = (c: Omit<ToolCall, 'sessionUpdate'>): FileDiff[] =>
       : [],
   )
 
-function mapUpdate(u: AgyUpdate, st: AgyState): AdapterEvent[] {
+// One session/update's params as events; none for an update duckdock does not read. A bad one throws.
+export function mapAgyUpdate(params: unknown, st: AgyState, onDone?: (u: ToolCall) => void): AdapterEvent[] {
+  if (!AGY_UPDATES.has(agyPeek.safeParse(params).data?.update?.sessionUpdate)) return []
+  const u = parse(agyUpdateParams, params, 'agy session/update').update
   switch (u.sessionUpdate) {
     // each chunk also as it comes (a delta of the block), the block whole at its flush; a block of blanks so far sends
     // nothing (its flush shows nothing to replace it), then all it held with its first word
@@ -150,13 +153,8 @@ function mapUpdate(u: AgyUpdate, st: AgyState): AdapterEvent[] {
   }
   st.tools.delete(id)
   const isError = u.status === 'failed'
+  if (!isError) onDone?.(u)
   return [...out, { type: 'tool_result', id, output, isError, ...(!isError && capDiff(diffOf(u))) }]
-}
-
-// One session/update's params as events; none for an update duckdock does not read. A bad one throws.
-export function mapAgyUpdate(params: unknown, st: AgyState): AdapterEvent[] {
-  if (!AGY_UPDATES.has(agyPeek.safeParse(params).data?.update?.sessionUpdate)) return []
-  return mapUpdate(parse(agyUpdateParams, params, 'agy session/update').update, st)
 }
 
 // `agy models`: "id\tName" lines (after a "Fetching…" line on stderr). The effort is part of the id.
@@ -311,35 +309,27 @@ export const antigravity: AdapterFactory = async (opts) => {
   const asks = new Map<string, (d: ApprovalDecision | null) => void>()
 
   const received = () => heard && (heard.resolve(), (heard = null), opts.emit({ type: 'turn_started' }))
+  const notePlan = (u: ToolCall) => {
+    if (!plan || opts.readOnly || (u.kind !== 'edit' && kindOf(nameOf(u, st)) !== 'edit')) return
+    const input = agyArtifactInput.safeParse(u.rawInput).data
+    const diff = u.content?.find((x) => x.type === 'diff')
+    const path = input?.Path ?? diff?.path
+    const fb = input?.ArtifactMetadata?.RequestFeedback
+    if (fb === true && path) planPaths.add(path)
+    else if (fb === false && path) planPaths.delete(path)
+    if (fb === true || (fb == null && !!path && planPaths.has(path))) {
+      const text = diff?.newText ?? input?.Content ?? ''
+      if (text.trim()) proposal = { id: `plan:${u.toolCallId}`, text }
+    }
+  }
   function onUpdate(params: unknown) {
     // The prompt's receipt: its turn's first update (agy echoes the prompt first), not one a set_* left behind.
-    const kind = agyPeek.safeParse(params).data?.update?.sessionUpdate
-    if (TURN.has(kind)) received()
-    if (!AGY_UPDATES.has(kind)) return
-    let u: AgyUpdate
+    if (TURN.has(agyPeek.safeParse(params).data?.update?.sessionUpdate)) received()
+    let es: AdapterEvent[]
     try {
-      u = parse(agyUpdateParams, params, 'agy session/update').update
+      es = mapAgyUpdate(params, st, notePlan)
     } catch (e) {
       return opts.emit({ type: 'error', message: `antigravity: ${(e as Error).message}` })
-    }
-    const es = mapUpdate(u, st)
-    if (
-      (u.sessionUpdate === 'tool_call' || u.sessionUpdate === 'tool_call_update')
-      && u.status === 'completed'
-      && plan
-      && !opts.readOnly
-      && (u.kind === 'edit' || kindOf(nameOf(u, st)) === 'edit')
-    ) {
-      const input = agyArtifactInput.safeParse(u.rawInput).data
-      const diff = u.content?.find((x) => x.type === 'diff')
-      const path = input?.Path ?? diff?.path
-      const fb = input?.ArtifactMetadata?.RequestFeedback
-      if (fb === true && path) planPaths.add(path)
-      else if (fb === false && path) planPaths.delete(path)
-      if (fb === true || (fb == null && !!path && planPaths.has(path))) {
-        const text = diff?.newText ?? input?.Content ?? ''
-        if (text.trim()) proposal = { id: `plan:${u.toolCallId}`, text }
-      }
     }
     for (const e of es) {
       if (e.type === 'plan' && !e.on && opts.readOnly) {
@@ -462,8 +452,12 @@ export const antigravity: AdapterFactory = async (opts) => {
       return sessionId
     },
     send(text, images, exitPlan) {
+      const restorePlan = () => {
+        if (exitPlan && plan && !opts.readOnly && !stopped) opts.emit({ type: 'plan', on: true })
+      }
       if (exitPlan && prompting) {
         const err = new Error('finish the current turn before implementing the plan')
+        restorePlan()
         opts.emit({ type: 'error', message: `antigravity: ${err.message}` })
         return Promise.reject(err)
       }
@@ -477,14 +471,12 @@ export const antigravity: AdapterFactory = async (opts) => {
         .then(() => turn)
         .then(() => (live() ? opts.beforeTool() : undefined))
         .then(async () => {
-          if (!live()) return took.reject(new Error('antigravity: interrupted before agy took the text'))
+          if (!live()) {
+            restorePlan()
+            return took.reject(new Error('antigravity: interrupted before agy took the text'))
+          }
           if (exitPlan && plan && !opts.readOnly) {
-            try {
-              await call('session/set_mode', { sessionId, modeId: 'default' })
-            } catch (err) {
-              if (!stopped) opts.emit({ type: 'plan', on: true })
-              throw err
-            }
+            await call('session/set_mode', { sessionId, modeId: 'default' })
             plan = false
             planPaths.clear()
             proposal = undefined
@@ -494,6 +486,12 @@ export const antigravity: AdapterFactory = async (opts) => {
           prompting = true
           proposal = undefined
           heard = took
+          const endPrompt = () => {
+            prompting = cancelling = false
+            proposal = undefined
+            heard?.reject(new Error('antigravity: the turn ended before agy took the text'))
+            heard = null
+          }
           turn = call('session/prompt', { sessionId, prompt: agyPrompt(text, images) })
             .then((r) => {
               const { stopReason, usage: u } = parse(agyResult.prompt, r, 'agy session/prompt')
@@ -506,7 +504,7 @@ export const antigravity: AdapterFactory = async (opts) => {
                 cacheWrite: u.cachedWriteTokens ?? 0,
               }
               const ready = stopReason === 'end_turn' && plan && !opts.readOnly ? proposal : undefined
-              proposal = undefined
+              endPrompt()
               done({
                 type: 'turn_complete',
                 ...(model && { model }),
@@ -515,22 +513,18 @@ export const antigravity: AdapterFactory = async (opts) => {
               })
             })
             // agy gone: its exit event says so
-            .catch((err: Error) =>
-              ended
-                ? done()
-                : done(
-                    { type: 'error', message: `antigravity: ${err.message}` },
-                    { type: 'turn_complete', ...(model && { model }) },
-                  ),
-            )
-            .finally(() => {
-              prompting = cancelling = false
-              proposal = undefined
-              heard?.reject(new Error('antigravity: the turn ended before agy took the text'))
-              heard = null
+            .catch((err: Error) => {
+              endPrompt()
+              if (ended) done()
+              else
+                done(
+                  { type: 'error', message: `antigravity: ${err.message}` },
+                  { type: 'turn_complete', ...(model && { model }) },
+                )
             })
         })
         .catch((err) => {
+          restorePlan()
           took.reject(err)
           if (!live()) return
           waiting--

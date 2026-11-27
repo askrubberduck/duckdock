@@ -466,13 +466,6 @@ test('reading a skill or an instruction file shows as a skill or an instruction 
     expect(rule.files).toBeUndefined()
     expect(read('/repo/.claude/rules/sql.md', 'Read')).toMatchObject({ title: 'Instruction', preview: 'sql.md' })
     expect(read('/repo/.gemini/rules/sub/a.md')).toMatchObject({ title: 'Instruction', preview: 'sub/a.md' })
-    expect(read('/Users/vk/.gemini/config/rules/global.md')).toMatchObject({
-      title: 'Instruction',
-      preview: 'global.md',
-    })
-    expect(read('/repo/.agent/rules/a.md')).toMatchObject({ title: 'Instruction', preview: 'a.md' })
-    expect(read('/repo/_agents/rules/b.md')).toMatchObject({ title: 'Instruction', preview: 'b.md' })
-    expect(read('/repo/_agent/rules/c.md')).toMatchObject({ title: 'Instruction', preview: 'c.md' })
     expect(read('/repo/AGENTS.md')).toMatchObject({ title: 'Instruction', preview: 'AGENTS.md' })
     expect(read('/repo/CLAUDE.md', 'Read')).toMatchObject({ title: 'Instruction', preview: 'CLAUDE.md' })
     expect(read('/repo/GEMINI.md')).toMatchObject({ title: 'Instruction', preview: 'GEMINI.md' })

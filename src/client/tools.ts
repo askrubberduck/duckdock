@@ -20,7 +20,6 @@ import {
   type TicketBefore,
   type UserOrigin,
 } from '../protocol.ts'
-import { commandOf } from '../rules.ts'
 import { TRACKER_NAME } from '../tickets-shared.ts'
 import { uploaded } from './attach.ts'
 import { rows, summary } from './store.ts'
@@ -607,7 +606,8 @@ export function askWhat(input: unknown) {
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const files = Array.isArray(o.files) ? o.files.filter((f): f is string => typeof f === 'string') : []
   return (
-    str(commandOf(input))
+    str(o.command)
+    ?? str(o.CommandLine)
     ?? (typeof input === 'string' ? input : files.length ? files.join('\n') : JSON.stringify(input, null, 2))
   )
 }

@@ -69,11 +69,11 @@ function unwrap(ws: string[], out: { parts: string[][]; unsafe: boolean }) {
   if (rest[0]!.includes('/') || RUNS.has(base(rest[0]!)) || rest.some((w) => EXECS.has(w))) out.unsafe = true
   out.parts.push([base(rest[0]!), ...rest.slice(1)])
 }
-// A request's command line: its command (claude, codex) or CommandLine (antigravity).
+// A request's command line: its command (claude, codex), or a shell ask's patterns (opencode's, one command each).
 export function commandOf(input: unknown): string | undefined {
   if (!input || typeof input !== 'object') return
-  const o = input as { command?: unknown; CommandLine?: unknown }
-  return typeof o.command === 'string' ? o.command : typeof o.CommandLine === 'string' ? o.CommandLine : undefined
+  const o = input as { command?: unknown }
+  return typeof o.command === 'string' ? o.command : undefined
 }
 // The commands a line runs, as rules read them; unsafe: none may be allowed. null: no command.
 export function lineOf(cmd: string) {
