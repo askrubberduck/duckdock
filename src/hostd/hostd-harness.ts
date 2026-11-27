@@ -810,7 +810,7 @@ export function fakeFetch(match: RegExp, answer: (r: Req) => unknown) {
       const r: Req = {
         url: String(url),
         method: init?.method ?? 'GET',
-        auth: (init?.headers as Record<string, string> | undefined)?.authorization,
+        auth: new Headers(init?.headers).get('authorization') ?? undefined,
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       }
       calls.push(r)

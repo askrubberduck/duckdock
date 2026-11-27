@@ -237,13 +237,7 @@ function jira({ url, method, body }: Req): unknown {
 }
 const calls = fakeFetch(/^https:\/\/(acme\.atlassian\.net|api\.linear\.app)\//, (r) => (answer ? answer(r) : jira(r)))
 beforeEach(seed)
-// The harness reads the authorization header in lower case; tickets.ts sends Authorization (HTTP: either).
-const lower = (url: string, init?: RequestInit) =>
-  fetch(url, {
-    ...init,
-    headers: Object.fromEntries(Object.entries(init?.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v])),
-  })
-const tickets = (c: Trackers) => createTickets(() => c, lower)
+const tickets = (c: Trackers) => createTickets(() => c)
 const keys = (ts?: { key: string }[]) => ts?.map((x) => x.key)
 const path = (c: Req) => c.url.replace(`${S}/rest/api/3`, '')
 const writes = () => calls.filter((c) => c.method !== 'GET')

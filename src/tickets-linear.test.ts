@@ -87,13 +87,13 @@ function seed() {
     branchName: 'me/eng-1-fix-login',
     creator: 'Ann',
     labels: ['bug'],
-    createdAt: '2026-09-30',
+    createdAt: '2026-09-30T09:00:00.000Z',
     updatedAt: '2026-10-02T00:00:00.000Z',
     parent: 'ENG-0',
     description: 'Body **md**',
     comments: [
-      { id: 'c-0', body: 'later', createdAt: '2026-10-03', user: 'B' },
-      { id: 'c-00', body: 'first', createdAt: '2026-10-01', user: 'A' },
+      { id: 'c-0', body: 'later', createdAt: '2026-10-03T10:00:00.000Z', user: 'B' },
+      { id: 'c-00', body: 'first', createdAt: '2026-10-01T10:00:00.000Z', user: 'A' },
     ],
   })
   put('ENG-0', 'Logins')
@@ -188,7 +188,7 @@ function linear({ body: { query: q, variables: v } }: Req): unknown {
   if (q.includes('commentCreate')) {
     const i = byId(v.input.issueId)!,
       id = `c-${i.comments.length + 1}`
-    i.comments.push({ id, body: v.input.body, createdAt: '2026-10-09', user: 'Me' })
+    i.comments.push({ id, body: v.input.body, createdAt: '2026-10-09T10:00:00.000Z', user: 'Me' })
     return ok('commentCreate', { comment: { id } })
   }
   if (q.includes('commentUpdate')) {
@@ -229,13 +229,7 @@ function linear({ body: { query: q, variables: v } }: Req): unknown {
 }
 const calls = fakeFetch(/^https:\/\/api\.linear\.app\//, (r) => (answer ? answer(r) : linear(r)))
 beforeEach(seed)
-// The harness reads the authorization header in lower case; tickets.ts sends Authorization (HTTP: either).
-const lower = (url: string, init?: RequestInit) =>
-  fetch(url, {
-    ...init,
-    headers: Object.fromEntries(Object.entries(init?.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v])),
-  })
-const tickets = (c: Trackers) => createTickets(() => c, lower)
+const tickets = (c: Trackers) => createTickets(() => c)
 const keys = (ts?: { key: string }[]) => ts?.map((x) => x.key)
 const mutations = () => calls.filter((c) => String(c.body?.query).startsWith('mutation'))
 
@@ -264,7 +258,7 @@ describe('a Linear ticket from the list to its links', () => {
           priority: 2,
           branch: 'me/eng-1-fix-login',
           updatedAt: '2026-10-02T00:00:00.000Z',
-          createdAt: '2026-09-30',
+          createdAt: '2026-09-30T09:00:00.000Z',
         },
       ],
       fetchedAt: r.fetchedAt,
@@ -287,7 +281,7 @@ describe('a Linear ticket from the list to its links', () => {
       'High',
       ['bug'],
       'Ann',
-      '2026-09-30',
+      '2026-09-30T09:00:00.000Z',
       'ENG-0',
       'Logins',
     ])
