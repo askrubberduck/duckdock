@@ -1,0 +1,964 @@
+// The factory's landing (factory-release.ts): the merge facts and their serial queue, the held window, a revert's
+// escape, the release. Scripted agents, a fake gh, a real origin the test pushes to.
+import { afterEach, describe, expect, test } from 'bun:test'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Session } from '../protocol.ts'
+import { wilson } from '../stats.ts'
+import { openDb } from './db.ts'
+import { git } from './git.ts'
+import { aTick, cleanup, commit, fakeGh, line, polls, temp, until } from './hostd-harness.ts'
+
+afterEach(cleanup)
+const { apiIs, ghCalls, ghReset, ghViews, landedIs, prIs } = fakeGh()
+
+// Merge by rule ([factory.merge], factory.ts mergeWait, mergeStep): each fact missing holds the pr item with its reason
+// on the ticket's status; all met, hostd readies and squash-merges the PR at the run's sha. Scripted agents, a fake gh.
+describe('merge', () => {
+  const URL = 'https://github.com/o/r/pull/7'
+  const GREEN = [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }]
+
+  // An item at pr under the rule (none: no [factory.merge]); pass: the reviewer's pass on its sha recorded (M1); view: GitHub's PR.
+  async function atPr(merge: object | null, more: object = {}, pass = true) {
+    ghReset()
+    const l = await line('commit', { ...(merge && { merge }), ...more })
+    await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // the line comments on tickets of a trusted project
+    await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
+    await l.reach('ENG-1', more && 'protected' in more ? 'waiting-human' : 'pr')
+    const db = openDb(l.home).raw,
+      sha = (db.query('SELECT sha FROM factory_items').get() as { sha: string }).sha
+    if (pass)
+      db.query(
+        "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT ?, 'ENG-1', 1, round, ?, 1, '[]', 0 FROM factory_items",
+      ).run(l.p.id, sha)
+    const view = (o: object = {}) =>
+      prIs({
+        state: 'OPEN',
+        headRefOid: sha,
+        baseRefName: 'main',
+        isDraft: true,
+        mergeable: 'MERGEABLE',
+        statusCheckRollup: GREEN,
+        ...o,
+      })
+    const status = () => l.tk.asks.filter((x) => x.op === 'comment').at(-1)?.args.text ?? ''
+    const waits = (fact: string) =>
+      until(() => (status().includes(`Merge: waits for ${fact}`) ? status() : null), 10_000, `waits for ${fact}`)
+    const merges = () => ghCalls().filter((x) => x.startsWith('pr ready') || x.startsWith('pr merge'))
+    // Wait out a PR poll that read the rows before a test's edit: serial lets one gh view of ENG-1 run at a time, so its
+    // second from now comes from a poll begun after the edit. Before view(), no poll can merge.
+    const fresh = async () => {
+      const n = ghViews(URL)
+      await until(() => (ghViews(URL) >= n + 2 ? true : null), 10_000, 'a poll after the edit')
+    }
+    return { ...l, db, sha, view, status, waits, merges, fresh }
+  }
+
+  test('no [factory.merge]: a PR with every fact met stays a draft, never merged', async () => {
+    const { view, merges, item } = await atPr(null)
+    view()
+    await polls(8) // several polls
+    expect([merges(), (await item('ENG-1')).state]).toEqual([[], 'pr'])
+  })
+
+  test("DD-104: M1 is this round's last reviewer's pass: an earlier seat's, or an earlier round's, is not enough", async () => {
+    const { c, p, view, waits, sha, db } = await atPr({}, {}, false)
+    const at = sha.slice(0, 12)
+    await c.call('settings.setLocal', {
+      project: p.id,
+      patch: { factory: { classes: { standard: { reviewers: 2 } } } },
+    })
+    const put = (seat: number, round: string) =>
+      db
+        .query(
+          `INSERT INTO factory_verdicts (project, key, run, round, seat, sha, pass, criteria, ts) SELECT project, key, 1, ${round}, ?, sha, 1, '[]', 0 FROM factory_items`,
+        )
+        .run(seat)
+    put(0, 'round')
+    put(1, 'round + 1')
+    view()
+    await waits(`M1 (no reviewer pass on every criterion at ${at})`)
+    put(1, 'round')
+    view({ headRefOid: 'b'.repeat(40) })
+    await waits(`M2 (the PR head is bbbbbbbbbbbb, not ${at})`)
+  })
+
+  test("each missing fact holds the merge with its reason, in order; all met: ready, then squash at the run's sha", async () => {
+    const { view, waits, merges, sha, db, tk, reach } = await atPr({}, {}, false)
+    const at = sha.slice(0, 12)
+    view()
+    await waits(`M1 (no reviewer pass on every criterion at ${at})`)
+    db.query(
+      "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, round, sha, 1, '[]', 0 FROM factory_items",
+    ).run()
+    view({ headRefOid: 'b'.repeat(40) })
+    await waits(`M2 (the PR head is bbbbbbbbbbbb, not ${at})`)
+    view({ statusCheckRollup: [] })
+    await waits(`M3 (CI: no checks on ${at} yet)`)
+    view({
+      statusCheckRollup: [
+        ...GREEN,
+        { name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE' },
+        { name: 'e2e', status: 'IN_PROGRESS' },
+      ],
+    })
+    await waits(`M3 (CI: 1 failing, 1 pending on ${at})`)
+    view()
+    apiIs({
+      data: {
+        repository: {
+          pullRequest: {
+            reviews: { nodes: [] },
+            reviewThreads: { nodes: [{ isResolved: true }, { isResolved: false }] },
+          },
+        },
+      },
+    })
+    await waits('M4 (1 unresolved review thread)')
+    apiIs({
+      data: {
+        repository: { pullRequest: { reviews: { nodes: [{ commit: { oid: sha } }] }, reviewThreads: { nodes: [] } } },
+      },
+    })
+    await waits(`M4 (changes requested on ${at})`)
+    apiIs(null)
+    tk.put('ENG-1', 'x\n\n## Acceptance criteria\n- something else')
+    await waits("M7 (the ticket's kind or criteria changed since the run read them)")
+    tk.put('ENG-1', 'x', { category: 'canceled' })
+    await waits('M8 (the ticket is canceled)')
+    tk.put('ENG-1', 'x')
+    view({ mergeable: 'UNKNOWN' })
+    await waits('M9 (GitHub: unknown)')
+    expect(merges()).toEqual([])
+    view()
+    await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
+    expect(merges()).toEqual([`pr ready ${URL}`, `pr merge ${URL} --squash --match-head-commit ${sha}`])
+    prIs({ state: 'MERGED', mergeCommit: { oid: 'c'.repeat(40) }, baseRefName: 'main' })
+    expect((await reach('ENG-1', 'merged')).heldUntil).toBeGreaterThan(Date.now()) // the held window as any merge
+  }, 30_000)
+
+  test("a merge wait journals a note once its code changes: not once a poll, nor once its text's details", async () => {
+    const { view, waits, sha, list, db } = await atPr({}, {}, false)
+    const at = sha.slice(0, 12)
+    view()
+    await waits(`M1 (no reviewer pass on every criterion at ${at})`)
+    db.query(
+      "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, round, sha, 1, '[]', 0 FROM factory_items",
+    ).run()
+    view({ statusCheckRollup: [] })
+    await waits(`M3 (CI: no checks on ${at} yet)`)
+    view({ statusCheckRollup: [...GREEN, { name: 'e2e', status: 'IN_PROGRESS' }] })
+    await waits(`M3 (CI: 1 pending on ${at})`) // M3 still: its new text, no note
+    view({ mergeable: 'UNKNOWN' })
+    await waits('M9 (GitHub: unknown)')
+    const notes = (await list()).log.filter((l) => l.from === 'pr' && l.to === 'pr' && l.reason?.startsWith('waits'))
+    expect(notes.map((l) => l.reason)).toEqual([
+      `waits for M1 (no reviewer pass on every criterion at ${at})`,
+      `waits for M3 (CI: no checks on ${at} yet)`,
+      'waits for M9 (GitHub: unknown)',
+    ])
+  }, 30_000)
+
+  test("DD-131: a project's PRs merge one at a time, in factory.list's mergeQueue order", async () => {
+    const { c, p, view, merges, sha, db, item, fresh } = await atPr({})
+    // A second PR before it: ENG-0 ranks first; its M1 never met, it holds ENG-1
+    db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
+    db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', why = ?", [
+      JSON.stringify({ code: 'pr', args: { url: 'https://github.com/o/r/pull/8', n: '8' } }),
+    ])
+    db.run('INSERT INTO factory_items SELECT * FROM t')
+    await fresh()
+    view()
+    const wait = 'waits for ENG-0 (merge queue)'
+    await until(async () => ((await item('ENG-1')).mergeWhy?.args.key === 'ENG-0' ? true : null), 10_000, wait)
+    expect((await c.call('factory.list', {})).mergeQueue[p.id]).toEqual(['ENG-0', 'ENG-1'])
+    expect(merges()).toEqual([])
+    db.run("UPDATE factory_items SET state = 'closed' WHERE key = 'ENG-0'")
+    await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
+    expect(merges()).toEqual([`pr ready ${URL}`, `pr merge ${URL} --squash --match-head-commit ${sha}`])
+    expect((await c.call('factory.list', {})).mergeQueue[p.id]).toEqual(['ENG-1'])
+  }, 30_000)
+
+  test("signoff always: waits for the human's accept on its sha (M6); admin merges with --admin", async () => {
+    const { c, p, view, waits, merges, sha, item } = await atPr({ signoff: 'always', admin: true })
+    view({ isDraft: false })
+    await waits(`M6 (the human's accept on ${sha.slice(0, 12)})`)
+    expect(await item('ENG-1')).toMatchObject({
+      sha,
+      signed: null,
+      mergeWhy: { code: 'M6', args: { sha: sha.slice(0, 12) } },
+    }) // the clients' Accept
+    expect((await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })).signed).toBe(sha)
+    await until(() => (merges().length ? true : null), 10_000, 'the merge')
+    expect(merges()).toEqual([`pr merge ${URL} --squash --match-head-commit ${sha} --admin`]) // not a draft: no ready
+  }, 30_000)
+
+  test("a protected path: merged only with the human's accept on that sha (M5), which a resolve to pr records", async () => {
+    const { c, p, view, waits, merges, reach, db, sha, fresh } = await atPr({}, { protected: ['f*.txt'] })
+    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'pr' })
+    await reach('ENG-1', 'pr')
+    db.query('UPDATE factory_items SET signed = NULL').run() // as if accepted on another sha
+    await fresh()
+    view()
+    await waits(`M5 (protected paths changed: f1.txt: the human's accept on ${sha.slice(0, 12)})`)
+    expect(merges()).toEqual([])
+    await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })
+    await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
+  }, 30_000)
+
+  test("a started item's open blocker holds its merge; once the blocker's ticket is done, it merges", async () => {
+    const { view, waits, merges, tk } = await atPr({})
+    tk.put('ENG-1', 'x', { blockedBy: ['ENG-9'] })
+    view()
+    await waits('ENG-9 (Todo)')
+    expect(merges()).toEqual([])
+    tk.put('ENG-1', 'x', { blockedBy: [{ key: 'ENG-9', category: 'done', state: 'Done' }] })
+    await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
+  }, 30_000)
+
+  test('serial: a code item starts only once its project has no PR open', async () => {
+    const { c, p, db, reach, item } = await atPr({ serial: true })
+    await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
+    await reach('ENG-2', 'queued')
+    await aTick() // several ticks
+    await aTick()
+    expect((await item('ENG-2')).state).toBe('queued')
+    db.run("UPDATE factory_items SET state = 'closed' WHERE key = 'ENG-1'")
+    await reach('ENG-2', 'pr')
+  }, 30_000)
+
+  test("a stuck head (the human's M6) yields: the PR behind it merges first", async () => {
+    const { view, merges, sha, db, item } = await atPr({})
+    // ENG-0 ranks first and waits for the human's accept: stuck
+    db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
+    db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', merge_why = ?", [
+      JSON.stringify({ code: 'M6', args: { sha: 'aaaaaaaaaaaa' } }),
+    ])
+    db.run('INSERT INTO factory_items SELECT * FROM t')
+    db.run("UPDATE factory_items SET merge_why = NULL WHERE key = 'ENG-1'")
+    view()
+    await until(() => (merges().some((x) => x.startsWith(`pr merge ${URL}`)) ? true : null), 10_000, 'ENG-1 merged')
+    expect(merges()).toContain(`pr merge ${URL} --squash --match-head-commit ${sha}`)
+    expect((await item('ENG-0')).state).toBe('pr')
+  }, 30_000)
+
+  test('a head in conflict with the base goes back to its builder, told to merge the base in', async () => {
+    const { view, list, a } = await atPr({})
+    view({ mergeable: 'CONFLICTING' })
+    await until(
+      async () => ((await list()).log.some((l) => l.from === 'pr' && l.to === 'working') ? true : null),
+      10_000,
+      'back to the builder',
+    )
+    expect((await list()).log.find((l) => l.from === 'pr' && l.to === 'working')?.reason).toBe(
+      'the PR conflicts with main: the builder merges it',
+    )
+    expect(a.sends.at(-1)).toContain('merge origin/main into this branch')
+  }, 30_000)
+
+  test('a head behind the base is updated; its new head on the same patch keeps the review and merges', async () => {
+    const { view, merges, sha, db, src, list, item } = await atPr({})
+    const dir = (
+      db.query('SELECT w.dir FROM workspaces w JOIN factory_items i ON i.workspace = w.id').get() as {
+        dir: string
+      }
+    ).dir
+    writeFileSync(join(src, 'other.txt'), 'x\n')
+    await git(src, ['add', 'other.txt'])
+    await commit(src, 'other')
+    await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+    view()
+    await until(() => (ghCalls().some((x) => x.startsWith(`pr update-branch ${URL}`)) ? true : null), 10_000, 'updated')
+    // GitHub's update: a merge of main into the PR's branch
+    await git(dir, ['fetch', '-q', 'origin'])
+    await git(dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'merge', '-q', '--no-edit', 'origin/main'])
+    const head = (await git(dir, ['rev-parse', 'HEAD'])).trim()
+    await git(dir, ['push', '-q', 'origin', `${head}:refs/heads/updated`])
+    await git(dir, ['reset', '-q', '--hard', sha])
+    view({ headRefOid: head })
+    await until(() => (merges().some((x) => x.includes(head)) ? true : null), 10_000, 'merged at the new head')
+    expect((await item('ENG-1')).sha).toBe(head)
+    expect((await list()).log.some((l) => l.reason?.startsWith('updated from the base, same patch'))).toBe(true)
+    expect((await list()).log.some((l) => l.from === 'pr' && l.to === 'reviewing')).toBe(false)
+  }, 30_000)
+
+  test("test: the project's scripts on the head's sha, after the setup; a failure holds it (M3)", async () => {
+    const { c, p, view, waits, merges, sha } = await atPr({ test: ['t'] })
+    await c.call('settings.setLocal', {
+      project: p.id,
+      patch: { scripts: { setup: 'touch .set-up', run: { t: { command: 'test -e .set-up && exit 4' } } } },
+    })
+    view()
+    await waits(`M3 (the test on the base failed at ${sha.slice(0, 12)}: t: exit 4)`)
+    expect(merges()).toEqual([])
+  }, 30_000)
+
+  // A test's result is kept by all its run executes: the same sha with another command runs again.
+  test('test: a script edited after a failure runs again on the same sha', async () => {
+    const { c, p, view, waits, merges, sha } = await atPr({ test: ['t'] })
+    await c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { t: { command: 'exit 4' } } } } })
+    view()
+    await waits(`M3 (the test on the base failed at ${sha.slice(0, 12)}: t: exit 4)`)
+    await c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { t: { command: 'true' } } } } })
+    view()
+    await until(() => (merges().length === 2 ? true : null), 15_000, 'the merge')
+  }, 30_000)
+
+  test('test: a passing run merges the head', async () => {
+    const { c, p, view, merges, sha } = await atPr({ test: ['t'] })
+    await c.call('settings.setLocal', {
+      project: p.id,
+      patch: { scripts: { setup: 'touch .set-up', run: { t: { command: 'test -e .set-up' } } } },
+    })
+    view()
+    await until(() => (merges().length === 2 ? true : null), 15_000, 'the merge')
+    expect(merges().at(-1)).toBe(`pr merge ${URL} --squash --match-head-commit ${sha}`)
+  }, 30_000)
+})
+
+// The factory line's outcomes (factory.ts prPoll's held window, escape, metrics): on scripted agents, a fake gh and
+// a real origin the test pushes reverts to.
+describe('held window', () => {
+  const DAY = 86_400_000
+
+  // An item through to merged, with SHA as its landed commit; pr: more of GitHub's view (its base branch, origin's main by
+  // default; absent: the workspace's). base: where reverts go.
+  async function merged(
+    o: object = {},
+    sha = 'a'.repeat(40),
+    pr: { baseRefName?: string; mergedAt?: string } = { baseRefName: 'main' },
+  ) {
+    const l = await line('commit', o)
+    await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
+    await l.reach('ENG-1', 'pr')
+    prIs({ state: 'MERGED', mergeCommit: { oid: sha }, ...pr })
+    const it = await l.reach('ENG-1', 'merged')
+    prIs(null)
+    const base = pr.baseRefName ?? (await l.c.call<Session[]>('session.list'))[0]!.workspace.baseBranch!
+    // A commit on origin's base branch, committed at `at`: a revert of sha unless msg says otherwise.
+    const revert = async (at = new Date(), to = base, msg = `Revert "x"\n\nThis reverts commit ${sha}.`) => {
+      await git(l.src, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', msg], {
+        GIT_COMMITTER_DATE: at.toISOString(),
+      })
+      await git(l.src, ['push', '-q', 'origin', `HEAD:refs/heads/${to}`])
+      return (await git(l.src, ['rev-parse', 'HEAD'])).trim()
+    }
+    const end = (ms: number) => openDb(l.home).raw.query('UPDATE factory_items SET held_until = ?').run(ms)
+    return { ...l, it, sha, revert, end }
+  }
+
+  test("merged is held for heldDays from GitHub's merge time; once the window passes without a revert it is kept", async () => {
+    const at = new Date(Date.now() - 2 * DAY).toISOString() // merged while hostd was down
+    const { it, reach, list, c, p } = await merged({ heldDays: 3 }, undefined, { baseRefName: 'main', mergedAt: at })
+    expect(it.heldUntil).toBe(Date.parse(at) + 3 * DAY)
+    await polls(3) // polls past it: in its window
+    expect((await list()).items[0]!.state).toBe('merged')
+    // heldDays changed: the window's end moves with it, longer, then shorter than its age
+    await c.call('settings.setLocal', { project: p.id, patch: { factory: { heldDays: 5 } } })
+    await until(
+      async () => ((await list()).items[0]!.heldUntil === Date.parse(at) + 5 * DAY ? true : null),
+      5_000,
+      'held 5d',
+    )
+    await c.call('settings.setLocal', { project: p.id, patch: { factory: { heldDays: 1 } } })
+    await reach('ENG-1', 'kept')
+    expect((await list()).log.map((l) => l.to).slice(-2)).toEqual(['merged', 'kept'])
+  }, 30_000)
+
+  type Merged = Awaited<ReturnType<typeof merged>>
+  // A revert of the landed SHA within the window escapes it, the revert named, wherever its base is read from.
+  test.each([
+    [
+      'a revert of the landed SHA on the base branch within the window escapes it, with the revert named',
+      { baseRefName: 'main' },
+      'main',
+      null,
+    ],
+    [
+      "its workspace gone, a revert on origin's default branch still escapes it", // a PR base not known (merged before it was kept)
+      {},
+      'main', // origin's HEAD
+      async (l: Merged) => {
+        // a clone with no origin/HEAD, and a fetch that makes none (git before 2.48)
+        await git(l.src, ['config', 'remote.origin.followRemoteHEAD', 'never'])
+        await git(l.src, ['remote', 'set-head', 'origin', '-d']).catch(() => {})
+        openDb(l.home).raw.run("UPDATE factory_items SET workspace = 'gone'")
+      },
+    ],
+    ["the PR's own base is searched, not its workspace's", { baseRefName: 'develop' }, 'develop', null],
+  ] as const)(
+    '%s',
+    async (_, pr, to, before) => {
+      const l = await merged({}, undefined, pr)
+      await before?.(l)
+      const sha = await l.revert(new Date(), to)
+      expect((await l.reach('ENG-1', 'escaped')).reason).toBe(`revert ${sha}`)
+    },
+    30_000,
+  )
+
+  test('an origin it cannot fetch decides nothing: merged past its window, noted once; escape refused past it', async () => {
+    const { c, p, src, end, item, list, reach } = await merged()
+    const url = (await git(src, ['remote', 'get-url', 'origin'])).trim()
+    await git(src, ['remote', 'set-url', 'origin', '/nonexistent/origin'])
+    await c.call('settings.approveOrigin', { project: p.id, now: '/nonexistent/origin' }) // the human's: unfetchable, not moved
+    end(Date.now() - 1000)
+    await polls(8) // several polls
+    expect((await item('ENG-1')).state).toBe('merged')
+    expect((await list()).log.filter((l) => l.reason?.startsWith('held check: git fetch')).length).toBe(1)
+    await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'late' })).rejects.toThrow(
+      'ENG-1 is past its held window',
+    )
+    await git(src, ['remote', 'set-url', 'origin', url])
+    await c.call('settings.approveOrigin', { project: p.id, now: url })
+    await reach('ENG-1', 'kept')
+  }, 30_000)
+
+  test("a kept key enqueued again keeps its run's outcome and dollars in the metrics", async () => {
+    const { c, p, end, reach } = await merged()
+    end(Date.now() - 1000)
+    await reach('ENG-1', 'kept')
+    await c.call('factory.halt', { project: p.id, on: true }) // the new run waits
+    await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
+    const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
+    expect([x!.closed.kept, x!.usdPerKept]).toEqual([1, 0.5])
+  }, 30_000)
+
+  test('a merged key enqueued again: its held run is still watched, and a revert escapes that run, not the new one', async () => {
+    const { c, p, revert, list } = await merged()
+    await c.call('factory.halt', { project: p.id, on: true }) // the new run waits
+    expect(
+      (await c.call<{ items: FactoryItem[] }>('factory.enqueue', { project: p.id, key: 'ENG-1' })).items[0]!.run,
+    ).toBe(2)
+    const sha = await revert()
+    await until(async () => (await list()).log.find((l) => l.to === 'escaped') ?? null, 10_000, 'run 1 escaped')
+    expect((await list()).log.find((l) => l.to === 'escaped')).toMatchObject({
+      run: 1,
+      from: 'merged',
+      reason: `revert ${sha}`,
+    })
+    expect((await list()).items[0]).toMatchObject({ run: 2, state: 'queued' })
+    expect((await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id }))[0]).toMatchObject({
+      closed: { escaped: 1 },
+      inWindow: 0,
+    })
+  }, 30_000)
+
+  test('factory.escape on a key enqueued again over its held run escapes that run; the new one goes on', async () => {
+    const { c, p, list } = await merged({}, '')
+    await c.call('factory.halt', { project: p.id, on: true })
+    await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
+    const it = await c.call<FactoryItem>('factory.escape', { project: p.id, key: 'ENG-1', reason: 'broke the login' })
+    expect([it.run, it.state]).toEqual([2, 'queued'])
+    expect((await list()).log.at(-1)).toMatchObject({
+      run: 1,
+      from: 'merged',
+      to: 'escaped',
+      reason: 'broke the login',
+    })
+    await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'again' })).rejects.toThrow(
+      'ENG-1 is queued; only a merged run',
+    )
+  }, 30_000)
+  test("factory.escape: the user's, merged to escaped with a reason; refused otherwise", async () => {
+    expect(AGENT_METHODS).not.toContain('factory.escape')
+    const { c, p, end, reach } = await merged({}, '')
+    await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: ' ' })).rejects.toThrow(
+      'reason must be a non-empty string',
+    )
+    const it = await c.call<FactoryItem>('factory.escape', { project: p.id, key: 'eng-1', reason: 'broke the login' })
+    expect([it.state, it.reason]).toEqual(['escaped', 'broke the login'])
+    await expect(c.call('factory.escape', { project: p.id, key: 'ENG-1', reason: 'again' })).rejects.toThrow(
+      'ENG-1 is escaped; only a merged run',
+    )
+    end(1)
+    await polls(3)
+    expect((await reach('ENG-1', 'escaped')).state).toBe('escaped') // off the window: never kept after
+  }, 30_000)
+
+  test("an item's spend keeps what a resolve's fresh limits reset", async () => {
+    const { c, p, reach, home, list } = await line('noop', { retries: 0 })
+    await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
+    expect((await reach('ENG-1', 'waiting-human')).costUsd).toBe(0.5)
+    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'queued' }) // judged again at once: no new turn
+    await until(async () => ((await list()).log.length === 6 ? true : null), 10_000, 'parked again')
+    expect([(await list()).items[0]!.costUsd, openDb(home).raw.query('SELECT spent FROM factory_items').get()]).toEqual(
+      [0, { spent: 0.5 }],
+    )
+  }, 30_000)
+
+  test("metrics from the line's tables: held rate with its interval, $/kept, first pass, limits, human minutes, in window", async () => {
+    const { c, p, home } = await line('hang')
+    const db = openDb(home).raw,
+      now = Date.now(),
+      m = 60_000
+    const item = (key: string, state: string, cost: number, ask: string | null = null) =>
+      db
+        .query(
+          'INSERT INTO factory_items (project, key, state, prompt, spent, held_until, ask, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)',
+        )
+        .run(p.id, key, state, key, cost, state === 'merged' ? now + DAY : null, ask)
+    const log = (key: string, moves: [string | null, string, string | null, number][]) => {
+      for (const [from, to, reason, ago] of moves)
+        db.query(
+          'INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, 1)',
+        ).run(p.id, key, now - ago, from, to, reason)
+    }
+    const path = (
+      end: string,
+      at: number,
+      extra: [string | null, string, string | null, number][] = [],
+    ): [string | null, string, string | null, number][] => [
+      [null, 'queued', null, at + 9 * m],
+      ['queued', 'working', null, at + 8 * m],
+      ...extra,
+      ['working', 'claimed', 's', at + 5 * m],
+      ['claimed', 'reviewing', null, at + 4 * m],
+      ['reviewing', 'pr', 'u', at + 3 * m],
+      ['pr', 'merged', 's', at + 2 * m],
+      ['merged', end, null, at],
+    ]
+    ;(item('A-1', 'kept', 2),
+      log('A-1', [
+        ...path('kept', m),
+        ['working', 'working', 'question asked', 12 * m],
+        ['working', 'working', 'question answered after 5m', 7 * m],
+      ]))
+    ;(item('B-1', 'kept', 3),
+      log(
+        'B-1',
+        path('kept', m, [
+          ['working', 'claimed', 's', 7.5 * m],
+          ['claimed', 'reviewing', null, 7 * m],
+          ['reviewing', 'working', 'review failed: c1', 6 * m],
+        ]),
+      ))
+    ;(item('C-1', 'escaped', 1), log('C-1', path('escaped', m)))
+    ;(item('D-1', 'dropped', 4),
+      log('D-1', [
+        [null, 'queued', null, 60 * m],
+        ['queued', 'working', null, 50 * m],
+        ['working', 'waiting-human', '30 turns', 40 * m],
+        ['waiting-human', 'dropped', 'by the human', 30 * m],
+      ]))
+    ;(item('E-1', 'merged', 1), log('E-1', path('merged', m).slice(0, -1)))
+    ;(item('F-1', 'kept', 9), log('F-1', path('kept', 30 * DAY))) // before the period
+    ;(item('G-1', 'waiting-human', 2),
+      log('G-1', [
+        [null, 'queued', null, 30 * m],
+        ['queued', 'working', null, 25 * m],
+        ['working', 'waiting-human', 'over $10', 20 * m],
+      ])) // parked now
+    log('A-1', [['kept', 'kept', 'released in v1.2.0', m / 2]])
+    const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
+    const [lo, hi] = wilson(2, 3)
+    // fpy: of A, B, C, E merged then, A kept clean (B sent back by its review, C escaped, E still held); limited: D and G of the six that moved
+    expect(x).toEqual({
+      project: p.id,
+      days: 7,
+      closed: { kept: 2, escaped: 1, closed: 0, dropped: 1 },
+      held: { k: 2, n: 3, lo, hi },
+      usdPerKept: 5,
+      fpy: { k: 1, n: 4 },
+      limited: { k: 2, n: 6 },
+      humanMin: 5 + 10 + 20,
+      inWindow: 1,
+      // all within the last day: its spark's point; the six before it empty
+      daily: [
+        ...Array.from({ length: 6 }, () => ({ kept: 0, usd: 0, fpy: { k: 0, n: 0 }, humanMin: 0 })),
+        { kept: 2, usd: 10, fpy: { k: 1, n: 4 }, humanMin: 35 },
+      ],
+      // A released then; B inspected again; A, B, C and E went to pr then, B's two inspections
+      released: 1,
+      reinspects: 1,
+      rounds: { prs: 4, n: 5 },
+      decisions: { decide: 0, product: 0, you: 0, shadow: 0, usd: 0 },
+    })
+    expect((await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id, days: 60 }))[0]!.closed.kept).toBe(3)
+    await expect(c.call('factory.metrics', { days: 0 })).rejects.toThrow('days must be a number over 0')
+  })
+
+  test("autonomy from the journal, a decision each: decide's one ask, shadow but advice, the evals' dollars", async () => {
+    const { c, p, home } = await line('hang')
+    const db = openDb(home).raw,
+      now = Date.now()
+    const d = (key: string, by: string, outcome: string, q: string | null, advice = 0, usd = 0, ago = 0) =>
+      db
+        .query(
+          "INSERT INTO factory_decisions (project, key, run, subject, at, matter, by, outcome, question, advice, watch_usd, ts, updated_at) VALUES (?, ?, 1, 'gate', 0, 'm', ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .run(p.id, key, by, outcome, q, advice, usd, now - ago, now - ago)
+    ;(d('A', 'decide:x', 'applied', 'one_task', 0, 0.01), d('A', 'decide:x', 'applied', 'clear', 0, 0.01)) // one matter
+    d('B', 'decide:x', 'shadow', 'one_task', 0, 0.01) // not admitted
+    d('C', 'decide:x', 'shadow', 'one_task', 1, 0.01) // advice on the human's go: no shadow, its dollars still decide's
+    ;(d('D', 'product:p', 'applied', null), d('E', 'product:p', 'confirmed', null), d('F', 'human', 'applied', null))
+    d('G', 'decide:x', 'applied', 'clear', 0, 1, 30 * DAY) // before the period
+    db.query(
+      "INSERT INTO factory_watch_evals (project, model, n, agree, at, watch_usd, done, question) VALUES (?, 'x', 10, 9, ?, 0.5, 1, 'clear')",
+    ).run(p.id, now)
+    const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
+    expect(x!.decisions).toEqual({ decide: 1, product: 1, you: 2, shadow: 1, usd: expect.closeTo(0.54, 6) })
+  })
+
+  test('human minutes are those within the period: a long wait clipped, a question still pending counted up to now', async () => {
+    const { c, p, home } = await line('hang')
+    const db = openDb(home).raw,
+      now = Date.now(),
+      m = 60_000
+    const log = (key: string, moves: [string, number][]) => {
+      for (const [reason, ago] of moves)
+        db.query(
+          "INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, 'working', 'working', ?, 1)",
+        ).run(p.id, key, now - ago, reason)
+    }
+    db.query(
+      "INSERT INTO factory_items (project, key, state, prompt, created_at, updated_at) VALUES (?, 'A-1', 'kept', 'a', 0, 0)",
+    ).run(p.id)
+    log('A-1', [
+      ['question asked', 10 * DAY],
+      ['question answered after 14400m', 0],
+    ]) // 3 of its 10 days before the period
+    db.query(
+      "INSERT INTO factory_items (project, key, state, prompt, ask, created_at, updated_at) VALUES (?, 'B-1', 'working', 'b', '{}', 0, 0)",
+    ).run(p.id)
+    log('B-1', [['question asked', 30 * m]])
+    const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
+    expect(x!.humanMin).toBe(7 * 24 * 60 + 30)
+  })
+
+  test("the history is walked whole: a merge's revert in the window is found under later commits dated before the merge; a revert dated before it is not its", async () => {
+    const {
+      reach,
+      src,
+      sha: landed,
+    } = await merged({}, undefined, { baseRefName: 'main', mergedAt: new Date(Date.now() - 2 * DAY).toISOString() }) // GitHub's time, not hostd's
+    const at = async (msg: string, date: Date) => {
+      await git(src, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', msg], {
+        GIT_COMMITTER_DATE: date.toISOString(),
+      })
+      return (await git(src, ['rev-parse', 'HEAD'])).trim()
+    }
+    // a merge's revert (git revert -m: "…, reversing"), a day after the merge: before hostd saw it
+    const sha = await at(
+      `Revert "Merge x"\n\nThis reverts commit ${landed}, reversing\nchanges made to ${'c'.repeat(40)}.`,
+      new Date(Date.now() - DAY),
+    )
+    for (let i = 0; i < 8; i++) await at(`rebased in ${i}`, new Date(Date.now() - 3 * DAY)) // past the slop git's --since walks
+    await at(`Revert "x"\n\nThis reverts commit ${landed}.`, new Date(Date.now() - 3 * DAY)) // on top, before the merge: not its revert
+    await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/main']) // at once: no poll sees the revert alone on top
+    expect((await reach('ENG-1', 'escaped')).reason).toBe(`revert ${sha}`)
+  }, 30_000)
+
+  test('metrics count moves, not notes: a provider wait in review is no second round, a held check no merge', async () => {
+    const { c, p, home } = await line('hang')
+    const db = openDb(home).raw,
+      now = Date.now(),
+      m = 60_000
+    const run = (key: string, moves: [string | null, string, string | null, number][]) => {
+      db.query(
+        "INSERT INTO factory_items (project, key, state, prompt, created_at, updated_at) VALUES (?, ?, 'kept', ?, 0, 0)",
+      ).run(p.id, key, key)
+      for (const [from, to, reason, ago] of moves)
+        db.query(
+          'INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, 1)',
+        ).run(p.id, key, now - ago, from, to, reason)
+    }
+    run('A-1', [
+      [null, 'queued', null, 9 * m],
+      ['queued', 'working', null, 8 * m],
+      ['working', 'claimed', 's', 7 * m],
+      ['claimed', 'reviewing', null, 6 * m],
+      ['reviewing', 'reviewing', 'provider: overloaded; waiting', 5 * m],
+      ['reviewing', 'pr', 'u', 4 * m],
+      ['pr', 'merged', 's', 3 * m],
+      ['merged', 'merged', 'held check: git fetch: offline', 2 * m],
+      ['merged', 'kept', null, m],
+    ])
+    run('B-1', [
+      [null, 'queued', null, 20 * DAY],
+      ['queued', 'working', null, 20 * DAY],
+      ['working', 'claimed', 's', 20 * DAY],
+      ['claimed', 'pr', 'u', 20 * DAY],
+      ['pr', 'merged', 's', 10 * DAY],
+      ['merged', 'merged', 'held check: git fetch: offline', DAY],
+      ['merged', 'kept', null, m],
+    ]) // merged before the period
+    const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
+    expect([x!.fpy, x!.closed.kept]).toEqual([{ k: 1, n: 1 }, 2])
+  })
+})
+
+// Release by rule ([factory.release], factory.ts cut): on the candidate (origin's main head) in a worktree of its own,
+// each missing fact holds the release with its reason on each included ticket; all met, the recipe runs once and the
+// tag it makes goes to the tickets. Scripted agents, a fake gh, a real origin.
+describe('release', () => {
+  // The line with release's test as the project's run script "t", after a setup that marks the candidate's worktree.
+  async function tested(mode: 'commit' | 'hang', release: { test?: string; recipe?: string; signoff?: boolean }) {
+    const l = await line(mode, { release: { ...release, ...(release.test !== undefined && { test: ['t'] }) } })
+    if (release.test !== undefined)
+      await l.c.call('settings.setLocal', {
+        project: l.p.id,
+        patch: {
+          scripts: {
+            setup: 'touch .set-up',
+            run: { t: { command: `test -e .set-up && rm .set-up && { ${release.test}; }` } },
+          },
+        },
+      })
+    return l
+  }
+
+  // v0.1.0 on origin's main, then ENG-1 merged as a real commit on it (its landed SHA), held. release: the rule; byHand:
+  // that commit tagged v0.1.1 before the merge is seen (released by hand).
+  async function landed(
+    release: { test?: string; recipe?: string; signoff?: boolean },
+    byHand = false,
+    before?: (src: string) => Promise<unknown>,
+  ) {
+    const l = await tested('commit', release)
+    await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // the line comments on tickets of a trusted project
+    const push = async (msg: string) => {
+      await commit(l.src, msg, '--allow-empty')
+      await git(l.src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+      return (await git(l.src, ['rev-parse', 'HEAD'])).trim()
+    }
+    await git(l.src, ['tag', 'v0.1.0'])
+    await git(l.src, ['push', '-q', 'origin', 'v0.1.0'])
+    await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
+    await l.reach('ENG-1', 'pr')
+    const sha = await push("ENG-1's squash")
+    if (byHand) (await git(l.src, ['tag', 'v0.1.1']), await git(l.src, ['push', '-q', 'origin', 'v0.1.1']))
+    await before?.(l.src) // before the merge is seen: no poll has a candidate yet
+    prIs({ state: 'MERGED', mergeCommit: { oid: sha }, baseRefName: 'main' })
+    await l.reach('ENG-1', 'merged')
+    prIs(null)
+    const status = () => l.tk.asks.filter((x) => x.op === 'comment').at(-1)?.args.text ?? ''
+    const shows = (s: string) =>
+      until(() => (status().includes(`Release: ${s}`) ? status() : null), 15_000, `Release: ${s}`)
+    const head = async () => (await git(l.src, ['rev-parse', 'HEAD'])).trim().slice(0, 12)
+    return { ...l, sha, push, status, shows, head }
+  }
+
+  test('a run whose work landed outside the line, from working: its merge joins the release candidate', async () => {
+    const l = await tested('hang', { test: 'true' })
+    await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
+    await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
+    await l.reach('ENG-1', 'working')
+    await commit(l.src, "ENG-1's squash", '--allow-empty')
+    await git(l.src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+    const sha = (await git(l.src, ['rev-parse', 'HEAD'])).trim()
+    landedIs([
+      {
+        number: 9,
+        mergeCommit: { oid: sha },
+        mergedAt: new Date().toISOString(),
+        baseRefName: 'main',
+        isCrossRepository: false,
+      },
+    ])
+    await l.reach('ENG-1', 'merged')
+    const status = () => l.tk.asks.filter((x) => x.op === 'comment').at(-1)?.args.text ?? ''
+    await until(() => (status().includes(`Release: ready at ${sha.slice(0, 12)}`) ? true : null), 15_000, 'ready')
+  }, 30_000)
+
+  test("all facts met: the recipe runs once in the candidate's own worktree, and its tag goes to the ticket", async () => {
+    const marks = await temp()
+    const { shows, item, src, list } = await landed({ test: 'true', recipe: `pwd >> ${marks}/ran && git tag v0.2.0` })
+    await shows('v0.2.0')
+    expect((await item('ENG-1')).state).toBe('merged')
+    await polls(5) // polls past it: never again on the same candidate
+    const ran = readFileSync(join(marks, 'ran'), 'utf8').trim().split('\n')
+    expect(ran.length).toBe(1)
+    expect(ran[0]).not.toBe(src) // its own worktree, gone after
+    expect(existsSync(ran[0]!)).toBe(false)
+    expect((await list()).log.some((x) => x.reason?.startsWith('released in v0.2.0'))).toBe(true) // by rule, or the tag scan (releaseOf) saw the tag first
+  }, 30_000)
+
+  test('no recipe: ready on the ticket once the facts hold; a failing test (R4) and a dirtying one (R3) hold it', async () => {
+    const one = await landed({ test: 'false' })
+    await one.shows(`waits for R4 (test failed on ${await one.head()}: t: exit 1)`)
+    await cleanup()
+    const two = await landed({ test: 'touch dirt' })
+    await two.shows(`waits for R3 (the test left the candidate's tree at ${await two.head()} dirty)`)
+    await cleanup()
+    const three = await landed({ test: 'true' })
+    await three.shows(`ready at ${await three.head()}`)
+  }, 60_000)
+
+  test('R3: origin moves on past the candidate before its recipe: no recipe there; the new head is the candidate', async () => {
+    const marks = await temp()
+    const once = `[ -e ${marks}/pushed ] || { touch ${marks}/pushed && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m later && git push -q origin HEAD:main; }`
+    const { shows, sha, src } = await landed({
+      test: once,
+      recipe: `git rev-parse HEAD >> ${marks}/ran && git tag v0.2.0`,
+    })
+    await shows('v0.2.0')
+    const later = (await git(src, ['rev-parse', 'v0.2.0'])).trim()
+    expect(later).not.toBe(sha) // the head the test pushed, not the first candidate
+    expect(readFileSync(join(marks, 'ran'), 'utf8').trim().split('\n')).toEqual([later])
+  }, 30_000)
+
+  test("R3: the candidate's tree dirty before the test (a checkout hook writes into it): held, the test never runs", async () => {
+    const marks = await temp(),
+      hooks = await temp()
+    const { shows, head } = await landed(
+      { test: `touch ${marks}/tested`, recipe: `touch ${marks}/ran` },
+      false,
+      async (src) => {
+        mkdirSync(hooks, { recursive: true })
+        writeFileSync(join(hooks, 'post-checkout'), '#!/bin/sh\ntouch dirt\n')
+        chmodSync(join(hooks, 'post-checkout'), 0o755)
+        await git(src, ['config', 'core.hooksPath', hooks]) // every checkout of the repo's, the candidate's worktree too
+      },
+    )
+    await shows(`waits for R3 (the candidate's tree at ${await head()} is not clean)`)
+    expect([existsSync(join(marks, 'tested')), existsSync(join(marks, 'ran'))]).toEqual([false, false])
+  }, 30_000)
+
+  test("signoff: waits for the human's sign-off on the candidate (R5), a wrong sha signs nothing", async () => {
+    const { c, p, shows, head, list, item } = await landed({ test: 'true', recipe: 'git tag v0.2.0', signoff: true })
+    const at = await head()
+    await shows(`waits for R5 (the human's sign-off on ${at})`)
+    expect((await list()).signoff?.[p.id]?.slice(0, 12)).toBe(at) // the clients' Sign off, on the candidate
+    expect((await item('ENG-1')).releaseWhy).toEqual({ code: 'R5', args: { sha: at } })
+    await c.call('factory.release_signoff', { project: p.id, sha: '0000000' })
+    await polls(3)
+    await shows(`waits for R5 (the human's sign-off on ${at})`)
+    await expect(c.call('factory.release_signoff', { project: p.id, sha: 'x' })).rejects.toThrow(
+      'sha must be 7 to 40 hex digits',
+    )
+    await c.call('factory.release_signoff', { project: p.id, sha: at })
+    expect((await list()).signoff?.[p.id]).toBeUndefined()
+    await shows('v0.2.0')
+    // the journal's: one candidate, each sign-off, a wait once a change (never once a poll, nor once an item)
+    const ev = (await list()).events
+    expect(ev.filter((e) => e.what === 'candidate').map((e) => e.text)).toEqual([at])
+    expect(ev.filter((e) => e.what.startsWith('signed')).map((e) => [e.what, e.text, e.by])).toEqual([
+      ['signed-other', '0000000', 'the human'],
+      ['signed', at, 'the human'],
+    ])
+    const waits = ev.filter((e) => e.what === 'wait').map((e) => e.text)
+    expect(waits[0]).toBe(`waits for R5 (the human's sign-off on ${at})`)
+    expect(waits.filter((w, n) => w === waits[n - 1])).toEqual([])
+  }, 30_000)
+
+  test('factory.list releases: the candidate with its next tag while runs join it, then the tag it shipped in', async () => {
+    const { c, p, shows, head, list, src } = await landed({
+      test: 'true',
+      recipe: 'git tag -a -m rel v0.2.0',
+      signoff: true,
+    })
+    await shows(`waits for R5 (the human's sign-off on ${await head()})`)
+    const sha = async (ref: string) => (await git(src, ['rev-parse', `${ref}^{commit}`])).trim()
+    const first = { tag: 'v0.1.0', sha: await sha('v0.1.0'), n: 0 }
+    expect((await list()).releases[p.id]).toEqual({ next: 'v0.1.1', sha: await sha('HEAD'), tags: [first] })
+    await c.call('factory.release_signoff', { project: p.id, sha: await head() })
+    await shows('v0.2.0')
+    const shipped = { tag: 'v0.2.0', sha: await sha('v0.2.0'), n: 1 } // an annotated tag: its commit
+    await until(
+      async () => ((await list()).releases[p.id]?.tags[0]?.n === 1 ? true : null),
+      15_000,
+      'v0.2.0 in releases',
+    )
+    expect((await list()).releases[p.id]).toEqual({ next: 'v0.2.1', sha: null, tags: [shipped, first] })
+  }, 30_000)
+
+  test('a revert in the held window escapes the item and blocks the release (R2) till it is settled', async () => {
+    // signoff: without it the merge's own candidate may be cut (v0.2.0) before the revert is pushed
+    const { c, p, shows, push, sha, reach, item, head } = await landed({
+      test: 'true',
+      recipe: 'git tag v0.2.0',
+      signoff: true,
+    })
+    await push(`Revert "x"\n\nThis reverts commit ${sha}.`)
+    await reach('ENG-1', 'escaped')
+    await shows('waits for R2 (ENG-1 escaped: settle it)')
+    expect((await item('ENG-1')).unsettled).toBe(true) // the clients' Settle
+    expect((await c.call('factory.settle', { project: p.id, key: 'ENG-1' })).unsettled).toBeUndefined()
+    await shows(`waits for R5 (the human's sign-off on ${await head()})`)
+    await c.call('factory.release_signoff', { project: p.id, sha: await head() })
+    await shows('v0.2.0')
+  }, 30_000)
+
+  test('a failing git read decides nothing: no recipe till the last tag reads again', async () => {
+    const marks = await temp(),
+      bin = await temp(),
+      path = process.env.PATH
+    // git for-each-ref (the tags merged) fails while marks/fail exists: the last tag unknown, the range since it is too.
+    writeFileSync(
+      join(bin, 'git'),
+      `#!/bin/sh\nif [ "$1 $2" = "for-each-ref refs/tags" ] && [ -e ${marks}/fail ]; then echo boom >&2; exit 1; fi\nexec ${Bun.which('git')} "$@"\n`,
+    )
+    chmodSync(join(bin, 'git'), 0o755)
+    writeFileSync(join(marks, 'fail'), '')
+    process.env.PATH = `${bin}:${path}`
+    try {
+      const { shows } = await landed({ test: 'true', recipe: `touch ${marks}/ran && git tag v0.2.0` })
+      await polls(8) // several polls
+      expect(existsSync(join(marks, 'ran'))).toBe(false)
+      rmSync(join(marks, 'fail'))
+      await shows('v0.2.0')
+    } finally {
+      process.env.PATH = path
+    }
+  }, 30_000)
+
+  test('nothing of the line merged since the last tag (R1): no release', async () => {
+    const marks = await temp()
+    const { push } = await landed({ test: 'true', recipe: `touch ${marks}/ran` }, true)
+    await push("a commit of the human's")
+    await polls(8) // several polls
+    expect(existsSync(join(marks, 'ran'))).toBe(false)
+  }, 30_000)
+
+  // The agent's set-url target: another repository to hostd, a copy of the origin's commits.
+  async function elsewhere(src: string) {
+    const other = await temp()
+    await git(other, ['clone', '-q', '--bare', (await git(src, ['remote', 'get-url', 'origin'])).trim(), '.'])
+    await git(src, ['remote', 'set-url', 'origin', other])
+    return other
+  }
+
+  test('an origin off the approved one: no cut (said as its wait) till the human confirms it', async () => {
+    const marks = await temp()
+    let other = ''
+    const l = await landed({ test: 'true', recipe: `touch ${marks}/ran && git tag v0.2.0` }, false, async (src) => {
+      other = await elsewhere(src)
+    })
+    await until(
+      async () => ((await l.list()).events.some((e) => e.text?.includes('origin changed')) ? true : null),
+      15_000,
+      'the wait said',
+    )
+    await polls(3) // several polls
+    expect(existsSync(join(marks, 'ran'))).toBe(false)
+    await l.c.call('settings.approveOrigin', { project: l.p.id, now: other })
+    await l.shows('v0.2.0')
+  }, 40_000)
+
+  test('a PR merged outside the line on an unapproved origin lands nothing till the human confirms it', async () => {
+    const l = await tested('hang', { test: 'true' })
+    await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
+    await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
+    await l.reach('ENG-1', 'working')
+    await commit(l.src, "ENG-1's squash", '--allow-empty')
+    await git(l.src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+    const sha = (await git(l.src, ['rev-parse', 'HEAD'])).trim()
+    const other = await elsewhere(l.src)
+    landedIs([
+      {
+        number: 9,
+        mergeCommit: { oid: sha },
+        mergedAt: new Date().toISOString(),
+        baseRefName: 'main',
+        isCrossRepository: false,
+      },
+    ])
+    await polls(5) // several polls
+    expect((await l.item('ENG-1')).state).toBe('working')
+    await l.c.call('settings.approveOrigin', { project: l.p.id, now: other })
+    await l.reach('ENG-1', 'merged')
+    landedIs(null)
+  }, 40_000)
+})
