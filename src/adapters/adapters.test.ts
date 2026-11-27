@@ -34,6 +34,7 @@ import {
   claude,
   claudeAgentOptions,
   neverRules,
+  bashPrefix,
   claudeCommands,
   claudeContent,
   claudeModels,
@@ -64,6 +65,7 @@ import {
   listCommands as listOpencodeCommands,
   STILL_LOADING,
   granted,
+  shellPrefix,
   wildcard,
   listModels as listOpencodeModels,
   listUsage as opencodeListUsage,
@@ -1719,6 +1721,7 @@ test("opencode ask: the approval, under the permission's own id, is answered onc
     tool: 'shell',
     input: { command: 'echo duckdock-probe', patterns: ['echo duckdock-probe'], metadata: undefined },
     always: "shell matching echo * until this chat's agent stops",
+    prefix: ['echo'],
   })
   expect(reqs.filter((r) => r.path.includes('/permission/')).map((r) => r.body)).toEqual([{ decision: 'once' }])
 })
@@ -2827,6 +2830,7 @@ test('claude approvals: always says what it grants; suppressed, it is a plain al
     tool: 'Bash',
     input,
     always: "allow Bash(npm test:*) (in this project's local settings)",
+    prefix: ['npm', 'test'],
   })
   pending.get('t1')!('always')
   expect(await r).toEqual({ behavior: 'allow', updatedInput: input, updatedPermissions: grant })
@@ -4142,4 +4146,30 @@ exit 2
   })
   const key = await listAgyUsage({ binary: '/nonexistent/agy', cwd: dir, env: { GEMINI_API_KEY: 'gm-key' } })
   expect(key).toEqual({ account: { kind: 'apiKey' }, windows: [] })
+})
+
+// "Always…" cuts a command where the agent proposes a rule; a proposal it cannot read whole (a mid wildcard, a network
+// ask) proposes nothing, so the form keeps every word.
+test("each agent's proposed rule prefix reaches its approval request", () => {
+  const codex = (p: object) =>
+    approvalOf('item/commandExecution/requestApproval', { itemId: 'i', command: 'git push origin x', ...p })
+  expect(codex({ proposedExecpolicyAmendment: ['git', 'push'] })?.prefix).toEqual(['git', 'push'])
+  expect(codex({})?.prefix).toBeUndefined()
+  expect(
+    codex({ proposedExecpolicyAmendment: ['curl'], networkApprovalContext: { host: 'x.dev' } })?.prefix,
+  ).toBeUndefined()
+  const rules = (ruleContent: string) => [
+    {
+      type: 'addRules' as const,
+      rules: [{ toolName: 'Bash', ruleContent }],
+      behavior: 'allow' as const,
+      destination: 'session' as const,
+    },
+  ]
+  expect(bashPrefix(rules('git push:*'))).toEqual(['git', 'push'])
+  expect(bashPrefix(rules('npm test'))).toEqual(['npm', 'test'])
+  expect(bashPrefix(undefined)).toBeUndefined()
+  expect(shellPrefix(['git push *'])).toEqual(['git', 'push'])
+  expect(shellPrefix(['git * --force'])).toBeUndefined()
+  expect(shellPrefix(undefined)).toBeUndefined()
 })

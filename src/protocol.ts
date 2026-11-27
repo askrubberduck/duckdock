@@ -407,13 +407,16 @@ export type AgentEvent =
   // always: what an "always" decision would grant, in words ("Bash commands starting with npm test", "writes under
   // src/"); absent when the agent offers no wider grant, and clients then offer allow/deny only. hidden: characters
   // of input cut to ASK_CAP, which the approval grants too; clients say so. before: a ticket_edit's ticket as hostd read it
-  // when asking (the edit refuses if the tracker's copy changed since), for the question's diff.
+  // when asking (the edit refuses if the tracker's copy changed since), for the question's diff. prefix: the command's
+  // leading words the agent proposes a rule for (codex's execpolicy amendment, claude's Bash(x:*), opencode's "x *"):
+  // "Always…" cuts the command there first.
   | {
       type: 'approval_request'
       id: string
       tool: string
       input: unknown
       always?: string
+      prefix?: string[]
       hidden?: number
       before?: TicketBefore
       review?: AskReview // hostd's: the reviewer of an auto chat left it to the human

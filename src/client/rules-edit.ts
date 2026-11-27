@@ -92,6 +92,12 @@ export function alwaysWords(
     ? { kind: 'command', words: first, parts: line!.parts.length }
     : { kind: 'tool', words: [tool], parts: 1 }
 }
+// How many of the command's words "Always…" keeps first: the agent's proposed prefix when the command starts with it
+// (its rule then holds any arguments after), else every word.
+export function firstCut(w: ReturnType<typeof alwaysWords>, prefix?: readonly string[]) {
+  const ok = w.kind === 'command' && !!prefix?.length && prefix.length <= w.words.length
+  return ok && prefix.every((x, i) => x === w.words[i]) ? prefix.length : w.words.length
+}
 // The draft "Always…" saves: the words kept (keep of them, at least one), the decision picked.
 export const alwaysDraft = (w: ReturnType<typeof alwaysWords>, keep: number, decision: RuleDecision): RuleDraft => ({
   ...newDraft(),

@@ -46,7 +46,7 @@ import {
   type TokenCounts,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { shownCommand } from '../shell-words.ts'
+import { shownCommand, words } from '../shell-words.ts'
 import { type AgentImport, type Found, type Step } from './import.ts'
 import { fieldContent, fieldQuestion, type Field } from './questions.ts'
 import { todosOf } from './todos.ts'
@@ -146,6 +146,12 @@ export function wildcard(pattern: string, s: string) {
     .replace(/\?/g, '.')
   if (re.endsWith(' .*')) re = re.slice(0, -3) + '( .*)?'
   return new RegExp(`^${re}$`, 's').test(s)
+}
+// The command words a shell ask's saved pattern names ("git push *"): "Always…"'s first cut. Any other wildcard: none.
+export const shellPrefix = (save: string[] | null | undefined) => {
+  const p = save?.[0]?.replace(/ \*$/, '')
+  const ws = p && !/[*?]/.test(p) ? words(p) : null
+  return ws?.length ? ws : undefined
 }
 // An ask that "always" (or "never", deny) already answered: every resource it asks for matches a saved pattern of the
 // same action, of that kind.
@@ -841,6 +847,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       const always = save.length ? `${q.action} matching ${save.join(', ')} until this chat's agent stops` : undefined
       // duckdock's ticket_edit: its call's own arguments (the permission carries none), for hostd's read and the diff
       const args = q.action === 'duckdock_ticket_edit' ? st.inputs?.get(q.source?.id ?? '') : undefined
+      const prefix = q.action === 'shell' ? shellPrefix(q.save) : undefined
       return opts.emit({
         type: 'approval_request',
         id: q.id,
@@ -852,6 +859,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
           metadata: q.metadata,
         },
         ...(always && { always }),
+        ...(prefix && { prefix }),
       }) // whole: hostd fits it (fitAsk)
     }
     if (ev.type === 'session.tool.progress') {

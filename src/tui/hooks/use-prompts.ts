@@ -1,7 +1,7 @@
 import { type KeyEvent } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
-import { addHostRule, alwaysDraft, alwaysWords } from '../../client/rules-edit.ts'
+import { addHostRule, alwaysDraft, alwaysWords, firstCut } from '../../client/rules-edit.ts'
 import {
   rows,
   pendingApproval,
@@ -127,7 +127,7 @@ export function usePrompts(m: PromptsModel) {
       if (bareToolName(ask.tool) === 'ticket_edit') return true // every edit is the human's
       const w = alwaysWords(ask.tool, ask.input)
       editRule(
-        alwaysDraft(w, w.words.length, 'allow'),
+        alwaysDraft(w, firstCut(w, ask.prefix), 'allow'),
         (rule) =>
           addHostRule(call, r.host.name, rule).then(
             () =>

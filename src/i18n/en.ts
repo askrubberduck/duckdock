@@ -1598,6 +1598,7 @@ export const en = {
   'perm.catches': 'catches',
   'perm.always': 'Always…',
   'perm.alwaysCut': 'Click a word to cut it and the words after it.',
+  'perm.alwaysProposed': 'The agent proposed this cut.',
   'perm.alwaysFirst': 'The request runs several commands: the rule covers the first one only.',
   'perm.alwaysSave': 'Save and answer',
   'perm.alwaysCatches': 'Catches: {line}',

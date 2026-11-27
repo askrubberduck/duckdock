@@ -3,7 +3,7 @@
 // the todo strip.
 import { Fragment, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react'
 
-import { alwaysDraft, alwaysWords, reviewText, ruleOf, type RuleDraft } from '../client/rules-edit.ts'
+import { alwaysDraft, alwaysWords, firstCut, reviewText, ruleOf, type RuleDraft } from '../client/rules-edit.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import {
   approvalQuestion,
@@ -165,7 +165,8 @@ function AlwaysForm({
   close: () => void
 }) {
   const w = alwaysWords(ask.tool, ask.input)
-  const [keep, setKeep] = useState(w.words.length)
+  const first = firstCut(w, ask.prefix)
+  const [keep, setKeep] = useState(first)
   const [decision, setDecision] = useState<RuleDecision>('allow')
   const [why, setWhy] = useState('')
   const [d, setD] = useState<RuleDraft | null>(null) // its command edited by hand: the words no longer cut it
@@ -197,7 +198,10 @@ function AlwaysForm({
             </button>
           ))}
           <span className="perm-word any">… {t('perm.anyAfter')}</span>
-          <small className="dim">{t('perm.alwaysCut')}</small>
+          <small className="dim">
+            {first < w.words.length && keep === first && `${t('perm.alwaysProposed')} `}
+            {t('perm.alwaysCut')}
+          </small>
         </div>
       )}
       {w.parts > 1 && <small className="warn">{t('perm.alwaysFirst')}</small>}
