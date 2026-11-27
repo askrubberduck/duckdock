@@ -13,12 +13,12 @@ import type { HostState } from '../client/types.ts'
 import { createWsClient } from '../client/ws.ts'
 import { setLang, t } from '../i18n/index.ts'
 import type { Result } from '../protocol.ts'
-import { more, until } from '../test-hostd.ts'
+import { until } from '../test-hostd.ts'
 import { CODE_MS, openDevices, whyNotServed } from './devices.ts'
 import { needsNow } from './push.ts'
+import { MAIN, spawnServe } from './serve-fixture.ts'
 import { errorFrame, Refused, REVOKED } from './wire.ts'
 
-const MAIN = join(import.meta.dir, '../main.ts')
 const home = await mkdtemp(join(tmpdir(), 'dd-remote-'))
 const conf = join(home, 'duckdock-mock') // the mock's PREFS dir under TMPDIR=home: prefs.json and remote.db
 const ORIGIN = 'https://mac.example.ts.net',
@@ -35,19 +35,13 @@ const env = {
 }
 const devices = openDevices(conf)
 const sockets: WebSocket[] = []
-const p = Bun.spawn(['bun', MAIN, 'serve', '--remote'], { env, stdout: 'pipe', stderr: 'inherit' })
+const { p, port } = await spawnServe(env, ['--remote'])
 afterAll(async () => {
   sockets.forEach((w) => w.close())
   p.kill('SIGKILL')
   await rm(home, { recursive: true, force: true })
 })
-const reader = p.stdout.getReader()
-let line = ''
-while (!line.includes('\n')) line += await more(reader, 'serve --remote')
-reader.releaseLock()
-const { port } = JSON.parse(line) as { port: number }
 const base = `http://127.0.0.1:${port}`
-
 const pair = (code: string, h: Record<string, string> = {}) =>
   fetch(`${base}/pair`, {
     method: 'POST',
@@ -95,8 +89,46 @@ async function connect(token: string) {
   return { ws, frames, rpc, closed: () => closed }
 }
 
-test('admission: tailscale login and device token both, from the one origin', async () => {
-  const { token } = await paired()
+// One device from its code to its revoke: GET /pair says what the screen shows, POST /pair takes one try per code, the
+// token admits its pages (tailscale login and token both, from the one origin), push follows it, revoke ends it all.
+test('pair a device: its code, its token, its pages and push; revoke closes them and drops it', async () => {
+  const ask = (h: Record<string, string> = {}) =>
+    fetch(`${base}/pair`, { headers: { 'Tailscale-User-Login': LOGIN, ...h } })
+  expect((await ask({ 'Tailscale-User-Login': '' })).status).toBe(403) // no tailnet login: the screen says so
+  expect(await (await ask()).json()).toEqual({ node: 'mac', login: LOGIN, owner: true, paired: false })
+  expect((await (await ask({ 'Tailscale-User-Login': 'guest@example.com' })).json()).owner).toBe(false)
+
+  // POST /pair: one try per code, five minutes, the node owner's login only.
+  const guest = devices.issue('pad')
+  expect((await pair(guest, { 'Tailscale-User-Login': 'guest@example.com' })).status).toBe(403) // not the node owner
+  expect((await pair(guest)).status).toBe(200) // the guest's try did not use it up
+  const code = devices.issue('pad')
+  expect((await pair('WRONGONE')).status).toBe(403)
+  expect((await pair(code)).status).toBe(403) // the wrong try used it up
+  const again = devices.issue('pad')
+  expect((await pair(again, { Origin: 'https://evil.example' })).status).toBe(403)
+  expect((await pair(devices.issue('pad'), { 'Tailscale-User-Login': '' })).status).toBe(403)
+  const old = devices.issue('pad', Date.now() - CODE_MS - 1)
+  expect((await pair(old)).status).toBe(403) // expired
+  expect(devices.issue('x')).toMatch(/^[A-HJKMNP-Z2-9]{8}$/)
+  const fine = devices.issue('phone')
+  const r = await pair(fine.toLowerCase().replace(/(....)/, '$1-')) // typed loosely
+  expect(r.status).toBe(200)
+  const { device, token, name } = (await r.json()) as { device: string; token: string; name: string }
+  expect(name).toBe('phone') // the paired screen names it
+  expect(token).toMatch(/^[0-9a-f]{64}$/)
+  expect((await pair(fine)).status).toBe(403) // reused
+  expect(devices.list().find((d) => d.id === device)).toMatchObject({ name: 'phone', login: LOGIN })
+  expect(readFileSync(join(conf, 'remote.db')).includes(Buffer.from(token))).toBe(false) // hashed
+
+  // Its token still pairs, for its own login only.
+  expect((await (await ask({ Authorization: `Bearer ${token}` })).json()).paired).toBe(true)
+  expect(
+    (await (await ask({ Authorization: `Bearer ${token}`, 'Tailscale-User-Login': 'guest@example.com' })).json())
+      .paired,
+  ).toBe(false) // another login's
+
+  // Admission: tailscale login and device token both, from the one origin.
   const ok = { 'Tailscale-User-Login': LOGIN, Origin: ORIGIN, 'Sec-WebSocket-Protocol': `duckdock, ${token}` }
   expect(await upgrade({ ...ok, 'Tailscale-User-Login': undefined })).toBe(403) // no header: not through tailscale serve
   expect(await upgrade({ ...ok, 'Tailscale-User-Login': 'eve@example.com' })).toBe(403) // another tailnet login
@@ -105,7 +137,54 @@ test('admission: tailscale login and device token both, from the one origin', as
   expect(await upgrade({ ...ok, Origin: 'https://evil.example' })).toBe(403)
   expect(await upgrade({ ...ok, Origin: undefined })).toBe(403)
   expect(await upgrade(ok)).not.toBe(403)
-  // The page itself: tailnet only, under the CSP; the manifest is always there.
+
+  // Two pages of the device both get state.
+  const [a, b] = [await connect(token), await connect(token)]
+  for (const c of [a, b]) await until(() => c.frames.find((f) => f.type === 'state' && f.snapshot))
+
+  // Push: a device subscribes to a push service only, and unsubscribes.
+  expect((await a.rpc({ op: 'push.key' })).result.key).toMatch(/^[\w-]{87}$/) // 65 bytes
+  const keys = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22), lang: 'ru' }
+  expect((await a.rpc({ op: 'push.subscribe', endpoint: 'https://127.0.0.1/x', ...keys })).error).toBe(
+    "not a push service's endpoint",
+  )
+  expect((await a.rpc({ op: 'push.subscribe', endpoint: 'http://web.push.apple.com/x', ...keys })).error).toBe(
+    "not a push service's endpoint",
+  )
+  expect((await a.rpc({ op: 'push.subscribe', endpoint: 'https://web.push.apple.com/x', ...keys })).result).toEqual({})
+  expect(devices.subs().find((s) => s.device === device)).toMatchObject({
+    endpoint: 'https://web.push.apple.com/x',
+    lang: 'ru',
+  })
+  expect(devices.actions(1)[0]).toMatchObject({
+    op: 'push.subscribe',
+    params: JSON.stringify({ id: 4, op: 'push.subscribe' }),
+  }) // no endpoint or key journaled
+  await a.rpc({ op: 'push.unsubscribe' })
+  expect(devices.subs().some((s) => s.device === device)).toBe(false)
+  await a.rpc({ op: 'push.subscribe', endpoint: 'https://fcm.googleapis.com/fcm/send/x', ...keys })
+  expect(devices.subs().some((s) => s.device === device)).toBe(true)
+
+  // Both pages get calls.
+  const [ra, rb] = await Promise.all(
+    [a, b].map((c) => c.rpc({ op: 'call', host: 'local', method: 'host.info', params: {} })),
+  )
+  expect([ra!.result, rb!.result]).toEqual([expect.anything(), expect.anything()])
+  expect([a.closed(), b.closed()]).toEqual([undefined, undefined])
+
+  // Revoke (the CLI) closes both pages mid-connection; its token, its subscription and its row go.
+  const rv = Bun.spawnSync(['bun', MAIN, 'remote', 'revoke', device], { env, stdout: 'pipe', stderr: 'pipe' })
+  expect(rv.exitCode).toBe(0)
+  await until(() => a.closed() && b.closed(), 5000, 'both closed')
+  expect([a.closed(), b.closed()]).toEqual([REVOKED.code, REVOKED.code])
+  expect(await upgrade(ok)).toBe(403)
+  expect((await (await ask({ Authorization: `Bearer ${token}` })).json()).paired).toBe(false)
+  expect(devices.list().some((d) => d.id === device)).toBe(false)
+  expect(devices.subs().some((s) => s.device === device)).toBe(false)
+})
+
+// The page itself: tailnet only, under the CSP; the manifest is always there.
+test('the page: tailnet only, under the CSP; its manifest, icons (DD-50) and service worker', async () => {
   expect((await fetch(`${base}/manifest.webmanifest`)).status).toBe(403)
   const m = await fetch(`${base}/manifest.webmanifest`, { headers: { 'Tailscale-User-Login': LOGIN } })
   expect(m.status).toBe(200)
@@ -126,47 +205,9 @@ test('admission: tailscale login and device token both, from the one origin', as
   expect(csp).toContain("connect-src 'self' wss://mac.example.ts.net")
   expect(csp).not.toContain("'unsafe-eval'")
   expect((await fetch(`${base}/%E0%A4%A`, { headers: { 'Tailscale-User-Login': LOGIN } })).status).toBe(404) // a bad escape
-})
-
-test('pairing: one try per code, five minutes, the login recorded', async () => {
-  const guest = devices.issue('pad')
-  expect((await pair(guest, { 'Tailscale-User-Login': 'guest@example.com' })).status).toBe(403) // not the node owner
-  expect((await pair(guest)).status).toBe(200) // the guest's try did not use it up
-  const code = devices.issue('pad')
-  expect((await pair('WRONGONE')).status).toBe(403)
-  expect((await pair(code)).status).toBe(403) // the wrong try used it up
-  const again = devices.issue('pad')
-  expect((await pair(again, { Origin: 'https://evil.example' })).status).toBe(403)
-  expect((await pair(devices.issue('pad'), { 'Tailscale-User-Login': '' })).status).toBe(403)
-  const fine = devices.issue('pad')
-  const r = await pair(fine.toLowerCase().replace(/(....)/, '$1-')) // typed loosely
-  expect(r.status).toBe(200)
-  const { device, token } = await r.json()
-  expect(token).toMatch(/^[0-9a-f]{64}$/)
-  expect((await pair(fine)).status).toBe(403) // reused
-  expect(devices.list().find((d) => d.id === device)).toMatchObject({ name: 'pad', login: LOGIN })
-  expect(readFileSync(join(conf, 'remote.db')).includes(Buffer.from(token))).toBe(false) // hashed
-  const old = devices.issue('pad', Date.now() - CODE_MS - 1)
-  expect((await pair(old)).status).toBe(403) // expired
-  expect(devices.issue('x')).toMatch(/^[A-HJKMNP-Z2-9]{8}$/)
-})
-
-test('GET /pair: the node, the login asking, whether it may pair, whether its token still pairs', async () => {
-  const ask = (h: Record<string, string> = {}) =>
-    fetch(`${base}/pair`, { headers: { 'Tailscale-User-Login': LOGIN, ...h } })
-  expect((await ask({ 'Tailscale-User-Login': '' })).status).toBe(403) // no tailnet login: the screen says so
-  expect(await (await ask()).json()).toEqual({ node: 'mac', login: LOGIN, owner: true, paired: false })
-  expect((await (await ask({ 'Tailscale-User-Login': 'guest@example.com' })).json()).owner).toBe(false)
-  const { device, token, name } = (await paired('phone')) as { device: string; token: string; name: string }
-  expect(name).toBe('phone') // the paired screen names it
-  expect((await (await ask({ Authorization: `Bearer ${token}` })).json()).paired).toBe(true)
-  expect(
-    (await (await ask({ Authorization: `Bearer ${token}`, 'Tailscale-User-Login': 'guest@example.com' })).json())
-      .paired,
-  ).toBe(false) // another login's
-  devices.revoke(device)
-  expect((await (await ask({ Authorization: `Bearer ${token}` })).json()).paired).toBe(false)
-  expect(devices.list().some((d) => d.id === device)).toBe(false)
+  const sw = await fetch(`${base}/sw.js`, { headers: { 'Tailscale-User-Login': LOGIN } })
+  expect(sw.headers.get('content-type')).toStartWith('text/javascript')
+  expect(await sw.text()).toContain('showNotification')
 })
 
 test('denylist: one refusal per reason, the rest passes as from the app', async () => {
@@ -220,30 +261,6 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   expect(log.some((a) => a.op === 'vault.get' && a.refused)).toBe(true)
   expect(log.some((a) => a.op === 'project.list' && !a.refused)).toBe(true)
   expect(JSON.stringify(log)).not.toContain('very secret')
-})
-
-test('a device gets the hosts once, then a turn as row frames', async () => {
-  const { token } = await paired('rows')
-  const c = await connect(token)
-  const state = () => c.frames.filter((f) => f.type === 'hosts' || f.type === 'host' || f.type === 'row')
-  const snap = await until(() => state()[0])
-  expect(snap.type).toBe('hosts')
-  const chat = (snap.hosts as HostState[])[0]!.sessions.find(
-    (x) => x.status === 'idle' && !x.archivedAt && !x.workspace.archivedAt,
-  )!
-  expect(
-    (await c.rpc({ op: 'call', host: 'local', method: 'session.send', params: { session: chat.id, text: 'hi' } }))
-      .error,
-  ).toBeUndefined()
-  await until(
-    () => c.frames.some((f) => f.type === 'event' && f.event.session === chat.id && f.event.type === 'turn_end'),
-    15_000,
-  )
-  const after = state().slice(1)
-  expect(after.map((f) => f.seq)).toEqual(after.map((_, i) => snap.seq + 1 + i))
-  expect(after.some((f) => f.type === 'hosts')).toBe(false)
-  expect(after.filter((f) => f.type === 'row').length).toBeGreaterThan(3)
-  c.ws.close()
 })
 
 test('tickets from a paired device: comment, move, create, params checked and journaled by key and status; no tracker relay', async () => {
@@ -323,32 +340,6 @@ test('state: drafts and marks shared across devices, the lost list neither sent 
   expect(s).toMatchObject({ seen: { 'local/s1': 3 }, drafts: { 'local/s1': { text: 'from b' } }, lost: [] })
 })
 
-test("revoke closes the device's socket mid-connection", async () => {
-  const { device, token } = await paired('lost')
-  const c = await connect(token)
-  expect((await c.rpc({ op: 'call', host: 'local', method: 'host.info', params: {} })).result).toBeDefined()
-  const r = Bun.spawnSync(['bun', MAIN, 'remote', 'revoke', device], { env, stdout: 'pipe', stderr: 'pipe' })
-  expect(r.exitCode).toBe(0)
-  expect(await until(() => c.closed(), 5000, 'the close')).toBe(REVOKED.code)
-  const ok = { 'Tailscale-User-Login': LOGIN, Origin: ORIGIN, 'Sec-WebSocket-Protocol': `duckdock, ${token}` }
-  expect(await upgrade(ok)).toBe(403)
-})
-
-test('two pages of one device both get state and calls; revoking the device closes both', async () => {
-  const { device, token } = await paired('two')
-  const [a, b] = [await connect(token), await connect(token)]
-  for (const c of [a, b]) await until(() => c.frames.find((f) => f.type === 'state' && f.snapshot))
-  const [ra, rb] = await Promise.all(
-    [a, b].map((c) => c.rpc({ op: 'call', host: 'local', method: 'host.info', params: {} })),
-  )
-  expect([ra!.result, rb!.result]).toEqual([expect.anything(), expect.anything()])
-  expect([a.closed(), b.closed()]).toEqual([undefined, undefined])
-  const r = Bun.spawnSync(['bun', MAIN, 'remote', 'revoke', device], { env, stdout: 'pipe', stderr: 'pipe' })
-  expect(r.exitCode).toBe(0)
-  await until(() => a.closed() && b.closed(), 5000, 'both closed')
-  expect([a.closed(), b.closed()]).toEqual([REVOKED.code, REVOKED.code])
-})
-
 test('remote enable/disable write and remove the service file, a LaunchAgent or a systemd unit (mock: beside the prefs, loading nothing)', () => {
   const run = (sub: string) => Bun.spawnSync(['bun', MAIN, 'remote', sub], { env, stdout: 'pipe', stderr: 'pipe' })
   const linux = process.platform === 'linux' // a systemd user unit there
@@ -371,45 +362,17 @@ test('remote enable/disable write and remove the service file, a LaunchAgent or 
 test('whyNotServed: no tailnet HTTPS certificates, then no serve config, else none', () => {
   const ok = (out: unknown) => ({ ok: true, out: typeof out === 'string' ? out : JSON.stringify(out) })
   const certs = ok({ CertDomains: ['mac.example.ts.net'] })
-  expect(whyNotServed(ok({ CertDomains: null }), ok(''), 7787)).toContain('HTTPS certificates are not enabled')
-  expect(whyNotServed({ ok: false, out: 'tailscale not found' }, ok(''), 7787)).toContain('tailscale not found')
-  expect(whyNotServed(certs, ok('No serve config'), 7787)).toContain('tailscale serve --bg 7787')
-  expect(
-    whyNotServed(certs, ok('https://mac.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:77870'), 7787),
-  ).toContain('does not proxy')
-  expect(
-    whyNotServed(certs, ok('https://mac.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:7787'), 7787),
-  ).toBeUndefined()
-})
-
-test('push: the service worker served; a device subscribes to a push service only, unsubscribes, and revoke drops it', async () => {
-  const sw = await fetch(`${base}/sw.js`, { headers: { 'Tailscale-User-Login': LOGIN } })
-  expect(sw.headers.get('content-type')).toStartWith('text/javascript')
-  expect(await sw.text()).toContain('showNotification')
-  const { device, token } = await paired('push')
-  const c = await connect(token)
-  expect((await c.rpc({ op: 'push.key' })).result.key).toMatch(/^[\w-]{87}$/) // 65 bytes
-  const keys = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22), lang: 'ru' }
-  expect((await c.rpc({ op: 'push.subscribe', endpoint: 'https://127.0.0.1/x', ...keys })).error).toBe(
-    "not a push service's endpoint",
+  const proxy = (to: string) => ok(`https://mac.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:${to}`)
+  const cases: [Parameters<typeof whyNotServed>[0], Parameters<typeof whyNotServed>[1], string | undefined][] = [
+    [ok({ CertDomains: null }), ok(''), 'HTTPS certificates are not enabled'],
+    [{ ok: false, out: 'tailscale not found' }, ok(''), 'tailscale not found'],
+    [certs, ok('No serve config'), 'tailscale serve --bg 7787'],
+    [certs, proxy('77870'), 'does not proxy'],
+    [certs, proxy('7787'), undefined],
+  ]
+  expect(cases.map(([status, served]) => whyNotServed(status, served, 7787))).toEqual(
+    cases.map(([, , why]) => (why === undefined ? undefined : expect.stringContaining(why))),
   )
-  expect((await c.rpc({ op: 'push.subscribe', endpoint: 'http://web.push.apple.com/x', ...keys })).error).toBe(
-    "not a push service's endpoint",
-  )
-  expect((await c.rpc({ op: 'push.subscribe', endpoint: 'https://web.push.apple.com/x', ...keys })).result).toEqual({})
-  expect(devices.subs().find((s) => s.device === device)).toMatchObject({
-    endpoint: 'https://web.push.apple.com/x',
-    lang: 'ru',
-  })
-  expect(devices.actions(1)[0]).toMatchObject({
-    op: 'push.subscribe',
-    params: JSON.stringify({ id: 4, op: 'push.subscribe' }),
-  }) // no endpoint or key journaled
-  await c.rpc({ op: 'push.unsubscribe' })
-  expect(devices.subs().some((s) => s.device === device)).toBe(false)
-  await c.rpc({ op: 'push.subscribe', endpoint: 'https://fcm.googleapis.com/fcm/send/x', ...keys })
-  devices.revoke(device)
-  expect(devices.subs().some((s) => s.device === device)).toBe(false)
 })
 
 test("DD-63: each phone control's method works; what opens on the Mac is refused", async () => {

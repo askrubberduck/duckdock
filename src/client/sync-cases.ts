@@ -14,7 +14,7 @@ import { createClient } from './conn.ts'
 import { connect, hasOlder, loadOlder, rows, select, state } from './store.ts'
 import type { Client } from './types.ts'
 
-export const MAIN = join(import.meta.dir, '../main.ts')
+export { MAIN } from '../serve/serve-fixture.ts'
 // The client under test: its host's name for the store, and how to take it down and back.
 export interface Under {
   name: string

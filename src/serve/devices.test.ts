@@ -1,9 +1,10 @@
 import { afterAll, expect, test } from 'bun:test'
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { sh } from '../test-hostd.ts'
 import { CODE_MS, JOURNAL, openDevices, systemTailscale } from './devices.ts'
 
 const dir = await mkdtemp(join(tmpdir(), 'dd-devices-'))
@@ -51,8 +52,7 @@ test('journal: 90 days or 10,000 rows, whichever is less; no message text', () =
 
 test('systemTailscale: run as the CLI under launchd too (no TERM)', () => {
   // The Mac app's binary starts the GUI without TERM or SHLVL; this one stands in for it.
-  writeFileSync(join(dir, 'tailscale'), '#!/bin/sh\n[ -n "$TERM" ] && echo cli || echo gui\n')
-  chmodSync(join(dir, 'tailscale'), 0o755)
+  sh(dir, 'tailscale', '[ -n "$TERM" ] && echo cli || echo gui')
   const env = { PATH: process.env.PATH, TERM: process.env.TERM }
   try {
     process.env.PATH = `${dir}:${env.PATH}`

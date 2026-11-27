@@ -7,6 +7,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { sh } from '../test-hostd.ts'
+
 // PREFS is fixed when prefs.ts loads: run with other files in one process (no --parallel), this file goes to its own.
 if (Object.keys(require.cache).some((k) => k.endsWith('/client/prefs.ts'))) {
   test('panel.test in a process of its own', () => {
@@ -315,16 +317,36 @@ async function tests() {
     writeFileSync(hosts, 'box\nother\n')
   })
 
-  test('the remote lab turned off stops remote access where the panel runs; its devices stay; on again, nothing more', async () => {
-    writePrefs({ remoteAt: 'box', labs: ['remote', 'factory'] })
-    Object.assign(box, { on: true, devices: 'DEVICES' })
-    const stop = p.followLabs(() => {})
-    await Bun.sleep(300) // the watch takes its first look at prefs.json: a write before it would be its baseline
+  // The remote lab, followed where the panel runs (followLabs): off, it stops remote access there, once it is sure and
+  // for good; its devices stay, and a config that is not this machine's own touches nothing. Each step watches anew
+  // where the old tests did; box's state and prefs.json carry over.
+  test('the remote lab follows prefs.json: off stops remote access where the panel runs, and only there', async () => {
     const off = async () => {
-      for (const end = Date.now() + 5000; box.on && Date.now() < end;) await Bun.sleep(50)
+      for (const end = Date.now() + 5000; box.on && Date.now() < end;) await Bun.sleep(20)
       return box.on
     }
+    const status = () => box.calls.filter((c) => c === `${PANEL} remote status --json`).length
+    let stop = () => {}
     try {
+      // Off at the start: no change event ever comes; access still stops.
+      writePrefs({ remoteAt: 'box', labs: [] })
+      box.on = true
+      stop = p.followLabs(() => {})
+      expect(await off()).toBe(false)
+      stop()
+      // Turned off at once, before the watch's first look (so its baseline): stopped too.
+      writePrefs({ labs: ['remote'] })
+      box.on = true
+      stop = p.followLabs(() => {})
+      writePrefs({ labs: [] })
+      expect(await off()).toBe(false)
+      stop()
+
+      // Turned off later: access stops, its devices stay; on again, nothing more.
+      writePrefs({ labs: ['remote', 'factory'] })
+      Object.assign(box, { on: true, devices: 'DEVICES' })
+      stop = p.followLabs(() => {})
+      await Bun.sleep(300) // the watch takes its first look at prefs.json: a write before it would be its baseline
       writePrefs({ labs: ['factory'] })
       expect(await off()).toBe(false)
       expect(box.devices).toBe('DEVICES')
@@ -332,21 +354,10 @@ async function tests() {
       box.on = true // the Devices switch on again
       await Bun.sleep(600) // two of the watch's polls: the lab on stops nothing
       expect(box.on).toBe(true)
-    } finally {
-      stop()
-      writePrefs({ remoteAt: undefined, labs: ['remote'] })
-      box.on = false
-    }
-  })
 
-  test('the remote lab: a status that answers after the lab and access came back on turns nothing off', async () => {
-    writePrefs({ remoteAt: 'box', labs: ['remote'] })
-    box.on = true
-    const late = Promise.withResolvers<void>()
-    box.hold = late.promise
-    const stop = p.followLabs(() => {})
-    await Bun.sleep(300)
-    try {
+      // A status that answers after the lab and access came back on turns nothing off.
+      const late = Promise.withResolvers<void>()
+      box.hold = late.promise
       const asked = box.calls.length
       writePrefs({ labs: [] })
       for (
@@ -360,93 +371,50 @@ async function tests() {
       late.resolve() // the stale answer
       await Bun.sleep(600)
       expect([box.on, box.calls.slice(asked).includes(`${PANEL} remote disable --json`)]).toEqual([true, false])
-    } finally {
       stop()
       box.hold = undefined
-      writePrefs({ remoteAt: undefined, labs: ['remote'] })
-      box.on = false
-    }
-  })
 
-  test('the remote lab: a switch-off that fails is tried again until access is off', async () => {
-    writePrefs({ remoteAt: 'box', labs: ['remote'] })
-    Object.assign(box, { on: true, fail: 2 })
-    const log: string[] = []
-    const stop = p.followLabs((s) => log.push(s), 100)
-    await Bun.sleep(300)
-    try {
+      // A switch-off that fails is tried again until access is off.
+      Object.assign(box, { on: true, fail: 2 })
+      const log: string[] = []
+      stop = p.followLabs((s) => log.push(s), 100)
+      await Bun.sleep(300)
       writePrefs({ labs: [] })
-      for (const end = Date.now() + 5000; box.on && Date.now() < end;) await Bun.sleep(20)
-      expect([box.on, box.fail, log.length]).toEqual([false, 0, 2])
-    } finally {
-      stop()
-      Object.assign(box, { fail: 0, on: false })
-      writePrefs({ remoteAt: undefined, labs: ['remote'] })
-    }
-  })
-
-  test('the remote lab off at the start, or turned off before the watch first looks, still stops access', async () => {
-    const off = async () => {
-      for (const end = Date.now() + 5000; box.on && Date.now() < end;) await Bun.sleep(20)
-      return box.on
-    }
-    writePrefs({ remoteAt: 'box', labs: [] })
-    box.on = true
-    let stop = p.followLabs(() => {})
-    try {
-      expect(await off()).toBe(false) // off at the start: no change event ever comes
-      stop()
-      writePrefs({ labs: ['remote'] })
-      box.on = true
-      stop = p.followLabs(() => {})
-      writePrefs({ labs: [] }) // at once: before the watch's first look, so its baseline
       expect(await off()).toBe(false)
-    } finally {
+      expect([box.fail, log.length]).toEqual([0, 2])
       stop()
-      writePrefs({ remoteAt: undefined, labs: ['remote'] })
-      box.on = false
-    }
-  })
 
-  test('the remote lab: a switch-off that fails after its watch stopped is not tried again', async () => {
-    writePrefs({ remoteAt: 'box', labs: [] })
-    const late = Promise.withResolvers<void>()
-    Object.assign(box, { on: true, fail: 1000, hold: late.promise }) // unreachable for good
-    const status = () => box.calls.filter((c) => c === `${PANEL} remote status --json`).length
-    const was = status()
-    const stop = p.followLabs(() => {}, 50)
-    try {
+      // A switch-off that fails after its watch stopped is not tried again.
+      const held = Promise.withResolvers<void>()
+      Object.assign(box, { on: true, fail: 1000, hold: held.promise }) // unreachable for good
+      const was = status()
+      stop = p.followLabs(() => {}, 50)
       for (const end = Date.now() + 5000; status() === was && Date.now() < end;) await Bun.sleep(20)
       expect(status()).toBe(was + 1) // asked, and held
       stop()
-      late.resolve() // it fails now, past the stop
+      held.resolve() // it fails now, past the stop
       await Bun.sleep(100) // two retry periods: none must come
       expect(status()).toBe(was + 1)
-    } finally {
-      stop()
       Object.assign(box, { fail: 0, on: false, hold: undefined })
-      writePrefs({ remoteAt: undefined, labs: ['remote'] })
-    }
-  })
 
-  // A test's serve read its temp prefs, saw the lab off, and booted out the human's own LaunchAgent.
-  test("the remote lab off in another config leaves the service of this machine's own config", async () => {
-    const text = (process.platform === 'linux' ? unit : plist)(
-      ['duckdock', 'serve', '--remote'],
-      '/elsewhere/remote.log',
-    )
-    writeFileSync(service(), text)
-    writePrefs({ remoteAt: undefined, labs: [] })
-    const stop = p.followLabs(() => {})
-    try {
+      // Off in another config leaves the service of this machine's own config: a test's serve read its temp prefs, saw
+      // the lab off, and booted out the human's own LaunchAgent.
+      const text = (process.platform === 'linux' ? unit : plist)(
+        ['duckdock', 'serve', '--remote'],
+        '/elsewhere/remote.log',
+      )
+      writeFileSync(service(), text)
+      writePrefs({ remoteAt: undefined, labs: [] })
+      stop = p.followLabs(() => {})
       await Bun.sleep(800) // the start's switch-off and the watch's settle look
       expect([readFileSync(service(), 'utf8'), (await p.status()).on]).toEqual([text, false])
     } finally {
       stop()
       rmSync(service(), { force: true })
-      writePrefs({ labs: ['remote'] })
+      Object.assign(box, { fail: 0, on: false, hold: undefined })
+      writePrefs({ remoteAt: undefined, labs: ['remote'] })
     }
-  })
+  }, 30_000)
 
   test('the node as remote status shows it: not signed in, its link; off stops its daemon', async () => {
     // Not the mock: real remote-cli with launchctl, systemctl and a tailscaled stand-in (its CLI under TS_BE_CLI).
@@ -454,10 +422,7 @@ async function tests() {
       bin = join(m, 'bin'),
       log = join(m, 'calls')
     mkdirSync(bin, { recursive: true })
-    const fake = (name: string, body: string) => (
-      writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> ${log}\n${body}\n`),
-      Bun.spawnSync(['chmod', '+x', join(bin, name)])
-    )
+    const fake = (name: string, body: string) => sh(bin, name, `echo "${name} $*" >> ${log}\n${body}`)
     fake('launchctl', 'case "$1" in print) echo "state = running";; esac')
     fake('systemctl', 'case "$2" in is-active) echo active;; esac')
     fake(

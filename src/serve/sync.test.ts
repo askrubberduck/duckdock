@@ -2,27 +2,18 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { MAIN, syncCases } from '../client/sync-cases.ts'
+import { syncCases } from '../client/sync-cases.ts'
 import { createWsClient } from '../client/ws.ts'
-import { more, until } from '../test-hostd.ts'
+import { until } from '../test-hostd.ts'
+import { spawnServe } from './serve-fixture.ts'
 
 // serve on the test's hostd, its HOME elsewhere: no hosts file of the user's.
 await syncCases(async (home) => {
   const uiHome = join(home, 'ui')
   mkdirSync(uiHome)
   const { DUCKDOCK_MOCK: _, ...env } = process.env
-  const serve = Bun.spawn(['bun', MAIN, 'serve'], {
-    env: { ...env, HOME: uiHome, XDG_CONFIG_HOME: uiHome },
-    stdin: 'pipe',
-    stdout: 'pipe',
-    stderr: 'inherit',
-  })
-  let line = ''
-  const reader = serve.stdout.getReader()
-  while (!line.includes('\n')) line += await more(reader, 'serve')
-  reader.releaseLock()
-  const { port, token } = JSON.parse(line) as { port: number; token: string }
-  const app = createWsClient(`ws://127.0.0.1:${port}/?token=${token}`)
+  const { p: serve, url } = await spawnServe({ ...env, HOME: uiHome, XDG_CONFIG_HOME: uiHome })
+  const app = createWsClient(url)
   await app.ready
   return {
     name: 'app (ws.ts over serve)',
