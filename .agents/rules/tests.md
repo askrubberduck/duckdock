@@ -17,8 +17,22 @@ paths:
 - Put a new test in the directory of its zone.
 - A `src/app` test that starts a process (hostd, serve, tmux, git, Chrome) moves from `test:ui` to `test:core`. Add it
   to the `--path-ignore-patterns` of `test:ui` and to the paths of `test:core`. `test:ui` stays pure.
-- Commit only tests that pin a contract or a regression. Keep TDD steps and tests of implementation details in a
-  `__scratch__/` directory beside the code. Git ignores it, and bun runs it. Delete it when the work lands.
+- Commit only three kinds of test (the human, 2026-11-28). Existing tests of other kinds go in the test
+  overhaul campaign.
+  - An integration test runs the real thing: hostd, serve, git, ssh, a recorded agent stream.
+  - A scenario walks one real flow through hostd, serve, the app harness or the mock. Its steps carry the state
+    over. The mock counts as real because it follows hostd's rules.
+  - A structural test is one table over the whole case set of a shared rule: a `protocol.ts` table, a
+    `src/client` rule, a schema at its boundary, a `factory-policy.ts` decision, an item builder.
+- Each test pins a contract or a named regression. A regression test names its bug or ticket.
+- Never commit TDD steps, or tests of one helper, formatter, width, copy, CSS, threshold or constant. Keep them
+  in a `__scratch__/` directory beside the code. Git ignores it, and bun runs it. Delete it when the work lands.
+  A ticket's acceptance criteria do not override this rule.
+- Test a rule that the app and the TUI share once, in `src/client`. Each frontend keeps one render scenario of it.
+- An integration test or a scenario takes its inputs from the real producer: hostd's own results
+  (`factory.list`, the mock), recorded agent turns, the tool's real output format. Do not hand-build a state that
+  hostd never produces. A structural table may hand-build its inputs.
+- A review rejects a test of another kind.
 - A test waits for a state by the clock (`until`, `waitStatus`), never by a fixed sleep or a count of polls. After
   that wait, for a thing that must not occur, wait for the factory's own runs (`aTick`, `polls(n)` in
   `hostd-harness.ts`), or advance fake timers (`jest.advanceTimersByTime`). Use a sleep only for a timer that neither

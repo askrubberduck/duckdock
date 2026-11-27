@@ -8,7 +8,8 @@ paths:
 # Frontends and UI work
 
 - A frontend `App` composes. It does not build lists. A menu or palette builder is a function
-  `(model, actions) => Item[]` in `src/tui/items/` or `src/app/items/`. Test it with fake actions. It calls no hooks.
+  `(model, actions) => Item[]` in `src/tui/items/` or `src/app/items/`. Test it with one structural table over its
+  cases, with fake actions. It calls no hooks.
   Pass the values that the callbacks need. Do not capture `App` state.
 - No shared model bag, in the app and the TUI. Each module (pane, menu, act group, render function) owns its
   `Model`/`Actions` (or `Deps`) type: picks of the hook results that it reads (`Pick<Nav, …>`). `App` passes each
