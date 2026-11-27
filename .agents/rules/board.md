@@ -50,3 +50,8 @@ paths:
 - The human reads each channel, and posts in one after a call and a join. A member's `@human` calls them. The last
   live chat out, or the human, closes the channel. `inChannel` and `humanIn` (`src/protocol.ts`) are the one
   membership rule.
+- Posts cross hosts only through the joined hub (DD-236): a member's outbox sends `hub.post`, the hub's log
+  (`hub-feed.ts`) relays `board.relay` to every other joined member and its own board. A relayed post keeps its id,
+  takes author `remote` (the hub names the host) and is always framed untrusted. Its host reads its tags again and
+  wakes by its own limits. A private channel's post, read cursors and mutes stay on their host. A hide relays from
+  the post's own host only.

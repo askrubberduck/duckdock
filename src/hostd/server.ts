@@ -71,6 +71,7 @@ import { resolveAccount } from './accounts.ts'
 import { createArchive } from './archive.ts'
 import { authProbe } from './auth-probe.ts'
 import { createBlobs } from './blob.ts'
+import { createOutbox } from './board-store.ts'
 import { createCheckpoints } from './checkpoints.ts'
 import { ensureHome, openDb } from './db.ts'
 import { typesafeModels } from './decide.ts'
@@ -623,6 +624,8 @@ export async function startServer(
     get: () => db.settings('host').hub,
     set: (h) => void settings.setHost({ patch: { hub: h } }),
     send: (s, p) => send(s, { method: 'hub.ask', params: p }),
+    post: (s, p) => send(s, { method: 'hub.post', params: p }),
+    outbox: createOutbox(db.raw),
   })
   // A blob's bytes for a kit, the blob gone.
   const takeBlob = (token: string) => {
@@ -1136,7 +1139,10 @@ export async function startServer(
     runner,
     // the kit and blob methods it calls read no connection: none is theirs
     (m, p) => Promise.resolve(handlers[m](p, null as never)),
+    (p) => sessions.boardRelay(p),
   )
+  // This host's feed posts: to its members if it is a hub, else to its hub (hub-member.ts outbox), else nowhere.
+  sessions.boardRelayTo((p) => void (hub.post(p) || member.post(p)))
   life.add(hub.stop)
   life.add(() => signins.forEach((cancel) => cancel()))
   // The host env layer for git's network calls; a missing secret leaves hostd's own env, as gh's callers do.
@@ -1494,6 +1500,7 @@ export async function startServer(
     'hub.join': member.join,
     'hub.leave': member.leave,
     'hub.answer': member.answer,
+    'board.relay': (p, s) => (member.check(p, s), sessions.boardRelay(p)),
     'hub.enqueue': hub.enqueue,
     'hub.move': hub.move,
     'hub.resolve': hub.resolve,

@@ -10,6 +10,9 @@ import { kitName } from './kit-schema.ts'
 import {
   AGENTS,
   ARCHIVE_CLEAN_MAX,
+  BOARD_CHAT_KINDS,
+  FACTORY_NOTES,
+  MAX_MESSAGE,
   dirName,
   FACTORY_KINDS,
   fileNameOk,
@@ -45,6 +48,7 @@ import {
 } from './settings-schema.ts'
 
 export const KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/ // a ticket's key: a one-letter team's X-1 too
+export const RELAY_TAGS = 50 // a relayed post's ticket tags (board.relay)
 export const MAX_SEND = 1 << 20 // characters of one session.send text
 // Ids hostd mints (src/ids.ts) and clients send back, a brand apiece so one kind never stands in for another. brand()
 // is type-only (zod returns the schema itself): the parse and its output are str's.
@@ -106,6 +110,42 @@ const channelName = typed(
 )
 const askOption = z.object({ label: chars(1, 80), description: upTo(300).optional() })
 export type AskOption = z.infer<typeof askOption>
+// A post the hub relays (board.relay, DD-236) as its host wrote it. Its tags: tickets alone (a chat's tag is its host's
+// id, read again from the text where it lands). Its options: as feed_post's, already checked there.
+const handle = rule<string>('a chat handle', (v) => isStr(v) && HANDLE.test(v))
+const relayAuthor = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('chat'),
+    id: sessionId,
+    title: upTo(500),
+    handle: handle.optional(),
+    line: z.literal(true).optional(),
+  }),
+  z.object({ kind: z.literal('human') }),
+  z.object({ kind: z.literal('factory') }),
+])
+const relayPost = z.object({
+  id: chars(1, 100),
+  author: relayAuthor,
+  parent: chars(1, 100).nullable(),
+  text: upTo(MAX_MESSAGE),
+  tags: z.array(z.object({ kind: z.literal('ticket'), ref: ticketKey })).max(RELAY_TAGS),
+  depth: nonNeg,
+  hidden: bool,
+  ts: nonNeg,
+  note: z.enum(FACTORY_NOTES).optional(),
+  options: z.array(askOption).max(MAX_ASK_OPTIONS).optional(),
+})
+export type RelayPost = z.infer<typeof relayPost>
+const relayChat = z.object({
+  id: sessionId,
+  handle: handle.optional(),
+  agent,
+  title: upTo(500),
+  kind: z.enum(BOARD_CHAT_KINDS),
+  branch: upTo(300).optional(),
+})
+export type RelayChat = z.infer<typeof relayChat>
 // Its items' own types fail with its message too, at their path.
 const askOptions = typed(
   (e) =>
@@ -564,6 +604,14 @@ export const PARAMS = {
     error: chars(1, 2000).optional(),
     kind: z.enum(['hub', 'claimed']).optional(),
     host: hubName.optional(),
+  }),
+  'board.relay': P({
+    hub: hubName,
+    epoch,
+    origin: chars(1, 500),
+    host: hubName,
+    post: relayPost,
+    chat: relayChat.optional(),
   }),
   'hub.enqueue': P({ origin: chars(1, 500), key: ticketKey, host: hubName.optional() }),
   'hub.move': P({ origin: chars(1, 500), key: ticketKey, to: hubName }),

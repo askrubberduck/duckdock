@@ -10,6 +10,7 @@ import {
   type Notifications,
   type Params,
 } from '../protocol.ts'
+import type { Outbox } from './board-store.ts'
 
 type Ask = {
   op: Notifications['hub.ask']['op']
@@ -26,6 +27,9 @@ export function createHubMember<S>(o: {
   get: () => HubEpoch | undefined
   set: (h: { name: string | null; epoch: number }) => void // name null: none (a merge patch deletes it)
   send: (s: S, p: Notifications['hub.ask']) => void
+  // The feed's posts for the hub (DD-236): kept in outbox, sent as hub.post on the joined connection.
+  post: (s: S, p: Notifications['hub.post']) => void
+  outbox: Outbox
 }) {
   let sock: S | null = null
   const asks = new Map<string, Ask>()
@@ -36,6 +40,11 @@ export function createHubMember<S>(o: {
   }
   const send = (id: string, a: Ask) =>
     sock && o.send(sock, { id, op: a.op, origin: a.origin, key: a.key, epoch: a.epoch, ...(a.rid && { rid: a.rid }) })
+  // ponytail: a row goes once written on the socket, no ack; a connection lost mid-write loses it. Add hub acks if seen.
+  const flush = () => {
+    if (!sock || !cur().name) return
+    for (const r of o.outbox.all()) (o.post(sock, { ...r.p, epoch: cur().epoch }), o.outbox.drop(r.seq))
+  }
   // A call that only the joined hub makes: its connection, its name if given, its epoch.
   const check = (p: { hub?: string; epoch?: number }, s: S) => {
     const h = cur()
@@ -84,6 +93,7 @@ export function createHubMember<S>(o: {
       fail(`the hub moved to ${p.hub} in epoch ${p.epoch}`, p.epoch)
       sock = s
       for (const [id, a] of asks) send(id, a) // a restarted hub: the same ids again
+      flush()
       return {}
     },
     leave(p: Params<'hub.leave'>) {
@@ -91,6 +101,7 @@ export function createHubMember<S>(o: {
       if (hubLeaves(h, p)) {
         o.set({ name: null, epoch: Math.max(p.epoch, h.epoch) })
         sock = null
+        o.outbox.clear() // no hub to take them
         fail(`${p.hub} let this host go`)
       }
       return {}
@@ -104,6 +115,12 @@ export function createHubMember<S>(o: {
       if (p.error) a.rej(new HostError(p.kind ?? 'hub', p.error, p.host))
       else a.res(p.epoch)
       return {}
+    },
+    // A post of a project of origin for the hub to relay: none without a hub; kept till its connection takes it.
+    post(p: Omit<Notifications['hub.post'], 'epoch'>) {
+      if (!cur().name) return
+      o.outbox.add(p)
+      flush()
     },
     joined: (s: S) => s === sock && !!cur().name, // the joined hub's connection in its epoch: its trackers asked first
     closed: (s: S) => void (s === sock && (sock = null)), // its asks wait for a rejoin, HUB_ASK_MS at most

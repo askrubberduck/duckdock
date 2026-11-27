@@ -3,16 +3,19 @@ import { randomUUID } from 'node:crypto'
 
 import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
 import {
+  type BoardChat,
   CHAT_NOTES,
   type Channel,
   type ChannelMember,
   THREAD_NOTES,
   type FactoryNote,
+  type Notifications,
   type Post,
   type PostAuthor,
   type PostId,
   type PostTag,
   type ProjectId,
+  type RelayChat,
   type SessionId,
 } from '../protocol.ts'
 import { sqlIn, table } from './schema.ts'
@@ -117,6 +120,19 @@ export function createBoardStore(raw: Database) {
   )
   // A chat's wakes since the human last sent to it: its posts carry it as their depth.
   table(raw, 'CREATE TABLE IF NOT EXISTS board_chain (session TEXT PRIMARY KEY, depth INTEGER NOT NULL)')
+  // The chats of the project's origin on other hosts (DD-236), as their relayed hatch named them; gone: left since.
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS board_remote (
+      chat TEXT PRIMARY KEY,
+      project TEXT NOT NULL,
+      host TEXT NOT NULL,
+      json TEXT NOT NULL,
+      gone INTEGER NOT NULL DEFAULT 0
+    )
+  `,
+  )
   raw.run('CREATE INDEX IF NOT EXISTS posts_project_ts ON posts (project, ts)')
   raw.run('CREATE INDEX IF NOT EXISTS post_tags_post ON post_tags (post)')
   raw.run('CREATE INDEX IF NOT EXISTS post_tags_ref ON post_tags (kind, ref)')
@@ -190,8 +206,9 @@ export function createBoardStore(raw: Database) {
     )
 
   return {
-    insert(p: Omit<Post, 'id' | 'ts' | 'hidden' | 'woke' | 'stopped'> & { tool?: true }): Post {
-      const id = randomUUID()
+    // id: a relayed post's own (board.relay), kept so its replies and a second relay find it.
+    insert(p: Omit<Post, 'id' | 'ts' | 'hidden' | 'woke' | 'stopped'> & { tool?: true; id?: PostId }): Post {
+      const id = p.id ?? randomUUID()
       raw.transaction(() => {
         raw
           .query(
@@ -370,6 +387,18 @@ export function createBoardStore(raw: Database) {
       raw.query('UPDATE posts SET stopped = 1 WHERE id = ?').run(id)
       return this.get(id)
     },
+    // A remote chat came (hatch) or went (gone), as its host's relayed note says.
+    remote: (project: ProjectId, host: string, chat: RelayChat, gone: boolean) =>
+      void raw
+        .query('INSERT OR REPLACE INTO board_remote (chat, project, host, json, gone) VALUES (?, ?, ?, ?, ?)')
+        .run(chat.id, project, host, JSON.stringify(chat), gone ? 1 : 0),
+    remoteChats: (project: ProjectId): BoardChat[] =>
+      raw
+        .query<{ host: string; json: string }, [string]>(
+          'SELECT host, json FROM board_remote WHERE project = ? AND gone = 0 ORDER BY rowid',
+        )
+        .all(project)
+        .map((r) => ({ ...(JSON.parse(r.json) as RelayChat), host: r.host })),
     // At the project's newest post at least: a post's ts may run ahead of the clock (nextTs).
     humanSeen: (project: ProjectId) =>
       void raw
@@ -380,6 +409,24 @@ export function createBoardStore(raw: Database) {
   }
 }
 export type BoardStore = ReturnType<typeof createBoardStore>
+
+// A member's posts for its hub (hub.post, DD-236), oldest first, kept till sent on the hub's connection: a post written
+// while the hub is away goes at its next join.
+export function createOutbox(raw: Database) {
+  table(raw, 'CREATE TABLE IF NOT EXISTS board_outbox (seq INTEGER PRIMARY KEY, json TEXT NOT NULL)')
+  return {
+    add: (p: Omit<Notifications['hub.post'], 'epoch'>) =>
+      void raw.query('INSERT INTO board_outbox (json) VALUES (?)').run(JSON.stringify(p)),
+    all: () =>
+      raw
+        .query<{ seq: number; json: string }, []>('SELECT seq, json FROM board_outbox ORDER BY seq')
+        .all()
+        .map((r) => ({ seq: r.seq, p: JSON.parse(r.json) as Omit<Notifications['hub.post'], 'epoch'> })),
+    drop: (seq: number) => void raw.query('DELETE FROM board_outbox WHERE seq = ?').run(seq),
+    clear: () => void raw.run('DELETE FROM board_outbox'),
+  }
+}
+export type Outbox = ReturnType<typeof createOutbox>
 
 // Project.boardYou: posts tagging @human since the human last opened the project's board, hidden ones left out.
 export const boardYou = (raw: Database, project: ProjectId) =>

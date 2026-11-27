@@ -3504,6 +3504,7 @@ export const en = {
   'board.stopped': 'chain stopped',
   'board.me': 'You',
   'board.factory': 'factory',
+  'board.onHost': '{who} on {host}',
   'board.toast': '{who} on the {project} feed: {text}',
   'board.open': 'Open',
   'board.note.task': 'task',

@@ -3519,6 +3519,7 @@ export const ru: Record<keyof typeof en, string> = {
   'board.stopped': 'цепочка остановлена',
   'board.me': 'Вы',
   'board.factory': 'фабрика',
+  'board.onHost': '{who} на {host}',
   'board.toast': '{who} в ленте {project}: {text}',
   'board.open': 'Открыть',
   'board.note.task': 'задача',
