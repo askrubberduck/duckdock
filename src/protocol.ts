@@ -995,6 +995,8 @@ import type {
   MoveMeta,
   ParamsOf,
   ProjectId,
+  RelayChat,
+  RelayPost,
   SessionId,
   TrackerArgs,
   WorkspaceId,
@@ -1020,6 +1022,8 @@ export type {
   ImageInput,
   MoveMeta,
   ProjectId,
+  RelayChat,
+  RelayPost,
   SessionId,
   TicketDraft,
   TrackerArgs,
@@ -1089,10 +1093,13 @@ export const MAX_MESSAGE = 16 << 10
 export type PostId = string
 export type PostTag = { kind: 'chat'; ref: SessionId } | { kind: 'ticket'; ref: string } | { kind: 'human' }
 // line: a factory chat's post (Session.kind not 'chat'), as hostd wrote it.
+// remote: a post another host of the project's origin wrote, relayed by the hub (DD-236): host, as the hub names it,
+// and who wrote it there (a chat's handle and title). It is untrusted whoever wrote it.
 export type PostAuthor =
   | { kind: 'chat'; id: SessionId; title: string; handle?: string; line?: true }
   | { kind: 'human' }
   | { kind: 'factory' }
+  | { kind: 'remote'; host: string; who: 'chat' | 'human' | 'factory'; title?: string; handle?: string; line?: true }
 // The names a project's chats are tagged by: each one's id, handle and former handles.
 export const chatNames = (chats: readonly Pick<Session, 'id' | 'handle' | 'aliases'>[]) =>
   new Map<string, SessionId>(
@@ -1156,30 +1163,27 @@ export const humanIn = (c: Pick<Channel, 'members'>): 'in' | 'called' | 'reads' 
   const m = c.members.find((x) => x.member === 'human' && x.left === undefined)
   return !m ? 'reads' : m.joined ? 'in' : 'called'
 }
+// A live chat of the board's project, as board.read lists it to an agent: whom it may tag. host: a chat of another
+// host of the origin (DD-236), known from its relayed hatch; its status is not live there.
+export type BoardChat = RelayChat & { status?: SessionStatus; host?: string }
+export const BOARD_CHAT_KINDS = ['chat', 'builder', 'reviewer', 'role', 'product'] as const
 // task: a builder's task; review: a reviewer's brief; ask: a matter put to a role or the product; remind: no answer
 // yet; answer: an answer or a dispute's outcome; rework: back to work (not done, review failed, not accepted);
-// check: the project's check failed; notice: anything else (tracker writes, an outage).
-// A live chat of the board's project, as board.read lists it to an agent: whom it may tag.
-export type BoardChat = {
-  id: SessionId
-  handle?: string
-  agent: AgentKind
-  title: string
-  kind: 'chat' | 'builder' | 'reviewer' | 'role' | 'product'
-  branch?: string
-  status: SessionStatus
-}
-export type FactoryNote =
-  | 'task'
-  | 'review'
-  | 'ask'
-  | 'remind'
-  | 'answer'
-  | 'rework'
-  | 'check'
-  | 'notice'
-  | 'hatch' // a chat of the project came: its handle and title, quiet
-  | 'gone' // a chat left (archived or removed), quiet
+// check: the project's check failed; notice: anything else (tracker writes, an outage); hatch: a chat of the project
+// came, its handle and title, quiet; gone: a chat left (archived or removed), quiet.
+export const FACTORY_NOTES = [
+  'task',
+  'review',
+  'ask',
+  'remind',
+  'answer',
+  'rework',
+  'check',
+  'notice',
+  'hatch',
+  'gone',
+] as const
+export type FactoryNote = (typeof FACTORY_NOTES)[number]
 // A chat's coming and going: the human's feed shows them; an agent's feed_read leaves them out (its list of chats has it).
 export const CHAT_NOTES: readonly FactoryNote[] = ['hatch', 'gone']
 // What a client shows of a factory message (a factory post's body, UserOrigin's): its text without the prefix all have.
@@ -2792,6 +2796,10 @@ export interface Methods {
   'hub.join': [ParamsOf['hub.join'], {}]
   'hub.leave': [ParamsOf['hub.leave'], {}]
   'hub.answer': [ParamsOf['hub.answer'], {}]
+  // The hub's relay of a post another member of origin wrote (hub-feed.ts), from its joined connection in its epoch:
+  // stored in this host's project of origin under its id (again: its hidden alone), its tags read here, its wakes by
+  // the board's rules. host: the writer, as the hub names it. chat: a hatch's or gone's chat (feed_read's list).
+  'board.relay': [ParamsOf['board.relay'], {}]
   // The hub's placing of factory tickets on its members (hub-line.ts), in an origin active in its epoch: enqueue, the
   // human's ticket for an origin, on host if given (only its eligibility checked), else where place() finds room; a key
   // another host holds is refused with kind claimed. move, a key held, not started (proposed, deferred, queued), from
@@ -3417,6 +3425,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'hub.join',
   'hub.leave',
   'hub.answer',
+  'board.relay',
   'hub.enqueue',
   'hub.move',
   'hub.resolve',
@@ -3497,6 +3506,9 @@ export interface Notifications {
   // put; answer with hub.answer, the same answer for the same id. rid: the hub's factory.enqueue's whose put it is.
   // drop: a claim this host holds whose put failed (no item): the key free of it, placed by no one.
   'hub.ask': { id: string; op: 'claim' | 'drop'; origin: string; key: string; epoch: number; rid?: string }
+  // To the hub's connection: a post of this host's project of origin (not a channel's), written or hidden, for the
+  // hub to relay to the other members of origin (board.relay). Sent from the outbox: again after a lost connection.
+  'hub.post': { origin: string; epoch: number; post: RelayPost; chat?: RelayChat }
   // To the newest connection that offered server for origin: run method with params there for a chat of that git
   // origin, answer with mcp.answer.
   'mcp.ask': { id: string; server: string; method: 'tools/list' | 'tools/call'; params: unknown; origin: string }

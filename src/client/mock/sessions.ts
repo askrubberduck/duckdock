@@ -962,6 +962,10 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     'board.read': () => {
       throw new Error('no agents in mock mode')
     },
+    // hostd's: only the joined hub's connection relays; the mock's hub calls no member's board.
+    'board.relay': () => {
+      throw new HostError('hub', "this host's hub is none: refused")
+    },
     'board.list': (host, p) =>
       (board.get(host) ?? [])
         .filter((x) => x.project === p.project && x.ts < (p.before ?? Infinity))

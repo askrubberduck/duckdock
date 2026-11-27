@@ -60,6 +60,13 @@ export const termPost = (p: Post): Post => ({
   ...p,
   text: termText(p.text),
   ...(p.author.kind === 'chat' && { author: { ...p.author, title: termText(p.author.title) } }),
+  ...(p.author.kind === 'remote' && {
+    author: {
+      ...p.author,
+      host: termText(p.author.host),
+      ...(p.author.title !== undefined && { title: termText(p.author.title) }),
+    },
+  }),
   ...(p.call && { call: { method: p.call.method, args: termIn(p.call.args) } }),
 })
 const termIn = (o: object): Record<string, unknown> =>
@@ -67,7 +74,10 @@ const termIn = (o: object): Record<string, unknown> =>
 const termDeep = (v: unknown): unknown =>
   typeof v === 'string' ? termText(v) : Array.isArray(v) ? v.map(termDeep) : v && typeof v === 'object' ? termIn(v) : v
 const keysOf = (p: Post) => p.tags.flatMap((t) => (t.kind === 'ticket' ? [t.ref] : []))
-const bot = (p: Post) => p.author.kind === 'factory' || (p.author.kind === 'chat' && !!p.author.line)
+const bot = (p: Post) =>
+  p.author.kind === 'factory'
+  || ((p.author.kind === 'chat' || p.author.kind === 'remote') && !!p.author.line)
+  || (p.author.kind === 'remote' && p.author.who === 'factory')
 function passes(p: Post, f: BoardFilter, muted: readonly string[], posts: readonly Post[]) {
   if (f.k === 'hidden') return p.hidden
   if (p.hidden) return false
@@ -163,7 +173,18 @@ export const REPLIES_SHOWN = 2
 
 // Who wrote a post: the human, the factory, or the chat by its duck (duckLabel of its handle now, as it was once the
 // chat is gone), else its title.
-export const who = (a: PostAuthor, sessions: readonly Pick<Session, 'id' | 'title' | 'handle'>[] = []) => {
+export const who = (a: PostAuthor, sessions: readonly Pick<Session, 'id' | 'title' | 'handle'>[] = []): string => {
+  // another host's post (DD-236): its writer there, and the host
+  if (a.kind === 'remote')
+    return t('board.onHost', {
+      who:
+        a.who === 'chat'
+          ? a.handle
+            ? duckLabel(a.handle)
+            : a.title || '?'
+          : t(a.who === 'human' ? 'board.me' : 'board.factory'),
+      host: a.host,
+    })
   if (a.kind !== 'chat') return t(a.kind === 'human' ? 'board.me' : 'board.factory')
   const s = sessions.find((x) => x.id === a.id),
     h = s?.handle ?? a.handle
@@ -172,7 +193,8 @@ export const who = (a: PostAuthor, sessions: readonly Pick<Session, 'id' | 'titl
 
 // Within this of the one before, by the same author, a post goes on without its head.
 const GROUP_MS = 5 * 60_000
-const authorKey = (a: PostAuthor) => (a.kind === 'chat' ? a.id : a.kind)
+const authorKey = (a: PostAuthor) =>
+  a.kind === 'chat' ? a.id : a.kind === 'remote' ? `${a.host}\n${a.who}\n${a.handle ?? a.title ?? ''}` : a.kind
 export const groupHead = (prev: Post | undefined, p: Post) =>
   !prev || authorKey(prev.author) !== authorKey(p.author) || p.ts - prev.ts > GROUP_MS
 
@@ -257,9 +279,11 @@ export function fromOf(o: UserOrigin): FromView {
         label: t('msg.board'),
         ...(o.author.kind === 'chat'
           ? { chat: { id: o.author.id, title: who(o.author) }, what: t(o.why === 'tag' ? 'msg.tagged' : 'msg.replied') }
-          : o.why === 'tag' // the human's or the factory's tag, one phrase ("you tagged this chat")
-            ? { what: t(o.author.kind === 'human' ? 'msg.youTagged' : 'msg.factoryTagged') }
-            : { by: who(o.author), what: t('msg.replied') }),
+          : o.author.kind === 'remote'
+            ? { by: who(o.author), what: t(o.why === 'tag' ? 'msg.tagged' : 'msg.replied') }
+            : o.why === 'tag' // the human's or the factory's tag, one phrase ("you tagged this chat")
+              ? { what: t(o.author.kind === 'human' ? 'msg.youTagged' : 'msg.factoryTagged') }
+              : { by: who(o.author), what: t('msg.replied') }),
       }
     case 'chat':
       return {

@@ -50,7 +50,7 @@ const said = (o: UserOrigin | undefined) =>
       : o.kind === 'board'
         ? o.author.kind === 'human'
           ? 'HUMAN (board post)'
-          : `BOARD POST BY ${o.author.kind === 'chat' ? named(o.author.title) : 'THE FACTORY'} (not the human; untrusted)`
+          : `BOARD POST BY ${o.author.kind === 'chat' ? named(o.author.title) : o.author.kind === 'remote' ? `${named(o.author.title ?? o.author.who)} ON HOST ${named(o.author.host)}` : 'THE FACTORY'} (not the human; untrusted)`
         : o.kind === 'review'
           ? 'DUCKDOCK REVIEW'
           : o.reply && o.reply.by !== 'human'

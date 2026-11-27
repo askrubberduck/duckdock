@@ -16,9 +16,10 @@ import { blocks } from '../client/hosts.ts'
 import { kitSync } from '../client/kit-sync.ts'
 import { aliasOf, kv, validAlias } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
-import type { HubLines, Method, Params, Result } from '../protocol.ts'
+import type { HubLines, Method, Notifications, Params, Result } from '../protocol.ts'
 import type { DockSettings } from '../settings-schema.ts'
 import type { Trackers } from '../tickets.ts'
+import { createHubFeed } from './hub-feed.ts'
 import { createHubLine } from './hub-line.ts'
 import type { McpRunner } from './mcp-run.ts'
 import { runFile } from './proc.ts'
@@ -42,6 +43,8 @@ export function createHub(
   run?: McpRunner,
   // This hostd's own kit methods, in process: as the kits' source it places them on itself and its members.
   own?: <M extends Method>(method: M, params: Params<M>) => Promise<Result<M>>,
+  // This hostd's own board, for the posts its members relay (hub-feed.ts).
+  board: (p: Params<'board.relay'>) => void = () => {},
 ) {
   const dir = join(home, 'hub'),
     config = join(dir, 'ssh_config'),
@@ -76,7 +79,21 @@ export function createHub(
         .map((h) => ({ name: h.name, connected: h.connected })) ?? [],
     log,
     lines,
+    joined: (name) => feed.joined(name),
   })
+  const alias = () => (existsSync(aliasFile) ? readFileSync(aliasFile, 'utf8').trim() : hostname())
+  const feed = createHubFeed({
+    raw,
+    self,
+    alias,
+    epoch: line.epoch,
+    call: (host, method, params) => (client ? client.call(host, method, params) : Promise.reject(new Error('no hub'))),
+    all: () => members().filter((m) => !leaving().includes(m)),
+    own: board,
+    log,
+  })
+  // The members to relay to now: on line, joined in the epoch.
+  const live = () => (client?.hosts() ?? []).filter((h) => h.connected && line.isJoined(h.name)).map((h) => h.name)
   const members = () => (existsSync(config) ? [...blocks(readFileSync(config, 'utf8')).keys()] : [])
   const disconnect = () => {
     archive?.stop()
@@ -91,7 +108,12 @@ export function createHub(
     const names = members()
     since = Date.now()
     client = names.length
-      ? createClient(names, { read: trackers }, log, { config, ask: line.ask, ...(run && { mcp: run }) })
+      ? createClient(names, { read: trackers }, log, {
+          config,
+          ask: line.ask,
+          post: (host, p) => feed.take(host, p, live()),
+          ...(run && { mcp: run }),
+        })
       : null
     archive =
       client
@@ -176,7 +198,10 @@ export function createHub(
         )
   }
   // Every LEAVE_MS: the joins of members just connected, the hub.leave of dropped ones back on line.
-  const leaveTimer = setInterval(() => void Promise.all([line.joins(), leaves()]).catch(() => {}), LEAVE_MS)
+  const leaveTimer = setInterval(
+    () => (void Promise.all([line.joins(), leaves()]).catch(() => {}), feed.retry(live())),
+    LEAVE_MS,
+  )
 
   connect()
   return {
@@ -249,6 +274,9 @@ export function createHub(
     move: line.move,
     resolve: line.resolve,
     lines: line.lines,
+    // A hub's own feed post for its members (sessions-board.ts relay): none while it has no member.
+    post: (p: Omit<Notifications['hub.post'], 'epoch'>) =>
+      members().length && line.epoch() ? (feed.take(alias(), { ...p, epoch: line.epoch() }, live()), true) : false,
     stop: () => (clearInterval(leaveTimer), disconnect()),
   }
 }

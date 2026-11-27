@@ -155,7 +155,7 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
       mark={
         s ? (
           <DuckMark s={s} />
-        ) : p.author.kind === 'factory' ? (
+        ) : p.author.kind === 'factory' || (p.author.kind === 'remote' && p.author.who === 'factory') ? (
           <Icon
             name="zap"
             size={13}

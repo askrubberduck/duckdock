@@ -32,6 +32,7 @@ export type HubDeps = {
   members: () => { name: string; connected: boolean }[]
   log: (s: string) => void
   lines?: (l: HubLines) => void // hub.lines changed
+  joined?: (name: string) => void // a member took the hub's join (hub-feed.ts: what it missed)
 }
 type ClaimRow = {
   origin: string
@@ -51,7 +52,7 @@ type Claim = Pick<ClaimRow, 'origin' | 'key' | 'state'> & Partial<Omit<ClaimRow,
 // A source's busy release (its start under way): asked again each BUSY_MS, for BUSY_FOR_MS at most, then held there.
 const hubLimits = { busyMs: 5000, busyForMs: 300_000 }
 
-export function createHubLine({ raw, self, call, members, log, lines }: HubDeps) {
+export function createHubLine({ raw, self, call, members, log, lines, joined: took }: HubDeps) {
   // An epoch whose claims (or which origins they were built for) are gone: blind, it decides nothing till a new epoch.
   const had = (t: string) => !!raw.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t)
   const lost = had('hub_epoch') && !(had('hub_claims') && had('hub_active'))
@@ -323,7 +324,7 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
     joined.has(name) || !epoch()
       ? Promise.resolve()
       : call(name, 'hub.join', { hub: self(), epoch: epoch() }).then(
-          () => void joined.add(name),
+          () => void (joined.add(name), took?.(name)),
           (e: unknown) => {
             if (!isKind(e, 'hub')) throw e
           },
@@ -402,6 +403,7 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
     tick,
     joins,
     epoch,
+    isJoined: (name: string) => joined.has(name),
     // hub.set's epoch: a greater one starts over (every origin to activate again, every member to join again).
     setEpoch(e: number) {
       if (e <= epoch()) return
