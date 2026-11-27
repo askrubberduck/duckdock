@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 import type { ServerWebSocket } from 'bun'
 
+import { takeFrom } from '../client/dock-take.ts'
 import { findBrowsers } from '../client/hostlogin.ts'
 import type { Slot } from '../client/models.ts'
 import { loginCmd } from '../client/native.ts'
@@ -14,15 +15,14 @@ import type { ClientUpdate } from '../client/types.ts'
 import { createWsClient, wsLimits } from '../client/ws.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
 import { type Session, type SessionEvent, VERSION } from '../protocol.ts'
-import { more, until } from '../test-hostd.ts'
+import { alive, sh, until } from '../test-hostd.ts'
 import { CODE_MS, openDevices } from './devices.ts'
 import { sendFrame } from './handlers.ts'
+import { spawnServe } from './serve-fixture.ts'
 
-const MAIN = join(import.meta.dir, '../main.ts')
 const home = await mkdtemp(join(tmpdir(), 'dd-serve-'))
 // Any ssh the mock runs leaves this mark (deploy, info and logins all go through DUCKDOCK_SSH).
 const sshMark = join(home, 'ssh-ran')
-writeFileSync(join(home, 'ssh'), `#!/bin/sh\necho "$@" >>${sshMark}\nexit 1\n`, { mode: 0o755 })
 const env = {
   ...process.env,
   DUCKDOCK_MOCK: '1',
@@ -30,7 +30,7 @@ const env = {
   XDG_CONFIG_HOME: home,
   DUCKDOCK_HOME: home,
   TMPDIR: home,
-  DUCKDOCK_SSH: join(home, 'ssh'),
+  DUCKDOCK_SSH: sh(home, 'ssh', `echo "$@" >>${sshMark}\nexit 1`),
 }
 const procs: Bun.Subprocess[] = []
 const clients: ReturnType<typeof createWsClient>[] = []
@@ -40,28 +40,16 @@ afterAll(async () => {
   await rm(home, { recursive: true, force: true })
 })
 
-async function serve() {
-  const p = Bun.spawn(['bun', MAIN, 'serve'], { env, stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' })
-  procs.push(p)
-  const reader = p.stdout.getReader()
-  let line = ''
-  while (!line.includes('\n')) line += await more(reader, 'serve')
-  reader.releaseLock()
-  const { port, token } = JSON.parse(line) as { port: number; token: string }
-  return { p, port, token, url: `ws://127.0.0.1:${port}/?token=${token}` }
+async function serve(extra: Record<string, string> = {}) {
+  const r = await spawnServe({ ...env, ...extra })
+  procs.push(r.p)
+  return r
 }
 const connect = async (url: string) => {
   const c = createWsClient(url)
   clients.push(c)
   await c.ready
   return c
-}
-const alive = (pid: number) => {
-  try {
-    return process.kill(pid, 0)
-  } catch {
-    return false
-  }
 }
 
 const s = await serve()
@@ -192,19 +180,8 @@ test('a seq gap closes the page: it reconnects and folds rows onto the new snaps
 })
 
 test('a PTY flood to a page that stops reading ends that PTY with the reason: the socket and the other PTY live', async () => {
-  const p = Bun.spawn(['bun', MAIN, 'serve'], {
-    env: { ...env, DUCKDOCK_TEST_BACKPRESSURE: String(1 << 20) },
-    stdin: 'pipe',
-    stdout: 'pipe',
-    stderr: 'inherit',
-  })
-  procs.push(p)
-  const reader = p.stdout.getReader()
-  let line = ''
-  while (!line.includes('\n')) line += await more(reader, 'serve')
-  reader.releaseLock()
-  const { port, token } = JSON.parse(line) as { port: number; token: string }
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`)
+  const { p, url } = await serve({ DUCKDOCK_TEST_BACKPRESSURE: String(1 << 20) })
+  const ws = new WebSocket(url)
   const ids: number[] = []
   let out = '',
     stalled = false,
@@ -270,19 +247,7 @@ test('a frame Bun drops past its backpressure limit cuts the socket: no page kee
 })
 
 test('a page that stops answering pings is closed with its own PTYs; the other page keeps its PTYs', async () => {
-  const quick = Bun.spawn(['bun', MAIN, 'serve'], {
-    env: { ...env, DUCKDOCK_TEST_ALIVE: '100,600' },
-    stdin: 'pipe',
-    stdout: 'pipe',
-    stderr: 'inherit',
-  })
-  procs.push(quick)
-  const reader = quick.stdout.getReader()
-  let line = ''
-  while (!line.includes('\n')) line += await more(reader, 'serve')
-  reader.releaseLock()
-  const { port, token } = JSON.parse(line) as { port: number; token: string }
-  const url = `ws://127.0.0.1:${port}/?token=${token}`
+  const { p: quick, url } = await serve({ DUCKDOCK_TEST_ALIVE: '100,600' })
   const argv = ['sh', '-c', 'echo pid-$$; exec sleep 30']
   const pidOf = (s: string) => Number(/pid-(\d+)/.exec(s)?.[1])
 
@@ -491,25 +456,10 @@ test('pty: size, input, resize, exit code', async () => {
   expect(w.code()).toBe(130)
   c.disconnect()
 })
-
-test("host.add (mock): a second add of an alias in flight is refused, the first's block kept", async () => {
-  const c = await connect(s.url)
-  try {
-    const raw = 'Host twice\n  HostName 10.0.0.8'
-    const [a, b] = await Promise.allSettled([
-      c.addHost('twice', () => {}, raw),
-      c.addHost('twice', () => {}, 'Host twice\n  HostName 10.0.0.9'),
-    ])
-    expect(a.status).toBe('fulfilled')
-    expect(b).toMatchObject({ status: 'rejected', reason: { message: 'twice is being added already' } })
-    expect((await c.sshHost('twice')).raw).toBe(raw)
-    await c.removeHost('twice')
-  } finally {
-    c.disconnect()
-  }
-})
-
-test("ssh.host.check (mock): a check from a socket gone (a reload) never reaches the next UI's check of the same id", async () => {
+// One alias through Settings › Hosts: its block, its checks, its add and the add's failures, its removal. The mock's
+// connect takes 812 ms, its deploy 200 ms, and it fails both for a block with IdentityFile ~/.ssh/id_rsa.
+test('add an ssh host (mock): aliases, a block, its checks, the add, its failures and the removal', async () => {
+  // A check from a socket gone (a reload) never reaches the next page's check of the same id.
   const old = await connect(s.url)
   void old.checkSsh({ alias: 'pi' }, () => {}).catch(() => {}) // id 1, still running when its page goes
   await Bun.sleep(50)
@@ -531,17 +481,116 @@ test("ssh.host.check (mock): a check from a socket gone (a reload) never reaches
       'admin run',
       'admin ok',
     ])
+
+    // The aliases, marked added; a block saved for a new one.
+    const aliases = await c.sshAliases()
+    expect(aliases.find((a) => a.alias === 'server-1')).toMatchObject({
+      own: true,
+      added: true,
+      port: 2222,
+      jump: 'bastion',
+    })
+    expect(aliases.find((a) => a.alias === 'pi')).toMatchObject({ own: false, added: false, port: 2201 })
+    await expect(c.setSshHost('box', 'Host other')).rejects.toThrow()
+    await c.setSshHost('box', 'Host box\n  HostName 10.0.0.2\n  IdentityFile ~/.ssh/id_rsa')
+    expect(await c.sshHost('box')).toEqual({
+      raw: 'Host box\n  HostName 10.0.0.2\n  IdentityFile ~/.ssh/id_rsa',
+      own: true,
+      bin: undefined,
+    })
+    expect((await c.sshHost('pi')).own).toBe(false)
+
+    // Its check streamed step by step to its failure; no ssh ran.
+    const failed: string[] = []
+    expect(
+      await c.checkSsh({ alias: 'box' }, (x) => failed.push(`${x.step} ${x.state}${x.why ? `: ${x.why}` : ''}`)),
+    ).toBe(false)
+    expect(failed).toEqual(['resolve run', 'resolve ok', 'connect run', 'connect fail: Permission denied (publickey).'])
+    expect(existsSync(sshMark)).toBe(false)
+
+    // Two checks at once: each gets its own steps only.
+    const a: string[] = [],
+      b: string[] = []
+    const [okA, okB] = await Promise.all([
+      c.checkSsh({ alias: 'pi' }, (x) => a.push(`${x.step} ${x.state}`)),
+      c.checkSsh({ alias: 'box' }, (x) => b.push(`${x.step} ${x.state}`)),
+    ])
+    expect([okA, okB]).toEqual([true, false])
+    expect(a.filter((x) => !x.endsWith('run'))).toEqual(['resolve ok', 'connect ok', 'platform ok', 'hostd ok', 'admin ok'])
+    expect(b.filter((x) => !x.endsWith('run'))).toEqual(['resolve ok', 'connect fail'])
+
+    // A check whose page is gone is cancelled: its later steps never run.
+    const cut: string[] = [],
+      ac = new AbortController(),
+      t0 = performance.now()
+    const ok = c.checkSsh({ alias: 'pi' }, (x) => cut.push(`${x.step} ${x.state}`), ac.signal)
+    await until(() => cut.includes('connect run'))
+    ac.abort()
+    expect(await ok).toBe(false)
+    expect(performance.now() - t0).toBeLessThan(800) // the mock's connect alone takes 812 ms
+    await Bun.sleep(900)
+    expect(cut).toEqual(['resolve run', 'resolve ok', 'connect run'])
+
+    // The add: no ssh deploy, no hosts file; the host joins, and goes again.
+    const logs: string[] = []
+    await c.addHost('devbox', (l) => logs.push(l))
+    expect(existsSync(sshMark)).toBe(false)
+    expect(existsSync(join(home, 'duckdock', 'hosts'))).toBe(false) // XDG_CONFIG_HOME=home
+    expect(logs.join('\n')).toContain('[mock]')
+    await until(() => c.hosts().some((h) => h.name === 'devbox'))
+    await c.removeHost('devbox')
+
+    // A second add of an alias in flight is refused, the first's block kept.
+    const raw = 'Host twice\n  HostName 10.0.0.8'
+    const [first, second] = await Promise.allSettled([
+      c.addHost('twice', () => {}, raw),
+      c.addHost('twice', () => {}, 'Host twice\n  HostName 10.0.0.9'),
+    ])
+    expect(first.status).toBe('fulfilled')
+    expect(second).toMatchObject({ status: 'rejected', reason: { message: 'twice is being added already' } })
+    expect((await c.sshHost('twice')).raw).toBe(raw)
+    await c.removeHost('twice')
+
+    // A failed deploy takes its new block back, or puts the one it replaced back.
+    const failing = 'Host gone\n  HostName 10.0.0.4\n  IdentityFile ~/.ssh/id_rsa'
+    await expect(c.addHost('gone', () => {}, failing)).rejects.toThrow('Permission denied')
+    expect((await c.sshHost('gone').catch(() => ({ own: false }))).own).toBe(false) // New host takes the name again
+    await c.setSshHost('kept', 'Host kept\n  HostName 10.0.0.5')
+    await expect(
+      c.addHost('kept', () => {}, 'Host kept\n  HostName 10.0.0.6\n  IdentityFile ~/.ssh/id_rsa'),
+    ).rejects.toThrow()
+    expect((await c.sshHost('kept')).raw).toBe('Host kept\n  HostName 10.0.0.5')
+    await c.addHost('kept', () => {}, 'Host kept\n  HostName 10.0.0.7')
+    await until(() => c.hosts().some((h) => h.name === 'kept'))
+    // host.rm drops the block.
+    await c.removeHost('kept')
+    expect((await c.sshHost('kept')).own).toBe(false)
+
+    // host.add, ssh.host.set and host.rm of one alias run one at a time, in order.
+    const add = c.addHost('queued', () => {}, 'Host queued\n  HostName 10.0.0.8') // the mock's deploy: 200 ms
+    await Bun.sleep(20)
+    await c.removeHost('queued') // after the add, not during it: the host and its block both go
+    await add
+    expect(c.hosts().some((h) => h.name === 'queued')).toBe(false)
+    expect((await c.sshHost('queued')).own).toBe(false)
   } finally {
     c.disconnect()
   }
-})
+}, 30_000)
 
-test('pty (mock): tmux and ssh never spawn; tmux new is a local shell', async () => {
+// A terminal the page opens on a host (mock): tmux and ssh never spawn, a login's page comes to the page as an ask,
+// and a dropped socket ends the page's terminals.
+test('pty and login relay (mock): a local shell for tmux, logins as asks, a dropped socket ends them', async () => {
   const c = await connect(s.url)
   await until(() => c.hosts().length > 1)
+  const dec = new TextDecoder()
+  const asks: Extract<ClientUpdate, { type: 'openAsk' }>[] = [],
+    ended: number[] = []
+  c.on((u) => void (u.type === 'openAsk' ? asks.push(u) : u.type === 'ptyExit' && ended.push(u.pty)))
+
+  // tmux new is a local shell; no tmux or ssh runs.
   let out = ''
   let code: number | undefined
-  const dec = new TextDecoder()
   const pty = await c.openPty(
     'server-1',
     ['tmux', 'new', '-A', '-s', 'dd-mocktest', '-c', '/Users/me/code/demo'],
@@ -562,198 +611,53 @@ test('pty (mock): tmux and ssh never spawn; tmux new is a local shell', async ()
     (res) => void c.openPty('local', ['tmux', 'has-session', '-t', 'dd-mocktest'], 80, 24, () => {}, res),
   )
   expect(has).toBe(1)
-  c.disconnect()
-})
 
-test('host.add (mock): no ssh deploy, no hosts file; the host joins', async () => {
-  const c = await connect(s.url)
-  await until(() => c.hosts().length > 0)
-  try {
-    const logs: string[] = []
-    await c.addHost('devbox', (l) => logs.push(l))
-    expect(existsSync(sshMark)).toBe(false)
-    expect(existsSync(join(home, 'duckdock', 'hosts'))).toBe(false) // XDG_CONFIG_HOME=home
-    expect(logs.join('\n')).toContain('[mock]')
-    await until(() => c.hosts().some((h) => h.name === 'devbox'))
-    await c.removeHost('devbox')
-  } finally {
-    c.disconnect()
-  }
-})
-
-test('ssh hosts (mock): aliases marked added, a block saved, a check streamed step by step to its failure', async () => {
-  const c = await connect(s.url)
-  try {
-    const aliases = await c.sshAliases()
-    expect(aliases.find((a) => a.alias === 'server-1')).toMatchObject({
-      own: true,
-      added: true,
-      port: 2222,
-      jump: 'bastion',
-    })
-    expect(aliases.find((a) => a.alias === 'pi')).toMatchObject({ own: false, added: false, port: 2201 })
-    await expect(c.setSshHost('box', 'Host other')).rejects.toThrow()
-    await c.setSshHost('box', 'Host box\n  HostName 10.0.0.2\n  IdentityFile ~/.ssh/id_rsa')
-    expect(await c.sshHost('box')).toEqual({
-      raw: 'Host box\n  HostName 10.0.0.2\n  IdentityFile ~/.ssh/id_rsa',
-      own: true,
-      bin: undefined,
-    })
-    expect((await c.sshHost('pi')).own).toBe(false)
-    const steps: string[] = []
-    expect(
-      await c.checkSsh({ alias: 'box' }, (x) => steps.push(`${x.step} ${x.state}${x.why ? `: ${x.why}` : ''}`)),
-    ).toBe(false)
-    expect(steps).toEqual(['resolve run', 'resolve ok', 'connect run', 'connect fail: Permission denied (publickey).'])
-    expect(existsSync(sshMark)).toBe(false)
-  } finally {
-    c.disconnect()
-  }
-})
-
-test('ssh hosts (mock): two checks at once each get their own steps only', async () => {
-  const c = await connect(s.url)
-  try {
-    await c.setSshHost('bad-key', 'Host bad-key\n  HostName 10.0.0.3\n  IdentityFile ~/.ssh/id_rsa')
-    const a: string[] = [],
-      b: string[] = []
-    const [okA, okB] = await Promise.all([
-      c.checkSsh({ alias: 'pi' }, (x) => a.push(`${x.step} ${x.state}`)),
-      c.checkSsh({ alias: 'bad-key' }, (x) => b.push(`${x.step} ${x.state}`)),
-    ])
-    expect([okA, okB]).toEqual([true, false])
-    expect(a.filter((x) => !x.endsWith('run'))).toEqual([
-      'resolve ok',
-      'connect ok',
-      'platform ok',
-      'hostd ok',
-      'admin ok',
-    ])
-    expect(b.filter((x) => !x.endsWith('run'))).toEqual(['resolve ok', 'connect fail'])
-  } finally {
-    c.disconnect()
-  }
-})
-
-test('ssh.host.check (mock): a check whose UI is gone is cancelled; its later steps never run', async () => {
-  const c = await connect(s.url)
-  try {
-    const steps: string[] = [],
-      ac = new AbortController(),
-      t0 = performance.now()
-    const ok = c.checkSsh({ alias: 'pi' }, (x) => steps.push(`${x.step} ${x.state}`), ac.signal)
-    await until(() => steps.includes('connect run'))
-    ac.abort()
-    expect(await ok).toBe(false)
-    expect(performance.now() - t0).toBeLessThan(800) // the mock's connect alone takes 812 ms
-    await Bun.sleep(900)
-    expect(steps).toEqual(['resolve run', 'resolve ok', 'connect run'])
-  } finally {
-    c.disconnect()
-  }
-})
-
-test('host.add, ssh.host.set and host.rm of one alias run one at a time, in order', async () => {
-  const c = await connect(s.url)
-  try {
-    const add = c.addHost('queued', () => {}, 'Host queued\n  HostName 10.0.0.8') // the mock's deploy: 200 ms
-    await Bun.sleep(20)
-    await c.removeHost('queued') // after the add, not during it: the host and its block both go
-    await add
-    expect(c.hosts().some((h) => h.name === 'queued')).toBe(false)
-    expect((await c.sshHost('queued')).own).toBe(false)
-  } finally {
-    c.disconnect()
-  }
-})
-
-test('host.add (mock): a failed deploy takes its new block back, or puts the one it replaced back; host.rm drops the block', async () => {
-  const c = await connect(s.url)
-  try {
-    const failing = 'Host gone\n  HostName 10.0.0.4\n  IdentityFile ~/.ssh/id_rsa' // the mock's deploy fails for id_rsa
-    await expect(c.addHost('gone', () => {}, failing)).rejects.toThrow('Permission denied')
-    expect((await c.sshHost('gone').catch(() => ({ own: false }))).own).toBe(false) // New host takes the name again
-    await c.setSshHost('kept', 'Host kept\n  HostName 10.0.0.5')
-    await expect(
-      c.addHost('kept', () => {}, 'Host kept\n  HostName 10.0.0.6\n  IdentityFile ~/.ssh/id_rsa'),
-    ).rejects.toThrow()
-    expect((await c.sshHost('kept')).raw).toBe('Host kept\n  HostName 10.0.0.5')
-    await c.addHost('kept', () => {}, 'Host kept\n  HostName 10.0.0.7')
-    await until(() => c.hosts().some((h) => h.name === 'kept'))
-    await c.removeHost('kept')
-    expect((await c.sshHost('kept')).own).toBe(false)
-  } finally {
-    c.disconnect()
-  }
-})
-
-test('pty (mock): logins never run, the GitHub one included', async () => {
-  const c = await connect(s.url)
-  await until(() => c.hosts().length > 0)
-  try {
-    for (const kind of ['claude', 'gh'] as const) {
-      let out = ''
-      const dec = new TextDecoder()
-      await new Promise(
-        (res) =>
-          void c.openPty(
-            'local',
-            loginCmd(kind, '/nonexistent/bin/' + kind),
-            200,
-            24,
-            (b) => (out += dec.decode(b, { stream: true })),
-            res,
-          ),
-      )
-      expect([kind, out.includes('[mock]')]).toEqual([kind, true]) // the mock's echo, not the command
-    }
-  } finally {
-    c.disconnect()
-  }
-}, 15000)
-
-test("pty (mock): a login's page comes to the UI as an ask, not into its terminal; url.open answers it", async () => {
-  const c = await connect(s.url)
-  await until(() => c.hosts().length > 0)
-  try {
-    const asks: Extract<ClientUpdate, { type: 'openAsk' }>[] = [],
-      ended: number[] = []
-    c.on((u) => void (u.type === 'openAsk' ? asks.push(u) : u.type === 'ptyExit' && ended.push(u.pty)))
-    let out = ''
-    const dec = new TextDecoder()
-    const done = new Promise(
+  // Logins never run, the GitHub one included: the mock's echo, not the command.
+  for (const kind of ['claude', 'gh'] as const) {
+    let echo = ''
+    await new Promise(
       (res) =>
         void c.openPty(
-          'server-1',
-          loginCmd('claude'),
+          'local',
+          loginCmd(kind, '/nonexistent/bin/' + kind),
           200,
           24,
-          (b) => (out += dec.decode(b, { stream: true })),
+          (b) => (echo += dec.decode(b, { stream: true })),
           res,
-          true,
         ),
     )
-    await until(() => asks.length > 0)
-    const { url, pty } = asks[0]!
-    expect(asks).toEqual([{ type: 'openAsk', host: 'server-1', pty, url: 'https://example.com/login/mock' }])
-    expect(await c.openUrl(url, { pty })).toEqual({ argv: [] }) // through the host: that login's tunnel
-    expect(await c.openUrl(url)).toEqual({ argv: [process.platform === 'darwin' ? 'open' : 'xdg-open', url] }) // my browser
-    expect(ended).toEqual([])
-    await done
-    expect(ended).toEqual([pty]) // the app drops that login's asks still open
-    expect(out).toContain('[mock] claude auth login')
-    expect(out).not.toContain('1337;Duckdock')
-    await expect(c.openUrl(url, { pty })).rejects.toThrow('the login has ended')
-  } finally {
-    c.disconnect()
+    expect([kind, echo.includes('[mock]')]).toEqual([kind, true])
   }
-}, 15000)
 
-test("a dropped socket ends the UI's PTYs: each one's ptyExit, so a login's open asks go", async () => {
-  const c = await connect(s.url)
-  await until(() => c.hosts().length > 0)
-  const ended: number[] = []
-  c.on((u) => void (u.type === 'ptyExit' && ended.push(u.pty)))
+  // A login's page comes to the page as an ask, not into its terminal; url.open answers it.
+  ended.length = 0
+  let login = ''
+  const done = new Promise(
+    (res) =>
+      void c.openPty(
+        'server-1',
+        loginCmd('claude'),
+        200,
+        24,
+        (b) => (login += dec.decode(b, { stream: true })),
+        res,
+        true,
+      ),
+  )
+  await until(() => asks.length > 0)
+  const { url, pty: lp } = asks[0]!
+  expect(asks).toEqual([{ type: 'openAsk', host: 'server-1', pty: lp, url: 'https://example.com/login/mock' }])
+  expect(await c.openUrl(url, { pty: lp })).toEqual({ argv: [] }) // through the host: that login's tunnel
+  expect(await c.openUrl(url)).toEqual({ argv: [process.platform === 'darwin' ? 'open' : 'xdg-open', url] }) // my browser
+  expect(ended).toEqual([])
+  await done
+  expect(ended).toEqual([lp]) // the app drops that login's asks still open
+  expect(login).toContain('[mock] claude auth login')
+  expect(login).not.toContain('1337;Duckdock')
+  await expect(c.openUrl(url, { pty: lp })).rejects.toThrow('the login has ended')
+
+  // A dropped socket ends the page's PTYs: each one's ptyExit, so a login's open asks go.
+  ended.length = 0
   let exit = 0
   await c.openPty(
     'server-1',
@@ -761,52 +665,75 @@ test("a dropped socket ends the UI's PTYs: each one's ptyExit, so a login's open
     200,
     24,
     () => {},
-    (code) => void (exit = code),
+    (n) => void (exit = n),
     true,
   )
   c.disconnect()
   await until(() => ended.length > 0)
-  expect(ended.length).toBe(1)
-  expect(exit).toBe(-1)
-})
+  expect([ended.length, exit]).toEqual([1, -1])
+}, 30_000)
 
-test('links.set: Settings › Open links and the browser through the host land in the prefs file the TUI reads, and come back with the loadout', async () => {
-  const c = await connect(s.url)
-  const file = join(home, 'duckdock-mock', 'prefs.json')
+// The app's settings go to the files a TUI on this machine reads (mock: under TMPDIR, never the human's config), and a
+// TUI's edit comes back to the app.
+test('settings files shared with the TUI: loadout, links, trackers and dock.json', async () => {
+  const conf = join(home, 'duckdock-mock'),
+    prefs = join(conf, 'prefs.json')
+  const loadouts: Extract<ClientUpdate, { type: 'loadout' }>[] = [],
+    docks: Extract<ClientUpdate, { type: 'dock' }>[] = []
+  const c = createWsClient(s.url)
+  clients.push(c)
+  c.on((u) => void (u.type === 'loadout' ? loadouts.push(u) : u.type === 'dock' && docks.push(u)))
+  await c.ready
   try {
-    const got: Extract<ClientUpdate, { type: 'loadout' }>[] = []
-    c.on((u) => void (u.type === 'loadout' && got.push(u)))
+    // The loadout: the app's edit lands in the TUI's file; a TUI edit reaches the app.
+    await until(() => loadouts.length > 0)
+    expect(loadouts[0]!.loadout).toBeUndefined() // never set: empty
+    const app: Slot[] = [
+      { agent: 'claude', model: 'opus', effort: 'high' },
+      { agent: 'codex', model: 'gpt', fast: true },
+    ]
+    await c.setLoadout(app)
+    expect(readLoadout(prefs)).toEqual(app)
+    await expect(c.setLoadout([{ agent: 'vim', model: 'x' }] as never)).rejects.toThrow('invalid loadout')
+    expect(readLoadout(prefs)).toEqual(app)
+    await Bun.sleep(400) // past the file watch's poll (250 ms)
+    expect(loadouts.length).toBe(1) // its own write is not echoed back
+    const tui: Slot[] = [{ agent: 'opencode', model: 'a/b' }]
+    writeLoadout(tui, prefs)
+    await until(() => loadouts.length === 2)
+    expect(loadouts[1]!.loadout).toEqual(tui)
+    await rm(prefs)
+    await until(() => loadouts.length === 3)
+    await c.setLoadout([{ agent: 'codex', model: 'gpt', effort: '', fast: false, extra: 1 } as Slot])
+    expect(readFileSync(prefs, 'utf8')).toBe(
+      '{\n  "loadout": [\n    {\n      "agent": "codex",\n      "model": "gpt"\n    }\n  ]\n}\n',
+    ) // normalized
+
+    // Settings › Open links and the browser through the host: the same file, back with the loadout.
     await c.setLinks({ openLinks: 'system' })
-    await until(() => got.some((u) => u.openLinks === 'system'))
-    expect(readOpenLinks(file)).toBe('system')
-    expect(got.at(-1)!.browserProfile).toBe('host') // the default
-    expect(got.at(-1)!.browsers).toEqual(findBrowsers().map(({ id, name }) => ({ id, name }))) // this machine's, to pick from
-    expect(got.at(-1)).toMatchObject({ version: VERSION, prefsFile: file }) // Settings › About
+    await until(() => loadouts.some((u) => u.openLinks === 'system'))
+    expect(readOpenLinks(prefs)).toBe('system')
+    expect(loadouts.at(-1)!.browserProfile).toBe('host') // the default
+    expect(loadouts.at(-1)!.browsers).toEqual(findBrowsers().map(({ id, name }) => ({ id, name }))) // this machine's, to pick from
+    expect(loadouts.at(-1)).toMatchObject({ version: VERSION, prefsFile: prefs }) // Settings › About
     await c.setLinks({ hostBrowser: 'brave', browserProfile: 'shared' })
-    await until(() => got.at(-1)?.browserProfile === 'shared')
-    expect(got.at(-1)).toMatchObject({ openLinks: 'system', hostBrowser: 'brave', browserProfile: 'shared' })
-    expect(readHostBrowser(file)).toEqual({ browser: 'brave', profile: 'shared' })
-    expect(readOpenLinks(file)).toBe('system') // one key set, the others kept
+    await until(() => loadouts.at(-1)?.browserProfile === 'shared')
+    expect(loadouts.at(-1)).toMatchObject({ openLinks: 'system', hostBrowser: 'brave', browserProfile: 'shared' })
+    expect(readHostBrowser(prefs)).toEqual({ browser: 'brave', profile: 'shared' })
+    expect(readOpenLinks(prefs)).toBe('system') // one key set, the others kept
     await expect(c.setLinks({ openLinks: 'nope' as never })).rejects.toThrow('invalid openLinks')
     await expect(c.setLinks({ browserProfile: 'nope' as never })).rejects.toThrow('invalid browserProfile')
     await expect(c.setLinks({ hostBrowser: '../x' })).rejects.toThrow('invalid hostBrowser')
-    expect(readHostBrowser(file).browser).toBe('brave')
+    expect(readHostBrowser(prefs).browser).toBe('brave')
     await c.setLinks({ labs: ['factory'] }) // Labs
-    await until(() => got.at(-1)?.labs?.includes('factory'))
-    expect(readLabs(file)).toEqual(['factory'])
+    await until(() => loadouts.at(-1)?.labs?.includes('factory'))
+    expect(readLabs(prefs)).toEqual(['factory'])
     await expect(c.setLinks({ labs: ['nope'] as never })).rejects.toThrow('invalid labs')
-    writeFileSync(file, JSON.stringify({ hostBrowser: 'typo', browserProfile: 'weird' })) // a hand edit: ignored
-    expect(readHostBrowser(file)).toEqual({ browser: undefined, profile: 'host' })
-    await c.setLinks({ openLinks: 'ask', browserProfile: 'host' })
-  } finally {
-    c.disconnect()
-  }
-})
+    writeFileSync(prefs, JSON.stringify({ hostBrowser: 'typo', browserProfile: 'weird' })) // a hand edit: ignored
+    expect(readHostBrowser(prefs)).toEqual({ browser: undefined, profile: 'host' })
 
-test('trackers: set lands in trackers.json (0600), get and set answer without secrets; mock tickets list and view', async () => {
-  const c = await connect(s.url)
-  try {
-    const file = join(home, 'duckdock-mock', 'trackers.json')
+    // Settings › Trackers: trackers.json (0600), get and set answer without secrets; the mock's tickets.
+    const trackers = join(conf, 'trackers.json')
     const key = 'lin_api_serveSECRET789',
       token = 'ATATTserveJIRA000'
     expect(await c.tickets.config()).toEqual({ repos: {}, agents: 'relay' })
@@ -821,11 +748,11 @@ test('trackers: set lands in trackers.json (0600), get and set answer without se
       agents: 'relay',
     })
     expect(JSON.stringify(await c.tickets.config())).not.toMatch(/SECRET|JIRA000/)
-    expect(statSync(file).mode & 0o777).toBe(0o600)
-    expect(JSON.parse(readFileSync(file, 'utf8')).linear.apiKey).toBe(key)
+    expect(statSync(trackers).mode & 0o777).toBe(0o600)
+    expect(JSON.parse(readFileSync(trackers, 'utf8')).linear.apiKey).toBe(key)
     await expect(c.tickets.configure({ jira: { site: 'http://plain.example' } })).rejects.toThrow('https')
     expect(await c.tickets.configure({ linear: null })).not.toHaveProperty('linear')
-    // Settings › Trackers › Repositories: its originKey as is, a whole entry per save (its jql kept), null deletes
+    // Repositories: its originKey as is, a whole entry per save (its jql kept), null deletes
     const before = await c.tickets.config()
     expect(
       (
@@ -837,16 +764,64 @@ test('trackers: set lands in trackers.json (0600), get and set answer without se
     expect(
       (await c.tickets.configure({ repos: { 'github.com/a/b': { tracker: 'linear', team: 'ENG' } } })).repos,
     ).toEqual({ 'github.com/a/b': { tracker: 'linear', team: 'ENG' } })
-    const after = await c.tickets.configure({ repos: { 'github.com/a/b': null } })
-    expect(after).toEqual(before)
+    expect(await c.tickets.configure({ repos: { 'github.com/a/b': null } })).toEqual(before)
     expect((await c.tickets.test('jira')).user).toBe('Me (mock)')
     const l = await c.tickets.list('git@github.com:me/demo.git')
     expect(l.tickets.map((x) => x.key)).toContain('ENG-142')
     expect((await c.tickets.view('ENG-142')).ticket.title).toBe('Fix the login redirect loop')
+
+    // dock.json: as the settings forms show it, or why it does not parse; sent again on every change. The hosts' copies
+    // are offered to take back (takeFrom) only while it is missing or empty.
+    const dock = join(conf, 'dock.json')
+    const apps = [
+      { host: 'h1', app: { branchPrefix: 'a/' } },
+      { host: 'h2', app: {} },
+      { host: 'h3' },
+      { host: 'h4', app: { branchPrefix: 'a/' } },
+      { host: 'h5', app: { branchPrefix: 'b/' } },
+    ]
+    const missing = await c.getDock()
+    expect(missing).toEqual({ dock: {}, missing: true })
+    expect(takeFrom(missing, apps)).toEqual([
+      { hosts: ['h1', 'h4'], app: { branchPrefix: 'a/' } },
+      { hosts: ['h5'], app: { branchPrefix: 'b/' } },
+    ]) // one entry per distinct non-empty copy, with its hosts
+    expect(takeFrom(undefined, apps)).toEqual([]) // not read yet
+    writeFileSync(dock, ' \n')
+    expect(await c.getDock()).toEqual({ dock: {}, missing: true }) // blank: missing
+    writeFileSync(dock, '{}')
+    const empty = await c.getDock()
+    expect(empty).toEqual({ dock: {} }) // there, empty: not missing
+    expect(takeFrom(empty, apps.slice(0, 2))).toEqual([{ hosts: ['h1'], app: { branchPrefix: 'a/' } }])
+    writeFileSync(dock, JSON.stringify({ branchPrefix: 'x/', factory: { on: true, wip: 2, maxUsd: 1 } }))
+    await until(() => docks.some((g) => 'dock' in g && g.dock.branchPrefix === 'x/'))
+    const full = await c.getDock()
+    expect(full).toEqual({ dock: { branchPrefix: 'x/', factory: { maxUsd: 1 } } }) // the host's own keys drop
+    expect(takeFrom(full, apps)).toEqual([])
+    // A host's copy taken back: refused once the file has settings, which stay.
+    await expect(c.setDock({ branchPrefix: 'host/' }, true)).rejects.toThrow('has app settings now')
+    expect(JSON.parse(readFileSync(dock, 'utf8')).branchPrefix).toBe('x/')
+    // A patch merges into the file, checked whole; null deletes.
+    expect((await c.setDock({ factory: { maxUsd: 5, retries: 1 } })).dock).toEqual({
+      branchPrefix: 'x/',
+      factory: { maxUsd: 5, retries: 1 },
+    })
+    expect((await c.setDock({ factory: { retries: null } })).dock).toEqual({ branchPrefix: 'x/', factory: { maxUsd: 5 } })
+    expect(JSON.parse(readFileSync(dock, 'utf8'))).toEqual({ branchPrefix: 'x/', factory: { maxUsd: 5 } })
+    // A file that does not parse: shown with why, offered nothing, a patch refused and the file kept.
+    writeFileSync(dock, '{ broken')
+    await until(() => docks.some((g) => 'error' in g))
+    expect(docks.at(-1)).toEqual({ type: 'dock', error: expect.stringContaining(`${dock}: `) })
+    const broken = await c.getDock()
+    expect(broken).toEqual({ error: expect.stringContaining(`${dock}: `) })
+    expect(takeFrom(broken, apps)).toEqual([])
+    await expect(c.setDock({ factory: { maxUsd: 6 } })).rejects.toThrow('fix or remove it before saving app settings')
+    expect(readFileSync(dock, 'utf8')).toBe('{ broken')
+    await rm(dock, { force: true })
   } finally {
     c.disconnect()
   }
-})
+}, 30_000)
 
 test('devices (Settings › Devices): a code, the paired list, revoke, in remote.db beside the prefs', async () => {
   const c = await connect(s.url)
@@ -954,79 +929,12 @@ test('workspace.move: runs in serve, progress as log frames, diverged as a resul
   c.disconnect()
 })
 
-test("loadout: the app's edit lands in the TUI's file; a TUI edit reaches the app", async () => {
-  const file = join(home, 'duckdock-mock', 'prefs.json') // mock: under TMPDIR, never the user's config
-  const got: (Slot[] | undefined)[] = []
-  const c = createWsClient(s.url)
-  clients.push(c)
-  c.on((u) => void (u.type === 'loadout' && got.push(u.loadout)))
-  await c.ready
-  await until(() => got.length > 0)
-  expect(got[0]).toBeUndefined() // never set: empty
-  const app: Slot[] = [
-    { agent: 'claude', model: 'opus', effort: 'high' },
-    { agent: 'codex', model: 'gpt', fast: true },
-  ]
-  await c.setLoadout(app)
-  expect(readLoadout(file)).toEqual(app) // what a TUI on this machine reads
-  await expect(c.setLoadout([{ agent: 'vim', model: 'x' }] as never)).rejects.toThrow('invalid loadout')
-  expect(readLoadout(file)).toEqual(app)
-  await Bun.sleep(400)
-  expect(got.length).toBe(1) // its own write is not echoed back
-  const tui: Slot[] = [{ agent: 'opencode', model: 'a/b' }]
-  writeLoadout(tui, file)
-  await until(() => got.length === 2)
-  expect(got[1]).toEqual(tui)
-  await rm(file)
-  await until(() => got.length === 3)
-  await c.setLoadout([{ agent: 'codex', model: 'gpt', effort: '', fast: false, extra: 1 } as Slot])
-  expect(readFileSync(file, 'utf8')).toBe(
-    '{\n  "loadout": [\n    {\n      "agent": "codex",\n      "model": "gpt"\n    }\n  ]\n}\n',
-  ) // normalized
-})
-
-test('dock.get: dock.json as the settings forms show it, or why it does not parse; sent again on connect and on every change; a take only into an empty one', async () => {
-  const file = join(home, 'duckdock-mock', 'dock.json')
-  const got: Extract<ClientUpdate, { type: 'dock' }>[] = []
-  const c = await connect(s.url)
-  c.on((u) => void (u.type === 'dock' && got.push(u)))
-  try {
-    expect(await c.getDock()).toEqual({ dock: {}, missing: true })
-    mkdirSync(join(home, 'duckdock-mock'), { recursive: true })
-    writeFileSync(file, '{}')
-    expect(await c.getDock()).toEqual({ dock: {} }) // there, empty: not missing
-    writeFileSync(file, JSON.stringify({ branchPrefix: 'x/' }))
-    await until(() => got.some((g) => 'dock' in g && g.dock.branchPrefix === 'x/'))
-    // A host's copy taken back: refused once the file has settings, which stay.
-    await expect(c.setDock({ branchPrefix: 'host/' }, true)).rejects.toThrow('has app settings now')
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ branchPrefix: 'x/' })
-    writeFileSync(file, '{ broken')
-    await until(() => got.some((g) => 'error' in g))
-    expect(got.at(-1)).toEqual({ type: 'dock', error: expect.stringContaining(`${file}: `) })
-    expect(await c.getDock()).toEqual({ error: expect.stringContaining(`${file}: `) })
-  } finally {
-    await rm(file, { force: true })
-    c.disconnect()
-  }
-})
-
 // The self-update's tab is a pty on this Mac: it runs with the local hostd off.
 test('pty.open on local runs with the local host off', async () => {
   const own = join(home, 'local-off')
   mkdirSync(own)
-  const p = Bun.spawn(['bun', MAIN, 'serve'], {
-    env: { ...env, HOME: own, XDG_CONFIG_HOME: own, DUCKDOCK_HOME: own, TMPDIR: own },
-    stdin: 'pipe',
-    stdout: 'pipe',
-    stderr: 'inherit',
-  })
-  procs.push(p)
-  const reader = p.stdout.getReader()
-  let line = ''
-  while (!line.includes('\n')) line += await more(reader, 'serve')
-  reader.releaseLock()
-  const { port, token } = JSON.parse(line) as { port: number; token: string }
-  const c = await connect(`ws://127.0.0.1:${port}/?token=${token}`)
+  const { p, url } = await serve({ HOME: own, XDG_CONFIG_HOME: own, DUCKDOCK_HOME: own, TMPDIR: own })
+  const c = await connect(url)
   await until(() => c.hosts().some((h) => h.name === 'local'))
   await c.enableHost('local', false)
   await until(() => !c.hosts().some((h) => h.name === 'local'))
