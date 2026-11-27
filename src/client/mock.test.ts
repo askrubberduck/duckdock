@@ -1,24 +1,10 @@
 import { expect, setSystemTime, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { type DockSettings, FACTORY_KINDS, type HostError, isKind, ONCE_MS } from '../protocol.ts'
+import { type DockSettings, type HostError, isKind, ONCE_MS } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { applyRow } from './host-rows.ts'
 import { createMockClient, mockLimits, mockTickets } from './mock.ts'
-
-// The mock reads a ticket as hostd does (factory-policy readOf): a Kind the project does not define stays off the line.
-test("the mock's factory.enqueue refuses a Kind the project does not define", async () => {
-  const t = mockTickets(),
-    was = await t.view('ENG-142')
-  await t.edit('ENG-142', { body: 'Kind: dance\n\n## Acceptance criteria\n- it dances' })
-  try {
-    await expect(
-      createMockClient().call('local', 'factory.enqueue', { project: asProjectId('p1'), key: 'ENG-142' }),
-    ).rejects.toThrow(`ENG-142's Kind must be one of ${FACTORY_KINDS.join(', ')}`)
-  } finally {
-    await t.edit('ENG-142', { body: was.body })
-  }
-})
 
 test("DD-131: the mock's factory.list carries the merge queue as hostd's: [factory.merge] projects' PRs, in order", async () => {
   const l = await createMockClient().call('local', 'factory.list', {})

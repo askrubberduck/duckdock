@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { type PrepOpts, prepCommand } from './host-prep.ts'
+import { authKeyUpload, type PrepOpts, prepCommand } from './host-prep.ts'
 
 const SCRIPT = join(import.meta.dir, 'host-prep.sh')
 const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHostPrepTestKey'
@@ -85,6 +85,46 @@ test('a bad value runs nothing', () => {
   expect(root.out).toContain('system account')
   expect(root.log).toBe('')
   expect(existsSync(kept)).toBe(false)
+})
+
+// The command survives the shell that parses it: the script and each arg arrive as sent. The auth key goes only
+// through its 0600 file, and the file is gone after the run, also after a failed step.
+test('the Tailscale auth key: a 0600 file the script reads, never on stdout, gone after a pass and after a failed step', () => {
+  const h = fakeHost()
+  const upload = () => {
+    const u = h.run(['sh', '-c', authKeyUpload], 'tskey-auth-secret\n')
+    expect(u.code, u.out).toBe(0)
+    const f = u.out.trim()
+    expect(f).toStartWith(h.tmp)
+    expect(statSync(f).mode & 0o777).toBe(0o600)
+    return f
+  }
+  const file = upload()
+  const r = h.run([
+    'sh',
+    '-c',
+    prepCommand({
+      steps: ['tailscale'],
+      loginServer: 'https://hs.example.com/x',
+      tsHostname: 'box',
+      authKeyFile: file,
+    }),
+  ])
+  expect(r.code, r.out).toBe(0)
+  expect(r.out).toStartWith('@@duckdock begin tailscale\n')
+  expect(r.out).toEndWith('@@duckdock end tailscale 0\n')
+  expect(r.out).not.toContain('tskey-auth-secret')
+  expect(/^tailscale (up .*)$/m.exec(r.log)?.[1]).toBe(
+    `up --login-server=https://hs.example.com/x --hostname=box --auth-key=file:${file}`,
+  )
+  expect(r.log).toContain('tskey-auth-secret\n')
+  expect(existsSync(file)).toBe(false)
+
+  const failed = upload()
+  const f = h.run(['sh', '-c', prepCommand({ steps: ['pkg', 'tailscale'], packages: ['jq'], authKeyFile: failed })])
+  expect(f.code, f.out).toBe(1)
+  expect(f.out).toEndWith('@@duckdock end pkg 1\n')
+  expect(existsSync(failed)).toBe(false)
 })
 
 const docker = (() => {

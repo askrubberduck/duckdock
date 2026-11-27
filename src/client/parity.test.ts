@@ -27,6 +27,12 @@ parityCases('mock', async () => {
         await t.edit(key, { body })
       },
     }),
+    offQueue: async () => ({
+      call: (m, p) => c.call('local', m, p),
+      project: asProjectId('p1'),
+      blocked: 'ENG-165',
+      pr: 'ENG-160',
+    }), // seeded
     stop: async () => {
       for (const [key, body] of edited) await t.edit(key, { body })
     },

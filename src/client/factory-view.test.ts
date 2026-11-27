@@ -17,7 +17,7 @@ const { prIs } = fakeGh()
 
 test('one item from queued to merged: lane, fmt, inspect, ticket lane and motion agree at each stop', async () => {
   const l = await line('commit', { protected: ['f*.txt'] }) // the builder's f1.txt: the human's to pass
-  const host = 'h'
+  const host = `h-${crypto.randomUUID()}` // motion marks are module-global: this run's own
   let prev: Result<'factory.list'> | undefined
   // The views at a stop: the item's lane, its fmt cond, the host's YOU count, its need, its path's current station,
   // where it runs, its ticket lane's cards, its inspect sections; motion noted against the last stop's read.

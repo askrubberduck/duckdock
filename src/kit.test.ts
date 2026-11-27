@@ -63,7 +63,7 @@ test('a key scan finds the key shapes and a stored secret; a rename changes the 
   expect(new TextDecoder().decode(renamed(f, 'b').get('kit.toml')!.data)).toBe('name = "b"\n[mcp.x]\nname = "keep"\n')
 })
 
-test("an agent's or skill's frontmatter hooks make the whole version its exec; hooks in its text do not", () => {
+test('what kitOf takes: frontmatter hooks make the whole version its exec, hooks in text do not; a package with / needs cmd', () => {
   const t = (x: string) => ({ data: new TextEncoder().encode(x), x: false })
   const k = (agent: string) =>
     kitOf(
@@ -76,6 +76,9 @@ test("an agent's or skill's frontmatter hooks make the whole version its exec; h
   const hooked = k('---\nname: r\nhooks:\n  PreToolUse: []\n---\nreview\n')
   expect(hooked.exec).toBe(hooked.version)
   expect(k('---\nname: r\n---\nhooks: are mentioned here only\n').exec).toBe('')
+  const tools = (toml: string) => kitOf(new Map([['kit.toml', t(`name = "a"\n[tools]\n${toml}\n`)]]))
+  expect(() => tools('npm = [{ name = "@s/q" }]')).toThrow('needs cmd') // a scoped name is no command to look for
+  expect(tools('npm = [{ name = "@s/q", cmd = "q" }]').exec).toMatch(/^[0-9a-f]{64}$/)
 })
 
 test('an edit drops, takes, puts and sets fields; an MCP server goes with its secrets; a hand kit.toml stays', () => {

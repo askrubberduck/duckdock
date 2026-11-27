@@ -12,6 +12,8 @@ export interface Side {
   working(session: string): Promise<void> // till the chat is mid-turn (its agent never ends the turn)
   // a project on the factory line, and a ticket its tracker reads
   line(): Promise<{ project: ProjectId; ticket(key: string, body: string): Promise<void> }>
+  // a line's project with an item blocked by an open ticket and one at pr; call: its host's (a line that builds)
+  offQueue(): Promise<{ call: Side['call']; project: ProjectId; blocked: string; pr: string }>
   stop(): Promise<void>
 }
 
@@ -93,5 +95,13 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     expect(await refusal(s.call('factory.rank', { project, key: 'ENG-999', before: null }))).toBe(
       `no factory item ENG-999 in project ${project}`,
     )
+  })
+
+  on('rank orders only a queued item: a blocked one and one at pr are refused by state', async (s) => {
+    const { call, project, blocked, pr } = await s.offQueue()
+    expect([
+      await refusal(call('factory.rank', { project, key: blocked, before: null })),
+      await refusal(call('factory.rank', { project, key: pr, before: null })),
+    ]).toEqual([`${blocked} is blocked: only a queued item is ordered`, `${pr} is pr: only a queued item is ordered`])
   })
 }
