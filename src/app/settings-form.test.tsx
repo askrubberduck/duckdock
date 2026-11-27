@@ -14,7 +14,7 @@ import { setLinks } from './models.tsx'
 import { host, noDock, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
-import { ConnectionPage } from './settings-host.tsx'
+import { ConnectionPage, EnvTab } from './settings-host.tsx'
 import { Ctx, HostRows } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { Settings } from './settings.tsx'
@@ -290,6 +290,45 @@ test("a repo's sub-pages: listed under the open repo only, Git by default; a dee
     expect(subs(h).filter(([, on]) => on)).toEqual([['s/hosts', true]])
     expect(text(h.find((e) => e.type === 'h2')[0]!.props.children)).toContain(t('settings.repo.hosts'))
     h.done()
+  } finally {
+    state.hosts = was
+  }
+})
+
+test("a host's page opens on its overview; a deep link to its checkpoints opens the behaviour tab", async () => {
+  const mock = createMockClient()
+  const was = state.hosts
+  state.hosts = mock.hosts()
+  const open = (sec?: string) =>
+    host(() =>
+      Settings({
+        client: { call: mock.call, ...noDock } as never,
+        tickets: mockTickets() as never,
+        init: { tab: 'host', host: 'server-1', sec },
+        close() {},
+        login() {},
+        logout() {},
+        install() {},
+        addHost() {},
+        reconnect() {},
+        openFile() {},
+        fileItems: () => [],
+      }),
+    )
+  const tabs = (r: Awaited<ReturnType<typeof open>>) =>
+    r.find((e) => e.type === Tab).map((e) => [text(e.props.children), e.props.on])
+  try {
+    const r = await open()
+    expect(tabs(r)).toEqual([
+      [t('settings.hostTab.overview'), true],
+      [t('settings.hostTab.ssh'), false],
+      [t('settings.hostTab.env'), false],
+    ])
+    r.done()
+    const c = await open('checkpoints')
+    expect(tabs(c).filter(([, on]) => on)).toEqual([[t('settings.hostTab.env'), true]])
+    expect(c.find((e) => e.type === EnvTab)).toHaveLength(1)
+    c.done()
   } finally {
     state.hosts = was
   }

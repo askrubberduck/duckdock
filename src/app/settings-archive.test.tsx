@@ -20,7 +20,7 @@ test('Archive: its switch patches dock archive.on; Now runs that host', async ()
     archive: () => ({ vps: { at: Date.now(), size: 5e6 } }),
     archiveRoot: () => '/tmp/archive',
     archiveNow: async (host: string) => void sent.push(['now', host]),
-    call: async (...x: unknown[]) => (x[1] === 'settings.get' ? { host: {} } : void sent.push(['call', ...x])), // checkpoints: their own test
+    call: async (...x: unknown[]) => (x[1] === 'settings.get' ? { host: {} } : void sent.push(['call', ...x])),
     on: () => () => {},
   } as never
   let dock = {}
@@ -68,7 +68,7 @@ test('Restore to…: another home is disabled; nothing goes without the confirm,
     archiveRoot: () => '/tmp/archive',
     archiveRestore: async (from: string, to: string) => void sent.push(['restore', from, to]),
     removeHost: async (h: string) => void sent.push(['rm', h]),
-    // checkpoints: their own test
+
     call: async (...x: unknown[]) =>
       x[1] === 'settings.get'
         ? { host: {} }
@@ -134,7 +134,7 @@ test('Archive to the hub: a member reads and runs on the hub; the hub itself her
     archiveRoot: () => '/tmp/archive',
     archiveNow: async (host: string) => void sent.push(['now', host]),
     call: async (host: string, m: string, p: unknown) => {
-      if (m === 'settings.get') return { host: {} } // checkpoints: their own test
+      if (m === 'settings.get') return { host: {} }
       sent.push(['call', host, m, p])
       return m === 'archive.status' ? { hosts: { m: { at: Date.now(), size: 1e6 } }, root: '/home/h/archive' } : {}
     },
@@ -174,52 +174,5 @@ test('Archive to the hub: a member reads and runs on the hub; the hub itself her
   sent.length = 0
   await act(async () => seg.props.onChange('mac'))
   expect(sent).toEqual([['dock', { archive: { to: null } }]])
-  state.hosts = had
-})
-
-test('Checkpoints: each connected host’s own from settings.get; its switch patches that host; off line, disabled', async () => {
-  const had = state.hosts
-  const host = { projects: [], workspaces: [], sessions: [] }
-  state.hosts = [
-    { ...host, name: 'a', connected: true },
-    { ...host, name: 'b', connected: false },
-  ]
-  const sent: unknown[] = []
-  const client = {
-    archive: () => ({}),
-    archiveRoot: () => '/tmp/archive',
-    call: async (h: string, m: string, p: unknown) => {
-      sent.push([h, m, p])
-      return m === 'settings.get' ? { host: { checkpoints: { every: 5 } } } : {}
-    },
-    on: () => () => {},
-  } as never
-  let el: ReactNode
-  function Host() {
-    el = ArchivePage({ client, dock: { archive: { on: true } }, save: async () => {} })
-    return <text>page</text>
-  }
-  let r!: Awaited<ReturnType<typeof testRender>>
-  await act(async () => void (r = await testRender(<Host />, { width: 20, height: 2 })))
-  await settle(r)
-  expect(sent).toEqual([['a', 'settings.get', {}]])
-  // Behaviour change (the human, 2026-11-23): a checkbox in the row's body, no switch in the row.
-  const sw = (name: string) =>
-    all(all(el).find((e) => e.type === ListRow && e.props.id === name)!).find(
-      (e) => e.type === 'input' && e.props.name === 'checkpoints',
-    )!
-  const tip = (name: string) =>
-    all(all(el).find((e) => e.type === ListRow && e.props.id === name)!).find((e) => e.type === 'label')!.props.title
-  expect(sw('a').props).toMatchObject({ checked: false, disabled: false })
-  expect(tip('a')).toBe(t('archive.checkpointsHint', { n: 5 }))
-  expect(sw('b').props.disabled).toBe(true)
-  expect(tip('b')).toBe(t('archive.checkpointsHint', { n: 15 }))
-  sent.length = 0
-  await act(async () => sw('a').props.onChange({ target: { checked: true } }))
-  await settle(r)
-  expect(sent).toEqual([
-    ['a', 'settings.setHost', { patch: { checkpoints: { on: true } } }],
-    ['a', 'settings.get', {}],
-  ])
   state.hosts = had
 })

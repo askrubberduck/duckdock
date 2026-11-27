@@ -1,14 +1,21 @@
 /** @jsxImportSource react */
-// Settings › a host's pages: Connection, Environment (with its secrets), Git, Advanced.
+// Settings › a host's pages: Environment (with its secrets), Git, and the host's tabs: Overview, SSH (Connection), Behaviour.
 import { useEffect, useRef, useState } from 'react'
 
 import { restartText } from '../client/look.ts'
 import { loadUpdates, notify, msg, notifyError } from '../client/store.ts'
-import { systemRows } from '../client/system.ts'
+import { systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
-import { RETENTION_DAYS, STYLES, type DockSettings, type HostSystem, type ToolStatus } from '../protocol.ts'
+import {
+  CHECKPOINT_EVERY,
+  RETENTION_DAYS,
+  STYLES,
+  type DockSettings,
+  type HostSystem,
+  type ToolStatus,
+} from '../protocol.ts'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { lab } from './models.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -329,7 +336,6 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
     const id = setInterval(load, 5000)
     return () => ((on = false), clearInterval(id))
   }, [h.name, h.connected])
-  const rows = sys ? systemRows(sys) : []
   return (
     <Sec
       id="system"
@@ -338,16 +344,17 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
       <Err e={err} />
       <Loading on={!sys && !err && h.connected} />
       {sys && (
-        <table className="table tools">
-          <tbody>
-            {rows.map(([k, v], i) => (
-              <tr key={i}>
-                <td>{k}</td>
-                <td className="mono">{v}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="sys-grid">
+          {systemFacts(sys).map((f, i) => (
+            <div
+              key={i}
+              className="sys-tile"
+            >
+              <span className="dim small">{f.label}</span>
+              <b className="mono small">{f.value}</b>
+            </div>
+          ))}
+        </div>
       )}
     </Sec>
   )
@@ -445,13 +452,31 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
   )
 }
 
-export function AdvancedPage({
+// The host tab's system tools: the agents have their own page, the kit's tools install through Prepare the server.
+const HOST_TOOLS = ['git', 'gh', 'tmux'] as const
+
+// A host's tabs: its overview (system, hostd, tools, danger), its ssh (ConnectionPage) and its behaviour (EnvTab).
+export type HostTab = 'overview' | 'ssh' | 'env'
+// The tab that holds a deep link's section; else the overview.
+const ENV_SECS: readonly string[] = [
+  'host-plan',
+  'host-stream',
+  'host-style',
+  'host-feed',
+  'shell',
+  'retention',
+  'checkpoints',
+]
+export const hostTabOf = (sec?: string): HostTab => (sec && ENV_SECS.includes(sec) ? 'env' : 'overview')
+
+export function OverviewTab({
   client,
   h,
   install,
   remove,
   disable,
   browse,
+  toAgents,
 }: {
   client: WsClient
   h: HostState
@@ -459,18 +484,16 @@ export function AdvancedPage({
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
   remove: () => void
   disable: () => void
+  toAgents: () => void
 }) {
   const host = h.name
-  const { hs, err, setHost, reload, loading } = useHostSettings(client, h)
   const [st, stErr, recheck] = useStatus(client, host, h.connected)
   const [ask, setAsk] = useState<'remove' | 'disable' | null>(null)
   const [restart, setRestart] = useState(false)
   const [prep, setPrep] = useState(false)
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected])
-  const s = useSave(),
-    rs = useSave(),
-    bs = useSave(),
-    ks = useSave()
+  const rs = useSave(),
+    bs = useSave()
   return (
     <>
       <SystemSec
@@ -515,7 +538,11 @@ export function AdvancedPage({
       >
         <Err e={rs.err} />
         <div className="danger-row">
-          <span className="grow mono">{h.version ?? '?'}</span>
+          <span className="grow">
+            <span className="mono">{h.version ?? '?'}</span>
+            <br />
+            <small className="dim">{t('settings.adv.restartHint')}</small>
+          </span>
           <button
             disabled={!h.connected || rs.busy}
             onClick={() => setRestart(true)}
@@ -557,63 +584,17 @@ export function AdvancedPage({
           </Sec>
         )}
       <Sec
-        id="shell"
-        title={t('settings.adv.shell')}
-        head={
-          <>
-            <span className="grow" />
-            <Mark s={s} />
-          </>
-        }
-      >
-        <Err
-          e={err || s.err}
-          retry={err ? reload : undefined}
-        />
-        <Loading on={loading} />
-        {hs && (
-          <AutoField
-            label={t('settings.adv.shellLabel')}
-            value={hs.shell ?? ''}
-            placeholder="$SHELL"
-            className="mono"
-            name="shell"
-            hint={t('settings.adv.shellHint')}
-            save={(v) => s.go(() => setHost({ shell: v || null }))}
-          />
-        )}
-      </Sec>
-      <Sec
-        id="retention"
-        title={t('settings.adv.keep')}
-        head={
-          <>
-            <span className="grow" />
-            <Mark s={ks} />
-          </>
-        }
-      >
-        <Err e={ks.err} />
-        {hs && (
-          <AutoField
-            label={t('settings.adv.keepLabel')}
-            value={hs.retentionDays === undefined ? '' : String(hs.retentionDays)}
-            placeholder={String(RETENTION_DAYS)}
-            className="mono"
-            name="retentionDays"
-            hint={t('settings.adv.keepHint')}
-            save={(v) =>
-              ks.go(() => setHost({ retentionDays: !v.trim() ? null : v.trim() === 'off' ? 'off' : Number(v) }))
-            }
-          />
-        )}
-      </Sec>
-      <Sec
         id="tools"
         title={t('settings.adv.tools')}
         head={
           <>
             <span className="grow" />
+            <button
+              className="sm ghost"
+              onClick={toAgents}
+            >
+              {t('settings.adv.toAgents')}
+            </button>
             <IconButton
               icon="refresh"
               label={t('common.refresh')}
@@ -632,7 +613,7 @@ export function AdvancedPage({
             label={t('settings.adv.tools')}
             cols="minmax(100px, 1fr) minmax(120px, 1fr) minmax(160px, 2.5fr)"
           >
-            {Object.entries(st.tools).map(([tool, x]) => (
+            {HOST_TOOLS.map((tool) => ({ tool, x: st.tools[tool] })).map(({ tool, x }) => (
               <ListRow
                 key={tool}
                 id={tool}
@@ -642,7 +623,7 @@ export function AdvancedPage({
                   <Version
                     key="v"
                     host={h.name}
-                    tool={tool as Installable}
+                    tool={tool}
                     x={x}
                     install={install}
                   />,
@@ -697,6 +678,106 @@ export function AdvancedPage({
           )}
         </Sec>
       )}
+    </>
+  )
+}
+
+// The host's behaviour: its chats' defaults over every host's, its scripts' shell, its history and its checkpoints.
+export function EnvTab({ client, h }: { client: Client; h: HostState }) {
+  const { hs, err, setHost, reload, loading } = useHostSettings(client, h)
+  const s = useSave(),
+    ks = useSave(),
+    cs = useSave()
+  return (
+    <>
+      <HostDefaults
+        client={client}
+        h={h}
+      />
+      <Sec
+        id="shell"
+        title={t('settings.adv.shell')}
+        head={
+          <>
+            <span className="grow" />
+            <Mark s={s} />
+          </>
+        }
+      >
+        <Err
+          e={err || s.err}
+          retry={err ? reload : undefined}
+        />
+        <Loading on={loading} />
+        {hs && (
+          <AutoField
+            label={t('settings.adv.shellLabel')}
+            value={hs.shell ?? ''}
+            placeholder="$SHELL"
+            className="mono"
+            name="shell"
+            hint={t('settings.adv.shellHint')}
+            save={(v) => s.go(() => setHost({ shell: v || null }))}
+          />
+        )}
+      </Sec>
+      <Sec
+        id="retention"
+        title={t('settings.adv.keep')}
+        head={
+          <>
+            <span className="grow" />
+            <Mark s={ks} />
+          </>
+        }
+      >
+        <Err e={ks.err} />
+        {hs && (
+          <AutoField
+            label={t('settings.adv.keepLabel')}
+            value={hs.retentionDays === undefined ? '' : String(hs.retentionDays)}
+            placeholder={String(RETENTION_DAYS)}
+            className="mono"
+            name="retentionDays"
+            hint={t('settings.adv.keepHint')}
+            save={(v) =>
+              ks.go(() => setHost({ retentionDays: !v.trim() ? null : v.trim() === 'off' ? 'off' : Number(v) }))
+            }
+          />
+        )}
+      </Sec>
+      <Sec
+        id="checkpoints"
+        title={t('archive.checkpoints')}
+        head={
+          <>
+            <span className="grow" />
+            <Mark s={cs} />
+            {hs && (
+              <Switch
+                name="checkpoints"
+                aria-label={t('archive.checkpoints')}
+                checked={!!hs.checkpoints?.on}
+                onChange={(e) => void cs.go(() => setHost({ checkpoints: { on: e.target.checked || null } }))}
+              />
+            )}
+          </>
+        }
+      >
+        <p className="dim small">{t('archive.checkpointsHint', { n: hs?.checkpoints?.every ?? CHECKPOINT_EVERY })}</p>
+        <Err e={cs.err} />
+        {hs && (
+          <AutoField
+            label={t('settings.cp.every')}
+            value={hs.checkpoints?.every === undefined ? '' : String(hs.checkpoints.every)}
+            placeholder={String(CHECKPOINT_EVERY)}
+            className="mono"
+            name="checkpointsEvery"
+            hint={t('settings.cp.everyHint')}
+            save={(v) => cs.go(() => setHost({ checkpoints: { every: v ? Number(v) : null } }))}
+          />
+        )}
+      </Sec>
     </>
   )
 }

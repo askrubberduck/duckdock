@@ -3535,16 +3535,22 @@ button.link.omitted {
   display: inline-flex;
   gap: var(--sp-1);
 }
-/* a host page's parts (Connection, Advanced): a section of sections */
-.settings .card.host-part {
+/* a host's system facts: a grid of tiles */
+.sys-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--sp-2);
+}
+.sys-tile {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  border-bottom: 0;
-  padding: 0;
-}
-.settings .card.host-part > header > b {
-  font-size: var(--text-md);
+  gap: 2px;
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  overflow-wrap: anywhere;
 }
 /* host pages: a disconnected host's controls are disabled by the fieldset */
 fieldset.host-page {
