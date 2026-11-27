@@ -25,14 +25,18 @@ import {
   CODEX_PLAN,
   implementPlan,
   MAX_MESSAGE,
+  MAX_QUEUED,
   handOffOk,
   HostError,
   agentOffText,
   agentOn,
   midTurn,
+  canDrain,
+  queueHolds,
   limitModeOf,
   type LimitMode,
   planOf,
+  QUEUE_PREVIEW,
   REPLY,
   REVIEW_STOP,
   reviewVerdict,
@@ -267,7 +271,68 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   const row = (host: string, s: Session) => ({ type: 'hosts' as const, host, change: { session: s } })
   const subchatsOf = (host: string, id: string) =>
     hosts.find((h) => h.name === host)!.sessions.filter((s) => s.parent === id)
-  const midSends = new Set<string>() // sessions whose next user event was sent mid-turn (Session.untaken)
+  // hostd's queue (sessions-queue.ts): the same rules (queueHolds, canDrain), in the same order.
+  type MockQueued = { id: string; text: string; refs: ImageRef[]; docs: FileRef[]; at: number; rid?: string }
+  const queues = new Map<SessionId, MockQueued[]>()
+  const pausedQueues = new Set<SessionId>()
+  const delivering = new Map<SessionId, string>() // a steer on its way into a running turn
+  const qOf = (id: SessionId) => queues.get(id) ?? []
+  const syncQueue = (host: string, s: Session) => {
+    const xs = qOf(s.id)
+    if (!xs.length) (delete s.queue, delete s.queuePaused)
+    else {
+      s.queue = xs.map((q) => {
+        const atts = [
+          ...q.refs.map((x) => ({ ...(x.name && { name: x.name }), kind: 'image' as const })),
+          ...q.docs.map((x) => ({ name: x.name, kind: 'file' as const })),
+        ]
+        return {
+          id: q.id,
+          text: q.text.slice(0, QUEUE_PREVIEW),
+          ...(q.text.length > QUEUE_PREVIEW && { truncated: true as const }),
+          ...(atts.length && { attachments: atts }),
+          at: q.at,
+          ...(delivering.get(s.id) === q.id && { sending: true as const }),
+          ...(q.rid && { rid: q.rid }),
+        }
+      })
+      if (pausedQueues.has(s.id)) s.queuePaused = true
+      else delete s.queuePaused
+    }
+    emit(row(host, s))
+  }
+  const takeQueued = (host: string, s: Session, id: string) => {
+    const xs = qOf(s.id),
+      q = xs.find((x) => x.id === id)
+    if (q)
+      (queues.set(
+        s.id,
+        xs.filter((x) => x !== q),
+      ),
+        syncQueue(host, s))
+    return q
+  }
+  const pauseQueue = (host: string, s: Session) => {
+    if (pausedQueues.has(s.id) || !qOf(s.id).length) return
+    pausedQueues.add(s.id)
+    syncQueue(host, s)
+  }
+  const clearQueue = (host: string, s: Session) => {
+    pausedQueues.delete(s.id)
+    delivering.delete(s.id) // its timer goes with the chat's (halt)
+    if (queues.delete(s.id)) syncQueue(host, s)
+  }
+  const drain = (host: string, s: Session) => {
+    const xs = qOf(s.id)
+    const go = canDrain({
+      status: s.status,
+      queued: xs.length,
+      paused: pausedQueues.has(s.id),
+      limited: !!s.limit,
+      delivering: delivering.has(s.id),
+    })
+    if (go && !shelved(s)) start(host, s, takeQueued(host, s, xs[0]!.id)!)
+  }
   const guesses = new Map<string, string>() // session -> the suggestion its running turn ends with
   const reviews = new Map<string, boolean[]>() // by chat: the reviewer's answers, true a deny
   const runAsks = new Set<string>() // "chat/ask id": the asks of "run <command>", left to the human
@@ -346,9 +411,6 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     }
     // hostd's Session.suggestion: cleared as a turn starts, the agent's guess once it ends ("suggest <text>" sends)
     if (e.type === 'turn_start') delete s.suggestion
-    // hostd's Session.untaken: a send mid-turn till the agent takes it (claude: after the running tool's result)
-    if (e.type === 'user' && midSends.delete(id)) s.untaken = [...(s.untaken ?? []), ev.seq]
-    if (e.type === 'tool_result' || e.type === 'turn_end') delete s.untaken
     if (e.type === 'turn_end' && guesses.has(id)) ((s.suggestion = guesses.get(id)!), guesses.delete(id))
     if (e.type === 'turn_end' && s.context)
       s.context = { ...s.context, used: Math.min(s.context.window, s.context.used + 8_000) }
@@ -357,6 +419,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     if (e.type === 'turn_end' && host === 'local' && AGENT_TRAITS[s.agent].usage === 'plan')
       mods().liveUsage(host, s.agent)
     emit(row(host, s))
+    if (e.type === 'status' && e.status === 'error') pauseQueue(host, s)
+    if (e.type === 'status' && e.status === 'idle') drain(host, s)
   }
   const timers = new Map<string, Timer[]>()
   const play = (host: string, id: string, steps: Step[]) => {
@@ -378,8 +442,6 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     if (s.status === 'released') throw new Error('session is released')
     if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
     if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
-    const title = s.title === s.workspace.name && p.text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)
-    if (title) retitle(host, s, title)
     const rd = mods().blobReader([...(p.images ?? []), ...(p.files ?? [])].flatMap((x) => x.token ?? []))
     let checked: [ReturnType<typeof checkImages>, ReturnType<typeof checkFiles>]
     try {
@@ -408,10 +470,33 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       blobs.set(`${s.id}/${ref.id}`, { name, data: buf.toString('base64') })
       return ref
     })
-    if (p.text.startsWith('suggest ')) guesses.set(p.session, p.text.slice(8))
+    // hostd's sendStatus: a plan proposal alone runs no turn, a send dismisses it
+    const status = s.approval?.tool === CODEX_PLAN ? 'idle' : s.status
+    if (!planFrom && queueHolds({ status, queued: qOf(s.id).length })) {
+      if (qOf(s.id).length >= MAX_QUEUED)
+        throw new HostError('busy', `the queue is full (at most ${MAX_QUEUED} messages)`)
+      const q = { id: rid(), text: p.text, refs, docs, at: Date.now(), ...(p.rid && { rid: p.rid }) }
+      queues.set(s.id, [...qOf(s.id), q])
+      pausedQueues.delete(s.id)
+      syncQueue(host, s)
+      return drain(host, s)
+    }
+    start(host, s, { text: p.text, refs, docs }, planFrom)
+  }
+  // hostd's commit: the limit, then the proposal, then the turn.
+  const start = (
+    host: string,
+    s: Session,
+    { text, refs, docs }: Pick<MockQueued, 'text' | 'refs' | 'docs'>,
+    planFrom?: SessionId,
+  ) => {
+    const p = { session: s.id, text }
     if (s.limit?.resuming) throw new HostError('busy', 'chat is resuming')
     clearLimit(s)
     dismissProposal(host, s)
+    const title = s.title === s.workspace.name && text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)
+    if (title) retitle(host, s, title)
+    if (text.startsWith('suggest ')) guesses.set(s.id, text.slice(8))
     // hostd's: the first send after a fork, rewind or move (the newest of them after the last turn_start) has context
     const evs = log.get(s.id) ?? []
     const lastTurn = evs.findLast((e) => e.type === 'turn_start')?.seq ?? 0
@@ -443,7 +528,6 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           earlier: fresh.type !== 'moved',
         })
     reviewAgain(host, s)
-    if (midTurn(s.status)) midSends.add(s.id)
     const steps = turn(host, p.session, p.text, true, refs, docs)
     const mark = { ...(planFrom && { planFrom }), ...(context && { context }), ...(forkNow && { native: s.agent }) }
     play(
@@ -796,6 +880,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         throw new Error(`seq must be an event of session ${s.id} before its last`)
       s.agentSessionId = null
       delete s.context
+      clearQueue(host, s)
       push(host, s.id, { type: 'rewound', to: p.seq })
       return s
     },
@@ -1088,6 +1173,52 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     'session.list': (host) => hosts.find((h) => h.name === host)!.sessions,
     'session.send': (host, p) => (send(host, p), {}),
+    'session.queue': (host, p) => {
+      const { s } = find(host, p.session)
+      if (shelved(s)) throw new Error(`chat ${s.title} is archived; restore it first`)
+      const q = qOf(s.id).find((x) => x.id === p.id)
+      if (!q) throw new HostError('stale', 'the queued message is gone')
+      if (p.action !== 'steer') {
+        takeQueued(host, s, q.id)
+        const n = q.refs.length + q.docs.length
+        return p.action === 'edit' ? { text: q.text, ...(n && { droppedAttachments: n }) } : {}
+      }
+      if (s.status === 'released') throw new Error('session is released')
+      if (delivering.has(s.id)) throw new HostError('busy', 'a queued message is on its way')
+      const status = s.approval?.tool === CODEX_PLAN ? 'idle' : s.status
+      if (midTurn(status) && !AGENT_TRAITS[s.agent].steersMidTurn)
+        throw new HostError('busy', `${s.agent} takes a message after its turn`)
+      if (s.limit?.resuming) throw new HostError('busy', 'chat is resuming') // hostd's beforeSend, mid-turn too
+      pausedQueues.delete(s.id)
+      if (!midTurn(status)) {
+        start(host, s, takeQueued(host, s, q.id)!)
+        return {}
+      }
+      // into the running turn once the agent takes it; a turn that ended meanwhile: a turn of its own
+      delivering.set(s.id, q.id)
+      syncQueue(host, s)
+      const arr = timers.get(s.id) ?? []
+      arr.push(
+        setTimeout(
+          () => {
+            delivering.delete(s.id)
+            const got = takeQueued(host, s, q.id)
+            if (!got) return syncQueue(host, s)
+            if (!midTurn(s.status)) return start(host, s, got)
+            push(host, s.id, {
+              type: 'user',
+              text: got.text,
+              ...(got.refs.length && { images: got.refs }),
+              ...(got.docs.length && { files: got.docs }),
+            })
+            drain(host, s)
+          },
+          Math.max(10, 120 / mockLimits.speed),
+        ),
+      )
+      timers.set(s.id, arr)
+      return {}
+    },
     'session.resumeLimit': (host, p) => resumeLimit(host, find(host, p.session).s, p.seq),
     'session.scheduleLimit': (host, p) => {
       const { s } = find(host, p.session)
@@ -1232,6 +1363,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const { s } = find(host, p.session)
       shells.get(s.id)?.forEach((f) => f())
       shells.delete(s.id)
+      pauseQueue(host, s) // first: the idle it brings drains nothing
       dismissProposal(host, s)
       if (s.status === 'working') {
         timers.get(p.session)?.forEach(clearTimeout)
@@ -1385,6 +1517,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (s.archivedAt) throw new Error(`chat ${s.title} is archived already`)
       if (mods().onLine(s.id)) throw new Error(`chat ${s.title} works for a factory item; resolve the item first`)
       mods().halt(s.id)
+      clearQueue(host, s) // before the idle below: it drains nothing
       if (midTurn(s.status)) {
         push(host, s.id, { type: 'error', message: 'stopped: chat archived' })
         push(host, s.id, { type: 'status', status: 'idle' })
@@ -1413,6 +1546,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (!s.archivedAt) boardChat(host, s, 'gone')
       h.sessions = h.sessions.filter((s) => s.id !== p.session)
       log.delete(p.session)
+      clearQueue(host, s)
       reviews.delete(p.session)
       for (const k of runAsks) if (k.startsWith(`${p.session}/`)) runAsks.delete(k)
       emit({ type: 'hosts', host, change: { removed: p.session } })
@@ -1433,6 +1567,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     forget: (id: string) => void log.delete(id),
     halt: (id: string) => timers.get(id)?.forEach(clearTimeout),
+    clearQueue,
     boardChat,
     refeed,
     refreshLimits,

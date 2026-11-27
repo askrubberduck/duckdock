@@ -140,6 +140,16 @@ const P = {
       <path d="m6 6 12 12" />
     </>
   ),
+  clock: (
+    <>
+      <circle
+        cx="12"
+        cy="12"
+        r="10"
+      />
+      <polyline points="12 6 12 12 16 14" />
+    </>
+  ),
   chevronRight: <path d="m9 18 6-6-6-6" />,
   chevronDown: <path d="m6 9 6 6 6-6" />,
   settings: (

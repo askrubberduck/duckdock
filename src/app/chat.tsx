@@ -40,7 +40,6 @@ import {
   callsInView,
   type OpenKey,
   pendingMatched,
-  splitUntaken,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
@@ -277,11 +276,9 @@ export function Chat({
   answerAsk,
   lane,
   quote,
-  untaken,
   turnStat,
   pendingSend,
 }: {
-  untaken?: number[] // Session.untaken: sent mid-turn, not taken by the agent yet
   turnStat?: Session['turnStat'] // the running turn's files so far, beside its time
   pendingSend?: PendingSend | null // optimistic user message while upload / session.send is in flight
   quote?: QuoteActs // a selection in it: Add to chat, Reply (sel-pop.tsx)
@@ -326,16 +323,15 @@ export function Chat({
   // after it; the needs-you card (ts Infinity) after them all.
   const cuts = (lane?.cards ?? []).map((c) => c.ts).filter(Number.isFinite),
     cutKey = cuts.join()
-  const split = useMemo(() => splitUntaken(cleared.events, untaken), [cleared.events, untaken?.join()])
   const turns = useMemo(() => {
-    const ts = groupTurns(split.events),
+    const ts = groupTurns(cleared.events),
       shown = foldThreads(
         ts.map((turn, n) => collapse(turn, cuts, n === ts.length - 1)),
         boardRuns(cleared.events),
       ),
       prev = prevModels(cleared.events)
     return ts.map((turn, n) => ({ turn, shown: shown[n]!, prev: turn.end && prev.get(turn.end.seq) }))
-  }, [split.events, cleared.events.length, cutKey])
+  }, [cleared.events, cleared.events.length, cutKey])
   const placed = (lane?.cards ?? []).map((c) => ({
     c,
     at: cardAt(
@@ -351,6 +347,7 @@ export function Chat({
   // (never history, and never double-animate one that replaced the optimistic bubble).
   const showPending =
     !!pendingSend
+    && !pendingSend.queued
     && !pendingMatched(events, {
       text: pendingSend.text,
       baseSeq: pendingSend.baseSeq,
@@ -606,22 +603,6 @@ export function Chat({
                         ))}
                         {cardsAt(shown.length)}
                         {live && <LiveRows k={k} />}
-                        {live
-                          && split.waiting.map((e) => (
-                            <div
-                              key={e.seq}
-                              className="untaken"
-                            >
-                              <ItemView
-                                i={{ k: 'user', seq: e.seq, e }}
-                                running={false}
-                                k={k}
-                                image={image}
-                                file={file}
-                                link={link}
-                              />
-                            </div>
-                          ))}
                         <TurnFooter
                           turn={turn}
                           prev={prev}

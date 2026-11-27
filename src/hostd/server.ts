@@ -451,9 +451,9 @@ async function hostInfo(busy: HostInfo['busy']): Promise<HostInfo> {
 }
 
 // An idle chat whose events a prune may drop: settled, no background task running (bg: Session.bg, held in memory),
-// no message waiting or undelivered (Session.pending: a hold start's too), and none the factory line needs (named).
-export const prunable = (s: Pick<Session, 'status' | 'pending'>, bg: number, named: boolean) =>
-  settled(s.status) && !s.pending && !bg && !named
+// no message waiting or undelivered (Session.pending: a hold start's too) or queued, and none the factory line needs (named).
+export const prunable = (s: Pick<Session, 'status' | 'pending'>, bg: number, named: boolean, queued = false) =>
+  settled(s.status) && !s.pending && !queued && !bg && !named
 // Starts hostd on <home>/hostd.sock. Returns null when another hostd holds <home>/hostd.lock: it runs, or starts.
 // onShutdown runs after host.shutdown stopped the server (hostd main exits the process).
 export async function startServer(
@@ -1366,7 +1366,8 @@ export async function startServer(
     'session.return': sessions.return,
     'session.import': sessions.import,
     'session.list': sessions.list,
-    'session.send': (p) => (sessions.boardHuman(p.session), sessions.send(p)), // never a relay; the human's own send
+    'session.send': (p) => (sessions.boardHuman(p.session), sessions.send(p, { queue: true })), // never a relay; the human's own send
+    'session.queue': sessions.queue,
     'session.image': sessions.image,
     'session.file': sessions.file,
     'session.shell': sessions.shell,
@@ -1806,7 +1807,12 @@ export async function startServer(
     for (const id of db.idleChats(before)) {
       if (stopped) break
       const s = db.get(id)
-      if (s && prunable(s, sessions.bgOf(id), !line || line.named(id)) && db.dropEvents(id, before)) images.drop(id)
+      if (
+        s
+        && prunable(s, sessions.bgOf(id), !line || line.named(id), db.queued(id).length > 0)
+        && db.dropEvents(id, before)
+      )
+        images.drop(id)
       await Bun.sleep(0)
     }
   }

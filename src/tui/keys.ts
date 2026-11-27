@@ -134,6 +134,7 @@ export const KEYS: Binding[] = [
   // session.deliver on the open chat's oldest message still waiting for its user.
   { id: 'deliver', ctx: ['chats'], keys: [], label: 'msg.deliver', desc: 'tui.d.deliver' },
   { id: 'discard', ctx: ['chats'], keys: [], label: 'msg.discard', desc: 'tui.d.discard' },
+  { id: 'queue', ctx: ['chats'], keys: [], label: 'queue.title', desc: 'queue.cmd' },
   { id: 'factory', ctx: G, keys: [], label: 'factory.title', desc: 'factory.cmd' },
   { id: 'labs', ctx: G, keys: [], label: 'labs.title', desc: 'labs.cmd' },
   { id: 'accounts', ctx: G, keys: [], label: 'tui.k.accounts', desc: 'tui.d.accounts' },
@@ -181,6 +182,7 @@ export const SLASH: Record<string, string> = {
   model: 'model',
   usage: 'usage',
   todos: 'todos',
+  queue: 'queue',
   tasks: 'tasks',
   new: 'newChat',
   rename: 'rename',

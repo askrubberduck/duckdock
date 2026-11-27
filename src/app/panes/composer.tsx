@@ -3,18 +3,20 @@
 // and the missing-agent banner over it.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { AGENT_TRAITS } from '../../agents.ts'
+import { AGENT_TRAITS, canSteerQueued } from '../../agents.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
 import { mcpText } from '../../client/look.ts'
 import { canInterrupt, notifyError, wsLabel, type Key } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { installable } from '../../install-cmd.ts'
-import { type AgentKind, type PermissionMode, type Project } from '../../protocol.ts'
+import { midTurn, type AgentKind, type PermissionMode, type Project } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { useAttachments } from '../attach.tsx'
+import { QueueStrip } from '../chat-queue.tsx'
 import { Composer } from '../composer.tsx'
+import type { PendingSend } from '../hooks/use-composer.ts'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'
@@ -47,6 +49,7 @@ export type ComposerPaneModel = {
   composing: boolean
   text: string
   pending: Ev<'approval_request'> | undefined
+  pendingSend?: PendingSend | null
   att: ReturnType<typeof useAttachments>
   bang: boolean
   pickSel: Slot
@@ -87,6 +90,7 @@ export type ComposerPaneActions = {
   busy: ChatActs['busy']
   interrupt: ChatActs['interrupt']
   histKey: ChatActs['histKey']
+  queueAct: ChatActs['queueAct']
   settings: OpenSettings
   mcpLogin: TabActs['mcpLogin']
 }
@@ -202,25 +206,42 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
 // The chat's composer: it reads the chat's transcript (held, the cost, a running shell's Stop) and its row (the
 // suggestion, the context) itself, so a reply re-renders it, not App.
 function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActions; row: Row }) {
-  const { client, overlay, phone, noted, project, text, pending, att, bang, composer } = m
-  const { setOverlay, setNoted, call, chatPlan, chatSel, switchModel, busy, interrupt, histKey, settings, mcpLogin } = a
+  const { client, overlay, phone, noted, project, text, pending, pendingSend, att, bang, composer } = m
+  const {
+    setOverlay,
+    setNoted,
+    call,
+    chatPlan,
+    chatSel,
+    switchModel,
+    busy,
+    interrupt,
+    histKey,
+    queueAct,
+    settings,
+    mcpLogin,
+  } = a
   const { events, lastHeld, cost, used } = useTranscript(row.key)
   const cur = { ...row, session: useRow(row.key) ?? row.session }
   const held = !pending ? lastHeld : undefined
+  const isBusy = midTurn(cur.session.status)
   return (
     <Composer
       {...composer}
+      sendTip={composer.sendTip ?? (isBusy ? t('queue.sendTip') : undefined)}
       rows={phone ? 1 : 3}
       placeholder={
         phone
           ? t('chat.placeholderPhone')
           : pending
             ? t('chat.approvalPlaceholder')
-            : cur.session.suggestion
-              ? t('chat.suggestion', { text: cur.session.suggestion })
-              : cur.session.plan
-                ? t('chat.planPlaceholder', { agent: cur.session.agent })
-                : t('chat.placeholder')
+            : isBusy
+              ? t('queue.placeholder')
+              : cur.session.suggestion
+                ? t('chat.suggestion', { text: cur.session.suggestion })
+                : cur.session.plan
+                  ? t('chat.planPlaceholder', { agent: cur.session.agent })
+                  : t('chat.placeholder')
       }
       mode={bang ? 'shell' : cur.session.plan ? 'plan' : undefined}
       plan={AGENT_TRAITS[cur.session.agent].plan ? { on: !!cur.session.plan, set: chatPlan } : undefined}
@@ -255,6 +276,15 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             connected={cur.host.connected}
             session={cur.session}
             events={events}
+          />
+          <QueueStrip
+            items={cur.session.queue ?? []}
+            pending={pendingSend?.queued ? pendingSend : null}
+            paused={cur.session.queuePaused}
+            limited={!!cur.session.limit}
+            canSteer={canSteerQueued(cur.session)}
+            disabled={!cur.host.connected}
+            onAct={queueAct}
           />
         </>
       }

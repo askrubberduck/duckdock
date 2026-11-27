@@ -607,6 +607,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   async function stopChats(ws: WorkspaceId, why: string, reason: StopReason) {
     for (const s of chatsIn(ws)) {
       mods().api.clearLimit(s.id)
+      if (reason === 'archived') mods().clearQueue(s.id, false)
+      else mods().pauseQueue(s.id)
       mods().stopShells(s.id)
       await mods().stopAdapter(s.id, reason)
       mods().cutShort(s, `stopped: ${why}`)

@@ -1,7 +1,7 @@
 // What shared code knows of each agent, as data: hostd and the clients ask these, never `agent === '…'`. Behaviour
 // that needs node lives in the agent's adapter (src/adapters/). Free of zod and node imports, as protocol.ts: the app
 // bundles it.
-import type { AgentKind } from './protocol.ts'
+import { midTurn, type AgentKind, type Session } from './protocol.ts'
 
 export interface AgentTraits {
   // The executable a PATH lookup finds it by.
@@ -24,6 +24,8 @@ export interface AgentTraits {
   commands: boolean
   // A command's context is steered into the command's turn; else it waits for the next plain send.
   steersCommand: boolean
+  // Accepts a message injected while a turn is already running (session.queue steer).
+  steersMidTurn: boolean
   // It names no chat itself: duckdock asks for a title from the first long message.
   autoTitle: boolean
   // It runs other providers' models: its model id is provider/model, and its sign-in is a key per provider.
@@ -60,6 +62,7 @@ export const AGENT_TRAITS = {
     decides: true,
     commands: true,
     steersCommand: false,
+    steersMidTurn: true,
     autoTitle: false,
     providers: false,
     usage: 'plan',
@@ -81,6 +84,7 @@ export const AGENT_TRAITS = {
     decides: false,
     commands: true,
     steersCommand: true,
+    steersMidTurn: true,
     autoTitle: true,
     providers: false,
     usage: 'plan',
@@ -104,6 +108,7 @@ export const AGENT_TRAITS = {
     decides: false,
     commands: true,
     steersCommand: false,
+    steersMidTurn: true,
     autoTitle: false,
     providers: true,
     usage: 'key',
@@ -135,6 +140,7 @@ export const AGENT_TRAITS = {
     decides: false,
     commands: false,
     steersCommand: false,
+    steersMidTurn: false,
     autoTitle: false,
     providers: false,
     usage: 'plan',
@@ -153,3 +159,7 @@ export const isAgent = (t: string): t is AgentKind => Object.hasOwn(AGENT_TRAITS
 
 // The agents a kit installs for (kit.toml agents): those it puts files for.
 export const KIT_AGENTS = (Object.keys(AGENT_TRAITS) as AgentKind[]).filter((a) => AGENT_TRAITS[a].kit)
+
+// Whether a queued message can be sent right now: either the agent accepts mid-turn steering or no turn is running.
+export const canSteerQueued = (s: Pick<Session, 'agent' | 'status'>) =>
+  AGENT_TRAITS[s.agent].steersMidTurn || !midTurn(s.status)

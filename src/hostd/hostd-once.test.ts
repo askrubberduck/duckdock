@@ -284,5 +284,6 @@ test('prunable: a settled chat with no background task, no message waiting or un
   expect(prunable({ status: 'needs-approval' }, 0, false)).toBe(false) // an open ask or approval
   expect(prunable(idle, 1, false)).toBe(false) // a background task runs (Session.bg)
   expect(prunable({ ...idle, pending: 1 }, 0, false)).toBe(false) // a message waits, or a hold start's undelivered one
+  expect(prunable(idle, 0, false, true)).toBe(false) // queued messages wait in SQLite
   expect(prunable(idle, 0, true)).toBe(false) // the factory line names it
 })

@@ -497,6 +497,8 @@ test("] in changes steps to what is not committed, then each of the branch's com
 // the right under its header. An edit mid-turn shows without leaving it.
 test('changes: a main-view tab with the file list and the stacked diff; t tree, enter folds; a mid-turn edit refreshes it', async () => {
   const h = await fresh({ speed: 3 }) // the turn's write lands after the keys below: at 10x it would come first
+  await h.keys('Escape') // end the demo's opening turn so write notes.md starts its own turn rather than queueing
+  await h.until('opening turn stopped', (s) => s.includes('interrupted by user'))
   const left = (s: string) =>
     s
       .split('\n')
@@ -698,4 +700,31 @@ test('a slow session.send shows the optimistic message with Sending… and clear
   gate.resolve()
   await h.until('settled without Sending…', (s) => s.includes('❯ slow message') && !s.includes('Sending…'))
   expect(h.calls.filter(([, m]) => m === 'session.send').length).toBe(1)
+})
+
+test('a mid-turn send queues above the composer (not in the transcript) and /queue edits or deletes it', async () => {
+  const h = await fresh({ speed: 1 }) // mid-turn: open chat is working
+  await h.until('composer while working', (s) => s.includes('message (enter to send)'))
+  await send(h, 'later fix')
+  const queuedFrame = await h.until(
+    'queued strip above composer',
+    (s) => s.includes('◷ Queued (1) · sends after turn') && s.includes('1  later fix'),
+  )
+  expect(queuedFrame).not.toContain('❯ later fix')
+
+  // /queue opens the popup; e returns text to the composer and removes from queue
+  await send(h, '/queue')
+  await h.until('queue popup open', (s) => s.includes('Queued (1)') && s.includes('e edit'))
+  await h.keys('e')
+  await h.until('returned to composer', (s) => !s.includes('◷ Queued (1)') && s.includes('later fix'))
+
+  // Queue again and delete via /queue -> d
+  await h.keys('Enter')
+  await h.until('re-queued', (s) => s.includes('◷ Queued (1)') && s.includes('1  later fix'))
+  await send(h, '/queue')
+  await h.until('queue popup open again', (s) => s.includes('Queued (1)') && s.includes('d delete'))
+  await h.keys('d')
+  await h.until('deleted from queue', (s) => s.includes('No queued messages'))
+  await h.keys('Escape')
+  await h.until('queue strip gone', (s) => !s.includes('◷ Queued'))
 })

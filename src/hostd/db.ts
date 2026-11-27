@@ -16,7 +16,9 @@ import type {
   FactoryWhy,
   Params,
   DockSettings,
+  FileRef,
   HostSettings,
+  ImageRef,
   LimitMode,
   PermissionMode,
   Project,
@@ -238,6 +240,22 @@ export function openDb(home: string) {
     )
   `,
   )
+  // Messages queued while a chat's turn runs: survive hostd restarts and open paused after one.
+  table(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS queued_messages (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      ord INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      images TEXT,
+      files TEXT,
+      rid TEXT,
+      at INTEGER NOT NULL
+    )
+  `,
+  )
   // scope: "host", "dock", "trackers", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json:
   // HostSettings / DockSettings / SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask");
   // "hold": host.shutdown's hold ({on}), which the next start takes (server.ts).
@@ -251,6 +269,7 @@ export function openDb(home: string) {
   chatSearchTables(db)
   db.run('CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)')
   db.run('CREATE INDEX IF NOT EXISTS events_type ON events(session_id, type)') // a chat's events of a type: waitingIn
+  db.run('CREATE INDEX IF NOT EXISTS queued_messages_session ON queued_messages(session_id, ord)')
   // A setup still running when hostd stopped was killed with it.
   db.run(`
     UPDATE workspaces
@@ -458,6 +477,7 @@ export function openDb(home: string) {
             UNION SELECT agent, agent_session_id, ?2 FROM sessions WHERE id = ?1 AND agent_session_id IS NOT NULL
           `).run(id, kind)
         db.query('DELETE FROM events WHERE session_id = ?').run(id)
+        db.query('DELETE FROM queued_messages WHERE session_id = ?').run(id)
         db.query('DELETE FROM agent_sessions WHERE session_id = ?').run(id)
         db.query('DELETE FROM sessions WHERE id = ?').run(id)
       })()
@@ -520,6 +540,42 @@ export function openDb(home: string) {
     cost: (session: SessionId) =>
       db.query<{ c: number }, Bind>(`SELECT events_cost + (${COST}) AS c FROM sessions s WHERE id = ?`).get(session)?.c
       ?? 0,
+    queued: (session: SessionId): QueuedRow[] =>
+      db
+        .query<QueuedDbRow, Bind>('SELECT * FROM queued_messages WHERE session_id = ? ORDER BY ord')
+        .all(session)
+        .map(toQueued),
+    enqueue(session: SessionId, r: Omit<QueuedRow, 'ord'>) {
+      db.query(`
+        INSERT INTO queued_messages (id, session_id, ord, text, images, files, rid, at)
+        SELECT ?, ?, coalesce(max(ord), 0) + 1, ?, ?, ?, ?, ? FROM queued_messages WHERE session_id = ?2
+      `).run(
+        r.id,
+        session,
+        r.text,
+        r.images?.length ? JSON.stringify(r.images) : null,
+        r.files?.length ? JSON.stringify(r.files) : null,
+        r.rid ?? null,
+        r.at,
+      )
+    },
+    // Only inside the transaction that writes its user event, or as its delete: undefined, gone already.
+    dequeue: (session: SessionId, id: string): QueuedRow | undefined => {
+      const r = db
+        .query<QueuedDbRow, Bind>('DELETE FROM queued_messages WHERE session_id = ? AND id = ? RETURNING *')
+        .get(session, id)
+      return r ? toQueued(r) : undefined
+    },
+    clearQueue: (session: SessionId): QueuedRow[] =>
+      db
+        .query<QueuedDbRow, Bind>('DELETE FROM queued_messages WHERE session_id = ? RETURNING *')
+        .all(session)
+        .map(toQueued),
+    queuedSessions: (): SessionId[] =>
+      db
+        .query<{ session_id: SessionId }, []>('SELECT DISTINCT session_id FROM queued_messages')
+        .all()
+        .map((r) => r.session_id),
 
     projects: () => db.query<ProjectDbRow, Bind>('SELECT * FROM projects ORDER BY created_at').all().map(toProject),
     project: (id: ProjectId) =>
@@ -722,6 +778,33 @@ export function openDb(home: string) {
   }
 }
 
+export type QueuedRow = {
+  id: string
+  ord: number
+  text: string
+  images?: ImageRef[]
+  files?: FileRef[]
+  rid?: string
+  at: number
+}
+type QueuedDbRow = {
+  id: string
+  ord: number
+  text: string
+  images: string | null
+  files: string | null
+  rid: string | null
+  at: number
+}
+const toQueued = (r: QueuedDbRow): QueuedRow => ({
+  id: r.id,
+  ord: r.ord,
+  text: r.text,
+  ...(r.images && { images: JSON.parse(r.images) as ImageRef[] }),
+  ...(r.files && { files: JSON.parse(r.files) as FileRef[] }),
+  ...(r.rid && { rid: r.rid }),
+  at: r.at,
+})
 export type Db = ReturnType<typeof openDb>
 interface RemoteRow {
   id: string

@@ -96,6 +96,18 @@ export function createImages(home: string) {
       }
       throw new Error(`no image ${id} in session ${session}`)
     },
+    load(session: string, refs: ImageRef[]): AdapterImage[] {
+      return refs.map((r) => {
+        if (!/^[0-9a-f]{64}$/.test(r.id)) throw new Error('image id must be 64 hex characters')
+        const path = join(dirOf(session), `${r.id}.${EXT[r.mime]}`)
+        if (!existsSync(path)) throw new Error(`no image ${r.id} in session ${session}`)
+        return { mime: r.mime, data: readFileSync(path).toString('base64'), path }
+      })
+    },
+    remove(session: string, id: string) {
+      if (!/^[0-9a-f]{64}$/.test(id)) return
+      for (const mime of IMAGE_MIMES) rmSync(join(dirOf(session), `${id}.${EXT[mime]}`), { force: true })
+    },
     drop: (session: string) => rmSync(dirOf(session), { recursive: true, force: true }),
   }
 }

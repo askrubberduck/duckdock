@@ -504,6 +504,7 @@ export const PARAMS = {
   }),
   'session.list': P({}),
   'session.send': P({ ...rid, ...session, text: str, images: images.optional(), files: files.optional() }),
+  'session.queue': P({ ...rid, ...session, id: str, action: oneOf(['delete', 'edit', 'steer']) }),
   'session.image': P({ ...session, id: str }), // images.read checks the name
   'session.file': P({ ...session, id: str }), // files.read checks the name
   'session.shell': P({
