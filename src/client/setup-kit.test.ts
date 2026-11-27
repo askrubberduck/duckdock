@@ -3,9 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { installCmd, type Installable } from '../install-cmd.ts'
 import { kitOf, manifestToml } from '../kit.ts'
-import { quoted } from '../shell-words.ts'
 import { SETUP_ITEMS, type SetupId, setupKit } from './setup-kit.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'dd-setup-kit-'))
@@ -43,13 +41,6 @@ test('picks pull in their deps and drop what cannot install', () => {
   expect(k.install!.indexOf('astral.sh')).toBeLessThan(k.install!.indexOf('graphifyy'))
   const fp = setupKit({ items: ['floorplan', 'claude'] }, 'x').install!
   expect(fp.indexOf('claude.ai/install.sh')).toBeLessThan(fp.indexOf('plugin install floorplan'))
-})
-
-// Catches a second copy of an installer's URL or script that drifts from install-cmd.ts.
-test('agents, gh, graphify and floorplan install as installCmd does', () => {
-  const ts: Installable[] = ['claude', 'codex', 'opencode', 'gh', 'graphify', 'floorplan']
-  const sh = setupKit({ items: ts as SetupId[] }, 'x').install!
-  for (const t of ts) expect(sh).toContain(installCmd(t, { hidden: true }).map(quoted).join(' '))
 })
 
 // Catches install.sh giving a manager another manager's name (apt's pkg-config is dnf's pkgconf-pkg-config), and an

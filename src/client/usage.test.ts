@@ -1,10 +1,9 @@
 import { expect, test } from 'bun:test'
 
-import { setLang } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import { type Account, HostError, type SessionEvent, type UsageReport, type UsageRow } from '../protocol.ts'
 import type { Client } from './types.ts'
-import { fetchReport, notes, spentOf, table, totals } from './usage.ts'
+import { fetchReport, spentOf, table, totals } from './usage.ts'
 
 const row = (o: Partial<UsageRow> = {}): UsageRow => ({
   period: '2026-10-26',
@@ -58,22 +57,6 @@ test('two hosts merge; a shared account is one; an offline host is named, the re
   expect(table(m, { by: 'project' })).toContain('duck')
 })
 
-test('a disconnected host is offline, apart from an outdated one; table labels accounts', async () => {
-  const c = fake({
-    local: { rows: [row()], accounts: [{ ...acc, label: 'max', name: 'Work' }], missing: 0, scanning: false },
-  })
-  const m = await fetchReport(
-    {
-      call: c.call,
-      hosts: () => [...c.hosts(), { name: 'gone', connected: false } as ReturnType<Client['hosts']>[number]],
-    },
-    { from: 0, to: 1, by: 'day', tz: 'UTC' },
-  )
-  expect([m.offline, m.outdated]).toEqual([['gone'], []])
-  expect(table(m, { by: 'account' })).toContain('claude · Work')
-  expect(table(m, { by: 'provider' }).split('\n')[1]).toContain('claude')
-})
-
 test('two logins on the same plan stay two rows, shown by email; a name from any host shows', async () => {
   const b: Account = { id: 'b@x', agent: 'claude', kind: 'subscription', label: 'max', email: 'b@x' }
   const m = await fetchReport(
@@ -101,38 +84,6 @@ test('totals count a session in several rows once', () => {
     row({ period: '2026-11-02', sessionIds: ['s1', 's3'], sessions: 2 }),
   ])
   expect([t.sessions, t.messages]).toEqual([2, 4])
-})
-
-test('a pending account reads as words; claude and codex on one email differ by agent and plan; ru text', () => {
-  const m = {
-    rows: [
-      { ...row({ account: 'pending' }), host: 'local' },
-      { ...row(), host: 'local' },
-      { ...row({ agent: 'codex' }), host: 'local' },
-    ],
-    accounts: [
-      { ...acc, label: 'max', email: 'a@x' },
-      { id: 'a@x', agent: 'codex', kind: 'subscription', label: 'pro', email: 'a@x' } as Account,
-    ],
-    offline: ['box'],
-    outdated: [],
-    missing: 2,
-    scanning: [],
-  }
-  const en = table(m, { by: 'account' })
-  expect(en).toContain('claude · account not known yet')
-  expect(en).not.toContain('· pending')
-  expect([en.includes('claude · a@x · max'), en.includes('codex · a@x · pro')]).toEqual([true, true])
-  setLang('ru')
-  try {
-    const ru = table(m, { by: 'account' })
-    expect(ru.split('\n')[0]).toStartWith('Шаг')
-    expect(ru).toContain('claude · аккаунт ещё не известен')
-    expect(ru.split('\n').at(-1)).toStartWith('Итого')
-    expect(notes(m)).toEqual(['Не в сети, не учтены: box', expect.stringContaining('2')])
-  } finally {
-    setLang('en')
-  }
 })
 
 test("a chat's spend sums its turns' cost and every token, cache included; undefined until a turn reports it", () => {

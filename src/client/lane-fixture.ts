@@ -1,4 +1,4 @@
-import { asProjectId, asSessionId } from '../ids.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 // A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed review, run 2
 // working after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
 import {
@@ -7,11 +7,14 @@ import {
   type FactoryItem,
   type FactoryLog,
   type FactoryState,
+  type Project,
   type ProjectId,
   type Session,
+  type Workspace,
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView } from '../tickets.ts'
 import { fmt, type Cell, type FmtCtx } from './fmt.ts'
+import type { HostState } from './types.ts'
 
 const T0 = Date.UTC(2026, 10, 3, 11, 0)
 export const tk = (key: string, title: string, state: string, category: Category): Ticket => ({
@@ -237,3 +240,49 @@ export const fmtText = (i: FactoryItem, x?: FmtCtx) => {
 }
 // The board's cells as one line.
 export const boardText = (cells: readonly Cell[]) => cells.map((c) => c.text).join(' · ')
+
+// A host's rows as hostd lists them: a git project, its worktree workspace, a chat in it, and the host with them.
+export const project = (id: string, path: string, o: Partial<Project> = {}): Project => ({
+  id: asProjectId(id),
+  path,
+  name: path.split('/').pop()!,
+  git: true,
+  createdAt: 0,
+  trustMode: 'ask',
+  trustColor: 'grey',
+  origin: null,
+  approvedOrigin: null,
+  layout: 'workspaces',
+  ...o,
+})
+export const workspace = (id: string, p: Project, o: Partial<Workspace> = {}): Workspace => ({
+  id: asWorkspaceId(id),
+  projectId: p.id,
+  name: id,
+  repoPath: p.path,
+  dir: `${p.path}/${id}`,
+  mode: 'worktree',
+  branch: id,
+  baseBranch: null,
+  ...o,
+})
+export const session = (id: string, w: Workspace, o: Partial<Session> = {}): Session => ({
+  id: asSessionId(id),
+  agent: 'claude',
+  kind: 'chat',
+  agentSessionId: null,
+  status: 'idle',
+  permission: 'ask',
+  title: id,
+  lastSeq: 0,
+  replySeq: 0,
+  createdAt: 0,
+  workspace: w,
+  ...o,
+})
+export const hostState = (
+  name: string,
+  projects: Project[],
+  workspaces: Workspace[] = [],
+  sessions: Session[] = [],
+): HostState => ({ name, connected: true, projects, workspaces, sessions })

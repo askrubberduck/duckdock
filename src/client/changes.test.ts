@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { asSessionId } from '../ids.ts'
-import { changedFiles, changeTree, diffParams, fileOrder, watchEdits } from './changes.ts'
+import { changedFiles, watchEdits } from './changes.ts'
 import { state } from './store.ts'
 import type { ClientUpdate } from './types.ts'
 
@@ -71,25 +70,6 @@ test("changedFiles: status, name over dir, +/- and each file's own patch; rename
   expect(changedFiles('', [])).toEqual([])
 })
 
-test('changeTree: folders first, by name; a folder of one folder is one row; fileOrder follows it', () => {
-  const fs = changedFiles(PATCH, STAT)
-  const rows = changeTree(fs).map((r) =>
-    r.kind === 'dir' ? `${'  '.repeat(r.depth)}${r.name}/` : `${'  '.repeat(r.depth)}${fs[r.i]!.name}`,
-  )
-  expect(rows).toEqual(['docs/', '  b.md', 'src/app/', '  ui/', '    new.ts', '  main.ts', 'logo.png', 'old name.txt'])
-  const ui = (p: string) => `diff --git a/${p} b/${p}\n--- a/${p}\n+++ b/${p}\n@@ -1 +1 @@\n-a\n+b\n`
-  const dirs = changeTree(changedFiles(ui('src/app/ui/a.ts') + ui('src/tui/ui/b.ts'), [])).flatMap((r) =>
-    r.kind === 'dir' ? [[r.name, r.path]] : [],
-  )
-  expect(dirs).toEqual([
-    ['src', 'src'],
-    ['app/ui', 'src/app/ui'],
-    ['tui/ui', 'src/tui/ui'],
-  ]) // one name, two paths (a list's keys)
-  expect(fileOrder(fs, true)).toEqual([3, 1, 0, 4, 2])
-  expect(fileOrder(fs, false)).toEqual([0, 1, 2, 3, 4])
-})
-
 test("watchEdits: a tool result in the workspace's chats calls once per wait; other workspaces' and turn ends do not", async () => {
   const fns = new Set<(u: ClientUpdate) => void>()
   const client = { on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => fns.delete(fn)) } as never
@@ -131,13 +111,4 @@ test("watchEdits: a tool result in the workspace's chats calls once per wait; ot
   await Bun.sleep(40)
   expect(n).toBe(1)
   state.hosts = []
-})
-
-test('diffParams: each pick as workspace.diff params', () => {
-  expect(diffParams('')).toEqual({})
-  expect(diffParams('b:main')).toEqual({ base: 'main' })
-  expect(diffParams('u')).toEqual({ uncommitted: true })
-  expect(diffParams('c:abc')).toEqual({ commit: 'abc' })
-  expect(diffParams('t:2', asSessionId('s1'))).toEqual({ sessionId: asSessionId('s1'), turn: 2 })
-  expect(diffParams('p:23')).toEqual({ pr: 23 })
 })

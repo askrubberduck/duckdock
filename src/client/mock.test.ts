@@ -1,12 +1,10 @@
 import { expect, setSystemTime, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { type DockSettings, FACTORY_KINDS, type HostError, isKind, LIVE, midTurn, ONCE_MS } from '../protocol.ts'
+import { type DockSettings, FACTORY_KINDS, type HostError, isKind, ONCE_MS } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { applyRow } from './host-rows.ts'
 import { createMockClient, mockLimits, mockTickets } from './mock.ts'
-import { newChat } from './store.ts'
-import type { Client } from './types.ts'
 
 // The mock reads a ticket as hostd does (factory-policy readOf): a Kind the project does not define stays off the line.
 test("the mock's factory.enqueue refuses a Kind the project does not define", async () => {
@@ -20,77 +18,6 @@ test("the mock's factory.enqueue refuses a Kind the project does not define", as
   } finally {
     await t.edit('ENG-142', { body: was.body })
   }
-})
-
-test('the mock refuses a busy workspace with kind busy, as hostd does', async () => {
-  const c = createMockClient()
-  const h = c.hosts().find((h) => h.connected && h.sessions.some((s) => midTurn(s.status)))!
-  const s = h.sessions.find((s) => midTurn(s.status))!
-  const e = await c.call(h.name, 'workspace.remove', { id: s.workspace.id }).catch((e: unknown) => e)
-  expect([isKind(e, 'busy'), isKind(e, 'dirty')]).toEqual([true, false])
-})
-
-test('the mock refuses a switch over uncommitted changes with kind dirty, as hostd does', async () => {
-  const c = createMockClient()
-  const h = c.hosts().find((h) => h.connected)!
-  const w = h.workspaces.find(
-    (w) =>
-      w.mode === 'worktree' && !w.archivedAt && !h.sessions.some((s) => s.workspace.id === w.id && midTurn(s.status)),
-  )!
-  await expect(c.call(h.name, 'workspace.switch', { id: w.id, branch: 'dd-other' })).rejects.toMatchObject({
-    kind: 'dirty',
-    message: 'uncommitted changes; commit or archive first',
-  })
-})
-
-test("the mock's factory.rank orders a project's queue (queued, not blocked), as hostd's", async () => {
-  const c = createMockClient(),
-    project = asProjectId('p1')
-  const ranks = async () =>
-    Object.fromEntries(
-      (await c.call('local', 'factory.list', { project })).items
-        .filter((i) => i.state === 'queued' && !i.blocked)
-        .map((i) => [i.key, i.rank]),
-    )
-  await c.call('local', 'factory.enqueue', { project, key: 'ENG-142' })
-  expect(await ranks()).toEqual({ 'ENG-142': 2, 'ENG-162': 5 }) // seeded by its ticket's priority
-  expect(await c.call('local', 'factory.rank', { project, key: 'eng-162', before: 'eng-142' })).toMatchObject({
-    rank: 1,
-  })
-  await c.call('local', 'factory.rank', { project, key: 'ENG-162', before: null })
-  expect(await ranks()).toEqual({ 'ENG-142': 2, 'ENG-162': 3 })
-  await expect(c.call('local', 'factory.rank', { project, key: 'ENG-165', before: null })).rejects.toThrow(
-    'ENG-165 is blocked: only a queued item is ordered',
-  )
-  await expect(c.call('local', 'factory.rank', { project, key: 'ENG-160', before: null })).rejects.toThrow(
-    'ENG-160 is pr: only a queued item is ordered',
-  )
-  await expect(c.call('local', 'factory.rank', { project, key: 'ENG-999', before: null })).rejects.toThrow(
-    'no factory item ENG-999 in project p1',
-  )
-})
-
-test("DD-138: the mock's factory.enqueue before a queued key places it there; one not queued refused first, as hostd's", async () => {
-  const c = createMockClient(),
-    project = asProjectId('p1')
-  const order = async () =>
-    (await c.call('local', 'factory.list', { project })).items
-      .filter((i) => i.state === 'queued' && !i.blocked)
-      .sort((a, b) => a.rank - b.rank)
-      .map((i) => i.key)
-  expect(await order()).toEqual(['ENG-162'])
-  await expect(c.call('local', 'factory.enqueue', { project, key: 'ENG-142', before: 'ENG-165' })).rejects.toThrow(
-    'ENG-165 is not queued in this project', // blocked: no place in the queue
-  )
-  expect((await c.call('local', 'factory.list', { project })).items.some((i) => i.key === 'ENG-142')).toBe(false)
-  await c.call('local', 'factory.enqueue', { project, key: 'ENG-142', before: null }) // null: last (priority 2: else first)
-  expect(await order()).toEqual(['ENG-162', 'ENG-142'])
-  await c.call('local', 'factory.enqueue', { project, key: 'API-88', before: 'eng-142' }) // no priority: else last
-  expect(await order()).toEqual(['ENG-162', 'API-88', 'ENG-142'])
-  // one on its blockers keeps no place: said so, as hostd's notes
-  expect((await c.call('local', 'factory.enqueue', { project, key: 'ENG-151', before: 'ENG-162' })).notes).toEqual([
-    { key: 'ENG-151', why: 'blocked' },
-  ])
 })
 
 test("DD-131: the mock's factory.list carries the merge queue as hostd's: [factory.merge] projects' PRs, in order", async () => {
@@ -455,16 +382,6 @@ test("the mock's Project.layout follows hostd's: a folder's chats, a repo's work
   expect(layout('p1')).toBe('workspaces')
 })
 
-test('a folder chat with a PR and no folder workspace yet is refused at workspace.create, as hostd does: no chat starts', async () => {
-  const m = createMockClient(),
-    calls: string[] = []
-  const c: Client = { ...m, call: (host, method, p) => (calls.push(method), m.call(host, method, p)) }
-  await expect(
-    newChat(c, 'local', { path: '/Users/me/code/web', mode: 'folder', pr: 7, agent: 'claude' }),
-  ).rejects.toThrow('pr takes a worktree workspace and no branch')
-  expect(calls).toEqual(['project.add', 'workspace.list', 'workspace.create'])
-})
-
 test("the mock's hosts updates name what changed: a copy folded from them equals hosts() after a run", async () => {
   const speed = mockLimits.speed
   mockLimits.speed = 10
@@ -507,36 +424,6 @@ test("the mock's hosts updates name what changed: a copy folded from them equals
   } finally {
     mockLimits.speed = speed
   }
-})
-
-test('the mock archives and restores a chat as hostd does: its turn stopped, the same refusals', async () => {
-  const c = createMockClient()
-  const h = c.hosts().find((h) => h.name === 'local')!
-  const { items } = await c.call(h.name, 'factory.list', {})
-  const line = new Set(
-    items.flatMap((i) => [
-      ...(i.session && LIVE.includes(i.state) ? [i.session] : []),
-      ...(i.reviewer && i.state === 'reviewing' ? [i.reviewer] : []),
-    ]),
-  )
-  const s = h.sessions.find((s) => midTurn(s.status) && !line.has(s.id) && !s.workspace.archivedAt)!
-  const err = (p: Promise<unknown>) =>
-    p.then(
-      () => null,
-      (e: Error) => e.message,
-    )
-  expect(await err(c.call(h.name, 'session.restore', { session: s.id }))).toBe(`chat ${s.title} is not archived`)
-  const a = await c.call(h.name, 'session.archive', { session: s.id })
-  expect([a.status, typeof a.archivedAt]).toEqual(['idle', 'number'])
-  expect(await err(c.call(h.name, 'session.archive', { session: s.id }))).toBe(`chat ${s.title} is archived already`)
-  expect(await err(c.call(h.name, 'session.send', { session: s.id, text: 'x' }))).toBe(
-    `chat ${s.title} is archived; restore it first`,
-  )
-  expect((await c.call(h.name, 'session.restore', { session: s.id })).archivedAt).toBeUndefined()
-  const held = h.sessions.find((s) => line.has(s.id))!
-  expect(await err(c.call(h.name, 'session.archive', { session: held.id }))).toBe(
-    `chat ${held.title} works for a factory item; resolve the item first`,
-  )
 })
 
 // As hostd: owner/repo clones by gh, refused where gh has no login; a created repo is the project's origin and is on

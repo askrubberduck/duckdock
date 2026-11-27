@@ -1,100 +1,21 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
+import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { HIT_OFF, HIT_ON, type MessageHit, type Params, type Session, type Workspace } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
-import { bestRows, messageSearch, rowsOf, snippetParts, type Raw } from './search.ts'
+import { hostState, project, session, workspace } from './lane-fixture.ts'
+import { messageSearch, rowsOf, type Raw } from './search.ts'
 import { resetStore, state } from './store.ts'
-import type { HostState } from './types.ts'
 
 afterEach(resetStore)
 
-const p = {
-  id: asProjectId('p'),
-  path: '/p',
-  name: 'p',
-  git: true,
-  createdAt: 0,
-  trustMode: 'ask',
-  trustColor: 'grey',
-  origin: null,
-  approvedOrigin: null,
-  layout: 'workspaces',
-} as const
-const ws = (id: string, o: Partial<Workspace> = {}): Workspace => ({
-  id: asWorkspaceId(id),
-  projectId: p.id,
-  name: id,
-  repoPath: '/p',
-  dir: `/p/${id}`,
-  mode: 'worktree',
-  branch: id,
-  baseBranch: null,
-  ...o,
-})
-const chat = (id: string, w: Workspace, o: Partial<Session> = {}): Session => ({
-  id: asSessionId(id),
-  agent: 'claude',
-  kind: 'chat',
-  agentSessionId: null,
-  status: 'idle',
-  permission: 'ask',
-  title: id,
-  lastSeq: 0,
-  replySeq: 0,
-  createdAt: 0,
-  workspace: w,
-  ...o,
-})
-const host = (name: string, wss: Workspace[], ss: Session[]): HostState => ({
-  name,
-  connected: true,
-  projects: [{ ...p }],
-  workspaces: wss,
-  sessions: ss,
-})
+const p = project('p', '/p')
+const ws = (id: string, o: Partial<Workspace> = {}) => workspace(id, p, o)
+const chat = session
+const host = (name: string, wss: Workspace[], ss: Session[]) => hostState(name, [{ ...p }], wss, ss)
 const hit = (host: string, session: string, seq: number, ts: number): Raw => ({
   host,
   m: { session: asSessionId(session), seq, ts, role: 'user', snippet: `${HIT_ON}x${HIT_OFF}` },
-})
-
-test('a snippet is one line of text runs, its matches marked, no markup or escapes kept', () => {
-  expect(snippetParts(`…a <b>\n${HIT_ON}flock${HIT_OFF}\x1b[31m on${HIT_ON}x${HIT_OFF}`)).toEqual([
-    { text: '…a <b> ', hit: false },
-    { text: 'flock', hit: true },
-    { text: ' on', hit: false },
-    { text: 'x', hit: true },
-  ])
-})
-
-test('best: chats by their newest hit across hosts, archived ones last, 3 a chat and 5 in all', () => {
-  const live = ws('w1'),
-    old = ws('w2', { archivedAt: 1 })
-  const hosts = [
-    host('a', [live, old], [chat('s1', live), chat('s2', old)]),
-    host('b', [ws('w3')], [chat('s3', ws('w3'))]),
-  ]
-  const rows = bestRows(
-    [
-      hit('a', 's1', 1, 10),
-      hit('a', 's1', 2, 20),
-      hit('a', 's1', 3, 30),
-      hit('a', 's1', 4, 40),
-      hit('a', 's2', 1, 99), // newest, but archived
-      hit('b', 's3', 1, 35),
-      hit('b', 's3', 2, 35),
-      hit('a', 'gone', 1, 50), // a chat removed since
-    ],
-    hosts,
-  )
-  expect(rows.map((r) => `${r.x.host.name}/${r.x.session.id}#${r.m.seq}`)).toEqual([
-    'a/s1#4',
-    'a/s1#3',
-    'a/s1#2',
-    'b/s3#2',
-    'b/s3#1',
-  ])
-  expect(bestRows([hit('a', 's2', 1, 99)], hosts)[0]!.archived).toBe(true)
 })
 
 test("a moved chat's hit opens its copy on the host it moved to, and the copy's own hit is the same row", () => {

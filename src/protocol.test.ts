@@ -52,33 +52,20 @@ test('hubJoins and hubLeaves: by epoch', () => {
   ]).toEqual([true, false, true])
 })
 
-// Only a network origin keys a repo layer (dockSettings.repos): a local path, file://, a remote helper's or a Windows
-// drive names no repository every host shares.
-test('repoKey: network origins key a repo, local ones none', () => {
+// What names a repo or a folder: only a network origin keys a repo layer (dockSettings.repos), a relative a/b is
+// GitHub's shorthand, a folder name is one path segment.
+test('repoKey, ghShorthand and dirName over their accepted and refused inputs', () => {
   for (const [o, k] of [
     ['git@github.com:Me/x.git', 'github.com/me/x'],
     ['github.com:me/x', 'github.com/me/x'],
     ['https://github.com/me/x.git', 'github.com/me/x'],
     ['ssh://git@github.com:22/me/x', 'github.com/me/x'],
     ['git://gitlab.example/me/x', 'gitlab.example/me/x'],
-  ])
-    expect(repoKey(o!)).toBe(k!)
-  for (const o of [
-    '/srv/x',
-    'file:///srv/x',
-    '../x',
-    'x',
-    'C:\\src\\x',
-    'c:/src/x',
-    'ext::ssh -i k host x',
-    'h:x',
-    null,
-  ])
-    expect([o, repoKey(o)]).toEqual([o, null])
-})
-
-// A relative a/b is GitHub's; a URL, an scp form, a path or a dotted owner is not.
-test('ghShorthand: owner/repo to its https URL, anything else null', () => {
+    ...['/srv/x', 'file:///srv/x', '../x', 'x', 'C:\\src\\x', 'c:/src/x', 'ext::ssh -i k host x', 'h:x', null].map(
+      (o) => [o, null],
+    ),
+  ] as const)
+    expect([o, repoKey(o)]).toEqual([o, k])
   expect(ghShorthand('me/app')).toBe('https://github.com/me/app.git')
   expect(ghShorthand('my-org/a.b_c.git')).toBe('https://github.com/my-org/a.b_c.git')
   for (const s of [
@@ -91,9 +78,6 @@ test('ghShorthand: owner/repo to its https URL, anything else null', () => {
     'app',
   ])
     expect(ghShorthand(s)).toBeNull()
-})
-
-test('dirName: one folder name, no separator, not . or .., at most 100', () => {
   for (const s of ['app', 'my.app-2', '.config', 'a'.repeat(100)]) expect(dirName(s)).toBe(true)
   for (const s of ['', '.', '..', '../x', 'a/b', 'a b', 'a'.repeat(101)]) expect(dirName(s)).toBe(false)
 })

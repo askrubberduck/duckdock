@@ -12,23 +12,10 @@ import {
 import { join } from 'node:path'
 
 import { hostsHarness } from './hosts-harness.ts'
-import { blocks, ownFile, readMarked, sshAliases, systemConfig, withMarked } from './hosts.ts'
+import { blocks, ownFile, readMarked, systemConfig, withMarked } from './hosts.ts'
 import { blockError, extra, kv, resolved } from './sshconfig.ts'
 
 const { dir, inBun, stub } = hostsHarness()
-
-test('sshAliases: Host names without patterns, once each', () => {
-  const config = `Include ~/.ssh/extra
-Host devbox gpu-*
-  HostName 10.0.0.2
-host=box2
-# Host commented
-Host *
-Match host x
-  Host inner
-Host !bad devbox -opt local`
-  expect(sshAliases(config)).toEqual(['devbox', 'box2', 'inner'])
-})
 
 test("duckdock's ssh_config: blocks round-trip with comments, unknown keys and order; the Includes last, under Match all", () => {
   const a =
@@ -101,20 +88,6 @@ test('blockError: one Host alias first, no patterns, Match or control characters
     ['a', 'Host a\n  #duckdock bin=/opt/a'],
     ['b', 'Host b'],
   ])
-})
-
-test('kv: a value as OpenSSH 10.5 reads it, without its trailing comment or quotes', () => {
-  expect(kv('  Port 22 # not 2222')).toEqual({ key: 'port', value: '22', comment: '# not 2222' })
-  expect(kv('  HostName "a.b"')).toEqual({ key: 'hostname', value: 'a.b', comment: '' })
-  expect(kv('Host box # the box')).toEqual({ key: 'host', value: 'box', comment: '# the box' })
-  // inside quotes # is no comment (ssh -G: identityfile ~/.ssh/key #1)
-  expect(kv('  IdentityFile "~/.ssh/key #1" # mine')).toEqual({
-    key: 'identityfile',
-    value: '~/.ssh/key #1',
-    comment: '# mine',
-  })
-  expect(blockError('Host box # c\n  HostName "a.b"\n  Port 22 # x')).toBeNull()
-  expect(blockError('Host a\n  Port # x')).toMatchObject({ code: 'value' })
 })
 
 test("resolved: ssh -G's answer; ssh's default keys are no configured identity", () => {

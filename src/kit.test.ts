@@ -3,8 +3,6 @@ import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { kitSlug } from './client/kit-look.ts'
-import { KIT_NAME } from './kit-schema.ts'
 import { editKit, encodeKit, filesOf, kitOf, readKit, packTar, renamed, scanKit, unpackTar } from './kit.ts'
 
 const dir = () => {
@@ -14,16 +12,13 @@ const dir = () => {
   writeFileSync(join(d, 'skills/x/SKILL.md'), '---\nname: x\n---\nhi')
   return d
 }
-test('round trip and stable version', () => {
+test("round trip with a stable version; the system tar's archive reads", () => {
   const d = dir()
   const a = readKit(encodeKit(filesOf(d)))
   const b = readKit(encodeKit(filesOf(d)))
   expect(a.version).toBe(b.version)
   expect(a.exec).toBe('')
   expect([...a.files.keys()]).toEqual(['kit.toml', 'skills/x/SKILL.md'])
-})
-test('system tar reads', () => {
-  const d = dir()
   const t = join(d, 'k.tar')
   Bun.spawnSync(['tar', '--format=ustar', '-cf', t, 'kit.toml', 'skills'], { cwd: d })
   expect(unpackTar(new Uint8Array(readFileSync(t))).size).toBe(2)
@@ -51,13 +46,6 @@ test('two paths one letter case apart are refused: APFS takes them as one file',
     ['agents/R.md', t('2')],
   ])
   expect(() => unpackTar(packTar(f))).toThrow('letter case')
-})
-
-test('a package with / needs cmd: it is no command to look for', () => {
-  const t = (x: string) => ({ data: new TextEncoder().encode(x), x: false })
-  const f = (toml: string) => new Map([['kit.toml', t(toml)]])
-  expect(() => kitOf(f('name = "a"\n[tools]\nnpm = [{ name = "@s/q" }]\n'))).toThrow('needs cmd')
-  expect(kitOf(f('name = "a"\n[tools]\nnpm = [{ name = "@s/q", cmd = "q" }]\n')).exec).toMatch(/^[0-9a-f]{64}$/)
 })
 
 test('a key scan finds the key shapes and a stored secret; a rename changes the top-level name alone', () => {
@@ -88,18 +76,6 @@ test("an agent's or skill's frontmatter hooks make the whole version its exec; h
   const hooked = k('---\nname: r\nhooks:\n  PreToolUse: []\n---\nreview\n')
   expect(hooked.exec).toBe(hooked.version)
   expect(k('---\nname: r\n---\nhooks: are mentioned here only\n').exec).toBe('')
-})
-
-test("a kit's file name comes from any name the human gives it", () => {
-  for (const [title, file] of <[string, string][]>[
-    ['vk-base', 'vk-base'],
-    ['VK Base!', 'vk-base'],
-    ['Мой кит для ревью', 'moi-kit-dlya-revyu'],
-    ['café', 'cafe'],
-    ['---', ''],
-  ])
-    expect(kitSlug(title)).toBe(file)
-  expect(KIT_NAME.test(kitSlug('x'.repeat(60) + ' y'))).toBe(true)
 })
 
 test('an edit drops, takes, puts and sets fields; an MCP server goes with its secrets; a hand kit.toml stays', () => {

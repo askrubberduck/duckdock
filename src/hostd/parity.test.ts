@@ -1,0 +1,22 @@
+// The parity cases (client/parity-cases.ts) on a real hostd: each on a hostd of its own (the harness's line), whose
+// agent never ends a turn.
+import { afterEach } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { parityCases } from '../client/parity-cases.ts'
+import { cleanup, line, repo, waitStatus } from './hostd-harness.ts'
+
+afterEach(cleanup)
+
+parityCases('hostd', async () => {
+  const l = await line('hang', { wip: 0 }) // wip 0: an enqueued item stays queued
+  return {
+    call: (m, p) => l.c.call(m, p),
+    repo: () => repo({ 'a.txt': 'a\n' }),
+    dirty: async (w) => writeFileSync(join(w.dir, 'a.txt'), 'changed\n'),
+    working: (id) => waitStatus(l.c, id, 'working').then(() => {}),
+    line: async () => ({ project: l.p.id, ticket: async (key, body) => l.tk.put(key, body) }),
+    stop: async () => {},
+  }
+})

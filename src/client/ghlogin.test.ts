@@ -1,25 +1,22 @@
 import { afterAll, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { exitOf } from '../hostd/proc.ts'
-import { until } from '../test-hostd.ts'
+import { sh, until } from '../test-hostd.ts'
 import { hostLogin, loginLimits } from './hostlogin.ts'
 import { loginCmd } from './native.ts'
 
 // The GitHub login as the app runs it on a remote host: loginCmd("gh") through the relay, in a PTY, over an ssh
 // stand-in that runs the remote command line with sh.
 const dir = mkdtempSync(join(tmpdir(), 'dd-ghlogin-'))
-const sh = (name: string, body: string) => (
-  writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }),
-  join(dir, name)
-)
 const was = process.env.DUCKDOCK_SSH
-process.env.DUCKDOCK_SSH = sh('ssh', `export HOME="${dir}"\nfor a; do :; done\nsh -c "$a"`) // the login's shims go under ~/.duckdock
+process.env.DUCKDOCK_SSH = sh(dir, 'ssh', `export HOME="${dir}"\nfor a; do :; done\nsh -c "$a"`) // the login's shims go under ~/.duckdock
 // gh stand-in: records its calls. `auth login --web` shows a device code, waits for Enter, opens the device page
 // with $GH_BROWSER (before $BROWSER, as gh does), then polls for the user's approval (no callback: device flow).
 const gh = sh(
+  dir,
   'gh',
   `printf '%s\\n' "$*" >> "${dir}/gh.calls"
 echo "! First copy your one-time code: ABCD-1234"
@@ -33,7 +30,11 @@ echo "authorization timed out"; exit 1`,
 const browser = {
   id: 'fake',
   name: 'Fake',
-  exe: sh('browser', `for u; do :; done\necho "$u" > "${dir}/browser.url"\ntouch "${dir}/approved"\nexec sleep 30`),
+  exe: sh(
+    dir,
+    'browser',
+    `for u; do :; done\necho "$u" > "${dir}/browser.url"\ntouch "${dir}/approved"\nexec sleep 30`,
+  ),
   profile: 'once' as const,
 }
 afterAll(() => {

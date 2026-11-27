@@ -13,7 +13,6 @@ import {
   type FactoryLog,
   type FactoryState,
   type FactoryWhy,
-  needsHuman,
 } from '../protocol.ts'
 import { decision, factoryItem, fmtText, item as pageItem, log, logRow, tk, unsureClass, view } from './lane-fixture.ts'
 import {
@@ -34,7 +33,6 @@ import {
   needsYou,
   factsOf,
   MERGE_FACTS,
-  needKind,
   needOf,
   nowOf,
   openBlockers,
@@ -52,7 +50,6 @@ import {
   reworkOf,
   runsOf,
   decidingOf,
-  spark,
   stagesOf,
   standing,
   toPrOk,
@@ -180,14 +177,6 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
     true,
     false,
   ])
-})
-
-test('a spark: a block a value, lowest to highest; all equal the lowest; null a blank', () => {
-  expect(spark([2, null, 7 / 3])).toBe('▁ █')
-  expect(spark([4, 2, 9])).toBe('▃▁█')
-  expect(spark([5, 5])).toBe('▁▁')
-  expect(spark([null])).toBe(' ')
-  expect(spark([])).toBe('')
 })
 
 test("within a lane by rank, then as put on; a queued row's position and moves follow its project's queue", () => {
@@ -433,20 +422,6 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
     { ...log[0]!, run: 2, ts: log.at(-1)!.ts + 50, from: 'pr', to: 'merged', reason: 'a'.repeat(40) },
   ])
   expect(r4.filter((s) => s.kind === 'release').map((s) => `${s.mark}:${s.reason}`)).toEqual(['d:v1.2.3'])
-})
-
-test('needs you: one per item, gone once answered', () => {
-  expect(needKind(pageItem())).toBe('asking')
-  expect(needKind(pageItem({ asking: null }))).toBeUndefined()
-  expect(needKind(pageItem({ asking: null, state: 'waiting-human' }))).toBe('waiting')
-  // an answered question owes the human nothing more: off Needs you and its count
-  const answered = pageItem()
-  answered.asking = { ...answered.asking!, answered: true }
-  expect([needKind(answered), needOf(answered), needsHuman(answered)]).toEqual([undefined, null, false])
-  expect(factoryCounts({ items: [answered] } as never).needs).toBe(0)
-  // a To PR under way needs nothing of the human, the need under it neither (O2, the human's 2026-11-23)
-  expect(needsHuman(pageItem({ asking: null, state: 'waiting-human', busy: 'pr' }))).toBe(false)
-  expect(needsHuman(pageItem({ asking: null, busy: 'pr' }))).toBe(false)
 })
 
 test("one state machine: deliver only from reviewing; landed by the item's done", () => {

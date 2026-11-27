@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
+import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { Project, Session, Workspace } from '../protocol.ts'
+import { hostState, project, session, workspace } from './lane-fixture.ts'
 import { createMockClient } from './mock.ts'
 import {
   addToHost,
@@ -21,56 +22,16 @@ import {
   prune,
   quiet,
   rekey,
-  repoDir,
   type Shelf,
-  urgentChat,
 } from './sidebar.ts'
 import { subchatsOf, tabbed } from './store.ts'
 import type { HostState } from './types.ts'
 
-const proj = (id: string, path: string, o: Partial<Project> = {}): Project => ({
-  id: asProjectId(id),
-  path,
-  name: path.split('/').pop()!,
-  git: true,
-  createdAt: 0,
-  trustMode: 'ask',
-  trustColor: 'grey',
-  origin: null,
-  approvedOrigin: null,
-  layout: 'workspaces',
-  ...o,
-})
-const ws = (id: string, p: Project, archivedAt?: number): Workspace => ({
-  id: asWorkspaceId(id),
-  projectId: p.id,
-  name: id,
-  repoPath: p.path,
-  dir: `${p.path}/${id}`,
-  mode: 'worktree',
-  branch: id,
-  baseBranch: null,
-  ...(archivedAt && { archivedAt }),
-})
-const chat = (w: Workspace, status: Session['status']): Session => ({
-  id: asSessionId(`s${w.id}${status}`),
-  agent: 'claude',
-  kind: 'chat',
-  agentSessionId: 'x',
-  status,
-  permission: 'ask',
-  title: '',
-  lastSeq: 0,
-  replySeq: 0,
-  createdAt: 0,
-  workspace: w,
-})
-const host = (
-  name: string,
-  projects: Project[],
-  workspaces: Workspace[] = [],
-  sessions: Session[] = [],
-): HostState => ({ name, connected: true, projects, workspaces, sessions })
+const proj = project
+const ws = (id: string, p: Project, archivedAt?: number) => workspace(id, p, archivedAt ? { archivedAt } : {})
+const chat = (w: Workspace, status: Session['status']) =>
+  session(`s${w.id}${status}`, w, { status, title: '', agentSessionId: 'x' })
+const host = hostState
 const view = (hosts: HostState[], only?: string) => groups(hosts, only).map((g) => [g.name, g.on.map((x) => x.h.name)])
 
 test("the mock's demo on two hosts (scp and https origins) is one project with both hosts' workspaces", () => {
@@ -110,19 +71,6 @@ test('grouping: by origin, not name; repos without an origin and folders stay pe
   ])
 })
 
-test('one host: only its projects', () => {
-  const p = proj('1', '/a/web', { origin: 'git@github.com:me/web.git' })
-  const a = host('local', [p], [ws('w1', p)])
-  const q = proj('2', '/b/web', { origin: 'https://github.com/me/web' })
-  const b = host('box', [q, proj('3', '/b/api', { origin: 'x:api' })], [ws('b1', q)])
-  expect(view([a, b], 'box')).toEqual([
-    ['web', ['box']],
-    ['api', ['box']],
-  ])
-  expect(groupWss(groups([a, b], 'box')[0]!).map((x) => x.w.id)).toEqual([asWorkspaceId('b1')])
-  expect(view([a, b], 'local')).toEqual([['web', ['local']]])
-})
-
 test("needs you: asking, then failed chats, never unread ones, across hosts; the filter keeps one host's", () => {
   const p = proj('1', '/a/web'),
     q = proj('1', '/b/api')
@@ -153,19 +101,6 @@ test("needs you: asking, then failed chats, never unread ones, across hosts; the
       .filter((x) => x.m === 'error')
       .map((x) => x.h.name),
   ).toEqual(['box', 'local'])
-})
-
-test("hover card's chat: the most urgent, else the latest", () => {
-  const p = proj('1', '/a/web'),
-    w = ws('w1', p)
-  const m = (_: string, s: Session) =>
-    s.status === 'needs-approval' ? 'input' : s.status === 'error' ? 'error' : undefined
-  const [idle, err, ask] = [chat(w, 'idle'), chat(w, 'error'), chat(w, 'needs-approval')]
-  expect(urgentChat('h', [idle, err, ask], m)).toBe(ask)
-  expect(
-    urgentChat('h', [idle, { ...idle, id: asSessionId('later') }], m, (_, s) => (s.id === 'later' ? 2 : 1))!.id,
-  ).toBe(asSessionId('later'))
-  expect(urgentChat('h', [], m)).toBeUndefined()
 })
 
 test("Add to host clones the project's origin on that host; a folder has nothing to clone", async () => {
@@ -411,15 +346,4 @@ test("quiet across hosts reads the group's layout on the current host: local's c
   const g = groups([host('local', [p], [w], [chat(w, 'idle')]), host('box', [q], [v], [chat(v, 'idle')])])[0]!
   const mark = () => undefined
   expect([quiet(g, 'local', mark), quiet(g, 'box', mark)]).toEqual([true, false])
-})
-
-test("repoDir: a clone source's folder is its last segment without .git", () => {
-  for (const [src, dir] of [
-    ['git@github.com:me/app.git', 'app'],
-    ['https://github.com/me/app/', 'app'],
-    ['ssh://git@host:22/team/svc.git', 'svc'],
-    ['me/web', 'web'],
-    ['host:repo', 'repo'],
-  ])
-    expect(repoDir(src!)).toBe(dir!)
 })

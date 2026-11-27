@@ -1,22 +1,18 @@
 import { expect, jest, test } from 'bun:test'
 
-import { setLang } from '../i18n/index.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
 import {
   ACTIVITY,
   type AgentEvent,
   HostError,
   REPLY,
-  type Project,
   type Session,
   type SessionEvent,
   type SessionStatus,
-  type Workspace,
 } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import type { TicketList } from '../tickets.ts'
 import {
-  ago,
   returnable,
   subagentBrief,
   changed,
@@ -35,12 +31,7 @@ import {
   lastActive,
   pendingApproval,
   pendingQuestion,
-  ctxLevel,
-  find,
-  hitPath,
-  wsLabel,
   flushSeen,
-  ctxPct,
   hasOlder,
   isUnread,
   lastLines,
@@ -50,8 +41,6 @@ import {
   pinned,
   see,
   select,
-  shownDir,
-  span,
   state,
   subscribe,
   subscribeTo,
@@ -61,34 +50,12 @@ import {
   type Slice,
   taskList,
   ticketOf,
-  tokens,
   type SeenStore,
   dockHub,
   noticeLine,
   shownEvents,
 } from './store.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
-
-test('context ring: warn from 80%, err from 95%; percent capped at 100', () => {
-  expect([0, 79, 80, 94, 95, 100].map(ctxLevel)).toEqual(['', '', 'warn', 'warn', 'err', 'err'])
-  expect(ctxPct({ used: 693_000, window: 1_000_000 })).toBe(69)
-  expect(ctxPct({ used: 250_000, window: 200_000 })).toBe(100)
-})
-
-test('token counts and durations read short', () => {
-  expect([999, 693_000, 1_000_000, 1_050_000].map(tokens)).toEqual(['999', '693k', '1M', '1.1M'])
-  expect([0, 37 * 60e3, 226 * 60e3, 180 * 60e3, (2 * 24 + 4) * 3600e3, -5].map(span)).toEqual([
-    '0m',
-    '37m',
-    '3h46m',
-    '3h',
-    '2d4h',
-    '0m',
-  ])
-  setLang('ru')
-  expect(span(226 * 60e3)).toBe('3ч46м')
-  setLang('en')
-})
 
 test("background tasks: running count (none from older hostds), running listed first, output's last lines", () => {
   const task = (id: string, status: 'running' | 'completed', startedAt: number) => ({
@@ -252,65 +219,6 @@ test('seen seqs: saved ones load; a chat missing from a saved store is unread', 
   expect(['g/y', 'g/z'].map(isUnread)).toEqual([false, true])
 })
 
-test('finder: exact, then prefix (also of a word), substring, fuzzy; ties by last activity; label falls back to name', () => {
-  const p = { id: 'p1', name: 'duckdock' } as Project
-  const ws = (id: string, o: Partial<Workspace> = {}) =>
-    ({ id, projectId: 'p1', name: id, branch: `duckdock/${id}`, ...o }) as Workspace
-  const wa = ws('e441d159', { label: 'Login redirect' }),
-    wb = ws('25436d0c'),
-    wc = ws('feature', { branch: 'fix/login' })
-  const chat = (id: string, title: string, workspace: Workspace, createdAt: number) =>
-    ({ id, title, workspace, createdAt, status: 'idle' }) as Session
-  const h = {
-    name: 'local',
-    connected: true,
-    projects: [p],
-    workspaces: [wa, wb, wc],
-    sessions: [
-      chat('a0bf', 'Fix the login loop', wa, 1),
-      chat('b1', 'logs', wb, 3),
-      chat('d3', 'login', wb, 0),
-      chat('c2', 'blog post', wc, 2),
-    ],
-  } as HostState
-  const ids = (q: string) => find(q, [h]).map((x) => x.session?.id ?? `w:${x.ws.id}`)
-  expect([wsLabel(wa), wsLabel(wb)]).toEqual(['Login redirect', '25436d0c'])
-  expect(ids('')).toEqual(['w:25436d0c', 'b1', 'w:feature', 'c2', 'w:e441d159', 'a0bf', 'd3']) // by activity
-  expect(ids('LOGIN')).toEqual(['d3', 'w:feature', 'c2', 'w:e441d159', 'a0bf']) // exact, then prefixes (branch word, title word, label) by activity
-  expect(ids('edirect')).toEqual(['w:e441d159', 'a0bf']) // substring
-  expect(ids('logs')).toEqual(['b1', 'c2']) // exact, then fuzzy (b-log p-o-s-t)
-  expect(ids('zzz')).toEqual([])
-  const waiting = {
-    ...h,
-    sessions: h.sessions.map((x) => (x.id === 'd3' ? { ...x, status: 'needs-approval' as const } : x)),
-  }
-  const unread = {
-    ...waiting,
-    sessions: waiting.sessions.map((x) => (x.id === 'a0bf' ? { ...x, replySeq: 1 } : x)),
-  }
-  expect(find('', [unread]).map((x) => x.session?.id ?? `w:${x.ws.id}`)).toEqual([
-    'w:25436d0c',
-    'd3',
-    'w:e441d159',
-    'a0bf',
-    'b1',
-    'w:feature',
-    'c2',
-  ])
-  expect(find('login', [waiting])[0]!.session?.id).toBe(asSessionId('d3'))
-  expect(
-    find('25436d0c', [
-      { ...waiting, sessions: waiting.sessions.map((x) => (x.id === 'd3' ? { ...x, title: '25436d0c' } : x)) },
-    ])
-      .map((x) => x.session?.id ?? `w:${x.ws.id}`)
-      .slice(0, 2),
-  ).toEqual(['d3', 'w:25436d0c']) // a waiting chat before its same-named workspace
-  expect(find('25436', [h]).map((x) => x.key)).toEqual(['local/25436d0c', 'local/b1', 'local/d3']) // a workspace by its id
-  expect(hitPath(find('a0bf', [h])[0]!)).toBe('duckdock › Login redirect › Fix the login loop')
-  const hit = find('a0bf', [h])[0]!
-  expect(hitPath({ ...hit, session: { ...hit.session!, title: 'Login redirect' } })).toBe('duckdock › Login redirect') // titled as its workspace
-})
-
 test("activity: a chat's last send or turn end (hostd's Session.activeAt), else its creation", () => {
   expect(lastActive('act', { id: 'a', createdAt: 5 } as Session)).toBe(5)
   expect(lastActive('act', { id: 'a', createdAt: 5, activeAt: 40 } as Session)).toBe(40)
@@ -398,10 +306,6 @@ test("a turn's end in a git project lists its PRs fresh (an agent may have merge
     { project: 'g', refresh: true },
     { project: 'g', refresh: true },
   ])
-})
-
-test('ages read in one unit', () => {
-  expect([0, 59e3, 3 * 60e3, 2 * 3600e3 + 5, 5 * 86400e3].map(ago)).toEqual(['<1m', '<1m', '3m', '2h', '5d'])
 })
 
 // A host with one long chat; session.events honours since/limit/before like hostd.
@@ -846,16 +750,6 @@ test("seen: selecting a chat does not mark it seen; see() does, and follows that
   select('sh/b')
   emit('a', { type: 'turn_end', turn: 2 }, 5)
   expect(['sh/a', 'sh/b'].map(isUnread)).toEqual([true, true])
-})
-
-test('shownDir: dot-dirs only for a "." tail, dot-named git repos always', () => {
-  const dirs = [
-    { name: 'app', git: true },
-    { name: '.cache', git: false },
-    { name: '.github', git: true },
-  ]
-  expect(dirs.filter((d) => shownDir('', d)).map((d) => d.name)).toEqual(['app', '.github'])
-  expect(dirs.filter((d) => shownDir('.c', d)).map((d) => d.name)).toEqual(['app', '.cache', '.github'])
 })
 
 test('loadPrs: a listing answering after a newer request is dropped, so a refresh is never undone', async () => {

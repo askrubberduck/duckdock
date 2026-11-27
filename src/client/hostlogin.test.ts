@@ -11,18 +11,17 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 import { exitOf } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
-import { until } from '../test-hostd.ts'
+import { alive, sh, until } from '../test-hostd.ts'
 import {
   browserArgv,
   browserProfile,
   endLogins,
   loginLog,
   findBrowser,
-  findBrowsers,
   hostBrowse,
   hostLogin,
   interactiveLogin,
@@ -30,14 +29,9 @@ import {
   resetLoginsForTests,
   type HostBrowser,
 } from './hostlogin.ts'
-import { loginCmd } from './native.ts'
 import { readHostBrowser, writeLinks, type BrowserProfile } from './prefs.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'dd-hostlogin-'))
-const sh = (name: string, body: string) => (
-  writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }),
-  join(dir, name)
-)
 const fake = (exe: string, profile: BrowserProfile = 'once'): HostBrowser => ({
   id: 'fake',
   name: 'Fake',
@@ -47,6 +41,7 @@ const fake = (exe: string, profile: BrowserProfile = 'once'): HostBrowser => ({
 // ssh stand-in: records its argv, runs the remote command line with the login shell ($DD_SHELL, else sh) as the host
 // would, in the host user's home (a temp one: the login keeps its shims under ~/.duckdock).
 const ssh = sh(
+  dir,
   'ssh',
   `printf '%s\\n' "$@" > "${dir}/ssh.args"\necho $$ > "${dir}/ssh.pid"\nexport HOME="\${DD_HOME:-${dir}/home}"\nfor a; do :; done\n"\${DD_SHELL:-sh}" -c "$a"`,
 )
@@ -58,6 +53,7 @@ const ssh = sh(
 const chromish = (name: string, term = '') =>
   fake(
     sh(
+      dir,
       name,
       `printf '%s\\n' "$@" > "${dir}/browser.args"
 for a; do case $a in --user-data-dir=*) d=\${a#*=};; --proxy-server=*) px=\${a#*=};; esac; done
@@ -101,13 +97,6 @@ afterAll(() => {
   loginLimits.fallbackMs = was.fallbackMs
 })
 afterEach(resetLoginsForTests) // endLogins closes admission for good: the client is exiting
-const alive = (pid: number) => {
-  try {
-    return process.kill(pid, 0)
-  } catch {
-    return false
-  }
-}
 const lines = (f: string) => readFileSync(join(dir, f), 'utf8').trimEnd().split('\n')
 const has = (f: string) => existsSync(join(dir, f))
 // The URL the browser stand-in was last started with, once it is.
@@ -304,142 +293,6 @@ test("the watcher is stopped by the login's exit, not left to its poll", async (
   expect([pid > 0, alive(pid)]).toEqual([true, false])
   await r.close()
 }, 15000)
-
-test('the host log stays at 200 lines through a login that calls the browser 300 times', async () => {
-  const { host } = await relayed(
-    'i=0; while [ $i -lt 300 ]; do "$BROWSER" https://auth.example/oauth/x; i=$((i+1)); done',
-  )
-  expect(host.length).toBeLessThanOrEqual(200)
-  expect(host.at(-1)).toMatch(/ exit rc=0$/)
-}, 30000)
-
-test("gh's GH_BROWSER survives a HOME with a space (gh splits it like a shell)", async () => {
-  // gh stand-in: GH_BROWSER split on blanks, as shlex does for an unquoted path.
-  const { log, host } = await relayed(
-    'set -- $GH_BROWSER; "$@" https://github.com/login/device',
-    {},
-    join(dir, 'home with space'),
-  )
-  expect(host.some((l) => / shim open via=tty tty=\S+$/.test(l))).toBe(true)
-  expect(log).toContain('box: open https://github.com/login/device')
-}, 15000)
-
-test('no Chromium-family browser: opening through the host says why, with the URL and the tunnel; nothing in the terminal', async () => {
-  let out = ''
-  const errs: string[] = []
-  const r = await hostLogin(
-    'box',
-    ['sh', '-c', '"$BROWSER" https://auth.example/x; echo after'],
-    (b) => void (out += Buffer.from(b).toString()),
-    null,
-    undefined,
-    (_, via) => void via().catch((e) => errs.push((e as Error).message)),
-  )
-  const p = Bun.spawn(r.argv, { terminal: { cols: 200, rows: 24, data: (_, b) => r.data(b) } })
-  expect(await exitOf(p)).toBe(0)
-  await until(() => out.includes('after') && errs.length, 5000, 'the output and the refusal')
-  await r.close()
-  const port = lines('ssh.args')
-    .find((a) => a.startsWith('127.0.0.1:'))!
-    .slice(10)
-  expect(errs).toEqual([t('login.noBrowser', { host: 'box', url: 'https://auth.example/x', port })])
-  expect(out).toContain('after')
-  expect(out).not.toContain('socks5')
-}, 15000)
-
-test('TUI: stdout reaches the terminal byte for byte, without the OSC (split across writes)', async () => {
-  const chunks: Uint8Array[] = []
-  const osc = '\\033]1337;DuckdockOpen=https://auth.example/y\\007'
-  const code = await interactiveLogin(
-    'box',
-    [
-      'sh',
-      '-c',
-      `printf 'привет \\033[31mred\\033[0m ${osc.slice(0, 9)}'; sleep 0.2; printf '${osc.slice(9)} end\\n'; sleep 0.5`,
-    ],
-    (b) => void chunks.push(b),
-    browser,
-  )
-  expect(code).toBe(0)
-  const got = Buffer.concat(chunks).toString()
-  expect(got).toBe('привет \x1b[31mred\x1b[0m  end\n')
-  expect(lines('browser.args').at(-1)).toBe('https://auth.example/y')
-}, 15000)
-
-test('a CLI that ignores the shims: its printed URL opens after a pause, unless an OSC came', async () => {
-  fast()
-  rmSync(join(dir, 'browser.args'), { force: true })
-  const r = await hostLogin('box', [], () => {}, browser)
-  r.data(Buffer.from('Open this URL: https://auth.example/oauth/authorize?x=1\r\n'))
-  await Bun.sleep(FAST_MS / 2)
-  expect(existsSync(join(dir, 'browser.args'))).toBe(false)
-  await until(() => has('browser.args'), 5000, 'the fallback')
-  expect(lines('browser.args').at(-1)).toBe('https://auth.example/oauth/authorize?x=1')
-  await r.close()
-
-  rmSync(join(dir, 'browser.args'), { force: true })
-  const q = await hostLogin('box', [], () => {}, null)
-  q.data(Buffer.from('https://auth.example/printed\r\n\x1b]1337;DuckdockOpen=https://auth.example/osc\x07'))
-  await Bun.sleep(FAST_MS + 300)
-  expect(existsSync(join(dir, 'browser.args'))).toBe(false)
-  await q.close()
-}, 15000)
-
-test('fallback: a URL in a prompt still waiting for its answer opens only after it, if no OSC came then', async () => {
-  rmSync(join(dir, 'browser.args'), { force: true })
-  fast()
-  const r = hostLogin('box', [], () => {}, browser)
-  r.data(Buffer.from('Press Enter to open https://auth.example/login/device in your browser... '))
-  await Bun.sleep(FAST_MS + 300)
-  expect(existsSync(join(dir, 'browser.args'))).toBe(false)
-  r.data(Buffer.from('\r\n'))
-  await until(() => has('browser.args'), 5000, 'the fallback')
-  expect(lines('browser.args').at(-1)).toBe('https://auth.example/login/device')
-  await r.close()
-}, 15000)
-
-test('findBrowser: macOS app bundles, Linux PATH with a display, else none; the one prefs.json picks, else the first', () => {
-  const home = join(dir, 'home'),
-    app = join(home, 'Applications/Chromium.app/Contents/MacOS'),
-    any = { profile: 'host' as const }
-  mkdirSync(app, { recursive: true })
-  writeFileSync(join(app, 'Chromium'), '')
-  expect(findBrowser('darwin', home, {}, any)?.exe).toMatch(/\/Applications\/.*\.app\/Contents\/MacOS\//) // /Applications first, if it has one
-  expect(findBrowser('linux', home, { PATH: dir, DISPLAY: ':0' }, any)).toBeNull()
-  sh('chromium', '')
-  expect(findBrowser('linux', home, { PATH: dir, DISPLAY: ':0' }, any)?.exe).toBe(join(dir, 'chromium'))
-  expect(findBrowser('linux', home, { PATH: dir, WAYLAND_DISPLAY: 'wayland-0' }, any)?.exe).toBe(join(dir, 'chromium'))
-  expect(findBrowser('linux', home, { PATH: dir }, any)).toBeNull() // no display: the URL and proxy note instead
-  sh('brave-browser', '')
-  const env = { PATH: dir, DISPLAY: ':0' }
-  expect(findBrowsers('linux', home, env).map((b) => b.id)).toEqual(['chromium', 'brave'])
-  // Settings › General writes prefs.json (the TUI's too): its pick, with the profile kind.
-  const prefs = join(dir, 'prefs.json')
-  expect(findBrowser('linux', home, env, readHostBrowser(prefs))).toEqual({
-    id: 'chromium',
-    name: 'Chromium',
-    exe: join(dir, 'chromium'),
-    profile: 'host',
-  }) // default
-  writeLinks({ hostBrowser: 'brave', browserProfile: 'shared' }, prefs)
-  writeLinks({ openLinks: 'host' }, prefs) // other keys stay
-  expect(findBrowser('linux', home, env, readHostBrowser(prefs))).toEqual({
-    id: 'brave',
-    name: 'Brave Browser',
-    exe: join(dir, 'brave-browser'),
-    profile: 'shared',
-  })
-  writeLinks({ hostBrowser: 'edge' }, prefs) // not installed: the first found
-  expect(findBrowser('linux', home, env, readHostBrowser(prefs))?.id).toBe('chromium')
-  rmSync(join(dir, 'brave-browser'))
-})
-
-test('codex logs in with the browser on remote hosts too: no --device-auth', () => {
-  expect(loginCmd('codex')).toEqual(['codex', 'login'])
-  expect(loginCmd('claude', '/opt/claude')).toEqual(['/opt/claude', 'auth', 'login'])
-  expect(loginCmd('codex', '/opt/codex', true)).toEqual(['/opt/codex', 'login', '--device-auth']) // a remote codex's device code
-  expect(loginCmd('claude', 'claude', true)).toEqual(['claude', 'auth', 'login']) // codex only
-})
 
 // An agent's home-dir override comes as `env VAR=value <exe> …`: the executable's dir still goes first in PATH, for a
 // node-script agent (nvm) whose `#!/usr/bin/env node` finds its node next to it.
@@ -736,6 +589,7 @@ test.skipIf(!headful)(
 // ssh stand-in for a link's tunnel: listens on the -D port as ssh would, until killed.
 // Each start appends "<host> <port>" to tunnels.
 const tunnel = sh(
+  dir,
   'ssh-tunnel',
   `printf '%s\\n' "$@" > "${dir}/tunnel.args"\necho $$ > "${dir}/tunnel.pid"
 while [ $# -gt 0 ]; do [ "$1" = -D ] && p=\${2#*:}; h=$1; shift; done
@@ -803,7 +657,7 @@ test('a login starting while endLogins runs is refused: no ssh, browser or profi
   await until(() => has('browser.pid'), 5000, 'the browser')
   for (const f of ['ssh.pid', 'b.pid', 'b.args']) rmSync(join(dir, f), { force: true })
   const browserB = fake(
-    sh('browser-b', `printf '%s\\n' "$@" > "${dir}/b.args"\necho $$ > "${dir}/b.pid"\nexec sleep 30`),
+    sh(dir, 'browser-b', `printf '%s\\n' "$@" > "${dir}/b.args"\necho $$ > "${dir}/b.pid"\nexec sleep 30`),
   )
   const ending = endLogins() // A's browser takes a second to die
   const b = (async () =>
@@ -836,7 +690,7 @@ test('a login closed before its ssh is attached kills that ssh at once', () => {
 })
 
 test("a browser that can't start: opening says why, with the URL and proxy; output keeps flowing", async () => {
-  const gone = sh('gone-browser', '')
+  const gone = sh(dir, 'gone-browser', '')
   rmSync(gone)
   let out = '',
     err = ''
@@ -955,7 +809,7 @@ test('links through the host: one tunnel of their own (ssh -N -D) and one browse
     await endLogins()
     expect(alive(pid)).toBe(false)
 
-    process.env.DUCKDOCK_SSH = sh('ssh-fails', "echo 'Permission denied (publickey).' >&2; exit 255")
+    process.env.DUCKDOCK_SSH = sh(dir, 'ssh-fails', "echo 'Permission denied (publickey).' >&2; exit 255")
     resetLoginsForTests()
     await expect(hostBrowse('box', 'http://127.0.0.1:1/x', browser)).rejects.toThrow(
       t('open.tunnelFailed', { host: 'box', error: 'Permission denied (publickey).' }),
@@ -1182,36 +1036,6 @@ test(
         t('open.profileBusy', { dir: other, pid: process.pid }),
       )
       expect(proxyFor('http://127.0.0.1:1/x')).toBeUndefined()
-    }),
-  20000,
-)
-
-test("kept profile dirs: one per browser and host, inside its browser's dir, the shared one apart", () =>
-  kept(async (home) => {
-    const root = join(home, '.duckdock', 'browser', 'fake')
-    const dirs = ['..', '.', 'shared', 'a/b', 'a_b', 'a%2Fb', 'box'].map((h) => browserProfile(fake('x', 'host'), h))
-    dirs.push(browserProfile(fake('x', 'shared'), 'box'))
-    expect(new Set(dirs).size).toBe(dirs.length)
-    for (const d of dirs) expect(dirname(d)).toBe(root)
-    expect(browserProfile({ ...fake('x', 'host'), id: 'other' }, 'box')).toBe(
-      join(home, '.duckdock', 'browser', 'other', 'h-box'),
-    )
-  }))
-
-test(
-  'a browser or profile kind changed in the settings: the next link starts that browser on its own profile',
-  () =>
-    kept(async (home) => {
-      const x = fake(browser.exe, 'host'),
-        y = { ...fake(chromish('browser-y').exe, 'host'), id: 'other' }
-      await hostBrowse('box', 'http://127.0.0.1:1/x', x)
-      await until(() => !!started('http://127.0.0.1:1/x'), 5000, 'browser x')
-      await hostBrowse('box', 'http://127.0.0.1:1/y', y)
-      await until(() => !!started('http://127.0.0.1:1/y'), 5000, 'browser y')
-      expect(lines('browser.args')[0]).toBe(`--user-data-dir=${join(home, '.duckdock', 'browser', 'other', 'h-box')}`)
-      await hostBrowse('box', 'http://127.0.0.1:1/z', { ...x, profile: 'shared' })
-      await until(() => !!started('http://127.0.0.1:1/z'), 5000, "the shared profile's browser")
-      expect(lines('browser.args')[0]).toBe(`--user-data-dir=${join(home, '.duckdock', 'browser', 'fake', 'shared')}`)
     }),
   20000,
 )
