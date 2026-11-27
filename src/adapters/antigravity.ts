@@ -362,17 +362,16 @@ export const antigravity: AdapterFactory = async (opts) => {
       write({ id, result: { outcome: o ? { outcome: 'selected', optionId: o.optionId } : { outcome: 'cancelled' } } })
     }
     if (cancelling) return reply(null) // the interrupted prompt's last asks
-    // bypass allows all in work mode and reads in plan mode; plan mode refuses project edits and asks for commands;
-    // a read-only chat allows duckdock's reads alone.
-    const readTool = r.toolCall.kind === 'read' || r.toolCall.kind === 'search'
+    // a read-only chat allows duckdock's reads alone; plan mode refuses edits; bypass allows the rest.
     const editTool =
       r.toolCall.kind === 'edit'
       || r.toolCall.kind === 'delete'
       || r.toolCall.kind === 'move'
       || kindOf(tool) === 'edit'
     const read = !!opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)
-    if (read || (opts.permission === 'bypass' && !opts.readOnly && (!plan || readTool))) return reply('allow')
+    if (read) return reply('allow')
     if (opts.readOnly || (plan && editTool)) return reply('deny')
+    if (opts.permission === 'bypass') return reply('allow')
     asks.set(aid, reply)
     opts.emit({ type: 'approval_request', id: aid, tool, input: r.toolCall.rawInput ?? {} })
   }
