@@ -1,19 +1,19 @@
 // The factory talks through the board (stage 3): its message to a line chat is a factory post tagging the chat and the
 // item's ticket, delivered at once; a line chat's factory_* call is its post; a builder reads the board, a role only
 // once it answered.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import type { BoardChat, Post, Session, Workspace } from '../protocol.ts'
 import { createBoardStore } from './board-store.ts'
 import { openDb } from './db.ts'
-import { aTick, cleanup, ids, line, seats, until, waitStatus } from './hostd-harness.ts'
+import { aTick, ids, seats, until, waitStatus, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
+const sh = shared()
 
 const ARCHITECT = { architect: { agent: 'claude', brief: 'You own the module boundaries.' } }
 
 test("the builder's task is a factory post tagging its chat and ticket, woke it; its factory_ask is its own post", async () => {
-  const l = await line('held')
+  const l = await sh.line('held')
   await l.c.call('settings.setLocal', { project: l.p.id, patch: { roles: ARCHITECT } })
   await l.enqueue('ENG-1', 'x', { title: 'split the router' })
   await l.reach('ENG-1', 'working')
@@ -83,7 +83,7 @@ test("the builder's task is a factory post tagging its chat and ticket, woke it;
 // The human's decision (2026-11-17): a reviewer judges blind, then talks with its builder on the board. A tag of it
 // before its verdict waits; after it, a reply to its verdict post wakes it, and its reply wakes the builder.
 test('builder and reviewer talk on the board once the verdict is in; before it a tag of the reviewer waits', async () => {
-  const l = await line('commit', seats(1))
+  const l = await sh.line('commit', seats(1))
   await l.enqueue('ENG-1')
   const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's prompt")
   const token = l.a.tokens[0]!
@@ -132,7 +132,7 @@ test('builder and reviewer talk on the board once the verdict is in; before it a
 
 // Every chat of the project tags every other (2026-11-17): a line chat wakes the human's chats, and theirs it.
 test("a line chat's tag wakes a chat of the human's, and that chat's wakes the builder", async () => {
-  const l = await line('held')
+  const l = await sh.line('held')
   await l.enqueue('ENG-1')
   await l.reach('ENG-1', 'working')
   const btoken = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
@@ -157,7 +157,7 @@ test("a line chat's tag wakes a chat of the human's, and that chat's wakes the b
 
 // A reviewer whose item moved on without its verdict (stopped): the tag that waited for it is dropped, not kept.
 test('a tag held for a reviewer is dropped once its item leaves review without a verdict', async () => {
-  const l = await line('commit', seats(1))
+  const l = await sh.line('commit', seats(1))
   await l.enqueue('ENG-1')
   const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's prompt")
   const token = l.a.tokens[0]!

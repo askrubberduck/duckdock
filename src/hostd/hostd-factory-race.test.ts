@@ -1,14 +1,14 @@
 // The factory line's acts after an await (factory.ts send, judgeNow): what changed meanwhile wins, on scripted agents.
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { AdapterFactory, FactoryItem, Session } from '../protocol.ts'
-import { aTick, cleanup, fakeGh, line, until } from './hostd-harness.ts'
+import { aTick, fakeGh, until, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
 fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 // git on PATH, as is, but workspace.status's last call waits while the file block exists (hit: it is waiting).
 let bin = ''
@@ -27,7 +27,7 @@ afterAll(() => {
 })
 
 test('a judgment whose chat went on during its look at the worktree (a turn, a question) judges nothing', async () => {
-  const { a, c, p, item } = await line('held', { retries: 0 })
+  const { a, c, p, item } = await h.line('held', { retries: 0 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   await until(() => (a.emits.length ? true : null), 10_000, 'its prompt')
   const it = await item('ENG-1')
@@ -49,7 +49,7 @@ test("a stop while a retry's send waits on a trust restart: the send is dropped,
   const slowStop =
     (f: AdapterFactory): AdapterFactory =>
     async (o) => ({ ...(await f(o)), stop: () => ((stopping = true), gate) })
-  const { a, c, p, item } = await line('held', { retries: 1 }, undefined, slowStop)
+  const { a, c, p, item } = await h.line('held', { retries: 1 }, slowStop)
   try {
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
     await until(() => (a.emits.length ? true : null), 10_000, 'its prompt')
@@ -71,7 +71,7 @@ test("a stop while a retry's send waits on a trust restart: the send is dropped,
 // is refused busy (the hub asks again); were it let through, start reads the item again and does not take it to
 // working.
 test('factory.release while start awaits fresh: release refused busy, or start sees dropped and does not move to working', async () => {
-  const { c, p, enqueue, item, tk } = await line('hang', { wip: 1 })
+  const { c, p, enqueue, item, tk } = await h.line('hang', { wip: 1 })
   await c.call('factory.halt', { project: p.id, on: true })
   await enqueue('ENG-1')
   await c.call('hub.join', { hub: 'h', epoch: 1 })

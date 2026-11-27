@@ -6,8 +6,8 @@ import { join } from 'node:path'
 
 import type { AdapterFactory, Session } from '../protocol.ts'
 import { git } from './git.ts'
-import { aTick, commit, fakeGh, ids, line, until, type Reviewer, seats, shared } from './hostd-harness.ts'
-type Client = Awaited<ReturnType<typeof line>>['c']
+import { aTick, commit, fakeGh, ids, until, type Reviewer, seats, shared } from './hostd-harness.ts'
+type Client = Awaited<ReturnType<typeof h.line>>['c']
 
 const { ghCalls, ghReset, prIs } = fakeGh()
 const h = shared() // after fakeGh: its gh on PATH before this hostd starts

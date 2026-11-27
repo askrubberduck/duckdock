@@ -1,16 +1,16 @@
 // The factory line's check ([factory] check: [scripts.run] names, factory-line.ts check): run in the worktree as a code item enters reviewing,
 // before the reviewer. Scripted agents (the reviewer held) and a fake gh.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { cleanup, fakeGh, line, until, seats } from './hostd-harness.ts'
+import { fakeGh, until, seats, shared } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 
-afterEach(cleanup)
 fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 // The line with check as the project's two run scripts, run in order: "a" (true), then "b" (command).
 async function checked(mode: 'commit', factory: object, command: string) {
-  const l = await line(mode, { ...factory, check: ['a', 'b'] })
+  const l = await h.line(mode, { ...factory, check: ['a', 'b'] })
   await l.c.call('settings.setLocal', {
     project: l.p.id,
     patch: { scripts: { run: { a: { command: 'true' }, b: { command } } } },
@@ -66,7 +66,7 @@ test('a check past its cap counts as a failure', async () => {
 })
 
 test('a check names a script the project lacks: it fails with that name', async () => {
-  const { c, p, reach } = await line('commit', { ...seats(1), retries: 0, check: ['nope'] })
+  const { c, p, reach } = await h.line('commit', { ...seats(1), retries: 0, check: ['nope'] })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
   expect((await reach('ENG-4', 'waiting-human')).reason).toBe('check failed: nope: no such script in [scripts.run]')
 })

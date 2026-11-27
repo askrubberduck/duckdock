@@ -2,7 +2,7 @@
 // a reviewer checks it; a pass ends the item in already (no PR, its ticket done and told), a fail sends it back.
 import { expect, test } from 'bun:test'
 
-import { fakeGh, ids, line, type Reviewer, seats, until, shared } from './hostd-harness.ts'
+import { fakeGh, ids, type Reviewer, seats, until, shared } from './hostd-harness.ts'
 
 const { ghCalls, ghReset } = fakeGh()
 const h = shared() // after fakeGh: its gh on PATH before this hostd starts
@@ -22,7 +22,7 @@ async function claimed(factory: object = {}) {
   const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0] : null), 10_000, "the reviewer's prompt")
   return { ...l, token, i }
 }
-const verdict = (c: Awaited<ReturnType<typeof line>>['c'], i: Reviewer, pass: boolean) =>
+const verdict = (c: Awaited<ReturnType<typeof h.line>>['c'], i: Reviewer, pass: boolean) =>
   c.call('factory.verdict', {
     token: i.token,
     criteria: ids(i.sends[0]!).map((id) => ({ id, pass, evidence: `checked ${id}` })),
