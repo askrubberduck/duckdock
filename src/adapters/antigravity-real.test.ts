@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { AdapterEvent, AdapterStart } from '../protocol.ts'
+import type { AdapterEvent, AdapterImage, AdapterStart } from '../protocol.ts'
 import { antigravity } from './antigravity.ts'
 
 // The adapter against the real `agy acp` and its model (a few cents, agy's login): opt in with AGY_REAL=1 where agy is
@@ -32,10 +32,10 @@ async function chat(cwd: string, secret: string, resume?: string) {
     },
     beforeTool: async () => {},
   })
-  const turn = async (text: string) => {
+  const turn = async (text: string, images?: AdapterImage[]) => {
     ended = Promise.withResolvers<void>()
     log.length = 0
-    await a.send(text)
+    await a.send(text, images)
     await ended.promise
     return [...log]
   }
@@ -73,4 +73,25 @@ test.skipIf(!real)(
     }
   },
   240_000,
+)
+
+// Solid red 1x1 PNG.
+const RED_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
+
+test.skipIf(!real)(
+  'real agy acp: images reach the model',
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dd-agyimg-'))
+    try {
+      const one = await chat(dir, 'unused')
+      const img: AdapterImage = { mime: 'image/png', data: RED_PNG, path: join(dir, 'red.png') }
+      const t = await one.turn('What single color is this solid image? Reply with the color name.', [img])
+      expect(t.some((e) => e.type === 'error')).toBe(false)
+      expect(said(t).toLowerCase()).toContain('red')
+      await one.a.stop()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  },
+  120_000,
 )
