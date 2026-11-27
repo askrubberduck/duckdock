@@ -1,21 +1,20 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { isKind, type Project, type Result } from '../protocol.ts'
 import { git } from './git.ts'
-import { cleanup, client, fakeGh, repo, start, temp } from './hostd-harness.ts'
+import { fakeGh, repo, temp, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
 const { ghCalls, ghFile, ghReset } = fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 const SECRET = 'tok-s3cr3t-7731'
 
 // A hostd whose host env holds a secret and a git identity (none: no identity at all).
 async function rig(identity = true) {
-  const home = await temp()
-  const cfg = join(home, 'gitconfig')
+  const cfg = join(await temp(), 'gitconfig')
   writeFileSync(cfg, identity ? '[user]\n\tname = t\n\temail = t@t\n' : '')
-  const c = await client((await start(home)).path)
+  const c = await h.client()
   await c.call('secret.set', { name: 'GH', value: SECRET })
   await c.call('settings.setHost', {
     patch: { env: { GH_TOKEN: '${secret:GH}', GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: '1' } },
