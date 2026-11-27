@@ -26,7 +26,7 @@ import type {
   Workspace,
 } from '../protocol.ts'
 import { rpcError } from '../protocol.ts'
-import { more, ownHome, stopHostd, testHome, until } from '../test-hostd.ts'
+import { atEnd, more, ownHome, stopHostd, testHome, until } from '../test-hostd.ts'
 import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
@@ -58,13 +58,14 @@ export async function temp() {
   return d
 }
 
-// Dirs built once per test file, then copied into fresh temps for each call: git's objects never name their directory,
-// only a remote's URL does (the caller points it at the copy). Removed after the file.
+// Dirs built once per test file (per worker under --no-isolate), then copied into fresh temps for each call: git's
+// objects never name their directory, only a remote's URL does (the caller points it at the copy). Removed at the end
+// (atEnd).
 const templates: string[] = [],
   resets: (() => void)[] = []
-afterAll(() => {
+atEnd(() => {
   for (const d of templates.splice(0)) rmSync(d, { recursive: true, force: true })
-  for (const r of resets) r() // a later file in this process builds its own
+  for (const r of resets) r() // a later run in this process builds its own
 })
 export function template<K extends string>(build: (dir: () => string) => Promise<Record<K, string>>) {
   let built: Promise<Record<K, string>> | undefined
@@ -280,10 +281,10 @@ export const answered = (...content: object[]) => ({
 export const commit = (d: string, m: string, ...extra: string[]) =>
   git(d, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', ...extra, '-m', m])
 
-// Built once per test file (10 git calls, ~0.5 s), then copied: git's objects never name their directory, only src's
-// origin URL does. Removed after the file: bun test never fires process 'exit'.
+// Built once per test file (per worker under --no-isolate; 10 git calls, ~0.5 s), then copied: git's objects never name
+// their directory, only src's origin URL does. Removed at the end (atEnd): bun test never fires process 'exit'.
 let rig: Promise<{ src: string; origin: string }> | undefined
-afterAll(async () => {
+atEnd(async () => {
   const t = await rig?.catch(() => undefined)
   rig = undefined
   for (const d of t ? [t.src, t.origin] : []) rmSync(d, { recursive: true, force: true })

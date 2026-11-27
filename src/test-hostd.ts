@@ -9,6 +9,18 @@ import { join } from 'node:path'
 
 const homes = new Set<string>() // kept after a home is removed: a late hostd recreates it with its socket
 
+// Cleanups for the end of a run, which the preload's afterAll runs: a top-level afterAll of a shared module (a harness)
+// runs only with --isolate, where each file loads its own; under --no-isolate a worker loads it once and loses it.
+const ends: (() => unknown)[] = []
+export const atEnd = (f: () => unknown) => void ends.push(f)
+export async function runEnds() {
+  for (const f of ends.splice(0)) await f()
+}
+
+// An env variable put back as it was: none when it was unset (process.env turns undefined into "undefined").
+export const setEnv = (k: string, v: string | undefined) =>
+  void (v === undefined ? delete process.env[k] : (process.env[k] = v))
+
 // cond's first truthy value, polled every 20 ms; past ms, a failure naming what was awaited.
 export async function until<T>(
   cond: () => T | Promise<T>,

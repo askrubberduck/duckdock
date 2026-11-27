@@ -7,6 +7,7 @@ import { fake } from '../adapters/fake.ts'
 import { createClient } from '../client/conn.ts'
 import { asSessionId } from '../ids.ts'
 import { type AdapterStart, isKind, type Session, type Workspace } from '../protocol.ts'
+import { setEnv } from '../test-hostd.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, start, temp, until } from './hostd-harness.ts'
 import { createMcpRelay } from './mcp-relay.ts'
@@ -163,7 +164,7 @@ test("an offered server runs where it was offered (a hub's via connection), not 
     )
   } finally {
     await hub.removeHost('local')
-    process.env.DUCKDOCK_HOME = was
+    setEnv('DUCKDOCK_HOME', was)
     app.close()
   }
 }, 30_000)
@@ -196,7 +197,7 @@ test("an offerer's server that never answers a tools/call: unknown reaches the c
   } finally {
     runner.stop()
     await hub.removeHost('local')
-    process.env.DUCKDOCK_HOME = was.env
+    setEnv('DUCKDOCK_HOME', was.env)
     Object.assign(mcpLimits, was.limits)
     app.close()
   }
