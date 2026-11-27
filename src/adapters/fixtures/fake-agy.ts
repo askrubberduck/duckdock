@@ -46,6 +46,10 @@ if (process.argv.includes("/usage")) {
 
 async function prompt(id: number, text: string) {
   if (text === "limit") return out({ id, error: { code: 429, message: "Too many requests" } });
+  if (text === "quota") {
+    update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 18m4s." } });
+    return out({ id, result: { stopReason: "end_turn" } });
+  }
   if (text === "hang") {
     await new Promise<void>((r) => (cancel = r));
     return out({ id, result: { stopReason: "cancelled" } });

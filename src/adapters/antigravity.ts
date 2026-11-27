@@ -29,7 +29,7 @@ import { parse } from '../settings-schema.ts'
 import type { AgentImport } from './import.ts'
 import { rpcLines, RpcReplyError } from './rpc.ts'
 import { todosOf } from './todos.ts'
-import { limitOrError, limitReset } from './usage-limit.ts'
+import { limitOrError, limitReset, usageLimit } from './usage-limit.ts'
 
 // Google Antigravity's CLI (agy) over ACP (`agy acp`, JSON-RPC on stdio): one process and one session per chat, a
 // session/prompt per turn. session/new and session/resume take the chat's MCP servers and its project prompt.
@@ -267,6 +267,7 @@ const agyServers = (o: Pick<AdapterStart, 'mcp' | 'servers'>) =>
   }))
 
 const CANCEL_MS = 10_000
+const AGY_QUOTA = /^\s*⚠\s*(.*\bquota reached\b[^]*?)\s*$/i
 
 export const antigravity: AdapterFactory = async (opts) => {
   const p = Bun.spawn([opts.binary ?? 'agy', 'acp'], {
@@ -541,8 +542,12 @@ export const antigravity: AdapterFactory = async (opts) => {
                 cacheWrite: u.cachedWriteTokens ?? 0,
               }
               const ready = stopReason === 'end_turn' && plan && !opts.readOnly ? proposal : undefined
+              // agy ends a turn out of quota with its own text block: "⚠ Individual quota reached. … Resets in 18m4s."
+              const quota = AGY_QUOTA.exec(st.text)?.[1]
+              const limit = quota && usageLimit(`antigravity: ${quota}`, { confirmed: true })
+              if (limit) st.text = ''
               endPrompt()
-              done({
+              done(...(limit ? [limit] : []), {
                 type: 'turn_complete',
                 ...(model && { model }),
                 ...(model && tokens && { usage: [{ model, tokens }] }),

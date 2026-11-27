@@ -3743,6 +3743,23 @@ for (const known of [false, true])
       await a.stop()
     }))
 
+test("antigravity: a turn that ends on agy's quota text is a usage limit with its relative reset", () =>
+  withAgy(async () => {
+    const c = agyChat({})
+    const a = await c.start
+    const at = Date.now()
+    const es = await c.turn(a, 'quota')
+    expect(es.some((e) => e.type === 'assistant_text')).toBe(false)
+    const limit = es.find((e) => e.type === 'usage_limit')
+    expect(limit).toMatchObject({
+      message:
+        'antigravity: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 18m4s.',
+    })
+    expect((limit as { resetAt: number }).resetAt - at).toBeWithin(1_084_000, 1_090_000)
+    expect(es.at(-1)).toMatchObject({ type: 'turn_complete' })
+    await a.stop()
+  }))
+
 test('antigravity: a send while the interrupt waits runs after its turn_complete', () =>
   withAgy(async (sent) => {
     const seq: string[] = [],
