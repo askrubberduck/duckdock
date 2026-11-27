@@ -1,17 +1,17 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { WorkspaceStatus } from '../protocol.ts'
 import { git } from './git.ts'
-import { chat, cleanup, client, commit, moveRig, start, temp, until } from './hostd-harness.ts'
+import { chat, client, commit, moveRig, start, temp, until, shared } from './hostd-harness.ts'
 import { diffLimits } from './sessions-diff.ts'
 
-afterEach(cleanup)
+const h = shared()
 
 test('workspace.git pull retried with its rid after the remote moved does not pull again', async () => {
   const { src, origin } = await moveRig()
-  const c = await client((await start(await temp())).path)
+  const c = await h.client()
   const s = await chat(c, src, 'worktree')
   const id = s.workspace.id,
     dir = s.workspace.dir
@@ -35,8 +35,7 @@ test('workspace.git pull retried with its rid after the remote moved does not pu
 
 test('workspace.git: publish, push, fetch and pull against the upstream; a conflicting pull is shown and aborted', async () => {
   const { src, origin } = await moveRig() // no pull.rebase: the pull says how it joins a diverged branch
-  const server = await start(await temp())
-  const c = await client(server.path)
+  const c = await h.client()
   const s = await chat(c, src, 'worktree')
   const id = s.workspace.id,
     dir = s.workspace.dir
@@ -96,9 +95,8 @@ test("the sidebar's line count follows an edit outside a chat: on a workspace.st
       sweepMs: number,
       look: (c: Awaited<ReturnType<typeof client>>, id: string) => Promise<unknown>,
     ) => {
-      Object.assign(diffLimits, { delayMs: 50, sweepMs })
-      const server = await start(await temp())
-      const c = await client(server.path)
+      Object.assign(diffLimits, { delayMs: 50, sweepMs }) // read at start: a hostd of its own
+      const c = await client((await start(await temp())).path)
       const s = await chat(c, src, 'worktree')
       const lines = () =>
         c.notes.filter((n) => n.method === 'workspace' && n.params.id === s.workspace.id).at(-1)?.params.diff?.added

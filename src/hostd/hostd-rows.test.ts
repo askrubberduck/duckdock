@@ -1,16 +1,15 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import type { Session, SessionEvent } from '../protocol.ts'
-import { chat, cleanup, client, manual, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { chat, manual, repo, temp, until, waitStatus, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
+const h = shared()
 
 // A client reads the events of the chat it opens only: every other chat's unread, activity and waiting approval or
 // question reach it on the chat's row, which goes to every connection.
 test("a connection that never read a chat's events gets its replySeq, activeAt and open approval and question on its rows", async () => {
-  const server = await start(await temp())
-  const a = await client(server.path),
-    b = await client(server.path) // never calls session.events
+  const a = await h.client(),
+    b = await h.client() // never calls session.events
   const s = await chat(a, await repo(), 'folder', { permission: 'ask' })
   const row = () => b.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
   const log = () => a.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
@@ -52,7 +51,7 @@ test("a connection that never read a chat's events gets its replySeq, activeAt a
 
 test("a sub-agent's text (parent) is not the chat's reply: said and replySeq stay the chat's own", async () => {
   const m = manual(),
-    c = await client((await start(await temp(), m.factory)).path)
+    c = await (h.use(m.factory), h.client())
   const s = await chat(c, await temp(), 'folder')
   const row = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
   await c.call('session.send', { session: s.id, text: 'go' })

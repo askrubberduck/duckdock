@@ -1,16 +1,15 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import type { Project, Workspace } from '../protocol.ts'
 import { git, tryGit } from './git.ts'
-import { cleanup, client, commit, moveRig, repo, start, temp } from './hostd-harness.ts'
+import { commit, moveRig, repo, temp, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
+const h = shared()
 
 async function rig() {
   const { src, origin } = await moveRig()
-  const s = await start(join(await temp(), 'home'))
-  const c = await client(s.path)
+  const c = await h.client()
   const p = await c.call<Project>('project.add', { path: src })
   return { src, origin, c, p }
 }
@@ -58,8 +57,7 @@ test('baseBranch picks the branch; one origin lacks is refused', async () => {
 })
 
 test('a repo without origin cuts from its HEAD', async () => {
-  const s = await start(join(await temp(), 'home'))
-  const c = await client(s.path)
+  const c = await h.client()
   const r = await repo()
   const p = await c.call<Project>('project.add', { path: r })
   const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
