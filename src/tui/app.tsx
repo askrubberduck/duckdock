@@ -823,6 +823,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                           dock: facSettings.dock,
                                                           restore: archiveHub.restore,
                                                           checkpoints: checkpoints.setCheckpoints,
+                                                          every: checkpoints.setEvery,
                                                           clock: Date.now,
                                                           run,
                                                           setPop,

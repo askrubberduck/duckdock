@@ -16,6 +16,7 @@ function rows({ hosts = [], ...m }: Omit<Partial<ArchiveModel>, 'hosts'> & { hos
     dock: async (p) => void patches.push(p),
     restore: async (from, to) => void ran.push(`restore:${from}>${to}`),
     checkpoints: async (h, on) => void ran.push(`checkpoints:${h}:${on}`),
+    every: async (h, n) => void ran.push(`every:${h}:${n}`),
     clock: () => NOW,
     run: (p) => p,
     setPop: (p) => void pops.push(typeof p === 'function' ? p(null)! : p!),
@@ -180,4 +181,23 @@ test('c: a host’s checkpoints on or off once read, its every in the hint; none
   items[3]!.keys!.c!()
   expect(text(items[3]!).some((l) => l.includes(t('archive.checkpointsHint', { n: 15 })))).toBe(false)
   expect(ran).toEqual(['checkpoints:a:false', 'checkpoints:b:true'])
+})
+
+test('i: a read host’s checkpoint interval in minutes, empty for the default; none for one not read', async () => {
+  const { items, ran, pops } = rows({
+    s: { on: true },
+    hosts: [
+      { name: 'a', connected: true },
+      { name: 'e', connected: true },
+    ],
+    checkpoints: { a: { every: 5 } },
+  })
+  items[1]!.keys!.i!()
+  items[0]!.keys!.i!()
+  const p = pops[0]!
+  if (p.k !== 'rename') throw new Error(p.k)
+  expect([pops.length, p.q]).toEqual([1, '5'])
+  await p.save(' 30 ')
+  await p.save('')
+  expect(ran).toEqual(['every:a:30', 'every:a:null'])
 })

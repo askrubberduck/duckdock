@@ -2,7 +2,7 @@
 // Settings screen (⌘,): full screen. On the left search and pages in groups: personal (this browser, every host),
 // agents & environment (per host till their app layer lands: a host picker in the head, whose All hosts edits the app
 // layer on MCP, Factory and Git; picking one never switches the app's current host), repositories (one row per repo across hosts, sidebar.ts's groups; the open one's row lists
-// its sub-pages, SUBS, under it), hosts (one page each: connection and advanced) and more. Atomic values (segments,
+// its sub-pages, SUBS, under it), hosts (one page each, in tabs: overview, ssh, behaviour) and more. Atomic values (segments,
 // radios, one-line fields on blur/Enter) save at once with a small saved/failed mark; composite edits (env tables,
 // scripts, local overrides) collect in a draft with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from
 // the loaded copy to the edited one; hostd validates and its error shows inline. App prefs live in this browser only,
@@ -28,7 +28,16 @@ import { ArchivePage } from './settings-archive.tsx'
 import { DockBanner, useDock } from './settings-dock.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
-import { ConnectionPage, EnvPage, GitPage, AdvancedPage, HostDefaults, HostWarning } from './settings-host.tsx'
+import {
+  ConnectionPage,
+  EnvPage,
+  EnvTab,
+  GitPage,
+  HostWarning,
+  hostTabOf,
+  OverviewTab,
+  type HostTab,
+} from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
 import { Ctx, HostRows, Sec, type WsClient } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
@@ -69,6 +78,9 @@ const shown = (ks: readonly PageK[]) =>
       && (k !== 'mcp' || lab('mcp'))
       && (!!state.hosts.length || (k !== 'models' && !PER_HOST.includes(k))),
   )
+// A host's tabs: no ssh for local (no ssh config) or on a phone (the Mac's file).
+const tabsOf = (host: string): HostTab[] =>
+  host === 'local' || isRemote ? ['overview', 'env'] : ['overview', 'ssh', 'env']
 // The deep-link vocabulary main.tsx uses: a page, a host's, or a project's ("host/projectId", its repo's page on that
 // host; sec: the sub-page holding that section, else Git).
 export type SettingsTab = PageK | 'host' | 'project'
@@ -97,9 +109,9 @@ const ICON = {
   git: 'file',
   factory: 'layers',
 } as const
-const pageTitle = (k: PageK | 'connection' | 'advanced') => t(`settings.page.${k}`)
+const pageTitle = (k: PageK) => t(`settings.page.${k}`)
 // Search terms per page beyond its title: its field labels, in the current language.
-const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
+const TERMS: Record<PageK, () => string[]> = {
   general: () => [
     t('settings.about'),
     t('settings.openFile'),
@@ -164,16 +176,6 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('devices.paired'),
     t('devices.revoke'),
   ],
-  connection: () => [
-    'ssh ssh_config hostname host user port identity key agent ssh-agent jump proxyjump bastion check expert remote binary',
-    t('host.sec.address'),
-    t('host.sec.auth'),
-    t('host.sec.route'),
-    t('host.f.key'),
-    t('host.f.jump'),
-    t('host.check.title'),
-    t('host.ex.bin'),
-  ],
   agents: () => [
     AGENTS.join(' '),
     'github gh git',
@@ -222,21 +224,43 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('factorySettings.group.pool'),
     t('factorySettings.group.roles'),
   ],
-  advanced: () => [
+}
+// A host's tabs' search terms beyond their titles.
+const HOST_TERMS: Record<HostTab, () => string[]> = {
+  overview: () => [
+    t('settings.sys.title'),
+    'system cpu memory load uptime ip os',
     'hostd',
     t('menu.restartHostd'),
+    t('prep.title'),
     t('menu.hostBrowser'),
     'browser tunnel socks',
-    t('settings.adv.shell'),
-    'shell git tmux version tools',
-    t('settings.adv.keep'),
-    'retention history prune days',
+    t('settings.adv.tools'),
+    'git gh tmux version tools',
     t('settings.hosts.missing'),
+    t('settings.hosts.disable'),
     t('settings.hosts.remove'),
+  ],
+  ssh: () => [
+    'ssh ssh_config hostname host user port identity key agent ssh-agent jump proxyjump bastion check expert remote binary',
+    t('host.sec.address'),
+    t('host.sec.auth'),
+    t('host.sec.route'),
+    t('host.f.key'),
+    t('host.f.jump'),
+    t('host.check.title'),
+    t('host.ex.bin'),
+  ],
+  env: () => [
     t('settings.plan'),
     t('settings.stream'),
     t('settings.style'),
     t('settings.feed'),
+    t('settings.adv.shell'),
+    t('settings.adv.keep'),
+    'shell retention history prune days',
+    t('archive.checkpoints'),
+    'checkpoint checkpoints interval minutes origin',
   ],
 }
 // A repo's sub-pages' search terms beyond their titles.
@@ -277,7 +301,7 @@ const SUB_TERMS: Record<Sub, () => string[]> = {
     'files copy gitignored views plan style',
   ],
 }
-type Page = { k: PageK } | { k: 'repo'; key: string; id: Project['id']; sub: Sub } | { k: 'host' }
+type Page = { k: PageK } | { k: 'repo'; key: string; id: Project['id']; sub: Sub } | { k: 'host'; tab: HostTab }
 
 export function Settings({
   client,
@@ -314,6 +338,7 @@ export function Settings({
   })
   const [page, setPage] = useState<Page>(() => {
     if (isRemote && REMOTE_OFF.includes(init.tab as PageK)) return { k: 'general' }
+    if (init.tab === 'host') return { k: 'host', tab: hostTabOf(init.sec) }
     if (init.tab !== 'project') return { k: init.tab }
     const g = repoRows().find((x) => x.on.some((o) => key(o.h.name, o.p.id) === pk))
     return g
@@ -436,12 +461,12 @@ export function Settings({
           path: `${pageTitle(k)} · ${x.name}`,
           terms: TERMS[k]().join(' '),
         })),
-      {
-        page: { k: 'host' } as Page,
+      ...tabsOf(x.name).map((tab) => ({
+        page: { k: 'host', tab } satisfies Page,
         host: x.name,
-        path: x.name,
-        terms: [...(x.name === 'local' ? [] : TERMS.connection()), ...TERMS.advanced()].join(' '),
-      },
+        path: `${x.name} › ${t(`settings.hostTab.${tab}`)}`,
+        terms: HOST_TERMS[tab]().join(' '),
+      })),
     ]),
     ...repos.flatMap((g) =>
       g.on.flatMap((o) => {
@@ -556,42 +581,9 @@ export function Settings({
     ) : (
       pageTitle(page.k)
     )
-  const hostPart = (
-    <>
-      <HostWarning
-        client={client}
-        h={h!}
-      />
-      <HostDefaults
-        client={client}
-        h={h!}
-      />
-      <Sec
-        id="advanced"
-        title={pageTitle('advanced')}
-        className="host-part"
-      >
-        <AdvancedPage
-          client={client}
-          h={h!}
-          browse={() => client.openUrl(undefined, { host })}
-          install={(x, up) => guard(() => install(host, x, up))}
-          remove={() =>
-            client.removeHost(host).then(
-              () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
-              (e) => notifyError(e),
-            )
-          }
-          disable={() =>
-            client.enableHost(host, false).then(
-              () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
-              (e) => notifyError(e),
-            )
-          }
-        />
-      </Sec>
-    </>
-  )
+  // A host's open tab; ssh: the Mac's ssh config, none for local or on a phone.
+  const hostTabs = tabsOf(host)
+  const hostTab = page.k === 'host' && hostTabs.includes(page.tab) ? page.tab : 'overview'
 
   return (
     <div
@@ -671,7 +663,7 @@ export function Settings({
               return navBtn(
                 `h/${x.name}`,
                 page.k === 'host' && host === x.name,
-                { k: 'host' },
+                { k: 'host', tab: 'overview' },
                 x.name,
                 null,
                 <>
@@ -790,6 +782,9 @@ export function Settings({
                       : t('settings.offline', { host })}
                     {h.error ? `\n${h.error}` : ''}
                   </span>
+                  {page.k === 'host' && hostTab !== 'ssh' && hostTabs.includes('ssh') && (
+                    <button onClick={() => go({ k: 'host', tab: 'ssh' })}>{t('settings.toSsh')}</button>
+                  )}
                   <button onClick={() => reconnect(host)}>{t('menu.reconnect')}</button>
                 </div>
               )}
@@ -860,27 +855,61 @@ export function Settings({
                 <div className="dim">{t('settings.gone')}</div>
               ) : page.k === 'host' ? (
                 <>
-                  {/* the Mac's ssh config: none on a phone */}
-                  {host !== 'local' && !isRemote && (
-                    <Sec
+                  <Tabs>
+                    {hostTabs.map((x) => (
+                      <Tab
+                        key={x}
+                        on={x === hostTab}
+                        onClick={() => go({ k: 'host', tab: x })}
+                      >
+                        {t(`settings.hostTab.${x}`)}
+                      </Tab>
+                    ))}
+                  </Tabs>
+                  {hostTab === 'ssh' ? (
+                    <ConnectionPage
                       key={`c/${host}`}
-                      id="connection"
-                      title={pageTitle('connection')}
-                      className="host-part"
+                      client={client}
+                      host={host}
+                    />
+                  ) : (
+                    <fieldset
+                      className="host-page"
+                      disabled={!h!.connected}
+                      key={host}
                     >
-                      <ConnectionPage
+                      <HostWarning
                         client={client}
-                        host={host}
+                        h={h!}
                       />
-                    </Sec>
+                      {hostTab === 'env' ? (
+                        <EnvTab
+                          client={client}
+                          h={h!}
+                        />
+                      ) : (
+                        <OverviewTab
+                          client={client}
+                          h={h!}
+                          browse={() => client.openUrl(undefined, { host })}
+                          install={(x, up) => guard(() => install(host, x, up))}
+                          toAgents={() => go({ k: 'agents' })}
+                          remove={() =>
+                            client.removeHost(host).then(
+                              () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
+                              (e) => notifyError(e),
+                            )
+                          }
+                          disable={() =>
+                            client.enableHost(host, false).then(
+                              () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
+                              (e) => notifyError(e),
+                            )
+                          }
+                        />
+                      )}
+                    </fieldset>
                   )}
-                  <fieldset
-                    className="host-page"
-                    disabled={!h!.connected}
-                    key={host}
-                  >
-                    {hostPart}
-                  </fieldset>
                 </>
               ) : page.k === 'agents' ? (
                 <>

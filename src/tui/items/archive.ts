@@ -26,19 +26,21 @@ export type ArchiveActions = {
   dock: (patch: unknown) => Promise<unknown> // into dock.json, then the hosts; refused off the schema
   restore: (from: string, to: string) => Promise<unknown> // from's archive onto to, then from's pins to to and from gone
   checkpoints: (host: string, on: boolean) => Promise<unknown> // that host's checkpoints to origin on or off
+  every: (host: string, every: number | null) => Promise<unknown> // their interval in minutes (null: the default)
   clock: () => number // the time a confirm opens
   run: Run
   setPop: SetPop
 }
 
 // /archive: the archive's off line (enter turns it on), a row per host (enter runs it now, x its own on or off, p its
-// paths, r restores it to another host: picked by number, then y; c a connected host's checkpoints to origin), where it
+// paths, r restores it to another host: picked by number, then y; c a connected host's checkpoints to origin, i their
+// interval), where it
 // lies (enter switches this machine and the hub) and the secrets note; o turns the archive on or off from any row, k sets
 // the days after which the hosts are cleaned. With
 // to "hub", a member of the hub reads its status from the hub, and its now is the hub's.
 export function archiveItems(
   { s, hosts, status, hub, onHub, root, now, restoring, checkpoints }: ArchiveModel,
-  { now: runNow, hubNow, dock, restore, checkpoints: setCheckpoints, clock, run, setPop }: ArchiveActions,
+  { now: runNow, hubNow, dock, restore, checkpoints: setCheckpoints, every, clock, run, setPop }: ArchiveActions,
 ): Item[] {
   const toggle = () => run(dock({ archive: { on: !s?.on } }))
   // k: the days after which a host's archived transcripts go (empty: never), from any row
@@ -140,6 +142,16 @@ export function archiveItems(
             ),
           })),
         c: () => connected && !!cp && run(setCheckpoints(name, !cp.on)),
+        i: () =>
+          connected
+          && !!cp
+          && setPop((m) => ({
+            k: 'rename',
+            text: t('tui.archive.everyPrompt'),
+            q: cp.every === undefined ? '' : String(cp.every),
+            up: m ?? undefined,
+            save: (v) => every(name, v.trim() ? Number(v.trim()) : null),
+          })),
         x: () => run(dock({ archive: { hosts: { [name]: { on: !(s?.hosts?.[name]?.on ?? true) } } } })),
         p: () =>
           setPop((m) => ({
