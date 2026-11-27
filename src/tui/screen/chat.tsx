@@ -25,7 +25,16 @@ import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
-import { callsInView, cardAt, ctxKey, duration, omittedIn, openKey, type OpenKey } from '../../client/transcript.ts'
+import {
+  callsInView,
+  cardAt,
+  ctxKey,
+  duration,
+  omittedIn,
+  openKey,
+  pendingMatched,
+  type OpenKey,
+} from '../../client/transcript.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { bareToolName, midTurn, settled } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
@@ -234,7 +243,14 @@ export function transcriptView(m: TranscriptViewModel) {
       ? `${w.name} · ${t('tui.noChats')}`
       : t('tui.noSession')
   const pendingSend = cur ? pendingSends.get(cur.key) : undefined
-  const showPending = !!pendingSend && !(evs ?? []).some((e) => e.type === 'user' && e.seq > pendingSend.baseSeq)
+  const showPending =
+    !!pendingSend
+    && !pendingMatched(evs ?? [], {
+      text: pendingSend.text,
+      baseSeq: pendingSend.baseSeq,
+      uploading: pendingSend.pct !== null,
+      attsCount: pendingSend.attsCount,
+    })
   body =
     !cur
     || (!turns.length

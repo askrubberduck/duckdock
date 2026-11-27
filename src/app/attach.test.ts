@@ -213,3 +213,63 @@ test('a copied message pastes with its files: each tagged one read again, its ne
   const { file: _, ...noFile } = c // a file the message cannot read back: the paste stays text
   await expect(reread(noFile, copiedRefs(noFile).refs)).rejects.toThrow('r.json')
 })
+
+test('restore replaces dead untagged attachments when draft is empty, never swapping in a deleted file', async () => {
+  const drafts = new Map([['c1', '']])
+  let api!: ReturnType<typeof useAttachments>
+  let rerender!: () => void
+  function Probe() {
+    const [, bump] = useState(0)
+    rerender = () => bump((n) => n + 1)
+    api = useAttachments(
+      'c1',
+      (k) => drafts.get(k) ?? '',
+      { current: null },
+      (k, s) => void drafts.set(k, (drafts.get(k) ?? '') + s),
+    )
+    return createElement('text', null, String(api.atts.length))
+  }
+  const windowProperty = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() })
+  try {
+    const view = await act(() => testRender(createElement(Probe), { width: 20, height: 2 }))
+    try {
+      const a: Att = {
+        name: 'A.png',
+        mime: 'image/png',
+        bytes: 3,
+        data: 'AAAA',
+        n: 1,
+        url: 'data:image/png;base64,AAAA',
+      }
+      const b = new File(['bbb'], 'B.png', { type: 'image/png' })
+      await act(async () => {
+        await api.add([b]) // adds B.png with [Image #1] in draft
+      })
+      drafts.set('c1', '') // human deletes [Image #1], leaving B.png stale in all
+      await act(() => {
+        api.restore([a], 'c1')
+      })
+      drafts.set('c1', '[Image #1]')
+      await act(() => {
+        rerender()
+      })
+      expect(api.atts.map((x) => x.name)).toEqual(['A.png'])
+      // Restoring an empty attachment list drops stale entries so literal [Image #1] text stays plain text
+      drafts.set('c1', '')
+      await act(() => {
+        api.restore([], 'c1')
+      })
+      drafts.set('c1', '[Image #1]')
+      await act(() => {
+        rerender()
+      })
+      expect(api.atts).toEqual([])
+    } finally {
+      await act(() => view.renderer.destroy())
+    }
+  } finally {
+    if (windowProperty) Object.defineProperty(globalThis, 'window', windowProperty)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
+})

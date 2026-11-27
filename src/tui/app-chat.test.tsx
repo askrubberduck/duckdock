@@ -692,6 +692,10 @@ test('a slow session.send shows the optimistic message with Sending… and clear
   await h.until('composer', (s) => s.includes('message (enter to send)'))
   await send(h, 'slow message')
   await h.until('optimistic pending row', (s) => s.includes('❯ slow message') && s.includes('Sending…'))
+  // A second submit while the first is in flight keeps the new draft in the composer without clobbering the first
+  await send(h, 'queued draft')
+  await h.until('new draft stays in composer', (s) => s.includes('queued draft') && s.includes('❯ slow message'))
   gate.resolve()
   await h.until('settled without Sending…', (s) => s.includes('❯ slow message') && !s.includes('Sending…'))
+  expect(h.calls.filter(([, m]) => m === 'session.send').length).toBe(1)
 })

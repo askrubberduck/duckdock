@@ -1510,6 +1510,30 @@ test('PendingBubble shows determinate upload progress and indeterminate sending 
   ).replace(/<!-- -->/g, '')
   expect(before).toContain('msg-user pending msg-in')
   expect(before).toContain('hello agy')
+  // Foreign user event (another client or board relay) never hides our pending bubble
+  const foreign = renderToString(
+    createElement(Chat, {
+      ...baseProps,
+      events: evs({ type: 'user', text: 'earlier' }, { type: 'user', text: 'from another client' }),
+    }),
+  ).replace(/<!-- -->/g, '')
+  expect(foreign).toContain('msg-user pending msg-in')
+  expect(foreign).toContain('hello agy')
+  // Even a matching text does not hide an attachment upload still in progress
+  const stillUploading = renderToString(
+    createElement(Chat, {
+      ...baseProps,
+      pendingSend: {
+        text: 'hello agy',
+        atts: [{ name: 'a.png', mime: 'image/png', bytes: 3, data: 'AAAA', n: 1, url: '' }],
+        baseSeq: 1,
+        progress: { done: 50, total: 100 },
+      },
+      events: evs({ type: 'user', text: 'earlier' }, { type: 'user', text: 'hello agy' }),
+    }),
+  ).replace(/<!-- -->/g, '')
+  expect(stillUploading).toContain('msg-user pending msg-in')
+  expect(stillUploading).toContain('50%')
   const after = renderToString(
     createElement(Chat, {
       ...baseProps,

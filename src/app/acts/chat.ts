@@ -303,7 +303,7 @@ export function chatActs(deps: ChatDeps) {
       return
     const k = deps.draftFor
     const optimistic = (
-      baseSeq: number,
+      chatKey: Key | undefined,
       host: string,
       outText: string,
       runRpc: (up: Awaited<ReturnType<typeof uploaded>>) => Promise<unknown>,
@@ -312,7 +312,8 @@ export function chatActs(deps: ChatDeps) {
         savedAtts = deps.att.atts,
         savedQuotes = deps.quotes.save?.(),
         atts = sendable(savedAtts),
-        hasFiles = atts.images.length > 0 || atts.files.length > 0
+        hasFiles = atts.images.length > 0 || atts.files.length > 0,
+        seqNow = () => (chatKey ? (state.events.get(chatKey)?.at(-1)?.seq ?? 0) : 0)
       deps.setSending(k, true)
       deps.pulseSend(k)
       deps.setDraft(k, '')
@@ -321,7 +322,7 @@ export function chatActs(deps: ChatDeps) {
       deps.setPendingSend(k, {
         text: outText,
         atts: savedAtts,
-        baseSeq,
+        baseSeq: seqNow(),
         progress: hasFiles ? { done: 0, total: 1 } : null,
       })
       void run(
@@ -329,14 +330,16 @@ export function chatActs(deps: ChatDeps) {
           deps.setPendingSend(k, (was) => (was ? { ...was, progress: { done, total } } : null)),
         )
           .then((up) => {
-            if (hasFiles) deps.setPendingSend(k, (was) => (was ? { ...was, progress: null } : null))
+            if (hasFiles) deps.setPendingSend(k, (was) => (was ? { ...was, baseSeq: seqNow(), progress: null } : null))
             return runRpc(up)
           })
           .catch((e) => {
             if (!deps.draftNow(k)) {
-              deps.setDraft(k, wasText)
+              // Restore attachments and quotes before setDraft while readDraft(k) is still empty so stale tags in `all`
+              // never block restoration or attach the wrong file to restored tags.
               deps.att.restore?.(savedAtts, k)
               if (savedQuotes) deps.quotes.restore?.(savedQuotes, k)
+              deps.setDraft(k, wasText)
             }
             throw e
           }),
@@ -348,7 +351,7 @@ export function chatActs(deps: ChatDeps) {
       const prompt = deps.quotes.out(deps.text),
         ws = deps.wsRow.ws.id
       const fast = fastOf(host, m, deps.project?.id)
-      optimistic(0, host, prompt, (up) =>
+      optimistic(undefined, host, prompt, (up) =>
         deps
           .call(host, 'session.create', {
             workspace: ws,
@@ -376,9 +379,8 @@ export function chatActs(deps: ChatDeps) {
     else if (deps.cur) {
       const host = deps.cur.host.name,
         session = deps.cur.session.id,
-        text = deps.quotes.out(deps.text),
-        baseSeq = state.events.get(deps.cur.key)?.at(-1)?.seq ?? 0
-      optimistic(baseSeq, host, text, (up) => deps.call(host, 'session.send', { session, text, ...up }))
+        text = deps.quotes.out(deps.text)
+      optimistic(deps.cur.key, host, text, (up) => deps.call(host, 'session.send', { session, text, ...up }))
     }
   }
   // A reply typed in the selection's popup (sel-pop.tsx): the quote first, then the text; the composer's draft stays.

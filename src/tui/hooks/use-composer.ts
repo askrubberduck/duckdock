@@ -19,7 +19,7 @@ import { type synced } from '../synced.ts'
 import { type Nav } from './use-nav.ts'
 
 // A message sent by this TUI while attachments upload and hostd accepts session.send.
-export type TuiPendingSend = { text: string; baseSeq: number; pct: number | null }
+export type TuiPendingSend = { text: string; baseSeq: number; pct: number | null; attsCount: number }
 
 // The composer: each chat's draft and images, the slash query's state, history recall and sending.
 type Shared = ReturnType<typeof synced>
@@ -338,15 +338,18 @@ export function useComposer(m: ComposerModel) {
           .finally(() => answering.current.delete(k)),
       )
     }
+    // One session.send at a time per chat (as in the app): keep any new draft in the composer until the first settles.
+    if (sendingN.current.has(k)) return
     const pics = attsRef.current.get(k) ?? []
     const text = quotesOut(quoted, value),
-      baseSeq = state.events.get(k)?.at(-1)?.seq ?? 0,
-      hasFiles = out.images.length > 0 || out.files.length > 0
+      attsCount = out.images.length + out.files.length,
+      hasFiles = attsCount > 0,
+      seqNow = () => state.events.get(k)?.at(-1)?.seq ?? 0
     drafts.current.delete(k)
     inputRef.current?.setText('')
     if (pics.length) setAtts(k, [])
     if (quoted) setQuotes(k, { added: [] })
-    setPendingSend(k, { text, baseSeq, pct: hasFiles ? 0 : null })
+    setPendingSend(k, { text, baseSeq: seqNow(), pct: hasFiles ? 0 : null, attsCount })
     // Refused: the text and its images come back, unless the chat got a new draft meanwhile.
     void run(
       trackSend(
@@ -357,7 +360,7 @@ export function useComposer(m: ComposerModel) {
           ),
         )
           .then((up) => {
-            if (hasFiles) setPendingSend(k, (was) => (was ? { ...was, pct: null } : null))
+            if (hasFiles) setPendingSend(k, (was) => (was ? { ...was, baseSeq: seqNow(), pct: null } : null))
             return call(cur.host.name, 'session.send', { session: cur.session.id, text, ...up })
           })
           .catch((e) => {

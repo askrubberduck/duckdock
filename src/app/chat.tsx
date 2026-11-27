@@ -39,6 +39,7 @@ import {
   workingText,
   callsInView,
   type OpenKey,
+  pendingMatched,
   splitUntaken,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -325,7 +326,14 @@ export function Chat({
   const older = useRef<{ h: number; first: number } | null>(null) // scrollHeight and first seq while older events load
   // Hide the optimistic bubble once hostd broadcasts its real user event; animate live user events from elsewhere
   // (never history, and never double-animate one that replaced the optimistic bubble).
-  const showPending = !!pendingSend && !events.some((e) => e.type === 'user' && e.seq > pendingSend.baseSeq)
+  const showPending =
+    !!pendingSend
+    && !pendingMatched(events, {
+      text: pendingSend.text,
+      baseSeq: pendingSend.baseSeq,
+      uploading: pendingSend.progress !== null,
+      attsCount: pendingSend.atts.length,
+    })
   const initSeq = useRef<number | null>(events.length ? events.at(-1)!.seq : null)
   if (initSeq.current === null && events.length && !pendingSend) initSeq.current = events.at(-1)!.seq
   const pendingBase = useRef<number | null>(null)
