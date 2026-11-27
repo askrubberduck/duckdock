@@ -92,7 +92,7 @@ test('a row the human opened stays open as new events come', async () => {
   expect(c.text()).toContain('its body')
 })
 
-test('a group restores both previews after closing and leaves the answer below', async () => {
+test('a group restores both previews after closing and folds whole once the answer comes', async () => {
   const c = await mount([
     { type: 'turn_start', turn: 1 },
     call('read-config'),
@@ -110,11 +110,10 @@ test('a group restores both previews after closing and leaves the answer below',
   await c.more([res('run-checks'), { type: 'assistant_text', text: 'The checks passed.' }])
   expect(c.text()).toContain('aria-expanded="true"')
   await c.act(() => c.opens().toggle('g:2', true))
-  expectPreview()
-  expect(c.text()).toMatch(/fold-preview.*Checking the fix\..*The checks passed\./)
+  expect(c.text()).not.toContain('fold-preview')
+  expect(c.text()).toContain('The checks passed.')
   await c.more([{ type: 'turn_end', turn: 1 }])
-  expectPreview()
-  expect(c.text()).toMatch(/fold-preview.*Checking the fix\..*The checks passed\./)
+  expect(c.text()).not.toContain('fold-preview')
 })
 
 // Regression: the running strip's Show in chat of a background command, its row still its only card.

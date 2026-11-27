@@ -188,6 +188,11 @@ test('a trailing answer stays outside the group when the turn ends or is interru
   expect(show(answer, { type: 'turn_end', turn: 1 })).toEqual(active)
   expect(show(answer, { type: 'turn_start', turn: 2 })).toEqual(active)
   expect(show(answer, call('3'))).toMatchObject([{ k: 'group', texts: 1 }])
+  // only the transcript's last entry previews closed: an answer below, or a later turn, folds it whole
+  const last = (...tail: AgentEvent[]) => collapse(groupTurns(evs(...head, ...tail))[0]!, [], true)
+  expect(last()).toMatchObject([{ k: 'group', tail: true }])
+  expect(last(answer)).toMatchObject([{ k: 'group', tail: false }, { k: 'text' }])
+  expect(collapse(groupTurns(evs(...head))[0]!)).toMatchObject([{ k: 'group', tail: false }])
 })
 
 test("a Codex approval's own row is no step", () => {

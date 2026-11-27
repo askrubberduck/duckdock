@@ -307,7 +307,7 @@ export function Chat({
   const turns = useMemo(() => {
     const ts = groupTurns(split.events),
       shown = foldThreads(
-        ts.map((turn) => collapse(turn, cuts)),
+        ts.map((turn, n) => collapse(turn, cuts, n === ts.length - 1)),
         boardRuns(cleared.events),
       ),
       prev = prevModels(cleared.events)
