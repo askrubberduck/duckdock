@@ -126,7 +126,7 @@ export async function start(home: string, factory: AdapterFactory = fake, usage?
 // hostds, a limit hostd reads at start). use(factory): this test's agent, fake again after it, read at each chat's
 // start. client(): one of it, closed after the test. After each test every project goes (its chats, workspaces and
 // line with it), then every row (fresh: a removed project's factory items stay in its tables); a test that left a
-// project, a chat or a workspace fails, naming them, and the next test gets a fresh hostd. It runs cleanup itself, after that.
+// chat or a workspace, or a project it cannot remove, fails, naming them, and the next test gets a fresh hostd. It runs cleanup itself, after that.
 export function shared() {
   let s: { path: string; stop(): Promise<void> } | undefined,
     home = '',
