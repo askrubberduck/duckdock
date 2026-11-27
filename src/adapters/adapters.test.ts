@@ -3858,7 +3858,7 @@ test('antigravity plan: RequestFeedback artifacts yield proposal on end_turn; fa
     await r.stop()
   }))
 
-test('antigravity plan permissions: bypass + plan allows reads and MCP reads, denies project edits, asks for run_command', () =>
+test('antigravity plan permissions: bypass + plan allows all but project edits, unasked', () =>
   withAgy(async (sent) => {
     const asked: { tool: string; input: unknown }[] = []
     const done = Promise.withResolvers<void>()
@@ -3876,7 +3876,7 @@ test('antigravity plan permissions: bypass + plan allows reads and MCP reads, de
     await a.send('plan-perms')
     await done.promise
     await a.stop()
-    expect(asked).toEqual([{ tool: 'run_command', input: { CommandLine: 'ls -la' } }])
+    expect(asked).toEqual([])
     expect((await sent()).filter((m) => m.answer).map((m) => [m.answer, m.result.outcome.optionId])).toEqual([
       ['p-read', 'allow'],
       ['p-mcp', 'allow'],
