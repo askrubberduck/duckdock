@@ -7,7 +7,6 @@ import { claimFor, handleOf, holdsBack, place as placeIn, unknownRoom, type Room
 
 const NOW = 1_000_000
 const O = 'github.com/o/r'
-const place = (rs: Room[], origin: string, key: string, now: number) => placeIn(rs, origin, key, now, new Set([O]))
 const proj = (p: Partial<RoomProject> = {}): RoomProject => ({
   project: asProjectId('p1'),
   origin: O,
@@ -35,34 +34,45 @@ const room = (host: string, p: Partial<RoomProject> = {}, r: Partial<Room> = {})
   ...r,
 })
 
-test('place picks the member with most room', () => {
-  expect(place([room('a', { held: 1 }), room('b')], O, 'ENG-1', NOW)).toEqual({ host: 'b' })
-  expect(place([room('a', {}, { wip: 1 }), room('b', { wip: 3, held: 1 })], O, 'ENG-1', NOW)).toEqual({ host: 'b' }) // the host's cap
-  expect(place([room('b'), room('a')], O, 'ENG-1', NOW)).toEqual({ host: 'a' }) // a tie: the name
-  expect(place([room('a', { queued: 1, wip: 3 }, { queued: 1 }), room('b')], O, 'ENG-1', NOW)).toEqual({ host: 'b' })
-  expect(place([room('a', { held: 2 })], O, 'ENG-1', NOW)).toEqual({ why: 'no member has a free place for it' })
-  expect(place([room('a', { origin: 'github.com/o/other' })], O, 'ENG-1', NOW)).toMatchObject({
-    why: expect.any(String),
-  })
-})
+const ACTIVE = new Set([O]),
+  b1 = room('b', { held: 1 }) // b: room for one
+// place: the member a key goes to, or why none. Rooms by host; the origins active in the epoch.
+test.each<[string, Room[], Set<string>, ReturnType<typeof placeIn>]>([
+  ['the member with most room', [room('a', { held: 1 }), room('b')], ACTIVE, { host: 'b' }],
+  ["the host's cap", [room('a', {}, { wip: 1 }), room('b', { wip: 3, held: 1 })], ACTIVE, { host: 'b' }],
+  ['a tie: the name', [room('b'), room('a')], ACTIVE, { host: 'a' }],
+  ['queued counts', [room('a', { queued: 1, wip: 3 }, { queued: 1 }), room('b')], ACTIVE, { host: 'b' }],
+  ['no free place', [room('a', { held: 2 })], ACTIVE, { why: 'no member has a free place for it' }],
+  ['another origin', [room('a', { origin: 'github.com/o/other' })], ACTIVE, { why: expect.any(String) }],
+  ["a key on any member's line", [room('a', { keys: ['ENG-1'], held: 2 }), room('b')], ACTIVE, { why: "on a's line" }],
+  ['a stale room report', [room('a', {}, { at: NOW - 61_000 }), b1], ACTIVE, { host: 'b' }],
+  ['a member off line', [room('a', {}, { connected: false }), b1], ACTIVE, { host: 'b' }],
+  ['a stale report alone', [room('a', {}, { at: NOW - 61_000 })], ACTIVE, { why: 'no member has a free place for it' }],
+  ['an origin not active in the epoch', [room('a')], new Set(), { why: `${O} is not active in this epoch yet` }],
+  ['a halted project', [room('a', { halted: true }), b1], ACTIVE, { host: 'b' }],
+  [
+    "a builder's agent with no account",
+    [room('a', { builder: { agent: 'claude', account: null } }), b1],
+    ACTIVE,
+    { host: 'b' },
+  ],
+  [
+    "the builder's provider out",
+    [room('a', {}, { out: [{ agent: 'claude', account: 'a@b' }] }), b1],
+    ACTIVE,
+    { host: 'b' },
+  ],
+  ['a project without the factory', [room('a', { factory: false }), b1], ACTIVE, { host: 'b' }],
+  [
+    'a member another hub took',
+    [room('a', {}, { mine: false, hub: { name: 'other', epoch: 2 } }), b1],
+    ACTIVE,
+    { host: 'b' },
+  ],
+  ['a free member with room', [room('a'), b1], ACTIVE, { host: 'a' }],
+])('place: %s', (_, rooms, active, want) => expect(placeIn(rooms, O, 'ENG-1', NOW, active)).toEqual(want))
 
-test("a key on any member's line is not placed", () => {
-  expect(place([room('a', { keys: ['ENG-1'], held: 2 }), room('b')], O, 'ENG-1', NOW)).toEqual({
-    why: "on a's line",
-  })
-})
-
-test('a stale room report is no candidate', () => {
-  expect(place([room('a', {}, { at: NOW - 61_000 }), room('b', { held: 1 })], O, 'ENG-1', NOW)).toEqual({ host: 'b' })
-  expect(place([room('a', {}, { connected: false }), room('b', { held: 1 })], O, 'ENG-1', NOW)).toEqual({ host: 'b' })
-  expect(place([room('a', {}, { at: NOW - 61_000 })], O, 'ENG-1', NOW)).toEqual({
-    why: 'no member has a free place for it',
-  })
-})
-
-test('an origin not active in the epoch has no candidate', () => {
-  expect(placeIn([room('a')], O, 'ENG-1', NOW, new Set())).toEqual({ why: `${O} is not active in this epoch yet` })
-  // active once every member that may have it joined in the epoch: one off line holds back only its origins
+test('an origin is active once every member that may have it joined: one off line holds back only its origins', () => {
   const off = room('a', {}, { mine: false, connected: false })
   expect([holdsBack([off, room('b')], O), holdsBack([off, room('b')], 'github.com/o/other')]).toEqual(['a', null])
   expect(holdsBack([unknownRoom('a'), room('b')], 'github.com/o/other')).toBe('a') // never reported: any origin's
@@ -89,17 +99,6 @@ test('a claim ask: held by its host alone, moving to its target alone, releasing
     [{ holder: 'b' }, { grant: true }],
     [{ holder: 'a, b' }, { holder: 'a, b' }],
   ])
-})
-
-test('a halted project or a missing agent account is not a candidate', () => {
-  const one = (p: Partial<RoomProject>, r: Partial<Room> = {}) =>
-    place([room('a', p, r), room('b', { held: 1 })], O, 'ENG-1', NOW)
-  expect(one({ halted: true })).toEqual({ host: 'b' })
-  expect(one({ builder: { agent: 'claude', account: null } })).toEqual({ host: 'b' })
-  expect(one({}, { out: [{ agent: 'claude', account: 'a@b' }] })).toEqual({ host: 'b' })
-  expect(one({ factory: false })).toEqual({ host: 'b' })
-  expect(one({}, { mine: false, hub: { name: 'other', epoch: 2 } })).toEqual({ host: 'b' }) // another hub took it
-  expect(one({})).toEqual({ host: 'a' })
 })
 
 const A1 = asSessionId('a1'),

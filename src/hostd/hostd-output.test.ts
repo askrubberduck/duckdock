@@ -1,19 +1,9 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import type { SessionEvent } from '../protocol.ts'
-import { cleanup, temp, start, client, waitStatus, chat, until, types } from './hostd-harness.ts'
-import { outputTail } from './sessions-turns.ts'
+import { chat, cleanup, client, start, temp, types, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
-
-test('outputTail: the last lines, a \\r-redrawn line as it shows last, capped', () => {
-  expect(outputTail('a\nb\n')).toBe('a\nb')
-  expect(outputTail(Array.from({ length: 30 }, (_, i) => i).join('\n'))).toBe(
-    Array.from({ length: 10 }, (_, i) => i + 20).join('\n'),
-  )
-  expect(outputTail('x\n 10%\r 50%\r100%\r\ndone\r\n')).toBe('x\n100%\ndone')
-  expect(outputTail('y'.repeat(5000)).length).toBe(4096)
-})
 
 const outs = (c: Awaited<ReturnType<typeof client>>, session: string) =>
   c.notes

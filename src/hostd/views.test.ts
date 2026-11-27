@@ -4,8 +4,6 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { buildingIn, feed } from '../client/views.ts'
-import { asProjectId } from '../ids.ts'
 import type { Project, Workspace } from '../protocol.ts'
 import { cleanup, client, repo, start, temp } from './hostd-harness.ts'
 import { checkProject } from './settings.ts'
@@ -140,12 +138,4 @@ test('serves started together: two views never share a port, one view twice spaw
   expect(a1).not.toBe(b1)
   expect([a1, b1]).toContain(w.port! + 9)
   expect(readFileSync(join(w.dir, 'spawns-a'), 'utf8')).toBe('x\n')
-})
-
-test("a client forgets a view a project's list no longer has: nothing left to read again", () => {
-  const item = (views: object[]) => ({ project: 'p', key: 'K-1', views }) as never
-  feed('h', [item([{ name: 'm', state: 'building', stage: 'gate' }])], asProjectId('p'))
-  expect(buildingIn()).toEqual([{ host: 'h', project: asProjectId('p') }])
-  feed('h', [item([])], asProjectId('p'))
-  expect(buildingIn()).toEqual([])
 })

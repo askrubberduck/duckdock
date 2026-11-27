@@ -19,15 +19,19 @@ import {
 } from './hostd-harness.ts'
 
 afterEach(cleanup)
+
 // The account resolves from the agent's env, which includes hostd's own: a key there means no `claude` run.
 const savedKey = process.env.ANTHROPIC_API_KEY
+
 beforeAll(() => void (process.env.ANTHROPIC_API_KEY = 'test'))
+
 afterAll(
   () =>
     void (savedKey === undefined ? delete process.env.ANTHROPIC_API_KEY : (process.env.ANTHROPIC_API_KEY = savedKey)),
 )
 
 const all = { from: 0, to: Date.now() + 86_400_000, by: 'day' as const, tz: 'UTC' }
+
 const T = (i: number, o: number) => ({ in: i, out: o, cacheRead: 0, cacheWrite: 0 })
 
 async function turn(
@@ -87,24 +91,19 @@ test('archiving keeps the rows, as archived', async () => {
   expect((await c.call<UsageReport>('usage.report', all)).rows.map((r) => r.state)).toEqual(['archived'])
 })
 
-test('a turn with only a cost and model still records that cost', async () => {
+test('a turn with only a cost and model still records that cost; one with neither still counts its session and message', async () => {
   const m = manual()
   const c = await client((await start(await temp(), m.factory)).path)
   const s = await chat(c, await temp(), 'folder', { agent: 'claude' })
   await turn(m, c, s.id, { type: 'turn_complete', costUsd: 0.25, model: 'some-model' })
-  const r = await c.call<UsageReport>('usage.report', all)
-  expect(r.rows.map((x) => [x.model, x.costUsd, x.tokens])).toEqual([['some-model', 0.25, T(0, 0)]])
-})
-
-test('a turn without usage or cost still counts its session and message', async () => {
-  const m = manual()
-  const c = await client((await start(await temp(), m.factory)).path)
-  const s = await chat(c, await temp(), 'folder', { agent: 'antigravity' })
-  await turn(m, c, s.id, { type: 'turn_complete' })
-  const r = await c.call<UsageReport>('usage.report', all)
-  expect(r.rows.map((x) => [x.model, x.sessions, x.messages, x.tokens, x.unpriced])).toEqual([
-    ['unknown', 1, 1, T(0, 0), true],
-  ])
+  const g = await chat(c, await temp(), 'folder', { agent: 'antigravity' })
+  await turn(m, c, g.id, { type: 'turn_complete' })
+  const rows = (await c.call<UsageReport>('usage.report', all)).rows
+  const of = (model: string) => rows.find((x) => x.model === model)!
+  expect(rows).toHaveLength(2)
+  expect([of('some-model').costUsd, of('some-model').tokens]).toEqual([0.25, T(0, 0)])
+  const bare = of('unknown')
+  expect([bare.sessions, bare.messages, bare.tokens, bare.unpriced]).toEqual([1, 1, T(0, 0), true])
 })
 
 test("a turn's row is written at its end, its account pending until known; one a stopped hostd left is resolved at the next start", async () => {

@@ -9,7 +9,7 @@ import { mapClaudeMessage } from './claude.ts'
 import { mapCodexNotification } from './codex.ts'
 import { mapOpencodeEvent, newState } from './opencode.ts'
 
-const lines = async (name: string): Promise<any[]> =>
+export const lines = async (name: string): Promise<any[]> =>
   (await Bun.file(join(import.meta.dir, 'fixtures', name)).text())
     .trim()
     .split('\n')

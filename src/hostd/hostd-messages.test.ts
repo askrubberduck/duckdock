@@ -4,9 +4,34 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fake, fakeSends } from '../adapters/fake.ts'
-import type { AdapterStart, Post, Project, Session, SessionEvent, Workspace } from '../protocol.ts'
+import {
+  type AdapterStart,
+  isKind,
+  type Post,
+  type Project,
+  type Result,
+  type Session,
+  type SessionEvent,
+  type Workspace,
+} from '../protocol.ts'
 import { openDb } from './db.ts'
-import { cleanup, client, repo, servers, start, temp, until, waitStatus } from './hostd-harness.ts'
+import {
+  aTick,
+  chat,
+  cleanup,
+  client,
+  killable,
+  manual,
+  moveRig,
+  repo,
+  seats,
+  servers,
+  start,
+  temp,
+  types,
+  until,
+  waitStatus,
+} from './hostd-harness.ts'
 
 // session.start's task is the one message event a chat gets now (hostd-dispatch.test.ts makes it); here it is stored
 // while hostd is down, as a start left it, so each test pins deliver's handling of it.
@@ -419,4 +444,85 @@ test('a redrive that fails still settles the message as sent, and the chat says 
   expect(evs.findLast((e) => e.type === 'error')).toMatchObject({
     message: expect.stringContaining('could not send it again (no agent today)'),
   })
+})
+
+test("a send killed after the agent's receipt is sent again once at start, and a retry with its rid adds no third", async () => {
+  const home = await temp()
+  let h = await killable(home)
+  const from = await chat(h.c, await temp(), 'folder'),
+    to = await chat(h.c, await temp(), 'folder')
+  // A send with its rid: done with its user event, so after the kill its retry sends nothing.
+  const send = { session: to.id, text: 'plain', rid: 'r-send' }
+  await h.c.call('session.send', send)
+  await until(() => h.sent().includes('plain') || null, 5000, 'the plain send')
+  await h.kill()
+  const db = openDb(home) // session.start's task, waiting in to
+  db.appendEvent(to.id, {
+    type: 'message',
+    id: 'm1',
+    from: from.id,
+    fromTitle: from.title,
+    workspace: 'w',
+    text: 'task',
+  })
+  db.close()
+  // The agent gets the task and never answers: hostd is killed before it hears the receipt.
+  h = await killable(home, { hold: true })
+  const deliver = { session: to.id, id: 'm1', deliver: true, rid: 'r-deliver' }
+  void h.c.call('session.deliver', deliver).catch(() => {})
+  const tasks = () => h.sent().filter((x) => x.includes('task')).length
+  await until(() => tasks() === 1 || null, 5000, 'the task sent')
+  await h.kill()
+  h = await killable(home) // its start sends the task again
+  await until(() => tasks() === 2 || null, 5000, 'the task sent again at start')
+  expect(isKind(await h.c.call('session.deliver', deliver).catch((e: unknown) => e), 'unknown')).toBe(true)
+  expect(await h.c.call('session.send', send)).toEqual({})
+  await Bun.sleep(200)
+  expect([tasks(), h.sent().filter((x) => x === 'plain').length]).toEqual([2, 1])
+  await h.kill()
+})
+
+test('a shutdown with hold: its next start resends no cut delivery and halts the factory; the start after is as ever', async () => {
+  const home = await temp(),
+    m = manual()
+  let c = await client((await start(home, m.factory)).path)
+  const { src } = await moveRig()
+  const p = await c.call<Project>('project.add', { path: src })
+  await c.call('settings.setLocal', { project: p.id, patch: { factory: seats(0) } })
+  const from = await chat(c, await temp(), 'folder'),
+    to = await chat(c, await temp(), 'folder')
+  const stop = async (hold?: true) => {
+    await c.call('host.shutdown', { force: true, ...(hold && { hold }) })
+    c.close()
+    await servers.at(-1)!.stop() // the one the shutdown stops
+  }
+  await stop(true)
+  // A delivery the stop cut after the agent took it: its relay stored, its resolution not.
+  const db = openDb(home)
+  db.appendEvent(to.id, {
+    type: 'message',
+    id: 'm1',
+    from: from.id,
+    fromTitle: from.title,
+    workspace: 'w',
+    text: 'task',
+  })
+  db.appendEvent(to.id, { type: 'user', text: 'task', relay: 'm1' })
+  db.close()
+  const halted = async () =>
+    (await c.call<Result<'factory.list'>>('factory.list', { project: p.id })).halted[p.id]?.by ?? null
+  c = await client((await start(home, m.factory)).path)
+  expect(await halted()).toBe('the human')
+  await aTick()
+  const row = (await c.call<Session[]>('session.list')).find((x) => x.id === to.id)!
+  expect([m.seen.sends, row.status, row.pending]).toEqual([[], 'idle', 1])
+  expect(types(await c.call<SessionEvent[]>('session.events', { session: to.id, since: 0 })).slice(-2)).toEqual([
+    'message',
+    'user',
+  ])
+  await c.call('factory.halt', { project: p.id, on: false }) // the human lifts it
+  await stop()
+  c = await client((await start(home, m.factory)).path) // the hold was taken: this start resends, halts nothing
+  await until(() => (m.seen.sends.some((t) => t.includes('task')) ? true : null), 5000, 'the task sent again')
+  expect(await halted()).toBeNull()
 })

@@ -3,21 +3,19 @@ import { afterEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import { fake, fakeSends } from '../adapters/fake.ts'
-import { asSessionId } from '../ids.ts'
 import {
-  BOARD_DEPTH,
-  AGENT_METHODS,
-  BOARD_WAKES,
-  MAX_MESSAGE,
   type AdapterStart,
+  AGENT_METHODS,
+  BOARD_DEPTH,
+  BOARD_WAKES,
   type BoardChat,
   type Channel,
+  MAX_MESSAGE,
   type Post,
   type Project,
   type Session,
   type SessionEvent,
   type Workspace,
-  tagsIn,
 } from '../protocol.ts'
 import { cleanup, client, repo, servers, start, temp, until, waitStatus } from './hostd-harness.ts'
 
@@ -25,6 +23,7 @@ afterEach(cleanup)
 
 const WAKE = /^(Post on the project feed by |The human posted this on the project feed)/
 const wakes = () => fakeSends.filter((s) => WAKE.test(s.text)).map((s) => s.text)
+
 // The origin of a chat's latest user event: whom hostd says it is from.
 const lastOrigin = (es: SessionEvent[]) => es.findLast((e) => e.type === 'user')?.origin
 
@@ -72,12 +71,6 @@ async function rig(perm: { a?: string; b?: string } = {}) {
   return { c, p, q, a, b, x, evs, post, busy, allow, home, agent, factory, starts, chat }
 }
 
-test("every chat's instructions carry the board's rules", async () => {
-  const { starts } = await rig()
-  expect(starts.length).toBeGreaterThan(0)
-  for (const o of starts) expect(o.instructions).toContain('duckdock feed:')
-})
-
 test("a reply is about its post's tickets: it gets their tags, a longer key it names besides", async () => {
   const { a, b, post } = await rig()
   const p = await post(a.token, 'see #ENG-1')
@@ -87,26 +80,18 @@ test("a reply is about its post's tickets: it gets their tags, a longer key it n
   ])
 })
 
-test('tagsIn: @<chat id> of the project, @human, #KEY upper-cased; each once; mail and unknown ids are no tags', () => {
-  const s1 = asSessionId('s1'),
-    s2 = asSessionId('s2')
-  expect(
-    tagsIn(
-      'see #dd-7 and @s1, @s9 @human @s1 a@s2 #DD-7',
-      new Map([
-        [s1, s1],
-        [s2, s2],
-      ]),
-    ),
-  ).toEqual([{ kind: 'ticket', ref: 'DD-7' }, { kind: 'chat', ref: s1 }, { kind: 'human' }])
-})
-
 test("a post is stored with its tags; board.read gives others' posts since the cursor, then none", async () => {
   const { c, a, b, x, post } = await rig()
-  const r = await post(a.token, `on #dd-7: @${b.id} look; @${x.id} @${a.id} @human`)
+  // a mail address (a@<id>) and an unknown id are no tags
+  const mail = await post(a.token, `mail a@${b.id}, ask @unknown`)
+  expect(mail.tags).toEqual([])
+  const r = await post(a.token, `on #dd-7: @${b.id} look; @${x.id} @${a.id} @human @${b.id} #DD-7`) // each tag once
   expect(r.tags).toEqual([{ kind: 'ticket', ref: 'DD-7' }, { kind: 'chat', ref: b.id }, { kind: 'human' }])
   expect(r.author).toEqual({ kind: 'chat', id: a.id, title: a.title, handle: a.handle })
-  expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts.map((p) => p.id)).toEqual([r.id])
+  expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts.map((p) => p.id)).toEqual([
+    mail.id,
+    r.id,
+  ])
   expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts).toEqual([])
   expect((await c.call<{ posts: Post[] }>('board.read', { token: a.token })).posts).toEqual([]) // its own
   expect((await c.call<{ posts: Post[] }>('board.read', { token: x.token })).posts).toEqual([]) // another project's board
@@ -366,9 +351,12 @@ test('over BOARD_WAKES wakes of one chat in the window: the rest are stored, not
 
 test('a hidden post, or one by a muted chat, wakes nobody; hidden while queued: dropped', async () => {
   const { c, a, b, post, busy, allow } = await rig({ b: 'ask' })
+  const muted = async () => (await c.call<Session[]>('session.list', {})).find((s) => s.id === a.id)!.muted
   await c.call('board.mute', { session: a.id, muted: true })
+  expect(await muted()).toBe(true) // Session.muted on the wire
   await post(a.token, `@${b.id} muted`)
   await c.call('board.mute', { session: a.id, muted: false })
+  expect(await muted()).toBeUndefined()
   const ask = await busy(b.id)
   const r = await post(a.token, `@${b.id} hide me`)
   await c.call('board.hide', { id: r.id, hidden: true })
@@ -457,15 +445,6 @@ test('a post lists the chats it woke, and is not stopped', async () => {
   const [listed] = await c.call<Post[]>('board.list', { project: p.id })
   expect(listed!.woke).toEqual([b.id])
   expect(listed!.stopped).toBe(false)
-})
-
-test('a muted chat is Session.muted on the wire until unmuted', async () => {
-  const { c, a } = await rig()
-  const muted = async () => (await c.call<Session[]>('session.list', {})).find((s) => s.id === a.id)!.muted
-  await c.call('board.mute', { session: a.id, muted: true })
-  expect(await muted()).toBe(true)
-  await c.call('board.mute', { session: a.id, muted: false })
-  expect(await muted()).toBeUndefined()
 })
 
 test("Project.boardYou counts posts tagging @human since the human's board.seen; hidden ones drop out", async () => {

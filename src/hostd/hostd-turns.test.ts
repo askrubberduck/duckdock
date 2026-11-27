@@ -3,28 +3,25 @@ import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { type Call, moveWorkspace } from '../client/move.ts'
 import { chatMark } from '../client/store.ts'
 import type { AdapterEvent, AdapterFactory, AdapterStart, Session, SessionEvent, Workspace } from '../protocol.ts'
 import { createBlobs, MAX_LIVE } from './blob.ts'
 import { git } from './git.ts'
 import {
-  cleanup,
-  servers,
-  temp,
-  repo,
-  start,
-  client,
-  waitStatus,
   chat,
-  withClaudeDir,
   claudeTranscript,
+  cleanup,
+  client,
   M1,
-  said,
-  until,
-  twoHosts,
-  caller,
   manual,
+  repo,
+  said,
+  servers,
+  start,
+  temp,
+  until,
+  waitStatus,
+  withClaudeDir,
 } from './hostd-harness.ts'
 import { limits } from './server.ts'
 import { idleLimits } from './sessions-turns.ts'
@@ -622,32 +619,6 @@ test('blobs a dead move left behind expire after an hour, on the next create', a
   b.create()
   expect(existsSync(join(tmp, `blob-${tokens[0]}`))).toBe(false)
   expect(existsSync(b.path(tokens[2]!))).toBe(true)
-})
-
-test('workspace.import: the move keeps baseBranch', async () => {
-  const { src, a, b, pb } = await twoHosts()
-  const sa = await chat(a, src, 'worktree')
-  expect(sa.workspace.baseBranch).toBeString()
-  const r = await moveWorkspace(caller(a, b), 'a', 'b', { workspace: sa.workspace.id, project: pb.id })
-  expect((r as { workspace: Workspace }).workspace.baseBranch).toBe(sa.workspace.baseBranch)
-  a.close()
-  b.close()
-})
-
-test('workspace.import: a baseBranch that is no branch is not taken (the default instead)', async () => {
-  const { src, a, b, pb } = await twoHosts()
-  const sa = await chat(a, src, 'worktree')
-  const call = caller(a, b)
-  const bent = ((host: string, method: string, params: any) =>
-    call(
-      host as never,
-      method as never,
-      (method === 'workspace.import' ? { ...params, meta: { ...params.meta, baseBranch: '-x' } } : params) as never,
-    )) as Call
-  const r = await moveWorkspace(bent, 'a', 'b', { workspace: sa.workspace.id, project: pb.id })
-  expect((r as { workspace: Workspace }).workspace.baseBranch).toBeNull()
-  a.close()
-  b.close()
 })
 
 test('a running background task or shell run makes a workspace busy; force stops them', async () => {

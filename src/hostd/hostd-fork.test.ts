@@ -1,9 +1,14 @@
+// A chat's history moved on: a fork (native or by a handoff), /clear, a rewind, and what the next send carries.
 import { afterEach, expect, test } from 'bun:test'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-import { fakeForks, fakeSends } from '../adapters/fake.ts'
-import type { Session, SessionEvent } from '../protocol.ts'
-import { FORKED_EARLIER } from './handoff.ts'
-import { chat, cleanup, client, manual, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { fake, fakeForks, fakeSends } from '../adapters/fake.ts'
+import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
+import { git } from './git.ts'
+import { FORKED_EARLIER, handoffText, liveEvents } from './handoff.ts'
+import { chat, cleanup, client, manual, repo, servers, start, temp, types, until, waitStatus } from './hostd-harness.ts'
+import { startServer } from './server.ts'
 
 afterEach(cleanup)
 
@@ -125,5 +130,405 @@ test("a fork's permission set after session.commands started its agent: that age
   await c.call('session.send', { session: f.id, text: 'go on' })
   await until(() => m.seen.starts.length > n, 5000, 'a new start')
   expect(m.seen.starts.at(-1)).toMatchObject({ permission: 'ask' })
+  c.close()
+})
+
+test("a plan's answer says its outcome: handed off names the chat that runs it, whose first message mirrors it; a deny keeps its reason", async () => {
+  const server = await start(await temp())
+  const c = await client(server.path)
+  const s = await chat(c, await repo(), 'worktree', { permission: 'ask' })
+  const create = (from: string) =>
+    c.call<Session>('session.create', {
+      workspace: s.workspace.id,
+      agent: 'claude',
+      from,
+      prompt: 'Implement this plan:\n\n1. do it',
+    })
+  const stale = { kind: 'stale' }
+  const before = (await c.call<Session[]>('session.list')).length
+  await expect(create(s.id)).rejects.toMatchObject(stale) // no plan waits: no chat to run one
+  await expect(create('nope')).rejects.toThrow('no session nope')
+  expect(await c.call<Session[]>('session.list')).toHaveLength(before)
+  // the plan's ask: its id, and the seq after which its answer comes
+  const ask = async () => {
+    await c.call('session.send', { session: s.id, text: '!plan' })
+    await waitStatus(c, s.id, 'needs-approval')
+    const e = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).findLast(
+      (x) => x.type === 'approval_request',
+    )!
+    return { id: (e as Extract<SessionEvent, { type: 'approval_request' }>).id, seq: e.seq }
+  }
+  const since = async (seq: number) =>
+    (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).filter((e) => e.seq > seq)
+  const { id: p, seq: at } = await ask()
+  const n = await create(s.id)
+  expect(n.handoffFrom).toBe(s.id)
+  const other = await chat(c, await repo(), 'folder')
+  const to = (decision: 'allow' | 'deny', id: string) =>
+    c.call('session.approve', { session: s.id, id: p, decision, message: 'stop here', to: id })
+  // not the chat this hand-off made, itself, or not a deny
+  for (const [d, id] of [
+    ['deny', 'nope'],
+    ['deny', s.id],
+    ['deny', other.id],
+    ['allow', n.id],
+  ] as const)
+    await expect(to(d, id)).rejects.toMatchObject(stale)
+  await to('deny', n.id)
+  await waitStatus(c, s.id, 'idle')
+  const out = await since(at)
+  expect(out.find((e) => e.type === 'handoff')).toMatchObject({ to: n.id, agent: 'claude' })
+  expect(out.find((e) => e.type === 'approval_resolved')).toMatchObject({ decision: 'deny', to: n.id })
+  expect(out.find((e) => e.type === 'approval_resolved')).not.toHaveProperty('message') // the agent's alone
+  expect(types(out)).not.toContain('user')
+  const first = (await c.call<SessionEvent[]>('session.events', { session: n.id, since: 0 })).find(
+    (e) => e.type === 'user',
+  )
+  expect(first).toMatchObject({ text: 'Implement this plan:\n\n1. do it', planFrom: s.id })
+  await expect(create(s.id)).rejects.toMatchObject(stale) // a retry once answered runs no plan twice
+
+  const again = await ask()
+  await c.call('session.approve', {
+    session: s.id,
+    id: again.id,
+    decision: 'deny',
+    message: 'ask about the hub first',
+  })
+  await waitStatus(c, s.id, 'idle')
+  const denied = await since(again.seq)
+  expect(denied.find((e) => e.type === 'approval_resolved')).toMatchObject({
+    decision: 'deny',
+    message: 'ask about the hub first',
+  })
+  expect(types(denied)).not.toContain('user') // the reason is on the plan, not a bubble of its own
+})
+
+test("a fork's agent changes before its first message; that send's context is stored apart from its text and reaches the agent first", async () => {
+  const src = await repo()
+  const server = await start(await temp())
+  const c = await client(server.path)
+  const s = await chat(c, src, 'worktree', { permission: 'ask' })
+  await c.call('session.events', { session: s.id, since: 0 })
+  await c.call('session.send', { session: s.id, text: 'first ask' })
+  await waitStatus(c, s.id, 'needs-approval')
+  const req = c.events(s.id).find((e) => e.type === 'approval_request')!
+  await c.call('session.approve', { session: s.id, id: (req as any).id, decision: 'allow' })
+  await waitStatus(c, s.id, 'idle')
+  const todos = [
+    { text: 'step 1', status: 'done' },
+    { text: 'step 2', status: 'pending' },
+  ]
+  await c.call('session.send', { session: s.id, text: `!todos ${JSON.stringify(todos)}` })
+  await waitStatus(c, s.id, 'idle')
+  await c.call('session.send', { session: s.id, text: 'second ask' })
+  await waitStatus(c, s.id, 'needs-approval')
+  await c.call('session.approve', {
+    session: s.id,
+    id: (c.events(s.id).findLast((e) => e.type === 'approval_request') as any).id,
+    decision: 'deny',
+  })
+  await waitStatus(c, s.id, 'idle')
+  const refused = "a chat's agent changes only before its first message after a fork"
+  await expect(c.call('session.configure', { session: s.id, agent: 'codex' })).rejects.toThrow(refused) // not a fork
+
+  const last = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.lastSeq
+  const f = await c.call<Session>('session.fork', { session: s.id, seq: last })
+  expect(f).toMatchObject({ agent: 'claude', agentOpen: true, handoffFrom: s.id })
+  // the same agent with a permission: that permission alone
+  expect(await c.call('session.configure', { session: f.id, agent: 'claude', permission: 'bypass' })).toMatchObject({
+    agent: 'claude',
+    permission: 'bypass',
+    title: 'first ask · fork',
+  })
+  const h = await c.call<Session>('session.configure', { session: f.id, agent: 'codex', permission: 'bypass' })
+  expect(h).toMatchObject({ agent: 'codex', title: 'first ask · fork · codex', permission: 'bypass', agentOpen: true })
+  await c.call('session.events', { session: h.id, since: 0 })
+  await c.call('session.send', { session: h.id, text: 'now add tests' })
+  await waitStatus(c, h.id, 'idle')
+  const evs = await c.call<SessionEvent[]>('session.events', { session: h.id, since: 0 })
+  const first = evs.findLast((e) => e.type === 'user') as Extract<SessionEvent, { type: 'user' }>
+  expect(first.text).toBe('now add tests')
+  const text = first.context!
+  expect(text).toStartWith('You continue a chat that claude (fake-default) started in this workspace.')
+  const order = [
+    "  HUMAN: the human's requests to this chat. They still stand.",
+    '  PREVIOUS AGENT (claude): the earlier agent, not you. Check its claims.',
+    '== where it stopped ==\nLast request of the human: second ask\nOpen todos: step 2\nLast reply of the previous agent: echo: second ask',
+    'HUMAN: first ask',
+    '--- turn 1 ---',
+    'PREVIOUS AGENT (claude): echo: first ask',
+    '[tool write] fake.txt',
+    '[approval asked: write fake.txt]',
+    '[approval: allow]',
+    '  -> ok: ok',
+    '--- turn 1 end: 1 file(s) +1 -0 (fake.txt) ---',
+    'HUMAN: second ask',
+    '[approval: deny]',
+    '  -> error: denied',
+    'git status --short:\n?? fake.txt',
+  ]
+  const at = order.map((x) => text.indexOf(x))
+  expect(at.every((i) => i >= 0)).toBe(true)
+  expect(at).toEqual([...at].sort((a, b) => a - b))
+  expect(text).toEndWith("The human's instruction:")
+  expect(text).not.toContain('now add tests')
+  // the agent got the context, then the human's text (fake echoes what it got)
+  const got = evs.findLast((e) => e.type === 'assistant_text') as Extract<SessionEvent, { type: 'assistant_text' }>
+  expect(got.text).toBe(`echo: ${text}\n\nnow add tests`)
+
+  const now = (await c.call<Session[]>('session.list')).find((x) => x.id === h.id)!
+  expect(now.agentOpen).toBeUndefined()
+  await expect(c.call('session.configure', { session: h.id, agent: 'claude' })).rejects.toThrow(refused)
+  await expect(c.call('session.configure', { session: h.id, permission: 'ask' })).rejects.toThrow(
+    'permission changes only with agent',
+  )
+  // a fork of the fork: its context names the agent that wrote it
+  const g = await c.call<Session>('session.fork', { session: h.id, seq: now.lastSeq })
+  expect((await c.call<Session>('session.configure', { session: g.id, agent: 'claude' })).agent).toBe('claude')
+  await c.call('session.send', { session: g.id, text: '' })
+  await waitStatus(c, g.id, 'idle')
+  const ctx = (
+    (await c.call<SessionEvent[]>('session.events', { session: g.id, since: 0 })).findLast(
+      (e) => e.type === 'user',
+    ) as any
+  ).context as string
+  expect(ctx).toStartWith('You continue a chat that codex')
+  expect(ctx).toEndWith("Continue the human's last request above.")
+  c.close()
+})
+
+test("/clear: a cleared marker, the agent's new session id kept, a fork's context starting after it", async () => {
+  const server = await start(await temp())
+  const c = await client(server.path)
+  const s = await chat(c, await repo(), 'worktree')
+  await c.call('session.events', { session: s.id, since: 0 })
+  await c.call('session.send', { session: s.id, text: 'before the clear' })
+  await waitStatus(c, s.id, 'idle')
+  const old = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.agentSessionId
+  await c.call('session.send', { session: s.id, text: '/clear' })
+  await waitStatus(c, s.id, 'idle')
+  await c.call('session.send', { session: s.id, text: 'after the clear' })
+  await waitStatus(c, s.id, 'idle')
+  const evs = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+  expect(types(evs).slice(types(evs).indexOf('cleared') - 2)).toEqual([
+    'user',
+    'turn_start',
+    'cleared',
+    'turn_end',
+    'user',
+    'turn_start',
+    'assistant_text',
+    'tool_call',
+    'tool_result',
+    'turn_end',
+  ])
+  const now = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.agentSessionId
+  expect(old).toStartWith('fake-')
+  expect(now).toStartWith('fake-')
+  expect(now).not.toBe(old)
+  const text = handoffText({ agent: 'claude', events: evs, status: null })
+  expect(text).toContain('HUMAN: after the clear')
+  expect(text).not.toContain('before the clear')
+  expect(text).not.toContain('/clear')
+  c.close()
+})
+
+test('session.rewind: later events rewound away, the agent session dropped; the next send carries the transcript up to seq; refused mid-turn, a fork not', async () => {
+  const server = await start(await temp())
+  const c = await client(server.path)
+  const s = await chat(c, await repo(), 'worktree', { permission: 'ask' })
+  await c.call('session.events', { session: s.id, since: 0 })
+  const allow = async () => {
+    await waitStatus(c, s.id, 'needs-approval')
+    await c.call('session.approve', {
+      session: s.id,
+      id: (c.events(s.id).findLast((e) => e.type === 'approval_request') as any).id,
+      decision: 'allow',
+    })
+    await waitStatus(c, s.id, 'idle')
+  }
+  await c.call('session.send', { session: s.id, text: 'keep me' })
+  await waitStatus(c, s.id, 'needs-approval')
+  await expect(c.call('session.rewind', { session: s.id, seq: 1 })).rejects.toThrow(
+    'finish or interrupt the turn first',
+  )
+  expect(await c.call<Session>('session.fork', { session: s.id, seq: 1 })).toMatchObject({ handoffFrom: s.id }) // a fork is not
+  await c.call('session.approve', {
+    session: s.id,
+    id: (c.events(s.id).findLast((e) => e.type === 'approval_request') as any).id,
+    decision: 'allow',
+  })
+  await waitStatus(c, s.id, 'idle')
+  const at = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).findLast(
+    (e) => e.type === 'turn_end',
+  )!.seq
+  await c.call('session.send', { session: s.id, text: 'drop me' })
+  await allow()
+  const before = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!
+  await expect(c.call('session.rewind', { session: s.id, seq: before.lastSeq })).rejects.toThrow('before its last')
+  await expect(c.call('session.rewind', { session: s.id, seq: 0 })).rejects.toThrow('seq must be an event')
+  const r = await c.call<Session>('session.rewind', { session: s.id, seq: at })
+  expect(r).toMatchObject({ agentSessionId: null, status: 'idle', lastSeq: before.lastSeq + 1 })
+  expect((await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).at(-1)).toMatchObject({
+    type: 'rewound',
+    to: at,
+  })
+  await expect(c.call('session.fork', { session: s.id, seq: at + 1 })).rejects.toThrow('was rewound away')
+  const n = fakeSends.length
+  await c.call('session.send', { session: s.id, text: 'again' })
+  await allow()
+  const sent = fakeSends[n]!.text
+  expect(sent).toContain('HUMAN: keep me')
+  expect(sent).not.toContain('drop me')
+  expect(sent).toContain('files were NOT reverted')
+  expect(sent).toEndWith('again')
+  expect((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.agentSessionId).not.toBe(
+    before.agentSessionId,
+  )
+  await c.call('session.send', { session: s.id, text: 'plain' })
+  await allow()
+  expect(fakeSends.at(-1)!.text).toBe('plain') // once
+  c.close()
+})
+
+test("session.fork: a new chat with the events up to seq, linked both ways; to a new workspace, the source's tree as it is", async () => {
+  const src = await repo()
+  const server = await start(await temp())
+  const c = await client(server.path)
+  const s = await chat(c, src, 'worktree', { prompt: 'one' })
+  await waitStatus(c, s.id, 'idle')
+  await c.call('session.send', { session: s.id, text: 'two' })
+  await waitStatus(c, s.id, 'idle')
+  const evs = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+  const at = evs.find((e) => e.type === 'turn_end')!.seq
+  const bare = (es: SessionEvent[]) => es.map(({ session: _, ...e }) => e)
+
+  const f = await c.call<Session>('session.fork', { session: s.id, seq: at })
+  expect(f).toMatchObject({
+    agent: 'claude',
+    permission: 'bypass',
+    handoffFrom: s.id,
+    title: 'one · fork',
+    agentSessionId: null,
+    workspace: { id: s.workspace.id },
+  })
+  const fe = await c.call<SessionEvent[]>('session.events', { session: f.id, since: 0 })
+  expect(bare(fe.slice(0, -1))).toEqual(bare(evs.filter((e) => e.seq <= at)))
+  expect(fe.at(-1)).toMatchObject({ type: 'forked', from: s.id, at, seq: at + 1 })
+  expect((await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).at(-1)).toMatchObject({
+    type: 'handoff',
+    to: f.id,
+    agent: 'claude',
+  })
+  await c.call('session.configure', { session: f.id, agent: 'codex' }) // another agent takes the transcript (hostd-fork.test.ts)
+  const n = fakeSends.length
+  await c.call('session.send', { session: f.id, text: 'three' })
+  await waitStatus(c, f.id, 'idle')
+  expect(fakeSends[n]!.text).toContain('HUMAN: one')
+  expect(fakeSends[n]!.text).not.toContain('HUMAN: two')
+  expect(fakeSends[n]!.text).toContain('files were NOT reverted')
+
+  const dir = s.workspace.dir
+  writeFileSync(join(dir, 'README.md'), 'changed\n')
+  writeFileSync(join(dir, 'new.txt'), 'untracked\n')
+  await git(dir, ['add', 'README.md']) // staged: comes back unstaged
+  const g = await c.call<Session>('session.fork', { session: s.id, seq: at, newWorkspace: true })
+  const w = g.workspace
+  expect(w).toMatchObject({ mode: 'worktree', projectId: s.workspace.projectId, baseBranch: s.workspace.baseBranch })
+  expect(w.baseBranch).toBeString() // the source's, not reset to the default
+  expect(w.id).not.toBe(s.workspace.id)
+  expect(w.branch).not.toBe(s.workspace.branch)
+  expect(g).toMatchObject({ handoffFrom: s.id, title: 'one · fork', workspace: { label: 'one · fork' } }) // its duck workspace takes the chat's title
+  expect(readFileSync(join(w.dir, 'README.md'), 'utf8')).toBe('changed\n')
+  expect(readFileSync(join(w.dir, 'new.txt'), 'utf8')).toBe('untracked\n')
+  expect((await git(w.dir, ['status', '--porcelain'])).split('\n').filter(Boolean).sort()).toEqual([
+    ' M README.md',
+    '?? fake.txt',
+    '?? new.txt',
+  ])
+  expect((await git(w.dir, ['rev-parse', 'HEAD'])).trim()).toBe((await git(dir, ['rev-parse', 'HEAD'])).trim())
+  expect(await git(src, ['for-each-ref', 'refs/duckdock-checkpoints/fork-*'])).toBe('')
+  expect(bare((await c.call<SessionEvent[]>('session.events', { session: g.id, since: 0 })).slice(0, -1))).toEqual(
+    bare(evs.filter((e) => e.seq <= at)),
+  )
+  c.close()
+})
+
+test('liveEvents: rewinds compose; one to before a clear brings what preceded it back into the transcript', () => {
+  const at = (seq: number, e: AgentEvent) => ({ ...e, seq })
+  const two = [
+    at(1, { type: 'user', text: 'a' }),
+    at(2, { type: 'assistant_text', text: 'A' }),
+    at(3, { type: 'user', text: 'b' }),
+    at(4, { type: 'assistant_text', text: 'B' }),
+    at(5, { type: 'rewound', to: 2 }),
+    at(6, { type: 'user', text: 'c' }),
+    at(7, { type: 'assistant_text', text: 'C' }),
+    at(8, { type: 'rewound', to: 6 }),
+    at(9, { type: 'user', text: 'd' }),
+  ]
+  expect(liveEvents(two).map((e) => e.seq)).toEqual([1, 2, 5, 6, 8, 9])
+  const clear = [
+    at(1, { type: 'user', text: 'old' }),
+    at(2, { type: 'cleared' }),
+    at(3, { type: 'user', text: 'new' }),
+    at(4, { type: 'rewound', to: 1 }),
+  ]
+  expect(liveEvents(clear).map((e) => e.seq)).toEqual([1, 4])
+  const t = handoffText({ agent: 'claude', events: clear, status: '', earlier: true })
+  expect(t).toContain('HUMAN: old')
+  expect(t).not.toContain('HUMAN: new')
+  expect(t).toContain('files were NOT reverted')
+  expect(handoffText({ agent: 'claude', events: clear, status: '' })).toContain(
+    'The working tree already contains its changes.',
+  )
+})
+
+test('session.commands: a failed quiet start records nothing; an agent without commands spawns nothing', async () => {
+  const src = await repo()
+  const started: string[] = []
+  const server = (await startServer(
+    await temp(),
+    (a) => async (o) => (started.push(a), a === 'opencode' ? Promise.reject(new Error('opencode missing')) : fake(o)),
+  ))!
+  servers.push(server)
+  const c = await client(server.path)
+  const s = await chat(c, src, 'folder', { agent: 'opencode' })
+  expect(await c.call('session.commands', { session: s.id })).toEqual({ commands: [] })
+  expect(await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).toEqual([])
+  expect((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.status).toBe('idle')
+  const x = await c.call<Session>('session.create', {
+    workspace: s.workspace.id,
+    agent: 'antigravity',
+    permission: 'bypass',
+  })
+  expect(await c.call('session.commands', { session: x.id })).toEqual({ commands: [] })
+  expect(started).toEqual(['opencode'])
+  c.close()
+})
+
+test('opencode: context is held back from a command turn for the next plain send', async () => {
+  const src = await repo()
+  await git(src, ['branch', 'other'])
+  const server = (await startServer(await temp(), () => fake))!
+  servers.push(server)
+  const c = await client(server.path)
+  const s = await chat(c, src, 'worktree', { agent: 'opencode', prompt: 'one' })
+  await waitStatus(c, s.id, 'idle')
+  await c.call('workspace.switch', { id: s.workspace.id, branch: 'other', force: true })
+  const echoes = async () =>
+    (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).flatMap((e) =>
+      e.type === 'assistant_text' ? [e.text] : [],
+    )
+  for (const text of ['/review x', 'two']) {
+    await c.call('session.send', { session: s.id, text })
+    await waitStatus(c, s.id, 'idle')
+  }
+  expect((await echoes()).slice(1)).toEqual([
+    'echo: /review x',
+    expect.stringMatching(
+      /^echo: \[duckdock: the workspace was switched from branch \S+ to other; files changed\]\n\ntwo$/,
+    ),
+  ])
   c.close()
 })

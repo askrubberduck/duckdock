@@ -9,33 +9,66 @@ import { capHead, capRedacted, redact, redactStored, redactStream, safeAt, secre
 // A secret and a second one that is a piece of it: replacing the piece changes the length inside the first.
 const K = 'Zq7w-0123456789-mnbvcxlkjh' // shares no 6 characters with a ${secret:…} placeholder
 const secrets = { K, PREFIX_TOKEN: K.slice(1, 9) }
+
 const red = (s: string) => redact(s, secrets)
+
 const lines = secretLines(secrets)
+
 // Any 6 characters of K in a row.
 const leak = (s: string, k = K) =>
   Array.from({ length: k.length - 5 }, (_, i) => k.slice(i, i + 6)).find((f) => s.includes(f)) ?? null
 
-test('overlapping secrets: both hidden, whichever is longer, in one run', () => {
-  expect(redact('x alpha-key-0123-beta-key y', { A: 'alpha-key-0123', B: '0123-beta-key' })).toBe(
+// redact over plain text: one row a case, the secrets as given.
+test.each([
+  [
+    'overlapping secrets, both hidden',
+    'x alpha-key-0123-beta-key y',
+    { A: 'alpha-key-0123', B: '0123-beta-key' },
     'x ${secret:A}${secret:B} y',
-  )
-  expect(redact('x alpha-key-0123-beta-key-long y', { A: 'alpha-key-0123', B: '0123-beta-key-long' })).toBe(
+  ],
+  [
+    'overlapping secrets, the second longer',
+    'x alpha-key-0123-beta-key-long y',
+    { A: 'alpha-key-0123', B: '0123-beta-key-long' },
     'x ${secret:A}${secret:B} y',
-  )
-  expect(redact('aaaaaaaaaaaa', { A: 'aaaaaaaaa' })).toBe('${secret:A}') // overlapping itself
-})
-
-test('a secret holding another is replaced whole; the other alone where it stands alone', () => {
-  expect(red(`a ${K} b ${K.slice(1, 9)} c`)).toBe('a ${secret:K} b ${secret:PREFIX_TOKEN} c')
-})
-
-test('adjacent secrets, and secrets at the start and end of the text', () => {
-  const s = { A: 'first-secret', B: 'second-secret' }
-  expect(redact('first-secretsecond-secret', s)).toBe('${secret:A}${secret:B}')
-  expect(redact('first-secret mid second-secret', s)).toBe('${secret:A} mid ${secret:B}')
-  expect(redact('first-secret', s)).toBe('${secret:A}')
-  expect(redact('first-secretfirst-secret', s)).toBe('${secret:A}${secret:A}') // one run, each secret still named
-})
+  ],
+  ['a secret overlapping itself', 'aaaaaaaaaaaa', { A: 'aaaaaaaaa' }, '${secret:A}'],
+  [
+    'a secret holding another: whole; the other alone where it stands alone',
+    `a ${K} b ${K.slice(1, 9)} c`,
+    secrets,
+    'a ${secret:K} b ${secret:PREFIX_TOKEN} c',
+  ],
+  [
+    'adjacent secrets',
+    'first-secretsecond-secret',
+    { A: 'first-secret', B: 'second-secret' },
+    '${secret:A}${secret:B}',
+  ],
+  [
+    'secrets at the start and end',
+    'first-secret mid second-secret',
+    { A: 'first-secret', B: 'second-secret' },
+    '${secret:A} mid ${secret:B}',
+  ],
+  ['the whole text a secret', 'first-secret', { A: 'first-secret' }, '${secret:A}'],
+  [
+    'one secret twice in a run, each named',
+    'first-secretfirst-secret',
+    { A: 'first-secret' },
+    '${secret:A}${secret:A}',
+  ],
+  [
+    'a CRLF secret in LF text, line by line',
+    'a line-one-value\nb line-two-value\r\n',
+    { C: 'line-one-value\r\nline-two-value' },
+    'a ${secret:C:1}\nb ${secret:C:2}\r\n',
+  ],
+  ['a CRLF secret whole', 'line-one-value\r\nline-two-value', { C: 'line-one-value\r\nline-two-value' }, '${secret:C}'],
+  ['unicode around a secret kept', 'é🦆 secret-value-1 🦆ü', { S: 'secret-value-1' }, 'é🦆 ${secret:S} 🦆ü'],
+  ['unicode inside a secret', '🦆secret-🦆-value🦆', { S: 'secret-🦆-value' }, '🦆${secret:S}🦆'],
+  ['whole secrets under 8 characters not matched', 'short and true', { S: 'short', T: 'true' }, 'short and true'],
+])('redact: %s', (_, text, s, want) => expect(redact(text, s)).toBe(want))
 
 test('a multi-line secret: whole, and each line of 4+ characters with a letter or digit wherever it is; braces and blank lines kept', () => {
   const pem = '-----BEGIN KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nZm9v\n\n==\n-----END KEY-----'
@@ -46,39 +79,6 @@ test('a multi-line secret: whole, and each line of 4+ characters with a letter o
   const json = '{\n  "key": "abc",\n  "n": 1\n}'
   expect(redact('{\n  "x": 2\n}\n\n  "key": "abc",\n', { J: json })).toBe('{\n  "x": 2\n}\n\n  ${secret:J:2}\n')
   expect(secretLines({ J: json }).map(([n]) => n)).toEqual(['J', 'J:2', 'J:3'])
-})
-
-test('CRLF: a multi-line secret written with CRLF matches in LF and CRLF text, line by line and whole', () => {
-  const s = { C: 'line-one-value\r\nline-two-value' }
-  expect(redact('a line-one-value\nb line-two-value\r\n', s)).toBe('a ${secret:C:1}\nb ${secret:C:2}\r\n')
-  expect(redact('line-one-value\r\nline-two-value', s)).toBe('${secret:C}')
-})
-
-test('unicode around a secret is kept as it was', () => {
-  expect(redact('é🦆 secret-value-1 🦆ü', { S: 'secret-value-1' })).toBe('é🦆 ${secret:S} 🦆ü')
-  expect(redact('🦆secret-🦆-value🦆', { S: 'secret-🦆-value' })).toBe('🦆${secret:S}🦆')
-})
-
-test('whole secrets under 8 characters are not matched', () => {
-  expect(redact('short and true', { S: 'short', T: 'true' })).toBe('short and true')
-})
-
-test('1 MB of text, 50 secrets: well under 100 ms', () => {
-  const many = Object.fromEntries(
-    Array.from({ length: 50 }, (_, i) => [`S${i}`, `secret-${i}-${'q'.repeat(i % 20)}-value`]),
-  )
-  const text = Array.from({ length: 20_000 }, (_, i) =>
-    i % 1000 === 0 ? `line ${i} ${many[`S${i % 50}`]}\n` : `line ${i} of ordinary output here\n`,
-  )
-    .join('')
-    .padEnd(1 << 20, 'x')
-  redact(text, many) // warm
-  const t = process.threadCpuUsage() // this thread's CPU, not the wall: under load the wall counts the waits for a core
-  const r = redact(text, many)
-  const { user, system } = process.threadCpuUsage(t)
-  const ms = (user + system) / 1000
-  expect(r).not.toContain('secret-0-')
-  expect(ms).toBeLessThan(100)
 })
 
 test('capRedacted: wherever the secret lies around the cut, head or tail, no part of it is kept', () => {
@@ -136,15 +136,36 @@ test('stored text redacted again: a placeholder hostd wrote is never rewritten, 
   expect(redactStored(`${once} later-secret-1`, s, { L: 'later-secret-1' })).toBe(`${once} \${secret:L}`)
 })
 
-test('a secret overlapping itself across a long text: linear (128K characters well under 100 ms)', () => {
+// Linear time, on this thread's CPU (under load the wall counts the waits for a core).
+const cpuMs = (f: () => void) => {
+  const t = process.threadCpuUsage()
+  f()
+  const { user, system } = process.threadCpuUsage(t)
+  return (user + system) / 1000
+}
+
+test('linear: 1 MB of text with 50 secrets, and a 128K secret overlapping itself, each well under 100 ms', () => {
+  const many = Object.fromEntries(
+    Array.from({ length: 50 }, (_, i) => [`S${i}`, `secret-${i}-${'q'.repeat(i % 20)}-value`]),
+  )
+  const text = Array.from({ length: 20_000 }, (_, i) =>
+    i % 1000 === 0 ? `line ${i} ${many[`S${i % 50}`]}\n` : `line ${i} of ordinary output here\n`,
+  )
+    .join('')
+    .padEnd(1 << 20, 'x')
+  redact(text, many) // warm
+  let r = ''
+  expect(cpuMs(() => (r = redact(text, many)))).toBeLessThan(100)
+  expect(r).not.toContain('secret-0-')
   const n = 128 << 10,
     raw = 'a'.repeat(n),
-    lines = secretLines({ K: 'a'.repeat(n / 2) })
-  const t = process.threadCpuUsage()
-  expect(safeAt(raw, lines, n / 2, 'back')).toBe(0)
-  expect(redact(raw, { K: 'a'.repeat(n / 2) })).toBe('${secret:K}')
-  const { user, system } = process.threadCpuUsage(t)
-  expect((user + system) / 1000).toBeLessThan(100)
+    long = { K: 'a'.repeat(n / 2) }
+  expect(
+    cpuMs(() => {
+      expect(safeAt(raw, secretLines(long), n / 2, 'back')).toBe(0)
+      expect(redact(raw, long)).toBe('${secret:K}')
+    }),
+  ).toBeLessThan(100)
 })
 
 test("a git error keeps stderr raw, so a secret's edge whitespace still matches once redacted", async () => {
