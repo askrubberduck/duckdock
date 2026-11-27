@@ -127,6 +127,7 @@ interface Live {
   texts?: Map<string, LiveBlock> // blocks the agent is still writing (liveText), by their id
   textsDone?: Set<string> // the turn's blocks ended: a late delta of one starts none
   calls?: Set<string> // the turn's tool calls without a result yet, by their id (Session.restartCuts)
+  editCalls?: Set<string> // the turn's edit calls without a result yet: each result reads Session.turnStat again
   titling?: object // the pending auto-title call; a rename clears it, so its answer is dropped
   naming?: Promise<void> // the agent-side renames, one at a time (nameAgent)
   reviewing?: Set<string> // the asks the reviewer reads now, by id: a turn's end drops them
@@ -234,6 +235,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(l?.stale && l.adapter && (midTurn(s.status) || bg) && { newSettings: true as const }),
       ...(l?.suggestion && { suggestion: l.suggestion }),
       ...(l?.mcp?.length && { mcp: l.mcp }),
+      ...(l?.adapter
+        && midTurn(s.status)
+        && mods().turnStatOf(s.id)?.turn === l.turn && { turnStat: mods().turnStatOf(s.id) }),
       ...(l?.untaken?.length && { untaken: [...l.untaken] }),
       ...(l?.autoStop && s.permission === 'auto' && { autoStop: l.autoStop }),
       ...itemOf(s.id),
@@ -843,6 +847,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const cuts = restartCuts(l)
     if (e.type === 'tool_result') l.calls?.delete(e.id)
     if (e.type === 'tool_call') (l.calls ??= new Set()).add(e.id)
+    if (e.type === 'tool_call' && e.kind === 'edit') (l.editCalls ??= new Set()).add(e.id)
+    if (e.type === 'tool_result' && l.editCalls?.delete(e.id)) mods().turnEdited(id, l.turn)
     const ev = append(id, e)
     if (restartCuts(l) !== cuts) broadcast('session', must(id)) // a call began or ended beside a wait on the human
     if (e.type === 'todos' || e.type === 'cleared') {
@@ -902,6 +908,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     l.asks.clear()
     l.reviewing?.clear() // a review under way: its answer goes nowhere, the turn's asks went with it
     callsEnd(l)
+    l.editCalls = undefined
+    mods().turnEnded(id)
     const { agent } = must(id)
     // Written first, before any await: a chat removed during the end checkpoint must keep its usage.
     // Every turn gets a row, so its session and message count; one without usage has no tokens.
@@ -2401,7 +2409,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // The running agents' processes, each its chat (host.procs).
     agentPids: () => new Map([...lives].flatMap(([id, l]) => (l.adapter && l.pid ? [[l.pid, id] as const] : []))),
   }
+  // The turn a chat's live agent runs now (Session.turnStat's check); none between turns or without an agent.
+  const runningTurn = (id: SessionId) => {
+    const l = lives.get(id)
+    return l?.adapter && db.has(id) && midTurn(must(id).status) ? l.turn : undefined
+  }
   return {
+    runningTurn,
     rehome,
     handleIn,
     syncHandle,

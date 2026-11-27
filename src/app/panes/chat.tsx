@@ -416,6 +416,7 @@ export const chatBody = (
                                 link={chatLink}
                                 from={cur.session.handoffFrom}
                                 untaken={cur.session.untaken}
+                                turnStat={cur.session.turnStat}
                                 pendingSend={pendingSend}
                                 fork={forkAt(cur)}
                                 retry={retry || undefined}

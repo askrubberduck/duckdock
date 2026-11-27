@@ -5,7 +5,7 @@ import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMe
 
 import { boardRuns } from '../client/board.ts'
 import { useCleared } from '../client/cleared.ts'
-import { type copyHosts, fmtTime, fullTime, prevModels, tipsOn, turnFoot } from '../client/look.ts'
+import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, tipsOn, turnFoot } from '../client/look.ts'
 import { nowStep, omittedOf } from '../client/steps.ts'
 import {
   hasOlder as olderOf,
@@ -91,6 +91,27 @@ export type ForkAt = {
   back?: (seq: number) => void
   hosts: () => ReturnType<typeof copyHosts>
   copy: (seq: number, host: string, project: ProjectId) => void
+}
+
+// The running turn's files so far (Session.turnStat), as its footer will show them; a click opens its diff.
+function LiveFiles({ at, changes }: { at: NonNullable<Session['turnStat']>; changes: (turn: number) => void }) {
+  const f = statFoot(at.stat)
+  return (
+    <>
+      {' · '}
+      <button
+        className="link"
+        title={f.paths.join('\n')}
+        onClick={() => changes(at.turn)}
+      >
+        {tn('count.files', f.files)}{' '}
+        <Stat
+          add={f.add}
+          del={f.del}
+        />
+      </button>
+    </>
+  )
 }
 
 // retry: the failed last turn's Retry, the primary verb first (y, as the decision cards'). prev: the latest earlier
@@ -257,9 +278,11 @@ export function Chat({
   lane,
   quote,
   untaken,
+  turnStat,
   pendingSend,
 }: {
   untaken?: number[] // Session.untaken: sent mid-turn, not taken by the agent yet
+  turnStat?: Session['turnStat'] // the running turn's files so far, beside its time
   pendingSend?: PendingSend | null // optimistic user message while upload / session.send is in flight
   quote?: QuoteActs // a selection in it: Add to chat, Reply (sel-pop.tsx)
   asking?: Session['asking'] // a factory builder's open question (its card takes the answer: answerAsk)
@@ -650,6 +673,12 @@ export function Chat({
                     {status === 'working' && (
                       <div className="working-time">
                         <Elapsed from={lastStart} />
+                        {turnStat && turnStat.stat.length > 0 && (
+                          <LiveFiles
+                            at={turnStat}
+                            changes={changes}
+                          />
+                        )}
                       </div>
                     )}
                   </div>

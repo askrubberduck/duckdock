@@ -511,6 +511,34 @@ test("Session.mcp: the agent's troubled MCP servers, restarted by session.mcpRes
   await until(() => last()?.mcp === undefined)
 })
 
+// A running turn shows the files it changed so far, and its diff opens before it ends.
+test("Session.turnStat: the running turn's files after an edit, its diff live, gone at the turn's end", async () => {
+  const c = await client((await start(await temp())).path)
+  const s = await chat(c, await repo(), 'worktree')
+  const last = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
+  await c.call('session.send', { session: s.id, text: '!edit live line' })
+  await until(() => last()?.turnStat?.stat.length === 1)
+  expect(last().turnStat).toEqual({ turn: 1, stat: [{ path: 'fake.txt', added: 1, removed: 0 }] })
+  expect((await c.call('workspace.diff', { id: s.workspace.id, sessionId: s.id, turn: 1 })).patch).toContain(
+    '+live line',
+  )
+  const q = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).findLast(
+    (e) => e.type === 'question',
+  )!
+  await c.call('session.answer', { session: s.id, id: q.id, answers: [['yes']] })
+  await waitStatus(c, s.id, 'idle')
+  expect(last().turnStat).toBeUndefined()
+  expect((await c.call('workspace.diff', { id: s.workspace.id, sessionId: s.id, turn: 1 })).stat).toEqual([
+    { path: 'fake.txt', added: 1, removed: 0 },
+  ])
+  // the next turn shows its own files, never the last one's
+  const from = c.notes.length
+  await c.call('session.send', { session: s.id, text: '!edit next line' })
+  await until(() => last()?.turnStat?.turn === 2)
+  expect(last().turnStat!.stat).toEqual([{ path: 'fake.txt', added: 1, removed: 0 }]) // against turn 2's start
+  expect(c.notes.slice(from).some((n) => n.method === 'session' && n.params.turnStat?.turn === 1)).toBe(false)
+})
+
 test('an agent stopped with background work says why in the chat', async () => {
   const c = await h.client()
   const dir = await repo()

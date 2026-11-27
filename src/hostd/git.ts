@@ -200,6 +200,20 @@ export async function diffWorking(dir: string, base: string | null, tmpRoot: str
   return snap ? diffRange(dir, base, snap.tree) : empty
 }
 
+// diffWorking's files, without the patch (a live count reads them after each edit): numstat, no rename detection;
+// null where it has none to take (mid merge/rebase). The snapshot gives up after 10 s.
+export async function statWorking(dir: string, base: string, tmpRoot: string): Promise<DiffStat[] | null> {
+  const snap = await snapshot(dir, tmpRoot, 10_000)
+  if (!snap) return null
+  return (await git(dir, ['diff', '--no-ext-diff', '--numstat', '-z', base, snap.tree]))
+    .split('\0')
+    .filter(Boolean)
+    .map((l) => {
+      const [a, r, ...p] = l.split('\t')
+      return { path: p.join('\t'), added: Number(a) || 0, removed: Number(r) || 0 } // binary: "-"
+    })
+}
+
 // diffWorking's line totals, without the patch; null where it has none to take (mid merge/rebase).
 export async function diffSize(dir: string, base: string, tmpRoot: string) {
   const snap = await snapshot(dir, tmpRoot)

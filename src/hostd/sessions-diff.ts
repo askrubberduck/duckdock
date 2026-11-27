@@ -8,6 +8,7 @@ import {
   type Result,
   type Workspace,
   type DiffAt,
+  type DiffStat,
   type SessionId,
   type WorkspaceId,
 } from '../protocol.ts'
@@ -22,6 +23,7 @@ import {
   diffSize,
   diffWorking,
   git,
+  statWorking,
   hasRef,
   head,
   tryGit,
@@ -40,7 +42,7 @@ export type Base = { name: string; local: string | null; origin: string | null }
 
 // Workspace.diff, workspace.diff and workspace.revert.
 export function createDiff(cx: Deps, mods: () => Ctx) {
-  const { db, home, settings, must, redact } = cx
+  const { db, home, settings, must, redact, broadcast } = cx
   // A workspace's base branch and its full refs that exist here (a tag named like it would win a short name): its
   // baseBranch; else (null, or gone) the repo's default: origin/HEAD's, else main or master, else the project path's.
   async function baseOf(w: Workspace): Promise<Base | null> {
@@ -225,10 +227,49 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   }
 
   // A chat's turn n: its own edits, without what a rebase or merge onto its moved base brought in (git.ts diffRefs).
-  function turnDiff(w: Workspace, id: SessionId, n: number) {
+  // Its running turn (no end checkpoint yet): its start against the working tree, what it changed so far.
+  async function turnDiff(w: Workspace, id: SessionId, n: number) {
+    if (await running(w, id, n))
+      return diffWorking(w.dir, `refs/duckdock-checkpoints/${ref(id, n, 'start')}`, join(home, 'tmp'))
     const base = () => baseOf(w).then((b) => (b ? [b.local, b.origin].filter((r) => r !== null) : []))
     return diffRefs(w.dir, ref(id, n, 'start'), ref(id, n, 'end'), base)
   }
+  const cp = (id: SessionId, n: number, at: 'start' | 'end') => `refs/duckdock-checkpoints/${ref(id, n, at)}`
+  // Turn n is the chat's running one, as its live chat says (a cut turn is none), and its start checkpoint was taken.
+  const running = async (w: Workspace, id: SessionId, n: number) =>
+    mods().runningTurn(id) === n && (await hasRef(w.dir, cp(id, n, 'start')))
+
+  // Session.turnStat: the running turn's files so far, read again 2 s after an edit of the agent's (one read at a time,
+  // in the workspaces' chain); its end drops it, the turn's own diffstat then on its turn_end.
+  // ponytail: a shell's writes show at the next edit or the turn's end; a watcher, if that falls short.
+  const live = new Map<SessionId, { turn: number; stat: DiffStat[] }>()
+  const liveAsked = new Map<SessionId, number>()
+  function turnEdited(id: SessionId, n: number) {
+    if (liveAsked.has(id)) return
+    liveAsked.set(id, n)
+    setTimeout(() => {
+      liveAsked.delete(id)
+      diffs = diffs
+        .then(async () => {
+          if (cx.down || !db.has(id)) return
+          const w = must(id).workspace
+          if (!(await running(w, id, n))) return
+          const stat = await statWorking(w.dir, cp(id, n, 'start'), join(home, 'tmp'))
+          // the turn may have ended during the read: its numbers never reach the next one
+          if (
+            !stat
+            || mods().runningTurn(id) !== n
+            || JSON.stringify(live.get(id)) === JSON.stringify({ turn: n, stat })
+          )
+            return
+          live.set(id, { turn: n, stat })
+          broadcast('session', must(id))
+        })
+        .catch(() => {})
+    }, diffLimits.delayMs).unref()
+  }
+  const turnEnded = (id: SessionId) => void (live.delete(id), liveAsked.delete(id))
+  const turnStatOf = (id: SessionId) => live.get(id)
 
   async function workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>> {
     const w = mods().mustWs(p.id)
@@ -357,5 +398,17 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
       })
     },
   }
-  return { queueDiff, ownBase, baseOf, turnDiff, workspaceDiff, diffSweep, diffsDone: () => diffs, api }
+  return {
+    queueDiff,
+    ownBase,
+    baseOf,
+    turnDiff,
+    turnEdited,
+    turnEnded,
+    turnStatOf,
+    workspaceDiff,
+    diffSweep,
+    diffsDone: () => diffs,
+    api,
+  }
 }

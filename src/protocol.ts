@@ -674,6 +674,9 @@ export interface Session {
   // An auto chat's reviewer stopped (REVIEW_STOP): denies in a row, or too many of its last answers. Its asks go to the
   // human till the human writes to the chat or allows one. Held in hostd's memory.
   autoStop?: 'row' | 'window'
+  // The running turn's files so far (its start checkpoint against the working tree), read again after each edit of the
+  // agent's; gone at the turn's end, whose turn_end carries the turn's diffstat. workspace.diff's turn shows them whole.
+  turnStat?: { turn: number; stat: DiffStat[] }
   // The agent's guess at the next message (AdapterEvent suggestion), held in hostd's memory till the next turn
   // starts. The composer offers it while empty.
   suggestion?: string
