@@ -6,7 +6,7 @@ import type { AgentKind, AskReview, GateConfig, HostSettings, ProjectId, Session
 // "Always…"): one line a field, examples a line each. Both editors render this; hostd parses what it saves.
 import { REPO_ALLOW, commandOf, decide, lineOf, prefixOf, ruleMatches, ruleText, type RuleDecision } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
-import { words } from '../shell-words.ts'
+import { quoted, words } from '../shell-words.ts'
 import { configLabel } from './models.ts'
 import { denied } from './steps.ts'
 import type { Client } from './types.ts'
@@ -99,7 +99,6 @@ export const alwaysDraft = (w: ReturnType<typeof alwaysWords>, keep: number, dec
   kind: w.kind,
   line: w.kind === 'tool' ? w.words[0]! : w.words.slice(0, Math.max(1, keep)).map(quoted).join(' '),
 })
-const quoted = (w: string) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replaceAll("'", `'\\''`)}'`)
 
 // r added to host's own rules (the host layer: an allow from a repo's file would hold nothing).
 export const addHostRule = (call: Client['call'], host: string, r: PermissionRule) =>

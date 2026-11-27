@@ -1,0 +1,197 @@
+// "Prepare server › Installation": the picks as a kit. kit.toml's [tools] takes what each package manager knows by
+// one name; install.sh takes the rest: a package whose name or command differs by manager (one table: pm), and the
+// installers that are no package (agents, gh, graphify and floorplan from install-cmd.ts, the language managers' own
+// scripts). kit-run.ts runs [tools] first, so a script's curl or unzip is there before install.sh. Ids only: the app
+// maps them to its copy. Zod- and node-free: the app bundles it.
+import type { Manager } from '../install-argv.ts'
+import { CODEGRAPH_NPM, installable, installCmd, LINUX_MANAGERS, PKG, quiet } from '../install-cmd.ts'
+import type { KitManifest } from '../kit-schema.ts'
+import { quoted } from '../shell-words.ts'
+
+type Item<Id extends string = string> = {
+  by: 'pkg' | 'npm' | 'script' // how the kit installs it
+  how: 'system' | 'home' | 'vendor' // where it lands, as the row shows it
+  name?: string // the package's name (default: the id)
+  cmd?: string | null // what shows it is there (default: the id); null: nothing does, its installer runs each time
+  deps?: readonly Id[] // pulled in with it
+  needs?: Id // dropped without it
+  na?: true // no install on Linux
+  pm?: Record<Exclude<Manager, 'brew'>, string> & { brew?: string } // names by manager: install.sh picks one
+  url?: readonly [url: string, shell: string, ...args: string[]] // a vendor's installer
+}
+const ALL = (n: string) => ({ 'apt-get': n, dnf: n, yum: n, apk: n, pacman: n, zypper: n, brew: n })
+
+export const SETUP_ITEMS = {
+  git: { by: 'pkg', how: 'system' },
+  sudo: { by: 'pkg', how: 'system' },
+  curl: { by: 'pkg', how: 'system' },
+  claude: { by: 'script', how: 'vendor', deps: ['curl'] },
+  codex: { by: 'script', how: 'vendor', deps: ['curl'] },
+  opencode: { by: 'script', how: 'vendor', deps: ['curl'] },
+  antigravity: { by: 'script', how: 'vendor', na: true },
+  gh: { by: 'script', how: 'home', deps: ['curl'] },
+  tmux: { by: 'pkg', how: 'system' },
+  codegraph: { by: 'npm', how: 'home', name: CODEGRAPH_NPM, deps: ['nodejs', 'npm'] },
+  graphify: { by: 'script', how: 'home', deps: ['uv'] },
+  floorplan: { by: 'script', how: 'home', cmd: null, needs: 'claude' }, // a Claude Code plugin, no command
+  nvm: {
+    by: 'script',
+    how: 'vendor',
+    cmd: null, // a shell function
+    deps: ['curl'],
+    url: ['https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh', 'bash'],
+  },
+  uv: { by: 'script', how: 'vendor', deps: ['curl'], url: ['https://astral.sh/uv/install.sh', 'sh'] },
+  bun: { by: 'script', how: 'vendor', deps: ['curl', 'unzip'], url: ['https://bun.sh/install', 'bash'] },
+  rustup: { by: 'script', how: 'vendor', deps: ['curl'], url: ['https://sh.rustup.rs', 'sh', '-y'] },
+  go: { by: 'pkg', how: 'system', pm: { ...ALL('go'), 'apt-get': 'golang', dnf: 'golang', yum: 'golang' } },
+  ripgrep: { by: 'pkg', how: 'system', cmd: 'rg' },
+  // Debian's fd is fdfind and its bat is batcat: as [tools], their cmd would fail there and hold install.sh back.
+  fd: { by: 'pkg', how: 'system', pm: { ...ALL('fd'), 'apt-get': 'fd-find', dnf: 'fd-find', yum: 'fd-find' } },
+  jq: { by: 'pkg', how: 'system' },
+  fzf: { by: 'pkg', how: 'system' },
+  bat: { by: 'pkg', how: 'system', pm: ALL('bat') },
+  htop: { by: 'pkg', how: 'system' },
+  docker: { by: 'pkg', how: 'system', pm: { ...ALL('docker'), 'apt-get': 'docker.io', dnf: 'moby-engine' } },
+  'build-essential': {
+    by: 'pkg',
+    how: 'system',
+    cmd: 'gcc',
+    pm: {
+      'apt-get': 'build-essential',
+      dnf: 'gcc gcc-c++ make',
+      yum: 'gcc gcc-c++ make',
+      apk: 'build-base',
+      pacman: 'base-devel',
+      zypper: 'gcc gcc-c++ make',
+    },
+  },
+  'pkg-config': {
+    by: 'pkg',
+    how: 'system',
+    pm: {
+      ...ALL('pkg-config'),
+      dnf: 'pkgconf-pkg-config',
+      yum: 'pkgconfig',
+      apk: 'pkgconf',
+      pacman: 'pkgconf',
+      brew: 'pkgconf',
+    },
+  },
+  nodejs: { by: 'pkg', how: 'system', cmd: 'node' },
+  npm: { by: 'pkg', how: 'system' },
+  unzip: { by: 'pkg', how: 'system' },
+} as const satisfies Record<string, Item>
+export type SetupId = keyof typeof SETUP_ITEMS
+const item = (i: SetupId): Item<SetupId> => SETUP_ITEMS[i] // and a dep that is no id fails here
+
+// The rows by group. hostd is a row, not a kit item: the host gets it by its deploy. nodejs, npm and unzip are no row:
+// they come only with what needs them.
+export const SETUP_GROUPS = {
+  req: ['hostd', 'git', 'sudo', 'curl'],
+  agents: ['claude', 'codex', 'opencode', 'antigravity'],
+  dd: ['gh', 'tmux', 'codegraph', 'graphify', 'floorplan'],
+  lang: ['nvm', 'uv', 'bun', 'rustup', 'go'],
+  cli: ['ripgrep', 'fd', 'jq', 'fzf', 'bat', 'htop'],
+  ctr: ['docker'],
+  build: ['build-essential', 'pkg-config'],
+} as const satisfies Record<string, readonly (SetupId | 'hostd')[]>
+
+// items: the human's picks. sudo: the user or sudo part needs sudo on the host.
+export type SetupSelection = { items: readonly SetupId[]; sudo?: boolean }
+export type SetupKit = {
+  items: SetupId[] // what the kit installs, picks and what they pull in
+  why: Partial<Record<SetupId, SetupId[]>> // an item not picked: the items that pulled it in
+  manifest: KitManifest
+  install: string | null // install.sh, null: kit.toml alone does it
+}
+
+// The manager that PKG (install-cmd.ts) will use, found in its order: install.sh picks that manager's names.
+const MANAGER = `case $(uname -s) in Darwin) m=brew ;; *) m=; for x in ${LINUX_MANAGERS.join(' ')}; do command -v $x >/dev/null && { m=$x; break; }; done ;; esac`
+// A vendor's installer: $1 its URL, $2 the shell it needs, then its arguments. A failed download runs nothing.
+const GET =
+  'get() { u=$1; s=$2; shift 2; f=$(mktemp) || return 1; curl -fsSL "$u" -o "$f" && "$s" "$f" "$@"; r=$?; rm -f "$f"; return $r; }'
+const line = (argv: readonly string[]) => argv.map(quoted).join(' ')
+const present = (i: SetupId) => {
+  const c = item(i).cmd === undefined ? i : item(i).cmd
+  return c ? `command -v ${c} >/dev/null || ` : ''
+}
+
+export function setupKit(sel: SetupSelection, name: string): SetupKit {
+  const picked = new Set(sel.items)
+  const on = new Set<SetupId>(['git', ...(sel.sudo ? (['sudo'] as const) : [])])
+  for (const i of picked) {
+    const { na, needs } = item(i)
+    if (!na && (!needs || picked.has(needs))) on.add(i)
+  }
+  const why: SetupKit['why'] = {}
+  for (const i of on)
+    // a Set's loop visits what it adds: deps of deps too
+    for (const d of item(i).deps ?? []) {
+      if (!picked.has(d)) (why[d] ??= []).push(i)
+      on.add(d)
+    }
+  const items = (Object.keys(SETUP_ITEMS) as SetupId[]).filter((i) => on.has(i))
+
+  const tool = (i: SetupId) => {
+    const n = item(i).name ?? i,
+      c = item(i).cmd ?? i
+    return { name: n, ...(c !== n && { cmd: c }) }
+  }
+  const pkg = items.filter((i) => item(i).by === 'pkg' && !item(i).pm).map(tool)
+  const npm = items.filter((i) => item(i).by === 'npm').map(tool)
+  const manifest: KitManifest = {
+    name,
+    ...(pkg.length + npm.length > 0 && {
+      tools: { ...(pkg.length > 0 && { pkg }), ...(npm.length > 0 && { npm }) },
+    }),
+  }
+
+  // A dep's or a need's step before its dependant's (uv before graphify, claude before floorplan).
+  const order: SetupId[] = []
+  const visit = (i: SetupId) => {
+    if (order.includes(i)) return
+    const { deps = [], needs } = item(i)
+    ;[...deps, ...(needs ? [needs] : [])].forEach(visit)
+    order.push(i)
+  }
+  items.forEach(visit)
+  // The packages first, in one run of the manager (one apt-get update), then the installers in order.
+  const pms = order.filter((i) => item(i).pm)
+  const scripts = order.filter((i) => !item(i).pm && item(i).by === 'script')
+  if (!pms.length && !scripts.length) return { items, why, manifest, install: null }
+  const pkgLines = pms.flatMap((i) => {
+    const by = Map.groupBy(Object.entries(item(i).pm!), ([, n]) => n)
+    const arms = [...by].map(([n, ms]) => `${ms.map(([m]) => m).join('|')}) p=${quoted(n)} ;;`)
+    return [
+      `case $m in ${arms.join(' ')} *) p= ;; esac`,
+      `${present(i)}if [ -n "$p" ]; then ps="$ps $p"; else echo "duckdock: no ${i} package for \${m:-this host}"; fail=1; fi`,
+    ]
+  })
+  const scriptLines = scripts.map((i) => {
+    const { url } = item(i)
+    const run = url ? `get ${line(url)}` : installable(i) && line(installCmd(i, { hidden: true }))
+    if (!run) throw new Error(`${i}: no installer`) // a script item names its url or is installable
+    return `${present(i)}${run} || fail=1`
+  })
+  const install = [
+    '# duckdock setup kit: what [tools] cannot install by one name on each host',
+    'PATH=$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$HOME/.opencode/bin:$PATH',
+    'fail=0',
+    ...(pms.length
+      ? [
+          MANAGER,
+          'ps=',
+          ...pkgLines,
+          `pkg() { ${line(quiet(['sh', '-c', PKG(true), 'sh'], true))} "$1"; }`,
+          // brew takes PKG's $p as one formula name: one call a name there
+          '[ -z "$ps" ] || if [ "$m" = brew ]; then for x in $ps; do pkg "$x" || fail=1; done; else pkg "${ps# }" || fail=1; fi',
+        ]
+      : []),
+    ...(scripts.some((i) => item(i).url) ? [GET] : []),
+    ...scriptLines,
+    'exit $fail',
+    '',
+  ].join('\n')
+  return { items, why, manifest, install }
+}
