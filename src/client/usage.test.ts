@@ -1,7 +1,15 @@
 import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { type Account, HostError, type SessionEvent, type UsageReport, type UsageRow } from '../protocol.ts'
+import {
+  type Account,
+  type AgentUsage,
+  HostError,
+  type SessionEvent,
+  type UsageReport,
+  type UsageRow,
+} from '../protocol.ts'
+import { accountsOf } from './accounts.ts'
 import type { Client } from './types.ts'
 import { fetchReport, spentOf, table, totals } from './usage.ts'
 
@@ -100,4 +108,39 @@ test("a chat's spend sums its turns' cost and every token, cache included; undef
     used: 440,
   })
   expect(spentOf([end(undefined, 1)])).toEqual({ cost: undefined, used: 4 })
+})
+
+const reading = (id: string | undefined, fetchedAt: number, pct = 0): AgentUsage => ({
+  ...(id && { account: { id, kind: 'subscription' } }),
+  windows: [{ label: '5h', usedPercent: pct, resetsAt: null }],
+  fetchedAt,
+})
+
+test("accounts over hosts: one entry per account, its freshest reading and every host; a key's spend summed", () => {
+  const es = accountsOf([
+    { host: 'a', agent: 'claude', u: reading('me@x', 1, 10) },
+    { host: 'b', agent: 'claude', u: reading('me@x', 2, 20) },
+    { host: 'b', agent: 'codex', u: reading('me@x', 1) }, // same id, another agent: another account
+    { host: 'a', agent: 'opencode', u: reading(undefined, 1) },
+    { host: 'b', agent: 'opencode', u: reading(undefined, 1) },
+  ])
+  expect(es.map((e) => [e.key, e.hosts])).toEqual([
+    ['claude:me@x', ['a', 'b']],
+    ['codex:me@x', ['b']],
+    ['a/opencode', ['a']],
+    ['b/opencode', ['b']],
+  ])
+  expect(es[0]!.u!.windows[0]!.usedPercent).toBe(20)
+  // a key's spend adds up over its hosts, the freshest reading does not replace it
+  const key = (fetchedAt: number, day: number, month: number, unpriced = false): AgentUsage => ({
+    account: { id: 'k', kind: 'apiKey' },
+    windows: [],
+    spent: { day, month, unpriced },
+    fetchedAt,
+  })
+  const [k] = accountsOf([
+    { host: 'a', agent: 'claude', u: key(1, 1, 10) },
+    { host: 'b', agent: 'claude', u: key(2, 2, 20, true) },
+  ])
+  expect(k!.spent).toEqual({ day: 3, month: 30, unpriced: true })
 })
