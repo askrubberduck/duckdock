@@ -106,6 +106,14 @@ test('the running strip above the composer opens the tasks popup with ↓', asyn
     (s) => s.includes('Background tasks') && /▶ script\s+Dev server\s+running/.test(s),
   )
   expect(s).toMatch(/⧗ agent\s+Run the slow suite/)
+  const age = (frame: string) => frame.match(/⧗ bash\s+bun run dev --watch\s+(\d+m \d+\.\ds)\s+running/)?.[1]
+  let previous = age(s)
+  expect(previous).toBeDefined()
+  for (const step of [1, 2]) {
+    h.later(150)
+    const frame = await h.until(`the task's elapsed time on tick ${step}`, (s) => !!age(s) && age(s) !== previous, 700)
+    previous = age(frame)
+  }
   await h.keys('Down', 'Down', 'Down', 'Enter')
   await h.until(
     "the script's log",

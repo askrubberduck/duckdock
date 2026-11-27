@@ -6,7 +6,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 
 import type { ChangedFile } from '../client/changes.ts'
 import { CHECK_ROLE, prRole, prState, REVIEW_ROLE, syncState, usd } from '../client/look.ts'
-import { canSquash, duration, prOf } from '../client/prs.ts'
+import { canSquash, checkTiming, prOf } from '../client/prs.ts'
 import { ago, notify, state, wsLabel, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
@@ -17,6 +17,7 @@ import { links, Markdown } from './markdown.tsx'
 import { prefs } from './prefs.ts'
 import { Err, useLoad } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
+import { Elapsed } from './ui/elapsed.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { type MenuItems, Seg } from './ui/menu.tsx'
 import { Empty, IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
@@ -793,7 +794,8 @@ function PrView({
         ) : (
           <div className="checks">
             {checks.map((c, i) => {
-              const icon = STATE_ICON[c.state]
+              const icon = STATE_ICON[c.state],
+                timing = checkTiming(c)
               return (
                 <Fragment key={i}>
                   <div
@@ -815,7 +817,9 @@ function PrView({
                       )}
                     </span>
                     <span className="name">{c.name}</span>
-                    <span className="dim small">{c.state === 'skipped' ? t('pr.skipped') : duration(c)}</span>
+                    <span className="dim small">
+                      {c.state === 'skipped' ? t('pr.skipped') : timing && <Elapsed {...timing} />}
+                    </span>
                   </div>
                   {c.state === 'fail' && fix && (
                     <div className="pr-line check-note">

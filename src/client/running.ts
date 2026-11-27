@@ -5,12 +5,13 @@
 import { tn } from '../i18n/index.ts'
 import { midTurn, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
 import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
-import { isAgentTool, taskAge, taskList } from './store.ts'
+import { isAgentTool, taskList } from './store.ts'
 
 // task: its background task; call: an agent's Agent call
 export interface RunLine {
   kind: 'bash' | 'agent' | 'script'
   text: string
+  startedAt?: number
   task?: string
   call?: string
   script?: string
@@ -24,7 +25,6 @@ export function runningOf(
   s: Session,
   es: SessionEvent[],
   scripts: { name: string; title?: string }[],
-  now: number,
   inView: ReadonlySet<string> = new Set(),
 ): RunLine[] {
   const tasks = (s.tasks ?? []).filter((x) => x.status === 'running')
@@ -69,7 +69,8 @@ export function runningOf(
         kind: x.kind,
         task: x.id,
         at: x.startedAt,
-        text: `${x.kind === 'bash' ? '⧗' : '◐'} ${withWho(x.name ?? x.agentType, x.description)} · ${taskAge(x, now)}`,
+        startedAt: x.startedAt,
+        text: `${x.kind === 'bash' ? '⧗' : '◐'} ${withWho(x.name ?? x.agentType, x.description)}`,
       })
   out.sort((a, b) => b.at - a.at)
   return [

@@ -1,13 +1,13 @@
 import { type useRenderer } from '@opentui/react'
 import { useRef, useEffect } from 'react'
 
+import { onTick, TICK_MS } from '../../client/clock.ts'
 import { readNotify } from '../../client/prefs.ts'
 import { type Mark, rows, chatMark, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { boardOf } from '../items/board.ts'
 import { attention } from '../keys.ts'
 import { notifySeq } from '../notify.ts'
-import { onTick } from '../views.tsx'
 import { type Away } from './use-away.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -24,7 +24,7 @@ export function useTitle(m: TitleModel) {
     bell = useRef(readNotify()),
     spin = useRef<() => void>(undefined), // leaves the tick
     you = useRef<number>(undefined) // the boards' posts tagging the human, the open board's left out
-  const frame = () => Math.floor(Date.now() / 120)
+  const frame = () => Math.floor(Date.now() / TICK_MS)
   const retitle = (s: string) =>
     void (s !== titled.current && !r.isDestroyed && r.setTerminalTitle((titled.current = s)))
   useEffect(() => {

@@ -67,13 +67,13 @@ import {
   LinkRow,
   ThreadRow,
   ItemView,
-  Elapsed,
   Opens,
   since,
 } from './chat-rows.tsx'
 import { turnMenu } from './items/turn.tsx'
 import { prefs } from './prefs.ts'
 import { type QuoteActs, SelPop } from './sel-pop.tsx'
+import { Elapsed } from './ui/elapsed.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { Stat } from './ui/ui.tsx'

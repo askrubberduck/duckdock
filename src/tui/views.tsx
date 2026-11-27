@@ -1,7 +1,8 @@
 import { type MouseEvent } from '@opentui/core'
 import { type BoxProps } from '@opentui/react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
+import { useElapsed, useTick, type ElapsedTime } from '../client/clock.ts'
 import { MARK_LOOK, prRole } from '../client/look.ts'
 import { key, state, type Mark } from '../client/store.ts'
 import { type PullRequest } from '../protocol.ts'
@@ -90,20 +91,8 @@ export const prChip = (p: PullRequest) => (
 )
 export const prsOf = (host: string, project: string) => state.prs.get(key(host, project))
 
-// One 120 ms tick for every spinner (marks, the ripple, the terminal title), running only while one is drawn.
-const ticking = new Set<() => void>()
-let ticker: ReturnType<typeof setInterval> | undefined
-export function onTick(f: () => void) {
-  ticking.add(f)
-  ticker ??= setInterval(() => ticking.forEach((g) => g()), 120)
-  return () => {
-    ticking.delete(f)
-    if (!ticking.size) (clearInterval(ticker), (ticker = undefined))
-  }
-}
-export const useTick = (on: boolean) => {
-  const [, tick] = useState(0)
-  useEffect(() => (on ? onTick(() => tick((n) => n + 1)) : undefined), [on])
+export function Elapsed({ from, to, pad = 0 }: ElapsedTime & { pad?: number }) {
+  return useElapsed(from, to).padStart(pad)
 }
 
 // A chat's mark (store.ts markOf, look.ts MARK_LOOK), or for a workspace the most urgent of its chats'. working and bg
@@ -187,7 +176,7 @@ export function Click({ click, backgroundColor, children, ...p }: BoxProps & { c
 }
 
 // glyph: a coloured mark before left (a check's state), left keeps fg.
-export const textRow = (id: string, left: string, right: string, fg = C.text, glyph?: [string, string]): Row => ({
+export const textRow = (id: string, left: string, right: ReactNode, fg = C.text, glyph?: [string, string]): Row => ({
   id,
   node: (sel, f) => (
     <box

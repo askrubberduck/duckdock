@@ -1,12 +1,13 @@
 import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode, Fragment } from 'react'
 
+import { useElapsed } from '../../client/clock.ts'
 import { kindLine } from '../../client/kind-line.ts'
 import { shortModel } from '../../client/look.ts'
 import { prOf } from '../../client/prs.ts'
 import { quoteTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
-import { strip } from '../../client/running.ts'
+import { strip, type RunLine } from '../../client/running.ts'
 import { nowStep, omittedOf, openTodos } from '../../client/steps.ts'
 import {
   state,
@@ -57,6 +58,12 @@ import {
 } from '../transcript.tsx'
 import { C, Click, prsOf } from '../views.tsx'
 import { Working } from '../working.tsx'
+
+function RunText({ line, room }: { line: RunLine; room: number }) {
+  const age = useElapsed(line.startedAt)
+  const label = line.text.slice(2)
+  return <span fg={C.text}>{cut(age ? `${label} · ${age}` : label, room)}</span>
+}
 
 const NO_SEQS: ReadonlyMap<OpenKey, boolean> = new Map()
 type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
@@ -636,7 +643,10 @@ export function composerView(m: ComposerViewModel) {
                 wrapMode="none"
               >
                 <span fg={x.kind === 'script' ? C.ok : C.dim}>{x.text.slice(0, 2)}</span>
-                <span fg={C.text}>{cut(x.text.slice(2), aw - 2 - (i ? 0 : hint.length))}</span>
+                <RunText
+                  line={x}
+                  room={aw - 2 - (i ? 0 : hint.length)}
+                />
                 {!i && <span fg={C.dim}>{hint}</span>}
               </text>
             </Click>

@@ -4,7 +4,7 @@ import { type ReactNode } from 'react'
 import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
 import { installOf, logText } from '../../client/installs.ts'
 import { todoCount } from '../../client/steps.ts'
-import { lastLines, taskAge } from '../../client/store.ts'
+import { lastLines } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { LineQuestion, Dispute, Verdict, AskBlock } from '../cards.tsx'
 import { type Board } from '../hooks/use-board.ts'
@@ -37,7 +37,7 @@ import { width, selAt, windowStart, cut, fit } from '../keys.ts'
 import { laneLines, optionLine } from '../lane.ts'
 import { findProject, parentOf, scrolls, SLASH_MAX, run } from '../nav.ts'
 import { Popup, MenuList, Form, segsText } from '../popup.tsx'
-import { C, Click } from '../views.tsx'
+import { C, Click, Elapsed } from '../views.tsx'
 import { factoryScreen } from './factory.tsx'
 
 type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
@@ -354,7 +354,6 @@ export function popupView(m: PopupViewModel) {
   } else if (pop?.k === 'tasks' && cur) {
     const n = details.length,
       from = windowStart(pop.idx, n, 8),
-      now = Date.now(),
       width = Math.max(1, Math.min(cols - 4, 100)),
       h = Math.min(lines - 2, Math.max(1, Math.min(8, n)) + (task ? 21 + +!!task.command : 0) + 3)
     const fg = { running: C.dim, completed: C.ok, failed: C.err, stopped: C.dim } as const
@@ -400,7 +399,11 @@ export function popupView(m: PopupViewModel) {
                         {cut(x.description, width - 35 - lead.length).padEnd(width - 34 - lead.length)}
                       </span>
                       <span fg={C.dim}>
-                        {taskAge(x, now).padStart(8)}
+                        <Elapsed
+                          from={x.startedAt}
+                          to={x.endedAt}
+                          pad={8}
+                        />
                         {'  '}
                         {t(`tasks.${x.status}`)}
                       </span>

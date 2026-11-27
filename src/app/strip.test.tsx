@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
 import { fakeDocument } from './fake-dom.ts'
 import { RunningStrip } from './running.tsx'
+import { Elapsed } from './ui/elapsed.tsx'
 
 // The strip's hooks run in OpenTUI's test renderer (as dock.test's); its tree is read, and its lines pressed, without
 // a DOM. document: the popover's outside-press listener only.
@@ -15,6 +16,27 @@ fakeDocument()
 // another file first) shows the task as 1m 1s. Given back for the worker's next file.
 setSystemTime(new Date('2026-11-23T00:00:00Z'))
 afterAll(() => void setSystemTime())
+
+test('reduced motion uses whole seconds for live clocks and keeps the finished duration', () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia')
+  Object.defineProperty(globalThis, 'matchMedia', { configurable: true, value: () => ({ matches: true }) })
+  try {
+    const from = Date.now() - 1300
+    expect(renderToStaticMarkup(<Elapsed from={from} />)).toBe('<span class="clock">1s</span>')
+    expect(
+      renderToStaticMarkup(
+        <Elapsed
+          from={from}
+          to={from + 700}
+        />,
+      ),
+    ).toBe('<span class="clock">0.7s</span>')
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'matchMedia', before)
+    else Reflect.deleteProperty(globalThis, 'matchMedia')
+  }
+})
+
 const calls: string[] = []
 const client = {
   call: async (_h: string, m: string) => (
@@ -63,7 +85,7 @@ test('the running strip lists what runs in the chat above the composer, no run s
     })
   await frame()
   const html = () => renderToStaticMarkup(el as ReactElement)
-  expect(html()).toContain('dev server · 1m 0.0s')
+  expect(html()).toContain('dev server · <span class="clock">1m 0.0s</span>')
   expect(html()).not.toMatch(/[◐⧗▶]/) // the kind is an icon or a spinner
   expect(html()).toContain('<span class="spin"></span></span><span class="run-glyph"><svg') // running: the spinner, then the kind icon
   expect(html()).toContain('</svg></span><span class="run-text">Check handlers · 2 tool uses · Grep fetch')
@@ -122,7 +144,7 @@ test('the strip and the popover name each agent', async () => {
   await frame()
   const html = () => renderToStaticMarkup(el as ReactElement)
   expect(html()).toContain('freeze · Fix app freeze')
-  expect(html()).toContain('critic · Review the diff · 1.0s')
+  expect(html()).toContain('critic · Review the diff · <span class="clock">1.0s</span>')
   await act(async () =>
     all(el)
       .find((e) => e.props.className === 'ghost run-line agent')!
