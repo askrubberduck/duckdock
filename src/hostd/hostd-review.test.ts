@@ -1,30 +1,18 @@
 // Review in the chat (review.ts): a reviewer chat of the other family on HEAD, its factory_verdict as the reviewed
 // chat's card, rounds stacked, findings fixed by commit or dismissed. Scripted agents (the reviewer held) and a fake gh.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import type { Review, Session, SessionEvent, Workspace } from '../protocol.ts'
 import { git } from './git.ts'
-import {
-  agent,
-  cleanup,
-  client,
-  fakeGh,
-  moveRig,
-  start,
-  temp,
-  until,
-  waitStatus,
-  type Reviewer,
-  ids,
-} from './hostd-harness.ts'
+import { agent, fakeGh, moveRig, until, waitStatus, type Reviewer, ids, shared } from './hostd-harness.ts'
 
-afterEach(cleanup)
 const { ghCalls, ghReset } = fakeGh()
+const h = shared() // after fakeGh: its gh on PATH before this hostd starts
 
 async function rig() {
   const a = agent('commit')
-  const s = await start(await temp(), a.factory)
-  const c = await client(s.path)
+  h.use(a.factory)
+  const c = await h.client()
   const { src } = await moveRig()
   const p = await c.call('project.add', { path: src })
   const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })

@@ -5,7 +5,7 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { fake } from '../adapters/fake.ts'
+import { fake, fakeCalls, fakeForks, fakeSends } from '../adapters/fake.ts'
 import { type Call } from '../client/move.ts'
 import type {
   AdapterEvent,
@@ -120,6 +120,91 @@ export async function start(home: string, factory: AdapterFactory = fake, usage?
   db.raw.close()
   servers.push(s)
   return s
+}
+
+// One hostd for a whole test file, for its tests that need none of their own (start: a restart, its own home, two
+// hostds, a limit hostd reads at start). use(factory): this test's agent, fake again after it, read at each chat's
+// start. client(): one of it, closed after the test. After each test every project goes (its chats, workspaces and
+// line with it); a test that left a project, a chat, a workspace or a factory item fails, naming them, and the next
+// test gets a fresh hostd. It runs cleanup itself, after that.
+export function shared() {
+  let s: { path: string; stop(): Promise<void> } | undefined,
+    home = '',
+    agent: AdapterFactory = fake
+  const mine: Client[] = []
+  const boot = async () => {
+    home = await testHome()
+    s = (await startServer(home, () => agent))!
+    const db = openDb(home)
+    db.setSettings('labs', { board: true }) // as start's
+    db.raw.close()
+  }
+  const down = async () => {
+    await s?.stop()
+    await stopHostd(home)
+    await rm(home, { recursive: true, force: true })
+  }
+  // What the test left once every project is removed, or null.
+  const emptied = async () => {
+    const c = await client(s!.path)
+    try {
+      const ps = await c.call<Project[]>('project.list')
+      const failed = (await Promise.allSettled(ps.map((p) => c.call('project.remove', { id: p.id, force: true }))))
+        .filter((r) => r.status === 'rejected')
+        .map((r) => `a failed project.remove: ${(r.reason as Error).message}`)
+      const left = async () => {
+        const [ps, ss, ws, fs] = await Promise.all([
+          c.call<Project[]>('project.list'),
+          c.call<Session[]>('session.list'),
+          c.call<Workspace[]>('workspace.list'),
+          c.call<Result<'factory.list'>>('factory.list'),
+        ])
+        const all = [
+          ...ps.map((x) => `project ${x.name}`),
+          ...ss.map((x) => `chat ${x.id} ${x.status}`),
+          ...ws.map((x) => `workspace ${x.id}`),
+          ...fs.items.map((x) => `factory item ${x.key} ${x.state}`),
+        ]
+        return all.length ? all : null
+      }
+      // A stopping chat leaves the list a moment later.
+      const rest = await until(async () => ((await left()) ? null : true), 5000, 'the host empty').then(
+        () => null,
+        left,
+      )
+      return failed.length || rest ? [...failed, ...(rest ?? [])] : null
+    } finally {
+      c.close()
+    }
+  }
+  beforeAll(boot)
+  afterEach(async () => {
+    for (const c of mine.splice(0)) c.close()
+    agent = fake
+    let left: string[] | null
+    try {
+      left = await emptied()
+    } catch (e) {
+      left = [`its check failed: ${(e as Error).message}`]
+    } finally {
+      ;(fakeCalls.splice(0), fakeSends.splice(0), fakeForks.calls.splice(0), (fakeForks.fail = false))
+      resetAccounts()
+      await cleanup()
+    }
+    if (!left) return
+    await down().catch(() => {})
+    await boot()
+    throw new Error(`the test left on the shared hostd: ${left.join(', ')}`)
+  })
+  afterAll(down)
+  return {
+    use: (f: AdapterFactory) => void (agent = f),
+    async client() {
+      const c = await client(s!.path)
+      mine.push(c)
+      return c
+    },
+  }
 }
 
 // Minimal NDJSON client. It answers hostd's pings (not in notes) until mute(): then it sends nothing, a hung client.
