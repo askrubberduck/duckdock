@@ -10,14 +10,16 @@ import { key, notify, recall, rows, type Key, waitingAfter, state } from '../../
 import { answerPlan, type PlanAct } from '../../client/tools.ts'
 import type { HostState } from '../../client/types.ts'
 import { liveEvents } from '../../hostd/handoff.ts'
-import { t } from '../../i18n/index.ts'
+import { t, tn } from '../../i18n/index.ts'
 import {
   type ApprovalDecision,
   type PermissionMode,
   type ProjectId,
+  type QueueAction,
   type Session,
   canSubchat,
   midTurn,
+  queueHolds,
   type SessionId,
   type WorkspaceId,
 } from '../../protocol.ts'
@@ -69,6 +71,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     remoteBusy: Set<string>
     setRemoteBusy: Dispatch<SetStateAction<Set<string>>>
     hist: RefObject<{ k?: Key; i: number; draft: string; shown: string }>
+    input: RefObject<TextBox | null>
     perm: '' | PermissionMode
     plan: PlanPick
   }
@@ -307,6 +310,7 @@ export function chatActs(deps: ChatDeps) {
       host: string,
       outText: string,
       runRpc: (up: Awaited<ReturnType<typeof uploaded>>) => Promise<unknown>,
+      queued?: { rid: string },
     ) => {
       const wasText = deps.text,
         savedAtts = deps.att.atts,
@@ -324,6 +328,7 @@ export function chatActs(deps: ChatDeps) {
         atts: savedAtts,
         baseSeq: seqNow(),
         progress: hasFiles ? { done: 0, total: 1 } : null,
+        ...(queued && { queued: true as const, rid: queued.rid }),
       })
       void run(
         uploaded(deps.call, host, atts, (done, total) =>
@@ -382,9 +387,31 @@ export function chatActs(deps: ChatDeps) {
     else if (deps.cur) {
       const host = deps.cur.host.name,
         session = deps.cur.session.id,
-        text = deps.quotes.out(deps.text)
-      optimistic(deps.cur.key, host, text, (up) => deps.call(host, 'session.send', { session, text, ...up }))
+        text = deps.quotes.out(deps.text),
+        rid = crypto.randomUUID(),
+        { status, queue } = deps.cur.session
+      optimistic(
+        deps.cur.key,
+        host,
+        text,
+        (up) => deps.call(host, 'session.send', { rid, session, text, ...up }),
+        queueHolds({ status, queued: queue?.length ?? 0 }) ? { rid } : undefined,
+      )
     }
+  }
+  const queueAct = (id: string, action: QueueAction) => {
+    const r = deps.cur
+    if (!r) return
+    const k = r.key
+    return run(
+      deps.call(r.host.name, 'session.queue', { session: r.session.id, id, action }).then((res) => {
+        if (action !== 'edit' || res.text === undefined) return
+        const added = res.text
+        deps.setDraft(k, (was) => (was.trim() ? `${was.trimEnd()}\n\n${added}` : added))
+        deps.input.current?.focus()
+        if (res.droppedAttachments) notify(tn('queue.droppedAtts', res.droppedAttachments))
+      }),
+    )
   }
   // A reply typed in the selection's popup (sel-pop.tsx): the quote first, then the text; the composer's draft stays.
   // true once hostd took it.
@@ -447,6 +474,7 @@ export function chatActs(deps: ChatDeps) {
     forkAt,
     histKey,
     send,
+    queueAct,
     replyQuote,
     chatSel,
     busy,

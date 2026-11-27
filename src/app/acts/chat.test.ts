@@ -127,7 +127,7 @@ test('a send expands its quotes and clears them immediately (optimistic)', async
   expect(cleared).toBe(1)
   expect(h.pulses).toBe(1)
   await h.settled
-  expect(calls).toEqual([['session.send', { session: 's1', text: 'see\n> a chip\n\nwhy?' }]])
+  expect(calls).toEqual([['session.send', { rid: expect.any(String), session: 's1', text: 'see\n> a chip\n\nwhy?' }]])
   expect(h.pending.at(-1)).toBeNull()
 })
 
@@ -330,4 +330,48 @@ test('upload completion snapshots baseSeq before deferred React state updater ru
   } finally {
     state.events.delete(k)
   }
+})
+
+test('a mid-turn send marks pendingSend as queued and rolls back draft on failure', async () => {
+  const gate = Promise.withResolvers<unknown>()
+  const h = sendHarness('follow up')
+  const deps = {
+    ...h.deps,
+    cur: {
+      key: 'h/s1',
+      host: { name: 'h', connected: true },
+      session: { id: 's1', status: 'working', queue: [{ id: 'q0' }] },
+    },
+    wsRow: { host: { name: 'h' } },
+    quotes: { out: (x: string) => x, clear() {} },
+    call: () => gate.promise,
+  } as unknown as ChatDeps
+  chatActs(deps).send()
+  expect(h.pending[0]).toMatchObject({ text: 'follow up', queued: true, rid: expect.any(String) })
+  gate.reject(new Error('queue full'))
+  await h.settled
+  expect(h.pending.at(-1)).toBeNull()
+  expect(h.draft).toBe('follow up')
+})
+
+test('queueAct edit appends to the live draft rather than overwriting text typed during the RPC', async () => {
+  const gate = Promise.withResolvers<{ text: string; droppedAttachments?: number }>()
+  let liveDraft = 'old draft'
+  let focused = 0
+  const h = sendHarness(liveDraft)
+  const deps = {
+    ...h.deps,
+    cur: { key: 'h/s1', host: { name: 'h', connected: true }, session: { id: 's1', status: 'working' } },
+    input: { current: { focus: () => focused++ } },
+    setDraft: (_k: string | undefined, v: string | ((was: string) => string)) => {
+      liveDraft = typeof v === 'function' ? v(liveDraft) : v
+    },
+    call: () => gate.promise,
+  } as unknown as ChatDeps
+  const p = chatActs(deps).queueAct('q1', 'edit')
+  liveDraft = 'typed during rpc'
+  gate.resolve({ text: 'returned from queue', droppedAttachments: 1 })
+  await p
+  expect(liveDraft).toBe('typed during rpc\n\nreturned from queue')
+  expect(focused).toBe(1)
 })

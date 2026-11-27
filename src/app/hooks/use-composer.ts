@@ -15,6 +15,8 @@ export type PendingSend = {
   atts: Att[]
   baseSeq: number
   progress: { done: number; total: number } | null
+  queued?: true // shown in the queue strip, till Session.queue holds its rid
+  rid?: string // its session.send's
 }
 
 // One composer's text: the draft of draftFor, its attachments and quotes, whether it runs as a shell command, and its
