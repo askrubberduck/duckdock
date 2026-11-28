@@ -2,16 +2,30 @@
 // Settings › Archive: dock.json's archive (one page for every host), run by serve on this machine (archive-run.ts), each
 // host's last run as serve last sent it. With to "hub", the hub's members read theirs from the hub (archive.status, every
 // 10 s while open) and run there (archive.now); the hub itself stays this machine's. Restore to…: a host's archive onto
-// another connected host of its home (archive-pick.ts), confirmed first. Checkpoints to origin: on the host's page.
+// another connected host of its home (archive-pick.ts), confirmed first. Cleanup and checkpoints: every host's here,
+// a host's own in its row (HostKeep), as on its Behaviour tab.
 import { useEffect, useState } from 'react'
 
 import { restoreHost, restoreTargets, type RestoreTarget } from '../client/archive-pick.ts'
-import { archiveEvery, archiveSize } from '../client/archive-rule.ts'
-import { archiveLook } from '../client/look.ts'
+import { archiveEvery, archivedHost, archiveSize } from '../client/archive-rule.ts'
+import { archiveLook, cpWord, daysWord } from '../client/look.ts'
 import { dockHub, hubOf, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { DockSettings, Result } from '../protocol.ts'
-import { AutoField, Err, Mark, Row, Sec, useSave, type WsClient } from './settings-kit.tsx'
+import { RETENTION_DAYS, type DockSettings, type Result } from '../protocol.ts'
+import { FolderPick } from './modals.tsx'
+import { CheckpointsField, HostKeep } from './settings-host.tsx'
+import {
+  AutoField,
+  ChipFold,
+  DaysField,
+  Err,
+  Mark,
+  Row,
+  Sec,
+  UnitField,
+  useSave,
+  type WsClient,
+} from './settings-kit.tsx'
 import { shelfOp } from './shared.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -33,6 +47,7 @@ export function ArchivePage({
   }, [])
   const [open, setOpen] = useState<string | null>(null)
   const [add, setAdd] = useState('')
+  const [browse, setBrowse] = useState(false) // the open row's folder picker
   const s = useSave()
   const rs = useSave() // a restore's error, under the hosts
   const [pick, setPick] = useState<string | null>(null) // the host whose Restore to… lists its targets
@@ -66,12 +81,16 @@ export function ArchivePage({
   const every = archiveEvery(a)
   const set = (archive: unknown) => s.go(() => save({ archive }))
   const setHost = (host: string, v: unknown) => set({ hosts: { [host]: v } })
+  const ds = useSave() // the defaults' fold
+  const keep = dock?.retentionDays ?? RETENTION_DAYS
+  const allOff = !!a?.on && state.hosts.every((h) => !archivedHost(a, h.name))
   return (
     <>
       <p className="dim">{t('archive.intro')}</p>
       <Row
         id="archive-on"
         title={t('archive.on')}
+        desc={a?.on ? undefined : t('archive.onOffHint')}
         mark={<Mark s={s} />}
       >
         <Switch
@@ -82,87 +101,125 @@ export function ArchivePage({
         />
       </Row>
       <Err e={s.err} />
-      <Row
-        id="archive-to"
-        title={t('archive.to')}
-      >
-        <Seg
-          name="archive-to"
-          value={toHub ? 'hub' : 'mac'}
-          onChange={(v) => void set({ to: v === 'hub' ? v : null })}
-          options={[
-            { value: 'mac', label: t('archive.toMac') },
-            hub
-              ? { value: 'hub', label: t('archive.toHub', { host: hub }) }
-              : { value: 'hub', label: t('archive.toHubNone'), disabled: true },
+      {a?.on && (
+        <>
+          <Row
+            id="archive-to"
+            title={t('archive.to')}
+            desc={t('archive.hubHint')}
+          >
+            <Seg
+              name="archive-to"
+              value={toHub ? 'hub' : 'mac'}
+              onChange={(v) => void set({ to: v === 'hub' ? v : null })}
+              options={[
+                { value: 'mac', label: t('archive.toMac') },
+                hub
+                  ? { value: 'hub', label: t('archive.toHub', { host: hub }) }
+                  : { value: 'hub', label: t('archive.toHubNone'), disabled: true },
+              ]}
+            />
+          </Row>
+          <Sec
+            id="archive-dir"
+            title={t('archive.dir')}
+            className="row"
+          >
+            {toHub ? (
+              <span className="mono">{onHub?.root ?? '…'}</span>
+            ) : (
+              <AutoField
+                label=""
+                value={a.dir ?? ''}
+                placeholder={client.archiveRoot()}
+                className="mono"
+                name="archive-dir"
+                hint={t('archive.dirHint')}
+                save={(x) => set({ dir: x || null })}
+              />
+            )}
+          </Sec>
+          <Row
+            id="archive-every"
+            title={t('archive.every')}
+          >
+            <UnitField
+              unit={t('archive.unitMin')}
+              label={t('archive.every')}
+              min={1}
+              value={String(every)}
+              save={(x) => set({ every: x ? Number(x) : null })}
+            />
+          </Row>
+        </>
+      )}
+      <section className="card">
+        <ChipFold
+          title={t('archive.keepAll')}
+          chips={[
+            t('archive.chipClean', { v: daysWord(a?.clean) }),
+            t('archive.chipHistory', { v: daysWord(keep) }),
+            t('archive.chipCp', { v: cpWord(dock?.checkpoints) }),
           ]}
-        />
-      </Row>
-      <p className="dim small">{t('archive.hubHint')}</p>
-      <Sec
-        id="archive-dir"
-        title={t('archive.dir')}
-        className="row"
-      >
-        {toHub ? (
-          <span className="mono">{onHub?.root ?? '…'}</span>
-        ) : (
-          <AutoField
-            label=""
-            value={a?.dir ?? ''}
-            placeholder={client.archiveRoot()}
-            className="mono"
-            name="archive-dir"
-            hint={t('archive.dirHint')}
-            save={(x) => set({ dir: x || null })}
-          />
-        )}
-      </Sec>
-      <Sec
-        id="archive-every"
-        title={t('archive.every')}
-        note={t('archive.minutes', { n: every })}
-        className="row"
-      >
-        <AutoField
-          label=""
-          type="number"
-          min={1}
-          value={a?.every === undefined ? '' : String(a.every)}
-          placeholder="15"
-          name="archive-every"
-          save={(x) => set({ every: x ? Number(x) : null })}
-        />
-      </Sec>
-      <Sec
-        id="archive-clean"
-        title={t('archive.clean')}
-        note={a?.clean ? t('archive.cleanDays', { n: a.clean }) : t('archive.cleanNote')}
-        className="row"
-      >
-        <AutoField
-          label=""
-          type="number"
-          min={1}
-          value={a?.clean === undefined ? '' : String(a.clean)}
-          placeholder="—"
-          name="archive-clean"
-          hint={t('archive.cleanHint')}
-          save={(x) => set({ clean: x ? Number(x) : null })}
-        />
-      </Sec>
+          mark={<Mark s={ds} />}
+        >
+          <p className="dim small">{t('archive.keepOwn')}</p>
+          <Err e={ds.err} />
+          <Row
+            id="archive-clean"
+            title={t('archive.cleanAll')}
+            desc={[t('archive.cleanHint'), !a?.on && t('archive.cleanOff')].filter(Boolean).join(' ')}
+          >
+            <span className="days-ctl">
+              <DaysField
+                value={a?.clean ?? 'off'}
+                min={1}
+                label={t('archive.cleanAll')}
+                save={(x) => ds.go(() => save({ archive: { clean: x === 'off' ? null : x } }))}
+              />
+            </span>
+          </Row>
+          <Row
+            id="archive-retention"
+            title={t('archive.historyAll')}
+            desc={t('archive.historyHint')}
+          >
+            <span className="days-ctl">
+              <DaysField
+                value={keep}
+                min={30}
+                label={t('archive.historyAll')}
+                save={(x) => ds.go(() => save({ retentionDays: x }))}
+              />
+            </span>
+          </Row>
+          <Row
+            id="archive-checkpoints"
+            title={t('archive.checkpoints')}
+            desc={t('archive.checkpointsHint')}
+          >
+            <span className="days-ctl">
+              <CheckpointsField
+                value={dock?.checkpoints}
+                save={(c) => ds.go(() => save({ checkpoints: c }))}
+              />
+            </span>
+          </Row>
+        </ChipFold>
+      </section>
       <Sec
         id="archive-hosts"
-        title={t('archive.host')}
+        title={t('archive.hosts')}
       >
+        {allOff && <p className="warn small">{t('archive.allOff')}</p>}
         <List
-          label={t('archive.host')}
+          label={t('archive.hosts')}
           className="archive-hosts"
-          cols="minmax(120px, 1fr) minmax(160px, 1.6fr) 120px"
-          act="96px"
-          head={[t('archive.host'), t('archive.last'), t('archive.size')]}
+          cols="minmax(120px, 1fr) minmax(160px, 1.6fr) 110px"
+          act="300px"
+          head={[t('archive.hostOnly'), t('archive.last'), t('archive.size')]}
           open={open ?? undefined}
-          setOpen={(x) => (setOpen(x ?? null), setAdd(''), setPick(null))}
+          setOpen={(x) => (setOpen(x ?? null), setAdd(''), setPick(null), setBrowse(false))}
         >
           {state.hosts.map((h) => {
             const viaHub = toHub && !!hub && hubOf(h.name) === hub
@@ -183,6 +240,8 @@ export function ArchivePage({
                 return p.finally(poll)
               })
             const canNow = (viaHub || h.connected) && look.state !== 'off' && !st?.running
+            const next = add.trim().replace(/(.)\/$/, '$1')
+            const had = paths.includes(next)
             return (
               <ListRow
                 key={h.name}
@@ -194,9 +253,7 @@ export function ArchivePage({
                   <ListStatus
                     key="st"
                     role={h.trees && look.role !== 'err' ? 'warn' : look.role}
-                    word={[look.word, viaHub && t('archive.onHub'), h.trees && t('archive.treesShort')]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    word={[look.word, viaHub && t('archive.onHub')].filter(Boolean).join(' · ')}
                     hollow={look.state === 'off'}
                     pulse={look.state === 'running' || look.state === 'restoring'}
                   />,
@@ -208,27 +265,73 @@ export function ArchivePage({
                   </span>,
                 ]}
                 action={
-                  look.state === 'failed' && canNow ? (
+                  <span className="ls-acts">
+                    {look.state === 'failed' && canNow ? (
+                      <button
+                        className="sm"
+                        onClick={now}
+                      >
+                        {t('archive.retry')}
+                      </button>
+                    ) : (
+                      <button
+                        className="sm ghost"
+                        disabled={!canNow}
+                        onClick={now}
+                      >
+                        {t('archive.now')}
+                      </button>
+                    )}
                     <button
-                      className="sm"
-                      onClick={now}
+                      className={`sm ${h.connected ? 'ghost' : 'primary'}`}
+                      disabled={!st?.at || !!st.running || !!restoring}
+                      aria-expanded={pick === h.name}
+                      onClick={() => (setOpen(h.name), setPick(pick === h.name ? null : h.name))}
                     >
-                      {t('archive.retry')}
+                      {t('archive.restore')}
                     </button>
-                  ) : undefined
+                  </span>
                 }
                 body={
                   <>
                     {st?.error && <div className="banner err mono small">{st.error}</div>}
                     {h.trees && <div className="banner warn">{t('archive.trees')}</div>}
+                    {a?.on && !own && <p className="dim small">{t('archive.offNote')}</p>}
                     {!h.connected && !viaHub && look.state !== 'off' && (
-                      <p className="dim small">{t('archive.waits', { host: h.name })}</p>
+                      <p className="warn small">{t('archive.waits', { host: h.name })}</p>
                     )}
                     {!!st?.cleaned?.bytes && (
                       <p className="dim small">{t('archive.cleaned', { size: archiveSize(st.cleaned.bytes) })}</p>
                     )}
+                    {pick === h.name && (
+                      <div className="secret-row">
+                        <b>{t('archive.restoreTo', { from: h.name })}</b>
+                        {restoreTargets(state.hosts, h.name, st?.home).map((x) => (
+                          <button
+                            key={x.name}
+                            className="mono"
+                            disabled={!x.ok}
+                            title={x.ok ? undefined : x.why}
+                            onClick={() => setAsk({ from: h.name, to: x })}
+                          >
+                            {x.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <Row
+                      id={`archive-host-${h.name}`}
+                      title={t('archive.hostArchive', { host: h.name })}
+                    >
+                      <Switch
+                        name={`archive-host-${h.name}`}
+                        aria-label={t('archive.hostArchive', { host: h.name })}
+                        checked={own}
+                        onChange={(e) => void setHost(h.name, { on: e.target.checked ? null : false })}
+                      />
+                    </Row>
                     <div className="archive-paths">
-                      <b>{t('archive.paths')}</b>
+                      <b>{t('archive.extra')}</b> <span className="dim small">{t('archive.extraHint')}</span>
                       {paths.map((p) => (
                         <div
                           key={p}
@@ -248,64 +351,45 @@ export function ArchivePage({
                         <input
                           className="mono"
                           value={add}
-                          placeholder="~/…"
-                          aria-label={t('archive.addPath')}
+                          placeholder={t('archive.extraPlaceholder')}
+                          aria-label={t('archive.extra')}
                           onChange={(e) => setAdd(e.target.value)}
                         />
                         <button
-                          disabled={!add.trim() || paths.includes(add.trim())}
-                          onClick={() => void setPaths([...paths, add.trim()]).then((ok) => ok && setAdd(''))}
+                          className="sm"
+                          disabled={!h.connected}
+                          aria-expanded={browse}
+                          onClick={() => setBrowse(!browse)}
                         >
-                          {t('archive.addPath')}
+                          {t('archive.pick')}
+                        </button>
+                        <button
+                          className="sm primary"
+                          disabled={!next || had}
+                          title={had ? t('archive.had') : undefined}
+                          onClick={() =>
+                            void setPaths([...paths, next]).then((ok) => ok && (setAdd(''), setBrowse(false)))
+                          }
+                        >
+                          {t('archive.add')}
                         </button>
                       </div>
-                      <p className="dim small">{t('archive.pathsHint')}</p>
-                      <div className="banner warn">{t('archive.secrets')}</div>
-                    </div>
-                    {pick === h.name && (
-                      <div className="secret-row">
-                        <b>{t('archive.restoreTo', { from: h.name })}</b>
-                        {restoreTargets(state.hosts, h.name, st?.home).map((x) => (
-                          <button
-                            key={x.name}
-                            className="mono"
-                            disabled={!x.ok}
-                            title={x.ok ? undefined : x.why}
-                            onClick={() => setAsk({ from: h.name, to: x })}
-                          >
-                            {x.name}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <div className="ls-acts">
-                      <button
-                        disabled={!canNow}
-                        onClick={now}
-                      >
-                        {t('archive.now')}
-                      </button>
-                      <button
-                        disabled={!st?.at || !!st.running || !!restoring}
-                        aria-expanded={pick === h.name}
-                        onClick={() => setPick(pick === h.name ? null : h.name)}
-                      >
-                        {t('archive.restore')}
-                      </button>
-                      <span className="grow" />
-                      {a?.on ? (
-                        <>
-                          <span className="dim small">
-                            {t(own ? 'archive.offNote' : 'archive.offState', { host: h.name })}
-                          </span>
-                          <button onClick={() => void setHost(h.name, { on: own ? false : null })}>
-                            {t(own ? 'archive.hostOff' : 'archive.hostOn', { host: h.name })}
-                          </button>
-                        </>
-                      ) : (
-                        <span className="dim small">{t('archive.allOff')}</span>
+                      {browse && (
+                        <FolderPick
+                          call={client.call}
+                          host={h.name}
+                          q={add}
+                          set={setAdd}
+                        />
                       )}
                     </div>
+                    <HostKeep
+                      client={client}
+                      h={h}
+                      dock={dock}
+                      saveDock={save}
+                      fold
+                    />
                   </>
                 }
               />
@@ -315,7 +399,9 @@ export function ArchivePage({
         <Err e={rs.err} />
         {ask && (
           <ConfirmDialog
-            text={ask.to.ask}
+            text={[ask.to.ask, !!a?.hosts?.[ask.from]?.paths?.length && t('archive.restoreExtra')]
+              .filter(Boolean)
+              .join(' ')}
             label={t('archive.restoreGo')}
             close={() => (setAsk(null), setPick(null))}
             act={() => restore(ask.from, ask.to.name)}

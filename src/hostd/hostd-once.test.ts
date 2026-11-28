@@ -176,8 +176,9 @@ test('a done row past keep goes whole and its rid runs again; within it, past ON
   expect(() => once('script.run', 'cut', run)).toThrow(expect.objectContaining({ kind: 'unknown' }))
 })
 
-// The host's retentionDays at its start (and every PRUNE_MS): off keeps all; 30 drops a ONCE row past it, and the
-// events and images of an idle chat that is settled, has no message waiting and no item on the line or product names.
+// The host's retentionDays, else every host's (dock), at its start (and every PRUNE_MS): off keeps all; 30 drops a ONCE
+// row past it, and the events and images of an idle chat that is settled, has no message waiting and no item on the
+// line or product names.
 test("hostd's start prunes by retentionDays: an idle chat's events and an old ONCE row go, the rest stay", async () => {
   const home = await temp(),
     day = 86_400_000,
@@ -191,9 +192,10 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
   await first.stop()
   const all = { ...ss, ...line }
   let last = 0 // the idle chat's last seq before a prune
-  const seed = (retentionDays: number | 'off') => {
+  const seed = (host: number | 'off' | undefined, dock: number | 'off') => {
     const db = openDb(home)
-    db.setSettings('host', { retentionDays })
+    db.setSettings('host', host === undefined ? {} : { retentionDays: host })
+    db.setSettings('dock', { retentionDays: dock })
     for (const s of Object.values(all)) db.appendEvent(s.id, { type: 'user', text: 'kettle' })
     db.appendEvent(ss.idle.id, { type: 'turn_start', turn: 1 })
     last = db.appendEvent(ss.idle.id, { type: 'turn_end', turn: 1, costUsd: 0.5 }).seq
@@ -253,7 +255,7 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
     db.close()
     return r
   }
-  seed('off')
+  seed('off', 30) // the host's own off over every host's 30
   expect(await after(false)).toEqual({
     chats: { n: 7 },
     emptied: [],
@@ -261,7 +263,7 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
     images: [true, true],
     once: [{ rid: 'cut' }, { rid: 'gone' }, { rid: 'new' }],
   })
-  seed(30)
+  seed(undefined, 30) // none of the host's own: every host's
   expect(await after(true)).toEqual({
     chats: { n: 7 },
     emptied: ['idle', 'offline'],

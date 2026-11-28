@@ -55,7 +55,6 @@ import {
   AGENT_METHODS,
   agentOn,
   ONCE,
-  RETENTION_DAYS,
   settled,
   HostError,
   TYPESAFE_KEY,
@@ -554,7 +553,7 @@ export async function startServer(
   // read at each prune, after createSettings swept a saved value the schema refuses. Pruned at the start and every
   // PRUNE_MS (below).
   const keepMs = () => {
-    const d = db.settings('host').retentionDays ?? RETENTION_DAYS
+    const d = settings.retentionDays()
     return d === 'off' ? Infinity : d * 86_400_000
   }
   const once = createOnce(db.raw, Date.now, keepMs)
@@ -1158,6 +1157,7 @@ export async function startServer(
   }
   const checkpoints = createCheckpoints({
     db,
+    settings: settings.checkpoints,
     home,
     hostEnv: netEnv,
     log: (s) => console.error(`duckdock hostd: ${s}`),

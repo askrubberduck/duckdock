@@ -10,7 +10,7 @@ import { withLock } from '../hostd/flock.ts'
 import { type ArchiveStatus, midTurn } from '../protocol.ts'
 import type { ArchiveSettings, DockSettings } from '../settings-schema.ts'
 import { archiveRestore } from './archive-restore.ts'
-import { archiveEvery, archivedHost, archiveHere } from './archive-rule.ts'
+import { archiveClean, archiveEvery, archivedHost, archiveHere } from './archive-rule.ts'
 import { validAlias } from './sshconfig.ts'
 import { hubOf } from './store.ts'
 import type { Client } from './types.ts'
@@ -74,7 +74,7 @@ export function archiveRunner(o: {
     const d = dir(host)
     try {
       await withLock(join(d, '.lock'), 0, BUSY, () =>
-        pullHost((m, p) => o.client.call(host, m, p), d, s.hosts?.[host]?.paths, s.clean),
+        pullHost((m, p) => o.client.call(host, m, p), d, s.hosts?.[host]?.paths, archiveClean(s, host)),
       )
     } catch (e) {
       const msg = (e as Error)?.message ?? String(e)

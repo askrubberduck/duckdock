@@ -1,4 +1,4 @@
-import type { ArchiveStatus } from '../protocol.ts'
+import type { ArchiveStatus, DockSettings, HostSettings } from '../protocol.ts'
 // The archive's rules that serve, the TUI and the app share (node-free: the app bundles it). Defaults: off, to "mac",
 // every 15 minutes.
 import type { ArchiveSettings } from '../settings-schema.ts'
@@ -16,3 +16,15 @@ export const archiveHere = (s: ArchiveSettings | undefined, where: 'mac' | 'hub'
 // Stale: connected, archived, and its last good run older than 3 × every.
 export const archiveStale = (s: ArchiveSettings | undefined, st: ArchiveStatus | undefined, now = Date.now()) =>
   now - (st?.at ?? 0) > 3 * archiveEvery(s) * 60_000
+// A host's days past which its agent session files the archive holds go: its own, else every host's; undefined: never.
+export const archiveClean = (s: ArchiveSettings | undefined, host: string) => {
+  const d = s?.hosts?.[host]?.clean ?? s?.clean
+  return d === 'off' ? undefined : d
+}
+// A setting a host may own over every host's (hostd/settings.ts checkpoints, retentionDays): own, the host has its
+// own; value, the one that applies (undefined: the default).
+export const ownOr = <K extends 'checkpoints' | 'retentionDays'>(
+  host: HostSettings | undefined,
+  app: DockSettings | undefined,
+  k: K,
+) => ({ own: host?.[k] !== undefined, value: host?.[k] ?? app?.[k] })

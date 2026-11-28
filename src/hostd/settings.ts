@@ -54,6 +54,7 @@ import {
   type Style,
   type ProjectId,
   DEFAULT_REMOTE,
+  RETENTION_DAYS,
 } from '../protocol.ts'
 import { REPO_ALLOW } from '../rules.ts'
 import {
@@ -1285,6 +1286,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     effective: gatedOf,
     // Live text (Notifications.live): the host's own, else every host's; off by default.
     stream: () => host().stream ?? app().stream ?? false,
+    // Checkpoints to origin: the host's own table whole, else every host's; off by default.
+    checkpoints: () => host().checkpoints ?? app().checkpoints,
+    // How long the host keeps a ONCE row and a chat's events: the host's own, else every host's, else RETENTION_DAYS.
+    retentionDays: () => host().retentionDays ?? app().retentionDays ?? RETENTION_DAYS,
     // The shell a project's commands run in (scripts, views, the factory's check and release recipe).
     shell: (projectId: ProjectId) => gatedOf(projectId).shell || process.env.SHELL || '/bin/sh',
     defaultPermission: (a: AgentKind, projectId: string) =>

@@ -11,7 +11,7 @@ import type { Client, HostState } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { kbd } from './keys.ts'
-import { Icon, type IconName } from './ui/icons.tsx'
+import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
@@ -381,6 +381,158 @@ export const Row = ({
     {children}
   </Sec>
 )
+
+// A host's value over every host's (the human, 2026-11-28): none of its own, the inherited value as text and
+// «Own for this host»; its own, the control and «As on all hosts».
+export function Over({
+  own,
+  inherited,
+  onOwn,
+  onInherit,
+  children,
+}: {
+  own: boolean
+  inherited: string
+  onOwn: () => void
+  onInherit: () => void
+  children: ReactNode
+}) {
+  return (
+    <span className="days-ctl">
+      {own ? children : <span className="dim">{inherited}</span>}
+      <button
+        type="button"
+        className="link"
+        onClick={own ? onInherit : onOwn}
+      >
+        {t(own ? 'archive.inherit' : 'archive.own')}
+      </button>
+    </span>
+  )
+}
+
+// A number with its unit inside the box; saved on blur or Enter, the trimmed text ('' for none).
+export function UnitField({
+  unit,
+  label,
+  value,
+  save,
+  disabled,
+  min,
+}: {
+  unit: string
+  label: string
+  value: string
+  save: (v: string) => unknown
+  disabled?: boolean
+  min?: number
+}) {
+  const [v, setV] = useState(value)
+  useEffect(() => setV(value), [value])
+  const commit = () => void (v.trim() !== value && save(v.trim()))
+  return (
+    <span className={`unit-in${disabled ? ' dis' : ''}`}>
+      <input
+        type="number"
+        aria-label={label}
+        value={v}
+        min={min}
+        disabled={disabled}
+        onChange={(e) => setV(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+      />
+      <span>{unit}</span>
+    </span>
+  )
+}
+
+// Days, or never: the box with its unit and a «never» checkbox; unticked, the last number comes back (else min).
+export function DaysField({
+  value,
+  min,
+  label,
+  save,
+}: {
+  value: number | 'off'
+  min: number
+  label: string
+  save: (v: number | 'off') => unknown
+}) {
+  const [last, setLast] = useState(value === 'off' ? min : value)
+  useEffect(() => void (value !== 'off' && setLast(value)), [value])
+  const off = value === 'off'
+  return (
+    <>
+      <UnitField
+        unit={t('archive.unitDays')}
+        label={label}
+        min={min}
+        disabled={off}
+        value={String(off ? last : value)}
+        save={(x) => x && save(Number(x))} // below min: the schema refuses, the page shows why
+      />
+      <label className="chk">
+        <input
+          type="checkbox"
+          checked={off}
+          onChange={(e) => void save(e.target.checked ? 'off' : last)}
+        />{' '}
+        {t('archive.neverBox')}
+      </label>
+    </>
+  )
+}
+
+// A folded block: chevron, title and a chip for each value; the head or a chip opens it. empty: the text with no chip.
+export function ChipFold({
+  title,
+  chips,
+  empty: none,
+  mark,
+  children,
+}: {
+  title: string
+  chips: string[]
+  empty?: string
+  mark?: ReactNode
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className={`arc-sub${open ? ' open' : ''}`}>
+      <div
+        className="arc-sub-head"
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpen(!open))}
+      >
+        <Chev />
+        <b>{title}</b>
+        {chips.length ? (
+          <span className="chips">
+            {chips.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className="chip"
+              >
+                {c}
+              </button>
+            ))}
+          </span>
+        ) : (
+          none && <span className="dim small">{none}</span>
+        )}
+        <span className="grow" />
+        {mark}
+      </div>
+      {open && <div className="arc-sub-body">{children}</div>}
+    </div>
+  )
+}
 
 // Sticky footer while a page's draft differs from the saved settings; ⌘S saves it. When the user
 // leaves the page meanwhile, it asks to discard first.

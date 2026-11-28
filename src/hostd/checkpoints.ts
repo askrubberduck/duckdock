@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CHECKPOINT_EVERY, type WorkspaceId } from '../protocol.ts'
+import { CHECKPOINT_EVERY, type HostSettings, type WorkspaceId } from '../protocol.ts'
 import type { openDb } from './db.ts'
 import { checkpoint, snapshot, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
@@ -47,6 +47,7 @@ export async function dropAuto(repo: string, w: WorkspaceId, env: () => Record<s
 
 export function createCheckpoints(o: {
   db: ReturnType<typeof openDb>
+  settings: () => HostSettings['checkpoints'] // the host's own, else every host's (settings.ts checkpoints)
   home: string
   hostEnv: () => { env: Record<string, string>; secrets: Record<string, string> }
   log: (s: string) => void
@@ -84,7 +85,7 @@ export function createCheckpoints(o: {
     stop: () => void (stopped = true),
     // Every minute (server.ts): a round once `every` minutes passed since the last, one round at a time.
     async tick(now = Date.now()) {
-      const c = o.db.settings('host').checkpoints
+      const c = o.settings()
       if (!c?.on || running || o.paused() || now - last < (c.every ?? CHECKPOINT_EVERY) * 60_000) return
       running = true
       last = now

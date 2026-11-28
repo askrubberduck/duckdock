@@ -2,7 +2,8 @@
 // Settings › a host's pages: Environment (with its secrets), Git, and the host's tabs: Overview, SSH (Connection), Behaviour.
 import { useEffect, useRef, useState } from 'react'
 
-import { restartText } from '../client/look.ts'
+import { archivedHost, ownOr } from '../client/archive-rule.ts'
+import { cpWord, daysWord, restartText } from '../client/look.ts'
 import { loadUpdates, notify, msg, notifyError } from '../client/store.ts'
 import { LOAD_HISTORY, systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -38,7 +39,11 @@ import {
   type Rows,
   Loading,
   AutoField,
+  ChipFold,
+  DaysField,
+  Over,
   Row,
+  UnitField,
   useStatus,
   type WsClient,
 } from './settings-kit.tsx'
@@ -482,6 +487,7 @@ const ENV_SECS: readonly string[] = [
   'host-style',
   'host-feed',
   'shell',
+  'clean',
   'retention',
   'checkpoints',
 ]
@@ -700,12 +706,21 @@ export function OverviewTab({
   )
 }
 
-// The host's behaviour: its chats' defaults over every host's, its scripts' shell, its history and its checkpoints.
-export function EnvTab({ client, h }: { client: Client; h: HostState }) {
+// The host's behaviour: its chats' defaults over every host's, its scripts' shell, and its cleanup and checkpoints
+// over every host's (HostKeep). dock, saveDock: dock.json, for the archive's cleanup (absent in a remote app).
+export function EnvTab({
+  client,
+  h,
+  dock,
+  saveDock,
+}: {
+  client: Client
+  h: HostState
+  dock?: DockSettings
+  saveDock?: (patch: unknown) => Promise<unknown>
+}) {
   const { hs, err, setHost, reload, loading } = useHostSettings(client, h)
-  const s = useSave(),
-    ks = useSave(),
-    cs = useSave()
+  const s = useSave()
   return (
     <>
       <HostDefaults
@@ -739,63 +754,163 @@ export function EnvTab({ client, h }: { client: Client; h: HostState }) {
           />
         )}
       </Sec>
-      <Sec
+      <HostKeep
+        client={client}
+        h={h}
+        dock={dock}
+        saveDock={saveDock}
+      />
+    </>
+  )
+}
+
+// A host's cleanup and checkpoints, each its own or every host's (Over): agent session files (dock.json's
+// archive.hosts[host].clean, shown with saveDock only), chat history and checkpoints (its host settings; null: every
+// host's). fold: the archive row's folded block, with a chip for each value of its own.
+export function HostKeep({
+  client,
+  h,
+  dock,
+  saveDock,
+  fold,
+}: {
+  client: Pick<Client, 'call'>
+  h: HostState
+  dock?: DockSettings
+  saveDock?: (patch: unknown) => Promise<unknown>
+  fold?: boolean
+}) {
+  const { v, setHost } = useHostSettings(client, h)
+  const s = useSave()
+  const app = dock ?? v?.app,
+    a = dock?.archive
+  const own = a?.hosts?.[h.name]?.clean
+  const keep = ownOr(v?.host, app, 'retentionDays'),
+    cp = ownOr(v?.host, app, 'checkpoints')
+  const keepV = keep.value ?? RETENTION_DAYS
+  const [at, setAt] = useState('') // the row saved last: its mark, unfolded (folded: the fold's head)
+  const setClean = (clean: number | 'off' | null) => (
+    setAt('clean'),
+    s.go(() => saveDock!({ archive: { hosts: { [h.name]: { clean } } } }))
+  )
+  const put = (row: string, p: unknown) => (setAt(row), s.go(() => setHost(p)))
+  const mark = (row: string) => (!fold && at === row ? <Mark s={s} /> : undefined)
+  const rows = (
+    <>
+      <Err e={s.err} />
+      {saveDock && (
+        <Row
+          id="clean"
+          title={t('archive.cleanOne')}
+          desc={[
+            t('archive.cleanHint'),
+            !a?.on ? t('archive.cleanOff') : !archivedHost(a, h.name) && t('archive.cleanHostOff'),
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          mark={mark('clean')}
+        >
+          <Over
+            own={own !== undefined}
+            inherited={daysWord(a?.clean)}
+            onOwn={() => void setClean(a?.clean ?? 'off')}
+            onInherit={() => void setClean(null)}
+          >
+            <DaysField
+              value={own ?? 'off'}
+              min={1}
+              label={t('archive.cleanOne')}
+              save={setClean}
+            />
+          </Over>
+        </Row>
+      )}
+      <Row
         id="retention"
-        title={t('settings.adv.keep')}
-        head={
-          <>
-            <span className="grow" />
-            <Mark s={ks} />
-          </>
-        }
+        title={t('archive.historyOne')}
+        desc={t('archive.historyHint')}
+        mark={mark('retention')}
       >
-        <Err e={ks.err} />
-        {hs && (
-          <AutoField
-            label={t('settings.adv.keepLabel')}
-            value={hs.retentionDays === undefined ? '' : String(hs.retentionDays)}
-            placeholder={String(RETENTION_DAYS)}
-            className="mono"
-            name="retentionDays"
-            hint={t('settings.adv.keepHint')}
-            save={(v) =>
-              ks.go(() => setHost({ retentionDays: !v.trim() ? null : v.trim() === 'off' ? 'off' : Number(v) }))
-            }
+        <Over
+          own={keep.own}
+          inherited={daysWord(app?.retentionDays ?? RETENTION_DAYS)}
+          onOwn={() => void put('retention', { retentionDays: keepV })}
+          onInherit={() => void put('retention', { retentionDays: null })}
+        >
+          <DaysField
+            value={keepV}
+            min={30}
+            label={t('archive.historyOne')}
+            save={(x) => put('retention', { retentionDays: x })}
           />
-        )}
-      </Sec>
-      <Sec
+        </Over>
+      </Row>
+      <Row
         id="checkpoints"
         title={t('archive.checkpoints')}
-        head={
-          <>
-            <span className="grow" />
-            <Mark s={cs} />
-            {hs && (
-              <Switch
-                name="checkpoints"
-                aria-label={t('archive.checkpoints')}
-                checked={!!hs.checkpoints?.on}
-                onChange={(e) => void cs.go(() => setHost({ checkpoints: { on: e.target.checked || null } }))}
-              />
-            )}
-          </>
-        }
+        desc={t('archive.checkpointsHint')}
+        mark={mark('checkpoints')}
       >
-        <p className="dim small">{t('archive.checkpointsHint', { n: hs?.checkpoints?.every ?? CHECKPOINT_EVERY })}</p>
-        <Err e={cs.err} />
-        {hs && (
-          <AutoField
-            label={t('settings.cp.every')}
-            value={hs.checkpoints?.every === undefined ? '' : String(hs.checkpoints.every)}
-            placeholder={String(CHECKPOINT_EVERY)}
-            className="mono"
-            name="checkpointsEvery"
-            hint={t('settings.cp.everyHint')}
-            save={(v) => cs.go(() => setHost({ checkpoints: { every: v ? Number(v) : null } }))}
+        <Over
+          own={cp.own}
+          inherited={cpWord(app?.checkpoints)}
+          // the whole table: a host's replaces every host's, and off is on: false (null would fall back to theirs)
+          onOwn={() =>
+            void put('checkpoints', { checkpoints: { on: !!cp.value?.on, every: cp.value?.every ?? CHECKPOINT_EVERY } })
+          }
+          onInherit={() => void put('checkpoints', { checkpoints: null })}
+        >
+          <CheckpointsField
+            value={cp.value}
+            save={(c) => put('checkpoints', { checkpoints: c })}
           />
-        )}
-      </Sec>
+        </Over>
+      </Row>
+    </>
+  )
+  if (!fold) return <fieldset disabled={!h.connected || !v}>{rows}</fieldset>
+  const chips = [
+    own !== undefined && t('archive.chipClean', { v: daysWord(own) }),
+    keep.own && t('archive.chipHistory', { v: daysWord(keepV) }),
+    cp.own && t('archive.chipCp', { v: cpWord(cp.value) }),
+  ].filter((x): x is string => !!x)
+  return (
+    <ChipFold
+      title={t('archive.keepHost')}
+      chips={chips}
+      empty={t('archive.keepAsAll')}
+      mark={<Mark s={s} />}
+    >
+      <fieldset disabled={!h.connected || !v}>{rows}</fieldset>
+    </ChipFold>
+  )
+}
+
+// Checkpoints' every (while on) and their switch; save: a patch of the table.
+export function CheckpointsField({
+  value,
+  save,
+}: {
+  value: { on?: boolean; every?: number } | undefined
+  save: (c: { on?: boolean; every?: number | null }) => unknown
+}) {
+  return (
+    <>
+      {value?.on && (
+        <UnitField
+          unit={t('archive.unitMin')}
+          label={t('archive.checkpoints')}
+          min={1}
+          value={String(value.every ?? CHECKPOINT_EVERY)}
+          save={(x) => x && save({ every: Number(x) })}
+        />
+      )}
+      <Switch
+        name="checkpoints"
+        aria-label={t('archive.checkpoints')}
+        checked={!!value?.on}
+        onChange={(e) => void save({ on: e.target.checked })}
+      />
     </>
   )
 }

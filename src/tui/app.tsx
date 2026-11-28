@@ -26,13 +26,13 @@ import { useAway } from './hooks/use-away.ts'
 import { useBoard } from './hooks/use-board.ts'
 import { useChanges } from './hooks/use-changes.ts'
 import { useChat } from './hooks/use-chat.ts'
-import { useCheckpoints } from './hooks/use-checkpoints.ts'
 import { useComposer } from './hooks/use-composer.ts'
 import { useDevices } from './hooks/use-devices.ts'
 import { useFactorySettings } from './hooks/use-factory-settings.ts'
 import { useFactory } from './hooks/use-factory.ts'
 import { useForm } from './hooks/use-form.tsx'
 import { useHostInfo } from './hooks/use-host-info.ts'
+import { useHostKeep } from './hooks/use-host-keep.ts'
 import { useKeys } from './hooks/use-keys.ts'
 import { useKits } from './hooks/use-kits.ts'
 import { useLastChat } from './hooks/use-last-chat.ts'
@@ -377,7 +377,7 @@ export function App({ deps }: { deps: AppDeps }) {
     hosts: state.hosts,
     open: nav.pop?.k === 'menu' && nav.pop.kind === 'permissions',
   })
-  const checkpoints = useCheckpoints({
+  const hostKeep = useHostKeep({
     call,
     hosts: state.hosts.filter((h) => h.connected).map((h) => h.name),
     open: nav.pop?.k === 'menu' && nav.pop.kind === 'archive',
@@ -823,15 +823,15 @@ export function App({ deps }: { deps: AppDeps }) {
                                                           root: archiveRoot(readDock()?.archive),
                                                           now: Date.now(),
                                                           restoring: archiveHub.restoring,
-                                                          checkpoints: checkpoints.checkpoints,
+                                                          app: readDock(),
+                                                          own: hostKeep.own,
                                                         },
                                                         {
                                                           now: archive.now,
                                                           hubNow: archiveHub.hubNow,
                                                           dock: facSettings.dock,
                                                           restore: archiveHub.restore,
-                                                          checkpoints: checkpoints.setCheckpoints,
-                                                          every: checkpoints.setEvery,
+                                                          setHost: hostKeep.setHost,
                                                           clock: Date.now,
                                                           run,
                                                           setPop,

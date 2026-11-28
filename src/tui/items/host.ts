@@ -3,7 +3,7 @@ import { deviceRow } from '../../client/agent-login.ts'
 import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
 import { membersOf } from '../../client/hub.ts'
 import { versionLook } from '../../client/installs.ts'
-import { fmtTime } from '../../client/look.ts'
+import { daysWord, fmtTime } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { cpuText, memText, procNames, procRows } from '../../client/procs.ts'
 import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
@@ -455,7 +455,7 @@ export function hostItems(
               keep.own === 'off'
                 ? t('tui.off')
                 : keep.own === undefined
-                  ? `${RETENTION_DAYS === 'off' ? t('tui.off') : t('settings.adv.keepDays', { n: RETENTION_DAYS })} (${t('common.default')})`
+                  ? `${daysWord(keep.app ?? RETENTION_DAYS)} (${t('settings.asAllHosts')})`
                   : t('settings.adv.keepDays', { n: keep.own })
             }`,
             right: '↻',
@@ -466,7 +466,7 @@ export function hostItems(
               const own = cur === undefined ? KEEP[0] : cur === 'off' ? undefined : KEEP.find((d) => d > cur)
               void run(
                 call(host, 'settings.setHost', { patch: { retentionDays: own ?? null } }).then(() =>
-                  setKeep({ host, own }),
+                  setKeep({ ...keep, own }),
                 ),
               )
             },

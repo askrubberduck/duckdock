@@ -1,10 +1,16 @@
 import { restoreTargets } from '../../client/archive-pick.ts'
-import { archiveSize } from '../../client/archive-rule.ts'
-import { archiveLook } from '../../client/look.ts'
+import { archiveSize, ownOr } from '../../client/archive-rule.ts'
+import { archiveLook, cpWord, daysWord } from '../../client/look.ts'
 import { hubOf } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { CHECKPOINT_EVERY, type ArchiveStatus, type HostSettings } from '../../protocol.ts'
+import {
+  CHECKPOINT_EVERY,
+  RETENTION_DAYS,
+  type ArchiveStatus,
+  type DockSettings,
+  type HostSettings,
+} from '../../protocol.ts'
 import type { ArchiveSettings } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
@@ -18,41 +24,51 @@ export type ArchiveModel = {
   root: string // this machine's folder (archiveRoot), with to "mac"
   now: number
   restoring: string | undefined // the host a restore of is under way
-  checkpoints: Record<string, HostSettings['checkpoints']> // each connected host's, from its host settings
+  app: Pick<DockSettings, 'retentionDays' | 'checkpoints'> | undefined // every host's (dock.json)
+  own: Record<string, HostSettings> // each connected host's own settings, once read
 }
 export type ArchiveActions = {
   now: (host: string) => Promise<unknown> // the runner's now
   hubNow: (host: string) => Promise<unknown> // the hub's archive.now of its member
   dock: (patch: unknown) => Promise<unknown> // into dock.json, then the hosts; refused off the schema
   restore: (from: string, to: string) => Promise<unknown> // from's archive onto to, then from's pins to to and from gone
-  checkpoints: (host: string, on: boolean) => Promise<unknown> // that host's checkpoints to origin on or off
-  every: (host: string, every: number | null) => Promise<unknown> // their interval in minutes (null: the default)
+  setHost: (host: string, patch: Partial<Record<keyof HostSettings, unknown>>) => Promise<unknown> // null: as on all
   clock: () => number // the time a confirm opens
   run: Run
   setPop: SetPop
 }
 
+// Days typed into a prompt: empty, none (null: as on all hosts, or the default); "never" or its word, off; else a number.
+const daysOf = (v: string) => {
+  const x = v.trim().toLowerCase()
+  return !x ? null : x === 'never' || x === t('archive.neverBox') ? 'off' : Number(x)
+}
+
 // /archive: the archive's off line (enter turns it on), a row per host (enter runs it now, x its own on or off, p its
-// paths, r restores it to another host: picked by number, then y; c a connected host's checkpoints to origin, i their
-// interval), where it
-// lies (enter switches this machine and the hub) and the secrets note; o turns the archive on or off from any row, k sets
-// the days after which the hosts are cleaned. With
-// to "hub", a member of the hub reads its status from the hub, and its now is the hub's.
+// paths, r restores it to another host: picked by number, then y; c, i its own checkpoints on or off and interval, d
+// its own days for agent session files, H for chat history, u all three as on all hosts), where it lies (enter switches
+// this machine and the hub; c, i every host's checkpoints) and the secrets note. From any row: o turns the archive on
+// or off, k sets every host's days for agent session files, h for chat history. With to "hub", a member of the hub
+// reads its status from the hub, and its now is the hub's.
 export function archiveItems(
-  { s, hosts, status, hub, onHub, root, now, restoring, checkpoints }: ArchiveModel,
-  { now: runNow, hubNow, dock, restore, checkpoints: setCheckpoints, every, clock, run, setPop }: ArchiveActions,
+  { s, hosts, status, hub, onHub, root, now, restoring, app, own }: ArchiveModel,
+  { now: runNow, hubNow, dock, restore, setHost, clock, run, setPop }: ArchiveActions,
 ): Item[] {
   const toggle = () => run(dock({ archive: { on: !s?.on } }))
-  // k: the days after which a host's archived transcripts go (empty: never), from any row
-  const clean = () =>
-    setPop((m) => ({
-      k: 'rename',
-      text: t('tui.archive.cleanPrompt'),
-      q: s?.clean ? String(s.clean) : '',
-      up: m ?? undefined,
-      save: (v) => dock({ archive: { clean: v.trim() ? Number(v.trim()) : null } }),
-    }))
-  const keys = { o: toggle, k: clean }
+  const ask = (text: string, q: string, save: (v: string) => Promise<unknown>) =>
+    setPop((m) => ({ k: 'rename', text, q, up: m ?? undefined, save }))
+  const days = (v: number | 'off' | undefined) =>
+    v === undefined ? '' : v === 'off' ? t('archive.neverBox') : String(v)
+  const keep = app?.retentionDays ?? RETENTION_DAYS
+  const keys = {
+    o: toggle,
+    k: () =>
+      ask(t('tui.archive.cleanPrompt'), days(s?.clean), (v) => {
+        const d = daysOf(v)
+        return dock({ archive: { clean: d === 'off' ? null : d } })
+      }),
+    h: () => ask(t('tui.archive.historyPrompt'), days(keep), (v) => dock({ retentionDays: daysOf(v) })),
+  }
   const toHub = s?.to === 'hub'
   const where: Item = {
     lines: [
@@ -63,19 +79,41 @@ export function archiveItems(
       ],
       [[`  ${t('archive.dir')}: ${toHub ? (onHub?.root ?? '…') : root}`, C.dim]],
       [[`  ${t('archive.hubHint')}`, C.dim]],
-      [[`  ${s?.clean ? t('archive.cleanDays', { n: s.clean }) : t('archive.cleanNote')}  (k)`, C.dim]],
+      [
+        [
+          `  ${t('archive.keepAll')}: ${[
+            `${t('archive.chipClean', { v: daysWord(s?.clean) })} (k)`,
+            `${t('archive.chipHistory', { v: daysWord(keep) })} (h)`,
+            `${t('archive.chipCp', { v: cpWord(app?.checkpoints) })} (c, i)`,
+          ].join(' · ')}`,
+          C.dim,
+        ],
+      ],
     ],
     left: t('archive.to'),
     right: '',
     keep: true,
     run: () => (toHub || hub) && run(dock({ archive: { to: toHub ? 'mac' : 'hub' } })),
-    keys,
+    keys: {
+      ...keys,
+      c: () => run(dock({ checkpoints: { on: !app?.checkpoints?.on } })),
+      i: () =>
+        ask(
+          t('tui.archive.everyPrompt'),
+          app?.checkpoints?.every === undefined ? '' : String(app.checkpoints.every),
+          (v) => dock({ checkpoints: { every: v.trim() ? Number(v.trim()) : null } }),
+        ),
+    },
   }
   const host = ({ name, connected, trees }: ArchiveModel['hosts'][number]): Item => {
     const viaHub = toHub && !!hub && hubOf(name, hosts) === hub
     const st = viaHub ? onHub?.hosts[name] : status[name],
       paths = s?.hosts?.[name]?.paths ?? [],
-      cp = checkpoints[name]
+      clean = s?.hosts?.[name]?.clean,
+      read = connected && !!own[name] // its own settings shown once read: unread is no "as on all hosts"
+    const hist = ownOr(own[name], app, 'retentionDays'),
+      cp = ownOr(own[name], app, 'checkpoints')
+    const mine = (on: boolean, x: string) => (on ? `${x} (${t('tui.archive.own')})` : x)
     const look = archiveLook(s, name, st, { connected, read: !viaHub || !!onHub, restoring: restoring === name }, now)
     const targets = restoreTargets(hosts, name, st?.home),
       ok = targets.filter((x) => x.ok).slice(0, 9) // picked by 1-9
@@ -91,19 +129,21 @@ export function archiveItems(
       ],
       ...(st?.error ? [[[`  ${st.error}`, C.err] as Cell]] : []),
       ...(trees ? [[[`  ${t('archive.trees')}`, C.warn] as Cell]] : []),
-      [[`  ${t('archive.paths')}: ${paths.join(', ') || '—'}`, C.dim]],
-      // Shown once read from the host: unread is no "off".
-      ...(connected && cp
-        ? [
-            [
-              [
-                `  ${t('tui.archive.checkpoints', { on: t(cp.on ? 'tui.on' : 'tui.off') })}`,
-                cp.on ? C.ok : C.dim,
-              ] as Cell,
-              [`  ${t('archive.checkpointsHint', { n: cp.every ?? CHECKPOINT_EVERY })}`, C.dim] as Cell,
-            ],
-          ]
-        : []),
+      [[`  ${t('archive.extra')}: ${paths.join(', ') || '—'}`, C.dim]],
+      [
+        [
+          `  ${[
+            mine(clean !== undefined, t('archive.chipClean', { v: daysWord(clean ?? s?.clean) })),
+            ...(read
+              ? [
+                  mine(hist.own, t('archive.chipHistory', { v: daysWord(hist.value ?? RETENTION_DAYS) })),
+                  mine(cp.own, t('archive.chipCp', { v: cpWord(cp.value) })),
+                ]
+              : []),
+          ].join(' · ')}`,
+          C.dim,
+        ],
+      ],
     ]
     return {
       lines,
@@ -141,17 +181,33 @@ export function archiveItems(
               ]),
             ),
           })),
-        c: () => connected && !!cp && run(setCheckpoints(name, !cp.on)),
+        // its own table whole: off is on: false, or every host's on would win
+        c: () =>
+          read
+          && run(setHost(name, { checkpoints: { on: !cp.value?.on, every: cp.value?.every ?? CHECKPOINT_EVERY } })),
         i: () =>
-          connected
-          && !!cp
-          && setPop((m) => ({
-            k: 'rename',
-            text: t('tui.archive.everyPrompt'),
-            q: cp.every === undefined ? '' : String(cp.every),
-            up: m ?? undefined,
-            save: (v) => every(name, v.trim() ? Number(v.trim()) : null),
-          })),
+          read
+          && ask(t('tui.archive.ownEveryPrompt', { host: name }), cp.own ? String(cp.value?.every ?? '') : '', (v) =>
+            setHost(name, {
+              checkpoints: v.trim() ? { on: !!cp.value?.on, every: Number(v.trim()) } : null,
+            }),
+          ),
+        d: () =>
+          ask(t('tui.archive.ownCleanPrompt', { host: name }), days(clean), (v) =>
+            dock({ archive: { hosts: { [name]: { clean: daysOf(v) } } } }),
+          ),
+        H: () =>
+          read
+          && ask(t('tui.archive.ownHistoryPrompt', { host: name }), hist.own ? days(hist.value) : '', (v) =>
+            setHost(name, { retentionDays: daysOf(v) }),
+          ),
+        u: () =>
+          run(
+            Promise.all([
+              dock({ archive: { hosts: { [name]: { clean: null } } } }),
+              ...(read ? [setHost(name, { retentionDays: null, checkpoints: null })] : []),
+            ]),
+          ),
         x: () => run(dock({ archive: { hosts: { [name]: { on: !(s?.hosts?.[name]?.on ?? true) } } } })),
         p: () =>
           setPop((m) => ({

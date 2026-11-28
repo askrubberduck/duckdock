@@ -1130,7 +1130,8 @@ describe('restore', () => {
       writeFileSync(join(w.dir, 'work.txt'), 'unsaved\n')
       const ref = `refs/duckdock-checkpoints/auto-${w.id}`
       await git(src, ['remote', 'set-url', 'origin', `${origin}.away`]) // the remote unreachable: the push fails
-      await a.call('settings.setHost', { patch: { checkpoints: { on: true, every: 0.001 } } })
+      // every host's checkpoints, none of the host's own (settings.ts checkpoints)
+      await a.call('settings.dock', { dock: { checkpoints: { on: true, every: 0.001 } } })
       await until(async () => !!(await tryGit(src, ['rev-parse', '-q', '--verify', ref])), 20_000) // a round tried it
       await git(src, ['remote', 'set-url', 'origin', origin])
       await until(async () => !!(await tryGit(origin, ['rev-parse', '-q', '--verify', ref])), 20_000)
