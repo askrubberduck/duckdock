@@ -353,11 +353,9 @@ test('dispatcher tools: session.read, session.start and factory.submit', async (
   await s.close()
 })
 
-// The review tools' text, on a fake hostd: a real one refuses session.review and session.review_read to the shim (they
-// are not in AGENT_METHODS, so server.ts takes them for the human's), so no round reaches an agent there.
-test('review tools: called as session.review and session.review_read; each round as the reviewer left it', async () => {
+// review_read's text of each round, on a fake hostd: a real one gives no round a verdict, a finding or an error at will.
+test('review_read: each round as the reviewer left it', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dd-mcp-review-'))
-  const seen: { method: string; params: any }[] = []
   let answer: () => unknown = () => null
   const fakeHostd = Bun.listen<{ buf: string }>({
     unix: join(dir, 'hostd.sock'),
@@ -368,7 +366,6 @@ test('review tools: called as session.review and session.review_read; each round
         s.data.buf = lines.pop()!
         for (const l of lines) {
           const m = JSON.parse(l)
-          seen.push(m)
           s.write(JSON.stringify({ id: m.id, result: answer() }) + '\n')
         }
       },
@@ -376,14 +373,6 @@ test('review tools: called as session.review and session.review_read; each round
   })
   const s = shim({ command: 'bun', args: [MAIN, 'mcp'], env: { DUCKDOCK_HOME: dir, DUCKDOCK_MCP_TOKEN: 'tok' } })
   try {
-    answer = () => ({ reviewer: 'rv1', round: 2 })
-    expect(await s.text('review_request')).toBe(
-      'Review r2 started in chat rv1; review_read gives its verdict once it is in.',
-    )
-    expect(seen.at(-1)).toMatchObject({ method: 'session.review', params: { token: 'tok' } })
-    answer = () => null
-    expect(await s.text('review_read')).toBe('No review of this chat yet: review_request starts one.')
-    expect(seen.at(-1)).toMatchObject({ method: 'session.review_read', params: { token: 'tok' } })
     const round = (o: object) => ({
       round: 2,
       sha: '0123456789abcdef',
@@ -481,9 +470,21 @@ test('no hostd listening: a tool error, and none is started', async () => {
   await rm(empty, { recursive: true, force: true })
 })
 
-// The bug: agents' shims are refused session.review and session.review_read (not in AGENT_METHODS, server.ts takes them
-// for the human's), so review_request and review_read never work on a real hostd. Runs there once that is fixed.
-test.todo('review tools on a real hostd: review_request starts a round, review_read gives its verdict')
+// The shim is a child of this process, the hostd: server.ts's guard takes it for an agent's, as on a host.
+test("review tools on a real hostd: review_request starts a round of the caller's chat, review_read gives it", async () => {
+  expect(
+    Bun.spawnSync(['sh', '-c', 'git add -A && git -c user.name=t -c user.email=t@t commit -qm turn'], {
+      cwd: me.ws.dir,
+    }).exitCode,
+  ).toBe(0) // a review is of a commit
+  const s = shim()
+  expect(await s.text('review_read')).toBe('No review of this chat yet: review_request starts one.')
+  expect(await s.text('review_request')).toMatch(
+    /^Review r1 started in chat \S+; review_read gives its verdict once it is in\.$/,
+  )
+  expect(await s.text('review_read')).toContain(`This chat's review.`)
+  await s.close()
+})
 
 // A fake hostd: a real one gives no hand over where its replies split, how many connections it took, nor a
 // session.start whose prompt could not be queued.
