@@ -134,7 +134,8 @@ interface Live {
   naming?: Promise<void> // the agent-side renames, one at a time (nameAgent)
   reviewing?: Set<string> // the asks the reviewer reads now, by id: a turn's end drops them
   interrupted?: Set<string> // the asks open at the human's interrupt: the agent's close of one is the human's decline
-  closed?: Map<string, boolean> // asks the agent closed while still queued (a ticket_edit's read), allowed or not
+  // asks the agent closed while still queued (a ticket_edit's read), allowed or not: as long as that queue (track)
+  closed?: Map<string, boolean>
   reviews?: boolean[] // an auto chat's reviewer answers since the human last reset it, newest last; true: a deny
   autoStop?: 'row' | 'window' // Session.autoStop
 }
@@ -671,7 +672,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
     // an open ask the agent closed closes at once: queued, a human's answer meanwhile would log a decision not taken
     const atOnce = e.type === 'ask_closed' && (l.asks.has(e.id) || !!l.reviewing?.has(e.id))
-    if (e.type === 'ask_closed' && !atOnce && l.ending) (l.closed ??= new Map()).set(e.id, !!e.allowed)
+    if (e.type === 'ask_closed' && !atOnce && l.ending) {
+      ;(l.closed ??= new Map()).set(e.id, !!e.allowed)
+      // a ticket_edit the agent's side allowed: its call may come before its read ends (trackers.ts decided)
+      if (e.allowed && l.edits?.delete(e.id)) mcp?.decided?.(id, e.id, true)
+    }
     if (l.ending && !atOnce) track(l, id, l.ending.then(run))
     else {
       const r = run()
@@ -689,7 +694,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         } catch {} // the db closed meanwhile
       })
       .then(() => {
-        if (l.ending === q) l.ending = undefined
+        if (l.ending === q) l.ending = l.closed = undefined // drained: each close it kept met its ask
       })
     l.ending = q
   }
@@ -746,11 +751,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     closeAsk(id, l, a.ev, allowed || !l.interrupted?.has(ask) ? 'agent' : undefined, allowed)
     setStatus(id, turnStatus(l))
   }
-  // A queued ask the agent closed before it came up (Live.closed): in the log with its close, never open.
+  // A queued ask the agent closed before it came up (Live.closed): never open. An approval goes in the log with its
+  // close (the decision taken); a question decided nothing and goes nowhere.
   function closedEarly(id: SessionId, l: Live, e: Extract<AdapterEvent, { type: 'approval_request' | 'question' }>) {
     const allowed = l.closed?.get(e.id)
     if (allowed === undefined) return false
     l.closed!.delete(e.id)
+    if (e.type === 'question') return true
     const ev = append(id, e)
     if (ev.type === 'approval_request' || ev.type === 'question') closeAsk(id, l, ev, 'agent', allowed)
     return true
@@ -1288,7 +1295,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   async function stopAdapter(id: SessionId, reason: StopReason) {
     const l = lives.get(id)
     l?.asks.clear() // dead ones too, no adapter holding them
-    if (l) l.closed = undefined
     const p = l?.adapter
     if (!l || !p) return
     const n = bgCount(l)
