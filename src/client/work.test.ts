@@ -72,12 +72,12 @@ test("the project rule: a workspace's; else the one mapped listing; several: amb
   const w = ws('w1', notes, 'eng-1-x')
   const hosts = [host('local', [duck, goose, notes], [w], [])]
   // every project lists ENG-1..4; duck and goose are mapped, notes is not
-  const tickets = new Map([
+  const tickets = Object.fromEntries([
     [duck.origin!, list('ENG-1', 'ENG-2', 'ENG-3')],
     [goose.origin!, list('ENG-1', 'ENG-3')],
     [notes.origin!, list('ENG-1', 'ENG-2', 'ENG-3', 'ENG-4')],
   ])
-  const cards = workCards(hosts, new Map(), tickets, { [DUCK]: linear, [GOOSE]: linear })
+  const cards = workCards(hosts, {}, tickets, { [DUCK]: linear, [GOOSE]: linear })
   const of = (k: string) => cards.find((c) => c.key === k)!
   const rule = (k: string) => [of(k).rule, of(k).projects.map((g) => g.name)]
   expect(rule('ENG-1')).toEqual(['fixed', ['notes']]) // 1: its workspace's, though two mapped projects list it
@@ -117,8 +117,8 @@ test('columns: backlog, in progress, needs you (asking, failed, or done with cha
       ],
     ),
   ]
-  const prs = new Map([['local/p1', { prs: [pr(6, 'eng-6-x'), pr(7, 'eng-7-x', 'merged')], fetchedAt: 0 }]])
-  const cards = workCards(hosts, prs, new Map([[duck.origin!, list('ENG-1', 'ENG-2')]]))
+  const prs = Object.fromEntries([['local/p1', { prs: [pr(6, 'eng-6-x'), pr(7, 'eng-7-x', 'merged')], fetchedAt: 0 }]])
+  const cards = workCards(hosts, prs, Object.fromEntries([[duck.origin!, list('ENG-1', 'ENG-2')]]))
   const col = Object.fromEntries(cards.map((c) => [c.key, c.column]))
   // ENG-8: idle with uncommitted edits and no commits is not done
   expect(col).toEqual({
@@ -143,11 +143,11 @@ test("unlinked: a workspace without a key, a PR without a workspace; a ticket's 
     host('local', [duck], [solo, w1], [chat('s1', solo), chat('t1', w1, 'needs-approval')]),
     host('box', [goose], [w2], [chat('t2', w2)]),
   ]
-  const prs = new Map([
+  const prs = Object.fromEntries([
     ['local/p1', { prs: [pr(3, 'patch-1', 'merged')], fetchedAt: 0 }],
     ['box/p2', { prs: [pr(4, 'ENG-9-b')], fetchedAt: 0 }],
   ])
-  const cards = workCards(hosts, prs, new Map([[duck.origin!, list('ENG-1')]]))
+  const cards = workCards(hosts, prs, Object.fromEntries([[duck.origin!, list('ENG-1')]]))
   expect(cards.map((c) => [c.key, c.column])).toEqual([
     ['ws:local/s1', 'progress'],
     ['ENG-9', 'review'],
@@ -163,22 +163,27 @@ test("unlinked: a workspace without a key, a PR without a workspace; a ticket's 
 test('a key prefix from Trackers.repos links a branch whose ticket is not listed', () => {
   const w = ws('w1', duck, 'ops-4-x'),
     j = ws('w2', duck, 'core-7-y')
-  const cards = workCards([host('local', [duck], [w, j], [chat('w1', w), chat('w2', j)])], new Map(), new Map(), {
-    [DUCK]: { tracker: 'linear', team: 'ops' },
-    [GOOSE]: { tracker: 'jira', project: 'CORE' },
-  })
+  const cards = workCards(
+    [host('local', [duck], [w, j], [chat('w1', w), chat('w2', j)])],
+    {},
+    {},
+    {
+      [DUCK]: { tracker: 'linear', team: 'ops' },
+      [GOOSE]: { tracker: 'jira', project: 'CORE' },
+    },
+  )
   expect(cards.map((c) => c.key)).toEqual(['OPS-4', 'CORE-7'])
 })
 
 test('a repo on two hosts lists its PRs once', () => {
   const twin = { ...proj('p9', 'duck'), origin: 'https://github.com/me/duck.git' }
-  const prs = new Map([
+  const prs = Object.fromEntries([
     ['local/p1', { prs: [pr(5, 'x/y')], fetchedAt: 0 }],
     ['box/p9', { prs: [pr(5, 'x/y')], fetchedAt: 0 }],
   ])
-  expect(
-    workCards([host('local', [duck], [], []), host('box', [twin], [], [])], prs, new Map()).map((c) => c.key),
-  ).toEqual(['pr:o:github.com/me/duck#5'])
+  expect(workCards([host('local', [duck], [], []), host('box', [twin], [], [])], prs, {}).map((c) => c.key)).toEqual([
+    'pr:o:github.com/me/duck#5',
+  ])
 })
 
 test('$ and turns: usage rows by the key in their branch, summed across branches and hosts; none recorded: undefined', () => {
@@ -196,8 +201,8 @@ test('$ and turns: usage rows by the key in their branch, summed across branches
   ]
   const cards = workCards(
     [host('local', [duck], [], [])],
-    new Map(),
-    new Map([[duck.origin!, list('ENG-1', 'ENG-2')]]),
+    {},
+    Object.fromEntries([[duck.origin!, list('ENG-1', 'ENG-2')]]),
     {},
     usage,
   )
@@ -234,8 +239,8 @@ test('an open ticket whose workspaces are all archived is back in Backlog; archi
     u = ws('u', duck, 'spike', { archivedAt: 1 })
   const done = { ...tk('ENG-2'), category: 'done' as const },
     gone = { ...tk('ENG-3'), category: 'canceled' as const }
-  const tickets = new Map([[duck.origin!, { tickets: [tk('ENG-1'), done, gone], fetchedAt: 0 }]])
-  const cards = workCards([host('local', [duck], [a, b, u], [])], new Map(), tickets) // every ticket's card: its page reads them
+  const tickets = Object.fromEntries([[duck.origin!, { tickets: [tk('ENG-1'), done, gone], fetchedAt: 0 }]])
+  const cards = workCards([host('local', [duck], [a, b, u], [])], {}, tickets) // every ticket's card: its page reads them
   expect(cards.map((c) => [c.key, c.column, closed(c)])).toEqual([
     ['ENG-1', 'backlog', false],
     ['ENG-2', 'backlog', true],

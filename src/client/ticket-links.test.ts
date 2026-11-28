@@ -1,27 +1,31 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { state } from './store.ts'
+import { scope } from './scope.ts'
+import { loadTickets } from './store.ts'
 import { setTicketRepos, ticketSpans } from './ticket-links.ts'
 
 const listed = (...keys: string[]) =>
-  state.tickets.set('o', {
-    tickets: keys.map((key) => ({
-      key,
-      title: key,
-      url: `https://t/${key}`,
-      tracker: 'jira' as const,
-      state: '',
-      category: 'todo' as const,
-      updatedAt: '',
-    })),
-    fetchedAt: Math.random(),
-  })
-afterEach(() => (state.tickets.clear(), setTicketRepos({})))
+  loadTickets(
+    async () => ({
+      tickets: keys.map((key) => ({
+        key,
+        title: key,
+        url: `https://t/${key}`,
+        tracker: 'jira' as const,
+        state: '',
+        category: 'todo' as const,
+        updatedAt: '',
+      })),
+      fetchedAt: Math.random(),
+    }),
+    'o',
+  )
+afterEach(async () => (await scope.emit('lists.reset'), setTicketRepos({})))
 // The keys that link, as written.
 const keys = (s: string) => ticketSpans(s).flatMap((x) => (typeof x === 'string' ? [] : [x.raw]))
 
-test('keys in code, links and URLs stay text; the rest of the text keeps its characters', () => {
-  listed('DD-1')
+test('keys in code, links and URLs stay text; the rest of the text keeps its characters', async () => {
+  await listed('DD-1')
   const cases: [string, string[]][] = [
     ['see https://x.io/browse/DD-1 and DD-1', ['DD-1']],
     ['www.x.io/DD-1 and linear.app/acme/DD-1', []],
@@ -45,8 +49,8 @@ test('keys in code, links and URLs stay text; the rest of the text keeps its cha
   }
 })
 
-test('a long run of hyphened words or of stray backticks scans in linear time', () => {
-  listed('DD-1')
+test('a long run of hyphened words or of stray backticks scans in linear time', async () => {
+  await listed('DD-1')
   for (const s of [`${'a-'.repeat(10_000)} DD-1`, `${'` x '.repeat(5_000)} DD-1`, `\` ${'y '.repeat(10_000)}DD-1`]) {
     const t = performance.now()
     expect(keys(s)).toEqual(['DD-1'])

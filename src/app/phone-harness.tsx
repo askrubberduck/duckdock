@@ -10,7 +10,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
-import { state } from '../client/store.ts'
+import { loadPrs, loadTickets, state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
 import { all } from './factory-harness.tsx'
 import { fakeDocument } from './fake-dom.ts'
@@ -109,10 +109,10 @@ export function mockClient(long = false) {
 // tickets: the client's ticket calls in place of the mock's (a test's spies); long: the long fixtures.
 export async function board(item?: string, tickets: object = {}, long = false) {
   const m = mockClient(long)
-  state.prs.set('local/p1', await m.call('local', 'pr.list', { project: asProjectId('p1') }))
+  await loadPrs(m, 'local', asProjectId('p1'))
   const listed = await m.tickets.list()
   for (const h of state.hosts)
-    for (const p of h.projects) if (p.approvedOrigin) state.tickets.set(p.approvedOrigin, listed)
+    for (const p of h.projects) if (p.approvedOrigin) await loadTickets(async () => listed, p.approvedOrigin)
   const client = { tickets: { ...m.tickets, config: async () => ({ repos: {} }), ...tickets }, call: m.call } as never
   let open = item
   return host(() =>

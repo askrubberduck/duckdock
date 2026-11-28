@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react'
 
 import { ttlCache } from '../../cache.ts'
 import { useCleared } from '../../client/cleared.ts'
+import { peekTickets } from '../../client/scope.ts'
 import { loadTickets, pendingApproval, pendingQuestion, state, type Key } from '../../client/store.ts'
 import { usePolled, onFactory, chatLane, hasPr, briefOf } from '../../client/ticket-lane.ts'
 import { planOf } from '../../client/tools.ts'
@@ -54,7 +55,7 @@ export function useChat(m: ChatModel) {
   useEffect(() => {
     if (origin)
       void listed
-        .once(origin, !state.tickets.has(origin), () =>
+        .once(origin, !peekTickets(origin), () =>
           loadTickets((o) => tickets.list(o), origin).then((r) => (r.error ? Promise.reject(new Error(r.error)) : r)),
         )
         .catch(() => {}) // the listing keeps its error (loadTickets); dropped here, it is asked again

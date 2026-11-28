@@ -8,7 +8,7 @@ import { decision, factoryItem, unsureClass } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { MOTION_MS, noteMotion } from '../client/motion.ts'
 import { scope } from '../client/scope.ts'
-import { state } from '../client/store.ts'
+import { loadTickets, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { because, type FactoryDecision, type Result } from '../protocol.ts'
@@ -1006,20 +1006,24 @@ test('the board: a queued card drags to a new place (factory.rank before), a bac
     ...h,
     projects: h.projects.map((p) => (p.id === 'p1' ? { ...p, origin: 'o', approvedOrigin: 'o' } : p)),
   }))
-  state.tickets.set('o', {
-    fetchedAt: 0,
-    tickets: [
-      {
-        key: 'ENG-200',
-        title: 'Rate-limit the webhook endpoint',
-        url: '',
-        tracker: 'jira',
-        state: 'To Do',
-        category: 'todo',
-        updatedAt: '2026-11-01T00:00:00Z',
-      },
-    ],
-  } as never)
+  await loadTickets(
+    async () =>
+      ({
+        fetchedAt: 0,
+        tickets: [
+          {
+            key: 'ENG-200',
+            title: 'Rate-limit the webhook endpoint',
+            url: '',
+            tracker: 'jira',
+            state: 'To Do',
+            category: 'todo',
+            updatedAt: '2026-11-01T00:00:00Z',
+          },
+        ],
+      }) as never,
+    'o',
+  )
   const sent: [string, unknown][] = []
   const call = (h: string, k: string, p: any) => (
     (k === 'factory.rank' || k === 'factory.enqueue') && sent.push([k, p]),
@@ -1053,7 +1057,7 @@ test('the board: a queued card drags to a new place (factory.rank before), a bac
   } finally {
     m.done()
     state.hosts = was
-    state.tickets.delete('o')
+    scope.emit('lists.reset').catch(() => {})
   }
 })
 

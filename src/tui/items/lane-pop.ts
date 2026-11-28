@@ -1,5 +1,6 @@
 import { blockersOf, needKind, reworkOk, stoppable } from '../../client/lane.ts'
 import { readLabs } from '../../client/prefs.ts'
+import { peekLists } from '../../client/scope.ts'
 import { state, notify, key } from '../../client/store.ts'
 import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
 import { type Client } from '../../client/types.ts'
@@ -51,7 +52,7 @@ export function lanePop(
   a: LaneActions,
 ): Pop {
   const { showTicket, toLine, editTicket, saveLinks, roundsOf, openLink, tabTo, setPop, call, run, popRef, tickets } = a
-  const c = workCards(state.hosts, state.prs, state.tickets).find((x) => x.key === k) ?? {
+  const c = workCards(state.hosts, peekLists().prs, peekLists().tickets).find((x) => x.key === k) ?? {
     key: k,
     workspaces: [],
     prs: [],

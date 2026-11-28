@@ -33,7 +33,7 @@ import {
 import { providerOut } from '../client/look.ts'
 import { gateChoices } from '../client/models.ts'
 import { noteMotion } from '../client/motion.ts'
-import { readSettings } from '../client/scope.ts'
+import { peekTickets, readSettings } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
 import { feed } from '../client/views.ts'
@@ -617,7 +617,7 @@ export function Factory({
   // The backlog: each tracker's open tickets on no line yet, under the projects it may go to.
   const backlog: Back[] = [...new Set(projects.map(originOf).filter((o): o is string => !!o))].flatMap((origin) =>
     backlogOf(
-      state.tickets.get(origin)?.tickets ?? [],
+      peekTickets(origin)?.tickets ?? [],
       projects.flatMap((p) => p.items),
       Infinity,
     ).rows.map((x) => {

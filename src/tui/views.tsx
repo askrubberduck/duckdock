@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 
 import { useElapsed, useTick, type ElapsedTime } from '../client/clock.ts'
 import { MARK_LOOK, prRole } from '../client/look.ts'
-import { key, state, type Mark } from '../client/store.ts'
+import type { Mark } from '../client/store.ts'
 import { type PullRequest } from '../protocol.ts'
 import { spinFrame } from './keys.ts'
 
@@ -91,8 +91,6 @@ export const prChip = (p: PullRequest) => (
     #{p.number}{' '}
   </span>
 )
-export const prsOf = (host: string, project: string) => state.prs.get(key(host, project))
-
 export function Elapsed({ from, to, pad = 0 }: ElapsedTime & { pad?: number }) {
   return useElapsed(from, to).padStart(pad)
 }

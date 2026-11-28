@@ -1,6 +1,7 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
 import type { Op } from '../../client/journal.ts'
+import { peekLists } from '../../client/scope.ts'
 import {
   chatRows,
   groupLayout,
@@ -49,7 +50,7 @@ export function useSidebar({
   const side = groups(state.hosts, curHost),
     needs = chatsNeedYou(state.hosts, curHost)
   const working = overlay?.k === 'work',
-    workN = workCards(state.hosts, state.prs, state.tickets).filter((c) => c.column === 'needs').length
+    workN = workCards(state.hosts, peekLists().prs, peekLists().tickets).filter((c) => c.column === 'needs').length
   // Other hosts' asking or failed chats: the switcher's pill, a line per host in Needs you and the status bar.
   const others = state.hosts
     .filter((h) => h.name !== curHost)

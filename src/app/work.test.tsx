@@ -6,7 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { item, log, view } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
-import { key, select, state } from '../client/store.ts'
+import { scope } from '../client/scope.ts'
+import { key, loadPrs, loadTickets, select, state } from '../client/store.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { until } from '../test-hostd.ts'
 import { LineQuestion } from './chat-cards.tsx'
@@ -45,9 +46,9 @@ const page = (w: ReactNode, keep: (x: ReactNode) => void) =>
 test("the board on the mock: cards land in their columns; an item's chat row opens that chat", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  state.prs.set('local/p1', await mock.call('local', 'pr.list', { project: asProjectId('p1') }))
+  await loadPrs(mock, 'local', asProjectId('p1'))
   const listed = await mockTickets().list()
-  for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed)
+  for (const h of state.hosts) for (const p of h.projects) if (p.origin) await loadTickets(async () => listed, p.origin)
   const client = {
     tickets: { config: async () => ({ repos: {} }), view: mockTickets().view },
     call: mock.call,
@@ -133,7 +134,7 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
 test('a mapped project is in the filter with no cards; picking it shows its scope, and a press saves it and relists', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  ;(state.prs.clear(), state.tickets.clear())
+  await scope.emit('lists.reset')
   const k = 'github.com/me/legacy',
     saved: unknown[] = [],
     listed: string[] = []
@@ -190,8 +191,8 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
   setLinks({ labs: ['factory'] })
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  ;(state.prs.clear(), state.tickets.clear())
-  state.tickets.set('x', { tickets: [], fetchedAt: 0 }) // a tracker set up
+  await scope.emit('lists.reset')
+  await loadTickets(async () => ({ tickets: [], fetchedAt: 0 }), 'x') // a tracker set up
   let it = item()
   const answered: unknown[] = [],
     opened: string[] = []
@@ -325,8 +326,8 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
   setLinks({ labs: ['factory'] })
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  ;(state.prs.clear(), state.tickets.clear())
-  state.tickets.set('x', { tickets: [], fetchedAt: 0 })
+  await scope.emit('lists.reset')
+  await loadTickets(async () => ({ tickets: [], fetchedAt: 0 }), 'x')
   const at = log.at(-1)!.ts,
     pr = {
       ...log[0]!,
@@ -413,10 +414,10 @@ test("a card's right-click menu by what it has; a drop is its column's action: m
   setLinks({ labs: ['factory'] })
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  ;(state.prs.clear(), state.tickets.clear())
-  state.prs.set('local/p1', await mock.call('local', 'pr.list', { project: asProjectId('p1') }))
+  await scope.emit('lists.reset')
+  await loadPrs(mock, 'local', asProjectId('p1'))
   const listed = await mockTickets().list()
-  for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed)
+  for (const h of state.hosts) for (const p of h.projects) if (p.origin) await loadTickets(async () => listed, p.origin)
   const calls: [string, unknown][] = []
   const client = {
     tickets: { config: async () => ({ repos: {} }) },
@@ -483,10 +484,10 @@ test("a card's right-click menu by what it has; a drop is its column's action: m
 test("the board's keys, folded columns, the ws line, a pending merge and a busy archive's confirm on the board", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  ;(state.prs.clear(), state.tickets.clear())
-  state.prs.set('local/p1', await mock.call('local', 'pr.list', { project: asProjectId('p1') }))
+  await scope.emit('lists.reset')
+  await loadPrs(mock, 'local', asProjectId('p1'))
   const listed = await mockTickets().list()
-  for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed)
+  for (const h of state.hosts) for (const p of h.projects) if (p.origin) await loadTickets(async () => listed, p.origin)
   const loc = state.hosts.find((h) => h.name === 'local')!,
     f = loc.workspaces.find((w) => w.id === 'f00d')!
   loc.workspaces.push({ ...f, id: asWorkspaceId('f00d2'), name: 'f00d2', branch: 'eng-142-again' }) // ENG-142: two live workspaces
@@ -631,8 +632,8 @@ test("the ticket page: a delivered document is the Factory's DocCard, with the d
   setLinks({ labs: ['factory'] })
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  ;(state.prs.clear(), state.tickets.clear())
-  state.tickets.set('x', { tickets: [], fetchedAt: 0 })
+  await scope.emit('lists.reset')
+  await loadTickets(async () => ({ tickets: [], fetchedAt: 0 }), 'x')
   const it = item({
     state: 'delivered',
     acceptor: 'human',

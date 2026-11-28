@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { branchRows, liveWss, prRows, ticketParams } from '../client/new-ws.ts'
-import { key, loadPrs, loadTickets, msg, state, wsLabel } from '../client/store.ts'
+import { peekPrs, peekTickets } from '../client/scope.ts'
+import { loadPrs, loadTickets, msg, wsLabel } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { Project, PullRequest, Result, Workspace } from '../protocol.ts'
 import { keyOf as ticketKey, type Ticket } from '../tickets-shared.ts'
@@ -38,7 +39,7 @@ export function useSources(client: Client, host: string, p: Project, ticket?: Ti
     if (src === 'ticket') void loadTickets(client.tickets.list, p.approvedOrigin ?? '')
   }, [src])
   const wss = liveWss(host, p)
-  const list = state.prs.get(key(host, p.id))
+  const list = peekPrs(host, p.id)
   const inWs = (w?: Workspace) => (w ? t('pr.inWs', { name: wsLabel(w) }) : undefined)
   const branches = br
     ? branchRows(br, wss).map(({ b, origin, w }) => {
@@ -54,7 +55,7 @@ export function useSources(client: Client, host: string, p: Project, ticket?: Ti
     w,
     badge: inWs(w) ?? (x.draft ? t('pr.state.draft') : undefined),
   }))
-  const tl = state.tickets.get(p.approvedOrigin ?? '')
+  const tl = peekTickets(p.approvedOrigin ?? '')
   const ticketWs = (x: Ticket) => wss.find((w) => ticketKey(w.branch) === x.key)
   // the preselected one even where this project's listing lacks it (Start work picked the project)
   const tickets = [

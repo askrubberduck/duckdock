@@ -6,9 +6,10 @@ import { useEffect } from 'react'
 
 import type { AgentKind, AgentOption, AgentUsage, HostStatus, ModelInfo, ProjectId, SettingsView } from '../protocol.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind } from './host-domain.ts'
+import { lists } from './lists-domain.ts'
 import { msg, type Client } from './types.ts'
 
-export const scope = createScope({ name: 'client', domains: [hosts] })
+export const scope = createScope({ name: 'client', domains: [hosts, lists] })
 export const { useDomainValue } = createScopeHooks(scope)
 
 // An emit fails only on a reducer's bug; the TUI must not write to the terminal, so it is dropped.
@@ -72,6 +73,10 @@ export function loadStatus(call: Client['call'], host: string, refresh = false):
     },
   )
 }
+// A project's PR listing and an origin's ticket listing as last read (store.ts loadPrs, loadTickets).
+export const peekPrs = (host: string, project: ProjectId) => scope.read('lists').prs[`${host}/${project}`]
+export const peekTickets = (origin: string) => scope.read('lists').tickets[origin]
+export const peekLists = () => scope.read('lists')
 export const peekStatus = (host: string) => scope.read('hosts').by[host]?.status ?? undefined
 // host.status again, hostd looking again: after a login, an install, on leaving settings, on focus.
 export const refreshStatus = (call: Client['call'], host: string) => void loadStatus(call, host, true).catch(() => {})

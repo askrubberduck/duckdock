@@ -13,7 +13,6 @@ import {
   type Params,
   type PermissionMode,
   type Project,
-  type Result,
   type Session,
   type AgentEvent,
   type LiveKind,
@@ -29,7 +28,7 @@ import {
 import { shownCommand } from '../shell-words.ts'
 import { keyOf, prefixOf, ticketPrefixes, type RepoMap, type Ticket, type TicketList } from '../tickets-shared.ts'
 import { bindHosts } from './host-domain.ts'
-import { scope } from './scope.ts'
+import { peekPrs, peekTickets, scope } from './scope.ts'
 import { msg, type Client, type ClientUpdate, type HostState } from './types.ts'
 
 export { msg }
@@ -43,8 +42,6 @@ export const state = {
   seen: new Map<Key, number>(), // the last reply seq the user has looked at; see SeenStore
   selected: null as Key | null,
   notices: [] as Notice[], // oldest first, the last 50; a new array on every change
-  prs: new Map<Key, Result<'pr.list'>>(), // "host/projectId"; see loadPrs
-  tickets: new Map<string, TicketList>(), // by Project.approvedOrigin (its tracker scope); see loadTickets
   trackerRepos: {} as Record<string, RepoMap>, // Trackers.repos (by originKey); see ticket-links.ts setTicketRepos
   live: new Map<Key, Map<string, { kind: LiveKind; text: string; end: number; parent?: string }>>(), // by chat, then block id: Notifications.live; end: its at plus its text's length
   outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
@@ -841,38 +838,33 @@ export const pendingQuestion = (k: Key) => sessionOf(k)?.question
 
 // The UI asks when a project opens or a workspace is picked, each 60 s while it has focus, and on refresh (which
 // skips hostd's 60 s cache). A failed call is kept as the listing's error, shown as is.
-// Only the latest request per host/project lands: an older listing answering later (a poll begun before a
-// refresh after pr.ready) must not put the old state back.
-const prAsk = new Map<Key, number>()
-export async function loadPrs(client: Client, host: string, project: ProjectId, refresh = false) {
+// Only the latest read of a listing lands (lists-domain.ts).
+let listN = 0
+export async function loadPrs(client: Pick<Client, 'call'>, host: string, project: ProjectId, refresh = false) {
   const k = key(host, project),
-    n = (prAsk.get(k) ?? 0) + 1
-  prAsk.set(k, n)
+    n = ++listN
+  scope.emit('lists.ask', { list: 'prs', k, n }).catch(() => {})
   const r = await client
     .call(host, 'pr.list', { project, ...(refresh && { refresh }) })
     .catch((e: Error) => ({ prs: [], error: e.message, fetchedAt: Date.now() }))
-  if (prAsk.get(k) !== n) return state.prs.get(k) ?? r
-  state.prs.set(k, r)
-  bump('lists')
-  return r
+  scope.emit('lists.prs', { k, n, r }).catch(() => {})
+  return peekPrs(host, project) ?? r
 }
 
 // A project's tickets (tickets.ts), asked as its PRs are; list: serve's (the app) or tickets.ts's own (the TUI).
-// Only the latest request per origin lands, as loadPrs: a poll begun before a filter change must not undo it.
-const ticketAsk = new Map<string, number>()
 export async function loadTickets(
   list: (origin: string, refresh?: boolean) => Promise<TicketList>,
   origin: string,
   refresh = false,
 ) {
-  const n = (ticketAsk.get(origin) ?? 0) + 1
-  ticketAsk.set(origin, n)
+  const n = ++listN
+  scope.emit('lists.ask', { list: 'tickets', k: origin, n }).catch(() => {})
   const r = await list(origin, refresh).catch((e: Error) => ({ tickets: [], error: e.message, fetchedAt: Date.now() }))
-  if (ticketAsk.get(origin) !== n) return state.tickets.get(origin) ?? r
-  state.tickets.set(origin, r)
-  bump('lists')
-  return r
+  scope.emit('lists.tickets', { k: origin, n, r }).catch(() => {})
+  return peekTickets(origin) ?? r
 }
+// A listing that landed redraws the lists slice's readers.
+scope.on(['lists.prs', 'lists.tickets'], () => bump('lists'))
 // The listed ticket a branch names (keyOf); one not listed (done, someone else's, the factory's) as its key only, when
 // a listed ticket has its prefix (work.ts's keyIn: not patch-1 or release-2). ponytail: no prefix known while nothing
 // of that team or project is listed; the tracker map's team/project (keyIn's) would cover that.
@@ -881,7 +873,7 @@ export function ticketOf(
   branch: string | null | undefined,
 ): Ticket | { key: string } | undefined {
   const k = keyOf(branch),
-    ts = origin ? state.tickets.get(origin)?.tickets : undefined
+    ts = origin ? peekTickets(origin)?.tickets : undefined
   if (!k || !ts) return undefined
   return (
     ts.find((x) => x.key === k) ?? (ticketPrefixes(ts, state.trackerRepos).has(prefixOf(k)) ? { key: k } : undefined)
@@ -1162,13 +1154,12 @@ export function resetStore() {
   state.hosts = []
   state.selected = null
   state.notices = []
-  for (const m of [state.events, state.seen, state.prs, state.tickets, state.outputs, state.pending, state.live])
-    m.clear()
+  for (const m of [state.events, state.seen, state.outputs, state.pending, state.live]) m.clear()
   for (const timer of expiry.values()) clearTimeout(timer)
   clearTimeout(flushing)
   clearTimeout(saving)
   clearInterval(evicting)
-  for (const m of [expiry, noticeActs, received, loading, lanes, viewed, prAsk, ticketAsk]) m.clear()
+  for (const m of [expiry, noticeActs, received, loading, lanes, viewed]) m.clear()
   flushing = saving = evicting = undefined
   seenStore = current = opened = undefined
   shown = beside = bottom = state.target = null
@@ -1176,4 +1167,5 @@ export function resetStore() {
   offline = 0 // noticeId runs on: tui/notices.ts's logged keeps the ids it took
   bindHosts(undefined)
   scope.emit('hosts.reset').catch(() => {})
+  scope.emit('lists.reset').catch(() => {})
 }

@@ -46,13 +46,13 @@ function wsColumn(w: WorkWs): Column | undefined {
   return !w.pr && (w.ws.diff?.ahead ?? 0) > 0 && w.sessions.every((s) => s.status === 'idle') ? 'needs' : 'progress'
 }
 
-// prs: state.prs ("host/projectId"); tickets: state.tickets (by origin); repos: Trackers.repos (by originKey, as
+// prs: the lists domain's ("host/projectId"); tickets: its tickets (by origin); repos: Trackers.repos (by originKey, as
 // ticketOf and ticket-links.ts read it: state.trackerRepos); usage:
 // every host's usage.byBranch rows.
 export function workCards(
   hosts: HostState[],
-  prs: Map<string, Result<'pr.list'>>,
-  tickets: Map<string, TicketList>,
+  prs: Record<string, Result<'pr.list'>>,
+  tickets: Record<string, TicketList>,
   repos: Record<string, RepoMap> = state.trackerRepos,
   usage: ByBranch = [],
 ): Card[] {
@@ -62,11 +62,7 @@ export function workCards(
   const prsOf = new Map(
     gs.map((g) => [
       g,
-      [
-        ...new Map(
-          g.on.flatMap(({ h, p }) => prs.get(`${h.name}/${p.id}`)?.prs ?? []).map((x) => [x.number, x]),
-        ).values(),
-      ],
+      [...new Map(g.on.flatMap(({ h, p }) => prs[`${h.name}/${p.id}`]?.prs ?? []).map((x) => [x.number, x])).values()],
     ]),
   )
   const cards = new Map<string, Card>()
@@ -75,7 +71,7 @@ export function workCards(
     ?? cards.set(key, { key, rule: 'none', projects: [], workspaces: [], prs: [], column: 'backlog' }).get(key)!
   const fix = (c: Card, g: Group) => ((c.rule = 'fixed'), c.projects.includes(g) || c.projects.push(g))
   const all = new Map<string, Ticket>()
-  for (const l of tickets.values()) for (const x of l.tickets) if (!all.has(x.key)) all.set(x.key, x)
+  for (const l of Object.values(tickets)) for (const x of l.tickets) if (!all.has(x.key)) all.set(x.key, x)
   // A key counts with a prefix the trackers use (ticketPrefixes), so a branch of a done ticket still links.
   const prefixes = ticketPrefixes(all.values(), repos)
   const keyIn = (branch: string | null) => {
@@ -112,7 +108,7 @@ export function workCards(
     new Set(
       g.on.flatMap(({ p }) =>
         p.approvedOrigin && repos[originKey(p.approvedOrigin) ?? '']
-          ? (tickets.get(p.approvedOrigin)?.tickets.map((x) => x.key) ?? [])
+          ? (tickets[p.approvedOrigin]?.tickets.map((x) => x.key) ?? [])
           : [],
       ),
     )

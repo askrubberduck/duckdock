@@ -18,6 +18,7 @@ import {
   roundLine,
 } from '../client/lane.ts'
 import { CRITERION_LOOK, REVIEW_ROLE, spent, usd } from '../client/look.ts'
+import { peekLists } from '../client/scope.ts'
 import { chatMark, state, notifyError } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr, usePolled } from '../client/ticket-lane.ts'
@@ -69,7 +70,7 @@ export function Item({
   acts: ReactNode
 }) {
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
-  const tracked = !c.key.includes(':') && [...state.tickets.values()].some((l) => !l.unset) // no tracker set up: nothing to read
+  const tracked = !c.key.includes(':') && Object.values(peekLists().tickets).some((l) => !l.unset) // no tracker set up: nothing to read
   const origin = c.projects.flatMap((g) => g.on)[0]?.p.approvedOrigin ?? undefined
   const [v, err, reload] = useLoad(
     () => (tracked ? client.tickets.view(c.key, origin) : Promise.resolve(null)),
