@@ -237,16 +237,18 @@ export function ContextChip({
                 ))}
             </div>
             {c ? (
-              <div className={`ctx-row level ${ctxLevel(pct!)}`}>
-                <Gauge
-                  pct={pct}
-                  label={`${t('ctx.title')} · ${ctxHint}`}
-                  n={BAR_TICKS}
-                  at={CTX_AT}
-                  mark={c.compactAt && c.compactAt < c.window ? c.compactAt / c.window : undefined}
-                  markTip={c.compactAt ? t('ctx.compactAt', { n: tokens(c.compactAt) }) : undefined}
-                />
-                <Lcd pct={pct} />
+              <>
+                <div className={`ctx-row level ${ctxLevel(pct!)}`}>
+                  <Gauge
+                    pct={pct}
+                    label={`${t('ctx.title')} · ${ctxHint}`}
+                    n={BAR_TICKS}
+                    at={CTX_AT}
+                    mark={c.compactAt && c.compactAt < c.window ? c.compactAt / c.window : undefined}
+                    markTip={c.compactAt ? t('ctx.compactAt', { n: tokens(c.compactAt) }) : undefined}
+                  />
+                  <Lcd pct={pct} />
+                </div>
                 <span className="ctx-tok">
                   <Icon
                     name="binary"
@@ -255,7 +257,7 @@ export function ContextChip({
                   {tokens(c.used)}
                   <span className="dim"> / {tokens(c.window)}</span>
                 </span>
-              </div>
+              </>
             ) : (
               <div className="ctx-val dim">—</div>
             )}

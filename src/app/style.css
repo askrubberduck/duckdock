@@ -4385,10 +4385,10 @@ html.phone .ctx-cell:nth-child(odd)::before {
 .ctx-head .badge {
   margin-left: auto;
 }
-/* the context cell's row, as a limit's: gauge, percent, tokens */
+/* the context cell's row, as a limit's: gauge, percent; its tokens on the next line */
 .ctx-row {
   display: grid;
-  grid-template-columns: 97px 40px auto;
+  grid-template-columns: 97px 40px;
   gap: var(--sp-3);
   align-items: center;
 }
