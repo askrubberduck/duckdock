@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { dockNone, takeFrom } from '../../client/dock-take.ts'
 import { repoFirst } from '../../client/factory-keys.ts'
 import { dockRead, patchDock } from '../../client/prefs.ts'
+import { readSettings } from '../../client/scope.ts'
 import { hostProjects } from '../../client/sidebar.ts'
 import { notify, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -35,7 +36,7 @@ export function useFactorySettings({ call, client, setPop }: FactorySettingsMode
                 .map((h) =>
                   h.name === host
                     ? Promise.resolve({ host, app: view.app })
-                    : call(h.name, 'settings.get', {}).then(
+                    : readSettings(call, h.name).then(
                         (v) => ({ host: h.name, app: v.app }),
                         () => ({ host: h.name }),
                       ),

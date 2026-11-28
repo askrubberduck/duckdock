@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 
 import { fmtTime } from '../client/look.ts'
+import { readSettings } from '../client/scope.ts'
 import { dockHub, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { HostInfo } from '../protocol.ts'
@@ -39,7 +40,7 @@ export function HubPage({
     const id = setInterval(() => void reloadInfo(), POLL_MS)
     return () => clearInterval(id)
   }, [hub])
-  const [hubSettings] = useLoad(() => (hub ? call(hub, 'settings.get', {}) : Promise.resolve(null)), [hub])
+  const [hubSettings] = useLoad(() => (hub ? readSettings(call, hub) : Promise.resolve(null)), [hub])
   const servers = Object.keys(hubSettings?.host.mcp ?? {}).join(', ')
   // Unanswered (the hub down): its members by name, as the client last heard them.
   const members =

@@ -33,6 +33,7 @@ import {
 import { providerOut } from '../client/look.ts'
 import { gateChoices } from '../client/models.ts'
 import { noteMotion } from '../client/motion.ts'
+import { readSettings } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
 import { feed } from '../client/views.ts'
@@ -180,7 +181,7 @@ export function Factory({
             live && (feed(h, r.items), setLists((m) => (noteMotion(h, m[h], r), outside(m[h], r), { ...m, [h]: r }))),
           () => {},
         ),
-        client.call(h, 'settings.get', {}).then(
+        readSettings(client.call, h).then(
           (r) => live && setTypesafe((m) => ({ ...m, [h]: r.host.typesafe?.model })),
           () => {},
         ),

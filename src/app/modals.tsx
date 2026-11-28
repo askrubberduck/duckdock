@@ -5,6 +5,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { installOf, logText } from '../client/installs.ts'
 import { LABS } from '../client/labs.ts'
 import { fixRoot } from '../client/rules-edit.ts'
+import { readSettings } from '../client/scope.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { aliasOf } from '../client/sshconfig.ts'
 import { notify, rows, shownDir, state, wsLabel, msg, notifyError } from '../client/store.ts'
@@ -156,7 +157,7 @@ export function FormModal({
 // The host's settings, fetched again when reload changes. null until they load.
 export const useHostSettings = (call: Client['call'], host: string | undefined, reload: unknown): HostSettings | null =>
   useLoad(
-    () => (host ? call(host, 'settings.get', {}).then((v) => v.host) : Promise.resolve(null)),
+    () => (host ? readSettings(call, host).then((v) => v.host) : Promise.resolve(null)),
     [host, reload],
     [host],
   )[0]

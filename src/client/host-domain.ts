@@ -4,7 +4,7 @@
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
-import type { HostLoad, HostProcs, HostSystem } from '../protocol.ts'
+import type { HostLoad, HostProcs, HostSystem, SettingsView } from '../protocol.ts'
 import { msg, type Client } from './types.ts'
 
 export type LoadKind = 'system' | 'procs'
@@ -17,6 +17,9 @@ export type HostEntry = {
   procs: HostProcs | null
   procsLoad: HostLoad[] // host.procs' loads, the last LOAD_HISTORY
   procsErr: string
+  settings: SettingsView | null // the last settings.get answer; kept while the host is down
+  settingsErr: string
+  settingsN: number // the read whose answer shows: an older read's answer lands nowhere
 }
 type HostsState = { by: Record<string, HostEntry> }
 type One = { host: string; kind: LoadKind }
@@ -26,6 +29,7 @@ type HostsActions = {
   unwatch: Reduce<One>
   system: Reduce<{ host: string; s?: HostSystem; err?: string }>
   procs: Reduce<{ host: string; p?: HostProcs; err?: string }>
+  settings: Reduce<{ host: string; n: number; v?: SettingsView; err?: string }>
   reset: Reduce
 }
 
@@ -46,6 +50,9 @@ const BLANK: HostEntry = {
   procs: null,
   procsLoad: [],
   procsErr: '',
+  settings: null,
+  settingsErr: '',
+  settingsN: 0,
 }
 const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
   system: { system: [], systemErr: '' },
@@ -117,6 +124,11 @@ export const hosts = defineDomain('hosts', [], {
           : p
             ? { procs: p, procsLoad: [...e.procsLoad, p.load].slice(-LOAD_HISTORY), procsErr: '' }
             : { procsErr: err ?? '' },
+      ),
+    ),
+    settings: reduce((s, { input: { host, n, v, err } }) =>
+      put(s, host, (e) =>
+        n <= e.settingsN ? undefined : v ? { settings: v, settingsErr: '', settingsN: n } : { settingsErr: err ?? '' },
       ),
     ),
     reset: reduce({ by: {} }),

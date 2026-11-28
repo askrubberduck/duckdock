@@ -8,6 +8,7 @@ import { REPO_ALLOW, commandOf, decide, lineOf, prefixOf, ruleMatches, ruleText,
 import type { PermissionRule } from '../settings-schema.ts'
 import { quoted, words } from '../shell-words.ts'
 import { configLabel } from './models.ts'
+import { readSettings } from './scope.ts'
 import { denied } from './steps.ts'
 import type { Client } from './types.ts'
 
@@ -121,7 +122,7 @@ export type HostRules = {
 }
 export async function readHostRules(call: Client['call'], host: string, projects: { id: ProjectId; name: string }[]) {
   const [v, repos] = await Promise.all([
-    call(host, 'settings.get', {}),
+    readSettings(call, host),
     Promise.all(
       projects.map((p) =>
         call(host, 'settings.get', { project: p.id }).then((x) => ({
@@ -179,7 +180,7 @@ export const rootPatch = (a: AgentKind, how: RootFix) => ({
   ...(how === 'auto' && { defaultPermission: 'auto' as const }),
 })
 export async function fixRoot(call: Client['call'], host: string, how: RootFix) {
-  const blocked = rootBlocked((await call(host, 'settings.get', {})).host)
+  const blocked = rootBlocked((await readSettings(call, host)).host)
   if (!blocked.length) return
   const agents = Object.fromEntries(blocked.map((a) => [a, rootPatch(a, how)]))
   await call(host, 'settings.setHost', { patch: { agents } })

@@ -4,7 +4,7 @@ import { installed, toInstall } from '../../client/installs.ts'
 import { dockRead } from '../../client/prefs.ts'
 import { type ProcView } from '../../client/procs.ts'
 import { rootBlocked } from '../../client/rules-edit.ts'
-import { useHostLoad } from '../../client/scope.ts'
+import { useHostLoad, readSettings } from '../../client/scope.ts'
 import { hubOf, loadUpdates, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import {
@@ -54,7 +54,7 @@ export function useHostInfo(m: HostInfoModel) {
     setLimitDock(file && 'dock' in file ? (file.dock.limitMode ?? 'manual') : 'manual')
   }
   const loadLimitHost = (host: string) =>
-    call(host, 'settings.get', {}).then((v) => setLimitHosts((m) => ({ ...m, [host]: v.host })))
+    readSettings(call, host).then((v) => setLimitHosts((m) => ({ ...m, [host]: v.host })))
   useEffect(() => {
     if (!accountsOpen) return
     loadLimitDock()
@@ -101,7 +101,7 @@ export function useHostInfo(m: HostInfoModel) {
     secrets: string[]
   } | null>(null)
   const loadSignin = (h: string, alive = () => true) =>
-    Promise.all([call(h, 'settings.get', {}), call(h, 'secret.list', {})]).then(
+    Promise.all([readSettings(call, h), call(h, 'secret.list', {})]).then(
       ([v, s]) =>
         alive()
         && setSignin({
@@ -146,7 +146,7 @@ export function useHostInfo(m: HostInfoModel) {
     let on = true // a reply after the popup closed or moved on is dropped
     const hub = hubOf(sysHost)
     if (hub)
-      void call(hub, 'settings.get', {}).then(
+      void readSettings(call, hub).then(
         (v) => on && put({ fromHub: v.host.mcp ?? {} }),
         () => {},
       )
@@ -170,7 +170,7 @@ export function useHostInfo(m: HostInfoModel) {
     )
     void loadUpdates(client, sysHost)
     void loadSignin(sysHost, () => on)
-    void call(sysHost, 'settings.get', {}).then(
+    void readSettings(call, sysHost).then(
       (v) =>
         on
         && (setStyle({ host: sysHost, own: v.host.style, eff: v.effective.style ?? 'askrubberduck' }),

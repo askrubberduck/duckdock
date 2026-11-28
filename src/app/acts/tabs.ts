@@ -6,6 +6,7 @@ import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
 import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
 import { loginArgv, loginName, logoutArgv, mcpLoginArgv, nativeCmd, type LoginKind } from '../../client/native.ts'
+import { readSettings } from '../../client/scope.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, loadUpdates, notify, notifyAct, notifyError, type Key } from '../../client/store.ts'
 import { byHand, hide } from '../../client/update-offer.ts'
@@ -110,7 +111,7 @@ export function tabActs(deps: TabDeps) {
     if (isRemote) return notify(t('devices.refused', { what: `${loginName(kind)} login` }), 'error') // a terminal tab
     const [st, hs] = await Promise.all([
       deps.call(host, 'host.status', {}).catch(() => null),
-      kind === 'gh' ? null : deps.call(host, 'settings.get', {}).catch(() => null),
+      kind === 'gh' ? null : readSettings(deps.call, host).catch(() => null),
     ])
     const agent = loginName(kind)
     const id = openTab({
@@ -142,7 +143,7 @@ export function tabActs(deps: TabDeps) {
     if (isRemote) return notify(t('devices.refused', { what: `${loginName(kind)} logout` }), 'error') // a terminal tab
     const [st, hs] = await Promise.all([
       deps.call(host, 'host.status', {}).catch(() => null),
-      kind === 'gh' ? null : deps.call(host, 'settings.get', {}).catch(() => null),
+      kind === 'gh' ? null : readSettings(deps.call, host).catch(() => null),
     ])
     const agent = loginName(kind)
     const id = openTab({
@@ -287,7 +288,7 @@ export function tabActs(deps: TabDeps) {
     if (isRemote) return notify(t('devices.refused', { what: `${s.agent} mcp login` }), 'error') // a terminal tab
     const [st, hs] = await Promise.all([
       deps.call(host, 'host.status', {}).catch(() => null),
-      deps.call(host, 'settings.get', {}).catch(() => null),
+      readSettings(deps.call, host).catch(() => null),
     ])
     const id = openTab({
       k: null,

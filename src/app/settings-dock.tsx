@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 
 import { dockNone, saveAsk, takeFrom, type Take } from '../client/dock-take.ts'
 import type { DockRead } from '../client/prefs.ts'
+import { readSettings } from '../client/scope.ts'
 import { msg, notify, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { DockSettings } from '../protocol.ts'
@@ -30,7 +31,7 @@ export function useDock(client: Pick<WsClient, 'getDock' | 'on' | 'call' | 'setD
     () =>
       Promise.all(
         (none ? up : []).map((host) =>
-          client.call(host, 'settings.get', {}).then(
+          readSettings(client.call, host).then(
             (v) => ({ host, app: v.app }),
             () => ({ host }),
           ),
