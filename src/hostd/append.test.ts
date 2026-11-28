@@ -68,6 +68,7 @@ async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof cre
     sent,
     approved,
     approve: (id: string, decision: 'allow' | 'deny' | 'always') => sessions.approve({ session: s.id, id, decision }),
+    stop: () => sessions.stopAll(), // its adapter stopped, the db open
     close: async () => (await sessions.stopAll(), db.close()),
   }
 }
@@ -245,7 +246,8 @@ test("a ticket_edit's approval waits for its ticket's read and carries it (befor
 
 test("an open ask the agent closes closes at once, past a ticket_edit's read; a queued one goes in the log with its close, never open", async () => {
   const read = Promise.withResolvers<void>(),
-    decided: unknown[] = []
+    decided: unknown[] = [],
+    reads: string[] = []
   const c = await chat(
     {},
     {
@@ -253,7 +255,7 @@ test("an open ask the agent closes closes at once, past a ticket_edit's read; a 
       drop() {},
       who: () => undefined,
       decided: (...a) => void decided.push(a),
-      before: async () => (await read.promise, { key: 'DD-74', title: 'Old', body: 'old' }),
+      before: async (_s, _i, ask) => (reads.push(ask), await read.promise, { key: 'DD-74', title: 'Old', body: 'old' }),
     },
   )
   const stored = () => c.events().stored
@@ -262,15 +264,30 @@ test("an open ask the agent closes closes at once, past a ticket_edit's read; a 
     c.opts.emit({ type: 'approval_request', id: 'w', tool: 'write', input: {} })
     await until(() => stored().some((e) => e.type === 'approval_request'))
     c.opts.emit({ type: 'approval_request', id: 'e', tool: 'mcp__duckdock__ticket_edit', input: { key: 'DD-74' } })
+    await until(() => reads.length === 1) // e's read runs
     c.opts.emit({ type: 'turn_complete' }) // a turn end queued between: the closes after it still count
     c.opts.emit({ type: 'approval_request', id: 'b', tool: 'write', input: { sub: true } }) // a background sub-agent's
+    c.opts.emit({ type: 'question', id: 'q', questions: [{ text: 'Go on?', options: [{ label: 'yes' }] }] })
     c.opts.emit({ type: 'approval_request', id: 'f', tool: 'mcp__duckdock__ticket_edit', input: { key: 'DD-75' } })
     c.opts.emit({ type: 'ask_closed', id: 'w', allowed: true }) // opencode's TUI allowed it while the read runs
     c.opts.emit({ type: 'ask_closed', id: 'e', allowed: true }) // allowed on the agent's side while queued
     c.opts.emit({ type: 'ask_closed', id: 'b' }) // withdrawn while queued, f's read after it
+    c.opts.emit({ type: 'ask_closed', id: 'q' }) // a question withdrawn while queued: it decided nothing
+    c.opts.emit({ type: 'ask_closed', id: 'z' }) // one whose ask never comes (closed as a turn's end dropped it)
+    c.opts.emit({ type: 'ask_closed', id: 'f', allowed: true }) // its read not begun: none runs, its call is unasked
+    // two queued asks under one id, each closed: each keeps its own close
+    c.opts.emit({ type: 'approval_request', id: 'd', tool: 'write', input: { n: 1 } })
+    c.opts.emit({ type: 'ask_closed', id: 'd' })
+    c.opts.emit({ type: 'approval_request', id: 'd', tool: 'write', input: { n: 2 } })
+    c.opts.emit({ type: 'ask_closed', id: 'd', allowed: true })
     await until(() => resolved().length === 1)
     expect(resolved()[0]).toMatchObject({ id: 'w', decision: 'allow', by: 'agent' })
     await expect(c.approve('w', 'deny')).rejects.toThrow(/no pending approval/) // the human's answer cannot overwrite it
+    // e's call, which the agent runs now, may pass while its read still runs
+    expect(decided).toEqual([
+      [expect.any(String), 'e', true],
+      [expect.any(String), 'f', true],
+    ])
     read.resolve()
     await until(() => stored().some((e) => e.type === 'approval_request' && e.id === 'f'))
     // each queued one closed: its ask, then at once its close, so no client could answer it
@@ -282,7 +299,60 @@ test("an open ask the agent closes closes at once, past a ticket_edit's read; a 
       expect(stored()[at + 1]).toMatchObject({ type: 'approval_resolved', id: x, decision, by: 'agent' })
       await expect(c.approve(x, 'deny')).rejects.toThrow(/no pending approval/)
     }
-    expect(decided).toEqual([[expect.any(String), 'e', true]]) // its edit's call may run on its read
+    expect(decided).toEqual([
+      [expect.any(String), 'e', true],
+      [expect.any(String), 'f', true], // at the close, before f's read held anything
+      [expect.any(String), 'e', true], // after e's read: harmless again
+      [expect.any(String), 'f', true], // after f's read: what releases it
+    ])
+    expect(stored().some((e) => e.type === 'question' || e.type === 'answered')).toBe(false) // q goes nowhere
+    expect(reads).toEqual(['e']) // f, closed before its turn, needs no read
+    await until(() => resolved().filter((e) => e.id === 'd').length === 2)
+    expect(
+      resolved()
+        .filter((e) => e.id === 'd')
+        .map((e) => e.decision),
+    ).toEqual(['deny', 'allow'])
+    // the queue drained: a later request under z's id (codex's item id again) is open, not hidden and never answered
+    await until(() => resolved().some((e) => e.id === 'f'))
+    await Bun.sleep(20)
+    c.opts.emit({ type: 'approval_request', id: 'z', tool: 'write', input: {} })
+    await until(() => stored().some((e) => e.type === 'approval_request' && e.id === 'z'))
+    expect(resolved().some((e) => e.id === 'z')).toBe(false)
+    await c.approve('z', 'allow')
+  } finally {
+    await c.close()
+  }
+})
+
+test("a ticket_edit the agent's side allowed during its read is logged as allowed, its adapter stopped meanwhile", async () => {
+  const read = Promise.withResolvers<void>(),
+    decided: unknown[] = [],
+    reads: string[] = []
+  const c = await chat(
+    {},
+    {
+      spec: () => undefined,
+      drop() {},
+      who: () => undefined,
+      decided: (...a) => void decided.push(a),
+      before: async (_s, _i, ask) => (reads.push(ask), await read.promise, { key: 'DD-74', title: 'Old', body: 'old' }),
+    },
+  )
+  try {
+    c.opts.emit({ type: 'approval_request', id: 'e', tool: 'mcp__duckdock__ticket_edit', input: { key: 'DD-74' } })
+    await until(() => reads.length === 1)
+    c.opts.emit({ type: 'ask_closed', id: 'e', allowed: true }) // opencode's TUI allowed it: its call may run now
+    expect(decided).toEqual([[expect.any(String), 'e', true]])
+    const stopped = c.stop() // the human's Stop while the read runs (it clears the adapter's state, then waits for it)
+    await Bun.sleep(50) // the stop has cleared the adapter's state
+    read.resolve()
+    await stopped
+    await until(() => c.events().stored.some((e) => e.type === 'approval_resolved'))
+    expect(c.events().stored.filter((e) => e.type === 'approval_request' || e.type === 'approval_resolved')).toEqual([
+      expect.objectContaining({ type: 'approval_request', id: 'e' }),
+      expect.objectContaining({ type: 'approval_resolved', id: 'e', decision: 'allow', by: 'agent' }),
+    ])
   } finally {
     await c.close()
   }
