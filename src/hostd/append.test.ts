@@ -245,7 +245,8 @@ test("a ticket_edit's approval waits for its ticket's read and carries it (befor
 
 test("an open ask the agent closes closes at once, past a ticket_edit's read; a queued one goes in the log with its close, never open", async () => {
   const read = Promise.withResolvers<void>(),
-    decided: unknown[] = []
+    decided: unknown[] = [],
+    reads: string[] = []
   const c = await chat(
     {},
     {
@@ -253,7 +254,7 @@ test("an open ask the agent closes closes at once, past a ticket_edit's read; a 
       drop() {},
       who: () => undefined,
       decided: (...a) => void decided.push(a),
-      before: async () => (await read.promise, { key: 'DD-74', title: 'Old', body: 'old' }),
+      before: async (_s, _i, ask) => (reads.push(ask), await read.promise, { key: 'DD-74', title: 'Old', body: 'old' }),
     },
   )
   const stored = () => c.events().stored
@@ -262,6 +263,7 @@ test("an open ask the agent closes closes at once, past a ticket_edit's read; a 
     c.opts.emit({ type: 'approval_request', id: 'w', tool: 'write', input: {} })
     await until(() => stored().some((e) => e.type === 'approval_request'))
     c.opts.emit({ type: 'approval_request', id: 'e', tool: 'mcp__duckdock__ticket_edit', input: { key: 'DD-74' } })
+    await until(() => reads.length === 1) // e's read runs
     c.opts.emit({ type: 'turn_complete' }) // a turn end queued between: the closes after it still count
     c.opts.emit({ type: 'approval_request', id: 'b', tool: 'write', input: { sub: true } }) // a background sub-agent's
     c.opts.emit({ type: 'question', id: 'q', questions: [{ text: 'Go on?', options: [{ label: 'yes' }] }] })
@@ -271,7 +273,12 @@ test("an open ask the agent closes closes at once, past a ticket_edit's read; a 
     c.opts.emit({ type: 'ask_closed', id: 'b' }) // withdrawn while queued, f's read after it
     c.opts.emit({ type: 'ask_closed', id: 'q' }) // a question withdrawn while queued: it decided nothing
     c.opts.emit({ type: 'ask_closed', id: 'z' }) // one whose ask never comes (closed as a turn's end dropped it)
-    c.opts.emit({ type: 'ask_closed', id: 'f', allowed: true }) // its read not begun: released again after it
+    c.opts.emit({ type: 'ask_closed', id: 'f', allowed: true }) // its read not begun: none runs, its call is unasked
+    // two queued asks under one id, each closed: each keeps its own close
+    c.opts.emit({ type: 'approval_request', id: 'd', tool: 'write', input: { n: 1 } })
+    c.opts.emit({ type: 'ask_closed', id: 'd' })
+    c.opts.emit({ type: 'approval_request', id: 'd', tool: 'write', input: { n: 2 } })
+    c.opts.emit({ type: 'ask_closed', id: 'd', allowed: true })
     await until(() => resolved().length === 1)
     expect(resolved()[0]).toMatchObject({ id: 'w', decision: 'allow', by: 'agent' })
     await expect(c.approve('w', 'deny')).rejects.toThrow(/no pending approval/) // the human's answer cannot overwrite it
@@ -298,6 +305,13 @@ test("an open ask the agent closes closes at once, past a ticket_edit's read; a 
       [expect.any(String), 'f', true], // after f's read: what releases it
     ])
     expect(stored().some((e) => e.type === 'question' || e.type === 'answered')).toBe(false) // q goes nowhere
+    expect(reads).toEqual(['e']) // f, closed before its turn, needs no read
+    await until(() => resolved().filter((e) => e.id === 'd').length === 2)
+    expect(
+      resolved()
+        .filter((e) => e.id === 'd')
+        .map((e) => e.decision),
+    ).toEqual(['deny', 'allow'])
     // the queue drained: a later request under z's id (codex's item id again) is open, not hidden and never answered
     await until(() => resolved().some((e) => e.id === 'f'))
     await Bun.sleep(20)
