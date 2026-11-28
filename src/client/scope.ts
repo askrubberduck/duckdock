@@ -4,7 +4,7 @@ import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect } from 'react'
 
-import type { SettingsView } from '../protocol.ts'
+import type { HostStatus, SettingsView } from '../protocol.ts'
 import { hosts, type LoadKind } from './host-domain.ts'
 import { msg, type Client } from './types.ts'
 
@@ -29,18 +29,21 @@ export function useHostsLoad(names: string[], kind: LoadKind, on = true) {
 // One host's entry, watching its kind's load while on.
 export const useHostLoad = (host: string, kind: LoadKind, on = true) => useHostsLoad([host], kind, on)[host]
 
-// settings.get of a host, its answer kept in the hosts domain for every reader. A read's answer lands unless a later
-// read's answer already did; a failure shows only while no later answer landed.
-let readN = 0
+// A host's call at once, as the call it stands for; conn's throws for a host it does not know.
+const now = <T>(f: () => Promise<T>): Promise<T> => {
+  try {
+    return f()
+  } catch (e) {
+    return Promise.reject(e)
+  }
+}
+let readN = 0 // a read's number: a read's answer lands unless a later read's answer already did
+
+// settings.get of a host, its answer kept in the hosts domain for every reader; a failure shows only while no later
+// answer landed.
 export function readSettings(call: Client['call'], host: string): Promise<SettingsView> {
   const n = ++readN
-  let p: Promise<SettingsView>
-  try {
-    p = call(host, 'settings.get', {}) // at once, as the call it stands for; conn's throws for a host it does not know
-  } catch (e) {
-    p = Promise.reject(e)
-  }
-  return p.then(
+  return now(() => call(host, 'settings.get', {})).then(
     (v) => (scope.emit('hosts.settings', { host, n, v }).catch(report), v),
     (e: unknown) => {
       scope.emit('hosts.settings', { host, n, err: msg(e) }).catch(report)
@@ -48,6 +51,30 @@ export function readSettings(call: Client['call'], host: string): Promise<Settin
     },
   )
 }
+
+// host.status of a host, kept as readSettings keeps settings; refresh: hostd looks again (its login PATH).
+const asking = new Map<string, number>() // host -> its reads under way
+const ask = (host: string, d: number) => asking.set(host, (asking.get(host) ?? 0) + d)
+scope.on('hosts.reset', () => asking.clear())
+export function loadStatus(call: Client['call'], host: string, refresh = false): Promise<HostStatus> {
+  const n = ++readN
+  ask(host, 1)
+  return now(() => call(host, 'host.status', refresh ? { refresh: true } : {})).then(
+    (v) => (ask(host, -1), scope.emit('hosts.status', { host, n, v, at: Date.now() }).catch(report), v),
+    (e: unknown) => {
+      ask(host, -1)
+      scope.emit('hosts.status', { host, n, err: msg(e), at: 0 }).catch(report)
+      throw e
+    },
+  )
+}
+export const peekStatus = (host: string) => scope.read('hosts').by[host]?.status ?? undefined
+// host.status again, hostd looking again: after a login, an install, on leaving settings, on focus.
+export const refreshStatus = (call: Client['call'], host: string) => void loadStatus(call, host, true).catch(() => {})
+// host.status once: unless it is known or under way.
+export const needStatus = (call: Client['call'], host: string) =>
+  void (peekStatus(host) || asking.get(host) || loadStatus(call, host).catch(() => {}))
+export const peekUpdates = (host: string) => scope.read('hosts').by[host]?.updates ?? undefined
 
 // A host's settings as last read, read again as host or connected changes; err: the last read's failure while none is
 // known.

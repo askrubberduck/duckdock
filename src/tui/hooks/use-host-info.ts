@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 
-import { installed, toInstall } from '../../client/installs.ts'
+import { toInstall } from '../../client/installs.ts'
 import { dockRead } from '../../client/prefs.ts'
 import { type ProcView } from '../../client/procs.ts'
 import { rootBlocked } from '../../client/rules-edit.ts'
-import { useHostLoad, readSettings } from '../../client/scope.ts'
+import { loadStatus, readSettings, useDomainValue, useHostLoad } from '../../client/scope.ts'
 import { hubOf, loadUpdates, state } from '../../client/store.ts'
 import { downText, type Client } from '../../client/types.ts'
 import {
@@ -13,9 +13,9 @@ import {
   type AgentUsage,
   type HostInfo as Info,
   type HostSettings,
+  type HostStatus,
   type HostProcs,
   type HostSystem,
-  type Result,
   type Style,
 } from '../../protocol.ts'
 import { type Nav } from './use-nav.ts'
@@ -69,7 +69,6 @@ export function useHostInfo(m: HostInfoModel) {
           () => {},
         )
   }, [accountsOpen])
-  const [missing, setMissing] = useState<{ host: string; tools: string[]; st: Result<'host.status'> } | null>(null) // the host popup's install and update rows
   // the host popup's writing style row: the host's own (none: as on every host) and the one its chats get
   const [style, setStyle] = useState<{ host: string; own?: Style; eff: Style } | null>(null)
   // its feed row: the host's own feed (HostSettings.feed: unset on, false off, 'local' this host only)
@@ -120,6 +119,24 @@ export function useHostInfo(m: HostInfoModel) {
     closed: new Set(),
   })
   const sysHost = pop?.k === 'menu' && pop.kind === 'host' ? pop.host : undefined
+  // the host popup's install and update rows, from its host.status in the hosts domain (an install there reads it again)
+  const st = useDomainValue('hosts', (s) => (sysHost ? (s.by[sysHost]?.status ?? null) : null))
+  // an install there moves its status's tools: the popup's rows read again (not the first answer's arrival)
+  const tools = st ? `${sysHost}:${Object.keys(st.tools).filter((x) => st.tools[x as keyof typeof st.tools])}` : ''
+  const [again, setAgain] = useState(0)
+  const was = useRef('')
+  useEffect(() => {
+    if (was.current && tools && was.current !== tools && was.current.startsWith(`${sysHost}:`)) setAgain((n) => n + 1)
+    was.current = tools
+  }, [tools])
+  const missing: { host: string; tools: string[]; st: HostStatus } | null =
+    sysHost && st
+      ? {
+          host: sysHost,
+          st,
+          tools: Object.keys(st.tools).filter((x) => toInstall(x, st.tools[x as keyof typeof st.tools])),
+        }
+      : null
   // H's popup: host.system every 5 s while open, host.procs while its rows list (client/host-domain.ts).
   const sysE = useHostLoad(sysHost ?? '', 'system', !!sysHost)
   const procE = useHostLoad(sysHost ?? '', 'procs', !!sysHost && rows.open)
@@ -158,16 +175,7 @@ export function useHostInfo(m: HostInfoModel) {
       )
     void load()
     const id = setInterval(load, 5000)
-    void call(sysHost, 'host.status', {}).then(
-      (st) =>
-        on
-        && setMissing({
-          host: sysHost,
-          st,
-          tools: Object.keys(st.tools).filter((x) => toInstall(x, st.tools[x as keyof typeof st.tools])),
-        }),
-      () => {},
-    )
+    void loadStatus(call, sysHost).catch(() => {})
     void loadUpdates(client, sysHost)
     void loadSignin(sysHost, () => on)
     void readSettings(call, sysHost).then(
@@ -181,7 +189,7 @@ export function useHostInfo(m: HostInfoModel) {
       () => {},
     )
     return () => ((on = false), clearInterval(id))
-  }, [sysHost, sysHost && installed(sysHost)]) // an install done there (client/installs.ts): its rows read again
+  }, [sysHost, again])
   useEffect(
     () => client.on((u) => void (u.type === 'usage' && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))),
     [],

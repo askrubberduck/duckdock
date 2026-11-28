@@ -4,7 +4,7 @@
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
-import type { HostLoad, HostProcs, HostSystem, SettingsView } from '../protocol.ts'
+import type { HostLoad, HostProcs, HostStatus, HostSystem, Result, SettingsView } from '../protocol.ts'
 import { msg, type Client } from './types.ts'
 
 export type LoadKind = 'system' | 'procs'
@@ -20,6 +20,11 @@ export type HostEntry = {
   settings: SettingsView | null // the last settings.get answer; kept while the host is down
   settingsErr: string
   settingsN: number // the read whose answer shows: an older read's answer lands nowhere
+  status: HostStatus | null // the last host.status answer; kept while a later read fails
+  statusErr: string
+  statusN: number
+  statusAt: number // when status landed
+  updates: Result<'tool.updates'> | null // the last tool.updates answer (its error inside)
 }
 type HostsState = { by: Record<string, HostEntry> }
 type One = { host: string; kind: LoadKind }
@@ -30,6 +35,8 @@ type HostsActions = {
   system: Reduce<{ host: string; s?: HostSystem; err?: string }>
   procs: Reduce<{ host: string; p?: HostProcs; err?: string }>
   settings: Reduce<{ host: string; n: number; v?: SettingsView; err?: string }>
+  status: Reduce<{ host: string; n: number; v?: HostStatus; err?: string; at: number }>
+  updates: Reduce<{ host: string; v: Result<'tool.updates'> }>
   reset: Reduce
 }
 
@@ -53,6 +60,11 @@ const BLANK: HostEntry = {
   settings: null,
   settingsErr: '',
   settingsN: 0,
+  status: null,
+  statusErr: '',
+  statusN: 0,
+  statusAt: 0,
+  updates: null,
 }
 const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
   system: { system: [], systemErr: '' },
@@ -129,6 +141,16 @@ export const hosts = defineDomain('hosts', [], {
         n <= e.settingsN ? undefined : v ? { settings: v, settingsErr: '', settingsN: n } : { settingsErr: err ?? '' },
       ),
     ),
+    status: reduce((s, { input: { host, n, v, err, at } }) =>
+      put(s, host, (e) =>
+        n <= e.statusN
+          ? undefined
+          : v
+            ? { status: v, statusErr: '', statusN: n, statusAt: at }
+            : { statusErr: err ?? '' },
+      ),
+    ),
+    updates: reduce((s, { input: { host, v } }) => put(s, host, () => ({ updates: v }))),
     reset: reduce({ by: {} }),
   },
   watch: {

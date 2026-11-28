@@ -6,7 +6,8 @@ import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import { type HostOp, isV1, OP_DONE, type ToolStatus } from '../protocol.ts'
 import { upgradeCmd } from './install.ts'
-import { ANSI, changed, loadUpdates, msg, notify, notifyAct, state } from './store.ts'
+import { peekUpdates } from './scope.ts'
+import { ANSI, changed, loadUpdates, msg, notify, notifyAct } from './store.ts'
 import type { Client } from './types.ts'
 
 // The frontend's steps: done after a success (a retry's too), a failed run's log shown (by its key), or the old way,
@@ -40,8 +41,7 @@ const ops = new Map<string, { host: string; op: HostOp }>() // hostd's installs 
 const logs = new Map<string, string>() // a failed op's, from host.opLog
 const acts = new Map<string, Acts>() // the steps of the frontend that asked for it; another's op has none
 const waits = new Map<string, ((ok: boolean) => void)[]>() // install()'s, till its op ends
-const done = new Map<string, number>(),
-  doneAt = new Map<string, number>()
+const doneAt = new Map<string, number>()
 let client: Pick<Client, 'call'> | undefined
 
 export const installKey = (host: string, tool: Installable) => `${host}/${tool}`
@@ -73,8 +73,6 @@ export function installOf(key: string): Install | undefined {
 }
 export const installing = (key: string) =>
   key === SELF ? self.has(key) && self.get(key)!.code === undefined : !OP_DONE.has(ops.get(key)?.op.state ?? 'ok')
-// How many runs succeeded on host: a page that shows its tools reads its status again when this moves.
-export const installed = (host: string) => done.get(host) ?? 0
 // The log as text: a progress line's last state (\r), no terminal escapes.
 export const logText = (s: string) =>
   s
@@ -93,7 +91,6 @@ async function ended(c: Pick<Client, 'call'>, key: string, host: string, op: Hos
   waits.delete(key)
   if (op.state === 'ok') {
     doneAt.set(key, Date.now())
-    done.set(host, installed(host) + 1)
     if (term) return ws.forEach((w) => w(true))
     notify(t(`${k}.ok`, { tool, host }), 'ok')
     if (op.kind === 'update') await loadUpdates(c, host)
@@ -281,13 +278,13 @@ export function versionLook(
         ? 'missing'
         : toInstall(tool, x)
           ? 'v2'
-          : state.updates.get(host)?.latest[tool]
+          : peekUpdates(host)?.latest[tool]
             ? 'avail'
             : 'none'
   return {
     state: s,
     current: x?.version ?? undefined,
-    next: state.updates.get(host)?.latest[tool],
+    next: peekUpdates(host)?.latest[tool],
     error: run?.code === undefined ? undefined : (run.error ?? t('install.exit', { code: run.code })),
     run,
     left: s === 'done' ? DONE_MS - (now - doneAt.get(key)!) : undefined, // till done ends

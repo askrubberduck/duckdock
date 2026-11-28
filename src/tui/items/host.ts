@@ -7,6 +7,7 @@ import { daysWord, fmtTime } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { cpuText, memText, procNames, procRows } from '../../client/procs.ts'
 import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
+import { peekUpdates } from '../../client/scope.ts'
 import { dockHub, hubOf, notify, state } from '../../client/store.ts'
 import { loadRows, systemRows } from '../../client/system.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
@@ -508,10 +509,7 @@ export function hostItems(
     ...(missing?.host === host ? (missing.tools as Installable[]) : []).map((tool) =>
       installRow(host, tool, missing!.st.tools[tool], () => run(install(host, tool))),
     ),
-    ...(missing?.host === host
-      ? (Object.entries(state.updates.get(host)?.latest ?? {}) as [Installable, string][])
-      : []
-    )
+    ...(missing?.host === host ? (Object.entries(peekUpdates(host)?.latest ?? {}) as [Installable, string][]) : [])
       .filter(([tool]) => missing!.st.tools[tool] && !missing!.tools.includes(tool)) // a v1 one: its install row above
       .map(([tool]) =>
         installRow(host, tool, missing!.st.tools[tool], () =>

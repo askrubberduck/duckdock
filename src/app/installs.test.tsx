@@ -3,6 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { followOps, install, installing } from '../client/installs.ts'
 import { createMockClient, mockInstall } from '../client/mock.ts'
+import { scope } from '../client/scope.ts'
 import { noticeActs, resetStore, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { html } from './factory-harness.tsx'
@@ -58,7 +59,7 @@ test('Version: the target while it updates, then a check', async () => {
   const off = followOps(c)
   let end = (_: number) => {}
   mockInstall.run = () => new Promise<number>((r) => (end = r))
-  state.updates.set('local', { latest: { gh: '2.2' } } as never)
+  await scope.emit('hosts.updates', { host: 'local', v: { latest: { gh: '2.2' }, fetchedAt: 0 } })
   const ver = () =>
     html(
       <Version

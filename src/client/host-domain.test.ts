@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { until } from '../test-hostd.ts'
 import { createMockClient } from './mock.ts'
-import { readSettings, scope } from './scope.ts'
+import { loadStatus, peekStatus, readSettings, scope } from './scope.ts'
 import { connect, resetStore } from './store.ts'
 
 afterEach(resetStore)
@@ -32,4 +32,29 @@ test('two readers share one poll, and a drop clears the load, not the settings, 
   await until(() => box().system.length === 1)
   expect(box().downSince).toBe(0)
   expect(calls.filter((x) => x === 'local host.system')).toHaveLength(2)
+})
+
+// host.status in the hosts domain: a refresh asks hostd to look again and keeps the known status until it answers
+// (no flicker); a failed read keeps it too, beside its error.
+test('a status refresh and a failed read keep the known status', async () => {
+  const c = createMockClient()
+  const asked: unknown[] = []
+  let answer = (_: unknown) => {},
+    fail = (_: Error) => {}
+  const call = ((_h: string, _m: string, p: unknown) => (
+    asked.push(p),
+    new Promise((r, j) => ((answer = r), (fail = j)))
+  )) as typeof c.call
+  void loadStatus(call, 'box')
+  expect(peekStatus('box')).toBeUndefined()
+  answer(await c.call('local', 'host.status', {}))
+  await until(() => !!peekStatus('box'))
+  const known = peekStatus('box')
+  const again = loadStatus(call, 'box', true)
+  expect(peekStatus('box')).toBe(known)
+  fail(new Error('box is disconnected'))
+  await again.catch(() => {})
+  expect(peekStatus('box')).toBe(known)
+  expect(scope.read('hosts').by.box!.statusErr).toBe('box is disconnected')
+  expect(asked).toEqual([{}, { refresh: true }])
 })

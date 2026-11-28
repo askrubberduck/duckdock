@@ -1,5 +1,6 @@
 import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
+import { peekStatus } from '../../client/scope.ts'
 import { canInterrupt, pendingApproval, pendingQuestion, state, type Slice } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, planOn, type PermissionMode, type Project } from '../../protocol.ts'
@@ -15,7 +16,7 @@ import {
   useHostSettings,
   usePlanDefault,
 } from '../modals.tsx'
-import { loadout, peekStatus, type Slot, useAvailability } from '../models.tsx'
+import { loadout, type Slot, useAvailability } from '../models.tsx'
 import { useSlash } from '../slash.tsx'
 import { useComposer } from './use-composer.ts'
 import { heldOf, useSelect } from './use-slice.ts'

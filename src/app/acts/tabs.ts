@@ -6,7 +6,7 @@ import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
 import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
 import { loginArgv, loginName, logoutArgv, mcpLoginArgv, nativeCmd, type LoginKind } from '../../client/native.ts'
-import { readSettings } from '../../client/scope.ts'
+import { readSettings, refreshStatus } from '../../client/scope.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, loadUpdates, notify, notifyAct, notifyError, type Key } from '../../client/store.ts'
 import { byHand, hide } from '../../client/update-offer.ts'
@@ -16,7 +16,7 @@ import type { Session, ToolStatus } from '../../protocol.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import type { OpenSettings } from '../main.tsx'
 import { run, type Client, type Overlay } from '../modals.tsx'
-import { hostBrowsing, loadStatus } from '../models.tsx'
+import { hostBrowsing } from '../models.tsx'
 import { ok } from '../notices.ts'
 import { isRemote, tauri } from '../tauri.ts'
 import { viewKey, type ShownView } from '../view.tsx'
@@ -174,7 +174,7 @@ export function tabActs(deps: TabDeps) {
   })
   function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back = host) {
     const a = acts(
-      () => loadStatus(deps.call, host, true),
+      () => refreshStatus(deps.call, host),
       () => installTerm(host, tool, up, back),
     )
     void run(hidden(deps.client, host, tool, up, a))
