@@ -8,6 +8,7 @@ import { loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
 import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
 import { nativeCmd, type LoginKind, loginArgv, loginName, logoutArgv, mcpLoginArgv } from '../../client/native.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
+import { readSettings } from '../../client/scope.ts'
 import { flushSeen, notify, loadUpdates } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { hide } from '../../client/update-offer.ts'
@@ -160,7 +161,7 @@ export function useAway(m: AwayModel) {
     const l = later() // the ask under the host popup
     const [st, hs] = await Promise.all([
       call(host, 'host.status', {}).catch(() => null),
-      kind === 'gh' ? null : call(host, 'settings.get', {}).catch(() => null),
+      kind === 'gh' ? null : readSettings(call, host).catch(() => null),
     ])
     const cmd = loginArgv(kind, hs?.host, st?.tools[kind]?.path, device),
       m = readOpenLinks(),
@@ -194,7 +195,7 @@ export function useAway(m: AwayModel) {
   async function mcpLogin(host: string, s: Session, server: string) {
     const [st, hs] = await Promise.all([
       call(host, 'host.status', {}).catch(() => null),
-      call(host, 'settings.get', {}).catch(() => null),
+      readSettings(call, host).catch(() => null),
     ])
     const argv = mcpLoginArgv(s.agent, hs?.host, s.workspace.dir, server, st?.tools[s.agent]?.path),
       how = readOpenLinks() === 'host' && host !== 'local' ? 'h' : 'b'
@@ -216,7 +217,7 @@ export function useAway(m: AwayModel) {
   async function logout(host: string, kind: LoginKind) {
     const [st, hs] = await Promise.all([
       call(host, 'host.status', {}).catch(() => null),
-      kind === 'gh' ? null : call(host, 'settings.get', {}).catch(() => null),
+      kind === 'gh' ? null : readSettings(call, host).catch(() => null),
     ])
     const agent = loginName(kind)
     let code = -1

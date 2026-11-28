@@ -5,6 +5,7 @@
 // it does not run there.
 import { useState, type ReactNode } from 'react'
 
+import { readSettings } from '../client/scope.ts'
 import { hubOf, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -173,7 +174,7 @@ export function McpPage({
         ? Promise.all(
             state.hosts.map((x) =>
               x.connected
-                ? client.call(x.name, 'settings.get', {}).then(
+                ? readSettings(client.call, x.name).then(
                     (r) => ({ host: x.name, v: r }),
                     () => ({ host: x.name, v: undefined }),
                   )
@@ -201,10 +202,7 @@ export function McpPage({
   const [d, setD] = useState<Draft | null>(null)
   const s = useSave()
   const hub = hubOf(h.name)
-  const [hubSettings, hubErr] = useLoad(
-    () => (hub ? client.call(hub, 'settings.get', {}) : Promise.resolve(null)),
-    [hub],
-  )
+  const [hubSettings, hubErr] = useLoad(() => (hub ? readSettings(client.call, hub) : Promise.resolve(null)), [hub])
   const set = (p: Partial<Draft>) => setD((x) => x && { ...x, ...p })
   const save = (x: Draft) =>
     s

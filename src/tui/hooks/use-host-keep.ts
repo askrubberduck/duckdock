@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { readSettings } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
 import type { HostSettings } from '../../protocol.ts'
 
@@ -8,7 +9,7 @@ import type { HostSettings } from '../../protocol.ts'
 export function useHostKeep({ call, hosts, open }: { call: Client['call']; hosts: string[]; open: boolean }) {
   const [own, setOwn] = useState<Record<string, HostSettings>>({}) // absent: not read
   const load = (h: string) =>
-    call(h, 'settings.get', {}).then(
+    readSettings(call, h).then(
       (v) => setOwn((m) => ({ ...m, [h]: v.host })),
       () => {},
     )

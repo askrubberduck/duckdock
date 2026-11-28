@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { archivedHost, ownOr } from '../client/archive-rule.ts'
 import { cpWord, daysWord, restartText } from '../client/look.ts'
-import { useHostLoad } from '../client/scope.ts'
+import { readSettings, useHostLoad, useSettings } from '../client/scope.ts'
 import { loadUpdates, notify, notifyError } from '../client/store.ts'
 import { systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -138,11 +138,12 @@ function Secrets({ client, host }: { client: Client; host: string }) {
 
 // HOST pages. A disconnected host shows its last known values; its form controls are disabled.
 export function useHostSettings(client: Pick<Client, 'call'>, h: HostState) {
-  const [v, err, reload] = useLoad(
-    () => remember(`${h.name}/settings`, client.call(h.name, 'settings.get', {})),
-    [h.name, h.connected],
-    [h.name],
-  )
+  const { v, err } = useSettings(client.call, h.name, h.connected)
+  const reload = () =>
+    readSettings(client.call, h.name).then(
+      () => {},
+      () => {},
+    )
   const setHost = (p: unknown) => client.call(h.name, 'settings.setHost', { patch: p }).then(reload)
   return { v, hs: v?.host, warning: v?.warning, err, setHost, reload, loading: !v && !err }
 }

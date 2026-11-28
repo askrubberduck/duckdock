@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { useEffect, useState } from 'react'
 
 import { kitSource } from '../../client/kit-look.ts'
+import { readSettings } from '../../client/scope.ts'
 import type { Client } from '../../client/types.ts'
 import type { Result, VaultEntry, VaultHostState } from '../../protocol.ts'
 
@@ -27,7 +28,7 @@ export function useVault({
   const [st, setSt] = useState<Record<string, VaultHostState>>({})
   const [env, setEnvs] = useState<Record<string, Record<string, string>>>({})
   const loadEnv = (h: string) =>
-    call(h, 'settings.get', {}).then(
+    readSettings(call, h).then(
       (r) => setEnvs((m) => ({ ...m, [h]: r.host.env ?? {} })),
       () => {},
     )

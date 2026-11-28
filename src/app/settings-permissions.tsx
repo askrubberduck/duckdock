@@ -22,6 +22,7 @@ import {
   permSummary,
   type RuleDraft,
 } from '../client/rules-edit.ts'
+import { readSettings } from '../client/scope.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import { REVIEW_AGENT_ROUNDS, REVIEW_MS, REVIEW_STOP, RISKS, reviewVerdict } from '../protocol.ts'
@@ -59,7 +60,7 @@ export function usePermSummaries(client: Pick<Client, 'call'>, hosts: HostState[
   const read = (host: string) => {
     const n = (reads.current.get(host) ?? 0) + 1
     reads.current.set(host, n)
-    return client.call(host, 'settings.get', {}).then(
+    return readSettings(client.call, host).then(
       (v) => reads.current.get(host) === n && setSums((x) => ({ ...x, [host]: permSummary(hostRulesOf(v.host)) })),
       () => {},
     )

@@ -1,4 +1,5 @@
 import { ttlCache } from '../cache.ts'
+import { readSettings } from '../client/scope.ts'
 import { changed } from '../client/store.ts'
 // agent.models per host, agent and project, fetched on first need and again LIST_TTL after (hostd caches 10 min
 // too). A failure lists what it had (nothing at first) and asks again only after LIST_RETRY: a render that asks
@@ -49,7 +50,7 @@ const offNow = new Map<string, AgentKind[]>()
 export function offOn(call: Client['call'], host: string): AgentKind[] {
   void offs
     .once(host, false, () =>
-      Promise.resolve(call(host, 'settings.get', {})).then((v) => AGENTS.filter((a) => !agentOn(v.host, a))),
+      Promise.resolve(readSettings(call, host)).then((v) => AGENTS.filter((a) => !agentOn(v.host, a))),
     )
     .then((l) => {
       if (offNow.get(host)?.join() === l.join()) return
