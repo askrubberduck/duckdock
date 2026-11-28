@@ -26,6 +26,7 @@ import type {
   ViewState,
   McpTrouble,
   DiffStat,
+  ToolStatus,
 } from '../protocol.ts'
 import { CHECKPOINT_EVERY, originKey } from '../protocol.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
@@ -271,6 +272,16 @@ export function agentHostLook(
   if (tool === 'ok' && auth?.auth === 'missing')
     return { role: 'accent' as const, word: t('agents.needLogin'), login: true }
   return { ...link, login: false }
+}
+// A host tool's row on the host page: as an agent's (offline, not installed, sign in required), else ready, or gh's
+// sign-in with its account.
+export function hostToolLook(h: HostState, x: ToolStatus | null | undefined, auth?: AgentAuth) {
+  const l = agentHostLook(h, auth, x ? 'ok' : 'absent', '')
+  if (!h.connected || !x || l.login) return l
+  if (!auth) return { ...l, word: t('settings.adv.toolReady') }
+  if (auth.auth !== 'ok') return { ...l, role: 'dim' as const, word: t('agents.status.unknown') }
+  const who = signInLook('gh', auth).who
+  return { ...l, word: [t('agents.status.ok'), who].filter(Boolean).join(' · ') }
 }
 // Days or never (archive clean, retentionDays; undefined: never), and checkpoints' every or off, as both frontends say them.
 export const daysWord = (v: number | 'off' | undefined) =>

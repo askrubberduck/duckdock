@@ -1773,6 +1773,8 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.adv.shellLabel': 'оболочка',
   'settings.adv.shellHint': 'Запускает скрипты проекта как <shell> -lc <command>',
   'settings.adv.tools': 'Инструменты',
+  'settings.adv.toolReady': 'Готов',
+  'settings.adv.toolCol': 'Утилита',
   'settings.adv.toAgents': 'Агенты →',
   'settings.adv.restartHint': 'На удалённый хост перезапуск сначала загружает эту сборку hostd.',
   'settings.adv.keep': 'Хранить историю',
