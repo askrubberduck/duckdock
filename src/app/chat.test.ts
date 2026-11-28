@@ -39,6 +39,40 @@ test("a fork's first message: its context is a folded card naming the source cha
   expect(html).toContain('check the plan')
 })
 
+// A plan handed off to a copy on another host: the copy's one send is the plan and the human's words. Its context card,
+// then the plan's folded mirror naming the source there (no link), then the words as a bubble.
+test("a plan's copy on another host: the context card, the plan's mirror by the source's title, the human's words a bubble", () => {
+  const src = asSessionId('src'),
+    ask = {
+      type: 'approval_request',
+      id: 'p',
+      tool: 'ExitPlanMode',
+      input: { plan: '# Plan\n\n1. **do** it' },
+    } as const
+  const ts = groupTurns(
+    evs(
+      { type: 'user', text: 'plan it' },
+      { type: 'turn_start', turn: 1 },
+      ask,
+      { type: 'forked', from: src, at: 3, agent: 'claude', fromHost: 'b', title: 'schema move' },
+      {
+        type: 'user',
+        text: 'Implement this plan:\n\n# Plan\n\n1. **do** it\n\nuse sqlite',
+        context: 'You continue a chat…',
+        planFrom: src,
+      },
+    ),
+  )
+  const u = ts.at(-1)!.items.at(-1)!
+  const html = renderToString(createElement(ItemView, { i: u, running: false, link: () => ({ title: 'src' }) }))
+  expect(html).toContain('Context from &quot;schema move&quot;')
+  expect(html).toMatch(/plan from chat (<!-- -->)?«schema move»<\/summary>/)
+  expect(html.indexOf('ctx-card')).toBeLessThan(html.indexOf('plan-block'))
+  expect(html).toContain('<strong>do</strong>') // the plan as markdown
+  expect(html).toMatch(/class="bubble">use sqlite</)
+  expect(html).not.toMatch(/class="bubble">[^<]*Implement this plan/)
+})
+
 // DD-180: its call trimmed out of the loaded events: a done line from its own text, never a "?" row; loaded, the full row.
 test('a late result whose call is not loaded is a done line from its own text', () => {
   const late: AgentEvent = {

@@ -1367,7 +1367,12 @@ export async function startServer(
     'session.return': sessions.return,
     'session.import': sessions.import,
     'session.list': sessions.list,
-    'session.send': (p) => (sessions.boardHuman(p.session), sessions.send(p, { queue: true })), // never a relay; the human's own send
+    // never a relay; the human's own send. planFrom: a plan handed off to this copy (protocol.ts), never queued: a
+    // queued row keeps no mirror
+    'session.send': (p) => (
+      sessions.boardHuman(p.session),
+      sessions.send(p, p.planFrom ? { planFrom: p.planFrom } : { queue: true })
+    ),
     'session.queue': sessions.queue,
     'session.image': sessions.image,
     'session.file': sessions.file,

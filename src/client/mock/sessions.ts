@@ -436,10 +436,18 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   const shells = new Map<string, (() => void)[]>() // session -> running "sleep" shells' ends
   const pics = new Map<string, { mime: ImageMime; data: string }>() // "session/id" -> a sent image
   const blobs = new Map<string, { name: string; data: string }>() // "session/id" -> a sent file
-  // session.send; planFrom: session.create's prompt, a plan handed off from that chat (hostd's own send).
-  const send = (host: string, p: Params<'session.send'>, planFrom?: SessionId) => {
+  // session.send; planFrom: session.create's prompt or a copy's send, a plan handed off from that chat.
+  const send = (host: string, p: Params<'session.send'>, planFrom = p.planFrom) => {
     const { s } = find(host, p.session)
     if (s.status === 'released') throw new Error('session is released')
+    // hostd's: a plan's mirror is the first message of the chat that continues planFrom (a copy's, else a hand-off's)
+    if (planFrom) {
+      const evs = log.get(s.id) ?? [],
+        fk = evs.findLast((e) => e.type === 'forked'),
+        said = evs.findLast((e) => e.type === 'user')
+      if ((fk?.type === 'forked' ? fk.from : s.handoffFrom) !== planFrom || (said && said.seq > (fk?.seq ?? 0)))
+        throw new HostError('refused', `a plan from chat ${planFrom} is not the first message of chat ${s.title}`)
+    }
     if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
     if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
     const rd = mods().blobReader([...(p.images ?? []), ...(p.files ?? [])].flatMap((x) => x.token ?? []))

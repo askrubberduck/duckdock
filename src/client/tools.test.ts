@@ -68,7 +68,7 @@ test('a plan hand-off to another host implements it in the copy there, then deni
   expect(r).toEqual({ host: 'b', s: copy })
   expect(calls).toEqual([
     ['b', 'session.configure', { session: 's9', plan: false }],
-    ['b', 'session.send', { session: 's9', text: 'Implement this plan:\n\n1. do it\n\nuse sqlite' }],
+    ['b', 'session.send', { session: 's9', text: 'Implement this plan:\n\n1. do it\n\nuse sqlite', planFrom: 's1' }],
     [
       'a',
       'session.approve',

@@ -7,6 +7,7 @@ import {
   createdKeys,
   proposedKey,
   implementPlan,
+  planOf,
   type ApprovalDecision,
   type Disputed,
   type FactoryItem,
@@ -629,13 +630,27 @@ export const handedTo = (es: readonly SessionEvent[]) =>
 // from" row.
 export const planMirror = (es: readonly SessionEvent[], from?: SessionId) =>
   !!from && es.some((e) => e.type === 'user' && e.planFrom === from)
+// A plan mirror's text split: the plan, and the human's words after it (a copy's send, answerPlan), when the chat's own
+// history has the plan (its copied ask) and the text starts with it; else all of it is the plan.
+export function planComment(text: string, events: readonly SessionEvent[]): { plan: string; comment?: string } {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!
+    const plan = e.type === 'approval_request' ? planOf(e) : undefined
+    if (plan === undefined) continue
+    const head = implementPlan(plan),
+      rest = text.startsWith(head) ? text.slice(head.length) : ''
+    return rest.startsWith('\n\n') && rest.trim() ? { plan: head, comment: rest.trim() } : { plan: text }
+  }
+  return { plan: text }
+}
 // A hand-off to another host: to that host's project of this one's origin (look.ts copyHosts).
 export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace' | { host: string; project: ProjectId }
 // A plan's answer with the user's text ("": none). approve with it (hostd steers it in); deny with it as the
 // reason (a message sent while the plan waits is such a deny: planning goes on), its attachments (atts) the next
 // message, uploaded first so a failed upload leaves the plan waiting; a hand-off starts a chat implementing
 // the plan, here, in a worktree of this one's tree, or in a copy of this chat on another host, linked from this one,
-// the text its own next message, then denies and stops this one (to: the agent alone reads why): that chat and its host.
+// the text its own next message (a copy's: after the plan in its one send, planFrom its mirror; planComment), then
+// denies and stops this one (to: the agent alone reads why): that chat and its host.
 // copy: this chat up to its plan copied to another host's project (move.ts copyChat), the copy as it lands.
 export async function answerPlan(
   call: Client['call'],
@@ -673,6 +688,7 @@ export async function answerPlan(
     await call(act.host, 'session.send', {
       session: to.id,
       text: [implementPlan(plan), text].filter(Boolean).join('\n\n'),
+      planFrom: s.id,
     })
     await answer('deny', handed, to.id, act.host)
     return { host: act.host, s: to }

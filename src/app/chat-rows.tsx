@@ -69,7 +69,7 @@ import {
   type OpenKey,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
+import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionId, SessionStatus } from '../protocol.ts'
 import { AttChip, type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
 import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
@@ -1007,6 +1007,39 @@ function CtxCard({
   )
 }
 
+// The mirror of a handed-off plan (a user event's planFrom): folded, its chat a link here; a copy's source on another
+// host is named by the title it had then (i.plan.title), no link.
+function PlanMirror({ i, from, link }: { i: Extract<Item, { k: 'user' }>; from: SessionId; link?: Link }) {
+  const l = i.plan?.title ? undefined : link?.(from),
+    title = `«${i.plan?.title || l?.title || from}»`,
+    open = l?.open
+  return (
+    <div className="plan-block">
+      <Row
+        at={openKey(i)}
+        head={
+          <>
+            <Chev />
+            {`${t('ap.planFrom')} `}
+            {open ? (
+              <button
+                className="link"
+                onClick={(ev) => (ev.preventDefault(), open())}
+              >
+                {title}
+              </button>
+            ) : (
+              title
+            )}
+          </>
+        }
+      >
+        <Markdown text={i.plan?.text ?? i.e.text} />
+      </Row>
+    </div>
+  )
+}
+
 // An item, then a line for each of its events with a part not shown. pending, approve, link: a turn's own items only
 // (a group's or an agent's steps are never asked about, nor a handoff).
 export function ItemView(p: Parameters<typeof ItemBody>[0]) {
@@ -1099,47 +1132,25 @@ function ItemBody({
   fresh?: boolean
 }) {
   switch (i.k) {
-    case 'user':
-      if (i.e.planFrom) {
-        // the mirror of the source's handed-off plan: folded, its chat a link
-        const l = link?.(i.e.planFrom),
-          title = `«${l?.title || i.e.planFrom}»`,
-          open = l?.open
-        return (
-          <div className="plan-block">
-            <Row
-              at={openKey(i)}
-              head={
-                <>
-                  <Chev />
-                  {`${t('ap.planFrom')} `}
-                  {open ? (
-                    <button
-                      className="link"
-                      onClick={(ev) => (ev.preventDefault(), open())}
-                    >
-                      {title}
-                    </button>
-                  ) : (
-                    title
-                  )}
-                </>
-              }
-            >
-              <Markdown text={i.e.text} />
-            </Row>
-          </div>
-        )
-      }
-      if (i.e.origin)
+    case 'user': {
+      if (i.e.origin && !i.e.planFrom)
         return (
           <From
             i={i}
             link={link}
           />
         )
+      const mirror = i.e.planFrom && (
+        <PlanMirror
+          i={i}
+          from={i.e.planFrom}
+          link={link}
+        />
+      )
+      // a mirror's own words: the human's after the plan (a copy's send), as a bubble below it
+      const said = mirror ? (i.plan?.comment ?? '') : i.e.text
       const line = i.e.native && <div className="handoff-row dim small">{t('fork.native', { agent: i.e.native })}</div>
-      const card = (line || i.e.context) && (
+      const card = (line || i.e.context || mirror) && (
         <>
           {line}
           {i.e.context && (
@@ -1150,15 +1161,16 @@ function ItemBody({
               link={link}
             />
           )}
+          {mirror}
         </>
       )
-      if (card && !i.e.text && !i.e.images?.length && !i.e.files?.length) return card
+      if (card && !said && !i.e.images?.length && !i.e.files?.length) return card
       const msg = (
         <div className={`msg-user${fresh ? ' msg-in' : ''}`}>
           {k && image ? (
             <MsgText
               k={k}
-              s={i.e.text}
+              s={said}
               images={i.e.images}
               files={i.e.files}
               f={image}
@@ -1166,18 +1178,18 @@ function ItemBody({
               text={(x) => <TicketText s={x} />}
             />
           ) : (
-            (i.e.text || (!i.e.images?.length && !i.e.files?.length)) && (
+            (said || (!i.e.images?.length && !i.e.files?.length)) && (
               <div className="bubble">
-                <TicketText s={i.e.text} />
+                <TicketText s={said} />
               </div>
             )
           )}
           <div className="who reveal">
             <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span>
             <CopyBtn
-              text={i.e.text}
+              text={said}
               {...(image && {
-                also: () => remember({ s: i.e.text, images: i.e.images, files: i.e.files, f: image, file }),
+                also: () => remember({ s: said, images: i.e.images, files: i.e.files, f: image, file }),
               })}
             />
           </div>
@@ -1191,6 +1203,7 @@ function ItemBody({
       ) : (
         msg
       )
+    }
     case 'text':
       return <Markdown text={i.e.text} />
     case 'think':

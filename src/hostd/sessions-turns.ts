@@ -1923,6 +1923,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         notReleased(s)
         if (p.text.length > MAX_SEND)
           throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
+        // A plan's mirror is the first message of the chat that continues planFrom: a copy's (its forked event's
+        // from), else a hand-off's (handoffFrom).
+        if (planFrom) {
+          const fk = db.lastEvent(s.id, 'forked'),
+            said = db.lastEvent(s.id, 'user')
+          if ((fk ? fk.from : s.handoffFrom) !== planFrom || (said && said.seq > (fk?.seq ?? 0)))
+            throw new HostError('refused', `a plan from chat ${planFrom} is not the first message of chat ${s.title}`)
+        }
         const [pics, docs] = attachmentsOf(p)
         // A slash command is sent alone: context in its text would become its arguments (a template may run them).
         // After told it is plain text: told must reach the agent now.

@@ -74,6 +74,7 @@ import {
   lineAsk,
   openKey,
   ctxKey,
+  planKey,
   rowKey,
   type OpenKey,
   omittedIn,
@@ -567,6 +568,7 @@ export const Entry = memo(
     go,
     opens,
     ctxOpen,
+    planOpen,
   }: {
     i: Shown
     pending: boolean
@@ -583,6 +585,7 @@ export const Entry = memo(
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
     opens?: ReadonlyMap<OpenKey, boolean> // a thread's or a group's: its members opened one by one; none: as the group
     ctxOpen?: boolean // a user item's context shown (ctxKey)
+    planOpen?: boolean // a plan mirror's block shown (planKey)
   }): ReactNode {
     const item = useContext(LineItem),
       own = openKey(i)
@@ -1208,42 +1211,11 @@ export const Entry = memo(
     }
     const e = i.e
     switch (e.type) {
-      case 'user':
-        if (e.planFrom) {
-          // the mirror of the source's handed-off plan: folded to its head until opened
-          const src = chatNear(e.session, e.planFrom)
-          return (
-            <box
-              flexDirection="column"
-              marginTop={1}
-              flexShrink={0}
-            >
-              <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(rowKey(e.seq))}>
-                <text
-                  fg={C.dim}
-                  wrapMode="none"
-                >
-                  {open ? '▾ ' : '▸ '}
-                  <b>{cut(`${t('ap.planFrom')} «${src?.title || e.planFrom}»`, width - 4)}</b>
-                </text>
-              </Click>
-              {open && (
-                <box
-                  border={['left']}
-                  borderColor={C.accent}
-                  paddingLeft={1}
-                  flexShrink={0}
-                >
-                  <Md
-                    text={e.text}
-                    syntax={syntax}
-                  />
-                </box>
-              )}
-            </box>
-          )
-        }
-        if (e.origin)
+      case 'user': {
+        // a plan mirror's split (transcript.ts): the plan in its block, the human's words after it a bubble
+        const plan = e.planFrom && i.k === 'user' ? (i.plan ?? { text: e.text }) : undefined
+        const said = plan ? (plan.comment ?? '') : e.text
+        if (e.origin && !plan)
           return (
             <From
               e={e}
@@ -1284,7 +1256,40 @@ export const Entry = memo(
                 </box>
               </Click>
             )}
-            {(e.text || !e.context) && (
+            {plan && e.planFrom && (
+              // the mirror of the source's handed-off plan: folded to its head until opened; a copy's source on
+              // another host by the title it had then
+              <box flexDirection="column">
+                <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(planKey(i))}>
+                  <text
+                    fg={C.dim}
+                    wrapMode="none"
+                  >
+                    {planOpen ? '▾ ' : '▸ '}
+                    <b>
+                      {cut(
+                        `${t('ap.planFrom')} «${plan.title || chatNear(e.session, e.planFrom)?.title || e.planFrom}»`,
+                        width - 4,
+                      )}
+                    </b>
+                  </text>
+                </Click>
+                {planOpen && (
+                  <box
+                    border={['left']}
+                    borderColor={C.accent}
+                    paddingLeft={1}
+                    flexShrink={0}
+                  >
+                    <Md
+                      text={plan.text}
+                      syntax={syntax}
+                    />
+                  </box>
+                )}
+              </box>
+            )}
+            {(said || (!e.context && !plan)) && (
               <box
                 backgroundColor={C.userBg}
                 flexShrink={0}
@@ -1292,7 +1297,7 @@ export const Entry = memo(
                 {/* quotes from the transcript (client/quotes.ts): a dim line each, its first; a long paste a line a click
                   opens */}
                 <box flexDirection="column">
-                  {msgSegs(e.text).map((x, i) =>
+                  {msgSegs(said).map((x, i) =>
                     typeof x === 'string' ? (
                       <text
                         key={i}
@@ -1358,6 +1363,7 @@ export const Entry = memo(
             ))}
           </box>
         )
+      }
       case 'assistant_text':
         return (
           <Gutter
@@ -1727,7 +1733,8 @@ export const Entry = memo(
     && a.bg === b.bg
     && a.opens === b.opens
     && Bun.deepEquals(a.sub, b.sub) // a sub-agent's blocks being written
-    && a.ctxOpen === b.ctxOpen,
+    && a.ctxOpen === b.ctxOpen
+    && a.planOpen === b.planOpen,
 )
 
 // Under an entry, a line for each of its events with a part not shown (omittedIn); a click opens it (dump).

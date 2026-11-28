@@ -503,7 +503,14 @@ export const PARAMS = {
     workspace: workspaceId.optional(),
   }),
   'session.list': P({}),
-  'session.send': P({ ...rid, ...session, text: str, images: images.optional(), files: files.optional() }),
+  'session.send': P({
+    ...rid,
+    ...session,
+    text: str,
+    images: images.optional(),
+    files: files.optional(),
+    planFrom: sessionId.optional(), // the chat this copy came from (its forked event's from): text is its plan
+  }),
   'session.queue': P({ ...rid, ...session, id: str, action: oneOf(['delete', 'edit', 'steer']) }),
   'session.image': P({ ...session, id: str }), // images.read checks the name
   'session.file': P({ ...session, id: str }), // files.read checks the name
