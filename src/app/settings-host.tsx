@@ -367,12 +367,35 @@ function SystemSec({ h }: { h: HostState }) {
 
 // The host's own plan mode and writing style, over every host's (Settings › Agents, the app layer): unset follows it.
 export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
-  const { hs, err, setHost } = useHostSettings(client, h)
+  const { v, hs, err, setHost } = useHostSettings(client, h)
   const planS = useSave(),
     streamS = useSave(),
     styleS = useSave(),
     feedS = useSave()
-  const all = t('settings.asAllHosts')
+  const eff = v?.effective
+  const onOff = [
+    { value: 'on', label: t('tui.on') },
+    { value: 'off', label: t('tui.off') },
+  ]
+  const word = (b: boolean | undefined) => t(b ? 'tui.on' : 'tui.off')
+  const effStyle = eff?.style ?? 'askrubberduck'
+  // a switch of its own over every host's value (Over): unset shows theirs as text; own writes the value in force
+  const flag = (k: 'plan' | 'stream', s: ReturnType<typeof useSave>) => (
+    <Over
+      own={hs?.[k] !== undefined}
+      inherited={word(eff?.[k])}
+      onOwn={() => void s.go(() => setHost({ [k]: !!eff?.[k] }))}
+      onInherit={() => void s.go(() => setHost({ [k]: null }))}
+    >
+      <Seg
+        name={`host-${k}`}
+        label={t(`settings.${k}`)}
+        value={hs?.[k] ? 'on' : 'off'}
+        onChange={(x) => s.go(() => setHost({ [k]: x === 'on' }))}
+        options={onOff}
+      />
+    </Over>
+  )
   return (
     <fieldset
       className="host-page"
@@ -385,17 +408,7 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
         desc={t('settings.hostOver')}
         mark={<Mark s={planS} />}
       >
-        <Seg
-          name="host-plan"
-          label={t('settings.plan')}
-          value={hs?.plan === undefined ? '' : hs.plan ? 'on' : 'off'}
-          onChange={(v) => planS.go(() => setHost({ plan: v === '' ? null : v === 'on' }))}
-          options={[
-            { value: '', label: all },
-            { value: 'on', label: t('tui.on') },
-            { value: 'off', label: t('tui.off') },
-          ]}
-        />
+        {flag('plan', planS)}
       </Row>
       <Err e={planS.err} />
       <Row
@@ -404,17 +417,7 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
         desc={t('settings.hostOver')}
         mark={<Mark s={streamS} />}
       >
-        <Seg
-          name="host-stream"
-          label={t('settings.stream')}
-          value={hs?.stream === undefined ? '' : hs.stream ? 'on' : 'off'}
-          onChange={(v) => streamS.go(() => setHost({ stream: v === '' ? null : v === 'on' }))}
-          options={[
-            { value: '', label: all },
-            { value: 'on', label: t('tui.on') },
-            { value: 'off', label: t('tui.off') },
-          ]}
-        />
+        {flag('stream', streamS)}
       </Row>
       <Err e={streamS.err} />
       <Row
@@ -423,16 +426,24 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
         desc={t('settings.hostOver')}
         mark={<Mark s={styleS} />}
       >
-        <Seg
-          name="host-style"
-          label={t('settings.style')}
-          value={hs?.style ?? ''}
-          onChange={(v) => styleS.go(() => setHost({ style: v || null }))}
-          options={[
-            { value: '', label: all },
-            ...STYLES.map((v) => ({ value: v, label: t(`settings.style.${v}`), title: t(`settings.style.${v}Hint`) })),
-          ]}
-        />
+        <Over
+          own={hs?.style !== undefined}
+          inherited={t(`settings.style.${effStyle}`)}
+          onOwn={() => void styleS.go(() => setHost({ style: effStyle }))}
+          onInherit={() => void styleS.go(() => setHost({ style: null }))}
+        >
+          <Seg
+            name="host-style"
+            label={t('settings.style')}
+            value={hs?.style ?? effStyle}
+            onChange={(x) => styleS.go(() => setHost({ style: x }))}
+            options={STYLES.map((x) => ({
+              value: x,
+              label: t(`settings.style.${x}`),
+              title: t(`settings.style.${x}Hint`),
+            }))}
+          />
+        </Over>
       </Row>
       <Err e={styleS.err} />
       <Row
