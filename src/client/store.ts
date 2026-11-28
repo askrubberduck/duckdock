@@ -28,10 +28,11 @@ import {
 } from '../protocol.ts'
 import { shownCommand } from '../shell-words.ts'
 import { keyOf, prefixOf, ticketPrefixes, type RepoMap, type Ticket, type TicketList } from '../tickets-shared.ts'
-import type { Client, ClientUpdate, HostState } from './types.ts'
+import { bindHosts } from './host-domain.ts'
+import { scope } from './scope.ts'
+import { msg, type Client, type ClientUpdate, type HostState } from './types.ts'
 
-// A refusal's text: an Error's message, else the value itself.
-export const msg = (e: unknown) => String((e as Error)?.message ?? e)
+export { msg }
 
 export type Key = string // "host/sessionId"
 export const key = (host: string, id: string): Key => `${host}/${id}`
@@ -971,6 +972,7 @@ export async function startChat(
 
 export function connect(client: Client, seen?: SeenStore) {
   current = client
+  bindHosts(client.call)
   evicting ??= setInterval(evict, 60_000)
   ;(evicting as { unref?: () => void }).unref?.()
   const saved = (seenStore = seen)?.load()
@@ -1032,7 +1034,6 @@ export function connect(client: Client, seen?: SeenStore) {
   const up = (client as { connected?: () => boolean }).connected
   serveUp = up
   let wasUp = false
-  const down = new Map<string, number>() // host -> when it dropped; 0 while up
   // Each session row's tree part as last synced by its own change: the row without ROW_ONLY, its mark and its unread.
   // The mock changes rows in place, so the old row itself cannot say what moved. A whole-host or bare
   // update forgets them all: the rows may have moved without a change of their own.
@@ -1045,10 +1046,13 @@ export function connect(client: Client, seen?: SeenStore) {
     ])
   const sync = (u?: Extract<ClientUpdate, { type: 'hosts' }>) => {
     state.hosts = client.hosts()
+    const at = Date.now()
+    scope
+      .emit('hosts.seen', { hosts: state.hosts.map((h) => ({ name: h.name, up: h.connected })), at })
+      .catch(notifyError)
+    const by = scope.read('hosts').by
     for (const h of state.hosts) {
-      if (h.connected) down.set(h.name, 0)
-      else if (down.get(h.name) === 0) down.set(h.name, Date.now())
-      if (down.get(h.name)) h.downSince = down.get(h.name)
+      if (by[h.name]?.downSince) h.downSince = by[h.name]!.downSince
       else delete h.downSince
     }
     if (up?.()) {
@@ -1182,4 +1186,6 @@ export function resetStore() {
   shown = beside = bottom = state.target = null
   reaching.clear()
   offline = 0 // noticeId runs on: tui/notices.ts's logged keeps the ids it took
+  bindHosts(undefined)
+  scope.emit('hosts.reset').catch(() => {})
 }

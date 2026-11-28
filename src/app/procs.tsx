@@ -1,13 +1,10 @@
 /** @jsxImportSource react */
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 
 import { cpuParts, memParts, procNames, procRows, type ProcSort, type ProcView } from '../client/procs.ts'
-import { msg } from '../client/store.ts'
-import { LOAD_HISTORY } from '../client/system.ts'
+import { useHostLoad } from '../client/scope.ts'
 import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { HostLoad as HostLoadData, HostProcs } from '../protocol.ts'
-import type { Client } from './modals.tsx'
 import { HostLoad } from './ui/host-load.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Popover, Seg } from './ui/menu.tsx'
@@ -16,7 +13,7 @@ import { IconButton } from './ui/ui.tsx'
 const FEW = 10 // rows shown before Show more
 
 // The title bar's resources button: the host's duckdock processes, their cpu and memory, read every 2 s while open.
-export function ProcsButton({ h, call }: { h: HostState; call: Client['call'] }) {
+export function ProcsButton({ h }: { h: HostState }) {
   const [open, setOpen] = useState(false)
   return (
     <span className="procs-at">
@@ -31,7 +28,6 @@ export function ProcsButton({ h, call }: { h: HostState; call: Client['call'] })
       {open && (
         <Procs
           h={h}
-          call={call}
           close={() => setOpen(false)}
         />
       )}
@@ -39,34 +35,14 @@ export function ProcsButton({ h, call }: { h: HostState; call: Client['call'] })
   )
 }
 
-// host.procs every 2 s while on: its last answer, the last LOAD_HISTORY loads and the last error.
-export function useHostProcs(call: Client['call'] | undefined, host: string, on: boolean) {
-  const [p, setP] = useState<HostProcs | null>(null)
-  const [hist, setHist] = useState<HostLoadData[]>([])
-  const [err, setErr] = useState('')
-  useEffect(() => {
-    if (!on || !call) return
-    let live = true
-    setHist([])
-    const load = () =>
-      call(host, 'host.procs', {}).then(
-        (x) => {
-          if (!live) return
-          setP(x)
-          setErr('')
-          setHist((s) => [...s, x.load].slice(-LOAD_HISTORY))
-        },
-        (e) => live && setErr(msg(e)),
-      )
-    void load()
-    const id = setInterval(load, 2000)
-    return () => ((live = false), clearInterval(id))
-  }, [host, on])
-  return { p, hist, err }
+// host.procs every 2 s while on (client/host-domain.ts): its last answer, the last LOAD_HISTORY loads and the last error.
+export function useHostProcs(host: string, on: boolean) {
+  const e = useHostLoad(host, 'procs', on)
+  return { p: e?.procs ?? null, hist: e?.procsLoad ?? [], err: e?.procsErr ?? '' }
 }
 
-function Procs({ h, call, close }: { h: HostState; call: Client['call']; close: () => void }) {
-  const { p, hist, err } = useHostProcs(call, h.name, true)
+function Procs({ h, close }: { h: HostState; close: () => void }) {
+  const { p, hist, err } = useHostProcs(h.name, true)
   const [view, setView] = useState<ProcView>('tree')
   const [sort, setSort] = useState<ProcSort>('mem')
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())

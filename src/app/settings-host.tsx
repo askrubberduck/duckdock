@@ -4,19 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 
 import { archivedHost, ownOr } from '../client/archive-rule.ts'
 import { cpWord, daysWord, restartText } from '../client/look.ts'
-import { loadUpdates, notify, msg, notifyError } from '../client/store.ts'
-import { LOAD_HISTORY, systemFacts } from '../client/system.ts'
+import { useHostLoad } from '../client/scope.ts'
+import { loadUpdates, notify, notifyError } from '../client/store.ts'
+import { systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
-import {
-  CHECKPOINT_EVERY,
-  RETENTION_DAYS,
-  STYLES,
-  type DockSettings,
-  type HostSystem,
-  type ToolStatus,
-} from '../protocol.ts'
+import { CHECKPOINT_EVERY, RETENTION_DAYS, STYLES, type DockSettings, type ToolStatus } from '../protocol.ts'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { lab } from './models.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -327,22 +321,10 @@ export function GitPage({
 const SIGN_FORMAT: Record<string, string> = { ssh: 'SSH', openpgp: 'GPG', x509: 'X.509' }
 
 // The machine, refreshed every 5 s while the page is open.
-function SystemSec({ client, h }: { client: Client; h: HostState }) {
-  const [hist, setHist] = useState<HostSystem[]>([])
-  const [err, setErr] = useState('')
-  useEffect(() => {
-    setHist([])
-    if (!h.connected) return
-    let on = true
-    const load = () =>
-      client.call(h.name, 'host.system', {}).then(
-        (s) => on && (setHist((xs) => [...xs, s].slice(-LOAD_HISTORY)), setErr('')),
-        (e) => on && setErr(msg(e)),
-      )
-    void load()
-    const id = setInterval(load, 5000)
-    return () => ((on = false), clearInterval(id))
-  }, [h.name, h.connected])
+function SystemSec({ h }: { h: HostState }) {
+  const e = useHostLoad(h.name, 'system', h.connected)
+  const hist = e?.system ?? [],
+    err = e?.systemErr ?? ''
   const sys = hist.at(-1) ?? null
   return (
     <Sec
@@ -520,10 +502,7 @@ export function OverviewTab({
     bs = useSave()
   return (
     <>
-      <SystemSec
-        client={client}
-        h={h}
-      />
+      <SystemSec h={h} />
       {host !== 'local' && (
         <Sec
           id="prep"

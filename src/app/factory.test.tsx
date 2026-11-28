@@ -1,11 +1,13 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactNode } from 'react'
 
+import { bindHosts } from '../client/host-domain.ts'
 import { decision, factoryItem, unsureClass } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { MOTION_MS, noteMotion } from '../client/motion.ts'
+import { scope } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
@@ -40,6 +42,8 @@ async function step(name: string, f: () => Promise<void>) {
   }
 }
 
+// a test that binds the hosts domain to its mock leaves it unbound
+afterEach(() => (bindHosts(undefined), scope.emit('hosts.reset')))
 test('the screen on the mock: the board cells, tickets at their stations; Drop a PR; halt all, resume; a ticket put on the line from its key', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
@@ -893,6 +897,9 @@ test('⚙ the numbers: read while open, a row a project, the router and hosts fa
   const calls: string[] = [],
     set: string[] = []
   const call = (h: string, method: string, p: never) => (calls.push(method), mock.call(h, method as never, p))
+  // the hosts domain reads a host's load through the store's client, as connect() binds it
+  bindHosts(call as never)
+  await scope.emit('hosts.seen', { hosts: state.hosts.map((h) => ({ name: h.name, up: h.connected })), at: 0 })
   const m = await mount({ tickets: mockTickets(), call } as never, { setUp: (h, p) => set.push(`${h}/${p}`) })
   const panel = () => m.find((e) => e.props['data-metrics'])
   expect(calls).not.toContain('factory.metrics') // read only while open
