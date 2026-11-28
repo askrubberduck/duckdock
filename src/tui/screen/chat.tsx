@@ -25,7 +25,7 @@ import {
 import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
-import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
+import { answersOf, lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
 import {
   callsInView,
   cardAt,
@@ -52,7 +52,7 @@ import { type Running } from '../hooks/use-running.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { type Cur } from '../items/pop.ts'
-import { answersOf, ASK_WORD, cut, type Seg, spinFrame, statusSegs, asks } from '../keys.ts'
+import { ASK_WORD, cut, type Seg, spinFrame, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS, chatId, place } from '../nav.ts'
 import {

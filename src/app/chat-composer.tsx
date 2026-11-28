@@ -10,6 +10,7 @@ import {
   askChanges,
   askNetwork,
   askWhat,
+  alwaysOf,
   type Answer,
   type PlanAct,
   planOf,
@@ -17,7 +18,7 @@ import {
 } from '../client/tools.ts'
 import type { Ev, Tool } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
-import { bareToolName, type TodoItem } from '../protocol.ts'
+import { type TodoItem } from '../protocol.ts'
 import type { RuleDecision } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { DiffLines, AskCard, HostDown, SaveRule } from './chat-cards.tsx'
@@ -90,7 +91,7 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
   const off = useContext(HostDown),
     saveRule = useContext(SaveRule)
   const [always, setAlways] = useState(false),
-    rule = saveRule && planOf(ask) === undefined && bareToolName(ask.tool) !== 'ticket_edit'
+    rule = saveRule && alwaysOf(ask).rule
   if (always && saveRule)
     return (
       <AlwaysForm
@@ -592,5 +593,4 @@ export function TodoStrip({ items }: { items: TodoItem[] }) {
   )
 }
 
-// scope: what "always" grants (approval_request.always), for the confirm it asks first
-export type Approve = (d: Answer, id: string, scope?: string) => void
+export type Approve = (d: Answer, id: string) => void

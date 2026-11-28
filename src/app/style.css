@@ -1683,7 +1683,6 @@ button.run-line,
 }
 .ask .actions {
   margin: 0;
-  flex-wrap: wrap; /* six answers at most: the narrow strip takes them in two rows */
 }
 /* /btw cards (panes/aside.tsx): an approval card's rule, the newest open, the older a row each */
 .asides {

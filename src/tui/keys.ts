@@ -7,7 +7,7 @@ import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { ctxLevel, ctxPct, MARKS, span, summary, tokens, windowLevel, type Mark } from '../client/store.ts'
 import { changeOf, toolLabel, type Answer } from '../client/tools.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
-import { bareToolName, VERSION, type ContextUsage, type PermissionMode, type TodoItem, type UsageWindow } from '../protocol.ts'
+import { VERSION, type ContextUsage, type PermissionMode, type TodoItem, type UsageWindow } from '../protocol.ts'
 
 // Two zones: the workspaces list on the left; the main view's tabs for the selected workspace on the right: its chats
 // (the composer), changes (file list and diff) and scripts (list and log). ws: also the main view on a workspaces
@@ -381,15 +381,7 @@ export function route(
 // A question's letter (a destructive or trust y among them) counts only CONFIRM_DELAY ms or more after it opened;
 // an early one is ignored; any other key says no.
 export const CONFIRM_DELAY = 400
-// The approval prompt's answers in order, each its digit, and its key. always: what the agent grants until its session
-// ends (hostd names it) or a rule (any request but a ticket_edit); never: only where hostd names always's scope.
-export const answersOf = (p?: { always?: string; tool?: string }): Answer[] => [
-  'allow',
-  'deny',
-  'stop',
-  ...(p?.always || (p?.tool && bareToolName(p.tool) !== 'ticket_edit') ? (['always'] as const) : []),
-  ...(p?.always ? (['never'] as const) : []),
-]
+// The approval prompt's keys, by answer (its digits: its place in answersOf, src/client/tools.ts).
 export const ANSWER_KEY: Record<Answer, string> = { allow: 'y', always: 'a', deny: 'n', stop: 's', never: 'N' }
 // each answer's word on the prompt (always names its scope there)
 export const ASK_WORD = {

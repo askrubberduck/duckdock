@@ -388,6 +388,22 @@ describe('deny and stop', () => {
     m.emit({ type: 'turn_complete' }) // the agent ends the interrupted turn
     await waitStatus(c, s.id, 'idle')
   })
+
+  test('on an ask a restart cut, it ends the cut turn: no resume, the stop logged, the rest declined', async () => {
+    const { m, s, c, events, was } = await askedAtRestart(
+      { type: 'approval_request', id: 'a1', tool: 'Bash', input: { command: 'rm -rf build' } },
+      { type: 'approval_request', id: 'a2', tool: 'Bash', input: { command: 'ls' } },
+    )
+    await c.call('session.approve', { session: s.id, id: 'a1', decision: 'deny', stop: true })
+    await waitStatus(c, s.id, 'idle')
+    const now = (await events()).slice(was)
+    expect(now.filter((e) => e.type === 'approval_resolved')).toEqual([
+      expect.objectContaining({ id: 'a1', decision: 'deny', stop: true }),
+      expect.objectContaining({ id: 'a2', decision: 'deny' }),
+    ])
+    expect(types(now)).toContain('turn_end')
+    expect(m.seen.sends).toEqual(['go']) // the agent never resumed
+  })
 })
 
 describe('an ask the agent withdrew', () => {

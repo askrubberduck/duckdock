@@ -13,14 +13,14 @@ import {
   type Key,
   notify,
 } from '../../client/store.ts'
-import { planOf, type PlanAct, answerPlan, answerParams } from '../../client/tools.ts'
+import { planOf, type PlanAct, answerPlan, answerParams, answersOf, alwaysOf } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { bareToolName, type Question } from '../../protocol.ts'
+import { type Question } from '../../protocol.ts'
 import { copyAt, hostPick } from '../host-pick.ts'
 import { editRule } from '../items/permissions.ts'
 import { type Pop } from '../items/pop.ts'
-import { ANSWER_KEY, answersOf, askDetail, CONFIRM_DELAY, latin } from '../keys.ts'
+import { ANSWER_KEY, askDetail, CONFIRM_DELAY, latin } from '../keys.ts'
 import { run } from '../nav.ts'
 import { type Chat } from './use-chat.ts'
 import { type Nav } from './use-nav.ts'
@@ -110,12 +110,31 @@ export function usePrompts(m: PromptsModel) {
       keep < w.words.length ? t('perm.alwaysProposed') : undefined,
     )
   }
+  // "Always": the agent's grant till its session ends (named) or a rule, a choice of the two; only one: that one.
+  function alwaysAsk(
+    r: NonNullable<ReturnType<typeof selectedRow>>,
+    a: { id: string; tool: string; input: unknown; always?: string; prefix?: string[] },
+    grant: () => unknown,
+    up?: Pop,
+  ) {
+    const o = alwaysOf(a)
+    if (!o.session || !o.rule) return o.session ? grant() : o.rule && rule(r, a)
+    setPop({
+      k: 'choose',
+      at: Date.now(),
+      title: t('ap.always'),
+      text: t('tui.ask.alwaysPick', { scope: a.always! }),
+      hint: t('tui.ask.alwaysKeys'),
+      opts: { '1': grant, '2': () => rule(r, a) },
+      ...(up && { up }),
+    })
+  }
   // Only a deliberate key answers: y n s a (s: deny and stop; N: never, where hostd names always's scope) or a digit,
   // its place in answersOf (always: until the agent session ends, or a rule; a plan's 3 hands off, then c or w), or
   // enter after ↑↓.
   // Other typing, a held (repeat) key and a bare enter are dropped. false: not the prompt's key (esc, tab, ctrl keys go
   // on as anywhere). ponytail: a terminal that sends no repeat flag cannot mark a held y; the quiet wait covers it.
-  const answerKeys = (p?: { always?: string; tool?: string }) =>
+  const answerKeys = (p?: Parameters<typeof answersOf>[0]) =>
     answersOf(p)
       .map((a) => ANSWER_KEY[a])
       .join('')
@@ -182,17 +201,8 @@ export function usePrompts(m: PromptsModel) {
       (p.done = true),
       call(r.host.name, 'session.approve', { session: r.session.id, id: p.id, ...answerParams(answers[i]!) })
     )
-    // always: what the agent grants until its session ends (named), or a rule; one of them: that one at once
-    if (answers[i] === 'always') {
-      const a = pendingApproval(r.key)!
-      if (!a.always || bareToolName(a.tool) === 'ticket_edit') return (a.always ? void run(go()) : rule(r, a), true)
-      setPop({
-        k: 'choose',
-        at: Date.now(),
-        text: t('tui.ask.alwaysPick', { scope: a.always }),
-        opts: { '1': () => run(go()), '2': () => rule(r, a) },
-      })
-    } else void run(go()) // the prompt stays until hostd resolves it (done): a second key does nothing
+    if (answers[i] === 'always') alwaysAsk(r, pendingApproval(r.key)!, () => run(go()))
+    else void run(go()) // the prompt stays until hostd resolves it (done): a second key does nothing
     return true
   }
   // The question prompt's keys: ↑↓ move, space toggles (multi), enter after ↑↓ (or space) picks and goes on, the last
@@ -296,8 +306,9 @@ export function usePrompts(m: PromptsModel) {
         (e) => (answered.current.delete(ap), Promise.reject(e)),
       )
     )
-    // always here: what the agent grants until its session ends, named on the line (a rule is the chat's own prompt's)
-    if (answersOf(p)[n] === 'always' && !p.always) return
+    const ans = answersOf(p)[n]
+    if (ans === 'stop' && planOf(p) !== undefined) return // a plan keeps its own answers
+    if (ans === 'always') return alwaysAsk(r, p, () => run(go().then(() => approveAt(pendList()[0]))), pop)
     void run(go())
     approveAt(l.filter((y) => y.p.id !== ap)[0])
   }

@@ -7,7 +7,7 @@ import { appHarness, fresh, toApproval } from './app-harness.tsx'
 const approvals = (h: Awaited<ReturnType<typeof appHarness>>) => h.calls.filter(([, m]) => m === 'session.approve')
 
 // ^k enter (as the ask line says) opens the chat waiting for approval, not shell mode; its keys show once.
-test('a on the approval confirms always with its scope named, as the app; y grants it', async () => {
+test('a on the approval offers its two Always, the scope named; 1 grants it', async () => {
   const h = await toApproval()
   const prompt = await h.frame()
   expect(prompt).not.toContain('! shell')
@@ -15,12 +15,15 @@ test('a on the approval confirms always with its scope named, as the app; y gran
   expect(prompt.split('always').length - 1).toBe(1) // the prompt alone: no ask line, no footer keys
   await h.keys('a')
   await h.until(
-    'the confirm',
-    (s) => s.includes('Always allow Bash commands starting with rm -rf?') && s.includes('covers run without asking.'),
+    'the choice',
+    (s) =>
+      s.includes('1 until this agent session ends: Bash commands starting with rm -rf')
+      && s.includes('2 a rule for this host…')
+      && s.includes('1 2 choose'),
   )
   expect(approvals(h)).toEqual([]) // asked, not answered
   h.later(400) // CONFIRM_DELAY
-  await h.keys('y')
+  await h.keys('1')
   await h.until('the turn on', (s) => s.includes('Build dir removed and rebuilt.'))
   expect(approvals(h)).toEqual([['server-1', 'session.approve', expect.objectContaining({ decision: 'always' })]])
 })
@@ -48,7 +51,7 @@ test('! answers the approval on the notice line without opening its chat, then g
     (s) =>
       s.includes(' ! clean build dir · Claude wants to run: rm -rf build')
       && s.includes(
-        'y allow  a always: Bash commands starting with rm -rf  n deny  N never (this session)  enter open chat  esc back',
+        'y allow  n deny  s deny and stop  a always: Bash commands starting with rm -rf  N never (this session)',
       ),
   )
   expect(s).toMatch(/ 1 \S? ?add request logging │/) // the chat on screen stays
@@ -267,12 +270,38 @@ const unanswered = async (h: Awaited<ReturnType<typeof appHarness>>) => {
 test("the approval is a prompt in the composer's place: ↑↓ enter answer, then the composer is back", async () => {
   const h = await toApproval()
   const s = await h.frame()
-  expect(s).toMatch(/1 yes\s+2 always: Bash commands starting with rm -rf\s+3 no\s+4 never \(this session\)/)
+  expect(s).toMatch(/1 yes\s+2 no\s+3 no, and stop\s+4 always…\s+5 never \(this session\)/)
   expect(s).not.toContain('type a message')
-  await h.keys('Down', 'Down', 'Enter') // 3: no
+  await h.keys('Down', 'Enter') // 2: no
   await h.until('denied', (s) => s.includes('⎿  denied') && s.includes('OK, leaving the build dir alone.'))
   await h.until('the composer back', (s) => s.includes('› message (enter to send)') && !s.includes('1 yes'))
   expect(approvals(h)).toEqual([['server-1', 'session.approve', expect.objectContaining({ decision: 'deny' })]])
+})
+
+test("a on the notice line asks which Always, as the chat's prompt; 1 grants the named scope", async () => {
+  const h = await fresh()
+  await h.keys('Tab', '!')
+  await h.until('the approval on the notice line', (s) =>
+    s.includes(' ! clean build dir · Claude wants to run: rm -rf build'),
+  )
+  h.later(400)
+  await h.keys('a')
+  await h.until('the choice', (s) => s.includes('2 a rule for this host…'))
+  expect(approvals(h)).toEqual([])
+  h.later(400)
+  await h.keys('1')
+  await h.until('always allowed', () => approvals(h).length === 1)
+  expect(approvals(h)).toEqual([['server-1', 'session.approve', expect.objectContaining({ decision: 'always' })]])
+})
+
+test('s denies and stops the turn', async () => {
+  const h = await toApproval()
+  await h.type('s')
+  await h.until('stopped', () => approvals(h).length === 1)
+  expect(approvals(h)).toEqual([
+    ['server-1', 'session.approve', expect.objectContaining({ decision: 'deny', stop: true })],
+  ])
+  await h.until('its row says so', (s) => s.includes('denied, turn stopped'))
 })
 
 test('N answers never, where always names its scope', async () => {
@@ -284,19 +313,19 @@ test('N answers never, where always names its scope', async () => {
   )
 })
 
-test('↓ ↓ enter in one burst answers the highlighted no', async () => {
+test('↓ enter in one burst answers the highlighted no', async () => {
   const h = await toApproval()
-  await h.burst('\x1b[B\x1b[B\r')
+  await h.burst('\x1b[B\r')
   const s = await h.until('denied', (s) => s.includes('⎿  denied'))
   expect(s).not.toContain('⎿  allowed')
 })
 
-test('↓ then enter answers the highlighted one', async () => {
+test('↓ then enter answers the highlighted one: always… asks which, 1 the named scope', async () => {
   const h = await toApproval()
-  await h.keys('Down', 'Enter')
-  await h.until("always' confirm", (s) => s.includes('Always allow Bash commands starting with rm -rf?'))
+  await h.keys('Down', 'Down', 'Down', 'Enter')
+  await h.until("always' choice", (s) => s.includes('2 a rule for this host…'))
   h.later(400)
-  await h.keys('y')
+  await h.keys('1')
   await h.until('always allowed', () => approvals(h).length === 1)
   expect(approvals(h)).toEqual([
     [expect.anything(), 'session.approve', expect.objectContaining({ decision: 'always' })],

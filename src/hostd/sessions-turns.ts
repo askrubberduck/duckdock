@@ -2286,6 +2286,16 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (p.stop && (p.decision !== 'deny' || p.to || planOf(ask.ev) !== undefined))
         throw new Error('stop goes with deny, on a request that is no plan')
       if (ask.ev.tool === CODEX_PLAN) return answerProposal(p, l, ask.ev)
+      if (ask.dead && p.stop) {
+        // a restart's ask the human denies and stops on: the cut turn ends, never resumed, the rest declined with it
+        l.asks.delete(p.id)
+        append(p.session, { type: 'approval_resolved', id: p.id, decision: 'deny', stop: true })
+        mcp?.decided?.(p.session, p.id, false)
+        msgQueue.pause(p.session)
+        l.held = undefined
+        await deadReply(p.session, l)
+        return {}
+      }
       if (ask.dead) return deadApprove(p, l, ask.ev)
       if (!l.adapter) throw none
       l.asks.delete(p.id)
@@ -2305,14 +2315,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(p.stop && { stop: true }),
       })
       mcp?.decided?.(p.session, p.id, decision === 'allow')
-      if (p.stop) msgQueue.pause(p.session) // as an interrupt's: the idle it brings drains nothing
       if (decision === 'allow' || decision === 'always') reviewAgain(p.session, l)
       if (said && !reason && !steer) append(p.session, { type: 'user', text: said })
       setStatus(p.session, turnStatus(l)) // others still wait
       const a = await l.adapter
-      const stop = !!p.to || !!p.stop
-      a.approve(p.id, decision, steer ? undefined : p.message, stop || undefined)
-      if (stop) (stopShells(p.session), (l.interrupted = new Set(l.asks.keys())), await a.interrupt())
+      a.approve(p.id, decision, steer ? undefined : p.message, p.to || p.stop ? true : undefined)
+      if (p.to) (stopShells(p.session), (l.interrupted = new Set(l.asks.keys())), await a.interrupt())
+      if (p.stop) await api.interrupt({ session: p.session }) // as the human's interrupt: queue, shells, the other asks
       // An agent that takes no message mid-turn gets it after the turn, from the queue.
       if (steer) {
         const s = db.get(p.session)
