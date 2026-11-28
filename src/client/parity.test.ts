@@ -2,13 +2,14 @@
 import { asProjectId } from '../ids.ts'
 import { midTurn } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
+import type { TicketView } from '../tickets-shared.ts'
 import { createMockClient, mockTickets } from './mock.ts'
 import { parityCases } from './parity-cases.ts'
 
 parityCases('mock', async () => {
   const c = createMockClient(),
     t = mockTickets(),
-    edited = new Map<string, string>()
+    edited = new Map<string, TicketView>()
   return {
     call: (m, p) => c.call('local', m, p),
     repo: async () => '/Users/me/code/tools/lint', // a repo of its tree, no project yet
@@ -22,9 +23,11 @@ parityCases('mock', async () => {
       ).then(() => {}),
     line: async () => ({
       project: asProjectId('p1'), // the seeded project with a factory line
-      ticket: async (key, body) => {
-        if (!edited.has(key)) edited.set(key, (await t.view(key)).body)
+      ticket: async (key, body, blockedBy = []) => {
+        const v = await t.view(key)
+        if (!edited.has(key)) edited.set(key, v)
         await t.edit(key, { body })
+        await t.link(key, { blockedBy, relates: [], unlink: (v.blockedBy ?? []).map((x) => x.key) })
       },
       epic: async () => 'ENG-149', // seeded: its one ticket done
     }),
@@ -35,7 +38,15 @@ parityCases('mock', async () => {
       pr: 'ENG-160',
     }), // seeded
     stop: async () => {
-      for (const [key, body] of edited) await t.edit(key, { body })
+      for (const [key, v] of edited) {
+        const now = (await t.view(key)).blockedBy ?? []
+        await t.edit(key, { body: v.body })
+        await t.link(key, {
+          blockedBy: (v.blockedBy ?? []).map((x) => x.key),
+          relates: [],
+          unlink: now.map((x) => x.key),
+        })
+      }
     },
   }
 })

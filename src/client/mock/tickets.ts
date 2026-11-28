@@ -39,9 +39,9 @@ const MOCK_TICKETS: Ticket[] = [
   ticket('API-91', 'Retry failed payouts', 'In Review', 'started', 50),
 ]
 // A ticket's view, as the tracker would give it (the line's mock reads it too, for factory.enqueue): with the edits
-// made (mockTickets' edit), then those made elsewhere, as <DUCKDOCK_HOME>/duckdock-mock/tracker.json has them
+// made (mockTickets' edit and link), then those made elsewhere, as <DUCKDOCK_HOME>/duckdock-mock/tracker.json has them
 // ({key: {title?, body?}}: a test's stand-in for someone else's write).
-const mockEdits = new Map<string, { title?: string; body?: string }>()
+const mockEdits = new Map<string, { title?: string; body?: string; blockedBy?: Ticket[] }>()
 export const mockView = (key: string): TicketView => {
   let ext: { title?: string; body?: string } | undefined
   try {
@@ -53,6 +53,7 @@ export const mockView = (key: string): TicketView => {
     ...v,
     ticket: { ...v.ticket, ...(e.title !== undefined && { title: e.title }) },
     ...(e.body !== undefined && { body: e.body }),
+    ...(e.blockedBy && { blockedBy: e.blockedBy }),
   }
 }
 const baseView = (key: string): TicketView => {
@@ -123,7 +124,12 @@ export const mockTickets = (): Tickets => ({
   view: async (key: string) => mockView(key),
   test: async () => ({ user: 'Me (mock)' }),
   comment: async () => ({ id: 'mock' }),
-  link: async () => ({}),
+  link: async (key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }) => {
+    const on = (mockView(key).blockedBy ?? []).filter((x) => !a.unlink.includes(x.key))
+    const add = a.blockedBy.filter((k) => !on.some((x) => x.key === k)).map((k) => baseView(k).ticket)
+    mockEdits.set(key, { ...mockEdits.get(key), blockedBy: [...on, ...add] })
+    return {}
+  },
   edit: async (key: string, e: { title?: string; body?: string }) => (
     mockEdits.set(key, { ...mockEdits.get(key), ...e }),
     {}

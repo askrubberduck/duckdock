@@ -10,9 +10,13 @@ export interface Side {
   repo(): Promise<string> // a git repo with a commit, not yet a project
   dirty(w: Workspace): Promise<void> // uncommitted changes in its tree
   working(session: string): Promise<void> // till the chat is mid-turn (its agent never ends the turn)
-  // a project on the factory line, and a ticket its tracker reads (its body as given); epic: an epic's key whose
-  // tickets are all done
-  line(): Promise<{ project: ProjectId; ticket(key: string, body: string): Promise<void>; epic(): Promise<string> }>
+  // a project on the factory line, and a ticket its tracker reads (its body and blocked-by links as given); epic: an
+  // epic's key whose tickets are all done
+  line(): Promise<{
+    project: ProjectId
+    ticket(key: string, body: string, blockedBy?: string[]): Promise<void>
+    epic(): Promise<string>
+  }>
   // a line's project with an item blocked by an open ticket and one at pr; call: its host's (a line that builds)
   offQueue(): Promise<{ call: Side['call']; project: ProjectId; blocked: string; pr: string }>
   stop(): Promise<void>
@@ -146,6 +150,15 @@ export function parityCases(name: string, make: () => Promise<Side>) {
       expect((await s.call('factory.enqueue', { project, key: 'ENG-142' })).items[0]?.state).toBe('queued')
     },
   )
+
+  on("enqueue puts a ticket whose links make a blockers cycle at the gate, not ready (hostd's cycleOf)", async (s) => {
+    const l = await s.line(),
+      project = l.project
+    await l.ticket('ENG-142', 'Kind: code\n\n## Acceptance criteria\n- ok', ['API-88'])
+    await l.ticket('API-88', 'Kind: code\n\n## Acceptance criteria\n- ok', ['ENG-142'])
+    await s.call('factory.enqueue', { project, key: 'ENG-142' })
+    await gated(s, project, 'API-88', /^not ready: blockers: blockedBy makes a cycle: API-88 → ENG-142 → API-88$/)
+  })
 
   on('enqueue refuses an epic whose tickets are all done', async (s) => {
     const l = await s.line(),
