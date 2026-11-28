@@ -110,6 +110,7 @@ export const KEYS: Binding[] = [
   { id: 'todos', ctx: ['chats'], keys: [], label: 'tui.k.todos', desc: 'tui.d.todos' },
   { id: 'tasks', ctx: ['chats'], keys: [], label: 'tui.k.tasks', show: '↓', desc: 'tui.d.tasks' }, // ↓ in an empty composer, while the running strip shows
   { id: 'expand', ctx: ['chats'], keys: [], label: 'tui.k.expand', desc: 'tui.d.expand' },
+  { id: 'exportMd', ctx: ['chats'], keys: [], label: 'tui.k.export', desc: 'export.cmd' },
   { id: 'newChat', ctx: ['chats'], keys: [], label: 'tui.k.newChat', desc: 'tui.d.newChat' },
   { id: 'removeChat', ctx: ['chats'], keys: [], label: 'tui.k.removeChat', desc: 'tui.d.removeChat' },
   { id: 'native', ctx: ['chats'], keys: [], label: 'tui.k.native', desc: 'tui.d.native' },
@@ -196,6 +197,7 @@ export const SLASH: Record<string, string> = {
   trust: 'trust',
   editor: 'editor',
   expand: 'expand',
+  export: 'exportMd',
   log: 'log',
   keys: 'help',
   quit: 'quit',

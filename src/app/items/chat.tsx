@@ -26,6 +26,7 @@ export type ChatMenuActions = {
   interrupt: ChatActs['interrupt']
   remote: ChatActs['remote']
   review: ChatActs['review']
+  exportMd: ChatActs['exportMd']
 }
 
 // A chat tab's: what acts on this chat only (the workspace's are by the crumb).
@@ -43,6 +44,7 @@ export const chatMenu = (
     interrupt,
     remote,
     review,
+    exportMd,
   }: ChatMenuActions,
   r: Row,
 ): MenuItems => [
@@ -68,6 +70,7 @@ export const chatMenu = (
           act: () => review(r.host.name, r.session.workspace.id, r.session.id),
         },
       ]),
+  { label: t('export.cmd'), act: () => exportMd(r) },
   // the agent's CLI: a terminal, none on a paired device
   ...(isRemote
     ? []

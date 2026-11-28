@@ -4,12 +4,14 @@ import type { Dispatch, SetStateAction, RefObject } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { uploaded } from '../../client/attach.ts'
+import { exportChat } from '../../client/chat-md.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import { withReply } from '../../client/quotes.ts'
 import {
   btwOf,
   key,
   lastLive as lastLiveOf,
+  msg,
   notify,
   recall,
   rows,
@@ -485,7 +487,21 @@ export function chatActs(deps: ChatDeps) {
     void run(
       deps.call(h, 'workspace.review', { id: ws, ...(session && { session }), ...(turn !== undefined && { turn }) }),
     )
+  // The chat as a Markdown download, every event read (client/chat-md.ts).
+  const exportMd = (r: Row) =>
+    void exportChat(r.host, r.session).then(
+      ({ name, md }) => {
+        const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }))
+        const a = document.createElement('a')
+        a.href = url
+        a.download = name
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      },
+      (e) => notify(t('export.failed', { why: msg(e) }), 'error'),
+    )
   return {
+    exportMd,
     switchModel,
     continueWith,
     subAt,

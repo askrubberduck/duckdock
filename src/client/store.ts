@@ -730,6 +730,23 @@ export function loadOlder(k: Key): Promise<void> {
   loading.set(k, p)
   return p
 }
+// A chat's every event, page by page from the newest (an export): its own reads, the chat's window in memory
+// untouched. A page may be short: hostd cuts a reply by bytes.
+export async function allEvents(host: string, session: SessionId): Promise<SessionEvent[]> {
+  const pages: SessionEvent[][] = []
+  const client = current
+  // before from the first page: a read without it subscribes the connection to the chat (server.ts)
+  for (let before = Number.MAX_SAFE_INTEGER; ;) {
+    if (!client) throw new Error(t('bar.offline'))
+    const page = await readEvents(client, host, { session, since: 0, limit: PAGE, before })
+    if (current !== client) throw new Error(t('bar.offline')) // a reconnect: its reads came back empty
+    if (!page.length) break
+    pages.unshift(page.map(capped))
+    before = page[0]!.seq
+    if (before <= 1) break
+  }
+  return pages.flat()
+}
 // The chat whose transcript sits at its bottom, as its client says (pinned): past TAIL + PAGE it goes back to TAIL,
 // as live events come too, so a long chat renders a bounded tail. Scrolled up, loadOlder pages back in.
 let bottom: Key | null = null
