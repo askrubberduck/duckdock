@@ -631,7 +631,7 @@ export const planMirror = (es: readonly SessionEvent[], from?: SessionId) =>
   !!from && es.some((e) => e.type === 'user' && e.planFrom === from)
 // A hand-off to another host: to that host's project of this one's origin (look.ts copyHosts).
 export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace' | { host: string; project: ProjectId }
-// A plan's answer with the user's text ("": none). approve, then the text as the next message; deny with it as the
+// A plan's answer with the user's text ("": none). approve with it (hostd steers it in); deny with it as the
 // reason (a message sent while the plan waits is such a deny: planning goes on), its attachments (atts) the next
 // message, uploaded first so a failed upload leaves the plan waiting; a hand-off starts a chat implementing
 // the plan, here, in a worktree of this one's tree, or in a copy of this chat on another host, linked from this one,
@@ -658,8 +658,7 @@ export async function answerPlan(
       ...(at && { host: at }),
     })
   const handed = 'The plan was handed off to another chat to implement; stop here.'
-  if (act === 'approve')
-    return void (await answer('allow', ''), text && (await call(host, 'session.send', { session: s.id, text })))
+  if (act === 'approve') return void (await answer('allow', text))
   if (act === 'deny') {
     const up = await uploaded(call, host, atts)
     await answer('deny', text)

@@ -84,15 +84,14 @@ test('a plan hand-off to another host implements it in the copy there, then deni
   ])
 })
 
-test("a plan answer's text is the user's message: approve sends it after, deny carries it (hostd shows it on the plan)", async () => {
+test("a plan answer's text is the user's message: approve and deny carry it (hostd steers it in, or shows it on the plan)", async () => {
   const calls: [string, any][] = []
   const call = (async (_h: string, m: string, p: any) => (calls.push([m, p]), {})) as any
   const s = { id: 's1' } as unknown as Session
   await answerPlan(call, 'h', s, 'a', 'plan', 'approve', 'use sqlite')
   await answerPlan(call, 'h', s, 'b', 'plan', 'deny', 'no, postgres')
   expect(calls).toEqual([
-    ['session.approve', { session: 's1', id: 'a', decision: 'allow' }],
-    ['session.send', { session: 's1', text: 'use sqlite' }],
+    ['session.approve', { session: 's1', id: 'a', decision: 'allow', message: 'use sqlite' }],
     ['session.approve', { session: 's1', id: 'b', decision: 'deny', message: 'no, postgres' }],
   ])
 })

@@ -1418,7 +1418,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         push(host, p.session, { type: 'status', status: 'working' })
         return cx.call(host, 'session.interrupt', { session: p.session })
       }
-      // hostd's: a plan's deny reason goes on its answer, any other words as a user message
+      // hostd's: a plan's deny reason goes on its answer, others as a user message (a plan's allow: steered in)
       const reason = plan && p.decision === 'deny' && !!p.message
       if (p.decision === 'allow' || p.decision === 'always') reviewAgain(host, s)
       const call =

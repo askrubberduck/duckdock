@@ -2228,7 +2228,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const edit = !!l.edits?.delete(p.id),
         decision = edit && p.decision === 'always' ? 'allow' : p.decision, // an edit: this one only
         said = !p.to && p.message, // a hand-off's message is the agent's alone
-        reason = said && decision === 'deny' && planOf(ask.ev) !== undefined // a plan's deny: on its block
+        plan = planOf(ask.ev) !== undefined,
+        reason = said && decision === 'deny' && plan, // a plan's deny: on its block
+        // A plan's allow: the agent goes on in this turn. Its message is sent after, to steer into that turn.
+        steer = said && plan && (decision === 'allow' || decision === 'always') ? said : undefined
       append(p.session, {
         type: 'approval_resolved',
         id: p.id,
@@ -2238,11 +2241,17 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       })
       mcp?.decided?.(p.session, p.id, decision === 'allow')
       if (decision === 'allow' || decision === 'always') reviewAgain(p.session, l)
-      if (said && !reason) append(p.session, { type: 'user', text: said })
+      if (said && !reason && !steer) append(p.session, { type: 'user', text: said })
       setStatus(p.session, turnStatus(l)) // others still wait
       const a = await l.adapter
-      a.approve(p.id, decision, p.message, p.to ? true : undefined)
+      a.approve(p.id, decision, steer ? undefined : p.message, p.to ? true : undefined)
       if (p.to) (stopShells(p.session), await a.interrupt())
+      // An agent that takes no message mid-turn gets it after the turn, from the queue.
+      if (steer) {
+        const s = db.get(p.session)
+        const via: Via = s && !AGENT_TRAITS[s.agent].steersMidTurn ? { queue: true } : {}
+        await api.send({ session: p.session, text: steer }, via)
+      }
       return {}
     },
 
