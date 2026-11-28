@@ -9,7 +9,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { uploaded } from '../client/attach.ts'
 import { kitSlug, kitSource } from '../client/kit-look.ts'
 import { SETUP_GROUPS, SETUP_ITEMS, type SetupId, setupKit } from '../client/setup-kit.ts'
-import { msg } from '../client/store.ts'
+import { msg, timer } from '../client/store.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
 import { kitOn } from '../protocol.ts'
@@ -23,7 +23,7 @@ type WsClient = ReturnType<typeof createWsClient>
 type Part = 'user' | 'sudo' | 'tailscale' | 'kit'
 const PARTS: Part[] = ['user', 'sudo', 'tailscale', 'kit']
 type St = 'q' | 'run' | 'ok' | 'fail' | 'skip'
-type Row = { k: string; label: string; st: St; why?: string }
+type Row = { k: string; label: string; st: St; why?: string; at?: number; ms?: number } // at: its start; ms: its time
 const GROUPS = Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly (SetupId | 'hostd')[]][]
 const DEFAULT: SetupId[] = ['claude', 'gh', 'tmux']
 // the items with a row of their own: a dep among them shows there, not as a + badge
@@ -42,6 +42,8 @@ const MARKS: Record<string, 'prep.mark.pkg' | 'prep.mark.user' | 'prep.mark.sudo
   tailscale: 'prep.mark.tailscale',
 }
 const URL_RE = /https:\/\/login\.tailscale\.com\/\S+|https:\/\/\S+\/register\/\S+/
+// A password prompt that waits on the terminal's last line: sudo's, passwd's (an external tool's text)
+const PASS_RE = /(\[sudo\] password(?: for [^:\n]+)?|(?:New|Retype new|Current) password|Password):\s*$/i
 
 // Settings › host › Advanced: the host is added already. A check first (its admin rights and login), then the window.
 export function PrepAdded({ client, alias, close }: { client: WsClient; alias: string; close: () => void }) {
@@ -134,7 +136,7 @@ export function PrepHost({
   const [file, setFile] = useState<{ name: string; data: string } | null>(null)
   const [preview, setPreview] = useState<{ toml: string; install: string | null } | null>(null)
   const [rows, setRows] = useState<Row[] | null>(null) // the run's; null: not started
-  const [term, setTerm] = useState<string[] | null>(null)
+  const [term, setTerm] = useState<{ argv: string[]; n: number } | null>(null) // n: a new session on a retry
   const [link, setLink] = useState('')
   const [err, setErr] = useState('')
   const [ended, setEnded] = useState(false)
@@ -177,6 +179,7 @@ export function PrepHost({
   const plan = (): Row[] =>
     [
       ...(sys ? [{ k: 'sys', label: t('prep.run.sys') }] : []),
+      ...(P('tailscale') ? [{ k: 'ts', label: t('prep.mark.tailscale') }] : []),
       ...(add ? [{ k: 'add', label: t('prep.run.add') }] : []),
       ...(P('kit') ? [{ k: 'kit', label: t('prep.run.kit', { name: kitName }) }] : []),
       ...(P('kit') ? [...mine] : []).map((m) => ({ k: `mine:${m}`, label: t('prep.run.mine', { name: m }) })),
@@ -187,39 +190,86 @@ export function PrepHost({
           ]
         : []),
     ].map((r) => ({ ...r, st: 'q' as St }))
-  const mark = (k: string, st: St, why?: string) =>
-    setRows((rs) => rs && rs.map((r) => (r.k === k ? { ...r, st, ...(why && { why }) } : r)))
+  const mark = (k: string, st: St, why?: string) => {
+    if (st === 'ok') done.current.add(k)
+    const now = Date.now()
+    setRows(
+      (rs) =>
+        rs
+        && rs.map((r) =>
+          r.k !== k
+            ? r
+            : st === 'run'
+              ? { ...r, st, at: now, ms: undefined, why: undefined }
+              : { ...r, st, ...(why && { why }), ...(r.at && st !== 'skip' && { ms: now - r.at }) },
+        ),
+    )
+  }
+  const done = useRef(new Set<string>()) // the steps done: a retry goes past them
   const call = client.call.bind(client)
 
-  // the window closed: the run stops before its next step
+  // the window closed or Stop: the run stops before its next step
   const alive = useRef(true)
   useEffect(() => () => void (alive.current = false), [])
-  const run = async () => {
-    setRows(plan())
-    setErr('')
-    const step = async (k: string, fn: () => Promise<unknown>) => {
-      if (!alive.current) throw new Error('stopped')
-      mark(k, 'run')
-      try {
-        await fn()
-        mark(k, 'ok')
-      } catch (e) {
-        mark(k, 'fail', msg(e))
-        throw e
-      }
+  const stopped = useRef(false),
+    skipTs = useRef(false) // Continue without Tailscale: its login is cut, the run goes on
+  const keys = useRef<((d: string) => void) | null>(null) // the terminal's input
+  const [routeErr, setRouteErr] = useState('')
+  const step = async (k: string, fn: () => Promise<unknown>) => {
+    if (done.current.has(k)) return
+    if (!alive.current || stopped.current) throw new Error(t('prep.stopped'))
+    mark(k, 'run')
+    try {
+      await fn()
+      mark(k, 'ok')
+    } catch (e) {
+      mark(k, 'fail', msg(e))
+      throw e
     }
+  }
+  // The tailnet name, if this machine reaches the host by it: the HostName moves there. A miss keeps the address.
+  const route = async () => {
+    let to = ''
+    done.current.delete('route') // a retry of hn needs the name again
+    try {
+      await step('route', async () => {
+        const n = (await client.tailnetName(alias)).name
+        if (!n) throw new Error(t('prep.run.noTailnet'))
+        const raw = put(await base(), 'hostname', n)
+        if (!(await client.checkSsh({ raw }, () => {}))) throw new Error(t('prep.run.noRoute', { name: n }))
+        to = raw
+      })
+    } catch (e) {
+      if (stopped.current) throw e
+      setRouteErr(msg(e))
+      mark('hn', 'skip')
+    }
+    if (to) await step('hn', () => client.setSshHost(alias, to))
+  }
+  // again: a retry after a failed step, past the steps done
+  const run = async (again = false) => {
+    stopped.current = false
+    skipTs.current = false
+    newSession()
+    if (again) setRows((rs) => rs && rs.map((r) => (done.current.has(r.k) ? r : { ...r, st: 'q', why: undefined })))
+    else ((done.current = new Set()), setRows(plan()))
+    setErr('')
+    setEnded(false)
     try {
       if (sys)
         await step('sys', async () => {
           const { argv } = await client.prepArgv(target, {
-            steps: sysParts,
+            steps: skipTs.current ? sysParts.filter((p) => p !== 'tailscale') : sysParts,
             ...(created && { user: uname, key: identity }),
             ...(P('sudo') && { sudo }),
             ...(P('tailscale') && { tsHostname: tsName(alias), ...(server.trim() && { loginServer: server.trim() }) }),
             ...(P('tailscale') && authKey.trim() && { authKey: authKey.trim() }),
             ...(sysPkg && { kit: { items: [...items], sudo: needSudo } }),
           })
-          const code = await new Promise<number>((res) => ((exited.current = res), setTerm(argv)))
+          const code = await new Promise<number>((res) => ((exited.current = res), setTerm({ argv, n: Date.now() })))
+          setLink('')
+          // Tailscale runs last in the script: cut there, the steps before it are done
+          if (code !== 0 && skipTs.current && !stopped.current) return mark('ts', 'skip')
           if (code !== 0) throw new Error(t('prep.run.sysFail', { code }))
         })
       if (add) await step('add', () => add(created ? uname : undefined))
@@ -237,26 +287,29 @@ export function PrepHost({
           if (!kitOn(k?.hosts, alias))
             await call(src, 'kit.assign', { name: m, hosts: [...(Array.isArray(k?.hosts) ? k.hosts : []), alias] })
         })
-      if (P('tailscale')) {
-        let to = ''
-        try {
-          await step('route', async () => {
-            const n = (await client.tailnetName(alias)).name
-            if (!n) throw new Error(t('prep.run.noTailnet'))
-            const raw = put(await base(), 'hostname', n)
-            if (!(await client.checkSsh({ raw }, () => {}))) throw new Error(t('prep.run.noRoute', { name: n }))
-            to = raw
-          })
-        } catch {
-          mark('hn', 'skip')
-        }
-        if (to) await step('hn', () => client.setSshHost(alias, to))
-      }
+      if (P('tailscale') && skipTs.current) (mark('route', 'skip'), mark('hn', 'skip'))
+      else if (P('tailscale')) await route()
+    } catch (e) {
+      setErr(stopped.current ? t('prep.stopped') : msg(e))
+      // a step cut mid-way (a ^C in the script) sends no end mark
+      setRows((rs) => rs && rs.map((r) => (r.st === 'run' ? { ...r, st: 'fail' } : r)))
+      setMarks((m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v === 'run' ? 'fail' : v])))
+    }
+    setEnded(true)
+  }
+  const reroute = async () => {
+    stopped.current = false
+    setRouteErr('')
+    setEnded(false)
+    try {
+      await route()
     } catch (e) {
       setErr(msg(e))
     }
     setEnded(true)
   }
+  const stop = () => ((stopped.current = true), keys.current?.('\x03'))
+  const noTs = () => ((skipTs.current = true), setLink(''), keys.current?.('\x03'))
 
   // Step marks and a Tailscale login link from the terminal's whole lines (a chunk may end mid-line: kept for the next).
   const buf = useRef('')
@@ -265,21 +318,23 @@ export function PrepHost({
       cut = text.lastIndexOf('\n') + 1
     buf.current = text.slice(cut)
     const lines = text.slice(0, cut)
-    for (const m of lines.matchAll(MARK)) setStepMark(m[2]!, m[1] === 'begin' ? 'run' : m[3] === '0' ? 'ok' : 'fail')
+    for (const m of lines.matchAll(MARK)) {
+      const st: St = m[1] === 'begin' ? 'run' : m[3] === '0' ? 'ok' : 'fail'
+      if (m[2] === 'tailscale') mark('ts', st)
+      else setStepMark(m[2]!, st)
+    }
     const u = URL_RE.exec(lines)?.[0]
     if (u) setLink(u)
+    // a prompt waits on the open line; any line after it answered it
+    const pw = PASS_RE.exec(buf.current)?.[1]
+    if (pw || cut) setAsk(pw ?? '')
   }
   // After a failed run: back to the parts, the run's state gone (a step done stays done on the host).
-  const again = () => (
-    setRows(null),
-    setTerm(null),
-    setMarks({}),
-    setLink(''),
-    setErr(''),
-    setEnded(false),
-    (buf.current = '')
-  )
+  // a terminal session's own state: its marks, prompt, link and open line
+  const newSession = () => (setMarks({}), setAsk(''), setLink(''), (buf.current = ''))
+  const again = () => (newSession(), setRows(null), setRouteErr(''), setTerm(null), setErr(''), setEnded(false))
   const [marks, setMarks] = useState<Record<string, St>>({})
+  const [ask, setAsk] = useState('') // the password prompt the terminal waits on
   const setStepMark = (k: string, st: St) => setMarks((m) => (m[k] === st ? m : { ...m, [k]: st }))
 
   const tog = <T,>(s: Set<T>, v: T) => {
@@ -294,15 +349,18 @@ export function PrepHost({
     else if (cur === p) setCur(PARTS.find((x) => x !== p && parts.has(x)) ?? null)
   }
 
-  const what = [
-    ...(P('user') ? [created ? t('prep.do.userNew', { user: uname }) : t('prep.do.userKeep', { user: login })] : []),
-    ...(P('sudo') ? [t(`prep.do.sudo.${sudo}`, { user: worker })] : []),
-    ...(P('tailscale') ? [t(authKey.trim() ? 'prep.do.tsKey' : 'prep.do.tsLink')] : []),
-    ...(add ? [t('prep.do.add')] : []),
-    ...(P('kit') ? [t('prep.do.kit', { name: kitName, n: kit.items.length })] : []),
-    ...(P('kit') ? [...mine] : []).map((m) => t('prep.do.mine', { name: m })),
-    ...(P('tailscale') ? [t('prep.do.hostname')] : []),
-  ]
+  // each line with the run's step that does it
+  const what: [string, string][] = [
+    ...(P('user')
+      ? [[created ? t('prep.do.userNew', { user: uname }) : t('prep.do.userKeep', { user: login }), 'sys']]
+      : []),
+    ...(P('sudo') ? [[t(`prep.do.sudo.${sudo}`, { user: worker }), 'sys']] : []),
+    ...(P('tailscale') ? [[t(authKey.trim() ? 'prep.do.tsKey' : 'prep.do.tsLink'), 'ts']] : []),
+    ...(add ? [[t('prep.do.add'), 'add']] : []),
+    ...(P('kit') ? [[t('prep.do.kit', { name: kitName, n: kit.items.length }), 'kit']] : []),
+    ...(P('kit') ? [...mine] : []).map((m) => [t('prep.do.mine', { name: m }), `mine:${m}`]),
+    ...(P('tailscale') ? [[t('prep.do.hostname'), 'hn']] : []),
+  ] as [string, string][]
 
   const radio = <V extends string>(name: string, cur: V, set: (v: V) => void, opts: [V, string, string][]) => (
     <div
@@ -614,7 +672,9 @@ export function PrepHost({
     },
   }
 
-  const glyph: Record<St, string> = { q: '○', run: '…', ok: '✓', fail: '✕', skip: '−' }
+  const glyph: Record<St, ReactNode> = { q: '○', run: <span className="spin" />, ok: '✓', fail: '✕', skip: '−' }
+  const LI: Record<St, string> = { q: '', run: 'now', ok: 'ok', fail: 'bad', skip: 'warn' }
+  const stOf = (k: string): St => (!rows ? 'q' : (rows.find((r) => r.k === k)?.st ?? 'ok')) // no row: nothing to do
   const running = !!rows && !ended
   const bad = unameBad || kitBad || noAdmin || noKey || !parts.size
   return (
@@ -645,31 +705,35 @@ export function PrepHost({
           aria-label={t('prep.title')}
         >
           {rows ? (
-            <div className="steps run-steps">
-              {rows.map((r) => (
-                <div key={r.k}>
-                  <div className={`step ${r.st === 'q' ? 'pending' : r.st}`}>
-                    <span className="gl">{glyph[r.st]}</span>
-                    <span
-                      className="t trunc"
-                      title={r.why ?? r.label}
-                    >
-                      {r.label}
-                    </span>
-                  </div>
-                  {r.k === 'sys'
-                    && Object.entries(marks).map(([k, st]) => (
-                      <div
-                        key={k}
-                        className={`step sub ${st}`}
+            <>
+              <div className="nav-group">{t('prep.runSteps')}</div>
+              <div className="steps run-steps">
+                {rows.map((r) => (
+                  <div key={r.k}>
+                    <div className={`step ${r.st === 'q' ? 'pending' : r.st}`}>
+                      <span className="gl">{glyph[r.st]}</span>
+                      <span
+                        className="t trunc"
+                        title={r.why ?? r.label}
                       >
-                        <span className="gl">{glyph[st]}</span>
-                        <span className="t trunc">{MARKS[k] ? t(MARKS[k]) : k}</span>
-                      </div>
-                    ))}
-                </div>
-              ))}
-            </div>
+                        {r.label}
+                      </span>
+                      <span className="ms">{r.ms !== undefined && timer(r.ms, false)}</span>
+                    </div>
+                    {r.k === 'sys'
+                      && Object.entries(marks).map(([k, st]) => (
+                        <div
+                          key={k}
+                          className={`step sub ${st}`}
+                        >
+                          <span className="gl">{glyph[st]}</span>
+                          <span className="t trunc">{MARKS[k] ? t(MARKS[k]) : k}</span>
+                        </div>
+                      ))}
+                  </div>
+                ))}
+              </div>
+            </>
           ) : (
             <>
               <button
@@ -708,7 +772,9 @@ export function PrepHost({
         <div className="prep-main">
           {rows ? (
             <>
-              {link && !ended && (
+              {!ended && <h4>{t('prep.runHead')}</h4>}
+              {ask && !ended && <div className="banner">{t('prep.passAsk', { prompt: ask.trim() })}</div>}
+              {link && stOf('sys') === 'run' && (
                 <div className="fix warn">
                   <span className="hint">{t('prep.ts.linkHint')}</span>
                   <div className="cmd">
@@ -720,24 +786,43 @@ export function PrepHost({
                       {t('prep.ts.open')}
                     </button>
                   </div>
+                  <div className="row-actions">
+                    <button
+                      className="sm ghost"
+                      onClick={noTs}
+                    >
+                      {t('prep.ts.skip')}
+                    </button>
+                  </div>
                 </div>
               )}
               {ended && !err && <div className="banner">{t('prep.done', { host: alias })}</div>}
+              {routeErr && ended && (
+                <div className="banner warn">
+                  <span className="grow">{routeErr}</span>
+                  <button
+                    className="sm"
+                    onClick={() => void reroute()}
+                  >
+                    {t('prep.recheck')}
+                  </button>
+                </div>
+              )}
               {err && <div className="banner warn">{err}</div>}
               {term && (
                 <div className="dlg-term tall">
                   <Term
+                    key={term.n}
                     client={client}
                     host="local"
-                    argv={term}
+                    argv={term.argv}
+                    keys={keys}
                     active
                     onText={onText}
                     onExit={(code) => exited.current(code)}
                   />
                 </div>
               )}
-              {term && !ended && <span className="note">{t('prep.passNote')}</span>}
-              {term && !ended && <span className="note">{t('prep.stopNote')}</span>}
             </>
           ) : cur ? (
             screens[cur]()
@@ -747,21 +832,33 @@ export function PrepHost({
           {noAdmin && !rows && <div className="banner warn">{t('prep.noAdmin')}</div>}
         </div>
         <aside className="prep-side">
-          <div className="sec">{t('prep.what')}</div>
+          <div className="sec">{t(!rows ? 'prep.what' : ended ? 'prep.whatDone' : 'prep.whatNow')}</div>
           <ul className="plan">
-            {what.map((w) => (
-              <li key={w}>
-                <span className="g">○</span>
-                <span>{w}</span>
-              </li>
-            ))}
+            {what.map(([w, k]) => {
+              const st = rows ? stOf(k) : 'q'
+              return (
+                <li
+                  key={w}
+                  className={LI[st] || undefined}
+                >
+                  <span className="g">{st === 'run' ? '●' : glyph[st]}</span>
+                  <span>{w}</span>
+                </li>
+              )
+            })}
           </ul>
           <div className="plan-foot">
-            {tn('prep.foot.items', (P('kit') ? kit.items.length : 0) + parts.size - (P('kit') ? 1 : 0))}
-            {' · '}
-            {tn('prep.foot.passwords', passwords)}
+            {rows ? (
+              t('prep.foot.steps', { n: rows.filter((r) => r.st === 'ok').length, m: rows.length })
+            ) : (
+              <>
+                {tn('prep.foot.items', (P('kit') ? kit.items.length : 0) + parts.size - (P('kit') ? 1 : 0))}
+                {' · '}
+                {tn('prep.foot.passwords', passwords)}
+              </>
+            )}
           </div>
-          {P('kit') && preview && (
+          {P('kit') && preview && !rows && (
             <div className="toml">
               <span className="lbl">kit.toml</span>
               <pre className="log">{preview.toml}</pre>
@@ -782,8 +879,17 @@ export function PrepHost({
             {t('prep.back')}
           </button>
         )}
+        {running && <span className="help">{t('prep.stopNote')}</span>}
         <span className="grow" />
         {!rows && next && <button onClick={() => setCur(next)}>{t('prep.next')}</button>}
+        {running && (
+          <button
+            className="ghost"
+            onClick={stop}
+          >
+            {t('prep.stop')}
+          </button>
+        )}
         {ended && err && (
           <button
             className="ghost"
@@ -792,13 +898,21 @@ export function PrepHost({
             {t('prep.again')}
           </button>
         )}
+        {ended && err && <button onClick={() => void run(true)}>{t('prep.retry')}</button>}
         {rows ? (
           <button
             className="primary"
             disabled={running}
             onClick={close}
           >
-            {running ? t('prep.running') : t('settings.close')}
+            {running ? (
+              <>
+                <span className="spin" />
+                {t('prep.running')}
+              </>
+            ) : (
+              t('settings.close')
+            )}
           </button>
         ) : (
           <button

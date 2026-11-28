@@ -7358,7 +7358,7 @@ button.alias[aria-selected="true"] {
   color: var(--fg-muted);
 }
 .run-steps .step {
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   gap: var(--sp-2);
   min-height: 28px;
 }
@@ -10943,4 +10943,21 @@ button.perm-word.cut {
   font-size: var(--text-xs);
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
+}
+.run-steps .step .ms {
+  font: var(--text-2xs) / 1 var(--font-mono);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+.prep-side .plan li.ok .g {
+  color: var(--ok);
+}
+.prep-side .plan li.now .g {
+  color: var(--accent);
+}
+.prep-side .plan li.bad .g {
+  color: var(--err);
+}
+.prep-side .plan li.warn .g {
+  color: var(--warn);
 }
