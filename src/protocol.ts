@@ -3425,6 +3425,8 @@ export const AGENT_METHODS: readonly Method[] = [
   'channel.leave',
   'session.start',
   'session.read',
+  'session.review',
+  'session.review_read',
   'factory.submit',
   'tracker.call',
   'factory.verdict',
