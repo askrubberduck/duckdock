@@ -334,10 +334,12 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
         r = running(v)
       if (!v || !r || r.reviewer !== e.session) return
       if (!reminded.has(e.session))
-        return void (reminded.add(e.session),
-        sessions
-          .send({ session: e.session, text: REMIND }, said(REMIND))
-          .catch(() => fail(v.session, e.session, 'the reviewer chat failed')))
+        return void (
+          reminded.add(e.session),
+          sessions
+            .send({ session: e.session, text: REMIND }, said(REMIND))
+            .catch(() => fail(v.session, e.session, 'the reviewer chat failed'))
+        )
       reminded.delete(e.session)
       r.error = 'the reviewer gave no verdict'
       save(v)

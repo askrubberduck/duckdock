@@ -1081,18 +1081,20 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         // From the merge itself, not from when hostd saw it (a hostd down for days).
         const at = Date.parse(v.mergedAt ?? '') || Date.now()
         if (v.state === 'MERGED')
-          return void (move(
-            r,
-            'merged',
-            typeof v.mergeCommit?.oid === 'string' ? because('landed', { sha: v.mergeCommit.oid }) : null,
-            {
-              merged_at: at,
-              held_until: at + heldDaysOf(r.project) * 86_400_000,
-              held_days: heldDaysOf(r.project),
-              pr_base: typeof v.baseRefName === 'string' && v.baseRefName ? v.baseRefName : null,
-            },
-          ),
-          ticket(r, 'done'))
+          return void (
+            move(
+              r,
+              'merged',
+              typeof v.mergeCommit?.oid === 'string' ? because('landed', { sha: v.mergeCommit.oid }) : null,
+              {
+                merged_at: at,
+                held_until: at + heldDaysOf(r.project) * 86_400_000,
+                held_days: heldDaysOf(r.project),
+                pr_base: typeof v.baseRefName === 'string' && v.baseRefName ? v.baseRefName : null,
+              },
+            ),
+            ticket(r, 'done')
+          )
         if (halted(r.project)) return // its own closed one too: landed or closed once the line resumes
         // git's origin off the approved one: no landing read, no merge, said as its wait till the human confirms
         if (settings.isMoved(r.project)) return setWait(r, because('originChanged', {}))

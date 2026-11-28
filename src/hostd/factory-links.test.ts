@@ -278,12 +278,14 @@ describe("an item's views", () => {
               approve: () => {},
               stop: async () => {},
               send: (text: string) =>
-                void ((me.text = text),
-                text === 'hold'
-                  ? held.push(() => o.emit({ type: 'turn_complete' }))
-                  : setTimeout(() =>
-                      o.emit(text === '!exit' ? { type: 'exit', message: 'view died' } : { type: 'turn_complete' }),
-                    )),
+                void (
+                  (me.text = text),
+                  text === 'hold'
+                    ? held.push(() => o.emit({ type: 'turn_complete' }))
+                    : setTimeout(() =>
+                        o.emit(text === '!exit' ? { type: 'exit', message: 'view died' } : { type: 'turn_complete' }),
+                      )
+                ),
             }
           ))({ ...o } as AdapterStart & { text?: string })
 
