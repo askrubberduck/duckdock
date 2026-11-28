@@ -1766,6 +1766,7 @@ export const en = {
   'settings.adv.shellHint': 'Runs project scripts as <shell> -lc <command>',
   'settings.adv.tools': 'Tools',
   'settings.adv.toolReady': 'Ready',
+  'settings.host.noData': 'No data: the host is offline.',
   'settings.adv.toolCol': 'Tool',
   'settings.adv.toAgents': 'Agents →',
   'settings.adv.restartHint': 'On a remote host, the restart uploads this build of hostd first.',
