@@ -18,6 +18,9 @@ import type { StateMsg } from './journal.ts'
 import type { Slot } from './models.ts'
 import type { BrowserProfile, DockRead, Lab, OpenLinks } from './prefs.ts'
 
+// A refusal's text: an Error's message, else the value itself.
+export const msg = (e: unknown) => String((e as Error)?.message ?? e)
+
 export interface HostState {
   name: string
   connected: boolean

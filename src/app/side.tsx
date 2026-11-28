@@ -684,12 +684,7 @@ export function Sidebar({
           />
         </MenuButton>
         <span className="grow" />
-        {curH && (
-          <ProcsButton
-            h={curH}
-            call={call}
-          />
-        )}
+        {curH && <ProcsButton h={curH} />}
         <IconButton
           icon="settings"
           label={`${t('cmd.settings')} (${kbd(',')})`}

@@ -15,8 +15,9 @@ import {
   type HostSystem,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
+import type { HostEntry } from './host-domain.ts'
 import { trimDollars } from './lane.ts'
-import { hotCause, LOAD_HISTORY, type Loads } from './system.ts'
+import { hotCause, type Loads } from './system.ts'
 import type { Client } from './types.ts'
 
 export interface MetFact {
@@ -58,8 +59,8 @@ export interface MetHost {
   check?: string // the key of a check running on it
 }
 
-// What the numbers are read from while they show: each host's factory.metrics, factory.route and host.system (the last
-// LOAD_HISTORY answers, its spark); at: the last metrics read.
+// What the numbers are read from while they show: each host's factory.metrics and factory.route (readMetrics), and
+// host.system's last LOAD_HISTORY answers, its spark (the hosts domain, loadsOf); at: the last metrics read.
 export type MetricsData = {
   metrics: Record<string, FactoryMetrics[]> // by host
   routes: Record<string, FactoryRoute[]> // by host
@@ -67,8 +68,11 @@ export type MetricsData = {
   at: number
 }
 export const NO_METRICS: MetricsData = { metrics: {}, routes: {}, loads: {}, at: 0 }
+// useHostsLoad's entries as MetricsData's loads.
+export const loadsOf = (es: Record<string, HostEntry | undefined>): Loads =>
+  Object.fromEntries(Object.entries(es).flatMap(([h, e]) => (e?.system.length ? [[h, e.system]] : [])))
 const METRICS_MS = 5000
-// Read each of hosts() now and every METRICS_MS into set; its stop.
+// Read each of hosts()' metrics and route now and every METRICS_MS into set; its stop.
 export function readMetrics(
   call: Client['call'],
   hosts: () => string[],
@@ -83,11 +87,6 @@ export function readMetrics(
       )
       call(h, 'factory.route', {}).then(
         (r) => live && set((x) => ({ ...x, routes: { ...x.routes, [h]: r } })),
-        () => {},
-      )
-      call(h, 'host.system', {}).then(
-        (r) =>
-          live && set((x) => ({ ...x, loads: { ...x.loads, [h]: [...(x.loads[h] ?? []), r].slice(-LOAD_HISTORY) } })),
         () => {},
       )
     })

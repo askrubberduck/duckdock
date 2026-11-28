@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
 
 import { lineProjects } from '../../client/lane.ts'
-import { NO_METRICS, readMetrics, type MetricsData } from '../../client/metrics.ts'
+import { loadsOf, NO_METRICS, readMetrics, type MetricsData } from '../../client/metrics.ts'
 import { noteMotion } from '../../client/motion.ts'
+import { useHostsLoad } from '../../client/scope.ts'
 import { loadTickets, state } from '../../client/store.ts'
 import { FACTORY_FALLBACK_MS } from '../../client/ticket-lane.ts'
 import { type Client } from '../../client/types.ts'
@@ -82,8 +83,8 @@ export function useFactory(m: FactoryModel) {
     // closed: the lists go, its reopen a first read
     return () => void ((live = false), clearInterval(timer), off(), setList({}))
   }, [facOpen])
-  // m: the numbers (client/metrics.ts), each connected host's factory.metrics, factory.route and host.system read
-  // while they show, again every METRICS_MS (host.system's answers kept as its spark); closed: gone.
+  // m: the numbers (client/metrics.ts), each connected host's factory.metrics and factory.route read while they show,
+  // again every METRICS_MS, and its host.system answers as its spark (client/host-domain.ts); closed: gone.
   const [met, setMet] = useState<MetricsData>(NO_METRICS)
   const metOpen = facOpen && !!pop.metrics
   useEffect(() => {
@@ -91,6 +92,7 @@ export function useFactory(m: FactoryModel) {
     const stop = readMetrics(call, connectedHosts, setMet)
     return () => void (stop(), setMet(NO_METRICS))
   }, [metOpen])
+  const loads = useHostsLoad(connectedHosts(), 'system', metOpen)
   // The views lab: a build's end said (as the app's toast), from every list read; while one is under way as last seen
   // and /factory is closed, its project's line read again as it changes till it ends.
   useEffect(() => {
@@ -141,6 +143,6 @@ export function useFactory(m: FactoryModel) {
   const resumeProviders = () =>
     eachHost((h, r) => r.providers.map((x) => call(h, 'factory.providerResume', { key: x.key })))
 
-  return { fac, setFac, met, toggleLine, resumeProviders }
+  return { fac, setFac, met: { ...met, loads: loadsOf(loads) }, toggleLine, resumeProviders }
 }
 export type Factory = ReturnType<typeof useFactory>

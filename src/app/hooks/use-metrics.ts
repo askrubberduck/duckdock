@@ -2,7 +2,8 @@
 // reopen a first read.
 import { useEffect, useState } from 'react'
 
-import { NO_METRICS, readMetrics, type MetricsData } from '../../client/metrics.ts'
+import { loadsOf, NO_METRICS, readMetrics, type MetricsData } from '../../client/metrics.ts'
+import { useHostsLoad } from '../../client/scope.ts'
 import type { Client } from '../modals.tsx'
 
 export function useMetrics(client: Client, hosts: string[], open: boolean) {
@@ -12,5 +13,6 @@ export function useMetrics(client: Client, hosts: string[], open: boolean) {
     const stop = readMetrics(client.call, () => hosts, setM)
     return () => void (stop(), setM(NO_METRICS))
   }, [open, hosts.join()])
-  return m
+  const loads = useHostsLoad(hosts, 'system', open)
+  return { ...m, loads: loadsOf(loads) }
 }

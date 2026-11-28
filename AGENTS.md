@@ -97,6 +97,9 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
   frontends only render.
 - Status that hostd derives goes on the wire as a field (`Session.bg`, `FactoryItem.doc`). A client reads the field.
   It does not calculate the status again from raw rows.
+- New client state is an eddy domain (`@askrubberduck/eddy`) in the one scope of `src/client/scope.ts`.
+  `store.ts` and the frontends' own pollers and `Map`s only shrink. A host's load is `src/client/host-domain.ts`:
+  read it through `useHostLoad`, never with your own `host.system` or `host.procs` timer.
 - The mock (`src/client/mock.ts`) follows hostd's rules. It imports the shared tables and sets, and refuses what
   hostd refuses.
 - A running time renders only through `Elapsed` (`src/app/ui/elapsed.tsx`, TUI `views.tsx`). It ticks on the one

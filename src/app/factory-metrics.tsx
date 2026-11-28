@@ -47,7 +47,7 @@ function HostMetricCard({
   call?: Client['call']
 }) {
   const [open, setOpen] = useState(false)
-  const { p: procs } = useHostProcs(call, host, open)
+  const { p: procs } = useHostProcs(host, open)
   const h = state.hosts.find((x) => x.name === host)
   const top = procs ? procRows(procs, 'chats', 'mem', new Set(['own']), procNames(h)).filter((r) => r.depth === 0) : []
   return (

@@ -4,7 +4,8 @@ import { installed, toInstall } from '../../client/installs.ts'
 import { dockRead } from '../../client/prefs.ts'
 import { type ProcView } from '../../client/procs.ts'
 import { rootBlocked } from '../../client/rules-edit.ts'
-import { hubOf, msg, loadUpdates, state } from '../../client/store.ts'
+import { useHostLoad } from '../../client/scope.ts'
+import { hubOf, loadUpdates, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import {
   AGENTS,
@@ -68,8 +69,6 @@ export function useHostInfo(m: HostInfoModel) {
           () => {},
         )
   }, [accountsOpen])
-  // H's popup: host.system, again every 5 s while open.
-  const [sys, setSys] = useState<{ host: string; s?: HostSystem; err?: string } | null>(null)
   const [missing, setMissing] = useState<{ host: string; tools: string[]; st: Result<'host.status'> } | null>(null) // the host popup's install and update rows
   // the host popup's writing style row: the host's own (none: as on every host) and the one its chats get
   const [style, setStyle] = useState<{ host: string; own?: Style; eff: Style } | null>(null)
@@ -115,13 +114,33 @@ export function useHostInfo(m: HostInfoModel) {
   const [mcpOpen, setMcpOpen] = useState(false)
   const [hubArm, setHubArm] = useState(false)
   // The host popup's resources rows (⏎ lists them): host.procs every 2 s while listed; the view, the folded rows.
-  const [procs, setProcs] = useState<Procs>({ open: false, view: 'tree', closed: new Set() })
+  const [rows, setProcs] = useState<Pick<Procs, 'open' | 'view' | 'closed'>>({
+    open: false,
+    view: 'tree',
+    closed: new Set(),
+  })
   const sysHost = pop?.k === 'menu' && pop.kind === 'host' ? pop.host : undefined
+  // H's popup: host.system every 5 s while open, host.procs while its rows list (client/host-domain.ts).
+  const sysE = useHostLoad(sysHost ?? '', 'system', !!sysHost)
+  const procE = useHostLoad(sysHost ?? '', 'procs', !!sysHost && rows.open)
+  // a host that is down: conn's own refusal, as a read of it would get
+  const off = sysHost && sysE && !sysE.up ? `${sysHost} is disconnected` : undefined
+  const sysErr = off ?? (sysE?.systemErr || undefined)
+  const sysNow = sysErr ? undefined : sysE?.system.at(-1)
+  const sys: { host: string; s?: HostSystem; err?: string } | null =
+    sysHost && (sysNow || sysErr) ? { host: sysHost, s: sysNow, err: sysErr } : null
+  const procErr = off ?? (procE?.procsErr || undefined)
+  const procs: Procs = {
+    ...rows,
+    ...(sysHost
+      && rows.open
+      && (procE?.procs || procErr) && { host: sysHost, p: procE?.procs ?? undefined, err: procErr }),
+  }
   useEffect(() => {
     setMcpOpen(false)
     setHubArm(false)
     setProcs((x) => ({ ...x, open: false }))
-    if (!sysHost) return void (setSys(null), setMcp(null))
+    if (!sysHost) return void setMcp(null)
     const put = (x: Omit<NonNullable<typeof mcp>, 'host'>) =>
       setMcp((m) => ({ ...(m?.host === sysHost ? m : {}), host: sysHost, ...x }))
     let on = true // a reply after the popup closed or moved on is dropped
@@ -131,17 +150,12 @@ export function useHostInfo(m: HostInfoModel) {
         (v) => on && put({ fromHub: v.host.mcp ?? {} }),
         () => {},
       )
-    const load = () => (
+    const load = () =>
       state.hosts.find((h) => h.name === sysHost)?.hub?.length
-        && void call(sysHost, 'host.info', {}).then(
-          (i) => on && put({ members: i.hub ?? [], since: i.hubSince }),
-          () => {},
-        ),
-      call(sysHost, 'host.system', {}).then(
-        (s) => on && setSys({ host: sysHost, s }),
-        (e) => on && setSys({ host: sysHost, err: msg(e) }),
+      && void call(sysHost, 'host.info', {}).then(
+        (i) => on && put({ members: i.hub ?? [], since: i.hubSince }),
+        () => {},
       )
-    )
     void load()
     const id = setInterval(load, 5000)
     void call(sysHost, 'host.status', {}).then(
@@ -168,18 +182,6 @@ export function useHostInfo(m: HostInfoModel) {
     )
     return () => ((on = false), clearInterval(id))
   }, [sysHost, sysHost && installed(sysHost)]) // an install done there (client/installs.ts): its rows read again
-  useEffect(() => {
-    if (!sysHost || !procs.open) return
-    let on = true
-    const load = () =>
-      call(sysHost, 'host.procs', {}).then(
-        (p) => on && setProcs((x) => ({ ...x, host: sysHost, p, err: undefined })),
-        (e) => on && setProcs((x) => ({ ...x, host: sysHost, err: msg(e) })),
-      )
-    void load()
-    const id = setInterval(load, 2000)
-    return () => ((on = false), clearInterval(id))
-  }, [sysHost, procs.open])
   useEffect(
     () => client.on((u) => void (u.type === 'usage' && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))),
     [],
