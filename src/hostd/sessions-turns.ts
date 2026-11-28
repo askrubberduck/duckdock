@@ -768,15 +768,16 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // The agent closed an open ask: it closes as the agent's answer. One under review goes in the log with its close (its
   // verdict then answers nothing); one the human answered meanwhile is gone already.
   function askClosed(id: SessionId, l: Live, ask: string, allowed: boolean) {
+    const by = allowed || !l.interrupted?.has(ask) ? 'agent' : undefined
     const r = l.reviewing?.get(ask)
     if (r) {
       l.reviewing!.delete(ask)
       const ev = append(id, r)
-      return void (ev.type === 'approval_request' && closeAsk(id, l, ev, 'agent', allowed))
+      return void (ev.type === 'approval_request' && closeAsk(id, l, ev, by, allowed))
     }
     const a = l.asks.get(ask)
     if (!a || a.dead) return
-    closeAsk(id, l, a.ev, allowed || !l.interrupted?.has(ask) ? 'agent' : undefined, allowed)
+    closeAsk(id, l, a.ev, by, allowed)
     setStatus(id, turnStatus(l))
   }
   // A queued ask the agent closed before it came up (its Live.queued record): never open. An approval goes in the log
@@ -1018,7 +1019,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const accP = l.account,
       started = l.started // this turn's: a restart during the awaits below sets the next one's
     l.asks.clear()
-    l.interrupted = undefined // l.closed stays: its asks may still be queued behind this end
+    l.interrupted = undefined
     l.reviewing?.clear() // a review under way: its answer goes nowhere, the turn's asks went with it
     callsEnd(l)
     l.editCalls = undefined
@@ -2224,7 +2225,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (l && deadOf(l).length) await deadReply(p.session, l) // declined: their turn ends
       // the live ones: those the adapter's interrupt drops (its ask_closed) are the human's declines; one it keeps (a
       // background sub-agent's) waits on
-      if (l) l.interrupted = new Set(l.asks.keys())
+      if (l) l.interrupted = new Set([...l.asks.keys(), ...(l.reviewing?.keys() ?? [])])
       await (await l?.adapter)?.interrupt()
       return {}
     },
