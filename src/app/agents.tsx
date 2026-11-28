@@ -11,8 +11,8 @@ import { toInstall } from '../client/installs.ts'
 import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
 import { rootBlocked, rootPatch, type RootFix } from '../client/rules-edit.ts'
-import { loadModels, loadStatus, useDomainValue } from '../client/scope.ts'
-import { ago, loadUpdates, msg, state } from '../client/store.ts'
+import { loadModels, loadStatus, useDomainValue, loadUpdates } from '../client/scope.ts'
+import { ago, msg, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
@@ -35,7 +35,6 @@ import {
   STYLE_DEFAULT,
 } from '../protocol.ts'
 import { providerRefs, Providers } from './agent-providers.tsx'
-import { COLD, useSlice } from './hooks/use-slice.ts'
 import { HostWarning, useHostSettings } from './settings-host.tsx'
 import {
   AutoField,
@@ -937,7 +936,6 @@ export function AgentsPage({
   saveDock: (patch: unknown) => Promise<unknown>
   guard: (go: () => void) => void // asks first while the open host's env draft is unsaved
 }) {
-  useSlice(COLD)
   const host = h.name
   const planS = useSave(),
     streamS = useSave(),

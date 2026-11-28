@@ -6,11 +6,9 @@
 import { useEffect, useState } from 'react'
 
 import { versionLook } from '../../client/installs.ts'
-import { useHostReads } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
 import type { ToolStatus } from '../../protocol.ts'
-import { COLD, useSlice } from '../hooks/use-slice.ts'
 
 const GLYPH = {
   up: 'M8 10.8V5.4M5.7 7.6 8 5.3l2.3 2.3',
@@ -58,8 +56,6 @@ export function Version({
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
   short?: (v: string) => string // the number as the list shows it; the tip keeps it whole
 }) {
-  useSlice(COLD)
-  useHostReads() // versionLook peeks the host's updates
   const v = versionLook(host, tool, x)
   const [, tick] = useState(0)
   useEffect(() => {

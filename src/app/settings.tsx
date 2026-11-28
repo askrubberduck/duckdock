@@ -18,7 +18,6 @@ import type { Installable } from '../install-cmd.ts'
 import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protocol.ts'
 import { AgentsPage } from './agents.tsx'
 import { DevicesPage } from './devices.tsx'
-import { COLD, useSlice } from './hooks/use-slice.ts'
 import { keyChar } from './keys.ts'
 import { lab, Loadout, offHosts } from './models.tsx'
 import { prefs } from './prefs.ts'
@@ -336,7 +335,6 @@ export function Settings({
   openFile: (host: string, path: string) => void // an agent's settings file or the app's (About), in the user's editor
   fileItems: (host: string, path: string) => MenuItems
 }) {
-  useSlice(COLD)
   const pk = init.project
   const [host, setHost] = useState(() => {
     const want = pk ? pk.slice(0, pk.indexOf('/')) : init.host

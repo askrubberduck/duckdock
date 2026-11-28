@@ -67,8 +67,9 @@ const dropOutputs = (k: Key) => {
 }
 
 // What a change touched: tree (hosts, projects, workspaces, session membership and marks, selected, seen), notices,
-// lists (prs, tickets, updates), one chat's transcript (chat:k: events, outputs, pending, target), one session row's
-// own fields (row:k), drafts (the app's composer drafts, app/shared.ts), app (anything else: changed()).
+// lists (prs, tickets, tracker repos), one chat's transcript (chat:k: events, outputs, pending, target), one session
+// row's own fields (row:k), one chat's streaming blocks (live:k), drafts (the app's composer drafts, app/shared.ts), app
+// (anything else: changed()).
 export type Slice = 'tree' | 'notices' | 'lists' | 'drafts' | 'app' | `chat:${Key}` | `row:${Key}` | `live:${Key}`
 let version = 0
 // ponytail: an entry per chat:k and row:k ever bumped, kept for the process's life (one number each): dropping one
@@ -318,7 +319,6 @@ let noticeId = 0,
   offline = 0, // offline: the serve-down notice's id (the disconnected one, or serve's refusal)
   serveUp: (() => boolean) | undefined // ws.ts's connected(), once connect() has it; the TUI has none
 const expiry = new Map<number, ReturnType<typeof setTimeout>>()
-// down: it says serve is down (a call failed for it, or the standing notice itself).
 // The dock's hub (a host whose hub has members), and the hub a host is a member of: what both frontends show.
 // Two that say they are one (an old hub back after a move): the one whose members took the greater epoch.
 export const dockHub = (hosts: Pick<HostState, 'name' | 'hub' | 'member'>[] = state.hosts) => {
@@ -331,6 +331,7 @@ export const dockHub = (hosts: Pick<HostState, 'name' | 'hub' | 'member'>[] = st
 export const hubOf = (host: string, hosts: Pick<HostState, 'name' | 'hub'>[] = state.hosts) =>
   hosts.find((h) => h.name !== host && h.hub?.includes(host))?.name
 
+// down: it says serve is down (a call failed for it, or the standing notice itself).
 export function notify(msg: string, level?: NoticeLevel, alone = false, down = false): number {
   if (!msg) return 0
   const text = msg.replace(/^✕ /, '')
@@ -854,14 +855,6 @@ export async function loadPrs(client: Client, host: string, project: ProjectId, 
   state.prs.set(k, r)
   bump('lists')
   return r
-}
-
-// The host's tool updates (hostd caches them 1 h), asked when a page that offers them opens; refresh after an update.
-export async function loadUpdates(client: Pick<Client, 'call'>, host: string, refresh = false) {
-  const r = await client
-    .call(host, 'tool.updates', refresh ? { refresh } : {})
-    .catch((e: Error) => ({ latest: {}, error: e.message, fetchedAt: Date.now() }))
-  await scope.emit('hosts.updates', { host, v: r })
 }
 
 // A project's tickets (tickets.ts), asked as its PRs are; list: serve's (the app) or tickets.ts's own (the TUI).

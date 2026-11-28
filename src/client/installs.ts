@@ -6,8 +6,8 @@ import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import { type HostOp, isV1, OP_DONE, type ToolStatus } from '../protocol.ts'
 import { upgradeCmd } from './install.ts'
-import { peekUpdates } from './scope.ts'
-import { ANSI, changed, loadUpdates, msg, notify, notifyAct } from './store.ts'
+import { peekUpdates, loadUpdates } from './scope.ts'
+import { ANSI, changed, msg, notify, notifyAct } from './store.ts'
 import type { Client } from './types.ts'
 
 // The frontend's steps: done after a success (a retry's too), a failed run's log shown (by its key), or the old way,

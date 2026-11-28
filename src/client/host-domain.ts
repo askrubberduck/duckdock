@@ -147,7 +147,7 @@ const keepUsage = (u: AgentUsage, good: AgentUsage | undefined) =>
   goodUsage(u) || !good || (u.account?.id && good.account?.id !== u.account.id) ? u : good
 const live = (e: HostEntry, kind: LoadKind) => e.up && e.want[kind] > 0
 // a host that dropped: an answer that comes after lands nowhere
-const off = (e: HostEntry) => !e.up && e.downSince > 0
+export const off = (e: HostEntry) => !e.up && e.downSince > 0
 const answered = (e: HostEntry, k: string, at: number) => ({
   fails: { ...e.fails, [k]: 0 },
   okAt: { ...e.okAt, [k]: at },

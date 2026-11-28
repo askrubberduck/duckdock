@@ -5,7 +5,7 @@ import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect } from 'react'
 
 import type { AgentKind, AgentOption, AgentUsage, HostStatus, ModelInfo, ProjectId, SettingsView } from '../protocol.ts'
-import { hosts, LIST_RETRY, LIST_TTL, type LoadKind } from './host-domain.ts'
+import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind } from './host-domain.ts'
 import { msg, type Client } from './types.ts'
 
 export const scope = createScope({ name: 'client', domains: [hosts] })
@@ -98,7 +98,7 @@ export function loadModels(call: Client['call'], host: string, agent: AgentKind,
     x = scope.read('hosts').by[host]?.models[key]
   const e = scope.read('hosts').by[host]
   // a host that dropped is asked nothing: a render would ask on every frame, its failures landing nowhere
-  if (listing.has(f) || (x && at < x.until) || (e && !e.up && e.downSince > 0)) return
+  if (listing.has(f) || (x && at < x.until) || (e && off(e))) return
   const n = ++readN
   listing.set(f, n)
   // the readers show it under way; an answer that already went out clears it, so it is not marked after
@@ -135,9 +135,16 @@ export const optionsOf = (call: Client['call'], host: string, agent: AgentKind, 
   loadModels(call, host, agent, project),
   peekModels(host, agent, project)?.options ?? []
 )
+// The host's tool updates (hostd caches them 1 h), asked when a page that offers them opens; refresh after an update.
+export async function loadUpdates(client: Pick<Client, 'call'>, host: string, refresh = false) {
+  const r = await client
+    .call(host, 'tool.updates', refresh ? { refresh } : {})
+    .catch((e: Error) => ({ latest: {}, error: e.message, fetchedAt: Date.now() }))
+  await scope.emit('hosts.updates', { host, v: r })
+}
 export const peekUpdates = (host: string) => scope.read('hosts').by[host]?.updates ?? undefined
-// The hosts' answers that the peek reads above return: a component whose render peeks subscribes with this. A load
-// tick keeps these references, so it renders nothing.
+// The hosts' answers that the peek reads above return: each frontend's root subscribes with this, and its tree's
+// renders peek. A load tick keeps these references, so it renders nothing.
 export const useHostReads = () =>
   useDomainValue('hosts', (s) => Object.values(s.by).flatMap((e) => [e.status, e.updates, e.models]))
 

@@ -17,16 +17,7 @@ import {
   type Slot,
 } from '../client/models.ts'
 import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
-import {
-  loadModels,
-  loadUsage,
-  needStatus,
-  peekModels,
-  peekStatus,
-  useDomainValue,
-  useHostReads,
-  useUp,
-} from '../client/scope.ts'
+import { loadModels, loadUsage, needStatus, peekModels, peekStatus, useDomainValue, useUp } from '../client/scope.ts'
 import { changed, notify, msg, notifyError } from '../client/store.ts'
 import type { Client, SelfUpdate } from '../client/types.ts'
 import { optionName, t } from '../i18n/index.ts'
@@ -40,7 +31,6 @@ import {
   type Result,
   type ProjectId,
 } from '../protocol.ts'
-import { COLD, useSlice } from './hooks/use-slice.ts'
 import { ALT, kbd, MAC } from './keys.ts'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
 import { Menu, PickList, Popover, type MenuItems, type PickItem } from './ui/menu.tsx'
@@ -130,8 +120,6 @@ export function unavailable(
 // Loads what availability needs on host: its status and the listings of the loadout's agents (for project:
 // the composer's workspace; Settings lists the home).
 export function useAvailability(call: Call, host: string | undefined, on = true, project?: ProjectId) {
-  useSlice(COLD)
-  useHostReads()
   const slots = loadout()
   const up = useUp(host)
   useEffect(() => {
@@ -205,7 +193,6 @@ function ModelPicker({
   pick: (s: Slot) => void
   close: () => void
 }) {
-  useSlice(COLD)
   const [q, setQ] = useState('')
   const slots = loadout()
   const add = (s: Slot) => {
@@ -326,7 +313,6 @@ export function ModelMenu({
   options?: Record<string, string>
   setOption?: (id: string, v: string | null) => void
 }) {
-  useSlice(COLD)
   const [at, setAt] = useState<DOMRect | null>(null)
   const [all, setAll] = useState(false)
   const why = useAvailability(call, host, true, project)
@@ -641,7 +627,6 @@ export const SLOT_KEY = MAC ? '^⌘' : 'Ctrl+Alt+'
 // Settings › Default models: the slots row and one column per agent on the switched host. Native drag and
 // drop; every drop has a keyboard and menu equivalent.
 export function Loadout({ call, host, setup }: { call: Call; host: string; setup: (a: AgentKind) => void }) {
-  useSlice(COLD)
   const slots = loadout()
   const [q, setQ] = useState('')
   const [drag, setDrag] = useState(false)

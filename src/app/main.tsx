@@ -184,6 +184,7 @@ export type MenuOn = (items: () => MenuItems) => {
 export type OpenFactory = (fv?: FactoryView | 'settings', pre?: Enqueue, item?: string) => void
 
 function App({ client }: { client: Client }) {
+  // the tree's renders read the store and peek the hosts' answers: they re-render with App
   useSlice(COLD)
   useHostReads()
   const [view, setView] = useState<string>('chat') // chat | changes (All changes, its tab open: allOpen) | t<id>
