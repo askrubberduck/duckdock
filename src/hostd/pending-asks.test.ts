@@ -28,6 +28,7 @@ import {
   fakeFetch,
   M1,
   manual,
+  PNG,
   repo,
   start,
   temp,
@@ -105,6 +106,55 @@ describe('a plan', () => {
     const now = (await b.events()).slice(b.was).filter((e) => e.type !== 'handoff')
     expect(types(now)).toEqual(['approval_resolved', 'turn_end'])
     expect(now[0]).toMatchObject({ decision: 'deny', to: n.id })
+  })
+
+  // Regression: the images went as a second send, which the deny's running turn queued until it ended.
+  test("a plan comment's images go into the turn the deny goes on with, not the queue", async () => {
+    const m = manual()
+    const c = await client((await start(await temp(), m.factory)).path)
+    const s = await chat(c, await temp(), 'folder')
+    await c.call('session.send', { session: s.id, text: 'go' })
+    m.emit(PLAN)
+    await waitStatus(c, s.id, 'needs-approval')
+    const images = [{ mime: 'image/png', data: PNG }]
+    await expect(c.call('session.approve', { session: s.id, id: 'p1', decision: 'allow', images })).rejects.toThrow(
+      /attachments go with a plan comment/,
+    )
+    await c.call('session.approve', { session: s.id, id: 'p1', decision: 'deny', message: 'see this', images })
+    expect(m.seen.sends).toEqual(['go', 'Attachments for my comment on the plan.'])
+    const row = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!
+    expect([row.status, row.queue]).toEqual(['working', undefined])
+    const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+    expect(es.find((e) => e.type === 'approval_resolved')).toMatchObject({ decision: 'deny', message: 'see this' })
+    expect(es.findLast((e) => e.type === 'user')).toMatchObject({ images: [{ mime: 'image/png' }] })
+  })
+
+  // Regression (review of the fix above): with another dead ask left, the images went to the queue, not the resume.
+  test("after a restart, a plan comment's images go with the resume, once no other dead ask waits", async () => {
+    const bash = { type: 'approval_request', id: 'a1', tool: 'Bash', input: { command: 'ls' } } as const
+    const { m, s, c, row, events, was, sent } = await askedAtRestart(PLAN, bash)
+    const deny = () =>
+      c.call('session.approve', {
+        session: s.id,
+        id: 'p1',
+        decision: 'deny',
+        message: 'see this',
+        images: [{ mime: 'image/png', data: PNG }],
+      })
+    const why = await deny().then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect(why).toMatchObject({ kind: 'busy' })
+    await c.call('session.approve', { session: s.id, id: 'a1', decision: 'deny' })
+    await deny()
+    await sent(2)
+    expect(m.seen.sends).toHaveLength(2)
+    expect((await events()).slice(was).findLast((e) => e.type === 'user')).toMatchObject({
+      text: 'Attachments for my comment on the plan.',
+      images: [{ mime: 'image/png' }],
+    })
+    expect([(await row()).status, (await row()).queue]).toEqual(['working', undefined])
   })
 
   test('a completed Codex plan survives hostd restart and implements once in a new turn', async () => {

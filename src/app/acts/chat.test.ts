@@ -79,7 +79,7 @@ function sendHarness(initial = '', atts: Att[] = []) {
 
 // A message sent while a plan waits is a comment on it: the plan is denied with the text, never approved, and the
 // agent keeps planning; images cannot go with it.
-test('a send while a plan waits denies it with the text; its images follow the deny; !shell runs', async () => {
+test('a send while a plan waits denies it with the text; its images go with the deny; !shell runs', async () => {
   const calls: [string, unknown][] = []
   const deps = (atts: Att[], text = 'why sqlite?') => {
     const h = sendHarness(text, atts)
@@ -99,8 +99,9 @@ test('a send while a plan waits denies it with the text; its images follow the d
   expect(calls).toEqual([['session.approve', { session: 's1', id: 'pl1', decision: 'deny', message: 'why sqlite?' }]])
   calls.length = 0
   chatActs(deps([{ mime: 'image/png', data: 'AAAA', name: 'a.png', bytes: 3, n: 1, url: '' }])).send()
-  while (calls.length < 3) await Bun.sleep(1)
-  expect(calls.map(([m]) => m)).toEqual(['blob.write', 'session.approve', 'session.send'])
+  while (calls.length < 2) await Bun.sleep(1)
+  expect(calls.map(([m]) => m)).toEqual(['blob.write', 'session.approve'])
+  expect(calls[1]![1]).toMatchObject({ decision: 'deny', images: [{ name: 'a.png', token: 't' }] })
   calls.length = 0
   chatActs(deps([], '!ls')).send() // a shell command runs as ever
   await Bun.sleep(0)

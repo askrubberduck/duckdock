@@ -86,6 +86,7 @@ const BUSY_EDIT =
 
 type Ask = Extract<SessionEvent, { type: 'approval_request' | 'question' }>
 type Resolved = Extract<AgentEvent, { type: 'approval_resolved' | 'answered' }>
+type Atts = Pick<Params<'session.send'>, 'images' | 'files'>
 // A queued ask (Live.queued) and the agent's close of it, if one came before it came up
 type Queued = { id: string; closed?: { allowed: boolean } }
 interface Live {
@@ -494,6 +495,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     setStatus(id, 'idle')
   }
 
+  // A plan comment's attachments (session.approve images, files): a message of their own, in the comment's turn.
+  const attsOf = (p: Atts): Atts | undefined =>
+    p.images?.length || p.files?.length ? { images: p.images, files: p.files } : undefined
+  const attached = (a?: Atts) => a && { text: 'Attachments for my comment on the plan.', ...a }
   async function answerProposal(p: Params<'session.approve'>, l: Live, ev: Extract<Ask, { type: 'approval_request' }>) {
     const plan = planOf(ev)
     if (!plan) throw new HostError('stale', 'the full plan is unavailable')
@@ -507,8 +512,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(p.to && { to: p.to, ...(p.host && { host: p.host }) }),
       ...(message && { message }),
     })
-    const told = allow ? [implementPlan(plan), message].filter(Boolean).join('\n\n') : message
-    if (!told) {
+    const told = allow ? [implementPlan(plan), message].filter(Boolean).join('\n\n') : message,
+      atts = attsOf(p)
+    if (!told && !atts) {
       setStatus(p.session, 'idle')
       return {}
     }
@@ -516,7 +522,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     db.setStatus(p.session, 'idle')
     if (allow) setPlan(p.session, false) // before the send: an agent it starts starts out of plan mode
     try {
-      return await api.send({ session: p.session, text: '' }, { told, ...(allow && { exitPlan: true }) })
+      return await api.send(
+        { session: p.session, text: '', ...attached(atts) },
+        { ...(told && { told }), ...(allow && { exitPlan: true }) },
+      )
     } catch (e) {
       if (allow) setPlan(p.session, true) // the plan was not sent: the chat keeps planning
       if (db.get(p.session)?.status === 'idle') setStatus(p.session, 'idle')
@@ -564,6 +573,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         : allow
           ? `hostd restarted before ${ev.tool} ran: the call did not run. Run it again if it is still needed.${msg}`
           : `hostd restarted while ${ev.tool} waited for approval: the user denied it.${msg}`
+    // a plan comment's attachments go with the resume, so the cut turn must go on with this answer
+    const atts = attsOf(p)
+    if (atts && deadOf(l).length > 1)
+      throw new HostError(
+        'busy',
+        "answer the other requests first: a plan comment's attachments go with the last answer",
+      )
     if (plan !== undefined && allow) setPlan(p.session, false)
     const t = await deadReply(
       p.session,
@@ -575,9 +591,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(p.to && { to: p.to, ...(p.host && { host: p.host }) }),
         ...(plan !== undefined && !p.to && p.message && { message: p.message }),
       },
-      text,
+      text || (atts ? 'See the attachments for my comment on the plan.' : ''),
     )
-    if (t) await resume({ session: p.session, text: '' }, { told: t })
+    if (t) await resume({ session: p.session, text: '', ...attached(atts) }, { told: t })
     return {}
   }
   // A plan's hand-off (session.create from) only while the source's plan waits: a retry, or one whose approve was lost,
@@ -2242,6 +2258,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         throw new HostError('stale', `session ${p.to} is no chat this plan was handed off to`)
       if (p.stop && (p.decision !== 'deny' || p.to || planOf(ask.ev) !== undefined))
         throw new Error('stop goes with deny, on a request that is no plan')
+      if ((p.images?.length || p.files?.length) && (p.decision !== 'deny' || p.to || planOf(ask.ev) === undefined))
+        throw new Error('attachments go with a plan comment: deny, no hand-off')
       if (ask.ev.tool === CODEX_PLAN) return answerProposal(p, l, ask.ev)
       if (ask.dead && p.stop) {
         // a restart's ask the human denies and stops on: the cut turn ends, never resumed, the rest declined with it
@@ -2279,11 +2297,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       a.approve(p.id, decision, steer ? undefined : p.message, p.to || p.stop ? true : undefined)
       if (p.to) (stopShells(p.session), (l.interrupted = new Set(l.asks.keys())), await a.interrupt())
       if (p.stop) await api.interrupt({ session: p.session }) // as the human's interrupt: queue, shells, the other asks
-      // An agent that takes no message mid-turn gets it after the turn, from the queue.
-      if (steer) {
+      // A plan's allow message or its comment's attachments go into the turn the answer goes on with; an agent that
+      // takes no message mid-turn gets them after the turn, from the queue.
+      const later = steer ? { text: steer } : attached(attsOf(p))
+      if (later) {
         const s = db.get(p.session)
         const via: Via = s && !AGENT_TRAITS[s.agent].steersMidTurn ? { queue: true } : {}
-        await api.send({ session: p.session, text: steer }, via)
+        await api.send({ session: p.session, ...later }, via)
       }
       return {}
     },

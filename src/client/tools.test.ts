@@ -96,7 +96,7 @@ test("a plan answer's text is the user's message: approve and deny carry it (hos
   ])
 })
 
-test("a plan comment's images go up first, then the deny, then a message with them", async () => {
+test("a plan comment's images go up first, then the deny that carries them", async () => {
   const calls: [string, any][] = []
   const call = (async (_h: string, m: string, p: any) => (
     calls.push([m, p]),
@@ -104,9 +104,12 @@ test("a plan comment's images go up first, then the deny, then a message with th
   )) as any
   const s = { id: 's1' } as unknown as Session
   await answerPlan(call, 'h', s, 'a', 'plan', 'deny', 'see this', { images: [{ mime: 'image/png', data: 'AAAA' }] })
-  expect(calls.map(([m]) => m)).toEqual(['blob.write', 'session.approve', 'session.send'])
-  expect(calls[1]![1]).toMatchObject({ decision: 'deny', message: 'see this' })
-  expect(calls[2]![1]).toMatchObject({ session: 's1', images: [{ mime: 'image/png', token: 't', at: 0, size: 3 }] })
+  expect(calls.map(([m]) => m)).toEqual(['blob.write', 'session.approve'])
+  expect(calls[1]![1]).toMatchObject({
+    decision: 'deny',
+    message: 'see this',
+    images: [{ mime: 'image/png', token: 't', at: 0, size: 3 }],
+  })
 })
 
 const show = (ls: { k: string; n: number; s: string }[]) => ls.map((l) => `${l.n || ''}${l.k}${l.s}`)
