@@ -28,7 +28,7 @@ test('a plan hand-off starts the new chat from the source, then denies it to tha
   } as unknown as Session
   await answerPlan(call, 'h', s, 'a', '1. do it', 'toWorkspace', 'use sqlite')
   expect(calls.map(([m]) => m)).toEqual(['workspace.create', 'session.create', 'session.send', 'session.approve'])
-  expect(calls[0]![1]).toMatchObject({ from: 'w1', mode: 'worktree' })
+  expect(calls[0]![1]).toEqual({ project: 'p', mode: 'worktree' }) // the project menu's: none of the source's tree
   expect(calls[1]![1]).toMatchObject({
     workspace: 'w2',
     permission: 'ask',

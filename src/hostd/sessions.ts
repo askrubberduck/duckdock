@@ -147,7 +147,6 @@ export type Ctx = Deps & {
     p: Params<'workspace.create'>,
     fork?: { at: string; baseBranch: string | null; avoid?: string },
   ): Promise<Workspace>
-  forkWorkspace(src: Workspace): Promise<Workspace>
   chatsIn(ws: WorkspaceId): Session[]
   busyWhy(ws: WorkspaceId): string | null
   notBusy(dir: string, shown: string): Promise<void>

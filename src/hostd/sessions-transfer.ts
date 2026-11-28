@@ -100,7 +100,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           ...(p.full ? [] : ['--not', `--remotes=${settings.remote(w.projectId)}`]),
         ])
       } finally {
-        // A copy's checkpoint is the bundle's alone (forkWorkspace's too); a move's stays for archive's checks.
+        // A copy's checkpoint is the bundle's alone; a move's stays for archive's checks.
         if (src) await git(w.repoPath, ['update-ref', '-d', `refs/duckdock-checkpoints/move-${w.id}`]).catch(() => {})
       }
       // A chat's env goes as ${secret:NAME} references only: a literal value may be a pasted key, and secrets stay here.
@@ -406,7 +406,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     })
   }
 
-  // workspace.import of a copy: a new workspace at the checkpoint (fetched to tmpRef), as session.fork's newWorkspace.
+  // workspace.import of a copy: a new workspace at the checkpoint (fetched to tmpRef).
   // A new chat here: this host's default permission; the source's agent where it is on here, with its settings where
   // check takes them (else the agent's defaults); else the first agent on, with its own. An env ref whose secret is not
   // here goes: envDropped.
@@ -492,7 +492,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       let s: Session
       if (!p.newWorkspace) s = await make(src.workspace.id)
       else {
-        const w = await mods().forkWorkspace(mods().liveWs(src.workspace.id))
+        const w = await mods().createWorkspace({ project: src.workspace.projectId, mode: 'worktree' })
         try {
           s = await make(w.id)
         } catch (e) {

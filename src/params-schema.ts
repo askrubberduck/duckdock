@@ -406,7 +406,6 @@ export const PARAMS = {
     name: upTo(100).optional(),
     branch: upTo(100).optional(),
     pr: posInt.optional(),
-    from: workspaceId.optional(),
     label: upTo(100).optional(),
   }),
   'workspace.list': P({ project: projectId.optional() }),

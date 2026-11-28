@@ -683,7 +683,7 @@ export const answersOf = (ask?: { tool: string; input: unknown; always?: string 
 // A plan's answer with the user's text ("": none). approve with it (hostd steers it in); deny with it as the
 // reason (a message sent while the plan waits is such a deny: planning goes on), its attachments (atts) the next
 // message, uploaded first so a failed upload leaves the plan waiting; a hand-off starts a chat implementing
-// the plan, here, in a worktree of this one's tree, or in a copy of this chat on another host, linked from this one,
+// the plan, here, in a new workspace of its project (as the project menu makes one), or in a copy of this chat on another host, linked from this one,
 // the text its own next message (a copy's: after the plan in its one send, planFrom its mirror; planComment), then
 // denies and stops this one (to: the agent alone reads why): that chat and its host.
 // copy: this chat up to its plan copied to another host's project (move.ts copyChat), the copy as it lands.
@@ -735,7 +735,6 @@ export async function answerPlan(
           await call(host, 'workspace.create', {
             project: s.workspace.projectId,
             mode: 'worktree',
-            from: s.workspace.id,
           })
         ).id
   const to = await call(host, 'session.create', {
