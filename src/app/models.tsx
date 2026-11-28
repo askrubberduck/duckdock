@@ -17,7 +17,7 @@ import {
   type Slot,
 } from '../client/models.ts'
 import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
-import { loadModels, loadUsage, needStatus, peekModels, peekStatus, useDomainValue } from '../client/scope.ts'
+import { loadModels, loadUsage, needStatus, peekModels, peekStatus, useDomainValue, useUp } from '../client/scope.ts'
 import { changed, notify, msg, notifyError } from '../client/store.ts'
 import type { Client, SelfUpdate } from '../client/types.ts'
 import { optionName, t } from '../i18n/index.ts'
@@ -123,11 +123,12 @@ export function unavailable(
 export function useAvailability(call: Call, host: string | undefined, on = true, project?: ProjectId) {
   useSlice(COLD)
   const slots = loadout()
+  const up = useUp(host)
   useEffect(() => {
     if (!host || !on) return
     needStatus(call, host)
     for (const a of new Set(slots.map((s) => s.agent))) loadModels(call, host, a, project)
-  }, [host, on, project, slots.map((s) => s.agent).join()])
+  }, [host, on, up, project, slots.map((s) => s.agent).join()])
   return (s: Slot, keep?: AgentKind) =>
     host ? unavailable(s, host, peekStatus(host), peekModels(host, s.agent, project), keep) : null
 }
@@ -444,7 +445,8 @@ function MenuPanel({
     setSub({ at: e.currentTarget.getBoundingClientRect(), items })
   const agentOpts = setOption ? (peekModels(host, value.agent, project)?.options ?? []) : []
   // hostd answers from its 60 s cache; nothing polls (the hosts domain keeps it)
-  useEffect(() => void loadUsage(call, host, value.agent), [host, value.agent])
+  const up = useUp(host)
+  useEffect(() => void loadUsage(call, host, value.agent), [host, value.agent, up])
   const u = useDomainValue('hosts', (s) => s.by[host]?.usage[value.agent] ?? null)
   const usage = u ? usageLine(u) : ''
   useEffect(() => void (q && installed.forEach((a) => loadModels(call, host, a, project))), [!!q])

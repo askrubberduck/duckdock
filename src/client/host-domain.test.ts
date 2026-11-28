@@ -1,15 +1,17 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { until } from '../test-hostd.ts'
+import { FAILS } from './host-domain.ts'
 import { createMockClient } from './mock.ts'
-import { loadStatus, loadUsage, peekStatus, readSettings, scope } from './scope.ts'
+import { loadStatus, loadUsage, modelsOf, peekStatus, readSettings, scope } from './scope.ts'
 import { connect, resetStore } from './store.ts'
 
 afterEach(resetStore)
 
-// The hosts domain over the mock: two readers of one host share one host.system poll; a drop clears its load and
-// keeps its readers and the host's settings last read; back up, one poll again and a fresh history.
-test('two readers share one poll, and a drop clears the load, not the settings, until the host is back', async () => {
+// The hosts domain over the mock: two readers of one host share one host.system poll. A drop (the human, 2026-11-28)
+// clears the load and every answer of the host, keeps its readers, and drops an answer that comes after it; back up,
+// one poll again and a fresh history.
+test('two readers share one poll, and a drop clears the load and the answers until the host is back', async () => {
   const c = createMockClient()
   const calls: string[] = []
   const call = c.call
@@ -23,10 +25,17 @@ test('two readers share one poll, and a drop clears the load, not the settings, 
   await until(() => box().system.length === 1)
   expect(calls.filter((x) => x === 'local host.system')).toHaveLength(1)
 
-  const v = await readSettings(c.call, 'local')
+  await readSettings(c.call, 'local')
+  await loadStatus(c.call, 'local')
+  const late = readSettings(c.call, 'local')
   await scope.emit('hosts.seen', { hosts: [{ name: 'local', up: false }], at: 2 })
-  expect(box()).toMatchObject({ system: [], downSince: 2, want: { system: 2 } })
-  expect(box().settings).toEqual(v)
+  expect(box()).toMatchObject({ system: [], downSince: 2, want: { system: 2 }, settings: null, status: null })
+  expect(box().statusErr).toBe('local is disconnected') // a page shows the host down, not a load that never ends
+  await late
+  expect(box().settings).toBeNull()
+  // a render on a host that dropped asks it no listing, so it can never loop on its failures
+  for (let i = 0; i < 3; i++) modelsOf(c.call, 'local', 'claude')
+  expect(calls.filter((x) => x === 'local agent.models')).toHaveLength(0)
 
   await scope.emit('hosts.seen', { hosts: [{ name: 'local', up: true }], at: 3 })
   await until(() => box().system.length === 1)
@@ -35,8 +44,8 @@ test('two readers share one poll, and a drop clears the load, not the settings, 
 })
 
 // host.status in the hosts domain: a refresh asks hostd to look again and keeps the known status until it answers
-// (no flicker); a failed read keeps it too, beside its error.
-test('a status refresh and a failed read keep the known status', async () => {
+// (no flicker); a failed read keeps it beside its error, till FAILS in a row drop it (the human, 2026-11-28).
+test('a status refresh and a failed read keep the known status, FAILS failures drop it', async () => {
   const c = createMockClient()
   const asked: unknown[] = []
   let answer = (_: unknown) => {},
@@ -57,6 +66,12 @@ test('a status refresh and a failed read keep the known status', async () => {
   expect(peekStatus('box')).toBe(known)
   expect(scope.read('hosts').by.box!.statusErr).toBe('box is disconnected')
   expect(asked).toEqual([{}, { refresh: true }])
+  for (let i = 1; i < FAILS; i++) {
+    const r = loadStatus(call, 'box')
+    fail(new Error('box is disconnected'))
+    await r.catch(() => {})
+  }
+  expect(peekStatus('box')).toBeUndefined()
 })
 
 // agent.usage in the hosts domain (the human, 2026-11-28: as the app had it): an empty or failed reading of the same
@@ -67,11 +82,16 @@ test('a usage reading that is empty or failed keeps the last good one of its acc
   const good = await loadUsage(c.call, 'local', 'claude')
   expect(good.windows.length).toBeGreaterThan(0)
   const shown = () => scope.read('hosts').by.local!.usage.claude
-  await scope.emit('hosts.usage', { host: 'local', agent: 'claude', u: { windows: [], fetchedAt: Date.now() } })
+  await scope.emit('hosts.usage', {
+    host: 'local',
+    agent: 'claude',
+    u: { windows: [], fetchedAt: Date.now() },
+    at: Date.now(),
+  })
   expect(shown()).toBe(good)
   await loadUsage((() => Promise.reject(new Error('local is disconnected'))) as never, 'local', 'claude')
   expect(shown()).toBe(good)
   const other = { windows: [], fetchedAt: Date.now(), account: { id: 'someone-else' } }
-  await scope.emit('hosts.usage', { host: 'local', agent: 'claude', u: other as never })
+  await scope.emit('hosts.usage', { host: 'local', agent: 'claude', u: other as never, at: Date.now() })
   expect(shown()).toEqual(other as never)
 })

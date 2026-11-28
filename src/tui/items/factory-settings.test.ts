@@ -1,15 +1,19 @@
 import { expect, test } from 'bun:test'
 
-import type { Listing } from '../../client/host-domain.ts'
 import { scope } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import { AGENTS, type ModelInfo, type SettingsView } from '../../protocol.ts'
 
-// a listing as the hosts domain keeps it, by "host/agent/project"
+// a listing answered, as the hosts domain keeps it, by "host/agent/project"; never asked again (at: Infinity)
 const listings = {
-  set: (k: string, l: Listing) =>
-    void scope.emit('hosts.models', { host: k.slice(0, k.indexOf('/')), key: k.slice(k.indexOf('/') + 1), l }),
+  set: (k: string, l: { models: ModelInfo[]; until: number }) =>
+    void scope.emit('hosts.models', {
+      host: k.slice(0, k.indexOf('/')),
+      key: k.slice(k.indexOf('/') + 1),
+      at: Infinity,
+      r: { models: l.models },
+    }),
   clear: () => void scope.emit('hosts.reset'),
 }
 import {

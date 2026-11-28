@@ -5,7 +5,7 @@ import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect } from 'react'
 
 import type { AgentKind, AgentOption, AgentUsage, HostStatus, ModelInfo, ProjectId, SettingsView } from '../protocol.ts'
-import { hosts, type Listing, type LoadKind } from './host-domain.ts'
+import { hosts, LIST_RETRY, LIST_TTL, type LoadKind } from './host-domain.ts'
 import { msg, type Client } from './types.ts'
 
 export const scope = createScope({ name: 'client', domains: [hosts] })
@@ -27,6 +27,9 @@ export function useHostsLoad(names: string[], kind: LoadKind, on = true) {
   return useDomainValue('hosts', (s) => Object.fromEntries(hs.map((h) => [h, s.by[h]])))
 }
 
+// Whether host is up, for an effect that reads its answers again once it is back (a drop cleared them).
+export const useUp = (host: string | undefined) => useDomainValue('hosts', (s) => !!host && !!s.by[host]?.up)
+
 // One host's entry, watching its kind's load while on.
 export const useHostLoad = (host: string, kind: LoadKind, on = true) => useHostsLoad([host], kind, on)[host]
 
@@ -45,9 +48,9 @@ let readN = 0 // a read's number: a read's answer lands unless a later read's an
 export function readSettings(call: Client['call'], host: string): Promise<SettingsView> {
   const n = ++readN
   return now(() => call(host, 'settings.get', {})).then(
-    (v) => (scope.emit('hosts.settings', { host, n, v }).catch(report), v),
+    (v) => (scope.emit('hosts.settings', { host, n, v, at: Date.now() }).catch(report), v),
     (e: unknown) => {
-      scope.emit('hosts.settings', { host, n, err: msg(e) }).catch(report)
+      scope.emit('hosts.settings', { host, n, err: msg(e), at: Date.now() }).catch(report)
       throw e
     },
   )
@@ -64,7 +67,7 @@ export function loadStatus(call: Client['call'], host: string, refresh = false):
     (v) => (ask(host, -1), scope.emit('hosts.status', { host, n, v, at: Date.now() }).catch(report), v),
     (e: unknown) => {
       ask(host, -1)
-      scope.emit('hosts.status', { host, n, err: msg(e), at: 0 }).catch(report)
+      scope.emit('hosts.status', { host, n, err: msg(e), at: Date.now() }).catch(report)
       throw e
     },
   )
@@ -80,36 +83,33 @@ export const needStatus = (call: Client['call'], host: string) =>
 export function loadUsage(call: Client['call'], host: string, agent: AgentKind, refresh = false) {
   return now(() => call(host, 'agent.usage', { agent, ...(refresh && { refresh }) }))
     .catch((e: unknown): AgentUsage => ({ windows: [], error: msg(e), fetchedAt: Date.now() }))
-    .then((u) => (scope.emit('hosts.usage', { host, agent, u }).catch(report), u))
+    .then((u) => (scope.emit('hosts.usage', { host, agent, u, at: Date.now() }).catch(report), u))
 }
 // agent.models per host, agent and project, asked on first need and again LIST_TTL after (hostd caches 10 min too).
 // A failure keeps what was listed (its error shows while nothing was) and asks again only after LIST_RETRY: a render
 // that asks must never become a call loop when the host refuses. It runs from a render: nothing lands before a
 // microtask.
-export const LIST_TTL = 10 * 60_000,
-  LIST_RETRY = 30_000
+export { LIST_RETRY, LIST_TTL }
 const listing = new Map<string, number>() // "host/agent/project" -> the read asked and not answered yet
 const keyOf = (agent: AgentKind, project?: ProjectId) => `${agent}/${project ?? ''}`
 export function loadModels(call: Client['call'], host: string, agent: AgentKind, project?: ProjectId, at = Date.now()) {
   const key = keyOf(agent, project),
     f = `${host}/${key}`,
     x = scope.read('hosts').by[host]?.models[key]
-  if (listing.has(f) || (x && at < x.until)) return
+  const e = scope.read('hosts').by[host]
+  // a host that dropped is asked nothing: a render would ask on every frame, its failures landing nowhere
+  if (listing.has(f) || (x && at < x.until) || (e && !e.up && e.downSince > 0)) return
   const n = ++readN
   listing.set(f, n)
   queueMicrotask(() => void scope.emit('hosts.asked').catch(report)) // the readers show it under way
-  const put = (l: Omit<Listing, 'until'>, ttl: number) =>
-    // a read from before a reset, or overtaken, lands nowhere
+  // a read from before a reset, or overtaken, lands nowhere
+  const put = (x: { r?: { models: ModelInfo[]; options?: AgentOption[]; error?: string }; err?: string }) =>
     listing.get(f) === n
-    && void (
-      listing.delete(f),
-      scope.emit('hosts.models', { host, key, l: { ...l, until: Date.now() + ttl } }).catch(report)
-    )
+    && void (listing.delete(f), scope.emit('hosts.models', { host, key, at: Date.now(), ...x }).catch(report))
   void now(() => call(host, 'agent.models', { agent, ...(project && { project }) })) // its answer lands after the render
     .then(
-      (r) => put({ models: r.models, options: r.options, error: r.error }, LIST_TTL),
-      (e: unknown) =>
-        put(x?.models ? { models: x.models, options: x.options } : { models: null, error: msg(e) }, LIST_RETRY),
+      (r) => put({ r: { models: r.models, options: r.options, error: r.error } }),
+      (e: unknown) => put({ err: msg(e) }),
     )
 }
 // The listing as shown: null while one is under way and none landed; undefined: never asked.
