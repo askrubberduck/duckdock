@@ -5,12 +5,23 @@ import { slashAt } from '../../app/slash.tsx'
 import { uploaded } from '../../client/attach.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { freePaste, freeQuote, pasteTag, type Quotes, quotesOut, quoteTag } from '../../client/quotes.ts'
-import { type Key, notify, selectedRow, state, recall, asksHuman, pendingApproval } from '../../client/store.ts'
+import {
+  type Key,
+  btwOf,
+  lastLive,
+  sessionOf,
+  notify,
+  selectedRow,
+  state,
+  recall,
+  asksHuman,
+  pendingApproval,
+} from '../../client/store.ts'
 import { freeN, kept, tag } from '../../client/tags.ts'
 import { answerPlan, planOf } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { queueHolds, type SlashCommand } from '../../protocol.ts'
+import { canSubchat, queueHolds, type SlashCommand } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { type Pic, filePaths } from '../clip.ts'
 import { SLASH } from '../keys.ts'
@@ -104,6 +115,8 @@ export function useComposer(m: ComposerModel) {
   const [slashMid, setSlashMid] = useState(false) // the "/" word is not the whole text: no duckdock builtins
   const setSlash = (x: ReturnType<typeof slashAt>) => (setSlashQ(x?.q ?? null), setSlashMid(!!x && !x.whole))
   const [bang, setBang] = useState(false) // mirrors isShell(the draft), for the render
+  // An aside's follow-up (its card's f): the next send goes to it, not to the open chat; esc or another chat drops it.
+  const [asideTo, setAsideTo] = useState<Key | null>(null)
   const plan = !!cur?.session.plan && !bang // plan mode tints the composer; a ! line goes to the shell
   // A clean draft changed elsewhere, open in the composer: shown (onText then finds the draft unchanged, no op). cur, not
   // the selection: until the next render the mounted textarea is still this render's chat's.
@@ -124,6 +137,7 @@ export function useComposer(m: ComposerModel) {
     setSlash(isShell(d) ? null : slashAt(d, d.length))
     setBang(isShell(d))
     setSlashShut(null)
+    setAsideTo(null)
     hist.current = { i: -1, draft: '', shown: '' }
   }, [cur?.key])
   // The composer mounts (another view, another chat, the first) with its draft and the cursor at 0: it goes after the text.
@@ -269,6 +283,34 @@ export function useComposer(m: ComposerModel) {
       drafts.current.delete(k)
       inputRef.current?.setText('')
       return slashRun(name)
+    }
+    const clear = () => {
+      if (drafts.current.get(k) !== value) return // typed on meanwhile
+      drafts.current.delete(k)
+      if (selectedRow()?.key === k) inputRef.current?.setText('')
+    }
+    // An aside's follow-up (asideTo), or /btw <question>: an aside of the chat at its newest live event, sent the
+    // question in the same call; refused: the text stays.
+    const aside = asideTo ? sessionOf(asideTo) : undefined
+    // its aside kept or gone meanwhile (another client): nothing goes to the chat, the draft stays
+    if (asideTo && !(aside?.aside && aside.parent === cur.session.id))
+      return void (setAsideTo(null), notify(`✕ ${t('btw.gone')}`))
+    if (aside && value.trim())
+      return void run(
+        call(cur.host.name, 'session.send', { session: aside.id, text: value.trim() }).then(
+          () => (setAsideTo(null), clear()),
+        ),
+      )
+    const q = btwOf(value)
+    if (q !== null) {
+      if (!q || !canSubchat(cur.session)) return
+      const host = cur.host.name,
+        session = cur.session.id
+      return void run(
+        lastLive(call, host, session, k).then((seq) =>
+          seq === undefined ? undefined : call(host, 'session.fork', { session, seq, sub: true, ask: q }).then(clear),
+        ),
+      )
     }
     // /dismiss <finding> <reason>: a finding of the chat's review (the one a reviewer chat reviews); refused: the text stays.
     const dm = /^\/dismiss\s+(\S+)\s+([\s\S]+)$/.exec(quotesOut(quoted, value).trim())
@@ -433,6 +475,8 @@ export function useComposer(m: ComposerModel) {
     submit,
     sending,
     pendingSends,
+    asideTo,
+    setAsideTo,
   }
 }
 export type Composer = ReturnType<typeof useComposer>

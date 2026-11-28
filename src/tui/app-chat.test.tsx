@@ -368,3 +368,23 @@ test('a mid-turn send queues above the composer (not in the transcript) and /que
   await h.keys('Escape')
   await h.until('queue strip gone', (s) => !s.includes('◷ Queued'))
 })
+
+// /btw asks an aside (Session.aside): its card shows over the composer with the mock's reply, and the chat's
+// transcript gets no message; a bare /btw gives the card's keys, and d removes it.
+test('/btw shows a side question as a card out of the chat; d dismisses it', async () => {
+  const h = await appHarness()
+  await h.until('the workspaces', (s) => s.includes('Request logging'))
+  await h.keys('C-k')
+  await h.type('Long refactor')
+  await h.until('the chat in the palette', (s) => s.includes('Long refactor, many turns'))
+  await h.keys('Enter')
+  await h.until('its composer', (s) => s.includes('message (enter to send)'))
+  await send(h, '/btw what builds this repo?')
+  const s = await h.until('the card', (s) => s.includes('⑂ Side question') && s.includes('┃ what builds this repo?'))
+  expect(s).not.toMatch(/› what builds this repo\?/) // not a message of the chat
+  await send(h, '/btw')
+  await h.until('its keys', (s) => s.includes('f follow up · r return · k keep · d dismiss'))
+  h.later(400) // CONFIRM_DELAY
+  await h.keys('d')
+  await h.until('no card', (s) => !s.includes('⑂ Side question'))
+})

@@ -1,6 +1,7 @@
 import { withReply } from '../client/quotes.ts'
 import { pagerCmd } from '../client/steps.ts'
 import {
+  asidesOf,
   subagentBrief,
   returnable,
   notify,
@@ -36,7 +37,7 @@ type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickC
   & Pick<Running, 'openRun'>
   & Pick<ViewsLab, 'wsViews'>
   & Pick<Prompts, 'approveAt' | 'pendList'>
-  & Pick<Composer, 'compose' | 'drafts' | 'inputRef' | 'onText' | 'setDraft'> & {
+  & Pick<Composer, 'compose' | 'drafts' | 'inputRef' | 'onText' | 'setAsideTo' | 'setDraft'> & {
     call: Client['call']
     client: Client
     copyOut: (s: string) => void
@@ -62,6 +63,7 @@ export function chatActs(m: ChatActsModel) {
     pendList,
     pickChat,
     setOpen,
+    setAsideTo,
     setDraft,
     setPop,
     shared,
@@ -143,6 +145,28 @@ export function chatActs(m: ChatActsModel) {
         pickChat(key(host, n.id))
       }),
     )
+  }
+  // A bare /btw: the keys of the open chat's newest aside (its card under the chat). f: its follow-up from the composer;
+  // r: its answer to the chat (as a subchat's Return), then a plain subchat; k: kept as one; d: removed; o: opened.
+  const btw = () => {
+    const s = cur && asidesOf(cur.host, cur.session.id).at(-1)
+    if (!cur || !s) return notify(`✕ ${t('tui.d.btw')}`)
+    const host = cur.host.name,
+      session = s.id,
+      keep = () => call(host, 'session.configure', { session, aside: false })
+    setPop({
+      k: 'choose',
+      at: Date.now(),
+      text: `⑂ ${s.title.trim() || s.id}`,
+      hint: t('tui.btwKeys'),
+      opts: {
+        f: () => (setAsideTo(key(host, session)), focusOn('composer')),
+        ...(s.reply && { r: () => call(host, 'session.return', { session, seq: s.reply!.seq }).then(keep) }),
+        k: keep,
+        d: () => call(host, 'session.remove', { session }),
+        o: () => pickChat(key(host, session)),
+      },
+    })
   }
   const resumeLimit = () => {
     const l = cur?.session.limit
@@ -245,6 +269,7 @@ export function chatActs(m: ChatActsModel) {
         : false,
     subReturn,
     subWrite,
+    btw,
     subRead: () => (cur?.session.parent && !cur.session.readOnly ? void run(setReadOnly(true)) : false),
     subParent: () => (cur?.session.parent ? pickChat(key(cur.host.name, cur.session.parent)) : false),
     review: () => review(),

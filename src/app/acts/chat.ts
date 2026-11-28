@@ -6,10 +6,19 @@ import { AGENT_TRAITS } from '../../agents.ts'
 import { uploaded } from '../../client/attach.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import { withReply } from '../../client/quotes.ts'
-import { key, notify, recall, rows, type Key, waitingAfter, state } from '../../client/store.ts'
+import {
+  btwOf,
+  key,
+  lastLive as lastLiveOf,
+  notify,
+  recall,
+  rows,
+  type Key,
+  waitingAfter,
+  state,
+} from '../../client/store.ts'
 import { answerPlan, type PlanAct } from '../../client/tools.ts'
 import type { HostState } from '../../client/types.ts'
-import { liveEvents } from '../../hostd/handoff.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {
   type ApprovalDecision,
@@ -237,10 +246,7 @@ export function chatActs(deps: ChatDeps) {
     copy: (seq, to, project) => void run(copyAt(r, seq, to, project).then((s) => deps.pickChat(to, s))),
   })
   // The chat's newest live event; events not loaded yet are read first.
-  const lastLive = (r: Row) =>
-    Promise.resolve(
-      state.events.get(r.key) ?? deps.call(r.host.name, 'session.events', { session: r.session.id, since: 0 }),
-    ).then((evs) => liveEvents(evs).at(-1)?.seq)
+  const lastLive = (r: Row) => lastLiveOf(deps.call, r.host.name, r.session.id, r.key)
   // "Continue with…": a fork of the whole chat (at its newest live event) in a new tab; its composer picks the agent
   // before the first message.
   const continueWith = (r: Row) => void run(lastLive(r).then((seq) => seq !== undefined && forkAt(r).at('tab', seq)))
@@ -259,6 +265,22 @@ export function chatActs(deps: ChatDeps) {
             })
           ),
       ),
+    )
+  }
+  // /btw q: an aside of r (Session.aside) at its newest live event, sent q in the same call; nothing opens, its card
+  // shows under r's transcript. The draft (k) clears, and comes back if the fork fails.
+  function btw(r: Row, k: Key, q: string) {
+    const was = deps.text
+    deps.setDraft(k, '')
+    const back = () => void (deps.draftNow(k) || deps.setDraft(k, was))
+    void run(
+      lastLive(r)
+        .then((seq) =>
+          seq === undefined
+            ? back()
+            : deps.call(r.host.name, 'session.fork', { session: r.session.id, seq, sub: true, ask: q }),
+        )
+        .catch((e) => (back(), Promise.reject(e))),
     )
   }
   // ↑/↓ on the first/last line recall this chat's sent messages, back to the draft; an edit makes the recalled
@@ -378,6 +400,9 @@ export function chatActs(deps: ChatDeps) {
           })
           .then((s) => (setPrefs({ bypassNoted: true }), deps.pickChat(host, s))),
       )
+    } else if (deps.cur && !deps.bang && btwOf(deps.text) !== null) {
+      const q = btwOf(deps.text)
+      if (q && canSubchat(deps.cur.session)) btw(deps.cur, deps.cur.key, q)
     } else if (deps.cur && deps.thePlan !== undefined && !deps.bang && !deps.text.trim().startsWith('/')) {
       // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.
       planAct('deny')

@@ -278,7 +278,9 @@ export function Chat({
   quote,
   turnStat,
   pendingSend,
+  asides,
 }: {
+  asides?: ReactNode // its /btw cards (panes/aside.tsx), under the transcript, above its working row
   turnStat?: Session['turnStat'] // the running turn's files so far, beside its time
   pendingSend?: PendingSend | null // optimistic user message while upload / session.send is in flight
   quote?: QuoteActs // a selection in it: Add to chat, Reply (sel-pop.tsx)
@@ -625,6 +627,7 @@ export function Chat({
                     <Fragment key={x.c.key}>{x.c.node}</Fragment>
                   ))}
                 {showPending && pendingSend && <PendingBubble p={pendingSend} />}
+                {asides}
                 {busy && !loading && (
                   <div className="working">
                     {status !== 'working' ? <b className="mk-bang">!</b> : <span className="spin" />}

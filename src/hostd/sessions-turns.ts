@@ -28,6 +28,7 @@ import {
   TASK_CMD,
   TEXT_CAP,
   ACTIVITY,
+  ASIDE_REPLY,
   REPLY,
   type Account,
   type Adapter,
@@ -228,6 +229,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       question = open.find((e) => e.type === 'question')
     const { feedOff: _, ...row } = s,
       feedOff = mods().feedOff(s)
+    // An aside's answer, here alone (a row from the db has none): today's secrets on the whole text, then the cut, as a
+    // secret cut in two would no longer match.
+    const r = s.aside ? db.asideReply(s.id) : undefined,
+      reply = r && { seq: r.seq, text: settings.redactStored(r.text, l?.secrets).slice(0, ASIDE_REPLY) }
     return {
       ...row,
       ...(feedOff && { feedOff }),
@@ -246,6 +251,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(limits.has(s.id) && { limit: limits.of(s) }),
       ...(approval && { approval: settings.redactStored(approval, l?.secrets) }),
       ...(question && { question: settings.redactStored(question, l?.secrets) }),
+      ...(reply && { reply }),
     }
   }
 
@@ -1309,9 +1315,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const stop = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      const { binary, env } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))
+      const opts = db.sessionOpts(s.id)
+      const { binary, env } = settings.spawn(s.agent, s.workspace.projectId, opts)
       const { resume } = await Promise.race([
-        fork(at, { cwd: s.workspace.dir, binary, env, signal: stop.signal }),
+        fork(at, { cwd: s.workspace.dir, binary, env, signal: stop.signal, ...(opts.aside && { aside: true }) }),
         new Promise<never>(
           (_, no) => (timer = setTimeout(() => (stop.abort(), no(new Error('fork timed out'))), FORK_MS)),
         ),
@@ -1645,6 +1652,15 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     ) => void | Promise<void>,
   ) {
     const s = liveSession(p.session)
+    if (p.aside === false) {
+      // Keep: only the aside's flag, its agent untouched
+      if (Object.keys(p).some((k) => k !== 'session' && k !== 'aside')) throw new Error('aside changes alone')
+      const opts = db.sessionOpts(s.id)
+      delete opts.aside
+      db.setSessionOpts(s.id, opts)
+      broadcast('session', must(s.id))
+      return must(s.id)
+    }
     if (p.permission && !p.agent) throw new Error('permission changes only with agent')
     if (p.agent && !s.agentOpen)
       throw new HostError('refused', "a chat's agent changes only before its first message after a fork")
@@ -1804,6 +1820,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         itemReviewOf?: SessionId
         parent?: SessionId
         readOnly?: boolean
+        aside?: boolean
       },
     ) {
       if (!settings.agentOn(p.agent)) throw new HostError('refused', agentOffText(p.agent))
@@ -1834,6 +1851,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(link?.itemReviewOf && { itemReviewOf: link.itemReviewOf }),
         ...(link?.parent && { parent: link.parent }),
         ...(link?.readOnly && { readOnly: true }),
+        ...(link?.aside && { aside: true }),
       }) // send titles it
       // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
       // unless its source was untitled (still named as its workspace).
@@ -1946,7 +1964,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // queue: queued while msgQueue.holds, at once and again at the commit below (a turn may have begun meanwhile).
     async send(
       p: Params<'session.send'>,
-      { relay, still, origin, planFrom, told, exitPlan, limit, queue, fromQueue }: Via = {},
+      { relay, still, origin, planFrom, told, exitPlan, limit, queue, fromQueue, receipt }: Via = {},
     ) {
       await configuring.get(p.session)?.catch(() => {}) // an agent switch under way: this goes to the agent it leaves
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
@@ -2121,7 +2139,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
             ? ((l.ctxSince = lastTurn), a.send(p.text))
             : Promise.all([a.send(p.text), a.send(ctx)])
       if (relay) (await got, relay.sent())
-      else if (limit || fromQueue) await got // a queued one's failure pauses its queue (sessions-queue.ts deliver)
+      else if (limit || fromQueue || receipt) await got // a queued one's failure pauses its queue (sessions-queue.ts deliver)
       else void Promise.resolve(got).catch(() => {})
       return {}
     },

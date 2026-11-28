@@ -38,7 +38,8 @@ const cache = new Map<string, SlashCommand[]>() // by host/session or host/agent
 
 // src: a chat's own commands (session.commands), or a new chat's (agent.commands: the new-chat composer, before
 // there is a session). duckdock's own act on a chat, so only a chat lists them.
-type SlashSrc = { session: SessionId } | { agent: AgentKind; project?: ProjectId }
+// btw: the chat may have an aside (canSubchat), so /btw is listed.
+type SlashSrc = { session: SessionId; btw?: boolean } | { agent: AgentKind; project?: ProjectId }
 export function useSlash(
   call: Client['call'],
   host: string | undefined,
@@ -90,7 +91,10 @@ export function useSlash(
   )
 
   // Mid-text: the agent's commands only; duckdock's own act on the chat, so only as the whole message.
-  const own = at?.whole && src && 'session' in src ? builtins() : []
+  const own =
+    at?.whole && src && 'session' in src
+      ? [...builtins(), ...(src.btw ? [{ name: 'btw', description: t('cmd.btw'), argumentHint: t('btw.hint') }] : [])]
+      : []
   const list = (typing && shut !== at.q && slashMatches([...own, ...cmds], `/${at.q}`)) || []
   const pick = (c: SlashCommand) => {
     const head = `${text.slice(0, at!.from)}/${c.name} `

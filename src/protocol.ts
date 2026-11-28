@@ -613,6 +613,7 @@ export const ACTIVITY: ReadonlySet<SessionEvent['type']> = new Set(['user', 'tur
 // Session.said of an assistant text: its last line, at most 300 characters.
 // A chat that may have a subchat (session.fork sub): the human's own, not itself a subchat.
 export const canSubchat = (s: Pick<Session, 'kind' | 'parent'>) => s.kind === 'chat' && !s.parent
+export const ASIDE_REPLY = 4000
 export const saidOf = (text: string) => text.trim().split('\n').at(-1)!.slice(0, 300)
 
 // Who a chat worked for: the human's own, or the factory's builder, reviewer (a review's too), role or product chat.
@@ -678,6 +679,12 @@ export interface Session {
   // Its agent may not write (session.fork sub sets it; session.configure readOnly false lifts it): what its agent can
   // refuse, as a reviewer's (claude's write tools, codex's sandbox, opencode's rules, antigravity's plan mode).
   readOnly?: true
+  // A subchat made by /btw (session.fork ask): its answer shows in its parent as an aside card, out of the parent's
+  // chat. session.configure aside false keeps it as a plain subchat. reply: derived by hostd, the aside's last own
+  // assistant text (redacted as its log), its first ASIDE_REPLY characters, and its seq (session.return's); absent:
+  // none yet.
+  aside?: true
+  reply?: { text: string; seq: number }
   movedFrom?: { host: string; session: SessionId } // copied here by workspace.import; host: the client's name for it
   limit?: UsageLimit
   context?: ContextUsage // as the agent last reported it; absent until it did
@@ -982,7 +989,8 @@ export interface MovedChat {
     itemReviewOf?: SessionId
     parent?: SessionId
     readOnly?: boolean
-  } // parent, readOnly: a subchat's (Session.parent), kept when its parent moves with it; itemReviewOf: a factory reviewer of that session; reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; reviewer: as its reviewer; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
+    aside?: boolean
+  } // parent, readOnly, aside: a subchat's (Session.parent, Session.aside), kept when its parent moves with it; itemReviewOf: a factory reviewer of that session; reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; reviewer: as its reviewer; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
   movedFrom?: { host: string; session: SessionId }
   events: SessionEvent[]
 }
@@ -2671,6 +2679,7 @@ export interface Methods {
   // agent that can't switch one live restarts (resuming its session) before the next turn, after its background tasks.
   // agent: only while Session.agentOpen; the chat takes the new agent's settings (model, effort, fast, options and plan
   // as given, permission as given or its default) and the title gets the agent (handoffTitle).
+  // aside false: an aside (Session.aside) becomes a plain subchat; true is refused (only session.fork ask makes one).
   'session.configure': [ParamsOf['session.configure'], Session]
   // title: whitespace collapsed, 1-100 characters. A chat still titled with its workspace's name (made without a
   // prompt) takes its first message's first line (60 characters, redacted) instead when that is sent; a message of
@@ -2692,6 +2701,8 @@ export interface Methods {
   // workspace.create does) at the source's HEAD with its uncommitted and untracked work put back unstaged, based
   // where the source's branch is; anything failing removes it. Taken mid-turn too: the copy holds the events up to seq, the files as they are.
   // sub: a subchat of the source (Session.parent), in its workspace, read-only (Session.readOnly); not with newWorkspace.
+  // ask (sub only): an aside (Session.aside), whose first session.send of ask goes in this call; the parent's log stays
+  // as it was. A failed send removes the aside.
   'session.fork': [ParamsOf['session.fork'], Session]
   // A subchat's answer, its assistant_text at seq, waits in its parent as a message event (returned) for the human's
   // session.deliver; the subchat logs message_sent. Refused for a chat with no parent, or a parent archived or gone.
@@ -3855,12 +3866,13 @@ export interface NativeAt {
   at: string
 }
 // fork: a new agent session of src's up to and with its turn at, src left as it is; its id resumes as AdapterStart's.
-// signal: the caller gave up (a timeout); the fork stops what it spawned.
+// signal: the caller gave up (a timeout); the fork stops what it spawned. aside: an aside's fork (Session.aside),
+// kept out of the agent's own lists where it can (codex attachToSource).
 export type AdapterFactory = {
   (opts: AdapterStart): Promise<Adapter>
   fork?(
     src: NativeAt,
-    o: { cwd: string; binary?: string; env?: Record<string, string>; signal?: AbortSignal },
+    o: { cwd: string; binary?: string; env?: Record<string, string>; signal?: AbortSignal; aside?: boolean },
   ): Promise<{ resume: string }>
 }
 // Each adapter module exports one as listModels. Must not call a model; dies with signal. untrusted: cwd is

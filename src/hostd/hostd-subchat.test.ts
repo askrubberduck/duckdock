@@ -92,3 +92,60 @@ test("a chat's archive, restore and remove take its subchats with it; a subchat 
   expect(await of(alone.id)).toBeUndefined()
   c.close()
 })
+
+test("a /btw aside asks its question in the fork's call, its reply on its row; the parent's log stays; keep, dismiss, a send the agent refused", async () => {
+  let fail = false
+  // the agent refuses the question (codex's turn/start, say): Adapter.send rejects
+  const server = await start(await temp(), async (o) => {
+    const a = await fake(o)
+    return fail && o.readOnly ? { ...a, send: () => Promise.reject(new Error('turn/start refused')) } : a
+  })
+  const c = await client(server.path)
+  const s = await chat(c, await repo(), 'worktree')
+  await c.call('session.send', { session: s.id, text: 'one' })
+  await waitStatus(c, s.id, 'idle')
+  const list = () => c.call<Session[]>('session.list')
+  const evs = (id: string) => c.call<SessionEvent[]>('session.events', { session: id, since: 0 })
+  const of = async (id: string) => (await list()).find((x) => x.id === id)
+  const before = await evs(s.id)
+  const at = (await of(s.id))!.lastSeq
+
+  await expect(c.call('session.fork', { session: s.id, seq: at, ask: 'why?' })).rejects.toThrow('ask needs sub')
+  const a = await c.call<Session>('session.fork', { session: s.id, seq: at, sub: true, ask: 'why?' })
+  expect(a).toMatchObject({ parent: s.id, aside: true, readOnly: true })
+  await waitStatus(c, a.id, 'idle')
+  const answer = (await evs(a.id)).findLast((e) => e.type === 'assistant_text')!
+  expect(answer.type === 'assistant_text' && answer.text).toEndWith('why?') // the fake's echo of what it got
+  expect((await of(a.id))!.reply).toEqual({ text: (answer as { text: string }).text, seq: answer.seq })
+  expect(await evs(s.id)).toEqual(before) // no message, no handoff
+
+  // a secret set after the answer: reply redacts it as session.events does, before its cap
+  const key = 'value-of-btw-key-123'
+  const k = await c.call<Session>('session.fork', { session: s.id, seq: at, sub: true, ask: `is ${key} live?` })
+  await waitStatus(c, k.id, 'idle')
+  expect((await of(k.id))!.reply!.text).toContain(key)
+  await c.call('secret.set', { name: 'BTW_KEY', value: key })
+  expect((await of(k.id))!.reply!.text).not.toContain(key)
+  // a handler's own result (a row from the db, not withTasks) carries no reply at all
+  expect((await c.call<Session>('session.rename', { session: k.id, title: 'renamed aside' })).reply).toBeUndefined()
+  await c.call('session.remove', { session: k.id })
+
+  await expect(c.call('session.configure', { session: a.id, aside: false, readOnly: false })).rejects.toThrow(
+    'aside changes alone',
+  )
+  const kept = await c.call<Session>('session.configure', { session: a.id, aside: false })
+  expect([kept.aside, kept.reply, kept.parent]).toEqual([undefined, undefined, s.id])
+
+  const b = await c.call<Session>('session.fork', { session: s.id, seq: at, sub: true, ask: 'and?' })
+  await waitStatus(c, b.id, 'idle')
+  await c.call('session.remove', { session: b.id })
+  expect(await of(b.id)).toBeUndefined()
+
+  fail = true
+  const n = (await list()).length
+  await expect(c.call('session.fork', { session: s.id, seq: at, sub: true, ask: 'lost?' })).rejects.toThrow(
+    'turn/start refused',
+  )
+  expect((await list()).length).toBe(n)
+  c.close()
+})
