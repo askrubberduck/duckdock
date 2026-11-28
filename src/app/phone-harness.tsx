@@ -297,13 +297,19 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
       const r = e.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2;
       if (!r.width || !r.height || w.getComputedStyle(e).visibility === "hidden") return [];
       let [x0, y0, x1, y1] = [r.left, r.top, r.right, r.bottom]; // ponytail: a fixed control's clipping ancestors counted too; none in the screens measured
+      // its touch area: a pseudo box around it (style.css: the chat's and the composer's ::after, a switch's ::before), cut by what clips it
+      let [ax0, ay0, ax1, ay1] = [r.left, r.top, r.right, r.bottom];
+      for (const ps of ["::before", "::after"]) { const c = w.getComputedStyle(e, ps);
+        if (c.content !== "none" && c.position === "absolute" && c.inset !== "auto")
+          [ax0, ay0, ax1, ay1] = [Math.min(ax0, r.left + (parseFloat(c.left) || 0)), Math.min(ay0, r.top + (parseFloat(c.top) || 0)), Math.max(ax1, r.right - (parseFloat(c.right) || 0)), Math.max(ay1, r.bottom - (parseFloat(c.bottom) || 0))]; }
       for (let p = e.parentElement; p && p !== d.body; p = p.parentElement) { const s = w.getComputedStyle(p);
         if (s.overflowX === "visible" && s.overflowY === "visible") continue;
         const b = p.getBoundingClientRect(), scroller = scrolls(p) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1);
         const q = { left: b.left + p.clientLeft, top: b.top + p.clientTop, right: b.left + p.clientLeft + p.clientWidth, bottom: b.top + p.clientTop + p.clientHeight }; // what it clips to: its padding box, half-open (a hit-test on its border or far edge lands outside)
         if (cx < q.left || cx >= q.right || cy < q.top || cy >= q.bottom) // scrolled out; else clipped out, for good
           return scroller ? [] : [{ name: desc(e), x: r.x, y: r.y, w: r.width, h: r.height, tw: r.width, th: r.height, bar: false, over: false, cover: "", clip: desc(p) }];
-        if (scroller) [x0, y0, x1, y1] = [Math.max(x0, q.left), Math.max(y0, q.top), Math.min(x1, q.right), Math.min(y1, q.bottom)]; } // what a scroller shows of it; a clip's cut stays out of reach
+        if (scroller) [x0, y0, x1, y1] = [Math.max(x0, q.left), Math.max(y0, q.top), Math.min(x1, q.right), Math.min(y1, q.bottom)]; // what a scroller shows of it; a clip's cut stays out of reach
+        if (!scroller) [ax0, ay0, ax1, ay1] = [Math.max(ax0, q.left), Math.max(ay0, q.top), Math.min(ax1, q.right), Math.min(ay1, q.bottom)]; } // a scroller scrolls it into reach
       const at = d.elementFromPoint(cx, cy), own = at && (e.contains(at) || e.closest("label")?.contains(at)); // a label's own box taps its input
       const layer = !own && at && seen(at) && at.closest(over);
       // behind a screen or dialog on top of it; a full-screen layer's own control only behind another layer or a popover
@@ -312,7 +318,7 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
       if (!own && at && under(at, e)) return []; // scrolled under its scroller's sticky head
       const bar = !!e.closest(".statusbar"), mine = e.closest(layers); // a popover is no layer: it keeps above the band
       const hit = e.closest("label")?.getBoundingClientRect() ?? r; // a label taps its input: its box the target
-      return [{ name: desc(e), x: x0, y: y0, w: x1 - x0, h: y1 - y0, tw: Math.max(r.width, hit.width), th: Math.max(r.height, hit.height), bar, over: bar || !!mine && mine.getBoundingClientRect().bottom > band + 0.5, cover: own ? "" : !at ? "nothing" : (seen(at) ? "" : "invisible ") + desc(at) }]; });
+      return [{ name: desc(e), x: x0, y: y0, w: x1 - x0, h: y1 - y0, tw: Math.max(r.width, ax1 - ax0, hit.width), th: Math.max(r.height, ay1 - ay0, hit.height), bar, over: bar || !!mine && mine.getBoundingClientRect().bottom > band + 0.5, cover: own ? "" : !at ? "nothing" : (seen(at) ? "" : "invisible ") + desc(at) }]; });
     for (const s of sel) boxes[s] = [...d.querySelectorAll(s)].map((e) => { const r = e.getBoundingClientRect(), c = w.getComputedStyle(e);
       return { x: r.x, y: r.y, w: r.width, h: r.height, sw: e.scrollWidth, cw: e.clientWidth, cols: c.gridTemplateColumns, gap: c.columnGap, display: c.display }; });
     // a scroller scrolling sideways, a code block's own aside
