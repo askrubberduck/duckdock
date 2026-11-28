@@ -18,7 +18,7 @@ import {
   windowPace,
   windowTicks,
 } from '../client/models.ts'
-import { loadUsage, useDomainValue } from '../client/scope.ts'
+import { loadUsage, useDomainValue, useUp } from '../client/scope.ts'
 import { CTX_AT, ctxLevel, ctxPct, span, tokens, windowLevel as level } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
@@ -38,7 +38,8 @@ export function useUsage(
   agent: AgentKind,
   on: boolean,
 ): [AgentUsage | null, (refresh?: boolean) => void] {
-  useEffect(() => void (on && loadUsage(client.call, host, agent)), [host, agent, on])
+  const up = useUp(host)
+  useEffect(() => void (on && loadUsage(client.call, host, agent)), [host, agent, on, up])
   const u = useDomainValue('hosts', (s) => s.by[host]?.usage[agent] ?? null)
   return [u, (refresh = false) => void loadUsage(client.call, host, agent, refresh)]
 }

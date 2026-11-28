@@ -4,7 +4,7 @@ import { toInstall } from '../../client/installs.ts'
 import { dockRead } from '../../client/prefs.ts'
 import { type ProcView } from '../../client/procs.ts'
 import { rootBlocked } from '../../client/rules-edit.ts'
-import { loadStatus, loadUsage, readSettings, useDomainValue, useHostLoad } from '../../client/scope.ts'
+import { loadStatus, loadUsage, readSettings, useDomainValue, useHostLoad, useUp } from '../../client/scope.ts'
 import { hubOf, loadUpdates, state } from '../../client/store.ts'
 import { downText, type Client } from '../../client/types.ts'
 import {
@@ -43,7 +43,8 @@ export function useHostInfo(m: HostInfoModel) {
     ),
   )
   const uKey = cur && `${cur.host.name}/${cur.session.agent}`
-  useEffect(() => void (cur && loadUsage(call, cur.host.name, cur.session.agent)), [uKey])
+  const up = useUp(cur?.host.name)
+  useEffect(() => void (cur && loadUsage(call, cur.host.name, cur.session.agent)), [uKey, up])
   // The accounts popup: every connected host's every agent, read on open.
   const accountsOpen = pop?.k === 'menu' && pop.kind === 'accounts'
   const [limitHosts, setLimitHosts] = useState<Record<string, HostSettings>>({})

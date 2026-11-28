@@ -16,7 +16,7 @@ import type {
   Result,
   SettingsView,
 } from '../protocol.ts'
-import { msg, type Client } from './types.ts'
+import { downText, msg, type Client } from './types.ts'
 
 export type LoadKind = 'system' | 'procs'
 export type HostEntry = {
@@ -39,6 +39,8 @@ export type HostEntry = {
   usage: Partial<Record<AgentKind, AgentUsage>> // each agent's reading as shown (keepUsage)
   usageGood: Partial<Record<AgentKind, AgentUsage>> // each agent's last reading with windows, credits or spend
   models: Record<string, Listing> // agent.models by "agent/project"
+  fails: Record<string, number> // failed reads in a row, by what: settings, status, usage/<agent>, models/<agent/project>
+  okAt: Record<string, number> // when each last answered
 }
 // An agent's listing: models null till one landed; error: a failure while none did; until: when to ask again.
 export type Listing = { models: ModelInfo[] | null; options?: AgentOption[]; error?: string; until: number }
@@ -50,11 +52,17 @@ type HostsActions = {
   unwatch: Reduce<One>
   system: Reduce<{ host: string; s?: HostSystem; err?: string }>
   procs: Reduce<{ host: string; p?: HostProcs; err?: string }>
-  settings: Reduce<{ host: string; n: number; v?: SettingsView; err?: string }>
+  settings: Reduce<{ host: string; n: number; v?: SettingsView; err?: string; at: number }>
   status: Reduce<{ host: string; n: number; v?: HostStatus; err?: string; at: number }>
   updates: Reduce<{ host: string; v: Result<'tool.updates'> }>
-  usage: Reduce<{ host: string; agent: AgentKind; u: AgentUsage }>
-  models: Reduce<{ host: string; key: string; l: Listing }>
+  usage: Reduce<{ host: string; agent: AgentKind; u: AgentUsage; at: number }>
+  models: Reduce<{
+    host: string
+    key: string
+    at: number
+    r?: { models: ModelInfo[]; options?: AgentOption[]; error?: string }
+    err?: string
+  }>
   asked: Reduce // a read went out: its readers show it under way (scope.on); nothing folds
   reset: Reduce
 }
@@ -87,7 +95,30 @@ const BLANK: HostEntry = {
   usage: {},
   usageGood: {},
   models: {},
+  fails: {},
+  okAt: {},
 }
+// What a host answered, gone when it drops: a disconnected host shows as one (its settings and status say so, as a
+// read of them would), never with its last answers.
+const NO_ANSWERS: Partial<HostEntry> = {
+  settings: null,
+  settingsErr: '',
+  status: null,
+  statusErr: '',
+  statusAt: 0,
+  updates: null,
+  usage: {},
+  usageGood: {},
+  models: {},
+  fails: {},
+  okAt: {},
+}
+// A known answer goes after FAILS failed reads in a row, or at a failed read when it is older than STALE_MS.
+export const FAILS = 3,
+  STALE_MS = 5 * 60_000
+// agent.models is asked again LIST_TTL after an answer (hostd caches 10 min too) and LIST_RETRY after a failure.
+export const LIST_TTL = 10 * 60_000,
+  LIST_RETRY = 30_000
 const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
   system: { system: [], systemErr: '' },
   procs: { procs: null, procsLoad: [], procsErr: '' },
@@ -108,6 +139,17 @@ export const goodUsage = (u: AgentUsage) => u.windows.length > 0 || !!u.credits 
 const keepUsage = (u: AgentUsage, good: AgentUsage | undefined) =>
   goodUsage(u) || !good || (u.account?.id && good.account?.id !== u.account.id) ? u : good
 const live = (e: HostEntry, kind: LoadKind) => e.up && e.want[kind] > 0
+// a host that dropped: an answer that comes after lands nowhere
+const off = (e: HostEntry) => !e.up && e.downSince > 0
+const answered = (e: HostEntry, k: string, at: number) => ({
+  fails: { ...e.fails, [k]: 0 },
+  okAt: { ...e.okAt, [k]: at },
+})
+// A failed read of k: its count, and whether the known answer goes.
+const failed = (e: HostEntry, k: string, at: number) => {
+  const n = (e.fails[k] ?? 0) + 1
+  return { fails: { ...e.fails, [k]: n }, drop: n >= FAILS || at - (e.okAt[k] ?? 0) > STALE_MS }
+}
 
 // The timers of the host/kind pairs polled now, by "host/kind". ponytail: one poll per pair on a timer; a host.load
 // push from hostd if polling grows costly.
@@ -131,8 +173,17 @@ export const hosts = defineDomain('hosts', [], {
         if (e.up === up && s.by[name]) continue
         by ??= { ...s.by }
         by[name] = up
-          ? { ...e, up, downSince: 0 }
-          : { ...e, ...NO_LOAD.system, ...NO_LOAD.procs, up, downSince: e.up ? input.at : e.downSince }
+          ? { ...e, up, downSince: 0, settingsErr: '', statusErr: '' } // back: its pages read again, loading
+          : {
+              ...e,
+              ...NO_LOAD.system,
+              ...NO_LOAD.procs,
+              ...NO_ANSWERS,
+              settingsErr: downText(name),
+              statusErr: downText(name),
+              up,
+              downSince: e.up ? input.at : e.downSince,
+            }
       }
       return by && { by }
     }),
@@ -164,33 +215,60 @@ export const hosts = defineDomain('hosts', [], {
             : { procsErr: err ?? '' },
       ),
     ),
-    settings: reduce((s, { input: { host, n, v, err } }) =>
-      put(s, host, (e) =>
-        n <= e.settingsN ? undefined : v ? { settings: v, settingsErr: '', settingsN: n } : { settingsErr: err ?? '' },
-      ),
+    settings: reduce((s, { input: { host, n, v, err, at } }) =>
+      put(s, host, (e) => {
+        if (off(e) || n <= e.settingsN) return undefined
+        if (v) return { settings: v, settingsErr: '', settingsN: n, ...answered(e, 'settings', at) }
+        const { fails, drop } = failed(e, 'settings', at)
+        return { settingsErr: err ?? '', fails, ...(drop && { settings: null }) }
+      }),
     ),
     status: reduce((s, { input: { host, n, v, err, at } }) =>
-      put(s, host, (e) =>
-        n <= e.statusN
-          ? undefined
-          : v
-            ? { status: v, statusErr: '', statusN: n, statusAt: at }
-            : { statusErr: err ?? '' },
-      ),
+      put(s, host, (e) => {
+        if (off(e) || n <= e.statusN) return undefined
+        if (v) return { status: v, statusErr: '', statusN: n, statusAt: at, ...answered(e, 'status', at) }
+        const { fails, drop } = failed(e, 'status', at)
+        return { statusErr: err ?? '', fails, ...(drop && { status: null, statusAt: 0 }) }
+      }),
     ),
-    updates: reduce((s, { input: { host, v } }) => put(s, host, () => ({ updates: v }))),
-    usage: reduce((s, { input: { host, agent, u } }) =>
+    updates: reduce((s, { input: { host, v } }) => put(s, host, (e) => (off(e) ? undefined : { updates: v }))),
+    // at: this client's clock, for FAILS and STALE_MS; fetchedAt is hostd's (an error reading's is this client's)
+    usage: reduce((s, { input: { host, agent, u, at } }) =>
       put(s, host, (e) => {
         // a read answered from hostd's cache after a newer push lands nowhere
-        if (u.fetchedAt < (e.usage[agent]?.fetchedAt ?? 0)) return undefined
+        if (off(e) || (!u.error && u.fetchedAt < (e.usage[agent]?.fetchedAt ?? 0))) return undefined
+        const k = `usage/${agent}`
+        if (u.error) {
+          const { fails, drop } = failed(e, k, at)
+          if (drop) {
+            const { [agent]: _, ...usageGood } = e.usageGood
+            return { usage: { ...e.usage, [agent]: u }, usageGood, fails }
+          }
+          return { usage: { ...e.usage, [agent]: keepUsage(u, e.usageGood[agent]) }, fails }
+        }
         const good = goodUsage(u) ? u : e.usageGood[agent]
         return {
           usage: { ...e.usage, [agent]: keepUsage(u, good) },
           usageGood: good ? { ...e.usageGood, [agent]: good } : e.usageGood,
+          ...answered(e, k, at),
         }
       }),
     ),
-    models: reduce((s, { input: { host, key, l } }) => put(s, host, (e) => ({ models: { ...e.models, [key]: l } }))),
+    // A listing's answer; a failure keeps what was listed (its error shows while nothing is) until it goes (FAILS).
+    models: reduce((s, { input: { host, key, at, r, err } }) =>
+      put(s, host, (e) => {
+        if (off(e)) return undefined
+        const k = `models/${key}`
+        if (r) return { models: { ...e.models, [key]: { ...r, until: at + LIST_TTL } }, ...answered(e, k, at) }
+        const { fails, drop } = failed(e, k, at),
+          was = e.models[key]
+        const l: Listing =
+          was?.models && !drop
+            ? { models: was.models, ...(was.options && { options: was.options }), until: at + LIST_RETRY }
+            : { models: null, ...(err && { error: err }), until: at + LIST_RETRY }
+        return { models: { ...e.models, [key]: l }, fails }
+      }),
+    ),
     asked: reduce({}),
     reset: reduce({ by: {} }),
   },
