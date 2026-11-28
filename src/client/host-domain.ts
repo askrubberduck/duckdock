@@ -4,7 +4,16 @@
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
-import type { HostLoad, HostProcs, HostStatus, HostSystem, Result, SettingsView } from '../protocol.ts'
+import type {
+  AgentKind,
+  AgentUsage,
+  HostLoad,
+  HostProcs,
+  HostStatus,
+  HostSystem,
+  Result,
+  SettingsView,
+} from '../protocol.ts'
 import { msg, type Client } from './types.ts'
 
 export type LoadKind = 'system' | 'procs'
@@ -25,6 +34,8 @@ export type HostEntry = {
   statusN: number
   statusAt: number // when status landed
   updates: Result<'tool.updates'> | null // the last tool.updates answer (its error inside)
+  usage: Partial<Record<AgentKind, AgentUsage>> // each agent's reading as shown (keepUsage)
+  usageGood: Partial<Record<AgentKind, AgentUsage>> // each agent's last reading with windows, credits or spend
 }
 type HostsState = { by: Record<string, HostEntry> }
 type One = { host: string; kind: LoadKind }
@@ -37,6 +48,7 @@ type HostsActions = {
   settings: Reduce<{ host: string; n: number; v?: SettingsView; err?: string }>
   status: Reduce<{ host: string; n: number; v?: HostStatus; err?: string; at: number }>
   updates: Reduce<{ host: string; v: Result<'tool.updates'> }>
+  usage: Reduce<{ host: string; agent: AgentKind; u: AgentUsage }>
   reset: Reduce
 }
 
@@ -65,6 +77,8 @@ const BLANK: HostEntry = {
   statusN: 0,
   statusAt: 0,
   updates: null,
+  usage: {},
+  usageGood: {},
 }
 const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
   system: { system: [], systemErr: '' },
@@ -79,6 +93,12 @@ const put = (s: HostsState, host: string, f: (e: HostEntry) => Partial<HostEntry
     p = f(e)
   return p && { by: { ...s.by, [host]: { ...e, ...p } } }
 }
+// A usage reading with something to show: its windows, credits or spend.
+export const goodUsage = (u: AgentUsage) => u.windows.length > 0 || !!u.credits || !!u.spent
+// The reading shown: the last good one of the same account (or of none: an error) while the new one is empty or
+// failed, so the limits do not blink out; else the new one.
+const keepUsage = (u: AgentUsage, good: AgentUsage | undefined) =>
+  goodUsage(u) || !good || (u.account?.id && good.account?.id !== u.account.id) ? u : good
 const live = (e: HostEntry, kind: LoadKind) => e.up && e.want[kind] > 0
 
 // The timers of the host/kind pairs polled now, by "host/kind". ponytail: one poll per pair on a timer; a host.load
@@ -151,6 +171,17 @@ export const hosts = defineDomain('hosts', [], {
       ),
     ),
     updates: reduce((s, { input: { host, v } }) => put(s, host, () => ({ updates: v }))),
+    usage: reduce((s, { input: { host, agent, u } }) =>
+      put(s, host, (e) => {
+        // a read answered from hostd's cache after a newer push lands nowhere
+        if (u.fetchedAt < (e.usage[agent]?.fetchedAt ?? 0)) return undefined
+        const good = goodUsage(u) ? u : e.usageGood[agent]
+        return {
+          usage: { ...e.usage, [agent]: keepUsage(u, good) },
+          usageGood: good ? { ...e.usageGood, [agent]: good } : e.usageGood,
+        }
+      }),
+    ),
     reset: reduce({ by: {} }),
   },
   watch: {

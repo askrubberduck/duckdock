@@ -1111,6 +1111,8 @@ export function connect(client: Client, seen?: SeenStore) {
   opened = (k) => void (subscribed.has(k) || read(k))
   client.on((u) => {
     if (u.type === 'hosts') return sync(u)
+    if (u.type === 'usage')
+      return void scope.emit('hosts.usage', { host: u.host, agent: u.agent, u: u.usage }).catch(console.error)
     if (u.type === 'notice') {
       if (u.host) return void notify(u.text)
       // serve's own (a refusal): it says why, not "reconnecting", and goes like that one on reconnect.

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { billingParts, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
+import { goodUsage } from '../client/host-domain.ts'
 import { usd } from '../client/look.ts'
 import {
   BAR_TICKS,
@@ -17,7 +18,8 @@ import {
   windowPace,
   windowTicks,
 } from '../client/models.ts'
-import { CTX_AT, ctxLevel, ctxPct, span, tokens, windowLevel as level, msg } from '../client/store.ts'
+import { loadUsage, useDomainValue } from '../client/scope.ts'
+import { CTX_AT, ctxLevel, ctxPct, span, tokens, windowLevel as level } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
@@ -28,39 +30,17 @@ import { Popover } from './ui/menu.tsx'
 import { Confirm, IconButton } from './ui/ui.tsx'
 
 // Usage display.
-// The agent's usage, fetched on open (hostd caches 60 s) and kept live by usage notifications. The last
-// reading with windows, credits or spend seen per host/agent shows at once while the fetch runs (switching chats),
-// and stays when a later fetch of the same account (or of none: an error) fails or comes back empty.
-const seen = new Map<string, AgentUsage>()
-
-const good = (u: AgentUsage) => u.windows.length > 0 || !!u.credits || !!u.spent
-const sameAccount = (a: AgentUsage, b: AgentUsage) => !b.account?.id || a.account?.id === b.account.id
-
+// The agent's usage from the hosts domain, read on open (hostd caches 60 s) and kept live by usage notifications
+// (client/store.ts); the domain keeps the last good reading of the same account while a later one is empty or failed.
 export function useUsage(
   client: Client,
   host: string,
   agent: AgentKind,
   on: boolean,
 ): [AgentUsage | null, (refresh?: boolean) => void] {
-  const [u, set] = useState<{ k: string; u: AgentUsage } | null>(null)
-  const setU = (x: { k: string; u: AgentUsage }) => {
-    if (good(x.u)) seen.set(x.k, x.u)
-    const old = seen.get(x.k)
-    set(good(x.u) || !old || !sameAccount(old, x.u) ? x : { k: x.k, u: old })
-  }
-  const k = `${host}/${agent}`
-  const get = (refresh = false) =>
-    void client.call(host, 'agent.usage', { agent, ...(refresh && { refresh }) }).then(
-      (r) => setU({ k, u: r }),
-      (e) => setU({ k, u: { windows: [], error: msg(e), fetchedAt: Date.now() } }),
-    )
-  useEffect(() => void (on && get()), [k, on])
-  useEffect(
-    () =>
-      client.on((x) => void (x.type === 'usage' && x.host === host && x.agent === agent && setU({ k, u: x.usage }))),
-    [k],
-  )
-  return [u?.k === k ? u.u : (seen.get(k) ?? null), get]
+  useEffect(() => void (on && loadUsage(client.call, host, agent)), [host, agent, on])
+  const u = useDomainValue('hosts', (s) => s.by[host]?.usage[agent] ?? null)
+  return [u, (refresh = false) => void loadUsage(client.call, host, agent, refresh)]
 }
 
 // When the usage was read; live: usage notifications keep it current.
@@ -325,7 +305,7 @@ export function ContextChip({
                     <Lcd pct={w.usedPercent} />
                   </div>
                 ))}
-                {!good(u) && <div className="dim small">{usageNote(u)}</div>}
+                {!goodUsage(u) && <div className="dim small">{usageNote(u)}</div>}
               </>
             )}
           </Cell>

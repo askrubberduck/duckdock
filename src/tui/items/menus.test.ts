@@ -312,7 +312,7 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       uKey: `local/${d.cur.session.agent}`,
       now: Date.now(),
     },
-    { setPop: d.setPop, call: d.call, run: d.run, setUsage: none },
+    { setPop: d.setPop, call: d.call, run: d.run },
   )
   const compact = by(usage, 'compact the conversation')
   expect(compact.right).toBe('/compact')

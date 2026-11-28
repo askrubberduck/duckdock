@@ -4,7 +4,7 @@ import { toInstall } from '../../client/installs.ts'
 import { dockRead } from '../../client/prefs.ts'
 import { type ProcView } from '../../client/procs.ts'
 import { rootBlocked } from '../../client/rules-edit.ts'
-import { loadStatus, readSettings, useDomainValue, useHostLoad } from '../../client/scope.ts'
+import { loadStatus, loadUsage, readSettings, useDomainValue, useHostLoad } from '../../client/scope.ts'
 import { hubOf, loadUpdates, state } from '../../client/store.ts'
 import { downText, type Client } from '../../client/types.ts'
 import {
@@ -32,19 +32,17 @@ type HostInfoModel = Pick<Nav, 'cur' | 'pop'> & { call: Client['call']; client: 
 // The chat's agent's plan limits, and the host popup's machine, missing tools and writing style.
 export function useHostInfo(m: HostInfoModel) {
   const { call, client, cur, pop } = m
-  // Plan limits of the chat's agent ("host/agent"), for the status bar: fetched on switching chats (hostd
-  // caches 60 s), kept live by usage notifications.
-  const [usage, setUsage] = useState<Record<string, AgentUsage>>({})
+  // Plan limits by "host/agent" from the hosts domain, for the status bar: the chat's agent's read on switching chats
+  // (hostd caches 60 s), kept live by usage notifications (client/store.ts).
+  const usage = useDomainValue('hosts', (s) =>
+    Object.fromEntries(
+      Object.entries(s.by).flatMap(([h, e]) =>
+        AGENTS.flatMap((a): [string, AgentUsage][] => (e.usage[a] ? [[`${h}/${a}`, e.usage[a]]] : [])),
+      ),
+    ),
+  )
   const uKey = cur && `${cur.host.name}/${cur.session.agent}`
-  useEffect(() => {
-    if (!cur) return
-    let live = true
-    call(cur.host.name, 'agent.usage', { agent: cur.session.agent }).then(
-      (u) => live && setUsage((m) => ({ ...m, [uKey!]: u })),
-      () => {},
-    )
-    return () => void (live = false)
-  }, [uKey])
+  useEffect(() => void (cur && loadUsage(call, cur.host.name, cur.session.agent)), [uKey])
   // The accounts popup: every connected host's every agent, read on open.
   const accountsOpen = pop?.k === 'menu' && pop.kind === 'accounts'
   const [limitHosts, setLimitHosts] = useState<Record<string, HostSettings>>({})
@@ -62,12 +60,7 @@ export function useHostInfo(m: HostInfoModel) {
   }, [accountsOpen])
   useEffect(() => {
     if (!accountsOpen) return
-    for (const h of state.hosts.filter((h) => h.connected))
-      for (const a of AGENTS)
-        call(h.name, 'agent.usage', { agent: a }).then(
-          (u) => setUsage((m) => ({ ...m, [`${h.name}/${a}`]: u })),
-          () => {},
-        )
+    for (const h of state.hosts.filter((h) => h.connected)) for (const a of AGENTS) void loadUsage(call, h.name, a)
   }, [accountsOpen])
   // the host popup's writing style row: the host's own (none: as on every host) and the one its chats get
   const [style, setStyle] = useState<{ host: string; own?: Style; eff: Style } | null>(null)
@@ -190,14 +183,9 @@ export function useHostInfo(m: HostInfoModel) {
     )
     return () => ((on = false), clearInterval(id))
   }, [sysHost, again])
-  useEffect(
-    () => client.on((u) => void (u.type === 'usage' && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))),
-    [],
-  )
 
   return {
     usage,
-    setUsage,
     uKey,
     limitHosts,
     limitDock,

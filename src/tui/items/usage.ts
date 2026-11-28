@@ -9,6 +9,7 @@ import {
   windowPace,
   windowTicks,
 } from '../../client/models.ts'
+import { loadUsage } from '../../client/scope.ts'
 import { CTX_AT, ctxLevel, ctxPct, notify, span, tokens, WINDOW_AT, windowLevel } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { locale, t } from '../../i18n/index.ts'
@@ -77,12 +78,7 @@ export function limitRows(u: AgentUsage, now: number, indent = ''): Item[] {
 // The usage popup's rows: the chat's context and its agent's plan limits, then compact and refresh.
 export function usageItems(
   { cur, usage, uKey, now }: { cur: Cur | undefined; usage: Usage; uKey: string | undefined; now: number },
-  {
-    setPop,
-    call,
-    run,
-    setUsage,
-  }: { setPop: SetPop; call: Client['call']; run: Run; setUsage: (f: (m: Usage) => Usage) => void },
+  { setPop, call, run }: { setPop: SetPop; call: Client['call']; run: Run },
 ): Item[] {
   if (!cur) return []
   const u = usage[uKey!],
@@ -91,7 +87,6 @@ export function usageItems(
   const L = (left: string, fg: string = C.text) => line(left, fg)
   const host = cur.host.name,
     sid = cur.session.id,
-    k = uKey!,
     agent = cur.session.agent,
     status = cur.session.status
   return [
@@ -151,8 +146,7 @@ export function usageItems(
       left: t('tui.refreshRow'),
       right: '',
       keep: true,
-      run: () =>
-        run(call(host, 'agent.usage', { agent, refresh: true }).then((u) => setUsage((m) => ({ ...m, [k]: u })))),
+      run: () => run(loadUsage(call, host, agent, true)),
     },
   ]
 }
