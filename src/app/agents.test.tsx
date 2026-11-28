@@ -8,19 +8,32 @@ import { createMockClient } from '../client/mock.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { TYPESAFE_KEY } from '../protocol.ts'
-import { AgentBody, HostsTable, TypeSafe } from './agents.tsx'
+import { AgentBody, HostsTable, TypeSafeRow } from './agents.tsx'
 import { all, html, settle } from './factory-harness.tsx'
 import { Chip } from './ui/menu.tsx'
 
-// The TypeSafe tab: its chip no key, then key set once the key is saved as the host secret; model and URL saved to HostSettings.typesafe.
+// A host's row and its open body (TypeSafe), both rendered by hand: all() walks props, not components.
+function rowAndBody(client: never, h: never): ReactNode {
+  const row = TypeSafeRow({ client, h })
+  const body = all(row).find((e) => typeof e.type === 'function' && e.type.name === 'TypeSafe')!
+  return [row, (body.type as (p: unknown) => ReactNode)(body.props)]
+}
+
+// The TypeSafe tab's host row: its chip no key, then key set once the key is saved as the host secret; model and URL
+// saved to HostSettings.typesafe.
 test('TypeSafe tab: key set by secret.set, model and base URL by setHost typesafe', async () => {
   const mock = createMockClient(),
     patches: unknown[] = []
-  const client = { call: mock.call } as never,
+  const client = {
+      call: (host: string, m: string, p: any) => (
+        m === 'settings.setHost' && patches.push(p.patch),
+        mock.call(host, m as never, p as never)
+      ),
+    } as never,
     h = { name: 'local', connected: true } as never
   let el: ReactNode
   function Host() {
-    el = TypeSafe({ client, h, hs: {}, setHost: async (p) => void patches.push(p) })
+    el = rowAndBody(client, h)
     return <text>typesafe</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
@@ -50,9 +63,10 @@ test('TypeSafe tab: a failed typesafe.models keeps the text field and shows the 
         m === 'typesafe.models' ? Promise.resolve({ models: [], error: 'HTTP 403' }) : mock.call(host, m as never, p),
     } as never,
     h = { name: 'local', connected: true } as never
+  await mock.call('local', 'settings.setHost', { patch: { typesafe: { model: 'jev-9' } } })
   let el: ReactNode
   function Host() {
-    el = TypeSafe({ client, h, hs: { typesafe: { model: 'jev-9' } }, setHost: async () => {} })
+    el = rowAndBody(client, h)
     return <text>typesafe</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
