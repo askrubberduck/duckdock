@@ -243,6 +243,51 @@ test("a ticket_edit's approval waits for its ticket's read and carries it (befor
   }
 })
 
+test("an open ask the agent closes closes at once, past a ticket_edit's read; a queued one goes in the log with its close, never open", async () => {
+  const read = Promise.withResolvers<void>(),
+    decided: unknown[] = []
+  const c = await chat(
+    {},
+    {
+      spec: () => undefined,
+      drop() {},
+      who: () => undefined,
+      decided: (...a) => void decided.push(a),
+      before: async () => (await read.promise, { key: 'DD-74', title: 'Old', body: 'old' }),
+    },
+  )
+  const stored = () => c.events().stored
+  const resolved = () => stored().filter((e) => e.type === 'approval_resolved')
+  try {
+    c.opts.emit({ type: 'approval_request', id: 'w', tool: 'write', input: {} })
+    await until(() => stored().some((e) => e.type === 'approval_request'))
+    c.opts.emit({ type: 'approval_request', id: 'e', tool: 'mcp__duckdock__ticket_edit', input: { key: 'DD-74' } })
+    c.opts.emit({ type: 'turn_complete' }) // a turn end queued between: the closes after it still count
+    c.opts.emit({ type: 'approval_request', id: 'b', tool: 'write', input: { sub: true } }) // a background sub-agent's
+    c.opts.emit({ type: 'approval_request', id: 'f', tool: 'mcp__duckdock__ticket_edit', input: { key: 'DD-75' } })
+    c.opts.emit({ type: 'ask_closed', id: 'w', allowed: true }) // opencode's TUI allowed it while the read runs
+    c.opts.emit({ type: 'ask_closed', id: 'e', allowed: true }) // allowed on the agent's side while queued
+    c.opts.emit({ type: 'ask_closed', id: 'b' }) // withdrawn while queued, f's read after it
+    await until(() => resolved().length === 1)
+    expect(resolved()[0]).toMatchObject({ id: 'w', decision: 'allow', by: 'agent' })
+    await expect(c.approve('w', 'deny')).rejects.toThrow(/no pending approval/) // the human's answer cannot overwrite it
+    read.resolve()
+    await until(() => stored().some((e) => e.type === 'approval_request' && e.id === 'f'))
+    // each queued one closed: its ask, then at once its close, so no client could answer it
+    for (const [x, decision] of [
+      ['e', 'allow'],
+      ['b', 'deny'],
+    ] as const) {
+      const at = stored().findIndex((e) => e.type === 'approval_request' && e.id === x)
+      expect(stored()[at + 1]).toMatchObject({ type: 'approval_resolved', id: x, decision, by: 'agent' })
+      await expect(c.approve(x, 'deny')).rejects.toThrow(/no pending approval/)
+    }
+    expect(decided).toEqual([[expect.any(String), 'e', true]]) // its edit's call may run on its read
+  } finally {
+    await c.close()
+  }
+})
+
 test("a sub-agent's block goes out with its parent; its own text ends it, the main thread's does not, and so does its call's result", async () => {
   const c = await chat({})
   try {

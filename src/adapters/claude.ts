@@ -756,7 +756,15 @@ export function claudeOptions(
   const ask = (id: string, questions: Question[], signal: AbortSignal) => {
     const answer = new Promise<string[][] | null>((r) => {
       asked.set(id, (a) => (asked.delete(id), r(a)))
-      signal.addEventListener('abort', () => asked.get(id)?.(null), { once: true })
+      // the CLI withdrew it (an interrupt, its own end of the call): closed unanswered
+      signal.addEventListener(
+        'abort',
+        () => {
+          const a = asked.get(id)
+          if (a) (a(null), opts.emit({ type: 'ask_closed', id }))
+        },
+        { once: true },
+      )
     })
     opts.emit({ type: 'question', id, questions })
     return answer
@@ -855,7 +863,14 @@ export function claudeOptions(
       const always = grant && alwaysOf(grant)
       const decision = new Promise<{ d: ApprovalDecision; m?: string; stop?: boolean }>((r) => {
         pending.set(id, (d, m, stop) => r({ d, m, stop }))
-        signal.addEventListener('abort', () => (pending.delete(id), r({ d: 'deny' })), { once: true })
+        signal.addEventListener(
+          'abort',
+          () => {
+            if (pending.delete(id)) opts.emit({ type: 'ask_closed', id })
+            r({ d: 'deny' })
+          },
+          { once: true },
+        )
       })
       // reason: why the CLI asks (a bypass chat asks rarely), shown as codex's input.reason, unless the tool has its own
       // (factory_decide's); the tool gets toolInput alone

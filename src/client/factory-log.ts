@@ -35,8 +35,8 @@ export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] }
     if ((m = /^provider: ([\s\S]*); waiting$/.exec(r)))
       return [[`${WAIT_GLYPH} ${t('factory.journal.wait')}`, 'warn'], ...tail(m[1]!.replace(/\s+/g, ' '))]
     if (r === 'question asked') return [[`? ${t('factory.journal.asked')}`, 'warn'], ...tail('')]
-    if ((m = /^question (answered|declined) after (\d+)m$/.exec(r)))
-      return [[t(`factory.journal.${m[1] as 'answered' | 'declined'}`, { m: m[2]! }), 'dim'], ...tail('')]
+    if ((m = /^question (answered|declined|withdrawn) after (\d+)m$/.exec(r)))
+      return [[t(`factory.journal.${m[1] as 'answered' | 'declined' | 'withdrawn'}`, { m: m[2]! }), 'dim'], ...tail('')]
     // a merge wait (factory-release mergeStep): its fact, gh's merge failed, or its facts unread (a ticket, reviews)
     if (l.from === 'pr' && l.to === 'pr' && (m = /^waits for ([\s\S]*)$|^(failed|waits): ([\s\S]*)$/.exec(r)))
       return m[1] !== undefined

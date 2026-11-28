@@ -3,7 +3,8 @@
 // turn, which waits at permission.asked for a reply (a "reject" plays the recorded rejection). The prompt "loop" sends
 // one malformed event, then automatic compactions until interrupted. "question": the recorded question turn (2.2.5),
 // which waits at form.created for a reply (a cancel plays the recorded dismissal). "seq"/"par": one shell call that asks twice
-// (external_directory, then shell), one ask at a time or both at once; "twice": two shell calls asking for echo; "edit": a ticket_edit call and its ask. Each request is appended to $FAKE_OPENCODE_LOG.
+// (external_directory, then shell), one ask at a time or both at once; "twice": two shell calls asking for echo; "edit": a ticket_edit call and its ask; "withdraw": two asks and a form that opencode itself closes (one ask allowed) (permission.replied,
+// form.cancelled: its own TUI's answer, an interrupt's rejection), shapes as 2.3.2 sends them. Each request is appended to $FAKE_OPENCODE_LOG.
 // A session update with a title echoes session.renamed.
 // FAKE_OPENCODE_SESSIONS: a json file of { info, messages } by session id, which GET /api/session/:id and its message
 // pages (oldest first; the cursor is an index) answer.
@@ -106,6 +107,17 @@ const server = Bun.serve({
     if (pathname === `/api/session/${SID}/prompt`) {
       if (body.text.startsWith("/hello")) return new Response("sent as a prompt", { status: 400 });
       if (body.text === "seq" || body.text === "par" || body.text === "twice") setTimeout(() => asks(body.text), 10);
+      else if (body.text === "withdraw") setTimeout(async () => {
+        event("session.execution.started", {});
+        void ask(ASKS.a);
+        void ask(ASKS.b);
+        event("form.created", { form: { id: "frm_w", sessionID: SID, title: "Questions", fields: [{ key: "q0", title: "Go on?", type: "string", options: [{ value: "Yes", label: "Yes" }] }] } });
+        await Bun.sleep(50);
+        event("permission.replied", { requestID: "per_a", reply: "reject" });
+        event("permission.replied", { requestID: "per_b", reply: "once" });
+        event("form.cancelled", { id: "frm_w" });
+        event("session.execution.succeeded", {});
+      }, 10);
       else if (body.text === "edit") setTimeout(async () => { // duckdock's ticket_edit: its call, then its ask, whose metadata has no arguments
         event("session.execution.started", {});
         event("session.tool.input.started", { id: "call_ed", name: "duckdock_ticket_edit" });

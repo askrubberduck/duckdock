@@ -370,6 +370,8 @@ export const codexNotification = z.discriminatedUnion('method', [
   }),
   note('thread/started', { thread: obj({ id: s, agentNickname: s.nullish(), agentRole: s.nullish() }) }),
   note('thread/closed', {}),
+  // A request of codex's that no longer waits: answered, or withdrawn (its turn or its thread ended, an input it timed out).
+  note('serverRequest/resolved', { requestId: z.union([n, s]) }),
   note('item/started', { item: codexItem }),
   note('item/completed', { item: codexItem }),
 ])
@@ -632,6 +634,10 @@ export const ocEvent = z.discriminatedUnion('type', [
   }),
   ocEv('shell.exited', { id: s, exit: n.nullish(), status: s.nullish() }),
   ocEv('form.created', { form: obj({ id: s, sessionID: s.nullish(), fields: list(ocFormField) }) }),
+  // an ask's end, whoever answered it: duckdock, opencode's own TUI, or opencode itself (an interrupt rejects its asks)
+  ocEv('form.replied', { id: s }),
+  ocEv('form.cancelled', { id: s }),
+  ocEv('permission.replied', { requestID: s, reply: z.enum(['once', 'always', 'reject']) }),
   ocEv('mcp.status.changed', { server: s }), // its serve's own servers: no session; /api/mcp tells the state
   ocEv('permission.asked', {
     id: s,

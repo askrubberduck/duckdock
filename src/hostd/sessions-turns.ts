@@ -131,6 +131,8 @@ interface Live {
   titling?: object // the pending auto-title call; a rename clears it, so its answer is dropped
   naming?: Promise<void> // the agent-side renames, one at a time (nameAgent)
   reviewing?: Set<string> // the asks the reviewer reads now, by id: a turn's end drops them
+  interrupted?: Set<string> // the asks open at the human's interrupt: the agent's close of one is the human's decline
+  closed?: Map<string, boolean> // asks the agent closed while still queued (a ticket_edit's read), allowed or not
   reviews?: boolean[] // an auto chat's reviewer answers since the human last reset it, newest last; true: a deny
   autoStop?: 'row' | 'window' // Session.autoStop
 }
@@ -538,15 +540,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (text) (l.held ??= []).push(text)
     const left = deadOf(l)
     if (e && left.length) return (setStatus(id, turnStatus(l)), '')
-    for (const { ev } of left) {
-      l.asks.delete(ev.id)
-      append(
-        id,
-        ev.type === 'question'
-          ? { type: 'answered', id: ev.id, answers: null }
-          : { type: 'approval_resolved', id: ev.id, decision: 'deny' },
-      )
-    }
+    for (const { ev } of left) closeAsk(id, l, ev)
     const held = (l.held ?? []).join('\n\n')
     l.held = undefined
     if (held) return held
@@ -660,14 +654,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           .then(() => read(id, e.input, e.id).catch(() => null))
           .then((before) => {
             if (!db.has(id)) return
-            if (before !== 'busy') return handle(id, l, before ? { ...ask, before } : ask)
+            if (before !== 'busy' || l.closed?.has(e.id))
+              return handle(id, l, before && before !== 'busy' ? { ...ask, before } : ask)
             // another edit of that ticket is open here: its call must be the one that comes, so this one is refused unasked
             void l.adapter?.then((a) => a.approve(e.id, 'deny', BUSY_EDIT))
             append(id, { type: 'error', message: `ticket_edit refused: ${BUSY_EDIT}` })
           }),
       )
     }
-    if (l.ending) track(l, id, l.ending.then(run))
+    // an open ask the agent closed closes at once: queued, a human's answer meanwhile would log a decision not taken
+    const atOnce = e.type === 'ask_closed' && (l.asks.has(e.id) || !!l.reviewing?.has(e.id))
+    if (e.type === 'ask_closed' && !atOnce && l.ending) (l.closed ??= new Map()).set(e.id, !!e.allowed)
+    if (l.ending && !atOnce) track(l, id, l.ending.then(run))
     else {
       const r = run()
       if (r) track(l, id, r)
@@ -732,6 +730,36 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       a.approve(e.id, d, d === 'deny' ? `denied by the human's reviewer: risk ${r.risk}` : undefined),
     )
   }
+  // The agent withdrew an open ask: it closes as the agent's answer. One under review never reached the log; one the
+  // human answered meanwhile is gone already.
+  function askClosed(id: SessionId, l: Live, ask: string, allowed: boolean) {
+    if (l.reviewing?.delete(ask)) return
+    const a = l.asks.get(ask)
+    if (!a || a.dead) return
+    closeAsk(id, l, a.ev, allowed || !l.interrupted?.has(ask) ? 'agent' : undefined, allowed)
+    setStatus(id, turnStatus(l))
+  }
+  // A queued ask the agent closed before it came up (Live.closed): in the log with its close, never open.
+  function closedEarly(id: SessionId, l: Live, e: Extract<AdapterEvent, { type: 'approval_request' | 'question' }>) {
+    const allowed = l.closed?.get(e.id)
+    if (allowed === undefined) return false
+    l.closed!.delete(e.id)
+    const ev = append(id, e)
+    if (ev.type === 'approval_request' || ev.type === 'question') closeAsk(id, l, ev, 'agent', allowed)
+    return true
+  }
+  // An open ask closed without the human's answer: denied (allow: allowed on the agent's side) or declined. by: who
+  // closed it, when not the human.
+  function closeAsk(id: SessionId, l: Live, ev: Ask, by?: 'agent', allow = false) {
+    l.asks.delete(ev.id)
+    if (l.edits?.delete(ev.id)) mcp?.decided?.(id, ev.id, allow)
+    append(
+      id,
+      ev.type === 'question'
+        ? { type: 'answered', id: ev.id, answers: null, ...(by && { by }) }
+        : { type: 'approval_resolved', id: ev.id, decision: allow ? 'allow' : 'deny', ...(by && { by }) },
+    )
+  }
   // The human's own message or allow starts the reviewer again where it stopped.
   const reviewAgain = (id: SessionId, l: Live | undefined) => {
     if (!l?.reviews) return
@@ -748,6 +776,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return
     }
     if (e.type === 'turn_complete') return endTurn(id, e)
+    if (e.type === 'ask_closed') return askClosed(id, l, e.id, !!e.allowed)
     if (e.type === 'usage_limit') return hitLimit(id, l, e)
     if (e.type === 'error' && limits.has(id)) l.limitFailed = true
 
@@ -817,6 +846,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           message: `${e.tool} asked for approval with a scope too large to show (${(n / (1 << 20)).toFixed(1)} MB): denied`,
         })
       }
+      if (closedEarly(id, l, e)) return
       // The project's permission rules answer it before the human (a plan and a ticket_edit are always the human's):
       // the call and the rule's answer stay in the log; ask goes on to the human.
       const ours = planOf(e) === undefined && bareToolName(e.tool) !== 'ticket_edit'
@@ -865,6 +895,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           message: `the agent asked a question too large to show (${(n / (1 << 20)).toFixed(1)} MB): declined`,
         })
       }
+      if (closedEarly(id, l, e)) return
     }
     if (e.type === 'output') return liveOut(id, e.id, e.chunk, l.secrets)
     if (e.type === 'delta') {
@@ -943,6 +974,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const accP = l.account,
       started = l.started // this turn's: a restart during the awaits below sets the next one's
     l.asks.clear()
+    l.interrupted = undefined // l.closed stays: its asks may still be queued behind this end
     l.reviewing?.clear() // a review under way: its answer goes nowhere, the turn's asks went with it
     callsEnd(l)
     l.editCalls = undefined
@@ -1249,6 +1281,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   async function stopAdapter(id: SessionId, reason: StopReason) {
     const l = lives.get(id)
     l?.asks.clear() // dead ones too, no adapter holding them
+    if (l) l.closed = undefined
     const p = l?.adapter
     if (!l || !p) return
     const n = bgCount(l)
@@ -2131,6 +2164,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       msgQueue.pause(p.session) // first: the idle it brings drains nothing
       if (l) dismissProposal(p.session, l)
       if (l && deadOf(l).length) await deadReply(p.session, l) // declined: their turn ends
+      // the live ones: those the adapter's interrupt drops (its ask_closed) are the human's declines; one it keeps (a
+      // background sub-agent's) waits on
+      if (l) l.interrupted = new Set(l.asks.keys())
       await (await l?.adapter)?.interrupt()
       return {}
     },
@@ -2253,7 +2289,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       setStatus(p.session, turnStatus(l)) // others still wait
       const a = await l.adapter
       a.approve(p.id, decision, steer ? undefined : p.message, p.to ? true : undefined)
-      if (p.to) (stopShells(p.session), await a.interrupt())
+      if (p.to) (stopShells(p.session), (l.interrupted = new Set(l.asks.keys())), await a.interrupt())
       // An agent that takes no message mid-turn gets it after the turn, from the queue.
       if (steer) {
         const s = db.get(p.session)

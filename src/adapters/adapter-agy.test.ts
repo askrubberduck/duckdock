@@ -451,20 +451,26 @@ test("antigravity: a queued send's checkpoint waits for the previous turn's end"
     expect(seq).toEqual(['before', 'complete', 'before', 'complete'])
   }))
 
-// An ask open in the chat when the turn is interrupted or agy stopped is answered cancelled.
+// An ask open in the chat when the turn is interrupted or agy stopped is answered cancelled; an interrupt closes it in
+// the chat at once (a stop's chat drops its asks with the adapter).
 for (const how of ['interrupt', 'stop'] as const)
   test(`antigravity: a ${how} answers an open ask cancelled`, () =>
     withAgy(async (sent) => {
-      const asked = Promise.withResolvers<void>()
+      const asked = Promise.withResolvers<string>(),
+        closed: string[] = []
       const a = await antigravity({
         cwd: tmpdir(),
         permission: 'ask',
-        emit: (e) => e.type === 'approval_request' && asked.resolve(),
+        emit: (e) => (
+          e.type === 'approval_request' && asked.resolve(e.id),
+          e.type === 'ask_closed' && closed.push(e.id)
+        ),
         beforeTool: async () => {},
       })
       void a.send('edit')
-      await asked.promise
+      const id = await asked.promise
       await a[how]()
+      expect(closed).toEqual(how === 'interrupt' ? [id] : [])
       if (how === 'interrupt') await a.stop()
       const answers = (await sent()).filter((m) => m.answer).map((m) => m.result.outcome)
       expect(answers.length).toBeGreaterThan(0) // an ask agy sends after the cancel is cancelled at once

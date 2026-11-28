@@ -815,10 +815,24 @@ export const codex: AdapterFactory = async (opts) => {
   const others = new Map<string, string>() // the sub-agents' running turns: thread -> turn id
   const never = new Set<string>() // neverKey of each "never" answer, refused unasked until this adapter stops
   const asked = new Map<string, (a: string[][] | null) => void>() // question resolvers by id (null: declined)
-  const ask = (id: string, questions: Question[]) => {
+  // codex's open requests, from their arrival till answered: id -> its ask's id (null: not asked yet). One codex
+  // resolves first (serverRequest/resolved) is gone from it: its ask is closed and no reply goes.
+  const open = new Map<number | string, string | null>()
+  const ask = (rpc: number | string, id: string, questions: Question[]) => {
     const answer = new Promise<string[][] | null>((r) => asked.set(id, r))
+    open.set(rpc, id)
     opts.emit({ type: 'question', id, questions })
     return answer
+  }
+  function withdrawn(rpc: number | string) {
+    const id = open.get(rpc)
+    open.delete(rpc)
+    if (!id) return
+    pending.get(id)?.('deny')
+    pending.delete(id)
+    asked.get(id)?.(null)
+    asked.delete(id)
+    opts.emit({ type: 'ask_closed', id })
   }
 
   // Questions are asked in bypass too: they are no permission prompts. An empty answers map is codex's decline.
@@ -833,9 +847,11 @@ export const codex: AdapterFactory = async (opts) => {
       write({ id, error: { code: -32602, message: `duckdock: ${(e as Error).message}` } }) // answered, so codex never waits on it
       throw e
     }
+    if (!open.has(id)) return // withdrawn before it was read
     if (r?.method === 'item/tool/requestUserInput') {
       const qs = r.params.questions
       const a = await ask(
+        id,
         r.params.itemId,
         qs.map((q) => ({
           ...(q.header && { header: q.header }),
@@ -845,6 +861,7 @@ export const codex: AdapterFactory = async (opts) => {
           ...(q.isSecret && { secret: true }),
         })),
       )
+      if (!open.has(id)) return
       return write({
         id,
         result: { answers: a ? Object.fromEntries(qs.map((q, i) => [q.id, { answers: a[i] ?? [] }])) : {} },
@@ -854,7 +871,8 @@ export const codex: AdapterFactory = async (opts) => {
     // Another server's form (duckdock's own are approvals); a url one stays refused.
     if (!a && r?.method === 'mcpServer/elicitation/request' && r.params.mode === 'form') {
       const { requestedSchema, message } = r.params
-      const ans = await ask(crypto.randomUUID(), schemaQuestions(requestedSchema, message ?? ''))
+      const ans = await ask(id, crypto.randomUUID(), schemaQuestions(requestedSchema, message ?? ''))
+      if (!open.has(id)) return
       return write({
         id,
         result: ans
@@ -868,6 +886,7 @@ export const codex: AdapterFactory = async (opts) => {
     if (key && never.has(key)) d = 'deny'
     else if (opts.permission === 'ask') {
       const decision = new Promise<ApprovalDecision>((r) => pending.set(a.id, r))
+      open.set(id, a.id)
       opts.emit({
         type: 'approval_request',
         id: a.id,
@@ -877,6 +896,7 @@ export const codex: AdapterFactory = async (opts) => {
         ...(a.prefix && { prefix: a.prefix }),
       })
       d = await decision
+      if (!open.has(id)) return
       if (d === 'never' && key) never.add(key)
     }
     write({ id, result: decisionReply(d, a) })
@@ -999,6 +1019,7 @@ export const codex: AdapterFactory = async (opts) => {
   }
   function onNotification(n: CodexNotification) {
     const { method, params } = n
+    if (method === 'serverRequest/resolved') return withdrawn(params.requestId) // a sub-agent's too
     // another thread's running turn (a sub-agent's, at any depth): a shared stop interrupts each
     const other = typeof params.threadId === 'string' && params.threadId !== threadId ? params.threadId : undefined
     if (other && method === 'turn/started') others.set(other, params.turn.id)
@@ -1119,8 +1140,12 @@ export const codex: AdapterFactory = async (opts) => {
     owns: (t) => t === threadId || subs.has(t) || kids.has(t),
     adopt: (t) => void kids.add(t),
     starting: () => !threadId,
-    request: (id, method, params) =>
-      void onRequest(id, method, params).catch((e) => opts.emit({ type: 'error', message: `codex: ${e.message}` })),
+    request: (id, method, params) => {
+      open.set(id, null)
+      void onRequest(id, method, params)
+        .catch((e) => opts.emit({ type: 'error', message: `codex: ${e.message}` }))
+        .finally(() => open.delete(id))
+    },
     notification: (method, params) => {
       const n = noteOf(method, params)
       if (n) onNotification(n)
@@ -1285,7 +1310,7 @@ export const codex: AdapterFactory = async (opts) => {
       else throw new Error(`codex: no running task ${id}`)
     },
     async interrupt() {
-      for (const id of [...asked.keys()]) adapter.answer(id, null)
+      for (const id of [...asked.keys()]) (adapter.answer(id, null), opts.emit({ type: 'ask_closed', id }))
       if (turn) await call('turn/interrupt', { threadId, turnId: await turn })
     },
     approve(id: string, decision: ApprovalDecision) {

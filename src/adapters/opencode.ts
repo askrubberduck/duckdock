@@ -857,6 +857,14 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       forms.set(f.id, f)
       return opts.emit({ type: 'question', id: f.id, questions: formQuestions(f) })
     }
+    // One duckdock did not answer (it forgets its own first) is closed: opencode's allow (its TUI's, a rule an
+    // "always" added) as allowed, else unanswered.
+    if (ev.type === 'permission.replied' || ev.type === 'form.replied' || ev.type === 'form.cancelled') {
+      const id = ev.type === 'permission.replied' ? ev.data.requestID : ev.data.id
+      if (!pending.delete(id) && !forms.delete(id)) return
+      const allowed = ev.type === 'permission.replied' && ev.data.reply !== 'reject'
+      return opts.emit({ type: 'ask_closed', id, ...(allowed && { allowed }) })
+    }
     if (ev.type === 'permission.asked') {
       const q = ev.data
       if (!q.sessionID || !ours(st, q.sessionID)) return
@@ -1092,7 +1100,9 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       cancel.abort()
       cancel = new AbortController()
       const own = [...forms].filter(([, f]) => (f.sessionID ?? st.sid) === st.sid)
-      await Promise.all(own.map(([id, f]) => (forms.delete(id), cancelForm(id, f))))
+      await Promise.all(
+        own.map(([id, f]) => (forms.delete(id), opts.emit({ type: 'ask_closed', id }), cancelForm(id, f))),
+      )
       if (st.busy) await api('POST', `/api/session/${st.sid}/interrupt`)
     },
     // A sub-agent's background task (its session): its interrupted run ends the task as stopped.

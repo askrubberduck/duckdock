@@ -179,7 +179,7 @@ function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answered'> }) 
               name={ans ? 'check' : 'x'}
               size={12}
             />
-            {t(ans ? 'q.answered' : 'q.declined')}
+            {t(ans ? 'q.answered' : end.by === 'agent' ? 'perm.withdrawn' : 'q.declined')}
           </>
         )}
       </div>

@@ -618,9 +618,20 @@ export { implementPlan, planOf } from '../protocol.ts'
 export const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.match(/^[-*+]\s/gm)?.length ?? 0
 // A plan block's head: "Plan · 3 steps", once answered with its outcome: "· approved" (this chat runs it), "· handed
 // off" (the chat of the approval_resolved's to runs it) or "· denied".
-export function planHead(plan: string, ans?: { decision: ApprovalDecision; to?: SessionId }) {
+export function planHead(plan: string, ans?: { decision: ApprovalDecision; to?: SessionId; by?: string }) {
   const n = planSteps(plan),
-    how = ans && t(ans.to ? 'ap.planHanded' : ans.decision === 'deny' ? 'ap.planDenied' : 'ap.planApproved')
+    deny = ans?.decision === 'deny',
+    how =
+      ans
+      && t(
+        ans.to
+          ? 'ap.planHanded'
+          : deny && ans.by === 'agent'
+            ? 'perm.withdrawn'
+            : deny
+              ? 'ap.planDenied'
+              : 'ap.planApproved',
+      )
   return `${t('ap.planTitle')}${n ? ` · ${tn('count.steps', n)}` : ''}${how ? ` · ${how}` : ''}`
 }
 // The chats this one's plans were handed off to: their handoff events show on the plan's block, not as rows.
