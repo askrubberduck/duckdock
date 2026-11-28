@@ -20,6 +20,8 @@ import type { BrowserProfile, DockRead, Lab, OpenLinks } from './prefs.ts'
 
 // A refusal's text: an Error's message, else the value itself.
 export const msg = (e: unknown) => String((e as Error)?.message ?? e)
+// conn's refusal of a call to a host that is down
+export const downText = (host: string) => `${host} is disconnected`
 
 export interface HostState {
   name: string

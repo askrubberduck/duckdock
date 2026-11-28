@@ -49,9 +49,7 @@ const offs = ttlCache<Promise<AgentKind[]>>(LIST_RETRY, 100)
 const offNow = new Map<string, AgentKind[]>()
 export function offOn(call: Client['call'], host: string): AgentKind[] {
   void offs
-    .once(host, false, () =>
-      Promise.resolve(readSettings(call, host)).then((v) => AGENTS.filter((a) => !agentOn(v.host, a))),
-    )
+    .once(host, false, () => readSettings(call, host).then((v) => AGENTS.filter((a) => !agentOn(v.host, a))))
     .then((l) => {
       if (offNow.get(host)?.join() === l.join()) return
       offNow.set(host, l)

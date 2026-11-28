@@ -72,8 +72,6 @@ const live = (e: HostEntry, kind: LoadKind) => e.up && e.want[kind] > 0
 // The timers of the host/kind pairs polled now, by "host/kind". ponytail: one poll per pair on a timer; a host.load
 // push from hostd if polling grows costly.
 const timers = new Map<string, ReturnType<typeof setInterval>>()
-let gen = 0 // a timer's own number: a reply to a pair's earlier timer lands nowhere
-const gens = new Map<string, number>()
 
 export const hosts = defineDomain('hosts', [], {
   state: { by: {} },
@@ -141,12 +139,11 @@ export const hosts = defineDomain('hosts', [], {
           .flatMap(([h, e]) => (['system', 'procs'] as const).filter((k) => live(e, k)).map((k) => `${h}/${k}`))
           .sort(),
       (keys, _prev, ctx) => {
-        for (const [k, id] of timers) if (!keys.includes(k)) (clearInterval(id), timers.delete(k), gens.delete(k))
+        for (const [k, id] of timers) if (!keys.includes(k)) (clearInterval(id), timers.delete(k))
         for (const k of keys) {
           if (timers.has(k)) continue
           const host = k.slice(0, k.lastIndexOf('/')),
             kind = k.slice(k.lastIndexOf('/') + 1) as LoadKind
-          const mine = ++gen
           const read = async () => {
             if (!call) return
             let x: { s?: HostSystem; p?: HostProcs; err?: string }
@@ -159,10 +156,11 @@ export const hosts = defineDomain('hosts', [], {
             } catch (e) {
               x = { err: msg(e) }
             }
-            if (gens.get(k) === mine) await ctx.emit(`hosts.${kind}`, { host, ...x }).catch(() => {})
+            // a reply to a pair's earlier timer lands nowhere
+            if (timers.get(k) === id) await ctx.emit(`hosts.${kind}`, { host, ...x }).catch(() => {})
           }
-          gens.set(k, mine)
-          timers.set(k, setInterval(read, EVERY[kind]))
+          const id = setInterval(read, EVERY[kind])
+          timers.set(k, id)
           void read()
         }
       },
