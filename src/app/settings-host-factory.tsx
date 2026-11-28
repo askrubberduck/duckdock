@@ -37,7 +37,7 @@ import {
 } from '../client/factory-keys.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
 import { configOf, slotOf } from '../client/models.ts'
-import { loadModels, peekModels, useHostReads } from '../client/scope.ts'
+import { loadModels, peekModels } from '../client/scope.ts'
 import { hostProjects } from '../client/sidebar.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -88,7 +88,6 @@ export function FactoryPage({
   copy?: { key: string | null; repo?: (patch: unknown) => Promise<unknown> }
   dock?: DockSettings
 }) {
-  useHostReads() // the model listings the effort cells read
   const host = h.name,
     projects = hostProjects(h)
   const [picked, setPid] = useState<ProjectId | ''>(

@@ -4,8 +4,16 @@ import { toInstall } from '../../client/installs.ts'
 import { dockRead } from '../../client/prefs.ts'
 import { type ProcView } from '../../client/procs.ts'
 import { rootBlocked } from '../../client/rules-edit.ts'
-import { loadStatus, loadUsage, readSettings, useDomainValue, useHostLoad, useUp } from '../../client/scope.ts'
-import { hubOf, loadUpdates, state } from '../../client/store.ts'
+import {
+  loadStatus,
+  loadUsage,
+  readSettings,
+  useDomainValue,
+  useHostLoad,
+  useUp,
+  loadUpdates,
+} from '../../client/scope.ts'
+import { hubOf, state } from '../../client/store.ts'
 import { downText, type Client } from '../../client/types.ts'
 import {
   AGENTS,
