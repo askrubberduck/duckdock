@@ -293,8 +293,10 @@ test("background ends: an agent's or command's second result is an entry of its 
     ['r', 'b'],
     '1 tool use',
   ])
-  // a text after a background command whose end did not come in the turn says the agent waits: it folds in
-  const bg = (end: boolean) =>
+  // A text after a background command whose end has not come says the agent waits: it folds in while the turn runs.
+  // Once the turn ends, its last text is the answer and stays below the group, the command running or not (the
+  // human, 2026-11-28; #768 folded a finished turn's answer too).
+  const bg = (end: boolean, done: boolean) =>
     collapse(
       groupTurns(
         evs(
@@ -305,12 +307,16 @@ test("background ends: an agent's or command's second result is an entry of its 
           res('3'),
           ...(end ? [res('3')] : []),
           { type: 'assistant_text', text: 'tests run' },
-          { type: 'turn_end', turn: 1 },
+          ...(done ? [{ type: 'turn_end' as const, turn: 1 }] : []),
         ),
       )[0]!,
     )
-  expect(kinds(bg(false))).toEqual(['group'])
-  expect(kinds(bg(true))).toEqual(['group', 'text'])
+  expect([bg(false, false), bg(true, false), bg(false, true), bg(true, true)].map(kinds)).toEqual([
+    ['group'],
+    ['group', 'text'],
+    ['group', 'text'],
+    ['group', 'text'],
+  ])
 })
 
 test('subagents: steps nest under the Agent call, also past its turn (a codex child); its approval is a row until answered', () => {
