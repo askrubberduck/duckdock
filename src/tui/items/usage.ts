@@ -1,22 +1,23 @@
 import {
   creditsText,
-  CTX_GRID,
+  gaugeTicks,
   paceText,
   resetText,
   spentText,
   usageNote,
-  windowGrid,
   windowLabel,
+  windowPace,
+  windowTicks,
 } from '../../client/models.ts'
-import { ctxLevel, ctxPct, notify, span, tokens, windowLevel } from '../../client/store.ts'
+import { CTX_AT, ctxLevel, ctxPct, notify, span, tokens, WINDOW_AT, windowLevel } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { locale, t } from '../../i18n/index.ts'
-import { midTurn, type AgentUsage, type UsageWindow } from '../../protocol.ts'
-import { gaugeText } from '../keys.ts'
+import { midTurn, type AgentUsage } from '../../protocol.ts'
 import { C } from '../views.tsx'
-import type { Cur, Item, Run, SetPop } from './pop.ts'
+import type { Cell, Cur, Item, Run, SetPop } from './pop.ts'
 
 type Usage = Record<string, AgentUsage> // by "host/agent" (uKey)
+const CTX_TICKS = 10
 
 const lvl = (l: string) => (l === 'err' ? C.err : l === 'warn' ? C.warn : C.text)
 export const line = (left: string, fg: string = C.text, indent = ''): Item => ({
@@ -25,19 +26,49 @@ export const line = (left: string, fg: string = C.text, indent = ''): Item => ({
   fg,
   keep: true,
 })
-// A reading's plan windows as gauges (by hour or day), each with its pace and reset; its credits, else why none.
+// A tick's colour by its heat (client gaugeTicks), rounded to a step: text, warn, err.
+export const heatColor = (h: number) => [C.text, C.warn, C.err][Math.round(h)]!
+// A gauge as coloured cells (client gaugeTicks): ▮ lit, ▯ the one pct falls inside, · the rest, each by its heat;
+// the mark ┃ in the accent.
+export function gaugeSpans(pct: number | null, n: number, at: readonly [number, number], mark?: number | null): Cell[] {
+  const out: [string, string][] = []
+  for (const k of gaugeTicks(pct, n, at, mark)) {
+    const [g, fg] = k.mark
+      ? ['┃', C.accent]
+      : k.on
+        ? ['▮', heatColor(k.heat)]
+        : k.half
+          ? ['▯', heatColor(k.heat)]
+          : ['·', C.faint]
+    const last = out.at(-1)
+    if (last?.[1] === fg) last[0] += g
+    else out.push([g, fg])
+  }
+  return out
+}
+const pctText = (p: number | null) => (p === null ? '?' : `${Math.round(p)}%`).padStart(4)
+// A reading's plan windows as gauges (3 ticks an hour, 2 a day; ┃ the window's time now), each with its pace and
+// reset; its credits, else why none.
 export function limitRows(u: AgentUsage, now: number, indent = ''): Item[] {
   const w = Math.max(...u.windows.map((y) => windowLabel(y.label).length))
-  const g = (x: UsageWindow) => gaugeText(x.usedPercent, windowGrid(x.label))
-  const gw = Math.max(...u.windows.map((y) => g(y).length))
+  const gw = Math.max(...u.windows.map((y) => windowTicks(y.label)))
   return [
-    ...u.windows.map((x) =>
-      line(
-        `${windowLabel(x.label).padEnd(w)} ${g(x).padEnd(gw)} ${(x.usedPercent === null ? '?' : `${Math.round(x.usedPercent)}%`).padStart(4)}  ${[paceText(x, now), x.resetsAt && resetText(x.resetsAt, now)].filter(Boolean).join(' · ')}`,
-        lvl(windowLevel(x)),
-        indent,
-      ),
-    ),
+    ...u.windows.map((x): Item => {
+      const fg = lvl(windowLevel(x)),
+        n = windowTicks(x.label),
+        tail = `  ${[paceText(x, now), x.resetsAt && resetText(x.resetsAt, now)].filter(Boolean).join(' · ')}`
+      return {
+        ...line(`${windowLabel(x.label).padEnd(w)} ${pctText(x.usedPercent)}${tail}`, fg, indent),
+        lines: [
+          [
+            [`${indent}${windowLabel(x.label).padEnd(w)} `, fg],
+            ...gaugeSpans(x.usedPercent, n, WINDOW_AT, windowPace(x, now)),
+            [`${' '.repeat(gw - n)} ${pctText(x.usedPercent)}`, fg],
+            [tail, C.dim],
+          ],
+        ],
+      }
+    }),
     ...(u.credits ? [line(`${t('usage.credits')}  ${creditsText(u.credits)}`, C.text, indent)] : []),
     ...(!u.windows.length && !u.credits ? [line(usageNote(u), C.dim, indent)] : []),
   ]
@@ -64,10 +95,23 @@ export function usageItems(
     agent = cur.session.agent,
     status = cur.session.status
   return [
-    L(
-      `${t('ctx.title')}  ${c ? `${gaugeText(pct, CTX_GRID)} ${tokens(c.used)} / ${tokens(c.window)} (${pct}%)` : '—'}`,
-      c ? lvl(ctxLevel(pct)) : C.text,
-    ),
+    c
+      ? {
+          ...L(`${t('ctx.title')}  ${tokens(c.used)} / ${tokens(c.window)} (${pct}%)`, lvl(ctxLevel(pct))),
+          lines: [
+            [
+              [`${t('ctx.title')}  `, C.text],
+              ...gaugeSpans(
+                pct,
+                CTX_TICKS,
+                CTX_AT,
+                c.compactAt && c.compactAt < c.window ? c.compactAt / c.window : null,
+              ),
+              [` ${tokens(c.used)} / ${tokens(c.window)} (${pct}%)`, lvl(ctxLevel(pct))],
+            ],
+          ],
+        }
+      : L(`${t('ctx.title')}  —`),
     L(
       `${!c ? t('ctx.none') : c.compactAt ? t('ctx.untilCompact', { n: tokens(Math.max(0, c.compactAt - c.used)) }) : t('ctx.left', { n: tokens(Math.max(0, c.window - c.used)) })} · ${t('ctx.age', { d: span(now - cur.session.createdAt) })}`,
       C.dim,

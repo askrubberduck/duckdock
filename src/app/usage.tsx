@@ -6,18 +6,18 @@ import { AGENT_TRAITS } from '../agents.ts'
 import { billingParts, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
 import { usd } from '../client/look.ts'
 import {
-  CTX_GRID,
+  BAR_TICKS,
   creditsText,
   paceText,
   primaryWindows,
   spentText,
   resetText,
   usageNote,
-  windowGrid,
   windowLabel,
   windowPace,
+  windowTicks,
 } from '../client/models.ts'
-import { ctxLevel, ctxPct, span, tokens, windowLevel as level, msg } from '../client/store.ts'
+import { CTX_AT, ctxLevel, ctxPct, span, tokens, windowLevel as level, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
@@ -69,19 +69,21 @@ const updatedText = (u: AgentUsage) =>
     time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }),
   }) + (u.live ? ` · ${t('usage.live')}` : '')
 
-// A window's gauge: grouped by its hours (3 segments each) or days (2 each), its time passed under them.
+// A window's gauge: 3 ticks an hour or 2 a day; its accent tick where the window's time is now.
 function WindowGauge({ w }: { w: UsageWindow }) {
+  const pace = windowPace(w)
   return (
     <Gauge
       pct={w.usedPercent}
       label={windowLabel(w.label)}
-      {...windowGrid(w.label)}
-      pace={windowPace(w)}
+      n={windowTicks(w.label)}
+      mark={pace}
+      markTip={pace === null ? undefined : t('usage.passedShare', { n: Math.round(pace * 100) })}
     />
   )
 }
 
-// The accounts card's limits: a row a window, its pace and reset under the gauge; then the credits.
+// The accounts card's limits: a row a window (name, gauge, percent, reset), its pace under the gauge; then the credits.
 function Meters({ u }: { u: AgentUsage }) {
   const c = u.credits
   const pct = c && c.used !== undefined && c.limit ? (c.used / c.limit) * 100 : null
@@ -95,10 +97,8 @@ function Meters({ u }: { u: AgentUsage }) {
           <span className="meter-label">{windowLabel(w.label)}</span>
           <WindowGauge w={w} />
           <Lcd pct={w.usedPercent} />
-          <span className="meter-under dim small">
-            <span>{paceText(w)}</span>
-            <span>{w.resetsAt ? resetText(w.resetsAt) : ''}</span>
-          </span>
+          <span className="meter-reset dim small">{w.resetsAt ? resetText(w.resetsAt) : ''}</span>
+          <span className="meter-under dim small">{paceText(w)}</span>
         </div>
       ))}
       {c && (
@@ -237,27 +237,25 @@ export function ContextChip({
                 ))}
             </div>
             {c ? (
-              <>
-                <div className={`ctx-val level ${ctxLevel(pct!)}`}>
-                  <Lcd pct={pct} />
-                  <span className="ctx-tok">
-                    <Icon
-                      name="binary"
-                      size={12}
-                    />
-                    {tokens(c.used)}
-                    <span className="dim"> / {tokens(c.window)}</span>
-                  </span>
-                </div>
+              <div className={`ctx-row level ${ctxLevel(pct!)}`}>
                 <Gauge
                   pct={pct}
                   label={`${t('ctx.title')} · ${ctxHint}`}
-                  {...CTX_GRID}
+                  n={BAR_TICKS}
+                  at={CTX_AT}
                   mark={c.compactAt && c.compactAt < c.window ? c.compactAt / c.window : undefined}
                   markTip={c.compactAt ? t('ctx.compactAt', { n: tokens(c.compactAt) }) : undefined}
-                  className={`level ${ctxLevel(pct!)}`}
                 />
-              </>
+                <Lcd pct={pct} />
+                <span className="ctx-tok">
+                  <Icon
+                    name="binary"
+                    size={12}
+                  />
+                  {tokens(c.used)}
+                  <span className="dim"> / {tokens(c.window)}</span>
+                </span>
+              </div>
             ) : (
               <div className="ctx-val dim">—</div>
             )}
