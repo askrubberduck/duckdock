@@ -5,7 +5,7 @@ import { basename, join } from 'node:path'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, canSteerQueued } from '../agents.ts'
 import { HANDLE_HELD_MS, handleFor, heldHandles, renamed } from '../ducks.ts'
 import type { Lifetime } from '../lifetime.ts'
 import { MAX_SEND } from '../params-schema.ts'
@@ -2031,7 +2031,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // The commit: from here to startTurn nothing awaits, so the queue's decision holds.
       if (still && !still()) return {}
       if (queue && msgQueue.holds(s.id)) return msgQueue.enqueue(s, p, pics, docs)
-      if (fromQueue?.steer && midTurn(sendStatus(must(s.id))) && !AGENT_TRAITS[s.agent].steersMidTurn)
+      if (fromQueue?.steer && !canSteerQueued({ agent: s.agent, status: sendStatus(must(s.id)) }))
         throw new HostError('busy', `${s.agent} takes a message after its turn`)
       limits.beforeSend(must(s.id), { limit, origin, relay, told })
       dismissProposal(s.id, l) // after still: a dropped send leaves the plan open
