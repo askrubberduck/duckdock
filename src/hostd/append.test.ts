@@ -68,6 +68,7 @@ async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof cre
     sent,
     approved,
     approve: (id: string, decision: 'allow' | 'deny' | 'always') => sessions.approve({ session: s.id, id, decision }),
+    stop: () => sessions.stopAll(), // its adapter stopped, the db open
     close: async () => (await sessions.stopAll(), db.close()),
   }
 }
@@ -319,6 +320,39 @@ test("an open ask the agent closes closes at once, past a ticket_edit's read; a 
     await until(() => stored().some((e) => e.type === 'approval_request' && e.id === 'z'))
     expect(resolved().some((e) => e.id === 'z')).toBe(false)
     await c.approve('z', 'allow')
+  } finally {
+    await c.close()
+  }
+})
+
+test("a ticket_edit the agent's side allowed during its read is logged as allowed, its adapter stopped meanwhile", async () => {
+  const read = Promise.withResolvers<void>(),
+    decided: unknown[] = [],
+    reads: string[] = []
+  const c = await chat(
+    {},
+    {
+      spec: () => undefined,
+      drop() {},
+      who: () => undefined,
+      decided: (...a) => void decided.push(a),
+      before: async (_s, _i, ask) => (reads.push(ask), await read.promise, { key: 'DD-74', title: 'Old', body: 'old' }),
+    },
+  )
+  try {
+    c.opts.emit({ type: 'approval_request', id: 'e', tool: 'mcp__duckdock__ticket_edit', input: { key: 'DD-74' } })
+    await until(() => reads.length === 1)
+    c.opts.emit({ type: 'ask_closed', id: 'e', allowed: true }) // opencode's TUI allowed it: its call may run now
+    expect(decided).toEqual([[expect.any(String), 'e', true]])
+    const stopped = c.stop() // the human's Stop while the read runs (it clears the adapter's state, then waits for it)
+    await Bun.sleep(50) // the stop has cleared the adapter's state
+    read.resolve()
+    await stopped
+    await until(() => c.events().stored.some((e) => e.type === 'approval_resolved'))
+    expect(c.events().stored.filter((e) => e.type === 'approval_request' || e.type === 'approval_resolved')).toEqual([
+      expect.objectContaining({ type: 'approval_request', id: 'e' }),
+      expect.objectContaining({ type: 'approval_resolved', id: 'e', decision: 'allow', by: 'agent' }),
+    ])
   } finally {
     await c.close()
   }

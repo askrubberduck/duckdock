@@ -85,6 +85,8 @@ const BUSY_EDIT =
 
 type Ask = Extract<SessionEvent, { type: 'approval_request' | 'question' }>
 type Resolved = Extract<AgentEvent, { type: 'approval_resolved' | 'answered' }>
+// A queued ask (Live.queued) and the agent's close of it, if one came before it came up
+type Queued = { id: string; closed?: { allowed: boolean } }
 interface Live {
   adapter?: Promise<Adapter>
   pid?: number // the agent's own process (AdapterStart.agentPid, spawned)
@@ -135,11 +137,10 @@ interface Live {
   // the asks the reviewer reads now, by id (its verdict answers that very ask, never a later one under its id): a turn's
   // end drops them
   reviewing?: Map<string, Extract<AdapterEvent, { type: 'approval_request' }>>
-  // the asks emitted behind the queue (Live.ending) and not handled yet, by id, how many: a close is kept for them alone
-  queued?: Map<string, number>
+  // the asks emitted behind the queue (Live.ending, a ticket_edit's read) and not come up yet, in order: each its own
+  // record, which its queued run holds, so the agent's close of it is applied when it comes up whatever happens between
+  queued?: Queued[]
   interrupted?: Set<string> // the asks open at the human's interrupt: the agent's close of one is the human's decline
-  // asks the agent closed while still queued (a ticket_edit's read), allowed or not: as long as that queue (track)
-  closed?: Map<string, boolean[]> // each queued ask's close in order: two asks under one id keep two
   reviews?: boolean[] // an auto chat's reviewer answers since the human last reset it, newest last; true: a deny
   autoStop?: 'row' | 'window' // Session.autoStop
 }
@@ -648,37 +649,40 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     l.agentId = a.agentSessionId
   }
 
-  // Live.queued: one more ask under id behind the queue, or one less as it comes up
-  const queue = (l: Live, ask: string) => (l.queued ??= new Map()).set(ask, (l.queued.get(ask) ?? 0) + 1)
-  function unqueue(l: Live, ask: string) {
-    const n = (l.queued?.get(ask) ?? 0) - 1
-    if (n > 0) l.queued!.set(ask, n)
-    else l.queued?.delete(ask)
+  // Live.queued: an ask goes behind the queue, its record kept by its run; it comes up, the record goes
+  const queue = (l: Live, ask: string): Queued => {
+    const q = { id: ask }
+    ;(l.queued ??= []).push(q)
+    return q
   }
+  const unqueue = (l: Live, q: Queued) => void (l.queued = l.queued?.filter((x) => x !== q))
   function onEvent(id: SessionId, e: AdapterEvent) {
     const l = lives.get(id)
     if (!l) return
     l.last = Date.now()
-    const run = () => (db.has(id) ? handle(id, l, e) : undefined)
+    const ask = e.type === 'approval_request' || e.type === 'question'
+    const q = ask && l.ending ? queue(l, e.id) : undefined
+    const run = () => (q && unqueue(l, q), db.has(id) ? handle(id, l, e, q) : undefined)
     // A ticket_edit's question waits for its ticket's read (trackers.ts before), the events after it queued behind. It
     // offers no "always": every edit is asked, so each call is its open question's (trackers.ts).
     if (e.type === 'approval_request' && mcp?.before && bareToolName(e.tool) === 'ticket_edit') {
       const read = mcp.before.bind(mcp),
-        { always: _, ...ask } = e
+        { always: _, ...edit } = e,
+        rec = q ?? queue(l, e.id)
       ;(l.edits ??= new Set()).add(e.id)
-      queue(l, e.id)
       return track(
         l,
         id,
         (l.ending ?? Promise.resolve())
           // one the agent closed meanwhile needs no read: no hold, its call (if allowed) runs as an unasked one
-          .then(() => (l.closed?.has(e.id) ? null : read(id, e.input, e.id).catch(() => null)))
+          .then(() => (rec.closed ? null : read(id, e.input, e.id).catch(() => null)))
           .then((before) => {
+            unqueue(l, rec)
             if (!db.has(id)) return
-            if (before !== 'busy' || l.closed?.has(e.id))
-              return handle(id, l, before && before !== 'busy' ? { ...ask, before } : ask)
+            // closed meanwhile: logged without the read, which may show the ticket after its edit
+            if (rec.closed) return handle(id, l, edit, rec)
+            if (before !== 'busy') return handle(id, l, before ? { ...edit, before } : edit)
             // another edit of that ticket is open here: its call must be the one that comes, so this one is refused unasked
-            unqueue(l, e.id)
             void l.adapter?.then((a) => a.approve(e.id, 'deny', BUSY_EDIT))
             append(id, { type: 'error', message: `ticket_edit refused: ${BUSY_EDIT}` })
           }),
@@ -686,12 +690,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
     // an open ask the agent closed closes at once: queued, a human's answer meanwhile would log a decision not taken
     const atOnce = e.type === 'ask_closed' && (l.asks.has(e.id) || !!l.reviewing?.has(e.id))
-    if ((e.type === 'approval_request' || e.type === 'question') && l.ending) queue(l, e.id)
-    // a close of an ask still queued is kept for it; one of no ask here (answered, dropped) is nobody's
-    if (e.type === 'ask_closed' && !atOnce && l.queued?.has(e.id)) {
-      ;(l.closed ??= new Map()).set(e.id, [...(l.closed.get(e.id) ?? []), !!e.allowed])
-      // a ticket_edit the agent's side allowed: its call may come before its read ends (trackers.ts decided); one whose
-      // read has not begun holds nothing yet, so it stays in edits and closedEarly releases it again after its read
+    // a close of a queued ask goes on the first of its id not closed yet; one of no ask here (answered, dropped) is
+    // nobody's
+    const rec = e.type === 'ask_closed' && !atOnce ? l.queued?.find((x) => x.id === e.id && !x.closed) : undefined
+    if (rec && e.type === 'ask_closed') {
+      rec.closed = { allowed: !!e.allowed }
+      // a ticket_edit the agent's side allowed: its call may come while its read runs (trackers.ts decided); its record
+      // still logs the allow when it comes up, a stop between or not
       if (e.allowed && l.edits?.has(e.id)) mcp?.decided?.(id, e.id, true)
     }
     if (l.ending && !atOnce) track(l, id, l.ending.then(run))
@@ -711,7 +716,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         } catch {} // the db closed meanwhile
       })
       .then(() => {
-        if (l.ending === q) l.ending = l.closed = l.queued = undefined // drained: each kept close met its ask
+        if (l.ending === q) l.ending = undefined
       })
     l.ending = q
   }
@@ -774,17 +779,17 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     closeAsk(id, l, a.ev, allowed || !l.interrupted?.has(ask) ? 'agent' : undefined, allowed)
     setStatus(id, turnStatus(l))
   }
-  // A queued ask the agent closed before it came up (Live.closed): never open. An approval goes in the log with its
-  // close (the decision taken); a question decided nothing and goes nowhere.
-  function closedEarly(id: SessionId, l: Live, e: Extract<AdapterEvent, { type: 'approval_request' | 'question' }>) {
-    const kept = l.closed?.get(e.id),
-      allowed = kept?.shift()
-    if (allowed === undefined) return false
-    if (!kept!.length) l.closed!.delete(e.id)
-    if (e.type === 'question') return true
+  // A queued ask the agent closed before it came up (its Live.queued record): never open. An approval goes in the log
+  // with its close (the decision taken); a question decided nothing and goes nowhere.
+  function closedEarly(
+    id: SessionId,
+    l: Live,
+    e: Extract<AdapterEvent, { type: 'approval_request' | 'question' }>,
+    allowed: boolean,
+  ) {
+    if (e.type === 'question') return
     const ev = append(id, e)
-    if (ev.type === 'approval_request' || ev.type === 'question') closeAsk(id, l, ev, 'agent', allowed)
-    return true
+    if (ev.type === 'approval_request') closeAsk(id, l, ev, 'agent', allowed)
   }
   // An open ask closed without the human's answer: denied (allow: allowed on the agent's side) or declined. by: who
   // closed it, when not the human.
@@ -806,9 +811,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (stopped) broadcast('session', must(id))
   }
 
-  function handle(id: SessionId, l: Live, e: AdapterEvent): Promise<void> | void {
+  // q: a queued ask's record (Live.queued), the agent's close of it with it
+  function handle(id: SessionId, l: Live, e: AdapterEvent, q?: Queued): Promise<void> | void {
     if (l.instance) syncAgentId(id, l, l.instance)
-    if (e.type === 'approval_request' || e.type === 'question') unqueue(l, e.id)
     if (e.type === 'turn_started') {
       const { status } = must(id)
       if (!midTurn(status)) startTurn(id)
@@ -885,7 +890,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           message: `${e.tool} asked for approval with a scope too large to show (${(n / (1 << 20)).toFixed(1)} MB): denied`,
         })
       }
-      if (closedEarly(id, l, e)) return
+      if (q?.closed) return closedEarly(id, l, e, q.closed.allowed)
       // The project's permission rules answer it before the human (a plan and a ticket_edit are always the human's):
       // the call and the rule's answer stay in the log; ask goes on to the human.
       const ours = planOf(e) === undefined && bareToolName(e.tool) !== 'ticket_edit'
@@ -934,7 +939,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           message: `the agent asked a question too large to show (${(n / (1 << 20)).toFixed(1)} MB): declined`,
         })
       }
-      if (closedEarly(id, l, e)) return
+      if (q?.closed) return closedEarly(id, l, e, q.closed.allowed)
     }
     if (e.type === 'output') return liveOut(id, e.id, e.chunk, l.secrets)
     if (e.type === 'delta') {
@@ -1320,8 +1325,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   async function stopAdapter(id: SessionId, reason: StopReason) {
     const l = lives.get(id)
     l?.asks.clear() // dead ones too, no adapter holding them
-    // its reviews, queued asks and their closes went with it: a later adapter's ask under the same id is its own
-    if (l) (l.reviewing?.clear(), (l.closed = l.queued = undefined))
+    // its reviews went with it: a later adapter's ask under the same id is its own (a queued ask's record stays with
+    // its run, so a close the agent made of it is logged when it comes up)
+    l?.reviewing?.clear()
     const p = l?.adapter
     if (!l || !p) return
     const n = bgCount(l)
