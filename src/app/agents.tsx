@@ -32,6 +32,7 @@ import {
   type Result,
   planOn,
   type ToolStatus,
+  STYLE_DEFAULT,
 } from '../protocol.ts'
 import { providerRefs, Providers } from './agent-providers.tsx'
 import { COLD, useSlice } from './hooks/use-slice.ts'
@@ -1064,8 +1065,8 @@ export function AgentsPage({
           <Seg
             name="style"
             label={t('settings.style')}
-            value={dock?.style ?? 'askrubberduck'}
-            onChange={(v) => styleS.go(() => saveDock({ style: v === 'askrubberduck' ? null : v }))}
+            value={dock?.style ?? STYLE_DEFAULT}
+            onChange={(v) => styleS.go(() => saveDock({ style: v === STYLE_DEFAULT ? null : v }))}
             options={STYLES.map((v) => ({
               value: v,
               label: t(`settings.style.${v}`),

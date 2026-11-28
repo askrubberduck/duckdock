@@ -10,7 +10,14 @@ import { systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
-import { CHECKPOINT_EVERY, RETENTION_DAYS, STYLES, type DockSettings, type ToolStatus } from '../protocol.ts'
+import {
+  CHECKPOINT_EVERY,
+  RETENTION_DAYS,
+  STYLE_DEFAULT,
+  STYLES,
+  type DockSettings,
+  type ToolStatus,
+} from '../protocol.ts'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { lab } from './models.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -377,24 +384,40 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
     { value: 'on', label: t('tui.on') },
     { value: 'off', label: t('tui.off') },
   ]
-  const word = (b: boolean | undefined) => t(b ? 'tui.on' : 'tui.off')
-  const effStyle = eff?.style ?? 'askrubberduck'
-  // a switch of its own over every host's value (Over): unset shows theirs as text; own writes the value in force
-  const flag = (k: 'plan' | 'stream', s: ReturnType<typeof useSave>) => (
-    <Over
-      own={hs?.[k] !== undefined}
-      inherited={word(eff?.[k])}
-      onOwn={() => void s.go(() => setHost({ [k]: !!eff?.[k] }))}
-      onInherit={() => void s.go(() => setHost({ [k]: null }))}
-    >
-      <Seg
-        name={`host-${k}`}
-        label={t(`settings.${k}`)}
-        value={hs?.[k] ? 'on' : 'off'}
-        onChange={(x) => s.go(() => setHost({ [k]: x === 'on' }))}
-        options={onOff}
-      />
-    </Over>
+  const bool = (k: 'plan' | 'stream') => (x: string | null) => setHost({ [k]: x === null ? null : x === 'on' })
+  // A value of its own over every host's (Over). now: the value in force, the host's own when set (effective); unset
+  // shows it as text, and own writes it, so a click alone changes nothing.
+  const own = (
+    k: 'plan' | 'stream' | 'style',
+    s: ReturnType<typeof useSave>,
+    now: string,
+    options: { value: string; label: string; title?: string }[],
+    put: (x: string | null) => Promise<unknown>,
+  ) => (
+    <>
+      <Row
+        id={`host-${k}`}
+        title={t(`settings.${k}`)}
+        desc={t('settings.hostOver')}
+        mark={<Mark s={s} />}
+      >
+        <Over
+          own={hs?.[k] !== undefined}
+          inherited={options.find((o) => o.value === now)?.label ?? now}
+          onOwn={() => void s.go(() => put(now))}
+          onInherit={() => void s.go(() => put(null))}
+        >
+          <Seg
+            name={`host-${k}`}
+            label={t(`settings.${k}`)}
+            value={now}
+            onChange={(x) => s.go(() => put(x))}
+            options={options}
+          />
+        </Over>
+      </Row>
+      <Err e={s.err} />
+    </>
   )
   return (
     <fieldset
@@ -402,50 +425,15 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
       disabled={!h.connected || !hs}
     >
       <Err e={err} />
-      <Row
-        id="host-plan"
-        title={t('settings.plan')}
-        desc={t('settings.hostOver')}
-        mark={<Mark s={planS} />}
-      >
-        {flag('plan', planS)}
-      </Row>
-      <Err e={planS.err} />
-      <Row
-        id="host-stream"
-        title={t('settings.stream')}
-        desc={t('settings.hostOver')}
-        mark={<Mark s={streamS} />}
-      >
-        {flag('stream', streamS)}
-      </Row>
-      <Err e={streamS.err} />
-      <Row
-        id="host-style"
-        title={t('settings.style')}
-        desc={t('settings.hostOver')}
-        mark={<Mark s={styleS} />}
-      >
-        <Over
-          own={hs?.style !== undefined}
-          inherited={t(`settings.style.${effStyle}`)}
-          onOwn={() => void styleS.go(() => setHost({ style: effStyle }))}
-          onInherit={() => void styleS.go(() => setHost({ style: null }))}
-        >
-          <Seg
-            name="host-style"
-            label={t('settings.style')}
-            value={hs?.style ?? effStyle}
-            onChange={(x) => styleS.go(() => setHost({ style: x }))}
-            options={STYLES.map((x) => ({
-              value: x,
-              label: t(`settings.style.${x}`),
-              title: t(`settings.style.${x}Hint`),
-            }))}
-          />
-        </Over>
-      </Row>
-      <Err e={styleS.err} />
+      {own('plan', planS, eff?.plan ? 'on' : 'off', onOff, bool('plan'))}
+      {own('stream', streamS, eff?.stream ? 'on' : 'off', onOff, bool('stream'))}
+      {own(
+        'style',
+        styleS,
+        eff?.style ?? STYLE_DEFAULT,
+        STYLES.map((x) => ({ value: x, label: t(`settings.style.${x}`), title: t(`settings.style.${x}Hint`) })),
+        (x) => setHost({ style: x }),
+      )}
       <Row
         id="host-feed"
         title={t('settings.feed')}
