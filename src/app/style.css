@@ -10865,3 +10865,82 @@ button.perm-word.cut {
     flex-basis: 100%;
   }
 }
+/* Prepare server (prep-host.tsx): folding groups, row badges, the plan's glyphs and total */
+.prep-main .grp + .grp {
+  margin-top: var(--sp-2);
+}
+.prep-main .grp-h {
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+  background: transparent;
+  border-radius: var(--r-md);
+}
+.prep-main .grp-h .chev {
+  display: inline-block;
+  width: 12px;
+  color: var(--fg-muted);
+  transition: transform var(--dur) var(--ease);
+}
+.prep-main .grp-h[aria-expanded="true"] .chev {
+  transform: rotate(90deg);
+}
+.prep-main .alias .addr .w {
+  color: var(--warn);
+}
+.prep-main .alias.na .nm {
+  color: var(--fg-faint);
+}
+.prep-main label.alias {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  font-weight: 400;
+}
+.prep-main label.alias:hover {
+  background: var(--hover);
+}
+.prep-main label.alias.off {
+  cursor: default;
+}
+.prep-main label.alias input {
+  margin: 0;
+}
+.prep-main .alias .addr {
+  font-family: var(--font-sans);
+  white-space: normal;
+}
+.prep-main .alias .tags {
+  display: flex;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 240px;
+}
+.prep-main .alias .badge.how {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+.prep-main .alias-sub {
+  padding: 0 var(--sp-2) var(--sp-3) 32px;
+}
+.prep-side .plan li {
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  gap: var(--sp-1-5);
+}
+.prep-side .plan .g {
+  color: var(--fg-faint);
+  text-align: center;
+}
+.prep-side .plan-foot {
+  padding: 0 var(--sp-3) var(--sp-3);
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
