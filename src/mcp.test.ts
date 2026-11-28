@@ -472,17 +472,20 @@ test('no hostd listening: a tool error, and none is started', async () => {
 
 // The shim is a child of this process, the hostd: server.ts's guard takes it for an agent's, as on a host.
 test("review tools on a real hostd: review_request starts a round of the caller's chat, review_read gives it", async () => {
-  expect(
-    Bun.spawnSync(['sh', '-c', 'git add -A && git -c user.name=t -c user.email=t@t commit -qm turn'], {
-      cwd: me.ws.dir,
-    }).exitCode,
-  ).toBe(0) // a review is of a commit
+  const sh = (cmd: string) => expect(Bun.spawnSync(['sh', '-c', cmd], { cwd: me.ws.dir }).exitCode).toBe(0)
+  sh('git add -A && git -c user.name=t -c user.email=t@t commit -qm turn') // a review is of a commit
   const s = shim()
   expect(await s.text('review_read')).toBe('No review of this chat yet: review_request starts one.')
   expect(await s.text('review_request')).toMatch(
     /^Review r1 started in chat \S+; review_read gives its verdict once it is in\.$/,
   )
   expect(await s.text('review_read')).toContain(`This chat's review.`)
+  // One round a commit for the agent: the fake reviewer gives no verdict and leaves its fake.txt line
+  await until(async () => (await s.text('review_read')).includes('no verdict'), 10_000, "r1's end")
+  sh('git checkout -- .')
+  expect(await s.text('review_request')).toMatch(/already reviewed [0-9a-f]{7}: commit a change first/)
+  sh('echo x >> fake.txt && git -c user.name=t -c user.email=t@t commit -qam next')
+  expect(await s.text('review_request')).toMatch(/^Review r2 started/)
   await s.close()
 })
 

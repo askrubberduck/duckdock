@@ -12,7 +12,7 @@ import {
   type RuleDraft,
 } from '../../client/rules-edit.ts'
 import { t, tn } from '../../i18n/index.ts'
-import type { GateConfig } from '../../protocol.ts'
+import { REVIEW_AGENT_ROUNDS, type GateConfig } from '../../protocol.ts'
 import { ruleText, type RuleDecision } from '../../rules.ts'
 import type { PermissionRule } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
@@ -26,6 +26,7 @@ export type PermissionsActions = {
   save: (host: string, k: string, r: PermissionRule | null) => Promise<unknown> // one rule of the host layer, by name
   review: (host: string, c: GateConfig | null) => Promise<unknown> // the host's reviewer (null: off)
   codexServer: (host: string, on: boolean) => Promise<unknown> // one codex app-server for the host's chats
+  agentRounds: (host: string, n: number | null) => Promise<unknown> // the review rounds a chat's agent may start (null: default)
   say: (s: string) => void
   clock: () => number
   run: Run
@@ -101,10 +102,11 @@ export function editRule(
 
 // /permissions: a host a row (its rule count), its rules under it (e edits one, d deletes it), its repos' file rules
 // (read only), from any row a adds a rule to that host, t tests a command on its rules; its reviewer's row last, m
-// picking its model as a factory gate's (gatePick); then codex's shared app-server, o turning it on or off.
+// picking its model as a factory gate's (gatePick); then codex's shared app-server, o turning it on or off; then the
+// review rounds a chat's agent may start, n typing the count (empty: the default).
 export function permissionItems(
   { hosts, rules }: PermissionsModel,
-  { save, review, codexServer, say, clock, run, setPop }: PermissionsActions,
+  { save, review, codexServer, agentRounds, say, clock, run, setPop }: PermissionsActions,
 ): Item[] {
   return hosts.flatMap((h): Item[] => {
     const hr = rules[h.name]
@@ -230,6 +232,28 @@ export function permissionItems(
             [`  ${t('perm.codexServer')}: `, C.dim],
             [t(hr.codexServer ? 'tui.on' : 'tui.off'), hr.codexServer ? C.text : C.dim],
             ['  (o)', C.dim],
+          ],
+        ],
+      },
+      {
+        left: `${h.name} ${t('perm.agentRounds')}`,
+        right: '',
+        keep: true,
+        keys: {
+          ...keys,
+          n: () =>
+            setPop({
+              k: 'rename',
+              text: t('tui.perm.agentRounds', { n: REVIEW_AGENT_ROUNDS }),
+              q: hr.agentRounds === undefined ? '' : String(hr.agentRounds),
+              save: async (v) => run(agentRounds(h.name, v.trim() ? Number(v) : null)),
+            }),
+        },
+        lines: [
+          [
+            [`  ${t('perm.agentRounds')}: `, C.dim],
+            [String(hr.agentRounds ?? REVIEW_AGENT_ROUNDS), hr.agentRounds === undefined ? C.dim : C.text],
+            ['  (n)', C.dim],
           ],
         ],
       },

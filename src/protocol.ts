@@ -522,7 +522,10 @@ export type AgentEvent =
 // ("2 commits, 3 files"). posted: its table was commented on the branch's PR. error: the round has no verdict (the
 // worktree moved during it, the reviewer gave none, hostd restarted...). A finding is the reviewer's (text untrusted);
 // sha on an open one: a later commit touched its file; fixed: that commit, and the next round's reviewer did not give
-// it again; dismissed: the user's, with reason.
+// it again; dismissed: the user's, with reason. by: who started the round, the chat's agent (session.review, capped
+// by the host's permissions.review.agentRounds, REVIEW_AGENT_ROUNDS unset) or the human (workspace.review); none: the
+// human's.
+export const REVIEW_AGENT_ROUNDS = 5
 export interface ChatReviewFinding {
   id: string
   file: string
@@ -544,6 +547,7 @@ export interface ReviewRound {
   since: string | null
   posted?: boolean
   error?: string
+  by?: 'agent' | 'human'
   ts: number
 }
 export interface Review {

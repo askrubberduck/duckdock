@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
 
-import { readHostRules, setCodexServer, setHostRule, setReviewer, type HostRules } from '../../client/rules-edit.ts'
+import {
+  readHostRules,
+  setAgentRounds,
+  setCodexServer,
+  setHostRule,
+  setReviewer,
+  type HostRules,
+} from '../../client/rules-edit.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import type { GateConfig } from '../../protocol.ts'
 import type { PermissionRule } from '../../settings-schema.ts'
@@ -23,5 +30,6 @@ export function usePermissions({ call, hosts, open }: { call: Client['call']; ho
   const save = (host: string, k: string, r: PermissionRule | null) => setHostRule(call, host, k, r).then(reread(host))
   const review = (host: string, c: GateConfig | null) => setReviewer(call, host, c).then(reread(host))
   const codexServer = (host: string, on: boolean) => setCodexServer(call, host, on).then(reread(host))
-  return { rules, save, review, codexServer }
+  const agentRounds = (host: string, n: number | null) => setAgentRounds(call, host, n).then(reread(host))
+  return { rules, save, review, codexServer, agentRounds }
 }

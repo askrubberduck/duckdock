@@ -1556,11 +1556,14 @@ export async function startServer(
       const id = sessions.chatCaller(p.token),
         s = db.get(id)!
       const t = (db.events(id, 0) as SessionEvent[]).findLast((e) => e.type === 'turn_start')
-      const r = await review!.start({
-        id: s.workspace.id,
-        session: id,
-        ...(t?.type === 'turn_start' && { turn: t.turn }),
-      })
+      const r = await review!.start(
+        {
+          id: s.workspace.id,
+          session: id,
+          ...(t?.type === 'turn_start' && { turn: t.turn }),
+        },
+        'agent',
+      )
       return { reviewer: r.id, round: review!.get(id)!.rounds.at(-1)!.round }
     },
     'session.review_read': (p) => review!.get(sessions.chatCaller(p.token)),

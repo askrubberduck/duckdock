@@ -4,6 +4,7 @@
 // Each chat has one review, its rounds stacked; every change posts the whole of it as the chat's review event (the
 // card), the latest round's verdict goes on the workspace and, as a table, on the branch's PR.
 import {
+  REVIEW_AGENT_ROUNDS,
   midTurn,
   otherAgent,
   type AgentKind,
@@ -122,17 +123,26 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
     if (r) ((r.error = 'hostd restarted during the review'), save(v))
   }
 
-  async function begin(target: Session, w: Workspace, turn: number | undefined) {
+  // by: the chat's agent (session.review) gets one round a commit and the host's cap of rounds a chat; the human none.
+  async function begin(target: Session, w: Workspace, turn: number | undefined, by: 'agent' | 'human') {
     const prior = get(target.id),
       run = running(prior)
     if (run) {
       const s = db.get(run.reviewer)
       if (s && midTurn(s.status)) throw new Error(`review r${run.round} of this chat is running`)
     }
+    if (by === 'agent') {
+      const n = prior?.rounds.filter((r) => r.by === 'agent').length ?? 0
+      if (n >= (settings.get({}).host.permissions?.review?.agentRounds ?? REVIEW_AGENT_ROUNDS))
+        throw new Error(`this chat's agent started ${n} review rounds, the host's limit: ask the human`)
+    }
     const st = await sessions.workspaceStatus({ id: w.id })
     if (st.dirty) throw new Error(`${st.dirty} uncommitted change(s): commit them first, a review is of a commit`)
     const sha = st.head?.sha
     if (!sha) throw new Error('no commit to review')
+    const done = prior?.rounds.findLast((r) => r.pass !== null || !!r.error) // its verdict or its error is in
+    if (by === 'agent' && done?.sha === sha)
+      throw new Error(`r${done.round} already reviewed ${sha.slice(0, 7)}: commit a change first`)
     const task = taskOf(target.id, turn)
     const ran = (db.events(target.id, 0) as SessionEvent[]).findLast((e) => e.type === 'turn_end' && !!e.model)
     const agent = otherOf(target.agent, (ran?.type === 'turn_end' && ran.model) || target.model)
@@ -192,6 +202,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
       notes: '',
       findings: [],
       since,
+      by,
       ts: Date.now(),
     })
     save(v)
@@ -223,7 +234,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
 
   return {
     get,
-    async start(p: Params<'workspace.review'>) {
+    async start(p: Params<'workspace.review'>, by: 'agent' | 'human' = 'human') {
       const w = db.workspace(p.id)
       if (!w || w.archivedAt) throw new Error(`no workspace ${p.id}`)
       const target =
@@ -243,7 +254,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
       if (starting.has(target.id)) throw new Error('a review of this chat is starting')
       starting.add(target.id)
       try {
-        return await begin(target, w, p.turn)
+        return await begin(target, w, p.turn, by)
       } finally {
         starting.delete(target.id)
       }

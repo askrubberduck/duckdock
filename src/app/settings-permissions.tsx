@@ -15,6 +15,7 @@ import {
   setHostRule,
   setReviewer,
   setCodexServer,
+  setAgentRounds,
   testLine,
   newRuleKey,
   hostRulesOf,
@@ -23,12 +24,12 @@ import {
 } from '../client/rules-edit.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import { REVIEW_MS, REVIEW_STOP, RISKS, reviewVerdict } from '../protocol.ts'
+import { REVIEW_AGENT_ROUNDS, REVIEW_MS, REVIEW_STOP, RISKS, reviewVerdict } from '../protocol.ts'
 import { ruleText } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { gateMenu } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
-import { Err, Loading, Mark, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { AutoField, Err, Loading, Mark, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Switch } from './ui/ui.tsx'
 
@@ -279,6 +280,24 @@ export function PermissionsPage({ client, h, saved }: { client: Client; h: HostS
             />
             <span>{t('perm.codexServer')}</span>
           </label>
+        </Sec>
+      )}
+      {hs && (
+        <Sec
+          id="agent-rounds"
+          title={t('perm.agentRounds')}
+          note={t('perm.agentRoundsNote')}
+          className="row"
+        >
+          <AutoField
+            label=""
+            type="number"
+            min={1}
+            value={hs.permissions?.review?.agentRounds === undefined ? '' : String(hs.permissions.review.agentRounds)}
+            placeholder={String(REVIEW_AGENT_ROUNDS)}
+            name="agent-rounds"
+            save={(x) => s.go(() => setAgentRounds(client.call, h.name, x ? Number(x) : null).then(reload))}
+          />
         </Sec>
       )}
     </>

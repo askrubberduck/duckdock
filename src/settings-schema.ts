@@ -171,8 +171,10 @@ export type GateConfig = z.infer<typeof gateConfig>
 const gateModel = z.union([z.literal(false), gateConfig])
 // The host's: its rules, and review.model, the gate model that answers an auto chat's asks (protocol.ts reviewVerdict);
 // none or false: auto chats ask the human. Never a repo's: its file would pick who allows its own agent's calls.
-// codexServer: codex chats of one binary and env share one app-server (AdapterStart.shared); off, one each.
-const hostPermissions = table({ rules, review: table({ model: gateModel }), codexServer: bool })
+// review.agentRounds: the review rounds a chat's agent may start (session.review), the human's own uncounted;
+// unset: REVIEW_AGENT_ROUNDS. codexServer: codex chats of one binary and env share one app-server
+// (AdapterStart.shared); off, one each.
+const hostPermissions = table({ rules, review: table({ model: gateModel, agentRounds: turns }), codexServer: bool })
 
 const factoryAuto = z.strictObject(
   { from: oneOf(FACTORY_AUTO_FROM), maxUsd: limitUsd.optional(), maxTurns: turns.optional() },
