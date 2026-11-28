@@ -130,15 +130,16 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 - A refactor changes no output: the same messages, request order, SQL text, bound values, broadcast order and
   timers. Existing tests pass with their expectations unchanged.
 - A behaviour change goes in its own commit and says so in its message. It needs the human's decision.
-- Each step is its own PR. It gets an independent review, and runs its zones' tests on the rebased branch before the
-  merge. Fix the review's findings, or say in the PR why one waits.
-- Then `main` can move. If its new commits touch none of the PR's files or what they use, merge as is: no second
-  gate, no second run. A harness, `src/test-setup.ts`, `package.json` or `scripts/test.sh` always counts as
-  used.
-- Agents that work in parallel get disjoint files. Merge their work one at a time. Rebase each onto the new `main`
-  before its test run.
-- Merge only a branch whose test run was on the current `main`. If `main` moved, rebase and run again, or show that
-  no file overlaps.
+- Each step is its own PR. It gets an independent review, and runs its zones' tests one time, before the PR. Fix the
+  review's findings, or say in the PR why one waits.
+- Then `main` can move. Rebase onto it. A clean rebase needs only `bun run check` and a green CI: no second gate, no
+  second test run.
+- Run the zones' tests again only after you resolve a conflict in code by hand.
+- `src/i18n/en.ts` and `ru.ts` merge as a union (`.gitattributes`): two new keys never conflict. Two edits of one key
+  keep both lines, and `bun run check` fails on them (TS1117 or a syntax error). Keep one line.
+- A semantic conflict can break `main`. The first chat that sees it posts to the feed and fixes it in its own PR.
+  Do not revert.
+- Agents that work in parallel get disjoint files. Merge their work one at a time.
 
 ## Commits and PRs
 
