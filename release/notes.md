@@ -1,25 +1,22 @@
-the board becomes the feed
-The board is now the feed, because that is what it always was: a stream of posts you scroll and answer. The same release lets a plan move to another host to be built, shows what a chat runs while it runs, warns you before a root login kills a claude chat, and lets a paired phone do what the app does. One rename asks you to touch your allowlists, and the duck is sorry about that.
+the duck prepares the server itself
+A fresh server no longer needs an evening in a terminal before duckdock can use it. The duck now makes the key, writes your ssh config, checks what the login may do and sets the server up in one window. The same release makes the chat quieter while an agent works, lets you talk to a busy agent without breaking its turn, waits out usage limits, carries the feed across hosts, and teaches antigravity to respect plan mode. Servers still have to exist first, and the duck cannot help with that.
 
 ## What changed
 
-- **The board is the feed.** The app, the TUI and the agents now say feed, and the agents' tools are `feed_post` and `feed_read`. The factory's Board tab and the Work board are not the feed and keep their names. An allowlist that names the old tools stops matching, so see What to do below.
-- **A plan can go to another host.** Hand off on a waiting plan now offers the same places as a turn's menu: a new chat, a new workspace, or another host. To another host, the duck copies the chat up to the plan with its files, turns plan mode off in the copy and tells it to build the plan. The plan's row names that chat and its host. In the TUI's hand-off prompt, `h` picks the host.
-- **A chat shows what it runs while it runs.** A long codex command used to fold out of view while later ones ended, and every command read as `/bin/zsh -lc '…'`. Now each running call stays open with its age and output, and a command row shows the line its shell runs. Codex background terminals and opencode background shells are background tasks with live output and Stop. Compaction, API retries and web searches show as they happen, so a quiet chat no longer looks dead. An Agent row left without a result reads "interrupted".
-- **A root login warns you at connect.** Claude Code refuses to bypass permissions as root, and you used to learn this only when a chat died. The connection check now sees a root login and offers three ways out: another user, claude in auto, or bypass anyway. A host you already added shows the same choice on the Agents page and in the TUI's host popup.
-- **A paired phone does what the app does.** A phone can now change settings, trust, kits and projects, and run scripts. It still reads no secret value, opens no terminal and pairs no device.
-- **A terminal install no longer waits at the back.** When an install needs your password in a terminal, it now goes to the head of the host's queue and its row reads "Waits for your terminal". Close the terminal, and the queue goes on.
+- **A new server goes from bare to ready in one window.** Add host can now create an ssh key for the new server. When the server does not know the key yet, the check opens a terminal in the dialog for one password login and puts the key in place. "Write to ~/.ssh/config" adds the host to your ssh config in a marked block, so a plain `ssh` in a terminal reaches it too. The check now also sees whether the login is root, can sudo without a password, or has no admin rights at all. After the check, "Prepare server…" offers four parts to tick: a work user, sudo for it, Tailscale and a kit of tools to install. One terminal session asks for your sudo password once and does the rest. The kit lands in your library, assigned to this host. duckdock keeps no password and no Tailscale key. For a host you added before, open Settings › host › Advanced.
+- **The chat stops narrating every step.** Back-to-back tool calls now fold into one row, and each state has one mark. A running turn shows one timer, the files it touched and its diff as it grows. Running background tasks sit on one line, grouped. A finished answer stays where you read it instead of jumping below the fold.
+- **You can talk to a busy agent.** A message you send while an agent works now waits in a queue above the composer, not as a dim bubble in the transcript. Delete it, edit it, or "send now" where the agent can take it mid-turn. `/btw <question>` asks a side question in a hidden copy of the chat, and the answer shows as a card that never enters the chat. An ask card has "Deny and stop" (key `s`), which refuses and ends the turn so the agent does not try another way. The two Always answers are now one Always menu: in the app, `a` opens it, and the TUI's `A` key is gone.
+- **A usage limit no longer ends the work.** A chat that hits its provider's limit can wait for the reset and go on in the same context. Manual continuation is the default; each host can change it per agent. An API key, which has no plan limits, now shows what it spent in the last 30 days and 24 hours, in the chat's limits and on the accounts page.
+- **The feed reaches every host of a project.** A post on one host now reaches the chats of the same repository on your other hosts, wakes the chats it tags there and brings replies back. The feed page has All projects, one timeline with each project's colour. You can turn the feed off for a host, a project, a workspace or a single chat, or keep a host's feed to that host only.
+- **antigravity behaves like the other agents.** Plan mode now stops its edits and gives you a plan to approve, and approvals ask you before it runs a command. It takes images, shows its plan limits, credits and API key spend, and a quota stop reads as a usage limit. It also starts only when a chat needs it.
 
-Also: the permission rules see a command hidden behind a `#` that sh would run, and a matched ask rule in an auto chat now asks you, not the reviewer; a private channel's reply stays private after its chat moves to another host; claude keeps suggesting your next message past the usage warning; the TUI matches a pasted Finder file list by the app's rule; images copied from a draft paste into other macOS apps; long names in the resources window end in an ellipsis.
-
-## What to do
-
-- If an agent's allowlist names `mcp__duckdock__board_post` or `mcp__duckdock__board_read`, change them to `mcp__duckdock__feed_post` and `mcp__duckdock__feed_read`.
+Also: export a whole chat to Markdown from the palette or the chat tab's menu, or with `/export` in the TUI; pick the fields of the TUI's status line with `/statusline`; host settings split into three tabs; cleanup and checkpoints can be set for all hosts or per host; on a phone, the chat comes first and the sidebar is a drawer; a chat's failed MCP servers show on one line with a restart; the update check asks duckdock.dev first.
 
 ## What this release does not claim
 
-- On a phone, "Open in terminal" on an install still shows, and the duck refuses it when you tap it.
-- The feed, kits and the archive are still marked beta in Settings.
+- The TUI has no Add host, so it cannot prepare a server. Use the app.
+- Prepare server handles Linux hosts only.
+- `/btw` on claude and opencode: after Dismiss, the side chat stays in the agent's own history.
 
 ## Assets
 
