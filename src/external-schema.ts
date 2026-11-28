@@ -443,7 +443,13 @@ export type CodexModel = z.infer<typeof codexModel>
 const codexAccount = obj({ account: obj({ type: s, email: s.nullish(), planType: s.nullish() }).nullable() })
 export type CodexAccount = z.infer<typeof codexAccount>
 export const codexResult = {
-  config: obj({ config: obj({ mcp_servers: z.record(z.string(), z.unknown()).nullish() }) }),
+  config: obj({
+    config: obj({
+      mcp_servers: z.record(z.string(), z.unknown()).nullish(),
+      forced_login_method: oneOf(['chatgpt', 'api']).nullish(),
+      forced_chatgpt_workspace_id: z.union([s, list(s)]).nullish(),
+    }),
+  }),
   models: obj({ data: list(codexModel), nextCursor: s.nullish() }),
   account: codexAccount,
   rateLimits: obj({ rateLimits }),

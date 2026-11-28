@@ -7,6 +7,7 @@ import type {
   ListModels,
   ListProviders,
   ListUsage,
+  ReadLoginPolicy,
 } from '../protocol.ts'
 
 type Fork = Parameters<NonNullable<AdapterFactory['fork']>>
@@ -51,4 +52,8 @@ export const providerLists: Record<AgentKind, ListProviders> = {
 // The agents whose sign-in hostd runs itself (agent.login); the others sign in through their CLI in a terminal.
 export const logins: Partial<Record<AgentKind, AgentLogin>> = {
   codex: async (o, how) => (await import('./codex.ts')).login(o, how),
+}
+// The agents whose config can limit their sign-in ways (AgentAuth.policy); the others' CLIs enforce their own.
+export const loginPolicies: Partial<Record<AgentKind, ReadLoginPolicy>> = {
+  codex: async (o) => (await import('./codex.ts')).loginPolicy(o),
 }

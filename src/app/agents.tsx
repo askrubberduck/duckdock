@@ -6,7 +6,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
-import { deviceRow } from '../client/agent-login.ts'
+import { allows, deviceRow, policyNote } from '../client/agent-login.ts'
 import { installed, toInstall } from '../client/installs.ts'
 import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
@@ -233,8 +233,12 @@ export function AgentBody({
   const second = SIGNIN[a]
   const used = secondOn(a, hs)
   const [want, setWant] = useState<'cli' | 'second' | null>(null)
-  // A providers agent has no choice: its CLI login is one provider's sign-in, listed and added among its providers.
-  const mode = 'providers' in second ? 'second' : (want ?? (used ? 'second' : 'cli'))
+  // A providers agent has no choice: its CLI login is one provider's sign-in, listed and added among its providers. The
+  // agent's config may allow one way alone (AgentAuth.policy): only that card shows.
+  const can = { cli: allows(auth, 'login'), second: allows(auth, 'key') }
+  const note = policyNote(a, auth)
+  const mode =
+    'providers' in second ? 'second' : !can.second ? 'cli' : !can.cli ? 'second' : (want ?? (used ? 'second' : 'cli'))
   const set = (k: keyof AgentSettings) => (v: string) => s.go(() => setHost({ agents: { [a]: { [k]: v || null } } }))
   // A root host's way out (rootPatch): its env var lands in an open raw-env draft too.
   const fixRoot = (how: RootFix) =>
@@ -344,10 +348,11 @@ export function AgentBody({
               role="radiogroup"
               aria-label={t('agents.signin')}
             >
-              {card(mode === 'cli', 'terminal', t('agents.cli'), loginCmd(a).join(' '), toCli)}
-              {card(mode === 'second', 'key', t('agents.api'), second.key.env, () => setWant('second'))}
+              {can.cli && card(mode === 'cli', 'terminal', t('agents.cli'), loginCmd(a).join(' '), toCli)}
+              {can.second && card(mode === 'second', 'key', t('agents.api'), second.key.env, () => setWant('second'))}
             </div>
           )}
+          {note && <p className="dim small">{note}</p>}
           {mode === 'second' && 'key' in second && (
             <KeyField
               name={second.key.secret}
@@ -482,7 +487,7 @@ export function AgentBody({
                 name={`${a}-base`}
               />
             )}
-            {a2.keys.map((v) => {
+            {(can.second ? a2.keys : []).map((v) => {
               const name = `${a.toUpperCase()}_${v}`
               return (
                 <KeyField
@@ -557,7 +562,7 @@ function HostLogin({
   tool: ToolStatus | null | undefined
   auth?: AgentAuth
 }) {
-  if (toInstall(id, tool)) return null
+  if (toInstall(id, tool) || !allows(auth, 'login')) return null
   const run = (
     <button
       type="button"
@@ -712,7 +717,8 @@ function AgentHostRow(props: AgentHostProps) {
         </span>,
       ]}
       action={
-        needsLogin && (
+        needsLogin
+        && allows(auth, 'login') && (
           <button
             type="button"
             aria-label={t('agents.loginOn', { host: h.name })}

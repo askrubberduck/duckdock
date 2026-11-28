@@ -189,3 +189,57 @@ test('opencode sign-in: providers without the CLI card; a key save rechecks the 
   expect(rechecks).toBe(1)
   r.renderer.destroy()
 })
+
+// codex's config may force one sign-in (forced_login_method, AgentAuth.policy from host.status): the agents page offers
+// only that way and says why; the API key card and the advanced OPENAI_API_KEY go.
+test('codex sign-in: only the way its config allows, with the reason', async () => {
+  const mock = createMockClient(),
+    h = mock.hosts()[0]!
+  expect((await mock.call('local', 'host.status', {})).agents.codex?.policy).toBeUndefined() // its env's secrets unset: unread
+  for (const name of ['GITHUB_TOKEN', 'CODEX_API_KEY']) await mock.call('local', 'secret.set', { name, value: 'x' })
+  const st = await mock.call('local', 'host.status', {})
+  const apiOnly = { ...st, agents: { ...st.agents, codex: { ...st.agents.codex, policy: { only: 'key' as const } } } }
+  const shown = async (cur: typeof st) => {
+    let el: ReactNode
+    function Host() {
+      el = AgentBody({
+        client: mock,
+        h,
+        a: 'codex',
+        hs: {},
+        st: cur,
+        setHost: async () => {},
+        reloadSettings: () => {},
+        login: () => {},
+        logout: () => {},
+        recheck: () => {},
+      })
+      return <text>codex</text>
+    }
+    const r = await testRender(<Host />, { width: 20, height: 2 })
+    await act(async () => {
+      await Bun.sleep(30)
+      await r.renderOnce()
+    })
+    const xs = all(el)
+    r.renderer.destroy()
+    return {
+      cli: xs.some((e) => e.props.children === t('agents.cli')),
+      api: xs.some((e) => e.props.children === t('agents.api')),
+      advKey: xs.some((e) => e.props.envVar === 'OPENAI_API_KEY'),
+      note: xs.find((e) => e.type === 'p' && e.props.className === 'dim small')?.props.children,
+    }
+  }
+  expect(await shown(st)).toEqual({
+    cli: true,
+    api: false,
+    advKey: false,
+    note: `${t('agents.policy.login', { agent: 'codex' })} ${t('agents.policy.workspace', { agent: 'codex', ws: 'ws-example' })}`,
+  })
+  expect(await shown(apiOnly)).toEqual({
+    cli: false,
+    api: true,
+    advKey: true,
+    note: t('agents.policy.key', { agent: 'codex' }),
+  })
+})

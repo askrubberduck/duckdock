@@ -144,6 +144,11 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   // host -> name -> its time, its value's sha256 (values are dropped) and from (the vault's)
   const secrets = new Map<string, Map<string, { at: number; sha: string; from?: 'vault' }>>()
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!
+  // Whether an agent's env on the host (the host's, then the agent's) reads: each ${secret:…} it names is set.
+  const resolves = (host: string, a: AgentKind) =>
+    Object.values({ ...hostSettings.get(host)?.env, ...hostSettings.get(host)?.agents?.[a]?.env }).every((v) =>
+      [...v.matchAll(/\$\{secret:([^}]+)\}/g)].every((m) => secretsOf(host).has(m[1]!)),
+    )
   // As hostd's host-ops.ts: one queue a host, each op's change to the clients (hostOps). put: what an op installed,
   // found by host.status after it.
   const ops = new Map<string, Map<string, { op: HostOp; log: string }>>()
@@ -394,6 +399,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
                   detail: 'Logged in using ChatGPT',
                   info: [...v('codex'), ['login', 'Logged in using ChatGPT']],
                   configFile: files.codex,
+                  // its config.toml's forced_login_method = "chatgpt", forced_chatgpt_workspace_id (codexPolicy); as
+                  // hostd's policyOf, none while the agent's env names a secret the host lacks
+                  ...(resolves(host, 'codex') && { policy: { only: 'login' as const, workspaces: ['ws-example'] } }),
                 },
                 opencode: {
                   auth: 'missing',

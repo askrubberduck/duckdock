@@ -13,6 +13,7 @@ import {
   codex,
   codexInput,
   codexReview,
+  codexPolicy,
   codexUsage,
   decisionReply,
   fork as codexFork,
@@ -482,6 +483,39 @@ test("codex nextTurn: catalog defaults; fast off sends the model's default tier,
   expect(nextTurn(tiered, { model: 'gpt-6-luna' }).serviceTier).toBe('flex')
   expect(nextTurn(tiered, { model: 'gpt-6-luna', fast: true }).serviceTier).toBe('priority')
   expect(nextTurn(ms, { model: 'unlisted', fast: true }).serviceTier).toBeNull()
+})
+
+// config/read's answer as codex 0.172 gives it (app-server generate-ts ConfigReadResponse: config, origins, layers),
+// each forced_login_method and forced_chatgpt_workspace_id: the sign-in ways the agents page offers.
+test('codex login policy: config/read forced_login_method and workspace ids', () => {
+  const answer = (c: object) => ({
+    config: { model: 'gpt-5.5', approval_policy: 'on-request', sandbox_mode: 'workspace-write', mcp_servers: {}, ...c },
+    origins: { model: { name: { type: 'user', file: '/home/me/.codex/config.toml' }, version: 'sha256:1' } },
+    layers: null,
+  })
+  const none = { forced_login_method: null, forced_chatgpt_workspace_id: null }
+  expect(
+    [
+      none,
+      { ...none, forced_login_method: 'chatgpt' },
+      { ...none, forced_login_method: 'api' },
+      { forced_login_method: 'chatgpt', forced_chatgpt_workspace_id: 'ws-1' },
+      { forced_login_method: null, forced_chatgpt_workspace_id: ['ws-1', 'ws-2'] },
+      { forced_login_method: 'api', forced_chatgpt_workspace_id: 'ws-1' },
+      {},
+    ].map((c) => codexPolicy(answer(c))),
+  ).toEqual([
+    null,
+    { only: 'login' },
+    { only: 'key' },
+    { only: 'login', workspaces: ['ws-1'] },
+    { workspaces: ['ws-1', 'ws-2'] },
+    { only: 'key' },
+    null,
+  ])
+  expect(() => codexPolicy(answer({ forced_login_method: 'sso' }))).toThrow(
+    'codex config/read.config.forced_login_method must be',
+  )
 })
 
 test('codex usage: account/read then account/rateLimits/read; sparse live updates', async () => {

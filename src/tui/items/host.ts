@@ -1,5 +1,5 @@
 import { AGENT_TRAITS } from '../../agents.ts'
-import { deviceRow } from '../../client/agent-login.ts'
+import { allows, deviceRow, policyNote } from '../../client/agent-login.ts'
 import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
 import { membersOf } from '../../client/hub.ts'
 import { versionLook } from '../../client/installs.ts'
@@ -217,6 +217,9 @@ function authItems(
         },
       ]
     const a = loginAuth(st, kind)
+    // what the agent's config allows here (AgentAuth.policy), after its rows; a sign-in it forbids has none
+    const note = kind !== 'gh' && policyNote(kind, a)
+    const why = note ? [{ left: `  ${note}`, right: '', fg: C.dim, keep: true }] : []
     if (a?.auth === 'ok' && canLogout(kind)) {
       const info = new Map(a.info)
       return [
@@ -226,14 +229,17 @@ function authItems(
           fg: C.err,
           run: () => run(logout(host, kind)),
         },
+        ...why,
       ]
     }
-    if (a?.auth === 'ok') return []
+    if (a?.auth === 'ok') return why
+    if (!allows(a, 'login')) return why
     return [
       { left: t('tui.loginRow', { agent: loginName(kind) }), right: '', run: () => run(login(host, kind)) },
       ...(kind !== 'gh' && deviceRow(host, kind)
         ? [{ left: t('tui.deviceRow'), right: '', run: () => run(login(host, kind, true)) }]
         : []),
+      ...why,
     ]
   })
   // hostd's warnings on the agents (a key beside a subscription, a secrets.json that does not read), as the app's
@@ -254,7 +260,7 @@ function signinItems(
     setPop((m) => ({ k: 'rename', text, q: '', up: m ?? undefined, save }))
   return AGENTS.flatMap((a): Item[] => {
     const key = AGENT_TRAITS[a].key
-    if (!key || (st && !st.tools[a])) return []
+    if (!key || (st && !st.tools[a]) || !allows(st?.agents[a], 'key')) return []
     const use = (on: boolean) =>
       call(host, 'settings.setHost', {
         patch: { agents: { [a]: { env: { [key.env]: on ? secretRef(key.secret) : null } } } },
@@ -266,16 +272,19 @@ function signinItems(
             .then(() => use(true))
             .then(() => loadSignin(host))
     const used = signin.env[a]?.[key.env] === secretRef(key.secret),
-      saved = signin.secrets.includes(key.secret)
+      saved = signin.secrets.includes(key.secret),
+      keyOnly = !allows(st?.agents[a], 'login') // the config forbids the CLI login: the key stays
     return [
       {
         left: t('tui.signinRow', { agent: a }),
         right: t(used ? 'agents.api' : 'agents.cli'),
         keep: true,
         run: () =>
-          used || saved
-            ? run(use(!used).then(() => loadSignin(host)))
-            : ask(t('tui.keyPrompt', { agent: a, env: key.env }), setKey),
+          used && keyOnly
+            ? undefined
+            : used || saved
+              ? run(use(!used).then(() => loadSignin(host)))
+              : ask(t('tui.keyPrompt', { agent: a, env: key.env }), setKey),
       },
       ...(saved
         ? [
