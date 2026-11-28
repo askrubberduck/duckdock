@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { uploaded } from '../client/attach.ts'
 import { kitSlug, kitSource } from '../client/kit-look.ts'
+import { fixRoot, type RootFix } from '../client/rules-edit.ts'
 import { SETUP_GROUPS, SETUP_ITEMS, type SetupId, setupKit } from '../client/setup-kit.ts'
 import { msg, timer } from '../client/store.ts'
 import type { createWsClient } from '../client/ws.ts'
@@ -132,6 +133,7 @@ export function PrepHost({
   back,
   toHost,
   toAgents,
+  claude: claude0 = 'auto',
 }: {
   client: WsClient
   alias: string
@@ -140,7 +142,9 @@ export function PrepHost({
   check: Checks
   login: string
   identity?: string
-  add?: (user?: string) => Promise<void>
+  // add: Add host's, with the work user the run made and its key (when not the login's), and a root login's pick
+  add?: (o: { user?: string; key?: string; root?: RootFix }) => Promise<void>
+  claude?: RootFix // a root login's pick so far (the check's)
   close: () => void
   back?: () => void
   toHost: () => void // the host's page in Settings
@@ -152,6 +156,11 @@ export function PrepHost({
   const [cur, setCur] = useState<Part | null>(root ? 'user' : 'kit')
   const [user, setUser] = useState<'create' | 'keep'>(root && add ? 'create' : 'keep')
   const [uname, setUname] = useState('duck')
+  const [wkey, setWkey] = useState<string>('same') // the work user's key: same (the login's), a path, or new
+  const [wkeyFile, setWkeyFile] = useState<string | null>(null) // a new key's file name; null: follows the names
+  const [claude, setClaude] = useState<RootFix>(claude0) // a root login that stays: how Claude runs there
+  const [keyList] = useLoad(() => client.sshKeys(), [])
+  const madeKey = useRef<{ file: string; path: string } | null>(null) // the new key this window made
   const [sudo, setSudo] = useState<'nopass' | 'pass' | 'keep'>(root ? 'nopass' : 'keep')
   const [server, setServer] = useState('')
   const [authKey, setAuthKey] = useState('')
@@ -185,7 +194,16 @@ export function PrepHost({
   // no admin rights: the packages wait for the kit's own install, which says what to ask an admin for
   const sysPkg = P('kit') && admin !== 'none' && !!kit.manifest.tools?.pkg?.length
   const sys = sysParts.length > 0 || sysPkg
-  const noKey = created && !identity
+  const keyFile = wkeyFile ?? `${alias}-${uname}_ed25519`
+  const keyFileBad =
+    created
+    && wkey === 'new'
+    && madeKey.current?.file !== keyFile // the one this window made is no clash
+    && (!/^[A-Za-z0-9._-]+$/.test(keyFile) || !!keyList?.some((k) => k.path.endsWith(`/${keyFile}`)))
+  // the key that goes into the new user's authorized_keys, and into the Host block when not the login's
+  const workKey = wkey === 'same' ? identity : wkey === 'new' ? `~/.ssh/${keyFile}` : wkey
+  const noKey = created && !workKey
+  const rootStays = root && !created // a root login that stays: Claude's mode there
   // the terminal asks for passwords: sudo's of a login that has one, and a new user's own
   const passwords = (sys && admin === 'pass' ? 1 : 0) + (created && P('sudo') && sudo === 'pass' ? 1 : 0)
   const order = PARTS.filter(P),
@@ -208,6 +226,7 @@ export function PrepHost({
       ...(sys ? [{ k: 'sys', label: t('prep.run.sys') }] : []),
       ...(P('tailscale') ? [{ k: 'ts', label: t('prep.mark.tailscale') }] : []),
       ...(add ? [{ k: 'add', label: t('prep.run.add') }] : []),
+      ...(!add && rootStays ? [{ k: 'root', label: t('prep.run.root') }] : []),
       ...(P('kit') ? [{ k: 'kit', label: t('prep.run.kit', { name: kitName }) }] : []),
       ...(P('kit') ? [...mine] : []).map((m) => ({ k: `mine:${m}`, label: t('prep.run.mine', { name: m }) })),
       ...(P('tailscale')
@@ -286,9 +305,13 @@ export function PrepHost({
     try {
       if (sys)
         await step('sys', async () => {
+          // a new key for the work user, made on this machine once: a retry or a new run finds it made
+          if (created && wkey === 'new' && madeKey.current?.file !== keyFile)
+            madeKey.current = { file: keyFile, path: (await client.newSshKey(keyFile)).path }
+          const key = created && wkey === 'new' ? madeKey.current!.path : workKey
           const { argv } = await client.prepArgv(target, {
             steps: skipTs.current ? sysParts.filter((p) => p !== 'tailscale') : sysParts,
-            ...(created && { user: uname, key: identity }),
+            ...(created && { user: uname, key }),
             ...(P('sudo') && { sudo }),
             ...(P('tailscale') && { tsHostname: tsName(alias), ...(server.trim() && { loginServer: server.trim() }) }),
             ...(P('tailscale') && authKey.trim() && { authKey: authKey.trim() }),
@@ -300,7 +323,14 @@ export function PrepHost({
           if (code !== 0 && skipTs.current && !stopped.current) return mark('ts', 'skip')
           if (code !== 0) throw new Error(t('prep.run.sysFail', { code }))
         })
-      if (add) await step('add', () => add(created ? uname : undefined))
+      if (add)
+        await step('add', () =>
+          add({
+            ...(created && { user: uname, ...(workKey !== identity && { key: workKey }) }),
+            ...(rootStays && { root: claude }),
+          }),
+        )
+      else if (rootStays) await step('root', () => fixRoot(call, alias, claude))
       if (P('kit'))
         await step('kit', async () => {
           const f = await client.setupKit({ items: [...items], sudo: needSudo }, kitName)
@@ -387,6 +417,17 @@ export function PrepHost({
     ...(P('user')
       ? [[created ? t('prep.do.userNew', { user: uname }) : t('prep.do.userKeep', { user: login }), 'sys']]
       : []),
+    ...(created
+      ? [
+          [
+            wkey === 'new'
+              ? t('prep.do.keyNew', { user: uname })
+              : t('prep.do.keyAdd', { key: (workKey ?? '').replace(/^.*\//, '') }),
+            'sys',
+          ],
+        ]
+      : []),
+    ...(rootStays ? [[t(`prep.do.root.${claude}`), add ? 'add' : 'root']] : []),
     ...(P('sudo') ? [[t(`prep.do.sudo.${sudo}`, { user: worker }), 'sys']] : []),
     ...(P('tailscale') ? [[t(authKey.trim() ? 'prep.do.tsKey' : 'prep.do.tsLink'), 'ts']] : []),
     ...(add ? [[t('prep.do.add'), 'add']] : []),
@@ -545,12 +586,59 @@ export function PrepHost({
             <span className="d">{t('prep.user.keepNote', { user: login })}</span>
           </label>
         </div>
-        {created && (
-          <small className={unameBad ? 'err' : 'dim'}>
-            {unameBad ? t('prep.user.nameBad') : t('prep.user.keyNote', { key: identity ?? '' })}
-          </small>
+        {created && unameBad && <small className="err">{t('prep.user.nameBad')}</small>}
+        {rootStays && (
+          <div className="fix warn">
+            <span className="hint">{t('prep.user.rootHint')}</span>
+            {radio('cm', claude, setClaude, [
+              ['auto', t('host.root.auto'), t('host.root.autoNote')],
+              ['bypass', t('host.root.bypass'), t('host.root.bypassNote')],
+            ])}
+          </div>
         )}
-        {created && !identity && <div className="banner warn">{t('prep.user.noKey')}</div>}
+        {created && (
+          <div className="hf">
+            <label htmlFor="prep-wkey">{t('prep.user.key')}</label>
+            <select
+              id="prep-wkey"
+              className="mono"
+              value={wkey}
+              onChange={(e) => setWkey(e.target.value)}
+            >
+              <option value="same">{t('prep.user.keySame', { key: identity ?? '—' })}</option>
+              {(keyList ?? [])
+                .filter((k) => k.path !== identity)
+                .map((k) => (
+                  <option
+                    key={k.path}
+                    value={k.path}
+                  >
+                    {k.path}
+                  </option>
+                ))}
+              <option value="new">{t('prep.user.keyNew', { path: `~/.ssh/${keyFile}` })}</option>
+            </select>
+            <small className="dim">{t('prep.user.keyNote')}</small>
+          </div>
+        )}
+        {created && wkey === 'new' && (
+          <div className="hf">
+            <label htmlFor="prep-wkf">{t('prep.user.keyFile')}</label>
+            <input
+              id="prep-wkf"
+              className="mono"
+              value={keyFile}
+              spellCheck={false}
+              autoComplete="off"
+              aria-invalid={keyFileBad || undefined}
+              onChange={(e) => setWkeyFile(e.target.value.trim())}
+            />
+            <small className={keyFileBad ? 'err' : 'dim'}>
+              {t(keyFileBad ? 'prep.user.keyFileBad' : 'prep.user.keyFileNote')}
+            </small>
+          </div>
+        )}
+        {noKey && <div className="banner warn">{t('prep.user.noKey')}</div>}
       </>
     ),
     sudo: () => (
@@ -709,7 +797,7 @@ export function PrepHost({
   const LI: Record<St, string> = { q: '', run: 'now', ok: 'ok', fail: 'bad', skip: 'warn' }
   const stOf = (k: string): St => (!rows ? 'q' : (rows.find((r) => r.k === k)?.st ?? 'ok')) // no row: nothing to do
   const running = !!rows && !ended
-  const bad = unameBad || kitBad || noAdmin || noKey || !parts.size
+  const bad = unameBad || kitBad || noAdmin || noKey || keyFileBad || !parts.size
   return (
     <Dialog
       className="add-host prep"

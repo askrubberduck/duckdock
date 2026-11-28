@@ -41,6 +41,7 @@ test('Prepare server, installation only: packages, add, then the kit put for thi
     prepArgv: async (...a: unknown[]) => (sent.push(['prep', ...a]), { argv: ['ssh', '-tt', 'staging', 'cmd'] }),
     sshHost: async () => ({ raw: 'Host staging', own: false }),
     setupKit: async () => ({ toml: 'name = "staging-setup"', install: null, data: 'AAAA' }),
+    sshKeys: async () => [],
     on: () => () => {},
   } as never
   let el: ReactNode
@@ -53,7 +54,7 @@ test('Prepare server, installation only: packages, add, then the kit put for thi
       check,
       login: 'deploy',
       identity: '~/.ssh/deploy_ed25519',
-      add: async (u) => void added.push(u),
+      add: async (o) => void added.push(o.user),
       close: () => {},
       toHost: () => {},
       toAgents: () => {},
@@ -109,6 +110,7 @@ test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes
     },
     prepArgv: async () => ({ argv: ['ssh', '-tt', 'staging', 'cmd'] }),
     setupKit: async () => ({ toml: 'name = "staging-setup"', install: null, data: 'AAAA' }),
+    sshKeys: async () => [],
     tailnetName: async () => ({ name: 'staging.tail.ts.net' }),
     checkSsh: async () => ++routes > 1, // the first route check fails
     setSshHost: async (_: string, raw: string) => void moved.push(raw),
@@ -167,6 +169,59 @@ test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes
   expect(find((e) => e.type === 'pre' && e.props.children === moved[0])).toBeTruthy()
   await act(async () => button(t('prep.toHost'))!.props.onClick())
   expect(opened).toEqual(['host'])
+  await act(async () => r.renderer.destroy())
+  state.hosts = had
+})
+
+// "A new server as root": the wizard makes a work user. Its own new key is made on this machine first, goes to the
+// script for the user's authorized_keys, and to Add host for the Host block; a root login that stays is not fixed then.
+test('Prepare server as root: a work user with a new key of its own, the key made first and passed on', async () => {
+  const had = state.hosts
+  state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
+  const made: string[] = [],
+    preps: unknown[] = [],
+    added: unknown[] = []
+  const client = {
+    call: async (_: string, m: string) => (m === 'kit.list' ? { dir: '/k', kits: [] } : {}),
+    sshKeys: async () => [{ path: '~/.ssh/id_ed25519', agent: false }],
+    newSshKey: async (name: string) => (made.push(name), { path: `~/.ssh/${name}` }),
+    prepArgv: async (_: unknown, o: unknown) => (preps.push(o), { argv: ['ssh', '-tt', 'box', 'cmd'] }),
+    setupKit: async () => ({ toml: '', install: null, data: 'AAAA' }),
+    sshHost: async () => ({ raw: 'Host box', own: true }),
+    on: () => () => {},
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = PrepHost({
+      client,
+      alias: 'box',
+      target: { alias: 'box' },
+      base: async () => 'Host box',
+      check: { ...check, connect: ok('connect', '0'), admin: ok('admin', 'root') },
+      login: 'root',
+      identity: '~/.ssh/id_ed25519',
+      add: async (o) => void added.push(o),
+      close: () => {},
+      toHost: () => {},
+      toAgents: () => {},
+    })
+    return <text>prep</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await settle(r)
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
+  // root: the user part opens on Create; pick a new key, drop the kit part
+  await act(async () => find((e) => e.props.id === 'prep-wkey')!.props.onChange({ target: { value: 'new' } }))
+  await act(async () =>
+    find((e) => e.props['aria-label'] === t('prep.part.kit'))!.props.onChange({ target: { checked: false } }),
+  )
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await settle(r)
+  expect(made).toEqual(['box-duck_ed25519'])
+  expect(preps).toEqual([{ steps: ['user', 'sudo'], user: 'duck', key: '~/.ssh/box-duck_ed25519', sudo: 'nopass' }])
+  await act(async () => find((e) => e.type === Term)!.props.onExit(0))
+  await settle(r, 50)
+  expect(added).toEqual([{ user: 'duck', key: '~/.ssh/box-duck_ed25519' }])
   await act(async () => r.renderer.destroy())
   state.hosts = had
 })
