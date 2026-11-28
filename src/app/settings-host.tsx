@@ -527,6 +527,7 @@ export function OverviewTab({
           client={client}
           alias={host}
           close={() => setPrep(false)}
+          toAgents={toAgents}
         />
       )}
       <Sec

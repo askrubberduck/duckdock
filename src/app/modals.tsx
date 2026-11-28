@@ -846,7 +846,39 @@ export const whenUp = (client: Client, name: string) =>
   })
 // Add host: an alias from ~/.ssh/config, or a New host whose block goes into duckdock's ssh_config. Check connection
 // before; serve deploys on Add, its log under Details and a failure's reason above it.
-export function AddHost({ client, close }: { client: Client; close: () => void }) {
+// Add host. open: a host's page in Settings (its own, or Agents to sign in). Start again: a fresh form.
+export function AddHost({
+  client,
+  close,
+  open,
+}: {
+  client: Client
+  close: () => void
+  open: (host: string, tab: 'host' | 'agents') => void
+}) {
+  const [n, setN] = useState(0)
+  return (
+    <AddHostForm
+      key={n}
+      client={client}
+      close={close}
+      open={open}
+      again={() => setN((x) => x + 1)}
+    />
+  )
+}
+
+function AddHostForm({
+  client,
+  close,
+  open,
+  again,
+}: {
+  client: Client
+  close: () => void
+  open: (host: string, tab: 'host' | 'agents') => void
+  again: () => void
+}) {
   const [list] = useLoad(() => client.sshAliases(), [])
   const [keys] = useLoad(() => client.sshKeys(), [])
   const [mode, setMode] = useState<'config' | 'new'>('config')
@@ -867,6 +899,7 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
   const [login, setLogin] = useState<string[] | null>(null)
   const [toSsh, setToSsh] = useState(false)
   const [prep, setPrep] = useState(false)
+  const [added, setAdded] = useState(false) // added without preparing: its own screen
   const isNew = mode === 'new',
     aliases = list ?? []
   const file = keyFile ?? `${aliasOf(raw) || 'server-1'}_ed25519`,
@@ -930,8 +963,9 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
       )
       .then(
         () => {
-          notify(t('host.addedToast', { host: name }), 'ok')
-          close()
+          setBusy(false)
+          setAdded(true)
+          // a root login's pick, once the host is up; the host page shows it then
           if (root && pick !== 'user')
             void whenUp(client, name)
               .then(() => fixRoot(client.call, name, pick))
@@ -967,7 +1001,54 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
         add={addFor}
         close={close}
         back={() => setPrep(false)}
+        toHost={() => (close(), open(name, 'host'))}
+        toAgents={() => (close(), open(name, 'agents'))}
       />
+    )
+  if (added)
+    return (
+      <Dialog
+        className="add-host"
+        aria-labelledby="add-host-t"
+        onClose={close}
+      >
+        <div className="dlg-head">
+          <h3 id="add-host-t">
+            {t('host.title')}
+            <span className="grow" />
+            <IconButton
+              icon="x"
+              label={`${t('settings.close')} (esc)`}
+              onClick={close}
+            />
+          </h3>
+        </div>
+        <div className="dlg-body">
+          <div className="check">
+            <div className="check-head">
+              <b>{t('prep.added')}</b>
+              <span className="grow" />
+              <span className="check-done ok">{t('host.addedHostd')}</span>
+            </div>
+          </div>
+          <p className="help">{t('host.addedNote')}</p>
+        </div>
+        <div className="actions">
+          <span className="grow" />
+          <button
+            className="ghost"
+            onClick={again}
+          >
+            {t('host.again')}
+          </button>
+          <button
+            className="primary"
+            onClick={() => (close(), open(name, 'host'))}
+          >
+            {t('prep.toHost')}
+          </button>
+        </div>
+      </Dialog>
     )
   const ql = q.trim().toLowerCase(),
     shown = aliases.filter((a) => !ql || `${a.alias} ${a.user ?? ''}@${a.hostname ?? ''}`.toLowerCase().includes(ql))
