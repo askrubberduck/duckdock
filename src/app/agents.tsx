@@ -34,7 +34,7 @@ import {
 import { providerRefs, Providers } from './agent-providers.tsx'
 import { COLD, useSlice } from './hooks/use-slice.ts'
 import { cacheStatus, load, peekStatus } from './models.tsx'
-import { useHostSettings } from './settings-host.tsx'
+import { HostWarning, useHostSettings } from './settings-host.tsx'
 import {
   AutoField,
   Dirty,
@@ -904,7 +904,7 @@ const limitModes = () =>
 
 // Settings › Agents: plan mode and writing style for every host (the app layer, dock.json; a host's own on its host
 // page), then a tab per agent, gh and TypeSafe. An agent's tab lists every host; a click on a row opens that host's
-// sections under it, one host at a time. gh lists every host too; TypeSafe is the head's host's. A tool on no host, or
+// sections under it, one host at a time. gh and TypeSafe list every host too. A tool on no host, or
 // an agent off on all of them, dims its tab.
 export function AgentsPage({
   client,
@@ -937,7 +937,6 @@ export function AgentsPage({
 }) {
   useSlice(COLD)
   const host = h.name
-  const { hs: got, setHost } = useHostSettings(client, h) // TypeSafe's, the head's host
   const planS = useSave(),
     streamS = useSave(),
     styleS = useSave(),
@@ -1131,45 +1130,130 @@ export function AgentsPage({
         ])}
       </Tabs>
       {agent === 'typesafe' ? (
-        <fieldset
-          className="host-page"
-          disabled={!h.connected}
-        >
-          <TypeSafe
-            client={client}
-            h={h}
-            hs={got ?? {}}
-            setHost={setHost}
-          />
-        </fieldset>
+        <TypeSafeHosts
+          client={client}
+          open={open}
+          setOpen={(n) => guard(() => setOpen(n ?? null))}
+        />
       ) : (
         table(agent)
       )}
     </>
   )
 }
-// TypeSafe on the host: the System One decisions API the factory's watch and decide may use (protocol.ts GateConfig), not a
-// chat agent. Its key the host secret TYPESAFE_KEY; its model and base URL HostSettings.typesafe.
-export function TypeSafe({
+// TypeSafe on every host, as the agents' tabs list them: a row per host with its key chip and model; a click opens
+// that host's sections (TypeSafe) under it.
+function TypeSafeHosts({
   client,
-  h,
-  hs,
-  setHost,
+  open,
+  setOpen,
 }: {
   client: Client
-  h: HostState
-  hs: HostSettings
-  setHost: (p: unknown) => Promise<unknown>
+  open: string | null
+  setOpen: (host: string | undefined) => void
 }) {
-  const host = h.name,
-    s = useSave(),
-    sign = useSave()
-  const [secrets, , reloadSecrets] = useLoad(
+  return (
+    <Sec
+      id="hosts"
+      title={t('agents.hosts')}
+    >
+      <List
+        label={t('agents.hosts')}
+        cols="minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 2fr)"
+        head={[t('agents.col.host'), t('agents.col.status'), t('agents.typesafe.model')]}
+        open={open ?? undefined}
+        setOpen={setOpen}
+      >
+        {state.hosts.map((h) => (
+          <TypeSafeRow
+            key={h.name}
+            client={client}
+            h={h}
+          />
+        ))}
+      </List>
+    </Sec>
+  )
+}
+
+// One host's row: its settings and secrets, read here so the chip follows a key saved in the body.
+export function TypeSafeRow({ client, h }: { client: Client; h: HostState }) {
+  const host = h.name
+  const { hs, err, setHost } = useHostSettings(client, h)
+  const [secrets, secretsErr, reloadSecrets] = useLoad(
     () => remember(`${host}/secrets`, client.call(host, 'secret.list', {})),
     [host, h.connected],
     [host],
   )
   const set = !!secrets?.some((x) => x.name === TYPESAFE_KEY)
+  const chip: Chip = !h.connected ? 'offline' : !secrets ? 'unknown' : set ? 'keySet' : 'noKey'
+  return (
+    <ListRow
+      id={host}
+      name={host}
+      cells={[
+        host,
+        <span
+          key="status"
+          className={`badge ${CHIP_CLASS[chip]}`}
+          title={h.error || secretsErr || undefined}
+        >
+          {t(`agents.chip.${chip}`)}
+        </span>,
+        <span
+          key="model"
+          className="dim mono"
+        >
+          {hs ? (hs.typesafe?.model ?? TYPESAFE_MODEL) : '—'}
+        </span>,
+      ]}
+      body={
+        <fieldset
+          className="host-page"
+          disabled={!h.connected}
+        >
+          <HostWarning
+            client={client}
+            h={h}
+          />
+          <Err e={err} />
+          <TypeSafe
+            client={client}
+            h={h}
+            hs={hs ?? {}}
+            setHost={setHost}
+            set={set}
+            reloadSecrets={reloadSecrets}
+            secrets={secrets}
+          />
+        </fieldset>
+      }
+    />
+  )
+}
+
+// TypeSafe on the host: the System One decisions API the factory's watch and decide may use (protocol.ts GateConfig), not a
+// chat agent. Its key the host secret TYPESAFE_KEY; its model and base URL HostSettings.typesafe.
+function TypeSafe({
+  client,
+  h,
+  hs,
+  setHost,
+  secrets,
+  set,
+  reloadSecrets,
+}: {
+  client: Client
+  h: HostState
+  hs: HostSettings
+  setHost: (p: unknown) => Promise<unknown>
+  secrets: Result<'secret.list'> | null
+  set: boolean
+  reloadSecrets: () => Promise<void>
+}) {
+  const host = h.name,
+    s = useSave(),
+    sign = useSave()
   const save = (value: string | null | undefined) =>
     sign.go(async () => {
       if (value) await client.call(host, 'secret.set', { name: TYPESAFE_KEY, value })
@@ -1188,7 +1272,6 @@ export function TypeSafe({
   const model = hs.typesafe?.model ?? '',
     names = listed?.models ?? [],
     listFail = listed?.error || listErr
-  const chip: Chip = !h.connected ? 'offline' : !secrets ? 'unknown' : set ? 'keySet' : 'noKey'
   const field = (k: 'model' | 'url', placeholder: string) => (
     <AutoField
       label={t(`agents.typesafe.${k}`)}
@@ -1205,8 +1288,6 @@ export function TypeSafe({
       title={t('agents.signin')}
       head={
         <>
-          <span className={`badge ${CHIP_CLASS[chip]}`}>{t(`agents.chip.${chip}`)}</span>
-          <span className="dim small mono">{hs.typesafe?.model ?? TYPESAFE_MODEL}</span>
           <span className="grow" />
           <Mark s={sign} />
           <Mark s={s} />

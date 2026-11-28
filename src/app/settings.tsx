@@ -554,7 +554,7 @@ export function Settings({
       ),
     ]
   // A per-host page's host, in its head: switching keeps the page.
-  const picker = perHost && !HOST_ROWS.includes(page.k) && (page.k !== 'agents' || agent === 'typesafe') && (
+  const picker = perHost && !HOST_ROWS.includes(page.k) && page.k !== 'agents' && (
     <select
       aria-label={t('common.host')}
       value={appLayer ? '' : host}
@@ -776,24 +776,20 @@ export function Settings({
                 take={dockFile.take}
               />
             )}
-            {hostPage
-              && h
-              && !h.connected
-              && !HOST_ROWS.includes(page.k)
-              && (page.k !== 'agents' || agent === 'typesafe') && (
-                <div className="banner warn">
-                  <span className="grow">
-                    {h.downSince
-                      ? t('settings.quiet', { host, at: fmtTime(h.downSince) })
-                      : t('settings.offline', { host })}
-                    {h.error ? `\n${h.error}` : ''}
-                  </span>
-                  {page.k === 'host' && hostTab !== 'ssh' && hostTabs.includes('ssh') && (
-                    <button onClick={() => go({ k: 'host', tab: 'ssh' })}>{t('settings.toSsh')}</button>
-                  )}
-                  <button onClick={() => reconnect(host)}>{t('menu.reconnect')}</button>
-                </div>
-              )}
+            {hostPage && h && !h.connected && !HOST_ROWS.includes(page.k) && page.k !== 'agents' && (
+              <div className="banner warn">
+                <span className="grow">
+                  {h.downSince
+                    ? t('settings.quiet', { host, at: fmtTime(h.downSince) })
+                    : t('settings.offline', { host })}
+                  {h.error ? `\n${h.error}` : ''}
+                </span>
+                {page.k === 'host' && hostTab !== 'ssh' && hostTabs.includes('ssh') && (
+                  <button onClick={() => go({ k: 'host', tab: 'ssh' })}>{t('settings.toSsh')}</button>
+                )}
+                <button onClick={() => reconnect(host)}>{t('menu.reconnect')}</button>
+              </div>
+            )}
             {page.k === 'general' && (
               <GeneralPage
                 openFile={(path) => openFile('local', path)}
@@ -922,12 +918,6 @@ export function Settings({
               ) : page.k === 'agents' ? (
                 <>
                   {/* not in a fieldset: its hosts table lists every host; an open host's sections disable themselves */}
-                  {agent === 'typesafe' && (
-                    <HostWarning
-                      client={client}
-                      h={h!}
-                    />
-                  )}
                   <AgentsPage
                     key={host}
                     client={client}
