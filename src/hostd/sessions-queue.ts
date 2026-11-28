@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto'
 
-import { AGENT_TRAITS } from '../agents.ts'
+import { canSteerQueued } from '../agents.ts'
 import {
   canDrain,
   HostError,
   isKind,
   MAX_QUEUED,
-  midTurn,
   QUEUE_PREVIEW,
   queueHolds,
   shelved,
@@ -204,7 +203,7 @@ export function createMessageQueue({
     if (!row) throw new HostError('stale', 'the queued message is gone')
     if (p.action === 'steer') {
       if (delivering.has(s.id)) throw new HostError('busy', 'a queued message is on its way')
-      if (midTurn(sendStatus(s)) && !AGENT_TRAITS[s.agent].steersMidTurn)
+      if (!canSteerQueued({ agent: s.agent, status: sendStatus(s) }))
         throw new HostError('busy', `${s.agent} takes a message after its turn`)
       // answered at the commit; the agent's receipt may wait for its running tool
       // a stop before the commit drops it: refused, so a retry of its rid runs again
