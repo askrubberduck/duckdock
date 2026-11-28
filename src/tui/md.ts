@@ -1,12 +1,5 @@
-import {
-  RGBA,
-  StyledText,
-  TextRenderable,
-  TextTableRenderable,
-  type MarkdownOptions,
-  type TextChunk,
-} from '@opentui/core'
-import { Lexer, type Tokens } from 'marked'
+import { RGBA, StyledText, TextRenderable, TextAttributes, type MarkdownOptions, type TextChunk } from '@opentui/core'
+import { Lexer, type Token, type Tokens } from 'marked'
 
 import { ticketSpans } from '../client/ticket-links.ts'
 
@@ -22,18 +15,39 @@ export interface MdColors {
   diffDel: string
 }
 
-const chunk = (text: string, fg: string, bg?: string): TextChunk => ({
+const chunk = (text: string, fg: string, bg?: string, bold = false): TextChunk => ({
   __isChunk: true,
   text,
   fg: RGBA.fromHex(fg),
   ...(bg && { bg: RGBA.fromHex(bg) }),
+  ...(bold && { attributes: TextAttributes.BOLD }),
 })
+// A table's alignment from its delimiter row, the second line, without a list's indent or a quote's `>`.
+const tableAlign = (raw: string) =>
+  (raw.split('\n')[1] ?? '')
+    .replace(/^[\s>]*\|?|\|\s*$/g, '')
+    .split('|')
+    .map((s) => ((s = s.trim()), s.endsWith(':') ? (s.startsWith(':') ? 'center' : 'right') : null))
+// A cell's inline markdown as chunks: strong is bold, and a link keeps its target (ticketMd's [KEY](KEY) opens a
+// popup on click). Other styles show as plain text.
+const inline = (ts: Token[], fg: string, bold: boolean): TextChunk[] =>
+  ts.flatMap((t) =>
+    t.type === 'link'
+      ? [{ ...chunk((t as Tokens.Link).text, fg, undefined, bold), link: { url: (t as Tokens.Link).href } }]
+      : 'tokens' in t && t.tokens?.length
+        ? inline(t.tokens, fg, bold || t.type === 'strong')
+        : [chunk('text' in t ? String(t.text) : t.raw, fg, undefined, bold)],
+  )
+const DIFF_LANG = /^(diff|patch)\b/
 const width = (cs: TextChunk[]) => Bun.stringWidth(cs.map((c) => c.text).join(''))
 
 const lines = (ls: TextChunk[][], c: MdColors) => ls.flatMap((l, i) => (i ? [chunk('\n', c.text), ...l] : l))
 
 export function tableText(cells: TextChunk[][][], align: (string | null)[], c: MdColors): TextChunk[] {
-  const w = cells[0]!.map((_, j) => Math.max(...cells.map((r) => width(r[j] ?? []))))
+  // A ragged row pads to the widest row's column count.
+  const n = Math.max(...cells.map((r) => r.length))
+  cells = cells.map((r) => Array.from({ length: n }, (_, j) => r[j] ?? []))
+  const w = cells[0]!.map((_, j) => Math.max(...cells.map((r) => width(r[j]!))))
   const rule = (l: string, m: string, r: string) => [chunk(`${l}${w.map((n) => '─'.repeat(n + 2)).join(m)}${r}`, c.dim)]
   const row = (r: TextChunk[][]) =>
     r
@@ -71,40 +85,30 @@ export function diffText(code: string, c: MdColors): TextChunk[] {
   )
 }
 
-// The markdown renderNode: tables and diff/patch fences drawn here, the rest left to MarkdownRenderable. One
-// stable function: setting a new renderNode makes MarkdownRenderable re-parse everything. In 0.6.3's coalesced
-// mode a custom block gets no inter-block margin, and an unchanged block is reused without asking again, so each
-// keeps a blank row after itself; endsCustom lets the caller take back the one after the last block.
-export function mdNode(c: MdColors): MarkdownOptions['renderNode'] {
-  const node: NonNullable<MarkdownOptions['renderNode']> & { codeBlockOnly?: boolean } = (token, ctx) => {
-    if (token.type !== 'table' && !(token.type === 'code' && DIFF_LANG.test((token as Tokens.Code).lang ?? '')))
-      return undefined
+// The markdown renderBlock: tables and diff/patch fences drawn here, the rest left to MarkdownRenderable. One
+// stable function: setting a new renderBlock makes MarkdownRenderable re-parse everything.
+export function mdNode(c: MdColors): MarkdownOptions['renderBlock'] {
+  return (block, ctx) => {
+    if (block.kind !== 'table' && !(block.kind === 'code' && DIFF_LANG.test(block.lang ?? ''))) return undefined
     const def = ctx.defaultRender()
     if (!def) return undefined
+    if (block.kind === 'table' && !block.children.length) return undefined
     const content =
-      token.type === 'code'
-        ? diffText((token as Tokens.Code).text, c)
-        : def instanceof TextTableRenderable
-          ? tableText(
-              def.content.map((r) => r.map((cs) => cs ?? [])),
-              (token as Tokens.Table).align,
-              c,
-            )
-          : null
-    if (!content) return def
+      block.kind === 'code'
+        ? diffText(block.text, c)
+        : tableText(
+            block.children.map((r, i) => r.children.map((cell) => inline(Lexer.lexInline(cell.raw), c.text, !i))),
+            tableAlign(block.raw),
+            c,
+          )
     // ponytail: a table wider than the pane is clipped (wrapMode none), not refitted like TextTable does.
     return new TextRenderable(def.ctx, {
       content: new StyledText(content),
-      wrapMode: token.type === 'table' ? 'none' : 'char',
+      wrapMode: block.kind === 'table' ? 'none' : 'char',
       fg: c.text,
       flexShrink: 0,
-      marginBottom: 1,
     })
   }
-  // @opentui/core 0.6.3: a codeBlockOnly renderNode keeps ordinary blocks coalesced yet still gets tables and code
-  // (any other renderNode renders each token alone with its trailing blank lines). md.test.tsx renders through it.
-  node.codeBlockOnly = true
-  return node
 }
 
 // The agent's markdown with its ticket keys that link (ticket-links.ts) as [KEY](KEY): OpenTUI draws a link's label
@@ -120,16 +124,3 @@ export const ticketMd = (text: string) =>
         : `${x.raw.startsWith('#') ? '#' : ''}[${x.ref.key}](${x.ref.key})`,
     )
     .join('')
-
-const DIFF_LANG = /^(diff|patch)\b/
-// Whether the text's last block is one mdNode draws: a diff/patch fence, or a table with rows (a header and
-// delimiter alone stay text in MarkdownRenderable 0.6.3).
-export function endsCustom(text: string) {
-  const t = Lexer.lex(text)
-    .filter((t) => t.type !== 'space')
-    .at(-1)
-  return (
-    (t?.type === 'table' && (t as Tokens.Table).rows.length > 0)
-    || (t?.type === 'code' && DIFF_LANG.test((t as Tokens.Code).lang ?? ''))
-  )
-}

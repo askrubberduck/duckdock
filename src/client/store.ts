@@ -1146,8 +1146,10 @@ export function connect(client: Client, seen?: SeenStore) {
       return void bump(`live:${k}`)
     }
     if (u.type === 'pending')
-      return void (state.pending.set(key(u.host, u.session), { id: u.id, name: u.name, at: Date.now() }),
-      bump(`chat:${key(u.host, u.session)}`))
+      return void (
+        state.pending.set(key(u.host, u.session), { id: u.id, name: u.name, at: Date.now() }),
+        bump(`chat:${key(u.host, u.session)}`)
+      )
     if (u.type !== 'event') return // script output: not shown in the TUI yet
     const k = key(u.host, u.event.session),
       last = state.events.get(k)?.at(-1)?.seq

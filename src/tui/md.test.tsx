@@ -7,11 +7,11 @@ import { act, useMemo, useState } from 'react'
 
 import { state } from '../client/store.ts'
 import { until } from '../test-hostd.ts'
-import { endsCustom, mdNode, ticketMd } from './md.ts'
+import { mdNode, ticketMd } from './md.ts'
 import { C } from './views.tsx'
 
-// Through MarkdownRenderable itself, as views.tsx's Md uses it: a routing change in OpenTUI (codeBlockOnly, which
-// tokens reach renderNode, block reuse, spacing) shows here.
+// Through MarkdownRenderable itself, as views.tsx's Md uses it: a routing change in OpenTUI (which
+// blocks reach renderBlock, block reuse, spacing) shows here.
 // tree-sitter styles each text block after its render: a render starts it, the next render shows it. Done once two
 // renders in a row start none.
 const highlighting = (r: BaseRenderable): boolean =>
@@ -34,8 +34,7 @@ async function frame(steps: string[], h = 18) {
         <markdown
           content={md}
           syntaxStyle={st}
-          renderNode={node}
-          marginBottom={endsCustom(md) ? -1 : 0}
+          renderBlock={node}
         />
         <text>NEXT</text>
       </box>
@@ -91,20 +90,12 @@ test('a text ending in a table leaves no extra blank row', async () => {
     '└───┘',
     'NEXT',
   ])
-  expect([
-    endsCustom('~~~diff\n+a\n~~~'),
-    endsCustom('```diff\n+a\n```'),
-    endsCustom('```ts\na\n```'),
-    endsCustom('```diff\n+a\n```\n\n```ts\nb\n```'),
-    endsCustom('text'),
-    endsCustom('x\n\n| a | b |'),
-  ]).toEqual([true, true, false, false, false, false])
 })
 
 test('a last line that only looks like a table keeps its row above what follows', async () => {
   for (const [md, last] of [
     ['x\n\n| a | b |', '| a | b |'],
-    ['x\n\n| a | b |\n|---|---|', '|---|---|'],
+    ['x\n\n| a | b |\n|---|---|', '└───┴───┘'],
     ['x\n\n| not a table', '| not a table'],
   ]) {
     const f = await frame([md!], 8)

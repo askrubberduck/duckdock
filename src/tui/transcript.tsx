@@ -85,7 +85,7 @@ import { t, tn } from '../i18n/index.ts'
 import { type FactoryItem, type Session, type SessionEvent, type SessionId, type UserOrigin } from '../protocol.ts'
 import { LineQuestion, Verdict, Diff, Approval, QChip, ReviewCard } from './cards.tsx'
 import { cut, spinFrame, width as cols } from './keys.ts'
-import { endsCustom, mdNode, ticketMd } from './md.ts'
+import { mdNode, ticketMd } from './md.ts'
 import { C, Click } from './views.tsx'
 
 // What the chat screen knows of each call by its id, for a fold's steps (its own entry's props): its output so far,
@@ -162,7 +162,7 @@ export function useLinkClick(go: (url: string) => void) {
   }
 }
 const MD = mdNode(C)
-// A last block of mdNode's leaves a blank row below; the negative margin takes it back. Its ticket keys link (ticketMd).
+// Its ticket keys link (ticketMd).
 const Md = memo(function Md({ text, syntax }: { text: string; syntax: SyntaxStyle }) {
   useTicketsSeen()
   return (
@@ -170,8 +170,7 @@ const Md = memo(function Md({ text, syntax }: { text: string; syntax: SyntaxStyl
       content={ticketMd(text)}
       syntaxStyle={syntax}
       fg={C.text}
-      renderNode={MD}
-      marginBottom={endsCustom(text) ? -1 : 0}
+      renderBlock={MD}
     />
   )
 })

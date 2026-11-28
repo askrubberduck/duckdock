@@ -213,8 +213,10 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
         return
       }
       case 'group.delete':
-        return void (db.run('DELETE FROM placement WHERE group_id = ?', [op.id]),
-        db.run('DELETE FROM groups WHERE id = ?', [op.id]))
+        return void (
+          db.run('DELETE FROM placement WHERE group_id = ?', [op.id]),
+          db.run('DELETE FROM groups WHERE id = ?', [op.id])
+        )
       case 'lost.dismiss':
         return db.run('DELETE FROM lost WHERE id = ?', [op.id])
       case 'chat.order':
