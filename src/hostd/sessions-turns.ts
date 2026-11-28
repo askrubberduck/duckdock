@@ -56,6 +56,7 @@ import {
   type GateConfig,
   type SessionId,
   type WorkspaceId,
+  planOn,
   type ProjectId,
 } from '../protocol.ts'
 import { decide, ruleText } from '../rules.ts'
@@ -1671,7 +1672,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const fresh = (opts: ReturnType<typeof db.sessionOpts>) => {
       if (!to) return
       for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete opts[k]
-      if (AGENT_TRAITS[to].plan && (settings.effective(s.workspace.projectId).plan ?? true)) opts.plan = true
+      if (AGENT_TRAITS[to].plan && planOn(settings.effective(s.workspace.projectId).plan)) opts.plan = true
     }
     // p's changes, applied to the opts as read now and again, at the end, to the opts as they are then (the agent may
     // have ended plan mode meanwhile)
@@ -1828,7 +1829,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const src = p.from && planWaits(p.from) // checked before the chat is made
       const { plan, ...opts } = checkSessionOpts(p)
       if (plan && !AGENT_TRAITS[p.agent].plan) throw new Error(`${p.agent} has no plan mode`)
-      if (AGENT_TRAITS[p.agent].plan && (plan ?? settings.effective(w.projectId).plan ?? true))
+      if (AGENT_TRAITS[p.agent].plan && (plan ?? planOn(settings.effective(w.projectId).plan)))
         Object.assign(opts, { plan: true })
       const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts) // fail now, naming a missing secret, rather than on first send
       await check(p.agent, w.projectId, model, effort, fast, options)

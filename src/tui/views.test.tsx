@@ -223,8 +223,8 @@ test('the working line (DD-169): a stable phrase, then the tip and the turn cloc
   expect(off).toHaveLength(2)
   const carded = await line(true, true)
   expect(carded[0]).toEndWith('The duck is at work…')
-  expect(carded[1]).toMatch(/^\d+\.\ds$/)
-  expect(carded).toHaveLength(2)
+  expect(carded[1]).toStartWith(`⎿  ${t('work.tip')}: `) // the tip stays through the turn's steps
+  expect(carded).toHaveLength(3)
   const dir = mkdtempSync(join(tmpdir(), 'dd-tips-')),
     file = join(dir, 'prefs.json')
   expect(readTips(file)).toBe(true) // no file
