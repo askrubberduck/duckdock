@@ -1,12 +1,13 @@
 import { TICK_MS } from '../client/clock.ts'
 import { MARK_LOOK, usd } from '../client/look.ts'
 import { gaugeCells, primaryWindows, windowLabel } from '../client/models.ts'
-import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
-import { ctxLevel, ctxPct, MARKS, span, summary, windowLevel, type Mark } from '../client/store.ts'
+import { type StatusField } from '../client/prefs.ts'
+import { TODO_GLYPH, todoCount } from '../client/steps.ts'
+import { ctxLevel, ctxPct, MARKS, span, summary, tokens, windowLevel, type Mark } from '../client/store.ts'
 import { changeOf, toolLabel } from '../client/tools.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
-import { VERSION, type ContextUsage, type TodoItem, type UsageWindow } from '../protocol.ts'
+import { VERSION, type ContextUsage, type PermissionMode, type TodoItem, type UsageWindow } from '../protocol.ts'
 
 // Two zones: the workspaces list on the left; the main view's tabs for the selected workspace on the right: its chats
 // (the composer), changes (file list and diff) and scripts (list and log). ws: also the main view on a workspaces
@@ -144,6 +145,7 @@ export const KEYS: Binding[] = [
   { id: 'kits', ctx: G, keys: [], label: 'settings.page.kits', desc: 'tui.d.kits' }, // the kit library and the hosts' kits
   { id: 'env', ctx: G, keys: [], label: 'settings.page.env', desc: 'tui.d.env' }, // the hosts' variables and the vault
   { id: 'permissions', ctx: G, keys: [], label: 'settings.page.permissions', desc: 'tui.d.permissions' }, // the hosts' rules
+  { id: 'statusline', ctx: G, keys: [], label: 'statusline.title', desc: 'statusline.cmd' }, // the chat's status line fields
   { id: 'archive', ctx: G, keys: [], label: 'settings.page.archive', desc: 'tui.d.archive' }, // the hosts' archive on this machine
   { id: 'fold', ctx: ['changes'], keys: ['return', 'space'], label: 'tui.k.fold', footer: true },
   { id: 'tree', ctx: ['changes'], keys: ['t'], label: 'tui.k.tree', footer: true },
@@ -233,6 +235,7 @@ export const SLASH: Record<string, string> = {
   kits: 'kits',
   env: 'env',
   permissions: 'permissions',
+  statusline: 'statusline',
   views: 'views',
   top: 'top',
   search: 'search',
@@ -492,9 +495,9 @@ export const selAt = (m: { idx: number; sel?: string }, items: { id?: string; st
 export const windowStart = (sel: number, count: number, height: number) =>
   Math.max(0, Math.min(sel - Math.floor(height / 2), count - height))
 
-// The chat's status line under the composer: model and effort, running background tasks (when any), the task list's
-// progress while something on it is left, context, 5h and week limits with their resets, cost, chat age. Segments
-// drop from the right until the line fits width (joined by SEP): age, cost, then limits.
+// The chat's status line under the composer: plan mode, new settings and MCP trouble first, then the human's fields
+// (/statusline; by default model and effort, background tasks, the task list's progress, context, 5h and week limits
+// with their resets, cost, chat age). Segments drop from the right until the line fits width (joined by SEP).
 export interface Seg {
   text: string
   level: string
@@ -509,12 +512,18 @@ export const bar = (pct: number, n = 5) =>
   `▕${'█'.repeat(Math.round((Math.max(0, Math.min(100, pct)) / 100) * n)).padEnd(n, '░')}▏`
 export function statusSegs(
   o: {
+    fields: readonly StatusField[] // the human's order (prefs.ts readStatusLine), after the warnings
     model?: string
     effort?: string
     windows: UsageWindow[]
     createdAt: number
     context?: ContextUsage
     cost?: number
+    tokens?: number // the chat's, summed over its turns (usage.ts spentOf)
+    agent?: string
+    host?: string
+    permission?: PermissionMode
+    branch?: string // the workspace's branch, PR and diff (chat.tsx wsInfo)
     now: number
     bg?: number
     plan?: boolean
@@ -525,35 +534,42 @@ export function statusSegs(
   w: number,
 ): Seg[] {
   const todo = o.todos && todoCount(o.todos)
-  const segs: Seg[] = [
-    ...(o.model ? [{ text: o.effort ? `${o.model} ${o.effort}` : o.model, level: '' }] : []),
-    ...(o.plan ? [{ text: t('chat.plan'), level: 'plan' }] : []),
-    ...(o.newSettings ? [{ text: t('chat.newSettings'), level: 'warn' }] : []),
-    ...(o.mcp?.length ? [{ text: `! MCP ${o.mcp.join(', ')}`, level: 'warn' }] : []),
-    ...(o.bg ? [{ text: `${MARK_LOOK.bg.glyph} ${tn('tasks.count', o.bg)}`, level: '' }] : []),
-    ...(todo
-      ? [
-          {
-            text: `${TODO_GLYPH.pending} ${todo.done}/${todo.total}`,
-            level: o.todos!.some((x) => x.status === 'active') ? 'accent' : '',
-          },
-        ]
-      : []), // accent while one is in progress
-    ...(o.context
-      ? [{ text: `${t('tui.ctx')} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, level: ctxLevel(ctxPct(o.context)) }]
-      : []),
-    ...primaryWindows(o.windows).flatMap((w): Seg[] =>
-      w.usedPercent !== null
-        ? [
-            {
-              text: `${windowLabel(w.label, true)} ${bar(w.usedPercent)}${w.usedPercent}%${w.resetsAt ? ` ${span(w.resetsAt - o.now)}` : ''}`,
-              level: windowLevel(w),
-            },
-          ]
+  const one = (text: string | undefined | false, level = ''): Seg[] => (text ? [{ text, level }] : [])
+  const by: Record<StatusField, () => Seg[]> = {
+    model: () => one(o.model && (o.effort ? `${o.model} ${o.effort}` : o.model)),
+    bg: () => one(!!o.bg && `${MARK_LOOK.bg.glyph} ${tn('tasks.count', o.bg)}`),
+    todos: () =>
+      one(
+        todo && `${TODO_GLYPH.pending} ${todo.done}/${todo.total}`,
+        o.todos?.some((x) => x.status === 'active') ? 'accent' : '', // accent while one is in progress
+      ),
+    context: () =>
+      o.context
+        ? one(`${t('tui.ctx')} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, ctxLevel(ctxPct(o.context)))
         : [],
-    ),
-    ...(o.cost ? [{ text: usd(o.cost), level: '' }] : []),
-    { text: span(o.now - o.createdAt), level: '' },
+    limits: () =>
+      primaryWindows(o.windows).flatMap((w): Seg[] =>
+        w.usedPercent !== null
+          ? one(
+              `${windowLabel(w.label, true)} ${bar(w.usedPercent)}${w.usedPercent}%${w.resetsAt ? ` ${span(w.resetsAt - o.now)}` : ''}`,
+              windowLevel(w),
+            )
+          : [],
+      ),
+    cost: () => one(!!o.cost && usd(o.cost)),
+    age: () => one(span(o.now - o.createdAt)),
+    agent: () => one(o.agent),
+    host: () => one(o.host),
+    permission: () => one(o.permission && t(`perm.${o.permission}`), o.permission === 'bypass' ? 'warn' : ''),
+    branch: () => one(o.branch),
+    tokens: () => one(!!o.tokens && `${tokens(o.tokens)} ${t('tui.tokens')}`),
+  }
+  // the warnings first, whatever the fields
+  const segs: Seg[] = [
+    ...one(o.plan && t('chat.plan'), 'plan'),
+    ...one(o.newSettings && t('chat.newSettings'), 'warn'),
+    ...one(!!o.mcp?.length && `! MCP ${o.mcp!.join(', ')}`, 'warn'),
+    ...o.fields.flatMap((f) => by[f]()),
   ]
   while (segs.length > 1 && width(segs.map((x) => x.text).join(SEP)) > w) segs.pop()
   return segs.length === 1 && width(segs[0]!.text) > w ? [{ ...segs[0]!, text: cut(segs[0]!.text, w) }] : segs

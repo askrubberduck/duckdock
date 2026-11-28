@@ -4,6 +4,7 @@ import { type ReactNode, Fragment } from 'react'
 import { useElapsed, useTick } from '../../client/clock.ts'
 import { kindLine } from '../../client/kind-line.ts'
 import { mcpName, shortModel, usageLimitText } from '../../client/look.ts'
+import { type StatusField } from '../../client/prefs.ts'
 import { prOf } from '../../client/prs.ts'
 import { quoteTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
@@ -36,8 +37,9 @@ import {
   pendingMatched,
   type OpenKey,
 } from '../../client/transcript.ts'
+import { spentOf } from '../../client/usage.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { bareToolName, midTurn, settled } from '../../protocol.ts'
+import { bareToolName, midTurn, settled, type UsageWindow } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -49,9 +51,10 @@ import { type Prompts } from '../hooks/use-prompts.ts'
 import { type Running } from '../hooks/use-running.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
 import { type Slash } from '../hooks/use-slash.ts'
+import { type Cur } from '../items/pop.ts'
 import { cut, type Seg, spinFrame, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
-import { SLASH_MAX, unbang, COMPOSER_KEYS } from '../nav.ts'
+import { SLASH_MAX, unbang, COMPOSER_KEYS, chatId, place } from '../nav.ts'
 import {
   LineItem,
   chatNear,
@@ -513,6 +516,7 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
     effort: string
     lines: number
     mainW: number
+    statusFields: StatusField[] // the status line's (prefs.ts readStatusLine)
     model: string | undefined
     slashRows: (max: number, w: number) => ReactNode
     quoteSel: string | null // a transcript selection: ^l, ^r take it
@@ -558,6 +562,7 @@ export function composerView(m: ComposerViewModel) {
     slashRows,
     submit,
     thePlan,
+    statusFields,
     uKey,
     usage,
   } = m
@@ -570,10 +575,6 @@ export function composerView(m: ComposerViewModel) {
   // typing). Slash commands overlay the transcript's bottom, so it does not jump.
   if (cur) {
     const typing = !pop && focus === 'composer'
-    const cost = (state.events.get(cur.key) ?? []).reduce(
-      (n, e) => n + (e.type === 'turn_end' ? (e.costUsd ?? 0) : 0),
-      0,
-    )
     const qq = questing && quest ? quest.questions[qRef.current.i] : undefined,
       q = qRef.current
     // a question's head: its header chip, its text, then where it stands among them (✓ answered, ● this one, ○ to come)
@@ -627,20 +628,7 @@ export function composerView(m: ComposerViewModel) {
     // rows left above the composer (its bottom border) less the notes under the list
     const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 5 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)))
     segs = statusSegs(
-      {
-        model: model ?? cur.session.agent,
-        effort: effort || undefined,
-        windows: usage[uKey!]?.windows ?? [],
-        createdAt: cur.session.createdAt,
-        context: cur.session.context,
-        cost,
-        now: Date.now(),
-        bg: cur.session.bg ?? 0,
-        plan,
-        newSettings: !!cur.session.newSettings,
-        mcp: cur.session.mcp?.map(mcpName),
-        todos: openTodos(cur.session),
-      },
+      { ...statusInput(cur, model, effort, usage[uKey!]?.windows ?? []), fields: statusFields, plan },
       mainW - 6,
     )
     // shell mode: its note in their place// `└─… ─┘`, right-aligned
@@ -1033,17 +1021,44 @@ export function composerView(m: ComposerViewModel) {
 // place; for a git project the branch, PR and diff of the chat's workspace at the right.
 export function chatsHead({ at, cur }: Pick<Nav, 'at' | 'cur'>) {
   if (at?.p.layout !== 'chats') return
-  const w = at.w,
-    pr = at.p.git && w && prOf(prsOf(at.h.name, at.p.id)?.prs ?? [], w.branch, w.createdAt),
-    d = w?.diff
   const title = cur && (cur.session.title.replace(/\s+/g, ' ').trim() || cur.session.id)
   return {
     head: at.s && title ? `${at.p.name} › ${title} ` : `${at.p.name} `, // a project's row: its name
-    info:
-      at.p.git && w
-        ? [w.branch, pr && `#${pr.number}`, d && (d.added || d.removed) && `+${d.added} −${d.removed}`]
-            .filter(Boolean)
-            .join(' ')
-        : '',
+    info: wsInfo(at),
+  }
+}
+// A git workspace's branch, its PR and its diff ("main #12 +3 −1"), for the chats layout's head and the status line.
+export function wsInfo(at: NonNullable<Nav['at']>) {
+  const w = at.w
+  if (!at.p.git || !w) return ''
+  const pr = prOf(prsOf(at.h.name, at.p.id)?.prs ?? [], w.branch, w.createdAt),
+    d = w.diff
+  return [w.branch, pr && `#${pr.number}`, d && (d.added || d.removed) && `+${d.added} −${d.removed}`]
+    .filter(Boolean)
+    .join(' ')
+}
+// The open chat's status line values (keys.ts statusSegs) less the fields and plan mode: the line's and /statusline's
+// samples. model, effort: transcriptView's.
+export function statusInput(cur: Cur, model: string | undefined, effort: string, windows: UsageWindow[]) {
+  const s = cur.session,
+    at = place(chatId(cur.host.name, s.id)),
+    spent = spentOf(state.events.get(cur.key) ?? [])
+  return {
+    model: model ?? s.agent,
+    effort: effort || undefined,
+    windows,
+    createdAt: s.createdAt,
+    context: s.context,
+    cost: spent.cost,
+    tokens: spent.used,
+    agent: s.agent,
+    host: cur.host.name,
+    permission: s.permission,
+    branch: at && wsInfo(at),
+    now: Date.now(),
+    bg: s.bg ?? 0,
+    newSettings: !!s.newSettings,
+    mcp: s.mcp?.map(mcpName),
+    todos: openTodos(s),
   }
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { appHarness, fresh, onPr42, PREFS_DIR } from './app-harness.tsx'
@@ -435,4 +435,36 @@ test('diff and scripts load when their tab shows', async () => {
   expect(ran('workspace.diff')).toBe(true)
   await h.keys('C-s')
   await h.until('script.list asked', () => ran('script.list'))
+})
+
+// /statusline: the line under the composer is today's until the human edits it; host on and moved first leads it, the
+// prefs file keeps the list, r restores the default.
+test('/statusline: host on and moved first leads the line, prefs keep it, r restores it', async () => {
+  const h = await fresh()
+  const line = (s: string) => s.split('\n').findLast((l) => l.includes('┘')) ?? ''
+  const today = (s: string) => line(s).includes('─ claude · ◑ 2 bg · ctx') // the default: model first, no host
+  expect(today(await h.frame())).toBe(true)
+  await h.keys('C-k')
+  await h.type('/statusline')
+  await h.keys('Enter')
+  await h.until('the menu', (s) => /│› \[x\] Model and effort\s+claude│/.test(s) && /\[ \] Host\s+local│/.test(s))
+  for (let i = 0; i < 8; i++) await h.keys('Down')
+  await h.until('host selected', (s) => s.includes('│› [ ] Host'))
+  await h.keys('Space')
+  await h.until('host on', (s) => s.includes('│› [x] Host'))
+  for (let i = 0; i < 7; i++) await h.keys('S-Up')
+  await h.until('host first', (s) => /›\s\[x\] Host\s+local│/.test(s) && s.indexOf('[x] Host') < s.indexOf('[x] Model'))
+  expect(JSON.parse(readFileSync(join(PREFS_DIR, 'prefs.json'), 'utf8')).statusLine).toEqual([
+    'host',
+    'model',
+    'bg',
+    'todos',
+    'context',
+    'limits',
+    'cost',
+    'age',
+  ])
+  await h.until('the line led by the host', (s) => line(s).includes('─ local · claude · ◑ 2 bg'))
+  await h.keys('r')
+  await h.until('the default again', today)
 })
