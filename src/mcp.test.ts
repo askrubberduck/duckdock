@@ -472,7 +472,7 @@ test('no hostd listening: a tool error, and none is started', async () => {
 
 // The shim is a child of this process, the hostd: server.ts's guard takes it for an agent's, as on a host.
 test("review tools on a real hostd: review_request starts a round of the caller's chat, review_read gives it", async () => {
-  Bun.spawnSync(['sh', '-c', 'git add -A && git commit -qm turn'], { cwd: me.ws.dir }) // a review is of a commit
+  expect(Bun.spawnSync(['sh', '-c', 'git add -A && git commit -qm turn'], { cwd: me.ws.dir }).exitCode).toBe(0) // a review is of a commit
   const s = shim()
   expect(await s.text('review_read')).toBe('No review of this chat yet: review_request starts one.')
   expect(await s.text('review_request')).toMatch(
