@@ -83,7 +83,7 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
             className="bd-to"
             title={d.chat(x.ref)?.title || x.ref}
           >
-            <span>{d.chat(x.ref)?.title || x.ref}</span>
+            <span className="trunc">{d.chat(x.ref)?.title || x.ref}</span>
             {p.woke.includes(x.ref) && (
               <Icon
                 name="check"

@@ -250,7 +250,7 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
     ['DD-27', true, 'bchip open'],
     ['DD-28', false, 'bchip done'],
   ])
-  expect(html()).toContain('In Progress</span><span class="t">pr.test.ts over 5 s per test')
+  expect(html()).toContain('In Progress</span><span class="t trunc">pr.test.ts over 5 s per test')
   expect(html()).toContain('the merge waits until DD-27 is done')
   // criteria: the latest verdict each, the failed one with its reason
   expect(by('data-crit').map((e) => e.props['data-crit'])).toEqual(['pass', 'pass', 'fail', 'none', 'pass'])

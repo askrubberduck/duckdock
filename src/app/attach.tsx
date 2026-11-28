@@ -417,7 +417,7 @@ export function AttChip({
           name={k.icon}
           size={13}
         />
-        <span className="nm">{name}</span>
+        <span className="nm trunc">{name}</span>
       </span>
       {at && !big && (
         <span
@@ -437,7 +437,7 @@ export function AttChip({
               <span className="pic-wait" />
             ))}
           <span className="meta">
-            <b>{name}</b>
+            <b className="trunc">{name}</b>
             <span>{save ? `${meta} · ${t('attach.clickSave')}` : meta}</span>
           </span>
           {head && <pre>{head}</pre>}

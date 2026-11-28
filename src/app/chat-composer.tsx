@@ -590,7 +590,7 @@ export function TodoStrip({ items }: { items: TodoItem[] }) {
         onClick={() => setOpen(!open)}
       >
         {now && (
-          <span className="cur">
+          <span className="cur trunc">
             <span className="g">{TODO_GLYPH[now.status]}</span>
             {now.text}
           </span>

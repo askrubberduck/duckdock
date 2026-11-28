@@ -163,7 +163,7 @@ export function Item({
       onClick={() => setItem(x.key)}
     >
       <b className="mono">{x.key}</b>
-      <span className="t">{x.title}</span>
+      <span className="t trunc">{x.title}</span>
     </button>
   )
   const chats = (w: WorkWs) =>
@@ -177,7 +177,7 @@ export function Item({
           m={chatMark(w.host.name, s)}
           released={s.status === 'released'}
         />
-        <span className="name">{s.title || s.id}</span>
+        <span className="name trunc">{s.title || s.id}</span>
         <span className="dim small">
           {s.agent} · {t(`status.${s.status}`)}
         </span>
@@ -487,7 +487,7 @@ export function Item({
                 <span className="s">
                   {b.open ? (b.ticket?.state ?? t('page.open')) : `✓ ${b.ticket?.state ?? t('page.done')}`}
                 </span>
-                {b.ticket && <span className="t">{b.ticket.title}</span>}
+                {b.ticket && <span className="t trunc">{b.ticket.title}</span>}
               </button>
             ))}
             {bl.holds && (
@@ -518,7 +518,12 @@ export function Item({
                 >
                   <span className="n" />
                   <div className="ev">
-                    <b title={label(s)}>{label(s)}</b>
+                    <b
+                      className="trunc"
+                      title={label(s)}
+                    >
+                      {label(s)}
+                    </b>
                     <span className="dim">{detail(s)}</span>
                     {s.kind === 'run' && s.item && need && <span className="tag need">{t('page.needsYou')}</span>}
                     <span className="tm">{when(s.ts)}</span>
@@ -645,7 +650,7 @@ export function Item({
                           onClick={() => setItem(x.key)}
                         >
                           <b className="mono">{x.key}</b>
-                          <span className="t">{x.title}</span>
+                          <span className="t trunc">{x.title}</span>
                           <Pips ps={pagePips(o, x)} />
                           {o ? <StatePip state={o.state} /> : <span className="badge">{x.state}</span>}
                         </button>

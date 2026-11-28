@@ -67,7 +67,7 @@ export function QueueStrip({
         />
         <span className="qm-title">{t('queue.title')}</span>
         <span className="qm-count">{total}</span>
-        <span className={`qm-hint${importantHint ? ' important' : ''}`}>{hint}</span>
+        <span className={`qm-hint trunc${importantHint ? ' important' : ''}`}>{hint}</span>
       </div>
       <div className="qm-list">
         {items.map((item, idx) => {

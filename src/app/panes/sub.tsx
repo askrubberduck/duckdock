@@ -148,7 +148,7 @@ export const subPane = ({ sub, parent, body, behind }: SubPaneModel, a: SubPaneA
       >
         ← {parent.title.trim() || parent.id}
       </button>
-      <span className="sub-name">
+      <span className="sub-name trunc">
         ↳ <b>{t('sub.title')}</b> · {sub.session.title.trim() || sub.session.id}
       </span>
       <span className="grow" />

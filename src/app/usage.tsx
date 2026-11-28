@@ -490,7 +490,7 @@ export function AccountCard({
       <div className="plan-card-head">
         <b>{e.agent}</b>
         {a?.plan && <span className="badge">{a.plan}</span>}
-        <span className="dim">{a?.name ?? a?.email ?? ''}</span>
+        <span className="dim trunc">{a?.name ?? a?.email ?? ''}</span>
         <span className="grow" />
         {refresh && (
           <IconButton

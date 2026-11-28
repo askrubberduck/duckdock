@@ -165,7 +165,7 @@ export function WsPeek({
     >
       {label !== branch && <div className="peek-name">{label}</div>}
       <div className="peek-head">
-        <span className="branch">{branch}</span>
+        <span className="branch trunc">{branch}</span>
         {pr && <PrBadge pr={pr} />}
         {d && (d.added || d.removed) ? (
           <Stat
@@ -474,7 +474,7 @@ export function Sidebar({
           />
         ) : (
           <span
-            className="name"
+            className="name trunc"
             onDoubleClick={() => h.connected && setRenaming(rk)}
           >
             {byBranch(p, w) ? <span className="branch">{w.branch}</span> : label}
@@ -605,7 +605,7 @@ export function Sidebar({
           />
         ) : (
           <span
-            className="name"
+            className="name trunc"
             onDoubleClick={() => h.connected && setRenaming(rk)}
           >
             {title}
@@ -676,7 +676,7 @@ export function Sidebar({
           items={hostItems}
         >
           {curH && <span className={`dot ${hostSt(curH).dot}`} />}
-          <span className="name">{curHost}</span>
+          <span className="name trunc">{curHost}</span>
           {otherN > 0 && <span className="badge solid">{otherN}</span>}
           <Icon
             name="chevronDown"
@@ -735,7 +735,7 @@ export function Sidebar({
               size={13}
             />
           </span>
-          <span className="name">
+          <span className="name trunc">
             <b>{t('work.title')}</b>
           </span>
           {work.n > 0 && (
@@ -755,7 +755,7 @@ export function Sidebar({
               size={13}
             />
           </span>
-          <span className="name">
+          <span className="name trunc">
             <b>{t('usage.title')}</b>
           </span>
         </div>
@@ -772,7 +772,7 @@ export function Sidebar({
                   size={13}
                 />
               </span>
-              <span className="name">
+              <span className="name trunc">
                 <b>{t('factory.title')}</b>
               </span>
               {factory.n.needs > 0 && (
@@ -801,11 +801,11 @@ export function Sidebar({
                   title={`${h.name} · ${s.title || s.id}`}
                 >
                   {m === 'input' ? <span className="glyph" /> : <MarkGlyph m={m} />}
-                  <span className="name">
-                    <span>
+                  <span className="name trunc">
+                    <span className="trunc">
                       {p.name} / {byBranch(p, w) ? <b className="mono">{w.branch}</b> : <b>{wsLabel(w)}</b>}
                     </span>
-                    <span className="why">
+                    <span className="why trunc">
                       {ask ? `${ask.tool} ${summary(ask.input)}` : q ? q.questions[0]?.text : t(`mark.${m}`)}
                     </span>
                   </span>
@@ -826,7 +826,7 @@ export function Sidebar({
               <span className="glyph">
                 <span className="spin" />
               </span>
-              <span className="name">{t('side.connectingTo', { host: curHost })}</span>
+              <span className="name trunc">{t('side.connectingTo', { host: curHost })}</span>
             </div>
             {[70, 50, 60].map((w) => (
               <div
@@ -888,7 +888,7 @@ export function Sidebar({
                   />
                 ) : (
                   <span
-                    className="name"
+                    className="name trunc"
                     onClick={(e) => e.stopPropagation()}
                     onDoubleClick={(e) => (e.stopPropagation(), setRenaming(gid))}
                   >
@@ -999,7 +999,7 @@ export function Sidebar({
                   />
                 ) : (
                   <span
-                    className="name"
+                    className="name trunc"
                     onDoubleClick={(e) => (
                       e.stopPropagation(),
                       press(), // its first click folded or opened it: back as it was
@@ -1062,7 +1062,7 @@ export function Sidebar({
                         {drafting && (
                           <div className="row ws side-chat sel">
                             <MarkGlyph />
-                            <span className="name">{t('cmd.newChat')}</span>
+                            <span className="name trunc">{t('cmd.newChat')}</span>
                           </div>
                         )}
                         {chats.map(chatLine)}
@@ -1126,7 +1126,7 @@ export function Sidebar({
                 aria-expanded={open}
               >
                 <Chev />
-                <span className="name">{t('side.archived', { n: arch.length })}</span>
+                <span className="name trunc">{t('side.archived', { n: arch.length })}</span>
               </div>
               {open
                 && arch.map(({ h, p, w, at, s }) =>
@@ -1140,7 +1140,7 @@ export function Sidebar({
                       title={`${s.title}\n${s.agent} · ${h.name} · ${w.branch ?? wsLabel(w)}`}
                     >
                       <StatusDot idle />
-                      <span className="name">{s.title.replace(/\s+/g, ' ').trim() || s.id}</span>
+                      <span className="name trunc">{s.title.replace(/\s+/g, ' ').trim() || s.id}</span>
                       <span className="ws-end">
                         <span className="arch-p">{p.name}</span>
                         <span className="ws-acts">
@@ -1166,7 +1166,7 @@ export function Sidebar({
                       title={`${h.name} · ${w.branch} · ${w.dir}`}
                     >
                       <StatusDot idle />
-                      <span className="name">
+                      <span className="name trunc">
                         {wsLabel(w)}
                         {w.movedTo && <span className="dim small"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
                       </span>

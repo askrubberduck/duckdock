@@ -198,7 +198,7 @@ export function floor({
 }
 export const toastOf = (text: string) => (
   <span
-    className={`ff-toast${text ? ' on' : ''}`}
+    className={`ff-toast trunc${text ? ' on' : ''}`}
     role="status"
   >
     {text}

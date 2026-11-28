@@ -83,7 +83,7 @@ export function RunningStrip({
                 />
               )}
             </span>
-            <span className="task-desc">
+            <span className="task-desc trunc">
               {tk ? (
                 <>
                   {who && <span className="agent-name">{who} · </span>}
@@ -118,7 +118,7 @@ export function RunningStrip({
           <div className="task-detail">
             {tk?.command && (
               <div
-                className="task-cmd mono dim"
+                className="task-cmd mono dim trunc"
                 title={tk.command}
               >
                 $ {tk.command}
@@ -183,8 +183,8 @@ export function RunningStrip({
           <span className="run-glyph">
             <span className="spin" />
           </span>
-          <span className="run-text run-kinds">{sum.text}</span>
-          <span className="run-text run-total">{sum.total}</span>
+          <span className="run-text run-kinds trunc">{sum.text}</span>
+          <span className="run-text run-total trunc">{sum.total}</span>
           {sum.since !== undefined && (
             <span className="run-time">
               <Elapsed from={sum.since} />

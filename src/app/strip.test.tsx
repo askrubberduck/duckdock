@@ -67,7 +67,7 @@ test('the running line counts what runs in the chat, no run scripts; it opens th
   const press = (f: (e: ReactElement<any>) => boolean) => act(async () => all(el).find(f)!.props.onClick())
   // one line, always: the kinds counted, the oldest one's time
   expect(html()).toContain(
-    '<span class="run-text run-kinds">1 agent · 1 command running</span><span class="run-text run-total">2 tasks running</span><span class="run-time"><span class="clock">1m 0.0s</span></span><span class="run-chev">›</span>',
+    '<span class="run-text run-kinds trunc">1 agent · 1 command running</span><span class="run-text run-total trunc">2 tasks running</span><span class="run-time"><span class="clock">1m 0.0s</span></span><span class="run-chev">›</span>',
   )
   expect(html()).not.toMatch(/[◐⧗▶]/)
   expect(html()).not.toContain('role="dialog"')
@@ -84,7 +84,7 @@ test('the running line counts what runs in the chat, no run scripts; it opens th
   await frame()
   expect(calls).toContain('session.taskOutput')
   expect(html()).toMatch(
-    /dev server.*<div class="task-detail"><div class="task-cmd mono dim".*\$ bun run dev.*listening on :3000/,
+    /dev server.*<div class="task-detail"><div class="task-cmd mono dim trunc".*\$ bun run dev.*listening on :3000/,
   ) // under its row
   expect(html()).toContain('Copy output')
   expect(html()).not.toContain('accent')

@@ -98,7 +98,7 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
   return {
     age:
       on && from !== undefined ? (
-        <span className="hint run-age">
+        <span className="hint run-age trunc">
           <Elapsed from={since(from)} />
         </span>
       ) : null,
@@ -144,7 +144,7 @@ function Mark({ l }: { l: ReturnType<typeof stepLook> }) {
       <Icon name={STEP_ICON[l.kind]} />
     </span>
   ) : l.state === 'ask' ? (
-    <b className="mk-bang">!</b>
+    <b className="mk-bang trunc">!</b>
   ) : l.glyph ? (
     <span className="glyph">{l.glyph}</span>
   ) : (
@@ -283,12 +283,12 @@ function AgentRow({ x, running, compact }: { x: Tool; running: boolean; compact:
   const head = (
     <>
       <Mark l={l} />
-      <b>{t('step.agent')}</b>
-      <span className="sum">
+      <b className="trunc">{t('step.agent')}</b>
+      <span className="sum trunc">
         {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
         <TicketText s={summary(x.call?.input)} />
       </span>
-      <span className="hint">
+      <span className="hint trunc">
         {tn('count.toolUses', uses)}
         {(l.state === 'run' || l.state === 'cut') && ` · ${t(l.state === 'run' ? 'ev.running' : 'chat.interrupted')}`}
         {runs && now && ` · ${now}`}
@@ -361,22 +361,22 @@ export function ToolRow({ x, running, compact = false }: { x: Tool; running: boo
   const head = (
     <>
       <Mark l={l} />
-      <b>{s.title}</b>
-      <span className="sum">
+      <b className="trunc">{s.title}</b>
+      <span className="sum trunc">
         <TicketText s={s.preview} />
       </span>
       {denied(x.decision) && <span className="err">{decision}</span>}
       {!compact && x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
       {live.age
         ?? (l.state === 'cut' ? (
-          <span className="hint">{t('chat.interrupted')}</span>
+          <span className="hint trunc">{t('chat.interrupted')}</span>
         ) : (
           !compact
           && !ch
           && !(s.act && !s.error)
           && !(s.error && !why)
           && (why || read || out) && (
-            <span className={`hint${why || read ? '' : ' out'}`}>
+            <span className={`hint trunc${why || read ? '' : ' out'}`}>
               {why ? (
                 <>
                   <span className="err">{why}</span>
@@ -439,8 +439,8 @@ const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
     head={
       <>
         <Icon name={STEP_ICON.think} />
-        <b>{t('step.thinking')}</b>
-        <span className="sum">{thinkStep(e.text).preview}</span>
+        <b className="trunc">{t('step.thinking')}</b>
+        <span className="sum trunc">{thinkStep(e.text).preview}</span>
       </>
     }
   >
@@ -463,8 +463,8 @@ export function LiveRows({ k, parent }: { k: Key; parent?: string }) {
         className="tool think live"
       >
         <Icon name={STEP_ICON.think} />
-        <b>{t('step.thinkingLive')}</b>
-        <span className="sum">{x.line}</span>
+        <b className="trunc">{t('step.thinkingLive')}</b>
+        <span className="sum trunc">{x.line}</span>
       </div>
     ) : (
       <div
@@ -488,10 +488,10 @@ function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
   const head = (
     <>
       <Mark l={stepLook({ kind: 'shell', isError: bad, done: !!end }, !end, false)} />
-      <b>{t('step.shell')}</b>
-      <span className="sum mono">{i.e.command}</span>
+      <b className="trunc">{t('step.shell')}</b>
+      <span className="sum mono trunc">{i.e.command}</span>
       {live.age ?? (
-        <span className="hint">
+        <span className="hint trunc">
           {first || t('panel.noOutput')}
           {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
         </span>
@@ -573,7 +573,7 @@ function BoardSayRow({ p, ts, link }: { p: BoardSay; ts: number; link?: Link }) 
           {fmtTime(ts)}
         </span>
       </div>
-      {p.to && <div className="msg-quote">{quoteOf(p.to)}</div>}
+      {p.to && <div className="msg-quote trunc">{quoteOf(p.to)}</div>}
       <div className="msg-body">
         <TicketText s={p.text} />
       </div>
@@ -686,8 +686,8 @@ function From({ i, link }: { i: Extract<Item, { k: 'user' }>; link?: Link }) {
         head={
           <>
             {glyph}
-            <b>{f.label}</b>
-            <span className="sum">
+            <b className="trunc">{f.label}</b>
+            <span className="sum trunc">
               {f.what}: {f.text.split('\n', 1)[0]}
             </span>
             {time}
@@ -709,7 +709,7 @@ function From({ i, link }: { i: Extract<Item, { k: 'user' }>; link?: Link }) {
         {f.chat
           && (go ? (
             <button
-              className="link"
+              className="link trunc"
               onClick={go}
             >
               {f.chat.title}
@@ -1293,10 +1293,10 @@ function ItemBody({
             s ? (
               <>
                 <Mark l={stepLook(s, false, false)} />
-                <b>{s.title}</b>
-                <span className="sum">{s.preview}</span>
+                <b className="trunc">{s.title}</b>
+                <span className="sum trunc">{s.preview}</span>
                 {s.error && (
-                  <span className="hint">
+                  <span className="hint trunc">
                     <span className="err">{s.error}</span>
                   </span>
                 )}
@@ -1310,14 +1310,14 @@ function ItemBody({
                     false,
                   )}
                 />
-                <b>{doneTitle(i.call?.name ?? '')}</b>
+                <b className="trunc">{doneTitle(i.call?.name ?? '')}</b>
                 {i.call && (
-                  <span className="sum">
+                  <span className="sum trunc">
                     {agentWho(i.call.input) && <span className="agent-name">{agentWho(i.call.input)} · </span>}
                     {`"${summary(i.call.input)}"`}
                   </span>
                 )}
-                <span className={`hint${quietOut(i.e) ? ' out' : ''}`}>
+                <span className={`hint trunc${quietOut(i.e) ? ' out' : ''}`}>
                   {quietOut(i.e) ? out.split('\n')[0] : <span className="err">{out.split('\n')[0]}</span>}
                 </span>
               </>
@@ -1355,8 +1355,8 @@ function ItemBody({
       return i.fold ? (
         <div className="tool">
           <Icon name={STEP_ICON.todo} />
-          <b>{t('todos.updated')}</b>
-          <span className="hint">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span>
+          <b className="trunc">{t('todos.updated')}</b>
+          <span className="hint trunc">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span>
         </div>
       ) : (
         <TodoList items={i.e.items} />
@@ -1501,16 +1501,16 @@ export function ThreadRow({
         </button>
         {go ? (
           <button
-            className="link"
+            className="link trunc"
             onClick={go}
           >
             {r.chat.title}
           </button>
         ) : (
-          <span className="link">{r.chat.title}</span>
+          <span className="link trunc">{r.chat.title}</span>
         )}
         <span
-          className="sum"
+          className="sum trunc"
           title={r.last}
         >
           · {tn('say.threadOf', r.seqs.length, { text: r.last })}

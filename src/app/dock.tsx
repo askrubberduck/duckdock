@@ -305,12 +305,12 @@ export function ScriptRow({ id, name, dot, state, host, changed, note, time, cod
           title={state}
           aria-label={state}
         />
-        <span className="title">{name}</span>
+        <span className="title trunc">{name}</span>
         {note}
         {code != null && <span className={`exit${code ? ' err' : ' dim'}`}>{t('script.exit', { code })}</span>}
         {time && <span className="dim time">{time}</span>}
         <span
-          className="mono dim last"
+          className="mono dim last trunc"
           title={last}
         >
           {last}
@@ -473,7 +473,7 @@ function Scripts({
         name="teardown"
         dot=""
         state={t('script.notRun')}
-        note={<span className="dim small note">{t('panel.teardownNote')}</span>}
+        note={<span className="dim small note trunc">{t('panel.teardownNote')}</span>}
       />
       <h4 className="group">{t('dock.scripts')}</h4>
       {!list.run.length && <Empty>{t('panel.noRun')}</Empty>}

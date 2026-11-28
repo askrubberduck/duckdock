@@ -329,8 +329,8 @@ export function PrepHost({
         disabled
       />
       <span className="who">
-        <span className="nm">hostd</span>
-        <span className="addr">{t('prep.item.hostd')}</span>
+        <span className="nm trunc">hostd</span>
+        <span className="addr trunc">{t('prep.item.hostd')}</span>
       </span>
     </label>
   )
@@ -350,8 +350,10 @@ export function PrepHost({
           onChange={() => setItems((s) => tog(s, i))}
         />
         <span className="who">
-          <span className="nm">{i}</span>
-          <span className="addr">{i === 'floorplan' && na ? t('prep.kit.needsClaude') : t(`prep.item.${i}`)}</span>
+          <span className="nm trunc">{i}</span>
+          <span className="addr trunc">
+            {i === 'floorplan' && na ? t('prep.kit.needsClaude') : t(`prep.item.${i}`)}
+          </span>
         </span>
         <span className="tags">
           {by && <span className="badge">{t('prep.kit.for', { list: by.join(', ') })}</span>}
@@ -524,8 +526,8 @@ export function PrepHost({
                         onChange={() => setMine((s) => tog(s, k.name))}
                       />
                       <span className="who">
-                        <span className="nm">{k.name}</span>
-                        <span className="addr">{k.title ?? k.description ?? ''}</span>
+                        <span className="nm trunc">{k.name}</span>
+                        <span className="addr trunc">{k.title ?? k.description ?? ''}</span>
                       </span>
                     </label>
                   ))}
@@ -572,7 +574,7 @@ export function PrepHost({
                   <div className={`step ${r.st === 'q' ? 'pending' : r.st}`}>
                     <span className="gl">{glyph[r.st]}</span>
                     <span
-                      className="t"
+                      className="t trunc"
                       title={r.why ?? r.label}
                     >
                       {r.label}
@@ -585,7 +587,7 @@ export function PrepHost({
                         className={`step sub ${st}`}
                       >
                         <span className="gl">{glyph[st]}</span>
-                        <span className="t">{MARKS[k] ? t(MARKS[k]) : k}</span>
+                        <span className="t trunc">{MARKS[k] ? t(MARKS[k]) : k}</span>
                       </div>
                     ))}
                 </div>
@@ -626,7 +628,7 @@ export function PrepHost({
                 <div className="fix warn">
                   <span className="hint">{t('prep.ts.linkHint')}</span>
                   <div className="cmd">
-                    <code>{link}</code>
+                    <code className="trunc">{link}</code>
                     <button
                       className="sm"
                       onClick={() => void client.openUrl(link)}

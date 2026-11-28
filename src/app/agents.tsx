@@ -714,7 +714,7 @@ function AgentHostRow(props: AgentHostProps) {
           key="login"
           title={signIn.tip || undefined}
         >
-          {signIn.method && <span className="agent-login-method">{signIn.method}</span>}
+          {signIn.method && <span className="agent-login-method trunc">{signIn.method}</span>}
           {signIn.who || (!signIn.method && '—')}
         </span>,
       ]}

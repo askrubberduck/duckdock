@@ -189,7 +189,7 @@ export function metricsPanel({ data, projects, title, pc, checks, call, settings
                       className={`mr${r.all ? ' tot' : ''}`}
                     >
                       <span
-                        className="rl"
+                        className="rl trunc"
                         style={r.pc ? v({ '--pc': r.pc }) : undefined}
                       >
                         {r.pc && <i className="pc" />}

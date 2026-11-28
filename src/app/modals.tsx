@@ -1102,8 +1102,8 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
                       aria-hidden="true"
                     />
                     <span className="who">
-                      <span className="nm">{a.alias}</span>
-                      <span className="addr">
+                      <span className="nm trunc">{a.alias}</span>
+                      <span className="addr trunc">
                         {a.user}@{a.hostname}:{a.port}
                       </span>
                     </span>

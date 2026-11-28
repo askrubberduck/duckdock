@@ -634,7 +634,7 @@ export function Chat({
                     {step?.at !== undefined ? (
                       <>
                         <span
-                          className="cursor working-step"
+                          className="cursor working-step trunc"
                           title={step.text}
                         >{`${step.text}…`}</span>{' '}
                         <Elapsed
@@ -643,7 +643,7 @@ export function Chat({
                         />
                       </>
                     ) : status === 'working' ? (
-                      <span className="cursor working-text">{workingText(turn)}</span>
+                      <span className="cursor working-text trunc">{workingText(turn)}</span>
                     ) : (
                       <>
                         {t('chat.waiting')} <Elapsed from={since(pendingApproval(k)?.ts ?? lastStart)} />

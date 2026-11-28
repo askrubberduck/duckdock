@@ -150,7 +150,7 @@ test('Show in chat of a running background command opens the fold that holds its
   let shown = false
   await c.act(() => (shown = openTool('h/s', { tool: 'bg' } as BgTask)))
   expect(shown).toBe(true)
-  expect(c.text()).toContain('<span class="sum">bg</span>')
+  expect(c.text()).toContain('<span class="sum trunc">bg</span>')
 })
 
 // A board run's first member's text as the agent got it opens apart from the run: their keys once were one number.
@@ -407,7 +407,7 @@ test("a line chat's factory rows and the lane's cards in its transcript", () => 
     { type: 'approval_request', id: 'r', tool: 'mcp__duckdock__factory_result', input: { text: '# T\nbody' } },
   ])
   expect(asked).not.toContain('msg-out fac')
-  expect(asked).toContain('<b>to the factory</b>')
+  expect(asked).toContain('<b class="trunc">to the factory</b>')
 
   const turned = page(
     [

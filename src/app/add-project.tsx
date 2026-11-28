@@ -533,9 +533,9 @@ export function AddProject({
               className="row"
               title={j.err}
             >
-              <span className="name">
+              <span className="name trunc">
                 {j.name}
-                <span className="sub small">{j.path}</span>
+                <span className="sub small trunc">{j.path}</span>
               </span>
               {j.st === 'run' ? (
                 <span className="ls-st">

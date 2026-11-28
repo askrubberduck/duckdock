@@ -90,7 +90,7 @@ export function Stages({
       ))}
       {d && (
         <span
-          className="fac-stage-product"
+          className="fac-stage-product trunc"
           title={d.reason ?? undefined}
         >
           <span className="dim">

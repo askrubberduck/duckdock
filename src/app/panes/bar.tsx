@@ -126,7 +126,7 @@ export const mainBar = (
                   open={() => projectSettings(wsRow.host.name, project)}
                 />
               )}
-              <span className="tt">
+              <span className="tt trunc">
                 {chatsView
                   ? `${project?.name ?? '?'} › ${composing || !cur ? t('cmd.newChat') : cur.session.title.trim() || cur.session.id}`
                   : wsLabel(wsRow.ws) === project?.name
@@ -159,7 +159,7 @@ export const mainBar = (
               <span className="bar-git">
                 {wsRow.ws.branch && (
                   <span
-                    className="branch"
+                    className="branch trunc"
                     title={wsRow.ws.branch}
                   >
                     {wsRow.ws.branch}
@@ -270,7 +270,7 @@ export const mainBar = (
                   />
                 )}
                 {m && m !== 'working' && <MarkGlyph m={m} />}
-                <span className="tt">
+                <span className="tt trunc">
                   <TicketText s={of ? checkTitle(c.session, ofS) : title} />
                 </span>
               </Tab>

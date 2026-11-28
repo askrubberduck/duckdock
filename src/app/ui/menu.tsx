@@ -532,10 +532,10 @@ export function PickList<T extends PickItem>({
               onClick={() => !x.disabled && onPick(x)}
             >
               {x.glyph !== undefined && <span className="glyph">{x.glyph}</span>}
-              <span className="name">
+              <span className="name trunc">
                 {hl(x.label, f)}
                 {x.hint && <span className="dim small"> {x.hint}</span>}
-                {x.sub && <span className="sub small">{x.sub}</span>}
+                {x.sub && <span className="sub small trunc">{x.sub}</span>}
               </span>
               {x.badge && <span className="badge">{x.badge}</span>}
               {x.kbd && <kbd>{x.kbd}</kbd>}

@@ -108,7 +108,7 @@ export function HostLoad({ hist }: { hist: readonly HostLoadData[] }) {
           />
           <span className="lhot">{r.level === 'err' && <span className="an-hot">HOT</span>}</span>
           <div
-            className="lspec-row"
+            className="lspec-row trunc"
             title={r.spec}
           >
             {r.spec}

@@ -202,7 +202,7 @@ export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine:
       data-ticket={pin.key}
     >
       <b className="mono">{pin.key}</b>
-      <span className="tt">{pin.title}</span>
+      <span className="tt trunc">{pin.title}</span>
       {pin.pips && <Pips ps={pin.pips} />}
       {pin.criteria && <span className="dim">{t('lane.criteria', pin.criteria)}</span>}
       {pin.blockers.map((b) => (
@@ -227,7 +227,7 @@ export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine:
 // The pin's needs-you and its Answer: in this chat's feed (mine), else on the Ticket tab (open).
 const PinNeed = ({ need, mine, open }: { need: Need; mine: boolean; open: () => void }) => (
   <>
-    <span className="need">{t('lane.needs', { what: needText(need) })}</span>
+    <span className="need trunc">{t('lane.needs', { what: needText(need) })}</span>
     {need.k !== 'watch' && need.k !== 'busy' && (
       <button
         className="sm primary"
