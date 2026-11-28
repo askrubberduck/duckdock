@@ -1256,7 +1256,6 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.ask.enter': 'enter — ответить',
   'tui.ap.allow': 'разрешить',
   'tui.ap.deny': 'отклонить',
-  'tui.ap.alwaysMenu': 'всегда…',
   'tui.ap.denyStop': 'отклонить и остановить',
   'tui.ap.never': 'никогда (в этой сессии)',
   'tui.ap.open': 'открыть чат',

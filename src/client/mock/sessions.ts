@@ -1415,14 +1415,15 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const event = log.get(p.session)?.findLast((e) => e.type === 'approval_request' && e.id === p.id)
       const ask = event?.type === 'approval_request' ? event : undefined
       const plan = planOf(ask)
-      if (p.stop && (p.decision !== 'deny' || p.to || plan !== undefined))
-        throw new Error('stop goes with deny, on a request that is no plan')
-      // hostd's: an ask answered or closed already waits no more
+      // hostd's, first: an ask answered, closed, or released with its chat waits no more
       if (
-        (p.stop || p.to)
-        && (!ask || log.get(p.session)?.some((e) => e.type === 'approval_resolved' && e.id === p.id))
+        !ask
+        || s.status !== 'needs-approval'
+        || log.get(p.session)?.some((e) => e.type === 'approval_resolved' && e.id === p.id)
       )
         throw new Error(`no pending approval ${p.id} in session ${p.session}`)
+      if (p.stop && (p.decision !== 'deny' || p.to || plan !== undefined))
+        throw new Error('stop goes with deny, on a request that is no plan')
       if (p.to) {
         if (
           !plan

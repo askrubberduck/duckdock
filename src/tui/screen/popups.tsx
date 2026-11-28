@@ -63,14 +63,13 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     syntax: SyntaxStyle
   }
 // The open popup: a menu, the tasks, a rename, a choice (with its doc, card or question) or the form; and its keys.
-// Each answer's word on the approvals popup's line (always: the choice, its scope in it)
+// Each answer's word on the approvals popup's line (always: the prompt's own words, a choice or a rule)
 const AP_WORD = {
   allow: 'tui.ap.allow',
   deny: 'tui.ap.deny',
   stop: 'tui.ap.denyStop',
-  always: 'tui.ap.alwaysMenu',
   never: 'tui.ap.never',
-} as const satisfies Record<Answer, MsgKey>
+} as const satisfies Record<Exclude<Answer, 'always'>, MsgKey>
 
 export function popupView(m: PopupViewModel) {
   const {
@@ -677,7 +676,11 @@ export function popupView(m: PopupViewModel) {
       [
         // its answers (answersOf), as the chat's prompt offers them; a plan keeps its own (no s)
         ...answersOf(apReq).flatMap((a) =>
-          a === 'stop' && planOf(apReq) !== undefined ? [] : [`${ANSWER_KEY[a]} ${t(AP_WORD[a])}`],
+          a === 'stop' && planOf(apReq) !== undefined
+            ? []
+            : [
+                `${ANSWER_KEY[a]} ${a === 'always' ? t(apReq.always ? 'tui.ask.alwaysMenu' : 'tui.ask.rule') : t(AP_WORD[a])}`,
+              ],
         ),
         ...(more > 0 ? [`! ${t('tui.ap.next', { n: more })}`] : []),
         `enter ${t('tui.ap.open')}`,

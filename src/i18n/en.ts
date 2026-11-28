@@ -1248,7 +1248,6 @@ export const en = {
   'tui.ask.enter': 'enter to answer',
   'tui.ap.allow': 'allow',
   'tui.ap.deny': 'deny',
-  'tui.ap.alwaysMenu': 'always…',
   'tui.ap.denyStop': 'deny and stop',
   'tui.ap.never': 'never (this session)',
   'tui.ap.open': 'open chat',

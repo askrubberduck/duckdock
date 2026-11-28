@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { approvalKey, imeKey, isMod, keyChar, keyOf, letter } from './keys.ts'
+import { menuPicks } from './ui/menu.tsx'
 
 const k = (key: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; code: string }> = {}) => ({
   key,
@@ -64,4 +65,15 @@ test("a key is the IME's while composing, or with WebKit's keyCode 229 after com
   expect(imeKey({ isComposing: true, keyCode: 27 })).toBe(true)
   expect(imeKey({ isComposing: false, keyCode: 229 })).toBe(true)
   expect(imeKey({ isComposing: false, keyCode: 27 })).toBe(false)
+})
+
+// The Always menu that a opens on its first item (deny-and-stop.html): Enter picks it; a held key's repeat, or a stray
+// Space before an arrow moved the highlight, picks nothing (a grant for the whole agent session).
+test('a menu opened on its first item: Enter picks, a repeat or a stray Space does not', () => {
+  const down = (key: string, repeat = false) => ({ key, repeat })
+  expect(menuPicks(down('Enter'), 0, false)).toBe(true)
+  expect(menuPicks(down('Enter', true), 0, false)).toBe(false)
+  expect(menuPicks(down(' '), 0, false)).toBe(false)
+  expect(menuPicks(down(' '), 0, true)).toBe(true)
+  expect(menuPicks(down('Enter'), -1, true)).toBe(false) // nothing highlighted: a pointer-opened menu
 })
