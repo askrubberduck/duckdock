@@ -1,0 +1,3 @@
+# One key a line: two new keys merge without a conflict. Two edits of one key keep both lines, and tsc fails on them.
+src/i18n/en.ts merge=union
+src/i18n/ru.ts merge=union
