@@ -368,7 +368,9 @@ export function collapse(turn: Turn, cuts: number[] = [], last = false): (Item |
     || (i.k === 'tool' && !!i.ask && !i.decision) // waits for the human: in view
   const out: (Item | Group)[] = []
   let run: Item[] = []
-  // A background call whose end did not come in this turn: the texts after it say the agent waits, not its answer.
+  // A running turn's background call whose end has not come: the texts after it say the agent waits, not its answer.
+  // A turn that ended keeps its last text below the group: that is the answer (the human, 2026-11-28). A cut turn
+  // (no turn_end) still folds it.
   const ended = new Set(turn.items.flatMap((i) => (i.k === 'done' ? [i.e.id] : [])))
   const waits = (i: Item) => i.k === 'tool' && !!i.call && endsLate(i.call.input) && !ended.has(i.id)
   const flush = () => {
@@ -393,7 +395,7 @@ export function collapse(turn: Turn, cuts: number[] = [], last = false): (Item |
     if (steps.length < FOLD_MIN) out.push(...run)
     else {
       // The streamed answer is already below the group. Keep it there when its event arrives.
-      if (run.some(waits)) end = run.length
+      if (!turn.end && run.some(waits)) end = run.length
       const items = run.slice(0, end)
       out.push({
         k: 'group',
