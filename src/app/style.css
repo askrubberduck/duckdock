@@ -1639,12 +1639,22 @@ button.run-line,
 .fold-preview {
   gap: 0;
 }
+/* a click opens the group: the message in full */
 .fold-message {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--sp-2);
   height: var(--h-sm);
   min-width: 0;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.fold-message:hover:not(:disabled) {
+  background-image: none;
 }
 .fold-message > .icon {
   color: var(--fg-muted);

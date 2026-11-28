@@ -51,10 +51,14 @@ export function GroupRow({
           {preview ? (
             <>
               {preview.text && (
-                <div className="fold-message">
+                <button
+                  className="fold-message ghost"
+                  onClick={toggle}
+                  title={preview.text}
+                >
                   <Icon name="quote" />
-                  <span title={preview.text}>{preview.text}</span>
-                </div>
+                  <span>{preview.text}</span>
+                </button>
               )}
               {preview.tool && (
                 <ToolRow
