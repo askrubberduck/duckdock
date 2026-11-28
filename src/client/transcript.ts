@@ -12,6 +12,7 @@ import {
   handedTo,
   lineAskOf,
   lineReplyOf,
+  planComment,
   planOf,
   verdictCallOf,
   type FactorySay,
@@ -40,8 +41,15 @@ export type Tool = {
 } & ({ call: Ev<'tool_call'>; ask?: Ev<'approval_request'> } | { call?: undefined; ask: Ev<'approval_request'> })
 
 export type Item =
-  // ctx: a user event's context (a fork's first message): the chat it came from, the turns before it
-  | { k: 'user'; seq: number; e: Ev<'user'>; ctx?: { from?: SessionId; title?: string; turns: number } }
+  // ctx: a user event's context (a fork's first message): the chat it came from, the turns before it. plan: a plan
+  // mirror's (planFrom) split (planComment), its source's title when on another host (no link to it)
+  | {
+      k: 'user'
+      seq: number
+      e: Ev<'user'>
+      ctx?: { from?: SessionId; title?: string; turns: number }
+      plan?: { text: string; comment?: string; title?: string }
+    }
   | { k: 'text'; seq: number; e: Ev<'assistant_text'> }
   | { k: 'think'; seq: number; e: Ev<'thinking'> }
   | { k: 'error'; seq: number; e: Ev<'error'> }
@@ -212,7 +220,10 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       }
     } else if (e.type === 'user') {
       const before = (x: SessionEvent) => x.seq < e.seq
-      const f = e.context ? events.findLast((x): x is Ev<'forked'> => x.type === 'forked' && before(x)) : undefined
+      const f =
+        e.context || e.planFrom
+          ? events.findLast((x): x is Ev<'forked'> => x.type === 'forked' && before(x))
+          : undefined
       const ctx = e.context
         ? {
             from: f?.from,
@@ -220,11 +231,18 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
             turns: events.findLast((x): x is Ev<'turn_end'> => x.type === 'turn_end' && before(x))?.turn ?? 0,
           }
         : undefined
+      const split = e.planFrom ? planComment(e.text, events.filter(before)) : undefined
+      const plan = split && {
+        text: split.plan,
+        ...(split.comment && { comment: split.comment }),
+        ...(f?.fromHost && f.from === e.planFrom && f.title && { title: f.title }),
+      }
       ;(live && cur!.started ? cur! : open(e)).items.push({
         k: 'user',
         seq: e.seq,
         e,
         ...(ctx && { ctx }),
+        ...(plan && { plan }),
       })
     } else {
       const c = live ? cur! : open(e)
@@ -444,12 +462,14 @@ export const omittedIn = (i: Item) =>
 export const duration = (turn: Turn) => (turn.end?.ts ?? turn.last) - turn.start
 
 // What opens a shown item (a frontend's opened set), a space each: an item's by its seq (rowKey), a thread's by its
-// seq, a group's by its key (its first member opens alone), a user item's context line apart from its pastes (ctxKey).
-export type OpenKey = `${'s' | 't' | 'g' | 'c'}:${number}`
+// seq, a group's by its key (its first member opens alone), a user item's context line apart from its pastes (ctxKey),
+// a plan mirror's block apart from its comment's pastes (planKey, the TUI's).
+export type OpenKey = `${'s' | 't' | 'g' | 'c' | 'p'}:${number}`
 export const rowKey = (seq: number): OpenKey => `s:${seq}`
 export const openKey = (i: Item | Group | Thread): OpenKey =>
   i.k === 'thread' ? `t:${i.seq}` : i.k === 'group' ? `g:${i.key}` : rowKey(i.seq)
 export const ctxKey = (i: Item): OpenKey => `c:${i.seq}`
+export const planKey = (i: Item): OpenKey => `p:${i.seq}`
 
 // Where a lane card goes, by its time: before the first turn (n -1); in turn n before its shown item j (j = the items'
 // count: after them, Infinity: after its footer); after all turns (n = their count: an untimed card, or no turns).

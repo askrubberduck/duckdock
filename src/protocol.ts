@@ -2707,6 +2707,9 @@ export interface Methods {
   // <worktree>/.duckdock/attachments/<session>/ (git ignores it; refused through a symlink) and kept at
   // <home>/files/<session>/ until the chat is removed; the agent's text ends with their paths, the stored user event
   // has the text alone.
+  // planFrom: a plan's hand-off to a copy of its chat on another host (client tools.ts answerPlan): the chat the copy
+  // came from (its forked event's from), on its first message since, else refused; the user event keeps it and shows
+  // as the plan's mirror block.
   'session.send': [ParamsOf['session.send'], {}]
   // Acts on a queued message (Session.queue): delete drops it, edit drops it and returns its text to the composer,
   // steer sends it now (mid-turn where steersMidTurn, or starts a new turn when idle).

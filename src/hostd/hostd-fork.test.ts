@@ -201,6 +201,18 @@ test("a plan's answer says its outcome: handed off names the chat that runs it, 
     message: 'ask about the hub first',
   })
   expect(types(denied)).not.toContain('user') // the reason is on the plan, not a bubble of its own
+
+  // a plan's copy (answerPlan to another host): a send's planFrom names the chat it was copied from, else refused
+  const last = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).at(-1)!.seq
+  const f = await c.call<Session>('session.fork', { session: s.id, seq: last })
+  const mirror = (planFrom: string) =>
+    c.call('session.send', { session: f.id, text: 'Implement this plan:\n\n1. do it', planFrom })
+  await expect(mirror(other.id)).rejects.toMatchObject({ kind: 'refused' })
+  await mirror(s.id)
+  await expect(mirror(s.id)).rejects.toMatchObject({ kind: 'refused' }) // its first message only
+  expect(
+    (await c.call<SessionEvent[]>('session.events', { session: f.id, since: 0 })).findLast((e) => e.type === 'user'),
+  ).toMatchObject({ planFrom: s.id })
 })
 
 test("a fork's agent changes before its first message; that send's context is stored apart from its text and reaches the agent first", async () => {
