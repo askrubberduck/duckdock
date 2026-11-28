@@ -101,6 +101,8 @@ export const KEYS: Binding[] = [
   { id: 'lostCopy', ctx: ['chats'], keys: ['meta+c'], label: 'tui.k.lostCopy' },
   { id: 'usageLimit', ctx: ['chats'], keys: [], label: 'usageLimit.title' },
   { id: 'lostDismiss', ctx: ['chats'], keys: ['meta+x'], label: 'tui.k.lostDismiss' },
+  // The running turn's diff, from its working line's files (live while it has some). M-d is the composer's.
+  { id: 'turnDiff', ctx: ['chats'], keys: ['meta+t'], label: 'tui.k.turnDiff' },
   // ← → with nothing typed (else they move the cursor).
   { id: 'tabPrev', ctx: ['chats'], keys: ['left', 'meta+['], label: 'tui.k.tabPrev' },
   { id: 'tabNext', ctx: ['chats'], keys: ['right', 'meta+]'], label: 'tui.k.tabNext' },

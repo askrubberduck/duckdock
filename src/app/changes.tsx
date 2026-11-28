@@ -3,9 +3,18 @@
 // pick (chip), the file picked, revert. Light: no @pierre/diffs here, so the panel's list loads at once.
 import { useEffect, useMemo, useState } from 'react'
 
-import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from '../client/changes.ts'
+import {
+  changedFiles,
+  changeTree,
+  diffParams,
+  fileOrder,
+  liveTurn,
+  turnPicks,
+  watchEdits,
+  type ChangedFile,
+} from '../client/changes.ts'
 import { defaultPick, type DiffBase } from '../client/prs.ts'
-import { notify, state, type Key } from '../client/store.ts'
+import { notify, sessionOf, state, type Key } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
@@ -81,12 +90,15 @@ export function useChanges({
   const [sel, setSel] = useState<string | null>(null) // a path: a refresh may list new files before it
   const [seek, setSeek] = useState(0) // moves when a file is shown: the main view scrolls to it
   const [asTree, setAsTree] = useState(false)
-  // the chat's turns, as each ends: its last turn_end's number (chat:k), read only while All changes shows
+  // the chat's turns, as each ends: its last turn_end's number (chat:k), and the running one (row:k), read only while
+  // All changes shows
   const n = useSelect(`chat:${chat?.k ?? ''}`, () => {
     const e = on && chat ? state.events.get(chat.k)?.findLast((e) => e.type === 'turn_end') : undefined
     return e?.type === 'turn_end' ? e.turn : 0
   })
-  const turns = Array.from({ length: n }, (_, i) => i + 1)
+  const running = useSelect(`row:${chat?.k ?? ''}`, () => (on && chat ? liveTurn(sessionOf(chat.k)) : undefined))
+  // the picked turn stays offered while its end is on its way (hostd drops turnStat before its turn_end)
+  const turns = turnPicks(n, running ?? (pick.startsWith('t:') ? Number(pick.slice(2)) : undefined))
   useEffect(() => {
     setPick(def)
     setSel(null)
@@ -111,7 +123,10 @@ export function useChanges({
       : [{ value: '', label: t('diff.wholeBranch') }]),
     { value: 'u', label: t('diff.uncommitted') },
     ...(res?.commits ?? []).map((c) => ({ value: `c:${c.sha}`, label: `${c.sha.slice(0, 7)} ${c.subject}` })),
-    ...turns.map((n) => ({ value: `t:${n}`, label: t('diff.turn', { id: chat!.id, n }) })),
+    ...turns.map((n) => ({
+      value: `t:${n}`,
+      label: t(n === running ? 'diff.turnRunning' : 'diff.turn', { id: chat!.id, n }),
+    })),
   ]
   const choose = (v: string) => (setSel(null), setPick(v))
   // Only a branch view's rows, while they are the diff now picked (not a previous workspace's or base's).

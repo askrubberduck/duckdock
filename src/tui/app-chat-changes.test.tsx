@@ -74,3 +74,20 @@ test('changes: a main-view tab with the file list and the stacked diff; t tree, 
   await h.keys('Left') // the chat's tab again (esc would interrupt the turn)
   await h.until('the chat again', (s) => s.includes('› message (enter to send)') && !/│ ▸ M app\.ts/.test(s))
 })
+
+// The working line names the running turn's files and M-t opens their diff; the pick stays when the turn ends.
+test('M-t on a running turn opens the changes at that turn, its diff live; its end keeps the pick', async () => {
+  const h = await fresh({ speed: 3 })
+  await h.keys('Escape') // end the demo's opening turn so write notes.md starts its own
+  await h.until('opening turn stopped', (s) => s.includes('interrupted by user'))
+  await h.type('write notes.md')
+  await h.keys('Enter')
+  await h.until('the working line with its files and key', (s) => /1 file \+1 −0 · M-t diff/.test(s))
+  await h.keys('M-t')
+  const s = await h.until(
+    "the running turn's diff",
+    (s) => /· diff · turn \d+ \(running\)/.test(s) && /│ A notes\.md\s+\+1 −0 │/.test(s),
+  )
+  const n = /· diff · turn (\d+) \(running\)/.exec(s)![1]
+  await h.until('the turn ended, its pick kept', (s) => s.includes(`· diff · turn ${n}`) && !s.includes('(running)'))
+})

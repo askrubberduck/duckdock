@@ -69,11 +69,15 @@ export const fake: AdapterFactory = async ({
       emit({ type: 'todos', items: JSON.parse(text.slice(7)) })
       return emit({ type: 'turn_complete' })
     }
-    // "!edit <line>": an edit of fake.txt (kind edit), then the turn waits on a question till answered
-    if (text.startsWith('!edit ')) {
-      emit({ type: 'tool_call', id, name: 'Edit', input: { file_path: 'fake.txt' }, kind: 'edit' })
+    // "!edit <line>": an edit of fake.txt (kind edit), then the turn waits on a question till answered; "!sh <line>":
+    // the same write by a shell call (kind shell)
+    const write = /^!(edit|sh) (.*)$/s.exec(text)
+    if (write) {
+      if (write[1] === 'sh')
+        emit({ type: 'tool_call', id, name: 'Bash', input: { command: 'echo >> fake.txt' }, kind: 'shell' })
+      else emit({ type: 'tool_call', id, name: 'Edit', input: { file_path: 'fake.txt' }, kind: 'edit' })
       await beforeTool() // the turn's start checkpoint, as a real agent's first tool takes it
-      await appendFile(join(cwd, 'fake.txt'), `${text.slice(6)}\n`)
+      await appendFile(join(cwd, 'fake.txt'), `${write[2]}\n`)
       emit({ type: 'tool_result', id, output: 'ok', isError: false })
       const answered = new Promise<string[][] | null>((r) => questions.set(`${id}q`, r))
       emit({ type: 'question', id: `${id}q`, questions: [{ text: 'Go on?', options: [{ label: 'yes' }] }] })

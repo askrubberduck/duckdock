@@ -239,9 +239,9 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   const running = async (w: Workspace, id: SessionId, n: number) =>
     mods().runningTurn(id) === n && (await hasRef(w.dir, cp(id, n, 'start')))
 
-  // Session.turnStat: the running turn's files so far, read again 2 s after an edit of the agent's (one read at a time,
-  // in the workspaces' chain); its end drops it, the turn's own diffstat then on its turn_end.
-  // ponytail: a shell's writes show at the next edit or the turn's end; a watcher, if that falls short.
+  // Session.turnStat: the running turn's files so far, read again 2 s after an edit or a shell call of the agent's (one
+  // read at a time, in the workspaces' chain); its end drops it, the turn's own diffstat then on its turn_end.
+  // ponytail: a background shell's later writes show at the next call or the turn's end; a watcher, if that falls short.
   const live = new Map<SessionId, { turn: number; stat: DiffStat[] }>()
   const liveAsked = new Map<SessionId, number>()
   function turnEdited(id: SessionId, n: number) {

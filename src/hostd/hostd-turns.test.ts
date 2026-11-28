@@ -536,6 +536,17 @@ test("Session.turnStat: the running turn's files after an edit, its diff live, g
   expect(c.notes.slice(from).some((n) => n.method === 'session' && n.params.turnStat?.turn === 1)).toBe(false)
 })
 
+// A shell's writes show too, before the turn ends: the git diff sees them, whatever wrote them.
+test("Session.turnStat: a shell call's writes show while the turn runs", async () => {
+  const c = await client((await start(await temp())).path)
+  const s = await chat(c, await repo(), 'worktree')
+  const last = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
+  await c.call('session.send', { session: s.id, text: '!sh shell line' })
+  await until(() => last()?.turnStat?.stat.length === 1)
+  expect(last().status).toBe('needs-approval')
+  expect(last().turnStat).toEqual({ turn: 1, stat: [{ path: 'fake.txt', added: 1, removed: 0 }] })
+})
+
 test('an agent stopped with background work says why in the chat', async () => {
   const c = await client((await start(await temp())).path)
   const dir = await repo()

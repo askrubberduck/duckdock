@@ -1,6 +1,14 @@
 import { useState, useRef, useEffect } from 'react'
 
-import { type ChangedFile, diffParams, changedFiles, watchEdits, fileOrder } from '../../client/changes.ts'
+import {
+  type ChangedFile,
+  diffParams,
+  changedFiles,
+  watchEdits,
+  fileOrder,
+  turnPicks,
+  liveTurn,
+} from '../../client/changes.ts'
 import { diffBases, defaultPick } from '../../client/prs.ts'
 import { state, loadPrs, notify } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -134,16 +142,22 @@ export function useChanges(m: ChangesModel) {
   useEffect(() => void (w && at.p.git && at.h.connected && loadPrs(client, at.h.name, at.p.id)), [statusKey])
   function turnStep(d: number) {
     if (!w) return false
-    // Cycle: a merged PR's own changes, branch, uncommitted, the branch's commits (newest first), turn 1..N of the chat (N = last finished turn).
+    // Cycle: a merged PR's own changes, branch, uncommitted, the branch's commits (newest first), the chat's turns
+    // (client/changes.ts turnPicks).
     const last = cur && state.events.get(cur.key)?.findLast((e) => e.type === 'turn_end')
     const opts = [
       ...(defPick ? [defPick] : []),
       '',
       'u',
       ...commits.map((c) => `c:${c.sha}`),
-      ...Array.from({ length: last?.type === 'turn_end' ? last.turn : 0 }, (_, i) => `t:${i + 1}`),
+      ...turnPicks(last?.type === 'turn_end' ? last.turn : 0, liveTurn(cur?.session)).map((n) => `t:${n}`),
     ]
     setDiffPick(opts[(opts.indexOf(diffPick) + d + opts.length) % opts.length]!)
+  }
+  // The open chat's running turn (liveTurn): picked, false without one.
+  const turnLive = () => {
+    const n = liveTurn(cur?.session)
+    return n !== undefined && (setDiffPick(`t:${n}`), true)
   }
   function baseStep() {
     if (!bases.length) return void notify(t('tui.noBases'))
@@ -173,6 +187,7 @@ export function useChanges(m: ChangesModel) {
     fold,
     toggleFold,
     turnStep,
+    turnLive,
     baseStep,
   }
 }

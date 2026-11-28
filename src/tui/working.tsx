@@ -7,10 +7,11 @@ import type { nowStep } from '../client/steps.ts'
 import { workingText } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { DiffStat } from '../protocol.ts'
-import { cut } from './keys.ts'
+import { cut, KEYS, keyText } from './keys.ts'
 import { C } from './views.tsx'
 
 const RIPPLE = ['·', '∘', '○', '◯', '○', '∘']
+const TURN_DIFF = keyText(KEYS.find((b) => b.id === 'turnDiff')!)
 
 export function Working({
   from,
@@ -19,6 +20,7 @@ export function Working({
   width,
   tips,
   stat,
+  diffKey,
 }: {
   from: number
   turn: number
@@ -26,6 +28,7 @@ export function Working({
   width: number
   tips?: boolean // absent: the prefs file's, read once a turn (readTips)
   stat?: DiffStat[] // Session.turnStat's: the turn's files so far, beside its time
+  diffKey?: boolean // its key (turnDiff) opens their diff: a git project's
 }) {
   useTick(true)
   const [tip] = useState(() => tips ?? readTips())
@@ -71,6 +74,13 @@ export function Working({
           <>
             {` · ${tn('count.files', f.files)} `}
             <span fg={C.ok}>{`+${f.add}`}</span> <span fg={C.err}>{`−${f.del}`}</span>
+            {diffKey && (
+              <>
+                {' · '}
+                <span fg={C.accentText}>{TURN_DIFF}</span>
+                {` ${t('tui.turnDiffHint')}`}
+              </>
+            )}
           </>
         )}
       </text>
