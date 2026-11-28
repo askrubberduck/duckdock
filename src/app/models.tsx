@@ -17,7 +17,7 @@ import {
   type Slot,
 } from '../client/models.ts'
 import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
-import { needStatus, peekStatus } from '../client/scope.ts'
+import { loadUsage, needStatus, peekStatus, useDomainValue } from '../client/scope.ts'
 import { changed, notify, msg, notifyError } from '../client/store.ts'
 import type { Client, SelfUpdate } from '../client/types.ts'
 import { optionName, t } from '../i18n/index.ts'
@@ -457,16 +457,10 @@ function MenuPanel({
   const open = (items: () => MenuItems) => (e: { currentTarget: HTMLElement }) =>
     setSub({ at: e.currentTarget.getBoundingClientRect(), items })
   const agentOpts = setOption ? (peek(host, value.agent, project)?.options ?? []) : []
-  const [usage, setUsage] = useState('')
-  // hostd answers from its 60 s cache; nothing polls.
-  useEffect(
-    () =>
-      void call(host, 'agent.usage', { agent: value.agent }).then(
-        (u) => setUsage(usageLine(u)),
-        () => {},
-      ),
-    [host, value.agent],
-  )
+  // hostd answers from its 60 s cache; nothing polls (the hosts domain keeps it)
+  useEffect(() => void loadUsage(call, host, value.agent), [host, value.agent])
+  const u = useDomainValue('hosts', (s) => s.by[host]?.usage[value.agent] ?? null)
+  const usage = u ? usageLine(u) : ''
   useEffect(() => void (q && installed.forEach((a) => load(call, host, a, project))), [!!q])
   const pick = (s: Slot) => (close(), set(s))
   const slots = loadout().filter((s) => !agents || agents.includes(s.agent)),

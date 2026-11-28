@@ -4,7 +4,7 @@ import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect } from 'react'
 
-import type { HostStatus, SettingsView } from '../protocol.ts'
+import type { AgentKind, AgentUsage, HostStatus, SettingsView } from '../protocol.ts'
 import { hosts, type LoadKind } from './host-domain.ts'
 import { msg, type Client } from './types.ts'
 
@@ -74,6 +74,13 @@ export const refreshStatus = (call: Client['call'], host: string) => void loadSt
 // host.status once: unless it is known or under way.
 export const needStatus = (call: Client['call'], host: string) =>
   void (peekStatus(host) || asking.get(host) || loadStatus(call, host).catch(() => {}))
+// agent.usage of a host's agent (hostd caches it 60 s; refresh: past the cache), kept by the domain's keepUsage; a
+// failure is a reading with its error. usage notifications land there too (store.connect).
+export function loadUsage(call: Client['call'], host: string, agent: AgentKind, refresh = false) {
+  return now(() => call(host, 'agent.usage', { agent, ...(refresh && { refresh }) }))
+    .catch((e: unknown): AgentUsage => ({ windows: [], error: msg(e), fetchedAt: Date.now() }))
+    .then((u) => (scope.emit('hosts.usage', { host, agent, u }).catch(report), u))
+}
 export const peekUpdates = (host: string) => scope.read('hosts').by[host]?.updates ?? undefined
 
 // A host's settings as last read, read again as host or connected changes; err: the last read's failure while none is

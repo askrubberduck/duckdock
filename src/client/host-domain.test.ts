@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { until } from '../test-hostd.ts'
 import { createMockClient } from './mock.ts'
-import { loadStatus, peekStatus, readSettings, scope } from './scope.ts'
+import { loadStatus, loadUsage, peekStatus, readSettings, scope } from './scope.ts'
 import { connect, resetStore } from './store.ts'
 
 afterEach(resetStore)
@@ -57,4 +57,21 @@ test('a status refresh and a failed read keep the known status', async () => {
   expect(peekStatus('box')).toBe(known)
   expect(scope.read('hosts').by.box!.statusErr).toBe('box is disconnected')
   expect(asked).toEqual([{}, { refresh: true }])
+})
+
+// agent.usage in the hosts domain (the human, 2026-11-28: as the app had it): an empty or failed reading of the same
+// account keeps the last good one shown; another account's shows at once.
+test('a usage reading that is empty or failed keeps the last good one of its account', async () => {
+  const c = createMockClient()
+  connect(c)
+  const good = await loadUsage(c.call, 'local', 'claude')
+  expect(good.windows.length).toBeGreaterThan(0)
+  const shown = () => scope.read('hosts').by.local!.usage.claude
+  await scope.emit('hosts.usage', { host: 'local', agent: 'claude', u: { windows: [], fetchedAt: Date.now() } })
+  expect(shown()).toBe(good)
+  await loadUsage((() => Promise.reject(new Error('local is disconnected'))) as never, 'local', 'claude')
+  expect(shown()).toBe(good)
+  const other = { windows: [], fetchedAt: Date.now(), account: { id: 'someone-else' } }
+  await scope.emit('hosts.usage', { host: 'local', agent: 'claude', u: other as never })
+  expect(shown()).toEqual(other as never)
 })

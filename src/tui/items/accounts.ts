@@ -1,5 +1,6 @@
 import { accountsOf, billingParts, billingText, setCharge, tierText, ymd } from '../../client/accounts.ts'
 import { spentText } from '../../client/models.ts'
+import { loadUsage } from '../../client/scope.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, limitModeOf, type AgentUsage, type HostSettings, type LimitMode } from '../../protocol.ts'
@@ -25,7 +26,6 @@ export function accountsItems(
   {
     call,
     run,
-    setUsage,
     setPop,
     saveDock,
     reloadLimits,
@@ -34,15 +34,10 @@ export function accountsItems(
     reloadLimits?: (host: string) => Promise<unknown>
     call: Client['call']
     run: Run
-    setUsage: (f: (m: Usage) => Usage) => void
     setPop: SetPop
   },
 ): Item[] {
-  const reread = (host: string, agent: (typeof AGENTS)[number]) =>
-    call(host, 'agent.usage', { agent, refresh: true }).then(
-      (u) => setUsage((m) => ({ ...m, [`${host}/${agent}`]: u })),
-      () => {},
-    )
+  const reread = (host: string, agent: (typeof AGENTS)[number]) => loadUsage(call, host, agent, true)
   const on = hosts.filter((h) => h.connected)
   const rs = on.flatMap((h) => AGENTS.map((agent) => ({ host: h.name, agent, u: usage[`${h.name}/${agent}`] ?? null })))
   const shown = rs.filter((r) => r.u && (r.u.account?.id || r.u.windows.length || r.u.credits))

@@ -14,7 +14,7 @@ test('accounts popup: one account over two hosts with its plan and hosts, offlin
       hosts: (['h1', 'h2', 'h3'] as const).map((name, i) => ({ name, connected: i < 2 }) as never),
       now: 0,
     },
-    { call: (() => Promise.reject()) as never, run: () => {}, setUsage: () => {}, setPop: () => {} },
+    { call: (() => Promise.reject()) as never, run: () => {}, setPop: () => {} },
   ).map((i) => i.left)
   expect(items.filter((l) => l.startsWith('claude'))).toEqual(['claude · a@x · Ultra'])
   expect(items).toContain('  Hosts: h1, h2')
@@ -35,7 +35,7 @@ test('accounts popup: one account over two hosts with its plan and hosts, offlin
       hosts: [{ name: 'h1', connected: true } as never],
       now: 0,
     },
-    { call: (() => Promise.reject()) as never, run: () => {}, setUsage: () => {}, setPop: () => {} },
+    { call: (() => Promise.reject()) as never, run: () => {}, setPop: () => {} },
   ).map((i) => i.left)
   expect(noId).toContain('antigravity')
   expect(noId.some((l) => l.includes('5-hour · Gemini'))).toBe(true)

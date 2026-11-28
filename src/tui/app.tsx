@@ -687,7 +687,7 @@ export function App({ deps }: { deps: AppDeps }) {
                       : m.kind === 'usage'
                         ? usageItems(
                             { cur, usage: host.usage, uKey: host.uKey, now: Date.now() },
-                            { setPop, call, run, setUsage: host.setUsage },
+                            { setPop, call, run },
                           )
                         : m.kind === 'todos'
                           ? todoItems({ cur })
@@ -802,7 +802,6 @@ export function App({ deps }: { deps: AppDeps }) {
                                                     {
                                                       call,
                                                       run,
-                                                      setUsage: host.setUsage,
                                                       setPop,
                                                       saveDock: (limitMode) =>
                                                         facSettings.dock({ limitMode }).then(host.loadLimitDock),
