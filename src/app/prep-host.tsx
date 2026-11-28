@@ -8,10 +8,10 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { uploaded } from '../client/attach.ts'
 import { kitSlug, kitSource } from '../client/kit-look.ts'
-import { SETUP_GROUPS, type SetupId, setupKit } from '../client/setup-kit.ts'
+import { SETUP_GROUPS, SETUP_ITEMS, type SetupId, setupKit } from '../client/setup-kit.ts'
 import { msg } from '../client/store.ts'
 import type { createWsClient } from '../client/ws.ts'
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import { kitOn } from '../protocol.ts'
 import { ADMIN_TEXT, CheckList, type Checks, formOf, put, rootLogin } from './hostform.tsx'
 import { KitImport } from './kit-new.tsx'
@@ -26,6 +26,8 @@ type St = 'q' | 'run' | 'ok' | 'fail' | 'skip'
 type Row = { k: string; label: string; st: St; why?: string }
 const GROUPS = Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly (SetupId | 'hostd')[]][]
 const DEFAULT: SetupId[] = ['claude', 'gh', 'tmux']
+// the items with a row of their own: a dep among them shows there, not as a + badge
+const ROWS = new Set<string>(GROUPS.flatMap(([, ids]) => ids))
 // The tailnet name host-prep.sh asks for: the alias in a hostname's letters.
 const tsName = (alias: string) =>
   alias
@@ -128,6 +130,7 @@ export function PrepHost({
   const [kitName, setKitName] = useState(kitSlug(`${alias}-setup`))
   const [mine, setMine] = useState(() => new Set<string>())
   const [q, setQ] = useState('')
+  const [open, setOpen] = useState(() => new Set<string>(['req', 'agents', 'dd', 'mine']))
   const [file, setFile] = useState<{ name: string; data: string } | null>(null)
   const [preview, setPreview] = useState<{ toml: string; install: string | null } | null>(null)
   const [rows, setRows] = useState<Row[] | null>(null) // the run's; null: not started
@@ -154,6 +157,12 @@ export function PrepHost({
   const sysPkg = P('kit') && admin !== 'none' && !!kit.manifest.tools?.pkg?.length
   const sys = sysParts.length > 0 || sysPkg
   const noKey = created && !identity
+  // the terminal asks for passwords: sudo's of a login that has one, and a new user's own
+  const passwords = (sys && admin === 'pass' ? 1 : 0) + (created && P('sudo') && sudo === 'pass' ? 1 : 0)
+  const order = PARTS.filter(P),
+    next = cur && order[order.indexOf(cur) + 1]
+  // the check's ssh -G target without its port: user@hostname
+  const who = check.resolve?.detail?.replace(/:\d+(?: via .+)?$/, '') ?? `${login}@${alias}`
 
   useEffect(() => {
     if (!P('kit')) return
@@ -318,6 +327,7 @@ export function PrepHost({
     </div>
   )
 
+  const howBadge = (how: string) => <span className="badge how">{how}</span>
   const hostdRow = (
     <label
       key="hostd"
@@ -330,35 +340,72 @@ export function PrepHost({
       />
       <span className="who">
         <span className="nm trunc">hostd</span>
-        <span className="addr trunc">{t('prep.item.hostd')}</span>
+        <span className="addr">{t('prep.item.hostd')}</span>
+      </span>
+      <span className="tags">
+        <span className="badge">{t('prep.req')}</span>
+        {howBadge(t('prep.how.mac'))}
       </span>
     </label>
   )
   const itemRow = (i: SetupId) => {
     const by = kit.why[i],
+      x: { how: (typeof SETUP_ITEMS)[SetupId]['how']; deps?: readonly string[] } = SETUP_ITEMS[i],
       na = i === 'antigravity' || (i === 'floorplan' && !items.has('claude'))
-    const fixed = i === 'git' || (i === 'sudo' && needSudo) || !!by
+    const req = i === 'git' || (i === 'sudo' && needSudo)
+    const fixed = req || !!by
+    const on = kit.items.includes(i) && !na
     return (
       <label
         key={i}
-        className={`alias${fixed || na ? ' off' : ''}`}
+        className={`alias${fixed || na ? ' off' : ''}${na ? ' na' : ''}`}
       >
         <input
           type="checkbox"
-          checked={kit.items.includes(i) && !na}
+          checked={on}
           disabled={fixed || na}
           onChange={() => setItems((s) => tog(s, i))}
         />
         <span className="who">
           <span className="nm trunc">{i}</span>
-          <span className="addr trunc">
+          <span className="addr">
             {i === 'floorplan' && na ? t('prep.kit.needsClaude') : t(`prep.item.${i}`)}
+            {i === 'docker' && <span className="w"> {t('prep.item.dockerRisk')}</span>}
           </span>
         </span>
         <span className="tags">
+          {req && <span className="badge">{t('prep.req')}</span>}
           {by && <span className="badge">{t('prep.kit.for', { list: by.join(', ') })}</span>}
+          {on && x.deps?.some((d) => !ROWS.has(d)) && (
+            <span className="badge">+ {x.deps.filter((d) => !ROWS.has(d)).join(', ')}</span>
+          )}
+          {howBadge(t(`prep.how.${x.how}`))}
         </span>
       </label>
+    )
+  }
+
+  // a group of rows, folded unless open or a search is on
+  const group = (id: string, name: string, n: number, m: number, children: ReactNode) => {
+    const shown = open.has(id) || !!q.trim()
+    return (
+      <div
+        key={id}
+        className="grp"
+      >
+        <button
+          type="button"
+          className="grp-h"
+          aria-expanded={shown}
+          disabled={!!q.trim()} // a search opens every group
+          onClick={() => setOpen((s) => tog(s, id))}
+        >
+          <span className="chev">›</span>
+          {name}
+          <span className="cnt">{t('prep.kit.count', { n, m })}</span>
+        </button>
+        {shown && <div className="alias-list">{children}</div>}
+      </div>
     )
   }
 
@@ -366,26 +413,51 @@ export function PrepHost({
     user: () => (
       <>
         <h4>{t('prep.part.user')}</h4>
-        {radio('u', user, setUser, [
-          ...(add ? [['create', t('prep.user.create'), t('prep.user.createNote')] as ['create', string, string]] : []),
-          ['keep', t('prep.user.keep'), t('prep.user.keepNote', { user: login })],
-        ])}
-        {created && (
-          <div className="hf">
-            <label htmlFor="prep-uname">{t('prep.user.name')}</label>
+        <span className="dim small">{t('prep.user.who')}</span>
+        <div
+          className="root-pick"
+          role="radiogroup"
+        >
+          {add && (
+            <label className={user === 'create' ? 'on' : undefined}>
+              <input
+                type="radio"
+                name="u"
+                checked={user === 'create'}
+                onChange={() => setUser('create')}
+              />
+              <b>{t('prep.user.create')}</b>
+              <span className="d">{t('prep.user.createNote')}</span>
+              <span className="hf">
+                <input
+                  id="prep-uname"
+                  className="mono"
+                  value={uname}
+                  aria-label={t('prep.user.name')}
+                  spellCheck={false}
+                  autoComplete="off"
+                  disabled={!created}
+                  aria-invalid={unameBad || undefined}
+                  onChange={(e) => setUname(e.target.value.trim())}
+                />
+              </span>
+            </label>
+          )}
+          <label className={user === 'keep' ? 'on' : undefined}>
             <input
-              id="prep-uname"
-              className="mono"
-              value={uname}
-              spellCheck={false}
-              autoComplete="off"
-              aria-invalid={unameBad || undefined}
-              onChange={(e) => setUname(e.target.value.trim())}
+              type="radio"
+              name="u"
+              checked={user === 'keep'}
+              onChange={() => setUser('keep')}
             />
-            <small className={unameBad ? 'err' : 'dim'}>
-              {unameBad ? t('prep.user.nameBad') : t('prep.user.keyNote', { key: identity ?? '' })}
-            </small>
-          </div>
+            <b>{t('prep.user.keep')}</b>
+            <span className="d">{t('prep.user.keepNote', { user: login })}</span>
+          </label>
+        </div>
+        {created && (
+          <small className={unameBad ? 'err' : 'dim'}>
+            {unameBad ? t('prep.user.nameBad') : t('prep.user.keyNote', { key: identity ?? '' })}
+          </small>
         )}
         {created && !identity && <div className="banner warn">{t('prep.user.noKey')}</div>}
       </>
@@ -395,7 +467,11 @@ export function PrepHost({
         <h4>{t('prep.sudo.title', { user: worker })}</h4>
         {radio('sd', sudo, setSudo, [
           ['nopass', t('prep.sudo.nopass'), t('prep.sudo.nopassNote')],
-          ['pass', t('prep.sudo.pass'), t(created ? 'prep.sudo.passNoteNew' : 'prep.sudo.passNote', { user: worker })],
+          [
+            'pass',
+            t('prep.sudo.pass'),
+            created ? t('prep.sudo.passNoteNew', { user: worker }) : t('prep.sudo.passNote'),
+          ],
           // a new user in the sudo group with no password could never use sudo: keep is for the current one
           ...(created
             ? []
@@ -493,25 +569,21 @@ export function PrepHost({
           {GROUPS.map(([g, ids]) => {
             const shown = ids.filter((i) => !ql || i.includes(ql))
             if (!shown.length) return null
-            return (
-              <div
-                key={g}
-                className="grp"
-              >
-                <div className="grp-h">
-                  {t(`prep.grp.${g}`)}
-                  <span className="cnt">
-                    {t('prep.kit.count', { n: ids.filter((i) => i === 'hostd' || on.has(i)).length, m: ids.length })}
-                  </span>
-                </div>
-                <div className="alias-list">{shown.map((i) => (i === 'hostd' ? hostdRow : itemRow(i)))}</div>
-              </div>
+            return group(
+              g,
+              t(`prep.grp.${g}`),
+              ids.filter((i) => i === 'hostd' || on.has(i)).length,
+              ids.length,
+              shown.map((i) => (i === 'hostd' ? hostdRow : itemRow(i))),
             )
           })}
-          {!ql && (
-            <div className="grp">
-              <div className="grp-h">{t('prep.grp.mine')}</div>
-              <div className="alias-list">
+          {!ql
+            && group(
+              'mine',
+              t('prep.grp.mine'),
+              (lib?.kits ?? []).filter((k) => mine.has(k.name) || kitOn(k.hosts, alias)).length,
+              lib?.kits.length ?? 0,
+              <>
                 {(lib?.kits ?? [])
                   .filter((k) => k.name !== kitName || kitTaken)
                   .map((k) => (
@@ -527,13 +599,16 @@ export function PrepHost({
                       />
                       <span className="who">
                         <span className="nm trunc">{k.name}</span>
-                        <span className="addr trunc">{k.title ?? k.description ?? ''}</span>
+                        <span className="addr">{k.title ?? k.description ?? ''}</span>
                       </span>
+                      <span className="tags">{howBadge(t('prep.mine.badge'))}</span>
                     </label>
                   ))}
-              </div>
-            </div>
-          )}
+                <div className="alias-sub">
+                  <small className="dim">{t('prep.mine.note')}</small>
+                </div>
+              </>,
+            )}
         </>
       )
     },
@@ -550,7 +625,7 @@ export function PrepHost({
     >
       <div className="dlg-head">
         <h3 id="prep-t">
-          {rows ? t('prep.runTitle', { host: alias }) : t('prep.title')}
+          {rows ? t('prep.runTitle', { host: alias }) : add ? t('prep.addTitle') : t('prep.title')}
           <span className="grow" />
           <IconButton
             icon="x"
@@ -559,7 +634,9 @@ export function PrepHost({
           />
         </h3>
         <div className="dlg-row">
-          <span className="dlg-src">{t('prep.src', { login, host: alias })}</span>
+          <span className="dlg-src">
+            {t('prep.src', { src: [who, check.platform?.detail].filter(Boolean).join(' · ') })}
+          </span>
         </div>
       </div>
       <div className="prep-grid">
@@ -595,6 +672,13 @@ export function PrepHost({
             </div>
           ) : (
             <>
+              <button
+                className="ghost nav-item"
+                disabled
+              >
+                <span className="grow">{t('prep.check')}</span>
+                <span className="ok">✓</span>
+              </button>
               <div className="nav-group">{t('prep.parts')}</div>
               {PARTS.map((p) => (
                 <div
@@ -608,7 +692,7 @@ export function PrepHost({
                     onChange={(e) => setPart(p, e.target.checked)}
                   />
                   <button
-                    className={`nav-item${cur === p ? ' on' : ''}`}
+                    className={`ghost nav-item${cur === p ? ' on' : ''}`}
                     disabled={!P(p)}
                     aria-current={cur === p ? 'step' : undefined}
                     onClick={() => setCur(p)}
@@ -666,19 +750,24 @@ export function PrepHost({
           <div className="sec">{t('prep.what')}</div>
           <ul className="plan">
             {what.map((w) => (
-              <li key={w}>{w}</li>
+              <li key={w}>
+                <span className="g">○</span>
+                <span>{w}</span>
+              </li>
             ))}
           </ul>
+          <div className="plan-foot">
+            {tn('prep.foot.items', (P('kit') ? kit.items.length : 0) + parts.size - (P('kit') ? 1 : 0))}
+            {' · '}
+            {tn('prep.foot.passwords', passwords)}
+          </div>
           {P('kit') && preview && (
             <div className="toml">
               <span className="lbl">kit.toml</span>
               <pre className="log">{preview.toml}</pre>
-              {preview.install && (
-                <>
-                  <span className="lbl">install.sh</span>
-                  <pre className="log">{preview.install}</pre>
-                </>
-              )}
+              <span className="lbl">install.sh</span>
+              <pre className="log">{preview.install ?? t('prep.kit.noScripts')}</pre>
+              <small className="help">{t('prep.kit.assigned', { host: alias })}</small>
               <small className="help">{t('prep.kit.approveNote')}</small>
             </div>
           )}
@@ -694,6 +783,7 @@ export function PrepHost({
           </button>
         )}
         <span className="grow" />
+        {!rows && next && <button onClick={() => setCur(next)}>{t('prep.next')}</button>}
         {ended && err && (
           <button
             className="ghost"

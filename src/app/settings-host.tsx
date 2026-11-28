@@ -506,12 +506,12 @@ export function OverviewTab({
       {host !== 'local' && (
         <Sec
           id="prep"
-          title={t('prep.title')}
+          title={t('prep.secTitle')}
           head={
             <>
-              <span className="dim small grow">{t('prep.secNote')}</span>
+              <span className="grow" />
               <button
-                className="sm"
+                className="sm primary"
                 onClick={() => setPrep(true)}
               >
                 {t('prep.open')}
@@ -519,7 +519,7 @@ export function OverviewTab({
             </>
           }
         >
-          {null}
+          <p className="dim">{t('prep.secNote')}</p>
         </Sec>
       )}
       {prep && (
