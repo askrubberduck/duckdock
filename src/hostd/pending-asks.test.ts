@@ -497,7 +497,7 @@ describe('an approval', () => {
     c2.close()
   })
 
-  test("a plan approved with a message: the message steers into the turn the agent goes on in, not the queue", async () => {
+  test('a plan approved with a message: the message steers into the turn the agent goes on in, not the queue', async () => {
     const m = manual()
     const c = await client((await start(await temp(), m.factory)).path)
     const s = await chat(c, await temp(), 'folder')
