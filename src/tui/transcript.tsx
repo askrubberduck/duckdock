@@ -341,8 +341,9 @@ function GroupBody({
   group,
   open,
   opens,
+  expand,
   ...rest
-}: { group: Group; open: boolean; opens?: ReadonlyMap<OpenKey, boolean> } & Pick<
+}: { group: Group; open: boolean; opens?: ReadonlyMap<OpenKey, boolean>; expand: () => void } & Pick<
   Parameters<typeof Entry>[0],
   'syntax' | 'width' | 'toggle' | 'turn' | 'go'
 >) {
@@ -360,12 +361,14 @@ function GroupBody({
       {preview ? (
         <>
           {preview.text && (
-            <text
-              fg={C.dim}
-              wrapMode="none"
-            >
-              {cut(`↳ ${preview.text}`, rest.width)}
-            </text>
+            <Click click={(m) => m.button === MouseButton.LEFT && expand()}>
+              <text
+                fg={C.dim}
+                wrapMode="none"
+              >
+                {cut(`↳ ${preview.text}`, rest.width)}
+              </text>
+            </Click>
           )}
           {preview.tool && (
             <box
@@ -673,6 +676,7 @@ export const Entry = memo(
             group={i}
             open={open}
             opens={opens}
+            expand={() => toggle?.(own, open)}
             syntax={syntax}
             width={width - 2}
             toggle={toggle}
