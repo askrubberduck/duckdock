@@ -11,7 +11,7 @@ import { toInstall } from '../client/installs.ts'
 import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
 import { rootBlocked, rootPatch, type RootFix } from '../client/rules-edit.ts'
-import { loadStatus, useDomainValue } from '../client/scope.ts'
+import { loadModels, loadStatus, useDomainValue } from '../client/scope.ts'
 import { ago, loadUpdates, msg, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
@@ -36,7 +36,6 @@ import {
 } from '../protocol.ts'
 import { providerRefs, Providers } from './agent-providers.tsx'
 import { COLD, useSlice } from './hooks/use-slice.ts'
-import { load } from './models.tsx'
 import { HostWarning, useHostSettings } from './settings-host.tsx'
 import {
   AutoField,
@@ -981,7 +980,7 @@ export function AgentsPage({
   const off = (x: AgentTab) =>
     x !== 'typesafe' && known.length > 0 && known.every((x2) => !x2.tools[x] || (isAgent(x) && x2.agents[x].off))
   useEffect(
-    () => void (h.connected && AGENTS.forEach((a) => st?.tools[a] && load((...x) => client.call(...x), host, a))),
+    () => void (h.connected && AGENTS.forEach((a) => st?.tools[a] && loadModels((...x) => client.call(...x), host, a))),
     [host, h.connected, st],
   )
   const table = (id: AgentKind | 'gh') => (

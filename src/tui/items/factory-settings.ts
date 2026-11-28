@@ -31,6 +31,7 @@ import {
 } from '../../client/factory-keys.ts'
 import { fmtTime } from '../../client/look.ts'
 import { configOf, nextEffort, slotOf, type Slot } from '../../client/models.ts'
+import { modelsOf } from '../../client/scope.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
@@ -48,7 +49,6 @@ import {
   type SettingsView,
 } from '../../protocol.ts'
 import { cut, width } from '../keys.ts'
-import { listing } from '../listing.ts'
 import { C } from '../views.tsx'
 import { gatePick, type ConfigPick, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
@@ -225,7 +225,7 @@ export function factorySettingsItems(
                 : '·'
     const name = label(k)
     // the shown column's effort its builder model lacks: its chat would be refused
-    const off = k.path === 'builder' ? effortOff(view, !project, (a) => listing(call, host, a, project), app) : ''
+    const off = k.path === 'builder' ? effortOff(view, !project, (a) => modelsOf(call, host, a, project), app) : ''
     const write = (onHost: boolean) => (c: AgentConfig | GateConfig | null) =>
       put(configPatch(k, !!app && onHost, c), onHost)
     const gate = (onHost: boolean) => {
@@ -614,7 +614,7 @@ export function modelPickItems(
   const bare = !!p.head?.some((h) => h.checked),
     now = !bare && p.cur && p.agents.includes(p.cur.agent) ? p.cur : null
   const info =
-    now && listing(call, host, now.agent, project).find((m) => (now.model ? m.id === now.model : m.isDefault))
+    now && modelsOf(call, host, now.agent, project).find((m) => (now.model ? m.id === now.model : m.isDefault))
   // an effort or fast change: written, the menu kept on the new config
   const tweak = (c: AgentConfig) => {
     const x = configOf(slotOf(c))
@@ -659,7 +659,7 @@ export function modelPickItems(
         row(configOf(s), `★ ${s.agent} · ${[s.model, s.effort, s.fast && 'fast'].filter(Boolean).join(' ')}`),
       ),
     ...p.agents.flatMap((a) => {
-      const models = listing(call, host, a, project)
+      const models = modelsOf(call, host, a, project)
       return [
         row({ agent: a }, `${a} · ${t('common.default')}`),
         ...models.map((m) => ({

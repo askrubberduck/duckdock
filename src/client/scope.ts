@@ -4,14 +4,15 @@ import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect } from 'react'
 
-import type { AgentKind, AgentUsage, HostStatus, SettingsView } from '../protocol.ts'
-import { hosts, type LoadKind } from './host-domain.ts'
+import type { AgentKind, AgentOption, AgentUsage, HostStatus, ModelInfo, ProjectId, SettingsView } from '../protocol.ts'
+import { hosts, type Listing, type LoadKind } from './host-domain.ts'
 import { msg, type Client } from './types.ts'
 
 export const scope = createScope({ name: 'client', domains: [hosts] })
 export const { useDomainValue } = createScopeHooks(scope)
 
-const report = (e: unknown) => console.error(e)
+// An emit fails only on a reducer's bug; the TUI must not write to the terminal, so it is dropped.
+const report = () => {}
 
 // Each of names' entries while on, watching their kind's load for as long as it renders; off: none.
 export function useHostsLoad(names: string[], kind: LoadKind, on = true) {
@@ -55,7 +56,7 @@ export function readSettings(call: Client['call'], host: string): Promise<Settin
 // host.status of a host, kept as readSettings keeps settings; refresh: hostd looks again (its login PATH).
 const asking = new Map<string, number>() // host -> its reads under way
 const ask = (host: string, d: number) => asking.set(host, (asking.get(host) ?? 0) + d)
-scope.on('hosts.reset', () => asking.clear())
+scope.on('hosts.reset', () => (asking.clear(), listing.clear()))
 export function loadStatus(call: Client['call'], host: string, refresh = false): Promise<HostStatus> {
   const n = ++readN
   ask(host, 1)
@@ -81,6 +82,57 @@ export function loadUsage(call: Client['call'], host: string, agent: AgentKind, 
     .catch((e: unknown): AgentUsage => ({ windows: [], error: msg(e), fetchedAt: Date.now() }))
     .then((u) => (scope.emit('hosts.usage', { host, agent, u }).catch(report), u))
 }
+// agent.models per host, agent and project, asked on first need and again LIST_TTL after (hostd caches 10 min too).
+// A failure keeps what was listed (its error shows while nothing was) and asks again only after LIST_RETRY: a render
+// that asks must never become a call loop when the host refuses. It runs from a render: nothing lands before a
+// microtask.
+export const LIST_TTL = 10 * 60_000,
+  LIST_RETRY = 30_000
+const listing = new Map<string, number>() // "host/agent/project" -> the read asked and not answered yet
+const keyOf = (agent: AgentKind, project?: ProjectId) => `${agent}/${project ?? ''}`
+export function loadModels(call: Client['call'], host: string, agent: AgentKind, project?: ProjectId, at = Date.now()) {
+  const key = keyOf(agent, project),
+    f = `${host}/${key}`,
+    x = scope.read('hosts').by[host]?.models[key]
+  if (listing.has(f) || (x && at < x.until)) return
+  const n = ++readN
+  listing.set(f, n)
+  queueMicrotask(() => void scope.emit('hosts.asked').catch(report)) // the readers show it under way
+  const put = (l: Omit<Listing, 'until'>, ttl: number) =>
+    // a read from before a reset, or overtaken, lands nowhere
+    listing.get(f) === n
+    && void (
+      listing.delete(f),
+      scope.emit('hosts.models', { host, key, l: { ...l, until: Date.now() + ttl } }).catch(report)
+    )
+  void now(() => call(host, 'agent.models', { agent, ...(project && { project }) })) // its answer lands after the render
+    .then(
+      (r) => put({ models: r.models, options: r.options, error: r.error }, LIST_TTL),
+      (e: unknown) =>
+        put(x?.models ? { models: x.models, options: x.options } : { models: null, error: msg(e) }, LIST_RETRY),
+    )
+}
+// The listing as shown: null while one is under way and none landed; undefined: never asked.
+export function peekModels(
+  host: string,
+  agent: AgentKind,
+  project?: ProjectId,
+): { models: ModelInfo[]; options?: AgentOption[]; error?: string } | null | undefined {
+  const x = scope.read('hosts').by[host]?.models[keyOf(agent, project)]
+  const asked = listing.has(`${host}/${keyOf(agent, project)}`)
+  if (!x) return asked ? null : undefined
+  if (!x.models) return asked ? null : { models: [], ...(x.error && { error: x.error }) }
+  return { models: x.models, ...(x.options && { options: x.options }), ...(x.error && { error: x.error }) }
+}
+// A render's read of a listing (the TUI's menus): asks it as loadModels does, shows what is there.
+export const modelsOf = (call: Client['call'], host: string, agent: AgentKind, project?: ProjectId, at?: number) => (
+  loadModels(call, host, agent, project, at),
+  peekModels(host, agent, project)?.models ?? []
+)
+export const optionsOf = (call: Client['call'], host: string, agent: AgentKind, project?: ProjectId) => (
+  loadModels(call, host, agent, project),
+  peekModels(host, agent, project)?.options ?? []
+)
 export const peekUpdates = (host: string) => scope.read('hosts').by[host]?.updates ?? undefined
 
 // A host's settings as last read, read again as host or connected changes; err: the last read's failure while none is

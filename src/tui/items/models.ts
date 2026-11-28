@@ -1,10 +1,11 @@
 import { AGENT_TRAITS } from '../../agents.ts'
 import { type Slot, same, nextEffort } from '../../client/models.ts'
+import { modelsOf, optionsOf } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
 import { t, optionName } from '../../i18n/index.ts'
 import { AGENTS } from '../../protocol.ts'
 import { type Loadout } from '../hooks/use-loadout.ts'
-import { listing, listingOptions, offOn } from '../listing.ts'
+import { offOn } from '../listing.ts'
 import { C } from '../views.tsx'
 import { type FormPop, type Cur, type Run, type Item } from './pop.ts'
 
@@ -26,7 +27,7 @@ export function modelItems(
   if (!tg) return []
   const { host, project, slot } = tg
   const off = offOn(call, host)
-  const info = listing(call, host, slot.agent, project).find((m) => (slot.model ? m.id === slot.model : m.isDefault))
+  const info = modelsOf(call, host, slot.agent, project).find((m) => (slot.model ? m.id === slot.model : m.isDefault))
   const pick = (s: Slot, keep = false) => ({ run: () => setModel(s, back, keep), keep })
   const now = { ...slot, model: slot.model || info?.id || '' } // "default" resolved, so its row gets the ✓
   const fixed = back || cur?.session.agentOpen ? undefined : slot.agent
@@ -67,7 +68,7 @@ export function modelItems(
       : []),
     // the agent's own options, cycled like effort; "" is its default. The form's go to its opt:<id> values.
     ...(back || cur
-      ? listingOptions(call, host, slot.agent, project).map((o): Item => {
+      ? optionsOf(call, host, slot.agent, project).map((o): Item => {
           const v = (back ? back.values[`opt:${o.id}`] : cur!.session.options?.[o.id]) ?? ''
           const next = nextEffort(
             o.values.map((x) => x.id),
@@ -87,7 +88,7 @@ export function modelItems(
     ...(slots ?? []).filter((s) => (fixed ? s.agent === fixed : !off.includes(s.agent))).map((s) => row(s, true)),
     // a running chat's own agent stays though off: its chat goes on
     ...(fixed ? [fixed] : AGENTS.filter((a) => !off.includes(a))).flatMap((a) =>
-      listing(call, host, a, project).map((m) =>
+      modelsOf(call, host, a, project).map((m) =>
         row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, false),
       ),
     ),

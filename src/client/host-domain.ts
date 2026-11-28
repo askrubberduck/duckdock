@@ -6,7 +6,9 @@ import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
 import type {
   AgentKind,
+  AgentOption,
   AgentUsage,
+  ModelInfo,
   HostLoad,
   HostProcs,
   HostStatus,
@@ -36,7 +38,10 @@ export type HostEntry = {
   updates: Result<'tool.updates'> | null // the last tool.updates answer (its error inside)
   usage: Partial<Record<AgentKind, AgentUsage>> // each agent's reading as shown (keepUsage)
   usageGood: Partial<Record<AgentKind, AgentUsage>> // each agent's last reading with windows, credits or spend
+  models: Record<string, Listing> // agent.models by "agent/project"
 }
+// An agent's listing: models null till one landed; error: a failure while none did; until: when to ask again.
+export type Listing = { models: ModelInfo[] | null; options?: AgentOption[]; error?: string; until: number }
 type HostsState = { by: Record<string, HostEntry> }
 type One = { host: string; kind: LoadKind }
 type HostsActions = {
@@ -49,6 +54,8 @@ type HostsActions = {
   status: Reduce<{ host: string; n: number; v?: HostStatus; err?: string; at: number }>
   updates: Reduce<{ host: string; v: Result<'tool.updates'> }>
   usage: Reduce<{ host: string; agent: AgentKind; u: AgentUsage }>
+  models: Reduce<{ host: string; key: string; l: Listing }>
+  asked: Reduce // a read went out: its readers show it under way (scope.on); nothing folds
   reset: Reduce
 }
 
@@ -79,6 +86,7 @@ const BLANK: HostEntry = {
   updates: null,
   usage: {},
   usageGood: {},
+  models: {},
 }
 const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
   system: { system: [], systemErr: '' },
@@ -182,6 +190,8 @@ export const hosts = defineDomain('hosts', [], {
         }
       }),
     ),
+    models: reduce((s, { input: { host, key, l } }) => put(s, host, (e) => ({ models: { ...e.models, [key]: l } }))),
+    asked: reduce({}),
     reset: reduce({ by: {} }),
   },
   watch: {

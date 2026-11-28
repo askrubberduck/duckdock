@@ -866,6 +866,7 @@ export async function loadUpdates(client: Pick<Client, 'call'>, host: string, re
 // The hosts domain's answers that the frontends still read through the store's slices (peekStatus, peekUpdates).
 scope.on('hosts.status', () => bump('app'))
 scope.on('hosts.updates', () => bump('lists'))
+scope.on(['hosts.models', 'hosts.asked'], () => bump('app'))
 
 // A project's tickets (tickets.ts), asked as its PRs are; list: serve's (the app) or tickets.ts's own (the TUI).
 // Only the latest request per origin lands, as loadPrs: a poll begun before a filter change must not undo it.

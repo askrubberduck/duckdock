@@ -2,13 +2,13 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { createMockClient, mockLimits } from '../../client/mock.ts'
+import { modelsOf } from '../../client/scope.ts'
 import { key, state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { secretRef } from '../../protocol.ts'
 import type { Away } from '../hooks/use-away.ts'
 import type { HostInfo } from '../hooks/use-host-info.ts'
-import { listing } from '../listing.ts'
 import { hostItems, updateItems } from './host.ts'
 import { modelItems } from './models.ts'
 import { newChatItems } from './new-chat.ts'
@@ -145,7 +145,7 @@ test("the model menu cycles the chat's agent options in place: values, then back
         setOptionInForm: none,
       },
     )
-  listing(d.call, 'local', session.agent, session.workspace.projectId)
+  modelsOf(d.call, 'local', session.agent, session.workspace.projectId)
   await Bun.sleep(60) // the listing loaded (agent.models)
   expect(rows().map((r) => r.left)).toEqual(
     expect.arrayContaining(['Agent: default', 'Output style: default (default)']),
