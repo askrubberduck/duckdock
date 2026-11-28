@@ -170,7 +170,13 @@ async function opencodeAsks(answers: string[][] | null | 'interrupt') {
       permission: 'ask',
       emit: (e) => (
         events.push(e),
-        e.type === 'question' && (answers === 'interrupt' ? void a.interrupt() : a.answer!(e.id, answers)),
+        e.type === 'question'
+          && (answers === 'interrupt'
+            ? void a.interrupt().catch(() => {})
+            : a.answer!(
+                e.id,
+                answers,
+              )), // its POST may meet the fake serve stopped
         e.type === 'turn_complete' && resolve()
       ),
       beforeTool: async () => {},
