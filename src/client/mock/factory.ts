@@ -89,6 +89,12 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     Object.assign(i, { state: to, reason, why, updatedAt: Date.now() })
     if (to !== 'reviewing') delete i.review // hostd's view has it only while reviewing
   }
+  // hostd's toLine: the human's go queues it; its reason then its blockers', if any
+  const toLine = (i: FactoryItem) => {
+    fMove(i, 'queued', HUMAN, 'the human')
+    const why = i.blocked ? because('blockers', { keys: i.blockedBy.join(', ') }) : null
+    Object.assign(i, { why, reason: why && whyText(why) })
+  }
   {
     const at = Date.now() - 40 * 60_000,
       item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
@@ -730,7 +736,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         // at the gate (hostd's put, gated): its ticket read again; a fact failed, it stays, its why journaled once a
         // change; else the human's go
         if (old && GATE.includes(old.state)) {
-          if (!why) return (Object.assign(old, facts(t)), fMove(old, 'queued', HUMAN, 'the human'), place(old))
+          if (!why) return (Object.assign(old, facts(t)), toLine(old), place(old))
           const text = whyText(why)
           if (text !== old.reason) {
             fLog.push({ ...row(old), from: old.state, to: old.state, reason: text, by: null })
@@ -746,7 +752,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           )
         const run = (old?.run ?? 0) + 1,
           rank = old?.rank ?? rankOf(v.ticket) // hostd's atGate
-        // a fact failed: hostd's put and regate, at the gate with why, journaled
+        // hostd's put and regate: at the gate; a fact failed, with why, journaled; else the human's go (toLine)
         const i = why
           ? factoryItem(p.project, p.key, 'proposed', Date.now(), {
               prompt: draftOf(v),
@@ -755,16 +761,11 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               rank,
               why,
             })
-          : factoryItem(p.project, p.key, 'queued', Date.now(), { ...facts(t), run, rank })
+          : factoryItem(p.project, p.key, 'proposed', Date.now(), { ...facts(t), run, rank })
         fItems.splice(0, fItems.length, ...fItems.filter((x) => x.project !== p.project || x.key !== p.key), i)
-        fLog.push(
-          ...(why
-            ? [
-                { ...row(i), from: null, to: 'proposed' as const, reason: null, by: null },
-                { ...row(i), from: 'proposed' as const, to: 'proposed' as const, reason: i.reason, by: null },
-              ]
-            : [{ ...row(i), from: null, to: 'queued' as const, reason: null, by: 'the human' }]),
-        )
+        fLog.push({ ...row(i), from: null, to: 'proposed', reason: null, by: null })
+        if (why) fLog.push({ ...row(i), from: 'proposed', to: 'proposed', reason: i.reason, by: null })
+        else toLine(i)
         return place(i)
       } catch (e) {
         // hostd's drop: no item on the line, the claim freed

@@ -96,6 +96,15 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     )
     expect(await order()).toEqual([])
     await s.call('factory.enqueue', { project, key: 'ENG-142', before: null })
+    // a ready ticket: at the gate, then the human's go (hostd's atGate, toLine)
+    expect(
+      (await s.call('factory.list', { project })).log
+        .filter((x) => x.key === 'ENG-142')
+        .map((x) => [x.from, x.to, x.reason, x.by]),
+    ).toEqual([
+      [null, 'proposed', null, null],
+      ['proposed', 'queued', 'by the human', 'the human'],
+    ])
     await s.call('factory.enqueue', { project, key: 'API-88', before: 'eng-142' })
     expect(await order()).toEqual(['API-88', 'ENG-142'])
     await s.call('factory.rank', { project, key: 'eng-142', before: 'api-88' })
@@ -156,7 +165,8 @@ export function parityCases(name: string, make: () => Promise<Side>) {
       project = l.project
     await l.ticket('ENG-142', 'Kind: code\n\n## Acceptance criteria\n- ok', ['API-88'])
     await l.ticket('API-88', 'Kind: code\n\n## Acceptance criteria\n- ok', ['ENG-142'])
-    await s.call('factory.enqueue', { project, key: 'ENG-142' })
+    const b = (await s.call('factory.enqueue', { project, key: 'ENG-142' })).items[0]
+    expect([b?.state, b?.blocked, b?.why]).toEqual(['queued', true, { code: 'blockers', args: { keys: 'API-88' } }]) // toLine's
     await gated(s, project, 'API-88', /^not ready: blockers: blockedBy makes a cycle: API-88 → ENG-142 → API-88$/)
   })
 
