@@ -25,6 +25,7 @@ import {
   withClaudeDir,
 } from './hostd-harness.ts'
 import { startServer } from './server.ts'
+import { titling } from './sessions-titles.ts'
 
 afterEach(cleanup)
 
@@ -210,7 +211,7 @@ test("import: a codex thread through the app-server's thread/read, named by its 
               item({
                 type: 'userMessage',
                 clientId: null,
-                content: [{ type: 'text', text: 'run the tests', text_elements: [] }],
+                content: [{ type: 'text', text: 'run all the tests for the login flow', text_elements: [] }],
               }),
               item({ type: 'reasoning', summary: ['Run bun test.'], content: [] }),
               {
@@ -239,12 +240,40 @@ test("import: a codex thread through the app-server's thread/read, named by its 
         model: null,
         turns: [
           {
+            id: 't0',
+            items: [
+              item({
+                type: 'userMessage',
+                content: [{ type: 'text', text: '/review the changes in the login flow' }],
+              }),
+            ],
+          },
+          {
             id: 't1',
             items: [
               item({
                 type: 'userMessage',
                 clientId: null,
-                content: [{ type: 'text', text: 'hello there', text_elements: [] }],
+                content: [
+                  { type: 'text', text: 'check the login redirect after the session expires', text_elements: [] },
+                ],
+              }),
+            ],
+          },
+        ],
+      },
+      '019f-commands': {
+        id: '019f-commands',
+        cwd: dir,
+        name: null,
+        model: null,
+        turns: [
+          {
+            id: 't0',
+            items: [
+              item({
+                type: 'userMessage',
+                content: [{ type: 'text', text: '/review the changes in the login flow' }],
               }),
             ],
           },
@@ -253,40 +282,78 @@ test("import: a codex thread through the app-server's thread/read, named by its 
     }),
   )
   const agents = { codex: { binary: await fakeBin('fake-codex.ts'), env: { FAKE_CODEX_THREADS: file } } }
-  const { c, s, events } = await imported(home, 'codex', '019f-cx', { agents })
-  expect(s.title).toBe('Fix the tests')
-  expect(events).toEqual([
-    { type: 'user', text: 'run the tests' },
-    { type: 'turn_start', turn: 1 },
-    { type: 'thinking', text: 'Run bun test.' },
-    { type: 'tool_call', id: 'c1', name: 'Bash', input: { command: 'bun test' }, kind: 'shell' },
-    { type: 'tool_result', id: 'c1', output: 'Exit code 1\n1 fail', isError: true },
-    {
-      type: 'tool_call',
-      id: 'c2',
-      name: 'Edit',
-      input: { changes: [{ path: 'a.ts', kind: { type: 'update', move_path: null } }] },
-      kind: 'edit',
-      locations: [{ path: 'a.ts' }],
-    },
-    {
-      type: 'tool_result',
-      id: 'c2',
-      output: 'a.ts',
-      isError: false,
-      diff: [{ path: 'a.ts', hunks: [{ oldStart: 1, newStart: 1, lines: ['-a', '+b'] }] }],
-    },
-    { type: 'assistant_text', text: 'Fixed.' },
-    { type: 'turn_end', turn: 1, model: 'gpt-5.5-codex' },
-  ])
-  // No thread name: its first message, as a send would title it.
-  expect((await c.call<Session>('session.import', { agent: 'codex', agentSessionId: '019f-unnamed' })).title).toBe(
-    'hello there',
-  )
-  await expect(c.call('session.import', { agent: 'codex', agentSessionId: '019f-none' })).rejects.toThrow(
-    'codex session 019f-none not found',
-  )
-  c.close()
+  const title = titling.title
+  let pending = Promise.withResolvers<{ title: string; branch: string }>()
+  const messages: string[] = []
+  titling.title = (o) => {
+    messages.push(o.text)
+    expect(o.binary).toBe(agents.codex.binary)
+    return pending.promise
+  }
+  try {
+    const { c, s, events } = await imported(home, 'codex', '019f-cx', { agents })
+    expect(s.title).toBe('Fix the tests')
+    expect(events).toEqual([
+      { type: 'user', text: 'run all the tests for the login flow' },
+      { type: 'turn_start', turn: 1 },
+      { type: 'thinking', text: 'Run bun test.' },
+      { type: 'tool_call', id: 'c1', name: 'Bash', input: { command: 'bun test' }, kind: 'shell' },
+      { type: 'tool_result', id: 'c1', output: 'Exit code 1\n1 fail', isError: true },
+      {
+        type: 'tool_call',
+        id: 'c2',
+        name: 'Edit',
+        input: { changes: [{ path: 'a.ts', kind: { type: 'update', move_path: null } }] },
+        kind: 'edit',
+        locations: [{ path: 'a.ts' }],
+      },
+      {
+        type: 'tool_result',
+        id: 'c2',
+        output: 'a.ts',
+        isError: false,
+        diff: [{ path: 'a.ts', hunks: [{ oldStart: 1, newStart: 1, lines: ['-a', '+b'] }] }],
+      },
+      { type: 'assistant_text', text: 'Fixed.' },
+      { type: 'turn_end', turn: 1, model: 'gpt-5.5-codex' },
+    ])
+    expect(messages).toEqual([])
+    const target = await c.call<Workspace>('workspace.create', { project: s.workspace.projectId, mode: 'worktree' })
+    const unnamed = await c.call<Session>('session.import', {
+      workspace: target.id,
+      agent: 'codex',
+      agentSessionId: '019f-unnamed',
+    })
+    expect(unnamed.title).toBe('check the login redirect after the session expires')
+    expect(messages).toEqual([unnamed.title])
+    pending.resolve({ title: 'Check expired login redirect', branch: 'check-login-redirect' })
+    await until(async () =>
+      (await c.call<Session[]>('session.list')).some(
+        (x) => x.id === unnamed.id && x.title === 'Check expired login redirect',
+      ),
+    )
+    const workspaces = await c.call<Workspace[]>('workspace.list', { project: target.projectId })
+    expect(workspaces.find((w) => w.id === target.id)).toMatchObject({ branch: target.branch })
+    expect(workspaces.find((w) => w.id === target.id)?.label).toBe(target.label)
+
+    pending = Promise.withResolvers()
+    const commands = await c.call<Session>('session.import', { agent: 'codex', agentSessionId: '019f-commands' })
+    expect(messages).toEqual([unnamed.title])
+    const firstText = 'trace the login failure before adding another retry'
+    await c.call('session.send', { session: commands.id, text: firstText })
+    const commandTitle = async () => (await c.call<Session[]>('session.list')).find((x) => x.id === commands.id)?.title
+    expect(await commandTitle()).toBe(firstText)
+    expect(messages).toEqual([unnamed.title, firstText])
+    pending.resolve({ title: 'Trace login failure', branch: 'trace-login-failure' })
+    await until(async () => (await commandTitle()) === 'Trace login failure')
+    await expect(c.call('session.import', { agent: 'codex', agentSessionId: '019f-none' })).rejects.toThrow(
+      'codex session 019f-none not found',
+    )
+    c.close()
+  } finally {
+    titling.title = title
+    pending.resolve({ title: '', branch: '' })
+  }
 })
 
 test("import: an opencode session through its serve: the session's title, its messages page by page", async () => {

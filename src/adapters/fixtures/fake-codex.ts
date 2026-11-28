@@ -13,6 +13,7 @@ const all = (await Bun.file(join(import.meta.dir, process.env.FAKE_CODEX_TURN ??
 const turn = process.env.FAKE_CODEX_TURN ? all : all.filter((l) => JSON.parse(l).id === undefined);
 const pages: { nextCursor: string | null }[] = await Bun.file(join(import.meta.dir, "codex-models.json")).json();
 const results: Record<string, unknown> = {
+  "config/read": { config: { mcp_servers: { duckdock: {}, external: {} } } },
   initialize: {}, "thread/start": { thread: { id: "th-1" }, model: process.env.FAKE_CODEX_MODEL }, "thread/resume": { thread: { id: "th-1" } }, "thread/fork": { thread: { id: "th-fork" } }, "turn/start": { turn: { id: "tu-1" } },
   "review/start": { turn: { id: "tu-1" }, reviewThreadId: "th-1" },
   "skills/list": {
@@ -43,11 +44,25 @@ for await (const line of console) {
     continue;
   }
   const page = m.method === "model/list" && pages[m.params.cursor ? pages.findIndex((p) => p.nextCursor === m.params.cursor) + 1 : 0];
-  const started = m.method === "thread/start" && { ...(results[m.method] as object), thread: { id: `th-${++starts}` } };
+  const started = m.method === "thread/start" && { ...(results[m.method] as object), thread: { id: `th-${++starts}`, ephemeral: m.params.ephemeral ?? false },
+    approvalPolicy: m.params.approvalPolicy,
+    activePermissionProfile: { id: process.env.FAKE_CODEX_PROFILE ?? m.params.permissions },
+    sandbox: { type: "readOnly", networkAccess: false },
+  };
   console.log(JSON.stringify({ id: m.id, result: page || started || (results[m.method] ?? {}) }));
   // {"fakeSleep":ms}: a pause in the replay, as codex's own between messages
-  if (m.method === "turn/start" || m.method === "review/start")
-    for (const l of turn) l.startsWith('{"fakeSleep"') ? await Bun.sleep(JSON.parse(l).fakeSleep) : console.log(l);
+  if (m.method === "turn/start" || m.method === "review/start") {
+    for (const l of turn) {
+      if (l.startsWith('{"fakeSleep"')) await Bun.sleep(JSON.parse(l).fakeSleep);
+      else if (process.env.FAKE_CODEX_TITLE_END && l.includes('"turn/completed"')) {
+        if (process.env.FAKE_CODEX_TITLE_END === "wait") continue;
+        const n = JSON.parse(l);
+        n.params.turn.status = "failed";
+        n.params.turn.error = { message: "model unavailable" };
+        console.log(JSON.stringify(n));
+      } else console.log(l);
+    }
+  }
   if (m.method === "turn/interrupt") console.log(JSON.stringify({ method: "turn/completed", params: { threadId: m.params.threadId, turn: { id: m.params.turnId, items: [], status: "interrupted", error: null } } }));
   if (m.method === "thread/name/set") console.log(JSON.stringify({ method: "thread/name/updated", params: { threadId: m.params.threadId, threadName: m.params.name } }));
 }

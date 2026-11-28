@@ -2693,7 +2693,7 @@ export interface Methods {
   'session.configure': [ParamsOf['session.configure'], Session]
   // title: whitespace collapsed, 1-100 characters. A chat still titled with its workspace's name (made without a
   // prompt) takes its first message's first line (60 characters, redacted) instead when that is sent; a message of
-  // more than 5 words then gets a 3-5 word summary from the host's claude (Haiku), unless a rename came first.
+  // more than 5 words in a Codex chat gets a summary from Codex, unless a rename came first.
   // The same answer names the branch: in a duck-named worktree, the chat that labels it renames its placeholder
   // branch <branchPrefix><duck> to <branchPrefix><english-slug> (then -2…), only while that branch is still checked
   // out there, created by workspace.create and has no upstream or origin copy (a workspace.switch, or a user's or

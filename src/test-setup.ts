@@ -45,8 +45,8 @@ const { vendorData } = await import('./hostd/usage-scan.ts')
 vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`
 vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`
 
-// No real auto-title calls (claude's Haiku) from in-process hostds; a test stubs its own.
-const { titling } = await import('./hostd/sessions-turns.ts')
+// No real Codex title calls from in-process hostds; a test stubs its own.
+const { titling } = await import('./hostd/sessions-titles.ts')
 titling.title = async () => {
   throw new Error('auto titles are off in tests')
 }

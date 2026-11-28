@@ -8,6 +8,7 @@ import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import type { AdapterEvent, AdapterStart, SessionEvent } from '../protocol.ts'
 import { decide } from '../rules.ts'
 import { until } from '../test-hostd.ts'
+import { codexTitle } from './codex-title.ts'
 import {
   approvalOf,
   codex,
@@ -1108,4 +1109,82 @@ test("an aside's fork attaches to its source (thread/fork attachToSource); a pla
     .map((l) => JSON.parse(l))
     .filter((m) => m.method === 'thread/fork')
   expect(sent.map((m) => m.params.attachToSource)).toEqual([true, undefined])
+})
+
+test('Codex title uses an isolated thread and waits for its successful turn before returning JSON', async () => {
+  const out = join(await temp(), 'log')
+  await withFake('fake-codex.ts', async () => {
+    const result = await codexTitle({
+      text: 'Исправь повторное перенаправление после входа на сайт в Safari\n' + 'я'.repeat(2000),
+      env: { FAKE_CODEX_LOG: out, FAKE_CODEX_TURN: 'codex-title.jsonl', CODEX_API_KEY: 'fixture-key' },
+      signal: AbortSignal.timeout(10_000),
+    })
+    expect(result).toEqual({
+      title: 'Исправление повторного перенаправления Safari',
+      branch: 'fix-safari-login-redirect',
+    })
+  })
+  const [init, read, thread, turn] = await jsonl(out)
+  expect([init.method, read.method, thread.method, turn.method]).toEqual([
+    'initialize',
+    'config/read',
+    'thread/start',
+    'turn/start',
+  ])
+  expect(thread.params).toMatchObject({
+    cwd: expect.stringContaining('duckdock-title-'),
+    ephemeral: true,
+    environments: [],
+    permissions: ':read-only',
+    approvalPolicy: 'never',
+    config: {
+      'mcp_servers.duckdock.enabled': false,
+      'mcp_servers.external.enabled': false,
+      'features.hooks': false,
+      'features.shell_tool': false,
+      model_provider: 'duckdock',
+    },
+  })
+  expect(thread.params.model).toBeUndefined()
+  expect(turn.params.threadId).toBe('th-1')
+  expect(turn.params.input[0].text).toHaveLength(2000)
+  expect(turn.params.outputSchema.required).toEqual(['title', 'branch'])
+  expect(await Bun.file(out).text()).not.toContain('fixture-key')
+})
+
+test('Codex title rejects an unexpected profile, a failed turn and a timed-out turn, then stops the process', async () => {
+  const out = join(await temp(), 'log')
+  const spawn = Bun.spawn
+  const env = { FAKE_CODEX_LOG: out, FAKE_CODEX_TURN: 'codex-title.jsonl' }
+  const opts = { text: 'Fix a login redirect in Safari', signal: AbortSignal.timeout(10_000) }
+  const children: Pick<ReturnType<typeof Bun.spawn>, 'exitCode' | 'signalCode'>[] = []
+  const spy = spyOn(Bun, 'spawn').mockImplementation(((
+    _argv: string[],
+    options: Bun.SpawnOptions.OptionsObject<'pipe', 'pipe', 'ignore'>,
+  ) => {
+    const p = spawn([process.execPath, fixturePath('fake-codex.ts')], options)
+    children.push(p)
+    return p
+  }) as typeof Bun.spawn)
+  try {
+    await expect(codexTitle({ ...opts, env: { ...env, FAKE_CODEX_PROFILE: ':workspace' } })).rejects.toThrow(
+      'activePermissionProfile.id',
+    )
+    expect((await jsonl(out)).map((m) => m.method)).not.toContain('turn/start')
+    await expect(codexTitle({ ...opts, env: { ...env, FAKE_CODEX_TITLE_END: 'failed' } })).rejects.toThrow(
+      'model unavailable',
+    )
+    await Bun.write(out, '')
+    const controller = new AbortController()
+    const title = codexTitle({ ...opts, signal: controller.signal, env: { ...env, FAKE_CODEX_TITLE_END: 'wait' } })
+    void title.catch(() => {})
+    await until(async () => (await Bun.file(out).text()).includes('turn/start'))
+    const timer = AbortSignal.timeout(20)
+    timer.addEventListener('abort', () => controller.abort(timer.reason), { once: true })
+    await expect(title).rejects.toThrow('timed out')
+    expect(children).toHaveLength(3)
+    for (const p of children) expect(p.exitCode ?? p.signalCode).not.toBeNull()
+  } finally {
+    spy.mockRestore()
+  }
 })

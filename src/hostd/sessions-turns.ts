@@ -75,6 +75,7 @@ import { exitOf, killGroup } from './proc.ts'
 import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redact.ts'
 import { createUsageLimits } from './sessions-limits.ts'
 import { createMessageQueue } from './sessions-queue.ts'
+import { createSessionTitles, ordinaryTitleMessage } from './sessions-titles.ts'
 import { once } from './sessions-workspaces.ts'
 import type { Ctx, Deps, Via } from './sessions.ts'
 import { checkSessionOpts } from './settings.ts'
@@ -132,7 +133,6 @@ interface Live {
   textsDone?: Set<string> // the turn's blocks ended: a late delta of one starts none
   calls?: Set<string> // the turn's tool calls without a result yet, by their id (Session.restartCuts)
   editCalls?: Set<string> // the turn's edit and shell calls without a result yet: each result reads Session.turnStat again
-  titling?: object // the pending auto-title call; a rename clears it, so its answer is dropped
   naming?: Promise<void> // the agent-side renames, one at a time (nameAgent)
   // the asks the reviewer reads now, by id (its verdict answers that very ask, never a later one under its id): a turn's
   // end drops them
@@ -143,15 +143,6 @@ interface Live {
   interrupted?: Set<string> // the asks open at the human's interrupt: the agent's close of one is the human's decline
   reviews?: boolean[] // an auto chat's reviewer answers since the human last reset it, newest last; true: a deny
   autoStop?: 'row' | 'window' // Session.autoStop
-}
-// Mutable for tests. A codex chat's first message of more than `words` words gets a short title from claude's Haiku
-// within timeoutMs; until then, and when that fails, the chat keeps its first line. claude and opencode name their
-// sessions themselves (AdapterEvent title); codex's app-server leaves that to its TUI.
-export const titling = {
-  timeoutMs: 20_000,
-  words: 5,
-  title: async (o: Parameters<typeof import('../adapters/claude.ts').shortTitle>[0]) =>
-    (await import('../adapters/claude.ts')).shortTitle(o),
 }
 interface Out {
   buf: string
@@ -191,20 +182,6 @@ const KEEP_TASKS = 20
 const TASK_TAIL = 16 << 10,
   AGENT_TAIL = 1 << 20
 // A branch slug from a title: its ascii words, at most 5 and 40 characters; "" when it has no ascii letter.
-const slugOf = (t: string) =>
-  t
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .split(' ')
-    .slice(0, 5)
-    .join('-')
-    .slice(0, 40)
-    .replace(/-+$/, '')
-    .replace(/^[^a-z]*$/, '')
-
 // A turn's checkpoint refs.
 export const ref = (id: string, turn: number, at: 'start' | 'end') => `${id}-${turn}-${at}`
 
@@ -212,6 +189,7 @@ export const ref = (id: string, turn: number, at: 'start' | 'end') => `${id}-${t
 export function createTurns(cx: Deps, mods: () => Ctx) {
   const { db, home, factory, event, settings, scripts, usage, mcp, must, redact, broadcast, blobs } = cx
   const lives = new Map<SessionId, Live>()
+  const { agentTitle, cancelTitle, firstTitle, hasOrdinaryMessage, retitle, stopTitles } = createSessionTitles(cx, mods)
   const images = createImages(home)
   const attachments = createFiles(home)
   // the factory's (onItem): a builder chat's open factory_ask, and whether its item waits for the human
@@ -854,7 +832,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       l.bgLive = e.live
       return broadcast('session', must(id)) // Session.bg
     }
-    if (e.type === 'title') return agentTitle(id, l, e.title)
+    if (e.type === 'title') return agentTitle(id, e.title, l.secrets)
     if (e.type === 'mcp') {
       // the name as the agent knows it (Restart and Sign in send it back); its error redacted and cut
       const now = mcpTrouble(e.servers).map((x) =>
@@ -1393,75 +1371,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return {}
     }
   }
-  // A defaultNamed workspace without a label takes its first titled chat's title.
-  function retitle(id: SessionId, title: string) {
-    db.setTitle(id, title)
-    const w = must(id).workspace
-    if (w.label || !defaultNamed(w)) return broadcast('session', must(id))
-    db.setLabel(w.id, title)
-    mods().wsChanged(w.id)
-  }
-
-  // Asks for a short title for the chat titled was from text (redacted); applied only while the chat still has was
-  // and no rename came meanwhile. A workspace label taken from was follows, and so does its branch (renameBranch).
-  // Failures are only logged.
-  function autoTitle(id: SessionId, text: string, was: string) {
-    const l = live(id)
-    const token = (l.titling = {})
-    const ac = new AbortController()
-    const timer = setTimeout(() => ac.abort(), titling.timeoutMs)
-    let secrets: Record<string, string> = {}
-    void (async () => {
-      const o = settings.listEnv('claude') // host layers only: no repo-controlled config
-      secrets = o.secrets
-      const t = await titling.title({ text, env: o.env, binary: o.binary, cwd: home, signal: ac.signal })
-      const [line, second] = redact(t, secrets)
-        .split('\n')
-        .filter((x) => x.trim())
-      const title = (line ?? '')
-        .replace(/\s+/g, ' ')
-        .replace(/^[\s"'`*«»“”„]+|[\s"'`*«»“”„.!?:;,…]+$/g, '')
-        .slice(0, 60)
-      const slug = second?.replace(/^[\s"'`*]+|[\s"'`*.]+$/g, '')
-      const s = db.get(id)
-      if (!title || l.titling !== token || s?.title !== was) return
-      db.setTitle(id, title)
-      if (s.workspace.label !== was) return broadcast('session', must(id))
-      db.setLabel(s.workspace.id, title)
-      mods().wsChanged(s.workspace.id)
-      if (slug && slug.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+){1,4}$/.test(slug))
-        await mods().renameBranch(s.workspace.id, slug)
-    })()
-      .catch((e) =>
-        console.warn(
-          `duckdock hostd: auto title for ${id}: ${capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, 'head')}`,
-        ),
-      )
-      .finally(() => (clearTimeout(timer), l.titling === token && (l.titling = undefined)))
-  }
-  // The agent's own name for the chat: it retitles the chat and, as autoTitle's does, the workspace label taken from the
-  // old title and a fresh duck worktree's placeholder branch (its slug from the title). Ignored while a rename in
-  // duckdock has not reached the agent (nameAgent); its echo is the chat's title already.
-  function agentTitle(id: SessionId, l: Live, t: string) {
-    const s = must(id)
-    const title = titleOf(redact(t, l.secrets))
-    // a factory chat keeps hostd's title, which names its item and role
-    if (db.renamed(id) || s.kind !== 'chat' || !title || title === titleOf(s.title)) return // titleOf: the echo of a rename's longer name
-    l.titling = undefined
-    db.setTitle(id, title)
-    if (s.workspace.label !== s.title) return broadcast('session', must(id))
-    db.setLabel(s.workspace.id, title)
-    mods().wsChanged(s.workspace.id)
-    const slug = slugOf(title)
-    if (slug)
-      mods()
-        .renameBranch(s.workspace.id, slug)
-        .catch((e) =>
-          console.warn(
-            `duckdock hostd: branch rename for ${id}: ${redact(String((e as Error)?.message ?? e), l.secrets)}`,
-          ),
-        )
-  }
   // A rename in duckdock names the agent's session too: through the running agent (one without rename is left alone),
   // else as import reads it. Without an agent session yet, the first one takes it (syncAgentId). Best-effort: a failure
   // is only logged, and the agent's names keep waiting (agentTitle) until a later rename gets through.
@@ -1814,6 +1723,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   const shellsOf = (id: SessionId) => lives.get(id)?.shells?.size ?? 0
   // stopAll's share: every shell and agent stopped, then the event handling under way waited for.
   async function stopTurns() {
+    stopTitles()
     for (const id of lives.keys()) stopShells(id)
     await Promise.all([...lives.keys()].map((id) => stopAdapter(id, 'hostd')))
     // An event's handling under way (a turn's end awaits its checkpoint) still writes the DB, and may queue a diff.
@@ -1950,6 +1860,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       })
       if (!found) throw new Error(`${p.agent} session ${p.agentSessionId} not found`)
       const history = found.events
+      const canAutoTitle = AGENT_TRAITS[p.agent].autoTitle
       const into = p.workspace === undefined ? null : mods().liveWs(p.workspace)
       const proj = into ? mods().mustProject(into.projectId) : await mods().addProject(found.cwd)
       const folder = () => db.workspaces(proj.id).find((x) => x.mode === 'folder')
@@ -1971,7 +1882,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         p.agent,
         p.permission ?? settings.defaultPermission(p.agent, proj.id) ?? 'bypass',
         w.id,
-        `${p.agent} ${p.agentSessionId.slice(0, 8)}`,
+        canAutoTitle ? w.name : `${p.agent} ${p.agentSessionId.slice(0, 8)}`,
         p.agentSessionId,
       )
       // Stored as the agent's live output is (append redacts and caps), with the secrets it will start with; a
@@ -1987,16 +1898,16 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       else for (const e of history) append(id, e)
       if (syncTodos(id)) broadcast('session', must(id))
       // The agent's own name for it; else titled as a send would title it, from its first message.
-      const named = found.title && titleOf(redact(found.title, live(id).secrets))
-      const first =
-        history instanceof Error ? undefined : history.find((e) => e.type === 'user' && !e.text.startsWith('/'))
-      const text = first?.type === 'user' ? redact(first.text, live(id).secrets) : ''
-      const was = named || titleOf(text)
-      if (was) {
-        db.setTitle(id, was)
-        broadcast('session', must(id)) // insert told the clients its placeholder
-        if (!named && AGENT_TRAITS[p.agent].autoTitle && text.trim().split(/\s+/).length > titling.words)
-          autoTitle(id, text, was)
+      const secrets = live(id).secrets
+      const named = found.title && titleOf(redact(found.title, secrets))
+      const first = !named && !(history instanceof Error) && history.find(ordinaryTitleMessage)
+      if (first && canAutoTitle) firstTitle(id, first.text, secrets, false)
+      else {
+        const title = named || (first && titleOf(redact(first.text, secrets)))
+        if (title) {
+          db.setTitle(id, title)
+          broadcast('session', must(id))
+        }
       }
       await adapterFor(s)
       return must(id)
@@ -2154,10 +2065,15 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       })()
       fromQueue?.handed()
       if (!told && human(said)) reviewAgain(s.id, l) // the human's own words start the reviewer again
-      const title = !relay && !origin && s.title === s.workspace.name && titleOf(redact(p.text, l.secrets))
-      if (title) retitle(s.id, title)
-      if (title && !cmd && AGENT_TRAITS[s.agent].autoTitle && p.text.trim().split(/\s+/).length > titling.words)
-        autoTitle(s.id, redact(p.text, l.secrets), title)
+      if (human(said) && must(s.id).title === s.workspace.name && !db.renamed(s.id)) {
+        if (AGENT_TRAITS[s.agent].autoTitle) {
+          if (ev && !cmd && ordinaryTitleMessage(said) && !hasOrdinaryMessage(s.id, ev.seq))
+            firstTitle(s.id, p.text, l.secrets)
+        } else {
+          const title = titleOf(redact(p.text, l.secrets))
+          if (title) retitle(s.id, title)
+        }
+      }
       const mid = midTurn(must(s.id).status)
       if (!mid) startTurn(s.id) // read again: dismissProposal set it after s was read
       if (!mid) l.retrySeq = limit?.replay?.seq ?? (ev?.type === 'user' && ev.text === p.text ? ev.seq : undefined)
@@ -2434,7 +2350,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       }
       if (p.title !== undefined) {
         const l = live(s.id)
-        l.titling = undefined
+        cancelTitle(s.id)
         retitle(s.id, cleanName(redact(p.title, l.secrets), 'title')) // redacted first: cleanName joins whitespace
         db.setRenamed(s.id, true)
         nameAgent(s.id)
@@ -2529,6 +2445,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return once(removingSessions, p.session, async () => {
         const s = must(p.session)
         for (const c of subchatsOf(s.id)) await api.remove({ session: c.id })
+        cancelTitle(s.id)
         stopShells(s.id)
         msgQueue.clear(s.id, false)
         await stopAdapter(s.id, 'released') // the chat goes, and its line with it
@@ -2550,6 +2467,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (s.archivedAt) throw new Error(`chat ${s.title} is archived already`)
       limits.clear(s.id, false)
       msgQueue.clear(s.id, false)
+      cancelTitle(s.id)
       db.setChatArchived(s.id, Date.now())
       if (!s.parent) mods().boardChat(s, 'gone')
       stopShells(s.id)

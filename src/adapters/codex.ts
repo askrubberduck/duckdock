@@ -2,11 +2,7 @@ import os from 'node:os'
 
 import { capDiff, content, unified } from '../diff.ts'
 import {
-  CODEX_ITEMS,
-  CODEX_NOTIFICATIONS,
   CODEX_REQUESTS,
-  codexItemPeek,
-  codexNotification,
   codexRequest,
   codexResult as CX,
   type CodexAccount,
@@ -46,24 +42,14 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { shownCommand } from '../shell-words.ts'
+import { appServer, noteOf } from './codex-app-server.ts'
 import { isStep, type AgentImport, type Found, type Step } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
-import { rpcLines, RpcReplyError } from './rpc.ts'
+import { RpcReplyError } from './rpc.ts'
 import { todosOf } from './todos.ts'
 import { addTokens, zeroTokens } from './turn-usage.ts'
 import { limitOrError, limitReset } from './usage-limit.ts'
 
-// A notification's or request's params, parsed (a bad one throws "<method>.params.<path> must be <what>"); null: a
-// method, or an item type, duckdock does not read.
-function noteOf(method: string, params: unknown): CodexNotification | null {
-  if (!CODEX_NOTIFICATIONS.has(method)) return null
-  if (
-    (method === 'item/started' || method === 'item/completed')
-    && !CODEX_ITEMS.has(parse(codexItemPeek, params, method).item?.type)
-  )
-    return null
-  return parse(codexNotification, { method, params }, method)
-}
 const requestOf = (method: string, params: unknown): CodexRequest | null =>
   CODEX_REQUESTS.has(method) ? parse(codexRequest, { method, params }, method) : null
 
@@ -582,59 +568,6 @@ export function codexUsage(a: CodexAccount, r: { rateLimits: CodexRateLimits } |
 // The app-server's whole group when it has one (see appServer's detached), else the process.
 function kill(p: { pid: number; kill(): void }) {
   killGroup(p.pid, 'SIGTERM', () => p.kill())
-}
-
-// `codex app-server` over stdio, handshake done. onExit runs once stdout ends (or the process is gone); pending calls fail then.
-async function appServer(
-  o: {
-    binary?: string
-    cwd: string
-    env?: Record<string, string>
-    signal?: AbortSignal
-    spawned?: (pid: number) => () => void
-  },
-  on: {
-    request?: (id: number | string, method: string, params: unknown) => void
-    notification?: (method: string, params: unknown) => void
-    exit?: () => void
-    bad?: (e: Error) => void
-  } = {},
-) {
-  const p = Bun.spawn([o.binary ?? 'codex', 'app-server', '--listen', 'stdio://'], {
-    cwd: o.cwd,
-    env: { ...process.env, ...o.env },
-    stdin: 'pipe',
-    stdout: 'pipe',
-    stderr: 'ignore',
-    signal: o.signal,
-    detached: !!o.spawned, // its own group, so a reap after a hostd crash takes what it ran too
-  })
-  const gone = o.spawned?.(p.pid)
-  let ended = false
-  const { request, notification, bad } = on
-  const { write, call, fail, read } = rpcLines(p, { label: 'codex', request, notification, bad })
-  void read.finally(end)
-  void exitOf(p)
-    .then(() => Bun.sleep(1000))
-    .then(end) // stdout's EOF can be lost; it has had a second to drain
-  function end() {
-    if (ended) return
-    ended = true
-    gone?.()
-    fail('codex app-server exited')
-    on.exit?.()
-  }
-  try {
-    await call('initialize', {
-      clientInfo: { name: 'duckdock', title: null, version: '0' },
-      capabilities: { experimentalApi: true },
-    }) // turn/start's collaborationMode (plan mode)
-  } catch (e) {
-    p.kill()
-    throw e
-  }
-  write({ method: 'initialized' })
-  return { p, write, call }
 }
 
 async function allModels(call: (method: string, params: unknown) => Promise<unknown>) {
