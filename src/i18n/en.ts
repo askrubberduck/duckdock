@@ -1765,6 +1765,8 @@ export const en = {
   'settings.adv.shellLabel': 'shell',
   'settings.adv.shellHint': 'Runs project scripts as <shell> -lc <command>',
   'settings.adv.tools': 'Tools',
+  'settings.adv.toolReady': 'Ready',
+  'settings.adv.toolCol': 'Tool',
   'settings.adv.toAgents': 'Agents →',
   'settings.adv.restartHint': 'On a remote host, the restart uploads this build of hostd first.',
   'settings.adv.keep': 'Keep history',

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { archivedHost, ownOr } from '../client/archive-rule.ts'
-import { cpWord, daysWord, restartText } from '../client/look.ts'
+import { cpWord, daysWord, hostToolLook, restartText } from '../client/look.ts'
 import { readSettings, useHostLoad, useSettings } from '../client/scope.ts'
 import { loadUpdates, notify, notifyError } from '../client/store.ts'
 import { systemFacts } from '../client/system.ts'
@@ -44,7 +44,7 @@ import {
 import { isRemote } from './tauri.ts'
 import { HostLoad } from './ui/host-load.tsx'
 import { Icon } from './ui/icons.tsx'
-import { List, ListRow } from './ui/list.tsx'
+import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
@@ -622,6 +622,7 @@ export function OverviewTab({
             <List
               label={t('settings.adv.tools')}
               cols="minmax(100px, 1fr) minmax(120px, 1fr) minmax(160px, 2.5fr)"
+              head={[t('settings.adv.toolCol'), t('agents.info.version'), t('kits.col.state')]}
             >
               {HOST_TOOLS.map((tool) => ({ tool, x: st.tools[tool] })).map(({ tool, x }) => (
                 <ListRow
@@ -629,7 +630,13 @@ export function OverviewTab({
                   id={tool}
                   name={tool}
                   cells={[
-                    tool,
+                    <span
+                      key="tool"
+                      className="mono"
+                      title={x?.path}
+                    >
+                      {tool}
+                    </span>,
                     <Version
                       key="v"
                       host={h.name}
@@ -637,13 +644,10 @@ export function OverviewTab({
                       x={x}
                       install={install}
                     />,
-                    <span
-                      key="path"
-                      className="mono"
-                      title={x?.path}
-                    >
-                      {x?.path}
-                    </span>,
+                    <ListStatus
+                      key="state"
+                      {...hostToolLook(h, x, tool === 'gh' ? st.gh : undefined)}
+                    />,
                   ]}
                 />
               ))}
