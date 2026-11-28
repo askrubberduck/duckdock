@@ -602,6 +602,7 @@ export function OverviewTab({
             <IconButton
               icon="refresh"
               label={t('common.refresh')}
+              disabled={!h.connected}
               onClick={recheck}
             />
           </>
@@ -613,35 +614,41 @@ export function OverviewTab({
         />
         <Loading on={!st && !stErr && h.connected} />
         {st && (
-          <List
-            label={t('settings.adv.tools')}
-            cols="minmax(100px, 1fr) minmax(120px, 1fr) minmax(160px, 2.5fr)"
+          // offline: the last known versions, their installs off (hostd runs them)
+          <fieldset
+            className="host-page"
+            disabled={!h.connected}
           >
-            {HOST_TOOLS.map((tool) => ({ tool, x: st.tools[tool] })).map(({ tool, x }) => (
-              <ListRow
-                key={tool}
-                id={tool}
-                name={tool}
-                cells={[
-                  tool,
-                  <Version
-                    key="v"
-                    host={h.name}
-                    tool={tool}
-                    x={x}
-                    install={install}
-                  />,
-                  <span
-                    key="path"
-                    className="mono"
-                    title={x?.path}
-                  >
-                    {x?.path}
-                  </span>,
-                ]}
-              />
-            ))}
-          </List>
+            <List
+              label={t('settings.adv.tools')}
+              cols="minmax(100px, 1fr) minmax(120px, 1fr) minmax(160px, 2.5fr)"
+            >
+              {HOST_TOOLS.map((tool) => ({ tool, x: st.tools[tool] })).map(({ tool, x }) => (
+                <ListRow
+                  key={tool}
+                  id={tool}
+                  name={tool}
+                  cells={[
+                    tool,
+                    <Version
+                      key="v"
+                      host={h.name}
+                      tool={tool}
+                      x={x}
+                      install={install}
+                    />,
+                    <span
+                      key="path"
+                      className="mono"
+                      title={x?.path}
+                    >
+                      {x?.path}
+                    </span>,
+                  ]}
+                />
+              ))}
+            </List>
+          </fieldset>
         )}
       </Sec>
       {!isRemote && ( // the Mac's hosts: none turned off or removed from a paired device

@@ -877,7 +877,8 @@ export function Settings({
                   ) : (
                     <fieldset
                       className="host-page"
-                      disabled={!h!.connected}
+                      // the overview stays live offline: its danger zone and Prepare go over ssh, not hostd
+                      disabled={hostTab === 'env' && !h!.connected}
                       key={host}
                     >
                       <HostWarning

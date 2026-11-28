@@ -14,7 +14,7 @@ import { setLinks } from './models.tsx'
 import { host, noDock, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
-import { ConnectionPage, EnvTab } from './settings-host.tsx'
+import { ConnectionPage, EnvTab, OverviewTab } from './settings-host.tsx'
 import { Ctx, HostRows } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { Settings } from './settings.tsx'
@@ -210,6 +210,51 @@ test("the project's writing style: a saved one, set back to the host's, saves it
   await settle(r)
   find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
   expect(saved).toMatchObject({ style: null })
+})
+
+// An offline host's overview stays live: Disable, Remove and Prepare go over ssh; its behaviour tab is read-only.
+test('an offline host: its overview acts, its behaviour tab is disabled', async () => {
+  const mock = createMockClient()
+  const was = state.hosts
+  state.hosts = mock.hosts().map((h) => (h.name === 'server-1' ? { ...h, connected: false } : h))
+  const open = (sec?: string) =>
+    host(() =>
+      Settings({
+        client: { call: mock.call, ...noDock } as never,
+        tickets: mockTickets() as never,
+        init: { tab: 'host', host: 'server-1', sec },
+        close() {},
+        login() {},
+        logout() {},
+        install() {},
+        addHost() {},
+        reconnect() {},
+        openFile() {},
+        fileItems: () => [],
+      }),
+    )
+  const page = (r: Awaited<ReturnType<typeof open>>) =>
+    r.find((e) => e.type === 'fieldset' && e.key === 'server-1')[0]!.props
+  try {
+    const o = await open()
+    expect(page(o).disabled).toBe(false)
+    const ov = o.find((e) => e.type === OverviewTab)[0]!.props as Parameters<typeof OverviewTab>[0]
+    o.done()
+    // its own buttons: Prepare, Disable and Remove stay in reach and act
+    let off = 0
+    const r = await host(() => OverviewTab({ ...ov, disable: () => void off++ }))
+    const btn = (label: string) => r.find((e) => e.type === 'button' && text(e.props.children) === label)[0]
+    expect(btn(t('prep.open'))?.props.disabled).toBeFalsy()
+    expect(btn(t('settings.hosts.remove'))?.props.disabled).toBeFalsy()
+    btn(t('settings.hosts.disable'))!.props.onClick()
+    expect(off).toBe(1)
+    r.done()
+    const e = await open('checkpoints')
+    expect(page(e).disabled).toBe(true)
+    e.done()
+  } finally {
+    state.hosts = was
+  }
 })
 
 // Settings opened by a deep link (init): the repositories' nav, a repo's sub-pages and a host's tabs.
