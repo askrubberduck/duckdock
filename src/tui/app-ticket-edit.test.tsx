@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -21,7 +21,9 @@ esac
 `,
 )
 chmodSync(editor, 0o755)
-process.env.VISUAL = editor
+const was = process.env.VISUAL
+beforeAll(() => void (process.env.VISUAL = editor))
+afterAll(() => void (was === undefined ? delete process.env.VISUAL : (process.env.VISUAL = was)))
 
 const onPage = (s: string) => s.includes('ENG-142 · In Progress') && s.includes('e edit · m comment · v move')
 
@@ -36,6 +38,7 @@ test('the ticket page edits in $VISUAL: saves, cancels on an empty file, stops o
     h.later(450) // CONFIRM_DELAY
     await h.keys('e')
     await h.until(what, ok)
+    expect(h.away.splice(0)).toEqual(['suspended', 'resumed']) // the TUI handed the terminal over and took it back
   }
   mode('empty')
   await press('the cancel said', (s) => s.includes('Edit canceled: the file was empty'))

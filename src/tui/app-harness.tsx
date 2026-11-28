@@ -160,10 +160,11 @@ export async function appHarness(
     autoFocus: false,
   }))
   r.renderer.setTerminalTitle = () => {}
-  // It refuses a suspend too (no terminal set up): the app hands no terminal over here, an editor runs beside the frame.
-  // The real hand-over (tty modes, resume) is tmux's (tui-*.test.ts).
-  r.renderer.suspend = async () => {}
-  r.renderer.resume = async () => {}
+  // It refuses a suspend too (no terminal set up): here an editor runs beside the frame, and away records each
+  // hand-over. tmux tests the real one (tui-ticket-edit.test.ts).
+  const away: ('suspended' | 'resumed')[] = []
+  r.renderer.suspend = async () => void away.push('suspended')
+  r.renderer.resume = async () => void away.push('resumed')
   // The app runs on its own timers (the mock's events, OpenTUI's input), not inside act().
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false
   mount()
@@ -198,6 +199,7 @@ export async function appHarness(
     later: (ms: number) => setSystemTime(new Date((clock = (clock ?? Date.now()) + ms))),
     calls,
     archived,
+    away,
     // The frame after a few more, the client's calls settled: what a key would have changed by now (a negative check).
     settled: async () => {
       while (inflight.size) await Promise.allSettled(inflight)

@@ -17,7 +17,11 @@ parityCases('hostd', async () => {
     repo: () => repo({ 'a.txt': 'a\n' }),
     dirty: async (w) => writeFileSync(join(w.dir, 'a.txt'), 'changed\n'),
     working: (id) => waitStatus(l.c, id, 'working').then(() => {}),
-    line: async () => ({ project: l.p.id, ticket: async (key, body) => l.tk.put(key, body) }),
+    line: async () => ({
+      project: l.p.id,
+      ticket: async (key, body) => l.tk.put(key, body, { kind: null, criteria: null }), // its body as given
+      epic: async () => (l.tk.put('ENG-149', 'x', { children: [{ key: 'ENG-137', category: 'done' }] }), 'ENG-149'),
+    }),
     offQueue: async () => {
       const b = await line('commit') // builds: its item gets to pr
       await b.enqueue('ENG-160')
