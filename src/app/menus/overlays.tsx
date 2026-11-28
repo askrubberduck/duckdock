@@ -452,6 +452,7 @@ export const dialogs = (
       <AddHost
         client={client}
         close={() => setOverlay(null)}
+        open={(host, tab) => setOverlay({ k: 'settings', tab, host })}
       />
     )}
     {asks[0]

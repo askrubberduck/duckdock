@@ -46,12 +46,25 @@ const URL_RE = /https:\/\/login\.tailscale\.com\/\S+|https:\/\/\S+\/register\/\S
 const PASS_RE = /(\[sudo\] password(?: for [^:\n]+)?|(?:New|Retype new|Current) password|Password):\s*$/i
 
 // Settings › host › Advanced: the host is added already. A check first (its admin rights and login), then the window.
-export function PrepAdded({ client, alias, close }: { client: WsClient; alias: string; close: () => void }) {
+export function PrepAdded({
+  client,
+  alias,
+  close,
+  toAgents,
+}: {
+  client: WsClient
+  alias: string
+  close: () => void
+  toAgents: () => void
+}) {
   const [c, setC] = useState<Checks>({})
   const [st, setSt] = useState<'run' | 'ok' | 'fail'>('run')
+  const [n, setN] = useState(0) // Check: a new run of the check
   const [key] = useLoad(() => client.sshHost(alias).then((h) => formOf(h.raw).key || undefined), [])
   useEffect(() => {
     const ac = new AbortController()
+    setC({})
+    setSt('run')
     client
       .checkSsh({ alias }, (x) => setC((c) => ({ ...c, [x.step]: x })), ac.signal)
       .then(
@@ -59,7 +72,7 @@ export function PrepAdded({ client, alias, close }: { client: WsClient; alias: s
         () => setSt('fail'),
       )
     return () => ac.abort()
-  }, [])
+  }, [n])
   if (st !== 'ok')
     return (
       <Dialog
@@ -77,6 +90,14 @@ export function PrepAdded({ client, alias, close }: { client: WsClient; alias: s
         <div className="actions">
           <span className="grow" />
           <button onClick={close}>{t('settings.close')}</button>
+          {st === 'fail' && (
+            <button
+              className="primary"
+              onClick={() => setN((x) => x + 1)}
+            >
+              {t('host.check')}
+            </button>
+          )}
         </div>
       </Dialog>
     )
@@ -90,6 +111,8 @@ export function PrepAdded({ client, alias, close }: { client: WsClient; alias: s
       login={c.resolve?.detail?.split('@')[0] ?? ''}
       identity={key ?? undefined}
       close={close}
+      toHost={close} // its page is under the window
+      toAgents={() => (close(), toAgents())}
     />
   )
 }
@@ -107,6 +130,8 @@ export function PrepHost({
   add,
   close,
   back,
+  toHost,
+  toAgents,
 }: {
   client: WsClient
   alias: string
@@ -118,6 +143,8 @@ export function PrepHost({
   add?: (user?: string) => Promise<void>
   close: () => void
   back?: () => void
+  toHost: () => void // the host's page in Settings
+  toAgents: () => void // Settings › Agents, to sign in there
 }) {
   const root = rootLogin(check),
     admin = check.admin?.detail ?? 'none'
@@ -215,6 +242,7 @@ export function PrepHost({
     skipTs = useRef(false) // Continue without Tailscale: its login is cut, the run goes on
   const keys = useRef<((d: string) => void) | null>(null) // the terminal's input
   const [routeErr, setRouteErr] = useState('')
+  const [written, setWritten] = useState<{ raw: string; own: boolean } | null>(null) // the Host block as the run left it
   const step = async (k: string, fn: () => Promise<unknown>) => {
     if (done.current.has(k)) return
     if (!alive.current || stopped.current) throw new Error(t('prep.stopped'))
@@ -294,15 +322,20 @@ export function PrepHost({
       // a step cut mid-way (a ^C in the script) sends no end mark
       setRows((rs) => rs && rs.map((r) => (r.st === 'run' ? { ...r, st: 'fail' } : r)))
       setMarks((m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v === 'run' ? 'fail' : v])))
+      setEnded(true)
+      return
     }
+    await finish()
     setEnded(true)
   }
+  const finish = () => client.sshHost(alias).then(setWritten, () => setWritten(null))
   const reroute = async () => {
     stopped.current = false
     setRouteErr('')
     setEnded(false)
     try {
       await route()
+      await finish()
     } catch (e) {
       setErr(msg(e))
     }
@@ -796,7 +829,25 @@ export function PrepHost({
                   </div>
                 </div>
               )}
-              {ended && !err && <div className="banner">{t('prep.done', { host: alias })}</div>}
+              {ended && !err && (
+                <>
+                  <div className="check">
+                    <div className="check-head">
+                      <b>{t(add ? 'prep.added' : 'prep.prepared')}</b>
+                      <span className="grow" />
+                      <span className="check-done ok">{t('prep.inList', { host: alias })}</span>
+                    </div>
+                  </div>
+                  {written && (
+                    <div className="hf">
+                      <span className="lbl">
+                        {t('prep.written', { file: written.own ? '~/.config/duckdock/ssh_config' : '~/.ssh/config' })}
+                      </span>
+                      <pre className="log">{written.raw}</pre>
+                    </div>
+                  )}
+                </>
+              )}
               {routeErr && ended && (
                 <div className="banner warn">
                   <span className="grow">{routeErr}</span>
@@ -899,7 +950,15 @@ export function PrepHost({
           </button>
         )}
         {ended && err && <button onClick={() => void run(true)}>{t('prep.retry')}</button>}
-        {rows ? (
+        {ended && !err && <button onClick={toAgents}>{t('prep.toAgents')}</button>}
+        {ended && !err ? (
+          <button
+            className="primary"
+            onClick={toHost}
+          >
+            {t('prep.toHost')}
+          </button>
+        ) : rows ? (
           <button
             className="primary"
             disabled={running}

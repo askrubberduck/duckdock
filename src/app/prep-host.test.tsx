@@ -39,6 +39,7 @@ test('Prepare server, installation only: packages, add, then the kit put for thi
       return {}
     },
     prepArgv: async (...a: unknown[]) => (sent.push(['prep', ...a]), { argv: ['ssh', '-tt', 'staging', 'cmd'] }),
+    sshHost: async () => ({ raw: 'Host staging', own: false }),
     setupKit: async () => ({ toml: 'name = "staging-setup"', install: null, data: 'AAAA' }),
     on: () => () => {},
   } as never
@@ -54,6 +55,8 @@ test('Prepare server, installation only: packages, add, then the kit put for thi
       identity: '~/.ssh/deploy_ed25519',
       add: async (u) => void added.push(u),
       close: () => {},
+      toHost: () => {},
+      toAgents: () => {},
     })
     return <text>prep</text>
   }
@@ -86,12 +89,14 @@ test('Prepare server, installation only: packages, add, then the kit put for thi
 
 // "Tailscale and installation from Settings": Stop cuts the session with ^C and runs nothing after it; Retry opens a new
 // session and goes on; a tailnet route that fails keeps the HostName, and Check again moves it once the route passes.
+// The end shows the Host block as written and opens the host's page.
 test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes on Check again', async () => {
   const had = state.hosts
   state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
   const sent: unknown[][] = [],
     typed: string[] = [],
-    moved: string[] = []
+    moved: string[] = [],
+    opened: string[] = []
   let routes = 0
   const client = {
     call: async (host: string, m: string, p: unknown) => {
@@ -107,6 +112,7 @@ test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes
     tailnetName: async () => ({ name: 'staging.tail.ts.net' }),
     checkSsh: async () => ++routes > 1, // the first route check fails
     setSshHost: async (_: string, raw: string) => void moved.push(raw),
+    sshHost: async () => ({ raw: moved.at(-1) ?? 'Host staging', own: true }),
     on: () => () => {},
   } as never
   let el: ReactNode
@@ -120,6 +126,8 @@ test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes
       login: 'deploy',
       identity: '~/.ssh/deploy_ed25519',
       close: () => {},
+      toHost: () => void opened.push('host'),
+      toAgents: () => {},
     })
     return <text>prep</text>
   }
@@ -155,6 +163,10 @@ test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes
   await act(async () => button(t('prep.recheck'))!.props.onClick())
   await settle(r, 50)
   expect(moved).toEqual(['Host staging\n  HostName staging.tail.ts.net'])
+  // the end: the Host block as written, and Open host
+  expect(find((e) => e.type === 'pre' && e.props.children === moved[0])).toBeTruthy()
+  await act(async () => button(t('prep.toHost'))!.props.onClick())
+  expect(opened).toEqual(['host'])
   await act(async () => r.renderer.destroy())
   state.hosts = had
 })
