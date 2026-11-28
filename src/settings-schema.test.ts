@@ -54,6 +54,9 @@ test('strict: the first issue, as <at> must be <what>', () => {
   expect(strict({ factory: { reviewer: false } })).toThrow('unknown setting host.factory.reviewer') // DD-104: the pool's
   // boundaries: [factory] proposals is a count; retentionDays whole days from 30, or off
   expect(strict({ factory: { proposals: -1 } })).toThrow('host.factory.proposals must be a whole number, 0 or more')
+  expect(strict({ permissions: { review: { agentRounds: 0 } } })).toThrow(
+    'host.permissions.review.agentRounds must be a whole number, 1 or more',
+  )
   expect(strict({ factory: { proposals: 0 }, retentionDays: 30 })()).toEqual({
     factory: { proposals: 0 },
     retentionDays: 30,

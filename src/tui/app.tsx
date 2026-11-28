@@ -804,6 +804,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                         save: perms.save,
                                                         review: perms.review,
                                                         codexServer: perms.codexServer,
+                                                        agentRounds: perms.agentRounds,
                                                         say: notify,
                                                         clock: Date.now,
                                                         run,

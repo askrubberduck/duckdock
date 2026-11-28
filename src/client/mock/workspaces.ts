@@ -463,6 +463,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         notes: '',
         since: n > 1 ? '2 commit(s), 3 file(s)' : null,
         posted: true,
+        by: 'human',
         ts: Date.now(),
         criteria: [
           { id: 'c1', text: 'the task in the prompt is done', pass: false, evidence: 'the retry loop never ends' },

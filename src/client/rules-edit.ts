@@ -117,6 +117,7 @@ export type HostRules = {
   review?: GateConfig | false // the approvals' reviewer, HostSettings.permissions.review.model
   typesafe?: string // the host's TypeSafe model, its label's
   codexServer?: boolean // one codex app-server for the host's chats
+  agentRounds?: number // the review rounds a chat's agent may start, HostSettings.permissions.review.agentRounds
 }
 export async function readHostRules(call: Client['call'], host: string, projects: { id: ProjectId; name: string }[]) {
   const [v, repos] = await Promise.all([
@@ -139,6 +140,7 @@ export const hostRulesOf = (h: HostSettings): Omit<HostRules, 'repos'> => ({
   review: h.permissions?.review?.model,
   typesafe: h.typesafe?.model,
   codexServer: !!h.permissions?.codexServer,
+  agentRounds: h.permissions?.review?.agentRounds,
 })
 // A host's permissions in one line, its row's in both editors: its own rules' count, its reviewer, codex's server.
 export function permSummary(hr: Omit<HostRules, 'repos'>) {
@@ -153,6 +155,9 @@ export const setHostRule = (call: Client['call'], host: string, k: string, r: Pe
   call(host, 'settings.setHost', { patch: rulePatch(k, r) })
 export const setCodexServer = (call: Client['call'], host: string, on: boolean) =>
   call(host, 'settings.setHost', { patch: { permissions: { codexServer: on } } })
+// The review rounds a chat's agent may start; null: the default (REVIEW_AGENT_ROUNDS).
+export const setAgentRounds = (call: Client['call'], host: string, n: number | null) =>
+  call(host, 'settings.setHost', { patch: { permissions: { review: { agentRounds: n } } } })
 // The host's reviewer; null (Off) writes false, over an app layer's model too.
 export const setReviewer = (call: Client['call'], host: string, c: GateConfig | null) =>
   call(host, 'settings.setHost', { patch: { permissions: { review: { model: c ?? false } } } })

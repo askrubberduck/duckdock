@@ -1639,6 +1639,7 @@ export const en = {
   'tui.perm.why': 'Why (the agent reads it; optional): ',
   'tui.perm.line': "Command, {bar} between a word's variants (tool:<name> for a tool): ",
   'tui.perm.answer': "The rule's answer (now: {now})",
+  'tui.perm.agentRounds': 'Agent review rounds of a chat (empty: {n}): ',
   'tui.perm.noCommand': 'no command: nothing saved',
   'tui.perm.keys': 'a rule · e edit · d delete · t test a command · esc back',
   'tui.d.permissions': "how each host answers its agents' requests",
@@ -1680,6 +1681,9 @@ export const en = {
   'perm.codex': 'Codex',
   'perm.codexNote':
     'Off: each codex chat runs its own process. On: chats with the same environment share one process and use less memory. If the shared process fails, all its chats stop; each goes on at its next message.',
+  'perm.agentRounds': 'Agent review rounds',
+  'perm.agentRoundsNote':
+    'The review rounds that the agent of a chat can start. Past this count, the agent asks you. Your own reviews do not count.',
   'perm.codexServer': 'One server for the host',
   'perm.reviewerLarge': 'the call is too long for the reviewer to read whole: it waits for you',
   'perm.reviewerFailed': 'the reviewer gave no answer: it waits for you',
