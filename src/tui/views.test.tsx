@@ -358,7 +358,7 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   expect(clicked).toEqual([rowKey(3)]) // the Bash call's row opens it alone; other buttons open nothing
   expect(f.split('\n')).toEqual([
     '✻ Thought  I should check the rules.',
-    '✕ Check gh-stack  gh stack --help                    ✕ exit 128 · 1.0s',
+    '✕ Check gh-stack                                     ✕ exit 128 · 1.0s',
     '✎ Update  a.ts                                                   +2 −1',
     `── turn 1 done · 6.0s · ${fmtTime(7000)}`, // look.ts turnFoot: the app's footer fields
   ])
@@ -429,7 +429,7 @@ test('a step row: a refusal on its call, no allow; a failed command keeps its re
   s.renderer.destroy()
   const rows = f.split('\n')
   expect(rows).toContain(`  ⎿  ${t('decision.never')}`)
-  expect(rows).toContainEqual(expect.stringMatching(/^✕ Run tests +test +3 tests failed · ✕ 1\.0s$/))
+  expect(rows).toContainEqual(expect.stringMatching(/^✕ Run tests +3 tests failed · ✕ 1\.0s$/))
 })
 
 test('a narrow step row keeps its target; a closed agent shows its report only when it failed', async () => {
@@ -439,7 +439,7 @@ test('a narrow step row keeps its target; a closed agent shows its report only w
         type: 'tool_call',
         id: 'b',
         name: 'Bash',
-        input: { command: 'bun test', description: 'Run the whole test suite of the app' },
+        input: { command: 'bun test --coverage --bail --timeout 15000' }, // no description: the command is its target
       },
       { type: 'tool_result', id: 'b', output: '3 tests failed in src/app/chat.test.ts', isError: true },
       { type: 'tool_call', id: 'ok', name: 'Agent', input: { description: 'look' } },
@@ -464,7 +464,7 @@ test('a narrow failed command keeps its end mark whole: the reason is cut first,
       type: 'tool_call',
       id: 'b',
       name: 'Bash',
-      input: { command: 'bun test', description: 'Run the whole test suite of the app' },
+      input: { command: 'bun test --coverage --bail --timeout 15000' }, // no description: the command is its target
     },
     { type: 'tool_result', id: 'b', output: '3 tests failed', isError: true, ts: 81300 }, // 80.3 s after its call
   ] as AgentEvent[]
