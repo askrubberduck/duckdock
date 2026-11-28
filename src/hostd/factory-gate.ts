@@ -57,6 +57,7 @@ import {
   autopassOf,
   byOf,
   classIn,
+  cycleIn,
   descOf,
   kindIn,
   gist,
@@ -781,20 +782,11 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     }
     return ks
   }
-  // The line's waits from ks on, at any depth (a proposal's too), of items still blocked (a cleared one waits no more):
-  // one back to key is a cycle.
-  const cycleOf = (project: ProjectId, key: string, ks: string[]) => {
-    const seen = new Set<string>(),
-      todo = ks.map((k) => [k])
-    for (let path; (path = todo.shift());) {
-      const k = path.at(-1)!
-      if (k === key) throw new Error(`blockedBy makes a cycle: ${[key, ...path].join(' → ')}`)
-      if (seen.has(k)) continue
-      seen.add(k)
+  const cycleOf = (project: ProjectId, key: string, ks: string[]) =>
+    cycleIn(key, ks, (k) => {
       const r = get(project, k)
-      if (r?.blocked) for (const n of keysOf(r.blocked_by)) todo.push([...path, n])
-    }
-  }
+      return r?.blocked ? keysOf(r.blocked_by) : []
+    })
   const sameAs = (project: ProjectId, prompt: string, but = '') =>
     store.onLine(project).find((r) => r.key !== but && norm(r.prompt) === norm(prompt))
 

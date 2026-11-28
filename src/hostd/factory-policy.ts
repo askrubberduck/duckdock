@@ -583,6 +583,20 @@ export const openBlockers = (
     return b ? !cleared.includes(k) || !landed(b.state, isDoc(b)) : !cleared.includes(k)
   })
 
+// The line's waits from ks on, at any depth (a proposal's too), of items still blocked (blockersOf: an item's keys, a
+// cleared one's none): one back to key is a cycle.
+export const cycleIn = (key: string, ks: string[], blockersOf: (k: string) => string[]) => {
+  const seen = new Set<string>(),
+    todo = ks.map((k) => [k])
+  for (let path; (path = todo.shift());) {
+    const k = path.at(-1)!
+    if (k === key) throw new Error(`blockedBy makes a cycle: ${[key, ...path].join(' → ')}`)
+    if (seen.has(k)) continue
+    seen.add(k)
+    for (const n of blockersOf(k)) todo.push([...path, n])
+  }
+}
+
 export const isDoc = (r: Pick<ItemRow, 'done'>) => r.done === 'document' // its kind's done, fixed as it was put on the line
 // The run's work merged outside the line (DD-150): of the PRs merged from its branches (prs), one that is not its own
 // (own: its number), not a fork's, into the project's base, merged since the run's first start (runStart, ms): its
