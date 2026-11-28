@@ -20,10 +20,11 @@ export function useSelect<T>(slice: Slice, get: () => T): T {
   return useSyncExternalStore(sub, get, get)
 }
 
-// Everything but one chat's transcript or row, and the drafts: App and the views not under a chat. A reply to the open
-// chat moves chat:k and row:k only (store.ts sync), so these do not re-render for it; a status, mark or unread moves the
-// tree. App reads the open draft alone (drafts.ts useDrafts).
-export const COLD = (s: Slice) => s !== 'drafts' && !s.startsWith('chat:') && !s.startsWith('row:')
+// Everything but one chat's transcript, row or streaming blocks, and the drafts: App, whose tree re-renders with it. A
+// reply to the open chat moves chat:k and row:k only (store.ts sync), and a streamed chunk live:k only, so App does not
+// re-render for them; a status, mark or unread moves the tree. App reads the open draft alone (drafts.ts useDrafts).
+export const COLD = (s: Slice) =>
+  s !== 'drafts' && !s.startsWith('chat:') && !s.startsWith('row:') && !s.startsWith('live:')
 
 // A chat's session row as the store has it now, re-read on each change of the row (row:k).
 export function useRow(k: Key | undefined) {
