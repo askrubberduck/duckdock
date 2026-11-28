@@ -17,6 +17,7 @@ import {
   type HostProcs,
   type HostSystem,
   type Style,
+  STYLE_DEFAULT,
 } from '../../protocol.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -174,7 +175,7 @@ export function useHostInfo(m: HostInfoModel) {
     void readSettings(call, sysHost).then(
       (v) =>
         on
-        && (setStyle({ host: sysHost, own: v.host.style, eff: v.effective.style ?? 'askrubberduck' }),
+        && (setStyle({ host: sysHost, own: v.host.style, eff: v.effective.style ?? STYLE_DEFAULT }),
         setKeep({ host: sysHost, own: v.host.retentionDays, app: v.app?.retentionDays }),
         setFeed({ host: sysHost, feed: v.host.feed }),
         setBlocked({ host: sysHost, agents: rootBlocked(v.host) }),

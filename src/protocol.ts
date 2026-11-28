@@ -1108,6 +1108,7 @@ import type { Tracker } from './tickets-shared.ts'
 // Writing styles: a rule hostd puts before every agent's prompt (settings.ts STYLE_TEXT); none: the agent's own.
 export const STYLES = ['askrubberduck', 'none'] as const
 export type Style = (typeof STYLES)[number]
+export const STYLE_DEFAULT: Style = 'askrubberduck' // a style no layer sets
 // Linear's API key and Jira's API token on a host, as secrets (sync mode).
 export const TRACKER_SECRETS = { linear: 'DUCKDOCK_LINEAR_KEY', jira: 'DUCKDOCK_JIRA_TOKEN' } as const
 // What an agent's duckdock MCP server (`duckdock mcp`) asks of a tracker: read a ticket, search mine, comment, move to

@@ -55,6 +55,7 @@ import {
   type ProjectId,
   DEFAULT_REMOTE,
   RETENTION_DAYS,
+  STYLE_DEFAULT,
 } from '../protocol.ts'
 import { REPO_ALLOW } from '../rules.ts'
 import {
@@ -993,7 +994,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       ...(s.options && { options: s.options }),
       ...(s.plan && { plan: true }),
       instructions:
-        [STYLE_TEXT[eff.style ?? 'askrubberduck'], eff.prompt, ...kits.instructions()].filter(Boolean).join('\n\n')
+        [STYLE_TEXT[eff.style ?? STYLE_DEFAULT], eff.prompt, ...kits.instructions()].filter(Boolean).join('\n\n')
         || undefined,
       trusted: l.mode !== 'unsafe' && l.trust.state === 'trusted',
       secrets: used,
