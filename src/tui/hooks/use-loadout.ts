@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 
 import { type Slot, handOff, modelLabel, switchBy } from '../../client/models.ts'
-import { readLoadout, PREFS, watchLoadout, readNotify, readLabs } from '../../client/prefs.ts'
+import { readLoadout, PREFS, watchLoadout, readNotify, readLabs, readStatusLine } from '../../client/prefs.ts'
 import { key, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type AgentKind, type ProjectId } from '../../protocol.ts'
@@ -18,6 +18,7 @@ export function useLoadout(m: LoadoutModel) {
   const { bell, call, cur, logActivity, pickChat, popRef, setPop } = m
   // Loadout: the prefs file shared with the app (client/prefs.ts).
   const [slots, setSlots] = useState(() => readLoadout(PREFS, (e) => queueMicrotask(() => logActivity(e)))) // not mid-render
+  const [statusFields, setStatusFields] = useState(() => readStatusLine()) // the chat's status line (/statusline)
   // Factory's lab turned off elsewhere (the app, another TUI): its popup, and any it opened, close.
   const inFactory = (p?: Pop | null): boolean =>
     !!p && ((p.k === 'menu' && (p.kind === 'factory' || p.kind === 'facSettings')) || inFactory(p.up))
@@ -26,6 +27,7 @@ export function useLoadout(m: LoadoutModel) {
       watchLoadout(() => {
         setSlots(readLoadout(PREFS, logActivity))
         bell.current = readNotify()
+        setStatusFields(readStatusLine())
         if (!readLabs().includes('factory') && inFactory(popRef.current)) setPop(null)
       }),
     [],
@@ -85,6 +87,6 @@ export function useLoadout(m: LoadoutModel) {
     setPop(m?.k === 'menu' ? { ...m, back: f } : f)
   }
 
-  return { slots, modelTarget, slotLabel, setModel, setOptionInForm }
+  return { slots, statusFields, setStatusFields, modelTarget, slotLabel, setModel, setOptionInForm }
 }
 export type Loadout = ReturnType<typeof useLoadout>

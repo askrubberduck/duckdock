@@ -7,7 +7,7 @@ import { archiveRoot, type ArchiveRunner } from '../client/archive-run.ts'
 import { journal } from '../client/decisions.ts'
 import { kitSource } from '../client/kit-look.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
-import { readDock, readLabs } from '../client/prefs.ts'
+import { readDock, readLabs, writeStatusLine } from '../client/prefs.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
 import { subscribe, getVersion, fuzzy, wsLabel, state, dockHub, notify, type ChatPlace } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
@@ -77,15 +77,16 @@ import { permissionItems } from './items/permissions.ts'
 import { type Pop, type Item } from './items/pop.ts'
 import { queueItems } from './items/queue.ts'
 import { searchItems, messageRows } from './items/search.ts'
+import { statusLineItems } from './items/statusline.ts'
 import { ticketItems } from './items/tickets.ts'
 import { trustItems } from './items/trust.ts'
 import { usageItems } from './items/usage.ts'
 import { envItems } from './items/vault.ts'
-import { sideCols, footBorder, selAt } from './keys.ts'
+import { sideCols, footBorder, selAt, SEP, statusSegs } from './keys.ts'
 import { wsId, run, connectedHosts, findProject } from './nav.ts'
 import { pasteActs } from './paste.ts'
 import { popKeys } from './pop-keys.ts'
-import { chatsHead, composerView, transcriptView } from './screen/chat.tsx'
+import { chatsHead, composerView, statusInput, transcriptView } from './screen/chat.tsx'
 import { frameView } from './screen/frame.tsx'
 import { wsView, changesView, scriptsView } from './screen/lists.tsx'
 import { popupView } from './screen/popups.tsx'
@@ -763,150 +764,176 @@ export function App({ deps }: { deps: AppDeps }) {
                                             )
                                           : m.kind === 'labs'
                                             ? labsItems({ on: readLabs() }, { setPop })
-                                            : m.kind === 'accounts'
-                                              ? accountsItems(
+                                            : m.kind === 'statusline'
+                                              ? statusLineItems(
                                                   {
-                                                    usage: host.usage,
-                                                    hosts: state.hosts,
-                                                    now: Date.now(),
-                                                    limits: { dock: host.limitDock, host: host.limitHosts },
+                                                    on: loadout.statusFields,
+                                                    sample: (f) =>
+                                                      nav.cur
+                                                        ? statusSegs(
+                                                            {
+                                                              ...statusInput(
+                                                                nav.cur,
+                                                                nav.cur.session.model,
+                                                                nav.cur.session.effort ?? '',
+                                                                host.usage[host.uKey!]?.windows ?? [],
+                                                              ),
+                                                              fields: [f],
+                                                            },
+                                                            Infinity,
+                                                          )
+                                                            .map((x) => x.text)
+                                                            .join(SEP)
+                                                        : '',
                                                   },
                                                   {
-                                                    call,
-                                                    run,
-                                                    setUsage: host.setUsage,
-                                                    setPop,
-                                                    saveDock: (limitMode) =>
-                                                      facSettings.dock({ limitMode }).then(host.loadLimitDock),
-                                                    reloadLimits: host.loadLimitHost,
+                                                    set: (f) => (writeStatusLine(f), loadout.setStatusFields(f)),
                                                   },
                                                 )
-                                              : m.kind === 'devices'
-                                                ? devicesItems(
+                                              : m.kind === 'accounts'
+                                                ? accountsItems(
                                                     {
-                                                      devList: devices.devList,
-                                                      access: devices.access,
-                                                      moving: devices.moving,
-                                                      remotePanel,
+                                                      usage: host.usage,
+                                                      hosts: state.hosts,
                                                       now: Date.now(),
+                                                      limits: { dock: host.limitDock, host: host.limitHosts },
                                                     },
                                                     {
-                                                      clock: Date.now,
+                                                      call,
+                                                      run,
+                                                      setUsage: host.setUsage,
                                                       setPop,
-                                                      setAccess: devices.setAccess,
-                                                      setMoving: devices.setMoving,
-                                                      refreshDevices: devices.refreshDevices,
-                                                      connectedHosts,
+                                                      saveDock: (limitMode) =>
+                                                        facSettings.dock({ limitMode }).then(host.loadLimitDock),
+                                                      reloadLimits: host.loadLimitHost,
                                                     },
                                                   )
-                                                : m.kind === 'permissions'
-                                                  ? permissionItems(
-                                                      { hosts: state.hosts, rules: perms.rules },
+                                                : m.kind === 'devices'
+                                                  ? devicesItems(
                                                       {
-                                                        save: perms.save,
-                                                        review: perms.review,
-                                                        codexServer: perms.codexServer,
-                                                        agentRounds: perms.agentRounds,
-                                                        say: notify,
+                                                        devList: devices.devList,
+                                                        access: devices.access,
+                                                        moving: devices.moving,
+                                                        remotePanel,
+                                                        now: Date.now(),
+                                                      },
+                                                      {
                                                         clock: Date.now,
-                                                        run,
                                                         setPop,
+                                                        setAccess: devices.setAccess,
+                                                        setMoving: devices.setMoving,
+                                                        refreshDevices: devices.refreshDevices,
+                                                        connectedHosts,
                                                       },
                                                     )
-                                                  : m.kind === 'archive'
-                                                    ? archiveItems(
+                                                  : m.kind === 'permissions'
+                                                    ? permissionItems(
+                                                        { hosts: state.hosts, rules: perms.rules },
                                                         {
-                                                          s: readDock()?.archive,
-                                                          hosts: state.hosts,
-                                                          status: archive.status().hosts,
-                                                          hub: dockHub(),
-                                                          onHub: archiveHub.onHub,
-                                                          root: archiveRoot(readDock()?.archive),
-                                                          now: Date.now(),
-                                                          restoring: archiveHub.restoring,
-                                                          app: readDock(),
-                                                          own: hostKeep.own,
-                                                        },
-                                                        {
-                                                          now: archive.now,
-                                                          hubNow: archiveHub.hubNow,
-                                                          dock: facSettings.dock,
-                                                          restore: archiveHub.restore,
-                                                          setHost: hostKeep.setHost,
+                                                          save: perms.save,
+                                                          review: perms.review,
+                                                          codexServer: perms.codexServer,
+                                                          agentRounds: perms.agentRounds,
+                                                          say: notify,
                                                           clock: Date.now,
                                                           run,
                                                           setPop,
                                                         },
                                                       )
-                                                    : m.kind === 'env'
-                                                      ? envItems(
+                                                    : m.kind === 'archive'
+                                                      ? archiveItems(
                                                           {
-                                                            source: kitSource() ?? '…',
-                                                            v: vault.v,
-                                                            st: vault.st,
+                                                            s: readDock()?.archive,
                                                             hosts: state.hosts,
-                                                            env: vault.env,
-                                                            lab: readLabs().includes('vault'),
+                                                            status: archive.status().hosts,
+                                                            hub: dockHub(),
+                                                            onHub: archiveHub.onHub,
+                                                            root: archiveRoot(readDock()?.archive),
+                                                            now: Date.now(),
+                                                            restoring: archiveHub.restoring,
+                                                            app: readDock(),
+                                                            own: hostKeep.own,
                                                           },
                                                           {
-                                                            setEnv: vault.setEnv,
-                                                            addSecret: vault.addSecret,
-                                                            addFile: vault.addFile,
-                                                            assign: vault.assign,
-                                                            remove: vault.remove,
-                                                            take: vault.take,
-                                                            keep: vault.keep,
+                                                            now: archive.now,
+                                                            hubNow: archiveHub.hubNow,
+                                                            dock: facSettings.dock,
+                                                            restore: archiveHub.restore,
+                                                            setHost: hostKeep.setHost,
                                                             clock: Date.now,
                                                             run,
                                                             setPop,
                                                           },
                                                         )
-                                                      : m.kind === 'kits'
-                                                        ? kitsItems(
+                                                      : m.kind === 'env'
+                                                        ? envItems(
                                                             {
                                                               source: kitSource() ?? '…',
-                                                              lib: kits.lib,
-                                                              have: kits.have,
+                                                              v: vault.v,
+                                                              st: vault.st,
                                                               hosts: state.hosts,
+                                                              env: vault.env,
+                                                              lab: readLabs().includes('vault'),
                                                             },
                                                             {
-                                                              assign: kits.assign,
-                                                              remove: kits.remove,
-                                                              resolve: kits.resolve,
-                                                              importFile: kits.importFile,
-                                                              exportFile: kits.exportFile,
-                                                              capture: kits.capture,
-                                                              editShell: kits.editShell,
-                                                              edit: (k) =>
-                                                                kits.edit(k, {
-                                                                  note: (x) => notify(x),
-                                                                  clock: Date.now,
-                                                                  run,
-                                                                  setPop,
-                                                                }),
-                                                              note: (text) => notify(text),
-                                                              review: kits.review,
-                                                              approve: kits.approve,
-                                                              rerun: kits.rerun,
-                                                              log: kits.log,
-                                                              term: kits.term,
-                                                              fresh: kits.fresh,
+                                                              setEnv: vault.setEnv,
+                                                              addSecret: vault.addSecret,
+                                                              addFile: vault.addFile,
+                                                              assign: vault.assign,
+                                                              remove: vault.remove,
+                                                              take: vault.take,
+                                                              keep: vault.keep,
                                                               clock: Date.now,
                                                               run,
                                                               setPop,
                                                             },
                                                           )
-                                                        : m.kind === 'queue'
-                                                          ? queueItems({ cur: nav.cur }, { act: actsChat.queueAct })
-                                                          : m.kind === 'statuses'
-                                                              || m.kind === 'views'
-                                                              || m.kind === 'decisions'
-                                                              || m.kind === 'subs'
-                                                              || m.kind === 'kitEdit'
-                                                              || m.kind === 'kitPick'
-                                                              || m.kind === 'usageLimit'
-                                                            ? (m.rows ?? [])
-                                                            : activity.map((a): Item => ({ left: a, right: '' }))
+                                                        : m.kind === 'kits'
+                                                          ? kitsItems(
+                                                              {
+                                                                source: kitSource() ?? '…',
+                                                                lib: kits.lib,
+                                                                have: kits.have,
+                                                                hosts: state.hosts,
+                                                              },
+                                                              {
+                                                                assign: kits.assign,
+                                                                remove: kits.remove,
+                                                                resolve: kits.resolve,
+                                                                importFile: kits.importFile,
+                                                                exportFile: kits.exportFile,
+                                                                capture: kits.capture,
+                                                                editShell: kits.editShell,
+                                                                edit: (k) =>
+                                                                  kits.edit(k, {
+                                                                    note: (x) => notify(x),
+                                                                    clock: Date.now,
+                                                                    run,
+                                                                    setPop,
+                                                                  }),
+                                                                note: (text) => notify(text),
+                                                                review: kits.review,
+                                                                approve: kits.approve,
+                                                                rerun: kits.rerun,
+                                                                log: kits.log,
+                                                                term: kits.term,
+                                                                fresh: kits.fresh,
+                                                                clock: Date.now,
+                                                                run,
+                                                                setPop,
+                                                              },
+                                                            )
+                                                          : m.kind === 'queue'
+                                                            ? queueItems({ cur: nav.cur }, { act: actsChat.queueAct })
+                                                            : m.kind === 'statuses'
+                                                                || m.kind === 'views'
+                                                                || m.kind === 'decisions'
+                                                                || m.kind === 'subs'
+                                                                || m.kind === 'kitEdit'
+                                                                || m.kind === 'kitPick'
+                                                                || m.kind === 'usageLimit'
+                                                              ? (m.rows ?? [])
+                                                              : activity.map((a): Item => ({ left: a, right: '' }))
             ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
   // The full list: the selection on its last row loads the next page.
   useEffect(() => {
@@ -1055,6 +1082,7 @@ export function App({ deps }: { deps: AppDeps }) {
           ...composerView({
             mainW,
             lines,
+            statusFields: loadout.statusFields,
             model: tv.model,
             effort: tv.effort,
             slashRows: slashMenu,

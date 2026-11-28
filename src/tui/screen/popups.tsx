@@ -229,23 +229,25 @@ export function popupView(m: PopupViewModel) {
                         ? t('tui.archive.keys')
                         : pop.kind === 'permissions'
                           ? t('tui.perm.keys')
-                          : pop.kind === 'kits'
-                            ? t('tui.kits.keys')
-                            : pop.kind === 'kitEdit'
-                              ? t('tui.kits.editKeys')
-                              : pop.kind === 'kitPick'
-                                ? t('tui.kits.pickKeys')
-                                : pop.kind === 'env'
-                                  ? t('tui.env.keys')
-                                  : pop.kind === 'todos'
-                                    ? t('tui.todosKeys')
-                                    : pop.kind === 'queue'
-                                      ? t(
-                                          cur && !canSteerQueued(cur.session)
-                                            ? 'queue.tuiKeysNoSteer'
-                                            : 'queue.tuiKeys',
-                                        )
-                                      : t('tui.menuKeys')
+                          : pop.kind === 'statusline'
+                            ? t('statusline.keys')
+                            : pop.kind === 'kits'
+                              ? t('tui.kits.keys')
+                              : pop.kind === 'kitEdit'
+                                ? t('tui.kits.editKeys')
+                                : pop.kind === 'kitPick'
+                                  ? t('tui.kits.pickKeys')
+                                  : pop.kind === 'env'
+                                    ? t('tui.env.keys')
+                                    : pop.kind === 'todos'
+                                      ? t('tui.todosKeys')
+                                      : pop.kind === 'queue'
+                                        ? t(
+                                            cur && !canSteerQueued(cur.session)
+                                              ? 'queue.tuiKeysNoSteer'
+                                              : 'queue.tuiKeys',
+                                          )
+                                        : t('tui.menuKeys')
     const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), board || press('return')) // a post: selected
     // The board (B): its list of views beside the feed on a wide terminal, a line of tabs over it on a narrow one; the
     // view's head; the posts; the reply's line and the prompt.

@@ -86,6 +86,30 @@ export function readHostBrowser(file = PREFS): { browser?: string; profile: Brow
 }
 export const readLabs = (file = PREFS): Lab[] =>
   ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : []))(prefs(file).labs)
+// The TUI chat's status line (tui keys.ts statusSegs): its fields in order, the drop order when it does not fit.
+// "statusLine": unknown names drop; missing or empty is the default, the line as it was before the list.
+export const STATUS_FIELDS = [
+  'model',
+  'bg',
+  'todos',
+  'context',
+  'limits',
+  'cost',
+  'age',
+  'agent',
+  'host',
+  'permission',
+  'branch',
+  'tokens',
+] as const
+export type StatusField = (typeof STATUS_FIELDS)[number]
+export const STATUS_DEFAULT: StatusField[] = ['model', 'bg', 'todos', 'context', 'limits', 'cost', 'age']
+export function readStatusLine(file = PREFS): StatusField[] {
+  const l: unknown = prefs(file).statusLine
+  const f = Array.isArray(l) ? [...new Set(l.filter((x): x is StatusField => STATUS_FIELDS.some((n) => n === x)))] : []
+  return f.length ? f : STATUS_DEFAULT
+}
+export const writeStatusLine = (fields: StatusField[], file = PREFS) => writePrefs({ statusLine: fields }, file)
 export type Links = { openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; labs?: Lab[] }
 // Only the keys given (undefined ones would drop the file's).
 export const writeLinks = (v: Links, file = PREFS) =>
