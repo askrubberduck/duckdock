@@ -37,6 +37,7 @@ export function Work({
   item,
   setItem,
   close,
+  nav,
   openChat,
   start,
   factory,
@@ -47,6 +48,7 @@ export function Work({
   item?: string
   setItem: (key?: string) => void
   close: () => void
+  nav?: ReactNode
   openChat: (host: string, s: Session) => void
   start: (host: string, p: Project, x: Ticket) => void
   factory: (pre?: Enqueue) => void
@@ -413,6 +415,7 @@ export function Work({
         className="bar work-bar"
         data-tauri-drag-region
       >
+        {nav}
         <span className="crumb">
           <b>{t('work.title')}</b> <span className="dim">{t('work.allHosts')}</span>
         </span>

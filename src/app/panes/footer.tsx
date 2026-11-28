@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The status bar (hosts, the phone's tabs), the toasts and the update's offer.
+// The status bar (hosts), the toasts and the update's offer.
 import type { Dispatch, SetStateAction } from 'react'
 
 import { dropInstall, installing, installOf, SELF, type Install } from '../../client/installs.ts'
@@ -8,37 +8,30 @@ import { checkTitle, dismiss, noticeActs, notify, state } from '../../client/sto
 import type { SelfUpdate } from '../../client/types.ts'
 import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
-import type { FactoryCounts } from '../factory.tsx'
 import { markCounts } from '../items/host.tsx'
 import type { Cmd } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
-import { lab } from '../models.tsx'
 import { notices, shown as shownNotices } from '../notices.ts'
-import { PhoneTabs, type PhoneTab } from '../phone.tsx'
 import { hostSt, MarkGlyph } from '../side.tsx'
 import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import type { Anchor, MenuItems } from '../ui/menu.tsx'
 import { IconButton } from '../ui/ui.tsx'
 export type FooterModel = {
-  facN: FactoryCounts
-  phone: boolean
   curHost: string
   behind: boolean
-  phoneTab: PhoneTab
   update?: SelfUpdate | null
 }
 export type FooterActions = {
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   cmd: (id: string) => Cmd
   statusItems: () => MenuItems
-  goTab: (x: PhoneTab) => void
   selfUpdate: (latest: string, brew: 'cask' | 'formula') => void
 }
 
 export const statusBar = (
-  { facN, phone, curHost, behind, phoneTab, update }: FooterModel,
-  { setCtx, cmd, statusItems, goTab, selfUpdate }: FooterActions,
+  { curHost, behind, update }: FooterModel,
+  { setCtx, cmd, statusItems, selfUpdate }: FooterActions,
 ) => (
   <>
     <footer
@@ -116,14 +109,6 @@ export const statusBar = (
         </button>
       </span>
     </footer>
-    {phone && (
-      <PhoneTabs
-        on={phoneTab}
-        go={goTab}
-        needs={facN.needs}
-        factory={lab('factory')}
-      />
-    )}
   </>
 )
 

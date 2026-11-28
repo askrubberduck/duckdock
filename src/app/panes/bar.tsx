@@ -31,6 +31,7 @@ export type BarModel = {
   renaming: string | null
   phone: boolean
   leftOpen: boolean
+  menuAlert?: boolean
   rightOpen: boolean
   wsKey: string | null
   wsRow: WsRow | undefined
@@ -49,7 +50,6 @@ export type BarActions = {
   setView: Dispatch<SetStateAction<string>>
   setAllOpen: Dispatch<SetStateAction<boolean>>
   setRenaming: Dispatch<SetStateAction<string | null>>
-  setPane: Dispatch<SetStateAction<'list' | 'main' | 'side'>>
   toggleSide: () => void
   pinnedChat: (k: string) => boolean
   checked: (s: Session) => Session | undefined
@@ -74,6 +74,7 @@ export const mainBar = (
     renaming,
     phone,
     leftOpen,
+    menuAlert,
     rightOpen,
     wsKey,
     wsRow,
@@ -92,7 +93,6 @@ export const mainBar = (
     setView,
     setAllOpen,
     setRenaming,
-    setPane,
     toggleSide,
     pinnedChat,
     checked,
@@ -115,22 +115,13 @@ export const mainBar = (
       className="bar"
       data-tauri-drag-region
     >
-      {phone ? (
-        <IconButton
-          icon="arrowLeft"
-          className="phone-back"
-          label={t('phone.back')}
-          onClick={() => setPane('list')}
-        />
-      ) : (
-        <IconButton
-          icon="panelLeft"
-          className={`side-toggle${leftOpen ? ' on' : ''}`}
-          aria-pressed={leftOpen}
-          label={t('bar.left')}
-          onClick={cmd('sidebar').run}
-        />
-      )}
+      <IconButton
+        icon={phone ? 'menu' : 'panelLeft'}
+        className={`side-toggle${leftOpen ? ' on' : ''}${phone && menuAlert ? ' alert' : ''}`}
+        aria-pressed={leftOpen}
+        label={t('bar.left')}
+        onClick={cmd('sidebar').run}
+      />
       {wsRow
         && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
           // the crumb names the workspace; its ⋯ (and a right-click on it) is the workspace's menu, the sidebar row's
@@ -338,7 +329,7 @@ export const mainBar = (
           aria-pressed={phone ? undefined : rightOpen}
           disabled={!wsRow}
           label={t('bar.side')}
-          onClick={phone ? () => setPane('side') : toggleSide}
+          onClick={toggleSide}
         />
       </div>
     </div>

@@ -1,12 +1,9 @@
 /** @jsxImportSource react */
-// The phone layout (DD-50, the design's mobile-*.html): a phone either way up is one column at a time, its four
-// screens behind a bottom tab bar (Needs you, Factory, Work, Chats), the main actions in the thumb's reach. style.css's
-// phone rules hang off html.phone (phoneDoc), so the stylesheet and the code read the one QUERY. A touch screen that is
-// no phone is a tablet (html.tablet): the desktop's columns, its sidebar a drawer below WIDE, the right column a drawer.
+// The phone layout (DD-50): a phone either way up keeps the chat as its primary screen; the sidebar slides over it as
+// a left drawer, and the right column opens as its own pane from the top bar. style.css's phone rules hang off
+// html.phone (phoneDoc), so the stylesheet and the code read the one QUERY. A touch screen that is no phone is a tablet
+// (html.tablet): the desktop's columns, its sidebar a drawer below WIDE, the right column a drawer.
 import { useSyncExternalStore } from 'react'
-
-import { t } from '../i18n/index.ts'
-import { Icon, type IconName } from './ui/icons.tsx'
 
 export const PHONE = 600
 export const WIDE = 1024 // a tablet this wide keeps its sidebar; narrower (html.slim), the sidebar is a drawer
@@ -122,41 +119,4 @@ export function phoneDoc(d: Device) {
     root.style.removeProperty('--vvt')
     root.classList.remove('phone', 'tablet', 'slim', 'kb', 'cut')
   }
-}
-
-export type PhoneTab = 'factory' | 'work' | 'chats'
-const ICON: Record<PhoneTab, IconName> = { factory: 'layers', work: 'listChecks', chats: 'mail' }
-
-// factory: the "factory" lab's tab; needs: what waits for the human there (its YOU strip), in accent.
-export function PhoneTabs({
-  on,
-  go,
-  needs,
-  factory,
-}: {
-  on: PhoneTab
-  go: (tab: PhoneTab) => void
-  needs: number
-  factory: boolean
-}) {
-  const tabs: PhoneTab[] = factory ? ['factory', 'work', 'chats'] : ['work', 'chats']
-  return (
-    <nav
-      className="tabbar"
-      aria-label={t('phone.tabs')}
-    >
-      {tabs.map((x) => (
-        <button
-          key={x}
-          className="ghost"
-          aria-current={x === on ? 'page' : undefined}
-          onClick={() => go(x)}
-        >
-          <Icon name={ICON[x]} />
-          {t(`phone.tab.${x}`)}
-          {x === 'factory' && needs > 0 && <span className="badge solid">{needs}</span>}
-        </button>
-      ))}
-    </nav>
-  )
 }

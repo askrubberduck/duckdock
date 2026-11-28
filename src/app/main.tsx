@@ -104,7 +104,7 @@ import { agentMissing, composerOf } from './panes/composer.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
 import { subButton, subChat, subPane } from './panes/sub.tsx'
-import { focusComposer, type PhoneTab, phoneDoc, useDevice } from './phone.tsx'
+import { focusComposer, phoneDoc, useDevice } from './phone.tsx'
 import { lastPref, prefs, setPrefs, type Prefs } from './prefs.ts'
 import { pushLang } from './settings-app.tsx'
 import type { SettingsTab } from './settings.tsx'
@@ -202,19 +202,19 @@ function App({ client }: { client: Client }) {
   const [unfold, setUnfold] = useState(false)
   useEffect(() => setUnfold(false), [narrow])
   const folded = narrow && !unfold
-  // A phone (phone.tsx): the sidebar's list, the open chat or its right column (side), one at a time; a pick opens the chat.
-  // A tablet: the columns, as drawers (useDrawers).
+  // A phone (phone.tsx): the chat is primary, the sidebar slides over as a left drawer and the right column opens as a
+  // full-screen pane. A tablet: the columns, as drawers (useDrawers).
   const device = useDevice(),
     phone = device === 'phone',
     tablet = device === 'tablet'
   useLayoutEffect(() => phoneDoc(device), [device]) // before the first paint: no desktop flash on a phone
-  const [pane, setPane] = useState<'list' | 'main' | 'side'>('list')
-  const drawers = useDrawers(device, !!overlay)
+  const drawers = useDrawers(device, overlay)
   const leftOpen = drawers.leftOpen // the sidebar (⌘B)
-  const rightOpen = tablet ? drawers.right : !folded && prefs().sideOpen // the right column shows (dock.tsx Side)
-  const toggleSide = tablet
-    ? drawers.toggleRight
-    : () => (narrow ? (setUnfold(!rightOpen), setPrefs({ sideOpen: true })) : setPrefs({ sideOpen: !rightOpen }))
+  const rightOpen = tablet || phone ? drawers.right : !folded && prefs().sideOpen // the right column shows (dock.tsx Side)
+  const toggleSide =
+    tablet || phone
+      ? drawers.toggleRight
+      : () => (narrow ? (setUnfold(!rightOpen), setPrefs({ sideOpen: true })) : setPrefs({ sideOpen: !rightOpen }))
   const [tick, setTick] = useState(0)
   // The selected workspace's status and diff asked again: the window back (an editor or shell elsewhere), a dock
   // terminal's command done. Not tick: that reloads PRs, tickets and scripts too.
@@ -518,8 +518,8 @@ function App({ client }: { client: Client }) {
   )
   const shown = useRef(false)
   useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [panel, dock.tab])
-  // the right column shown though a narrow window folded it; a tablet's: its drawer opened
-  const unfoldSide = () => (tablet ? drawers.showRight() : setUnfold(true))
+  // the right column shown though a narrow window folded it; a phone or tablet's: its right pane/drawer opened
+  const unfoldSide = () => (tablet || phone ? drawers.showRight() : setUnfold(true))
   const showRun = () => (unfoldSide(), dock.show('run'))
   // a panel tab asked for from outside the column (sidebar badges, All changes) shows the column too
   const showPanel = (x: PanelTab) => (setPanel(x), unfoldSide(), setPrefs({ sideOpen: true }))
@@ -596,7 +596,7 @@ function App({ client }: { client: Client }) {
     ...chatState,
     setWsSel,
     setProjSel,
-    setPane: (p) => (setPane(p), drawers.picked()), // a pick: the main column, the tablet's left drawer shut
+    picked: drawers.picked, // a pick: the left drawer shut (and the phone's right pane)
     setOverlay,
     setTick,
     call,
@@ -833,10 +833,6 @@ function App({ client }: { client: Client }) {
       mcpLogin,
     },
   )
-  // The phone's tabs are the overlays: Factory, Work; Chats is none, at the list.
-  const phoneTab: PhoneTab = overlay?.k === 'factory' ? 'factory' : overlay?.k === 'work' ? 'work' : 'chats'
-  const goTab = (x: PhoneTab) =>
-    x === 'chats' ? (setOverlay(null), setPane('list')) : x === 'work' ? setOverlay({ k: 'work' }) : openFactory()
   const { editorItems, fileMenu } = fileMenus({ ...workspace, ...git, openEditor })
   const { groupMenu, userGroupMenu, wsMenu, chatRowMenu, archivedChatMenu } = sidebarMenus({
     ...workspace,
@@ -950,7 +946,6 @@ function App({ client }: { client: Client }) {
     {
       view,
       remoteBusy,
-      phone,
       rightOpen,
       wsKey,
       wsRow,
@@ -1002,12 +997,14 @@ function App({ client }: { client: Client }) {
       putWs,
     },
   )
+  const menuAlert = needs.length + otherN + (facLab ? facN.needs : 0) > 0
   const barModel: BarModel = {
     view,
     allOpen,
     renaming,
     phone,
     leftOpen,
+    menuAlert,
     rightOpen,
     wsKey,
     wsRow,
@@ -1026,7 +1023,6 @@ function App({ client }: { client: Client }) {
     setView,
     setAllOpen,
     setRenaming,
-    setPane,
     toggleSide,
     pinnedChat,
     checked,
@@ -1043,8 +1039,8 @@ function App({ client }: { client: Client }) {
     wsMenu,
     chatMenu: chatTabMenu,
   }
-  const chatBannersModel: ChatBannersModel = { client, view, phone, wsRow, cur, composing, draftFor, hostDown, lane }
-  const chatBannersActs: ChatBannersActions = { setPane, restoreWs, restoreChat, showPanel, chatLink }
+  const chatBannersModel: ChatBannersModel = { client, view, wsRow, cur, composing, draftFor, hostDown, lane }
+  const chatBannersActs: ChatBannersActions = { restoreWs, restoreChat, showPanel, chatLink }
   const chatBodyModel: ChatBodyModel = {
     view,
     overlay,
@@ -1143,7 +1139,6 @@ function App({ client }: { client: Client }) {
     panel,
     rightOpen,
     phone,
-    pane,
     tick,
     wsKey,
     wsRow,
@@ -1166,7 +1161,7 @@ function App({ client }: { client: Client }) {
   const sidePaneActs: SidePaneActions = {
     setOverlay,
     setPanel,
-    setPane,
+    closeSide: drawers.close,
     setTick,
     call,
     pickWs,
@@ -1180,9 +1175,18 @@ function App({ client }: { client: Client }) {
     menuOn,
     dots,
   }
-  const footerModel: FooterModel = { facN, phone, curHost, behind, phoneTab, update }
-  const footerActs: FooterActions = { setCtx, cmd, statusItems, goTab, selfUpdate }
-  const boardsModel: BoardsModel = { client, overlay }
+  const footerModel: FooterModel = { curHost, behind, update }
+  const footerActs: FooterActions = { setCtx, cmd, statusItems, selfUpdate }
+  const nav = drawers.drawer ? (
+    <IconButton
+      icon={phone ? 'menu' : 'panelLeft'}
+      className={`side-toggle${leftOpen ? ' on' : ''}${phone && menuAlert ? ' alert' : ''}`}
+      aria-pressed={leftOpen}
+      label={t('bar.left')}
+      onClick={drawers.toggleLeft}
+    />
+  ) : undefined
+  const boardsModel: BoardsModel = { client, overlay, nav }
   const boardsActs: BoardsActions = {
     setOverlay,
     setFacN,
@@ -1298,7 +1302,7 @@ function App({ client }: { client: Client }) {
     || (overlay?.k === 'board' && lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <div
-      className={`app${page ? ' on-work' : ''}${phone ? ` phone pane-${pane === 'side' && !wsRow ? 'list' : pane}` : tablet ? ` tablet${drawers.scrim ? ' l-open' : ''}` : leftOpen ? '' : ' left-off'}`}
+      className={`app${page ? ' on-work' : ''}${phone ? ` phone${drawers.scrim ? ' l-open' : ''}${rightOpen && wsRow ? ' pane-side' : ''}` : tablet ? ` tablet${drawers.scrim ? ' l-open' : ''}` : leftOpen ? '' : ' left-off'}`}
     >
       {drawers.scrim && (
         <div

@@ -89,6 +89,7 @@ export function Board({
   project,
   at,
   close,
+  nav,
   openTicket,
   openFactory,
   openChat,
@@ -99,6 +100,7 @@ export function Board({
   project: ProjectId
   at?: PostId // scrolled to on open; absent: the newest
   close: () => void
+  nav?: ReactNode
   go: FeedGo // another project's feed, or all projects'
   openTicket?: (key: string) => void
   openFactory?: (key: string) => void // the factory on the ticket's card
@@ -392,6 +394,7 @@ export function Board({
         className="bar work-bar"
         data-tauri-drag-region
       >
+        {nav}
         <span className="crumb">
           <Icon
             name="board"

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The usage report (cmd.report): sessions, messages, tokens and cost of every connected host, per period, project,
 // account and model; filters, a stacked bar chart and a sortable table. Account names are saved in host settings.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { ymd } from '../client/accounts.ts'
 import { usd } from '../client/look.ts'
@@ -103,7 +103,17 @@ function cell(rs: HostRow[], c: Exclude<Col, 'key'>): number {
             : x.costUsd
 }
 
-export function Report({ client, close, accounts }: { client: Client; close: () => void; accounts?: () => void }) {
+export function Report({
+  client,
+  close,
+  nav,
+  accounts,
+}: {
+  client: Client
+  close: () => void
+  nav?: ReactNode
+  accounts?: () => void
+}) {
   const today = midnight(ymd(Date.now()))
   const [range, setRange] = useState<'7' | '30' | '90' | 'custom'>('30')
   const [custom, setCustom] = useState({ from: ymd(days(today, -29)), to: ymd(today) })
@@ -262,6 +272,7 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
         className="bar work-bar"
         data-tauri-drag-region
       >
+        {nav}
         <span className="crumb">
           <b>{t('report.title')}</b> <span className="dim">{t('work.allHosts')}</span>
         </span>

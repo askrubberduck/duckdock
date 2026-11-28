@@ -26,7 +26,6 @@ export type SidePaneModel = {
   panel: PanelTab
   rightOpen: boolean
   phone: boolean
-  pane: 'list' | 'main' | 'side'
   tick: number
   wsKey: string | null
   wsRow: WsRow | undefined
@@ -49,7 +48,7 @@ export type SidePaneModel = {
 export type SidePaneActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   setPanel: Dispatch<SetStateAction<PanelTab>>
-  setPane: Dispatch<SetStateAction<'list' | 'main' | 'side'>>
+  closeSide: () => void
   setTick: Dispatch<SetStateAction<number>>
   call: Client['call']
   pickWs: WorkspaceActs['pickWs']
@@ -70,7 +69,6 @@ export const sidePane = (
     panel,
     rightOpen,
     phone,
-    pane,
     tick,
     wsKey,
     wsRow,
@@ -93,7 +91,7 @@ export const sidePane = (
   {
     setOverlay,
     setPanel,
-    setPane,
+    closeSide,
     setTick,
     call,
     pickWs,
@@ -118,13 +116,13 @@ export const sidePane = (
       inert={behind}
       open={rightOpen}
       head={
-        phone && pane === 'side' && wsRow ? (
+        phone && rightOpen && wsRow ? (
           <div className="bar phone-side-bar">
             <IconButton
               icon="arrowLeft"
               className="phone-back"
               label={t('phone.backChat')}
-              onClick={() => setPane('main')}
+              onClick={closeSide}
             />
             <span className="tt">
               {project && wsLabel(wsRow.ws) !== project.name

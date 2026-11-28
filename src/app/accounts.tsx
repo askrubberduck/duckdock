@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The accounts page: every agent account seen from every connected host, once each, with its plan, limits and billing.
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 
 import { accountsOf, setCharge, type AccountEntry, type Reading } from '../client/accounts.ts'
 import { windowLevel as level } from '../client/store.ts'
@@ -23,7 +23,7 @@ export function planSummary(es: Pick<AccountEntry, 'key' | 'agent' | 'u'>[]) {
 // A reading worth a card: a known account, or limits read without one.
 const shown = (r: Reading) => !!r.u && (!!r.u.account?.id || r.u.windows.length > 0 || !!r.u.credits)
 
-export function Accounts({ client, close }: { client: Client; close: () => void }) {
+export function Accounts({ client, close, nav }: { client: Client; close: () => void; nav?: ReactNode }) {
   const [rs, setRs] = useState<Record<string, Reading>>({})
   const gets = useRef(new Map<string, (refresh?: boolean) => void>())
   const hosts = client.hosts()
@@ -43,6 +43,7 @@ export function Accounts({ client, close }: { client: Client; close: () => void 
         className="bar work-bar"
         data-tauri-drag-region
       >
+        {nav}
         <span className="crumb">
           <b>{t('accounts.title')}</b> <span className="dim">{t('accounts.scope')}</span>
         </span>
