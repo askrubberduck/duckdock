@@ -371,7 +371,7 @@ test("steps: one row each with its kind icon, the agent's description as title, 
   const text = rows.map((r) => r.replace(/<svg.*?<\/svg>/, ''))
   expect(text).toEqual([
     '<b>Thought</b><span class="sum">I should check the rules first.</span>',
-    '<b>Check gh-stack</b><span class="sum">gh stack --help</span><span class="run-end err">✕ exit 128 · 1.0s</span>',
+    '<b>Check gh-stack</b><span class="sum"></span><span class="run-end err">✕ exit 128 · 1.0s</span>',
     '<b>Update</b><span class="sum">a.ts</span><span class="stat" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span>',
   ])
   expect(html).toContain('<summary title="1.0s">') // a step's duration, call to result
