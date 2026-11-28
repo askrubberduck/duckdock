@@ -1,0 +1,11 @@
+{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"inProgress","error":null}}}
+{"id":"a1","method":"item/commandExecution/requestApproval","params":{"kind":"command","threadId":"th-1","turnId":"tu-1","itemId":"call_a","startedAtMs":1,"command":"ls","cwd":"/tmp/x"}}
+{"id":"q1","method":"item/tool/requestUserInput","params":{"threadId":"th-1","turnId":"tu-1","itemId":"call_q","questions":[{"id":"go","header":"Go","question":"Go on?","isOther":false,"isSecret":false,"options":[{"label":"Yes","description":"Go on."}]}],"isBlocking":false,"autoResolutionMs":null}}
+{"id":"a2","method":"item/commandExecution/requestApproval","params":{"kind":"command","threadId":"th-1","turnId":"tu-1","itemId":"call_b","startedAtMs":1,"command":"pwd","cwd":"/tmp/x"}}
+{"id":"a3","method":"item/commandExecution/requestApproval","params":{"kind":"command","threadId":"th-1","turnId":"tu-1","itemId":"call_c","startedAtMs":1,"command":"id","cwd":"/tmp/x"}}
+{"method":"serverRequest/resolved","params":{"threadId":"th-1","requestId":"a3"}}
+{"fakeSleep":100}
+{"method":"serverRequest/resolved","params":{"threadId":"th-1","requestId":"q1"}}
+{"method":"serverRequest/resolved","params":{"threadId":"th-1","requestId":"a1"}}
+{"fakeSleep":100}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"completed","error":null}}}

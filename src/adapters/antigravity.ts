@@ -579,7 +579,7 @@ export const antigravity: AdapterFactory = async (opts) => {
       const w = waiting
       waiting = 0
       proposal = undefined
-      for (const [id, res] of asks) (asks.delete(id), res(null))
+      for (const [id, res] of asks) (asks.delete(id), res(null), opts.emit({ type: 'ask_closed', id }))
       if (prompting) {
         cancelling = true
         write({ method: 'session/cancel', params: { sessionId } })

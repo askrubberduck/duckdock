@@ -1478,7 +1478,7 @@ export const Entry = memo(
               {!done ? (
                 <b>? {tn('q.asked', e.questions.length)}</b>
               ) : a && !ans ? (
-                `✕ ${t('q.declined')}`
+                `✕ ${t(a.by === 'agent' ? 'perm.withdrawn' : 'q.declined')}`
               ) : a ? (
                 `✓ ${t('q.answered')}`
               ) : (

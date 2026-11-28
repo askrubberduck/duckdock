@@ -45,7 +45,9 @@ for await (const line of console) {
   const page = m.method === "model/list" && pages[m.params.cursor ? pages.findIndex((p) => p.nextCursor === m.params.cursor) + 1 : 0];
   const started = m.method === "thread/start" && { ...(results[m.method] as object), thread: { id: `th-${++starts}` } };
   console.log(JSON.stringify({ id: m.id, result: page || started || (results[m.method] ?? {}) }));
-  if (m.method === "turn/start" || m.method === "review/start") for (const l of turn) console.log(l);
+  // {"fakeSleep":ms}: a pause in the replay, as codex's own between messages
+  if (m.method === "turn/start" || m.method === "review/start")
+    for (const l of turn) l.startsWith('{"fakeSleep"') ? await Bun.sleep(JSON.parse(l).fakeSleep) : console.log(l);
   if (m.method === "turn/interrupt") console.log(JSON.stringify({ method: "turn/completed", params: { threadId: m.params.threadId, turn: { id: m.params.turnId, items: [], status: "interrupted", error: null } } }));
   if (m.method === "thread/name/set") console.log(JSON.stringify({ method: "thread/name/updated", params: { threadId: m.params.threadId, threadName: m.params.name } }));
 }

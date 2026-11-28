@@ -217,7 +217,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
                 else if (/^answered by human |^ask closed /.test(l.reason ?? '') && human !== null)
                   ((humanMin += within(human, l.ts)), (human = null))
                 else if (l.reason === 'question asked') asked.push(l.ts)
-                else if (/^question (?:answered|declined) after/.test(l.reason ?? '') && asked.length)
+                else if (/^question (?:answered|declined|withdrawn) after/.test(l.reason ?? '') && asked.length)
                   humanMin += within(asked.shift()!, l.ts)
                 else if (l.reason?.startsWith('question dropped'))
                   for (const t of asked.splice(0)) humanMin += within(t, l.ts)

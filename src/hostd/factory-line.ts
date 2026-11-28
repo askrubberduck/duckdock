@@ -1064,13 +1064,15 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       a.asked.set(e.id, now)
       for (const r of own(e.session)) if (r.state === 'working') log(r, r.state, r.state, 'question asked') // the wait's start, for metrics
     } else if (e.type === 'answered' && a.asked.has(e.id)) {
+      // a wait a move or the turn's end dropped already logged its end
       for (const r of own(e.session))
-        log(
-          r,
-          r.state,
-          r.state,
-          `question ${e.answers ? 'answered' : 'declined'} after ${Math.round((now - a.asked.get(e.id)!) / 60_000)}m`,
-        )
+        if (r.ask)
+          log(
+            r,
+            r.state,
+            r.state,
+            `question ${e.answers ? 'answered' : e.by === 'agent' ? 'withdrawn' : 'declined'} after ${Math.round((now - a.asked.get(e.id)!) / 60_000)}m`,
+          )
       a.asked.delete(e.id)
     }
     if (e.type !== 'turn_end') return

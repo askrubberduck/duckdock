@@ -368,6 +368,67 @@ describe('a question', () => {
   })
 })
 
+describe('an ask the agent withdrew', () => {
+  test("it closes as the agent's answer, the chat works on; the human can no longer answer it", async () => {
+    const m = manual()
+    const c = await client((await start(await temp(), m.factory)).path)
+    const s = await chat(c, await temp(), 'folder')
+    await c.call('session.send', { session: s.id, text: 'go' })
+    m.emit({ type: 'approval_request', id: 'a1', tool: 'Bash', input: { command: 'ls' } })
+    m.emit({ type: 'question', id: 'q1', questions: [{ text: 'Go on?', options: [{ label: 'yes' }] }] })
+    await waitStatus(c, s.id, 'needs-approval')
+    m.emit({ type: 'ask_closed', id: 'q1' })
+    m.emit({ type: 'ask_closed', id: 'nope' }) // one it never asked, or the human answered: nothing
+    await until(
+      async () => (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)?.question === undefined,
+    )
+    expect((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)?.status).toBe('needs-approval') // a1 waits
+    m.emit({ type: 'ask_closed', id: 'a1' })
+    await waitStatus(c, s.id, 'working')
+    const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+    expect(es.filter((e) => e.type === 'answered' || e.type === 'approval_resolved')).toEqual([
+      expect.objectContaining({ type: 'answered', id: 'q1', answers: null, by: 'agent' }),
+      expect.objectContaining({ type: 'approval_resolved', id: 'a1', decision: 'deny', by: 'agent' }),
+    ])
+    await expect(c.call('session.approve', { session: s.id, id: 'a1', decision: 'allow' })).rejects.toThrow(
+      /no pending approval/,
+    )
+    expect([m.seen.approved, m.seen.answered]).toEqual([[], []]) // the agent gets no answer of an ask it withdrew
+    m.emit({ type: 'turn_complete' })
+    await waitStatus(c, s.id, 'idle')
+  })
+
+  test("the human's interrupt declines the open asks as the human's; the adapter's ask_closed after finds none", async () => {
+    const m = manual()
+    const c = await client((await start(await temp(), m.factory)).path)
+    const s = await chat(c, await temp(), 'folder')
+    await c.call('session.send', { session: s.id, text: 'go' })
+    m.emit({ type: 'approval_request', id: 'a1', tool: 'Bash', input: { command: 'ls' } })
+    await waitStatus(c, s.id, 'needs-approval')
+    await c.call('session.interrupt', { session: s.id })
+    m.emit({ type: 'ask_closed', id: 'a1' }) // as claude's aborted call
+    m.emit({ type: 'turn_complete' })
+    await waitStatus(c, s.id, 'idle')
+    const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+    expect(es.filter((e) => e.type === 'approval_resolved')).toEqual([
+      expect.not.objectContaining({ by: expect.anything() }),
+    ])
+  })
+
+  test("an ask the adapter keeps through an interrupt (a background sub-agent's) stays open and answerable", async () => {
+    const m = manual()
+    const c = await client((await start(await temp(), m.factory)).path)
+    const s = await chat(c, await temp(), 'folder')
+    await c.call('session.send', { session: s.id, text: 'go' })
+    m.emit({ type: 'approval_request', id: 'a1', tool: 'Bash', input: { command: 'ls' } })
+    await waitStatus(c, s.id, 'needs-approval')
+    await c.call('session.interrupt', { session: s.id }) // the manual adapter withdraws nothing
+    expect((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)?.approval?.id).toBe('a1')
+    await c.call('session.approve', { session: s.id, id: 'a1', decision: 'allow' })
+    expect(m.seen.approved).toEqual([['a1', 'allow']])
+  })
+})
+
 describe('a secret answer', () => {
   test("a secret answer stays redacted: in what the agent says next, after the agent's idle stop and resume, and after a hostd restart", async () => {
     const saved = { ...idleLimits }

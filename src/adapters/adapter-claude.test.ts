@@ -1002,7 +1002,7 @@ test('claude agent options: agents and output styles listed; the start takes the
   expect([d.agent, d.settings]).toEqual([undefined, undefined])
 })
 
-test('claude approvals: always says what it grants; suppressed, it is a plain allow; an abort drops the ask', async () => {
+test('claude approvals: always says what it grants; suppressed, it is a plain allow; an abort closes the ask', async () => {
   const events: AdapterEvent[] = []
   const pending = new Map<string, (d: ApprovalDecision) => void>()
   const o = claudeOptions(
@@ -1041,6 +1041,8 @@ test('claude approvals: always says what it grants; suppressed, it is a plain al
   ac.abort()
   expect(await r).toMatchObject({ behavior: 'deny' })
   expect(pending.has('t3')).toBe(false)
+  expect(events.at(-1)).toEqual({ type: 'ask_closed', id: 't3' })
+  expect(events.filter((e) => e.type === 'ask_closed')).toHaveLength(1) // the answered ones stay answered
 })
 
 test('claude never: a deny, its suggested rules as session deny rules, its directories refused unasked', async () => {
@@ -1200,7 +1202,7 @@ describe('diffs', () => {
 
 describe('questions', () => {
   // The canUseTool input claude 2.1 (SDK 0.3.296) gave for AskUserQuestion under bypassPermissions, recorded live.
-  test('claude: AskUserQuestion is a question, also in bypass; the answer goes back as its answers, a decline or abort denies', async () => {
+  test('claude: AskUserQuestion is a question, also in bypass; the answer goes back as its answers, a decline or abort denies, an abort closes it', async () => {
     const rec = await Bun.file(fixturePath('claude-question.json')).json()
     const events: AdapterEvent[] = []
     const asked = new Map<string, (a: string[][] | null) => void>()
@@ -1245,6 +1247,7 @@ describe('questions', () => {
     ac.abort()
     expect(await r).toMatchObject({ behavior: 'deny' })
     expect(asked.size).toBe(0)
+    expect(events.filter((e) => e.type === 'ask_closed')).toEqual([{ type: 'ask_closed', id: 'toolu_3' }])
   })
 
   test('claude: an approval shows why the CLI asks; the tool runs with its own input', async () => {

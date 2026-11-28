@@ -265,6 +265,38 @@ test('codex: a terminal it polls, or its turn leaves running, is a background ta
   }) // its description the line its shell runs, its command whole
 })
 
+// codex 0.172 resolves a request itself (serverRequest/resolved: a non-blocking question, an ask its turn dropped): its
+// ask closes and gets no reply. One codex resolves at once (a3) gets none either, whether duckdock asked it yet or not.
+// One duckdock answers is replied to as ever.
+test('codex: a request codex resolved closes its ask, unanswered', async () => {
+  const file = join(await temp(), 'log')
+  const { a, log, done } = await fakeCodex(
+    { permission: 'ask' },
+    { FAKE_CODEX_TURN: 'codex-withdrawn.jsonl', FAKE_CODEX_LOG: file },
+  )
+  void a.send('hi')
+  await done
+  const c = log.filter((e) => 'id' in e && e.id === 'call_c').map((e) => e.type) // read before codex resolved it or not
+  expect(c.length ? c : ['approval_request', 'ask_closed']).toEqual(['approval_request', 'ask_closed'])
+  expect(
+    log
+      .filter((e) => e.type !== 'turn_started' && e.type !== 'turn_complete' && !('id' in e && e.id === 'call_c'))
+      .map((e) => [e.type, 'id' in e && e.id]),
+  ).toEqual([
+    ['approval_request', 'call_a'],
+    ['question', 'call_q'],
+    ['approval_request', 'call_b'],
+    ['ask_closed', 'call_q'],
+    ['ask_closed', 'call_a'],
+  ])
+  a.approve('call_b', 'allow')
+  await until(async () => (await jsonl(file)).some((m) => m.id === 'a2'))
+  expect((await jsonl(file)).filter((m) => ['a1', 'q1', 'a2', 'a3'].includes(m.id))).toEqual([
+    { id: 'a2', result: { decision: 'accept' } },
+  ])
+  await a.stop()
+})
+
 // codex 0.171 kills no terminal on an interrupt (unified exec outlives the turn): the interrupted turn leaves it a task,
 // and thread/backgroundTerminals/terminate stops it, its item/completed then ending the task as stopped.
 test('codex: stopTask kills a background terminal; its end reads stopped', async () => {

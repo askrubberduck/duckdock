@@ -146,7 +146,8 @@ const jsonl = async (f: string) =>
 
 // opencode() against fixtures/fake-opencode.ts replaying opencode-v2-question(-reject).jsonl, recorded live from a real
 // 2.2.5 serve: its question tool asks with form.created; a reply continues, a cancel ("dismissed") interrupts the turn.
-async function opencodeAsks(answers: string[][] | null) {
+// answers 'interrupt': the question is left to the chat's interrupt
+async function opencodeAsks(answers: string[][] | null | 'interrupt') {
   const d = await temp(),
     log = join(d, 'log'),
     bin = join(d, 'opencode')
@@ -169,7 +170,7 @@ async function opencodeAsks(answers: string[][] | null) {
       permission: 'ask',
       emit: (e) => (
         events.push(e),
-        e.type === 'question' && a.answer!(e.id, answers),
+        e.type === 'question' && (answers === 'interrupt' ? void a.interrupt() : a.answer!(e.id, answers)),
         e.type === 'turn_complete' && resolve()
       ),
       beforeTool: async () => {},
@@ -567,6 +568,20 @@ test("opencode ask: the approval, under the permission's own id, is answered onc
     prefix: ['echo'],
   })
   expect(reqs.filter((r) => r.path.includes('/permission/')).map((r) => r.body)).toEqual([{ decision: 'once' }])
+})
+
+// An ask or a form opencode closed itself (its own TUI answered it, an interrupt rejected it) closes in the chat; duckdock
+// sends no reply of its own.
+test('opencode: an ask or a form closed elsewhere is closed, unanswered or allowed', async () => {
+  const { log, reqs } = await fakeOpencode('ask', 'withdraw', { hold: 3 })
+  expect(
+    log.filter((e) => e.type !== 'turn_complete' && e.type !== 'approval_request' && e.type !== 'question'),
+  ).toEqual([
+    { type: 'ask_closed', id: 'per_a' },
+    { type: 'ask_closed', id: 'per_b', allowed: true }, // opencode's own allow: the call runs
+    { type: 'ask_closed', id: 'frm_w' },
+  ])
+  expect(reqs.filter((r) => r.path.includes('/permission/') || r.path.includes('/form/'))).toEqual([])
 })
 
 // shell asks external_directory, then shell, both under one tool call (source.id): each is its own approval.
@@ -1268,6 +1283,13 @@ describe('questions', () => {
     expect(no.reqs).toEqual([{ method: 'DELETE', path: `/api/session/ses_fake/form/${q.id}` }])
     expect(no.events.map((e) => e.type)).toContain('turn_complete') // opencode interrupts the turn
     expect(no.events.some((e) => e.type === 'assistant_text')).toBe(false)
+  })
+
+  test("opencode: an interrupt cancels the chat's open form and closes its question", async () => {
+    const { events, reqs } = await opencodeAsks('interrupt')
+    const q = events.find((e) => e.type === 'question')!
+    expect(events.filter((e) => e.type === 'ask_closed')).toEqual([{ type: 'ask_closed', id: 'id' in q ? q.id : '' }])
+    expect(reqs.map((r) => r.method)).toEqual(['DELETE'])
   })
 })
 

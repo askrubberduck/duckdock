@@ -76,11 +76,15 @@ function line(e: AgentEvent, agent?: string): string | null {
     case 'approval_resolved':
       return e.to
         ? `[plan handed off to chat ${e.to}]`
-        : `[approval: ${e.decision}]${e.message ? ` HUMAN: ${cut(e.message, MAX_ENTRY)}` : ''}`
+        : e.by === 'agent'
+          ? `[approval ${e.decision === 'deny' ? 'withdrawn by the agent' : 'allowed in the agent'}]`
+          : `[approval: ${e.decision}]${e.message ? ` HUMAN: ${cut(e.message, MAX_ENTRY)}` : ''}`
     case 'question':
       return `[question: ${cut(e.questions.map((q) => firstLine(q.text)).join('; '), 200)}]`
     case 'answered':
-      return `[answered: ${e.answers ? cut(firstLine(e.answers.map((a) => a.join(', ')).join('; ')), 200) : 'declined'}]`
+      return e.by === 'agent'
+        ? '[question withdrawn by the agent]'
+        : `[answered: ${e.answers ? cut(firstLine(e.answers.map((a) => a.join(', ')).join('; ')), 200) : 'declined'}]`
     case 'turn_start':
       return `--- turn ${e.turn} ---`
     case 'turn_end':

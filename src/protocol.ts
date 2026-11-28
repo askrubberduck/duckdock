@@ -442,7 +442,8 @@ export type AgentEvent =
   // that host, a copy of this chat); message,
   // the human's words with it (a deny's reason, an approval's note), shown on the plan and not as a user message of their own.
   // by: who answered when not the human: 'rule', the rule named by rule (rules.ts ruleText), message its why;
-  // 'reviewer', an auto chat's reviewer, risk its rating and message its why.
+  // 'reviewer', an auto chat's reviewer, risk its rating and message its why; 'agent', the agent closed the ask
+  // (ask_closed): withdrawn (deny), or allowed on its own side (allow).
   | {
       type: 'approval_resolved'
       id: string
@@ -450,7 +451,7 @@ export type AgentEvent =
       to?: SessionId
       host?: string
       message?: string
-      by?: 'rule' | 'reviewer'
+      by?: 'rule' | 'reviewer' | 'agent'
       rule?: string
       risk?: Risk
     }
@@ -458,7 +459,8 @@ export type AgentEvent =
   // question); the chat is needs-approval until answered. answers: per question, the chosen labels or the typed text
   // (custom); a secret question's answer is stored as "•••". null: declined.
   | { type: 'question'; id: string; questions: Question[] }
-  | { type: 'answered'; id: string; answers: string[][] | null }
+  // by 'agent': the agent withdrew the questions (ask_closed), answers null.
+  | { type: 'answered'; id: string; answers: string[][] | null; by?: 'agent' }
   | { type: 'turn_start'; turn: number }
   | {
       type: 'turn_end'
@@ -3735,6 +3737,10 @@ export type AdapterEvent =
   | { type: 'pending'; id: string; name: string }
   // retry: the adapter can confirm that the agent never took the prompt.
   | ({ type: 'usage_limit'; retry?: true } & Pick<Extract<AgentEvent, { type: 'usage_limit' }>, 'message' | 'resetAt'>)
+  // The agent withdrew an ask it emitted (codex's serverRequest/resolved, claude's aborted call, opencode's reply from
+  // elsewhere, antigravity's cancel); hostd closes it as answered by the agent. One already answered is no-op.
+  // allowed: an approval the agent's side allowed (opencode's own TUI): the call runs.
+  | { type: 'ask_closed'; id: string; allowed?: true }
   // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.
   | { type: 'turn_started' }
   // Plan limit windows (merged by label) and credits as the agent reported them mid-chat.

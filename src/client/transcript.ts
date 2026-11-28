@@ -303,7 +303,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         const a = tools.get(`ask:${e.id}`),
           x = tools.get(e.id) ?? subs.get(e.id)
         if (a) (c.items.splice(c.items.indexOf(a), 1), tools.delete(`ask:${e.id}`))
-        if (x) Object.assign(x, { ask: a?.ask ?? x.ask, decision: e.decision })
+        if (x) Object.assign(x, { ask: a?.ask ?? x.ask, decision: e.decision, ans: e })
       }
     }
     cur!.last = e.ts

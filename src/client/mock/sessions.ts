@@ -625,6 +625,15 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
                 },
               ],
               [0, { type: 'status', status: 'needs-approval' }],
+              // "ask withdraw": the agent withdraws them (hostd's ask_closed), works on and ends its turn
+              ...(text === 'ask withdraw'
+                ? ([
+                    [2000, { type: 'answered', id: `q${n}`, answers: null, by: 'agent' }],
+                    [0, { type: 'status', status: 'working' }],
+                    [600, { type: 'turn_end', turn: n }],
+                    [0, { type: 'status', status: 'idle' }],
+                  ] as Step[])
+                : []),
             ] as Step[])
           : ([
               // "todos …": the agent's task list, one item done and the next in progress ("todos done": all done)
