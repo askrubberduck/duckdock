@@ -392,6 +392,8 @@ export const shortModel = (id: string) =>
 // the agent loses with it.
 export const mcpText = (x: McpTrouble) =>
   x.state === 'auth' ? 'mcp.auth' : x.name === 'duckdock' ? 'mcp.ownFailed' : ('mcp.failed' as const)
+// A troubled server's name in the chat's one MCP line, the app's strip and the TUI's hint row.
+export const mcpName = (x: McpTrouble) => (x.state === 'auth' ? `${x.name} ${t('mcp.authShort')}` : x.name)
 // turnFoot's prev by a turn_end's seq: the latest earlier turn_end's model. A turn a stop cut has no turn_end and
 // counts for nothing.
 export function prevModels(es: readonly SessionEvent[]) {

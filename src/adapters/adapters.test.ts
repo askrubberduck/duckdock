@@ -393,8 +393,10 @@ test("each agent's MCP server states map to one shape", () => {
       { name: 'c', status: 'needs-auth' },
       { name: 'd', status: 'pending' },
       { name: 'e', status: 'disabled' },
+      { name: 'claude.ai Gmail', status: 'needs-auth' }, // the account's connector: signed in on claude.ai
+      { name: 'claude.ai Notion', status: 'failed' },
     ]).map((x) => x.state),
-  ).toEqual(['ok', 'failed', 'auth', 'starting', 'ok'])
+  ).toEqual(['ok', 'failed', 'auth', 'starting', 'ok', 'ok', 'failed'])
   expect(claudeMcp([{ name: 'b', status: 'failed', error: 'spawn ENOENT' }])[0]).toEqual({
     name: 'b',
     state: 'failed',

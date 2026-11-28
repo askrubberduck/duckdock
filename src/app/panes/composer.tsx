@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
 // The composer under the chat (or All changes): a new chat's with its agent, model and permission, or the chat's;
 // and the missing-agent banner over it.
-import type { Dispatch, SetStateAction } from 'react'
+import { Fragment, type Dispatch, type SetStateAction } from 'react'
 
 import { AGENT_TRAITS, canSteerQueued } from '../../agents.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
-import { mcpText } from '../../client/look.ts'
+import { mcpName, mcpText } from '../../client/look.ts'
 import { canInterrupt, notifyError, wsLabel, type Key } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
@@ -248,28 +248,37 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
       strip={
         <>
           {cur.session.newSettings && <div className="strip-note">{t('chat.newSettings')}</div>}
-          {cur.session.mcp?.map((x) => (
-            <div
-              key={x.name}
-              className="strip-note warn"
-              title={x.error}
-            >
-              {t(mcpText(x), { name: x.name })}{' '}
-              <button
-                className="link"
-                disabled={!cur.host.connected}
-                onClick={() =>
-                  x.state === 'auth'
-                    ? void mcpLogin(cur.host.name, cur.session, x.name)
-                    : void call(cur.host.name, 'session.mcpRestart', { session: cur.session.id, server: x.name }).catch(
-                        notifyError,
-                      )
-                }
-              >
-                {t(x.state === 'auth' ? 'mcp.signIn' : 'mcp.restart')}
-              </button>
+          {!!cur.session.mcp?.length && (
+            <div className="strip-note warn">
+              {'MCP: '}
+              {cur.session.mcp.map((x, i) => (
+                <Fragment key={x.name}>
+                  {i > 0 && ', '}
+                  <button
+                    className="link"
+                    disabled={!cur.host.connected}
+                    title={[
+                      t(mcpText(x), { name: x.name }),
+                      x.error,
+                      t(x.state === 'auth' ? 'mcp.signIn' : 'mcp.restart'),
+                    ]
+                      .filter(Boolean)
+                      .join('\n')}
+                    onClick={() =>
+                      x.state === 'auth'
+                        ? void mcpLogin(cur.host.name, cur.session, x.name)
+                        : void call(cur.host.name, 'session.mcpRestart', {
+                            session: cur.session.id,
+                            server: x.name,
+                          }).catch(notifyError)
+                    }
+                  >
+                    {mcpName(x)}
+                  </button>
+                </Fragment>
+              ))}
             </div>
-          ))}
+          )}
           <RunningStrip
             client={client}
             host={cur.host.name}

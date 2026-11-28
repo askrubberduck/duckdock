@@ -714,14 +714,15 @@ export const bashPrefix = (us: PermissionUpdate[] | undefined) => {
   return undefined
 }
 // The MCP servers as claude reports them (init's mcp_servers, mcpServerStatus): needs-auth waits for a sign-in,
-// pending is starting, connected and disabled are no trouble.
+// pending is starting, connected and disabled are no trouble. A claude.ai connector's sign-in is the account's, on
+// claude.ai (`claude mcp login` cannot do it): no trouble of the chat's.
 export const claudeMcp = (ss: readonly { name: string; status: string; error?: string }[]): McpServer[] =>
   ss.map((x) => ({
     name: x.name,
     state:
       x.status === 'failed'
         ? 'failed'
-        : x.status === 'needs-auth'
+        : x.status === 'needs-auth' && !x.name.startsWith('claude.ai ')
           ? 'auth'
           : x.status === 'pending'
             ? 'starting'
