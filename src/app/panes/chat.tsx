@@ -381,11 +381,9 @@ export const chatBody = (
                               value={{
                                 keyed: held?.id,
                                 act: (id, deliver) =>
-                                  void run(
-                                    call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver }),
-                                  ),
+                                  run(call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver })),
                                 edit: (id, text) =>
-                                  void run(
+                                  run(
                                     call(cur.host.name, 'session.deliver', {
                                       session: cur.session.id,
                                       id,

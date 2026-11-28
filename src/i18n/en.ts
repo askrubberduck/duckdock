@@ -2055,6 +2055,7 @@ export const en = {
   'msg.to': 'to chat',
   'msg.waiting': 'waiting for you',
   'msg.deliver': 'Deliver',
+  'msg.delivering': 'Delivering…',
   'msg.discard': 'Discard',
   'msg.delivered': 'delivered',
   'msg.discarded': 'discarded',

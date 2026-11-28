@@ -749,7 +749,12 @@ function From({ i, link }: { i: Extract<Item, { k: 'user' }>; link?: Link }) {
 // How the open chat resolves a pending message (session.deliver); absent: its buttons are off. keyed: the one y / n answer.
 // edit: a returned answer's Edit, its text into this chat's composer, the card discarded.
 export const Deliver = createContext<
-  { keyed?: string; act: (id: string, deliver: boolean) => void; edit?: (id: string, text: string) => void } | undefined
+  | {
+      keyed?: string
+      act: (id: string, deliver: boolean) => Promise<unknown>
+      edit?: (id: string, text: string) => Promise<unknown>
+    }
+  | undefined
 >(undefined)
 
 // A message from another chat, held for the user: its text and Deliver / Discard; once resolved, one line. Sent from
@@ -758,6 +763,12 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
   const deliver = useContext(Deliver),
     off = useContext(HostDown),
     keys = deliver?.keyed === i.e.id
+  // The call in flight: hostd answers once the agent took the message, which can take its start or its turn.
+  const [busy, setBusy] = useState<'deliver' | 'edit' | 'discard' | null>(null)
+  const act = (b: NonNullable<typeof busy>, f: () => Promise<unknown> | undefined) => {
+    setBusy(b)
+    void Promise.resolve(f()).finally(() => setBusy(null))
+  }
   const e = i.e,
     { text: said, role } = msgState(i.end)
   if (e.type === 'message_sent') {
@@ -806,25 +817,25 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
       <div className="actions">
         <button
           className="primary sm"
-          disabled={off || !deliver}
-          onClick={() => deliver?.act(e.id, true)}
+          disabled={off || !deliver || !!busy}
+          onClick={() => act('deliver', () => deliver?.act(e.id, true))}
         >
-          {t('msg.deliver')}
+          {busy === 'deliver' ? t('msg.delivering') : t('msg.deliver')}
           {keys && <kbd>y</kbd>}
         </button>
         {e.returned && (
           <button
             className="sm"
-            disabled={off || !deliver?.edit}
-            onClick={() => deliver?.edit?.(e.id, e.text)}
+            disabled={off || !deliver?.edit || !!busy}
+            onClick={() => act('edit', () => deliver?.edit?.(e.id, e.text))}
           >
             {t('msg.edit')}
           </button>
         )}
         <button
           className="sm"
-          disabled={off || !deliver}
-          onClick={() => deliver?.act(e.id, false)}
+          disabled={off || !deliver || !!busy}
+          onClick={() => act('discard', () => deliver?.act(e.id, false))}
         >
           {t('msg.discard')}
           {keys && <kbd>n</kbd>}

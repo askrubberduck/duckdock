@@ -627,7 +627,7 @@ test('held messages: only the one y / n answer shows the keys', () => {
   const html = renderToString(
     createElement(
       Deliver.Provider,
-      { value: { keyed: 'm2', act: () => {} } },
+      { value: { keyed: 'm2', act: async () => {} } },
       createElement(Chat, {
         k: 'h/s',
         agent: 'claude',

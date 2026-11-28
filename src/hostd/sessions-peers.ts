@@ -254,6 +254,8 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     async deliver(p: Params<'session.deliver'>): Promise<{}> {
       const s = must(p.session)
       const m = db.waiting(s.id).find((e) => (p.id === undefined ? !delivering.has(e.id) : e.id === p.id))
+      // A second Deliver while the agent has not taken it yet (a start, a busy turn): it is on its way already.
+      if (m && p.deliver && delivering.has(m.id)) return {}
       if (!m || delivering.has(m.id))
         throw new Error(
           p.id === undefined

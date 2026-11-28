@@ -2064,6 +2064,7 @@ export const ru: Record<keyof typeof en, string> = {
   'msg.to': 'в чат',
   'msg.waiting': 'ждёт вас',
   'msg.deliver': 'Доставить',
+  'msg.delivering': 'Доставляется…',
   'msg.discard': 'Отклонить',
   'msg.delivered': 'доставлено',
   'msg.discarded': 'отклонено',
