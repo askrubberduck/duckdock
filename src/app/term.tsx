@@ -64,6 +64,7 @@ export function Term({
   onExit,
   onSettle,
   onText,
+  keys,
 }: {
   client: ReturnType<typeof createWsClient>
   host: string
@@ -73,6 +74,7 @@ export function Term({
   onExit: (code: number) => void
   onSettle?: () => void
   onText?: (s: string) => void
+  keys?: { current: ((d: string) => void) | null } // set to the session's input, for a caller's own keys (^C)
 }) {
   const el = useRef<HTMLDivElement>(null)
   const ref = useRef<{ term: Terminal; fit: FitAddon } | null>(null)
@@ -117,7 +119,7 @@ export function Term({
       exit.current(code)
     }
     client.openPty(host, argv, term.cols, term.rows, onData, onPtyExit, relay).then(
-      (p) => (disposed ? p.close() : (pty.current = p)),
+      (p) => (disposed ? p.close() : ((pty.current = p), keys && (keys.current = (d) => p.write(d)))),
       (e) => onPtyExit((disposed || term.write(`\x1b[31m${e?.message ?? e}\x1b[0m\r\n`), -1)), // a closed tab's exit too
     )
     const copy = () => {
@@ -168,6 +170,7 @@ export function Term({
       window.removeEventListener('mouseup', onUp)
       subs.forEach((s) => s.dispose())
       pty.current?.close()
+      if (keys) keys.current = null
       term.dispose()
     }
   }, [])

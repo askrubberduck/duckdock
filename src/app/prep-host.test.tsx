@@ -5,8 +5,10 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
 import { state } from '../client/store.ts'
+import { t } from '../i18n/index.ts'
 import { all, settle } from './factory-harness.tsx'
 import type { Checks } from './hostform.tsx'
+import { text } from './phone-harness.tsx'
 import { PrepHost } from './prep-host.tsx'
 import { Term } from './term.tsx'
 
@@ -78,6 +80,81 @@ test('Prepare server, installation only: packages, add, then the kit put for thi
     ['local', 'kit.review', { name: 'staging-setup' }],
     ['local', 'kit.approve', { name: 'staging-setup', exec: 'e'.repeat(64) }],
   ])
+  await act(async () => r.renderer.destroy())
+  state.hosts = had
+})
+
+// "Tailscale and installation from Settings": Stop cuts the session with ^C and runs nothing after it; Retry opens a new
+// session and goes on; a tailnet route that fails keeps the HostName, and Check again moves it once the route passes.
+test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes on Check again', async () => {
+  const had = state.hosts
+  state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
+  const sent: unknown[][] = [],
+    typed: string[] = [],
+    moved: string[] = []
+  let routes = 0
+  const client = {
+    call: async (host: string, m: string, p: unknown) => {
+      sent.push([host, m, p])
+      if (m === 'kit.list') return { dir: '/k', kits: [] }
+      if (m === 'blob.write') return { token: 'tk' }
+      if (m === 'kit.put') return { name: 'staging-setup' }
+      if (m === 'kit.review') return { name: 'staging-setup', from: null, to: { exec: 'e'.repeat(64) } }
+      return {}
+    },
+    prepArgv: async () => ({ argv: ['ssh', '-tt', 'staging', 'cmd'] }),
+    setupKit: async () => ({ toml: 'name = "staging-setup"', install: null, data: 'AAAA' }),
+    tailnetName: async () => ({ name: 'staging.tail.ts.net' }),
+    checkSsh: async () => ++routes > 1, // the first route check fails
+    setSshHost: async (_: string, raw: string) => void moved.push(raw),
+    on: () => () => {},
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = PrepHost({
+      client,
+      alias: 'staging',
+      target: { alias: 'staging' },
+      base: async () => 'Host staging\n  HostName 10.0.9.40',
+      check,
+      login: 'deploy',
+      identity: '~/.ssh/deploy_ed25519',
+      close: () => {},
+    })
+    return <text>prep</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await settle(r)
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
+  const button = (label: string) => find((e) => e.type === 'button' && text(e.props.children) === label)
+  const kitPuts = () => sent.filter((x) => x[1] === 'kit.put').length
+  await act(async () =>
+    find((e) => e.props['aria-label'] === t('prep.part.tailscale'))!.props.onChange({ target: { checked: true } }),
+  )
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await settle(r)
+  // Stop: ^C to the session, which exits 130; the run ends stopped, with no kit after it
+  const first = find((e) => e.type === Term)!
+  first.props.keys.current = (d: string) => void typed.push(d)
+  await act(async () => button(t('prep.stop'))!.props.onClick())
+  expect(typed).toEqual(['\x03'])
+  await act(async () => first.props.onExit(130))
+  await settle(r, 50)
+  expect(all(el).some((e) => text(e.props?.children) === t('prep.stopped'))).toBe(true)
+  expect(kitPuts()).toBe(0)
+  // Retry: a new session; the kit goes on, the first route check fails and keeps the HostName
+  await act(async () => button(t('prep.retry'))!.props.onClick())
+  await settle(r)
+  const second = find((e) => e.type === Term)!
+  expect(second.key).not.toBe(first.key)
+  await act(async () => second.props.onExit(0))
+  await settle(r, 50)
+  expect(kitPuts()).toBe(1)
+  expect(moved).toEqual([])
+  // Check again: the route passes, the HostName moves to the tailnet name
+  await act(async () => button(t('prep.recheck'))!.props.onClick())
+  await settle(r, 50)
+  expect(moved).toEqual(['Host staging\n  HostName staging.tail.ts.net'])
   await act(async () => r.renderer.destroy())
   state.hosts = had
 })
