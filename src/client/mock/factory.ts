@@ -50,7 +50,7 @@ import type {
   SessionId,
 } from '../../protocol.ts'
 import { wilson } from '../../stats.ts'
-import { onLineOf, rankOf, readyRowOf } from '../../tickets-shared.ts'
+import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../tickets-shared.ts'
 import { factoryItem } from '../lane-fixture.ts'
 import { escapable, reworkOk } from '../lane.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
@@ -654,13 +654,14 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
       // hostd's: at its place, before checked again; gone, last; one at the gate or blocked keeps none (notes)
       const place = (i: FactoryItem): Result<'factory.enqueue'> => {
-        if (before === undefined || i.key === before) return { items: [i], skipped: [] }
+        if (before === undefined) return { items: [i], skipped: [] }
         if (i.state !== 'queued' || i.blocked)
           return {
             items: [i],
             skipped: [],
             notes: [{ key: i.key, why: i.blocked ? 'blocked' : 'gate' }],
           }
+        if (i.key === before) return { items: [i], skipped: [] }
         const here = before === null || queue().some((x) => x.key === before)
         for (const x of rerank(queue(), i.key, here ? before : null) ?? [])
           queue().find((y) => y.key === x.key)!.rank = x.rank
@@ -670,13 +671,14 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           ...(!here && before && { notes: [{ key: i.key, why: 'gone' as const, before }] }),
         }
       }
-      const v = mockView(p.key),
-        open = v.children?.filter((x) => x.category === 'todo' || x.category === 'started')
-      if (open) {
+      const v = mockView(p.key)
+      if (v.children?.length) {
         // an epic: its open children, each as its own enqueue
-        const items: FactoryItem[] = [],
+        const open = v.children.filter(ticketOpen),
+          items: FactoryItem[] = [],
           skipped: { key: string; reason: string }[] = [],
           notes: PlaceNote[] = []
+        if (!open.length) throw new Error(`${p.key.toUpperCase()} is an epic with no open tickets`)
         for (const x of open)
           try {
             const r = cx.call(host, 'factory.enqueue', { ...p, key: x.key })
@@ -693,39 +695,67 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (asked) mods().hubAsk(host, asked.epoch, asked.hub, asked.origin, p.key.toUpperCase(), p.hub !== undefined)
       try {
         const old = fItems.find((i) => i.project === p.project && i.key === p.key)
-        // at the gate: the human's go (hostd's put, gated)
-        if (old && GATE.includes(old.state)) return (fMove(old, 'queued', HUMAN, 'the human'), place(old))
+        // hostd's read of the ticket (readOf): open, its kind one of the project's, its criteria; a fact failed: its
+        // why (regate's). The mock does not check a blockers cycle (hostd's cycleOf reads the line's rows).
+        const read = (): { t: ReturnType<typeof readOf>; why?: never } | { t?: never; why: FactoryWhy } => {
+          try {
+            return { t: readOf(kindsFrom(cx.call(host, 'settings.get', { project: p.project }).effective.factory), v) }
+          } catch (e) {
+            return {
+              why: because('notReady', { fact: (e as { fact?: string }).fact ?? 'ticket', text: (e as Error).message }),
+            }
+          }
+        }
+        const { t, why } = read()
+        const facts = (t: ReturnType<typeof readOf>) => ({
+          kind: t.kind,
+          ...(t.done === 'document' && { doc: true as const }),
+          prompt: t.prompt,
+          url: t.url,
+          parent: t.parent,
+          parentTitle: t.parent_title,
+          blockedBy: t.blockers,
+          blocked: !!t.blockers.length,
+        })
+        const row = (i: FactoryItem) => ({ project: p.project, key: p.key, run: i.run, ts: Date.now(), p: null })
+        // at the gate (hostd's put, gated): its ticket read again; a fact failed, it stays, its why journaled once a
+        // change; else the human's go
+        if (old && GATE.includes(old.state)) {
+          if (!why) return (Object.assign(old, facts(t)), fMove(old, 'queued', HUMAN, 'the human'), place(old))
+          const text = whyText(why)
+          if (text !== old.reason) {
+            fLog.push({ ...row(old), from: old.state, to: old.state, reason: text, by: null })
+            Object.assign(old, { why, reason: text, updatedAt: Date.now() })
+          }
+          if (old.state === 'deferred') fMove(old, 'proposed', why)
+          return place(old)
+        }
         if (old && !OFF_LINE.includes(old.state)) throw new Error(`${p.key} is on the line already`)
         if (old?.report)
           throw new Error(
             `${p.key} waits for you to see its acceptance by ${String(old.acceptedBy).replace(/^role:/, '')}`,
           )
-        // hostd's read of the ticket: open, its kind one of the project's, its criteria
-        const t = readOf(kindsFrom(cx.call(host, 'settings.get', { project: p.project }).effective.factory), v)
-        const i = factoryItem(p.project, p.key, 'queued', Date.now(), {
-          kind: t.kind,
-          ...(t.done === 'document' && { doc: true as const }),
-          prompt: t.prompt,
-          url: t.url,
-          run: (old?.run ?? 0) + 1,
-          parent: t.parent,
-          parentTitle: t.parent_title,
-          blockedBy: t.blockers,
-          blocked: !!t.blockers.length,
-          rank: old?.rank ?? rankOf(v.ticket), // hostd's atGate
-        })
+        const run = (old?.run ?? 0) + 1,
+          rank = old?.rank ?? rankOf(v.ticket) // hostd's atGate
+        // a fact failed: hostd's put and regate, at the gate with why, journaled
+        const i = why
+          ? factoryItem(p.project, p.key, 'proposed', Date.now(), {
+              prompt: draftOf(v),
+              url: v.ticket.url,
+              run,
+              rank,
+              why,
+            })
+          : factoryItem(p.project, p.key, 'queued', Date.now(), { ...facts(t), run, rank })
         fItems.splice(0, fItems.length, ...fItems.filter((x) => x.project !== p.project || x.key !== p.key), i)
-        fLog.push({
-          project: p.project,
-          key: p.key,
-          run: i.run,
-          ts: Date.now(),
-          from: null,
-          to: 'queued',
-          reason: null,
-          by: 'the human',
-          p: null,
-        })
+        fLog.push(
+          ...(why
+            ? [
+                { ...row(i), from: null, to: 'proposed' as const, reason: null, by: null },
+                { ...row(i), from: 'proposed' as const, to: 'proposed' as const, reason: i.reason, by: null },
+              ]
+            : [{ ...row(i), from: null, to: 'queued' as const, reason: null, by: 'the human' }]),
+        )
         return place(i)
       } catch (e) {
         // hostd's drop: no item on the line, the claim freed

@@ -239,7 +239,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (!proj) throw new Error(`no project ${p.project}`)
       if (p.mode === 'worktree' && !proj.git) throw new Error(`not a git repo root: ${proj.path}`)
       if (p.mode === 'folder' && h.workspaces.some((w) => w.projectId === proj.id && w.mode === 'folder'))
-        throw new Error('already has a folder workspace')
+        throw new Error(`project ${proj.name} already has a folder workspace`)
       const id = rid()
       const duck = DUCKS.find((d) => !h.workspaces.some((w) => w.projectId === proj.id && w.name === d)) ?? id // hostd's duckName, roughly
       let branch = p.mode === 'worktree' ? (p.branch ?? `dd/${p.name ?? duck}`) : null

@@ -26,6 +26,7 @@ parityCases('mock', async () => {
         if (!edited.has(key)) edited.set(key, (await t.view(key)).body)
         await t.edit(key, { body })
       },
+      epic: async () => 'ENG-149', // seeded: its one ticket done
     }),
     offQueue: async () => ({
       call: (m, p) => c.call('local', m, p),

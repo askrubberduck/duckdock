@@ -65,6 +65,15 @@ const baseView = (key: string): TicketView => {
       children: MOCK_TICKETS.slice(0, 2),
       fetchedAt: Date.now(),
     }
+  // an epic whose tickets are all done: the line has nothing of it to put on
+  if (key === 'ENG-149')
+    return {
+      ticket: ticket('ENG-149', 'Cookie hardening', 'In Progress', 'started', 53),
+      body: 'The session cookie, hardened.',
+      comments: [],
+      children: [ticket('ENG-137', 'Harden the session cookie flags', 'Done', 'done', 52)],
+      fetchedAt: Date.now(),
+    }
   // done: the listing has it no more (open tickets only), its merged PR's card still reads it
   if (key === 'ENG-137')
     return {

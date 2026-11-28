@@ -10,8 +10,9 @@ export interface Side {
   repo(): Promise<string> // a git repo with a commit, not yet a project
   dirty(w: Workspace): Promise<void> // uncommitted changes in its tree
   working(session: string): Promise<void> // till the chat is mid-turn (its agent never ends the turn)
-  // a project on the factory line, and a ticket its tracker reads
-  line(): Promise<{ project: ProjectId; ticket(key: string, body: string): Promise<void> }>
+  // a project on the factory line, and a ticket its tracker reads (its body as given); epic: an epic's key whose
+  // tickets are all done
+  line(): Promise<{ project: ProjectId; ticket(key: string, body: string): Promise<void>; epic(): Promise<string> }>
   // a line's project with an item blocked by an open ticket and one at pr; call: its host's (a line that builds)
   offQueue(): Promise<{ call: Side['call']; project: ProjectId; blocked: string; pr: string }>
   stop(): Promise<void>
@@ -35,11 +36,14 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     })
 
   on('a folder workspace takes no PR; the feed refuses an unknown project', async (s) => {
-    const project = (await s.call('project.add', { path: await s.repo() })).id
+    const { id: project, name } = await s.call('project.add', { path: await s.repo() })
     expect(await refusal(s.call('workspace.create', { project, mode: 'folder', pr: 1 }))).toBe(
       'pr takes a worktree workspace and no branch',
     )
     await s.call('workspace.create', { project, mode: 'folder' })
+    expect(await refusal(s.call('workspace.create', { project, mode: 'folder' }))).toBe(
+      `project ${name} already has a folder workspace`,
+    )
     expect(await refusal(s.call('board.say', { project: asProjectId('nope'), text: 'hi' }))).toBe('no project nope')
   })
 
@@ -94,6 +98,60 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     expect(await order()).toEqual(['ENG-142', 'API-88'])
     expect(await refusal(s.call('factory.rank', { project, key: 'ENG-999', before: null }))).toBe(
       `no factory item ENG-999 in project ${project}`,
+    )
+  })
+
+  // The human's decision (2026-11-28): a ticket whose Kind the project lacks goes to the gate with why, not refused.
+  // Each fact readOf checks does so; an item at the gate is read again on the human's go.
+  const rows = async (s: Side, project: ProjectId, key: string) =>
+    (await s.call('factory.list', { project })).log
+      .filter((x) => x.key === key && x.to === 'proposed')
+      .map((x) => x.reason)
+  const gated = async (s: Side, project: ProjectId, key: string, fact: RegExp) => {
+    const { items } = await s.call('factory.enqueue', { project, key })
+    const i = (await s.call('factory.list', { project })).items.find((x) => x.key === key)
+    expect([items[0]?.state, items[0]?.why?.code, items[0]?.reason, i?.reason]).toEqual([
+      'proposed',
+      'notReady',
+      expect.stringMatching(fact),
+      items[0]?.reason,
+    ])
+    return items[0]!.reason!
+  }
+
+  on('enqueue puts a ticket of an unknown Kind or no criteria at the gate, not ready, journaled', async (s) => {
+    const l = await s.line(),
+      project = l.project
+    await l.ticket('ENG-142', 'Kind: nope\n\n## Acceptance criteria\n- ok')
+    const kind = await gated(s, project, 'ENG-142', /^not ready: kind: ENG-142's Kind must be one of \w/)
+    expect(await rows(s, project, 'ENG-142')).toEqual([null, kind])
+    await l.ticket('API-88', 'Kind: code\n\nNo list.')
+    const none = await gated(s, project, 'API-88', /^not ready: criteria: API-88 has no list under/)
+    expect(await rows(s, project, 'API-88')).toEqual([null, none])
+  })
+
+  on(
+    're-enqueue reads a gated ticket again: a failed fact keeps it at the gate, journaled once a change',
+    async (s) => {
+      const l = await s.line(),
+        project = l.project
+      await l.ticket('ENG-142', 'Kind: nope\n\n## Acceptance criteria\n- ok')
+      const kind = await gated(s, project, 'ENG-142', /^not ready: kind: /)
+      expect(await gated(s, project, 'ENG-142', /^not ready: kind: /)).toBe(kind)
+      expect(await rows(s, project, 'ENG-142')).toEqual([null, kind]) // the same why: no row
+      await l.ticket('ENG-142', 'Kind: code\n\nNo list.')
+      const none = await gated(s, project, 'ENG-142', /^not ready: criteria: /)
+      expect(await rows(s, project, 'ENG-142')).toEqual([null, kind, none])
+      await l.ticket('ENG-142', 'Kind: code\n\n## Acceptance criteria\n- ok')
+      expect((await s.call('factory.enqueue', { project, key: 'ENG-142' })).items[0]?.state).toBe('queued')
+    },
+  )
+
+  on('enqueue refuses an epic whose tickets are all done', async (s) => {
+    const l = await s.line(),
+      key = await l.epic()
+    expect(await refusal(s.call('factory.enqueue', { project: l.project, key }))).toBe(
+      `${key} is an epic with no open tickets`,
     )
   })
 

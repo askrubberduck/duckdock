@@ -1,26 +1,13 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { tuiHarness } from './tui-harness.ts'
 
 const { home, until, keys, onPr42 } = tuiHarness()
-// $VISUAL: a script doing what <home>/mode says to the ticket's file; race also changes the ticket in the (mock)
-// tracker meanwhile, as someone else would.
-mkdirSync(join(home, 'duckdock-mock'), { recursive: true })
-const mode = (m: string) => writeFileSync(join(home, 'mode'), m)
+// $VISUAL: a script that keeps what it was given and saves an edit.
 const editor = join(home, 'edit.sh')
-writeFileSync(
-  editor,
-  `#!/bin/sh
-cp "$1" "${home}/seen"
-case $(cat "${home}/mode") in
-  save) printf 'Fix the loop, edited\\n\\nNew body\\n' > "$1" ;;
-  empty) : > "$1" ;;
-  race) printf '{"ENG-142":{"title":"Theirs"}}' > "${home}/duckdock-mock/tracker.json"; printf 'Mine\\n\\nx\\n' > "$1" ;;
-esac
-`,
-)
+writeFileSync(editor, `#!/bin/sh\ncp "$1" "${home}/seen"\nprintf 'Fix the loop, edited\\n\\nNew body\\n' > "$1"\n`)
 chmodSync(editor, 0o755)
 
 const HINT = 'e edit · m comment · v move · l link · t new ticket'
@@ -45,22 +32,15 @@ async function press(k: string, what: string, ok: (s: string) => boolean) {
   }
 }
 
-// e (DD-77): the ticket as one file in $VISUAL on the host, the title first; saved, it is written; an empty file
-// cancels; a ticket changed in the tracker meanwhile is not written, what changed said.
+// e (DD-77) in a real terminal: the TUI suspends for $VISUAL and resumes on its page, the edit saved. The cancel
+// and the tracker race are app-ticket-edit.test.tsx's, in-process.
 test.skipIf(!Bun.which('tmux'))(
-  'the ticket page edits in $VISUAL: saves, cancels on an empty file, stops on a tracker change',
+  'the ticket page hands the terminal to $VISUAL and takes it back',
   async () => {
-    mode('empty')
     await onPr42('T', `VISUAL=${editor}`)
     await page()
-    await press('e', 'the cancel said', (s) => s.includes('Edit canceled: the file was empty'))
-    expect(await Bun.file(join(home, 'seen')).text()).toStartWith('Fix the login redirect loop\n\nKind: code\n') // the title, then the description
-    mode('save')
     await press('e', 'the save said', (s) => s.includes('Saved ENG-142'))
-    mode('race')
-    await press('e', 'the stop said', (s) =>
-      s.includes('ENG-142 changed in the tracker since you opened it, nothing was written: title'),
-    )
+    expect(await Bun.file(join(home, 'seen')).text()).toStartWith('Fix the login redirect loop\n')
   },
   45_000,
 )
