@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
 // Shared host load block (1-to-1 in Resources, Factory › Hosts and Settings › System):
-// fixed-column header (■ DD | Overall) + CPU, MEM and optional GPU rows with composite segments, sparkline and HOT.
+// fixed-column header (■ DD | Overall) + CPU, MEM and optional GPU rows with composite ticks, sparkline and HOT.
 import { LOAD_HISTORY, loadCells, loadHistory } from '../../client/system.ts'
 import { t } from '../../i18n/index.ts'
 import type { HostLoad as HostLoadData } from '../../protocol.ts'
+import { heatStyle } from './gauge.tsx'
 
 const W = 54,
   H = 15
@@ -92,10 +93,11 @@ export function HostLoad({ hist }: { hist: readonly HostLoadData[] }) {
             aria-valuemax={100}
             aria-valuenow={Math.round(r.allShare * 100)}
           >
-            {loadCells(r.ownShare, r.allShare, 20).map((c, i) => (
+            {loadCells(r.ownShare, r.allShare, 20).map(({ c, heat }, i) => (
               <i
                 key={i}
-                className={c === 'off' ? undefined : c === 'half' ? 'all half' : c}
+                className={c === 'off' ? undefined : c === 'half' ? 'on half' : c === 'all' ? 'on' : c}
+                style={c === 'own' ? undefined : heatStyle(heat)}
               />
             ))}
           </div>

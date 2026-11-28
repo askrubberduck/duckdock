@@ -1,7 +1,10 @@
 /** @jsxImportSource react */
-import { BAR_GRID, gaugeCells, paceCells, type Cell } from '../../client/models.ts'
+import type { CSSProperties } from 'react'
 
-// The usage figures: a percent on the seven-segment face (DSEG7, its unlit "8"s under it), and the segmented gauge.
+import { BAR_TICKS, gaugeTicks } from '../../client/models.ts'
+import { WINDOW_AT } from '../../client/store.ts'
+
+// The usage figures: a percent on the seven-segment face (DSEG7, its unlit "8"s under it), and the tick gauge.
 
 const known = (x: number | null) => (x !== null && Number.isFinite(x) ? x : null)
 
@@ -43,30 +46,39 @@ function LcdText({
   )
 }
 
-// A gauge of slanted segments, groups × per: lit up to pct, the segment pct falls inside lit at half. pace (0..1, the
-// window's time passed) lights a time line under it, a group a unit (an hour, a day), its current one at half.
-// mark (0..1): a tick, where the context compacts.
+// A tick's colour by its heat (client gaugeTicks): fg, blending to warn at 1, to err at 2; undefined: fg.
+export const heatStyle = (h: number) =>
+  h <= 0
+    ? undefined
+    : ({
+        '--h':
+          h >= 2
+            ? 'var(--err)'
+            : h < 1
+              ? `color-mix(in srgb, var(--warn) ${Math.round(h * 100)}%, var(--fg))`
+              : `color-mix(in srgb, var(--err) ${Math.round((h - 1) * 100)}%, var(--warn))`,
+      } as CSSProperties)
+
+// A gauge of n thin ticks: lit up to pct, the tick pct falls inside at half, each coloured by its position (at: the
+// warn and err thresholds). mark (0..1): the accent tick, where the context compacts or the window's time is now.
 export function Gauge({
   pct,
   label,
-  groups = BAR_GRID.groups,
-  per = BAR_GRID.per,
-  pace,
+  n = BAR_TICKS,
+  at = WINDOW_AT,
   mark,
   markTip,
   className,
 }: {
   pct: number | null
   label: string
-  groups?: number
-  per?: number
-  pace?: number | null
-  mark?: number
+  n?: number
+  at?: readonly [number, number]
+  mark?: number | null
   markTip?: string
   className?: string
 }) {
   const p = known(pct)
-  const on = (c: Cell) => (c === 'on' ? 'on' : c === 'half' ? 'on half' : undefined)
   return (
     <span
       className={className ? `gauge ${className}` : 'gauge'}
@@ -76,35 +88,14 @@ export function Gauge({
       aria-valuemax={100}
       aria-valuenow={p ?? undefined}
     >
-      <span className="gauge-segs">
-        {gaugeCells(p, { groups, per }).map((g, i) => (
-          <span key={i}>
-            {g.map((c, j) => (
-              <i
-                key={j}
-                className={on(c)}
-              />
-            ))}
-          </span>
-        ))}
-        {mark !== undefined && mark < 1 && (
-          <b
-            className="gauge-mark"
-            style={{ left: `${mark * 100}%` }}
-            title={markTip}
-          />
-        )}
-      </span>
-      {pace != null && (
-        <span className="gauge-time">
-          {paceCells(pace, groups).map((c, g) => (
-            <i
-              key={g}
-              className={on(c)}
-            />
-          ))}
-        </span>
-      )}
+      {gaugeTicks(p, n, at, mark).map((k, i) => (
+        <i
+          key={i}
+          className={[k.on && 'on', k.half && 'half', k.mark && 'mark'].filter(Boolean).join(' ') || undefined}
+          style={heatStyle(k.heat)}
+          title={k.mark ? markTip : undefined}
+        />
+      ))}
     </span>
   )
 }

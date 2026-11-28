@@ -1,6 +1,6 @@
 import { TICK_MS } from '../client/clock.ts'
 import { MARK_LOOK, usd } from '../client/look.ts'
-import { gaugeCells, primaryWindows, windowLabel } from '../client/models.ts'
+import { primaryWindows, windowLabel } from '../client/models.ts'
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { type StatusField } from '../client/prefs.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
@@ -512,13 +512,11 @@ export interface Seg {
   level: string
 } // level: "", "warn", "err", "plan", "accent" (or main.tsx's "shell")
 export const SEP = ' · '
-// A usage gauge as text (client gaugeCells): its groups apart, █ lit, ▌ the one pct falls inside, ░ the rest.
-export const gaugeText = (pct: number | null, grid: { groups: number; per: number }) =>
-  gaugeCells(pct, grid)
-    .map((g) => g.map((c) => (c === 'on' ? '█' : c === 'half' ? '▌' : '░')).join(''))
-    .join(' ')
-export const bar = (pct: number, n = 5) =>
-  `▕${'█'.repeat(Math.round((Math.max(0, Math.min(100, pct)) / 100) * n)).padEnd(n, '░')}▏`
+// The status line's gauge: n ticks, ▮ lit, · the rest, in its segment's one colour.
+export const bar = (pct: number, n = 5) => {
+  const k = Math.round((Math.max(0, Math.min(100, pct)) / 100) * n)
+  return `▕${'▮'.repeat(k)}${'·'.repeat(n - k)}▏`
+}
 export function statusSegs(
   o: {
     fields: readonly StatusField[] // the human's order (prefs.ts readStatusLine), after the warnings

@@ -4054,9 +4054,6 @@ fieldset.host-page {
   gap: var(--sp-1-5);
   align-items: center;
 }
-.mini-meter .gauge {
-  width: 96px;
-}
 .mini-meter .lcd {
   font-size: 13px;
 }
@@ -4192,10 +4189,10 @@ button.auth-card b {
   padding: var(--sp-2) var(--sp-2) var(--sp-3) calc(var(--sp-2) + 48px);
   border-bottom: 1px solid var(--border);
 }
-/* a limit window: its name, gauge and percent; its pace and reset under the gauge */
+/* a limit window: its name, gauge, percent and reset in fixed columns, so the rows line up; its pace under the gauge */
 .meter-row {
   display: grid;
-  grid-template-columns: var(--label-w) minmax(80px, 1fr) 64px;
+  grid-template-columns: var(--label-w) 74px 52px 1fr;
   gap: 2px var(--sp-3);
   align-items: center;
 }
@@ -4206,18 +4203,15 @@ button.auth-card b {
   justify-self: end;
   font-size: 20px;
 }
+.meter-reset {
+  justify-self: end;
+}
 .meter-under {
   grid-column: 2 / -1;
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-2);
 }
 .meter-credits {
   padding-top: var(--sp-2);
   border-top: 1px dashed var(--border);
-}
-.gauge.thin .gauge-segs {
-  height: 6px;
 }
 /* The usage figures (ui/gauge.tsx). A percent on the seven-segment face (--font-seg), "%" in the sans. The unlit
    "888" is a zero-height block above the figure: it holds the width, so a figure never moves; it shows at .07. */
@@ -4249,61 +4243,47 @@ button.auth-card b {
   margin-left: 0.25em;
   color: var(--fg-muted);
 }
-/* The gauge: slanted segments grouped by the window's hours or days, the time line under them in the same groups. */
-.gauge {
-  display: grid;
+/* The gauge (ui/gauge.tsx) and the load bar (ui/host-load.tsx .segs): thin ticks, as wide as their count, never
+   stretched to the column. A lit tick takes its heat (--h, by its position), else --fg; the mark is the accent, 2px
+   taller than the bar. */
+.gauge,
+.segs {
+  display: flex;
   gap: 3px;
-  min-width: 0;
+  height: 7px;
+  justify-self: start;
 }
-.gauge-segs,
-.gauge-time {
-  position: relative;
-  display: flex;
-  gap: 5px;
-  padding: 0 2px;
+.gauge.thin {
+  height: 5px;
 }
-.gauge-segs {
-  height: 10px;
-}
-.gauge-segs > span {
-  flex: 1;
-  display: flex;
-  gap: 2px;
-}
-.gauge-segs i,
-.gauge-time i {
-  flex: 1;
-  transform: skewX(-8deg);
+.gauge i,
+.segs i {
+  flex: none;
+  width: 2px;
   border-radius: 1px;
   background: var(--fg);
-  opacity: 0.08;
+  opacity: 0.14;
 }
-.gauge-segs i.on {
-  background: var(--fg);
+.gauge i.on,
+.gauge i.half,
+.segs i.on {
+  background: var(--h, var(--fg));
   opacity: 1;
 }
-.level:is(.warn, .err) .gauge-segs i.on,
-.gauge.level:is(.warn, .err) .gauge-segs i.on {
-  background: var(--c);
-}
-.gauge-time {
-  height: 2px;
-}
-.gauge-time i.on {
-  background: var(--fg-muted);
-  opacity: 1;
-}
-.gauge i.half {
+.gauge i.half,
+.segs i.half {
   opacity: 0.5;
 }
-.gauge-mark {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  width: 2px;
-  margin-left: -1px;
-  border-radius: 1px;
-  background: var(--fg-muted);
+.segs i.own,
+.gauge i.mark {
+  background: var(--accent);
+  opacity: 1;
+}
+.gauge i.mark {
+  margin: -1px 0;
+}
+.gauge i.mark:not(.on) {
+  opacity: 0.75;
 }
 /* the composer's context ring and its popover above it (usage.tsx ContextChip) */
 .usage-chip-wrap {
@@ -4405,8 +4385,16 @@ html.phone .ctx-cell:nth-child(odd)::before {
 .ctx-head .badge {
   margin-left: auto;
 }
-.ctx-val .lcd {
-  font-size: 20px;
+/* the context cell's row, as a limit's: gauge, percent, tokens */
+.ctx-row {
+  display: grid;
+  grid-template-columns: 97px 40px auto;
+  gap: var(--sp-3);
+  align-items: center;
+}
+.ctx-row .lcd {
+  justify-self: end;
+  font-size: 13px;
 }
 .ctx-tok {
   display: inline-flex;
@@ -4420,7 +4408,7 @@ html.phone .ctx-cell:nth-child(odd)::before {
 }
 .ctx-lim {
   display: grid;
-  grid-template-columns: 5em minmax(48px, 1fr) 40px;
+  grid-template-columns: 5em 74px 40px;
   gap: var(--sp-2);
   align-items: center;
 }
@@ -4739,7 +4727,7 @@ button.model-chip.inh .chip-val {
     grid-template-columns: 1fr;
   }
   .meter-row {
-    grid-template-columns: 100px 1fr 56px;
+    grid-template-columns: 100px 74px 52px 1fr;
   }
 }
 .card > .seg {
@@ -5012,7 +5000,7 @@ button.model-chip.inh .chip-val {
   font-size: 13px;
 }
 .plan-card .meter-row {
-  grid-template-columns: 96px minmax(60px, 1fr) 64px;
+  grid-template-columns: 96px 74px 52px 1fr;
 }
 .report-chart {
   width: 100%;
@@ -10544,7 +10532,7 @@ details.more[open] summary::after {
 }
 .lhead {
   display: grid;
-  grid-template-columns: 28px 50px 46px 1fr 54px 28px;
+  grid-template-columns: 28px 50px 46px auto 54px 1fr;
   column-gap: var(--sp-2);
   align-items: center;
   padding-bottom: var(--sp-1);
@@ -10578,7 +10566,7 @@ details.more[open] summary::after {
   --c: var(--fg);
   --g: var(--fg-muted);
   display: grid;
-  grid-template-columns: 28px 50px 46px 1fr 54px 28px;
+  grid-template-columns: 28px 50px 46px auto 54px 1fr;
   grid-template-rows: auto auto;
   column-gap: var(--sp-2);
   row-gap: 2px;
@@ -10616,30 +10604,6 @@ details.more[open] summary::after {
   font: 600 var(--text-xs) var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--c);
-}
-.segs {
-  display: flex;
-  gap: 2px;
-  height: 8px;
-  min-width: 0;
-}
-.segs i {
-  flex: 1;
-  transform: skewX(-8deg);
-  border-radius: 1px;
-  background: var(--fg);
-  opacity: 0.08;
-}
-.segs i.own {
-  background: var(--accent);
-  opacity: 1;
-}
-.segs i.all {
-  background: var(--c);
-  opacity: 1;
-}
-.segs i.half {
-  opacity: 0.45;
 }
 .lrow .spk {
   width: 54px;

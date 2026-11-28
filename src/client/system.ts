@@ -1,5 +1,6 @@
 import { t, tn } from '../i18n/index.ts'
 import type { HostLoad, HostSystem } from '../protocol.ts'
+import { heatAt } from './models.ts'
 
 export type LoadLevel = 'ok' | 'warn' | 'err'
 type LoadCell = 'own' | 'all' | 'half' | 'off'
@@ -14,7 +15,9 @@ interface LoadRow {
 }
 
 // One owner of host load thresholds across resources, settings and factory: <50% ok, 50-79% warn, >=80% err (HOT).
-const loadLevel = (share: number): LoadLevel => (share >= 0.8 ? 'err' : share >= 0.5 ? 'warn' : 'ok')
+const LOAD_AT = [50, 80] as const
+const loadLevel = (share: number): LoadLevel =>
+  share * 100 >= LOAD_AT[1] ? 'err' : share * 100 >= LOAD_AT[0] ? 'warn' : 'ok'
 
 const G = 2 ** 30,
   M = 2 ** 20
@@ -73,16 +76,17 @@ export function loadRows(s: HostLoad): LoadRow[] {
   ]
 }
 
-// Segment cells for the composite bar: duckdock's orange slice inside overall load.
-export function loadCells(ownShare: number, allShare: number, count = 20): LoadCell[] {
+// Ticks for the composite bar: duckdock's accent slice inside overall load; each tick's heat by its position.
+export function loadCells(ownShare: number, allShare: number, count = 20): { c: LoadCell; heat: number }[] {
   const allPos = Math.min(1, Math.max(0, allShare)) * count
   const full = Math.floor(allPos),
     hasHalf = allPos - full >= 0.25 && full < count
   const ownRaw = Math.min(1, Math.max(0, ownShare)) * count
   const own = ownShare > 0 ? Math.min(Math.max(1, Math.round(ownRaw)), Math.max(1, full + (hasHalf ? 1 : 0))) : 0
-  return Array.from({ length: count }, (_, i) =>
-    i < own ? 'own' : i < full ? 'all' : i === full && hasHalf ? 'half' : 'off',
-  )
+  return Array.from({ length: count }, (_, i) => ({
+    c: i < own ? 'own' : i < full ? 'all' : i === full && hasHalf ? 'half' : 'off',
+    heat: heatAt(((i + 0.5) / count) * 100, LOAD_AT),
+  }))
 }
 
 function since(s: number) {

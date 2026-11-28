@@ -1885,6 +1885,7 @@ export const ru: Record<keyof typeof en, string> = {
   'usage.plan': 'План: {plan}',
   'usage.exhausted': 'лимит исчерпан',
   'usage.ahead': 'расход обгоняет время',
+  'usage.passedShare': 'Прошло {n} % окна',
   'usage.passedH': 'прошёл {n} ч из {of}|прошло {n} ч из {of}|прошло {n} ч из {of}',
   'usage.passedD': 'прошёл {n} день из {of}|прошло {n} дня из {of}|прошло {n} дней из {of}',
   'usage.afterReply': 'Использование появится после следующего ответа',

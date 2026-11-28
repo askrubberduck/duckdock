@@ -1876,6 +1876,7 @@ export const en = {
   'usage.plan': 'Plan: {plan}',
   'usage.exhausted': 'limit reached',
   'usage.ahead': 'use is ahead of time',
+  'usage.passedShare': '{n}% of the window passed',
   'usage.passedH': '{n} h of {of} passed|{n} h of {of} passed',
   'usage.passedD': '{n} day of {of} passed|{n} days of {of} passed',
   'usage.afterReply': 'Usage appears after the next reply',

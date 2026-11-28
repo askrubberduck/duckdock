@@ -115,26 +115,35 @@ const SPANS: Record<string, { n: number; ms: number; unit: 'h' | 'd' }> = {
   week: { n: 7, ms: 7 * 86_400_000, unit: 'd' },
 }
 const windowSpan = (l: string) => SPANS[l.startsWith('5h') ? '5h' : l.startsWith('week') ? 'week' : l] ?? null
-// A gauge's grid (the app's Gauge, the TUI's gaugeText): a window's hours, 3 segments each, or days, 2 each; the
-// context's 4 groups of 4; else 20 segments in one group.
+// A gauge's tick count (the app's Gauge, the TUI's gaugeSpans): a window's hours, 3 ticks each, or days, 2 each;
+// else BAR_TICKS (the context, credits).
 const PER = { h: 3, d: 2 }
-export const CTX_GRID = { groups: 4, per: 4 }
-export const BAR_GRID = { groups: 1, per: 20 }
-export function windowGrid(l: string) {
+export const BAR_TICKS = 20
+export function windowTicks(l: string) {
   const s = windowSpan(l)
-  return s ? { groups: s.n, per: PER[s.unit] } : BAR_GRID
+  return s ? s.n * PER[s.unit] : BAR_TICKS
 }
-// A gauge's segments at pct, by group: lit up to pct, the one pct falls inside half lit. A pct not finite: none lit.
-export type Cell = 'on' | 'half' | ''
-export function gaugeCells(pct: number | null, { groups, per }: { groups: number; per: number }): Cell[][] {
-  const lit = ((pct !== null && Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0) / 100) * groups * per,
-    full = Math.floor(lit)
-  const cell = (k: number): Cell => (k < full ? 'on' : k === full && lit > full ? 'half' : '')
-  return Array.from({ length: groups }, (_, g) => Array.from({ length: per }, (_, j) => cell(g * per + j)))
+// A position's heat (p, a percent) by its gauge's warn and err thresholds: 0 (fg) until warn-15, to 1 (warn) at warn,
+// to 2 (err) at err.
+export function heatAt(p: number, [warn, err]: readonly [number, number]) {
+  if (p < warn - 15) return 0
+  if (p < warn) return (p - (warn - 15)) / 15
+  return p < err ? 1 + (p - warn) / (err - warn) : 2
 }
-// A time line's units at pace (0..1 of the window passed): passed, the current one half.
-export const paceCells = (pace: number, groups: number): Cell[] =>
-  Array.from({ length: groups }, (_, g) => (pace * groups >= g + 1 ? 'on' : pace * groups > g ? 'half' : ''))
+// A gauge's n ticks at pct: lit up to pct, the one pct falls inside half lit (a pct not finite: none lit). Each tick's
+// heat is its own position's (at: the gauge kind's thresholds). mark (0..1): the one tick it falls on, the accent.
+export type Tick = { on: boolean; half: boolean; heat: number; mark: boolean }
+export function gaugeTicks(pct: number | null, n: number, at: readonly [number, number], mark?: number | null): Tick[] {
+  const lit = ((pct !== null && Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0) / 100) * n,
+    full = Math.floor(lit),
+    m = mark == null ? -1 : Math.min(n - 1, Math.floor(Math.max(0, mark) * n))
+  return Array.from({ length: n }, (_, k) => ({
+    on: k < full,
+    half: k === full && lit > full,
+    heat: heatAt(((k + 0.5) / n) * 100, at),
+    mark: k === m,
+  }))
+}
 // The share of the window passed, 0..1; null without its reset or its length.
 export function windowPace(w: UsageWindow, now = Date.now()) {
   const s = windowSpan(w.label)
