@@ -2422,6 +2422,13 @@ export interface AgentAuth {
   lostLogin?: { at: number; info?: AgentAuth['info'] } // first observed loss of a previously confirmed login
   configFile?: string // the agent's own settings file on the host; opened in an editor, never read by hostd
   off?: true // the human turned it off on this host (HostSettings.agents.<agent>.off)
+  policy?: LoginPolicy // what the agent's own config allows; absent: every way
+}
+// The sign-in ways an agent's own config allows on its host (codex's forced_login_method): only its sign-in (hostd's
+// agent.login, its CLI's login, a device code) or only an API key; workspaces: the ones its sign-in must pick.
+export interface LoginPolicy {
+  only?: 'login' | 'key'
+  workspaces?: string[]
 }
 // An agent the host lets start chats: not turned off in its settings. hostd refuses session.create otherwise.
 export const agentOn = (s: HostSettings | null | undefined, a: AgentKind) => !s?.agents?.[a]?.off
@@ -3908,6 +3915,8 @@ export type AgentLogin = (
   o: Parameters<ListUsage>[0],
   how: AgentLoginHow,
 ) => Promise<{ url: string; code?: string; done: Promise<{ ok: boolean; error?: string }>; cancel: () => void }>
+// Reads the agent's LoginPolicy where its config is; null: none. Each adapter module with one exports it as loginPolicy.
+export type ReadLoginPolicy = (o: Parameters<ListUsage>[0]) => Promise<LoginPolicy | null>
 export type ListUsage = (o: {
   binary?: string
   env?: Record<string, string>

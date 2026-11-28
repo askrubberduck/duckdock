@@ -33,10 +33,12 @@ import {
   type ListModels,
   type AgentLogin,
   type ListUsage,
+  type LoginPolicy,
   type McpServer,
   type ModelInfo,
   type NativeAt,
   type Question,
+  type ReadLoginPolicy,
   type SlashCommand,
   type TokenCounts,
   type TurnUsage,
@@ -677,6 +679,20 @@ export const listModels: ListModels = (o) =>
   withAppServer(o, async (call) => ({ models: codexModels(await allModels(call)) }))
 export const listCommands: ListCommands = (o) =>
   withAppServer(o, async (call) => codexCommands(await skillsOf(call, o.cwd, o.untrusted)))
+
+// config/read's answer as the sign-in ways codex allows: forced_login_method "chatgpt" its ChatGPT sign-in (browser or
+// device code), "api" an API key; forced_chatgpt_workspace_id the workspace(s) that sign-in must pick.
+export function codexPolicy(answer: unknown): LoginPolicy | null {
+  const c = parse(CX.config, answer, 'codex config/read').config
+  const ws = c.forced_login_method === 'api' ? [] : [c.forced_chatgpt_workspace_id ?? []].flat()
+  if (!c.forced_login_method && !ws.length) return null
+  return {
+    ...(c.forced_login_method && { only: c.forced_login_method === 'api' ? ('key' as const) : ('login' as const) }),
+    ...(ws.length && { workspaces: ws }),
+  }
+}
+export const loginPolicy: ReadLoginPolicy = (o) =>
+  withAppServer(o, async (call) => codexPolicy(await call('config/read', {})))
 
 // account/read only reads the stored login; it never logs in (account/login/start would replace it).
 // A chat on the human's key has no plan limits: its account is the key.

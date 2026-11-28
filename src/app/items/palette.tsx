@@ -10,6 +10,7 @@ import type { Project, PullRequest, Session, Workspace } from '../../protocol.ts
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'
 import { run, type WsParams } from '../modals.tsx'
+import { peekStatus } from '../models.tsx'
 import { prefs } from '../prefs.ts'
 import type { SettingsTab } from '../settings.tsx'
 import { MarkGlyph } from '../side.tsx'
@@ -229,7 +230,7 @@ export function paletteItems(
           ? [{ id: `hb${h.name}`, label: t('pal.hostBrowser', { host: h.name }), run: () => hostBrowser(h.name) }]
           : []),
         ...(h.connected && !isRemote
-          ? loginsOf(h).map(({ a, device }) => ({
+          ? loginsOf(h, peekStatus(h.name)).map(({ a, device }) => ({
               id: `${device ? 'ld' : 'li'}${h.name}${a}`,
               label: device
                 ? t('pal.loginDevice', { host: h.name })

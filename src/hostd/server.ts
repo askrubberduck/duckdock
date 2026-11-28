@@ -16,7 +16,7 @@ import { join } from 'node:path'
 
 import type { Socket } from 'bun'
 
-import { adapters, commanders, listers, logins, providerLists, usages } from '../adapters/index.ts'
+import { adapters, commanders, listers, loginPolicies, logins, providerLists, usages } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
@@ -39,6 +39,7 @@ import {
   type HostInfo,
   type HostSettings,
   type HostStatus,
+  type LoginPolicy,
   type ListCommands,
   type ListModels,
   type ListUsage,
@@ -363,6 +364,32 @@ async function findTools(s: HostSettings, refresh = false): Promise<HostStatus['
   return Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus['tools']
 }
 
+// An agent's LoginPolicy (adapters' loginPolicies), kept a minute per binary and env, as its chats get them; a failed
+// read (a missing secret, an old CLI) is none, asked again next time. Not asked in tests (authProbe).
+const policies = ttlCache<Promise<LoginPolicy | null>>(60_000, 100)
+const POLICY_MS = 10_000
+function policyOf(a: AgentKind, binary: string | undefined, env: () => Record<string, string>, refresh: boolean) {
+  const read = loginPolicies[a]
+  if (!read || !binary || authProbe.fixed) return Promise.resolve(null)
+  try {
+    const e = env()
+    const key = createHash('sha256')
+      .update(JSON.stringify([a, binary, e]))
+      .digest('hex')
+    // its own deadline too: a codex that stalls past the abort (SIGTERM ignored) never holds host.status
+    return policies
+      .once(key, refresh, () =>
+        Promise.race([
+          read({ binary, env: e, cwd: homedir(), signal: AbortSignal.timeout(POLICY_MS) }),
+          Bun.sleep(POLICY_MS + 1000).then(() => Promise.reject(new Error('codex config/read timed out'))),
+        ]),
+      )
+      .catch(() => null)
+  } catch {
+    return Promise.resolve(null)
+  }
+}
+
 // agentEnv: an agent's env as its chats get it, secrets resolved (opencode reads provider keys from it).
 async function hostStatus(
   s: HostSettings,
@@ -397,6 +424,9 @@ async function hostStatus(
   const ocKey = createHash('sha256')
     .update(JSON.stringify([oc?.path, oc?.version, ocHome]))
     .digest('hex')
+  const policyP = Promise.all(
+    AGENTS.map((a) => policyOf(a, tools[a]?.path, () => ({ ...homeEnv(s, a), ...agentEnv(a) }), refresh)),
+  )
   const [claude, codex, opencode, antigravity] = await Promise.all([
     asked(() => claudeAuth(tools.claude?.path ?? null, keySet, homeEnv(s, 'claude'))),
     asked(() => codexAuth(tools.codex?.path ?? null, cxKey, homeEnv(s, 'codex'))),
@@ -408,6 +438,7 @@ async function hostStatus(
   const cached = ocDone.peek(ocKey)
   const current = cached && cached.sample > opencode.sample ? cached : opencode
   const auths = [claude, codex, current.auth, antigravity]
+  const policy = await policyP
   const agents = Object.fromEntries(
     AGENTS.map((a, i) => {
       const x = auths[i]!
@@ -420,6 +451,7 @@ async function hostStatus(
           info: [...(v ? [['version', v] as [string, string]] : []), ...(x.info ?? [])],
           ...(configFile && { configFile }),
           ...(!agentOn(s, a) && { off: true as const }),
+          ...(policy[i] && { policy: policy[i] }),
         },
       ]
     }),

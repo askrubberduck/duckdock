@@ -5,6 +5,7 @@ import { createMockClient, mockLimits } from '../../client/mock.ts'
 import { key, state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import { secretRef } from '../../protocol.ts'
 import type { Away } from '../hooks/use-away.ts'
 import type { HostInfo } from '../hooks/use-host-info.ts'
 import { listing } from '../listing.ts'
@@ -545,4 +546,59 @@ test("the host popup's sign-in: a key asked for on first use, then on and off by
   ])
   const off = rows({ host: 'local', env: { codex: {} }, secrets: ['CODEX_API_KEY'] })
   expect(by(off, '  replace the CODEX_API_KEY').right).toBe('saved, not used')
+})
+
+test("the host popup's sign-in choice: a codex config that allows only an API key keeps the key; ⏎ never switches to the login", async () => {
+  const d = demo()
+  const st = await d.call('local', 'host.status', {})
+  const codex = { ...st.agents.codex!, auth: 'missing' as const, policy: { only: 'key' as const } }
+  const rows = (used: boolean) =>
+    hostItems(
+      {
+        host: 'local',
+        sys: null,
+        style: null,
+        keep: null,
+        missing: { host: 'local', tools: [], st: { ...st, agents: { ...st.agents, codex } } },
+        signin: {
+          host: 'local',
+          env: { codex: used ? { CODEX_API_KEY: secretRef('CODEX_API_KEY') } : {} },
+          secrets: ['CODEX_API_KEY'],
+        },
+        mcp: null,
+        mcpOpen: false,
+        hubArm: false,
+      },
+      {
+        call: d.call,
+        run: d.run,
+        setPop: () => {},
+        loadSignin: async () => {},
+        login: async () => {},
+        logout: async () => {},
+        install: async () => {},
+        signing: new Map(),
+        selfUpdate: async () => {},
+        check: async () => {},
+        setStyle: () => {},
+        setKeep: () => {},
+        openFacSettings: () => {},
+        setHub: async () => {},
+        setHubArm: () => {},
+        setMcpOpen: () => {},
+      },
+    )
+  by(rows(true), 'codex: sign in with').run!()
+  await d.ran()
+  expect(d.calls.filter(([, m]) => m === 'settings.setHost')).toEqual([]) // the key stays: no CODEX_API_KEY: null
+  by(rows(false), 'codex: sign in with').run!() // a saved key not in use: ⏎ uses it
+  await d.ran()
+  expect(d.calls.filter(([, m]) => m === 'settings.setHost')).toEqual([
+    [
+      'local',
+      'settings.setHost',
+      { patch: { agents: { codex: { env: { CODEX_API_KEY: secretRef('CODEX_API_KEY') } } } } },
+    ],
+  ])
+  expect(rows(true).some((r) => r.left.includes(t('agents.policy.key', { agent: 'codex' })))).toBe(true) // and why
 })

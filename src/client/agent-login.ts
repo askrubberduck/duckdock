@@ -1,7 +1,8 @@
 // A sign-in hostd runs for the human (agent.login), as the app's dialog and the TUI's popup show it: asked, then its
 // page and code while it waits, then how it ended.
 import { AGENT_TRAITS } from '../agents.ts'
-import type { AgentKind, AgentLoginHow, AgentUsage } from '../protocol.ts'
+import { t } from '../i18n/index.ts'
+import type { AgentAuth, AgentKind, AgentLoginHow, AgentUsage } from '../protocol.ts'
 import type { Client } from './types.ts'
 
 export type SignIn =
@@ -27,6 +28,22 @@ export const signInWait = { accountMs: 5000 }
 // remote host; a CLI's in a terminal is one nowhere).
 export const deviceRow = (host: string, a: AgentKind) =>
   AGENT_TRAITS[a].deviceLogin && (AGENT_TRAITS[a].hostLogin ? host === 'local' : host !== 'local')
+
+// A sign-in way the agent's own config allows on the host (AgentAuth.policy): login, its sign-in (hostd's, its CLI's, a
+// device code); key, an API key.
+export const allows = (auth: Pick<AgentAuth, 'policy'> | undefined, way: 'login' | 'key') =>
+  !auth?.policy?.only || auth.policy.only === way
+// Why a way is gone, one line: the one the config allows, the workspace its sign-in must pick. null: none gone.
+export function policyNote(a: AgentKind, auth: Pick<AgentAuth, 'policy'> | undefined) {
+  const p = auth?.policy
+  if (!p) return null
+  return [
+    p.only && t(p.only === 'key' ? 'agents.policy.key' : 'agents.policy.login', { agent: a }),
+    p.workspaces?.length && t('agents.policy.workspace', { agent: a, ws: p.workspaces.join(', ') }),
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
 
 // Starts it; set gets each state, done with the account's plan and email once they come. Returns its cancel: closing
 // the dialog ends a sign-in still open.
