@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from 'react'
 
 import { installOf, logText } from '../client/installs.ts'
 import { LABS } from '../client/labs.ts'
-import { fixRoot } from '../client/rules-edit.ts'
+import { fixRoot, type RootFix } from '../client/rules-edit.ts'
 import { readSettings } from '../client/scope.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { aliasOf } from '../client/sshconfig.ts'
@@ -977,17 +977,14 @@ function AddHostForm({
   const root = !!check && rootLogin(check)
   // Prepare server's add: user, the work user it made (the block's User then; a ~/.ssh/config alias gets a block of its
   // own in duckdock's file). A root login that stays gets the root pick, once the host is up.
-  const addFor = async (user?: string) => {
+  const addFor = async ({ user, key, root: how }: { user?: string; key?: string; root?: RootFix }) => {
     const raw = isNew ? block : user ? (await client.sshHost(sel)).raw : undefined
-    await client.addHost(
-      name,
-      (s) => setLog((l) => l + s + (s.endsWith('\n') ? '' : '\n')),
-      raw && user ? put(raw, 'user', user) : raw,
-      isNew && toSsh,
-    )
-    if (root && !user && pick !== 'user') await whenUp(client, name).then(() => fixRoot(client.call, name, pick))
+    const own = raw && user ? put(key ? put(raw, 'identityfile', key) : raw, 'user', user) : raw
+    await client.addHost(name, (s) => setLog((l) => l + s + (s.endsWith('\n') ? '' : '\n')), own, isNew && toSsh)
+    if (how) await whenUp(client, name).then(() => fixRoot(client.call, name, how))
     else await whenUp(client, name)
   }
+
   if (prep && check)
     return (
       <PrepHost
@@ -999,6 +996,7 @@ function AddHostForm({
         login={check.resolve?.detail?.split('@')[0] ?? ''}
         identity={isNew ? formOf(block).key || undefined : picked?.identity}
         add={addFor}
+        claude={pick === 'user' ? undefined : pick}
         close={close}
         back={() => setPrep(false)}
         toHost={() => (close(), open(name, 'host'))}
