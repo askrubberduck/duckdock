@@ -27,7 +27,7 @@ import type {
   McpTrouble,
   DiffStat,
 } from '../protocol.ts'
-import { originKey } from '../protocol.ts'
+import { CHECKPOINT_EVERY, originKey } from '../protocol.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { ArchiveSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
@@ -272,6 +272,11 @@ export function agentHostLook(
     return { role: 'accent' as const, word: t('agents.needLogin'), login: true }
   return { ...link, login: false }
 }
+// Days or never (archive clean, retentionDays; undefined: never), and checkpoints' every or off, as both frontends say them.
+export const daysWord = (v: number | 'off' | undefined) =>
+  v === undefined || v === 'off' ? t('archive.neverBox') : t('archive.days', { n: v })
+export const cpWord = (c: { on?: boolean; every?: number } | undefined) =>
+  c?.on ? t('archive.cpEvery', { n: c.every ?? CHECKPOINT_EVERY }) : t('archive.cpOff')
 // A host's archive by its last run, both frontends' row status: off, restoring, running, failed (since its last try),
 // no copy for long (stale: connected and its status read), never, else fresh (when). read: its status is known (a
 // hub's member reads it from the hub).
@@ -284,7 +289,7 @@ export function archiveLook(
   now = Date.now(),
 ): { state: ArchiveState; role: Role; word: string } {
   const at = st?.at ? fmtTime(st.at, now) : t('archive.never')
-  if (!archivedHost(s, host)) return { state: 'off', role: 'dim', word: t('archive.off') }
+  if (!archivedHost(s, host)) return { state: 'off', role: 'dim', word: `${t('archive.off')} · ${at}` }
   if (x.restoring) return { state: 'restoring', role: 'ok', word: t('archive.restoring') }
   if (st?.running) return { state: 'running', role: 'ok', word: t('archive.running') }
   if (st?.error) {

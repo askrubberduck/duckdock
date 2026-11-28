@@ -166,7 +166,12 @@ const TERMS: Record<PageK, () => string[]> = {
     'archive backup copy history state.db transcripts icloud dropbox restore',
     t('archive.on'),
     t('archive.dir'),
-    t('archive.paths'),
+    t('archive.extra'),
+    t('archive.keepAll'),
+    t('archive.cleanAll'),
+    t('archive.historyAll'),
+    t('archive.checkpoints'),
+    'checkpoints retention history cleanup',
   ],
   mcp: () => ['mcp server tools stdio command repos origin secret', t('mcp.repos'), t('mcp.fromHub')],
   devices: () => [
@@ -257,8 +262,9 @@ const HOST_TERMS: Record<HostTab, () => string[]> = {
     t('settings.style'),
     t('settings.feed'),
     t('settings.adv.shell'),
-    t('settings.adv.keep'),
-    'shell retention history prune days',
+    t('archive.cleanOne'),
+    t('archive.historyOne'),
+    'shell retention history prune days cleanup',
     t('archive.checkpoints'),
     'checkpoint checkpoints interval minutes origin',
   ],
@@ -886,6 +892,8 @@ export function Settings({
                         <EnvTab
                           client={client}
                           h={h!}
+                          dock={layer}
+                          saveDock={isRemote ? undefined : saveDock}
                         />
                       ) : (
                         <OverviewTab

@@ -8,6 +8,8 @@ import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { all, label, settle } from './factory-harness.tsx'
 import { ArchivePage } from './settings-archive.tsx'
+import { HostKeep } from './settings-host.tsx'
+import { ChipFold, Over } from './settings-kit.tsx'
 import { ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Switch } from './ui/ui.tsx'
@@ -41,12 +43,12 @@ test('Archive: its switch patches dock archive.on; Now runs that host', async ()
     find((e) => e.type === Switch && e.props.name === 'archive').props.onChange({ target: { checked: true } }),
   )
   expect(sent).toEqual([['dock', { archive: { on: true } }]])
-  const to = () => find((e) => e.type === Seg && e.props.name === 'archive-to').props.options
-  expect(to()[1]).toEqual({ value: 'hub', label: t('archive.toHubNone'), disabled: true }) // no hub: none to pick
 
   dock = { archive: { on: true } }
   await act(async () => redraw())
   await settle(r)
+  const to = () => find((e) => e.type === Seg && e.props.name === 'archive-to').props.options
+  expect(to()[1]).toEqual({ value: 'hub', label: t('archive.toHubNone'), disabled: true }) // no hub: none to pick
   sent.length = 0
   expect(btn(t('archive.now')).props.disabled).toBe(false)
   await act(async () => btn(t('archive.now')).props.onClick())
@@ -174,5 +176,65 @@ test('Archive to the hub: a member reads and runs on the hub; the hub itself her
   sent.length = 0
   await act(async () => seg.props.onChange('mac'))
   expect(sent).toEqual([['dock', { archive: { to: null } }]])
+  state.hosts = had
+})
+
+// A host's own cleanup and checkpoints (HostKeep): its own history shows as a chip; As on all hosts drops it. Off, the
+// archive still lists the hosts; a restore of a host with extra paths warns that they stay behind.
+test('Archive: a host’s own history is a chip, As on all hosts drops it; off, the hosts stay; extra paths warn', async () => {
+  const had = state.hosts
+  const host = { connected: true, projects: [], workspaces: [], sessions: [], home: '/home/u' }
+  state.hosts = [
+    { ...host, name: 'a' },
+    { ...host, name: 'b' },
+  ]
+  const sent: unknown[] = []
+  let own: Record<string, unknown> = { retentionDays: 60 }
+  const client = {
+    archive: () => ({ a: { at: Date.now(), home: '/home/u' } }),
+    archiveRoot: () => '/tmp/archive',
+    call: async (h: string, m: string, p: { patch?: Record<string, unknown> }) => {
+      if (m === 'settings.get') return { app: {}, host: own }
+      sent.push([h, m, p])
+      if (m === 'settings.setHost') own = {}
+      return {}
+    },
+    on: () => () => {},
+  } as never
+  const dock = { archive: { hosts: { a: { paths: ['~/notes'] } } } }
+  let el: ReactNode, keep: ReactNode
+  function Page() {
+    el = ArchivePage({ client, dock, save: async (p) => void sent.push(['dock', p]) })
+    return <text>page</text>
+  }
+  function Keep() {
+    keep = HostKeep({ client, h: state.hosts[0]!, dock, saveDock: async () => {}, fold: true })
+    return <text>keep</text>
+  }
+  const r = await testRender(
+    <>
+      <Page />
+      <Keep />
+    </>,
+    { width: 20, height: 2 },
+  )
+  await settle(r)
+  const rows = all(el).filter((e) => e.type === ListRow)
+  expect(rows.map((e) => e.props.id)).toEqual(['a', 'b']) // the archive is off: its hosts stay listed
+  const fold = () => all(keep).find((e) => e.type === ChipFold)!
+  expect(fold().props.chips).toEqual([t('archive.chipHistory', { v: t('archive.days', { n: 60 }) })])
+  const history = all(keep).filter((e) => e.type === Over)[1]!
+  await act(async () => history.props.onInherit())
+  await settle(r)
+  expect(sent).toEqual([['a', 'settings.setHost', { patch: { retentionDays: null } }]])
+  expect(fold().props.chips).toEqual([])
+
+  const restore = all(rows[0]!).find((e) => e.type === 'button' && label(e) === t('archive.restore'))!
+  await act(async () => restore.props.onClick())
+  await settle(r)
+  const target = all(el).find((e) => e.type === 'button' && e.props.className === 'mono' && label(e) === 'b')!
+  await act(async () => target.props.onClick())
+  await settle(r)
+  expect(all(el).find((e) => e.type === ConfirmDialog)!.props.text).toContain(t('archive.restoreExtra'))
   state.hosts = had
 })

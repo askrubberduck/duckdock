@@ -419,6 +419,15 @@ export const mcpServer = z.strictObject(
   TABLE,
 )
 
+// Each worktree's state, uncommitted and untracked files too, force-pushed to origin as
+// refs/duckdock-checkpoints/auto-<workspace> every `every` minutes (15) while on (hostd/checkpoints.ts); off by default.
+const checkpoints = table({ on: bool, every: minutes })
+// How long hostd keeps a ONCE call's row after its run and a chat's events after its last one (hostd/server.ts);
+// default RETENTION_DAYS. off: for good.
+const retentionDays = rule<number | 'off'>(
+  'a whole number of days, 30 or more, or "off"',
+  (v) => v === 'off' || (whole(v) && v >= 30),
+)
 export const hostSettings = table({
   agents: z.partialRecord(z.enum(AGENTS), agentSettings, TABLE),
   env,
@@ -457,18 +466,12 @@ export const hostSettings = table({
   // the hub this host joined and its epoch (protocol.ts HubEpoch; hub.join, hub.leave a new epoch with no name): it
   // places this host's factory tickets
   hub: z.strictObject({ name: upTo(200).optional(), epoch: count }, TABLE),
-  // the TypeSafe the factory's typesafe gates call (GateConfig); default TYPESAFE_MODEL, TYPESAFE_URL
-  // Each worktree's state, uncommitted and untracked files too, force-pushed to origin as
-  // refs/duckdock-checkpoints/auto-<workspace> every `every` minutes (15) while on (hostd/checkpoints.ts); off by default.
-  checkpoints: table({ on: bool, every: minutes }),
-  // How long hostd keeps a ONCE call's row after its run and a chat's events after its last one (hostd/server.ts);
-  // default RETENTION_DAYS. off: for good.
-  retentionDays: rule<number | 'off'>(
-    'a whole number of days, 30 or more, or "off"',
-    (v) => v === 'off' || (whole(v) && v >= 30),
-  ),
+  // Over every host's (dockSettings), whole: a host's checkpoints replace the app's, key by key merging none.
+  checkpoints,
+  retentionDays,
   // How this host answers its agents' approval requests (rules.ts); a project's own rules add to them.
   permissions: hostPermissions,
+  // the TypeSafe the factory's typesafe gates call (GateConfig); default TYPESAFE_MODEL, TYPESAFE_URL
   typesafe: table({
     model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),
     url: rule<string>('an http(s) URL', (v) => isStr(v) && /^https?:\/\/\S+$/.test(v) && URL.canParse(v)),
@@ -631,9 +634,21 @@ const archiveSettings = table({
   to: oneOf(['mac', 'hub']),
   dir: rule<string>('an absolute path', (d) => isStr(d) && isAbsolute(d)),
   every: minutes,
-  // days: a host's transcripts the archive holds whole are deleted from the host past this age; absent: never
+  // days: a host's agent session files the archive holds whole are deleted from the host past this age; absent: never
   clean: rule<number>('a whole number of days, 1 to 3650', (v) => whole(v) && v >= 1 && v <= 3650),
-  hosts: z.record(z.string(), table({ on: bool, paths: z.array(archivePath, { error: 'a list of paths' }) }), TABLE),
+  // a host's clean over the one above (off: never there; archive-rule.ts archiveClean)
+  hosts: z.record(
+    z.string(),
+    table({
+      on: bool,
+      paths: z.array(archivePath, { error: 'a list of paths' }),
+      clean: rule<number | 'off'>(
+        'a whole number of days, 1 to 3650, or "off"',
+        (v) => v === 'off' || (whole(v) && v >= 1 && v <= 3650),
+      ),
+    }),
+    TABLE,
+  ),
 })
 export type ArchiveSettings = z.infer<typeof archiveSettings>
 // The app layer: the client's dock.json (client/prefs.ts), the same on every host (settings.dock), under each host's own
@@ -645,6 +660,8 @@ export const dockSettings = table({
   plan: bool, // new chats start in plan mode, on every host (under each host's own plan); default true
   stream: bool, // live text on every host (under each host's own stream); default false
   style, // the writing style on every host (under each host's own); default "askrubberduck"
+  checkpoints, // every host's, under each host's own whole (hostd/settings.ts checkpoints)
+  retentionDays, // every host's, under each host's own (hostd/settings.ts retentionDays)
   factory: factorySettings.omit({ on: true, wip: true }),
   roles,
   branchPrefix,

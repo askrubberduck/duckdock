@@ -15,8 +15,7 @@ function rows({ hosts = [], ...m }: Omit<Partial<ArchiveModel>, 'hosts'> & { hos
     hubNow: async (h) => void ran.push(`hub:${h}`),
     dock: async (p) => void patches.push(p),
     restore: async (from, to) => void ran.push(`restore:${from}>${to}`),
-    checkpoints: async (h, on) => void ran.push(`checkpoints:${h}:${on}`),
-    every: async (h, n) => void ran.push(`every:${h}:${n}`),
+    setHost: async (h, p) => void ran.push(`${h} ${JSON.stringify(p)}`),
     clock: () => NOW,
     run: (p) => p,
     setPop: (p) => void pops.push(typeof p === 'function' ? p(null)! : p!),
@@ -31,7 +30,8 @@ function rows({ hosts = [], ...m }: Omit<Partial<ArchiveModel>, 'hosts'> & { hos
       root: '/tmp/archive',
       now: NOW,
       restoring: undefined,
-      checkpoints: {},
+      app: undefined,
+      own: {},
       ...m,
     },
     a,
@@ -64,7 +64,7 @@ test('a host: enter runs it, x its own on or off, p its paths; its status as the
   expect(a[0]).toContain(`a  ${t('archive.failed', { ago: '31m' }).split(' · ')[0]}`)
   expect(a[0]).toContain('2.0 MB')
   expect(a).toContain('  boom')
-  expect(a).toContain(`  ${t('archive.paths')}: ~/x`)
+  expect(a).toContain(`  ${t('archive.extra')}: ~/x`)
   // local as any other host: never run, so no copy for long
   expect(local[0]).toContain(`local  ${t('archive.never')} · ${t('archive.stale', { n: 30 })}`)
   items[0]!.run!()
@@ -160,44 +160,42 @@ test('restoring: the host says so, and r opens nothing', () => {
   expect(pops).toEqual([])
 })
 
-test('c: a host’s checkpoints on or off once read, its every in the hint; none for one not read or not connected', () => {
-  const { items, ran } = rows({
-    s: { on: true },
+// A host's own over every host's (the human, 2026-11-28): h sets every host's history; on a host, own values say so,
+// c turns its own checkpoints off as on: false (null would fall back to every host's on), u drops all three.
+test('h every host’s history; a host’s own marked, c its checkpoints off as on: false, u as on all hosts', async () => {
+  const { items, ran, patches, pops } = rows({
+    s: { on: true, hosts: { a: { clean: 'off' } } },
     hosts: [
       { name: 'a', connected: true },
-      { name: 'b', connected: true },
-      { name: 'd', connected: false },
       { name: 'e', connected: true },
     ],
-    checkpoints: { a: { on: true, every: 5 }, b: {} }, // e: not read yet
+    app: { checkpoints: { on: true, every: 5 } },
+    own: { a: { retentionDays: 60 } }, // e: not read yet
   })
+  const own = (x: string) => `${x} (${t('tui.archive.own')})`
   expect(text(items[0]!).at(-1)).toBe(
-    `  ${t('tui.archive.checkpoints', { on: t('tui.on') })}  ${t('archive.checkpointsHint', { n: 5 })}`,
+    `  ${[
+      own(t('archive.chipClean', { v: t('archive.neverBox') })),
+      own(t('archive.chipHistory', { v: t('archive.days', { n: 60 }) })),
+      t('archive.chipCp', { v: t('archive.cpEvery', { n: 5 }) }),
+    ].join(' · ')}`,
   )
-  expect(text(items[1]!).at(-1)).toContain(t('archive.checkpointsHint', { n: 15 }))
-  items[0]!.keys!.c!()
-  items[1]!.keys!.c!()
-  items[2]!.keys!.c!()
-  items[3]!.keys!.c!()
-  expect(text(items[3]!).some((l) => l.includes(t('archive.checkpointsHint', { n: 15 })))).toBe(false)
-  expect(ran).toEqual(['checkpoints:a:false', 'checkpoints:b:true'])
-})
-
-test('i: a read host’s checkpoint interval in minutes, empty for the default; none for one not read', async () => {
-  const { items, ran, pops } = rows({
-    s: { on: true },
-    hosts: [
-      { name: 'a', connected: true },
-      { name: 'e', connected: true },
-    ],
-    checkpoints: { a: { every: 5 } },
-  })
-  items[1]!.keys!.i!()
-  items[0]!.keys!.i!()
+  items[0]!.keys!.h!()
   const p = pops[0]!
   if (p.k !== 'rename') throw new Error(p.k)
-  expect([pops.length, p.q]).toEqual([1, '5'])
-  await p.save(' 30 ')
-  await p.save('')
-  expect(ran).toEqual(['every:a:30', 'every:a:null'])
+  await p.save(' 90 ')
+  await p.save('never')
+  items[0]!.keys!.c!()
+  items[1]!.keys!.c!() // not read: nothing
+  items[0]!.keys!.u!()
+  await Promise.resolve()
+  expect(patches).toEqual([
+    { retentionDays: 90 },
+    { retentionDays: 'off' },
+    { archive: { hosts: { a: { clean: null } } } },
+  ])
+  expect(ran).toEqual([
+    `a ${JSON.stringify({ checkpoints: { on: false, every: 5 } })}`,
+    `a ${JSON.stringify({ retentionDays: null, checkpoints: null })}`,
+  ])
 })

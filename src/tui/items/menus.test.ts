@@ -203,7 +203,7 @@ test('a query ranks a waiting chat above its workspace of the same name', async 
   expect(at(/app › clean build dir claude/)).toBeLessThan(at(/app › clean build dir workspace/))
 })
 
-test("the host popup's history row: the default, then 180 and 365 days, then off, then the default again", async () => {
+test("the host popup's history row: every host's, then 180 and 365 days, then back to every host's", async () => {
   const d = demo()
   let keep: HostInfo['keep'] = { host: 'local', own: undefined }
   const row = () =>
@@ -244,12 +244,12 @@ test("the host popup's history row: the default, then 180 and 365 days, then off
   const seen: string[] = []
   for (let i = 0; i < 4; i++) (seen.push(row().left), row().run!(), await d.ran())
   expect(seen).toEqual([
-    'Keep history: off (default)',
+    'Keep history: never (As on every host)',
     'Keep history: 90 days',
     'Keep history: 180 days',
     'Keep history: 365 days',
   ])
-  expect(row().left).toBe('Keep history: off (default)')
+  expect(row().left).toBe('Keep history: never (As on every host)')
   expect(d.calls.map((c) => (c[2] as { patch: unknown }).patch)).toEqual([
     { retentionDays: 90 },
     { retentionDays: 180 },

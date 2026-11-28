@@ -75,8 +75,12 @@ export function useHostInfo(m: HostInfoModel) {
   const [style, setStyle] = useState<{ host: string; own?: Style; eff: Style } | null>(null)
   // its feed row: the host's own feed (HostSettings.feed: unset on, false off, 'local' this host only)
   const [feed, setFeed] = useState<{ host: string; feed: HostSettings['feed'] } | null>(null)
-  // its history row: the host's own retentionDays (none: RETENTION_DAYS)
-  const [keep, setKeep] = useState<{ host: string; own: HostSettings['retentionDays'] } | null>(null)
+  // its history row: the host's own retentionDays, and every host's (app; none: RETENTION_DAYS)
+  const [keep, setKeep] = useState<{
+    host: string
+    own: HostSettings['retentionDays']
+    app?: HostSettings['retentionDays']
+  } | null>(null)
   // its root row: the agents a root hostd would not start in bypass (rootBlocked)
   const [blocked, setBlocked] = useState<{ host: string; agents: AgentKind[] } | null>(null)
   // The host popup's hub and MCP rows: its own servers, the app's beside them, the incomplete ones
@@ -156,7 +160,7 @@ export function useHostInfo(m: HostInfoModel) {
       (v) =>
         on
         && (setStyle({ host: sysHost, own: v.host.style, eff: v.effective.style ?? 'askrubberduck' }),
-        setKeep({ host: sysHost, own: v.host.retentionDays }),
+        setKeep({ host: sysHost, own: v.host.retentionDays, app: v.app?.retentionDays }),
         setFeed({ host: sysHost, feed: v.host.feed }),
         setBlocked({ host: sysHost, agents: rootBlocked(v.host) }),
         put({ own: v.host.mcp ?? {}, app: v.app?.mcp ?? {}, missing: v.mcpMissing ?? {} })),

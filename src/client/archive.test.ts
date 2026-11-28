@@ -119,3 +119,35 @@ test('archive: pull on connect, a failure kept; to the hub, its members not pull
     expect(moved).toEqual([[key('lost', w.id), key('fresh', w.id)]])
   }
 })
+
+// A host's own clean over every host's (archive-rule.ts archiveClean): off there cleans nothing; a host without its own
+// cleans past every host's days.
+test("archive: a host's own clean off cleans nothing there; another host cleans past every host's days", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dd-archive-run-'))
+  dirs.push(dir)
+  const host = (name: string): HostState => ({ name, connected: true, projects: [], workspaces: [], sessions: [] })
+  const hosts = [host('vps'), host('box')]
+  const file = { path: '.claude/projects/-x/a.jsonl', size: 1, mtime: Date.now() - 30 * 86_400_000, kind: 'tail' }
+  const cleaned: string[] = []
+  const fns = new Set<(u: ClientUpdate) => void>()
+  const client = {
+    hosts: () => hosts,
+    on: (f: (u: ClientUpdate) => void) => (fns.add(f), () => fns.delete(f)),
+    call: async (h: string, m: string, p: { days?: number }) => {
+      if (m === 'host.info') return { home: '/home/u', version: '1' }
+      if (m === 'archive.list') return { files: [file], list: 'l', roots: [] }
+      if (m === 'archive.read') return { data: Buffer.from('x').toString('base64') }
+      if (m === 'archive.clean') return (cleaned.push(`${h} ${p.days}`), { files: 1, bytes: 1 })
+      return {}
+    },
+  } as unknown as Client
+  archiveRunner({
+    client,
+    dock: () => ({ archive: { on: true, dir, clean: 7, hosts: { vps: { clean: 'off' } } } }),
+    every: () => () => {},
+    changed: () => {},
+  })
+  fns.forEach((f) => f({ type: 'hosts' }))
+  await until(() => ['vps', 'box'].every((h) => existsSync(join(dir, h, 'archive.json'))))
+  expect(cleaned).toEqual(['box 7'])
+})
