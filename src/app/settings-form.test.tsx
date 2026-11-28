@@ -14,8 +14,8 @@ import { setLinks } from './models.tsx'
 import { host, noDock, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
-import { ConnectionPage, EnvTab, OverviewTab } from './settings-host.tsx'
-import { Ctx, HostRows } from './settings-kit.tsx'
+import { ConnectionPage, EnvTab, HostDefaults, OverviewTab } from './settings-host.tsx'
+import { Ctx, HostRows, Over } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { Settings } from './settings.tsx'
 import { Switch, Tab } from './ui/ui.tsx'
@@ -255,6 +255,31 @@ test('an offline host: its overview acts, its behaviour tab is disabled', async 
   } finally {
     state.hosts = was
   }
+})
+
+// A host's chat defaults over every host's: unset shows theirs as text; own writes the value in force, inherit clears it.
+test("a host's plan, live text and style: every host's as text, own over it, back to every host's", async () => {
+  const mock = createMockClient()
+  // every host's values, none the default: own must take these, not the defaults
+  await mock.call('server-1', 'settings.dock', { dock: { plan: true, stream: true, style: 'none' } })
+  const h = mock.hosts().find((x) => x.name === 'server-1')!
+  const r = await host(() => HostDefaults({ client: { call: mock.call } as never, h }))
+  const overs = () => r.find((e) => e.type === Over).map((e) => e.props)
+  const own = async () => (await mock.call('server-1', 'settings.get', {})).host
+  expect(overs().map((o) => [o.own, o.inherited])).toEqual([
+    [false, t('tui.on')],
+    [false, t('tui.on')],
+    [false, t('settings.style.none')],
+  ])
+  await act(async () => overs().forEach((o) => o.onOwn()))
+  await r.settle()
+  expect(await own()).toMatchObject({ plan: true, stream: true, style: 'none' })
+  expect(overs().map((o) => o.own)).toEqual([true, true, true])
+  await act(async () => overs().forEach((o) => o.onInherit()))
+  await r.settle()
+  const back = await own()
+  expect([back.plan, back.stream, back.style]).toEqual([undefined, undefined, undefined])
+  r.done()
 })
 
 // Settings opened by a deep link (init): the repositories' nav, a repo's sub-pages and a host's tabs.
