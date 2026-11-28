@@ -167,6 +167,7 @@ export function PrepHost({
   const [items, setItems] = useState(() => new Set<SetupId>(DEFAULT))
   const [kitName, setKitName] = useState(kitSlug(`${alias}-setup`))
   const [mine, setMine] = useState(() => new Set<string>())
+  const [saveKit, setSaveKit] = useState(false) // the setup kit for other hosts too; off: this host's own
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(() => new Set<string>(['req', 'agents', 'dd', 'mine']))
   const [file, setFile] = useState<{ name: string; data: string } | null>(null)
@@ -335,7 +336,12 @@ export function PrepHost({
         await step('kit', async () => {
           const f = await client.setupKit({ items: [...items], sudo: needSudo }, kitName)
           const up = await uploaded(call, src, { files: [{ name: 'kit', data: f.data }] })
-          const k = await call(src, 'kit.put', { token: up.files![0]!.token, from: 'pack', hosts: [alias] })
+          const k = await call(src, 'kit.put', {
+            token: up.files![0]!.token,
+            from: 'pack',
+            hosts: [alias],
+            own: !saveKit,
+          })
           const r = await call(src, 'kit.review', { name: k.name })
           await call(src, 'kit.approve', { name: k.name, exec: r.to.exec })
         })
@@ -432,6 +438,7 @@ export function PrepHost({
     ...(P('tailscale') ? [[t(authKey.trim() ? 'prep.do.tsKey' : 'prep.do.tsLink'), 'ts']] : []),
     ...(add ? [[t('prep.do.add'), 'add']] : []),
     ...(P('kit') ? [[t('prep.do.kit', { name: kitName, n: kit.items.length }), 'kit']] : []),
+    ...(P('kit') && saveKit ? [[t('prep.do.save', { name: kitName }), 'kit']] : []),
     ...(P('kit') ? [...mine] : []).map((m) => [t('prep.do.mine', { name: m }), `mine:${m}`]),
     ...(P('tailscale') ? [[t('prep.do.hostname'), 'hn']] : []),
   ] as [string, string][]
@@ -701,6 +708,8 @@ export function PrepHost({
       </>
     ),
     kit: () => {
+      // the library's kits, but another host's own
+      const offered = (lib?.kits ?? []).filter((k) => !k.own || kitOn(k.hosts, alias))
       const on = new Set(kit.items),
         ql = q.trim().toLowerCase()
       return (
@@ -718,8 +727,19 @@ export function PrepHost({
               onChange={(e) => setKitName(e.target.value.trim())}
             />
             <small className={kitBad ? 'err' : 'dim'}>
-              {t(kitTaken ? 'prep.kit.nameTaken' : kitBad ? 'prep.kit.nameBad' : 'prep.kit.nameNote')}
+              {t(kitTaken ? 'prep.kit.nameTaken' : kitBad ? 'prep.kit.nameBad' : 'prep.kit.nameHint')}
             </small>
+          </div>
+          <div className="hf">
+            <label className="chk">
+              <input
+                type="checkbox"
+                checked={saveKit}
+                onChange={(e) => setSaveKit(e.target.checked)}
+              />
+              <span>{t('prep.kit.save')}</span>
+            </label>
+            <small className="dim">{t(saveKit ? 'prep.kit.saveOn' : 'prep.kit.saveOff')}</small>
           </div>
           <div className="tools-bar">
             <div className="search-box">
@@ -760,10 +780,10 @@ export function PrepHost({
             && group(
               'mine',
               t('prep.grp.mine'),
-              (lib?.kits ?? []).filter((k) => mine.has(k.name) || kitOn(k.hosts, alias)).length,
-              lib?.kits.length ?? 0,
+              offered.filter((k) => mine.has(k.name) || kitOn(k.hosts, alias)).length,
+              offered.length,
               <>
-                {(lib?.kits ?? [])
+                {offered
                   .filter((k) => k.name !== kitName || kitTaken)
                   .map((k) => (
                     <label

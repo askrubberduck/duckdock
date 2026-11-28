@@ -899,6 +899,7 @@ export const PARAMS = {
     from: oneOf(['pack', 'import']).optional(), // none: pack
     as: kitName.optional(),
     dry: bool.optional(),
+    own: bool.optional(), // one host's own kit (true) or a library's for any host (false); absent: as it was
   }),
   'kit.capturable': P({ agent: kitAgent }),
   'kit.capture': P({

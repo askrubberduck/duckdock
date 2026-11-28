@@ -35,6 +35,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     hosts: Map<string, KitHosts>
     approved: Map<string, Set<string>>
     pending?: string
+    own?: Set<string> // as kits.json's own
   }
   const libs = new Map<string, Lib>()
   const libOf = (host: string) =>
@@ -88,6 +89,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       ...(!k && { missing: true as const }),
       ...(r && { ready: { version: readKit(r).version, exec: readKit(r).exec } }),
       ...(k?.exec && !l.approved.get(name)?.has(k.exec) && { approve: true as const }),
+      ...(l.own?.has(name) && { own: true as const }),
     }
   }
   // As hostd's: a library waiting for its copy takes no change.
@@ -147,6 +149,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         }
       l.bytes.set(name, b)
       if (p.hosts !== undefined) l.hosts.set(name, p.hosts)
+      if (p.own !== undefined) (l.own ??= new Set())[p.own ? 'add' : 'delete'](name)
       promote(l, name)
       changed(host, true)
       return { ...view(l, name), ...(found.length && { warnings: found }) }
@@ -206,6 +209,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       if (!l.bytes.has(p.name) && p.hosts !== null) throw new Error(`no kit ${p.name}`)
       if (p.hosts === null) l.hosts.delete(p.name)
       else l.hosts.set(p.name, p.hosts)
+      l.own?.delete(p.name) // as hostd's: assigned by hand, a library kit again
       changed(host, true)
       return {}
     },
@@ -232,6 +236,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         ready: new Map(from.ready),
         hosts: new Map(from.hosts),
         approved: new Map(from.approved),
+        own: new Set(from.own),
       })
       changed(host, true)
       return {}
@@ -243,6 +248,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       l.ready.delete(p.name)
       l.approved.delete(p.name)
       l.hosts.delete(p.name)
+      l.own?.delete(p.name)
       changed(host, true)
       return {}
     },
