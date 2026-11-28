@@ -2283,6 +2283,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           || !handOffOk(p.session, p.decision, db.get(p.to) ?? undefined, p.host))
       )
         throw new HostError('stale', `session ${p.to} is no chat this plan was handed off to`)
+      if (p.stop && (p.decision !== 'deny' || p.to || planOf(ask.ev) !== undefined))
+        throw new Error('stop goes with deny, on a request that is no plan')
       if (ask.ev.tool === CODEX_PLAN) return answerProposal(p, l, ask.ev)
       if (ask.dead) return deadApprove(p, l, ask.ev)
       if (!l.adapter) throw none
@@ -2300,14 +2302,17 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         decision,
         ...(p.to && { to: p.to, ...(p.host && { host: p.host }) }),
         ...(reason && { message: said }),
+        ...(p.stop && { stop: true }),
       })
       mcp?.decided?.(p.session, p.id, decision === 'allow')
+      if (p.stop) msgQueue.pause(p.session) // as an interrupt's: the idle it brings drains nothing
       if (decision === 'allow' || decision === 'always') reviewAgain(p.session, l)
       if (said && !reason && !steer) append(p.session, { type: 'user', text: said })
       setStatus(p.session, turnStatus(l)) // others still wait
       const a = await l.adapter
-      a.approve(p.id, decision, steer ? undefined : p.message, p.to ? true : undefined)
-      if (p.to) (stopShells(p.session), (l.interrupted = new Set(l.asks.keys())), await a.interrupt())
+      const stop = !!p.to || !!p.stop
+      a.approve(p.id, decision, steer ? undefined : p.message, stop || undefined)
+      if (stop) (stopShells(p.session), (l.interrupted = new Set(l.asks.keys())), await a.interrupt())
       // An agent that takes no message mid-turn gets it after the turn, from the queue.
       if (steer) {
         const s = db.get(p.session)

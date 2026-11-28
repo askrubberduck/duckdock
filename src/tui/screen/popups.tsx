@@ -669,6 +669,7 @@ export function popupView(m: PopupViewModel) {
         `y ${t('tui.ap.allow')}`,
         `a ${t('tui.ap.always', { scope: cut(scopeOf(apReq), Math.max(6, cols - 66)) /* the other keys take ~66 */ })}`,
         `n ${t('tui.ap.deny')}`,
+        `s ${t('tui.ap.denyStop')}`,
         ...(apReq.always ? [`N ${t('tui.ap.never')}`] : []),
         ...(more > 0 ? [`! ${t('tui.ap.next', { n: more })}`] : []),
         `enter ${t('tui.ap.open')}`,

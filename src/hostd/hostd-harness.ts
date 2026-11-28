@@ -430,6 +430,8 @@ export function manual() {
     sends: [] as string[],
     approved: [] as [string, ApprovalDecision][],
     answered: [] as [string, string[][] | null][],
+    stops: [] as string[], // the approvals answered with stop (a hand-off, "Deny and stop")
+    interrupts: 0,
   }
   let emit: (e: AdapterEvent) => void = () => {}
   const factory: AdapterFactory = async (o) => {
@@ -438,8 +440,8 @@ export function manual() {
     return {
       agentSessionId: o.resume ?? M1,
       send: (t) => void seen.sends.push(t),
-      interrupt: async () => {},
-      approve: (id, d) => void seen.approved.push([id, d]),
+      interrupt: async () => void seen.interrupts++,
+      approve: (id, d, _m, stop) => (seen.approved.push([id, d]), void (stop && seen.stops.push(id))),
       answer: (id, a) => void seen.answered.push([id, a]),
       stop: async () => {},
     }

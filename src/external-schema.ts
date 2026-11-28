@@ -416,6 +416,8 @@ export const codexRequest = z.discriminatedUnion('method', [
     reason: z.unknown().optional(),
     networkApprovalContext: obj({ host: s }).nullish(),
     proposedExecpolicyAmendment: list(s).nullish(), // a rule's prefix codex proposes: the command's leading words
+    // the answers codex takes (experimental API): strings, and objects for amendments; absent: every one
+    availableDecisions: list(z.unknown()).nullish(),
   }),
   ask('item/fileChange/requestApproval', { itemId: s, reason: z.unknown().optional(), grantRoot: s.nullish() }),
   // Extra file or network access for the rest of the turn; the grant echoes it whole (codex intersects).

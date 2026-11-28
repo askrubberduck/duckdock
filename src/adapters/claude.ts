@@ -894,11 +894,13 @@ export function claudeOptions(
             : 'Denied by the human for the rest of this session',
         }
       }
+      // stop: a plan's hand-off (its message the agent's alone), or the human's "Deny and stop" (the CLI ends the turn)
       if (d === 'deny')
         return {
           behavior: 'deny',
+          ...(stop && !exit && { interrupt: true }),
           message:
-            stop && m
+            stop && exit && m
               ? m
               : exit
                 ? m

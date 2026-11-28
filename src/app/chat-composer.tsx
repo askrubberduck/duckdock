@@ -10,13 +10,14 @@ import {
   askChanges,
   askNetwork,
   askWhat,
+  type Answer,
   type PlanAct,
   planOf,
   ticketEditOf,
 } from '../client/tools.ts'
 import type { Ev, Tool } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
-import { bareToolName, type ApprovalDecision, type TodoItem } from '../protocol.ts'
+import { bareToolName, type TodoItem } from '../protocol.ts'
 import type { RuleDecision } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { DiffLines, AskCard, HostDown, SaveRule } from './chat-cards.tsx'
@@ -115,6 +116,15 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
       >
         {t('ev.denyBtn')}
         {keys && <kbd>n</kbd>}
+      </button>
+      <button
+        className="sm"
+        disabled={off}
+        title={t('ap.denyStopTip')}
+        onClick={() => approve('stop', ask.id)}
+      >
+        {t('ev.denyStopBtn')}
+        {keys && <kbd>s</kbd>}
       </button>
       {ask.always && (
         <button
@@ -549,4 +559,4 @@ export function TodoStrip({ items }: { items: TodoItem[] }) {
 }
 
 // scope: what "always" grants (approval_request.always), for the confirm it asks first
-export type Approve = (d: ApprovalDecision, id: string, scope?: string) => void
+export type Approve = (d: Answer, id: string, scope?: string) => void

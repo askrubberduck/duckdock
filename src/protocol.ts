@@ -443,7 +443,7 @@ export type AgentEvent =
   // the human's words with it (a deny's reason, an approval's note), shown on the plan and not as a user message of their own.
   // by: who answered when not the human: 'rule', the rule named by rule (rules.ts ruleText), message its why;
   // 'reviewer', an auto chat's reviewer, risk its rating and message its why; 'agent', the agent closed the ask
-  // (ask_closed): withdrawn (deny), or allowed on its own side (allow).
+  // (ask_closed): withdrawn (deny), or allowed on its own side (allow). stop: the human's deny stopped the turn too.
   | {
       type: 'approval_resolved'
       id: string
@@ -452,6 +452,7 @@ export type AgentEvent =
       host?: string
       message?: string
       by?: 'rule' | 'reviewer' | 'agent'
+      stop?: true
       rule?: string
       risk?: Risk
     }
@@ -3837,7 +3838,8 @@ export interface Adapter {
   // on it. exitPlan starts a new turn in work mode after approval of a completed plan.
   send(text: string, images?: AdapterImage[], exitPlan?: true): void | Promise<void>
   interrupt(): Promise<void>
-  // stop: the turn stops next (session.approve's to: a hand-off); the message goes as it is
+  // stop: the turn stops next (session.approve's to: a hand-off, or its stop: "Deny and stop"); a hand-off's message goes as
+  // it is. hostd interrupts the turn after it too, so an adapter whose agent has no such answer needs nothing.
   approve(id: string, decision: ApprovalDecision, message?: string, stop?: boolean): void
   // Answers a question event it emitted (null: declined); absent on adapters that never ask.
   answer?(id: string, answers: string[][] | null): void

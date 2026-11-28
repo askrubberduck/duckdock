@@ -417,6 +417,26 @@ test('codex approvals', async () => {
   expect(approvalOf('item/tool/call', {})).toBeNull()
   expect(decisionReply('always')).toEqual({ decision: 'acceptForSession' })
   expect(decisionReply('deny')).toEqual({ decision: 'decline' })
+  // "Deny and stop": cancel, which ends codex's turn; an elicitation's own cancel; a request codex takes no cancel for
+  // (availableDecisions) declines, and hostd interrupts the turn
+  expect(decisionReply('deny', {}, true)).toEqual({ decision: 'cancel' })
+  expect(decisionReply('deny', { mcp: true }, true)).toEqual({ action: 'cancel', content: null, _meta: null })
+  expect(decisionReply('deny', { noCancel: true }, true)).toEqual({ decision: 'decline' })
+  expect(decisionReply('allow', {}, true)).toEqual({ decision: 'accept' })
+  // availableDecisions (experimental API) without acceptForSession: no always, so no "Always" and no "Never" offered
+  const only = { ...req.params, availableDecisions: ['accept', 'decline'] }
+  expect(approvalOf(req.method, only)).toEqual({
+    id: 'call_1',
+    tool: 'Bash',
+    input: { command: "/bin/zsh -lc 'touch a.txt'", cwd: '/tmp/x', reason: undefined },
+    noCancel: true,
+  })
+  expect(
+    approvalOf(req.method, {
+      ...req.params,
+      availableDecisions: ['accept', 'acceptForSession', 'decline', 'cancel', { acceptWithExecpolicyAmendment: {} }],
+    }),
+  ).toHaveProperty('always')
 })
 
 test('codex model/list is paged to the end and mapped', async () => {

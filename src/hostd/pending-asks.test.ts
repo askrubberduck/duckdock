@@ -368,6 +368,28 @@ describe('a question', () => {
   })
 })
 
+describe('deny and stop', () => {
+  test('"Deny and stop" denies with stop, interrupts the turn and says so; never with an allow or on a plan', async () => {
+    const m = manual()
+    const c = await client((await start(await temp(), m.factory)).path)
+    const s = await chat(c, await temp(), 'folder')
+    await c.call('session.send', { session: s.id, text: 'go' })
+    m.emit({ type: 'approval_request', id: 'a1', tool: 'Bash', input: { command: 'rm -rf build' } })
+    m.emit({ type: 'approval_request', id: 'p1', tool: 'ExitPlanMode', input: { plan: '1. do it' } })
+    await waitStatus(c, s.id, 'needs-approval')
+    const refused = (x: object) =>
+      expect(c.call('session.approve', { session: s.id, ...x })).rejects.toThrow(/stop goes with deny/)
+    await refused({ id: 'a1', decision: 'allow', stop: true })
+    await refused({ id: 'p1', decision: 'deny', stop: true })
+    await c.call('session.approve', { session: s.id, id: 'a1', decision: 'deny', stop: true })
+    expect([m.seen.approved, m.seen.stops, m.seen.interrupts]).toEqual([[['a1', 'deny']], ['a1'], 1])
+    const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+    expect(es.find((e) => e.type === 'approval_resolved')).toMatchObject({ id: 'a1', decision: 'deny', stop: true })
+    m.emit({ type: 'turn_complete' }) // the agent ends the interrupted turn
+    await waitStatus(c, s.id, 'idle')
+  })
+})
+
 describe('an ask the agent withdrew', () => {
   test("it closes as the agent's answer, the chat works on; the human can no longer answer it", async () => {
     const m = manual()

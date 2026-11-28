@@ -539,6 +539,8 @@ export const PARAMS = {
     to: sessionId.optional(),
     // to's host, when the chat is a copy on another host (client/tools.ts answerPlan): hostd does not see it
     host: filled.optional(),
+    // with deny: the turn stops too ("Deny and stop"); never a plan's
+    stop: z.literal(true).optional(),
   }),
   // The handler checks them against the questions.
   'session.answer': P({

@@ -11,9 +11,11 @@ const k = (key: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey:
   ...m,
 })
 
-test('y/n/a answer an approval only outside text fields and unmodified; a only with a named scope', () => {
+test('y/n/s/a answer an approval only outside text fields and unmodified; a only with a named scope', () => {
   expect(approvalKey(k('y'), false, false)).toBe('allow')
   expect(approvalKey(k('n'), false, false)).toBe('deny')
+  expect(approvalKey(k('s'), false, false)).toBe('stop') // deny and stop
+  expect(approvalKey(k('s'), true, false)).toBeNull()
   expect(approvalKey(k('a'), false, true)).toBe('askAlways')
   expect(approvalKey(k('a'), false, false)).toBeNull()
   for (const key of ['y', 'n', 'a']) expect(approvalKey(k(key), true, true)).toBeNull() // composer or any field

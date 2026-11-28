@@ -324,7 +324,7 @@ async function userServers(call: (method: string, params: unknown) => Promise<un
 // Server request -> approval_request shape, or null if not an approval we handle. items: the turn's started items by
 // id (a fileChange approval names only its item, whose changes carry the diffs). id: unique across app-server
 // processes (JSON-RPC ids restart at 0), the item's so the approval joins its tool row. always: what
-// acceptForSession grants.
+// acceptForSession grants, absent where codex does not offer it (availableDecisions); noCancel: nor cancel.
 export function approvalOf(method: string, params: unknown, items: Map<string, CodexItem> = new Map()) {
   const r = requestOf(method, params)
   return r && approvalOfRequest(r, items)
@@ -336,7 +336,8 @@ function approvalOfRequest(
   id: string
   tool: string
   input: unknown
-  always: string
+  always?: string
+  noCancel?: true
   mcp?: true
   grant?: Record<string, unknown> // a permissions request's profile: what accept grants
   prefix?: string[]
@@ -364,7 +365,10 @@ function approvalOfRequest(
       }
     }
     case 'item/commandExecution/requestApproval': {
-      const net = params.networkApprovalContext
+      const net = params.networkApprovalContext,
+        offers = params.availableDecisions,
+        session = !offers || offers.includes('acceptForSession'),
+        limits = { ...(offers && !offers.includes('cancel') && { noCancel: true as const }) }
       // Input to a running terminal: its command goes as terminal, so no rule's prefix reads it as this ask's command.
       if (params.kind === 'writeStdin')
         return {
@@ -377,16 +381,20 @@ function approvalOfRequest(
             cwd: params.cwd,
             reason: params.reason,
           },
-          always: "input to this terminal for the rest of this chat's agent session",
+          ...(session && { always: "input to this terminal for the rest of this chat's agent session" }),
+          ...limits,
         }
       return {
         id: id(params.itemId, params.approvalId),
         tool: 'Bash',
         input: { command: params.command, cwd: params.cwd, reason: params.reason, ...(net && { network: net }) },
         ...(!net && params.proposedExecpolicyAmendment?.length && { prefix: params.proposedExecpolicyAmendment }),
-        always: net
-          ? `network access to ${net.host} for the rest of this chat's agent session`
-          : "this exact command for the rest of this chat's agent session",
+        ...(session && {
+          always: net
+            ? `network access to ${net.host} for the rest of this chat's agent session`
+            : "this exact command for the rest of this chat's agent session",
+        }),
+        ...limits,
       }
     }
     case 'item/fileChange/requestApproval': {
@@ -439,12 +447,25 @@ export function neverKey(a: { tool: string; input: any; mcp?: true; grant?: obje
   return paths ? `Edit\0${paths}` : undefined
 }
 
-export function decisionReply(d: ApprovalDecision, a: { mcp?: true; grant?: object } = {}): unknown {
-  const yes = d === 'allow' || d === 'always'
+// stop: a deny that ends the turn too (cancel; a request codex takes no cancel for declines, hostd interrupts the turn).
+export function decisionReply(
+  d: ApprovalDecision,
+  a: { mcp?: true; grant?: object; noCancel?: true } = {},
+  stop?: boolean,
+): unknown {
+  const yes = d === 'allow' || d === 'always',
+    cancel = stop && !yes
   if (a.mcp)
-    return { action: yes ? 'accept' : 'decline', content: null, _meta: d === 'always' ? { persist: 'session' } : null }
+    return {
+      action: yes ? 'accept' : cancel ? 'cancel' : 'decline',
+      content: null,
+      _meta: d === 'always' ? { persist: 'session' } : null,
+    }
   if (a.grant) return { permissions: yes ? a.grant : {}, scope: d === 'always' ? 'session' : 'turn' }
-  return { decision: d === 'allow' ? 'accept' : d === 'always' ? 'acceptForSession' : 'decline' }
+  return {
+    decision:
+      d === 'allow' ? 'accept' : d === 'always' ? 'acceptForSession' : cancel && !a.noCancel ? 'cancel' : 'decline',
+  }
 }
 
 type UserInput =
@@ -826,7 +847,7 @@ export const codex: AdapterFactory = async (opts) => {
   let stopped = false
   let threadId = ''
   let turn: Promise<string> | null = null // resolves to the active turn id
-  const pending = new Map<string, (d: ApprovalDecision) => void>()
+  const pending = new Map<string, (d: ApprovalDecision, stop?: boolean) => void>()
   const kids = new Set<string>() // a shared server's threads this chat's sub-agents started (connect's adopt)
   const others = new Map<string, string>() // the sub-agents' running turns: thread -> turn id
   const never = new Set<string>() // neverKey of each "never" answer, refused unasked until this adapter stops
@@ -897,25 +918,28 @@ export const codex: AdapterFactory = async (opts) => {
       })
     }
     if (!a) return write({ id, error: { code: -32601, message: `duckdock: unsupported request ${method}` } })
-    let d: ApprovalDecision = 'allow'
+    let d: ApprovalDecision = 'allow',
+      stop: boolean | undefined
     const key = neverKey(a)
     if (key && never.has(key)) d = 'deny'
     else if (opts.permission === 'ask') {
-      const decision = new Promise<ApprovalDecision>((r) => pending.set(a.id, r))
+      const decision = new Promise<{ d: ApprovalDecision; stop?: boolean }>((r) =>
+        pending.set(a.id, (d, stop) => r({ d, stop })),
+      )
       open.set(id, a.id)
       opts.emit({
         type: 'approval_request',
         id: a.id,
         tool: a.tool,
         input: a.input,
-        always: a.always,
+        ...(a.always && { always: a.always }),
         ...(a.prefix && { prefix: a.prefix }),
       })
-      d = await decision
+      ;({ d, stop } = await decision)
       if (!open.has(id)) return
       if (d === 'never' && key) never.add(key)
     }
-    write({ id, result: decisionReply(d, a) })
+    write({ id, result: decisionReply(d, a, stop) })
   }
 
   let model: string | undefined // what the thread runs; turn/start overrides stick for later turns
@@ -1329,8 +1353,8 @@ export const codex: AdapterFactory = async (opts) => {
       for (const id of [...asked.keys()]) (adapter.answer(id, null), opts.emit({ type: 'ask_closed', id }))
       if (turn) await call('turn/interrupt', { threadId, turnId: await turn })
     },
-    approve(id: string, decision: ApprovalDecision) {
-      pending.get(id)?.(decision)
+    approve(id: string, decision: ApprovalDecision, _message?: string, stop?: boolean) {
+      pending.get(id)?.(decision, stop)
       pending.delete(id)
     },
     answer(id: string, answers: string[][] | null) {

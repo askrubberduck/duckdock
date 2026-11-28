@@ -19,11 +19,10 @@ import {
   waitingAfter,
   state,
 } from '../../client/store.ts'
-import { answerPlan, type PlanAct } from '../../client/tools.ts'
+import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/tools.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {
-  type ApprovalDecision,
   type PermissionMode,
   type ProjectId,
   type QueueAction,
@@ -140,11 +139,11 @@ export function chatActs(deps: ChatDeps) {
         }
       : { title: id }
   }
-  const approve = (d: ApprovalDecision, id = deps.pending?.id) =>
+  const approve = (d: Answer, id = deps.pending?.id) =>
     deps.cur
     && id
     && deps.cur.host.connected
-    && run(deps.call(deps.cur.host.name, 'session.approve', { session: deps.cur.session.id, id, decision: d }))
+    && run(deps.call(deps.cur.host.name, 'session.approve', { session: deps.cur.session.id, id, ...answerParams(d) }))
   // "Always" grants more than this one call: the key and the buttons ask first, naming what it grants.
   const askAlways = (a: { id: string; always?: string }) =>
     deps.setOverlay({
@@ -478,7 +477,7 @@ export function chatActs(deps: ChatDeps) {
     if (r) deps.pickChat(r.host.name, r.session)
   }
   // The transcript's and the strip's buttons: Always asks first there too.
-  const answer = (d: ApprovalDecision, id: string, scope?: string) =>
+  const answer = (d: Answer, id: string, scope?: string) =>
     d === 'always' ? askAlways({ id, always: scope }) : approve(d, id)
   const interrupt = (r = deps.cur) => r && run(deps.call(r.host.name, 'session.interrupt', { session: r.session.id }))
   // A turn's ⋯: a fork opens in its chat (in its new workspace), a reset asks first.

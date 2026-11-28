@@ -657,6 +657,11 @@ export function planComment(text: string, events: readonly SessionEvent[]): { pl
 // A hand-off to another host: to that host's project of this one's origin (look.ts copyHosts).
 export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace' | { host: string; project: ProjectId }
 // A plan's answer with the user's text ("": none). approve with it (hostd steers it in); deny with it as the
+// An approval's answer as both frontends offer it: a decision, or stop (deny, and the turn stops: session.approve's
+// stop), and the params it sends.
+export type Answer = ApprovalDecision | 'stop'
+export const answerParams = (a: Answer) =>
+  a === 'stop' ? { decision: 'deny' as const, stop: true as const } : { decision: a }
 // reason (a message sent while the plan waits is such a deny: planning goes on), its attachments (atts) the next
 // message, uploaded first so a failed upload leaves the plan waiting; a hand-off starts a chat implementing
 // the plan, here, in a worktree of this one's tree, or in a copy of this chat on another host, linked from this one,

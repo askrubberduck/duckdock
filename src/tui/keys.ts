@@ -5,7 +5,7 @@ import { gaugeCells, primaryWindows, windowLabel } from '../client/models.ts'
 import { type StatusField } from '../client/prefs.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { ctxLevel, ctxPct, MARKS, span, summary, tokens, windowLevel, type Mark } from '../client/store.ts'
-import { changeOf, toolLabel } from '../client/tools.ts'
+import { changeOf, toolLabel, type Answer } from '../client/tools.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
 import { VERSION, type ContextUsage, type PermissionMode, type TodoItem, type UsageWindow } from '../protocol.ts'
 
@@ -381,6 +381,22 @@ export function route(
 // A question's letter (a destructive or trust y among them) counts only CONFIRM_DELAY ms or more after it opened;
 // an early one is ignored; any other key says no.
 export const CONFIRM_DELAY = 400
+// The approval prompt's answers in order, each its digit, and its key (N: never, where hostd names always's scope).
+export const answersOf = (p?: { always?: string }): Answer[] => [
+  'allow',
+  'always',
+  'deny',
+  'stop',
+  ...(p?.always ? (['never'] as const) : []),
+]
+export const ANSWER_KEY: Record<Answer, string> = { allow: 'y', always: 'a', deny: 'n', stop: 's', never: 'N' }
+// each answer's word on the prompt (always names its scope there)
+export const ASK_WORD = {
+  allow: 'tui.ask.yes',
+  deny: 'tui.ask.no',
+  stop: 'tui.ask.noStop',
+  never: 'tui.ask.never',
+} as const satisfies Record<Exclude<Answer, 'always'>, MsgKey>
 
 // Who asks for what: the approval prompt's question. chat: another chat's request, with the key that answers it (key:
 // ! from a list, M-! from the composer; here: the one on screen under the workspaces panel, with enter); more: how

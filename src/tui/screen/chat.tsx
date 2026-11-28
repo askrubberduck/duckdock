@@ -52,7 +52,7 @@ import { type Running } from '../hooks/use-running.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { type Cur } from '../items/pop.ts'
-import { cut, type Seg, spinFrame, statusSegs, asks } from '../keys.ts'
+import { answersOf, ASK_WORD, cut, type Seg, spinFrame, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS, chatId, place } from '../nav.ts'
 import {
@@ -671,12 +671,9 @@ export function composerView(m: ComposerViewModel) {
           >
             <span fg={C.accent}>› </span>
             {(thePlan === undefined
-              ? [
-                  t('tui.ask.yes'),
-                  t('tui.ask.always', { scope: scopeOf(pending) }),
-                  t('tui.ask.no'),
-                  ...(pending.always ? [t('tui.ask.never')] : []),
-                ]
+              ? answersOf(pending).map((a) =>
+                  a === 'always' ? t('tui.ask.always', { scope: scopeOf(pending) }) : t(ASK_WORD[a]),
+                )
               : [t('ap.approve'), t('ap.deny'), t('ap.handoff')]
             ).map((x, i) => (
               <span

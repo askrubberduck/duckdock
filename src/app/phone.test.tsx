@@ -292,7 +292,7 @@ test("a chat's approval, plan and question at 390 px on a paired phone: their an
       approve: () => {},
     }),
   )
-  for (const b of [t('ev.allowBtn'), t('ev.denyBtn'), t('ev.neverBtn')]) expect(bash).toContain(b)
+  for (const b of [t('ev.allowBtn'), t('ev.denyBtn'), t('ev.denyStopBtn'), t('ev.neverBtn')]) expect(bash).toContain(b)
   const q = html(
     createElement(QuestionCard, {
       q: {
