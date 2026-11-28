@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react'
 
-import { runningOf, detailsOf, pollTask, type RunLine, detailId } from '../../client/running.ts'
+import { runningOf, tasksOf, pollTask, type Detail } from '../../client/running.ts'
 import { state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type ScriptState } from '../../protocol.ts'
 import { type Chat } from './use-chat.ts'
 import { type Nav } from './use-nav.ts'
+
+// A /tasks row's id: a task's, or the ended ones' fold
+export const rowId = (x: Detail | 'fold') => (x === 'fold' ? x : x.id)
 
 type RunningModel = Pick<Nav, 'at' | 'cur' | 'pop' | 'setPop'> & Pick<Chat, 'evs'> & { call: Client['call'] }
 // What runs in the open chat (its strip and /tasks), and the selected task's output.
@@ -23,15 +26,27 @@ export function useRunning(m: RunningModel) {
     )
   }, [runKey])
   const runNames = runScripts?.for === runKey && runKey ? runScripts.list : []
-  // What runs in the open chat: the strip above its composer; ↓ (an empty composer) or a click opens /tasks, at that line.
+  // What runs in the open chat: the line above its composer; ↓ (an empty composer) or a click opens /tasks.
   const runLines = cur ? runningOf(cur.session, evs ?? [], runNames, state.inView.get(cur.key)) : []
-  const details = cur ? detailsOf(cur.session, runLines) : []
-  const openRun = (x?: RunLine) =>
-    setPop({ k: 'tasks', idx: Math.max(0, x ? details.findIndex((d) => d.id === detailId(x)) : 0) })
-  // The tasks popup's selected task output, polled every 2 s while it shows and runs, then till it settles.
-  const detail = pop?.k === 'tasks' ? details[pop.idx] : undefined,
-    task = detail?.task,
-    runScript = detail?.line?.script
+  const { groups, ended, head } = cur ? tasksOf(cur.session, runLines) : { groups: [], ended: [], head: '' }
+  const tp = pop?.k === 'tasks' ? pop : undefined
+  // /tasks' rows as ↑↓ walks them: what runs by kind, the ended ones' fold, then those when it is open
+  const taskRows: (Detail | 'fold')[] = [
+    ...groups.flatMap((g) => g.rows),
+    ...(ended.length ? ['fold' as const] : []),
+    ...(tp?.ended ? ended : []),
+  ]
+  const openRun = () => setPop({ k: 'tasks' })
+  // taskIdx: the selected row's place, the first when its row is gone; sel: that row (x stops it); task: the opened
+  // row's, its output polled every 2 s while it shows and runs, then till it settles.
+  const taskIdx = Math.max(
+      0,
+      taskRows.findIndex((x) => rowId(x) === tp?.at),
+    ),
+    row = tp && taskRows[taskIdx],
+    sel = row === 'fold' ? undefined : row,
+    task = tp?.open ? taskRows.find((x): x is Detail => x !== 'fold' && x.id === tp.open)?.task : undefined,
+    runScript = sel?.line?.script
   const taskKey = task && cur ? `${cur.host.name}/${cur.session.id}/${task.id}` : ''
   const connected = !!cur?.host.connected
   const [taskOut, setTaskOut] = useState<{ for: string; text: string }>()
@@ -47,6 +62,6 @@ export function useRunning(m: RunningModel) {
     )
   }, [taskKey, task?.status, task?.outputRev, connected])
 
-  return { runLines, details, openRun, task, runScript, taskKey, taskOut }
+  return { runLines, taskRows, taskIdx, ended, head, openRun, sel, task, runScript, taskKey, taskOut }
 }
 export type Running = ReturnType<typeof useRunning>

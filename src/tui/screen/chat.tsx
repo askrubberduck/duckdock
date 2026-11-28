@@ -8,7 +8,7 @@ import { type StatusField } from '../../client/prefs.ts'
 import { prOf } from '../../client/prs.ts'
 import { quoteTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
-import { strip, type RunLine } from '../../client/running.ts'
+import { summary } from '../../client/running.ts'
 import { nowStep, omittedOf, openTodos } from '../../client/steps.ts'
 import {
   state,
@@ -73,10 +73,23 @@ import { C, Click, prsOf } from '../views.tsx'
 import { Working } from '../working.tsx'
 import { asideLines, asideRows } from './aside.tsx'
 
-function RunText({ line, room }: { line: RunLine; room: number }) {
-  const age = useElapsed(line.startedAt)
-  const label = line.text.slice(2)
-  return <span fg={C.text}>{cut(age ? `${label} · ${age}` : label, room)}</span>
+// The line above the composer: what runs counted (client/running.ts summary), the oldest one's time, ↓'s hint.
+function RunSum({ sum, room }: { sum: ReturnType<typeof summary>; room: number }) {
+  const age = useElapsed(sum.since),
+    hint = `  ${t('run.openKey')}`
+  return (
+    <text
+      height={1}
+      flexShrink={0}
+      wrapMode="none"
+    >
+      <span fg={sum.scripts ? C.ok : C.accent}>{sum.scripts ? '▶ ' : `${spinFrame()} `}</span>
+      <span fg={sum.scripts ? C.ok : C.dim}>
+        {cut(age ? `${sum.text} · ${age}` : sum.text, room - 2 - hint.length)}
+      </span>
+      <span fg={C.dim}>{hint}</span>
+    </text>
+  )
 }
 
 function PendingSendRow({ p }: { p: TuiPendingSend }) {
@@ -599,8 +612,7 @@ export function composerView(m: ComposerViewModel) {
         ))}
       </text>
     )
-    const run = strip(asking || questing ? [] : runLines),
-      hint = `  ${t('run.openKey')}`,
+    const run = asking || questing || !runLines.length ? undefined : summary(runLines),
       aw = mainW - 4
     const todos = openTodos(cur.session) // the plan line above the prompt
     const queued = asking || questing ? [] : (cur.session.queue ?? [])
@@ -623,8 +635,7 @@ export function composerView(m: ComposerViewModel) {
         + card.length
         + (todos ? 1 : 0)
         + qRows
-        + run.lines.length
-        + (run.more ? 1 : 0) // and the running strip's, the lost, queue and plan lines
+        + (run ? 1 : 0) // and the running line's, the lost, queue and plan lines
     // rows left above the composer (its bottom border) less the notes under the list
     const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 5 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)))
     segs = statusSegs(
@@ -739,36 +750,12 @@ export function composerView(m: ComposerViewModel) {
         </>
       ) : (
         <>
-          {run.lines.map((x, i) => (
-            <Click
-              key={i}
-              click={() => openRun(x)}
-            >
-              <text
-                height={1}
-                flexShrink={0}
-                wrapMode="none"
-              >
-                <span fg={x.kind === 'script' ? C.ok : C.dim}>{x.text.slice(0, 2)}</span>
-                <RunText
-                  line={x}
-                  room={aw - 2 - (i ? 0 : hint.length)}
-                />
-                {!i && <span fg={C.dim}>{hint}</span>}
-              </text>
-            </Click>
-          ))}
-          {run.more > 0 && (
-            <Click click={() => openRun(runLines[3])}>
-              <text
-                height={1}
-                flexShrink={0}
-                wrapMode="none"
-                fg={C.dim}
-              >
-                {'  '}
-                {t('run.more', { n: run.more })}
-              </text>
+          {run && (
+            <Click click={openRun}>
+              <RunSum
+                sum={run}
+                room={aw}
+              />
             </Click>
           )}
           {asideRows(card)}

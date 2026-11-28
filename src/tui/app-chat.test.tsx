@@ -303,7 +303,7 @@ test("the composer and the form's message grow with a wrapping line and shrink w
     /│ › a\s+│\n.*│   w{20,}\s*│\n.*│   w{20,}\s*│\n.*│   w+\s*│\n.*└/.test(s),
   )
   await h.keys('C-c') // clear: back to one row
-  await h.until('the composer shrunk to one row', (s) => /├─+┤\n(.*│ [◐⧗▶] .*\n)*.*│ › \S/.test(s)) // under the running strip
+  await h.until('the composer shrunk to one row', (s) => /├─+┤\n(.*↓ to view.*\n)?.*│ › \S/.test(s)) // under the running line
   await h.keys('Tab', 'n', 'Enter')
   await h.until('the new-chat form', (s) => s.includes('─new chat─'))
   for (let i = 0; i < 12 && !/│› prompt/.test(await h.frame()); i++) await h.keys('Tab')

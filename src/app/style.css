@@ -4423,6 +4423,8 @@ html.phone .ctx-cell:nth-child(odd)::before {
 .run-strip {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
   max-width: var(--composer-max);
   margin: 0 auto var(--sp-1);
 }
@@ -4431,11 +4433,20 @@ button.run-line {
   gap: var(--sp-2);
   align-items: center;
   justify-content: flex-start;
+  width: 100%;
   font: var(--text-xs)/var(--lh-xs) var(--font-mono);
   text-align: left;
 }
-.run-line.script :is(.run-text, .run-glyph) {
-  color: var(--ok);
+.run-total {
+  display: none;
+}
+.run-time {
+  margin-left: auto;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.run-chev {
+  flex: none;
 }
 .run-glyph {
   display: inline-flex;
@@ -4453,16 +4464,53 @@ button.run-line {
   white-space: nowrap;
   min-width: 0;
 }
-button.run-line > .dim {
-  flex: none;
-  white-space: nowrap;
-}
 .tasks-pop {
-  width: min(560px, calc(100vw - 2 * var(--sp-4)));
+  width: min(var(--composer-max), calc(100vw - 2 * var(--sp-4)));
+  box-sizing: border-box;
+  max-height: 60vh;
+  overflow: auto;
+}
+.task-group {
+  padding: var(--sp-1) var(--sp-2) 0;
+  color: var(--fg-muted);
+}
+.task-line {
+  display: flex;
+  align-items: center;
+}
+.task-line > .task-row {
+  flex: 1;
+  min-width: 0;
+}
+.task-stop {
+  visibility: hidden;
+}
+.task-line:hover > .task-stop,
+.task-stop:focus-within {
+  visibility: visible;
+}
+.task-row[aria-pressed="true"] {
+  background: var(--surface-3);
+}
+.task-row.ended {
+  color: var(--fg-muted);
+}
+button.task-fold {
+  justify-content: flex-start;
+  padding: var(--sp-1) var(--sp-2);
+  color: var(--fg-muted);
+  text-align: left;
+}
+.task-detail {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0 0 var(--sp-1) 20px;
+  padding-left: var(--sp-2);
+  border-left: 1px solid var(--border);
 }
 .task-row {
   display: grid;
-  grid-template-columns: 12px 11ch 6ch minmax(0, 1fr) auto;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
   gap: var(--sp-2);
   align-items: center;
   text-align: left;
@@ -4477,7 +4525,7 @@ button.run-line > .dim {
 }
 .task-out {
   margin: 0;
-  max-height: 18em;
+  max-height: 11em;
   word-break: break-all;
 }
 .task-cmd {
@@ -8735,13 +8783,16 @@ html:is(.phone, .tablet) .main > .bar > :is(.ws-menu, .acts) {
   order: 1;
   flex: none;
 }
-/* above the composer: the running strip's first line, the todos' one row */
+/* above the composer: the running line counts all kinds as one, the todos' one row */
 html.phone .run-strip {
+  width: auto;
   margin: 0 var(--sp-3) var(--sp-1);
 }
-html.phone .run-strip > .run-line:not(:first-child),
-html.phone button.run-line > .dim {
+html.phone .run-kinds {
   display: none;
+}
+html.phone .run-total {
+  display: block;
 }
 html.phone .todo-strip {
   width: calc(100% - 2 * var(--sp-3));

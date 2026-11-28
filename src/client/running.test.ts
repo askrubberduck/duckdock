@@ -1,7 +1,8 @@
 import { expect, jest, test } from 'bun:test'
 
+import { setLang } from '../i18n/index.ts'
 import type { AgentEvent, BgTask, Session, SessionEvent } from '../protocol.ts'
-import { detailsOf, pollTask, runningOf } from './running.ts'
+import { pollTask, runningOf, summary, tasksOf, type RunLine } from './running.ts'
 import { callsInView, collapse, groupTurns } from './transcript.ts'
 
 const log = (es: AgentEvent[]) =>
@@ -23,11 +24,13 @@ test('a subagent left unanswered by an earlier, interrupted turn is not running 
     { type: 'turn_start', turn: 2 },
     { type: 'tool_call', id: 'new', name: 'Agent', input: { description: "This turn's" } },
   ])
-  expect(runningOf(chat('working', []), es, []).map((x) => x.text)).toEqual(["◐ This turn's · 0 tool uses"])
+  const texts = (xs: RunLine[]) => xs.map((x) => [x.text, x.step])
+  expect(texts(runningOf(chat('working', []), es, []))).toEqual([["This turn's", '0 tool uses']])
   // its task, were it a background one, still counts
-  expect(
-    runningOf(chat('working', [task('a', 'agent', 'Cut off', 1, { tool: 'old' })]), es, []).map((x) => x.text),
-  ).toEqual(["◐ This turn's · 0 tool uses", '◐ Cut off · 0 tool uses'])
+  expect(texts(runningOf(chat('working', [task('a', 'agent', 'Cut off', 1, { tool: 'old' })]), es, []))).toEqual([
+    ["This turn's", '0 tool uses'],
+    ['Cut off', '0 tool uses'],
+  ])
 })
 
 // DD-240: a background command shows once, in its row while the running turn shows it, else in the strip.
@@ -56,7 +59,66 @@ test('a background command whose row shows leaves the strip; a fold that hides i
   expect(runningOf(s, [], [], new Set(['c'])).map((x) => x.task)).toEqual(['x'])
   expect(runningOf(s, [], [], new Set()).map((x) => x.task)).toEqual(['x', 'b'])
   // the details keep it: its output and Stop
-  expect(detailsOf(s, runningOf(s, [], [], new Set(['c']))).map((x) => x.id)).toEqual(['x', 'b'])
+  const { groups } = tasksOf(s, runningOf(s, [], [], new Set(['c'])))
+  expect(groups.flatMap((g) => g.rows).map((x) => x.id)).toEqual(['x', 'b'])
+})
+
+// The line above the composer counts by kind, in the groups' order, the verb by the last count, the time from the
+// oldest start; /tasks and the popover group what runs by kind, newest first, and fold the ended ones.
+test('the running line counts what runs by kind; the tasks group it by kind and fold the ended ones', () => {
+  const line = (kind: RunLine['kind'], startedAt?: number): RunLine => ({ kind, text: kind, startedAt })
+  const cases: [RunLine[], 'en' | 'ru', ReturnType<typeof summary>][] = [
+    [[line('agent', 5)], 'en', { text: '1 agent running', total: '1 task running', since: 5, scripts: false }],
+    [
+      [line('bash', 3), line('agent', 9), line('bash', 2), line('agent', 4), line('bash', 7)],
+      'en',
+      {
+        text: '2 agents · 3 commands running',
+        total: '5 tasks running',
+        since: 2,
+        scripts: false,
+      },
+    ],
+    [
+      [line('bash', 3), line('agent', 9), line('bash', 2), line('agent', 4), line('bash', 7)],
+      'ru',
+      {
+        text: '2 агента · 3 команды работают',
+        total: '5 задач работают',
+        since: 2,
+        scripts: false,
+      },
+    ],
+    [[line('agent', 1)], 'ru', { text: '1 агент работает', total: '1 задача работает', since: 1, scripts: false }],
+    [
+      [line('agent', 1), line('bash', 2)],
+      'ru',
+      { text: '1 агент · 1 команда работают', total: '2 задачи работают', since: 1, scripts: false },
+    ],
+    [[line('script')], 'en', { text: '1 script running', total: '1 task running', since: undefined, scripts: true }],
+  ]
+  for (const [xs, l, want] of cases) {
+    setLang(l)
+    expect(summary(xs)).toEqual(want)
+  }
+  setLang('en')
+  const s = chat('working', [
+    task('old', 'bash', 'old', 1),
+    task('new', 'bash', 'new', 5),
+    task('done', 'bash', 'done', 2, { status: 'completed', endedAt: 3 }),
+    task('late', 'agent', 'late', 4, { status: 'failed', endedAt: 6 }),
+  ])
+  const lines = [
+    ...runningOf(s, [], [{ name: 'dev' }]),
+    { kind: 'agent', text: 'turn', call: 'c1', startedAt: 3 } as const,
+  ]
+  const got = tasksOf(s, lines)
+  expect(got.groups.map((g) => [g.kind, g.rows.map((x) => x.id)])).toEqual([
+    ['agent', ['call c1']],
+    ['bash', ['new', 'old']],
+    ['script', ['script dev']],
+  ])
+  expect(got.ended.map((x) => x.id)).toEqual(['late', 'done'])
 })
 
 // An open task's output polls while the task runs; an ended one till two answers match, at most 5 reads (hostd

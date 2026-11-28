@@ -90,7 +90,9 @@ test("the tasks popup shows a bash task's command", async () => {
   const h = await mount()
   await h.until('the background task', (x) => x.includes('◑ 1 bg'))
   await h.keys('Down')
-  const out = await h.until("the task's command", (x) => x.includes('Background tasks') && x.includes('$ bun run dev'))
+  await h.until('the tasks popup', (x) => x.includes('Background tasks'))
+  await h.keys('Enter') // the task opens under its row
+  const out = await h.until("the task's command", (x) => x.includes('$ bun run dev'))
   expect(out).toContain('dev server')
   await h.keys('Escape')
   await h.until('the popup closed', (x) => !x.includes('Background tasks'))

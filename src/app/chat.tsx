@@ -230,7 +230,7 @@ const openers = new Map<Key, (id: string) => boolean>()
 // The latest of them: a background one's report card, else its call's; the folds that hold it open with it. No card
 // (a background command still running): its tool row, its folds opened. false: no call (opencode's task), or not in a
 // loaded chat k.
-export const openTool = (k: Key, a: BgTask) => !!a.tool && !!openers.get(k)?.(a.tool)
+export const openTool = (k: Key, a: Pick<BgTask, 'tool'>) => !!a.tool && !!openers.get(k)?.(a.tool)
 
 // What opens a tool's latest card (its Agent row or its done row), outermost first, and where it is (at: its data-tool).
 // No card: its latest tool row's folds, at its outermost row's anchor (a tool row has no data-tool).

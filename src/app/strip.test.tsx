@@ -50,7 +50,7 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   return out
 }
 
-test('the running strip lists what runs in the chat above the composer, no run scripts; a line opens the tasks popover at it', async () => {
+test('the running line counts what runs in the chat, no run scripts; it opens the tasks popover, a row its output under it', async () => {
   let el: ReactNode
   function Host() {
     el = RunningStrip({ client, host: 'local', connected: true, session, events: es })
@@ -64,25 +64,29 @@ test('the running strip lists what runs in the chat above the composer, no run s
     })
   await frame()
   const html = () => renderToStaticMarkup(el as ReactElement)
-  expect(html()).toContain('dev server · <span class="clock">1m 0.0s</span>')
-  expect(html()).not.toMatch(/[◐⧗▶]/) // the kind is an icon or a spinner
-  expect(html()).toContain('<span class="spin"></span></span><span class="run-glyph"><svg') // running: the spinner, then the kind icon
-  expect(html()).toContain('</svg></span><span class="run-text">Check handlers · 2 tool uses · Grep fetch')
-  expect(html()).not.toContain('dev</span>') // run scripts are the dock's and the status bar's, never the chat's
-  expect(html()).toContain('click to view')
+  const press = (f: (e: ReactElement<any>) => boolean) => act(async () => all(el).find(f)!.props.onClick())
+  // one line, always: the kinds counted, the oldest one's time
+  expect(html()).toContain(
+    '<span class="run-text run-kinds">1 agent · 1 command running</span><span class="run-text run-total">2 tasks running</span><span class="run-time"><span class="clock">1m 0.0s</span></span><span class="run-chev">›</span>',
+  )
+  expect(html()).not.toMatch(/[◐⧗▶]/)
   expect(html()).not.toContain('role="dialog"')
 
-  await act(async () =>
-    all(el)
-      .find((e) => e.props.className === 'ghost run-line bash')!
-      .props.onClick(),
-  )
+  await press((e) => e.props.className === 'ghost run-line')
   await frame()
   expect(html()).toContain('role="dialog"')
-  expect(html()).toContain('Background tasks')
+  expect(html()).toContain('<b>Background tasks</b><span class="dim">1 agent · 1 command</span>')
+  expect(html()).toMatch(
+    /Agents<\/div>.*Check handlers<span class="dim"> · 2 tool uses · Grep fetch.*Commands<\/div>.*dev server/,
+  )
+  expect(html()).not.toContain('$ bun run dev') // nothing opened yet
+  await press((e) => e.props.className === 'ghost task-row' && renderToStaticMarkup(e).includes('dev server'))
+  await frame()
   expect(calls).toContain('session.taskOutput')
-  expect(html()).toContain('$ bun run dev') // the command, as the row keeps the description
-  expect(html()).toContain('<span class="run-glyph"><span class="spin"></span></span><span class="ok">running</span>') // running is --ok, never orange
+  expect(html()).toMatch(
+    /dev server.*<div class="task-detail"><div class="task-cmd mono dim".*\$ bun run dev.*listening on :3000/,
+  ) // under its row
+  expect(html()).toContain('Copy output')
   expect(html()).not.toContain('accent')
   s.renderer.destroy()
 })
@@ -108,8 +112,9 @@ test('nothing runs: no strip', async () => {
   s.renderer.destroy()
 })
 
-// Agents running in the turn have no background task: the popover lists them too, and a click lands on the one clicked.
-test('a subagent of the turn is in the popover; its line and +N more open at the clicked one', async () => {
+// Agents running in the turn have no background task: the popover lists them too, newest first, and a click opens
+// the one clicked to its step and Show in chat.
+test('a subagent of the turn is in the popover; a click opens it in place, a second folds it', async () => {
   const turn = (
     [
       { type: 'turn_start', turn: 1 },
@@ -134,25 +139,23 @@ test('a subagent of the turn is in the popover; its line and +N more open at the
     })
   await frame()
   const html = () => renderToStaticMarkup(el as ReactElement)
-  const pressed = () =>
-    all(el)
-      .filter((e) => e.props['aria-pressed'] === true)
-      .map((e) => renderToStaticMarkup(e))
-  expect(html()).toContain('+1 more') // newest three agents, then the first
+  const two = () =>
+    all(el).find((e) => e.props.className === 'ghost task-row' && renderToStaticMarkup(e).includes('Agent two'))!
+  expect(html()).toContain('4 agents running')
   await act(async () =>
     all(el)
-      .find((e) => e.props.className === 'ghost run-line agent' && renderToStaticMarkup(e).includes('Agent two'))!
+      .find((e) => e.props.className === 'ghost run-line')!
       .props.onClick(),
   )
   await frame()
   expect(html()).not.toContain('No background tasks')
-  expect(pressed()).toEqual([expect.stringContaining('Agent two · 0 tool uses')])
-  await act(async () =>
-    all(el)
-      .find((e) => e.props.className === 'ghost run-line dim')!
-      .props.onClick(),
-  ) // +1 more: the first agent
+  expect(html()).toMatch(/Agent four.*Agent three.*Agent two.*Agent one/)
+  await act(async () => two().props.onClick())
   await frame()
-  expect(pressed()).toEqual([expect.stringContaining('Agent one')])
+  expect(two().props['aria-pressed']).toBe(true)
+  expect(html()).toMatch(/Agent two.*<div class="task-detail">.*Show in chat.*Agent one/)
+  await act(async () => two().props.onClick())
+  await frame()
+  expect(html()).not.toContain('task-detail')
   s.renderer.destroy()
 })

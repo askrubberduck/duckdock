@@ -1,23 +1,52 @@
-// What runs in a chat now, one line each, for the strip above its composer (TUI and app): background shell tasks,
+// What runs in a chat now, one line each, counted on the line above its composer (TUI and app): background shell tasks,
 // subagents (Agent calls running in the turn, claude's background ones, codex's sub-agents) and its workspace's
 // running run scripts (by title, else id; script: the id). Newest first; scripts last, as hostd gives no start time for them.
 // inView: the calls the transcript shows now (transcript.ts callsInView); a command whose row shows there is not here.
-import { tn } from '../i18n/index.ts'
+import { tn, type MsgKey } from '../i18n/index.ts'
 import { midTurn, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
 import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
 import { isAgentTool, taskList } from './store.ts'
 
-// task: its background task; call: an agent's Agent call
+// text: its name · description; step: an agent's tool uses and what it does now; task: its background task; call: an
+// agent's Agent call
 export interface RunLine {
   kind: 'bash' | 'agent' | 'script'
   text: string
+  step?: string
   startedAt?: number
   task?: string
   call?: string
   script?: string
 }
-// The strip: three lines, then "+N more".
-export const strip = (xs: RunLine[]) => ({ lines: xs.slice(0, 3), more: Math.max(0, xs.length - 3) })
+type Kind = RunLine['kind']
+// The kinds in the order the line and the tasks' groups name them.
+const KINDS = ['agent', 'bash', 'script'] as const satisfies Kind[]
+const COUNT = { agent: 'run.agents', bash: 'run.commands', script: 'run.scripts' } as const satisfies Record<
+  Kind,
+  MsgKey
+>
+// A group's name in the tasks
+export const GROUP = {
+  agent: 'tasks.agents',
+  bash: 'tasks.commands',
+  script: 'tasks.scripts',
+} as const satisfies Record<Kind, MsgKey>
+// The line above the composer: text, the kinds counted with the verb by the last number, plural for two kinds or more
+// ("2 agents · 3 commands running", «1 агент · 1 команда работают»); total, the same as one count (a phone's); since, the oldest start (scripts have none); scripts, only
+// scripts run.
+export function summary(xs: RunLine[]) {
+  const n = { agent: 0, bash: 0, script: 0 }
+  for (const x of xs) n[x.kind]++
+  const parts = KINDS.filter((k) => n[k]).map((k) => tn(COUNT[k], n[k])),
+    last = n[KINDS.findLast((k) => n[k]) ?? 'agent'],
+    starts = xs.flatMap((x) => (x.startedAt === undefined ? [] : [x.startedAt]))
+  return {
+    text: tn('run.running', parts.length > 1 ? Math.max(2, last) : last, { what: parts.join(' · ') }),
+    total: tn('run.running', xs.length, { what: tn('run.tasks', xs.length) }),
+    since: starts.length ? Math.min(...starts) : undefined,
+    scripts: n.script === xs.length,
+  }
+}
 
 type Call = Extract<SessionEvent, { type: 'tool_call' }>
 type Progress = Extract<SessionEvent, { type: 'progress' }>
@@ -50,17 +79,15 @@ export function runningOf(
     if (task) shown.add(task.id)
     const calls = kids.get(e.id) ?? [],
       step = steps.get(e.id)
-    const text = [
-      `◐ ${withWho(agentWho(e.input) ?? task?.name ?? task?.agentType, stepOf(e).title)}`,
-      tn('count.toolUses', agentUses(calls.length, step)),
-      agentNow(step, calls.at(-1)),
-    ]
+    const now = [tn('count.toolUses', agentUses(calls.length, step)), agentNow(step, calls.at(-1))]
     out.push({
       kind: 'agent',
       task: task?.id,
       call: e.id,
       at: task?.startedAt ?? e.ts,
-      text: text.filter(Boolean).join(' · '),
+      startedAt: task?.startedAt ?? e.ts,
+      text: withWho(agentWho(e.input) ?? task?.name ?? task?.agentType, stepOf(e).title),
+      step: now.filter(Boolean).join(' · '),
     })
   }
   for (const x of tasks)
@@ -70,27 +97,54 @@ export function runningOf(
         task: x.id,
         at: x.startedAt,
         startedAt: x.startedAt,
-        text: `${x.kind === 'bash' ? '⧗' : '◐'} ${withWho(x.name ?? x.agentType, x.description)}`,
+        text: withWho(x.name ?? x.agentType, x.description),
       })
   out.sort((a, b) => b.at - a.at)
   return [
     ...out.map(({ at: _, ...x }) => x),
-    ...scripts.map((x): RunLine => ({ kind: 'script', script: x.name, text: `▶ ${x.title ?? x.name}` })),
+    ...scripts.map((x): RunLine => ({ kind: 'script', script: x.name, text: x.title ?? x.name })),
   ]
 }
 
-// The details (TUI /tasks, the app's popover): the chat's background tasks, ended ones too, then the rest of what runs
-// (agents in the turn, scripts) as the strip has them. id: where a click on a strip line lands (detailId).
-interface Detail {
+// The tasks (TUI /tasks, the app's popover): what runs, by kind in KINDS' order (an empty kind has no group), newest
+// first; then the ended background tasks, newest first, under one fold. A row is a background task (line: its line,
+// an agent's step), else a line with none (an agent in the turn, a script). text: its name · description.
+export interface Detail {
   id: string
+  kind: Kind
+  text: string
   task?: BgTask
   line?: RunLine
 }
-export const detailId = (x: RunLine) => x.task ?? (x.call ? `call ${x.call}` : `script ${x.script}`)
-export const detailsOf = (s: Session, lines: RunLine[]): Detail[] => [
-  ...taskList(s).map((task) => ({ id: task.id, task })),
-  ...lines.filter((x) => !x.task).map((line) => ({ id: detailId(line), line })),
-]
+const startOf = (d: Detail) => d.task?.startedAt ?? d.line?.startedAt ?? -Infinity
+export function tasksOf(s: Session, lines: RunLine[]) {
+  const byTask = new Map(lines.flatMap((x) => (x.task ? [[x.task, x] as const] : [])))
+  const all: Detail[] = [
+    ...taskList(s).map((task) => ({
+      id: task.id,
+      kind: task.kind,
+      text: withWho(task.name ?? task.agentType, task.description),
+      task,
+      line: byTask.get(task.id),
+    })),
+    ...lines
+      .filter((x) => !x.task)
+      .map((line) => ({
+        id: line.call ? `call ${line.call}` : `script ${line.script}`,
+        kind: line.kind,
+        text: line.text,
+        line,
+      })),
+  ]
+  const live = all.filter((x) => !x.task || x.task.status === 'running').sort((a, b) => startOf(b) - startOf(a))
+  const groups = KINDS.map((kind) => ({ kind, rows: live.filter((x) => x.kind === kind) })).filter((g) => g.rows.length)
+  return {
+    groups,
+    // the tasks' title: its rows counted ("2 agents · 3 commands"), with commands the line leaves to the transcript
+    head: groups.map((g) => tn(COUNT[g.kind], g.rows.length)).join(' · '),
+    ended: all.filter((x) => x.task && x.task.status !== 'running'),
+  }
+}
 
 // The picked task's output (TUI /tasks, the app's popover): read now, then every 2 s. An ended task's tail can land
 // after its status (hostd says stopped before the agent stops), so it is read till two answers in a row match, at
