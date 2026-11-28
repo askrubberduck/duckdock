@@ -1,6 +1,6 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
 
-import { classIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
+import { classIn, cycleIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import {
   because,
@@ -696,10 +696,19 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       try {
         const old = fItems.find((i) => i.project === p.project && i.key === p.key)
         // hostd's read of the ticket (readOf): open, its kind one of the project's, its criteria; a fact failed: its
-        // why (regate's). The mock does not check a blockers cycle (hostd's cycleOf reads the line's rows).
+        // why (regate's), a blockers cycle's too (hostd's cycleOf).
         const read = (): { t: ReturnType<typeof readOf>; why?: never } | { t?: never; why: FactoryWhy } => {
           try {
-            return { t: readOf(kindsFrom(cx.call(host, 'settings.get', { project: p.project }).effective.factory), v) }
+            const t = readOf(kindsFrom(cx.call(host, 'settings.get', { project: p.project }).effective.factory), v)
+            try {
+              cycleIn(p.key.toUpperCase(), t.blockers, (k) => {
+                const b = fItems.find((i) => i.project === p.project && i.key === k)
+                return b?.blocked ? b.blockedBy : []
+              })
+            } catch (e) {
+              throw Object.assign(e as Error, { fact: 'blockers' })
+            }
+            return { t }
           } catch (e) {
             return {
               why: because('notReady', { fact: (e as { fact?: string }).fact ?? 'ticket', text: (e as Error).message }),

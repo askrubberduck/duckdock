@@ -19,7 +19,7 @@ parityCases('hostd', async () => {
     working: (id) => waitStatus(l.c, id, 'working').then(() => {}),
     line: async () => ({
       project: l.p.id,
-      ticket: async (key, body) => l.tk.put(key, body, { kind: null, criteria: null }), // its body as given
+      ticket: async (key, body, blockedBy) => l.tk.put(key, body, { kind: null, criteria: null, blockedBy }), // its body as given
       epic: async () => (l.tk.put('ENG-149', 'x', { children: [{ key: 'ENG-137', category: 'done' }] }), 'ENG-149'),
     }),
     offQueue: async () => {
