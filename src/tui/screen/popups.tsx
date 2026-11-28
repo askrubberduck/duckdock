@@ -4,6 +4,7 @@ import { type ReactNode } from 'react'
 import { canSteerQueued } from '../../agents.ts'
 import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
 import { installOf, logText } from '../../client/installs.ts'
+import { GROUP } from '../../client/running.ts'
 import { todoCount } from '../../client/steps.ts'
 import { lastLines } from '../../client/store.ts'
 import { answersOf, ANSWER_KEY, planOf, type Answer } from '../../client/tools.ts'
@@ -48,7 +49,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
   & Pick<Nav, 'ctx' | 'cur' | 'docRef' | 'pop' | 'setPop'>
   & Pick<WsOps, 'prView'>
   & Pick<Keys, 'press'>
-  & Pick<Running, 'details' | 'task' | 'taskKey' | 'taskOut'>
+  & Pick<Running, 'ended' | 'head' | 'task' | 'taskIdx' | 'taskKey' | 'taskOut' | 'taskRows'>
   & Pick<Prompts, 'apReq' | 'pendList'>
   & Pick<ChatForm, 'formFields' | 'formPrompt' | 'submitForm'>
   & Pick<Slash, 'slashList'>
@@ -56,6 +57,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
   & Pick<Board, 'posts' | 'items' | 'views' | 'target' | 'channels'> & {
     cols: number
     lines: number
+    mainW: number // the composer's: /tasks is as wide
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
     facScreen: (p: Extract<Pop, { k: 'menu' }>) => { rows: Cell[][]; stopped: boolean } // /factory's (items/factory.ts)
     facMetrics: () => Cell[][] // /factory's m (items/factory-metrics.ts)
@@ -71,19 +73,23 @@ const AP_WORD = {
   never: 'tui.ap.never',
 } as const satisfies Record<Exclude<Answer, 'always'>, MsgKey>
 
+// /tasks' glyph of a running row by kind
+const GLYPH = { agent: '◐', bash: '⧗', script: '▶' } as const
+
 export function popupView(m: PopupViewModel) {
   const {
     apReq,
     cols,
     ctx,
     cur,
-    details,
     docRef,
+    ended,
     facScreen,
     facMetrics,
     formFields,
     formPrompt,
     lines,
+    mainW,
     menuItems,
     modelTarget,
     pendList,
@@ -94,6 +100,7 @@ export function popupView(m: PopupViewModel) {
     setPop,
     slashErr,
     slashList,
+    head,
     slashRows,
     slotLabel,
     submitForm,
@@ -101,6 +108,8 @@ export function popupView(m: PopupViewModel) {
     task,
     taskKey,
     taskOut,
+    taskIdx,
+    taskRows,
   } = m
   const popRows = (text: string) =>
     3 + text.split('\n').reduce((n, l) => n + Math.ceil(width(l) / Math.max(1, Math.min(cols - 4, 72) - 2)), 0) // a 72-wide confirm's, by line
@@ -116,7 +125,7 @@ export function popupView(m: PopupViewModel) {
       return p.k === 'rename'
         ? p.text
         : p.k === 'tasks'
-          ? t('tasks.title')
+          ? [t('tasks.title'), head].filter(Boolean).join(' · ')
           : p.k === 'form'
             ? t(p.kind === 'new' ? 'tui.newSession' : 'tui.importSession')
             : p.k === 'choose' && p.title
@@ -383,12 +392,104 @@ export function popupView(m: PopupViewModel) {
       </Popup>
     )
   } else if (pop?.k === 'tasks' && cur) {
-    const n = details.length,
-      from = windowStart(pop.idx, n, 8),
-      width = Math.max(1, Math.min(cols - 4, 100)),
-      h = Math.min(lines - 2, Math.max(1, Math.min(8, n)) + (task ? 21 + +!!task.command : 0) + 3)
+    // what runs by kind under its group's name, the ended ones' fold, those unfolded; the opened row's command and
+    // output tail under it (taskRows: the rows as ↑↓ walks them)
+    const w = Math.max(1, mainW - 2),
+      room = Math.max(4, w - 13) // less the borders, glyph, time
     const fg = { running: C.dim, completed: C.ok, failed: C.err, stopped: C.dim } as const
-    const text = task && taskOut?.for === taskKey ? lastLines(taskOut.text) : ''
+    const out = task && taskOut?.for === taskKey ? lastLines(taskOut.text, 10) : ''
+    const body: ReactNode[] = []
+    let at = 0
+    taskRows.forEach((x, idx) => {
+      const on = idx === taskIdx
+      if (on) at = body.length
+      if (x === 'fold') {
+        body.push(
+          <Click
+            key="fold"
+            click={() => setPop({ ...pop, at: 'fold', ended: !pop.ended })}
+          >
+            <text
+              height={1}
+              flexShrink={0}
+              wrapMode="none"
+              fg={C.dim}
+              bg={on ? C.selBg : undefined}
+            >
+              {`${pop.ended ? '▾' : '▸'} ${t('tasks.ended', { n: ended.length })}`}
+            </text>
+          </Click>,
+        )
+        return
+      }
+      const status = x.task?.status ?? 'running',
+        prev = taskRows[idx - 1]
+      if (status === 'running' && (!prev || prev === 'fold' || prev.kind !== x.kind))
+        body.push(
+          <text
+            key={`g ${x.kind}`}
+            height={1}
+            flexShrink={0}
+            wrapMode="none"
+            fg={C.dim}
+          >
+            {t(GROUP[x.kind])}
+          </text>,
+        )
+      const label = cut(x.text, room),
+        step = x.line?.step ? cut(` · ${x.line.step}`, room - width(label)) : '',
+        from = x.task?.startedAt ?? x.line?.startedAt
+      body.push(
+        <Click
+          key={x.id}
+          click={() => setPop({ ...pop, at: x.id, open: x.task && pop.open !== x.id ? x.id : undefined })}
+        >
+          <text
+            height={1}
+            flexShrink={0}
+            wrapMode="none"
+            bg={on ? C.selBg : undefined}
+          >
+            <span fg={x.kind === 'script' && status === 'running' ? C.ok : fg[status]}>
+              {status === 'running' ? GLYPH[x.kind] : status === 'completed' ? '✓' : '✕'}{' '}
+            </span>
+            <span fg={status === 'running' ? C.text : C.dim}>{label}</span>
+            <span fg={C.dim}>{step.padEnd(room - width(label))}</span>
+            <span fg={C.dim}>
+              {from === undefined ? (
+                ''.padStart(9)
+              ) : (
+                <Elapsed
+                  from={from}
+                  to={x.task?.endedAt}
+                  pad={9}
+                />
+              )}
+            </span>
+          </text>
+        </Click>,
+      )
+      const cmd = x.task?.command
+      if (x.task && x.task.id === task?.id)
+        for (const [i, l] of [
+          ...(cmd ? [`$ ${cmd.replace(/\s+/g, ' ')}`] : []),
+          ...(out || t('panel.noOutput')).split('\n'),
+        ].entries())
+          body.push(
+            <text
+              key={`o ${i}`}
+              height={1}
+              flexShrink={0}
+              wrapMode="none"
+              fg={i === 0 && cmd ? C.dim : out ? C.text : C.dim}
+            >
+              <span fg={C.dim}>{'  │ '}</span>
+              {cut(l, w - 6)}
+            </text>,
+          )
+    })
+    const h = Math.min(lines - 2, Math.max(1, body.length) + 3),
+      from = windowStart(at, body.length, h - 3)
     keysHint = t('tui.tasksKeys')
     popup = (
       <Popup
@@ -396,96 +497,11 @@ export function popupView(m: PopupViewModel) {
         cols={cols}
         rows={lines}
         height={h}
-        width={width}
+        width={w}
         hint={keysHint}
       >
-        {!n && <text fg={C.dim}>{t('tasks.none')}</text>}
-        {details
-          .slice(from)
-          .slice(0, 8)
-          .map(({ id, task: x, line }, i) => {
-            const idx = from + i,
-              on = idx === pop.idx,
-              who = x?.name ?? x?.agentType,
-              lead = who ? cut(`${who} · `, Math.floor((width - 35) / 2)) : ''
-            return (
-              <Click
-                key={id}
-                click={() => setPop({ ...pop, idx })}
-              >
-                <text
-                  height={1}
-                  flexShrink={0}
-                  wrapMode="none"
-                  bg={on ? C.selBg : undefined}
-                >
-                  {x ? (
-                    <>
-                      <span fg={fg[x.status]}>
-                        {x.status === 'running' ? '⧗' : x.status === 'completed' ? '✓' : '✕'}{' '}
-                      </span>
-                      <span fg={C.dim}>{t(`tasks.${x.kind}`).padEnd(7)}</span>
-                      {lead && <span fg={C.text}>{lead}</span>}
-                      <span fg={C.text}>
-                        {cut(x.description, width - 35 - lead.length).padEnd(width - 34 - lead.length)}
-                      </span>
-                      <span fg={C.dim}>
-                        <Elapsed
-                          from={x.startedAt}
-                          to={x.endedAt}
-                          pad={8}
-                        />
-                        {'  '}
-                        {t(`tasks.${x.status}`)}
-                      </span>
-                    </>
-                  ) : (
-                    line && (
-                      <>
-                        {/* an agent in the turn (its step, no output to show) or a script (enter: its log) */}
-                        <span fg={line.kind === 'script' ? C.ok : C.dim}>{line.text.slice(0, 2)}</span>
-                        <span fg={C.dim}>{t(line.kind === 'script' ? 'tasks.script' : 'tasks.agent').padEnd(7)}</span>
-                        <span fg={C.text}>{cut(line.text.slice(2), width - 35).padEnd(width - 34)}</span>
-                        <span fg={C.dim}>
-                          {''.padStart(8)}
-                          {'  '}
-                          {t('tasks.running')}
-                        </span>
-                      </>
-                    )
-                  )}
-                </text>
-              </Click>
-            )
-          })}
-        {task && (
-          <text
-            height={1}
-            flexShrink={0}
-            wrapMode="none"
-            fg={C.selBg}
-          >
-            {'─'.repeat(Math.max(0, width - 2))}
-          </text>
-        )}
-        {task?.command && (
-          <text
-            height={1}
-            flexShrink={0}
-            wrapMode="none"
-            fg={C.dim}
-          >
-            {cut(`$ ${task.command.replace(/\s+/g, ' ')}`, width - 2)}
-          </text>
-        )}
-        {task && (
-          <text
-            fg={text ? C.text : C.dim}
-            wrapMode="none"
-          >
-            {text || t('panel.noOutput')}
-          </text>
-        )}
+        {!taskRows.length && <text fg={C.dim}>{t('tasks.none')}</text>}
+        {body.slice(from, from + h - 3)}
       </Popup>
     )
   } else if (pop?.k === 'rename') {

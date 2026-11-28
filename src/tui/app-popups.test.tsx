@@ -83,30 +83,30 @@ test('remove chat asks y: esc and n cancel, y removes', async () => {
   expect(h.calls.filter(([, m]) => m === 'session.remove')).toHaveLength(1)
 })
 
-// What runs in the open chat shows above its composer (the demo's background shell and agent, then a run script started
-// from the scripts panel); ↓ in the empty composer opens /tasks, and enter on the script there shows its log.
-test('the running strip above the composer opens the tasks popup with ↓', async () => {
+// What runs in the open chat is one line above its composer, counted by kind (the demo's background shell and agent,
+// then a run script started from the scripts panel); ↓ in the empty composer opens /tasks, grouped by kind, and enter
+// on the script there shows its log.
+test('the running line above the composer opens the tasks popup with ↓', async () => {
   const h = await appHarness()
-  await h.until('the strip', (s) =>
-    /│ ◐ Run the slow suite · .*↓ to view\s+│\n.*│ ⧗ bun run dev --watch · \d+m \d+\.\ds\s+│\n.*│ › /.test(s),
-  )
-  await h.until("the background agent's latest step", (s) =>
-    s.includes('◐ Run the slow suite · 4 tool uses · Bash bun test e2e'),
-  )
+  await h.until('the line', (s) => /│ \S 1 agent · 1 command running · \d+m \d+\.\ds\s+↓ to view\s+│\n.*│ › /.test(s))
   await h.keys('C-s')
   await h.until(
     "the scripts' list, loaded as it shows",
     (s) => s.includes('space run/stop') && /│ › setup\s/.test(s) && s.includes('Dev server'),
   )
   await h.keys('Down', 'Space', 'Tab', 'Enter') // run dev; the workspaces, enter: the composer
-  await h.until('the running script in the strip', (s) => /│ ▶ Dev server\s+│\n.*│ › /.test(s))
+  await h.until('the running script counted', (s) => s.includes('1 agent · 1 command · 1 script running'))
   await h.keys('Down')
   const s = await h.until(
     'the tasks popup',
-    (s) => s.includes('Background tasks') && /▶ script\s+Dev server\s+running/.test(s),
+    (s) => s.includes('Background tasks · 1 agent · 1 command · 1 script') && /▶ Dev server/.test(s),
   )
-  expect(s).toMatch(/⧗ agent\s+Run the slow suite/)
-  const age = (frame: string) => frame.match(/⧗ bash\s+bun run dev --watch\s+(\d+m \d+\.\ds)\s+running/)?.[1]
+  await h.until("the background agent's latest step under its group", (s) =>
+    /Agents[\s│]+\n.*◐ Run the slow suite · 4 tool uses · Bash bun test e2e/.test(s),
+  )
+  expect(s).toMatch(/Commands[\s│]+\n.*⧗ bun run dev --watch/)
+  expect(s).toContain('▸ Ended · 1')
+  const age = (frame: string) => frame.match(/⧗ bun run dev --watch\s+(\d+m \d+\.\ds)/)?.[1]
   let previous = age(s)
   expect(previous).toBeDefined()
   for (const step of [1, 2]) {
@@ -114,7 +114,9 @@ test('the running strip above the composer opens the tasks popup with ↓', asyn
     const frame = await h.until(`the task's elapsed time on tick ${step}`, (s) => !!age(s) && age(s) !== previous, 700)
     previous = age(frame)
   }
-  await h.keys('Down', 'Down', 'Down', 'Enter')
+  await h.keys('Down', 'Enter') // the command opens under its row
+  await h.until("the command's output under it", (s) => /⧗ bun run dev --watch.*\n[^\n]*│  │ \S/.test(s))
+  await h.keys('Down', 'Enter')
   await h.until(
     "the script's log",
     (s) => s.includes('scripts · a3f9') && s.includes('· Dev server') && s.includes('listening on http://localhost'),

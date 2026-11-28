@@ -1,45 +1,26 @@
 /** @jsxImportSource react */
-// The chat's running strip: the session's live tasks (agents, commands, scripts), opened to their output.
-import { useEffect, useState } from 'react'
+// The chat's running line: the session's live tasks (agents, commands) counted, opened to their output.
+import { Fragment, useEffect, useRef, useState } from 'react'
 
-import { detailId, detailsOf, pollTask, runningOf, strip, type RunLine } from '../client/running.ts'
-import { key, lastLines, notifyError, state } from '../client/store.ts'
+import { GROUP, pollTask, runningOf, summary, tasksOf, type Detail, type RunLine } from '../client/running.ts'
+import { ANSI, key, lastLines, notify, notifyError, state } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
+import { openTool } from './chat.tsx'
+import { copy } from './tauri.ts'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
-import { Confirm } from './ui/ui.tsx'
+import { Confirm, IconButton } from './ui/ui.tsx'
 
-// A task's kind icon, in place of running.ts's text glyph (the TUI's); the spinner only says running, x failed.
+// An ended task's kind icon; the spinner says running, x failed.
 const KIND_ICON: Record<RunLine['kind'], IconName> = { agent: 'sparkles', bash: 'terminal', script: 'play' }
 
-const TaskState = ({
-  status,
-  kind,
-}: {
-  status: 'running' | 'completed' | 'failed' | 'stopped'
-  kind: RunLine['kind']
-}) => (
-  <>
-    <span className={`run-glyph${status === 'failed' ? ' err' : ''}`}>
-      {status === 'running' ? (
-        <span className="spin" />
-      ) : (
-        <Icon
-          name={status === 'failed' ? 'x' : KIND_ICON[kind]}
-          size={12}
-        />
-      )}
-    </span>
-    <span className={status === 'running' ? 'ok' : status === 'failed' ? 'err' : 'dim'}>{t(`tasks.${status}`)}</span>
-  </>
-)
-
-// What runs in the open chat, above its composer while anything does (client/running.ts). A line opens the tasks
-// popover at it: the chat's background tasks, the picked one's output tail (polled every 2 s while it runs, then till it settles) and Stop
-// for a running one, then the agents running in the turn. Run scripts are not chat: the dock and the status bar show them.
+// What runs in the open chat, one line above its composer while anything does (client/running.ts summary). It opens
+// the tasks popover: by kind, then the ended ones folded; a picked row opens under itself to its command, output tail
+// (polled every 2 s while it runs, then till it settles), Copy and Stop, or an agent of the turn to its step and Show
+// in chat. Run scripts are not chat: the dock and the status bar show them.
 export function RunningStrip({
   client,
   host,
@@ -55,11 +36,13 @@ export function RunningStrip({
 }) {
   const [open, setOpen] = useState(false)
   const [sel, setSel] = useState<string>()
+  const [ended, setEnded] = useState(false)
   const [out, setOut] = useState<{ for: string; text: string }>()
+  const strip = useRef<HTMLSpanElement>(null)
   const all = runningOf(session, events, [], state.inView.get(key(host, session.id))),
-    { lines, more } = strip(all),
-    items = detailsOf(session, all)
-  const picked = items.find((x) => x.id === sel) ?? items[0],
+    sum = summary(all),
+    { groups, ended: done, head } = tasksOf(session, all)
+  const picked = [...groups.flatMap((g) => g.rows), ...done].find((x) => x.id === sel),
     task = picked?.task
   useEffect(() => {
     if (!open || !task || !connected) return
@@ -71,136 +54,183 @@ export function RunningStrip({
     )
   }, [open, host, connected, session.id, task?.id, task?.status, task?.outputRev])
   if (!all.length && !open) return null
+  const close = () => (setOpen(false), setSel(undefined))
   const stop = (id: string) =>
     client.call(host, 'session.stopTask', { session: session.id, task: id }).catch((e: Error) => notifyError(e))
-  const pick = (x: RunLine) => (setSel(detailId(x)), setOpen(true))
+  const text = out && task && out.for === task.id ? out.text.replace(ANSI, '') : undefined
+  const row = (x: Detail) => {
+    const tk = x.task,
+      status = tk?.status ?? 'running',
+      who = tk && (tk.name ?? tk.agentType),
+      from = tk?.startedAt ?? x.line?.startedAt,
+      on = x === picked
+    return (
+      <Fragment key={x.id}>
+        <div className="task-line">
+          <button
+            type="button"
+            className={`ghost task-row${status === 'running' ? '' : ' ended'}`}
+            aria-pressed={on}
+            onClick={() => setSel(on ? undefined : x.id)}
+          >
+            <span className={`run-glyph${status === 'failed' ? ' err' : ''}`}>
+              {status === 'running' ? (
+                <span className="spin" />
+              ) : (
+                <Icon
+                  name={status === 'failed' ? 'x' : KIND_ICON[x.kind]}
+                  size={12}
+                />
+              )}
+            </span>
+            <span className="task-desc">
+              {tk ? (
+                <>
+                  {who && <span className="agent-name">{who} · </span>}
+                  {tk.description}
+                </>
+              ) : (
+                x.line?.text
+              )}
+              {x.line?.step && <span className="dim"> · {x.line.step}</span>}
+            </span>
+            <span className="dim mono">
+              {from !== undefined && (
+                <Elapsed
+                  from={from}
+                  to={tk?.endedAt}
+                />
+              )}
+            </span>
+          </button>
+          {tk && status === 'running' && (
+            <span className="task-stop">
+              <Confirm
+                danger
+                icon="x"
+                label={t('tasks.stop')}
+                act={() => stop(tk.id)}
+              />
+            </span>
+          )}
+        </div>
+        {on && (
+          <div className="task-detail">
+            {tk?.command && (
+              <div
+                className="task-cmd mono dim"
+                title={tk.command}
+              >
+                $ {tk.command}
+              </div>
+            )}
+            {tk ? (
+              <pre className="log task-out">
+                {text === undefined ? t('common.loading') : lastLines(text, 10) || t('panel.noOutput')}
+              </pre>
+            ) : (
+              x.line?.step && <span className="dim">{x.line.step}</span>
+            )}
+            <div className="usage-pop-head">
+              {tk && (
+                <button
+                  type="button"
+                  className="ghost small"
+                  disabled={!text}
+                  onClick={() => text && copy(text)}
+                >
+                  {t('tasks.copy')}
+                </button>
+              )}
+              {!tk && x.line?.call && (
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={() => openTool(key(host, session.id), { tool: x.line?.call }) || notify(t('sub.notLoaded'))}
+                >
+                  {t('sub.show')}
+                </button>
+              )}
+              <span className="grow" />
+              {tk && status === 'running' && (
+                <Confirm
+                  danger
+                  label={t('tasks.stop')}
+                  act={() => stop(tk.id)}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </Fragment>
+    )
+  }
   return (
     <span
+      ref={strip}
       className="run-strip"
       role="region"
       aria-label={t('tasks.title')}
     >
-      {lines.map((x, i) => (
+      {all.length > 0 && (
         <button
           type="button"
-          key={i}
-          className={`ghost run-line ${x.kind}`}
+          className="ghost run-line"
           aria-expanded={open}
           aria-haspopup="dialog"
-          onClick={() => pick(x)}
+          onClick={() => setOpen(true)}
         >
           <span className="run-glyph">
             <span className="spin" />
           </span>
-          <span className="run-glyph">
-            <Icon
-              name={KIND_ICON[x.kind]}
-              size={12}
-            />
-          </span>
-          <span className="run-text">
-            {x.text.slice(2)}
-            {x.startedAt !== undefined && (
-              <>
-                {' '}
-                · <Elapsed from={x.startedAt} />
-              </>
-            )}
-          </span>
-          {!i && <span className="dim small">{t('run.openClick')}</span>}
-        </button>
-      ))}
-      {more > 0 && (
-        <button
-          type="button"
-          className="ghost run-line dim"
-          onClick={() => pick(all[3]!)}
-        >
-          {t('run.more', { n: more })}
+          <span className="run-text run-kinds">{sum.text}</span>
+          <span className="run-text run-total">{sum.total}</span>
+          {sum.since !== undefined && (
+            <span className="run-time">
+              <Elapsed from={sum.since} />
+            </span>
+          )}
+          <span className="run-chev">›</span>
         </button>
       )}
       {open && (
         <Popover
           side="up"
-          anchor={(el) => el.parentElement!.getBoundingClientRect()}
-          close={() => setOpen(false)}
+          stretch
+          anchor={(el) => (strip.current ?? el).getBoundingClientRect()}
+          close={close}
           className="usage-pop tasks-pop"
           role="dialog"
           aria-label={t('tasks.title')}
         >
           <div className="usage-pop-head">
             <b>{t('tasks.title')}</b>
+            <span className="dim">{head}</span>
+            <span className="grow" />
+            <IconButton
+              icon="x"
+              label={`${t('settings.close')} (esc)`}
+              onClick={close}
+            />
           </div>
-          {!items.length && <div className="dim">{t('tasks.none')}</div>}
-          {items.map(({ id, task: x, line }) =>
-            x ? (
-              <button
-                type="button"
-                key={id}
-                className="ghost task-row"
-                aria-pressed={x === task}
-                onClick={() => setSel(id)}
-              >
-                <TaskState
-                  status={x.status}
-                  kind={x.kind}
-                />
-                <span className="dim">{t(`tasks.${x.kind}`)}</span>
-                <span className="task-desc">
-                  {(x.name ?? x.agentType) && <span className="agent-name">{x.name ?? x.agentType} · </span>}
-                  {x.description}
-                </span>
-                <span className="dim mono">
-                  <Elapsed
-                    from={x.startedAt}
-                    to={x.endedAt}
-                  />
-                </span>
-              </button>
-            ) : (
-              line && (
-                // an agent in the turn: its step, no output to show
-                <button
-                  type="button"
-                  key={id}
-                  className="ghost task-row"
-                  aria-pressed={line === picked?.line}
-                  onClick={() => setSel(id)}
-                >
-                  <TaskState
-                    status="running"
-                    kind="agent"
-                  />
-                  <span className="dim">{t('tasks.agent')}</span>
-                  <span className="task-desc">{line.text.slice(2)}</span>
-                  <span />
-                </button>
-              )
-            ),
-          )}
-          {task?.command && (
-            <div
-              className="task-cmd mono dim"
-              title={task.command}
+          {!groups.length && !done.length && <div className="dim">{t('tasks.none')}</div>}
+          {groups.map((g) => (
+            <Fragment key={g.kind}>
+              <div className="task-group">{t(GROUP[g.kind])}</div>
+              {g.rows.map(row)}
+            </Fragment>
+          ))}
+          {done.length > 0 && (
+            <button
+              type="button"
+              className="ghost task-fold"
+              aria-expanded={ended}
+              onClick={() => setEnded(!ended)}
             >
-              $ {task.command}
-            </div>
+              {ended ? '▾' : '▸'} {t('tasks.ended', { n: done.length })}
+            </button>
           )}
-          {task && (
-            <pre className="log task-out">
-              {out?.for === task.id ? lastLines(out.text) || t('panel.noOutput') : t('common.loading')}
-            </pre>
-          )}
-          {task?.status === 'running' && (
-            <div className="usage-pop-head">
-              <span className="grow" />
-              <Confirm
-                danger
-                label={t('tasks.stop')}
-                act={() => stop(task.id)}
-              />
-            </div>
-          )}
+          {ended && done.map(row)}
         </Popover>
       )}
     </span>

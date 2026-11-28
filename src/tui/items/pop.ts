@@ -151,7 +151,7 @@ export type Pop = { up?: Pop } & (
       onClose?: () => void // esc, or a key that picks nothing, closed it (not a pick, not a popup put in its place)
     }
   | FormPop
-  | { k: 'tasks'; idx: number } // /tasks: the chat's background tasks
+  | { k: 'tasks'; at?: string; open?: string; ended?: boolean } // /tasks: the chat's background tasks; at: the selected row's id (use-running.ts rowId), open: the row opened under itself, ended: the ended ones unfolded
   | { k: 'log'; key: string } // a failed hidden install's log (client/installs.ts), by its key: r retry, t terminal
   | { k: 'rename'; text: string; q: string; save: (v: string) => Promise<unknown> } // l: a workspace label or chat title
   | { k: 'approve'; key: Key; id: string; at: number }

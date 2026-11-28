@@ -1,6 +1,7 @@
 import { type KeyEvent } from '@opentui/core'
 
 import { installOf } from '../client/installs.ts'
+import { ANSI } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { type AddProject } from './hooks/use-add-project.ts'
@@ -9,7 +10,7 @@ import { type Composer } from './hooks/use-composer.ts'
 import { type ChatForm } from './hooks/use-form.tsx'
 import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
-import { type Running } from './hooks/use-running.ts'
+import { rowId, type Running } from './hooks/use-running.ts'
 import { type Scripts } from './hooks/use-scripts.ts'
 import { type Slash } from './hooks/use-slash.ts'
 import { boardOf } from './items/board.ts'
@@ -23,11 +24,12 @@ type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' |
   & Pick<Prompts, 'approveKey'>
   & Pick<AddProject, 'addProject' | 'listed' | 'cycle' | 'nextOwner'>
   & Pick<Board, 'boardKey'>
-  & Pick<Running, 'details' | 'runScript' | 'task'>
+  & Pick<Running, 'taskRows' | 'taskIdx' | 'runScript' | 'sel' | 'task' | 'taskKey' | 'taskOut'>
   & Pick<Scripts, 'setWantScript'>
   & Pick<ChatForm, 'defaultWs' | 'formFields' | 'formPrompt' | 'submitForm'>
   & Pick<Slash, 'slashKey'> & {
     call: Client['call']
+    copyOut: (s: string) => void
     toggleLine: () => unknown // /factory's A: the line halted, or resumed when stopped
     resumeProviders: () => unknown // /factory's R: its out providers back
     lines: number
@@ -43,16 +45,18 @@ export function popKeys(m: PopKeysModel) {
     boardKey,
     call,
     compose,
+    copyOut,
     cur,
     cycle,
     defaultWs,
-    details,
     docRef,
     focusOn,
     formFields,
     formPrompt,
     lines,
     resumeProviders,
+    taskIdx,
+    taskRows,
     toggleLine,
     listed,
     menuItems,
@@ -62,11 +66,14 @@ export function popKeys(m: PopKeysModel) {
     pickWs,
     popRef,
     runScript,
+    sel,
     setPop,
     setWantScript,
     slashKey,
     submitForm,
     task,
+    taskKey,
+    taskOut,
   } = m
   // A choice's letter picks it (CONFIRM_DELAY after it opened; earlier it is ignored); anything else cancels. A
   // letter other than n that cancels, the choice opened by a letter, means the user was typing: both go to the
@@ -172,19 +179,21 @@ export function popKeys(m: PopKeysModel) {
     }
     if (pop.k === 'tasks') {
       if (id === 'escape') popBack(pop)
-      else if (id === 'down' || id === 'up' || id === 'j' || id === 'k')
-        setPop({
-          ...pop,
-          idx: Math.max(0, Math.min(details.length - 1, pop.idx + (id === 'up' || id === 'k' ? -1 : 1))),
-        })
+      else if (id === 'down' || id === 'up' || id === 'j' || id === 'k') {
+        const to = taskRows[Math.max(0, Math.min(taskRows.length - 1, taskIdx + (id === 'up' || id === 'k' ? -1 : 1)))]
+        if (to) setPop({ ...pop, at: rowId(to) })
+      } else if (id === 'return' && taskRows[taskIdx] === 'fold') setPop({ ...pop, ended: !pop.ended })
       else if (id === 'return' && runScript) (setPop(null), setWantScript(runScript), focusOn('scripts'))
-      else if (id === 'x' && cur && task?.status === 'running') {
+      else if (id === 'return' && sel?.task) setPop({ ...pop, open: pop.open === sel.id ? undefined : sel.id })
+      else if (id === 'c' && sel && sel.id === pop.open && task && taskOut?.for === taskKey)
+        copyOut(taskOut.text.replace(ANSI, ''))
+      else if (id === 'x' && cur && sel?.task?.status === 'running') {
         const host = cur.host.name,
           session = cur.session.id,
-          x = task.id
+          x = sel.task.id
         setPop({
           k: 'choose',
-          text: t('tasks.stopAsk', { name: task.description }),
+          text: t('tasks.stopAsk', { name: sel.task.description }),
           opts: { y: () => call(host, 'session.stopTask', { session, task: x }) },
           at: Date.now(),
           up: pop,

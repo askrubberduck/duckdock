@@ -24,7 +24,7 @@ import { wsStack } from './panel.tsx'
 type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
   & Pick<Changes, 'st'>
   & Pick<Prompts, 'pendList'>
-  & Pick<Running, 'details'>
+  & Pick<Running, 'taskRows'>
   & Pick<ChatActs, 'lostHere'>
   & Pick<
     HostInfo,
@@ -68,7 +68,7 @@ export function acts(m: ActsModel) {
     chatACT,
     ctx,
     cur,
-    details,
+    taskRows,
     install,
     signing,
     selfUpdate,
@@ -183,7 +183,7 @@ export function acts(m: ActsModel) {
                           : b.id === 'restartHostd'
                             ? !!at?.h.connected
                             : b.id === 'tasks'
-                              ? details.length > 0
+                              ? taskRows.length > 0
                               : b.id === 'lostCopy' || b.id === 'lostDismiss'
                                 ? lostHere.length > 0
                                 : b.id === 'turnDiff'
