@@ -2249,7 +2249,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // An agent that takes no message mid-turn gets it after the turn, from the queue.
       if (steer) {
         const s = db.get(p.session)
-        const via = s && !AGENT_TRAITS[s.agent].steersMidTurn ? { queue: true } : {}
+        const via: Via = s && !AGENT_TRAITS[s.agent].steersMidTurn ? { queue: true } : {}
         await api.send({ session: p.session, text: steer }, via)
       }
       return {}
