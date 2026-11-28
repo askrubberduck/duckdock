@@ -37,3 +37,6 @@ paths:
 - A feature lands in the app (`src/app`), the TUI (`src/tui`) and both `src/i18n/{en,ru}.ts`, unless the human
   limits it to one.
 - Conductor is a reference, not a template.
+- One line of text cut with «…» is the class `trunc` (`src/app/ui/ui.css`) on its element. Never write
+  `overflow: hidden`, `text-overflow: ellipsis` and `white-space: nowrap` into a new block. A cut that depends on
+  a condition (`:has`, a state, `html.phone`) keeps its own block.
