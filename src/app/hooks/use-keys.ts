@@ -136,7 +136,8 @@ export function useAppKeys(
         view === 'chat' && !composing && (pending || held) && !hostDown
           ? approvalKey(e, editable, !!pending?.always)
           : null
-      if (answer) {
+      // s and a answer an approval that is no plan alone (a held message takes y and n)
+      if (answer && !((answer === 'stop' || answer === 'askAlways') && (held || thePlan !== undefined))) {
         e.preventDefault()
         if (answer === 'askAlways') return askAlways(pending!)
         if (held)

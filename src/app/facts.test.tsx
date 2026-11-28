@@ -7,7 +7,9 @@ import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
+import { t } from '../i18n/index.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
+import { SaveRule } from './chat-cards.tsx'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { Chat } from './chat.tsx'
 
@@ -104,4 +106,42 @@ test("an approval request in the chat: AskCard's strip, a long command under the
   expect(strip).toContain('<div class="ask-foot"><div class="actions">')
   // a long command or diff stays under the fold's cap until a click opens it (Fold)
   expect(strip).toContain('<div class="fold-box shut"><pre class="log ask-what">')
+})
+
+// One "Always" (deny-and-stop.html): the agent's grant till its session ends and a rule for the host share one menu
+// button, which the a key clicks (data-always); with only one of them, that one is the button.
+test('an approval strip has one Always: a menu with both, a plain button with one', () => {
+  const ask = (always?: string) =>
+    ({
+      type: 'approval_request',
+      id: 'a1',
+      tool: 'Bash',
+      input: { command: 'rm -rf build' },
+      ...(always && { always }),
+      session: 's',
+      seq: 1,
+      ts: 1,
+    }) as Extract<SessionEvent, { type: 'approval_request' }>
+  const strip = (a: ReturnType<typeof ask>, rule: boolean) =>
+    renderToString(
+      createElement(
+        SaveRule.Provider,
+        { value: rule ? async () => {} : undefined },
+        createElement(ApprovalStrip, { ask: a, approve: () => {} }),
+      ),
+    ).replaceAll('<!-- -->', '')
+  const both = strip(ask('rm -rf build'), true)
+  expect(both).toContain('data-always="a1"><button type="button" class="ghost sm"')
+  expect(both).toContain('aria-haspopup="menu"')
+  expect(both).toContain(`>${t('ap.always')}<kbd>a</kbd>`)
+  expect(both).not.toContain(t('perm.always')) // no second Always
+  expect(both).toContain(t('ev.neverBtn'))
+  const rule = strip(ask(), true)
+  expect(rule).toContain(`data-always="a1">${t('perm.always')}<kbd>a</kbd></button>`)
+  expect(rule).not.toContain(t('ev.neverBtn'))
+  const session = strip(ask('rm -rf build'), false)
+  expect(session).toMatch(
+    new RegExp(`data-always="a1"[^>]*>${t('ap.alwaysScope', { scope: 'rm -rf build' })}<kbd>a</kbd>`),
+  )
+  expect(session).not.toContain('aria-haspopup="menu"')
 })

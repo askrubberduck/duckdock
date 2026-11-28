@@ -186,9 +186,11 @@ export async function fixRoot(call: Client['call'], host: string, how: RootFix) 
 }
 
 // Who answered an ask when the human did not, in words: a rule ("denied by the rule «git push»") or an auto chat's
-// reviewer ("allowed by the reviewer · risk low"), or the agent that withdrew it; null: the human did. The app's and the TUI's transcripts.
+// reviewer ("allowed by the reviewer · risk low"), or the agent that withdrew it; the human's deny that stopped the turn
+// says so; null: the human's plain answer. The app's and the TUI's transcripts.
 export function answeredBy(e: Extract<SessionEvent, { type: 'approval_resolved' }>): string | null {
   const no = denied(e.decision)
+  if (e.stop) return t('decision.denyStop')
   if (e.by === 'agent') return t(no ? 'perm.withdrawn' : 'perm.agentAllowed')
   if (e.by === 'rule') return `${t(no ? 'perm.denied' : 'perm.allowed')} «${e.rule}»`
   if (e.by === 'reviewer')

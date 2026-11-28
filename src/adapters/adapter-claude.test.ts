@@ -1045,6 +1045,27 @@ test('claude approvals: always says what it grants; suppressed, it is a plain al
   expect(events.filter((e) => e.type === 'ask_closed')).toHaveLength(1) // the answered ones stay answered
 })
 
+test('claude "Deny and stop": the deny carries interrupt, so the CLI ends the turn; a plain deny does not', async () => {
+  const pending = new Map<string, (d: ApprovalDecision, m?: string, stop?: boolean) => void>()
+  const o = claudeOptions(
+    { cwd: '/x', permission: 'ask', emit: () => {}, beforeTool: async () => {} },
+    'claude',
+    pending,
+  )
+  const ask = (id: string) =>
+    o.canUseTool!(
+      'Bash',
+      { command: 'rm -rf build' },
+      { signal: new AbortController().signal, toolUseID: id, requestId: 'r' },
+    )
+  const r1 = ask('t1')
+  pending.get('t1')!('deny', undefined, true)
+  expect(await r1).toEqual({ behavior: 'deny', interrupt: true, message: 'Denied by the human' })
+  const r2 = ask('t2')
+  pending.get('t2')!('deny')
+  expect(await r2).toEqual({ behavior: 'deny', message: 'Denied by the human' })
+})
+
 test('claude never: a deny, its suggested rules as session deny rules, its directories refused unasked', async () => {
   const events: AdapterEvent[] = []
   const pending = new Map<string, (d: ApprovalDecision) => void>()

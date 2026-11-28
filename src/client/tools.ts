@@ -656,6 +656,28 @@ export function planComment(text: string, events: readonly SessionEvent[]): { pl
 }
 // A hand-off to another host: to that host's project of this one's origin (look.ts copyHosts).
 export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace' | { host: string; project: ProjectId }
+// An approval's answer as both frontends offer it: a decision, or stop (deny, and the turn stops: session.approve's
+// stop), and the params it sends.
+export type Answer = ApprovalDecision | 'stop'
+export const answerParams = (a: Answer) =>
+  a === 'stop' ? { decision: 'deny' as const, stop: true as const } : { decision: a }
+// What its one "Always" offers: session, what the agent grants until its session ends (hostd names it); rule, a rule
+// for the host (any request but a plan or a ticket_edit, which are always the human's).
+export const alwaysOf = (ask: { tool: string; input: unknown; always?: string }) => ({
+  session: !!ask.always,
+  rule: planOf(ask) === undefined && bareToolName(ask.tool) !== 'ticket_edit',
+})
+// An approval's answers in order (the TUI's digits): always where it offers one, never only with the agent's scope.
+export const answersOf = (ask?: { tool: string; input: unknown; always?: string }): Answer[] => {
+  const a = ask && alwaysOf(ask)
+  return [
+    'allow',
+    'deny',
+    'stop',
+    ...(a && (a.session || a.rule) ? (['always'] as const) : []),
+    ...(a?.session ? (['never'] as const) : []),
+  ]
+}
 // A plan's answer with the user's text ("": none). approve with it (hostd steers it in); deny with it as the
 // reason (a message sent while the plan waits is such a deny: planning goes on), its attachments (atts) the next
 // message, uploaded first so a failed upload leaves the plan waiting; a hand-off starts a chat implementing

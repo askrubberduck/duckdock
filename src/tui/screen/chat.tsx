@@ -25,7 +25,7 @@ import {
 import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
-import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
+import { answersOf, lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
 import {
   callsInView,
   cardAt,
@@ -39,7 +39,7 @@ import {
 } from '../../client/transcript.ts'
 import { spentOf } from '../../client/usage.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { bareToolName, midTurn, settled, type UsageWindow } from '../../protocol.ts'
+import { midTurn, settled, type UsageWindow } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -52,7 +52,7 @@ import { type Running } from '../hooks/use-running.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { type Cur } from '../items/pop.ts'
-import { cut, type Seg, spinFrame, statusSegs, asks } from '../keys.ts'
+import { ASK_WORD, cut, type Seg, spinFrame, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS, chatId, place } from '../nav.ts'
 import {
@@ -491,7 +491,7 @@ const subLine = (cur: NonNullable<Nav['cur']>) =>
   })
 
 type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
-  & Pick<Prompts, 'asking' | 'otherAnswer' | 'pick' | 'qRef' | 'questing' | 'scopeOf' | 'setQ'>
+  & Pick<Prompts, 'asking' | 'otherAnswer' | 'pick' | 'qRef' | 'questing' | 'setQ'>
   & Pick<Chat, 'pending' | 'quest' | 'thePlan'>
   & Pick<Running, 'openRun' | 'runLines'>
   & Pick<
@@ -554,7 +554,6 @@ export function composerView(m: ComposerViewModel) {
     questing,
     reslash,
     runLines,
-    scopeOf,
     sending,
     setQ,
     slashErr,
@@ -671,12 +670,9 @@ export function composerView(m: ComposerViewModel) {
           >
             <span fg={C.accent}>› </span>
             {(thePlan === undefined
-              ? [
-                  t('tui.ask.yes'),
-                  t('tui.ask.always', { scope: scopeOf(pending) }),
-                  t('tui.ask.no'),
-                  ...(pending.always ? [t('tui.ask.never')] : []),
-                ]
+              ? answersOf(pending).map((a) =>
+                  a === 'always' ? t(pending.always ? 'tui.ask.alwaysMenu' : 'tui.ask.rule') : t(ASK_WORD[a]),
+                )
               : [t('ap.approve'), t('ap.deny'), t('ap.handoff')]
             ).map((x, i) => (
               <span
@@ -685,9 +681,6 @@ export function composerView(m: ComposerViewModel) {
                 bg={i === pick ? C.selBg : undefined}
               >{` ${i + 1} ${x} `}</span>
             ))}
-            {thePlan === undefined && bareToolName(pending.tool) !== 'ticket_edit' && (
-              <span fg={C.dim}>{` ${t('tui.perm.alwaysKey')}`}</span>
-            )}
           </text>
         </>
       ) : qq && q.other ? (

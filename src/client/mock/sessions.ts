@@ -1415,6 +1415,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const event = log.get(p.session)?.findLast((e) => e.type === 'approval_request' && e.id === p.id)
       const ask = event?.type === 'approval_request' ? event : undefined
       const plan = planOf(ask)
+      if (p.stop && (p.decision !== 'deny' || p.to || plan !== undefined))
+        throw new Error('stop goes with deny, on a request that is no plan')
       if (p.to) {
         if (
           !plan
@@ -1444,13 +1446,13 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         else push(host, s.id, { type: 'status', status: 'idle' })
         return {}
       }
-      if (p.to) {
+      if (p.to || p.stop) {
         push(host, p.session, {
           type: 'approval_resolved',
           id: p.id,
           decision: p.decision,
-          to: p.to,
-          ...(p.host && { host: p.host }),
+          ...(p.to && { to: p.to, ...(p.host && { host: p.host }) }),
+          ...(p.stop && { stop: true }),
         })
         push(host, p.session, { type: 'status', status: 'working' })
         return cx.call(host, 'session.interrupt', { session: p.session })

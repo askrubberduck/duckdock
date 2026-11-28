@@ -19,11 +19,10 @@ import {
   waitingAfter,
   state,
 } from '../../client/store.ts'
-import { answerPlan, type PlanAct } from '../../client/tools.ts'
+import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/tools.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {
-  type ApprovalDecision,
   type PermissionMode,
   type ProjectId,
   type QueueAction,
@@ -140,20 +139,16 @@ export function chatActs(deps: ChatDeps) {
         }
       : { title: id }
   }
-  const approve = (d: ApprovalDecision, id = deps.pending?.id) =>
+  const approve = (d: Answer, id = deps.pending?.id) =>
     deps.cur
     && id
     && deps.cur.host.connected
-    && run(deps.call(deps.cur.host.name, 'session.approve', { session: deps.cur.session.id, id, decision: d }))
-  // "Always" grants more than this one call: the key and the buttons ask first, naming what it grants.
-  const askAlways = (a: { id: string; always?: string }) =>
-    deps.setOverlay({
-      k: 'confirm',
-      text: t('ap.alwaysConfirm', { scope: a.always ?? '' }),
-      label: t('ap.alwaysScope', { scope: a.always ?? '' }),
-      danger: false,
-      act: async () => approve('always', a.id),
-    })
+    && run(deps.call(deps.cur.host.name, 'session.approve', { session: deps.cur.session.id, id, ...answerParams(d) }))
+  // The a key: the strip's one "Always" (chat-composer.tsx AlwaysButton), its menu naming what each choice grants.
+  const askAlways = (a: { id: string }) => {
+    const el = document.querySelector<HTMLElement>(`[data-always="${CSS.escape(a.id)}"]`)
+    ;(el instanceof HTMLButtonElement ? el : el?.querySelector('button'))?.click()
+  }
   const planAct = (a: PlanAct) => {
     if (
       !deps.cur
@@ -477,9 +472,8 @@ export function chatActs(deps: ChatDeps) {
     const r = waitingAfter(state.selected).find((x) => x.key !== state.selected)
     if (r) deps.pickChat(r.host.name, r.session)
   }
-  // The transcript's and the strip's buttons: Always asks first there too.
-  const answer = (d: ApprovalDecision, id: string, scope?: string) =>
-    d === 'always' ? askAlways({ id, always: scope }) : approve(d, id)
+  // The transcript's and the strip's buttons: an Always there names its scope, so it answers at once.
+  const answer = (d: Answer, id: string) => approve(d, id)
   const interrupt = (r = deps.cur) => r && run(deps.call(r.host.name, 'session.interrupt', { session: r.session.id }))
   // A turn's ⋯: a fork opens in its chat (in its new workspace), a reset asks first.
   // workspace.review of a chat (or the workspace's latest), at a turn; its card comes as the chat's event.

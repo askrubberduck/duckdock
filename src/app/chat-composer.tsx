@@ -10,13 +10,15 @@ import {
   askChanges,
   askNetwork,
   askWhat,
+  alwaysOf,
+  type Answer,
   type PlanAct,
   planOf,
   ticketEditOf,
 } from '../client/tools.ts'
 import type { Ev, Tool } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
-import { bareToolName, type ApprovalDecision, type TodoItem } from '../protocol.ts'
+import { type TodoItem } from '../protocol.ts'
 import type { RuleDecision } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { DiffLines, AskCard, HostDown, SaveRule } from './chat-cards.tsx'
@@ -88,7 +90,8 @@ function AskPreview({ ask }: { ask: Ask }) {
 function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?: boolean }) {
   const off = useContext(HostDown),
     saveRule = useContext(SaveRule)
-  const [always, setAlways] = useState(false)
+  const [always, setAlways] = useState(false),
+    rule = saveRule && alwaysOf(ask).rule
   if (always && saveRule)
     return (
       <AlwaysForm
@@ -116,17 +119,21 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
         {t('ev.denyBtn')}
         {keys && <kbd>n</kbd>}
       </button>
-      {ask.always && (
-        <button
-          className="ghost sm"
-          disabled={off}
-          title={t('ap.alwaysTip')}
-          onClick={() => approve('always', ask.id, ask.always)}
-        >
-          {t('ap.alwaysScope', { scope: ask.always })}
-          {keys && <kbd>a</kbd>}
-        </button>
-      )}
+      <button
+        className="sm"
+        disabled={off}
+        title={t('ap.denyStopTip')}
+        onClick={() => approve('stop', ask.id)}
+      >
+        {t('ev.denyStopBtn')}
+        {keys && <kbd>s</kbd>}
+      </button>
+      <AlwaysButton
+        ask={ask}
+        rule={rule ? () => setAlways(true) : undefined}
+        approve={approve}
+        keys={keys}
+      />
       {ask.always && (
         <button
           className="ghost sm"
@@ -138,16 +145,54 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
           {keys && <kbd>⇧N</kbd>}
         </button>
       )}
-      {saveRule && planOf(ask) === undefined && bareToolName(ask.tool) !== 'ticket_edit' && (
-        <button
+    </div>
+  )
+}
+
+// One "Always" (the design's deny-and-stop.html): what the agent grants until its session ends (the request's always),
+// and a rule for the host. Both: a menu naming each; one: its own button. keys: the strip's, which the a key clicks
+// (data-always).
+function AlwaysButton({ ask, rule, approve, keys }: { ask: Ask; rule?: () => void; approve: Approve; keys?: boolean }) {
+  const off = useContext(HostDown)
+  const session = ask.always && (() => approve('always', ask.id))
+  const kbd = keys && <kbd>a</kbd>,
+    at = keys ? ask.id : undefined
+  if (session && rule)
+    return (
+      <span
+        style={{ display: 'contents' }}
+        data-always={at}
+      >
+        <MenuButton
           className="ghost sm"
           disabled={off}
-          onClick={() => setAlways(true)}
+          title={t('ap.alwaysTip')}
+          items={() => [
+            { label: t('ap.alwaysSession'), hint: ask.always, act: session },
+            { label: t('ap.alwaysRule'), hint: t('ap.alwaysRuleHint'), act: rule },
+          ]}
         >
-          {t('perm.always')}
-        </button>
-      )}
-    </div>
+          {t('ap.always')}
+          {kbd}
+          <Icon
+            name="chevronDown"
+            size={12}
+          />
+        </MenuButton>
+      </span>
+    )
+  if (!session && !rule) return null
+  return (
+    <button
+      className="ghost sm"
+      disabled={off}
+      data-always={at}
+      title={session ? t('ap.alwaysTip') : undefined}
+      onClick={session || rule}
+    >
+      {session ? t('ap.alwaysScope', { scope: ask.always! }) : t('perm.always')}
+      {kbd}
+    </button>
   )
 }
 
@@ -548,5 +593,4 @@ export function TodoStrip({ items }: { items: TodoItem[] }) {
   )
 }
 
-// scope: what "always" grants (approval_request.always), for the confirm it asks first
-export type Approve = (d: ApprovalDecision, id: string, scope?: string) => void
+export type Approve = (d: Answer, id: string) => void
