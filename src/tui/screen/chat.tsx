@@ -3,7 +3,7 @@ import { type ReactNode, Fragment } from 'react'
 
 import { useElapsed, useTick } from '../../client/clock.ts'
 import { kindLine } from '../../client/kind-line.ts'
-import { shortModel, usageLimitText } from '../../client/look.ts'
+import { mcpName, shortModel, usageLimitText } from '../../client/look.ts'
 import { prOf } from '../../client/prs.ts'
 import { quoteTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
@@ -631,7 +631,7 @@ export function composerView(m: ComposerViewModel) {
         bg: cur.session.bg ?? 0,
         plan,
         newSettings: !!cur.session.newSettings,
-        mcp: cur.session.mcp?.map((x) => (x.state === 'auth' ? `${x.name} ${t('mcp.authShort')}` : x.name)),
+        mcp: cur.session.mcp?.map(mcpName),
         todos: openTodos(cur.session),
       },
       mainW - 6,
