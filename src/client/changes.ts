@@ -1,7 +1,7 @@
 // The changes view's files, shared by the TUI and the app: workspace.diff's patch cut into files, each with its
 // status, name and dir, +/- and its own patch; a folder tree over them; when the diff on screen is stale.
 import { t } from '../i18n/index.ts'
-import type { DiffStat, SessionId } from '../protocol.ts'
+import type { DiffStat, Session, SessionId } from '../protocol.ts'
 import { state } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -40,6 +40,15 @@ export const diffParams = (pick: string, chat?: SessionId) =>
           : pick.startsWith('t:') && chat
             ? { sessionId: chat, turn: Number(pick.slice(2)) }
             : {}
+
+// The running turn whose files hostd names (Session.turnStat): the one a changes view can open, its key and hint live.
+export const liveTurn = (s?: Session) => (s?.turnStat?.stat.length ? s.turnStat.turn : undefined)
+// The chat turns a changes view offers: 1 to the last one ended, then the running one once Session.turnStat names it
+// (hostd diffs it against its start checkpoint). Its pick t:<n> stays when it ends.
+export const turnPicks = (lastEnded: number, running?: number) => [
+  ...Array.from({ length: lastEnded }, (_, i) => i + 1),
+  ...(running !== undefined && running > lastEnded ? [running] : []),
+]
 
 // hostd takes the patch and the numstat from one git diff, so stat[i] is the patch's file i (its paths unquoted).
 export function changedFiles(patch: string, stat: DiffStat[]): ChangedFile[] {

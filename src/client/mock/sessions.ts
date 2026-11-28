@@ -417,6 +417,27 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     }
     // hostd's Session.suggestion: cleared as a turn starts, the agent's guess once it ends ("suggest <text>" sends)
     if (e.type === 'turn_start') delete s.suggestion
+    // hostd's Session.turnStat: the running turn's files, read again on an edit or shell call's result, gone at its end.
+    // The mock's files are those the results' diffs name (hostd reads git): a shell call without one names none.
+    if (e.type === 'turn_start' || e.type === 'turn_end') delete s.turnStat
+    const call = e.type === 'tool_result' && arr.findLast((x) => x.type === 'tool_call' && x.id === e.id)
+    const start = arr.findLast((x) => x.type === 'turn_start' || x.type === 'turn_end')
+    if (
+      e.type === 'tool_result'
+      && e.diff
+      && call
+      && call.type === 'tool_call'
+      && (call.kind === 'edit' || call.kind === 'shell')
+      && start?.type === 'turn_start'
+    ) {
+      const was = s.turnStat?.turn === start.turn ? s.turnStat.stat : []
+      const now = e.diff.map((f) => ({
+        path: f.path,
+        added: f.hunks.flatMap((h) => h.lines).filter((l) => l.startsWith('+')).length,
+        removed: f.hunks.flatMap((h) => h.lines).filter((l) => l.startsWith('-')).length,
+      }))
+      s.turnStat = { turn: start.turn, stat: [...was.filter((x) => !now.some((y) => y.path === x.path)), ...now] }
+    }
     if (e.type === 'turn_end' && guesses.has(id)) ((s.suggestion = guesses.get(id)!), guesses.delete(id))
     if (e.type === 'turn_end' && s.context)
       s.context = { ...s.context, used: Math.min(s.context.window, s.context.used + 8_000) }

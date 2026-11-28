@@ -131,7 +131,7 @@ interface Live {
   texts?: Map<string, LiveBlock> // blocks the agent is still writing (liveText), by their id
   textsDone?: Set<string> // the turn's blocks ended: a late delta of one starts none
   calls?: Set<string> // the turn's tool calls without a result yet, by their id (Session.restartCuts)
-  editCalls?: Set<string> // the turn's edit calls without a result yet: each result reads Session.turnStat again
+  editCalls?: Set<string> // the turn's edit and shell calls without a result yet: each result reads Session.turnStat again
   titling?: object // the pending auto-title call; a rename clears it, so its answer is dropped
   naming?: Promise<void> // the agent-side renames, one at a time (nameAgent)
   // the asks the reviewer reads now, by id (its verdict answers that very ask, never a later one under its id): a turn's
@@ -960,7 +960,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const cuts = restartCuts(l)
     if (e.type === 'tool_result') l.calls?.delete(e.id)
     if (e.type === 'tool_call') (l.calls ??= new Set()).add(e.id)
-    if (e.type === 'tool_call' && e.kind === 'edit') (l.editCalls ??= new Set()).add(e.id)
+    if (e.type === 'tool_call' && (e.kind === 'edit' || e.kind === 'shell')) (l.editCalls ??= new Set()).add(e.id)
     if (e.type === 'tool_result' && l.editCalls?.delete(e.id)) mods().turnEdited(id, l.turn)
     const ev = append(id, e)
     if (restartCuts(l) !== cuts) broadcast('session', must(id)) // a call began or ended beside a wait on the human

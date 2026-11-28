@@ -22,6 +22,7 @@ import { t, tn } from '../i18n/index.ts'
 import { canSubchat, midTurn, settled, type BgTask, type QueueAction } from '../protocol.ts'
 import { editText } from './editor.ts'
 import { type Away } from './hooks/use-away.ts'
+import { type Changes } from './hooks/use-changes.ts'
 import { type Chat } from './hooks/use-chat.ts'
 import { type Composer } from './hooks/use-composer.ts'
 import { type Nav } from './hooks/use-nav.ts'
@@ -37,6 +38,7 @@ import { type ViewsLab } from './views-lab.ts'
 
 type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickChat' | 'setPop'>
   & Pick<Chat, 'setOpen' | 'unsent'>
+  & Pick<Changes, 'turnLive'>
   & Pick<Away, 'native' | 'suspended'>
   & Pick<Running, 'openRun'>
   & Pick<ViewsLab, 'wsViews'>
@@ -72,6 +74,7 @@ export function chatActs(m: ChatActsModel) {
     setPop,
     shared,
     suspended,
+    turnLive,
     unsent,
     wsViews,
   } = m
@@ -283,6 +286,7 @@ export function chatActs(m: ChatActsModel) {
       return s ? copyOut(s) : false
     },
     lostDismiss: () => (lostHere[0] ? shared.dismiss(lostHere[0].id) : false),
+    turnDiff: () => turnLive() && focusOn('changes'),
     model: () => (cur ? setPop({ k: 'menu', kind: 'models', q: '', idx: 0 }) : false),
     forkTab: () => turnsPick('tab'),
     forkWs: () => turnsPick('workspace'),

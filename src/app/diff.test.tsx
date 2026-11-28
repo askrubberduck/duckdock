@@ -4,7 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { state } from '../client/store.ts'
+import { bump, state } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { DiffCommit, DiffStat, WorkspaceId } from '../protocol.ts'
@@ -350,6 +350,40 @@ test("Changes: the chip offers uncommitted, the branch's commits and the chat's 
   expect(v.asked).toEqual([{ id: 'w1' }, { id: 'w1', commit: 'a'.repeat(40) }, { id: 'w1', uncommitted: true }])
   v.done()
   state.events.delete('box/s1')
+})
+
+// The running turn is a pick once hostd names its files (Session.turnStat); its end keeps the pick, the label plain.
+test('Changes: the chip offers the running turn and keeps it picked after the turn ends', async () => {
+  const s1 = { id: 's1', status: 'working', turnStat: { turn: 3, stat: [{ path: 'README.md', added: 1, removed: 0 }] } }
+  state.hosts = [{ name: 'box', connected: true, projects: [], workspaces: [], sessions: [s1] } as never]
+  state.events.set('box/s1', [{ type: 'turn_end', turn: 2, session: 's1', seq: 1, ts: 0 } as never])
+  const v = await mount(() => PATCH(), [], { chat: { id: 's1', k: 'box/s1' } })
+  const turns = () =>
+    v
+      .c()
+      .options.filter((o) => o.value.startsWith('t:'))
+      .map((o) => [o.value, o.label])
+  expect(turns()).toEqual([
+    ['t:1', 's1 · turn 1'],
+    ['t:2', 's1 · turn 2'],
+    ['t:3', 's1 · turn 3 (running)'],
+  ])
+  await act(async () => v.c().choose('t:3'))
+  await v.frame()
+  expect(v.asked.at(-1)).toEqual({ id: 'w1', sessionId: 's1', turn: 3 })
+  // the turn ends: hostd drops turnStat and sends its turn_end
+  state.hosts = [{ ...state.hosts[0]!, sessions: [{ ...s1, status: 'idle', turnStat: undefined }] } as never]
+  state.events.set('box/s1', [
+    ...state.events.get('box/s1')!,
+    { type: 'turn_end', turn: 3, session: 's1', seq: 2, ts: 0 } as never,
+  ])
+  await act(async () => (bump('row:box/s1', 'chat:box/s1'), await Bun.sleep(20))) // bump's frame (16 ms)
+  await v.frame()
+  expect(v.c().pick).toBe('t:3')
+  expect(turns().at(-1)).toEqual(['t:3', 's1 · turn 3'])
+  v.done()
+  state.events.delete('box/s1')
+  state.hosts = []
 })
 
 test("a file's menu: Discard only for a changed file, on where revertable; a deleted file opens in no editor", () => {

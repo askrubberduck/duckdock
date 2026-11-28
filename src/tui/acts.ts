@@ -1,3 +1,4 @@
+import { liveTurn } from '../client/changes.ts'
 import { membersOf, moveHub } from '../client/hub.ts'
 import { readLabs } from '../client/prefs.ts'
 import { canInterrupt, dockHub, notify, state } from '../client/store.ts'
@@ -185,15 +186,17 @@ export function acts(m: ActsModel) {
                               ? details.length > 0
                               : b.id === 'lostCopy' || b.id === 'lostDismiss'
                                 ? lostHere.length > 0
-                                : b.id === 'moveWs'
-                                  ? w?.mode === 'worktree' && !w.archivedAt
-                                  : b.id === 'gitFetch' || b.id === 'gitPull' || b.id === 'gitPush'
-                                    ? !!st?.branch && !!st.origin && !w?.archivedAt
-                                    : b.id === 'checks'
-                                      ? !!stack?.pr
-                                      : b.id === 'stackDown' || b.id === 'stackUp'
-                                        ? !!stack?.stack
-                                        : true)
+                                : b.id === 'turnDiff'
+                                  ? liveTurn(cur?.session) !== undefined && !!at?.p.git
+                                  : b.id === 'moveWs'
+                                    ? w?.mode === 'worktree' && !w.archivedAt
+                                    : b.id === 'gitFetch' || b.id === 'gitPull' || b.id === 'gitPush'
+                                      ? !!st?.branch && !!st.origin && !w?.archivedAt
+                                      : b.id === 'checks'
+                                        ? !!stack?.pr
+                                        : b.id === 'stackDown' || b.id === 'stackUp'
+                                          ? !!stack?.stack
+                                          : true)
   // the host and help popups' rows (their first selectable one is where they open)
   const hostRows = (h: string) =>
     hostItems(

@@ -1,7 +1,7 @@
 import { type SyntaxStyle, pathToFiletype } from '@opentui/core'
 import { type ReactNode } from 'react'
 
-import { changeTree, fileNote } from '../../client/changes.ts'
+import { changeTree, fileNote, liveTurn } from '../../client/changes.ts'
 import { scriptState } from '../../client/look.ts'
 import { setupText } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -64,12 +64,18 @@ type ChangesViewModel = Pick<
   | 'vs'
 >
   & Pick<Prompts, 'lift'>
-  & Pick<Nav, 'focus' | 'focusOn' | 'mainRef'> & { at: Place; lines: number; mainW: number; syntax: SyntaxStyle }
+  & Pick<Nav, 'cur' | 'focus' | 'focusOn' | 'mainRef'> & {
+    at: Place
+    lines: number
+    mainW: number
+    syntax: SyntaxStyle
+  }
 export function changesView(m: ChangesViewModel) {
   const {
     asTree,
     at,
     commits,
+    cur,
     diffKey,
     diffPick,
     fileIdx,
@@ -102,7 +108,9 @@ export function changesView(m: ChangesViewModel) {
         : diffPick.startsWith('p:')
           ? t('tui.diffPr', { n: diffPick.slice(2) })
           : diffPick.startsWith('t:')
-            ? t('tui.diffTurn', { n: diffPick.slice(2) })
+            ? t(liveTurn(cur?.session) === Number(diffPick.slice(2)) ? 'tui.diffTurnRunning' : 'tui.diffTurn', {
+                n: diffPick.slice(2),
+              })
             : t('tui.diffCommit', {
                 sha: diffPick.slice(2, 9),
                 subject: commits.find((c) => `c:${c.sha}` === diffPick)?.subject ?? '',
