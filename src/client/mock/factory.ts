@@ -50,7 +50,7 @@ import type {
   SessionId,
 } from '../../protocol.ts'
 import { wilson } from '../../stats.ts'
-import { onLineOf, rankOf, readyRowOf } from '../../tickets-shared.ts'
+import { draftOf, onLineOf, rankOf, readyRowOf } from '../../tickets-shared.ts'
 import { factoryItem } from '../lane-fixture.ts'
 import { escapable, reworkOk } from '../lane.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
@@ -700,8 +700,31 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           throw new Error(
             `${p.key} waits for you to see its acceptance by ${String(old.acceptedBy).replace(/^role:/, '')}`,
           )
-        // hostd's read of the ticket: open, its kind one of the project's, its criteria
-        const t = readOf(kindsFrom(cx.call(host, 'settings.get', { project: p.project }).effective.factory), v)
+        // hostd's read of the ticket: open, its kind one of the project's, its criteria; a fact failed: hostd's put
+        // and regate, at the gate with why, journaled
+        let t: ReturnType<typeof readOf>
+        try {
+          t = readOf(kindsFrom(cx.call(host, 'settings.get', { project: p.project }).effective.factory), v)
+        } catch (e) {
+          const why = because('notReady', {
+            fact: (e as { fact?: string }).fact ?? 'ticket',
+            text: (e as Error).message,
+          })
+          const i = factoryItem(p.project, p.key, 'proposed', Date.now(), {
+            prompt: draftOf(v),
+            url: v.ticket.url,
+            run: (old?.run ?? 0) + 1,
+            rank: old?.rank ?? rankOf(v.ticket),
+            why,
+          })
+          fItems.splice(0, fItems.length, ...fItems.filter((x) => x.project !== p.project || x.key !== p.key), i)
+          const row = { project: p.project, key: p.key, run: i.run, ts: Date.now(), by: null, p: null }
+          fLog.push(
+            { ...row, from: null, to: 'proposed', reason: null },
+            { ...row, from: 'proposed', to: 'proposed', reason: i.reason },
+          )
+          return place(i)
+        }
         const i = factoryItem(p.project, p.key, 'queued', Date.now(), {
           kind: t.kind,
           ...(t.done === 'document' && { doc: true as const }),

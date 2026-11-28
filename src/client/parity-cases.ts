@@ -35,11 +35,14 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     })
 
   on('a folder workspace takes no PR; the feed refuses an unknown project', async (s) => {
-    const project = (await s.call('project.add', { path: await s.repo() })).id
+    const { id: project, name } = await s.call('project.add', { path: await s.repo() })
     expect(await refusal(s.call('workspace.create', { project, mode: 'folder', pr: 1 }))).toBe(
       'pr takes a worktree workspace and no branch',
     )
     await s.call('workspace.create', { project, mode: 'folder' })
+    expect(await refusal(s.call('workspace.create', { project, mode: 'folder' }))).toBe(
+      `project ${name} already has a folder workspace`,
+    )
     expect(await refusal(s.call('board.say', { project: asProjectId('nope'), text: 'hi' }))).toBe('no project nope')
   })
 
@@ -95,6 +98,22 @@ export function parityCases(name: string, make: () => Promise<Side>) {
     expect(await refusal(s.call('factory.rank', { project, key: 'ENG-999', before: null }))).toBe(
       `no factory item ENG-999 in project ${project}`,
     )
+  })
+
+  // The human's decision (2026-11-28): a ticket whose Kind the project lacks goes to the gate with why, not refused.
+  on('enqueue puts a ticket of an unknown Kind at the gate, not ready, journaled', async (s) => {
+    const l = await s.line(),
+      project = l.project
+    await l.ticket('ENG-142', 'Kind: nope\n\n## Acceptance criteria\n- ok')
+    const { items } = await s.call('factory.enqueue', { project, key: 'ENG-142' })
+    const why = items[0]?.reason ?? ''
+    expect([items[0]?.state, why]).toEqual([
+      'proposed',
+      expect.stringMatching(/^not ready: kind: ENG-142's Kind must be one of \w/),
+    ])
+    const { items: all, log } = await s.call('factory.list', { project })
+    expect(all.find((i) => i.key === 'ENG-142')?.reason).toBe(why)
+    expect(log.some((x) => x.key === 'ENG-142' && x.to === 'proposed' && x.reason === why)).toBe(true)
   })
 
   on('rank orders only a queued item: a blocked one and one at pr are refused by state', async (s) => {

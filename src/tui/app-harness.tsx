@@ -160,6 +160,10 @@ export async function appHarness(
     autoFocus: false,
   }))
   r.renderer.setTerminalTitle = () => {}
+  // It refuses a suspend too (no terminal set up): the app hands no terminal over here, an editor runs beside the frame.
+  // The real hand-over (tty modes, resume) is tmux's (tui-*.test.ts).
+  r.renderer.suspend = async () => {}
+  r.renderer.resume = async () => {}
   // The app runs on its own timers (the mock's events, OpenTUI's input), not inside act().
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false
   mount()
