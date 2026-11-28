@@ -497,6 +497,23 @@ describe('an approval', () => {
     c2.close()
   })
 
+  test("a plan approved with a message: the message steers into the turn the agent goes on in, not the queue", async () => {
+    const m = manual()
+    const c = await client((await start(await temp(), m.factory)).path)
+    const s = await chat(c, await temp(), 'folder')
+    await c.call('session.send', { session: s.id, text: 'go' })
+    m.emit(PLAN)
+    await waitStatus(c, s.id, 'needs-approval')
+    await c.call('session.approve', { session: s.id, id: 'p1', decision: 'allow', message: 'use sqlite' })
+    expect(m.seen.approved).toEqual([['p1', 'allow']])
+    expect(m.seen.sends.at(-1)).toContain('use sqlite') // before the turn ends
+    const row = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!
+    expect([row.status, row.queue]).toEqual(['working', undefined])
+    const evs = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+    expect(evs.filter((e) => e.type === 'user' && e.text === 'use sqlite')).toHaveLength(1)
+    c.close()
+  })
+
   test("session.approve with a message: the agent gets it and the chat shows it as the user's", async () => {
     const c = await client((await start(await temp())).path)
     const s = await chat(c, await temp(), 'folder', { permission: 'ask' })
