@@ -6,7 +6,7 @@ import { type ProcView } from '../../client/procs.ts'
 import { rootBlocked } from '../../client/rules-edit.ts'
 import { useHostLoad, readSettings } from '../../client/scope.ts'
 import { hubOf, loadUpdates, state } from '../../client/store.ts'
-import { type Client } from '../../client/types.ts'
+import { downText, type Client } from '../../client/types.ts'
 import {
   AGENTS,
   type AgentKind,
@@ -124,7 +124,7 @@ export function useHostInfo(m: HostInfoModel) {
   const sysE = useHostLoad(sysHost ?? '', 'system', !!sysHost)
   const procE = useHostLoad(sysHost ?? '', 'procs', !!sysHost && rows.open)
   // a host that is down: conn's own refusal, as a read of it would get
-  const off = sysHost && sysE && !sysE.up ? `${sysHost} is disconnected` : undefined
+  const off = sysHost && sysE && !sysE.up ? downText(sysHost) : undefined
   const sysErr = off ?? (sysE?.systemErr || undefined)
   const sysNow = sysErr ? undefined : sysE?.system.at(-1)
   const sys: { host: string; s?: HostSystem; err?: string } | null =

@@ -35,7 +35,7 @@ import { interactiveLogin, loginLog } from './hostlogin.ts'
 import { blocks, remoteBin } from './hosts.ts'
 import { readLabs, readOff } from './prefs.ts'
 import { DEFAULT_BIN, extra } from './sshconfig.ts'
-import type { Client, ClientUpdate, HostState, RowChange } from './types.ts'
+import { downText, type Client, type ClientUpdate, type HostState, type RowChange } from './types.ts'
 
 // A hostd notification, typed by its method.
 type Note = { [K in keyof Notifications]: { method: K; params: Notifications[K] } }[keyof Notifications]
@@ -233,7 +233,7 @@ export function createClient(
     // apply: run on the reply as it is read, in order with the notifications around it.
     const rpc = <M extends Method>(method: M, params: Params<M>, apply?: (r: Result<M>) => void) =>
       new Promise<Result<M>>((res, rej) => {
-        if (!t) return rej(new HostError('disconnected', `${name} is disconnected`))
+        if (!t) return rej(new HostError('disconnected', downText(name)))
         const at = Date.now(),
           slow = log && setTimeout(() => log(`${name}: ${method} unanswered for 30 s`), 30_000)
         const done = () => {
@@ -445,7 +445,7 @@ export function createClient(
       skip = false
       if (delay && upAt && Date.now() - upAt > 10_000) delay = connLimits.retryMs // 0: replace() wants it back at once
       upAt = 0
-      for (const p of pending.values()) p.rej(new HostError('disconnected', `${name} is disconnected`))
+      for (const p of pending.values()) p.rej(new HostError('disconnected', downText(name)))
       pending.clear()
       if (state.connected) {
         state.connected = false
@@ -609,7 +609,7 @@ export function createClient(
     return {
       state,
       async call<M extends Method>(method: M, params: Params<M>): Promise<Result<M>> {
-        if (!state.connected) throw new HostError('disconnected', `${name} is disconnected`)
+        if (!state.connected) throw new HostError('disconnected', downText(name))
         // A remote gets this build first. Resolves once reconnected to the new hostd. Asked again meanwhile (a second
         // click during a slow upload): the same restart, not a second one.
         if (method === 'host.shutdown')
