@@ -23,6 +23,8 @@ export const layoutOf = (git: boolean, set?: ProjectLayout): ProjectLayout => se
 export const PERMISSIONS = ['bypass', 'ask', 'auto'] as const
 export type PermissionMode = (typeof PERMISSIONS)[number]
 export type AgentPermission = Exclude<PermissionMode, 'auto'>
+// A new chat of an agent with a plan mode starts in it, unless the settings say plan: false. hostd, the mock and the app.
+export const planOn = (set?: boolean) => set ?? true
 export type NoticeKind = 'retry' | 'warning' | 'reroute' | 'compact'
 export type LiveKind = 'text' | 'thinking'
 export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'released'

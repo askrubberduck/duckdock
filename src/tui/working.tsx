@@ -59,7 +59,7 @@ export function Working({
           </text>
         )}
       </box>
-      {tip && !step && (
+      {tip && (
         <text fg={C.dim}>
           {'  ⎿  '}
           {t('work.tip')}: {list[turn % list.length]}

@@ -23,6 +23,7 @@ import {
   type Workspace,
   type WorkspaceMode,
   type ProjectId,
+  planOn,
   type PostId,
 } from '../protocol.ts'
 import type { Ticket } from '../tickets-shared.ts'
@@ -210,7 +211,7 @@ export const usePlanDefault = (
   useLoad(
     () =>
       host && project
-        ? call(host, 'settings.get', { project }).then((v) => v.effective.plan ?? true)
+        ? call(host, 'settings.get', { project }).then((v) => planOn(v.effective.plan))
         : Promise.resolve(null),
     [host, project, reload],
     [host, project],

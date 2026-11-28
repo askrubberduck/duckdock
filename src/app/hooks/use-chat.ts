@@ -2,7 +2,7 @@ import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } 
 
 import { canInterrupt, pendingApproval, pendingQuestion, state, type Slice } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { canSubchat, type PermissionMode, type Project } from '../../protocol.ts'
+import { canSubchat, planOn, type PermissionMode, type Project } from '../../protocol.ts'
 import { retryOf, retrySend } from '../chat-turns.ts'
 import type { TextBox } from '../chip-text.tsx'
 import {
@@ -123,7 +123,7 @@ export function useChat({
   const defPerm = defaultPerm(hostSettings, agent, project?.trustMode === 'unsafe')
   const reviewer = hostSettings ? !!hostSettings.permissions?.review?.model : null // an auto chat's (null: loading)
   const defPlan = usePlanDefault(call, wsRow?.host.name, project?.id, overlay?.k === 'settings')
-  const newPlan = plan ? plan === 'on' : !!defPlan // what a new chat gets: the pick, else the project's setting
+  const newPlan = plan ? plan === 'on' : (defPlan ?? planOn()) // what a new chat gets: the pick, else the project's setting (unread: hostd's default)
   const chatPlan = (on: boolean) =>
     cur && run(call(cur.host.name, 'session.configure', { session: cur.session.id, plan: on }))
   // Send is refused up front, with why: the agent is not on this host (else the send makes the chat, then fails), or

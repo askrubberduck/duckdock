@@ -463,7 +463,7 @@ export function Chat({
   const lastStart = turnSince(k, start, turns.at(-1)?.turn.start)
   const step = status === 'working' ? nowStep(cleared.events, state.pending.get(k)) : undefined
   const turn = start?.turn ?? 0
-  const tips = status === 'working' && !step && tipsOn(prefs().tips) ? t('work.tipsApp').split('\n') : undefined
+  const tips = status === 'working' && tipsOn(prefs().tips) ? t('work.tipsApp').split('\n') : undefined
   const last = lineCall(events)
 
   return (

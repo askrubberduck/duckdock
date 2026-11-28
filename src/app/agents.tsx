@@ -29,6 +29,7 @@ import {
   type HostSettings,
   type HostStatus,
   type Result,
+  planOn,
   type ToolStatus,
 } from '../protocol.ts'
 import { providerRefs, Providers } from './agent-providers.tsx'
@@ -1041,7 +1042,7 @@ export function AgentsPage({
           <Switch
             name="plan"
             aria-label={t('settings.plan')}
-            checked={dock?.plan ?? true}
+            checked={planOn(dock?.plan)}
             onChange={(e) => planS.go(() => saveDock({ plan: e.target.checked ? null : false }))}
           />
         </Row>

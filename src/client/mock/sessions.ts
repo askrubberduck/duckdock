@@ -17,7 +17,7 @@ import {
 } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { asChannelId, asSessionId } from '../../ids.ts'
-import { canSubchat, chatNames, feedOffBy, humanIn, liveIn, outOfFeed, tagsIn } from '../../protocol.ts'
+import { canSubchat, chatNames, feedOffBy, humanIn, liveIn, outOfFeed, planOn, tagsIn } from '../../protocol.ts'
 import {
   ACTIVITY,
   ASIDE_REPLY,
@@ -867,7 +867,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (p.fast) s.fast = true
       if (
         AGENT_TRAITS[p.agent].plan
-        && (p.plan ?? cx.call(host, 'settings.get', { project: w.projectId }).effective.plan ?? true)
+        && (p.plan ?? planOn(cx.call(host, 'settings.get', { project: w.projectId }).effective.plan))
       )
         s.plan = true
       // hostd's default: ask in an unsafe project, else the agent's defaultPermission, else bypass
@@ -1003,7 +1003,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete s[k]
         if (
           AGENT_TRAITS[p.agent].plan
-          && (cx.call(host, 'settings.get', { project: s.workspace.projectId }).effective.plan ?? true)
+          && planOn(cx.call(host, 'settings.get', { project: s.workspace.projectId }).effective.plan)
         )
           s.plan = true
         s.title = handoffTitle(s, p.agent)
