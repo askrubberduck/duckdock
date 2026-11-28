@@ -1140,6 +1140,11 @@ button.chip[aria-expanded="true"] {
   color: var(--fg-muted);
   text-transform: lowercase;
 }
+.pick-group-note {
+  padding: 0 var(--sp-2) var(--sp-1);
+  font: var(--text-2xs)/var(--lh-2xs) var(--font-sans);
+  color: var(--fg-muted);
+}
 
 /* Tabs (ui.tsx): underlined, the current one in full, on the bar's border */
 .tabs {

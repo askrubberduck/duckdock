@@ -269,6 +269,7 @@ export function App({ deps }: { deps: AppDeps }) {
     call,
     bell: title.bell,
     cur: nav.cur,
+    pickChat: nav.pickChat,
     popRef: nav.popRef,
     setPop: nav.setPop,
   })

@@ -30,7 +30,7 @@ import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { imeKey } from '../keys.ts'
 import { type Row, run, type Client, type Overlay, type PlanPick } from '../modals.tsx'
-import { fastOf, loadout, nextEffort, peek, type Slot, switchBy } from '../models.tsx'
+import { fastOf, handOff, loadout, nextEffort, peek, type Slot, switchBy } from '../models.tsx'
 import { ok, undoable } from '../notices.ts'
 import { setPrefs } from '../prefs.ts'
 import type { WorkspaceActs } from './workspace.ts'
@@ -88,11 +88,14 @@ export function chatActs(deps: ChatDeps) {
         })
         .then(() => deps.setNoted(r.key)),
     )
-  // A model picked for a running chat: its own agent's in place; another agent's only in a fork before its first message.
+  // A model picked for a running chat: its own agent's in place; another agent's in a new chat with the whole
+  // conversation (handOff), opened.
   function switchModel(r: Row, s: Slot) {
-    const p = switchBy(r.session, s)
-    if (!p) notify(t('models.agentLocked'), 'error')
-    else void run(deps.call(r.host.name, 'session.configure', p).then(() => deps.setNoted(r.key)))
+    const p = switchBy(r.session, s),
+      host = r.host.name
+    if (p) void run(deps.call(host, 'session.configure', p).then(() => deps.setNoted(r.key)))
+    else
+      void run(handOff(deps.call, host, r.session, s, state.events.get(r.key)).then((n) => n && deps.pickChat(host, n)))
   }
   // ^⌘1…8: a loadout slot this host can run.
   function pickSlot(i: number) {

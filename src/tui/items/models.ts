@@ -5,10 +5,12 @@ import { t, optionName } from '../../i18n/index.ts'
 import { AGENTS } from '../../protocol.ts'
 import { type Loadout } from '../hooks/use-loadout.ts'
 import { listing, listingOptions, offOn } from '../listing.ts'
+import { C } from '../views.tsx'
 import { type FormPop, type Cur, type Run, type Item } from './pop.ts'
 
 // The models menu: effort and fast of the current model, then the loadout (★), then the listings: a chat's own
-// agent's, every agent's for the new-chat form and a fork before its first message (Session.agentOpen).
+// agent's, every agent's for the new-chat form and a fork before its first message (Session.agentOpen). A started
+// chat's other agents: their loadout slots under "Other agents", a pick opens a new chat (handOff).
 export function modelItems(
   { back, cur, slots }: { back?: FormPop; cur: Cur | undefined; slots: Loadout['slots'] },
   {
@@ -28,6 +30,7 @@ export function modelItems(
   const pick = (s: Slot, keep = false) => ({ run: () => setModel(s, back, keep), keep })
   const now = { ...slot, model: slot.model || info?.id || '' } // "default" resolved, so its row gets the ✓
   const fixed = back || cur?.session.agentOpen ? undefined : slot.agent
+  const away = fixed ? (slots ?? []).filter((s) => s.agent !== fixed && !off.includes(s.agent)) : []
   const row = (s: Slot, star: boolean): Item => ({
     left: `${star ? '★' : ' '} ${s.agent} · ${slotLabel(host, s, project)}`,
     right: same(s, now) ? '✓' : '',
@@ -88,5 +91,12 @@ export function modelItems(
         row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, false),
       ),
     ),
+    ...(away.length
+      ? [
+          { id: 'group/other', left: `── ${t('models.otherAgents')} ──`, right: '', fg: C.dim, keep: true },
+          { id: 'group/note', left: t('models.otherAgentsNote'), right: '', fg: C.dim, keep: true },
+          ...away.map((s) => ({ ...row(s, true), right: t('models.newChatHint') })),
+        ]
+      : []),
   ]
 }

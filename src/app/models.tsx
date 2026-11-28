@@ -38,7 +38,7 @@ import { Dialog, Switch } from './ui/ui.tsx'
 
 type Listing = Result<'agent.models'>
 type Call = Client['call']
-export { MAX_SLOTS, nextEffort, switchBy, windowLabel, type Slot } from '../client/models.ts'
+export { handOff, MAX_SLOTS, nextEffort, switchBy, windowLabel, type Slot } from '../client/models.ts'
 
 const listings = new Map<string, Listing | null>() // null: in flight
 const keyOf = (host: string, agent: AgentKind, project?: ProjectId) => `${host}\0${agent}\0${project ?? ''}`
@@ -304,7 +304,8 @@ function ModelPicker({
 
 // The one model menu: the loadout (greyed where this host can't run a slot), search over every listed model,
 // effort and fast for the current model, and the current agent's usage line. fixed: a running chat's agent; other
-// agents' rows show disabled, with locked as the reason. options/setOption: a chat's agent options (absent: none shown).
+// agents' rows show disabled, with locked as the reason, or with handoff under "Other agents", picked as any (set opens
+// a new chat on them). options/setOption: a chat's agent options (absent: none shown).
 // A settings pick (the factory's): agents limits the models listed; head, choices that are no agent's model (a gate's
 // Off, TypeSafe) above them, one checked hides effort and fast; label: the chip's words for such a value.
 type HeadItem = { id: string; label: string; checked: boolean; pick: () => void }
@@ -316,6 +317,7 @@ export function ModelMenu({
   set,
   fixed,
   locked,
+  handoff,
   editLoadout,
   openAgent,
   note,
@@ -332,6 +334,7 @@ export function ModelMenu({
   set: (s: Slot) => void
   fixed?: AgentKind
   locked?: string
+  handoff?: boolean
   editLoadout?: () => void
   openAgent?: (a: AgentKind) => void
   note?: string
@@ -392,6 +395,7 @@ export function ModelMenu({
             set,
             fixed,
             locked,
+            handoff,
             editLoadout,
             openAgent,
             agents,
@@ -430,6 +434,7 @@ function MenuPanel({
   set,
   fixed,
   locked,
+  handoff,
   editLoadout,
   openAgent,
   agents,
@@ -450,6 +455,7 @@ function MenuPanel({
   set: (s: Slot) => void
   fixed?: AgentKind
   locked?: string
+  handoff?: boolean
   editLoadout?: () => void
   openAgent?: (a: AgentKind) => void
   agents?: readonly AgentKind[]
@@ -480,6 +486,7 @@ function MenuPanel({
   const pick = (s: Slot) => (close(), set(s))
   const slots = loadout().filter((s) => !agents || agents.includes(s.agent)),
     bare = !!head?.some((h) => h.checked) // a head choice: no model of an agent, so no effort or fast
+  const away = (s: Slot) => !!handoff && !!fixed && s.agent !== fixed // a pick opens a new chat on it
   const off = (s: Slot) => why(s, fixed) ?? (fixed && s.agent !== fixed && locked ? locked : null)
   const row = (s: Slot, i?: number): PickItem & { slot: Slot } => {
     const reason = off(s)
@@ -506,6 +513,11 @@ function MenuPanel({
             ? `${s.agent} · ${modelOf(host, s, project)!.provider}`
             : s.agent
           : undefined,
+      ...(away(s) && {
+        hint: t('models.newChatHint'),
+        group: t('models.otherAgents'),
+        groupNote: t('models.otherAgentsNote'),
+      }),
     }
   }
   const items: (PickItem & { slot?: Slot; act?: () => void })[] = [
@@ -520,7 +532,7 @@ function MenuPanel({
         />
       ),
     })),
-    ...slots.map((s, i) => row(s, i)),
+    ...slots.flatMap((s, i) => (away(s) ? [] : [row(s, i)])),
     // a running chat whose agent has no slot lists that agent's models, so it always has something to switch to
     ...(q || (fixed && !slots.some((s) => s.agent === fixed))
       ? (q ? installed : [fixed!]).flatMap((a) =>
@@ -529,6 +541,7 @@ function MenuPanel({
           ),
         )
       : []),
+    ...slots.flatMap((s, i) => (away(s) ? [row(s, i)] : [])),
   ]
   const efforts = bare ? [] : (m?.efforts ?? [])
   const effortSub = () => effortItems(m, value.effort ?? '', (e) => set({ ...value, effort: e || undefined }))

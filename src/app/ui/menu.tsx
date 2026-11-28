@@ -401,6 +401,7 @@ export interface PickItem {
   id: string
   label: string
   group?: string
+  groupNote?: string // a line under the group's heading: why its rows act as they do
   hint?: string
   kbd?: string
   badge?: string
@@ -504,7 +505,12 @@ export function PickList<T extends PickItem>({
       >
         {shown.map((x, n) => (
           <Fragment key={x.id}>
-            {x.group && x.group !== shown[n - 1]?.group && <div className="pick-group">{x.group}</div>}
+            {x.group && x.group !== shown[n - 1]?.group && (
+              <>
+                <div className="pick-group">{x.group}</div>
+                {x.groupNote && <div className="pick-group-note">{x.groupNote}</div>}
+              </>
+            )}
             <div
               role="option"
               aria-selected={n === i}

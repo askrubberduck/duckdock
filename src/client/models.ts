@@ -1,5 +1,6 @@
 import { AGENT_TRAITS } from '../agents.ts'
 import type { Slot } from '../client-schema.ts'
+import { liveEvents } from '../hostd/handoff.ts'
 // Loadout and usage display shared by the web app (app/models.tsx, app/agents.tsx) and the TUI.
 import { locale, t, tn } from '../i18n/index.ts'
 import {
@@ -10,9 +11,11 @@ import {
   type GateConfig,
   type Params,
   type Session,
+  type SessionEvent,
   type UsageWindow,
 } from '../protocol.ts'
 import { usd } from './look.ts'
+import { type Call } from './move.ts'
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
 export type { Slot }
@@ -41,7 +44,7 @@ export const normalize = (l: Slot[]): Slot[] =>
   }))
 
 // Picking s in a chat, as session.configure's params: its own agent's model in place; another agent only in a fork
-// before its first message (Session.agentOpen). null: the chat keeps its agent.
+// before its first message (Session.agentOpen). null: the chat keeps its agent (handOff opens a new one).
 export const switchBy = (c: Pick<Session, 'id' | 'agent' | 'agentOpen'>, s: Slot): Params<'session.configure'> | null =>
   s.agent !== c.agent && !c.agentOpen
     ? null
@@ -52,6 +55,15 @@ export const switchBy = (c: Pick<Session, 'id' | 'agent' | 'agentOpen'>, s: Slot
         effort: s.effort || null,
         fast: s.fast || null,
       }
+// Another agent's model for a started chat: a new chat on it holding the whole conversation (session.fork at the
+// newest live event, then session.configure while the fork is agentOpen). events: the chat's, if loaded. undefined: no
+// event to fork at.
+export async function handOff(call: Call, host: string, c: Session, s: Slot, events?: SessionEvent[]) {
+  const seq = liveEvents(events ?? (await call(host, 'session.events', { session: c.id, since: 0 }))).at(-1)?.seq
+  if (seq === undefined) return
+  const f = await call(host, 'session.fork', { session: c.id, seq })
+  return call(host, 'session.configure', switchBy(f, s)!)
+}
 
 // "Opus 5.5 · high · Fast": the model's listed name (else its id; no model: the agent's default), effort, fast.
 export const modelLabel = (s: Slot, models?: { id: string; name: string }[]) =>

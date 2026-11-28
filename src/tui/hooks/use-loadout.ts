@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react'
 
-import { type Slot, modelLabel, switchBy } from '../../client/models.ts'
+import { type Slot, handOff, modelLabel, switchBy } from '../../client/models.ts'
 import { readLoadout, PREFS, watchLoadout, readNotify, readLabs } from '../../client/prefs.ts'
-import { notify } from '../../client/store.ts'
+import { key, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
-import { t } from '../../i18n/index.ts'
 import { type AgentKind, type ProjectId } from '../../protocol.ts'
 import { type Pop, type FormPop } from '../items/pop.ts'
 import { listing } from '../listing.ts'
@@ -13,10 +12,10 @@ import { type Nav } from './use-nav.ts'
 import { type Title } from './use-title.ts'
 
 type LoadoutModel = Pick<Title, 'bell'>
-  & Pick<Nav, 'cur' | 'popRef' | 'setPop'> & { call: Client['call']; logActivity: (line: string) => void }
+  & Pick<Nav, 'cur' | 'pickChat' | 'popRef' | 'setPop'> & { call: Client['call']; logActivity: (line: string) => void }
 // The loadout and the models menu's picks: a chat's model (a fresh fork's agent too), or the new-chat form's.
 export function useLoadout(m: LoadoutModel) {
-  const { bell, call, cur, logActivity, popRef, setPop } = m
+  const { bell, call, cur, logActivity, pickChat, popRef, setPop } = m
   // Loadout: the prefs file shared with the app (client/prefs.ts).
   const [slots, setSlots] = useState(() => readLoadout(PREFS, (e) => queueMicrotask(() => logActivity(e)))) // not mid-render
   // Factory's lab turned off elsewhere (the app, another TUI): its popup, and any it opened, close.
@@ -56,8 +55,8 @@ export function useLoadout(m: LoadoutModel) {
     }
   }
   const slotLabel = (host: string, s: Slot, project?: ProjectId) => modelLabel(s, listing(call, host, s.agent, project))
-  // A pick: into the form; for a chat, by session.configure: its own agent's, another agent's only in a fork before its
-  // first message.
+  // A pick: into the form; for a chat, by session.configure: its own agent's; another agent's in a fork before its
+  // first message, else in a new chat with the whole conversation (handOff), opened.
   function setModel(s: Slot, back: FormPop | undefined, keep: boolean) {
     if (back) {
       // another agent: its options start at the defaults
@@ -74,9 +73,10 @@ export function useLoadout(m: LoadoutModel) {
     }
     const r = cur
     if (!r) return
-    const p = switchBy(r.session, s)
-    if (!p) return notify(`✕ ${t('models.agentLocked')}`)
-    void run(call(r.host.name, 'session.configure', p))
+    const p = switchBy(r.session, s),
+      host = r.host.name
+    if (p) return void run(call(host, 'session.configure', p))
+    void run(handOff(call, host, r.session, s, state.events.get(r.key)).then((n) => n && pickChat(key(host, n.id))))
   }
   // The menu over the form stays open on the form with the option set.
   function setOptionInForm(back: FormPop, id: string, v: string) {

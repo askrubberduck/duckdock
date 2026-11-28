@@ -316,7 +316,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             fixed={cur.session.agent}
             value={chatSel(cur)}
             set={(m) => switchModel(cur, m)}
-            locked={cur.session.agentOpen ? undefined : t('models.agentLocked')}
+            handoff={!cur.session.agentOpen}
             editLoadout={() => settings('models')}
             openAgent={(a) => settings('agents', { host: cur.host.name, agent: a })}
             note={noted === cur.key ? t('models.nextTurn') : undefined}
