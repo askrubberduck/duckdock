@@ -1417,6 +1417,12 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const plan = planOf(ask)
       if (p.stop && (p.decision !== 'deny' || p.to || plan !== undefined))
         throw new Error('stop goes with deny, on a request that is no plan')
+      // hostd's: an ask answered or closed already waits no more
+      if (
+        (p.stop || p.to)
+        && (!ask || log.get(p.session)?.some((e) => e.type === 'approval_resolved' && e.id === p.id))
+      )
+        throw new Error(`no pending approval ${p.id} in session ${p.session}`)
       if (p.to) {
         if (
           !plan

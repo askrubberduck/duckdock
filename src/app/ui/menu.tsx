@@ -154,15 +154,17 @@ export function Menu({
   close,
   back,
   right,
+  first,
 }: {
   anchor: Anchor
   items: MenuItems
   close: () => void
   back?: () => void
   right?: boolean // opens beside its anchor, as a submenu (a sidebar row's)
+  first?: boolean // its first item highlighted: Enter picks it
 }) {
   const rows = useRef<(HTMLDivElement | null)[]>([])
-  const [idx, setIdx] = useState(-1)
+  const [idx, setIdx] = useState(() => (first ? items.findIndex((x) => x && !x.disabled) : -1))
   const [open, setOpen] = useState<{ i: number; at: DOMRect } | null>(null)
   const radio = items.some((x) => x?.checked !== undefined)
 
@@ -262,6 +264,7 @@ export function MenuButton({
   title,
   label,
   disabled,
+  first,
 }: {
   items: () => MenuItems
   children: ReactNode
@@ -269,8 +272,10 @@ export function MenuButton({
   title?: string
   label?: string
   disabled?: boolean
+  first?: boolean // opened by a key (a click without a pointer, e.detail 0): its first item highlighted
 }) {
-  const [at, setAt] = useState<DOMRect | null>(null)
+  const [at, setAt] = useState<DOMRect | null>(null),
+    [byKey, setByKey] = useState(false)
   return (
     <>
       <button
@@ -282,7 +287,7 @@ export function MenuButton({
         aria-haspopup="menu"
         aria-expanded={!!at}
         onMouseDown={(e) => e.preventDefault()} // focus stays put; the menu returns it there
-        onClick={(e) => setAt(at ? null : e.currentTarget.getBoundingClientRect())}
+        onClick={(e) => (setByKey(e.detail === 0), setAt(at ? null : e.currentTarget.getBoundingClientRect()))}
       >
         {children}
       </button>
@@ -291,6 +296,7 @@ export function MenuButton({
           anchor={at}
           items={items()}
           close={() => setAt(null)}
+          first={first && byKey}
         />
       )}
     </>

@@ -11,6 +11,8 @@ import {
   askNetwork,
   askWhat,
   alwaysOf,
+  ANSWER_KEY,
+  answersOf,
   type Answer,
   type PlanAct,
   planOf,
@@ -166,6 +168,7 @@ function AlwaysButton({ ask, rule, approve, keys }: { ask: Ask; rule?: () => voi
         <MenuButton
           className="ghost sm"
           disabled={off}
+          first
           title={t('ap.alwaysTip')}
           items={() => [
             { label: t('ap.alwaysSession'), hint: ask.always, act: session },
@@ -322,6 +325,14 @@ export function Approval({ x, approve }: { x: Tool; approve: Approve }) {
 
 // The open chat's latest pending approval, above its composer wherever the transcript is scrolled. waiting: other
 // chats that wait for one, and how to go to the next. plan: a plan's answers (the plan is in the transcript).
+// The strip's keys, as its buttons offer them: y n s, and a where it shows an Always (a rule only with SaveRule).
+const stripKeys = (ask: Ask, rule: boolean) => {
+  const o = alwaysOf(ask)
+  return answersOf(ask)
+    .filter((a) => a !== 'never' && (a !== 'always' || o.session || (o.rule && rule)))
+    .map((a) => ANSWER_KEY[a])
+    .join(' / ')
+}
 export function ApprovalStrip({
   ask,
   approve,
@@ -335,7 +346,8 @@ export function ApprovalStrip({
   waiting?: { n: number; jump: () => void }
   stopped?: 'row' | 'window' // Session.autoStop
 }) {
-  const isPlan = plan && planOf(ask) !== undefined
+  const isPlan = plan && planOf(ask) !== undefined,
+    saveRule = useContext(SaveRule)
   return (
     <AskCard
       className="strip"
@@ -365,7 +377,7 @@ export function ApprovalStrip({
           />
         )
       }
-      hint={t(isPlan ? 'ap.planHint' : 'ap.keysHint')}
+      hint={isPlan ? t('ap.planHint') : t('ap.keysHint', { keys: stripKeys(ask, !!saveRule) })}
     >
       {stopped && <small className="warn">{t(`perm.stopped.${stopped}`)}</small>}
       {ask.review && <small className="dim">{reviewText(ask.review)}</small>}

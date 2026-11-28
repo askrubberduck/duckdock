@@ -661,6 +661,8 @@ export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace' | { host: st
 export type Answer = ApprovalDecision | 'stop'
 export const answerParams = (a: Answer) =>
   a === 'stop' ? { decision: 'deny' as const, stop: true as const } : { decision: a }
+// Each answer's key, in the app's strip and the TUI's prompt (N: never, where the agent names always's scope).
+export const ANSWER_KEY: Record<Answer, string> = { allow: 'y', always: 'a', deny: 'n', stop: 's', never: 'N' }
 // What its one "Always" offers: session, what the agent grants until its session ends (hostd names it); rule, a rule
 // for the host (any request but a plan or a ticket_edit, which are always the human's).
 export const alwaysOf = (ask: { tool: string; input: unknown; always?: string }) => ({

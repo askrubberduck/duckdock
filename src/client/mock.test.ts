@@ -486,8 +486,13 @@ test("the mock answers a chat's run asks as hostd: the rules first, then an auto
       ['reviewer', 'deny'],
     ])
     expect([chat().autoStop, chat().approval?.tool]).toEqual(['row', 'Bash'])
-    await c.call(h, 'session.approve', { session: s.id, id: chat().approval!.id, decision: 'allow' })
+    const ap = chat().approval!.id
+    await c.call(h, 'session.approve', { session: s.id, id: ap, decision: 'allow' })
     expect(chat().autoStop).toBeUndefined()
+    // as hostd: a stop on an ask that no longer waits is refused
+    await expect(c.call(h, 'session.approve', { session: s.id, id: ap, decision: 'deny', stop: true })).rejects.toThrow(
+      /no pending approval/,
+    )
     // allowed by hand: the agent says what it ran
     await until(() => chat().status === 'idle')
     const said = (await c.call(h, 'session.events', { session: s.id, since: 0 })).flatMap((e) =>
