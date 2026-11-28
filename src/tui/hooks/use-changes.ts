@@ -16,14 +16,12 @@ import { t } from '../../i18n/index.ts'
 import { type DiffCommit, type WorkspaceStatus } from '../../protocol.ts'
 import { LOAD_DELAY, run } from '../nav.ts'
 import { wsStack } from '../panel.tsx'
-import { type Away } from './use-away.ts'
 import { type Nav } from './use-nav.ts'
 
-type ChangesModel = Pick<Nav, 'at' | 'cur' | 'mainRef' | 'mode' | 'view'>
-  & Pick<Away, 'away'> & { call: Client['call']; client: Client }
+type ChangesModel = Pick<Nav, 'at' | 'cur' | 'mainRef' | 'mode' | 'view'> & { call: Client['call']; client: Client }
 // The changes tab: the workspace's status, its diff against a base, a commit or a turn, and the picked file.
 export function useChanges(m: ChangesModel) {
-  const { at, away, call, client, cur, mainRef, mode, view } = m
+  const { at, call, client, cur, mainRef, mode, view } = m
   const w = at?.w
   const [diffPick, setDiffPick] = useState('') // the changes' pick, client/changes.ts diffParams (a base: b, below)
   const [commits, setCommits] = useState<DiffCommit[]>([]) // the last diff's, for [ ]
@@ -128,17 +126,7 @@ export function useChanges(m: ChangesModel) {
       if (!paths.delete(path)) paths.add(path)
       return { for: diffKey, paths }
     })
-  // PRs of every git project on a connected host, for the badges: now, every 60 s (not while away), and on picking a workspace.
-  const gitProjects = state.hosts.flatMap((h) =>
-    h.connected ? h.projects.filter((p) => p.git).map((p) => [h.name, p.id] as const) : [],
-  )
-  useEffect(() => {
-    if (away) return
-    const load = () => gitProjects.forEach(([h, p]) => void loadPrs(client, h, p))
-    load()
-    const timer = setInterval(load, 60_000)
-    return () => clearInterval(timer)
-  }, [gitProjects.join(), away])
+  // The PRs of the workspace picked, at once (the poll is client/use-lists-poll.ts, in app.tsx).
   useEffect(() => void (w && at.p.git && at.h.connected && loadPrs(client, at.h.name, at.p.id)), [statusKey])
   function turnStep(d: number) {
     if (!w) return false

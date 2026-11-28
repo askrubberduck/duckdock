@@ -12,6 +12,7 @@ import { useHostReads } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
 import { subscribe, getVersion, fuzzy, wsLabel, state, dockHub, notify, type ChatPlace } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
+import { useListsPoll } from '../client/use-lists-poll.ts'
 import { useMessageSearch } from '../client/use-search.ts'
 import { t } from '../i18n/index.ts'
 import type { Project, ProjectId } from '../protocol.ts'
@@ -248,6 +249,8 @@ export function App({ deps }: { deps: AppDeps }) {
     setPop: nav.setPop,
     view: nav.view,
   })
+  // PRs and tickets while not away; a wrapper: tickets.list's second argument is a query, not loadTickets' refresh
+  useListsPoll(client, (o) => tickets.list(o), !away.away)
   const changes = useChanges({
     call,
     client,
@@ -256,7 +259,6 @@ export function App({ deps }: { deps: AppDeps }) {
     mainRef: nav.mainRef,
     mode: nav.mode,
     view: nav.view,
-    away: away.away,
   })
   const scripts = useScripts({ call, client, at: nav.at, view: nav.view })
   const trust = useTrust({ call, at: nav.at, pop: nav.pop, view: nav.view })

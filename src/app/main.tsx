@@ -16,7 +16,6 @@ import {
   flushSeen,
   key,
   loadPrs,
-  loadTickets,
   marksOf,
   notify,
   notifyAct,
@@ -34,6 +33,7 @@ import { setTicketRepos } from '../client/ticket-links.ts'
 import { planOf } from '../client/tools.ts'
 import type { HostState } from '../client/types.ts'
 import { due } from '../client/update-offer.ts'
+import { useListsPoll } from '../client/use-lists-poll.ts'
 import { lastLine } from '../client/views.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -61,7 +61,6 @@ import { onResize, useDrawers } from './hooks/use-drawers.ts'
 import { useHostSync } from './hooks/use-host-sync.ts'
 import { type KeysActions, type KeysModel, useAppKeys } from './hooks/use-keys.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
-import { usePoll } from './hooks/use-poll.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
 import { useSub } from './hooks/use-sub.ts'
@@ -410,26 +409,10 @@ function App({ client }: { client: Client }) {
   useEffect(() => {
     if (wsHost && wsHome && homes.get(wsHost) !== wsHome) (homes.set(wsHost, wsHome), bump((n) => n + 1))
   }, [wsHost, wsHome])
-  // PRs of every git project on a connected host: now, each 60 s while the window has focus, and on picking a
-  // workspace (hostd caches 60 s); the panel's refresh skips that cache.
-  usePoll(
-    state.hosts.flatMap((h) =>
-      h.connected ? h.projects.filter((p) => p.git).map((p) => [h.name, p.id] as const) : [],
-    ),
-    ([h, p]) => void loadPrs(client, h, p),
-  )
+  // PRs and tickets of every connected project (client/use-lists-poll.ts), each 60 s while the window has focus; picking a
+  // workspace reads its PRs at once (hostd caches 60 s); the panel's refresh skips that cache.
+  useListsPoll(client, client.tickets.list, true, () => document.hasFocus())
   useEffect(() => void (wsHost && project?.git && loadPrs(client, wsHost, project.id)), [wsKey])
-  // Tickets of every connected project's origin, as its PRs (one listing per origin; serve caches 60 s).
-  usePoll(
-    [
-      ...new Set(
-        state.hosts.flatMap((h) =>
-          h.connected ? h.projects.flatMap((p) => (p.approvedOrigin ? [p.approvedOrigin] : [])) : [],
-        ),
-      ),
-    ],
-    (o) => void loadTickets(client.tickets.list, o),
-  )
   // The trackers' repo map, for the ticket keys that link (ticket-links.ts); the Work board sets it again as it reads it.
   useEffect(
     () =>
