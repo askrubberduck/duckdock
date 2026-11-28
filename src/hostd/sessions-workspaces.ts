@@ -455,7 +455,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     if (o !== DEFAULT_REMOTE) await tryGit(dir, ['config', '--worktree', 'remote.pushDefault', o])
   }
 
-  // fork (session.fork's newWorkspace): the new branch goes to the checkpoint at's parent, its tree put back unstaged
+  // fork (workspace.import's copy): the new branch goes to the checkpoint at's parent, its tree put back unstaged
   // (as restore does), with the source's base branch.
   type Fork = { at: string; baseBranch: string | null; avoid?: string } // avoid: a copy's source branch, on another host
   async function createWorkspace(p: Params<'workspace.create'>, fork?: Fork) {
@@ -575,19 +575,6 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     scripts.setup(w)
     mods().queueDiff(id)
     return db.workspace(id)!
-  }
-
-  // session.fork's newWorkspace: src's tree as it is now (tracked and untracked) in a new worktree of its project.
-  async function forkWorkspace(src: Workspace) {
-    holdsHome(src) // its snapshot would take duckdock's own files into the repo
-    const name = `fork-${src.id}-${Date.now()}`
-    const at = await checkpoint(dirOf(src), name, join(home, 'tmp'))
-    if (!at) throw new Error(`cannot save the tree of ${src.dir}: not in git, or a merge or rebase is under way`)
-    try {
-      return await createWorkspace({ project: src.projectId, mode: 'worktree' }, { at, baseBranch: src.baseBranch })
-    } finally {
-      await git(src.repoPath, ['update-ref', '-d', `refs/duckdock-checkpoints/${name}`]).catch(() => {})
-    }
   }
 
   const chatsIn = (ws: WorkspaceId) => db.list().filter((s) => s.workspace.id === ws)
@@ -1053,7 +1040,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       const remotes = (await git(proj.path, ['remote'])).split('\n').filter(Boolean)
       return { local: under('refs/heads/'), remote: under(`refs/remotes/${o}/`), remotes, ...(error && { error }) }
     },
-    workspaceCreate: (p: Params<'workspace.create'>) => (p.from ? forkWorkspace(liveWs(p.from)) : createWorkspace(p)),
+    workspaceCreate: (p: Params<'workspace.create'>) => createWorkspace(p),
     workspaceList: (p: Params<'workspace.list'>) =>
       Promise.all(
         db
@@ -1281,7 +1268,6 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     syncBranch,
     wtDir,
     createWorkspace,
-    forkWorkspace,
     chatsIn,
     busyWhy,
     notBusy,

@@ -1,6 +1,6 @@
 // A chat's history moved on: a fork (native or by a handoff), /clear, a rewind, and what the next send carries.
 import { afterEach, expect, test } from 'bun:test'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fake, fakeForks, fakeSends } from '../adapters/fake.ts'
@@ -403,7 +403,7 @@ test('session.rewind: later events rewound away, the agent session dropped; the 
   c.close()
 })
 
-test("session.fork: a new chat with the events up to seq, linked both ways; to a new workspace, the source's tree as it is", async () => {
+test('session.fork: a new chat with the events up to seq, linked both ways; to a new workspace, a fresh one as the project menu makes', async () => {
   const src = await repo()
   const server = await start(await temp())
   const c = await client(server.path)
@@ -440,26 +440,21 @@ test("session.fork: a new chat with the events up to seq, linked both ways; to a
   expect(fakeSends[n]!.text).not.toContain('HUMAN: two')
   expect(fakeSends[n]!.text).toContain('files were NOT reverted')
 
+  // A new workspace is the project menu's: none of the source's tree goes with it.
   const dir = s.workspace.dir
   writeFileSync(join(dir, 'README.md'), 'changed\n')
   writeFileSync(join(dir, 'new.txt'), 'untracked\n')
-  await git(dir, ['add', 'README.md']) // staged: comes back unstaged
   const g = await c.call<Session>('session.fork', { session: s.id, seq: at, newWorkspace: true })
   const w = g.workspace
-  expect(w).toMatchObject({ mode: 'worktree', projectId: s.workspace.projectId, baseBranch: s.workspace.baseBranch })
-  expect(w.baseBranch).toBeString() // the source's, not reset to the default
+  expect(w).toMatchObject({ mode: 'worktree', projectId: s.workspace.projectId })
+  expect(w.baseBranch).toBeString()
   expect(w.id).not.toBe(s.workspace.id)
   expect(w.branch).not.toBe(s.workspace.branch)
   expect(g).toMatchObject({ handoffFrom: s.id, title: 'one · fork', workspace: { label: 'one · fork' } }) // its duck workspace takes the chat's title
-  expect(readFileSync(join(w.dir, 'README.md'), 'utf8')).toBe('changed\n')
-  expect(readFileSync(join(w.dir, 'new.txt'), 'utf8')).toBe('untracked\n')
-  expect((await git(w.dir, ['status', '--porcelain'])).split('\n').filter(Boolean).sort()).toEqual([
-    ' M README.md',
-    '?? fake.txt',
-    '?? new.txt',
-  ])
-  expect((await git(w.dir, ['rev-parse', 'HEAD'])).trim()).toBe((await git(dir, ['rev-parse', 'HEAD'])).trim())
-  expect(await git(src, ['for-each-ref', 'refs/duckdock-checkpoints/fork-*'])).toBe('')
+  expect(readFileSync(join(w.dir, 'README.md'), 'utf8')).not.toBe('changed\n')
+  expect(existsSync(join(w.dir, 'new.txt'))).toBe(false)
+  expect((await git(w.dir, ['status', '--porcelain'])).trim()).toBe('')
+  expect((await git(w.dir, ['rev-parse', 'HEAD'])).trim()).toBe((await git(src, ['rev-parse', 'HEAD'])).trim())
   expect(bare((await c.call<SessionEvent[]>('session.events', { session: g.id, since: 0 })).slice(0, -1))).toEqual(
     bare(evs.filter((e) => e.seq <= at)),
   )

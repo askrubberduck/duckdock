@@ -2576,8 +2576,7 @@ export interface Methods {
   // pr (worktree, instead of branch; name defaults to pr-<n>): an open PR's head, fetched from origin; a fork
   // PR's as branch pr/<n>. Branches that existed or came from origin or a PR are never deleted by workspace.remove.
   // existing: the branch is checked out in this other workspace already; nothing was created. A branch
-  // checked out elsewhere (say, the project dir) is refused. from (worktree): that workspace's tree as it is now
-  // (tracked and untracked), as session.fork's newWorkspace; the rest is ignored.
+  // checked out elsewhere (say, the project dir) is refused.
   // label: the new workspace's Workspace.label (as workspace.rename), say a ticket's title; not set on an existing one.
   'workspace.create': [ParamsOf['workspace.create'], Workspace & { existing?: true }]
   'workspace.list': [ParamsOf['workspace.list'], Workspace[]]
@@ -2673,7 +2672,7 @@ export interface Methods {
   // an error starting "bundle:"; a full export goes through. meta.movedFrom naming an archived worktree workspace of
   // project here revives it (same id, dir and chats, a new port): chats that came from it get only the events past
   // their own, then moved. fromHost: the client's name for the source. Anything failing undoes the branch change.
-  // meta.fork (a copy): a new worktree workspace on a new branch (as session.fork's newWorkspace), its one chat made as
+  // meta.fork (a copy): a new worktree workspace on a new branch at the saved tree, its one chat made as
   // session.create would (this host's default permission), with the source's agent if it is on here (else the first
   // agent on, its own settings; a model or option it refuses: the agent's defaults), the events and a forked event
   // naming the source; no moved event, nothing revived. envDropped: the chat's env refs to secrets not here, left out.
@@ -2707,9 +2706,9 @@ export interface Methods {
   // checks) holding the source's events up to seq (one not rewound away; seq and ts kept), then a forked event; no
   // agent session: its first send carries the condensed transcript. The source gets a handoff event; the fork's
   // handoffFrom is the source.
-  // newWorkspace: in a new worktree workspace of the source's project (named, set up and given `files` as
-  // workspace.create does) at the source's HEAD with its uncommitted and untracked work put back unstaged, based
-  // where the source's branch is; anything failing removes it. Taken mid-turn too: the copy holds the events up to seq, the files as they are.
+  // newWorkspace: in a new worktree workspace of the source's project, as workspace.create makes one from the project
+  // menu (a new branch from the project's base, `files`, setup); none of the source's tree goes with it. Anything failing
+  // removes it. Taken mid-turn too: the copy holds the events up to seq.
   // sub: a subchat of the source (Session.parent), in its workspace, read-only (Session.readOnly); not with newWorkspace.
   // ask (sub only): an aside (Session.aside), whose first session.send of ask goes in this call; the parent's log stays
   // as it was. A failed send removes the aside.
