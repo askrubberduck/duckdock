@@ -80,7 +80,7 @@ test('Prepare server, installation only: packages, add, then the kit put for thi
     (x) => typeof x[1] === 'string' && (x[1] as string).startsWith('kit.') && x[1] !== 'kit.list',
   )
   expect(kitCalls).toEqual([
-    ['local', 'kit.put', { token: 'tk', from: 'pack', hosts: ['staging'] }],
+    ['local', 'kit.put', { token: 'tk', from: 'pack', hosts: ['staging'], own: true }],
     ['local', 'kit.review', { name: 'staging-setup' }],
     ['local', 'kit.approve', { name: 'staging-setup', exec: 'e'.repeat(64) }],
   ])

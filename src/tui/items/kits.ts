@@ -67,7 +67,10 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
         ...(k.title ? [[`  ${k.name}`, C.dim] as Cell] : []),
         [`  ${status.word}`, C[status.role]],
         ...(k.missing ? [] : [[`  ${k.version.slice(0, 4)}`, C.dim] as Cell]), // gone: the status says it
-        [`  ${k.hosts === null ? t('kits.hostsNone') : k.hosts === 'all' ? t('kits.all') : k.hosts.join(', ')}`, C.dim],
+        [
+          `  ${k.hosts === null ? t('kits.hostsNone') : k.hosts === 'all' ? t('kits.all') : k.own ? t('kits.own', { host: k.hosts.join(', ') }) : k.hosts.join(', ')}`,
+          C.dim,
+        ],
         ...(k.description ? [[`  ${k.description}`, C.dim] as Cell] : []),
       ],
       ...(per.some((x) => x.l.k !== 'none')

@@ -201,7 +201,13 @@ export function KitsPage({
                       {k.missing ? '—' : short(k.version)}
                     </span>,
                     <span key="hosts">
-                      {k.hosts === null ? '—' : k.hosts === 'all' ? t('kits.all') : k.hosts.join(', ')}
+                      {k.hosts === null
+                        ? '—'
+                        : k.hosts === 'all'
+                          ? t('kits.all')
+                          : k.own
+                            ? t('kits.own', { host: k.hosts.join(', ') })
+                            : k.hosts.join(', ')}
                     </span>,
                   ]}
                   action={

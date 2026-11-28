@@ -3379,6 +3379,7 @@ export type LibraryKit = {
   missing?: true
   ready?: { version: string; exec: string } // the version hosts get: approved, or one that runs nothing
   approve?: true // the folder's version runs something not approved yet
+  own?: true // one host's own (its hosts): no picker offers it to another host
 }
 // A path the kit would write and did not. reason: edited (its file, changed since), foreign (a file not the kit's),
 // kit (other: the kit that has it), link (a link on its way), error (it could not be written or removed). disk, kit: their sha256 ('' none: the kit drops it).

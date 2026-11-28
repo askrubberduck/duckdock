@@ -332,6 +332,28 @@ test('a library snapshot carries its kits, ready versions, hosts and approvals; 
   expect((await c.call<any>('kit.list')).kits).toEqual([])
 })
 
+// Prepare server's setup kit, not saved for others: one host's own in kits.json, through the snapshot; an assign by
+// hand or a put with own false makes it a library kit again, and a remove forgets it.
+test("one host's own kit: put with own, kept through a snapshot, a library kit again once assigned by hand", async () => {
+  const { c } = await rig()
+  const own = async () => (await c.call<any>('kit.list')).kits.map((k: any) => [k.name, k.hosts, k.own ?? false])
+  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: ['box'], own: true })
+  expect(await own()).toEqual([['vk-base', ['box'], true]])
+  const snap = await c.call<{ token: string }>('library.export')
+  const r = await c.call<{ data: string }>('blob.read', { token: snap.token, offset: 0 })
+  await c.call('library.import', { token: await put(c, Buffer.from(r.data, 'base64')) })
+  expect(await own()).toEqual([['vk-base', ['box'], true]])
+  await c.call('kit.assign', { name: 'vk-base', hosts: ['box', 'vps'] })
+  expect(await own()).toEqual([['vk-base', ['box', 'vps'], false]])
+  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: ['box'], own: true })
+  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), own: false }) // saved for others after all
+  expect(await own()).toEqual([['vk-base', ['box'], false]])
+  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: ['box'], own: true })
+  await c.call('kit.remove', { name: 'vk-base' })
+  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: ['box'] })
+  expect(await own()).toEqual([['vk-base', ['box'], false]])
+})
+
 test("vault.put writes under $HOME only: not over the host's own file unasked, not through a link, not in duckdock's home", async () => {
   const { c, user } = await rig()
   const data = Buffer.from('ssh-ed25519 AAAA k').toString('base64')

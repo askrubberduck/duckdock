@@ -32,7 +32,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 
-type Assign = { hosts: Record<string, KitHosts>; approved?: Record<string, string[]>; pending?: string }
+type Assign = { hosts: Record<string, KitHosts>; approved?: Record<string, string[]>; pending?: string; own?: string[] }
 
 export function createKitLibrary(o: {
   dir: () => string
@@ -160,7 +160,13 @@ export function createKitLibrary(o: {
       ...(!kit && { missing: true as const }),
       ...(r && { ready: { version: r.version, exec: r.exec } }),
       ...(kit && !ok(a, kit) && { approve: true as const }),
+      ...(a.own?.includes(name) && { own: true as const }),
     }
+  }
+  // kits.json's own list with name in it or not; empty: none (the field goes)
+  const mine = (a: Assign, name: string, on: boolean) => {
+    const l = [...new Set([...(a.own ?? []).filter((n) => n !== name), ...(on ? [name] : [])])]
+    return l.length ? l : undefined
   }
   const names = () =>
     readdirSync(dir())
@@ -305,7 +311,9 @@ export function createKitLibrary(o: {
         }
       writeAtomic(file(name), bytes)
       const a = readAssign()
-      if (p.hosts !== undefined) ((a.hosts[name] = p.hosts), writeAssign(a))
+      if (p.own !== undefined) a.own = mine(a, name, p.own)
+      if (p.hosts !== undefined) a.hosts[name] = p.hosts
+      if (p.hosts !== undefined || p.own !== undefined) writeAssign(a)
       promote(name, a)
       o.changed()
       return { ...view(name, kitAt(name), a), ...(found.length && { warnings: found }) }
@@ -344,6 +352,7 @@ export function createKitLibrary(o: {
       const a = readAssign()
       if (p.hosts === null) delete a.hosts[p.name]
       else a.hosts[p.name] = p.hosts
+      a.own = mine(a, p.name, false) // assigned by hand: a library kit again
       writeAssign(a)
       o.changed()
       return {}
@@ -353,6 +362,7 @@ export function createKitLibrary(o: {
       const a = readAssign()
       delete a.hosts[p.name]
       delete a.approved?.[p.name]
+      a.own = mine(a, p.name, false)
       writeAssign(a)
       rmSync(file(p.name), { force: true })
       rmSync(ready(p.name), { force: true })
