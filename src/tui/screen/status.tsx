@@ -1,5 +1,6 @@
 import { MARK_LOOK } from '../../client/look.ts'
 import { noticeActs, pendingApproval, pendingQuestion, state } from '../../client/store.ts'
+import { answersOf, ANSWER_KEY, type Answer } from '../../client/tools.ts'
 import { t } from '../../i18n/index.ts'
 import { type Acts } from '../acts.ts'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -18,6 +19,10 @@ type StatusViewModel = Pick<Prompts, 'apMore' | 'apReq' | 'apRow' | 'asking' | '
   & Pick<Keys, 'onFilter'> & { cols: number; keysHint: string | null; slashList: Slash['slashList'] }
 // The lines under the main view: a chat's approval or question waiting, then the notice and the keys (or the
 // typed filter).
+// The approval prompt's keys, as its answers (answersOf) offer them: their letters, then their digits.
+const promptKeys = (as: Answer[]) =>
+  t('tui.promptKeys', { keys: as.map((a) => ANSWER_KEY[a]).join(' '), digits: as.map((_, i) => i + 1).join(' ') })
+
 export function statusView(m: StatusViewModel) {
   const {
     also,
@@ -76,7 +81,9 @@ export function statusView(m: StatusViewModel) {
         ?? (filter?.typing
           ? t('tui.filterKeys')
           : asking
-            ? t(thePlan !== undefined ? 'tui.planKeys' : pending?.always ? 'tui.promptKeysNever' : 'tui.promptKeys')
+            ? thePlan !== undefined
+              ? t('tui.planKeys')
+              : promptKeys(answersOf(pending))
             : questing && quest
               ? t(
                   qRef.current.other

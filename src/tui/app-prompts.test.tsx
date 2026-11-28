@@ -50,9 +50,7 @@ test('! answers the approval on the notice line without opening its chat, then g
     'the approval on the notice line',
     (s) =>
       s.includes(' ! clean build dir · Claude wants to run: rm -rf build')
-      && s.includes(
-        'y allow  n deny  s deny and stop  a always: Bash commands starting with rm -rf  N never (this session)',
-      ),
+      && s.includes('y allow  n deny  s deny and stop  a always…  N never (this session)'),
   )
   expect(s).toMatch(/ 1 \S? ?add request logging │/) // the chat on screen stays
   h.later(400) // CONFIRM_DELAY

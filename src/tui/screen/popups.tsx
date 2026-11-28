@@ -6,7 +6,8 @@ import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
 import { installOf, logText } from '../../client/installs.ts'
 import { todoCount } from '../../client/steps.ts'
 import { lastLines } from '../../client/store.ts'
-import { t } from '../../i18n/index.ts'
+import { answersOf, ANSWER_KEY, planOf, type Answer } from '../../client/tools.ts'
+import { t, type MsgKey } from '../../i18n/index.ts'
 import { LineQuestion, Dispute, Verdict, AskBlock } from '../cards.tsx'
 import { type Board } from '../hooks/use-board.ts'
 import { type Composer } from '../hooks/use-composer.ts'
@@ -62,6 +63,14 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     syntax: SyntaxStyle
   }
 // The open popup: a menu, the tasks, a rename, a choice (with its doc, card or question) or the form; and its keys.
+// Each answer's word on the approvals popup's line (always: the prompt's own words, a choice or a rule)
+const AP_WORD = {
+  allow: 'tui.ap.allow',
+  deny: 'tui.ap.deny',
+  stop: 'tui.ap.denyStop',
+  never: 'tui.ap.never',
+} as const satisfies Record<Exclude<Answer, 'always'>, MsgKey>
+
 export function popupView(m: PopupViewModel) {
   const {
     apReq,
@@ -665,15 +674,14 @@ export function popupView(m: PopupViewModel) {
     const more = pendList().length - 1
     keysHint = fit(
       [
-        `y ${t('tui.ap.allow')}`,
-        `n ${t('tui.ap.deny')}`,
-        `s ${t('tui.ap.denyStop')}`,
-        ...(apReq.always
-          ? [
-              `a ${t('tui.ap.always', { scope: cut(apReq.always, Math.max(6, cols - 80)) /* the other keys take ~80 */ })}`,
-              `N ${t('tui.ap.never')}`,
-            ]
-          : []),
+        // its answers (answersOf), as the chat's prompt offers them; a plan keeps its own (no s)
+        ...answersOf(apReq).flatMap((a) =>
+          a === 'stop' && planOf(apReq) !== undefined
+            ? []
+            : [
+                `${ANSWER_KEY[a]} ${a === 'always' ? t(apReq.always ? 'tui.ask.alwaysMenu' : 'tui.ask.rule') : t(AP_WORD[a])}`,
+              ],
+        ),
         ...(more > 0 ? [`! ${t('tui.ap.next', { n: more })}`] : []),
         `enter ${t('tui.ap.open')}`,
       ],

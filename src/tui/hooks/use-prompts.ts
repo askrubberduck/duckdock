@@ -13,14 +13,14 @@ import {
   type Key,
   notify,
 } from '../../client/store.ts'
-import { planOf, type PlanAct, answerPlan, answerParams, answersOf, alwaysOf } from '../../client/tools.ts'
+import { planOf, type PlanAct, answerPlan, answerParams, answersOf, alwaysOf, ANSWER_KEY } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type Question } from '../../protocol.ts'
 import { copyAt, hostPick } from '../host-pick.ts'
 import { editRule } from '../items/permissions.ts'
 import { type Pop } from '../items/pop.ts'
-import { ANSWER_KEY, askDetail, CONFIRM_DELAY, latin } from '../keys.ts'
+import { askDetail, CONFIRM_DELAY, latin } from '../keys.ts'
 import { run } from '../nav.ts'
 import { type Chat } from './use-chat.ts'
 import { type Nav } from './use-nav.ts'

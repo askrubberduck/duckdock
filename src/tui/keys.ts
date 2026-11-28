@@ -381,8 +381,6 @@ export function route(
 // A question's letter (a destructive or trust y among them) counts only CONFIRM_DELAY ms or more after it opened;
 // an early one is ignored; any other key says no.
 export const CONFIRM_DELAY = 400
-// The approval prompt's keys, by answer (its digits: its place in answersOf, src/client/tools.ts).
-export const ANSWER_KEY: Record<Answer, string> = { allow: 'y', always: 'a', deny: 'n', stop: 's', never: 'N' }
 // each answer's word on the prompt (always names its scope there)
 export const ASK_WORD = {
   allow: 'tui.ask.yes',
