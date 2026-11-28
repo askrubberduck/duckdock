@@ -1,0 +1,4 @@
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"status":"completed","error":null,"id":"tu-other"}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"agentMessage","text":"{\"title\":\"Исправление повторного перенаправления Safari\",\"branch\":\"fix-safari-login-redirect\"}","phase":"final_answer","id":"msg-1"}}}
+{"method":"item/completed","params":{"threadId":"th-other","turnId":"tu-1","item":{"type":"agentMessage","text":"{\"title\":\"Заголовок другого чата\",\"branch\":\"fix-safari-login-redirect\"}","phase":"final_answer","id":"msg-1"}}}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"status":"completed","error":null,"id":"tu-1"}}}

@@ -275,7 +275,7 @@ const item = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) =>
 const codexItem = z.discriminatedUnion(
   'type',
   [
-    item('agentMessage', { text: s }),
+    item('agentMessage', { text: s, phase: s.nullish() }),
     item('plan', { text: s }),
     item('reasoning', { summary: list(s), content: list(s) }),
     // processId: a unified exec terminal's; source unifiedExecInteraction: a poll of one (0.171 polls by
@@ -373,7 +373,7 @@ export const codexNotification = z.discriminatedUnion('method', [
   // A request of codex's that no longer waits: answered, or withdrawn (its turn or its thread ended, an input it timed out).
   note('serverRequest/resolved', { requestId: z.union([n, s]) }),
   note('item/started', { item: codexItem }),
-  note('item/completed', { item: codexItem }),
+  note('item/completed', { item: codexItem, turnId: s.nullish() }),
 ])
 export type CodexNotification = z.infer<typeof codexNotification>
 export const CODEX_NOTIFICATIONS: ReadonlySet<unknown> = new Set(
@@ -467,6 +467,12 @@ export const codexResult = {
     reasoningEffort: s.nullish(),
     collaborationMode: obj({ mode: s.nullish() }).nullish(),
   }),
+  titleThread: obj({
+    thread: obj({ id: s, ephemeral: z.literal(true) }),
+    approvalPolicy: z.literal('never'),
+    activePermissionProfile: obj({ id: z.literal(':read-only') }),
+    sandbox: obj({ type: z.literal('readOnly'), networkAccess: z.literal(false) }),
+  }),
   turn: obj({ turn: id }), // turn/start and review/start
   terminated: obj({ terminated: b }), // thread/backgroundTerminals/terminate
   skills: obj({
@@ -498,6 +504,7 @@ export const codexResult = {
   list: obj({ data: list(obj({ id: s, name: s.nullish(), preview: s, updatedAt: n })) }),
 }
 export type CodexThread = z.infer<typeof codexResult.read>['thread']
+export const codexTitleReply = z.strictObject({ title: s, branch: s })
 
 // agy acp's messages (Agent Client Protocol): session/update's updates by sessionUpdate (another is never read), the
 // tool call its updates and session/request_permission carry, and the results the adapter reads.

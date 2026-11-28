@@ -26,16 +26,21 @@ import {
   waitStatus,
   withClaudeDir,
 } from './hostd-harness.ts'
-import { titling } from './sessions-turns.ts'
+import { titling } from './sessions-titles.ts'
 
 afterEach(cleanup)
+
+function titleReply(answer: string) {
+  const [title = '', branch = ''] = answer.split('\n')
+  return { title, branch }
+}
 
 // A codex chat's first auto title renames a fresh duck worktree's placeholder branch, and only that. Four tests, each
 // its own hostd: a dozen chats with their worktrees in one went past the 15 s timeout under a full run's load.
 async function renameRig() {
   const was = { ...titling }
   let reply = ''
-  titling.title = async () => reply
+  titling.title = async () => titleReply(reply)
   const src = await repo()
   const c = await client((await start(await temp())).path)
   const project = await c.call<Project>('project.add', { path: src })
@@ -292,10 +297,13 @@ test("an untitled chat takes its first message's line, a default-named workspace
 test("a codex chat's long first message gets a short title later, the workspace label too; renames, races and failures keep theirs", async () => {
   const asked: { text: string; answer: (t: string) => void; fail: (e: Error) => void; signal: AbortSignal }[] = []
   const was = { ...titling }
-  titling.title = (o) => new Promise((answer, fail) => asked.push({ text: o.text, answer, fail, signal: o.signal }))
+  titling.title = (o) =>
+    new Promise((answer, fail) =>
+      asked.push({ text: o.text, answer: (t) => answer(titleReply(t)), fail, signal: o.signal }),
+    )
   try {
     const src = await repo()
-    const c = await client((await start(await temp())).path)
+    const c = await client((await start(await temp(), naming)).path)
     const get = async (id: string) => (await c.call<Session[]>('session.list')).find((x) => x.id === id)!
     const fresh = async (ws?: string) =>
       ws
@@ -327,7 +335,8 @@ test("a codex chat's long first message gets a short title later, the workspace 
 
     // Short messages are their own title: no call.
     const short = await fresh(s.workspace.id)
-    await send(short.id, 'fix the typo')
+    await send(short.id, 'fix the login typo please')
+    expect((await get(short.id)).title).toBe('fix the login typo please')
     expect(asked.length).toBe(1)
 
     // A rename while the call is pending wins, even to the same text; the label stays the first chat's.
@@ -338,6 +347,7 @@ test("a codex chat's long first message gets a short title later, the workspace 
       session: r.id,
       title: 'review the cookie handling in the auth middleware please',
     })
+    expect(asked[1]!.signal.aborted).toBe(true)
     asked[1]!.answer('Cookie review')
     await Bun.sleep(50)
     expect((await get(r.id)).title).toBe('review the cookie handling in the auth middleware please')
@@ -359,6 +369,18 @@ test("a codex chat's long first message gets a short title later, the workspace 
       await Bun.sleep(50)
       expect((await get(f.id)).title).toBe('rewrite the readme intro to sound less formal')
     }
+
+    const a = await fresh(s.workspace.id)
+    await send(a.id, '/review the changes to the login redirect')
+    await waitStatus(c, a.id, 'idle')
+    const before = asked.length
+    expect((await get(a.id)).title).toBe(a.workspace.name)
+    await send(a.id, '!title A name from Codex takes priority')
+    await waitStatus(c, a.id, 'idle')
+    expect(asked).toHaveLength(before + 1)
+    expect(asked.at(-1)!.signal.aborted).toBe(true)
+    asked.at(-1)!.answer('Late model title')
+    expect((await get(a.id)).title).toBe('A name from Codex takes priority')
 
     // A timeout aborts the call.
     titling.timeoutMs = 20
@@ -600,7 +622,7 @@ test('new worktrees take a free epithet-duck for name, branch and dir from a ran
 test("a chat takes its agent's own name for it, the label and a fresh duck worktree's branch too; a duckdock rename wins", async () => {
   const was = { ...titling }
   let asked = 0
-  titling.title = async () => (asked++, 'Never\nnever-used')
+  titling.title = async () => (asked++, titleReply('Never\nnever-used'))
   try {
     const src = await repo()
     const c = await client((await start(await temp(), naming)).path)
