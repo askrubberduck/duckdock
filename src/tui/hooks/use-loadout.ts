@@ -2,11 +2,11 @@ import { useState, useEffect } from 'react'
 
 import { type Slot, handOff, modelLabel, switchBy } from '../../client/models.ts'
 import { readLoadout, PREFS, watchLoadout, readNotify, readLabs, readStatusLine } from '../../client/prefs.ts'
+import { modelsOf } from '../../client/scope.ts'
 import { key, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type AgentKind, type ProjectId } from '../../protocol.ts'
 import { type Pop, type FormPop } from '../items/pop.ts'
-import { listing } from '../listing.ts'
 import { wsChoices, run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 import { type Title } from './use-title.ts'
@@ -56,7 +56,8 @@ export function useLoadout(m: LoadoutModel) {
       },
     }
   }
-  const slotLabel = (host: string, s: Slot, project?: ProjectId) => modelLabel(s, listing(call, host, s.agent, project))
+  const slotLabel = (host: string, s: Slot, project?: ProjectId) =>
+    modelLabel(s, modelsOf(call, host, s.agent, project))
   // A pick: into the form; for a chat, by session.configure: its own agent's; another agent's in a fork before its
   // first message, else in a new chat with the whole conversation (handOff), opened.
   function setModel(s: Slot, back: FormPop | undefined, keep: boolean) {

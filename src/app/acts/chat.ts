@@ -7,6 +7,7 @@ import { uploaded } from '../../client/attach.ts'
 import { exportChat } from '../../client/chat-md.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import { withReply } from '../../client/quotes.ts'
+import { peekModels } from '../../client/scope.ts'
 import {
   btwOf,
   key,
@@ -40,7 +41,7 @@ import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { imeKey } from '../keys.ts'
 import { type Row, run, type Client, type Overlay, type PlanPick } from '../modals.tsx'
-import { fastOf, handOff, loadout, nextEffort, peek, type Slot, switchBy } from '../models.tsx'
+import { fastOf, handOff, loadout, nextEffort, type Slot, switchBy } from '../models.tsx'
 import { ok, undoable } from '../notices.ts'
 import { setPrefs } from '../prefs.ts'
 import type { WorkspaceActs } from './workspace.ts'
@@ -119,7 +120,7 @@ export function chatActs(deps: ChatDeps) {
     const m = r ? chatSel(r) : deps.pickSel
     const host = r?.host.name ?? deps.wsRow?.host.name
     if (!host) return
-    const list = peek(host, m.agent, deps.project?.id)?.models
+    const list = peekModels(host, m.agent, deps.project?.id)?.models
     const info = list?.find((x) => (m.model ? x.id === m.model : x.isDefault))
     if (!info?.efforts.length) return
     const next = { ...m, effort: nextEffort(info.efforts, m.effort ?? '') || undefined }

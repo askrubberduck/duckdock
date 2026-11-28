@@ -1,9 +1,17 @@
 import { expect, test } from 'bun:test'
 
+import type { Listing } from '../../client/host-domain.ts'
+import { scope } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import { AGENTS, type ModelInfo, type SettingsView } from '../../protocol.ts'
-import { listings } from '../listing.ts'
+
+// a listing as the hosts domain keeps it, by "host/agent/project"
+const listings = {
+  set: (k: string, l: Listing) =>
+    void scope.emit('hosts.models', { host: k.slice(0, k.indexOf('/')), key: k.slice(k.indexOf('/') + 1), l }),
+  clear: () => void scope.emit('hosts.reset'),
+}
 import {
   factorySettingsItems,
   modelPickItems,

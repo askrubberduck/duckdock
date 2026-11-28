@@ -17,7 +17,7 @@ import {
   type Slot,
 } from '../client/models.ts'
 import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
-import { loadUsage, needStatus, peekStatus, useDomainValue } from '../client/scope.ts'
+import { loadModels, loadUsage, needStatus, peekModels, peekStatus, useDomainValue } from '../client/scope.ts'
 import { changed, notify, msg, notifyError } from '../client/store.ts'
 import type { Client, SelfUpdate } from '../client/types.ts'
 import { optionName, t } from '../i18n/index.ts'
@@ -37,23 +37,9 @@ import { AgentGlyph, Icon } from './ui/icons.tsx'
 import { Menu, PickList, Popover, type MenuItems, type PickItem } from './ui/menu.tsx'
 import { Dialog, Switch } from './ui/ui.tsx'
 
-type Listing = Result<'agent.models'>
 type Call = Client['call']
 export { handOff, MAX_SLOTS, nextEffort, switchBy, windowLabel, type Slot } from '../client/models.ts'
 
-const listings = new Map<string, Listing | null>() // null: in flight
-const keyOf = (host: string, agent: AgentKind, project?: ProjectId) => `${host}\0${agent}\0${project ?? ''}`
-export const peek = (host: string, agent: AgentKind, project?: ProjectId) => listings.get(keyOf(host, agent, project))
-// Starts the listing unless it is cached or in flight.
-export function load(call: Call, host: string, agent: AgentKind, project?: ProjectId) {
-  const k = keyOf(host, agent, project)
-  if (listings.has(k)) return
-  listings.set(k, null)
-  queueMicrotask(changed) // may run from a render (a menu building its items)
-  void call(host, 'agent.models', { agent, ...(project && { project }) })
-    .catch((e): Listing => ({ models: [], error: msg(e), fetchedAt: Date.now() }))
-    .then((r) => (listings.set(k, r), changed()))
-}
 // The loadout lives in serve's prefs file (client/prefs.ts), shared with the TUI; serve sends it on connect and
 // on every change; none set: empty.
 let shared: Slot[] | undefined
@@ -123,7 +109,7 @@ export function unavailable(
   s: Slot,
   host: string,
   st: HostStatus | null | undefined,
-  list: Listing | null | undefined,
+  list: ReturnType<typeof peekModels>,
   keep?: AgentKind,
 ): string | null {
   if (st && !st.tools[s.agent]) return t('loadout.notInstalled', { agent: s.agent, host })
@@ -140,22 +126,22 @@ export function useAvailability(call: Call, host: string | undefined, on = true,
   useEffect(() => {
     if (!host || !on) return
     needStatus(call, host)
-    for (const a of new Set(slots.map((s) => s.agent))) load(call, host, a, project)
+    for (const a of new Set(slots.map((s) => s.agent))) loadModels(call, host, a, project)
   }, [host, on, project, slots.map((s) => s.agent).join()])
   return (s: Slot, keep?: AgentKind) =>
-    host ? unavailable(s, host, peekStatus(host), peek(host, s.agent, project), keep) : null
+    host ? unavailable(s, host, peekStatus(host), peekModels(host, s.agent, project), keep) : null
 }
 
 const modelOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: ProjectId) =>
-  peek(host, s.agent, project)?.models.find((m) => m.id === s.model)
+  peekModels(host, s.agent, project)?.models.find((m) => m.id === s.model)
 const nameOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: ProjectId) =>
   modelOf(host, s, project)?.name ?? s.model
 export const slotLabel = (host: string, s: Slot, project?: ProjectId) =>
-  modelLabel(s, peek(host, s.agent, project)?.models)
+  modelLabel(s, peekModels(host, s.agent, project)?.models)
 // A slot's fast as sent: dropped where the host's listing says its model (no model: the default one) has none, or is
 // not loaded yet; hostd would refuse it.
 export const fastOf = (host: string, s: Slot, project?: ProjectId) =>
-  !!s.fast && !!peek(host, s.agent, project)?.models.find((x) => (s.model ? x.id === s.model : x.isDefault))?.fast
+  !!s.fast && !!peekModels(host, s.agent, project)?.models.find((x) => (s.model ? x.id === s.model : x.isDefault))?.fast
 
 // One line for the model menu: "5-hour 42% · Week 61%".
 const usageLine = (u: Result<'agent.usage'>) =>
@@ -216,7 +202,7 @@ function ModelPicker({
     setLoadout([...slots, s])
   }
   const items: (PickItem & { slot: Slot })[] = agents.flatMap((a) => {
-    const l = peek(host, a, project)
+    const l = peekModels(host, a, project)
     return (l?.models ?? []).map((m) => {
       const slot = { agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }
       const inLoadout = slots.some((x) => same(x, slot))
@@ -264,9 +250,9 @@ function ModelPicker({
       group: t('models.custom'),
       slot: { agent, model: typed },
     })
-  const loading = agents.some((a) => peek(host, a, project) === null)
+  const loading = agents.some((a) => peekModels(host, a, project) === null)
   const errors = agents
-    .map((a) => peek(host, a, project)?.error)
+    .map((a) => peekModels(host, a, project)?.error)
     .filter(Boolean)
     .join('\n')
   return (
@@ -333,10 +319,10 @@ export function ModelMenu({
   const [at, setAt] = useState<DOMRect | null>(null)
   const [all, setAll] = useState(false)
   const why = useAvailability(call, host, true, project)
-  useEffect(() => load(call, host, value.agent, project), [host, project, value.agent]) // the name, or what "default" resolves to
+  useEffect(() => loadModels(call, host, value.agent, project), [host, project, value.agent]) // the name, or what "default" resolves to
   const m =
     modelOf(host, value, project)
-    ?? (value.model ? undefined : peek(host, value.agent, project)?.models.find((x) => x.isDefault))
+    ?? (value.model ? undefined : peekModels(host, value.agent, project)?.models.find((x) => x.isDefault))
   const label =
     own
     ?? [
@@ -456,12 +442,12 @@ function MenuPanel({
   const [sub, setSub] = useState<{ at: DOMRect; items: () => MenuItems } | null>(null) // the open submenu: effort, or an option's
   const open = (items: () => MenuItems) => (e: { currentTarget: HTMLElement }) =>
     setSub({ at: e.currentTarget.getBoundingClientRect(), items })
-  const agentOpts = setOption ? (peek(host, value.agent, project)?.options ?? []) : []
+  const agentOpts = setOption ? (peekModels(host, value.agent, project)?.options ?? []) : []
   // hostd answers from its 60 s cache; nothing polls (the hosts domain keeps it)
   useEffect(() => void loadUsage(call, host, value.agent), [host, value.agent])
   const u = useDomainValue('hosts', (s) => s.by[host]?.usage[value.agent] ?? null)
   const usage = u ? usageLine(u) : ''
-  useEffect(() => void (q && installed.forEach((a) => load(call, host, a, project))), [!!q])
+  useEffect(() => void (q && installed.forEach((a) => loadModels(call, host, a, project))), [!!q])
   const pick = (s: Slot) => (close(), set(s))
   const slots = loadout().filter((s) => !agents || agents.includes(s.agent)),
     bare = !!head?.some((h) => h.checked) // a head choice: no model of an agent, so no effort or fast
@@ -515,7 +501,7 @@ function MenuPanel({
     // a running chat whose agent has no slot lists that agent's models, so it always has something to switch to
     ...(q || (fixed && !slots.some((s) => s.agent === fixed))
       ? (q ? installed : [fixed!]).flatMap((a) =>
-          (peek(host, a, project)?.models ?? []).map((x) =>
+          (peekModels(host, a, project)?.models ?? []).map((x) =>
             row({ agent: a, model: x.id, ...(x.defaultEffort && { effort: x.defaultEffort }) }),
           ),
         )
@@ -651,7 +637,7 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
   const [menu, setMenu] = useState<{ at: DOMRect; items: MenuItems } | null>(null)
   const why = useAvailability(call, host)
   const st = peekStatus(host)
-  useEffect(() => AGENTS.forEach((a) => load(call, host, a)), [host])
+  useEffect(() => AGENTS.forEach((a) => loadModels(call, host, a)), [host])
   const put = (i: number, s: Slot) => {
     const l = slots.filter((x) => !same(x, s))
     const at = Math.min(i, l.length)
@@ -810,7 +796,7 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
         </header>
         <div className="model-cols">
           {AGENTS.map((a) => {
-            const l = peek(host, a)
+            const l = peekModels(host, a)
             const ready = st && st.tools[a] && !st.agents[a].off && st.agents[a].auth !== 'missing'
             const ms = (l?.models ?? []).filter((m) => !ql || `${m.name} ${m.id}`.toLowerCase().includes(ql))
             return (

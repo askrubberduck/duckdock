@@ -37,6 +37,7 @@ import {
 } from '../client/factory-keys.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
 import { configOf, slotOf } from '../client/models.ts'
+import { loadModels, peekModels } from '../client/scope.ts'
 import { hostProjects } from '../client/sidebar.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -51,7 +52,7 @@ import {
   FACTORY_AUTO_FROM,
 } from '../protocol.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
-import { gateMenu as gateMenuOf, load, ModelMenu, peek } from './models.tsx'
+import { gateMenu as gateMenuOf, ModelMenu } from './models.tsx'
 import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
@@ -157,8 +158,8 @@ export function FactoryPage({
       note,
     })
   const listed = (agent: AgentKind) => (
-    load(client.call, host, agent, pid || undefined),
-    peek(host, agent, pid || undefined)?.models ?? []
+    loadModels(client.call, host, agent, pid || undefined),
+    peekModels(host, agent, pid || undefined)?.models ?? []
   )
   const resume = (key: string) => s.go(() => client.call(host, 'factory.providerResume', { key }).then(reloadList))
 
