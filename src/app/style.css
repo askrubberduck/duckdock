@@ -1117,6 +1117,14 @@ button.board-ic .icon {
   white-space: nowrap;
   min-width: 0;
 }
+.recv .h > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recv .h > :is(.t, .g, button:not(.link)) {
+  flex: none;
+}
 .recv .g,
 .recv-line .g {
   color: var(--c);
@@ -1561,20 +1569,24 @@ button.run-line,
   border-radius: var(--r-sm);
   background: var(--surface-3);
 }
+/* a fold's one-line head: its texts shrink and cut with …, so it never grows past its column. No clip: it would cut
+   a control's touch area (the phone's ::after). */
 .group-head {
+  display: flex;
+  align-items: center;
   min-height: var(--h-sm);
+  max-width: 100%;
+  min-width: 0;
   justify-content: flex-start;
   gap: var(--sp-1-5);
   padding: 0;
   font-size: var(--text-xs);
   text-align: left;
+  white-space: nowrap;
+  color: var(--fg-muted);
 }
 .group-head:hover:not(:disabled) {
   background-image: none;
-}
-.group-head {
-  max-width: 100%;
-  white-space: nowrap;
 }
 .group-head > .sum {
   min-width: 0;
@@ -1582,10 +1594,13 @@ button.run-line,
   text-overflow: ellipsis;
 }
 /* a run of board posts with one chat (chat-rows.tsx ThreadRow): the group's head, the board's glyph and colour */
-.thread > .group-head {
-  display: flex;
-  align-items: center;
-  color: var(--fg-muted);
+/* a title link: a block, as an inline-flex button cuts its text from both sides and draws no … */
+:is(.thread > .group-head, .recv .h) > .link {
+  display: block;
+  text-align: left;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .thread > .group-head > button.ghost {
   display: inline-flex;
@@ -1615,11 +1630,9 @@ button.run-line,
 }
 /* a fold of back-to-back steps (chat-rows.tsx GroupRow): a muted head */
 .steps-fold > .group-head {
-  display: flex;
-  align-items: center;
   width: 100%;
   color: var(--fg-muted);
-}
+} /* a button.ghost: its colour beats .group-head's */
 .steps-fold > .group-head:hover {
   color: var(--fg);
 }
@@ -8746,23 +8759,34 @@ html.phone .term-keys button[aria-pressed="true"] {
   color: var(--bg);
 }
 /* a touch screen's targets (a tablet's too): every control at least 44 × 44, its rows 44 tall; a floor no component's
-   own size goes under. A switch keeps its shape: its label (the row) is its target. */
+   own size goes under. A switch and a labelled or read-only tick keep their shape: the label (the row) is the target.
+   The chat and the composer keep their own sizes: an invisible box around a control takes the tap. */
 html:is(.phone, .tablet)
   :is(
     button,
     a[href],
     select,
     textarea,
-    input:not([type="hidden"], .switch),
+    input:not([type="hidden"], .switch, :is([type="checkbox"], [type="radio"]):is(label *, :disabled, [readonly])),
     [role="button"],
     [role="option"],
     [role="tab"]
-  ),
-html:is(.phone, .tablet) :is([role="menuitem"], [role="menuitemradio"], [role="radio"], [role="switch"]),
+  ):not(:is(.chat, .composer) *),
+html:is(.phone, .tablet) :is(.menu, .pop) :is(button, [role="button"], [role="option"]),
+html:is(.phone, .tablet) :is([role="menuitem"], [role="menuitemradio"], [role="radio"]),
 html:is(.phone, .tablet) .app :is(.row, .tab) {
   min-width: var(--touch) !important;
   min-height: var(--touch) !important;
 }
+:where(html.phone, html.tablet) :where(.chat, .composer) :where(button, a[href], [role="button"]) {
+  position: relative;
+} /* zero specificity: a control's own position (.jump's absolute) wins */
+html:is(.phone, .tablet) :is(.chat, .composer) :is(button, a[href], [role="button"])::after,
+html:is(.phone, .tablet) input.switch::before {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - var(--touch)) / 2));
+} /* a switch's ::after is its knob */
 /* the main bar one row (a tablet's too): the tabs take what the actions leave */
 html.phone .app.phone .main > .bar,
 html.tablet .main > .bar {
