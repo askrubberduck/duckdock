@@ -2,7 +2,7 @@
 // one read with ?. or ?? is nullish here; objects are not strict, so a vendor's extra fields pass.
 import { z } from 'zod'
 
-import { bool as b, isNum, oneOf, rule, str as s } from './settings-schema.ts'
+import { bool as b, isNum, isStr, oneOf, rule, str as s } from './settings-schema.ts'
 
 const n = rule<number>('a number', isNum)
 const obj = <S extends z.ZodRawShape>(shape: S) => z.object(shape, { error: 'an object' })
@@ -878,3 +878,9 @@ export const nvidiaSmiGpu = z
     memTotal: total * 2 ** 20,
   }))
 export type HostGpu = z.output<typeof nvidiaSmiGpu>
+
+// duckdock.dev's /latest.json, the update check's first source (client/self-update.ts). The site may add
+// fields; only version is read.
+export const siteLatest = obj({
+  version: rule<string>('a version X.Y.Z', (v) => isStr(v) && /^\d+\.\d+\.\d+$/.test(v)),
+})

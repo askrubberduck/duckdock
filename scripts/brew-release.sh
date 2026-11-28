@@ -69,12 +69,6 @@ if [ -z "$dry" ]; then
   fi
   # Also catches a published-but-incomplete release (immutable: delete it by hand and rerun).
   complete || { echo "$rel on $tap is published but incomplete" >&2; exit 1; }
-  # duckdock.dev builds its changelog from the tap's releases: rebuild it. A failed hook leaves the release as it is.
-  if [ -n "${SITE_DEPLOY_HOOK:-}" ]; then
-    curl -fsS -X POST "$SITE_DEPLOY_HOOK" >/dev/null || echo "duckdock.dev rebuild hook failed: run it by hand" >&2
-  else
-    echo "SITE_DEPLOY_HOOK unset: duckdock.dev's changelog waits for its next build" >&2
-  fi
 fi
 
 gh repo clone "$tap" "$tmp/tap" -- --depth 1 -q
@@ -209,3 +203,12 @@ if [ -n "$dry" ]; then
   exit 0
 fi
 git diff --cached --quiet || { git commit -qm "duckdock $ver" ${QUACKED_AT:+-m "Quacked-At: $QUACKED_AT"} && git push -q; }
+
+# duckdock.dev builds its changelog and the update check's /latest.json from the tap's releases: rebuild
+# it after the cask's push, so the site never offers a version brew can't install yet. A failed hook fails the run:
+# until the site rebuilds, the update check says no update. A rerun skips the pushed cask and calls the hook again.
+if [ -n "${SITE_DEPLOY_HOOK:-}" ]; then
+  curl -fsS -X POST "$SITE_DEPLOY_HOOK" >/dev/null || { echo "duckdock.dev rebuild hook failed: run the script again" >&2; exit 1; }
+else
+  echo "SITE_DEPLOY_HOOK unset: duckdock.dev and the update check wait for the site's next build" >&2
+fi

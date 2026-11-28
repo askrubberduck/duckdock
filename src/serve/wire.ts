@@ -156,7 +156,7 @@ export type ToServe =
   | ({ id: number; op: 'links.set' } & Links) // the keys given, into the prefs file; sent back as a loadout message
   // Writes client/prefs.ts's file, which the TUI shares.
   | { id: number; op: 'loadout.set'; loadout: Slot[] }
-  // The tap asked now (client/self-update.ts). Result SelfUpdate | null, sent to every page as the loadout's update too.
+  // The update check ran now (client/self-update.ts). Result SelfUpdate | null, sent to every page as the loadout's update too.
   | { id: number; op: 'selfUpdate.check' }
   // A merge patch into dock.json (client/prefs.ts), the app layer: checked whole once merged, then sent to every
   // connected host (settings.dock). Result {dock, failed}: the layer saved, the hosts whose push failed. Denied to a device.
