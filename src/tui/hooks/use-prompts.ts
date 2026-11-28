@@ -13,7 +13,7 @@ import {
   type Key,
   notify,
 } from '../../client/store.ts'
-import { toolLabel, planOf, type PlanAct, answerPlan, answerParams } from '../../client/tools.ts'
+import { planOf, type PlanAct, answerPlan, answerParams } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { bareToolName, type Question } from '../../protocol.ts'
@@ -91,22 +91,31 @@ export function usePrompts(m: PromptsModel) {
     }
   const [, setQTick] = useState(0)
   const setQ = (o: Partial<typeof qRef.current>) => (Object.assign(qRef.current, o), setQTick((n) => n + 1))
-  // What "always" grants, in words: hostd's (approval_request.always), else the tool.
-  const scopeOf = (p: { tool: string; always?: string }) => p.always ?? t('tui.alwaysTool', { tool: toolLabel(p.tool) })
-  // "Always" asks first with its scope named, as the app's (ap.alwaysConfirm): y grants it, any other key goes back.
-  const askAlways = (scope: string, act: () => Promise<unknown>, up?: Pop) =>
-    setPop({
-      k: 'choose',
-      text: t('ap.alwaysConfirm', { scope }),
-      opts: { y: act },
-      at: Date.now(),
-      ...(up && { up }),
-    })
-  // Only a deliberate key answers: y a n s (s: deny and stop; N: never, where hostd names always's scope) or a digit,
-  // its place in answersOf (always then confirms, askAlways; a plan's 3 hands off, then c or w), or enter after ↑↓.
+  // A rule from this request for its host (items/permissions.ts editRule); saved, it answers the request.
+  function rule(
+    r: NonNullable<ReturnType<typeof selectedRow>>,
+    ask: { id: string; tool: string; input: unknown; prefix?: string[] },
+  ) {
+    const w = alwaysWords(ask.tool, ask.input),
+      keep = firstCut(w, ask.prefix)
+    editRule(
+      alwaysDraft(w, keep, 'allow'),
+      (x) =>
+        addHostRule(call, r.host.name, x).then(
+          () =>
+            x.decision !== 'ask'
+            && call(r.host.name, 'session.approve', { session: r.session.id, id: ask.id, decision: x.decision }),
+        ),
+      { clock: Date.now, setPop, say: notify },
+      keep < w.words.length ? t('perm.alwaysProposed') : undefined,
+    )
+  }
+  // Only a deliberate key answers: y n s a (s: deny and stop; N: never, where hostd names always's scope) or a digit,
+  // its place in answersOf (always: until the agent session ends, or a rule; a plan's 3 hands off, then c or w), or
+  // enter after ↑↓.
   // Other typing, a held (repeat) key and a bare enter are dropped. false: not the prompt's key (esc, tab, ctrl keys go
   // on as anywhere). ponytail: a terminal that sends no repeat flag cannot mark a held y; the quiet wait covers it.
-  const answerKeys = (p?: { always?: string }) =>
+  const answerKeys = (p?: { always?: string; tool?: string }) =>
     answersOf(p)
       .map((a) => ANSWER_KEY[a])
       .join('')
@@ -122,27 +131,6 @@ export function usePrompts(m: PromptsModel) {
     const now = Date.now(),
       quiet = now - p.at >= CONFIRM_DELAY
     p.at = now // every key it takes restarts the wait, so slow typing ("data") never answers
-    // A: "always…", a rule from this request for its host (items/permissions.ts editRule); saved, it answers the request
-    if (plain && !repeat && latin(c) === 'A') {
-      const r = selectedRow(),
-        ask = r && pendingApproval(r.key)
-      if (!quiet || p.done || !r || ask?.id !== p.id || focusRef.current !== 'composer' || popRef.current) return true
-      if (bareToolName(ask.tool) === 'ticket_edit') return true // every edit is the human's
-      const w = alwaysWords(ask.tool, ask.input),
-        keep = firstCut(w, ask.prefix)
-      editRule(
-        alwaysDraft(w, keep, 'allow'),
-        (rule) =>
-          addHostRule(call, r.host.name, rule).then(
-            () =>
-              rule.decision !== 'ask'
-              && call(r.host.name, 'session.approve', { session: r.session.id, id: p.id, decision: rule.decision }),
-          ),
-        { clock: Date.now, setPop, say: notify },
-        keep < w.words.length ? t('perm.alwaysProposed') : undefined,
-      )
-      return true
-    }
     const i = repeat
       ? -1
       : c
@@ -194,8 +182,17 @@ export function usePrompts(m: PromptsModel) {
       (p.done = true),
       call(r.host.name, 'session.approve', { session: r.session.id, id: p.id, ...answerParams(answers[i]!) })
     )
-    if (answers[i] === 'always') askAlways(scopeOf(pendingApproval(r.key)!), go)
-    else void run(go()) // the prompt stays until hostd resolves it (done): a second key does nothing
+    // always: what the agent grants until its session ends (named), or a rule; one of them: that one at once
+    if (answers[i] === 'always') {
+      const a = pendingApproval(r.key)!
+      if (!a.always || bareToolName(a.tool) === 'ticket_edit') return (a.always ? void run(go()) : rule(r, a), true)
+      setPop({
+        k: 'choose',
+        at: Date.now(),
+        text: t('tui.ask.alwaysPick', { scope: a.always }),
+        opts: { '1': () => run(go()), '2': () => rule(r, a) },
+      })
+    } else void run(go()) // the prompt stays until hostd resolves it (done): a second key does nothing
     return true
   }
   // The question prompt's keys: ↑↓ move, space toggles (multi), enter after ↑↓ (or space) picks and goes on, the last
@@ -299,7 +296,8 @@ export function usePrompts(m: PromptsModel) {
         (e) => (answered.current.delete(ap), Promise.reject(e)),
       )
     )
-    if (answersOf(p)[n] === 'always') return askAlways(scopeOf(p), () => go().then(() => approveAt(pendList()[0])), pop)
+    // always here: what the agent grants until its session ends, named on the line (a rule is the chat's own prompt's)
+    if (answersOf(p)[n] === 'always' && !p.always) return
     void run(go())
     approveAt(l.filter((y) => y.p.id !== ap)[0])
   }
@@ -316,7 +314,6 @@ export function usePrompts(m: PromptsModel) {
     pick,
     qRef,
     setQ,
-    scopeOf,
     promptKey,
     questionKey,
     otherAnswer,

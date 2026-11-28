@@ -48,7 +48,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
   & Pick<WsOps, 'prView'>
   & Pick<Keys, 'press'>
   & Pick<Running, 'details' | 'task' | 'taskKey' | 'taskOut'>
-  & Pick<Prompts, 'apReq' | 'pendList' | 'scopeOf'>
+  & Pick<Prompts, 'apReq' | 'pendList'>
   & Pick<ChatForm, 'formFields' | 'formPrompt' | 'submitForm'>
   & Pick<Slash, 'slashList'>
   & Pick<Composer, 'slashErr'>
@@ -82,7 +82,6 @@ export function popupView(m: PopupViewModel) {
     posts,
     prView,
     press,
-    scopeOf,
     setPop,
     slashErr,
     slashList,
@@ -667,10 +666,14 @@ export function popupView(m: PopupViewModel) {
     keysHint = fit(
       [
         `y ${t('tui.ap.allow')}`,
-        `a ${t('tui.ap.always', { scope: cut(scopeOf(apReq), Math.max(6, cols - 66)) /* the other keys take ~66 */ })}`,
         `n ${t('tui.ap.deny')}`,
         `s ${t('tui.ap.denyStop')}`,
-        ...(apReq.always ? [`N ${t('tui.ap.never')}`] : []),
+        ...(apReq.always
+          ? [
+              `a ${t('tui.ap.always', { scope: cut(apReq.always, Math.max(6, cols - 80)) /* the other keys take ~80 */ })}`,
+              `N ${t('tui.ap.never')}`,
+            ]
+          : []),
         ...(more > 0 ? [`! ${t('tui.ap.next', { n: more })}`] : []),
         `enter ${t('tui.ap.open')}`,
       ],

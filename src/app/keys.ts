@@ -32,8 +32,8 @@ export const kbd = (k?: string) =>
   k
   && `${MOD}${k === 'Backspace' ? '⌫' : k === '?' ? `${SHIFT}/` : /^[A-Z]$/.test(k) ? `${SHIFT}${k}` : k.toUpperCase()}`
 
-// What a bare key answers for a pending approval: y allow, n deny, s deny and stop, a asks before "always", ⇧N never
-// (those two only where the request says what always grants). Never while a text field has focus (the composer too), never with
+// What a bare key answers for a pending approval: y allow, n deny, s deny and stop, a opens "Always", ⇧N never (only
+// where the request says what always grants). Never while a text field has focus (the composer too), never with
 // another modifier.
 export function approvalKey(
   e: Mods & { code: string; shiftKey?: boolean },
@@ -43,7 +43,7 @@ export function approvalKey(
   if (editable || e.metaKey || e.ctrlKey || e.altKey) return null
   const k = letter(e)
   if (k === 'n' && e.shiftKey) return always ? 'never' : null
-  return k === 'y' ? 'allow' : k === 'n' ? 'deny' : k === 's' ? 'stop' : k === 'a' && always ? 'askAlways' : null
+  return k === 'y' ? 'allow' : k === 'n' ? 'deny' : k === 's' ? 'stop' : k === 'a' ? 'askAlways' : null
 }
 
 // An IME is mid-composition: WebKit can deliver the confirming Enter with isComposing false but keyCode 229

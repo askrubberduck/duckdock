@@ -11,13 +11,13 @@ const k = (key: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey:
   ...m,
 })
 
-test('y/n/s/a answer an approval only outside text fields and unmodified; a only with a named scope', () => {
+test('y/n/s/a answer an approval only outside text fields and unmodified; ⇧N only with a named scope', () => {
   expect(approvalKey(k('y'), false, false)).toBe('allow')
   expect(approvalKey(k('n'), false, false)).toBe('deny')
   expect(approvalKey(k('s'), false, false)).toBe('stop') // deny and stop
   expect(approvalKey(k('s'), true, false)).toBeNull()
   expect(approvalKey(k('a'), false, true)).toBe('askAlways')
-  expect(approvalKey(k('a'), false, false)).toBeNull()
+  expect(approvalKey(k('a'), false, false)).toBe('askAlways') // its one Always: a rule where the agent names no scope
   for (const key of ['y', 'n', 'a']) expect(approvalKey(k(key), true, true)).toBeNull() // composer or any field
   expect(approvalKey(k('y', { ctrlKey: true }), false, true)).toBeNull()
   expect(approvalKey(k('y', { metaKey: true }), false, true)).toBeNull()
