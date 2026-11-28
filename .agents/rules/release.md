@@ -100,5 +100,6 @@ The release body covers the changes since the last tag, in this order:
 3. Make sure that the tap's `Casks/duckdock.rb` has the new version.
 4. To run it again: `gh workflow run brew -f tag=vX.Y.Z`.
 
-After the tap release, the script calls `SITE_DEPLOY_HOOK`, and duckdock.dev builds its changelog again.
+After the tap release and the cask's push, the script calls `SITE_DEPLOY_HOOK`. duckdock.dev builds its changelog
+and the update check's `/latest.json` again.
 `SITE_DEPLOY_HOOK` is a repo variable. For a local run, it is an environment variable in duckdock's settings.
