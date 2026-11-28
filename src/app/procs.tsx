@@ -69,7 +69,7 @@ function Procs({ h, close }: { h: HostState; close: () => void }) {
     </th>
   )
   const num = ([v, u]: [string, string], sep = '') => (
-    <td className="num">
+    <td className="num trunc">
       {v}
       <i>
         {sep}
@@ -120,7 +120,7 @@ function Procs({ h, close }: { h: HostState; close: () => void }) {
               className={r.kids ? 'kids' : undefined}
               onClick={r.kids ? () => fold(r.key) : undefined}
             >
-              <td>
+              <td className="trunc">
                 <span
                   className={`procs-name ${r.depth === 0 && view === 'chats' ? 'grp' : ''}`}
                   style={{ '--d': r.depth } as CSSProperties}
@@ -134,10 +134,10 @@ function Procs({ h, close }: { h: HostState; close: () => void }) {
                       onClick={(e) => (e.stopPropagation(), fold(r.key))}
                     >
                       <Chev />
-                      <span className="procs-label">{r.label}</span>
+                      <span className="procs-label trunc">{r.label}</span>
                     </button>
                   ) : (
-                    <span className="leaf procs-label">{r.label}</span>
+                    <span className="leaf procs-label trunc">{r.label}</span>
                   )}
                 </span>
               </td>

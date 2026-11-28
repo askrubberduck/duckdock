@@ -52,7 +52,7 @@ export function SignInDialog({
           <div className="sign-in-url">
             <button
               type="button"
-              className="link mono"
+              className="link mono trunc"
               onClick={() => open(s.url)}
             >
               {s.url}

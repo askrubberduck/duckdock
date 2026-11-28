@@ -606,7 +606,7 @@ export function Work({
                               onClick={() => s && openChat(h.name, s)}
                             >
                               <MarkGlyph m={marksOf(h.name, sessions).mark} />
-                              <span className="nm">{ws.branch ?? ws.name}</span>
+                              <span className="nm trunc">{ws.branch ?? ws.name}</span>
                               <span className="dim">{h.name}</span>
                             </button>
                           )

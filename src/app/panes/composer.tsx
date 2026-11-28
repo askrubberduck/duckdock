@@ -163,7 +163,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
             reviewer={reviewer}
             prefix={t('common.permission')}
           />
-          <span className="dim small hint">{t(cur ? 'chat.composeHintBack' : 'chat.composeHint')}</span>
+          <span className="dim small hint trunc">{t(cur ? 'chat.composeHintBack' : 'chat.composeHint')}</span>
         </>
       }
       model={
@@ -247,9 +247,9 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
       plan={AGENT_TRAITS[cur.session.agent].plan ? { on: !!cur.session.plan, set: chatPlan } : undefined}
       strip={
         <>
-          {cur.session.newSettings && <div className="strip-note">{t('chat.newSettings')}</div>}
+          {cur.session.newSettings && <div className="strip-note trunc">{t('chat.newSettings')}</div>}
           {!!cur.session.mcp?.length && (
-            <div className="strip-note warn">
+            <div className="strip-note warn trunc">
               {'MCP: '}
               {cur.session.mcp.map((x, i) => (
                 <Fragment key={x.name}>
@@ -306,7 +306,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         if (AGENT_TRAITS[cur.session.agent].plan && planKey(e, () => chatPlan(!cur.session.plan))) return true
         histKey(e)
       }}
-      chips={<>{bang && <span className="small hint shell-hint">{t('shell.mode')}</span>}</>}
+      chips={<>{bang && <span className="small hint shell-hint trunc">{t('shell.mode')}</span>}</>}
       model={
         <>
           <ModelMenu

@@ -742,7 +742,7 @@ export function Settings({
           className="settings-head"
           data-tauri-drag-region
         >
-          <h2>{title}</h2>
+          <h2 className="trunc">{title}</h2>
           {picker}
           <IconButton
             icon="x"

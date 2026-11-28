@@ -198,7 +198,7 @@ export function BoardAll({
         onClick={() => (setV(x), openThread(null), x.only && setTo(x.only))}
       >
         <span className="ic">{glyph}</span>
-        <span className="nm">{name}</span>
+        <span className="nm trunc">{name}</span>
         {!!n && <span className="b">{n}</span>}
       </button>
     )

@@ -215,7 +215,7 @@ export default function ChangesView({
                   f={f}
                   dir
                 />
-                {why && <span className="note dim small">{why}</span>}
+                {why && <span className="note dim small trunc">{why}</span>}
                 {c.revertable(f) && (
                   <IconButton
                     icon="undo"

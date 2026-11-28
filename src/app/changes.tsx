@@ -303,7 +303,7 @@ export const FileName = ({ f, dir }: { f: ChangedFile; dir: boolean }) => (
       title={f.status}
     />
     <span className="dir">{dir && f.dir && <bdi>{f.dir}/</bdi>}</span>
-    <span className="fname">{f.name}</span>
+    <span className="fname trunc">{f.name}</span>
     <span className="stat">
       <span className="add">+{f.added}</span> <span className="del">−{f.removed}</span>
     </span>

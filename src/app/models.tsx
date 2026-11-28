@@ -771,7 +771,7 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
                   agent={s.agent}
                   size={20}
                 />
-                <span className="slot-name">{nameOf(host, s)}</span>
+                <span className="slot-name trunc">{nameOf(host, s)}</span>
                 <span className="slot-effort mono">
                   {[s.effort, s.fast && t('models.fast')].filter(Boolean).join(' · ') || ' '}
                 </span>
@@ -842,7 +842,7 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
                           onDragEnd={() => setDrag(false)}
                           onClick={(e) => addModel(s, e.currentTarget.getBoundingClientRect())}
                         >
-                          <span className="grow">{m.name}</span>
+                          <span className="grow trunc">{m.name}</span>
                           {on && (
                             <Icon
                               name="check"

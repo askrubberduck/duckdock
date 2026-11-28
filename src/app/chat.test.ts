@@ -97,10 +97,10 @@ test('a late result whose call is not loaded is a done line from its own text', 
       }),
     )
   const cut = html({ type: 'turn_start', turn: 1 }, late, { type: 'turn_end', turn: 1 })
-  expect(cut).toContain('<span class="hint out">Background command finished</span>')
+  expect(cut).toContain('<span class="hint trunc out">Background command finished</span>')
   expect(cut).not.toContain('<b>?</b>')
   const full = html({ type: 'turn_start', turn: 1 }, call('b'), res('b'), late, { type: 'turn_end', turn: 1 })
-  expect(full).toContain('<b>Bash</b>')
+  expect(full).toContain('<b class="trunc">Bash</b>')
 })
 
 test("approval diffs: each codex change, input.diff as a fallback, claude's Edit input", () => {
@@ -370,9 +370,9 @@ test("steps: one row each with its kind icon, the agent's description as title, 
   ])
   const text = rows.map((r) => r.replace(/<svg.*?<\/svg>/, ''))
   expect(text).toEqual([
-    '<b>Thought</b><span class="sum">I should check the rules first.</span>',
-    '<b>Check gh-stack</b><span class="sum"></span><span class="run-end err">✕ exit 128 · 1.0s</span>',
-    '<b>Update</b><span class="sum">a.ts</span><span class="stat" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span>',
+    '<b class="trunc">Thought</b><span class="sum trunc">I should check the rules first.</span>',
+    '<b class="trunc">Check gh-stack</b><span class="sum trunc"></span><span class="run-end err">✕ exit 128 · 1.0s</span>',
+    '<b class="trunc">Update</b><span class="sum trunc">a.ts</span><span class="stat" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span>',
   ])
   expect(html).toContain('<summary title="1.0s">') // a step's duration, call to result
   expect(html).toContain('<div class="think-body">')
@@ -439,7 +439,7 @@ test('a step done with no output and one an interrupt cut read apart', () => {
       }),
     ).match(/<details class="tool[^"]*"><summary[^>]*>(.*?)<\/summary>/)![1]!
   expect(row({ type: 'tool_result', id: 'g', output: '', isError: false })).not.toContain('interrupted')
-  expect(row()).toContain('<span class="hint">interrupted</span>')
+  expect(row()).toContain('<span class="hint trunc">interrupted</span>')
 })
 
 test("a background task's end: the chat's background mark or x, a title of its own, no done or failed word; never a dot", () => {
@@ -466,8 +466,8 @@ test("a background task's end: the chat's background mark or x, a title of its o
       }),
     )
   const row = (h: string) => h.match(/<details class="tool done[^"]*"[^>]*><summary>(.*?)<\/summary>/)![1]!
-  expect(row(html(false))).toMatch(/^<span class="glyph">◑<\/span><b>Background task<\/b>/) // MARK_LOOK.bg
-  expect(row(html(true))).toMatch(/^<svg[^>]*><path d="M18 6 6 18".*<b>Background task<\/b>/)
+  expect(row(html(false))).toMatch(/^<span class="glyph">◑<\/span><b class="trunc">Background task<\/b>/) // MARK_LOOK.bg
+  expect(row(html(true))).toMatch(/^<svg[^>]*><path d="M18 6 6 18".*<b class="trunc">Background task<\/b>/)
   for (const h of [html(false), html(true)]) expect(row(h)).not.toMatch(/>(done|failed)</)
   expect(html(false)).not.toContain('class="dot')
 })
@@ -508,9 +508,9 @@ test('a step row: a refusal says so, an allow goes to its tooltip; its output on
     ...html.matchAll(/<details class="tool[^"]*"[^>]*><summary(?: title="([^"]*)")?>(.*?)<\/summary>/g),
   ].map((m) => [m[1], m[2]!.replace(/<!-- -->/g, '').replace(/<svg.*?<\/svg>/, '')])
   expect(rows[0]).toEqual([expect.stringMatching(/^allowed · /), expect.not.stringContaining('allowed')])
-  expect(rows[0]![1]).toContain('<span class="hint out">ok</span>') // the first output line: on hover or focus
+  expect(rows[0]![1]).toContain('<span class="hint trunc out">ok</span>') // the first output line: on hover or focus
   expect(rows[1]![1]).toContain('<span class="err">never allowed this session</span>')
-  expect(rows[2]![1]).toMatch(/^<b>Subagent<\/b>/)
+  expect(rows[2]![1]).toMatch(/^<b class="trunc">Subagent<\/b>/)
   expect(rows[2]![1]).not.toMatch(/\bdone\b/)
   expect(rows[2]![1]).toContain('<span class="out"> · ok</span>') // a success's report: on hover or focus
 })
@@ -538,7 +538,7 @@ test("an opened step reads its allow; a background task's failure is in err; a l
   const [step, failed, late] = t1!.items
   expect(html(step!)).toContain('<div class="decided">always allowed</div>')
   expect(html(failed!)).toContain('<span class="err">connection refused</span>')
-  expect(html(late!)).toContain('<b>Background task</b>')
+  expect(html(late!)).toContain('<b class="trunc">Background task</b>')
 })
 
 test('a step or message with a part not shown has a line to open it, which opens that event', () => {
@@ -833,7 +833,7 @@ test('read steps: empty output hides the line count; skills and instructions sho
     input: { Path: '/repo/a.ts' },
     locations: [{ path: '/repo/a.ts' }],
   })
-  expect(emptyRead).toContain('<b>Read</b>')
+  expect(emptyRead).toContain('<b class="trunc">Read</b>')
   expect(emptyRead).not.toContain('Read 0 lines')
   expect(emptyRead).not.toContain('class="hint')
 
@@ -847,7 +847,7 @@ test('read steps: empty output hides the line count; skills and instructions sho
     },
     '     1→one\n     2→two\n',
   )
-  expect(fullRead).toContain('<span class="hint">Read 2 lines</span>')
+  expect(fullRead).toContain('<span class="hint trunc">Read 2 lines</span>')
 
   const skill = render({
     type: 'tool_call',
@@ -856,7 +856,7 @@ test('read steps: empty output hides the line count; skills and instructions sho
     input: { Path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' },
     locations: [{ path: '/Users/vk/.agents/skills/caveman-help/SKILL.md' }],
   })
-  expect(skill).toContain('<b>caveman-help</b>')
+  expect(skill).toContain('<b class="trunc">caveman-help</b>')
   expect(skill).not.toContain('Read 0 lines')
 
   const claudeSkillRead = render(
@@ -869,8 +869,8 @@ test('read steps: empty output hides the line count; skills and instructions sho
     },
     '     1→---\n     2→name: caveman-help\n',
   )
-  expect(claudeSkillRead).toContain('<b>caveman-help</b>')
-  expect(claudeSkillRead).toContain('<span class="hint">Read 2 lines</span>')
+  expect(claudeSkillRead).toContain('<b class="trunc">caveman-help</b>')
+  expect(claudeSkillRead).toContain('<span class="hint trunc">Read 2 lines</span>')
   expect(claudeSkillRead).not.toContain('1→---')
 
   const inst = render({
@@ -880,7 +880,7 @@ test('read steps: empty output hides the line count; skills and instructions sho
     input: { Path: '/repo/.agents/rules/frontends.md' },
     locations: [{ path: '/repo/.agents/rules/frontends.md' }],
   })
-  expect(inst).toContain('<b>Instruction</b>')
+  expect(inst).toContain('<b class="trunc">Instruction</b>')
   expect(inst).toContain('frontends.md')
   expect(inst).not.toContain('Read 0 lines')
 })

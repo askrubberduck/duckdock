@@ -204,11 +204,6 @@
   padding: 0 var(--sp-2);
   font: 500 var(--text-sm)/1 var(--font-mono);
 }
-.host-sw .name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .host-sw .icon {
   flex: none;
   color: var(--fg-muted);
@@ -264,9 +259,6 @@
 }
 .row .name {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .row .age {
   font-variant-numeric: tabular-nums;
@@ -362,9 +354,6 @@ input.rename {
 }
 .proj-name .name {
   flex: 0 1 auto; /* the trust mark beside it; .grow pushes the rest right */
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .proj-name.sel {
   background: var(--selected);
@@ -466,10 +455,6 @@ button.board-ic .icon {
   flex-direction: column;
   color: var(--fg-muted);
 }
-.row.need .name > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .row.need .name > :first-child {
   font-weight: 600;
 }
@@ -526,11 +511,7 @@ button.board-ic .icon {
 }
 .ws-peek .branch {
   flex: 1;
-  min-width: 0;
   font-family: var(--font-mono);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .ws-peek .peek-name {
   color: var(--fg);
@@ -889,8 +870,6 @@ button.board-ic .icon {
 .chat-tab .tt {
   min-width: calc(3ch + 2 * var(--h-sm) - var(--sp-3));
   max-width: 28ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
   text-align: start;
 }
 /* ⋯ and close: over the title's end on hover or keyboard focus only, so they take no room and catch no stray clicks */
@@ -932,20 +911,8 @@ button.board-ic .icon {
   padding: 0 var(--sp-2);
   font-size: var(--text-xs);
 }
-/* a long branch gives way first: ellipsized, in full in its title */
-.bar-git > .branch {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .bar-git > :not(.branch) {
   flex-shrink: 0;
-}
-.crumb > .tt {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .crumb > .tt.dim {
   max-width: 20ch;
@@ -1205,9 +1172,6 @@ button.board-ic .icon {
   border-left: 2px solid var(--border);
   padding-left: var(--sp-1-5);
   color: var(--fg-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .say-tags {
   display: flex;
@@ -1303,9 +1267,6 @@ details.tool {
   font: 500 var(--text-xs)/var(--lh-xs) var(--font-sans);
   flex: 0 1 auto;
   max-width: 45%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 } /* a step's title: cut before its target is */
 /* a duckdock act's mark (tools.ts duckGlyph), in the icon's slot */
 .tool .glyph {
@@ -1316,18 +1277,12 @@ details.tool {
 }
 .tool .sum {
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
 }
 .tool .hint {
   margin-left: auto;
   padding-left: var(--sp-2);
   color: var(--fg-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
   max-width: 40%;
-  min-width: 0;
 }
 /* a step's output: on hover or focus only; an error's reason stays */
 .tool > summary:not(:hover, :focus-within) .out {
@@ -1394,9 +1349,6 @@ details.tool > .group-body {
   overflow-wrap: anywhere;
 } /* a running command's last lines */
 .working-step {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   max-width: 60ch;
   font-family: var(--font-mono);
 }
@@ -1534,21 +1486,12 @@ button.run-line,
   max-width: var(--composer-max);
   margin: 0 auto var(--sp-1);
   line-height: var(--h-sm);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .composer > .strip-note.warn {
   color: var(--warn);
 }
 .composer > .strip-note button.link {
   color: inherit;
-}
-.todo-strip .cur {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .todo-strip .cur .g {
   font-family: var(--font-mono);
@@ -1588,19 +1531,11 @@ button.run-line,
 .group-head:hover:not(:disabled) {
   background-image: none;
 }
-.group-head > .sum {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 /* a run of board posts with one chat (chat-rows.tsx ThreadRow): the group's head, the board's glyph and colour */
 /* a title link: a block, as an inline-flex button cuts its text from both sides and draws no … */
 :is(.thread > .group-head, .recv .h) > .link {
   display: block;
   text-align: left;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .thread > .group-head > button.ghost {
   display: inline-flex;
@@ -1672,11 +1607,6 @@ button.run-line,
 .fold-message > .icon {
   color: var(--fg-muted);
 }
-.fold-message > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* the chat's approval card: no fill, no frame, one accent rule on its left */
 .ask {
   border-left: 2px solid var(--accent);
@@ -1721,9 +1651,6 @@ button.run-line,
   padding-left: var(--sp-3);
 }
 .aside-fold .link {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   text-align: left;
 }
 .aside-f {
@@ -1976,10 +1903,6 @@ button.run-line,
 }
 .sign-in-url > .link {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   text-align: left;
 }
 .sign-in-code {
@@ -2020,11 +1943,6 @@ button.run-line,
   gap: var(--sp-2);
   align-items: center;
   color: var(--fg-muted);
-}
-.tool.think.live > .sum {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* the agent's side remark (a retry, a warning, a moved turn): a quiet line */
 .ev-notice {
@@ -2071,11 +1989,6 @@ button.run-line,
   font-size: var(--text-xs);
   line-height: var(--lh-xs);
   color: var(--fg-muted);
-}
-.working-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .working-tip,
 .working-time {
@@ -2195,9 +2108,6 @@ button.link.omitted {
   margin-left: auto;
   font-size: var(--text-2xs);
   color: var(--fg-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .qm-list {
   display: flex;
@@ -2442,10 +2352,6 @@ html.phone .qm-hint:not(.important) {
   min-height: var(--h-xs);
 }
 .box-row .hint {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
   flex: 1 1 0;
 } /* gives way before the chips wrap */
 /* the key hint only while the text is empty and has the focus */
@@ -2885,9 +2791,6 @@ html.phone .qm-hint:not(.important) {
 .pick-list .row .sub {
   display: block;
   color: var(--fg-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .pick-list .row .sub mark {
   color: var(--accent-text);
@@ -3075,11 +2978,6 @@ html.phone .qm-hint:not(.important) {
   font-size: var(--text-xs);
   color: var(--fg-muted);
 }
-.subhead .sub-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .subhead b {
   color: var(--fg);
   font-weight: 500;
@@ -3135,9 +3033,6 @@ html.phone .qm-hint:not(.important) {
 }
 .panel-tools .name {
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: var(--text-xs);
 }
 .panel .tabs .count {
@@ -3161,9 +3056,6 @@ html.phone .qm-hint:not(.important) {
 }
 .panel-head .name {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .panel-head button {
   gap: var(--sp-1);
@@ -3234,9 +3126,6 @@ html.phone .qm-hint:not(.important) {
 :is(.changes, .all-changes) .fname {
   flex: none;
   max-width: 70%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* rtl: a long dir loses its start, the part far from the file */
 :is(.changes, .all-changes) .row .dir {
@@ -3287,9 +3176,6 @@ html.phone .qm-hint:not(.important) {
 }
 .diff-head .note {
   flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 /* the file just scrolled to */
 .diff-head.lit {
@@ -3460,8 +3346,6 @@ html.phone .qm-hint:not(.important) {
 .script-head .title {
   flex: none;
   max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .script-head .time {
   flex: none;
@@ -3476,14 +3360,6 @@ html.phone .qm-hint:not(.important) {
 }
 .script-head .last {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.script-head .note {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .script-head .acts {
   display: flex;
@@ -3677,9 +3553,6 @@ html.phone .qm-hint:not(.important) {
   line-height: var(--lh-lg);
   font-weight: 600;
   letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .settings-body {
   flex: 1;
@@ -4030,8 +3903,6 @@ fieldset.host-page {
 .agent-login-method {
   display: inline-block;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
   vertical-align: middle;
   margin-inline-end: var(--sp-1);
   padding: 0 var(--sp-1);
@@ -4471,12 +4342,6 @@ button.run-line {
 .run-glyph.err {
   color: var(--err);
 }
-.run-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
 .tasks-pop {
   width: min(var(--composer-max), calc(100vw - 2 * var(--sp-4)));
   box-sizing: border-box;
@@ -4531,20 +4396,10 @@ button.task-fold {
   padding: var(--sp-1) var(--sp-2);
   font-size: var(--text-xs);
 }
-.task-desc {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .task-out {
   margin: 0;
   max-height: 11em;
   word-break: break-all;
-}
-.task-cmd {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .box-row .chip-val {
   max-width: 22ch;
@@ -4631,10 +4486,7 @@ details.card.adv[open] > summary {
 }
 .slot-name {
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
   max-width: 100%;
-  white-space: nowrap;
 }
 .slot-effort {
   font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
@@ -4691,11 +4543,6 @@ button.model-row {
   font-weight: 400;
   cursor: grab;
   text-align: left;
-}
-button.model-row > .grow {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 button.model-row > .icon:last-child {
   color: var(--fg-faint);
@@ -4826,10 +4673,6 @@ button.model-chip.inh .chip-val {
   flex: none;
   color: var(--fg-muted);
 }
-.att-chip .nm {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .att-row {
   display: flex;
   flex-wrap: wrap;
@@ -4870,9 +4713,6 @@ button.model-chip.inh .chip-val {
 .att-peek .meta b {
   color: var(--fg);
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .att-peek pre {
   margin: 0 var(--sp-2) var(--sp-2);
@@ -5027,11 +4867,6 @@ button.model-chip.inh .chip-val {
   align-items: center;
   gap: var(--sp-2);
   min-width: 0;
-}
-.plan-card-head .dim:not(.small) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* the billing fact and its date edit, under a rule */
 .plan-card-foot .mono {
@@ -5344,11 +5179,6 @@ button.model-chip.inh .chip-val {
   color: var(--fg);
   font-size: var(--text-2xs);
 }
-.bd-to > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .bd-to svg {
   color: var(--ok);
 }
@@ -5521,10 +5351,6 @@ button.model-chip.inh .chip-val {
   text-align: center;
   color: inherit;
   opacity: 0.7;
-}
-.bd-it .nm {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .bd-it .b,
 .bd-it .n {
@@ -5917,10 +5743,6 @@ button.model-chip.inh .chip-val {
   white-space: nowrap;
 }
 .ws-line .nm {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--fg);
 }
 /* drag and drop: the columns a drop would act in (their hint), the rest dimmed; the source card; one whose action is under way */
@@ -6181,9 +6003,6 @@ button.model-chip.inh .chip-val {
 .bchip .t {
   color: var(--fg-muted);
   max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .wi-desc {
   max-height: 9.3em;
@@ -6241,10 +6060,6 @@ button.model-chip.inh .chip-val {
 }
 .work .sub .t {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .work .chk {
   list-style: none;
@@ -6346,12 +6161,7 @@ button.model-chip.inh .chip-val {
   flex-wrap: wrap;
   font-size: var(--text-sm);
 }
-.lane .ev > b {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-} /* a long branch alone on its line, cut short */
+/* a long branch alone on its line, cut short */
 .lane .ev > .dim {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -6813,11 +6623,7 @@ html.phone .fac-stages-in.strip {
   background: var(--fg);
 }
 .fac-stage-product {
-  min-width: 0;
   flex: 1 1 12em;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 /* a card's path (factory-path.tsx): its stations left to right, linked, scrolled to the newest; faded at the left only
    while cut */
@@ -7294,10 +7100,6 @@ html.phone .fac-stages-in.strip {
 }
 .chat-row .name {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 @media (max-width: 1180px) {
   .wi-grid {
@@ -7418,12 +7220,6 @@ button.alias[aria-selected="true"] {
 .alias .who {
   display: grid;
   min-width: 0;
-}
-.alias .nm,
-.alias .addr {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .alias .nm {
   font: 600 var(--text-sm)/1.3 var(--font-mono);
@@ -7566,11 +7362,6 @@ button.alias[aria-selected="true"] {
   gap: var(--sp-2);
   min-height: 28px;
 }
-.run-steps .step .t {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .run-steps .step.sub {
   padding-left: var(--sp-6);
   min-height: 24px;
@@ -7703,10 +7494,6 @@ button.alias[aria-selected="true"] {
 .cmd code,
 .settings .cmd code {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: inherit;
 }
 .cmd .arg {
@@ -7892,10 +7679,6 @@ button.alias[aria-selected="true"] {
 .step .r {
   color: var(--fg-muted);
   font: var(--text-xs)/1.3 var(--font-mono);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
 }
 .step.fail .r {
   color: var(--err);
@@ -7992,17 +7775,12 @@ button.alias[aria-selected="true"] {
   cursor: pointer;
 }
 .lane-pin .tt {
-  min-width: 0;
   max-width: 300px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--fg);
 }
 .lane-pin .need {
   color: var(--accent-text);
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .kind-pin {
   cursor: default;
@@ -9392,9 +9170,6 @@ button.ac {
   margin-top: 2px;
   color: var(--fg-muted);
   font-size: var(--text-xs);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .need button.go {
   height: 28px;
@@ -9670,9 +9445,6 @@ button.ac {
   max-width: 55%;
   font: var(--text-xs) / 18px var(--font-mono);
   color: var(--fg-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   opacity: 0;
   transition: opacity 300ms var(--ease);
 }
@@ -10115,12 +9887,8 @@ details.more[open] summary::after {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
   font: 500 var(--text-xs) / 18px var(--font-mono);
   color: var(--fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .ff-met .mr.tot {
   border-top: 1px dashed var(--border);
@@ -10456,9 +10224,6 @@ details.more[open] summary::after {
   padding: 2px 0 2px var(--sp-2);
   border-left: 2px solid var(--border);
   color: var(--fg-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .sel-pop .row {
   display: flex;
@@ -10731,9 +10496,6 @@ details.more[open] summary::after {
   justify-content: flex-end;
   font: var(--text-2xs) var(--font-mono);
   color: var(--fg-faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 /* Factory › Metrics › Hosts cards using the exact same .load-list */
 .ff-host {
@@ -10842,9 +10604,6 @@ details.more[open] summary::after {
 .procs td {
   height: 26px;
   padding: 0 var(--sp-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .procs td:first-child {
   border-radius: var(--r-md) 0 0 var(--r-md);
@@ -10885,10 +10644,6 @@ details.more[open] summary::after {
 }
 .procs-label {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   text-align: left;
 }
 .procs th.num {

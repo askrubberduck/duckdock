@@ -57,7 +57,7 @@ export function GroupRow({
                   title={preview.text}
                 >
                   <Icon name="quote" />
-                  <span>{preview.text}</span>
+                  <span className="trunc">{preview.text}</span>
                 </button>
               )}
               {preview.tool && (

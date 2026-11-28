@@ -43,7 +43,7 @@ export function boardSide(
       }}
     >
       <span className="ic">{glyph}</span>
-      <span className="nm">{name}</span>
+      <span className="nm trunc">{name}</span>
       {!!n && <span className={badge ? 'b' : 'n'}>{n}</span>}
     </button>
   )

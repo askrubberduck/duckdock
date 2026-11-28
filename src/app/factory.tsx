@@ -813,7 +813,12 @@ export function Factory({
                   <span className="an YOU">YOU</span>
                   <span>{y.action}</span>
                 </span>
-                <small title={y.q}>{y.q}</small>
+                <small
+                  className="trunc"
+                  title={y.q}
+                >
+                  {y.q}
+                </small>
               </div>
               <button
                 className="go"

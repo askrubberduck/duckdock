@@ -84,7 +84,7 @@ function TreeView({
                 name="folder"
                 size={14}
               />
-              <span className="name">{name}</span>
+              <span className="name trunc">{name}</span>
             </button>
             {shown.has(name) && (
               <div className="kids">
@@ -115,7 +115,7 @@ function TreeView({
                   name="file"
                   size={14}
                 />
-                <span className="name">{name}</span>
+                <span className="name trunc">{name}</span>
                 {menu.dots(items)}
               </div>
             )
@@ -174,7 +174,7 @@ function Files({
             {t('panel.tab.files')}
           </button>
           <span
-            className="name mono"
+            className="name mono trunc"
             title={path}
           >
             {path}
@@ -441,7 +441,7 @@ function Status({
           key={s.id}
           className={`row st-${s.status}`}
         >
-          <span className="name">
+          <span className="name trunc">
             <span className="sid">{s.id}</span> {s.title}
           </span>
           <span className="dim small">
@@ -816,7 +816,7 @@ function PrView({
                         />
                       )}
                     </span>
-                    <span className="name">{c.name}</span>
+                    <span className="name trunc">{c.name}</span>
                     <span className="dim small">
                       {c.state === 'skipped' ? t('pr.skipped') : timing && <Elapsed {...timing} />}
                     </span>
@@ -860,7 +860,7 @@ function PrView({
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.click())}
               >
                 <PrBadge pr={p} />
-                <span className="name">{p.title}</span>
+                <span className="name trunc">{p.title}</span>
                 <span className="dim small">
                   {here ? t('pr.here') : other ? t('pr.inWs', { name: wsLabel(other) }) : p.head}
                 </span>
@@ -889,7 +889,7 @@ function PrHead({
   if (!pr)
     return (
       <div className="panel-head">
-        <span className="name dim mono">{branch}</span>
+        <span className="name dim mono trunc">{branch}</span>
       </div>
     )
   const ps = prState(pr)
@@ -918,7 +918,7 @@ function PrHead({
           size={12}
         />
       </button>
-      <b className="name">{t(`pr.head.${ps}`)}</b>
+      <b className="name trunc">{t(`pr.head.${ps}`)}</b>
       {ps === 'draft' && !pr.crossRepo && (
         <button
           className="sm ready"

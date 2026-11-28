@@ -531,6 +531,14 @@ button.x.trust:hover:not(:disabled) {
   white-space: nowrap;
 }
 
+/* one line, cut with …: the one rule for it. min-width 0 lets a flex or grid item shrink below its text. */
+.trunc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .table {
   border-collapse: separate;
   border-spacing: 0;

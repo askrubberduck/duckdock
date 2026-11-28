@@ -68,7 +68,7 @@ test('QueueStrip: returns null when empty, uses isolated .qm-* classes, shows hi
     disabled: false,
     onAct: noop,
   })
-  expect(paused).toContain('qm-hint important')
+  expect(paused).toContain('qm-hint trunc important')
   expect(paused).toContain('paused')
   expect(paused).toContain('aria-label="Send now"')
 
@@ -80,7 +80,7 @@ test('QueueStrip: returns null when empty, uses isolated .qm-* classes, shows hi
     disabled: false,
     onAct: noop,
   })
-  expect(limited).toContain('qm-hint important')
+  expect(limited).toContain('qm-hint trunc important')
   expect(limited).toContain('waits for limit')
 })
 

@@ -46,7 +46,7 @@ export function AsideCard({
     return (
       <div className="aside-fold small">
         <button
-          className="link grow"
+          className="link grow trunc"
           onClick={unfold}
         >
           ⑂ <b>{q}</b>

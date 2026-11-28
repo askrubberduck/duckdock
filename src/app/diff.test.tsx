@@ -202,10 +202,10 @@ test("Changes: the panel's file list (status, dir, name, +/-) and every file's d
   const v = await mount(() => PATCH())
   const list = () => v.html().split('class="all-changes"')[0]!
   expect(list()).toContain(
-    '<span class="dot warn" role="img" aria-label="M" title="M"></span><span class="dir"><bdi>src/app/</bdi></span><span class="fname">main.ts</span><span class="stat"><span class="add">+1</span> <span class="del">−1</span>',
+    '<span class="dot warn" role="img" aria-label="M" title="M"></span><span class="dir"><bdi>src/app/</bdi></span><span class="fname trunc">main.ts</span><span class="stat"><span class="add">+1</span> <span class="del">−1</span>',
   )
   expect(list()).toContain(
-    '<span class="dot ok" role="img" aria-label="A" title="A"></span><span class="dir"></span><span class="fname">README.md</span>',
+    '<span class="dot ok" role="img" aria-label="A" title="A"></span><span class="dir"></span><span class="fname trunc">README.md</span>',
   )
   expect(v.html()).toContain('2 files changed')
   expect(view(v).items.map((it: any) => [it.id, it.collapsed, it.fileDiff.hunks.length])).toEqual([
@@ -273,7 +273,7 @@ test('Changes: a file picked is scrolled to', async () => {
   v.done()
 })
 
-const sel = (html: string) => /class="row sel"[^>]*>.*?<span class="fname">([^<]+)/.exec(html)?.[1]
+const sel = (html: string) => /class="row sel"[^>]*>.*?<span class="fname trunc">([^<]+)/.exec(html)?.[1]
 const key = (v: Awaited<ReturnType<typeof mount>>, k: string) =>
   act(async () =>
     v

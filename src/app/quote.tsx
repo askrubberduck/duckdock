@@ -83,7 +83,7 @@ export const QuoteChip = ({ text }: { text: string }) => (
       name="quote"
       size={14}
     />
-    <span className="nm">{text.split('\n').find((l) => l.trim()) ?? text}</span>
+    <span className="nm trunc">{text.split('\n').find((l) => l.trim()) ?? text}</span>
   </span>
 )
 
@@ -100,6 +100,6 @@ export const PasteChip = ({ text, on, flip }: { text: string; on?: boolean; flip
       name="braces"
       size={13}
     />
-    <span className="nm">{tn('count.pasted', text.split('\n').length)}</span>
+    <span className="nm trunc">{tn('count.pasted', text.split('\n').length)}</span>
   </span>
 )

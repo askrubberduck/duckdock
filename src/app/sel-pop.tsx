@@ -86,7 +86,7 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
         style={style}
       >
         <div
-          className="q"
+          className="q trunc"
           title={sel.text}
         >
           {sel.text.split('\n').find((l) => l.trim()) ?? sel.text}

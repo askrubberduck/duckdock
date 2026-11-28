@@ -502,7 +502,7 @@ export function HostForm({
       <span className="lbl">{t('host.f.command')}</span>
       <div className="cmd">
         <span className="p">$</span>
-        <code>
+        <code className="trunc">
           ssh{' '}
           {c.flags.map(([fl, v]) => (
             <Fragment key={fl}>
@@ -844,7 +844,7 @@ export function CheckList({
                 <span className="t">
                   <span>{t(`host.step.${s}`)}</span>
                   <span
-                    className="r"
+                    className="r trunc"
                     title={r}
                   >
                     {r}
@@ -944,7 +944,12 @@ function Fix({
       {hint && <span className="hint">{hint}</span>}
       {key && trust && (
         <div className="cmd">
-          <code title={key}>{key}</code>
+          <code
+            className="trunc"
+            title={key}
+          >
+            {key}
+          </code>
           <button
             className="sm"
             disabled={trusting}
@@ -957,7 +962,7 @@ function Fix({
       {cmd && (
         <div className="cmd">
           <span className="p">$</span>
-          <code>{cmd}</code>
+          <code className="trunc">{cmd}</code>
           <IconButton
             icon="copy"
             label={t('host.copyCmd')}
