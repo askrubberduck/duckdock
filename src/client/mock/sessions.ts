@@ -1445,6 +1445,15 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         throw new Error(`no pending approval ${p.id} in session ${p.session}`)
       if (p.stop && (p.decision !== 'deny' || p.to || plan !== undefined))
         throw new Error('stop goes with deny, on a request that is no plan')
+      const atts =
+        p.images?.length || p.files?.length
+          ? { session: p.session, text: 'Attachments for my comment on the plan.', images: p.images, files: p.files }
+          : undefined
+      if (atts && (p.decision !== 'deny' || p.to || plan === undefined))
+        throw new Error('attachments go with a plan comment: deny, no hand-off')
+      // the mock steers them through its queue: a full one refuses before the plan is answered, not after
+      if (atts && ask?.tool !== CODEX_PLAN && qOf(s.id).length >= MAX_QUEUED)
+        throw new HostError('busy', `the queue is full (at most ${MAX_QUEUED} messages)`)
       if (p.to) {
         if (
           !plan
@@ -1470,8 +1479,10 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           ...(message && { message }),
         })
         const text = allow ? [implementPlan(plan), message].filter(Boolean).join('\n\n') : message
-        if (text) play(host, s.id, turn(host, s.id, text, false))
-        else push(host, s.id, { type: 'status', status: 'idle' })
+        // hostd's: the attachments go in the one send that opens the next turn
+        if (atts || !text) push(host, s.id, { type: 'status', status: 'idle' })
+        if (atts) send(host, { ...atts, text: [text, atts.text].filter(Boolean).join('\n\n') })
+        else if (text) play(host, s.id, turn(host, s.id, text, false))
         return {}
       }
       if (p.to || p.stop) {
@@ -1516,6 +1527,16 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         [200, { type: 'turn_end', turn: 1, costUsd: 0.02, diffstat: [] }],
         [0, { type: 'status', status: 'idle' }],
       ])
+      // hostd's steer into the turn the deny goes on with: an agent that takes no message mid-turn gets it after
+      if (atts) {
+        const n = qOf(s.id).length
+        send(host, atts)
+        const q = qOf(s.id).length > n ? qOf(s.id).at(-1) : undefined
+        if (q && AGENT_TRAITS[s.agent].steersMidTurn)
+          void Promise.resolve()
+            .then(() => cx.call(host, 'session.queue', { session: s.id, id: q.id, action: 'steer' }))
+            .catch(() => {}) // busy: it waits in the queue, as hostd's
+      }
       return {}
     },
     'session.answer': (host, p) => {

@@ -681,8 +681,8 @@ export const answersOf = (ask?: { tool: string; input: unknown; always?: string 
   ]
 }
 // A plan's answer with the user's text ("": none). approve with it (hostd steers it in); deny with it as the
-// reason (a message sent while the plan waits is such a deny: planning goes on), its attachments (atts) the next
-// message, uploaded first so a failed upload leaves the plan waiting; a hand-off starts a chat implementing
+// reason (a message sent while the plan waits is such a deny: planning goes on), its attachments (atts) with it
+// (hostd steers them into that turn), uploaded first so a failed upload leaves the plan waiting; a hand-off starts a chat implementing
 // the plan, here, in a new workspace of its project (as the project menu makes one), or in a copy of this chat on another host, linked from this one,
 // the text its own next message (a copy's: after the plan in its one send, planFrom its mirror; planComment), then
 // denies and stops this one (to: the agent alone reads why): that chat and its host.
@@ -698,7 +698,13 @@ export async function answerPlan(
   atts: Parameters<typeof uploaded>[2] = {},
   copy?: (host: string, project: ProjectId) => Promise<Session>,
 ): Promise<{ host: string; s: Session } | undefined> {
-  const answer = (decision: ApprovalDecision, message: string, to?: SessionId, at?: string) =>
+  const answer = (
+    decision: ApprovalDecision,
+    message: string,
+    to?: SessionId,
+    at?: string,
+    up?: Awaited<ReturnType<typeof uploaded>>,
+  ) =>
     call(host, 'session.approve', {
       session: s.id,
       id,
@@ -706,16 +712,11 @@ export async function answerPlan(
       ...(message && { message }),
       ...(to && { to }),
       ...(at && { host: at }),
+      ...up,
     })
   const handed = 'The plan was handed off to another chat to implement; stop here.'
   if (act === 'approve') return void (await answer('allow', text))
-  if (act === 'deny') {
-    const up = await uploaded(call, host, atts)
-    await answer('deny', text)
-    if (up.images || up.files)
-      await call(host, 'session.send', { session: s.id, text: 'Attachments for my comment on the plan.', ...up })
-    return
-  }
+  if (act === 'deny') return void (await answer('deny', text, undefined, undefined, await uploaded(call, host, atts)))
   if (typeof act === 'object') {
     if (!copy) throw new Error('no copy to another host here')
     const to = await copy(act.host, act.project)

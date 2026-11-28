@@ -540,6 +540,9 @@ export const PARAMS = {
     host: filled.optional(),
     // with deny: the turn stops too ("Deny and stop"); never a plan's
     stop: z.literal(true).optional(),
+    // a plan comment's (deny, no to): they go into the same turn as the comment
+    images: images.optional(),
+    files: files.optional(),
   }),
   // The handler checks them against the questions.
   'session.answer': P({
