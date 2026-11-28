@@ -8,7 +8,7 @@ import { loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
 import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
 import { nativeCmd, type LoginKind, loginArgv, loginName, logoutArgv, mcpLoginArgv } from '../../client/native.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
-import { readSettings } from '../../client/scope.ts'
+import { readSettings, refreshStatus } from '../../client/scope.ts'
 import { flushSeen, notify, loadUpdates } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { hide } from '../../client/update-offer.ts'
@@ -243,7 +243,7 @@ export function useAway(m: AwayModel) {
       tool,
       up,
       acts(
-        () => {},
+        () => refreshStatus(client.call, host), // hostd looks again: the popup's rows show the tool
         () => installTerm(host, tool, up),
       ),
     )

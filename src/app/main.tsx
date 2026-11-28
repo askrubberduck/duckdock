@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client'
 
 import { followOps } from '../client/installs.ts'
 import { useLastOpen } from '../client/last.ts'
+import { peekStatus } from '../client/scope.ts'
 import { currentHost } from '../client/sidebar.ts'
 import {
   connect,
@@ -85,7 +86,7 @@ import {
   type DialogsModel,
 } from './menus/overlays.tsx'
 import { type Client, homes, type Overlay, type PlanPick, type Row } from './modals.tsx'
-import { hostBrowsing, lab, offHosts, peekStatus, type Slot, syncLoadout } from './models.tsx'
+import { hostBrowsing, lab, offHosts, type Slot, syncLoadout } from './models.tsx'
 import { ok } from './notices.ts'
 import { remoteBoot, stillPairs } from './pair.tsx'
 import type { PanelTab } from './panel.tsx'

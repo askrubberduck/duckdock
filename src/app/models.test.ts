@@ -91,23 +91,6 @@ test("syncLoadout: serve's file is the loadout; edits go to serve", () => {
   expect(saved.at(-1)).toEqual([{ agent: 'claude', model: 'fable' }])
 })
 
-test('loadStatus: a refresh asks hostd to look again and keeps the known status until it answers (no flicker)', async () => {
-  const { loadStatus, peekStatus } = await import('./models.tsx')
-  const asked: unknown[] = []
-  let answer = (_: unknown) => {}
-  const call = ((_h: string, _m: string, p: unknown) => (asked.push(p), new Promise((r) => (answer = r)))) as never
-  loadStatus(call, 'stale-box')
-  expect(peekStatus('stale-box')).toBeNull() // never loaded: unknown
-  answer({ tools: {}, agents: {} }) // claude missing
-  await Bun.sleep(0)
-  loadStatus(call, 'stale-box', true) // reconnected, or the window came back
-  expect(peekStatus('stale-box')).toEqual({ tools: {}, agents: {} } as never)
-  answer({ tools: { claude: { path: '/bin/claude' } }, agents: {} })
-  await Bun.sleep(0)
-  expect(peekStatus('stale-box')?.tools.claude).toBeTruthy()
-  expect(asked).toEqual([{}, { refresh: true }]) // re-reads the login PATH: a fresh install is found
-})
-
 test('optionItems: the default first (named where the agent says), then the values; a pick sets the id, the default null', () => {
   const got: (string | null)[] = []
   const o = {

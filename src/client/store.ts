@@ -46,7 +46,6 @@ export const state = {
   prs: new Map<Key, Result<'pr.list'>>(), // "host/projectId"; see loadPrs
   tickets: new Map<string, TicketList>(), // by Project.approvedOrigin (its tracker scope); see loadTickets
   trackerRepos: {} as Record<string, RepoMap>, // Trackers.repos (by originKey); see ticket-links.ts setTicketRepos
-  updates: new Map<string, Result<'tool.updates'>>(), // by host; see loadUpdates
   live: new Map<Key, Map<string, { kind: LiveKind; text: string; end: number; parent?: string }>>(), // by chat, then block id: Notifications.live; end: its at plus its text's length
   outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
   pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock
@@ -862,9 +861,11 @@ export async function loadUpdates(client: Pick<Client, 'call'>, host: string, re
   const r = await client
     .call(host, 'tool.updates', refresh ? { refresh } : {})
     .catch((e: Error) => ({ latest: {}, error: e.message, fetchedAt: Date.now() }))
-  state.updates.set(host, r)
-  bump('lists')
+  await scope.emit('hosts.updates', { host, v: r })
 }
+// The hosts domain's answers that the frontends still read through the store's slices (peekStatus, peekUpdates).
+scope.on('hosts.status', () => bump('app'))
+scope.on('hosts.updates', () => bump('lists'))
 
 // A project's tickets (tickets.ts), asked as its PRs are; list: serve's (the app) or tickets.ts's own (the TUI).
 // Only the latest request per origin lands, as loadPrs: a poll begun before a filter change must not undo it.
@@ -1167,16 +1168,7 @@ export function resetStore() {
   state.hosts = []
   state.selected = null
   state.notices = []
-  for (const m of [
-    state.events,
-    state.seen,
-    state.prs,
-    state.tickets,
-    state.updates,
-    state.outputs,
-    state.pending,
-    state.live,
-  ])
+  for (const m of [state.events, state.seen, state.prs, state.tickets, state.outputs, state.pending, state.live])
     m.clear()
   for (const timer of expiry.values()) clearTimeout(timer)
   clearTimeout(flushing)

@@ -17,6 +17,7 @@ import {
   type Slot,
 } from '../client/models.ts'
 import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
+import { needStatus, peekStatus } from '../client/scope.ts'
 import { changed, notify, msg, notifyError } from '../client/store.ts'
 import type { Client, SelfUpdate } from '../client/types.ts'
 import { optionName, t } from '../i18n/index.ts'
@@ -53,22 +54,6 @@ export function load(call: Call, host: string, agent: AgentKind, project?: Proje
     .catch((e): Listing => ({ models: [], error: msg(e), fetchedAt: Date.now() }))
     .then((r) => (listings.set(k, r), changed()))
 }
-// host.status per host, for slot availability; refresh asks again (after a login, on leaving settings).
-const statuses = new Map<string, HostStatus | null>()
-export const peekStatus = (host: string) => statuses.get(host)
-export const cacheStatus = (host: string, status: HostStatus) => (statuses.set(host, status), changed())
-// A refresh keeps the known status until the answer replaces it (null: never loaded), and has hostd look again
-// (its login PATH: an agent installed meanwhile).
-export function loadStatus(call: Call, host: string, refresh = false) {
-  if (statuses.has(host) && !refresh) return
-  if (!statuses.has(host)) statuses.set(host, null)
-  queueMicrotask(changed)
-  call(host, 'host.status', refresh ? { refresh: true } : {}).then(
-    (s) => cacheStatus(host, s),
-    () => (statuses.delete(host), changed()),
-  )
-}
-
 // The loadout lives in serve's prefs file (client/prefs.ts), shared with the TUI; serve sends it on connect and
 // on every change; none set: empty.
 let shared: Slot[] | undefined
@@ -154,7 +139,7 @@ export function useAvailability(call: Call, host: string | undefined, on = true,
   const slots = loadout()
   useEffect(() => {
     if (!host || !on) return
-    loadStatus(call, host)
+    needStatus(call, host)
     for (const a of new Set(slots.map((s) => s.agent))) load(call, host, a, project)
   }, [host, on, project, slots.map((s) => s.agent).join()])
   return (s: Slot, keep?: AgentKind) =>

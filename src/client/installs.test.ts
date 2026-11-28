@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
 import { SUDO_EXIT } from '../install-cmd.ts'
-import { followOps, install, installed, installing, installOf, logText, terminal } from './installs.ts'
+import { followOps, install, installing, installOf, logText, terminal } from './installs.ts'
 import { createMockClient, mockInstall } from './mock.ts'
 import { noticeActs, resetStore, state } from './store.ts'
 
@@ -68,7 +68,7 @@ test("a hidden install: hostd's op, failed with its log, sudo, then a retry that
   expect([terms, installing(key)]).toEqual([[], true])
   end(0)
   expect(await again).toBe(true)
-  expect([runs.length, installOf(key), installed(host), dones]).toEqual([3, undefined, 1, 1])
+  expect([runs.length, installOf(key), dones]).toEqual([3, undefined, 1])
   expect(last()).toEqual(['ok', t('install.ok', { tool, host }), undefined])
 
   // sudo's stop: its terminal run drops the op

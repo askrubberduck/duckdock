@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 
+import { refreshStatus } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import type { Client, Overlay } from '../modals.tsx'
-import { loadStatus } from '../models.tsx'
 import { prefs, setPrefs } from '../prefs.ts'
 // App's hosts kept in step: the open workspace's host made the current one, and what a host can run read again as
 // settings close, it connects or the window comes back.
@@ -33,7 +33,7 @@ export function useHostSync({
   // changed what this host can run.
   const statusHost = wsRow?.host.connected ? wsRow.host.name : null
   useEffect(
-    () => void (!overlay && statusHost && loadStatus(call, statusHost, true)),
+    () => void (!overlay && statusHost && refreshStatus(call, statusHost)),
     [overlay?.k === 'settings', statusHost],
   )
   useEffect(
@@ -41,12 +41,12 @@ export function useHostSync({
       void (
         state.hosts.every((h) => !h.projects.length)
         && state.hosts.some((h) => h.name === 'local')
-        && loadStatus(call, 'local', true)
+        && refreshStatus(call, 'local')
       ),
     [overlay?.k === 'settings', connected.join()],
   )
   useEffect(() => {
-    const back = () => statusHost && loadStatus(call, statusHost, true)
+    const back = () => statusHost && refreshStatus(call, statusHost)
     addEventListener('focus', back)
     return () => removeEventListener('focus', back)
   }, [statusHost])
