@@ -271,11 +271,15 @@ test("an open ask the agent closes closes at once, past a ticket_edit's read; a 
     c.opts.emit({ type: 'ask_closed', id: 'b' }) // withdrawn while queued, f's read after it
     c.opts.emit({ type: 'ask_closed', id: 'q' }) // a question withdrawn while queued: it decided nothing
     c.opts.emit({ type: 'ask_closed', id: 'z' }) // one whose ask never comes (closed as a turn's end dropped it)
+    c.opts.emit({ type: 'ask_closed', id: 'f', allowed: true }) // its read not begun: released again after it
     await until(() => resolved().length === 1)
     expect(resolved()[0]).toMatchObject({ id: 'w', decision: 'allow', by: 'agent' })
     await expect(c.approve('w', 'deny')).rejects.toThrow(/no pending approval/) // the human's answer cannot overwrite it
     // e's call, which the agent runs now, may pass while its read still runs
-    expect(decided).toEqual([[expect.any(String), 'e', true]])
+    expect(decided).toEqual([
+      [expect.any(String), 'e', true],
+      [expect.any(String), 'f', true],
+    ])
     read.resolve()
     await until(() => stored().some((e) => e.type === 'approval_request' && e.id === 'f'))
     // each queued one closed: its ask, then at once its close, so no client could answer it
@@ -287,10 +291,15 @@ test("an open ask the agent closes closes at once, past a ticket_edit's read; a 
       expect(stored()[at + 1]).toMatchObject({ type: 'approval_resolved', id: x, decision, by: 'agent' })
       await expect(c.approve(x, 'deny')).rejects.toThrow(/no pending approval/)
     }
-    expect(decided).toEqual([[expect.any(String), 'e', true]]) // once
+    expect(decided).toEqual([
+      [expect.any(String), 'e', true],
+      [expect.any(String), 'f', true], // at the close, before f's read held anything
+      [expect.any(String), 'e', true], // after e's read: harmless again
+      [expect.any(String), 'f', true], // after f's read: what releases it
+    ])
     expect(stored().some((e) => e.type === 'question' || e.type === 'answered')).toBe(false) // q goes nowhere
     // the queue drained: a later request under z's id (codex's item id again) is open, not hidden and never answered
-    await until(() => stored().some((e) => e.type === 'approval_request' && e.id === 'f'))
+    await until(() => resolved().some((e) => e.id === 'f'))
     await Bun.sleep(20)
     c.opts.emit({ type: 'approval_request', id: 'z', tool: 'write', input: {} })
     await until(() => stored().some((e) => e.type === 'approval_request' && e.id === 'z'))
