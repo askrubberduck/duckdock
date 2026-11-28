@@ -279,7 +279,7 @@ async function ghAuth(path: string | null, env: Record<string, string>): Promise
 let ghLast: { at: number; v: Promise<AgentAuth> } | null = null
 const GH_TTL_MS = 60_000
 const FACTORY_FULL_MS = 30_000 // factorySeen's backstop: a full pass this often, its inputs still or not
-const UPDATES_TTL_MS = 6 * 3600_000
+const UPDATES_TTL_MS = 3600_000
 
 // opencode 2.3's `auth list --standalone` takes 5–20 s. Its answer is kept a minute from when it came, per path,
 // version and env (a key set through duckdock is another env); an unknown one is not kept. A plain status waits for a

@@ -856,7 +856,7 @@ export async function loadPrs(client: Client, host: string, project: ProjectId, 
   return r
 }
 
-// The host's tool updates (hostd caches them 6 h), asked when a page that offers them opens; refresh after an update.
+// The host's tool updates (hostd caches them 1 h), asked when a page that offers them opens; refresh after an update.
 export async function loadUpdates(client: Pick<Client, 'call'>, host: string, refresh = false) {
   const r = await client
     .call(host, 'tool.updates', refresh ? { refresh } : {})

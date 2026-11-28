@@ -8,7 +8,7 @@ import { t } from '../../i18n/index.ts'
 import { VERSION } from '../../protocol.ts'
 import { type Away } from './use-away.ts'
 
-// A newer duckdock (client/self-update.ts): asked at start and each 6 h, offered in the update box (screen/update.tsx);
+// A newer duckdock (client/self-update.ts): asked at start and each 1 h, offered in the update box (screen/update.tsx);
 // check: asked now, by hand, which always says what it found. The update waited for runs once no chat works.
 export function useSelfUpdate({ selfUpdate: install, away }: Pick<Away, 'selfUpdate' | 'away'>) {
   const [update, setUpdate] = useState<SelfUpdate | null>(null)
