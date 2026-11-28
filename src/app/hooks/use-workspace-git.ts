@@ -1,8 +1,9 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
 import { diffBases, prOf, stackOf } from '../../client/prs.ts'
-import { key, state } from '../../client/store.ts'
-import type { Project, Workspace, WorkspaceStatus } from '../../protocol.ts'
+import { peekPrs, peekTickets } from '../../client/scope.ts'
+import { key } from '../../client/store.ts'
+import type { Project, ProjectId, Workspace, WorkspaceStatus } from '../../protocol.ts'
 import { keyOf as ticketKey } from '../../tickets-shared.ts'
 import { type Confirm, useChanges, loadDiff } from '../changes.tsx'
 import { useLane } from '../lane.tsx'
@@ -39,7 +40,7 @@ export function useWorkspaceGit({
   project: Project | undefined
   cur: Row | undefined
 }) {
-  const tl = project?.approvedOrigin ? state.tickets.get(project.approvedOrigin) : undefined
+  const tl = project?.approvedOrigin ? peekTickets(project.approvedOrigin) : undefined
   const curTicket = ticketKey(wsRow?.ws.branch)
   // the chat's ticket lane (lane.tsx): its pin, task card, this run's cards and needs-you
   const lane = useLane(client, cur?.host.name ?? '', cur?.host.connected ? cur.session : undefined, {
@@ -47,7 +48,7 @@ export function useWorkspaceGit({
     tracker: !!tl && !tl.unset,
     title: tl?.tickets.find((x) => x.key === curTicket)?.title,
   })
-  const prsOf = (host: string, projectId: string) => state.prs.get(key(host, projectId))?.prs ?? []
+  const prsOf = (host: string, projectId: ProjectId) => peekPrs(host, projectId)?.prs ?? []
   const prFor = (host: string, w: Workspace) => prOf(prsOf(host, w.projectId), w.branch, w.createdAt)
   const curPr = wsRow?.ws.branch && project ? prFor(wsRow.host.name, wsRow.ws) : undefined
   const curStack = curPr ? stackOf(prsOf(wsRow!.host.name, project!.id), curPr) : null
@@ -85,7 +86,7 @@ export function useWorkspaceGit({
     const timer = setInterval(() => document.hasFocus() && pollRef.current(), 60_000)
     return () => clearInterval(timer)
   }, [wsRow?.host.name, wsRow?.ws.id])
-  const prList = wsRow && project ? state.prs.get(key(wsRow.host.name, project.id)) : undefined
+  const prList = wsRow && project ? peekPrs(wsRow.host.name, project.id) : undefined
   const thePr = wsRow && prList && !prList.error ? prOf(prList.prs, liveBranch, wsRow.ws.createdAt) : undefined
   const thePrStack = thePr ? stackOf(prList!.prs, thePr) : null
   const confirm: Confirm = (text, label, act, danger) => setOverlay({ k: 'confirm', text, label, act, danger })

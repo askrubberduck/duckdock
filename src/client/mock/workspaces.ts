@@ -504,7 +504,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
           error: 'fatal: not a git repository (or any of the parent directories): .git',
           fetchedAt: Date.now(),
         }
-      return { prs: x.id === demo.id ? DEMO_PRS : [], fetchedAt: Date.now() }
+      // a copy, as hostd's wire gives: the lists domain freezes what lands, and pr.ready edits DEMO_PRS
+      return { prs: x.id === demo.id ? structuredClone(DEMO_PRS) : [], fetchedAt: Date.now() }
     },
     'pr.view': (host, p) => {
       proj(host, p.project)

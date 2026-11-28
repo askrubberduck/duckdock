@@ -7,7 +7,7 @@ import { peekStatus } from '../../client/scope.ts'
 import { ago, find, hitPath, key, marksOf, state, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { Project, PullRequest, Session, Workspace } from '../../protocol.ts'
+import type { Project, ProjectId, PullRequest, Session, Workspace } from '../../protocol.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'
 import { run, type WsParams } from '../modals.tsx'
@@ -37,7 +37,7 @@ export type PaletteActions = {
   settings: (tab: SettingsTab, extra: { host: string }) => void
   login: (host: string, kind: LoginKind, device: boolean) => unknown
   hostBrowser: (host: string) => unknown
-  prsOf: (host: string, projectId: string) => PullRequest[]
+  prsOf: (host: string, projectId: ProjectId) => PullRequest[]
 }
 
 // A keyboard command: key is e.key with ⌘ (an upper-case letter means ⌘⇧). bare: a key without ⌘, shown as is (its

@@ -12,6 +12,7 @@ import {
 } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import type { TicketList } from '../tickets.ts'
+import { peekPrs, peekTickets } from './scope.ts'
 import {
   returnable,
   subagentBrief,
@@ -771,7 +772,7 @@ test('loadPrs: a listing answering after a newer request is dropped, so a refres
   await fresh
   replies[0]!(list(true)) // the poll begun before it, late
   await old
-  expect((state.prs.get('h/p')!.prs[0] as { draft: boolean }).draft).toBe(false)
+  expect((peekPrs('h', asProjectId('p'))!.prs[0] as { draft: boolean }).draft).toBe(false)
 })
 
 test('loadTickets: a listing answering after a newer request is dropped, so a filter change is never undone', async () => {
@@ -784,11 +785,14 @@ test('loadTickets: a listing answering after a newer request is dropped, so a fi
   await fresh
   replies[0]!(of('OTHER-1')) // the poll begun before it, late
   await old
-  expect(state.tickets.get('o')!.tickets.map((x) => x.key)).toEqual(['DD-1'])
+  expect(peekTickets('o')!.tickets.map((x) => x.key)).toEqual(['DD-1'])
 })
 
-test('ticketOf: the listed ticket, else the key alone when a listed ticket has its prefix', () => {
-  state.tickets.set('o', { tickets: [{ key: 'DD-1', title: 'one' } as TicketList['tickets'][number]], fetchedAt: 0 })
+test('ticketOf: the listed ticket, else the key alone when a listed ticket has its prefix', async () => {
+  await loadTickets(
+    async () => ({ tickets: [{ key: 'DD-1', title: 'one' } as TicketList['tickets'][number]], fetchedAt: 0 }),
+    'o',
+  )
   expect(ticketOf('o', 'duckdock/dd-1-one')).toMatchObject({ key: 'DD-1', title: 'one' })
   expect(ticketOf('o', 'duckdock/dd-7')).toEqual({ key: 'DD-7' }) // the factory's, not listed
   expect(ticketOf('o', 'release-2')).toBeUndefined()

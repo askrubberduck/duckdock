@@ -1,4 +1,4 @@
-import { state } from '../../client/store.ts'
+import { peekTickets } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
 import { type TicketOps } from '../hooks/use-tickets.ts'
 import { findProject } from '../nav.ts'
@@ -16,7 +16,7 @@ export function ticketItems(
   }: { run: Run; setPop: SetPop; fromTicket: TicketOps['fromTicket']; showTicket: TicketOps['showTicket'] },
 ): Item[] {
   const p = findProject(host, id),
-    tl = p && state.tickets.get(p.approvedOrigin ?? '')
+    tl = p && peekTickets(p.approvedOrigin ?? '')
   if (!p || !tl) return [{ left: '…', right: '', fg: C.dim }]
   const note = tl.unset
     ? [{ left: t('modal.noTrackers'), right: '', fg: C.dim }]

@@ -1,6 +1,7 @@
 import type { ChangedFile } from '../client/changes.ts'
 import { hostLook, prState, syncState, TRUST_LOOK, usd } from '../client/look.ts'
 import { prOf, stackOf } from '../client/prs.ts'
+import { peekPrs } from '../client/scope.ts'
 import { archivedRows, hostProjects } from '../client/sidebar.ts'
 import {
   ago,
@@ -33,7 +34,7 @@ import {
 } from '../protocol.ts'
 import { cut, cutStart, shortVer, tabBorder, width as cols, windowStart } from './keys.ts'
 import { chatId, chatsIn } from './nav.ts'
-import { MarkText, C, type Row, bg, mark, prsOf, prChip, Click, MARK } from './views.tsx'
+import { MarkText, C, type Row, bg, mark, prChip, Click, MARK } from './views.tsx'
 
 // Project and host rows: their chats' most urgent mark after the name, and how many are unread.
 const marksTail = (h: HostState, ss: HostState['sessions'], sel = false) => {
@@ -258,7 +259,7 @@ function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
   return {
     id: chatId(h.name, s.id),
     node: (sel, f) => {
-      const pr = folder ? undefined : prOf(prsOf(h.name, p.id)?.prs ?? [], w.branch, w.createdAt)
+      const pr = folder ? undefined : prOf(peekPrs(h.name, p.id)?.prs ?? [], w.branch, w.createdAt)
       const title = chatTitle(s),
         at = lastActive(h.name, s)
       return (
@@ -338,7 +339,7 @@ function wsRow(h: HostState, p: Project, w: Workspace): Row {
     node: (sel, f) => {
       const ss = h.sessions.filter((s) => s.workspace.id === w.id)
       const { mark: m, unread } = marksOf(h.name, ss)
-      const pr = prOf(prsOf(h.name, p.id)?.prs ?? [], w.branch, w.createdAt)
+      const pr = prOf(peekPrs(h.name, p.id)?.prs ?? [], w.branch, w.createdAt)
       const label = wsLabel(w),
         at = wsActive(h, w)
       return (
@@ -739,7 +740,7 @@ export function Panel({
 
 // The workspace's PR (by its live branch) and the open stack around it, bottom to top; [ and ] step through it.
 export function wsStack(h: HostState, w: Workspace, st: WorkspaceStatus | null) {
-  const list = prsOf(h.name, w.projectId)
+  const list = peekPrs(h.name, w.projectId)
   const pr = prOf(list?.prs ?? [], st?.branch ?? w.branch, w.createdAt)
   return { list, pr, stack: pr ? stackOf(list!.prs, pr) : null }
 }

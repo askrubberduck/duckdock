@@ -5,7 +5,8 @@ import { useRenderer } from '@opentui/react'
 import { testRender } from '@opentui/react/test-utils'
 import { act, useMemo, useState } from 'react'
 
-import { state } from '../client/store.ts'
+import { scope } from '../client/scope.ts'
+import { loadTickets } from '../client/store.ts'
 import { until } from '../test-hostd.ts'
 import { mdNode, ticketMd } from './md.ts'
 import { C } from './views.tsx'
@@ -107,18 +108,21 @@ test('a last line that only looks like a table keeps its row above what follows'
 })
 
 test('a known ticket key becomes a link shown as the key alone; SHA-256 and a key in code do not', async () => {
-  state.tickets.set('o', {
-    tickets: [
-      { key: 'DD-1', title: 't', url: 'https://t/DD-1', tracker: 'jira', state: '', category: 'todo', updatedAt: '' },
-    ],
-    fetchedAt: 1,
-  })
+  await loadTickets(
+    async () => ({
+      tickets: [
+        { key: 'DD-1', title: 't', url: 'https://t/DD-1', tracker: 'jira', state: '', category: 'todo', updatedAt: '' },
+      ],
+      fetchedAt: 1,
+    }),
+    'o',
+  )
   try {
     const md = ticketMd('see #DD-1, DD-9, SHA-256 `DD-1`\n\n```\nDD-1\n```')
     expect(md).toBe('see #[DD-1](DD-1), [DD-9](DD-9), SHA-256 `DD-1`\n\n```\nDD-1\n```')
     expect((await frame([md])).slice(0, 1)).toEqual(['see #DD-1, DD-9, SHA-256 DD-1'])
   } finally {
-    state.tickets.clear()
+    scope.emit('lists.reset').catch(() => {})
   }
 })
 

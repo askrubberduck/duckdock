@@ -5,8 +5,9 @@
 // screen's enqueue form on it. A mapped project's filter carries its tickets' scope (tickets.ts RepoMap).
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 
+import { peekLists, peekPrs } from '../client/scope.ts'
 import { groups, originOf, urgentChat, type Group } from '../client/sidebar.ts'
-import { key, loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, notifyError } from '../client/store.ts'
+import { loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, notifyError } from '../client/store.ts'
 import { setTicketRepos } from '../client/ticket-links.ts'
 import type { HostState } from '../client/types.ts'
 import { closed, COLUMNS, dropAct, matches, workCards, type Card, type Column, type WorkWs } from '../client/work.ts'
@@ -71,7 +72,7 @@ export function Work({
     () => Promise.all(up.map((h) => client.call(h, 'usage.byBranch', {}).catch(() => []))).then((x) => x.flat()),
     [up.join()],
   )
-  const cards = workCards(state.hosts, state.prs, state.tickets, repos ?? undefined, usage ?? [])
+  const cards = workCards(state.hosts, peekLists().prs, peekLists().tickets, repos ?? undefined, usage ?? [])
   const shown = cards.filter(
     (c) =>
       !closed(c)
@@ -167,7 +168,7 @@ export function Work({
   const prDo = (op: 'ready' | 'merge', c: Card, pr: PullRequest) => {
     const at = c.projects
       .flatMap((g) => g.on)
-      .find(({ h, p }) => h.connected && state.prs.get(key(h.name, p.id))?.prs.some((x) => x.number === pr.number))
+      .find(({ h, p }) => h.connected && peekPrs(h.name, p.id)?.prs.some((x) => x.number === pr.number))
     if (!at) return notify(t('work.noPrHost', { n: pr.number }), 'error')
     prAct(
       op,

@@ -9,6 +9,7 @@ import { prOf } from '../../client/prs.ts'
 import { quoteTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
 import { summary } from '../../client/running.ts'
+import { peekPrs } from '../../client/scope.ts'
 import { nowStep, omittedOf, openTodos } from '../../client/steps.ts'
 import {
   state,
@@ -69,7 +70,7 @@ import {
   StepsLive,
   TurnFoot,
 } from '../transcript.tsx'
-import { C, Click, prsOf } from '../views.tsx'
+import { C, Click } from '../views.tsx'
 import { Working } from '../working.tsx'
 import { asideLines, asideRows } from './aside.tsx'
 
@@ -1012,7 +1013,7 @@ export function chatsHead({ at, cur }: Pick<Nav, 'at' | 'cur'>) {
 export function wsInfo(at: NonNullable<Nav['at']>) {
   const w = at.w
   if (!at.p.git || !w) return ''
-  const pr = prOf(prsOf(at.h.name, at.p.id)?.prs ?? [], w.branch, w.createdAt),
+  const pr = prOf(peekPrs(at.h.name, at.p.id)?.prs ?? [], w.branch, w.createdAt),
     d = w.diff
   return [w.branch, pr && `#${pr.number}`, d && (d.added || d.removed) && `+${d.added} −${d.removed}`]
     .filter(Boolean)

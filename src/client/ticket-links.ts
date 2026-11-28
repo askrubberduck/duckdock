@@ -1,9 +1,10 @@
 // A ticket key in chat text as a link (DD-177), the app's and the TUI's: which keys link and what they show, read off
-// the ticket listings the clients already load (state.tickets, loadTickets) and the trackers' repo map; nothing is
+// the ticket listings the clients already load (the lists domain, loadTickets) and the trackers' repo map; nothing is
 // fetched per key.
 import { createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from 'react'
 
 import { prefixOf, ticketPrefixes, type RepoMap, type Ticket } from '../tickets-shared.ts'
+import { peekLists } from './scope.ts'
 import { bump, state, subscribe } from './store.ts'
 
 // A key in text: DD-151 or #DD-151, upper case. TICKET_KEY: a whole string that is one.
@@ -34,13 +35,17 @@ export function setTicketRepos(r: Record<string, RepoMap>) {
 }
 
 // What the listings and the map are now; the index below is built once per one.
-const stamp = () => `${reposAt}:${[...state.tickets.values()].map((l) => l.fetchedAt).join()}`
+const stamp = () =>
+  `${reposAt}:${Object.values(peekLists().tickets)
+    .map((l) => l.fetchedAt)
+    .join()}`
 let index: { at: string; byKey: Map<string, Ticket>; prefixes: Set<string> } | undefined
 function indexed() {
   const at = stamp()
   if (index?.at !== at) {
     const byKey = new Map<string, Ticket>()
-    for (const l of state.tickets.values()) for (const x of l.tickets) if (!byKey.has(x.key)) byKey.set(x.key, x)
+    for (const l of Object.values(peekLists().tickets))
+      for (const x of l.tickets) if (!byKey.has(x.key)) byKey.set(x.key, x)
     index = { at, byKey, prefixes: ticketPrefixes(byKey.values(), state.trackerRepos) }
   }
   return index

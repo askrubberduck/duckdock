@@ -84,7 +84,7 @@ export type DialogsActions = {
   call: Client['call']
   pickWs: WorkspaceActs['pickWs']
   pickChat: WorkspaceActs['pickChat']
-  prsOf: (host: string, projectId: string) => PullRequest[]
+  prsOf: (host: string, projectId: ProjectId) => PullRequest[]
   prFor: (host: string, w: Workspace) => PullRequest | undefined
   switchPr: WorkspaceActs['switchPr']
   createWs: WorkspaceActs['createWs']

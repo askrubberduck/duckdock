@@ -4,7 +4,7 @@ import { notify, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
-// A project's tracker, as the screens map it (its origin's tickets in state.tickets).
+// A project's tracker, as the screens map it (its origin's tickets in the lists domain).
 export const originOf = (p: Pick<FactoryProject, 'host' | 'id'>) =>
   state.hosts.find((h) => h.name === p.host)?.projects.find((x) => x.id === p.id)?.approvedOrigin
 // A chip's drag: its tracker and key (the drop targets: queued cards of that tracker's projects).

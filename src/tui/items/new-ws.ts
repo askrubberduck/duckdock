@@ -1,5 +1,6 @@
 import { branchRows, liveWss, prRows } from '../../client/new-ws.ts'
-import { key, state, wsLabel } from '../../client/store.ts'
+import { peekPrs } from '../../client/scope.ts'
+import { wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Params, Project, Result, Workspace } from '../../protocol.ts'
 import { C } from '../views.tsx'
@@ -40,7 +41,7 @@ export function newWsItems(
     ]
   }
   if (src === 'pr') {
-    const list = state.prs.get(key(host, p.id))
+    const list = peekPrs(host, p.id)
     if (!list) return [note(t('common.loading'), C.dim)]
     if (list.error) return [note(list.error, C.err)]
     return prRows(list, wss).map(({ x, w }) => ({

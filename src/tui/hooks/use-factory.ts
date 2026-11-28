@@ -3,8 +3,8 @@ import { useState, useEffect } from 'react'
 import { lineProjects } from '../../client/lane.ts'
 import { loadsOf, NO_METRICS, readMetrics, type MetricsData } from '../../client/metrics.ts'
 import { noteMotion } from '../../client/motion.ts'
-import { useHostsLoad } from '../../client/scope.ts'
-import { loadTickets, state } from '../../client/store.ts'
+import { peekTickets, useHostsLoad } from '../../client/scope.ts'
+import { loadTickets } from '../../client/store.ts'
 import { FACTORY_FALLBACK_MS } from '../../client/ticket-lane.ts'
 import { type Client } from '../../client/types.ts'
 import { feed, onViewEnd, buildingIn } from '../../client/views.ts'
@@ -49,7 +49,7 @@ export function useFactory(m: FactoryModel) {
     // An origin's tickets once a minute (tickets.ts's cache), one ask at a time: each landing re-renders the TUI.
     const asking = new Set<string>()
     const ticketsOf = (o: string) => {
-      if (asking.has(o) || Date.now() - (state.tickets.get(o)?.fetchedAt ?? 0) < 60_000) return
+      if (asking.has(o) || Date.now() - (peekTickets(o)?.fetchedAt ?? 0) < 60_000) return
       asking.add(o)
       void loadTickets((x) => tickets.list(x), o).finally(() => asking.delete(o))
     }
