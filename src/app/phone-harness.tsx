@@ -285,7 +285,7 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
     const shown = (e) => e && e.getClientRects().length && w.getComputedStyle(e).visibility !== "hidden";
     // seen: not made transparent or hidden (a layer so still takes the taps under it: an island)
     const seen = (e) => { for (let p = e; p && p !== d.documentElement; p = p.parentElement) if (w.getComputedStyle(p).opacity === "0") return false; return w.getComputedStyle(e).visibility !== "hidden"; };
-    const bar = [d.querySelector(".statusbar")].find(shown);
+    const bar = shown(d.querySelector(".statusbar")) ? d.querySelector(".statusbar") : null;
     const kb = d.documentElement.classList.contains("kb"), vvh = kb ? parseFloat(w.getComputedStyle(d.documentElement).getPropertyValue("--vvh")) : w.innerHeight;
     const band = Math.min(bar ? bar.getBoundingClientRect().top : w.innerHeight, vvh);
     const scrolls = (p) => /auto|scroll/.test(w.getComputedStyle(p).overflowX + w.getComputedStyle(p).overflowY);

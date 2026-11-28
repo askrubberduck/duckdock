@@ -287,7 +287,7 @@ async function render() {
           allOpen: false,
           renaming: null,
           phone,
-          leftOpen: false,
+          nav: null,
           rightOpen: true,
           wsKey: `${h0.name}/${ws0.id}`,
           wsRow: { host: h0, ws: { ...ws0, name: 'dd-212-a-workspace-whose-name-runs-on-and-on-past-the-bar' } },
@@ -303,12 +303,7 @@ async function render() {
           thePr: undefined,
         },
         new Proxy({} as never, {
-          get: (_, k) =>
-            k === 'menuOn'
-              ? () => ({})
-              : k === 'cmd'
-                ? () => ({ run() {} })
-                : () => (k === 'pinnedChat' ? false : undefined),
+          get: (_, k) => (k === 'menuOn' ? () => ({}) : () => (k === 'pinnedChat' ? false : undefined)),
         }),
       ),
     )

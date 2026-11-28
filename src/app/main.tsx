@@ -468,7 +468,11 @@ function App({ client }: { client: Client }) {
   const showChanges: ShowChanges = (path, turn) => (
     turn !== undefined && changes.choose(`t:${turn}`),
     path && changes.show(path),
-    showPanel('changes'),
+    phone
+      ? (setPanel('changes'), drawers.close())
+      : showPanel(
+          'changes',
+        ), // a phone's right pane hides the main area
     setAllOpen(true),
     setView('changes')
   )
@@ -997,14 +1001,22 @@ function App({ client }: { client: Client }) {
       putWs,
     },
   )
-  const menuAlert = needs.length + otherN + (facLab ? facN.needs : 0) > 0
+  const menuAlert = phone && needs.length + otherN + (facLab ? facN.needs : 0) > 0 // what waits behind the phone's menu
+  const sideToggle = (
+    <IconButton
+      icon={phone ? 'menu' : 'panelLeft'}
+      className={`side-toggle${leftOpen ? ' on' : ''}${menuAlert ? ' alert' : ''}`}
+      aria-pressed={leftOpen}
+      label={t('bar.left')}
+      onClick={drawers.toggleLeft}
+    />
+  )
   const barModel: BarModel = {
     view,
     allOpen,
     renaming,
     phone,
-    leftOpen,
-    menuAlert,
+    nav: sideToggle,
     rightOpen,
     wsKey,
     wsRow,
@@ -1034,7 +1046,6 @@ function App({ client }: { client: Client }) {
     remove,
     projectSettings,
     newChat,
-    cmd,
     menuOn,
     wsMenu,
     chatMenu: chatTabMenu,
@@ -1177,16 +1188,7 @@ function App({ client }: { client: Client }) {
   }
   const footerModel: FooterModel = { curHost, behind, update }
   const footerActs: FooterActions = { setCtx, cmd, statusItems, selfUpdate }
-  const nav = drawers.drawer ? (
-    <IconButton
-      icon={phone ? 'menu' : 'panelLeft'}
-      className={`side-toggle${leftOpen ? ' on' : ''}${phone && menuAlert ? ' alert' : ''}`}
-      aria-pressed={leftOpen}
-      label={t('bar.left')}
-      onClick={drawers.toggleLeft}
-    />
-  ) : undefined
-  const boardsModel: BoardsModel = { client, overlay, nav }
+  const boardsModel: BoardsModel = { client, overlay, nav: drawers.drawer ? sideToggle : undefined }
   const boardsActs: BoardsActions = {
     setOverlay,
     setFacN,
