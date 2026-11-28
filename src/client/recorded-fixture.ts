@@ -6,7 +6,7 @@ import { mapClaudeMessage } from '../adapters/claude.ts'
 import { mapCodexNotification } from '../adapters/codex.ts'
 import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
 import { asSessionId } from '../ids.ts'
-import type { AdapterEvent, SessionEvent } from '../protocol.ts'
+import type { AdapterEvent, AgentEvent, SessionEvent } from '../protocol.ts'
 
 const lines = async (name: string): Promise<any[]> =>
   (await Bun.file(join(import.meta.dir, '../adapters/fixtures', name)).text())
@@ -14,7 +14,7 @@ const lines = async (name: string): Promise<any[]> =>
     .split('\n')
     .map((l) => JSON.parse(l))
 
-export const logged = (es: AdapterEvent[]) =>
+export const logged = (es: (AdapterEvent | AgentEvent)[]) =>
   es.map((e, i) => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: (i + 1) * 1000 }) as SessionEvent)
 
 // Messages as claude's SDK and codex's app server send them (notifications only), mapped by their adapter.

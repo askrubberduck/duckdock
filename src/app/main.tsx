@@ -659,6 +659,7 @@ function App({ client }: { client: Client }) {
     answer,
     interrupt,
     review,
+    exportMd,
   } = chatActs({
     ...workspace,
     ...chatState,
@@ -889,6 +890,7 @@ function App({ client }: { client: Client }) {
     interrupt,
     remote,
     review,
+    exportMd,
   }
   const chatTabMenu = (r: Row) => chatMenu({ remoteBusy }, chatMenuActs, r)
   const sideActions: SideActions = {
@@ -985,6 +987,7 @@ function App({ client }: { client: Client }) {
       interrupt,
       remote,
       review,
+      exportMd,
       forkAt,
       subAt,
       btwDraft: () => (setText('/btw '), input.current?.focus()),

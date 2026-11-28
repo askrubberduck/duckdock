@@ -61,6 +61,7 @@ export type CommandItemsActions = {
   interrupt: ChatActs['interrupt']
   remote: ChatActs['remote']
   review: ChatActs['review']
+  exportMd: ChatActs['exportMd']
   forkAt: ChatActs['forkAt']
   subAt: ChatActs['subAt']
   btwDraft: () => void // "/btw " in the open chat's composer, focused
@@ -117,6 +118,7 @@ export const commandItems = (
     interrupt,
     remote,
     review,
+    exportMd,
     forkAt,
     subAt,
     btwDraft,
@@ -169,6 +171,7 @@ export const commandItems = (
       run: () => wsKey && setRenaming(`w${wsKey}`),
       off: !wsRow?.host.connected || !!wsRow.ws.archivedAt,
     },
+    { id: 'exportMd', label: t('export.cmd'), run: () => cur && exportMd(cur), off: !cur?.host.connected },
     {
       id: 'hosts',
       key: 'H',

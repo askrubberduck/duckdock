@@ -1,3 +1,6 @@
+import { homedir } from 'node:os'
+
+import { chatFile, exportChat } from '../client/chat-md.ts'
 import { withReply } from '../client/quotes.ts'
 import { pagerCmd } from '../client/steps.ts'
 import {
@@ -11,6 +14,7 @@ import {
   state,
   pendingQuestion,
   key,
+  msg,
 } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { liveEvents } from '../hostd/handoff.ts'
@@ -168,6 +172,35 @@ export function chatActs(m: ChatActsModel) {
       },
     })
   }
+  // /export: the chat as Markdown, to a path on this machine; an existing file is written over only on a yes.
+  const exportMd = () => {
+    if (!cur) return false
+    const { host, session } = cur
+    setPop({
+      k: 'rename',
+      text: t('export.path'),
+      q: `~/Downloads/${chatFile(session.title, Date.now())}`,
+      save: async (p) => {
+        const path = p.trim().replace(/^~(?=\/|$)/, homedir())
+        const write = () =>
+          exportChat(host, session)
+            .then(({ md }) => Bun.write(path, md))
+            .then(
+              () => notify(t('export.saved', { path })),
+              (e) => notify(`✕ ${t('export.failed', { why: msg(e) })}`),
+            )
+        // the read runs after the popup closes: a second Enter starts no second export
+        if (await Bun.file(path).exists())
+          setPop({
+            k: 'choose',
+            at: Date.now(),
+            text: t('export.overwrite', { path }),
+            opts: { y: () => void write() },
+          })
+        else void write()
+      },
+    })
+  }
   const resumeLimit = () => {
     const l = cur?.session.limit
     if (!cur || !l || !cur.host.connected || !settled(cur.session.status) || l.resuming) return false
@@ -283,6 +316,7 @@ export function chatActs(m: ChatActsModel) {
     tasks: () => (cur ? openRun() : false),
     usageLimit,
     expand: () => (cur ? setOpen((o) => !o) : false),
+    exportMd,
     editDraft: () => (cur ? void run(editDraft()) : false),
     remote: () =>
       cur && void run(call(cur.host.name, 'session.remote', { session: cur.session.id, on: !cur.session.remote })),

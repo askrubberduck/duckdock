@@ -37,6 +37,7 @@ test("a chat tab's menu: pin follows the chat's pin, rename and remove run their
     interrupt: async (x) => void did.push(['interrupt', x]),
     remote: (x) => void did.push(['remote', x]),
     review: (host) => void did.push(['review', host]),
+    exportMd: (x) => void did.push(['exportMd', x]),
   }
   const items = chatMenu({ remoteBusy: new Set() }, acts, r)
   expect(labels(items)).toContain(t('menu.unpin'))
