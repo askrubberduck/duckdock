@@ -2808,7 +2808,7 @@ export interface Methods {
   // shell's PATH (after an install), so a tool just installed is found without restarting hostd.
   'host.status': [ParamsOf['host.status'], HostStatus]
   // The newer versions of the host's tools, asked the way each was installed (ToolStatus.via): `brew outdated`, the
-  // npm registry, GitHub's latest release; latest holds only tools with a newer version than installed. Cached 6 h;
+  // npm registry, GitHub's latest release; latest holds only tools with a newer version than installed. Cached 1 h;
   // refresh skips the cache (after an update). A failure returns error (short, no secrets) beside what was found.
   'tool.updates': [
     ParamsOf['tool.updates'],

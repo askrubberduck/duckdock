@@ -5,12 +5,12 @@ import { existsSync } from 'node:fs'
 
 import pkg from '../../package.json'
 import { siteLatest } from '../external-schema.ts'
-import { newer, viaOf } from '../hostd/updates.ts'
+import { newer, UA, viaOf } from '../hostd/updates.ts'
 import type { SelfUpdate } from './types.ts'
 
 const SITE = 'https://duckdock.dev/latest.json'
 const CASK = 'https://raw.githubusercontent.com/askrubberduck/homebrew-tap/main/Casks/duckdock.rb'
-const SELF_UPDATE_MS = 6 * 3600_000
+const SELF_UPDATE_MS = 3600_000
 
 // How this duckdock was installed: the Linux formula (its binary in a Cellar), the macOS cask (its app is moved to
 // /Applications, so only the Caskroom says so), else neither.
@@ -23,7 +23,7 @@ export function brewOf(exe = process.execPath, prefixes = ['/opt/homebrew', '/us
 // Each source's latest version; undefined: it failed or said nothing readable (a captive portal's page, say).
 async function read(get: typeof fetch, url: string, version: (body: string) => string | undefined) {
   try {
-    const r = await get(url, { signal: AbortSignal.timeout(10_000) })
+    const r = await get(url, { headers: UA, signal: AbortSignal.timeout(10_000) })
     return r.ok ? version(await r.text()) : undefined
   } catch {
     return undefined

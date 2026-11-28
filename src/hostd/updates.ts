@@ -3,8 +3,11 @@ import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { isAgent } from '../agents.ts'
-import type { AgentKind, Result, Tool, ToolStatus } from '../protocol.ts'
+import { type AgentKind, type Result, type Tool, type ToolStatus, VERSION } from '../protocol.ts'
 import { runFile } from './proc.ts'
+
+// Each update check's own name to the registries, the site and GitHub, in place of the runtime's.
+export const UA = { 'user-agent': `duckdock/${VERSION}` }
 
 const BREW = /^(.*)\/(Cellar|Caskroom)\/([^/]+)\//
 // An agent's newest version when neither brew nor npm installed it: its npm package's. null: not checked (opencode's v2
@@ -63,18 +66,20 @@ export async function toolUpdates(
       (e) => void errs.push(`${t}: ${why(e)}`),
     )
   const dist = (pkg: string) =>
-    get(`https://registry.npmjs.org/-/package/${pkg}/dist-tags`, { signal: AbortSignal.timeout(10_000) })
+    get(`https://registry.npmjs.org/-/package/${pkg}/dist-tags`, { headers: UA, signal: AbortSignal.timeout(10_000) })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`npm registry: HTTP ${r.status}`))))
       .then((j: { latest?: unknown }) =>
         typeof j?.latest === 'string' ? j.latest : Promise.reject(new Error(`npm registry: no latest for ${pkg}`)),
       )
   const ghRelease = () =>
-    get('https://github.com/cli/cli/releases/latest', { redirect: 'manual', signal: AbortSignal.timeout(10_000) }).then(
-      (r) => {
-        const v = /\/tag\/v?([^/]+)$/.exec(r.headers.get('location') ?? '')?.[1]
-        return v ?? Promise.reject(new Error(`github: no latest release (HTTP ${r.status})`))
-      },
-    )
+    get('https://github.com/cli/cli/releases/latest', {
+      headers: UA,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+    }).then((r) => {
+      const v = /\/tag\/v?([^/]+)$/.exec(r.headers.get('location') ?? '')?.[1]
+      return v ?? Promise.reject(new Error(`github: no latest release (HTTP ${r.status})`))
+    })
   const brews = new Map<string, [Tool, { pkg: string; cask: boolean }][]>() // brew binary → its tools
   const asks: Promise<void>[] = []
   for (const [t, s] of Object.entries(tools) as [Tool, ToolStatus | null][]) {
