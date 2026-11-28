@@ -134,6 +134,7 @@ export type ChatBodyModel = {
   composerEl: ReactNode
   pendingSend?: PendingSend | null
   beside?: boolean // the subchat panel's: its chat is on screen beside the open one
+  asides?: ReactNode // the open chat's /btw cards (aside.tsx)
 }
 export type ChatBodyActions = {
   call: Client['call']
@@ -306,6 +307,7 @@ export const chatBody = (
     composerEl,
     pendingSend,
     beside,
+    asides,
   }: ChatBodyModel,
   {
     call,
@@ -410,6 +412,7 @@ export const chatBody = (
                                 from={cur.session.handoffFrom}
                                 turnStat={cur.session.turnStat}
                                 pendingSend={pendingSend}
+                                asides={asides}
                                 fork={forkAt(cur)}
                                 retry={retry || undefined}
                                 image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}

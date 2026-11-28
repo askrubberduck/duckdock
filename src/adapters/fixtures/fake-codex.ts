@@ -3,7 +3,7 @@
 // FAKE_CODEX_MODEL: the model thread/start reports. FAKE_CODEX_TURN: another fixture to replay (its lines verbatim, a broken one too); FAKE_CODEX_LOG: a file each
 // request is appended to. FAKE_CODEX_THREADS: a json file of threads by id, which thread/read answers (turns only when
 // asked for); any other id is not found. thread/name/set echoes thread/name/updated. skills/list lists a user, a repo and
-// a disabled skill; review/start replays the turn as turn/start does. Each thread/start makes th-<n>, th-1 first;
+// a disabled skill; review/start replays the turn as turn/start does. Each thread/start makes th-<n>, th-1 first; thread/fork answers th-fork;
 // turn/interrupt ends the turn (turn/completed, interrupted). thread/backgroundTerminals/terminate kills a terminal the
 // turn started: its item/completed, failed with exit code 143.
 import { appendFileSync } from "node:fs";
@@ -13,7 +13,7 @@ const all = (await Bun.file(join(import.meta.dir, process.env.FAKE_CODEX_TURN ??
 const turn = process.env.FAKE_CODEX_TURN ? all : all.filter((l) => JSON.parse(l).id === undefined);
 const pages: { nextCursor: string | null }[] = await Bun.file(join(import.meta.dir, "codex-models.json")).json();
 const results: Record<string, unknown> = {
-  initialize: {}, "thread/start": { thread: { id: "th-1" }, model: process.env.FAKE_CODEX_MODEL }, "thread/resume": { thread: { id: "th-1" } }, "turn/start": { turn: { id: "tu-1" } },
+  initialize: {}, "thread/start": { thread: { id: "th-1" }, model: process.env.FAKE_CODEX_MODEL }, "thread/resume": { thread: { id: "th-1" } }, "thread/fork": { thread: { id: "th-fork" } }, "turn/start": { turn: { id: "tu-1" } },
   "review/start": { turn: { id: "tu-1" }, reviewThreadId: "th-1" },
   "skills/list": {
     data: [{ cwd: "/x", errors: [], skills: [

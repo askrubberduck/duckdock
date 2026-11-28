@@ -478,6 +478,7 @@ export const PARAMS = {
     fast: rule<boolean | null>('true, false or null', (v) => v === null || typeof v === 'boolean').optional(),
     plan: rule<boolean | null>('true, false or null', (v) => v === null || typeof v === 'boolean').optional(),
     readOnly: bool.optional(), // a subchat's (Session.readOnly): its agent restarts with it
+    aside: rule<false>('false', (v) => v === false).optional(), // Keep: an aside becomes a plain subchat
     // A bad key is the table's: its path would end in it, empty or 200+ characters.
     options: z
       .record(z.string(), orNull('a non-empty string', nonEmpty200), { error: 'a table of strings or nulls' })
@@ -493,7 +494,14 @@ export const PARAMS = {
     ).optional(),
   }).refine((p) => p.title !== undefined || p.handle !== undefined, { error: 'title or handle is needed' }),
   'session.rewind': P({ ...session, seq: num }), // the handler's eventAt says which seq
-  'session.fork': P({ ...rid, ...session, seq: num, newWorkspace: bool.optional(), sub: bool.optional() }),
+  'session.fork': P({
+    ...rid,
+    ...session,
+    seq: num,
+    newWorkspace: bool.optional(),
+    sub: bool.optional(),
+    ask: chars(1, MAX_SEND).optional(), // a /btw: the subchat's first message, sent in this call (Session.aside)
+  }).refine((p) => !p.ask || p.sub, { error: 'ask needs sub' }),
   'session.return': P({ ...rid, ...session, seq: num }),
   'session.import': P({
     ...rid,

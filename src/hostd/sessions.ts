@@ -86,6 +86,7 @@ export type Via = {
   // into a running turn too.
   queue?: true
   fromQueue?: { row: QueuedRow; steer?: true; handed: () => void }
+  receipt?: true // send awaits the agent's receipt, its failure a rejection: session.fork ask's, which then removes the aside
 }
 export type Ctx = Deps & {
   // The handlers one module calls of another's.
@@ -100,6 +101,7 @@ export type Ctx = Deps & {
         startedBy?: SessionId
         parent?: SessionId
         readOnly?: boolean
+        aside?: boolean
       },
     ): Promise<Session>
     send(p: Params<'session.send'>, via?: Via): Promise<{}>

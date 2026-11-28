@@ -1674,6 +1674,44 @@ button.run-line,
 .ask .actions {
   margin: 0;
 }
+/* /btw cards (panes/aside.tsx): an approval card's rule, the newest open, the older a row each */
+.asides {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: var(--sp-2) 0;
+}
+.aside-head,
+.aside-fold {
+  display: flex;
+  gap: var(--sp-1-5);
+  align-items: center;
+  color: var(--fg-muted);
+}
+.aside-head b,
+.aside-fold b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.aside-fold {
+  border-left: 2px solid var(--accent);
+  padding-left: var(--sp-3);
+}
+.aside-fold .link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.aside-f {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1-5);
+  align-items: center;
+}
+.aside-f input {
+  min-width: 160px;
+}
 .ask.strip {
   max-width: var(--composer-max);
   margin: 0 auto var(--sp-1);

@@ -51,7 +51,17 @@ type KeysModel = Pick<
   & Pick<Paste, 'onPaste' | 'pasteClip'>
   & Pick<
     Composer,
-    'atts' | 'attsRef' | 'compose' | 'drafts' | 'histKey' | 'inputRef' | 'quoteIn' | 'setAtts' | 'setBang'
+    | 'asideTo'
+    | 'atts'
+    | 'attsRef'
+    | 'compose'
+    | 'drafts'
+    | 'histKey'
+    | 'inputRef'
+    | 'quoteIn'
+    | 'setAsideTo'
+    | 'setAtts'
+    | 'setBang'
   > & { quoteSel: QuoteSel } & Pick<Acts, 'ACT'>
   & Pick<Slash, 'slashKey'>
   & Pick<Chat, 'lane' | 'laneBump' | 'pending' | 'quest'>
@@ -143,6 +153,8 @@ export function useKeys(m: KeysModel) {
     }
     // esc and tab in the composer are its slash popup's first (close, complete).
     if ((id === 'escape' || id === 'tab') && focus === 'composer' && !popRef.current && slashKey(id)) return true
+    // esc drops an aside's follow-up (its card's f): the composer sends to the chat again
+    if (id === 'escape' && focus === 'composer' && !popRef.current && m.asideTo) return (m.setAsideTo(null), true)
     // tab in an empty composer takes the agent's suggested next message (Session.suggestion), as in Claude Code
     const ta = inputRef.current,
       hint = cur?.session.suggestion

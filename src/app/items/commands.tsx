@@ -63,6 +63,7 @@ export type CommandItemsActions = {
   review: ChatActs['review']
   forkAt: ChatActs['forkAt']
   subAt: ChatActs['subAt']
+  btwDraft: () => void // "/btw " in the open chat's composer, focused
   openEditor: LinkActs['openEditor']
   settings: OpenSettings
   openFactory: OpenFactory
@@ -118,6 +119,7 @@ export const commandItems = (
     review,
     forkAt,
     subAt,
+    btwDraft,
     openEditor,
     settings,
     openFactory,
@@ -339,6 +341,13 @@ export const commandItems = (
       run: () => cur && subAt(cur),
       off: !cur || composing || !canSubchat(cur.session),
       keywords: 'subchat side question fork подчат',
+    },
+    {
+      id: 'btw',
+      label: t('cmd.btw'),
+      run: btwDraft,
+      off: !cur || composing || !canSubchat(cur.session),
+      keywords: 'btw side question aside побочный вопрос',
     },
     {
       id: 'fork',

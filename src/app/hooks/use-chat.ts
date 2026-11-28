@@ -2,7 +2,7 @@ import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } 
 
 import { canInterrupt, pendingApproval, pendingQuestion, state, type Slice } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { PermissionMode, Project } from '../../protocol.ts'
+import { canSubchat, type PermissionMode, type Project } from '../../protocol.ts'
 import { retryOf, retrySend } from '../chat-turns.ts'
 import type { TextBox } from '../chip-text.tsx'
 import {
@@ -113,7 +113,9 @@ export function useChat({
   const slash = useSlash(
     call,
     wsRow?.host.name,
-    composing ? { agent: pickSel.agent, ...(project && { project: project.id }) } : cur && { session: cur.session.id },
+    composing
+      ? { agent: pickSel.agent, ...(project && { project: project.id }) }
+      : cur && { session: cur.session.id, btw: canSubchat(cur.session) },
     text,
     setText,
   )

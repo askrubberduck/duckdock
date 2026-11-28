@@ -1411,12 +1411,20 @@ function codexSteps(t: CodexThread): Step[] {
 }
 
 // thread/fork through lastTurnId, through a short-lived app-server outside the project (as the importer's); the fork keeps
-// the turns' ids. o.signal (in o) kills that app-server.
+// the turns' ids. o.signal (in o) kills that app-server. An aside's fork is attached to its source (experimental): stored,
+// so the chat's own app-server resumes it, but hidden from codex's lists and duckdock's import. Not ephemeral: that
+// thread lives only in the app-server that made it.
 export const fork: NonNullable<AdapterFactory['fork']> = (src, o) =>
   withAppServer({ ...o, cwd: os.homedir() }, async (call) => ({
     resume: parse(
       CX.thread,
-      await call('thread/fork', { threadId: src.resume, lastTurnId: src.at, cwd: o.cwd, excludeTurns: true }),
+      await call('thread/fork', {
+        threadId: src.resume,
+        lastTurnId: src.at,
+        cwd: o.cwd,
+        excludeTurns: true,
+        ...(o.aside && { attachToSource: true }),
+      }),
       'codex thread/fork',
     ).thread.id,
   }))

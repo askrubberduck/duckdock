@@ -15,6 +15,7 @@ import {
   codexReview,
   codexUsage,
   decisionReply,
+  fork as codexFork,
   listCommands as listCodexCommands,
   listModels as listCodexModels,
   listUsage as codexListUsage,
@@ -1036,4 +1037,21 @@ describe('todos', () => {
       },
     ])
   })
+})
+
+test("an aside's fork attaches to its source (thread/fork attachToSource); a plain fork does not", async () => {
+  const dir = await temp(),
+    log = join(dir, 'log')
+  const forked = (aside?: boolean) =>
+    withFake('fake-codex.ts', () =>
+      codexFork({ resume: 'th-1', at: 'tu-1' }, { cwd: dir, env: { FAKE_CODEX_LOG: log }, ...(aside && { aside }) }),
+    )
+  expect(await forked(true)).toEqual({ resume: 'th-fork' })
+  await forked()
+  const sent = (await Bun.file(log).text())
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l))
+    .filter((m) => m.method === 'thread/fork')
+  expect(sent.map((m) => m.params.attachToSource)).toEqual([true, undefined])
 })

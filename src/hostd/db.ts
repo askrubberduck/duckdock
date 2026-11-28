@@ -340,6 +340,7 @@ export function openDb(home: string) {
       ...(o.itemReviewOf && { itemReviewOf: o.itemReviewOf }),
       ...(o.parent && { parent: o.parent }),
       ...(o.readOnly && { readOnly: true }),
+      ...(o.aside && { aside: true }),
       ...(r.context && { context: JSON.parse(r.context) }),
       ...(r.todos && { todos: JSON.parse(r.todos) }),
       ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
@@ -635,6 +636,10 @@ export function openDb(home: string) {
     // setProjectName and setProjectRanks are their only writers (settings.ts's snapshot gate; another connection's show
     // in PRAGMA data_version).
     settingsRev: () => settingsRev,
+    // An aside's answer (Session.reply, as stored): its own last assistant text after its fork point, not its parent's
+    // copied before it.
+    asideReply: (id: SessionId) =>
+      db.query<{ seq: number; text: string }, Bind>(ASIDE_REPLY_SQL).get(id, id) ?? undefined,
     // session.create's settings layer (env/model/effort), kept for every later adapter start.
     sessionOpts: (id: SessionId): SessionOpts =>
       JSON.parse(
@@ -838,6 +843,7 @@ type SessionOpts = {
   itemReviewOf?: SessionId
   parent?: SessionId // session.fork sub
   readOnly?: boolean
+  aside?: boolean // session.fork ask
 }
 // The project's factory switches (factory.ts switches): halted (factory.halt: when and by whom); paused: its autopass (rules and the
 // product's verdicts taking effect by themselves), after blocks blocked decisions in a row (factory.resume).
@@ -874,6 +880,12 @@ type Scopes = {
 export type TodoNotes = Record<string, { comment: string; text: string }>
 
 const SAID: ReadonlySet<string> = new Set(['assistant_text'])
+const ASIDE_REPLY_SQL = `
+  SELECT seq, json_extract(payload, '$.text') AS text FROM events
+  WHERE session_id = ? AND type = 'assistant_text' AND ${OWN}
+    AND seq > coalesce((SELECT max(seq) FROM events WHERE session_id = ? AND type = 'forked'), 0)
+  ORDER BY seq DESC LIMIT 1
+`
 const hex = (bytes: number) => randomBytes(bytes).toString('hex')
 export const newProjectId = () => asProjectId(hex(4))
 export const newWorkspaceId = () => asWorkspaceId(hex(4))

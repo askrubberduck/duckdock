@@ -2,6 +2,7 @@ import { liveEvents } from '../hostd/handoff.ts'
 // UI state (TUI and web app): host/session rows from the client, events per session, what each chat has seen.
 import { t, tn } from '../i18n/index.ts'
 import {
+  type SessionId,
   isKind,
   LIVE_CAP,
   midTurn,
@@ -483,9 +484,22 @@ export function subagentBrief(evs: SessionEvent[], a: BgTask) {
     out = r?.type === 'tool_result' ? report(r.output).trim() : ''
   return [a.description.trim() && t('sub.agentTask', { task: a.description }), out].filter(Boolean).join('\n\n')
 }
-// A chat's live subchats, oldest first (hostd lists by creation).
+// A chat's live subchats, oldest first (hostd lists by creation). An aside (Session.aside) is not one: its card shows it.
 export const subchatsOf = (h: Pick<HostState, 'sessions'>, id: string) =>
-  h.sessions.filter((s) => s.parent === id && !s.archivedAt)
+  h.sessions.filter((s) => s.parent === id && !s.aside && !s.archivedAt)
+// A chat's live asides (/btw), oldest first: the cards under its transcript.
+export const asidesOf = (h: Pick<HostState, 'sessions'>, id: string) =>
+  h.sessions.filter((s) => s.parent === id && s.aside && !s.archivedAt)
+// A chat's newest live event (a fork's or an aside's point); its events not loaded yet are read first.
+export const lastLive = (call: Client['call'], host: string, session: SessionId, k: Key) =>
+  Promise.resolve(state.events.get(k) ?? call(host, 'session.events', { session, since: 0 })).then(
+    (evs) => liveEvents(evs).at(-1)?.seq,
+  )
+// A composer text that is a /btw: its question ('' for a bare /btw, which sends nothing); null: not one.
+export const btwOf = (text: string) => {
+  const m = /^\/btw(?:\s+([\s\S]*))?$/.exec(text.trim())
+  return m ? (m[1] ?? '').trim() : null
+}
 // A checker's name beside the chat it checks: its title less that chat's (hostd titles it "review r2: <title>").
 export const checkTitle = (s: Session, of?: Session) =>
   (of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id

@@ -76,6 +76,7 @@ export function subChat(m: SubChatModel, a: SubChatActions) {
       composerEl,
       pendingSend: s.pendingSend,
       beside: true,
+      asides: undefined, // the open chat's, not the subchat's
     },
     {
       ...a.body,

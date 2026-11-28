@@ -68,6 +68,7 @@ import {
 } from '../transcript.tsx'
 import { C, Click, prsOf } from '../views.tsx'
 import { Working } from '../working.tsx'
+import { asideLines, asideRows } from './aside.tsx'
 
 function RunText({ line, room }: { line: RunLine; room: number }) {
   const age = useElapsed(line.startedAt)
@@ -500,6 +501,7 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
     | 'onText'
     | 'plan'
     | 'pendingSends'
+    | 'asideTo'
     | 'quotes'
     | 'sending'
     | 'slashErr'
@@ -518,6 +520,7 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
 // model, effort: what the chat runs, for its status line (transcriptView's).
 export function composerView(m: ComposerViewModel) {
   const {
+    asideTo,
     asking,
     atts,
     bang,
@@ -605,6 +608,7 @@ export function composerView(m: ComposerViewModel) {
     const qShown = queued.slice(0, 3),
       qMore = Math.max(0, queued.length - qShown.length),
       qRows = queued.length || qPending ? 1 + qShown.length + (qMore ? 1 : 0) + (qPending ? 1 : 0) : 0
+    const card = asking || questing ? [] : asideLines(cur.host, cur.session.id, mainW - 6, asideTo)
     const pics = atts.get(cur.key) ?? [],
       quoted = quotes.get(cur.key),
       first = (s: string) => s.split('\n').find((l) => l.trim()) ?? s,
@@ -615,6 +619,7 @@ export function composerView(m: ComposerViewModel) {
         + (pics.length ? 1 : 0)
         + (lostHere.length ? 1 : 0)
         + (cur.session.parent && !(asking || questing) ? 1 : 0)
+        + card.length
         + (todos ? 1 : 0)
         + qRows
         + run.lines.length
@@ -784,6 +789,7 @@ export function composerView(m: ComposerViewModel) {
               </text>
             </Click>
           )}
+          {asideRows(card)}
           {cur.session.parent && (
             <text
               height={1}

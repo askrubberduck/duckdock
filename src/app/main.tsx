@@ -24,6 +24,7 @@ import {
   state,
   subagentBrief,
   subchatsOf,
+  asidesOf,
   wsLabel,
   type Key,
   msg,
@@ -88,6 +89,7 @@ import { hostBrowsing, lab, offHosts, peekStatus, type Slot, syncLoadout } from 
 import { ok } from './notices.ts'
 import { remoteBoot, stillPairs } from './pair.tsx'
 import type { PanelTab } from './panel.tsx'
+import { asideCards } from './panes/aside.tsx'
 import { type BarActions, type BarModel, mainBar } from './panes/bar.tsx'
 import {
   chatBanners,
@@ -985,6 +987,7 @@ function App({ client }: { client: Client }) {
       review,
       forkAt,
       subAt,
+      btwDraft: () => (setText('/btw '), input.current?.focus()),
       openEditor,
       settings,
       openFactory,
@@ -1071,6 +1074,12 @@ function App({ client }: { client: Client }) {
     localSt,
     composerEl,
     pendingSend,
+    asides:
+      cur
+      && asideCards(
+        { host: cur.host.name, asides: asidesOf(cur.host, cur.session.id), connected: cur.host.connected },
+        { call, open: (k) => sub.open(cur.key, k) },
+      ),
   }
   const chatBodyActs: ChatBodyActions = {
     call,

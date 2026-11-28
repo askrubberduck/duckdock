@@ -381,6 +381,8 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
                 ...(c.opts.factory === true && { factory: true }),
                 ...(c.opts.parent && ids.has(c.opts.parent) && { parent: ids.get(c.opts.parent) }),
                 ...(c.opts.readOnly === true && { readOnly: true }), // a subchat stays read-only, its parent gone too
+                // an aside stays one with its parent; without it, no card shows it: a plain subchat
+                ...(c.opts.aside === true && c.opts.parent && ids.has(c.opts.parent) && { aside: true }),
               },
             )
             for (const e of c.events) db.insertEvent(id, remap(e))
@@ -484,7 +486,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           { workspace, agent: src.agent, permission: src.permission, ...opts, plan: !p.sub && !!opts.plan },
           check,
           p.sub
-            ? { handoffFrom: src.id, parent: src.id, readOnly: true }
+            ? { handoffFrom: src.id, parent: src.id, readOnly: true, ...(p.ask && { aside: true }) }
             : { handoffFrom: src.id, title: forkTitle(src.title), factory: opts.factory },
         )
       let s: Session
@@ -502,6 +504,13 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       const model = modelOf(src, copied)
       seed(s.id, copied, { type: 'forked', from: src.id, at: p.seq, agent: src.agent, ...(model && { model }) })
       if (!p.sub) mods().append(src.id, { type: 'handoff', to: s.id, agent: s.agent }) // a subchat leaves its parent's log alone
+      if (p.ask)
+        try {
+          await mods().api.send({ session: s.id, text: p.ask }, { receipt: true })
+        } catch (e) {
+          await mods().api.remove({ session: s.id }) // no empty aside stays
+          throw e
+        }
       return mods().api.changed(s.id)
     },
     workspaceExport: exportWorkspace,

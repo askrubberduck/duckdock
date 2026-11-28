@@ -465,6 +465,7 @@ export function App({ deps }: { deps: AppDeps }) {
     inputRef: comp.inputRef,
     onText: comp.onText,
     setDraft: comp.setDraft,
+    setAsideTo: comp.setAsideTo,
   })
   const actsWs = wsActs({
     call,
@@ -1008,6 +1009,8 @@ export function App({ deps }: { deps: AppDeps }) {
     pasteClip: paste.pasteClip,
     atts: comp.atts,
     attsRef: comp.attsRef,
+    asideTo: comp.asideTo,
+    setAsideTo: comp.setAsideTo,
     compose: comp.compose,
     drafts: comp.drafts,
     histKey: comp.histKey,
@@ -1083,6 +1086,7 @@ export function App({ deps }: { deps: AppDeps }) {
             submit: comp.submit,
             sending: comp.sending,
             pendingSends: comp.pendingSends,
+            asideTo: comp.asideTo,
             lostHere: actsChat.lostHere,
             openQueue: actsChat.openQueue,
             usageLimit: actsChat.usageLimit,

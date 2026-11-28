@@ -20,6 +20,7 @@ import { asChannelId, asSessionId } from '../../ids.ts'
 import { canSubchat, chatNames, feedOffBy, humanIn, liveIn, outOfFeed, tagsIn } from '../../protocol.ts'
 import {
   ACTIVITY,
+  ASIDE_REPLY,
   BOARD_PAGE,
   cleanName,
   CODEX_PLAN,
@@ -99,12 +100,17 @@ function derive(s: Session, evs: SessionEvent[]) {
         : undefined
   const pending = waiting(evs).length
   const agentOpen = evs.findLast((e) => e.type === 'forked' || e.type === 'user')?.type === 'forked' // hostd's
-  for (const k of ['activeAt', 'said', 'approval', 'question', 'pending', 'agentOpen'] as const) delete s[k]
+  for (const k of ['activeAt', 'said', 'reply', 'approval', 'question', 'pending', 'agentOpen'] as const) delete s[k]
   Object.assign(s, {
     ...(pending && { pending }),
     ...(agentOpen && { agentOpen: true }),
     ...(active !== undefined && { activeAt: active }),
     ...(said?.type === 'assistant_text' && { said: saidOf(said.text) }),
+    ...(s.aside
+      && said?.type === 'assistant_text'
+      && said.seq > (evs.findLast((e) => e.type === 'forked')?.seq ?? 0) && {
+        reply: { text: said.text.slice(0, ASIDE_REPLY), seq: said.seq },
+      }), // its own answer, not its parent's copied before its fork (hostd's)
     ...(approval && { approval }),
     ...(question && { question }),
   })
@@ -906,6 +912,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (!log.get(src.id)?.some((e) => e.seq === p.seq)) throw new Error(`seq must be an event of session ${src.id}`)
       if (p.sub && p.newWorkspace) throw new Error("a subchat stays in its parent's workspace")
       if (p.sub && !canSubchat(src)) throw new Error('a factory chat or a subchat has no subchats')
+      if (p.ask && !p.sub) throw new Error('ask needs sub') // hostd's schema, before anything is made
       const w = p.newWorkspace
         ? cx.call(host, 'workspace.create', { project: src.workspace.projectId, mode: 'worktree' })
         : src.workspace
@@ -918,7 +925,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         fast: src.fast,
         ...(p.sub && { plan: false }),
       })
-      if (p.sub) Object.assign(s, { parent: src.id, readOnly: true })
+      if (p.sub) Object.assign(s, { parent: src.id, readOnly: true, ...(p.ask && { aside: true }) })
       else s.title = src.title.endsWith(' · fork') ? src.title : `${src.title} · fork`
       s.handoffFrom = src.id
       log.set(
@@ -931,6 +938,13 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       s.lastSeq = p.seq
       push(host, s.id, { type: 'forked', from: src.id, at: p.seq, agent: src.agent, model: modelNow(host, src.id) })
       if (!p.sub) push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
+      if (p.ask)
+        try {
+          cx.call(host, 'session.send', { session: s.id, text: p.ask })
+        } catch (e) {
+          cx.call(host, 'session.remove', { session: s.id }) // no empty aside stays, as hostd
+          throw e
+        }
       return s
     },
     'workspace.history': (host, p) => {
@@ -975,6 +989,12 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     'session.configure': (host, p) => {
       const { s } = find(host, p.session)
+      if (p.aside === false) {
+        if (Object.keys(p).some((k) => k !== 'session' && k !== 'aside')) throw new Error('aside changes alone')
+        delete s.aside
+        emit(row(host, s))
+        return s
+      }
       if (p.permission && !p.agent) throw new Error('permission changes only with agent')
       if (p.agent && !s.agentOpen)
         throw new HostError('refused', "a chat's agent changes only before its first message after a fork")
