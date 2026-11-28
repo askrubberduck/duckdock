@@ -270,6 +270,28 @@ test("background ends: an agent's or command's second result is an entry of its 
     const d = ts[1]!.items[0]!
     expect(d.k === 'done' && [d.call?.name, d.e.output]).toEqual([name, 'finished'])
   }
+  // an end that came while idle joins the turn claude starts for it: the command's folds with its steps, no lone turn
+  const idle = groupTurns(
+    evs(
+      { type: 'turn_start', turn: 1 },
+      { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'sleep 20', description: 'Wait for CI' } },
+      res('b'),
+      { type: 'turn_end', turn: 1 },
+      { type: 'tool_result', id: 'b', output: 'finished', isError: false },
+      { type: 'turn_start', turn: 2 },
+      call('r', 'Read'),
+      res('r'),
+      { type: 'turn_end', turn: 2 },
+    ),
+  )
+  const [g] = collapse(idle[1]!)
+  expect([idle.length, g?.k === 'group' && g.steps.map((s) => [s.title, s.preview])]).toEqual([
+    2,
+    [
+      ['Background task', 'Wait for CI'],
+      ['Read', 'r'],
+    ],
+  ])
   // a command's end folds among its turn's steps and counts as no tool use; a subagent's report stays a row
   const [, t] = groupTurns(
     evs(

@@ -210,7 +210,8 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       continue
     }
     if (e.type === 'turn_start') {
-      if (live && !cur!.started && cur!.items.every((i) => i.k === 'user'))
+      // a background end that came while idle (claude's task_notification) joins the turn it starts
+      if (live && !cur!.started && cur!.items.every((i) => i.k === 'user' || i.k === 'done'))
         Object.assign(cur!, { started: true, n: e.turn, start: e.ts })
       else {
         const dead = live && cur!.started ? cur! : undefined

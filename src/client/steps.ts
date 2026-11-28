@@ -161,7 +161,9 @@ export function stepOf(
         ? (str(o.args) ?? '')
         : instruction
           ? instruction
-          : where || change?.path || toolArg(name, input),
+          : kind === 'shell' && str(o.description)
+            ? '' // its name says it; the open row shows the command
+            : where || change?.path || toolArg(name, input),
   )
   return {
     kind,
@@ -256,7 +258,9 @@ export const doneStep = (call: CallLike, r: Pick<Result, 'output' | 'isError'>):
   kind: 'shell',
   glyph: MARK_LOOK.bg.glyph,
   title: doneTitle(call.name),
-  preview: oneLine(toolArg(call.name, call.input)),
+  preview: oneLine(
+    str((call.input as { description?: unknown } | null)?.description) ?? toolArg(call.name, call.input),
+  ),
   isError: r.isError,
   change: null,
   done: true,

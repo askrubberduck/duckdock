@@ -143,7 +143,7 @@ test('claude Edit, Write and MultiEdit count their lines; a description is the t
     ['edit', 'Write', 'b.ts', false, '', '+3 -0', 1000],
     ['edit', 'Update', 'c.ts', false, '', '+2 -3', 1000],
     ['edit', 'Update', 'd.ts:1', false, '', '+450 -1', 1000],
-    ['shell', 'Confirm drafts', 'gh pr view 1151 --json isDraft', false, '', '', 1000],
+    ['shell', 'Confirm drafts', '', false, '', '', 1000], // its name alone: the open row shows the command
     ['skill', 'pr-body', 'draft', false, '', '', 1000],
     ['mcp', 'github - get_pr (MCP)', 'n: 1', false, '', '', 1000],
     ['search', 'Grep', 'logger', false, '', '', 1000],
@@ -171,11 +171,10 @@ test("recorded edit turns: each agent's edit and write count their lines; codex'
 })
 
 test('titles, previews and error lines are one line: \\r ends a line, control characters become spaces', () => {
-  const s = stepOf(
-    { name: 'Bash', input: { command: 'echo\ta\rrm -rf /', description: '\r\nRun\x1b[31m tests\r\nsecond' } },
-    { output: 'Exit code 2\r\x1b[0mmore', isError: true },
-  )
-  expect([s.title, s.preview, s.error]).toEqual(['Run [31m tests', 'echo a', 'Exit code 2'])
+  const r = { output: 'Exit code 2\r\x1b[0mmore', isError: true }
+  const s = stepOf({ name: 'Bash', input: { description: '\r\nRun\x1b[31m tests\r\nsecond' } }, r)
+  const c = stepOf({ name: 'Bash', input: { command: 'echo\ta\rrm -rf /' } }, r)
+  expect([s.title, c.preview, s.error]).toEqual(['Run [31m tests', 'echo a', 'Exit code 2'])
 })
 
 test('codex: an added or deleted file is its content whatever it holds (an @@ line too); empty, it has no lines', () => {
