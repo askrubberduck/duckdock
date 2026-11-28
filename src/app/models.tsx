@@ -17,7 +17,16 @@ import {
   type Slot,
 } from '../client/models.ts'
 import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
-import { loadModels, loadUsage, needStatus, peekModels, peekStatus, useDomainValue, useUp } from '../client/scope.ts'
+import {
+  loadModels,
+  loadUsage,
+  needStatus,
+  peekModels,
+  peekStatus,
+  useDomainValue,
+  useHostReads,
+  useUp,
+} from '../client/scope.ts'
 import { changed, notify, msg, notifyError } from '../client/store.ts'
 import type { Client, SelfUpdate } from '../client/types.ts'
 import { optionName, t } from '../i18n/index.ts'
@@ -122,6 +131,7 @@ export function unavailable(
 // the composer's workspace; Settings lists the home).
 export function useAvailability(call: Call, host: string | undefined, on = true, project?: ProjectId) {
   useSlice(COLD)
+  useHostReads()
   const slots = loadout()
   const up = useUp(host)
   useEffect(() => {

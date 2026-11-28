@@ -101,7 +101,8 @@ export function loadModels(call: Client['call'], host: string, agent: AgentKind,
   if (listing.has(f) || (x && at < x.until) || (e && !e.up && e.downSince > 0)) return
   const n = ++readN
   listing.set(f, n)
-  queueMicrotask(() => void scope.emit('hosts.asked').catch(report)) // the readers show it under way
+  // the readers show it under way; an answer that already went out clears it, so it is not marked after
+  queueMicrotask(() => listing.get(f) === n && void scope.emit('hosts.asked', { host, key }).catch(report))
   // a read from before a reset, or overtaken, lands nowhere
   const put = (x: { r?: { models: ModelInfo[]; options?: AgentOption[]; error?: string }; err?: string }) =>
     listing.get(f) === n
@@ -119,7 +120,8 @@ export function peekModels(
   project?: ProjectId,
 ): { models: ModelInfo[]; options?: AgentOption[]; error?: string } | null | undefined {
   const x = scope.read('hosts').by[host]?.models[keyOf(agent, project)]
-  const asked = listing.has(`${host}/${keyOf(agent, project)}`)
+  // listing: a read asked in this render, before its mark lands
+  const asked = !!x?.asking || listing.has(`${host}/${keyOf(agent, project)}`)
   if (!x) return asked ? null : undefined
   if (!x.models) return asked ? null : { models: [], ...(x.error && { error: x.error }) }
   return { models: x.models, ...(x.options && { options: x.options }), ...(x.error && { error: x.error }) }
@@ -134,6 +136,10 @@ export const optionsOf = (call: Client['call'], host: string, agent: AgentKind, 
   peekModels(host, agent, project)?.options ?? []
 )
 export const peekUpdates = (host: string) => scope.read('hosts').by[host]?.updates ?? undefined
+// The hosts' answers that the peek reads above return: a component whose render peeks subscribes with this. A load
+// tick keeps these references, so it renders nothing.
+export const useHostReads = () =>
+  useDomainValue('hosts', (s) => Object.values(s.by).flatMap((e) => [e.status, e.updates, e.models]))
 
 // A host's settings as last read, read again as host or connected changes; err: the last read's failure while none is
 // known.

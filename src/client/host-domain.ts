@@ -42,8 +42,15 @@ export type HostEntry = {
   fails: Record<string, number> // failed reads in a row, by what: settings, status, usage/<agent>, models/<agent/project>
   okAt: Record<string, number> // when each last answered
 }
-// An agent's listing: models null till one landed; error: a failure while none did; until: when to ask again.
-export type Listing = { models: ModelInfo[] | null; options?: AgentOption[]; error?: string; until: number }
+// An agent's listing: models null till one landed; error: a failure while none did; until: when to ask again;
+// asking: a read went out and its answer has not landed.
+export type Listing = {
+  models: ModelInfo[] | null
+  options?: AgentOption[]
+  error?: string
+  until: number
+  asking?: true
+}
 type HostsState = { by: Record<string, HostEntry> }
 type One = { host: string; kind: LoadKind }
 type HostsActions = {
@@ -63,7 +70,7 @@ type HostsActions = {
     r?: { models: ModelInfo[]; options?: AgentOption[]; error?: string }
     err?: string
   }>
-  asked: Reduce // a read went out: its readers show it under way (scope.on); nothing folds
+  asked: Reduce<{ host: string; key: string }> // a listing's read went out: its readers show it under way
   reset: Reduce
 }
 
@@ -269,7 +276,16 @@ export const hosts = defineDomain('hosts', [], {
         return { models: { ...e.models, [key]: l }, fails }
       }),
     ),
-    asked: reduce({}),
+    asked: reduce((s, { input: { host, key } }) =>
+      put(s, host, (e) => {
+        const was = e.models[key]
+        return off(e) || was?.asking
+          ? undefined
+          : {
+              models: { ...e.models, [key]: was ? { ...was, asking: true } : { models: null, until: 0, asking: true } },
+            }
+      }),
+    ),
     reset: reduce({ by: {} }),
   },
   watch: {
