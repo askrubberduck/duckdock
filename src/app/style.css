@@ -8288,7 +8288,8 @@ html:is(.phone, .tablet) {
   background: var(--surface-1);
 }
 html.phone {
-  --band: calc(49px + var(--inset-b));
+  background: var(--bg);
+  --band: 0px;
 }
 html.tablet {
   --band: calc(var(--touch) + var(--inset-b));
@@ -8297,7 +8298,7 @@ html.tablet {
 html:is(.phone, .tablet).kb {
   --band: 0px;
 }
-/* under the band: the tab bar or the status bar stays below */
+/* under the band: the status bar stays below on a tablet; on a phone the app pads the home bar itself */
 html:is(.phone, .tablet) :is(.app, .settings-screen) {
   position: fixed;
   top: var(--vvt, 0px);
@@ -8307,9 +8308,8 @@ html:is(.phone, .tablet) :is(.app, .settings-screen) {
   height: auto;
   padding: var(--safe-t) var(--safe-r) 0 var(--safe-l);
 }
-/* the strip under the notch in the colour of the bar below it: no seam for iOS's status-bar fade to show */
-html.phone .app.pane-list:not(.on-work) {
-  background: var(--surface-1);
+html.phone :is(.app, .settings-screen) {
+  padding-bottom: var(--inset-b);
 }
 html:is(.phone, .tablet.slim) .settings-screen {
   background: linear-gradient(var(--surface-1), var(--surface-1)) top / 100% var(--safe-t) no-repeat var(--bg);
@@ -8381,8 +8381,20 @@ html.kb .frame-probe {
   bottom: auto;
   height: calc(var(--vvh, 100dvh) - var(--safe-t));
 }
-/* the tablet's drawers, in the columns box (.app) between the notch and the status bar: each pads its side edge only.
-   The left one from the top, the right one under the main bar. */
+/* the phone's and narrow tablet's drawers, in the columns box (.app): each pads its side edges only.
+   The phone's left drawer runs edge-to-edge vertically, padding the notch and home bar; the tablet's sits between the
+   notch and the status bar, its right one under the main bar. */
+html.phone .app > .side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  padding: var(--safe-t) 0 var(--inset-b) var(--safe-l);
+}
+html.phone .drawer-scrim {
+  position: absolute;
+  inset: 0;
+}
 html.tablet.slim .app > .side {
   position: absolute;
   top: var(--safe-t);
@@ -8427,11 +8439,7 @@ html.tablet .modal-bg {
 html.tablet .modal {
   max-height: min(70vh, calc(100% - var(--sp-6)));
 }
-/* the band: the tab bar, its height the reserve (its 1 px top border inside), the home bar and the sides inside it */
-html.phone .tabbar {
-  height: var(--band);
-  padding: 0 var(--safe-r) var(--inset-b) var(--safe-l);
-}
+/* the tablet's bottom band: the status bar, its height the reserve, the home bar and the sides inside it */
 html.tablet .statusbar {
   height: var(--band);
   padding: 0 max(var(--sp-2), var(--safe-r)) var(--inset-b) max(var(--sp-2), var(--safe-l));
@@ -8440,15 +8448,15 @@ html.tablet .statusbar {
 html:is(.phone, .tablet) .toasts {
   top: calc(var(--vvt, 0px) + var(--safe-t) + var(--sp-1));
   right: max(var(--sp-2), var(--safe-r));
-  max-height: calc(100% - var(--vvt, 0px) - var(--safe-t) - var(--band) - 2 * var(--sp-1));
+  max-height: calc(100% - var(--vvt, 0px) - var(--safe-t) - max(var(--band, 0px), var(--inset-b)) - 2 * var(--sp-1));
   overflow-y: auto;
 }
 html.phone .toasts {
   left: max(var(--sp-2), var(--safe-l));
 }
-/* the update's offer above the band: full width on the phone */
+/* the update's offer above the band (or the home bar on a phone): full width on the phone */
 html:is(.phone, .tablet) .uptoast {
-  bottom: calc(var(--band) + var(--sp-2));
+  bottom: calc(max(var(--band, 0px), var(--inset-b)) + var(--sp-2));
   right: max(var(--sp-2), var(--safe-r));
 }
 /* the keyboard up: off, not over the composer */
@@ -8467,12 +8475,25 @@ html.phone .composer .chip-text {
 }
 /* The frame ends */
 
-/* The phone (DD-50, phone.tsx; the design's mobile-*.html), html.phone (phone.tsx QUERY: narrow, or a touch screen on
-   its side): one column at a time, the bottom tab bar, the phone's type (inputs 16 px: Safari does not zoom) and 44 px
-   touch targets. The desktop never matches. */
-.tabbar,
+/* The phone (DD-50, phone.tsx), html.phone (phone.tsx QUERY: narrow, or a touch screen on its side): the chat is the
+   primary screen, the sidebar opens over it as a left drawer, the right column opens as its own pane; inputs 16 px so
+   Safari does not zoom, and 44 px touch targets. The desktop never matches. */
 .phone-back {
   display: none;
+}
+.side-toggle {
+  position: relative;
+}
+.side-toggle.alert::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  pointer-events: none;
 }
 html.phone {
   --text-2xs: 11.5px;
@@ -8505,30 +8526,20 @@ html.phone.kb .chat-wrap {
   min-height: 0;
   overflow: hidden;
 }
-html.phone.kb .tabbar {
-  display: none;
-}
 html.phone .statusbar,
 html.phone .resizer,
 html.phone .app:not(.pane-side) > aside.right,
 html.phone .statusbar .hints {
   display: none !important;
 }
-html.phone .app.phone > .side {
-  width: 100% !important;
-  max-width: none;
-  border-right: 0;
-}
-html.phone .app.phone.pane-main > .side,
-html.phone .app.phone.on-work > .side,
-html.phone .app.phone.pane-list:not(.on-work) > .main {
-  display: none;
-}
 html.phone .app.phone > .main {
   min-width: 0;
 }
+html.phone .subpane {
+  inset: var(--safe-t) var(--safe-r) var(--inset-b) var(--safe-l);
+}
 /* the right column a pane of its own: full width, the panel over the dock, half and half (a folded dock: its tab row) */
-html.phone .app.phone.pane-side > :is(.side, .main) {
+html.phone .app.phone.pane-side > .main {
   display: none;
 }
 html.phone .app.phone.pane-side > aside.right {
@@ -8641,48 +8652,6 @@ html.phone .composer .box-row .hint:not(.shell-hint) {
 html.phone .phone-back {
   display: inline-flex;
   flex: none;
-}
-html.phone .tabbar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: var(--z-screen);
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  border-top: 1px solid var(--border);
-  background: var(--surface-1);
-}
-html.phone .tabbar button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 3px;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--fg-muted);
-  font-size: 11px;
-  font-weight: 500;
-}
-html.phone .tabbar button .icon {
-  width: 24px;
-  height: 24px;
-}
-html.phone .tabbar button:hover {
-  background: none;
-}
-html.phone .tabbar button[aria-current="page"] {
-  color: var(--accent-text);
-}
-html.phone .tabbar .badge {
-  position: absolute;
-  top: 4px;
-  left: calc(50% + 6px);
-  background: var(--accent);
-  color: var(--accent-fg);
 }
 html:is(.phone, .tablet.slim) .settings-screen {
   flex-direction: column;
@@ -8904,21 +8873,22 @@ html.tablet .app > .side {
   max-width: none;
 }
 /* the drawers under every full-screen layer (settings, a board: --z-screen and up), over the columns' own content */
-html.tablet.slim .app > .side {
+html:is(.phone, .tablet.slim) .app > .side {
   z-index: calc(var(--z-screen) - 1);
   width: min(320px, 85vw) !important;
+  max-width: none;
   transform: translateX(-100%);
   visibility: hidden;
   transition:
     transform var(--dur) var(--ease),
     visibility var(--dur);
 }
-html.tablet.slim .app.l-open > .side {
+html:is(.phone, .tablet.slim) .app.l-open > .side {
   transform: none;
   visibility: visible;
   box-shadow: var(--shadow-dialog);
 }
-html.tablet .drawer-scrim {
+html:is(.phone, .tablet) .drawer-scrim {
   z-index: calc(var(--z-screen) - 2);
   background: var(--overlay);
 }

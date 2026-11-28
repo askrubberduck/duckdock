@@ -105,6 +105,7 @@ export function Factory({
   fv = 'floor',
   go,
   close,
+  nav,
   openChat,
   openTicket,
   setUp,
@@ -117,6 +118,7 @@ export function Factory({
   fv?: FactoryView
   go: (fv: FactoryView) => void
   close: () => void
+  nav?: ReactNode
   openChat: (host: string, s: Session) => void
   openTicket?: (key: string) => void
   setUp: SetUp
@@ -643,6 +645,7 @@ export function Factory({
         className="bar work-bar ff-top"
         data-tauri-drag-region
       >
+        {nav}
         <b className="ttl">{t('factory.title')}</b>
         <div
           className="annr"

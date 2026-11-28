@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The main area's bar: the crumb with the workspace's menu, the chat tab row and the panel toggles; in the chats layout
 // (chatsView) no chat tabs: the crumb names the project and the chat, its workspace's branch and git summary beside it.
-import type { Dispatch, SetStateAction } from 'react'
+import type { Dispatch, ReactNode, SetStateAction } from 'react'
 
 import { renameChat, renameValue } from '../../client/ducks.ts'
 import { ago, chatMark, checkOf, checkTitle, isUnread, lastActive, rows, wsLabel } from '../../client/store.ts'
@@ -13,7 +13,6 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { useChanges } from '../changes.tsx'
 import { ChatHistory } from '../chat-history.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
-import type { Cmd } from '../items/palette.tsx'
 import type { SidebarMenus } from '../items/sidebar.tsx'
 import { kbd } from '../keys.ts'
 import type { MenuOn } from '../main.tsx'
@@ -30,7 +29,7 @@ export type BarModel = {
   allOpen: boolean
   renaming: string | null
   phone: boolean
-  leftOpen: boolean
+  nav: ReactNode // the sidebar's toggle (main.tsx), the full-screen pages' too
   rightOpen: boolean
   wsKey: string | null
   wsRow: WsRow | undefined
@@ -49,7 +48,6 @@ export type BarActions = {
   setView: Dispatch<SetStateAction<string>>
   setAllOpen: Dispatch<SetStateAction<boolean>>
   setRenaming: Dispatch<SetStateAction<string | null>>
-  setPane: Dispatch<SetStateAction<'list' | 'main' | 'side'>>
   toggleSide: () => void
   pinnedChat: (k: string) => boolean
   checked: (s: Session) => Session | undefined
@@ -61,7 +59,6 @@ export type BarActions = {
   remove: ChatActs['remove']
   projectSettings: (host: string, p: Project) => void
   newChat: () => void
-  cmd: (id: string) => Cmd
   menuOn: MenuOn
   wsMenu: SidebarMenus['wsMenu']
   chatMenu: (r: Row) => MenuItems
@@ -73,7 +70,7 @@ export const mainBar = (
     allOpen,
     renaming,
     phone,
-    leftOpen,
+    nav,
     rightOpen,
     wsKey,
     wsRow,
@@ -92,7 +89,6 @@ export const mainBar = (
     setView,
     setAllOpen,
     setRenaming,
-    setPane,
     toggleSide,
     pinnedChat,
     checked,
@@ -104,7 +100,6 @@ export const mainBar = (
     remove,
     projectSettings,
     newChat,
-    cmd,
     menuOn,
     wsMenu,
     chatMenu,
@@ -115,22 +110,7 @@ export const mainBar = (
       className="bar"
       data-tauri-drag-region
     >
-      {phone ? (
-        <IconButton
-          icon="arrowLeft"
-          className="phone-back"
-          label={t('phone.back')}
-          onClick={() => setPane('list')}
-        />
-      ) : (
-        <IconButton
-          icon="panelLeft"
-          className={`side-toggle${leftOpen ? ' on' : ''}`}
-          aria-pressed={leftOpen}
-          label={t('bar.left')}
-          onClick={cmd('sidebar').run}
-        />
-      )}
+      {nav}
       {wsRow
         && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
           // the crumb names the workspace; its ⋯ (and a right-click on it) is the workspace's menu, the sidebar row's
@@ -338,7 +318,7 @@ export const mainBar = (
           aria-pressed={phone ? undefined : rightOpen}
           disabled={!wsRow}
           label={t('bar.side')}
-          onClick={phone ? () => setPane('side') : toggleSide}
+          onClick={toggleSide}
         />
       </div>
     </div>

@@ -28,7 +28,6 @@ import { canAddWs, type Cmd } from './palette.tsx'
 export type CommandItemsModel = {
   view: string
   remoteBusy: Set<string>
-  phone: boolean
   rightOpen: boolean
   wsKey: string | null
   wsRow: WsRow | undefined
@@ -84,7 +83,6 @@ export const commandItems = (
   {
     view,
     remoteBusy,
-    phone,
     rightOpen,
     wsKey,
     wsRow,
@@ -209,7 +207,7 @@ export const commandItems = (
       off: !wsRow,
       keywords: 'diff review all changes',
     },
-    { id: 'sidebar', key: 'b', label: t('bar.left'), run: toggleLeft, off: phone },
+    { id: 'sidebar', key: 'b', label: t('bar.left'), run: toggleLeft },
     { id: 'panel', key: 'd', label: t('bar.side'), run: toggleSide, off: !wsRow },
     {
       id: 'dock',

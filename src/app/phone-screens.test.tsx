@@ -123,9 +123,9 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
 
   const L = await layout(SELECTORS, {
     report: `<div class="app phone on-work"><main class="main"></main>${report}</div>`,
-    diff: `<div class="app phone pane-main"><main class="main">${diff}</main></div>`,
-    composer: `<div class="app phone pane-main"><main class="main">${composer}</main></div>`,
-    composerKb: `<div class="app phone pane-main"><main class="main">${composer}</main></div>`,
+    diff: `<div class="app phone"><main class="main">${diff}</main></div>`,
+    composer: `<div class="app phone"><main class="main">${composer}</main></div>`,
+    composerKb: `<div class="app phone"><main class="main">${composer}</main></div>`,
     notifications,
   })
   for (const [k, x] of Object.entries(L)) expect([k, x.iw, x.sw]).toEqual([k, 390, 390])

@@ -19,7 +19,7 @@ import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { linkVia } from './modals.tsx'
 import { setLinks, syncLoadout } from './models.tsx'
 import { board, host, html, text, noDock, width } from './phone-harness.tsx'
-import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc, PhoneTabs } from './phone.tsx'
+import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { Settings } from './settings.tsx'
 import { asRemote } from './tauri.ts'
@@ -27,29 +27,6 @@ import { ctrled } from './term.tsx'
 import { TicketActs } from './work-ticket.tsx'
 
 afterEach(() => (width(1280), asRemote(false)))
-
-test('the tab bar: under 600 px; the factory first with what waits for you, only with its lab', () => {
-  width(390)
-  expect(isPhone()).toBe(true)
-  width(600)
-  expect(isPhone()).toBe(false)
-  const went: string[] = []
-  const bar = PhoneTabs({ on: 'work', go: (x) => void went.push(x), needs: 3, factory: true })
-  const tabs = all(bar).filter((e) => e.type === 'button')
-  expect(tabs.map((b) => text(b.props.children))).toEqual([
-    `${t('phone.tab.factory')}3`,
-    t('phone.tab.work'),
-    t('phone.tab.chats'),
-  ])
-  expect(tabs.map((b) => b.props['aria-current'])).toEqual([undefined, 'page', undefined])
-  tabs[2]!.props.onClick()
-  expect(went).toEqual(['chats'])
-  expect(
-    all(PhoneTabs({ on: 'chats', go() {}, needs: 0, factory: false }))
-      .filter((e) => e.type === 'button')
-      .map((b) => text(b.props.children)),
-  ).toEqual([t('phone.tab.work'), t('phone.tab.chats')])
-})
 
 test('Work at 390 px: the columns become chips, Needs you first; one column at a time; the desktop keeps its five', async () => {
   width(390)
@@ -577,21 +554,27 @@ test('the composer takes the focus on a touch device only in a new chat; a mouse
   expect([true, false].map((c) => focusOnOpen(false, c))).toEqual([true, true])
 })
 
-// The tablet's drawers (hooks/use-drawers.ts): its sidebar at 1024 px and over, a left drawer below; the right column a
-// drawer at any width; one at a time.
-test('a tablet: the sidebar stays when wide whatever ⌘B left; narrower a drawer that a scrim tap, a pick or a turn closes', async () => {
+// Touch drawers (hooks/use-drawers.ts): on a phone the sidebar is always a left drawer over a scrim and the right
+// column a pane; on a tablet the sidebar stays at 1024 px and over, a left drawer below, the right column a drawer at
+// any width; one at a time.
+test('phone and tablet drawers: left drawer over a scrim, one at a time, closed by a pick, scrim tap, overlay switch or turn', async () => {
+  width(390)
+  expect(isPhone()).toBe(true)
+  width(600)
+  expect(isPhone()).toBe(false)
   let d!: ReturnType<typeof useDrawers>
   const step = async (f?: () => void) => (f?.(), await r.settle())
   const doc = (globalThis as any).document
   ;(globalThis as any).document = { ...doc, documentElement: { dataset: {} } } // setPrefs applies its theme there
   setPrefs({ leftOpen: false })
   width(1180) // on its side
-  let overlaid = false
-  const r = await host(() => ((d = useDrawers('tablet', overlaid)), null))
+  let device: 'phone' | 'tablet' | 'desktop' = 'tablet',
+    overlay: unknown = null
+  const r = await host(() => ((d = useDrawers(device, overlay)), null))
   try {
-    expect([d.leftOpen, d.scrim]).toEqual([true, false]) // leftOpen false in prefs: shown anyway
+    expect([d.leftOpen, d.scrim, d.drawer]).toEqual([true, false, false]) // leftOpen false in prefs: shown anyway
     await step(() => width(820)) // upright
-    expect(d.leftOpen).toBe(false)
+    expect([d.leftOpen, d.drawer]).toEqual([false, true])
     await step(d.toggleLeft) // the bar's button
     expect([d.leftOpen, d.scrim]).toEqual([true, true])
     await step(d.close) // the scrim
@@ -609,29 +592,50 @@ test('a tablet: the sidebar stays when wide whatever ⌘B left; narrower a drawe
     await step(d.toggleRight)
     expect(d.right).toBe(false)
     await step(d.toggleLeft) // a screen opened (Settings by the drawer's gear, a board, the palette): both drawers shut
-    await step(() => (overlaid = true))
+    await step(() => (overlay = { k: 'work' }))
     expect([d.leftOpen, d.scrim]).toEqual([false, false])
-    await step(() => (overlaid = false))
+    await step(d.toggleLeft) // left drawer opened over Work, then switched to Factory: closes again
+    expect([d.leftOpen, d.scrim]).toEqual([true, true])
+    await step(() => (overlay = { k: 'factory' }))
+    expect([d.leftOpen, d.scrim]).toEqual([false, false])
+    await step(() => (overlay = null))
     await step(d.toggleRight)
-    await step(() => (overlaid = true))
+    await step(() => (overlay = { k: 'settings' }))
     expect(d.right).toBe(false)
+
+    // phone: chat primary (left drawer closed), left opens with scrim, right opens pane, picked closes either
+    await step(() => ((overlay = null), (device = 'phone'), width(390)))
+    expect([d.leftOpen, d.right, d.scrim, d.drawer]).toEqual([false, false, false, true])
+    await step(d.toggleLeft)
+    expect([d.leftOpen, d.scrim]).toEqual([true, true])
+    await step(d.close)
+    expect([d.leftOpen, d.scrim]).toEqual([false, false])
+    await step(d.toggleLeft)
+    await step(d.picked)
+    expect(d.leftOpen).toBe(false)
+    await step(d.showRight)
+    expect([d.leftOpen, d.right]).toEqual([false, true])
+    await step(d.picked) // picking a workspace from the right pane returns to chat on a phone
+    expect(d.right).toBe(false)
+    await step(d.toggleRight)
+    await step(d.toggleLeft)
+    expect([d.leftOpen, d.right, d.scrim]).toEqual([true, false, true])
+    await step(() => (overlay = { k: 'factory' }))
+    expect([d.leftOpen, d.scrim]).toEqual([false, false])
   } finally {
     r.done()
     width(1280)
   }
-  // elsewhere the sidebar is ⌘B's (prefs leftOpen), the hook's toggle flips it; a phone has none
-  const other = async (device: 'phone' | 'desktop') => {
-    const h = await host(() => ((d = useDrawers(device, false)), null))
+  // desktop: the sidebar is ⌘B's (prefs leftOpen), the hook's toggle flips it, no drawer
+  const desk = async () => {
+    const h = await host(() => ((d = useDrawers('desktop', null)), null))
     h.done()
-    return [d.leftOpen, d.right, d.scrim]
+    return [d.leftOpen, d.right, d.scrim, d.drawer]
   }
   setPrefs({ leftOpen: true })
-  expect([await other('desktop'), await other('phone')]).toEqual([
-    [true, false, false],
-    [false, false, false],
-  ])
+  expect(await desk()).toEqual([true, false, false, false])
   d.toggleLeft()
-  expect([prefs().leftOpen, (await other('desktop'))[0]]).toEqual([false, false])
+  expect([prefs().leftOpen, (await desk())[0]]).toEqual([false, false])
   setPrefs({ leftOpen: true })
   ;(globalThis as any).document = doc
 })

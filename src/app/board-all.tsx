@@ -38,6 +38,7 @@ export function BoardAll({
   host,
   project,
   close,
+  nav,
   go,
   openTicket,
 }: {
@@ -45,6 +46,7 @@ export function BoardAll({
   host: string // the open project's: a post goes to it by default
   project: ProjectId
   close: () => void
+  nav?: ReactNode
   go: FeedGo
   openTicket?: (key: string) => void
 }) {
@@ -213,6 +215,7 @@ export function BoardAll({
         className="bar work-bar"
         data-tauri-drag-region
       >
+        {nav}
         <span className="crumb">
           <Icon
             name="board"

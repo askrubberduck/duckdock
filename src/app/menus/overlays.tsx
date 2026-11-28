@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // App's overlays: the full-screen boards (Work, Factory, a view, the usage report) and the dialogs, menus and asks
 // over them.
-import type { JSX, Dispatch, SetStateAction } from 'react'
+import type { JSX, Dispatch, ReactNode, SetStateAction } from 'react'
 
 import { key, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
@@ -51,6 +51,7 @@ import { Work } from '../work.tsx'
 export type BoardsModel = {
   client: Client
   overlay: Overlay | null
+  nav?: ReactNode
 }
 export type BoardsActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
@@ -106,7 +107,7 @@ export type DialogsActions = {
 }
 
 export const boards = (
-  { client, overlay }: BoardsModel,
+  { client, overlay, nav }: BoardsModel,
   { setOverlay, setFacN, setCtx, pickChat, archiveWs, facSetUp, facProject, openFactory, menuOn, dots }: BoardsActions,
 ) => (
   <>
@@ -121,6 +122,7 @@ export const boards = (
           item={overlay.item}
           setItem={(item) => setOverlay({ k: 'work', item })}
           close={() => setOverlay(null)}
+          nav={nav}
           openChat={pickChat}
           start={(host, project, ticket) => setOverlay({ k: 'workspace', host, project, ticket })}
           factory={(pre) => openFactory(undefined, pre)}
@@ -142,6 +144,7 @@ export const boards = (
           fv={overlay.fv}
           go={(fv) => openFactory(fv)}
           close={() => setOverlay(null)}
+          nav={nav}
           openChat={pickChat}
           openTicket={(item) => setOverlay({ k: 'work', item })}
           setUp={facSetUp}
@@ -162,6 +165,7 @@ export const boards = (
             host={overlay.host}
             project={overlay.project}
             close={() => setOverlay(null)}
+            nav={nav}
             go={(o) => setOverlay({ k: 'board', ...o })}
             openTicket={(item) => setOverlay({ k: 'work', item })}
           />
@@ -174,6 +178,7 @@ export const boards = (
             project={overlay.project}
             at={overlay.at}
             close={() => setOverlay(null)}
+            nav={nav}
             openTicket={(item) => setOverlay({ k: 'work', item })}
             openChat={(h, s) => (setOverlay(null), pickChat(h, s))}
             openFactory={
@@ -194,6 +199,7 @@ export const boards = (
         <Report
           client={client}
           close={() => setOverlay(null)}
+          nav={nav}
           accounts={() => setOverlay({ k: 'accounts' })}
         />
       </Boundary>
@@ -207,6 +213,7 @@ export const boards = (
         <Accounts
           client={client}
           close={() => setOverlay(null)}
+          nav={nav}
         />
       </Boundary>
     )}

@@ -3306,11 +3306,6 @@ export const en = {
   'pair.offNote':
     "duckdock on the Mac doesn't answer: it may be asleep, or serve --remote is off. Try again once it is up.",
   'pair.retry': 'Try again',
-  'phone.tabs': 'Screens',
-  'phone.tab.factory': 'Factory',
-  'phone.tab.work': 'Work',
-  'phone.tab.chats': 'Chats',
-  'phone.back': 'Back to chats',
   'phone.backChat': 'Back to the chat',
   'phone.cols': 'Columns',
   'factory.escape': 'Escaped defect',

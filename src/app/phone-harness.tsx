@@ -285,7 +285,7 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
     const shown = (e) => e && e.getClientRects().length && w.getComputedStyle(e).visibility !== "hidden";
     // seen: not made transparent or hidden (a layer so still takes the taps under it: an island)
     const seen = (e) => { for (let p = e; p && p !== d.documentElement; p = p.parentElement) if (w.getComputedStyle(p).opacity === "0") return false; return w.getComputedStyle(e).visibility !== "hidden"; };
-    const bar = [d.querySelector(".tabbar"), d.querySelector(".statusbar")].find(shown);
+    const bar = shown(d.querySelector(".statusbar")) ? d.querySelector(".statusbar") : null;
     const kb = d.documentElement.classList.contains("kb"), vvh = kb ? parseFloat(w.getComputedStyle(d.documentElement).getPropertyValue("--vvh")) : w.innerHeight;
     const band = Math.min(bar ? bar.getBoundingClientRect().top : w.innerHeight, vvh);
     const scrolls = (p) => /auto|scroll/.test(w.getComputedStyle(p).overflowX + w.getComputedStyle(p).overflowY);
@@ -310,7 +310,7 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
       const room = e.closest(screens);
       if (layer && !layer.contains(e) && (!room || at.closest(screens + ", .pop"))) return [];
       if (!own && at && under(at, e)) return []; // scrolled under its scroller's sticky head
-      const bar = !!e.closest(".tabbar, .statusbar"), mine = e.closest(layers); // a popover is no layer: it keeps above the band
+      const bar = !!e.closest(".statusbar"), mine = e.closest(layers); // a popover is no layer: it keeps above the band
       const hit = e.closest("label")?.getBoundingClientRect() ?? r; // a label taps its input: its box the target
       return [{ name: desc(e), x: x0, y: y0, w: x1 - x0, h: y1 - y0, tw: Math.max(r.width, hit.width), th: Math.max(r.height, hit.height), bar, over: bar || !!mine && mine.getBoundingClientRect().bottom > band + 0.5, cover: own ? "" : !at ? "nothing" : (seen(at) ? "" : "invisible ") + desc(at) }]; });
     for (const s of sel) boxes[s] = [...d.querySelectorAll(s)].map((e) => { const r = e.getBoundingClientRect(), c = w.getComputedStyle(e);

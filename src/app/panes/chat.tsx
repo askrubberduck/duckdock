@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
-import { useState, type JSX, Suspense, lazy, type Dispatch, type SetStateAction, type ReactNode } from 'react'
+import { useState, type JSX, Suspense, lazy, type ReactNode } from 'react'
 
 import { download } from '../../client/attach.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
@@ -101,7 +101,6 @@ function UsageLimitStrip({
 export type ChatBannersModel = {
   client: Client
   view: string
-  phone: boolean
   wsRow: WsRow | undefined
   cur: Row | undefined
   composing: boolean
@@ -110,7 +109,6 @@ export type ChatBannersModel = {
   lane: Lane | null
 }
 export type ChatBannersActions = {
-  setPane: Dispatch<SetStateAction<'list' | 'main' | 'side'>>
   restoreWs: WorkspaceActs['restoreWs']
   restoreChat: ChatActs['restoreChat']
   showPanel: (x: PanelTab) => void
@@ -174,8 +172,8 @@ export type ChangesAndTermsActions = {
 }
 
 export const chatBanners = (
-  { client, view, phone, wsRow, cur, composing, draftFor, hostDown, lane }: ChatBannersModel,
-  { setPane, restoreWs, restoreChat, showPanel, chatLink }: ChatBannersActions,
+  { client, view, wsRow, cur, composing, draftFor, hostDown, lane }: ChatBannersModel,
+  { restoreWs, restoreChat, showPanel, chatLink }: ChatBannersActions,
 ) => (
   <>
     {!client.connected() && (
@@ -261,12 +259,7 @@ export const chatBanners = (
     {view === 'chat'
       && !composing
       && cur
-      && pins(
-        kindLine(cur.session, cur.host.sessions, lane),
-        lane,
-        chatLink,
-        () => (showPanel('ticket'), phone && setPane('side')),
-      )}
+      && pins(kindLine(cur.session, cur.host.sessions, lane), lane, chatLink, () => showPanel('ticket'))}
   </>
 )
 // A line chat's kind line in its pin's place; a human chat's checkers above its ticket's pin. ticket: the Ticket tab.

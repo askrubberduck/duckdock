@@ -36,7 +36,7 @@ export type WorkspaceDeps = Pick<WorkspaceState, 'lastChat' | 'wsRow'>
   & Pick<ChatState, 'toChat' | 'resetComposer' | 'setDraft'> & {
     setWsSel: Dispatch<SetStateAction<string | null>>
     setProjSel: Dispatch<SetStateAction<string | null>>
-    setPane: Dispatch<SetStateAction<'list' | 'main' | 'side'>>
+    picked: () => void
     setOverlay: Dispatch<SetStateAction<Overlay | null>>
     setTick: Dispatch<SetStateAction<number>>
     call: Client['call']
@@ -52,7 +52,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
   function pickWs(host: string, wsId: string) {
     const k = key(host, wsId)
     leaveWork()
-    deps.setPane('main')
+    deps.picked()
     deps.setWsSel(k)
     deps.setProjSel(null)
     deps.resetComposer()
@@ -74,7 +74,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
   }
   function pickChat(host: string, s: Session) {
     leaveWork()
-    deps.setPane('main')
+    deps.picked()
     deps.setWsSel(key(host, s.workspace.id))
     deps.setProjSel(null)
     deps.resetComposer()
@@ -183,7 +183,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
   }
   function pickProject(host: string, id: string) {
     leaveWork()
-    deps.setPane('main')
+    deps.picked()
     setPrefs({ host })
     deps.setProjSel(key(host, id))
     deps.resetComposer()
