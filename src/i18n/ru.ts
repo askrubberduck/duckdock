@@ -1774,6 +1774,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.adv.shellHint': 'Запускает скрипты проекта как <shell> -lc <command>',
   'settings.adv.tools': 'Инструменты',
   'settings.adv.toolReady': 'Готов',
+  'settings.host.noData': 'Нет данных: хост не на связи.',
   'settings.adv.toolCol': 'Утилита',
   'settings.adv.toAgents': 'Агенты →',
   'settings.adv.restartHint': 'На удалённый хост перезапуск сначала загружает эту сборку hostd.',

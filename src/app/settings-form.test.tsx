@@ -4,6 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
+import { scope } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { merge } from '../hostd/settings.ts'
@@ -213,10 +214,13 @@ test("the project's writing style: a saved one, set back to the host's, saves it
 })
 
 // An offline host's overview stays live: Disable, Remove and Prepare go over ssh; its behaviour tab is read-only.
-test('an offline host: its overview acts, its behaviour tab is disabled', async () => {
+test('an offline host: its overview acts, its behaviour tab says it has no data', async () => {
   const mock = createMockClient()
   const was = state.hosts
   state.hosts = mock.hosts().map((h) => (h.name === 'server-1' ? { ...h, connected: false } : h))
+  // as the store tells the hosts domain: server-1 up, then dropped, which lets go of its answers
+  const seen = (up: boolean, at: number) =>
+    scope.emit('hosts.seen', { hosts: state.hosts.map((h) => ({ name: h.name, up: h.connected || up })), at })
   const open = (sec?: string) =>
     host(() =>
       Settings({
@@ -236,6 +240,8 @@ test('an offline host: its overview acts, its behaviour tab is disabled', async 
   const page = (r: Awaited<ReturnType<typeof open>>) =>
     r.find((e) => e.type === 'fieldset' && e.key === 'server-1')[0]!.props
   try {
+    await seen(true, 0)
+    await seen(false, 1)
     const o = await open()
     expect(page(o).disabled).toBe(false)
     const ov = o.find((e) => e.type === OverviewTab)[0]!.props as Parameters<typeof OverviewTab>[0]
@@ -251,8 +257,15 @@ test('an offline host: its overview acts, its behaviour tab is disabled', async 
     r.done()
     const e = await open('checkpoints')
     expect(page(e).disabled).toBe(true)
+    const env = e.find((x) => x.type === EnvTab)[0]!.props as Parameters<typeof EnvTab>[0]
     e.done()
+    // the hosts domain holds no settings for a host that dropped (#831): one line, not inherited values or an error
+    const b = await host(() => EnvTab(env))
+    expect(b.find((x) => x.type === HostDefaults)).toHaveLength(0)
+    expect(b.find((x) => x.type === 'p').map((x) => text(x.props.children))).toEqual([t('settings.host.noData')])
+    b.done()
   } finally {
+    await seen(true, 2) // server-1 back for the next tests
     state.hosts = was
   }
 })

@@ -608,50 +608,45 @@ export function OverviewTab({
         }
       >
         <Err
-          e={stErr}
+          e={h.connected ? stErr : ''}
           retry={recheck}
         />
         <Loading on={!st && !stErr && h.connected} />
+        {!h.connected && !st && <p className="dim">{t('settings.host.noData')}</p>}
         {st && (
-          // offline: the last known versions, their installs off (hostd runs them)
-          <fieldset
-            className="host-page"
-            disabled={!h.connected}
+          <List
+            label={t('settings.adv.tools')}
+            cols="minmax(100px, 1fr) minmax(120px, 1fr) minmax(160px, 2.5fr)"
+            head={[t('settings.adv.toolCol'), t('agents.info.version'), t('kits.col.state')]}
           >
-            <List
-              label={t('settings.adv.tools')}
-              cols="minmax(100px, 1fr) minmax(120px, 1fr) minmax(160px, 2.5fr)"
-              head={[t('settings.adv.toolCol'), t('agents.info.version'), t('kits.col.state')]}
-            >
-              {HOST_TOOLS.map((tool) => ({ tool, x: st.tools[tool] })).map(({ tool, x }) => (
-                <ListRow
-                  key={tool}
-                  id={tool}
-                  name={tool}
-                  cells={[
-                    <span
-                      key="tool"
-                      className="mono"
-                      title={x?.path}
-                    >
-                      {tool}
-                    </span>,
-                    <Version
-                      key="v"
-                      host={h.name}
-                      tool={tool}
-                      x={x}
-                      install={install}
-                    />,
-                    <ListStatus
-                      key="state"
-                      {...hostToolLook(h, x, tool === 'gh' ? st.gh : undefined)}
-                    />,
-                  ]}
-                />
-              ))}
-            </List>
-          </fieldset>
+            {HOST_TOOLS.map((tool) => ({ tool, x: st.tools[tool] })).map(({ tool, x }) => (
+              <ListRow
+                key={tool}
+                id={tool}
+                name={tool}
+                cells={[
+                  <span
+                    key="tool"
+                    className="mono"
+                    title={x?.path}
+                  >
+                    {tool}
+                  </span>,
+                  <Version
+                    key="v"
+                    host={h.name}
+                    tool={tool}
+                    x={x}
+                    install={install}
+                  />,
+                  <ListStatus
+                    key="state"
+                    {...hostToolLook(h, x, tool === 'gh' ? st.gh : undefined)}
+                  />,
+                ]}
+              />
+            ))}
+          </List>
         )}
       </Sec>
       {!isRemote && ( // the Mac's hosts: none turned off or removed from a paired device
@@ -709,8 +704,9 @@ export function EnvTab({
   dock?: DockSettings
   saveDock?: (patch: unknown) => Promise<unknown>
 }) {
-  const { hs, err, setHost, reload, loading } = useHostSettings(client, h)
+  const { v, hs, err, setHost, reload, loading } = useHostSettings(client, h)
   const s = useSave()
+  if (!h.connected && !v) return <p className="dim">{t('settings.host.noData')}</p>
   return (
     <>
       <HostDefaults
