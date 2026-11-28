@@ -37,7 +37,7 @@ import {
 } from '../client/factory-keys.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
 import { configOf, slotOf } from '../client/models.ts'
-import { loadModels, peekModels } from '../client/scope.ts'
+import { loadModels, peekModels, useHostReads } from '../client/scope.ts'
 import { hostProjects } from '../client/sidebar.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -51,7 +51,6 @@ import {
   configText,
   FACTORY_AUTO_FROM,
 } from '../protocol.ts'
-import { COLD, useSlice } from './hooks/use-slice.ts'
 import { gateMenu as gateMenuOf, ModelMenu } from './models.tsx'
 import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
@@ -89,7 +88,7 @@ export function FactoryPage({
   copy?: { key: string | null; repo?: (patch: unknown) => Promise<unknown> }
   dock?: DockSettings
 }) {
-  useSlice(COLD) // the model listings the effort cells read
+  useHostReads() // the model listings the effort cells read
   const host = h.name,
     projects = hostProjects(h)
   const [picked, setPid] = useState<ProjectId | ''>(

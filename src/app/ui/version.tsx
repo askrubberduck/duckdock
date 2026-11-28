@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 
 import { versionLook } from '../../client/installs.ts'
+import { useHostReads } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
 import type { ToolStatus } from '../../protocol.ts'
@@ -58,6 +59,7 @@ export function Version({
   short?: (v: string) => string // the number as the list shows it; the tip keeps it whole
 }) {
   useSlice(COLD)
+  useHostReads() // versionLook peeks the host's updates
   const v = versionLook(host, tool, x)
   const [, tick] = useState(0)
   useEffect(() => {

@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client'
 
 import { followOps } from '../client/installs.ts'
 import { useLastOpen } from '../client/last.ts'
-import { peekStatus } from '../client/scope.ts'
+import { peekStatus, useHostReads } from '../client/scope.ts'
 import { currentHost } from '../client/sidebar.ts'
 import {
   connect,
@@ -185,6 +185,7 @@ export type OpenFactory = (fv?: FactoryView | 'settings', pre?: Enqueue, item?: 
 
 function App({ client }: { client: Client }) {
   useSlice(COLD)
+  useHostReads()
   const [view, setView] = useState<string>('chat') // chat | changes (All changes, its tab open: allOpen) | t<id>
   const [allOpen, setAllOpen] = useState(false)
   const [overlay, setOverlay] = useState<Overlay | null>(null)

@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { until } from '../test-hostd.ts'
 import { FAILS } from './host-domain.ts'
 import { createMockClient } from './mock.ts'
-import { loadStatus, loadUsage, modelsOf, peekStatus, readSettings, scope } from './scope.ts'
+import { loadStatus, loadUsage, modelsOf, peekModels, peekStatus, readSettings, scope } from './scope.ts'
 import { connect, resetStore } from './store.ts'
 
 afterEach(resetStore)
@@ -94,4 +94,17 @@ test('a usage reading that is empty or failed keeps the last good one of its acc
   const other = { windows: [], fetchedAt: Date.now(), account: { id: 'someone-else' } }
   await scope.emit('hosts.usage', { host: 'local', agent: 'claude', u: other as never, at: Date.now() })
   expect(shown()).toEqual(other as never)
+})
+
+// A listing under way is state, so a subscriber hears it (no store bridge): the ask marks it, the answer clears it.
+test('a listing read marks its entry under way, and its answer clears the mark', async () => {
+  const c = createMockClient()
+  connect(c)
+  const l = () => scope.read('hosts').by.local?.models['claude/']
+  expect(modelsOf(c.call, 'local', 'claude')).toEqual([])
+  expect(peekModels('local', 'claude')).toBeNull() // under way in the same render, before its mark lands
+  await until(() => !!l()?.asking)
+  await until(() => !!l()?.models)
+  expect(l()?.asking).toBeUndefined()
+  expect(peekModels('local', 'claude')?.models.length).toBeGreaterThan(0)
 })
