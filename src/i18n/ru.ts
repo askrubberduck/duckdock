@@ -2011,7 +2011,7 @@ export const ru: Record<keyof typeof en, string> = {
   'ports.open': 'Открыть',
   'ports.copy': 'Копировать',
   'ports.listening': 'Скрипт {name} слушает :{port}',
-  'ports.viaHost': 'Хост {host}. В браузере этой машины «Открыть» пробрасывает порт через ssh -L.',
+  'ports.viaHost': 'Хост {host}. В браузере этой машины «Открыть» и «Копировать» пробрасывают порт через ssh -L.',
   'dock.scripts': 'скрипты',
   'dock.newTerm': 'Новый терминал',
   'dock.fold': 'Свернуть док',

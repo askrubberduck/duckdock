@@ -88,7 +88,8 @@ test("host.ports: a workspace's listening ports, a script's by its name, the hum
       'the script and the own server',
     )
     expect(r.find((q) => q.script)).toMatchObject({ workspace: ws.id, script: 'dev' })
-    expect(r.find((q) => q.pid === own.pid)).toEqual({
+    const { v6: _, ...mine } = r.find((q) => q.pid === own.pid)! // v6 on macOS: Bun's *:port is an IPv6 socket
+    expect(mine).toEqual({
       workspace: ws.id,
       port: expect.any(Number),
       name: expect.any(String),

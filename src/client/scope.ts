@@ -9,11 +9,12 @@ import type { AgentKind, AgentOption, AgentUsage, ModelInfo, ProjectId, Workspac
 import { board } from './board-domain.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
 import { lists } from './lists-domain.ts'
+import { portForwards } from './port-forwards.ts'
 import { portUrl, wsPorts } from './ports.ts'
 import { scriptPorts } from './script-ports.ts'
 import { msg, type Client } from './types.ts'
 
-export const scope = createScope({ name: 'client', domains: [hosts, lists, board, scriptPorts] })
+export const scope = createScope({ name: 'client', domains: [hosts, lists, board, scriptPorts, portForwards] })
 export const { useDomainValue } = createScopeHooks(scope)
 
 // An emit fails only on a reducer's bug; the TUI must not write to the terminal, so it is dropped.

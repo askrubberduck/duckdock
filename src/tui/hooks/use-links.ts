@@ -1,6 +1,7 @@
-import { hostBrowse, hostForward, loginLog } from '../../client/hostlogin.ts'
+import { hostBrowse, hostForward, hostUnforward, loginLog } from '../../client/hostlogin.ts'
 import { type LinkKind, linkWay } from '../../client/links.ts'
-import { localUrl } from '../../client/loopback.ts'
+import { macUrl } from '../../client/loopback.ts'
+import { bindForwards } from '../../client/port-forwards.ts'
 import { readOpenGitLinks, readOpenLinks } from '../../client/prefs.ts'
 import { notify } from '../../client/store.ts'
 import { TICKET_KEY } from '../../client/ticket-links.ts'
@@ -9,6 +10,8 @@ import { openUrl, copyText } from '../clip.ts'
 import { chatOrigin, run } from '../nav.ts'
 import { useLinkClick } from '../transcript.tsx'
 import { type Nav } from './use-nav.ts'
+
+bindForwards(hostUnforward) // a workspace port's forward, given back once it stops listening
 
 type LinksModel = Pick<Nav, 'cur' | 'setPop'> & { late: { showTicket: (k: string, origin?: string) => void } }
 // Links: the transcript's clicks, and how a link opens (prefs openLinks, else asked).
@@ -41,7 +44,7 @@ export function useLinks(m: LinksModel) {
     ...(viaHost && { h: viaHost }),
     b: () =>
       run(
-        (localUrl(u, host, (h, p, v6) => hostForward(h, p, loginLog, v6)) ?? Promise.resolve(u)).then((x) =>
+        macUrl(u, host, (h, p, v6) => hostForward(h, p, loginLog, v6)).then((x) =>
           openUrl(x).then((ok) => void (ok || notify(t('tui.openFailed', { url: x })))),
         ),
       ),

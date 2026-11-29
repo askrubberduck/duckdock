@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client'
 
 import { followOps } from '../client/installs.ts'
 import { useLastOpen } from '../client/last.ts'
+import { bindForwards } from '../client/port-forwards.ts'
 import { peekPorts, peekStatus, useHostReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { currentHost } from '../client/sidebar.ts'
 import {
@@ -483,6 +484,7 @@ function App({ client }: { client: Client }) {
 
   const { asks, setAsks } = useLinkAsks({ client, view, overlay, input, composing })
   useScriptPorts(notifyAct, (url, host) => links.host(url, host)) // a script began to listen
+  useEffect(() => bindForwards((id) => client.unforwardPort(id)), []) // a workspace port's forward, once it stops
   // the selected workspace's listening ports (the dock's Ports tab, its host's workspace menus), read while one is
   // selected; none on a paired device, where localhost is its own
   const ports = usePorts(wsRow?.host.name, wsRow?.ws.id, !isRemote)
@@ -516,6 +518,7 @@ function App({ client }: { client: Client }) {
     wsRow ? { host: wsRow.host.name, id: wsRow.ws.id, dir: wsRow.ws.dir } : null,
     () => setTick((n) => n + 1),
     () => setSeen((n) => n + 1),
+    ports.length,
   )
   const shown = useRef(false)
   useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [panel, dock.tab])

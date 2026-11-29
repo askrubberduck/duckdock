@@ -5,6 +5,7 @@
 import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
+import { macUrl } from '../client/loopback.ts'
 import { portUrl, portWho } from '../client/ports.ts'
 import { waitPort } from '../client/scope.ts'
 import { ago, ANSI, key, timer, setupText, tail, msg, notifyError } from '../client/store.ts'
@@ -13,6 +14,7 @@ import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import type { Result, ScriptState, SetupState, Workspace, WorkspaceId, WorkspacePort } from '../protocol.ts'
 import { links } from './markdown.tsx'
+import { linkVia } from './modals.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { copy, isRemote } from './tauri.ts'
 import { Term } from './term.tsx'
@@ -35,9 +37,11 @@ const tmuxName = (x: DockTerm) => `dd-${x.id}-${x.n}`
 
 // The dock's state. Terminals of every workspace stay open (and mounted) while another is shown; run and stop show the
 // Run tab, refresh once hostd took them.
-// seen: a terminal's command done (term.tsx onSettle).
-export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void, seen: () => void) {
+// seen: a terminal's command done (term.tsx onSettle). ports: the workspace's count; its last one gone, the Ports tab
+// goes back to Run, so a port listening again does not take the dock back to it.
+export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void, seen: () => void, ports = 0) {
   const [tab, setTab] = useState<DockTab>('run')
+  useEffect(() => void (!ports && setTab((v) => (v === 'ports' ? 'run' : v))), [ports])
   const [terms, setTerms] = useState<DockTerm[]>([])
   const next = useRef(1)
   const show = (x: DockTab) => (setPrefs({ sideOpen: true, dockMin: false }), setTab(x))
@@ -217,6 +221,7 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts }: DockProps)
       </div>
       {host && ws && tab === 'ports' && (
         <Ports
+          client={client}
           host={host}
           ports={ports}
         />
@@ -557,7 +562,7 @@ function Scripts({
 
 // The Ports tab: each port a row, as a script's (terminal-like): the port, its process and who started it, copy and
 // open. On a remote host, open forwards it (client/loopback.ts).
-function Ports({ host, ports }: { host: string; ports: WorkspacePort[] }) {
+function Ports({ client, host, ports }: { client: WsClient; host: string; ports: WorkspacePort[] }) {
   return (
     <div className="scripts">
       {ports.map((p) => (
@@ -570,7 +575,7 @@ function Ports({ host, ports }: { host: string; ports: WorkspacePort[] }) {
             <span className="acts">
               <button
                 className="ghost small"
-                onClick={() => copy(portUrl(p))}
+                onClick={() => void copy(macUrl(portUrl(p), linkVia(host), (h, x, v6) => client.forwardPort(h, x, v6)))}
               >
                 {t('ports.copy')}
               </button>

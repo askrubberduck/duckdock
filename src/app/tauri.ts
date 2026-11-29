@@ -30,9 +30,15 @@ export async function endpoint(): Promise<{ port: number; token: string }> {
   return { port: Number(q.get('port')), token: q.get('token') ?? '' }
 }
 
-// The toast names what was copied when it fits on a line (a path, an id), not a whole message.
-export const copy = (text: string) =>
-  navigator.clipboard.writeText(text).then(
-    () => void notify(/^[^\n]{1,80}$/.test(text) ? t('toast.copied', { text }) : t('chat.copied'), 'ok'),
+// The toast names what was copied when it fits on a line (a path, an id), not a whole message. A text still to come
+// (a forward's link) is written as a ClipboardItem in the click's gesture: WebKit refuses a write after an await.
+export const copy = (text: string | Promise<string>) =>
+  (typeof text === 'string'
+    ? navigator.clipboard.writeText(text).then(() => text)
+    : navigator.clipboard
+        .write([new ClipboardItem({ 'text/plain': text.then((s) => new Blob([s], { type: 'text/plain' })) })])
+        .then(() => text)
+  ).then(
+    (s) => void notify(/^[^\n]{1,80}$/.test(s) ? t('toast.copied', { text: s }) : t('chat.copied'), 'ok'),
     (e) => void notifyError(e),
   )
