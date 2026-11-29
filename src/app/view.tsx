@@ -11,7 +11,7 @@ import { links } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
-// Which view: at is view.open's and view.run's params besides its name; target, the item's key or the workspace's name;
+// Which view: at is view.open's and view.run's params besides its name; target, the item's key or the workspace's label;
 // ws: the workspace whose tab row shows it (null: an item without one, shown in whichever is open).
 export type ShownView = { host: string; name: string; target: string; at: ViewAt; ws: WorkspaceId | null }
 // Its tab's key, by what the view is (not its label): the same view opened again goes to its tab.

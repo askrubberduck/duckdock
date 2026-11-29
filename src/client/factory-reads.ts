@@ -124,7 +124,7 @@ function want(call: Client['call'], w: What) {
 
 // On a factory push, the keys with readers that its kind reads again (ON_PUSH).
 const following = new WeakSet<object>()
-export function followFactory(c: Pick<Client, 'on'>) {
+function followFactory(c: Pick<Client, 'on'>) {
   if (following.has(c)) return
   following.add(c)
   c.on((u) => {

@@ -855,7 +855,7 @@ export async function startServer(
         let started = false
         return views
           .run(w.projectId, main, w.dir, name, { ticket: '', range: '', stage: 'manual' }, () => (started = true))
-          .then((v) => (started && views.ended({ at: { workspace: w.id }, v }), v))
+          .then((v) => (started && views.ended({ at: { workspace: w.id }, v, ws: w.id }), v))
       },
     }
   }

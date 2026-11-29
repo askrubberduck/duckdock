@@ -120,7 +120,7 @@ test("a workspace's build told to every client: its workspace building, then wit
   expect(said).toEqual([
     [{ name: 'bad', state: 'building', stage: 'manual' }],
     [failed],
-    { method: 'view', params: { at: { workspace: w.id }, v: failed } },
+    { method: 'view', params: { at: { workspace: w.id }, v: failed, ws: w.id } },
   ])
   expect((await other.call<Workspace[]>('workspace.list', {})).find((x) => x.id === w.id)!.views).toEqual([failed])
 })
