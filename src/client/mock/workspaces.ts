@@ -563,6 +563,16 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       wsRow(host, w)
       return w
     },
+    // the dev script listens on its workspace's port, as hostd sees it (hostd/ports.ts)
+    'host.ports': (host) => ({
+      ports: [...running.keys()].flatMap((k, i) => {
+        const [h, id, name] = k.split('/')
+        const w = h === host && name === 'dev' ? cx.H(host).workspaces.find((x) => x.id === id) : undefined
+        return w?.port === undefined
+          ? []
+          : [{ workspace: w.id, port: w.port, name: 'node', pid: 6000 + i, script: name }]
+      }),
+    }),
     'script.run': (host, p) => {
       const w = ws(host, p.workspace)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)

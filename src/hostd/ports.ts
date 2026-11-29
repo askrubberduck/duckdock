@@ -1,0 +1,125 @@
+// host.ports: the TCP ports that the processes of a workspace listen on. A process belongs to the workspace whose
+// dir holds its cwd (the deepest one), so a server the human started in a terminal shows too: its ssh shell is no
+// child of hostd. Its ancestors tell a script's or an agent's from the human's own.
+import { readFile, readlink, realpath } from 'node:fs/promises'
+import { sep } from 'node:path'
+
+import { ttlCache } from '../cache.ts'
+import type { SessionId, WorkspaceId, WorkspacePort } from '../protocol.ts'
+import { runFile } from './proc.ts'
+
+type Listener = { pid: number; port: number; name: string; v6: boolean }
+const port = (addr: string) => Number(addr.slice(addr.lastIndexOf(':') + 1))
+const v6 = (addr: string) => addr.startsWith('[::1]:') // on ::1 alone: 127.0.0.1 does not reach it
+
+// ss's lines: `LISTEN 0 511 127.0.0.1:5173 0.0.0.0:* users:(("node",pid=1234,fd=21))`.
+function parseSs(out: string): Listener[] {
+  return out.split('\n').flatMap((l) => {
+    const f = l.trim().split(/\s+/)
+    const p = port(f[3] ?? '')
+    if (!p) return []
+    return [...l.matchAll(/\("([^"]*)",pid=(\d+)/g)].map((m) => ({
+      pid: Number(m[2]),
+      port: p,
+      name: m[1]!,
+      v6: v6(f[3]!),
+    }))
+  })
+}
+// lsof -F's fields, a line each: p<pid>, c<command>, n<address or path>.
+function parseLsof(out: string): { pid: number; name: string; n: string }[] {
+  const rows: { pid: number; name: string; n: string }[] = []
+  let pid = 0,
+    name = ''
+  for (const l of out.split('\n'))
+    if (l[0] === 'p') ((pid = Number(l.slice(1))), (name = ''))
+    else if (l[0] === 'c') name = l.slice(1)
+    else if (l[0] === 'n' && pid) rows.push({ pid, name, n: l.slice(1) })
+  return rows
+}
+
+const run = (argv: string[]) =>
+  runFile(argv, { env: { LC_ALL: 'C' }, timeoutMs: 5000 }).then(
+    (r) => (r.code === 0 ? r.stdout : ''), // lsof exits 1 when nothing listens
+    () => '',
+  )
+
+// ponytail: Linux needs ss (iproute2); without it no ports. /proc/net/tcp with the fds' inodes if a host lacks it.
+async function listeners(): Promise<Listener[]> {
+  if (process.platform === 'linux') return parseSs(await run(['ss', '-Htlnp']))
+  return parseLsof(await run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn'])).map((r) => ({
+    pid: r.pid,
+    name: r.name,
+    port: port(r.n),
+    v6: v6(r.n),
+  }))
+}
+async function cwds(pids: number[]): Promise<Map<number, string>> {
+  if (process.platform === 'linux')
+    return new Map(
+      (await Promise.all(pids.map(async (p) => [p, await readlink(`/proc/${p}/cwd`).catch(() => '')] as const))).filter(
+        ([, d]) => d,
+      ),
+    )
+  const out = await run(['lsof', '-a', '-d', 'cwd', '-p', pids.join(','), '-Fn'])
+  return new Map(parseLsof(out).map((r) => [r.pid, r.n]))
+}
+async function parents(): Promise<(pid: number) => Promise<number>> {
+  if (process.platform === 'linux')
+    return async (pid) =>
+      Number((await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '')).split(') ').at(-1)?.split(' ')[1] ?? 0) || 0
+  const m = new Map(
+    (await run(['ps', '-A', '-o', 'pid=,ppid='])).split('\n').flatMap((l) => {
+      const [a, b] = l.trim().split(/\s+/).map(Number)
+      return a ? [[a, b ?? 0] as const] : []
+    }),
+  )
+  return async (pid) => m.get(pid) ?? 0
+}
+
+type PortsFrom = {
+  workspaces: { id: WorkspaceId; dir: string }[]
+  agents: ReadonlyMap<number, SessionId> // host.procs' agentPids
+  scripts: ReadonlyMap<number, { name: string }> // host.procs' scripts' pids
+}
+async function read(from: PortsFrom): Promise<WorkspacePort[]> {
+  const ls = (await listeners()).filter((l) => l.port && l.pid !== process.pid && !from.agents.has(l.pid))
+  if (!ls.length) return []
+  const [dirs, cwd, up] = await Promise.all([
+    Promise.all(from.workspaces.map(async (w) => ({ id: w.id, dir: await realpath(w.dir).catch(() => w.dir) }))),
+    cwds([...new Set(ls.map((l) => l.pid))]),
+    parents(),
+  ])
+  dirs.sort((a, b) => b.dir.length - a.dir.length) // the deepest dir first: a workspace inside another's
+  const seen = new Map<string, WorkspacePort>()
+  for (const l of ls) {
+    const d = cwd.get(l.pid)
+    const w = d && dirs.find((x) => d === x.dir || d.startsWith(x.dir + sep))
+    if (!w) continue
+    // one row a port: a server on both 127.0.0.1 and ::1 is reached on 127.0.0.1
+    const was = seen.get(`${w.id} ${l.port}`)
+    if (was) {
+      if (!l.v6) delete was.v6
+      continue
+    }
+    let script: string | undefined, session: SessionId | undefined
+    for (let p = l.pid, n = 0; p > 1 && n < 64 && !script && !session; p = await up(p), n++) {
+      script = from.scripts.get(p)?.name
+      session = from.agents.get(p)
+    }
+    seen.set(`${w.id} ${l.port}`, {
+      workspace: w.id,
+      port: l.port,
+      name: l.name,
+      pid: l.pid,
+      ...(l.v6 && { v6: true }),
+      ...(script && { script }),
+      ...(session && { session }),
+    })
+  }
+  return [...seen.values()].sort((a, b) => a.port - b.port)
+}
+
+// One read every 3 s at most: each client of the host polls it.
+const reads = ttlCache<Promise<WorkspacePort[]>>(3000, 1)
+export const workspacePorts = (from: PortsFrom) => reads.once('ports', false, () => read(from))
