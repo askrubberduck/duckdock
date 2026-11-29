@@ -114,18 +114,15 @@ test('a factory limit waits without judgment and respects a halted line', async 
   expect(a.sends[1]).toBe('Continue the task from where the usage limit stopped you.')
 })
 
-test('a host restart during continuation requires a new manual action', async () => {
-  const { a, c, s, server, home, paused } = await hit(Date.now() + 120_000, true)
-  const action = { session: s.id, seq: paused.seq }
-  await c.call('session.scheduleLimit', { ...action, on: true })
-  await c.call('session.resumeLimit', action)
-  c.close()
-  await server.stop()
-  due(home, s.id)
-  const next = await client((await start(home, a.factory)).path)
-  const row = (await next.call<Session[]>('session.list')).find((x) => x.id === s.id)
-  expect(row?.limit).toMatchObject({ scheduled: false, canSchedule: false, uncertain: true })
-  await expect(next.call('session.scheduleLimit', { ...action, on: true })).rejects.toMatchObject({ kind: 'busy' })
-  await next.call('session.resumeLimit', action)
-  expect(a.sends.at(-1)).toBe('Continue the task from where the usage limit stopped you.')
+// The limit held through the resumed turn: its banner stayed and the human's messages were refused.
+test('a resumed turn drops the limit once the agent takes it and accepts the human messages', async () => {
+  const { a, c, s, current, paused } = await hit(null)
+  await c.call('session.resumeLimit', { session: s.id, seq: paused.seq })
+  const now = await current()
+  expect(now.status).toBe('working')
+  expect(now.limit).toBeUndefined()
+  await c.call('session.send', { session: s.id, text: 'Also check the tests.' })
+  a.emits[1]!({ type: 'turn_complete' })
+  await until(() => a.sends.includes('Also check the tests.') || null, 5000, 'the human message to reach the agent')
+  expect((await current()).limit).toBeUndefined()
 })

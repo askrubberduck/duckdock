@@ -376,9 +376,9 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       throw new HostError('busy', 'chat cannot resume after the usage limit')
     clearTimeout(limitTimers.get(s.id))
     limitTimers.delete(s.id)
-    s.limit = { ...s.limit, resuming: true, canSchedule: false, scheduled: false }
-    emit(row(host, s))
     play(host, s.id, turn(host, s.id, 'Continuing the task.', false))
+    clearLimit(s) // hostd's: the agent took it
+    emit(row(host, s))
     return {}
   }
   const refreshLimits = (host: string) => {
@@ -394,10 +394,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     log.set(id, arr)
     if (e.type === 'status') {
       s.status = e.status
-      if (e.status === 'idle') {
-        if (s.limit?.resuming) clearLimit(s)
-        else updateLimit(host, s)
-      }
+      if (e.status === 'idle') updateLimit(host, s)
     }
     if (e.type === 'usage_limit')
       s.limit = {
