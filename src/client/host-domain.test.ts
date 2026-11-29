@@ -232,3 +232,23 @@ test('a host drop keeps its rows and sets downSince; back, downSince goes', () =
     jest.useRealTimers()
   }
 })
+
+// A hub's members in the hosts domain (the human, 2026-11-29: as system): two readers share one host.info poll; a
+// failed read keeps the last members beside its error; a drop clears them.
+test('two hub readers share one host.info poll; a failure keeps the members, a drop clears them', async () => {
+  const c = createMockClient()
+  const calls: string[] = []
+  const call = c.call
+  c.call = ((host, method, params) => (calls.push(`${host} ${method}`), call(host, method, params))) as typeof c.call
+  connect(c)
+  const box = () => scope.read('hosts').by.local!
+  await scope.emit('hosts.watch', { host: 'local', kind: 'hub' })
+  await scope.emit('hosts.watch', { host: 'local', kind: 'hub' })
+  await until(() => !!box().hub)
+  expect(calls.filter((x) => x === 'local host.info')).toHaveLength(1)
+  const known = box().hub
+  await scope.emit('hosts.hub', { host: 'local', err: 'refused' }) // the poll's failed read
+  expect(box()).toMatchObject({ hub: known, hubErr: 'refused' })
+  await link('local', false, 2, c.hosts()[0])
+  expect(box()).toMatchObject({ hub: null, hubErr: '' })
+})

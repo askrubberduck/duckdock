@@ -4,7 +4,9 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
+import { bindHosts } from '../client/host-domain.ts'
 import { fmtTime } from '../client/look.ts'
+import { scope } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { until } from '../test-hostd.ts'
@@ -33,6 +35,9 @@ test('Hub: the hub row says since when; Change… shows the picker, the hub agai
             hubSince: since,
           }
         : { host: { mcp: { figma: { command: 'npx', repos: [] } } } }) as never
+    // the members' read is the hosts domain's: its call, the hub up there
+    bindHosts(call)
+    await scope.emit('hosts.snapshot', { host: state.hosts[0]!, at: Date.now() })
     const went: string[] = []
     let el: ReactNode
     function Host() {
@@ -75,6 +80,8 @@ test('Hub: the hub row says since when; Change… shows the picker, the hub agai
     await act(async () => find((e) => e.type === Seg)!.props.onChange('h'))
     await shown(() => !find((e) => e.type === Seg) && btn(t('hub.change')), 'the compact row')
   } finally {
+    bindHosts(undefined)
+    await scope.emit('hosts.reset')
     state.hosts = had
   }
 })

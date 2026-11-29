@@ -143,6 +143,8 @@ export function useHostInfo(m: HostInfoModel) {
   // H's popup: host.system every 5 s while open, host.procs while its rows list (client/host-domain.ts).
   const sysE = useHostLoad(sysHost ?? '', 'system', !!sysHost)
   const procE = useHostLoad(sysHost ?? '', 'procs', !!sysHost && rows.open)
+  // a hub's members, read while its popup is open
+  const hubE = useHostLoad(sysHost ?? '', 'hub', !!state.hosts.find((h) => h.name === sysHost)?.hub?.length)
   // a host that is down: conn's own refusal, as a read of it would get
   const off = sysHost && sysE && !sysE.up ? downText(sysHost) : undefined
   const sysErr = off ?? (sysE?.systemErr || undefined)
@@ -170,14 +172,6 @@ export function useHostInfo(m: HostInfoModel) {
         (v) => on && put({ fromHub: v.host.mcp ?? {} }),
         () => {},
       )
-    const load = () =>
-      state.hosts.find((h) => h.name === sysHost)?.hub?.length
-      && void call(sysHost, 'host.info', {}).then(
-        (i) => on && put({ members: i.hub ?? [], since: i.hubSince }),
-        () => {},
-      )
-    void load()
-    const id = setInterval(load, 5000)
     void loadStatus(call, sysHost).catch(() => {})
     void loadUpdates(client, sysHost)
     void loadSignin(sysHost, () => on)
@@ -191,7 +185,7 @@ export function useHostInfo(m: HostInfoModel) {
         put({ own: v.host.mcp ?? {}, app: v.app?.mcp ?? {}, missing: v.mcpMissing ?? {} })),
       () => {},
     )
-    return () => ((on = false), clearInterval(id))
+    return () => void (on = false)
   }, [sysHost, again])
 
   return {
@@ -213,7 +207,16 @@ export function useHostInfo(m: HostInfoModel) {
     setBlocked,
     signin,
     loadSignin,
-    mcp,
+    // a hub's members as the hosts domain last read them
+    mcp:
+      sysHost && hubE?.hub
+        ? {
+            ...(mcp?.host === sysHost ? mcp : {}),
+            host: sysHost,
+            members: hubE.hub.hub ?? [],
+            since: hubE.hub.hubSince,
+          }
+        : mcp,
     mcpOpen,
     setMcpOpen,
     hubArm,
