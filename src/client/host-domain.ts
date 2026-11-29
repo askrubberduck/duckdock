@@ -9,6 +9,8 @@ import type {
   AgentKind,
   AgentOption,
   AgentUsage,
+  FactoryReady,
+  FactoryReview,
   ModelInfo,
   HostKit,
   HostLoad,
@@ -48,16 +50,19 @@ export type HostEntry = {
   okAt: Record<string, number> // when each last answered
 }
 // What each read of scope.ts readHost answers: settings.get, kit.status's kits, kit.list (on the kits' source,
-// kitSource), host.status, factory.list.
+// kitSource), host.status, factory.list, factory.reviews, factory.ready.
 export type Reads = {
   settings: SettingsView
   kits: HostKit[]
   kitLib: Result<'kit.list'>
   status: HostStatus
   factory: Result<'factory.list'>
+  reviews: FactoryReview[]
+  ready: FactoryReady
 }
 export type ReadKind = keyof Reads
-// A read's key: its kind, or kind/sub (factory/<project>: a project's list; factory: the host's).
+// A read's key: its kind, or kind/sub (factory/<project>: a project's list; factory: the host's; reviews/<project>/
+// <key>/<run>: a run's review rounds; ready/<project>/<key>: a key's readiness card).
 export type ReadKey = ReadKind | `${ReadKind}/${string}`
 type KindOf<K extends ReadKey> = K extends `${infer R extends ReadKind}/${string}` ? R : K & ReadKind
 // A read's answer: v, the last one, kept while a later read fails (till FAILS or STALE_MS); err, the last failure;

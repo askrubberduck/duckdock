@@ -84,11 +84,13 @@ export const WIDE = 100
 export const roundsFor = (
   lists: Parameters<typeof itemOf>[0],
   k: string,
-  get: (host: string, p: { project: ProjectId; key: string }) => Promise<FactoryReview[]>,
+  get: (host: string, p: { project: ProjectId; key: string; run: number }) => Promise<FactoryReview[]>,
   own?: Card['projects'],
 ): Promise<FactoryReview[]> => {
   const f = itemOf(lists, k, own)
-  return f && hasPr(f.i, f.log) ? get(f.h, { project: f.i.project, key: k }).catch(() => []) : Promise.resolve([])
+  return f && hasPr(f.i, f.log)
+    ? get(f.h, { project: f.i.project, key: k, run: f.i.run }).catch(() => [])
+    : Promise.resolve([])
 }
 
 const PIP = (p: Pip): Seg => [PIP_GLYPH[p], PIP_ROLE[p]]

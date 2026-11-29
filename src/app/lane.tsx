@@ -5,7 +5,7 @@
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { Fragment, type ReactNode, useState } from 'react'
 
-import { readFactory, useFactoryList } from '../client/factory-reads.ts'
+import { readFactory, useFactoryList, useReviews } from '../client/factory-reads.ts'
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import {
   alreadyOk,
@@ -25,13 +25,12 @@ import {
   briefOf,
   type Card,
   chatLane,
-  hasPr,
   type LaneData,
   needText,
   opens,
   type Pin,
+  prRun,
   type Task,
-  usePolled,
 } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -68,7 +67,6 @@ export function useLane(
   opts: { origin?: string; tracker: boolean; title?: string },
 ): Lane | null {
   const key = s && keyOf(s.workspace.branch)
-  const dep = `${host}/${s?.id}/${key}`
   const project = s?.workspace.projectId
   const fl = useFactoryList(client, host, project, !!key)?.v ?? null
   const [view] = useLoad(
@@ -76,15 +74,9 @@ export function useLane(
     [key, opts.tracker],
   )
   const ticket = view ? { title: view.ticket.title, body: view.body, read: view.fetchedAt } : null
-  const d0 = s && chatLane(s, fl, ticket, opts.title),
-    i = d0?.item
-  const [reviews] = usePolled(
-    i && d0.mine && hasPr(i, d0.log)
-      ? () => client.call(host, 'factory.reviews', { project: i.project, key: i.key })
-      : undefined,
-    `${dep}/${i?.run}`,
-  )
-  const d = s && (reviews?.length ? chatLane(s, fl, ticket, opts.title, reviews) : d0)
+  const run = s && prRun(s, fl)
+  const reviews = useReviews(client, host, run)?.v
+  const d = s && chatLane(s, fl, ticket, opts.title, reviews ?? [])
   if (!d) return null
   // the call itself, re-read after it; refused, said and thrown on (the question's card keeps its text)
   const act: Act = (method, p) =>

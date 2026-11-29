@@ -5,7 +5,7 @@ import { act, createElement, Fragment, useState } from 'react'
 
 import { asProjectId } from '../ids.ts'
 import { until } from '../test-hostd.ts'
-import { readFactory, useBuildingViews, useFactoryList } from './factory-reads.ts'
+import { readFactory, useBuildingViews, useFactoryList, useReady, useReviews } from './factory-reads.ts'
 import { FAILS } from './host-domain.ts'
 import { createMockClient } from './mock.ts'
 import { scope } from './scope.ts'
@@ -15,7 +15,8 @@ import { buildingIn } from './views.ts'
 
 afterEach(resetStore)
 const p1 = asProjectId('p1'),
-  p2 = asProjectId('p2')
+  p2 = asProjectId('p2'),
+  p3 = asProjectId('p3')
 
 // The mock with its factory.list calls counted ("host project"), each host's first push (the mock's mark) spent.
 async function mock() {
@@ -26,6 +27,8 @@ async function mock() {
     call = c.call
   let fail = false
   c.call = ((host, method, params) => {
+    if (method === 'factory.reviews' || method === 'factory.ready')
+      reads.push(`${method} ${host} ${(params as { key: string }).key}`)
     if (method !== 'factory.list') return call(host, method, params)
     reads.push(`${host} ${(params as { project?: string }).project ?? ''}`)
     return fail ? Promise.reject(new Error('boom')) : call(host, method, params)
@@ -120,5 +123,43 @@ test("a list asked before its host's first connect is read again as it connects"
     await until(() => n(reads, 'late p1') === 2, 5000, 'the read on connect')
   } finally {
     act(() => s.renderer.destroy())
+  }
+})
+
+// One copy of a run's review rounds and a key's readiness for every reader (the human, 2026-11-29): reviews at open and
+// on their key's one FACTORY_FALLBACK_MS timer, readiness at open and on its own project's push alone.
+test("readers of a run's reviews share one read and timer; readiness reads again on its project's push alone", async () => {
+  const { c, reads } = await mock()
+  const timers = spyOn(globalThis, 'setInterval')
+  const fallbacks = () => timers.mock.calls.filter((x) => x[1] === FACTORY_FALLBACK_MS).length
+  const run = { project: p1, key: 'ENG-160', run: 1 }
+  const Reviews = () => (useReviews(c, 'local', run), null)
+  const Ready = () => (useReady(c, 'local', p1, 'ENG-142'), null)
+  const Host = () => createElement(Fragment, null, createElement(Reviews), createElement(Reviews), createElement(Ready))
+  const s = await act(() => testRender(createElement(Host), { width: 20, height: 2 }))
+  const reviews = () => scope.read('hosts').by.local?.reads['reviews/p1/ENG-160/1']
+  const ready = () => scope.read('hosts').by.local?.reads['ready/p1/ENG-142']
+  try {
+    await until(() => reviews()?.v && ready()?.v, 5000, 'both reads')
+    expect([n(reads, 'factory.reviews local ENG-160'), n(reads, 'factory.ready local ENG-142')]).toEqual([1, 1])
+    expect(reviews()?.v?.length).toBeGreaterThan(0)
+    expect(fallbacks()).toBe(1) // the reviews' timer; readiness has none
+    const tick = timers.mock.calls.find((x) => x[1] === FACTORY_FALLBACK_MS)![0] as () => void
+    tick()
+    await until(() => n(reads, 'factory.reviews local ENG-160') === 2, 5000, 'the reviews on their timer')
+
+    // another project's push on local leaves readiness as it is (a push's readers read as it lands); its own
+    // project's push reads it again
+    const pushes: string[] = []
+    c.on((u) => void (u.type === 'factory' && pushes.push(`${u.host} ${u.project}`)))
+    await c.call('local', 'factory.halt', { project: p3, on: true })
+    expect(pushes).toEqual(['local p3'])
+    expect(n(reads, 'factory.ready local ENG-142')).toBe(1)
+    await c.call('local', 'factory.halt', { project: p1, on: true })
+    await until(() => n(reads, 'factory.ready local ENG-142') === 2, 5000, 'the readiness on its push')
+    expect(n(reads, 'factory.reviews local ENG-160')).toBe(2) // no push reads the reviews
+  } finally {
+    act(() => s.renderer.destroy())
+    timers.mockRestore()
   }
 })

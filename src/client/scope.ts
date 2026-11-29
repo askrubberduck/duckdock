@@ -7,16 +7,7 @@ import { useEffect } from 'react'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, AgentOption, AgentUsage, ModelInfo, ProjectId, WorkspaceId } from '../protocol.ts'
 import { board } from './board-domain.ts'
-import {
-  hosts,
-  LIST_RETRY,
-  LIST_TTL,
-  off,
-  type LoadKind,
-  type ReadKey,
-  type ReadKind,
-  type Reads,
-} from './host-domain.ts'
+import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
 import { lists } from './lists-domain.ts'
 import { portUrl, wsPorts } from './ports.ts'
 import { scriptPorts } from './script-ports.ts'
@@ -63,14 +54,22 @@ export const useHostLoad = (host: string, kind: LoadKind, on = true) => useHosts
 
 let readN = 0 // a read's number: a read's answer lands unless a later read's answer already did
 
-// Each read's call; refresh: hostd looks again (host.status: its login PATH); project: its sub key (factory.list's).
-type ReadOpts = { refresh?: boolean; project?: ProjectId }
+// Each read's call; refresh: hostd looks again (host.status: its login PATH); project, key, run: its sub key (a
+// project's factory.list, a key's factory.ready, a run's factory.reviews).
+type ReadOpts = { refresh?: boolean; project?: ProjectId; key?: string; run?: number }
 const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts) => Promise<Reads[K]> } = {
   settings: (call, host) => call(host, 'settings.get', {}),
   kits: (call, host) => call(host, 'kit.status', {}).then((r) => r.kits),
   kitLib: (call, host) => call(host, 'kit.list', {}),
   status: (call, host, o) => call(host, 'host.status', o.refresh ? { refresh: true } : {}),
   factory: (call, host, o) => call(host, 'factory.list', o.project ? { project: o.project } : {}),
+  reviews: (call, host, o) => call(host, 'factory.reviews', { project: o.project!, key: o.key! }),
+  ready: (call, host, o) => call(host, 'factory.ready', { project: o.project!, key: o.key! }),
+}
+// A read's key in the hosts domain: kind, then its project, key and run that are set.
+export function readKey<K extends ReadKind>(kind: K, o: Omit<ReadOpts, 'refresh'> = {}): K | `${K}/${string}` {
+  const sub = [o.project, o.key, o.run].filter((x) => x !== undefined).join('/')
+  return sub ? `${kind}/${sub}` : kind
 }
 // A read of a host, its answer kept in the hosts domain for every reader by kind, or kind/project; a failure shows
 // only while no later answer landed. The call goes out at once; one that throws is a rejection.
@@ -81,7 +80,7 @@ export function readHost<K extends ReadKind>(
   o: ReadOpts = {},
 ): Promise<Reads[K]> {
   const n = ++readN,
-    key: ReadKey = o.project ? `${kind}/${o.project}` : kind
+    key = readKey(kind, o)
   scope.emit('hosts.ask', { host, kind: key }).catch(report)
   return new Promise<Reads[K]>((r) => r(READ[kind](call, host, o))).then(
     (v) => (scope.emit('hosts.answer', { host, kind: key, n, v, at: Date.now() }).catch(report), v),

@@ -2,7 +2,7 @@
 // The Work screen's item page (Item): the ticket's one place, its workspaces, chats, PRs and $ on its execution rail.
 import { useEffect, useState, type ReactNode } from 'react'
 
-import { readFactory, useFactoryLists } from '../client/factory-reads.ts'
+import { readFactory, useFactoryLists, useReviews } from '../client/factory-reads.ts'
 import {
   blockersOf,
   checklistOf,
@@ -23,7 +23,7 @@ import { CRITERION_LOOK, REVIEW_ROLE, spent, usd } from '../client/look.ts'
 import { peekLists } from '../client/scope.ts'
 import { chatMark, state, notifyError } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
-import { hasPr, usePolled } from '../client/ticket-lane.ts'
+import { hasPr } from '../client/ticket-lane.ts'
 import { cardHost, type Card, type WorkWs } from '../client/work.ts'
 import { kindName, locale, t } from '../i18n/index.ts'
 import type { PullRequest, Session, TodoItem } from '../protocol.ts'
@@ -124,10 +124,7 @@ export function Item({
   const pips = pagePips(i, c.ticket ?? v?.ticket)
   const crits = critsOf(v?.body ?? i?.prompt ?? '', i?.verdict),
     passed = crits.filter((x) => x.mark === 'pass').length
-  const [reviews] = usePolled(
-    i && hasPr(i, log) ? () => client.call(host, 'factory.reviews', { project: i.project, key: i.key }) : undefined,
-    `${host}/${i?.project}/${i?.key}/${i?.run}`,
-  )
+  const reviews = useReviews(client, host, i, hasPr(i, log))?.v
   const bl = blockersOf(v ?? undefined, i),
     rail = railOf(c, i, log, reviews ?? []),
     need = i && needKind(i)
