@@ -73,7 +73,14 @@ export function useHostInfo(m: HostInfoModel) {
     for (const h of state.hosts.filter((h) => h.connected)) for (const a of AGENTS) void loadUsage(call, h.name, a)
   }, [accountsOpen])
   // the host popup's writing style row: the host's own (none: as on every host) and the one its chats get
-  const [style, setStyle] = useState<{ host: string; own?: Style; eff: Style } | null>(null)
+  // and its steer row: the host's own (none: as on every host) and every host's
+  const [style, setStyle] = useState<{
+    host: string
+    own?: Style
+    eff: Style
+    steer?: boolean
+    steerApp?: boolean
+  } | null>(null)
   // its feed row: the host's own feed (HostSettings.feed: unset on, false off, 'local' this host only)
   const [feed, setFeed] = useState<{ host: string; feed: HostSettings['feed'] } | null>(null)
   // its history row: the host's own retentionDays, and every host's (app; none: RETENTION_DAYS)
@@ -178,7 +185,13 @@ export function useHostInfo(m: HostInfoModel) {
     void readSettings(call, sysHost).then(
       (v) =>
         on
-        && (setStyle({ host: sysHost, own: v.host.style, eff: v.effective.style ?? STYLE_DEFAULT }),
+        && (setStyle({
+          host: sysHost,
+          own: v.host.style,
+          eff: v.effective.style ?? STYLE_DEFAULT,
+          steer: v.host.steer,
+          steerApp: v.app?.steer ?? false,
+        }),
         setKeep({ host: sysHost, own: v.host.retentionDays, app: v.app?.retentionDays }),
         setFeed({ host: sysHost, feed: v.host.feed }),
         setBlocked({ host: sysHost, agents: rootBlocked(v.host) }),

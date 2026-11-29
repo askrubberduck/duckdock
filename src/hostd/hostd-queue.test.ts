@@ -120,6 +120,18 @@ test('a turn that ends with a mid-turn steer lets the rest of the queue go (R2-4
   expect(await users(c, s.id)).toEqual(['T1', 'A', 'B'])
 })
 
+test("steer on: the human's send mid-turn goes into the running turn, no queue row", async () => {
+  const { a, c, s } = await working()
+  await c.call('settings.setHost', { patch: { steer: true } })
+  await c.call('session.send', { session: s.id, text: 'A' })
+  await until(() => a.sends.length === 2, 5000, 'A steered')
+  expect((await rowOf(c, s.id)).status).toBe('working') // the same turn
+  expect(await texts(c, s.id)).toBeUndefined()
+  a.end()
+  await waitStatus(c, s.id, 'idle')
+  expect(await users(c, s.id)).toEqual(['T1', 'A'])
+})
+
 test('a delivery that fails before its commit keeps the row and pauses; a retry of its rid runs again (R2-5)', async () => {
   const { a, c, s } = await working()
   await c.call('session.send', { session: s.id, text: 'A', images: [{ mime: 'image/png', data: PNG }] })

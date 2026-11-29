@@ -3614,6 +3614,10 @@ html.phone .qm-hint:not(.important) {
 .settings .card.row:has(> :is(textarea, .wide)) {
   grid-template-columns: minmax(0, 1fr);
 }
+/* a group of rows under one heading: its last row's hairline is the group's */
+.settings .card > .host-page > .card.row:last-of-type {
+  border-bottom: 0;
+}
 /* a field as a section row: label left, control right; a long one (text, a list) under its label */
 .settings .field {
   display: grid;

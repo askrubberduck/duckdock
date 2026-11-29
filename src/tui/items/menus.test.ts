@@ -84,15 +84,15 @@ test("the host popup's writing style: as on every host by default, enter pins as
   const set: unknown[] = []
   const r = by(
     rows(await style(), (s) => void set.push(s)),
-    'Writing style',
+    'Answer text style',
   )
-  expect(r.left).toBe('Writing style: As on every host (askrubberduck)')
+  expect(r.left).toBe('Answer text style: As on every host (askrubberduck (STE))')
   r.run!()
   await d.ran()
   expect(d.calls).toEqual([['local', 'settings.setHost', { patch: { style: 'askrubberduck' } }]])
   expect(set).toEqual([{ host: 'local', own: 'askrubberduck', eff: 'askrubberduck' }])
-  expect(by(rows(await style()), 'Writing style').left).toStartWith(
-    'Writing style: askrubberduck · Short, plain sentences',
+  expect(by(rows(await style()), 'Answer text style').left).toStartWith(
+    'Answer text style: askrubberduck (STE) · Short, plain sentences',
   )
   // Sign-in rows: before the status, log in each; then one row a tool, log out (the account beside it) or log in.
   const auth = (xs: Item[]) => xs.filter((x) => /^log (in|out) /.test(x.left)).map((x) => [x.left, x.right])

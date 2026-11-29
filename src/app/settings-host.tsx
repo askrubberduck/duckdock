@@ -372,11 +372,12 @@ function SystemSec({ h }: { h: HostState }) {
   )
 }
 
-// The host's own plan mode and writing style, over every host's (Settings › Agents, the app layer): unset follows it.
+// The host's own plan mode, steer and writing style, over every host's (Settings › Agents, the app layer): unset follows it.
 export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
   const { v, hs, err, setHost } = useHostSettings(client, h)
   const planS = useSave(),
     streamS = useSave(),
+    steerS = useSave(),
     styleS = useSave(),
     feedS = useSave()
   const eff = v?.effective
@@ -384,11 +385,12 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
     { value: 'on', label: t('tui.on') },
     { value: 'off', label: t('tui.off') },
   ]
-  const bool = (k: 'plan' | 'stream') => (x: string | null) => setHost({ [k]: x === null ? null : x === 'on' })
+  const bool = (k: 'plan' | 'stream' | 'steer') => (x: string | null) =>
+    setHost({ [k]: x === null ? null : x === 'on' })
   // A value of its own over every host's (Over). now: the value in force, the host's own when set (effective); unset
   // shows it as text, and own writes it, so a click alone changes nothing.
   const own = (
-    k: 'plan' | 'stream' | 'style',
+    k: 'plan' | 'stream' | 'steer' | 'style',
     s: ReturnType<typeof useSave>,
     now: string,
     options: { value: string; label: string; title?: string }[],
@@ -427,6 +429,13 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
       <Err e={err} />
       {own('plan', planS, eff?.plan ? 'on' : 'off', onOff, bool('plan'))}
       {own('stream', streamS, eff?.stream ? 'on' : 'off', onOff, bool('stream'))}
+      {own(
+        'steer',
+        steerS,
+        eff?.steer ? 'steer' : 'queue',
+        (['steer', 'queue'] as const).map((value) => ({ value, label: t(`settings.steer.${value}`) })),
+        (x) => setHost({ steer: x === null ? null : x === 'steer' }),
+      )}
       {own(
         'style',
         styleS,

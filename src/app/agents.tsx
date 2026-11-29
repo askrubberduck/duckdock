@@ -57,7 +57,7 @@ import { isRemote } from './tauri.ts'
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Chip, MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
-import { ConfirmDialog, Switch, Tab, Tabs } from './ui/ui.tsx'
+import { ConfirmDialog, Tab, Tabs } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
 import { Usage, useUsage } from './usage.tsx'
 
@@ -941,6 +941,7 @@ export function AgentsPage({
   const planS = useSave(),
     streamS = useSave(),
     styleS = useSave(),
+    steerS = useSave(),
     limitS = useSave()
   const [open, setOpen] = useState<string | null>(null) // the open host row: none till the human opens one
   // each host's host.status as the hosts domain keeps it (references and times only: a load tick renders nothing),
@@ -1025,73 +1026,102 @@ export function AgentsPage({
   )
   return (
     <>
-      <fieldset
-        className="host-page"
-        disabled={!dock || dockBad}
+      <Sec
+        id="new-chats"
+        title={t('settings.newChats')}
+        head={<span className="badge mono">{t('settings.newChatsScope')}</span>}
       >
-        <Row
-          id="plan"
-          title={t('settings.plan')}
-          desc={t('settings.planAll')}
-          mark={<Mark s={planS} />}
+        <fieldset
+          className="host-page"
+          disabled={!dock || dockBad}
         >
-          <Switch
-            name="plan"
-            aria-label={t('settings.plan')}
-            checked={planOn(dock?.plan)}
-            onChange={(e) => planS.go(() => saveDock({ plan: e.target.checked ? null : false }))}
-          />
-        </Row>
-        <Err e={planS.err} />
-        <Row
-          id="stream"
-          title={t('settings.stream')}
-          desc={t('settings.streamAll')}
-          mark={<Mark s={streamS} />}
-        >
-          <Switch
-            name="stream"
-            aria-label={t('settings.stream')}
-            checked={dock?.stream ?? false}
-            onChange={(e) => streamS.go(() => saveDock({ stream: e.target.checked || null }))}
-          />
-        </Row>
-        <Err e={streamS.err} />
-        <Row
-          id="style"
-          title={t('settings.style')}
-          desc={t('settings.styleAll')}
-          mark={<Mark s={styleS} />}
-        >
-          <Seg
-            name="style"
-            label={t('settings.style')}
-            value={dock?.style ?? STYLE_DEFAULT}
-            onChange={(v) => styleS.go(() => saveDock({ style: v === STYLE_DEFAULT ? null : v }))}
-            options={STYLES.map((v) => ({
-              value: v,
-              label: t(`settings.style.${v}`),
-              title: t(`settings.style.${v}Hint`),
-            }))}
-          />
-        </Row>
-        <Err e={styleS.err} />
-        <Row
-          id="usage-limit"
-          title={t('usageLimit.title')}
-          desc={t('usageLimit.all')}
-          mark={<Mark s={limitS} />}
-        >
-          <Seg
-            name="usage-limit"
-            label={t('usageLimit.title')}
-            value={dock?.limitMode ?? 'manual'}
-            onChange={(limitMode) => limitS.go(() => saveDock({ limitMode }))}
-            options={limitModes()}
-          />
-        </Row>
-        <Err e={limitS.err} />
-      </fieldset>
+          <Row
+            id="plan"
+            title={t('settings.plan')}
+            desc={t('settings.planAll')}
+            mark={<Mark s={planS} />}
+          >
+            <Seg
+              name="plan"
+              label={t('settings.plan')}
+              value={planOn(dock?.plan) ? 'plan' : 'off'}
+              onChange={(v) => planS.go(() => saveDock({ plan: v === 'plan' ? null : false }))}
+              options={[
+                { value: 'off', label: t('settings.switchOff') },
+                { value: 'plan', label: t('settings.planOn') },
+              ]}
+            />
+          </Row>
+          <Err e={planS.err} />
+          <Row
+            id="steer"
+            title={t('settings.steer')}
+            desc={t('settings.steerAll')}
+            mark={<Mark s={steerS} />}
+          >
+            <Seg
+              name="steer"
+              label={t('settings.steer')}
+              value={dock?.steer ? 'steer' : 'queue'}
+              onChange={(v) => steerS.go(() => saveDock({ steer: v === 'steer' || null }))}
+              options={(['steer', 'queue'] as const).map((value) => ({ value, label: t(`settings.steer.${value}`) }))}
+            />
+          </Row>
+          <Err e={steerS.err} />
+          <Row
+            id="style"
+            title={t('settings.style')}
+            desc={t('settings.styleAll')}
+            mark={<Mark s={styleS} />}
+          >
+            <Seg
+              name="style"
+              label={t('settings.style')}
+              value={dock?.style ?? STYLE_DEFAULT}
+              onChange={(v) => styleS.go(() => saveDock({ style: v === STYLE_DEFAULT ? null : v }))}
+              options={STYLES.map((v) => ({
+                value: v,
+                label: t(`settings.style.${v}`),
+                title: t(`settings.style.${v}Hint`),
+              }))}
+            />
+          </Row>
+          <Err e={styleS.err} />
+          <Row
+            id="usage-limit"
+            title={t('usageLimit.title')}
+            desc={t('usageLimit.all')}
+            mark={<Mark s={limitS} />}
+          >
+            <Seg
+              name="usage-limit"
+              label={t('usageLimit.title')}
+              value={dock?.limitMode ?? 'manual'}
+              onChange={(limitMode) => limitS.go(() => saveDock({ limitMode }))}
+              options={limitModes()}
+            />
+          </Row>
+          <Err e={limitS.err} />
+          <Row
+            id="stream"
+            title={t('settings.stream')}
+            desc={t('settings.streamAll')}
+            mark={<Mark s={streamS} />}
+          >
+            <Seg
+              name="stream"
+              label={t('settings.stream')}
+              value={dock?.stream ? 'on' : 'off'}
+              onChange={(v) => streamS.go(() => saveDock({ stream: v === 'on' || null }))}
+              options={[
+                { value: 'off', label: t('settings.switchOff') },
+                { value: 'on', label: t('settings.switchOn') },
+              ]}
+            />
+          </Row>
+          <Err e={streamS.err} />
+        </fieldset>
+      </Sec>
       <Tabs>
         {TABS.map((x) => [
           x === 'gh' && (

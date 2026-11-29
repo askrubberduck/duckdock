@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { AGENT_TRAITS } from '../../agents.ts'
+import { AGENT_TRAITS, canSteerQueued } from '../../agents.ts'
 // The demo's chats: their events, scripted turns and timers, and the session.* calls.
 import { handleFor, heldHandles, renamed } from '../../ducks.ts'
 import { snippetOf } from '../../hostd/chat-search.ts'
@@ -514,6 +514,18 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       queues.set(s.id, [...qOf(s.id), q])
       pausedQueues.delete(s.id)
       syncQueue(host, s)
+      // hostd's steer setting: alone in the queue, it goes into the running turn
+      const steer = mods().hostOf(host)?.steer ?? mods().dockOf(host)?.steer ?? false
+      if (
+        steer
+        && qOf(s.id).length === 1
+        && !delivering.has(s.id)
+        && midTurn(status)
+        && canSteerQueued({ ...s, status })
+      )
+        return void Promise.resolve()
+          .then(() => cx.call(host, 'session.queue', { session: s.id, id: q.id, action: 'steer' }))
+          .catch(() => {}) // busy: it waits in the queue, as hostd's
       return drain(host, s)
     }
     start(host, s, { text: p.text, refs, docs }, planFrom)
