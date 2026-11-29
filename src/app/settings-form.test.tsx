@@ -275,10 +275,10 @@ test('an offline host: its overview acts, its behaviour tab says it has no data'
 })
 
 // A host's chat defaults over every host's: unset shows theirs as text; own writes the value in force, inherit clears it.
-test("a host's plan, live text and style: every host's as text, own over it, back to every host's", async () => {
+test("a host's plan, live text, steer and style: every host's as text, own over it, back to every host's", async () => {
   const mock = createMockClient()
   // every host's values, none the default: own must take these, not the defaults
-  await mock.call('server-1', 'settings.dock', { dock: { plan: true, stream: true, style: 'none' } })
+  await mock.call('server-1', 'settings.dock', { dock: { plan: true, stream: true, steer: true, style: 'none' } })
   const h = mock.hosts().find((x) => x.name === 'server-1')!
   const r = await host(() => HostDefaults({ client: { call: mock.call } as never, h }))
   const overs = () => r.find((e) => e.type === Over).map((e) => e.props)
@@ -286,16 +286,17 @@ test("a host's plan, live text and style: every host's as text, own over it, bac
   expect(overs().map((o) => [o.own, o.inherited])).toEqual([
     [false, t('tui.on')],
     [false, t('tui.on')],
+    [false, t('settings.steer.steer')],
     [false, t('settings.style.none')],
   ])
   await act(async () => overs().forEach((o) => o.onOwn()))
   await r.settle()
-  expect(await own()).toMatchObject({ plan: true, stream: true, style: 'none' })
-  expect(overs().map((o) => o.own)).toEqual([true, true, true])
+  expect(await own()).toMatchObject({ plan: true, stream: true, steer: true, style: 'none' })
+  expect(overs().map((o) => o.own)).toEqual([true, true, true, true])
   await act(async () => overs().forEach((o) => o.onInherit()))
   await r.settle()
   const back = await own()
-  expect([back.plan, back.stream, back.style]).toEqual([undefined, undefined, undefined])
+  expect([back.plan, back.stream, back.steer, back.style]).toEqual([undefined, undefined, undefined, undefined])
   r.done()
 })
 

@@ -189,6 +189,10 @@ const TERMS: Record<PageK, () => string[]> = {
     'github gh git',
     t('settings.plan'),
     'plan mode',
+    t('settings.newChats'),
+    t('settings.steer'),
+    'steer queue',
+    t('settings.style'),
     t('settings.stream'),
     t('agents.signin'),
     t('agents.cli'),
@@ -262,6 +266,7 @@ const HOST_TERMS: Record<HostTab, () => string[]> = {
   env: () => [
     t('settings.plan'),
     t('settings.stream'),
+    t('settings.steer'),
     t('settings.style'),
     t('settings.feed'),
     t('settings.adv.shell'),

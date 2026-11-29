@@ -454,6 +454,7 @@ export const hostSettings = table({
   // this host alone (protocol.ts feedRelays); default true
   feed: z.union([bool, z.literal('local')], { error: 'true, false or "local"' }),
   stream: bool, // chats show the agent's text as it writes it (Notifications.live); default false
+  steer: bool, // the human's send mid-turn goes into the turn (steer), else waits in the queue; default false
   style, // the writing style before the prompt (STYLES); default "askrubberduck"
   // Under every project's own [factory] (file, local), merged key by key; its on (FactorySettings) turns the line on everywhere.
   // Its wip is no project's: the places all projects' items share on this host (none: no host limit, each project's own).
@@ -659,6 +660,7 @@ export const dockSettings = table({
   limitMode,
   plan: bool, // new chats start in plan mode, on every host (under each host's own plan); default true
   stream: bool, // live text on every host (under each host's own stream); default false
+  steer: bool, // steer mid-turn on every host (under each host's own steer); default false
   style, // the writing style on every host (under each host's own); default "askrubberduck"
   checkpoints, // every host's, under each host's own whole (hostd/settings.ts checkpoints)
   retentionDays, // every host's, under each host's own (hostd/settings.ts retentionDays)

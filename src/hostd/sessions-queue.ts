@@ -6,6 +6,7 @@ import {
   HostError,
   isKind,
   MAX_QUEUED,
+  midTurn,
   QUEUE_PREVIEW,
   queueHolds,
   shelved,
@@ -28,6 +29,7 @@ type QueueDeps = Pick<Deps, 'db' | 'redact' | 'done'> & {
   // The status a send meets: a chat that waits only on dead asks or a plan proposal runs no turn (a send answers them).
   sendStatus(s: Session): SessionStatus
   limited(id: SessionId): boolean
+  steers(): boolean // the human's send mid-turn goes as a steer (settings steer), where the agent takes one
   down(): boolean
   send(p: Params<'session.send'>, via: Via): Promise<{}>
   images: ReturnType<typeof createImages>
@@ -47,6 +49,7 @@ export function createMessageQueue({
   append,
   sendStatus,
   limited,
+  steers,
   down,
   send,
   images,
@@ -113,9 +116,10 @@ export function createMessageQueue({
       throw new HostError('busy', `the queue is full (at most ${MAX_QUEUED} messages)`)
     const { refs } = images.store(s.id, pics)
     const files = attachments.stage(s.id, docs)
+    const id = randomUUID()
     db.raw.transaction(() => {
       db.enqueue(s.id, {
-        id: randomUUID(),
+        id,
         text: p.text,
         ...(refs.length && { images: refs }),
         ...(files.length && { files }),
@@ -126,7 +130,17 @@ export function createMessageQueue({
     })()
     paused.delete(s.id) // the human's new message: their go
     notify(s.id)
-    drain(s.id)
+    // steer on: alone in the queue, it goes into the running turn as the human's steer would send it
+    const rows = db.queued(s.id)
+    if (
+      steers()
+      && rows.length === 1
+      && !delivering.has(s.id)
+      && midTurn(sendStatus(s))
+      && canSteerQueued({ agent: s.agent, status: sendStatus(s) })
+    )
+      void deliver(s.id, rows[0]!, undefined, true).catch(() => {})
+    else drain(s.id)
     return {}
   }
 

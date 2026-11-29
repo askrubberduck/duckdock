@@ -451,7 +451,25 @@ export function hostItems(
               const own = STYLES[i]
               void run(
                 call(host, 'settings.setHost', { patch: { style: own ?? null } }).then(() =>
-                  setStyle({ host, ...(own && { own }), eff: own ?? style.eff }),
+                  setStyle({ ...style, own, eff: own ?? style.eff }),
+                ),
+              )
+            },
+          },
+          {
+            left: `${t('settings.steer')}: ${
+              style.steer === undefined
+                ? `${t('settings.asAllHosts')} (${t(`settings.steer.${style.steerApp ? 'steer' : 'queue'}`)})`
+                : t(`settings.steer.${style.steer ? 'steer' : 'queue'}`)
+            }`,
+            right: '↻',
+            keep: true,
+            // as on every host, then steer, then queue, then back
+            run: () => {
+              const steer = style.steer === undefined ? true : style.steer ? false : undefined
+              void run(
+                call(host, 'settings.setHost', { patch: { steer: steer ?? null } }).then(() =>
+                  setStyle({ ...style, steer }),
                 ),
               )
             },

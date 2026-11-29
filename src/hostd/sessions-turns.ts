@@ -339,6 +339,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     notify: (id) => broadcast('session', must(id)),
     sendStatus,
     limited: (id) => limits.has(id),
+    steers: () => settings.steer(),
     down: () => cx.down,
     send: (p, via) => api.send(p, via),
   })
