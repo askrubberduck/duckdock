@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// ⚙ the Factory's numbers (client/metrics.ts) over the projects shown (as hooks/use-metrics.ts read them), then its
+// ⚙ the Factory's numbers over the projects shown (client/metrics.ts, read by its useMetrics), then its
 // settings. A popover at the top right; a drawer on a tablet, the whole screen on a phone (CSS).
 import { useState, type CSSProperties } from 'react'
 
