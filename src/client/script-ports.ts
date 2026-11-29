@@ -7,11 +7,11 @@ import type { DomainType, Reduce } from '@askrubberduck/eddy'
 import type { WorkspaceId, WorkspacePort } from '../protocol.ts'
 
 const WAIT_MS = 60_000
-type Wait = { host: string; ws: WorkspaceId; name: string; until: number }
+type Wait = { host: string; ws: WorkspaceId; name: string; until: number; skip: number[] } // skip: the old run's pids
 type Heard = { host: string; name: string; port: WorkspacePort }
 type ScriptPortsState = { waits: Record<string, Wait>; heard: Heard[] } // waits by "host/ws/name"
 type ScriptPortsActions = {
-  started: Reduce<{ host: string; ws: WorkspaceId; name: string; at: number }>
+  started: Reduce<{ host: string; ws: WorkspaceId; name: string; at: number; skip: number[] }>
   said: Reduce<{ n: number }> // the first n heard were said
   expire: Reduce<{ at: number }>
 }
@@ -27,8 +27,8 @@ const report = () => {}
 export const scriptPorts = defineDomain('scriptPorts', ['hosts'], {
   state: { waits: {}, heard: [] },
   actions: {
-    started: reduce((s, { input: { host, ws, name, at } }) => ({
-      waits: { ...s.waits, [`${host}/${ws}/${name}`]: { host, ws, name, until: at + WAIT_MS } },
+    started: reduce((s, { input: { host, ws, name, at, skip } }) => ({
+      waits: { ...s.waits, [`${host}/${ws}/${name}`]: { host, ws, name, until: at + WAIT_MS, skip } },
     })),
     said: reduce((s, { input: { n } }) => ({ heard: s.heard.slice(n) })),
     expire: reduce((s, { input: { at } }) => {
@@ -43,7 +43,10 @@ export const scriptPorts = defineDomain('scriptPorts', ['hosts'], {
       const heard: Heard[] = [],
         waits = { ...s.waits }
       for (const [k, w] of Object.entries(s.waits)) {
-        const port = w.host === host ? ports.find((p) => p.workspace === w.ws && p.script === w.name) : undefined
+        const port =
+          w.host === host
+            ? ports.find((p) => p.workspace === w.ws && p.script === w.name && !w.skip.includes(p.pid))
+            : undefined
         if (port) (heard.push({ host, name: w.name, port }), delete waits[k])
       }
       return heard.length ? { waits, heard: [...s.heard, ...heard] } : undefined

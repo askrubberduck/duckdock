@@ -1,19 +1,23 @@
 // A link to a remote host's own server (http://localhost:5173 in a chat, a workspace's port) opens in this machine's
 // browser through a forward: its port, the host's, goes to a local one (hostlogin.ts hostForward, serve's
 // url.forward), and the link opens there. Other links open as they are.
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '0.0.0.0']) // 0.0.0.0: as dev servers print it
 
 // The host's port a link points at, when it points at the host itself; v6: at its ::1. Else undefined.
 export function loopback(url: string): { port: number; v6: boolean } | undefined {
   try {
     const u = new URL(url)
-    if (!/^https?:$/.test(u.protocol) || !LOOPBACK.has(u.hostname)) return undefined
-    return { port: Number(u.port || (u.protocol === 'https:' ? 443 : 80)), v6: u.hostname === '[::1]' }
+    const port = Number(u.port || (u.protocol === 'https:' ? 443 : 80))
+    if (!/^https?:$/.test(u.protocol) || !LOOPBACK.has(u.hostname) || !port) return undefined
+    return { port, v6: u.hostname === '[::1]' }
   } catch {
     return undefined
   }
 }
-// The link as this machine's browser opens it: on a remote host, a loopback one on its forward's local port.
+// The link as this machine's browser opens it: on a remote host, a loopback one on its forward's local port, at
+// 127.0.0.1 where the forward listens (localhost may reach this machine's own server on ::1).
+// ponytail: a link's forward is held till serve or the TUI exits, one per host and port; give it back when host.ports
+// no longer lists the port, if a held local port bites.
 export async function localUrl(
   url: string,
   host: string | undefined,
@@ -22,7 +26,7 @@ export async function localUrl(
   const l = host && host !== 'local' ? loopback(url) : undefined
   if (!l) return url
   const u = new URL(url)
-  u.hostname = 'localhost'
+  u.hostname = '127.0.0.1'
   u.port = String((await forward(host!, l.port, l.v6)).port)
   return u.toString()
 }

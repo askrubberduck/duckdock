@@ -11,13 +11,16 @@ import { runFile } from './proc.ts'
 type Listener = { pid: number; port: number; name: string; v6: boolean }
 const port = (addr: string) => Number(addr.slice(addr.lastIndexOf(':') + 1))
 const v6 = (addr: string) => addr.startsWith('[::1]:') // on ::1 alone: 127.0.0.1 does not reach it
+// Reached on the host's loopback (its link, a forward): a loopback or every-address bind, not a LAN or tailnet one.
+const LOOPBACK = /^(127\.[\d.]+|\[::1\]|0\.0\.0\.0|\*|\[::\]|\[::ffff:127\.[\d.]+\])(%\w+)?:\d+$/
+const reached = (addr: string) => LOOPBACK.test(addr)
 
 // ss's lines: `LISTEN 0 511 127.0.0.1:5173 0.0.0.0:* users:(("node",pid=1234,fd=21))`.
 function parseSs(out: string): Listener[] {
   return out.split('\n').flatMap((l) => {
     const f = l.trim().split(/\s+/)
     const p = port(f[3] ?? '')
-    if (!p) return []
+    if (!p || !reached(f[3]!)) return []
     return [...l.matchAll(/\("([^"]*)",pid=(\d+)/g)].map((m) => ({
       pid: Number(m[2]),
       port: p,
@@ -38,21 +41,19 @@ function parseLsof(out: string): { pid: number; name: string; n: string }[] {
   return rows
 }
 
+// stdout whatever the exit: lsof exits 1 when nothing listens, or when one of -p's pids is gone, and still lists the rest
 const run = (argv: string[]) =>
   runFile(argv, { env: { LC_ALL: 'C' }, timeoutMs: 5000 }).then(
-    (r) => (r.code === 0 ? r.stdout : ''), // lsof exits 1 when nothing listens
+    (r) => r.stdout,
     () => '',
   )
 
 // ponytail: Linux needs ss (iproute2); without it no ports. /proc/net/tcp with the fds' inodes if a host lacks it.
 async function listeners(): Promise<Listener[]> {
   if (process.platform === 'linux') return parseSs(await run(['ss', '-Htlnp']))
-  return parseLsof(await run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn'])).map((r) => ({
-    pid: r.pid,
-    name: r.name,
-    port: port(r.n),
-    v6: v6(r.n),
-  }))
+  return parseLsof(await run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn']))
+    .filter((r) => reached(r.n))
+    .map((r) => ({ pid: r.pid, name: r.name, port: port(r.n), v6: v6(r.n) }))
 }
 async function cwds(pids: number[]): Promise<Map<number, string>> {
   if (process.platform === 'linux')
@@ -80,7 +81,7 @@ async function parents(): Promise<(pid: number) => Promise<number>> {
 type PortsFrom = {
   workspaces: { id: WorkspaceId; dir: string }[]
   agents: ReadonlyMap<number, SessionId> // host.procs' agentPids
-  scripts: ReadonlyMap<number, { name: string }> // host.procs' scripts' pids
+  scripts: ReadonlyMap<number, { workspace: WorkspaceId; name: string }> // host.procs' scripts' pids
 }
 async function read(from: PortsFrom): Promise<WorkspacePort[]> {
   const ls = (await listeners()).filter((l) => l.port && l.pid !== process.pid && !from.agents.has(l.pid))
@@ -93,27 +94,28 @@ async function read(from: PortsFrom): Promise<WorkspacePort[]> {
   dirs.sort((a, b) => b.dir.length - a.dir.length) // the deepest dir first: a workspace inside another's
   const seen = new Map<string, WorkspacePort>()
   for (const l of ls) {
+    // a script's process is its workspace's wherever its cwd is; another's, the workspace its cwd is in
+    let script: { workspace: WorkspaceId; name: string } | undefined, session: SessionId | undefined
+    for (let p = l.pid, n = 0; p > 1 && n < 64 && !script && !session; p = await up(p), n++) {
+      script = from.scripts.get(p)
+      session = from.agents.get(p)
+    }
     const d = cwd.get(l.pid)
-    const w = d && dirs.find((x) => d === x.dir || d.startsWith(x.dir + sep))
-    if (!w) continue
+    const ws = script?.workspace ?? (d ? dirs.find((x) => d === x.dir || d.startsWith(x.dir + sep))?.id : undefined)
+    if (!ws) continue
     // one row a port: a server on both 127.0.0.1 and ::1 is reached on 127.0.0.1
-    const was = seen.get(`${w.id} ${l.port}`)
+    const was = seen.get(`${ws} ${l.port}`)
     if (was) {
       if (!l.v6) delete was.v6
       continue
     }
-    let script: string | undefined, session: SessionId | undefined
-    for (let p = l.pid, n = 0; p > 1 && n < 64 && !script && !session; p = await up(p), n++) {
-      script = from.scripts.get(p)?.name
-      session = from.agents.get(p)
-    }
-    seen.set(`${w.id} ${l.port}`, {
-      workspace: w.id,
+    seen.set(`${ws} ${l.port}`, {
+      workspace: ws,
       port: l.port,
       name: l.name,
       pid: l.pid,
       ...(l.v6 && { v6: true }),
-      ...(script && { script }),
+      ...(script && { script: script.name }),
       ...(session && { session }),
     })
   }

@@ -117,6 +117,23 @@ test("the dock shows a workspace's Run tab (setup and run scripts in one); + ope
   m.done()
 })
 
+// The Ports tab (client/ports.ts, hostd host.ports): shown while the workspace listens, its pane lists the ports;
+// the last port gone, the dock is back on Run.
+test('the dock shows a Ports tab while its workspace listens, and goes back to Run when it stops', async () => {
+  const m = await mount(w1)
+  const ports = [{ workspace: ws(w1).id, port: 5173, name: 'vite', pid: 7, script: 'dev' }]
+  const tree = (p = ports) => Dock({ client, d: m.d, host: w1.host, ws: ws(w1), ports: p, tick: 0 })
+  const tab = all(tree()).find((e) => e.type === Tab && String(e.props.children).startsWith(t('dock.ports')))!
+  await act(async () => tab.props.onClick())
+  await m.frame()
+  expect(m.d.tab).toBe('ports')
+  expect(all(tree()).some((e) => e.props.ports === ports && e.props.host === w1.host)).toBe(true) // its pane
+  expect(all(tree([])).some((e) => e.type === Tab && e.props.on && String(e.props.children) === t('dock.run'))).toBe(
+    true,
+  )
+  m.done()
+})
+
 test('closing a terminal tab ends its tmux session; one whose shell exited just goes; numbers are reused', async () => {
   const m = await mount(w1)
   await act(async () => (m.d.add(), m.d.add()))

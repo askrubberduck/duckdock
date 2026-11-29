@@ -479,12 +479,9 @@ function App({ client }: { client: Client }) {
 
   const { asks, setAsks } = useLinkAsks({ client, view, overlay, input, composing })
   useScriptPorts(notifyAct, (url, host) => links.host(url, host)) // a script began to listen
-  // the selected workspace's listening ports, read while the right column shows (the dock's Ports tab); none on a
-  // paired device, where localhost is its own
-  const ports = wsPorts(
-    useHostLoad(wsRow?.host.name ?? '', 'ports', !!wsRow && rightOpen && !isRemote)?.ports,
-    wsRow?.ws.id,
-  )
+  // the selected workspace's listening ports (the dock's Ports tab, its host's workspace menus), read while one is
+  // selected; none on a paired device, where localhost is its own
+  const ports = wsPorts(useHostLoad(wsRow?.host.name ?? '', 'ports', !!wsRow && !isRemote)?.ports, wsRow?.ws.id)
   const settings: OpenSettings = (tab = 'general', extra = {}) =>
     setOverlay({ k: 'settings', tab, host: extra.host ?? wsRow?.host.name, ...extra })
   const facProject = (host: string, id: ProjectId) => settings('project', { host, project: key(host, id) })

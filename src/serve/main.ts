@@ -596,7 +596,7 @@ export async function main() {
         known(client, m.host)
         return hostForward(m.host, m.port, loginLog, m.v6 === true)
       case 'url.unforward':
-        hostUnforward(m.host, m.port, m.forward)
+        hostUnforward(m.forward)
         return {}
     }
   }

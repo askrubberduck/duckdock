@@ -634,9 +634,9 @@ export async function hostForward(host: string, port: number, log: (line: string
   return { port: await f.up, id: f.id }
 }
 // A ref given back: by its forward's id, so one held on a forward since gone never closes its successor.
-export function hostUnforward(host: string, port: number, id: number) {
-  const f = forwards.get(`${host} ${port}`)
-  if (f?.id === id && --f.refs <= 0) void f.close()
+export function hostUnforward(id: number) {
+  const f = [...forwards.values()].find((x) => x.id === id)
+  if (f && --f.refs <= 0) void f.close()
 }
 
 // A process's stderr read to its end, its last line kept for an error: Bun would hold all a long-lived ssh writes.

@@ -182,9 +182,20 @@ export function useSettings(call: Client['call'], host: string, connected: boole
   return { v, err: v ? '' : err }
 }
 
-// A script this client started: its first listening port within a minute is said, with Open (script-ports.ts).
+// A script this client starts: its first listening port within a minute is said, with Open (script-ports.ts). A
+// restart's old process may still listen a moment: its pids, as last read, are not the new run's.
 export const waitPort = (host: string, ws: WorkspaceId, name: string) =>
-  scope.emit('scriptPorts.started', { host, ws, name, at: Date.now() }).catch(report)
+  scope
+    .emit('scriptPorts.started', {
+      host,
+      ws,
+      name,
+      at: Date.now(),
+      skip: peekPorts(host, ws)
+        .filter((p) => p.script === name)
+        .map((p) => p.pid),
+    })
+    .catch(report)
 // The frontend's toast for each heard port (store.ts notifyAct, passed in: store imports this module); open: the link
 // as this frontend opens a host's.
 export function useScriptPorts(

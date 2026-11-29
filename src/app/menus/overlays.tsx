@@ -487,5 +487,6 @@ export function sysOpen(client: Client, url: string, host?: string) {
   const open = (u: string) => (tauri ? void run(client.openUrl(u)) : void window.open(u, '_blank', 'noopener'))
   const via = linkVia(host)
   if (!via || !loopback(url)) return open(url)
-  void run(localUrl(url, via, (h, p, v6) => client.forwardPort(h, p, v6)).then(open))
+  // serve opens it once the forward is up: a window.open after that wait is no longer the click's, and may be blocked
+  void run(localUrl(url, via, (h, p, v6) => client.forwardPort(h, p, v6)).then((u) => client.openUrl(u)))
 }
