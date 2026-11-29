@@ -5,7 +5,7 @@
 // library on no host; serve's kit-sync places what the library assigns.
 import { useRef, useState } from 'react'
 
-import { kitHostLook, kitRole, kitRow, kitSource, kitWord } from '../client/kit-look.ts'
+import { kitHostLook, kitRole, kitRow, kitSource, kitToolsLine, kitWord } from '../client/kit-look.ts'
 import { kitActs, useKitReads } from '../client/kit-reads.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -220,6 +220,7 @@ export function KitsPage({
                         )}
                         <span className="dim small">{k.agents.join(', ')}</span>
                       </div>
+                      {k.tools && <p className="dim small mono">{kitToolsLine(k.tools)}</p>}
                       {!!k.parts.instructions && <p className="dim small">{t('kits.instructionsHint')}</p>}
                       {!!k.exec && <p className="dim small">{t('kits.execHint')}</p>}
                       <div className="ls-acts">

@@ -4,10 +4,10 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 
 import { prepPrompts, prepSteps } from '../client/host-prep.ts'
-import { kitSlug, kitSource } from '../client/kit-look.ts'
+import { kitSlug, kitSource, kitToolsLine } from '../client/kit-look.ts'
 import type { RootFix } from '../client/rules-edit.ts'
 import { readKitLib, useDomainValue } from '../client/scope.ts'
-import { dropped, SETUP_GROUPS, SETUP_ITEMS, type SetupId, setupKit } from '../client/setup-kit.ts'
+import { dropped, SETUP_GROUPS, SETUP_ITEMS, type SetupId, setupIn, setupKit } from '../client/setup-kit.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { kitOn } from '../protocol.ts'
@@ -328,7 +328,8 @@ const hostdRow = () => (
     </span>
   </label>
 )
-const itemRow = (p: RowIn, i: SetupId) => {
+// from: the checked library kits that bring it
+const itemRow = (p: RowIn, i: SetupId, from: string[] | undefined) => {
   const by = p.kit.why[i],
     x: { how: (typeof SETUP_ITEMS)[SetupId]['how']; deps?: readonly string[] } = SETUP_ITEMS[i],
     na = dropped(i, p.items)
@@ -356,6 +357,7 @@ const itemRow = (p: RowIn, i: SetupId) => {
       <span className="tags">
         {req && <span className="badge">{t('prep.req')}</span>}
         {by && <span className="badge">{t('prep.kit.for', { list: by.join(', ') })}</span>}
+        {from && <span className="badge">{t('prep.kit.from', { kit: from.join(', ') })}</span>}
         {on && x.deps?.some((d) => !ROWS.has(d)) && (
           <span className="badge">+ {x.deps.filter((d) => !ROWS.has(d)).join(', ')}</span>
         )}
@@ -573,6 +575,9 @@ const kitScreen = (p: KitIn) => {
   const mineOn = (k: (typeof offered)[number]) => p.mine.has(k.name) || kitOn(k.hosts, p.alias)
   const on = new Set(p.kit.items),
     ql = p.q.trim().toLowerCase()
+  const from = new Map<SetupId, string[]>()
+  for (const k of offered.filter(mineOn))
+    for (const i of setupIn(k.tools)) from.set(i, [...(from.get(i) ?? []), k.name])
   return (
     <>
       <h4>{t('prep.part.kit')}</h4>
@@ -638,7 +643,7 @@ const kitScreen = (p: KitIn) => {
             n={ids.filter((i) => i === 'hostd' || on.has(i)).length}
             m={ids.length}
           >
-            {shown.map((i) => (i === 'hostd' ? hostdRow() : itemRow(p, i)))}
+            {shown.map((i) => (i === 'hostd' ? hostdRow() : itemRow(p, i, from.get(i))))}
           </Group>
         )
       })}
@@ -664,6 +669,7 @@ const kitScreen = (p: KitIn) => {
               <span className="who">
                 <span className="nm trunc">{k.name}</span>
                 <span className="addr">{k.title ?? k.description ?? ''}</span>
+                {k.tools && <span className="addr trunc">{kitToolsLine(k.tools)}</span>}
               </span>
               <span className="tags">{howBadge(t('prep.mine.badge'))}</span>
             </label>

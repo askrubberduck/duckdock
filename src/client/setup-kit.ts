@@ -6,6 +6,7 @@
 import type { Manager } from '../install-argv.ts'
 import { CODEGRAPH_NPM, installable, installCmd, LINUX_MANAGERS, PKG, quiet } from '../install-cmd.ts'
 import type { KitManifest } from '../kit-schema.ts'
+import type { KitTools } from '../protocol.ts'
 import { quoted } from '../shell-words.ts'
 
 type Item<Id extends string = string> = {
@@ -121,6 +122,23 @@ const present = (i: SetupId) => {
 export const dropped = (i: SetupId, picked: ReadonlySet<SetupId>) => {
   const { na, needs } = item(i)
   return !!na || (!!needs && !picked.has(needs))
+}
+
+// The items a library kit brings by its [tools], each kind by its own installer: a pkg an item that a system manager
+// installs, by its package name or a manager's name for it (a name of several words: all of them); an npm an npm item
+// by its name; a bin an item by its command. install.sh's installs are not in [tools]: a kit's script finds none here.
+export const setupIn = (tools: KitTools | undefined): SetupId[] => {
+  const pkg = new Set(tools?.pkg ?? []),
+    npm = new Set(tools?.npm ?? []),
+    bin = new Set(tools?.bin ?? [])
+  const inPkg = (n: string) => n.split(' ').every((w) => pkg.has(w))
+  return (Object.keys(SETUP_ITEMS) as SetupId[]).filter((i) => {
+    const x = item(i),
+      n = x.name ?? i,
+      c = x.cmd === undefined ? i : x.cmd
+    if (x.by === 'pkg' && (inPkg(n) || Object.values(x.pm ?? {}).some(inPkg))) return true
+    return (x.by === 'npm' && npm.has(n)) || (!!c && bin.has(c))
+  })
 }
 
 export function setupKit(sel: SetupSelection, name: string): SetupKit {

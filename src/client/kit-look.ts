@@ -6,6 +6,7 @@ import {
   type KitExec,
   kitOn,
   type KitReview,
+  type KitTools,
   type LibraryKit,
   type VaultEntry,
   type VaultHostState,
@@ -40,6 +41,13 @@ export const kitSlug = (title: string) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 41)
     .replace(/-+$/, '')
+
+// A library kit's [tools], one line by kind (the wizard's My kits, Settings › Kits, the TUI's kits): '' none.
+export const kitToolsLine = (tools: KitTools | undefined) =>
+  (['pkg', 'npm', 'bin'] as const)
+    .filter((k) => tools?.[k]?.length)
+    .map((k) => `${k}: ${tools![k]!.join(', ')}`)
+    .join(' · ')
 
 // none: not on this host; off: the host is not connected; hub: its hub places it; approve: no version of it may go yet
 // (it runs programs the human has not approved); pending: not placed yet; conflicts: n paths left as they were;

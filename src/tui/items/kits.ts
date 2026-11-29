@@ -1,4 +1,4 @@
-import { kitHostLook, kitRole, kitRow, kitWord, reviewText } from '../../client/kit-look.ts'
+import { kitHostLook, kitRole, kitRow, kitToolsLine, kitWord, reviewText } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { HostKit, KitConflict, KitReview, LibraryKit, Result } from '../../protocol.ts'
@@ -73,6 +73,7 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
         ],
         ...(k.description ? [[`  ${k.description}`, C.dim] as Cell] : []),
       ],
+      ...(k.tools ? [[[`  ${kitToolsLine(k.tools)}`, C.dim] as Cell]] : []),
       ...(per.some((x) => x.l.k !== 'none')
         ? [
             per
