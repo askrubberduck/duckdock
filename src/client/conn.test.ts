@@ -235,6 +235,7 @@ test('removeHost cancels a pending reconnect', async () => {
     const n = spawns()
     await Bun.sleep(400)
     expect(spawns()).toBe(n)
+    await expect(c.call('down', 'session.list', {})).rejects.toThrow('unknown host down') // a rejection, not a throw
   })
 })
 

@@ -34,21 +34,13 @@ export const useUp = (host: string | undefined) => useDomainValue('hosts', (s) =
 // One host's entry, watching its kind's load while on.
 export const useHostLoad = (host: string, kind: LoadKind, on = true) => useHostsLoad([host], kind, on)[host]
 
-// A host's call at once, as the call it stands for; conn's throws for a host it does not know.
-const now = <T>(f: () => Promise<T>): Promise<T> => {
-  try {
-    return f()
-  } catch (e) {
-    return Promise.reject(e)
-  }
-}
 let readN = 0 // a read's number: a read's answer lands unless a later read's answer already did
 
 // settings.get of a host, its answer kept in the hosts domain for every reader; a failure shows only while no later
 // answer landed.
 export function readSettings(call: Client['call'], host: string): Promise<SettingsView> {
   const n = ++readN
-  return now(() => call(host, 'settings.get', {})).then(
+  return call(host, 'settings.get', {}).then(
     (v) => (scope.emit('hosts.settings', { host, n, v, at: Date.now() }).catch(report), v),
     (e: unknown) => {
       scope.emit('hosts.settings', { host, n, err: msg(e), at: Date.now() }).catch(report)
@@ -60,7 +52,7 @@ export function readSettings(call: Client['call'], host: string): Promise<Settin
 // kit.list of the kits' source and kit.status of a host, kept by the hosts domain as readSettings keeps settings.
 export function readKitLib(call: Client['call'], src: string) {
   const n = ++readN
-  return now(() => call(src, 'kit.list', {})).then(
+  return call(src, 'kit.list', {}).then(
     (v) => (scope.emit('hosts.kitLib', { host: src, n, v, at: Date.now() }).catch(report), v),
     (e: unknown) => {
       scope.emit('hosts.kitLib', { host: src, n, err: msg(e), at: Date.now() }).catch(report)
@@ -70,7 +62,7 @@ export function readKitLib(call: Client['call'], src: string) {
 }
 export function readKits(call: Client['call'], host: string) {
   const n = ++readN
-  return now(() => call(host, 'kit.status', {})).then(
+  return call(host, 'kit.status', {}).then(
     (r) => (scope.emit('hosts.kits', { host, n, v: r.kits, at: Date.now() }).catch(report), r.kits),
     (e: unknown) => {
       scope.emit('hosts.kits', { host, n, at: Date.now() }).catch(report)
@@ -86,7 +78,7 @@ scope.on('hosts.reset', () => (asking.clear(), listing.clear()))
 export function loadStatus(call: Client['call'], host: string, refresh = false): Promise<HostStatus> {
   const n = ++readN
   ask(host, 1)
-  return now(() => call(host, 'host.status', refresh ? { refresh: true } : {})).then(
+  return call(host, 'host.status', refresh ? { refresh: true } : {}).then(
     (v) => (ask(host, -1), scope.emit('hosts.status', { host, n, v, at: Date.now() }).catch(report), v),
     (e: unknown) => {
       ask(host, -1)
@@ -108,7 +100,7 @@ export const needStatus = (call: Client['call'], host: string) =>
 // agent.usage of a host's agent (hostd caches it 60 s; refresh: past the cache), kept by the domain's keepUsage; a
 // failure is a reading with its error. usage notifications land there too (store.connect).
 export function loadUsage(call: Client['call'], host: string, agent: AgentKind, refresh = false) {
-  return now(() => call(host, 'agent.usage', { agent, ...(refresh && { refresh }) }))
+  return call(host, 'agent.usage', { agent, ...(refresh && { refresh }) })
     .catch((e: unknown): AgentUsage => ({ windows: [], error: msg(e), fetchedAt: Date.now() }))
     .then((u) => (scope.emit('hosts.usage', { host, agent, u, at: Date.now() }).catch(report), u))
 }
@@ -134,7 +126,7 @@ export function loadModels(call: Client['call'], host: string, agent: AgentKind,
   const put = (x: { r?: { models: ModelInfo[]; options?: AgentOption[]; error?: string }; err?: string }) =>
     listing.get(f) === n
     && void (listing.delete(f), scope.emit('hosts.models', { host, key, at: Date.now(), ...x }).catch(report))
-  void now(() => call(host, 'agent.models', { agent, ...(project && { project }) })) // its answer lands after the render
+  void call(host, 'agent.models', { agent, ...(project && { project }) }) // its answer lands after the render
     .then(
       (r) => put({ r: { models: r.models, options: r.options, error: r.error } }),
       (e: unknown) => put({ err: msg(e) }),

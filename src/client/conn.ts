@@ -676,7 +676,8 @@ export function createClient(
       listeners.add(fn)
       return () => listeners.delete(fn)
     },
-    call: (host, method, params) => byName(host).call(method, params),
+    // async: an unknown host rejects, as every other failure does
+    call: async (host, method, params) => byName(host).call(method, params),
     async interactive(host, argv, relay) {
       if (relay) return interactiveLogin(host, argv, undefined, undefined, loginLog, relay)
       return (
