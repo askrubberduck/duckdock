@@ -363,6 +363,7 @@ const consoleOf = (a: AgentKind, host: string | undefined) => {
   return (
     <Link
       href={`https://${site}`}
+      kind="host"
       host={host}
     >
       {site}

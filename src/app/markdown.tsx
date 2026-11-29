@@ -6,7 +6,7 @@
 import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked'
 import { Component, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
-import type { LinkKind } from '../client/prefs.ts'
+import type { LinkKind } from '../client/links.ts'
 import { type TicketRef, TicketsSeen, ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryItem } from '../protocol.ts'
@@ -15,7 +15,7 @@ import { copy } from './tauri.ts'
 import { IconButton } from './ui/ui.tsx'
 import type { ShownView } from './view.tsx'
 
-// How a clicked http(s) link opens, by its kind (prefs.ts LinkKind); host: the one it can go through. go: the one
+// How a clicked http(s) link opens, by its kind (client/links.ts); host: the one it can go through. go: the one
 // open, which use-link-asks.ts swaps for its ask (Settings › Open links).
 // view: a view's page in a tab of its workspace (view.tsx; main.tsx swaps it in).
 // ticket: a ticket key's panel in duckdock (main.tsx swaps in the Work item).
@@ -106,12 +106,12 @@ export function TicketText({ s }: { s: string }) {
   )
 }
 
-// A link that opens by its kind (links): host and git go through host, the chat's (LinkHost) when not given. stop: the
+// A link that opens by its kind (links): through host, the chat's (LinkHost) when not given. stop: the
 // row around it does not take the click.
 export function Link({
   href,
   title,
-  kind = 'host',
+  kind,
   host,
   className,
   stop,
@@ -119,7 +119,7 @@ export function Link({
 }: {
   href: string
   title?: string | null
-  kind?: LinkKind
+  kind: LinkKind
   host?: string
   className?: string
   stop?: boolean
@@ -135,7 +135,7 @@ export function Link({
       href={url}
       title={title ?? url}
       rel="noreferrer"
-      data-host={kind === 'app' ? undefined : (host ?? via)}
+      data-host={host ?? via}
       onClick={(e) => {
         e.preventDefault()
         if (stop) e.stopPropagation()
@@ -193,6 +193,7 @@ function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
         return refs && WEB.test(x.text) && !/\s/.test(x.text) ? (
           <Link
             key={i}
+            kind="host"
             href={x.text}
           >
             <code>{x.text}</code>
@@ -206,6 +207,7 @@ function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
         return (
           <Link
             key={i}
+            kind="host"
             href={x.href}
             title={x.title}
           >
@@ -216,6 +218,7 @@ function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
         return (
           <Link
             key={i}
+            kind="host"
             href={x.href}
             title={x.title}
           >

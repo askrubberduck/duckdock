@@ -71,9 +71,6 @@ export const readTips = (file = PREFS) => tipsOn(prefs(file).tips)
 // a CI check, a tracker's ticket.
 export type OpenLinks = 'ask' | 'system' | 'host'
 export const OPEN_LINKS: OpenLinks[] = ['ask', 'system', 'host']
-// A link's kind, in the app and the TUI: duckdock's own (app: by openLinks, never through a host), what a host or its
-// chats give (host: by openLinks), a PR, a CI check or a tracker's ticket (git: by openGitLinks).
-export type LinkKind = 'app' | 'host' | 'git'
 export const readOpenLinks = (file = PREFS): OpenLinks =>
   OPEN_LINKS.includes(prefs(file).openLinks) ? prefs(file).openLinks : 'ask'
 export const readOpenGitLinks = (file = PREFS): OpenLinks =>

@@ -22,7 +22,7 @@ import {
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { type Changes, ChangesList, type Confirm } from './changes.tsx'
-import { links, Markdown } from './markdown.tsx'
+import { LinkHost, links, Markdown } from './markdown.tsx'
 import { prefs } from './prefs.ts'
 import { Err, useLoad } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
@@ -1088,104 +1088,106 @@ export function Panel({
       t(`panel.tab.${x}`)
     )
   return (
-    <div className="panel">
-      <PrHead
-        host={host}
-        pr={thePr}
-        stack={stack}
-        ready={ready}
-        branch={branch}
-      />
-      <div className="bar">
-        <Tabs>
-          {(git
-            ? (['changes', 'pr', ...(ticket || lane ? ['ticket' as const] : []), 'files', 'status'] as const)
-            : (['files', 'status'] as const)
-          ).map((x) => (
-            <Tab
-              key={x}
-              on={tab === x}
-              onClick={() => setTab(x)}
-            >
-              {label(x)}
-            </Tab>
-          ))}
-        </Tabs>
-        <div className="acts">
-          <IconButton
-            icon="refresh"
-            label={t('common.refresh')}
-            onClick={refresh}
-          />
-        </div>
-      </div>
-      {tab === 'changes' && (
-        <ChangesList
-          c={changes}
-          open={open}
-          menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, () => open(f.path), f) }}
-        />
-      )}
-      {tab === 'files' && (
-        <Files
-          client={client}
+    <LinkHost.Provider value={host}>
+      <div className="panel">
+        <PrHead
           host={host}
-          ws={ws}
-          tick={tick}
-          editor={editor}
-          menu={menu}
+          pr={thePr}
+          stack={stack}
+          ready={ready}
+          branch={branch}
         />
-      )}
-      {tab === 'status' && (
-        <Status
-          client={client}
-          host={host}
-          ws={ws}
-          st={st}
-          err={stErr}
-          done={refresh}
-          confirm={confirm}
-        />
-      )}
-      {(tab === 'pr' || (tab === 'ticket' && !lane)) && workLink}
-      {tab === 'pr'
-        && (!branch ? (
-          <Empty>{t('pr.noBranch')}</Empty>
-        ) : !list ? (
-          <Empty>{t('common.loading')}</Empty>
-        ) : list.error ? (
-          <div className="pad">
-            <Err
-              e={list.error}
-              retry={refresh}
+        <div className="bar">
+          <Tabs>
+            {(git
+              ? (['changes', 'pr', ...(ticket || lane ? ['ticket' as const] : []), 'files', 'status'] as const)
+              : (['files', 'status'] as const)
+            ).map((x) => (
+              <Tab
+                key={x}
+                on={tab === x}
+                onClick={() => setTab(x)}
+              >
+                {label(x)}
+              </Tab>
+            ))}
+          </Tabs>
+          <div className="acts">
+            <IconButton
+              icon="refresh"
+              label={t('common.refresh')}
+              onClick={refresh}
             />
           </div>
-        ) : !thePr ? (
-          <Empty>{t('pr.none', { branch })}</Empty>
-        ) : (
-          <PrView
+        </div>
+        {tab === 'changes' && (
+          <ChangesList
+            c={changes}
+            open={open}
+            menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, () => open(f.path), f) }}
+          />
+        )}
+        {tab === 'files' && (
+          <Files
             client={client}
             host={host}
             ws={ws}
             tick={tick}
-            pr={thePr}
-            stack={stack}
-            ready={ready}
-            merge={merge}
-            {...prActs}
+            editor={editor}
+            menu={menu}
           />
-        ))}
-      {tab === 'ticket' && lane}
-      {tab === 'ticket'
-        && (ticket ? (
-          <TicketView
+        )}
+        {tab === 'status' && (
+          <Status
+            client={client}
             host={host}
-            ticket={ticket}
-            tick={tick}
+            ws={ws}
+            st={st}
+            err={stErr}
+            done={refresh}
+            confirm={confirm}
           />
-        ) : (
-          !lane && <Empty>{t('ticket.none')}</Empty>
-        ))}
-    </div>
+        )}
+        {(tab === 'pr' || (tab === 'ticket' && !lane)) && workLink}
+        {tab === 'pr'
+          && (!branch ? (
+            <Empty>{t('pr.noBranch')}</Empty>
+          ) : !list ? (
+            <Empty>{t('common.loading')}</Empty>
+          ) : list.error ? (
+            <div className="pad">
+              <Err
+                e={list.error}
+                retry={refresh}
+              />
+            </div>
+          ) : !thePr ? (
+            <Empty>{t('pr.none', { branch })}</Empty>
+          ) : (
+            <PrView
+              client={client}
+              host={host}
+              ws={ws}
+              tick={tick}
+              pr={thePr}
+              stack={stack}
+              ready={ready}
+              merge={merge}
+              {...prActs}
+            />
+          ))}
+        {tab === 'ticket' && lane}
+        {tab === 'ticket'
+          && (ticket ? (
+            <TicketView
+              host={host}
+              ticket={ticket}
+              tick={tick}
+            />
+          ) : (
+            !lane && <Empty>{t('ticket.none')}</Empty>
+          ))}
+      </div>
+    </LinkHost.Provider>
   )
 }

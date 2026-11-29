@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
+import { linkWay } from '../../client/links.ts'
 import type { TextBox } from '../chip-text.tsx'
 import { links } from '../markdown.tsx'
 import { sysOpen } from '../menus/overlays.tsx'
@@ -29,8 +30,10 @@ export function useLinkAsks({
     else if (m !== 'ask') sysOpen(client, url)
     else setAsks((a) => [...a, { url, host: via, pty }])
   }
-  links.go = (url, kind, host) =>
-    void openLink(url, kind === 'app' ? undefined : host, undefined, kind === 'git' ? openGitLinks() : openLinks())
+  links.go = (url, kind, host) => {
+    const w = linkWay(kind, host, { openLinks: openLinks(), openGitLinks: openGitLinks() })
+    openLink(url, w.host, undefined, w.mode)
+  }
   const openRef = useRef(openLink)
   openRef.current = openLink
   // Asks wait in turn on top of whatever is open; a login's go with it.

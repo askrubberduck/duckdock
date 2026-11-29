@@ -16,7 +16,7 @@ import type { WsRow } from '../hooks/use-workspace.ts'
 import type { SidebarMenus } from '../items/sidebar.tsx'
 import { kbd } from '../keys.ts'
 import type { MenuOn } from '../main.tsx'
-import { TicketText } from '../markdown.tsx'
+import { LinkHost, TicketText } from '../markdown.tsx'
 import type { Row, Client } from '../modals.tsx'
 import { PrBadge } from '../panel.tsx'
 import { TrustIcon } from '../settings-project.tsx'
@@ -271,7 +271,9 @@ export const mainBar = (
                 )}
                 {m && m !== 'working' && <MarkGlyph m={m} />}
                 <span className="tt trunc">
-                  <TicketText s={of ? checkTitle(c.session, ofS) : title} />
+                  <LinkHost.Provider value={wsRow?.host.name}>
+                    <TicketText s={of ? checkTitle(c.session, ofS) : title} />
+                  </LinkHost.Provider>
                 </span>
               </Tab>
             )

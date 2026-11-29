@@ -1,5 +1,5 @@
+import type { LinkKind } from '../../client/links.ts'
 import { CHECK_ROLE } from '../../client/look.ts'
-import type { LinkKind } from '../../client/prefs.ts'
 import { checkTiming } from '../../client/prs.ts'
 import { timer } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'

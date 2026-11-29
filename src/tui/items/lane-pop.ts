@@ -1,5 +1,6 @@
 import { blockersOf, needKind, reworkOk, stoppable } from '../../client/lane.ts'
-import { type LinkKind, readLabs } from '../../client/prefs.ts'
+import type { LinkKind } from '../../client/links.ts'
+import { readLabs } from '../../client/prefs.ts'
 import { peekLists } from '../../client/scope.ts'
 import { state, notify, key } from '../../client/store.ts'
 import { linksOfView, type Rel } from '../../client/ticket-edit.ts'

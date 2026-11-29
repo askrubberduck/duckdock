@@ -1,5 +1,6 @@
 import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
-import { type LinkKind, readOpenGitLinks, readOpenLinks } from '../../client/prefs.ts'
+import { type LinkKind, linkWay } from '../../client/links.ts'
+import { readOpenGitLinks, readOpenLinks } from '../../client/prefs.ts'
 import { notify } from '../../client/store.ts'
 import { TICKET_KEY } from '../../client/ticket-links.ts'
 import { t } from '../../i18n/index.ts'
@@ -15,10 +16,12 @@ export function useLinks(m: LinksModel) {
   // A link, as its kind's prefs key says (openLinks, a git or ticket link's openGitLinks), else asked; through the
   // host: the open chat's, when remote (an app link: never). A ticket key's (md.ts ticketMd, TicketText): its popup,
   // read in the chat's project.
-  function openLink(u: string, kind: LinkKind = 'host') {
+  function openLink(u: string, kind: LinkKind) {
     if (TICKET_KEY.test(u)) return late.showTicket(u, cur && chatOrigin(cur))
-    const host = kind !== 'app' && cur && cur.host.name !== 'local' ? cur.host.name : undefined,
-      m = kind === 'git' ? readOpenGitLinks() : readOpenLinks()
+    const { host, mode: m } = linkWay(kind, cur && cur.host.name !== 'local' ? cur.host.name : undefined, {
+      openLinks: readOpenLinks(),
+      openGitLinks: readOpenGitLinks(),
+    })
     const ways = linkWays(u, host ? () => run(hostBrowse(host, u, undefined, loginLog)) : undefined)
     if (m === 'host' && host) return ways.h!()
     if (m !== 'ask') return ways.b()
@@ -36,7 +39,7 @@ export function useLinks(m: LinksModel) {
     b: () => void openUrl(u).then((ok) => ok || notify(t('tui.openFailed', { url: u }))),
     c: () => run(copyText(u).then(() => notify(t('toast.copied', { text: u })))),
   })
-  const links = useLinkClick(openLink)
+  const links = useLinkClick((u) => openLink(u, 'host'))
 
   return { openLink, linkWays, links }
 }
