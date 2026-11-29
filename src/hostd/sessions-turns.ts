@@ -115,7 +115,6 @@ interface Live {
   stale?: boolean // Session.newSettings: they moved since its start; a turn or background tasks hold its restart
   account?: Promise<Account> // whose account the adapter runs on, resolved from its env at start
   limitHit?: boolean
-  limitFailed?: boolean
   retrySeq?: number
   started?: number // the current turn's start
   retrustSaid?: boolean // the transcript says its restart for a trust change waits for background tasks
@@ -818,7 +817,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (e.type === 'turn_complete') return endTurn(id, e)
     if (e.type === 'ask_closed') return askClosed(id, l, e.id, !!e.allowed)
     if (e.type === 'usage_limit') return hitLimit(id, l, e)
-    if (e.type === 'error' && limits.has(id)) l.limitFailed = true
 
     // A warning once a chat: each agent start says its config's again.
     if (e.type === 'notice' && e.kind === 'warning') {
@@ -1083,7 +1081,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         if (ev.type === 'approval_request') l.asks.set(ev.id, { ev, qs: null })
       } else append(id, { type: 'assistant_text', text: proposal.text })
     }
-    if (!l.limitHit && limits.has(id)) limits.finish(id, l.limitFailed)
+    if (!l.limitHit && limits.has(id)) limits.clear(id, false)
     // A turn that ends on an error (its last reply) failed: the queue waits for the human. One the agent got past
     // (more text after it) did not. ponytail: read from the log, not a flag of each adapter's.
     const began = db.lastEvent(id, 'turn_start')?.seq ?? 0
@@ -1127,7 +1125,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   function startTurn(id: SessionId) {
     const l = live(id)
     l.turn = db.turns(id) + 1
-    l.limitHit = l.limitFailed = false
+    l.limitHit = false
     l.suggestion = undefined // the broadcast of the turn's status carries its clear
     l.startTaken = false
     l.started = Date.now()

@@ -90,17 +90,6 @@ export function createUsageLimits({
     notify(id)
   }
 
-  function finish(id: SessionId, failed?: boolean) {
-    const limit = db.sessionOpts(id).limit
-    setLimit(
-      id,
-      failed && limit?.resuming
-        ? { ...limit, resuming: undefined, mode: 'manual', retrySeq: undefined, uncertain: true }
-        : undefined,
-      false,
-    )
-  }
-
   function beforeSend(s: Session, { limit, origin, relay, told }: Via) {
     if (limit && (db.sessionOpts(s.id).limit?.seq !== limit.seq || !settled(s.status) || !limitAllowed(s)))
       throw new HostError('busy', 'usage limit changed')
@@ -156,6 +145,8 @@ export function createUsageLimits({
             })
         await send({ session: id, text: '' }, { told: context, limit: { seq } })
       }
+      // The agent took it: the turn goes on as any other. A limit it hits meanwhile has its own seq and stays.
+      if (db.sessionOpts(id).limit?.seq === seq) setLimit(id)
     } catch (e) {
       await before(id)
       if (db.get(id) && db.sessionOpts(id).limit?.seq === seq)
@@ -230,7 +221,6 @@ export function createUsageLimits({
     of: limitOf,
     clear: (id: SessionId, tell = true) => setLimit(id, undefined, tell),
     hit,
-    finish,
     beforeSend,
     sweepLimits,
     api,
