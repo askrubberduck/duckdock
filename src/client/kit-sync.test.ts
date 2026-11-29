@@ -10,7 +10,8 @@ test('kit-sync puts the library kits on each host, and drops one the library tak
   const s = kitSync({ client: c, log: (l) => log.push(l) })
   for (const h of c.hosts()) s.sync(h.name)
   const on = async (host: string) => (await c.call(host, 'kit.status', {})).kits.map((k) => k.name)
-  await until(async () => (await on('server-1')).includes('vk-base'))
+  // each host's pass runs on its own: wait for both (a flake read local before its pass ended)
+  await until(async () => (await on('server-1')).includes('vk-base') && (await on('local')).includes('vk-base'))
   expect(await on('local')).toEqual(['vk-base']) // notes is on no host
   await c.call('local', 'kit.assign', { name: 'vk-base', hosts: ['local'] })
   await until(async () => !(await on('server-1')).includes('vk-base'))
@@ -72,9 +73,9 @@ test('while the library is pending, nothing is placed or dropped', async () => {
   }) as never
   const s = core({ call, targets: () => ['vps'], source: () => 'hub', log: () => {} })
   s.sync('vps')
-  await until(async () => calls.includes('hub kit.list'))
-  await Bun.sleep(50)
-  expect(calls).toEqual(['hub kit.list'])
+  s.sync('vps') // a second round, run only after the first pass ends: its kit.list marks that end
+  await until(async () => calls.filter((c) => c === 'hub kit.list').length === 2)
+  expect(calls).toEqual(['hub kit.list', 'hub kit.list'])
 })
 
 test("kit-sync puts the vault's secrets and files on their hosts, leaves a host's own, takes the vault's off once unassigned", async () => {
