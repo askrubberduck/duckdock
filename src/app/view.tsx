@@ -64,7 +64,7 @@ export function ViewPane({
     let live = true,
       id: number | undefined
     const mine = turn.current // a rebuild since: its outcome, not this forward's, says how it went
-    const release = (x?: number) => x !== undefined && void client.unforwardPort(v.host, port, x).catch(() => {})
+    const release = (x?: number) => x !== undefined && void client.unforwardPort(x).catch(() => {})
     setLocal(null)
     client.forwardPort(v.host, port).then(
       (r) => (live ? ((id = r.id), setLocal(r.port)) : release(r.id)),

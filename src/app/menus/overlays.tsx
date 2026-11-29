@@ -3,7 +3,7 @@
 // over them.
 import type { JSX, Dispatch, ReactNode, SetStateAction } from 'react'
 
-import { localUrl, loopback } from '../../client/loopback.ts'
+import { localUrl } from '../../client/loopback.ts'
 import { key, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -485,8 +485,8 @@ const split = (path: string) => [parent(path), path.slice(path.lastIndexOf('/') 
 // opens through a forward of its port (client/loopback.ts).
 export function sysOpen(client: Client, url: string, host?: string) {
   const open = (u: string) => (tauri ? void run(client.openUrl(u)) : void window.open(u, '_blank', 'noopener'))
-  const via = linkVia(host)
-  if (!via || !loopback(url)) return open(url)
+  const forwarded = localUrl(url, linkVia(host), (h, p, v6) => client.forwardPort(h, p, v6))
+  if (!forwarded) return open(url)
   // serve opens it once the forward is up: a window.open after that wait is no longer the click's, and may be blocked
-  void run(localUrl(url, via, (h, p, v6) => client.forwardPort(h, p, v6)).then((u) => client.openUrl(u)))
+  void run(forwarded.then((u) => client.openUrl(u)))
 }

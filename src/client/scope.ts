@@ -40,6 +40,20 @@ export function useHostsLoad(names: string[], kind: LoadKind, on = true) {
   }, [key, kind])
   return useDomainValue('hosts', (s) => Object.fromEntries(hs.map((h) => [h, s.by[h]])))
 }
+// A workspace's listening ports, its host's ports load watched while on; none while off. It takes the ports alone, so
+// its reader renders when they change, not on every change of the host's entry.
+export function usePorts(host: string | undefined, ws: WorkspaceId | undefined, on = true) {
+  const h = on && host ? host : ''
+  useEffect(() => {
+    if (!h) return
+    scope.emit('hosts.watch', { host: h, kind: 'ports' }).catch(report)
+    return () => void scope.emit('hosts.unwatch', { host: h, kind: 'ports' }).catch(report)
+  }, [h])
+  return wsPorts(
+    useDomainValue('hosts', (s) => (h ? s.by[h]?.ports : null)),
+    ws,
+  )
+}
 
 // Whether host is up, for an effect that reads its answers again once it is back (a drop cleared them).
 export const useUp = (host: string | undefined) => useDomainValue('hosts', (s) => !!host && !!s.by[host]?.up)

@@ -25,7 +25,7 @@ test('localUrl: a remote host loopback link goes through a forward of its port, 
     ['mailto:a@b.c', 'box', 'mailto:a@b.c'],
     ['not a url', 'box', 'not a url'],
   ]
-  for (const [url, host, want] of rows) expect([url, await localUrl(url, host, forward)]).toEqual([url, want])
+  for (const [url, host, want] of rows) expect([url, await (localUrl(url, host, forward) ?? url)]).toEqual([url, want])
   expect(asked).toEqual([
     ['box', 5173, false],
     ['box', 8080, false],

@@ -169,7 +169,7 @@ test("another view: its own pane, port and forward; each forward given back on r
     {
       ...opens({ floorplan: 4100, coverage: 4300 }),
       forwardPort: async (h: string, p: number) => (log.push(`fwd ${h} ${p}`), { port: p + 1, id: p }),
-      unforwardPort: async (h: string, p: number, id: number) => void log.push(`unfwd ${h} ${p} ${id}`),
+      unforwardPort: async (id: number) => void log.push(`unfwd ${id}`),
     },
     (m) => !!m.frame(),
   )
@@ -177,7 +177,7 @@ test("another view: its own pane, port and forward; each forward given back on r
   // the next forward taken before the last is given back: the tunnel stays up
   await m.press(
     t('view.reload'),
-    () => log.filter((x) => x === 'fwd box 4100').length === 2 && log.includes('unfwd box 4100 4100'),
+    () => log.filter((x) => x === 'fwd box 4100').length === 2 && log.includes('unfwd 4100'),
   )
   const w = asWorkspaceId('w1')
   await m.show(
@@ -191,9 +191,9 @@ test("another view: its own pane, port and forward; each forward given back on r
   await until(() => log.length >= 6) // a forward is given back a timer after its pane goes
   // the reload's: the next forward taken before the last is given back. The other pane's forward and floorplan's
   // release race (coverage's open against that timer), so their order is not the contract; 4300's is.
-  expect(log.slice(0, 3)).toEqual(['fwd box 4100', 'fwd box 4100', 'unfwd box 4100 4100'])
-  expect(log.slice(3).toSorted()).toEqual(['fwd box 4300', 'unfwd box 4100 4100', 'unfwd box 4300 4300'])
-  expect(log.indexOf('fwd box 4300')).toBeLessThan(log.indexOf('unfwd box 4300 4300'))
+  expect(log.slice(0, 3)).toEqual(['fwd box 4100', 'fwd box 4100', 'unfwd 4100'])
+  expect(log.slice(3).toSorted()).toEqual(['fwd box 4300', 'unfwd 4100', 'unfwd 4300'])
+  expect(log.indexOf('fwd box 4300')).toBeLessThan(log.indexOf('unfwd 4300'))
   m.done()
 })
 
