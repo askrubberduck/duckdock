@@ -32,6 +32,7 @@ import { KitImport } from './kit-new.tsx'
 import { PARTS, type Parts, partScreen, usePrepParts } from './prep-parts.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Term } from './term.tsx'
+import { Elapsed } from './ui/elapsed.tsx'
 import { Dialog, IconButton } from './ui/ui.tsx'
 
 type WsClient = ReturnType<typeof createWsClient>
@@ -495,6 +496,11 @@ export function PrepHost({
               {sess.link && stOf(rows, 'sys') === 'run' && (
                 <div className="fix warn">
                   <span className="hint">{t('prep.ts.linkHint')}</span>
+                  {sess.linkAt !== null && (
+                    <span className="hint">
+                      {t('prep.ts.waits')} <Elapsed from={sess.linkAt} />
+                    </span>
+                  )}
                   <div className="cmd">
                     <code className="trunc">{sess.link}</code>
                     <button

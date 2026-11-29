@@ -560,6 +560,7 @@ export const en = {
   'prep.ts.key': 'Auth key',
   'prep.ts.keyNote': 'Without a key, a login link shows. The key is not saved to disk.',
   'prep.ts.linkHint': 'Open the login link and log in to your tailnet. The run goes on after the login.',
+  'prep.ts.waits': 'Waits for the login',
   'prep.ts.open': 'Open the login link',
   'prep.kit.help': 'The picks become the kit {name}, assigned to this host.',
   'prep.kit.name': 'Kit name',
