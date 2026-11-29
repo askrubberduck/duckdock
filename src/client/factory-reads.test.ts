@@ -1,17 +1,16 @@
 import { afterEach, expect, spyOn, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
-import { act, createElement, Fragment, useState } from 'react'
+import { act, createElement, Fragment } from 'react'
 
 import { asProjectId } from '../ids.ts'
 import { until } from '../test-hostd.ts'
-import { readFactory, useBuildingViews, useFactoryList, useReady, useReviews } from './factory-reads.ts'
+import { readFactory, useFactoryList, useReady, useReviews } from './factory-reads.ts'
 import { FAILS } from './host-domain.ts'
 import { createMockClient } from './mock.ts'
 import { scope } from './scope.ts'
 import { connect, resetStore } from './store.ts'
 import { FACTORY_FALLBACK_MS } from './ticket-lane.ts'
-import { buildingIn } from './views.ts'
 
 afterEach(resetStore)
 const p1 = asProjectId('p1'),
@@ -39,35 +38,25 @@ async function mock() {
 const answer = (host: string, project: string) => scope.read('hosts').by[host]?.reads[`factory/${project}`]
 const n = (reads: string[], x: string) => reads.filter((r) => r === x).length
 
-// One copy of a project's factory.list for every reader (the human, 2026-11-29): two readers and the views read it
-// once on one timer; a push re-reads only its host's lists; each answer goes through feed, so the views see the build.
+// One copy of a project's factory.list for every reader (the human, 2026-11-29): two readers read it once on one
+// timer; a push re-reads only its host's lists.
 test('readers of one list share one read and one timer, and a push re-reads only its host', async () => {
   const { c, reads } = await mock()
   const timers = spyOn(globalThis, 'setInterval')
   const fallbacks = () => timers.mock.calls.filter((x) => x[1] === FACTORY_FALLBACK_MS).length
   const Reader = ({ host, project }: { host: string; project: typeof p1 }) => (useFactoryList(c, host, project), null)
-  const Views = () => (useBuildingViews(c), null)
-  let showViews = (_: boolean) => {}
-  const Host = () => {
-    const [views, setViews] = useState(false)
-    showViews = setViews
-    return createElement(
+  const Host = () =>
+    createElement(
       Fragment,
       null,
       createElement(Reader, { host: 'local', project: p1 }),
       createElement(Reader, { host: 'local', project: p1 }),
       createElement(Reader, { host: 'server-1', project: p2 }),
-      views && createElement(Views),
     )
-  }
   const s = await act(() => testRender(createElement(Host), { width: 20, height: 2 }))
   try {
     await until(() => answer('local', 'p1')?.v && answer('server-1', 'p2')?.v, 5000, 'both lists')
     expect([n(reads, 'local p1'), n(reads, 'server-1 p2'), fallbacks()]).toEqual([1, 1, 2])
-    // the answer went through feed: the views know the project's build and declare its list, read no more
-    expect(buildingIn()).toContainEqual({ host: 'local', project: p1 })
-    await act(async () => showViews(true))
-    expect([n(reads, 'local p1'), fallbacks()]).toEqual([1, 3]) // the third: the views' own look at buildingIn
 
     // server-1's line changes: its push re-reads server-1's list alone
     await c.call('server-1', 'factory.halt', { project: p2, on: true })

@@ -4,7 +4,6 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, useState, type ReactNode } from 'react'
 
-import { mineOf } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { until } from '../test-hostd.ts'
@@ -163,7 +162,7 @@ test('a failed build shows its log; Reload builds again. A failed forward: Reloa
   m.done()
 })
 
-test("another view: its own pane, port and forward; each forward given back on reload and close; a workspace's build tracked", async () => {
+test('another view: its own pane, port and forward; each forward given back on reload and close', async () => {
   const log: string[] = []
   const m = await mount(
     {
@@ -184,7 +183,6 @@ test("another view: its own pane, port and forward; each forward given back on r
     { host: 'box', name: 'coverage', target: 'DD-90', at: { workspace: w }, ws: w },
     () => m.frame()?.props.src === 'http://127.0.0.1:4301/',
   )
-  expect(mineOf('box', w, 'coverage')).toBe('ready')
   expect(m.frame()?.props.src).toBe('http://127.0.0.1:4301/')
   expect(m.find((e) => e.type === 'b')[0]!.props.children).toBe('coverage')
   await m.show(null, () => !m.frame())

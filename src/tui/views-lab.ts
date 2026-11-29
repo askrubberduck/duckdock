@@ -1,7 +1,7 @@
 import { readLabs } from '../client/prefs.ts'
 import { notify } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
-import { lastLine, mineOf, track } from '../client/views.ts'
+import { lastLine } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
 import { type Params, type ViewState } from '../protocol.ts'
 import type { Links } from './hooks/use-links.ts'
@@ -19,16 +19,16 @@ export function viewsLab(m: ViewsLabModel) {
   const openP = (host: string, p: Params<'view.open'>) =>
     call(host, 'view.open', p).then(({ port }) => void openLink(`http://localhost:${port}`, 'host', host))
   const openView = (host: string, p: Params<'view.open'>) => run(openP(host, p))
-  // view.run: its end said as the app's toast is (ready, or failed with its log's last line).
+  // A build's end (useViewEnds) said as the app's toast is (ready, or failed with its log's last line).
   const viewSaid = (name: string, key: string, s: { state: string; log?: string }) =>
     notify(
       s.state === 'failed'
         ? `✕ ${t('view.toastFailed', { name, key, line: lastLine(s.log) })}`
         : `✓ ${t('view.toastReady', { name, key })}`,
     )
-  const rebuildP = (host: string, p: Params<'view.run'>, key: string) =>
-    call(host, 'view.run', p).then((s) => (viewSaid(p.name, key, s), s))
-  const rebuildView = (host: string, p: Params<'view.run'>, key: string) => run(rebuildP(host, p, key))
+  // view.run: hostd says its end (useViewEnds)
+  const rebuildP = (host: string, p: Params<'view.run'>) => call(host, 'view.run', p)
+  const rebuildView = (host: string, p: Params<'view.run'>) => run(rebuildP(host, p))
   // A view each: its name and state, enter opens it, R rebuilds it.
   const viewsPop = (
     title: string,
@@ -49,20 +49,21 @@ export function viewsLab(m: ViewsLabModel) {
         add: x.rebuild,
       })),
     })
-  // The open chat's workspace's views; this client's own builds give their state (hostd keeps none a client reads).
+  // The open chat's workspace's views, each in the state hostd says (Workspace.views).
   const wsViews = () => {
     if (!cur) return false
     const h = cur.host.name,
       ws = cur.session.workspace,
-      names = viewsOf(h, ws.projectId)
+      names = viewsOf(h, ws.projectId),
+      built = cur.host.workspaces.find((x) => x.id === ws.id)?.views
     if (!names.length) return false
     viewsPop(
       t('view.chooser', { key: ws.name }),
       names.map((name) => ({
         name,
-        state: mineOf(h, ws.id, name),
-        open: () => void run(track(h, ws.id, name, openP(h, { workspace: ws.id, name }))),
-        rebuild: () => void run(track(h, ws.id, name, rebuildP(h, { workspace: ws.id, name }, ws.name))),
+        state: built?.find((v) => v.name === name)?.state,
+        open: () => void run(openP(h, { workspace: ws.id, name })),
+        rebuild: () => void run(rebuildP(h, { workspace: ws.id, name })),
       })),
     )
   }

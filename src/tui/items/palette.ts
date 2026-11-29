@@ -4,7 +4,6 @@ import { mcpText } from '../../client/look.ts'
 import { portUrl } from '../../client/ports.ts'
 import { peekPorts } from '../../client/scope.ts'
 import { find, hitPath, ago, lastActive, fuzzy } from '../../client/store.ts'
-import { track } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
 import type { McpTrouble } from '../../protocol.ts'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -104,12 +103,12 @@ export function paletteItems(
             {
               left: t('view.cmd', { name }),
               right: '/views',
-              run: () => void run(track(h, ws.id, name, openP(h, { workspace: ws.id, name }))),
+              run: () => void run(openP(h, { workspace: ws.id, name })),
             },
             {
               left: t('view.cmdRebuild', { name }),
               right: '/views',
-              run: () => void run(track(h, ws.id, name, rebuildP(h, { workspace: ws.id, name }, ws.name))),
+              run: () => void run(rebuildP(h, { workspace: ws.id, name })),
             },
           ]
         })
