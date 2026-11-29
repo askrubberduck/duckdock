@@ -3,12 +3,13 @@
 // kits (kit.status, again on that host's). A kit opens to its parts and its hosts: all, chosen ones, or none
 // (kit.assign); a conflict there takes the kit's file or keeps the host's (kit.resolve). Import puts a .ddkit in the
 // library on no host; serve's kit-sync places what the library assigns.
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { kitHostLook, kitRole, kitRow, kitSource, kitWord } from '../client/kit-look.ts'
+import { kitActs, useKitReads } from '../client/kit-reads.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { type HostKit, type KitConflict, kitOn, type LibraryKit, type Result } from '../protocol.ts'
+import { type KitConflict, kitOn, type LibraryKit } from '../protocol.ts'
 import { KitApprove, KitLog } from './kit-approve.tsx'
 import { KitEdit } from './kit-edit.tsx'
 import { exportKit, KitImport, KitNew } from './kit-new.tsx'
@@ -32,9 +33,8 @@ export function KitsPage({
   const [ask, setAsk] = useState<string | null>(null) // the kit whose approval is open
   const [log, setLog] = useState<{ host: string; name: string } | null>(null)
   const [fresh, setFresh] = useState(false) // the fresh start's confirm open
-  const [lib, setLib] = useState<Result<'kit.list'> | null>(null)
-  const [libErr, setLibErr] = useState('')
-  const [have, setHave] = useState<Record<string, HostKit[]>>({})
+  const { lib, libErr, have } = useKitReads(client, true)
+  const acts = kitActs(client.call)
   const [open, setOpen] = useState<string | null>(null)
   // A kit's open host row, by kit; till the human picks one, its first host with a conflict.
   const [hostOpen, setHostOpen] = useState<Record<string, string | undefined>>({})
@@ -43,28 +43,7 @@ export function KitsPage({
   const s = useSave()
   const file = useRef<HTMLInputElement>(null)
   const src = kitSource() ?? '' // '': not known yet (a hub out of view)
-  const loadLib = () =>
-    (src ? client.call(src, 'kit.list', {}) : Promise.reject(new Error(t('kits.sourceUnknown')))).then(
-      (l) => (setLib(l), setLibErr('')),
-      (e: Error) => setLibErr(e.message),
-    )
-  const loadHost = (host: string) =>
-    client.call(host, 'kit.status', {}).then(
-      (r) => setHave((m) => ({ ...m, [host]: r.kits })),
-      () => {},
-    )
-  const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
-  useEffect(() => void loadLib(), [src, live.includes(src)])
-  useEffect(() => live.forEach((h) => void loadHost(h)), [live.join()])
-  useEffect(() => {
-    const off = client.on((u) => {
-      if (u.type !== 'kits') return
-      if (u.library && u.host === src) void loadLib()
-      if (!u.library) void loadHost(u.host)
-    })
-    return () => void off()
-  }, [])
-
+  const loadLib = acts.reread
   // a .ddkit read here, then the import dialog (KitImport) puts it
   const importKit = async (f: File) =>
     setImporting({ name: f.name, data: new Uint8Array(await f.arrayBuffer()).toBase64() })
@@ -72,17 +51,11 @@ export function KitsPage({
   const [making, setMaking] = useState(false)
   const [editing, setEditing] = useState<LibraryKit | null>(null)
   const opened = (name: string) => (setOpen(name), void loadLib())
-  const assign = (name: string, hosts: LibraryKit['hosts']) =>
-    s.go(() => client.call(src, 'kit.assign', { name, hosts }).then(loadLib))
+  const assign = (name: string, hosts: LibraryKit['hosts']) => s.go(() => acts.assign(name, hosts))
   const resolve = (host: string, name: string, c: KitConflict, take: 'take' | 'keep') =>
-    s.go(() =>
-      client
-        .call(host, 'kit.resolve', { name, path: c.path, take, disk: c.disk, kit: c.kit })
-        .finally(() => loadHost(host)),
-    )
+    s.go(() => acts.resolve(host, name, c, take))
 
-  const rerun = (host: string, name: string, script: boolean) =>
-    s.go(() => client.call(host, 'kit.rerun', { name, script }).finally(() => loadHost(host)))
+  const rerun = (host: string, name: string, script: boolean) => s.go(() => acts.rerun(host, name, script))
   const kitOf = (host: string, name: string) => have[host]?.find((x) => x.name === name)
   return (
     <>
@@ -491,7 +464,7 @@ export function KitsPage({
           text={t('kits.freshAsk', { from: lib?.pending ?? '', host: src })}
           label={t('kits.fresh', { host: src })}
           close={() => setFresh(false)}
-          act={() => s.go(() => client.call(src, 'kit.pending', { from: null }).then(loadLib))}
+          act={() => s.go(() => acts.fresh())}
         />
       )}
       {unplace && (
@@ -514,7 +487,7 @@ export function KitsPage({
           text={t('kits.removeAsk', { name: drop })}
           label={t('kits.remove')}
           close={() => setDrop(null)}
-          act={() => s.go(() => client.call(src, 'kit.remove', { name: drop }).then(loadLib))}
+          act={() => s.go(() => acts.remove(drop))}
         />
       )}
     </>
