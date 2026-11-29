@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
-import { asProjectId, asWorkspaceId } from '../ids.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
   because,
   canMove,
@@ -17,6 +17,8 @@ import {
 import { decision, factoryItem, fmtText, item as pageItem, log, logRow, tk, unsureClass, view } from './lane-fixture.ts'
 import {
   acceptable,
+  actsFor,
+  type CardAct,
   roundLine,
   backlogOf,
   blockersOf,
@@ -862,4 +864,68 @@ test("a key's item: the card's own project first, else the latest", () => {
     expect(`${why}: ${f?.h}/${f?.i.project}`).toBe(`${why}: ${want}`)
   }
   expect(itemOf(lists, 'DD-2')).toBeUndefined()
+})
+
+// One set of a card's acts for the app and the TUI, by the TUI's rules (the human, 2026-11-29): a row a case.
+test("a factory card's acts (actsFor): one row a case", () => {
+  const p = asProjectId('p1'),
+    now = 1_000_000,
+    sid = asSessionId('c1'),
+    failed = { run: 1, pass: false, criteria: [] } as never
+  const i = (state: FactoryState, o: Partial<FactoryItem> = {}) => factoryItem(p, 'DD-1', state, 0, o)
+  const merge = { merge: {} } as never
+  const write = (changed: boolean) => ({ changed }) as never
+  const rows: [string, FactoryItem, Parameters<typeof actsFor>[1], CardAct[]][] = [
+    ['a proposal', i('proposed'), {}, ['go', 'kill', 'defer', 'clarify', 'research', 'class']],
+    ['a deferred one', i('deferred'), {}, ['go', 'kill', 'research', 'class']],
+    [
+      'a write batch',
+      i('proposed', { writes: [write(false), write(true)] }),
+      {},
+      ['go', 'goAll', 'kill', 'defer', 'clarify'],
+    ],
+    ['all rows changed', i('proposed', { writes: [write(true)] }), {}, ['goAll', 'kill', 'defer', 'clarify']],
+    ['queued', i('queued'), {}, ['class']],
+    ['working', i('working'), {}, ['stop', 'class']],
+    [
+      'its builder asks you',
+      i('working', { asking: { to: 'human', question: 'q?', ts: 0 } as never }),
+      {},
+      ['answer', 'stop', 'class'],
+    ],
+    ['a PR to accept', i('pr', { sha: 'abc' }), { config: merge }, ['acceptSha', 'drop', 'class']],
+    ['a PR, no merge rule', i('pr', { sha: 'abc' }), {}, ['drop', 'class']],
+    ['its release to sign', i('kept'), { signoff: true }, ['signoff']],
+    ['a decision to confirm', i('working'), { ruling: true }, ['confirm', 'rejectDecision', 'stop', 'class']],
+    [
+      'a failed review',
+      i('waiting-human', {
+        why: because('reviewFailed', { ids: '' }),
+        session: sid,
+        verdict: failed,
+        workspace: asWorkspaceId('w1'),
+      }),
+      {},
+      ['rework', 'requeue', 'toPr', 'drop', 'class'],
+    ],
+    [
+      'done already',
+      i('waiting-human', { why: because('already', { ref: '' }), workspace: asWorkspaceId('w1') }),
+      {},
+      ['already', 'requeue', 'drop', 'class'],
+    ],
+    ['going to PR', i('waiting-human', { busy: 'pr' }), {}, ['class']],
+    [
+      'a dispute',
+      i('waiting-human', { dispute: { criterion: 'C1', text: 't', why: 'w' } as never }),
+      {},
+      ['keep', 'dropCriterion', 'requeue', 'class'],
+    ],
+    ['a document for you', i('delivered', { acceptor: 'human' }), {}, ['accept', 'reject', 'class']],
+    ['a document for a role', i('delivered', { acceptor: 'pm' as never, report: true }), {}, ['seen', 'class']],
+    ['held: its window open', i('merged', { heldUntil: now + 1 }), {}, ['escape']],
+    ['held: its window shut', i('merged', { heldUntil: now - 1 }), {}, []],
+    ['unsettled', i('merged', { heldUntil: now + 1, unsettled: true }), {}, ['settle']],
+  ]
+  for (const [name, item, o, want] of rows) expect([name, actsFor(item, o, now)]).toEqual([name, want])
 })

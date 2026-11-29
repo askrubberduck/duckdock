@@ -3,7 +3,7 @@
 // form the human answers it with (the YOU strip's and the ticket card's).
 import type { ReactNode, Dispatch, SetStateAction } from 'react'
 
-import { chainOf, needWhy, refinable, refine, reworkOk, titleOf, toPrOk } from '../client/lane.ts'
+import { chainOf, type Need, needOf, needWhy, refinable, refine, reworkOk, titleOf, toPrOk } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryDecision, FactoryItem, FactoryLesson, ProjectId, Session, SessionId } from '../protocol.ts'
 import { AskCard, Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
@@ -143,7 +143,8 @@ export const inboxOf = (
     attr: { 'data-need': i.key },
     why: needWhy(i),
     body: () => {
-      const chat = chatOf(p.host, i)
+      const chat = chatOf(p.host, i),
+        n: Need | null = going === k ? { k: 'busy' } : needOf(i) // its one form: what it owes (lane.ts needOf)
       return (
         <>
           <div
@@ -152,7 +153,7 @@ export const inboxOf = (
           >
             {t('factory.chain', { chain: chainOf(i, p.config?.product?.goal) })}
           </div>
-          {i.state === 'delivered' && (
+          {n?.k === 'accept' && (
             <DocCard
               head={titleOf(i)}
               doc={i.result}
@@ -189,7 +190,7 @@ export const inboxOf = (
               }
             />
           )}
-          {i.report && (
+          {n?.k === 'seen' && (
             <DocCard
               head={titleOf(i)}
               doc={i.result}
@@ -205,7 +206,7 @@ export const inboxOf = (
               }
             />
           )}
-          {i.dispute && !i.dispute.product && (
+          {i.dispute && n?.k === 'dispute' && (
             <Dispute
               criterion={i.dispute.criterion}
               text={i.dispute.text}
@@ -245,7 +246,7 @@ export const inboxOf = (
               }
             />
           )}
-          {i.asking?.to === 'human' && !i.asking.product && (
+          {i.asking && n?.k === 'answer' && (
             <LineQuestion
               key={`${k}/${i.asking.ts}`}
               to="human"
@@ -274,7 +275,7 @@ export const inboxOf = (
               open
             />
           )}
-          {i.ask && i.session && (
+          {i.ask && i.session && n?.k === 'ask' && (
             <QuestionCard
               key={`${i.session}/${i.ask.id}`}
               q={{
@@ -291,10 +292,11 @@ export const inboxOf = (
             />
           )}
           <div className="fac-acts">
-            {i.state === 'waiting-human'
-              && (i.busy || going === k ? (
-                <span className="dim small">{t('page.need.busy')}</span>
-              ) : (
+            {n?.k === 'busy' ? (
+              <span className="dim small">{t('page.need.busy')}</span>
+            ) : (
+              // a parked run's resolve, beside the form it owes first (a dispute, a chat's question)
+              i.state === 'waiting-human' && (
                 <>
                   {reworkOk(i) && (
                     <>
@@ -352,7 +354,8 @@ export const inboxOf = (
                     {t('factory.drop')}
                   </button>
                 </>
-              ))}
+              )
+            )}
             {chat && (
               <button
                 className="sm"

@@ -652,6 +652,71 @@ export const gateVerdicts = (i: Pick<FactoryItem, 'state' | 'writes'>) =>
     (v) => (i.state === 'proposed' || v === 'kill' || v === 'research') && !(i.writes && v === 'research'),
   )
 
+// A factory card's acts on its item, in order, by the TUI's rules (the human, 2026-11-29): the answer it owes (a
+// question, a dispute, a document, a report), the gate's verdicts (go: a write batch's unchanged rows, goAll: its
+// changed ones too), the merge's accept, refine, a parked run's resolve (rework, already, requeue, to PR, drop), a PR's
+// drop (taken over outside the line, the human 2026-11-29), stop,
+// settle (else escape, a held run's), and its class. o: its project's [factory], and whether its run's product
+// decision waits for the human's confirm (ruling) and its release for the sign-off (signoff).
+export type CardAct =
+  | 'answer'
+  | 'keep'
+  | 'dropCriterion'
+  | 'accept'
+  | 'reject'
+  | 'seen'
+  | 'confirm'
+  | 'rejectDecision'
+  | 'go'
+  | 'goAll'
+  | (typeof GATE_KEYS)[string]
+  | 'acceptSha'
+  | 'signoff'
+  | 'refine'
+  | 'rework'
+  | 'already'
+  | 'requeue'
+  | 'toPr'
+  | 'drop'
+  | 'stop'
+  | 'settle'
+  | 'escape'
+  | 'class'
+export function actsFor(
+  i: FactoryItem,
+  { config, ruling, signoff }: { config?: FactorySettings; ruling?: boolean; signoff?: boolean },
+  now: number,
+): CardAct[] {
+  const acts: CardAct[] = []
+  if (needOf({ ...i, busy: undefined })?.k === 'answer') acts.push('answer')
+  if (i.dispute && !i.dispute.product) acts.push('keep', 'dropCriterion')
+  if (i.state === 'delivered' && i.acceptor === 'human') acts.push('accept', 'reject')
+  else if (i.report) acts.push('seen')
+  if (ruling) acts.push('confirm', 'rejectDecision')
+  if (GATE.includes(i.state)) {
+    if (!i.writes || i.writes.some((w) => !w.changed)) acts.push('go')
+    if (i.writes?.some((w) => w.changed)) acts.push('goAll')
+    acts.push(...gateVerdicts(i))
+  }
+  if (acceptable(i, config)) acts.push('acceptSha')
+  if (signoff) acts.push('signoff')
+  if (refinable(i)) acts.push('refine')
+  // going to PR (busy): nothing to resolve till it lands
+  if (i.state === 'waiting-human' && !i.busy) {
+    if (reworkOk(i)) acts.push('rework')
+    if (alreadyOk(i)) acts.push('already')
+    acts.push('requeue')
+    if (toPrOk(i, config) && !alreadyOk(i)) acts.push('toPr')
+    if (!i.dispute) acts.push('drop')
+  }
+  if (i.state === 'pr') acts.push('drop')
+  if (stoppable(i)) acts.push('stop')
+  if (i.unsettled) acts.push('settle')
+  else if (escapable(i, now)) acts.push('escape')
+  if (classable(i) && !i.writes) acts.push('class')
+  return acts
+}
+
 // The card's Diff: its workspace while its host lists it with its folder (not archived); else none, so no diff is asked
 // of one gone.
 export const itemWorkspace = (host: string, i: Pick<FactoryItem, 'workspace'>) =>
