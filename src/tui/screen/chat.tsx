@@ -392,7 +392,9 @@ export function transcriptView(m: TranscriptViewModel) {
                           ) : (
                             <Entry
                               i={i}
-                              pending={!!ev && (ev === pending || ev === quest || unsent.includes(ev))}
+                              pending={
+                                !!ev && (ev.seq === pending?.seq || ev.seq === quest?.seq || unsent.includes(ev))
+                              } // by seq: the row's copy is not the event's
                               open={open || mine(i)}
                               opens={i.k === 'thread' || (i.k === 'group' && !open) ? seqs : undefined} // /expand: a group's steps open
                               ctxOpen={i.k === 'user' && !!i.e.context && (open || !!seqs.get(ctxKey(i)))}
