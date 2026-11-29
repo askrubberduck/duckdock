@@ -4,6 +4,7 @@
 // moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 
+import { useArtifacts } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
 import { CHECK_ROLE, prRole, prState, REVIEW_ROLE, syncState, usd } from '../client/look.ts'
 import { canSquash, checkTiming, prOf } from '../client/prs.ts'
@@ -11,6 +12,7 @@ import { ago, notify, state, wsLabel, msg, notifyError } from '../client/store.t
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import {
+  type Artifact,
   byteType,
   isKind,
   type FileContent,
@@ -35,7 +37,7 @@ import { hasSource, Viewer } from './viewer.tsx'
 
 const bytes = (n: number) =>
   new Intl.NumberFormat(locale(), { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(n)
-export type PanelTab = 'changes' | 'files' | 'status' | 'pr' | 'ticket' // pr: the PR tab (details, checks, stack)
+export type PanelTab = 'changes' | 'files' | 'artifacts' | 'status' | 'pr' | 'ticket' // pr: the PR tab (details, checks, stack)
 // A row's menu (main.tsx): right-click (on) and the hover ⋯ (dots); file: a path's items, view what View does, f a
 // changed file's (Discard).
 export interface RowMenu {
@@ -137,7 +139,146 @@ function TreeView({
   )
 }
 
-// A markdown file shows rendered, or its source.
+// One file of the workspace by its type (viewer.tsx): md rendered or its source, html in a sandbox, pdf and images
+// from their bytes. back: to the list it came from, labelled so; note: the agent's words on it, above it.
+function FileView({
+  client,
+  host,
+  ws,
+  path,
+  tick,
+  editor,
+  back,
+  backLabel,
+  note,
+}: {
+  client: Client
+  host: string
+  ws: Workspace
+  path: string
+  tick: number
+  editor: (file?: string) => void
+  back: () => void
+  backLabel: string
+  note?: string
+}) {
+  const [file, setFile] = useState<FileContent | null>(null)
+  const [source, setSource] = useState<'preview' | 'source'>('preview')
+  // A file read whole (a pdf, an image) is not read again on each tick: up to 13 MB of base64 a turn end. Its re-read
+  // keeps the shown file until the new one comes.
+  const whole = !!byteType(path)
+  useEffect(() => {
+    let live = true
+    setFile((f) => (f?.path === path ? f : null))
+    client.call(host, 'workspace.read', { id: ws.id, path, ...(whole && { as: 'bytes' as const }) }).then(
+      (r) => live && setFile(r),
+      (e) => live && (back(), notifyError(e)),
+    )
+    return () => void (live = false)
+  }, [host, ws.id, path, whole ? 0 : tick])
+  return (
+    <div className="fileview">
+      <div className="panel-tools">
+        <button
+          className="sm"
+          onClick={back}
+        >
+          <Icon
+            name="arrowLeft"
+            size={12}
+          />{' '}
+          {backLabel}
+        </button>
+        <span
+          className="name mono trunc"
+          title={path}
+        >
+          {path}
+        </span>
+        {hasSource(path) && (
+          <Seg
+            value={source}
+            onChange={setSource}
+            options={[
+              { value: 'preview', label: t('panel.preview') },
+              { value: 'source', label: t('panel.source') },
+            ]}
+          />
+        )}
+        {!isRemote && ( // the Mac's editor
+          <button
+            className="sm"
+            title={t('panel.openTip')}
+            onClick={() => editor(path)}
+          >
+            {t('panel.open')}
+          </button>
+        )}
+      </div>
+      {note && <div className="art-note">{note}</div>}
+      {!file ? (
+        <Empty>{t('common.loading')}</Empty>
+      ) : file.binary && file.data === undefined ? (
+        <Empty>{t('panel.binary', { size: bytes(file.size) })}</Empty>
+      ) : (
+        <>
+          {file.truncated && <div className="banner warn flat">{t('panel.truncated', { size: bytes(file.size) })}</div>}
+          <Viewer
+            file={file}
+            source={source === 'source'}
+          />
+        </>
+      )}
+    </div>
+  )
+}
+
+// The chat's documents (workspace.artifacts), newest first; open: the one shown, its row's path.
+function Artifacts({
+  list,
+  open,
+  setOpen,
+  view,
+}: {
+  list: Artifact[] | null
+  open: string | null
+  setOpen: (path: string | null) => void
+  view: (path: string, note?: string) => ReactNode
+}) {
+  if (open) return view(open, list?.find((a) => a.path === open)?.note)
+  return (
+    <div className="art-list">
+      {!list ? (
+        <Empty>{t('common.loading')}</Empty>
+      ) : !list.length ? (
+        <Empty>{t('panel.noArtifacts')}</Empty>
+      ) : (
+        list.map((a) => (
+          <button
+            key={a.path}
+            className="art-row"
+            title={a.note}
+            onClick={() => setOpen(a.path)}
+          >
+            <Icon
+              name="file"
+              size={14}
+            />
+            <span className="name trunc">{a.title ?? a.path.split('/').pop()}</span>
+            <span className="dim">{ago(Date.now() - a.at)}</span>
+            <span className="sub">
+              <span className={a.kind === 'published' ? 'art-mark' : undefined}>{t(`panel.artifact.${a.kind}`)}</span>
+              <span>·</span>
+              <span className="trunc">{a.path}</span>
+            </span>
+          </button>
+        ))
+      )}
+    </div>
+  )
+}
+
+// The workspace's file tree; a file opens in FileView.
 function Files({
   client,
   host,
@@ -156,81 +297,20 @@ function Files({
   const [list, , , failed] = useLoad(() => client.call(host, 'workspace.files', { id: ws.id }), [host, ws.id, tick])
   useEffect(() => void (failed && notifyError(failed)), [failed])
   const [path, setPath] = useState<string | null>(null)
-  const [file, setFile] = useState<FileContent | null>(null)
-  const [source, setSource] = useState<'preview' | 'source'>('preview')
   useEffect(() => setPath(null), [ws.id])
-  // A file read whole (a pdf, an image) is not read again on each tick: up to 13 MB of base64 a turn end. Its re-read
-  // keeps the shown file until the new one comes.
-  const whole = !!path && !!byteType(path)
-  useEffect(() => {
-    if (!path) return
-    let live = true
-    setFile((f) => (f?.path === path ? f : null))
-    client.call(host, 'workspace.read', { id: ws.id, path, ...(whole && { as: 'bytes' as const }) }).then(
-      (r) => live && setFile(r),
-      (e) => live && (setPath(null), notifyError(e)),
-    )
-    return () => void (live = false)
-  }, [host, ws.id, path, whole ? 0 : tick])
-
-  if (path) {
+  if (path)
     return (
-      <div className="fileview">
-        <div className="panel-tools">
-          <button
-            className="sm"
-            onClick={() => setPath(null)}
-          >
-            <Icon
-              name="arrowLeft"
-              size={12}
-            />{' '}
-            {t('panel.tab.files')}
-          </button>
-          <span
-            className="name mono trunc"
-            title={path}
-          >
-            {path}
-          </span>
-          {hasSource(path) && (
-            <Seg
-              value={source}
-              onChange={setSource}
-              options={[
-                { value: 'preview', label: t('panel.preview') },
-                { value: 'source', label: t('panel.source') },
-              ]}
-            />
-          )}
-          {!isRemote && ( // the Mac's editor
-            <button
-              className="sm"
-              title={t('panel.openTip')}
-              onClick={() => editor(path)}
-            >
-              {t('panel.open')}
-            </button>
-          )}
-        </div>
-        {!file ? (
-          <Empty>{t('common.loading')}</Empty>
-        ) : file.binary && file.data === undefined ? (
-          <Empty>{t('panel.binary', { size: bytes(file.size) })}</Empty>
-        ) : (
-          <>
-            {file.truncated && (
-              <div className="banner warn flat">{t('panel.truncated', { size: bytes(file.size) })}</div>
-            )}
-            <Viewer
-              file={file}
-              source={source === 'source'}
-            />
-          </>
-        )}
-      </div>
+      <FileView
+        client={client}
+        host={host}
+        ws={ws}
+        path={path}
+        tick={tick}
+        editor={editor}
+        back={() => setPath(null)}
+        backLabel={t('panel.tab.files')}
+      />
     )
-  }
   return (
     <div className="files">
       {!list ? (
@@ -992,11 +1072,14 @@ export const prAct = (
       })
 
 // st, stErr: main.tsx's workspace.status; branch: the live one (st's once loaded); thePr, stack: the PR by it. changes:
-// the list's model (changes.tsx), shared with the main view; open: a file shown there.
+// the list's model (changes.tsx), shared with the main view; open: a file shown there. artifact: the artifact shown on
+// its tab (a transcript card opens one), null for the list.
 export function Panel({
   client,
   host,
   ws,
+  artifact,
+  setArtifact,
   tick,
   tab: want,
   setTab,
@@ -1042,9 +1125,20 @@ export function Panel({
   changes: Changes
   open: (path: string) => void
   menu: RowMenu
+  artifact: string | null
+  setArtifact: (path: string | null) => void
 }) {
   const { list, ...prActs } = pr
-  const tab = git || want === 'status' ? want : 'files'
+  const arts = useArtifacts(client, host, ws)?.v ?? null
+  // Its tab is there while it lists one, or shows one a card opened before the list came.
+  const hasArts = !!arts?.length || !!artifact
+  const artsTab = hasArts ? (['artifacts'] as const) : []
+  const tab =
+    (git || want === 'status' || want === 'artifacts') && (want !== 'artifacts' || hasArts)
+      ? want
+      : git
+        ? 'changes'
+        : 'files'
   const count = changes.count
   const ready = () => thePr && prAct('ready', client.call, confirm, host, ws.projectId, thePr, refresh)
   const merge = () => thePr && prAct('merge', client.call, confirm, host, ws.projectId, thePr, refresh)
@@ -1082,6 +1176,10 @@ export function Panel({
       <>
         {t('panel.tab.changes')} <span className="count">{count}</span>
       </>
+    ) : x === 'artifacts' && arts?.length ? (
+      <>
+        {t('panel.tab.artifacts')} <span className="count">{arts.length}</span>
+      </>
     ) : x === 'status' && sync ? (
       <>
         {t('panel.tab.status')} {sync}
@@ -1102,8 +1200,15 @@ export function Panel({
         <div className="bar">
           <Tabs>
             {(git
-              ? (['changes', 'pr', ...(ticket || lane ? ['ticket' as const] : []), 'files', 'status'] as const)
-              : (['files', 'status'] as const)
+              ? ([
+                  'changes',
+                  'pr',
+                  ...(ticket || lane ? ['ticket' as const] : []),
+                  ...artsTab,
+                  'files',
+                  'status',
+                ] as const)
+              : ([...artsTab, 'files', 'status'] as const)
             ).map((x) => (
               <Tab
                 key={x}
@@ -1127,6 +1232,27 @@ export function Panel({
             c={changes}
             open={open}
             menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, () => open(f.path), f) }}
+          />
+        )}
+        {tab === 'artifacts' && (
+          <Artifacts
+            list={arts}
+            open={artifact}
+            setOpen={setArtifact}
+            view={(path, note) => (
+              <FileView
+                key={path}
+                client={client}
+                host={host}
+                ws={ws}
+                path={path}
+                tick={tick}
+                editor={editor}
+                back={() => setArtifact(null)}
+                backLabel={t('panel.tab.artifacts')}
+                note={note}
+              />
+            )}
           />
         )}
         {tab === 'files' && (

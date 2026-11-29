@@ -3297,6 +3297,55 @@ html.phone .qm-hint:not(.important) {
   max-width: 100%;
   margin: 0 auto;
 }
+.art-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-1);
+  font-size: var(--text-xs);
+  line-height: var(--lh-xs);
+}
+.art-row {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 2px var(--sp-2);
+  align-items: baseline;
+  width: 100%;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.art-row:hover {
+  background: var(--hover);
+}
+.art-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.art-row .icon {
+  grid-row: span 2;
+  color: var(--fg-muted);
+}
+.art-row .sub {
+  grid-column: 2 / 4;
+  display: flex;
+  gap: var(--sp-1);
+  min-width: 0;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+}
+.art-mark {
+  color: var(--accent-text);
+}
+.art-note {
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.fileview > .art-note {
+  padding: var(--sp-2) var(--sp-2) 0;
+}
 .status dl {
   display: grid;
   grid-template-columns: var(--label-w) 1fr;

@@ -956,6 +956,12 @@ export const en = {
 
   'panel.tab.changes': 'Changes',
   'panel.tab.files': 'Files',
+  'panel.tab.artifacts': 'Artifacts',
+  'panel.noArtifacts': 'no artifacts',
+  'panel.artifact.published': 'published',
+  'panel.artifact.auto': 'changed',
+  'chat.artifact': 'The agent published a document:',
+  'chat.artifactOpen': 'Open',
   'panel.tab.status': 'Status',
   'panel.loadingDiff': 'loading diff…',
   'panel.openTip': 'Open file in editor',

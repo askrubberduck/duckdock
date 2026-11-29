@@ -67,6 +67,7 @@ export type Item =
   | { k: 'q'; seq: number; e: Ev<'question'>; end?: Ev<'answered'> } // the agent's questions, with their answers once they came
   | { k: 'todos'; seq: number; e: Ev<'todos'>; fold: boolean } // fold: not the last list (steps.ts lastTodos), one row
   | { k: 'review'; seq: number; e: Ev<'review'> } // the chat's review card: only its latest event, where it stands
+  | { k: 'artifact'; seq: number; e: Ev<'artifact'> } // a document the agent published (artifact.publish)
   | Tool
 
 export interface Group {
@@ -257,6 +258,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === 'usage_limit') c.items.push({ k: 'usage_limit', seq: e.seq, e })
       else if (e.type === 'notice') c.items.push({ k: 'notice', seq: e.seq, e })
       else if (e.type === 'handoff' || e.type === 'forked') c.items.push({ k: 'handoff', seq: e.seq, e })
+      else if (e.type === 'artifact') c.items.push({ k: 'artifact', seq: e.seq, e })
       else if (
         e.type === 'branch_switch'
         || e.type === 'moved'
@@ -380,6 +382,7 @@ export function collapse(turn: Turn, cuts: number[] = [], last = false): (Item |
     || i.k === 'switch'
     || i.k === 'todos'
     || i.k === 'review'
+    || i.k === 'artifact'
     || !!planItem(i)
     || (i.k === 'tool' && !!i.call && !!lineAskOf(i.call.name, i.call.input)) // a refused ask still belongs beside the open question
     || !!verdictCall(i)

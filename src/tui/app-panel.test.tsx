@@ -60,3 +60,18 @@ test('n: a branch held by a workspace opens it', async () => {
   expect(h.calls.some(([, m]) => m === 'workspace.create')).toBe(false)
   expect(await h.frame()).not.toContain('─new chat─')
 })
+
+// A document the agent published (the mock's demo play: artifact.publish's event): a line in its chat, and a row of the
+// workspace's artifacts (workspace.artifacts) in its info, newest first.
+test("a published document: a line in its chat, a row of the workspace's artifacts", async () => {
+  const h = await appHarness()
+  await h.until('the line in the chat', (s) => s.includes('The agent published a document: Logging notes'))
+  await h.keys('Tab')
+  for (let i = 0; i < 8 && !/│›[^│]*Request logging/.test(await h.frame()); i++) await h.keys('Up')
+  await h.keys('w') // its details
+  const s = await h.until(
+    'the artifacts in its info',
+    (s) => s.includes('Artifacts') && /● Logging notes README\.md/.test(s),
+  )
+  expect(s).toMatch(/● Logging notes README\.md · /)
+})

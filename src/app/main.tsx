@@ -201,6 +201,8 @@ function App({ client }: { client: Client }) {
   const [projSel, setProjSel] = useState<string | null>(null) // "host/projectId": a project picked without a workspace
   const [remoteBusy, setRemoteBusy] = useState(new Set<Key>()) // chats whose Remote Control switch is in flight
   const [panel, setPanel] = useState<PanelTab>('changes')
+  // the panel's open artifact (Artifacts tab), with its workspace: another workspace's shows none, not for a frame
+  const [opened, setOpened] = useState<{ ws: string | null; path: string } | null>(null)
   // At or below NARROW px the right column folds by itself (prefs untouched), so the chat keeps its room; the toggle, ⌘D,
   // ⌘J, a panel tab or a dock tab opened shows it again until the width crosses back.
   const narrow = useSyncExternalStore(onResize, () => innerWidth <= NARROW)
@@ -414,6 +416,8 @@ function App({ client }: { client: Client }) {
   // workspace reads its PRs at once (hostd caches 60 s); the panel's refresh skips that cache.
   useListsPoll(client, client.tickets.list, true, () => document.hasFocus())
   useEffect(() => void (wsHost && project?.git && loadPrs(client, wsHost, project.id)), [wsKey])
+  const artifact = opened?.ws === wsKey ? opened.path : null
+  const setArtifact = (path: string | null) => setOpened(path === null ? null : { ws: wsKey, path })
   // The trackers' repo map, for the ticket keys that link (ticket-links.ts); the Work board sets it again as it reads it.
   useEffect(
     () =>
@@ -520,6 +524,8 @@ function App({ client }: { client: Client }) {
   const showRun = () => (unfoldSide(), dock.show('run'))
   // a panel tab asked for from outside the column (sidebar badges, All changes) shows the column too
   const showPanel = (x: PanelTab) => (setPanel(x), unfoldSide(), setPrefs({ sideOpen: true }))
+  // A transcript card's Open: the artifact on the panel's Artifacts tab.
+  const openArtifact = (path: string) => (setArtifact(path), showPanel('artifacts'))
   const defScript = scripts.find((s) => s.default) ?? scripts[0]
 
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name)
@@ -1081,6 +1087,7 @@ function App({ client }: { client: Client }) {
     call,
     retry,
     showChanges,
+    openArtifact,
     chatLink,
     nextWaiting,
     answer,
@@ -1153,6 +1160,7 @@ function App({ client }: { client: Client }) {
   const sidePaneModel: SidePaneModel = {
     client,
     panel,
+    artifact,
     rightOpen,
     phone,
     tick,
@@ -1178,6 +1186,7 @@ function App({ client }: { client: Client }) {
   const sidePaneActs: SidePaneActions = {
     setOverlay,
     setPanel,
+    setArtifact,
     closeSide: drawers.close,
     setTick,
     call,

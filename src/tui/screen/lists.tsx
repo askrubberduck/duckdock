@@ -5,6 +5,7 @@ import { changeTree, fileNote, liveTurn } from '../../client/changes.ts'
 import { scriptState } from '../../client/look.ts'
 import { setupText } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
+import type { Artifact } from '../../protocol.ts'
 import { type Changes } from '../hooks/use-changes.ts'
 import { type Keys } from '../hooks/use-keys.ts'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -19,10 +20,10 @@ import { C, Click, type Row, textRow } from '../views.tsx'
 
 type WsViewModel = Pick<Nav, 'mainRef' | 'wsCur'>
   & Pick<Changes, 'gitBusy' | 'st' | 'statusKey'>
-  & Pick<ProjectTrust, 'trustV'> & { at: Place; port: string }
+  & Pick<ProjectTrust, 'trustV'> & { at: Place; port: string; arts?: Artifact[] }
 // The main view on a workspaces row (its info or its project's trust page), on the changes and on the scripts.
 export function wsView(m: WsViewModel) {
-  const { at, gitBusy, mainRef, port, st, statusKey, trustV, wsCur } = m
+  const { arts, at, gitBusy, mainRef, port, st, statusKey, trustV, wsCur } = m
   const w = at.w
   let title: string, body: ReactNode
   title = w ? `${w.name} · ${at.h.name} · ${w.branch ?? w.dir}${port}` : t('tui.trust', { name: at.p.name })
@@ -37,6 +38,7 @@ export function wsView(m: WsViewModel) {
         w={w}
         st={st}
         busy={gitBusy?.for === statusKey ? gitBusy.op : undefined}
+        arts={arts}
       />
     </scrollbox>
   ) : (

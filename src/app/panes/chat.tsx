@@ -18,7 +18,7 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import { loadDiff, type useChanges, type LineRange } from '../changes.tsx'
 import { HostDown, SaveRule } from '../chat-cards.tsx'
 import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
-import { Deliver, LineItem, OpenEvent, PendingBubble, ReviewAct } from '../chat-rows.tsx'
+import { Deliver, LineItem, OpenArtifact, OpenEvent, PendingBubble, ReviewAct } from '../chat-rows.tsx'
 import { Chat } from '../chat.tsx'
 import type { PendingSend } from '../hooks/use-composer.ts'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
@@ -140,6 +140,7 @@ export type ChatBodyActions = {
   call: Client['call']
   retry: (() => void) | undefined
   showChanges: ShowChanges
+  openArtifact: (path: string) => void // a published document on the panel's Artifacts tab
   chatLink: ChatActs['chatLink']
   nextWaiting: ChatActs['nextWaiting']
   answer: ChatActs['answer']
@@ -313,6 +314,7 @@ export const chatBody = (
     call,
     retry,
     showChanges,
+    openArtifact,
     chatLink,
     nextWaiting,
     answer,
@@ -359,88 +361,92 @@ export const chatBody = (
                 <TicketScope items={lane?.items}>
                   <LineItem.Provider value={lane?.item}>
                     <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
-                      <ReviewAct.Provider
-                        value={{
-                          open: (path) => showChanges(path),
-                          dismiss: (finding, reason) =>
-                            run(
-                              call(cur.host.name, 'workspace.review_dismiss', {
-                                session: cur.session.id,
-                                finding,
-                                reason,
-                              }),
-                            ),
-                        }}
-                      >
-                        <ChatLive
-                          row={cur}
-                          pending={!!pending}
+                      <OpenArtifact.Provider value={openArtifact}>
+                        <ReviewAct.Provider
+                          value={{
+                            open: (path) => showChanges(path),
+                            dismiss: (finding, reason) =>
+                              run(
+                                call(cur.host.name, 'workspace.review_dismiss', {
+                                  session: cur.session.id,
+                                  finding,
+                                  reason,
+                                }),
+                              ),
+                          }}
                         >
-                          {({ events, held, session }) => (
-                            <Deliver.Provider
-                              value={{
-                                keyed: held?.id,
-                                act: (id, deliver) =>
-                                  run(call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver })),
-                                edit: (id, text) =>
-                                  run(
-                                    call(cur.host.name, 'session.deliver', {
-                                      session: cur.session.id,
-                                      id,
-                                      deliver: false,
-                                    }).then(() =>
-                                      setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${text}` : text)),
+                          <ChatLive
+                            row={cur}
+                            pending={!!pending}
+                          >
+                            {({ events, held, session }) => (
+                              <Deliver.Provider
+                                value={{
+                                  keyed: held?.id,
+                                  act: (id, deliver) =>
+                                    run(
+                                      call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver }),
                                     ),
-                                  ),
-                              }}
-                            >
-                              <Chat
-                                key={cur.key}
-                                k={cur.key}
-                                lane={lane ? laneFeed(lane, events) : undefined}
-                                events={events}
-                                loading={!events.length && session.lastSeq > 0}
-                                agent={cur.session.agent}
-                                status={cur.session.status}
-                                ws={wsLabel(wsRow!.ws)}
-                                dir={tilde(cur.host.name, cur.session.workspace.dir)}
-                                approve={answer}
-                                changes={(n) => showChanges(undefined, beside ? undefined : n)} // Changes lists the open chat's turns, not a subchat's
-                                link={chatLink}
-                                from={cur.session.handoffFrom}
-                                turnStat={cur.session.turnStat}
-                                pendingSend={pendingSend}
-                                asides={asides}
-                                fork={forkAt(cur)}
-                                retry={retry || undefined}
-                                image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
-                                file={(id) =>
-                                  call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
-                                    download(call, cur.host.name, r.token),
-                                  )
-                                }
-                                strip={pending?.id}
-                                quote={quote}
-                                hidden={!!overlay && overlay.k !== 'usage'}
-                                beside={beside}
-                                asking={cur.session.asking}
-                                answerAsk={(text) => {
-                                  // the card's the call itself (refused: its text stays), the error shown aside
-                                  const a = cur.session.asking
-                                    ? call(cur.host.name, 'factory.answer', {
-                                        project: cur.session.asking.project,
-                                        key: cur.session.asking.key,
-                                        text,
-                                      })
-                                    : Promise.reject(new Error(t('factory.answerGone')))
-                                  void run(a)
-                                  return a
+                                  edit: (id, text) =>
+                                    run(
+                                      call(cur.host.name, 'session.deliver', {
+                                        session: cur.session.id,
+                                        id,
+                                        deliver: false,
+                                      }).then(() =>
+                                        setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${text}` : text)),
+                                      ),
+                                    ),
                                 }}
-                              />
-                            </Deliver.Provider>
-                          )}
-                        </ChatLive>
-                      </ReviewAct.Provider>
+                              >
+                                <Chat
+                                  key={cur.key}
+                                  k={cur.key}
+                                  lane={lane ? laneFeed(lane, events) : undefined}
+                                  events={events}
+                                  loading={!events.length && session.lastSeq > 0}
+                                  agent={cur.session.agent}
+                                  status={cur.session.status}
+                                  ws={wsLabel(wsRow!.ws)}
+                                  dir={tilde(cur.host.name, cur.session.workspace.dir)}
+                                  approve={answer}
+                                  changes={(n) => showChanges(undefined, beside ? undefined : n)} // Changes lists the open chat's turns, not a subchat's
+                                  link={chatLink}
+                                  from={cur.session.handoffFrom}
+                                  turnStat={cur.session.turnStat}
+                                  pendingSend={pendingSend}
+                                  asides={asides}
+                                  fork={forkAt(cur)}
+                                  retry={retry || undefined}
+                                  image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
+                                  file={(id) =>
+                                    call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
+                                      download(call, cur.host.name, r.token),
+                                    )
+                                  }
+                                  strip={pending?.id}
+                                  quote={quote}
+                                  hidden={!!overlay && overlay.k !== 'usage'}
+                                  beside={beside}
+                                  asking={cur.session.asking}
+                                  answerAsk={(text) => {
+                                    // the card's the call itself (refused: its text stays), the error shown aside
+                                    const a = cur.session.asking
+                                      ? call(cur.host.name, 'factory.answer', {
+                                          project: cur.session.asking.project,
+                                          key: cur.session.asking.key,
+                                          text,
+                                        })
+                                      : Promise.reject(new Error(t('factory.answerGone')))
+                                    void run(a)
+                                    return a
+                                  }}
+                                />
+                              </Deliver.Provider>
+                            )}
+                          </ChatLive>
+                        </ReviewAct.Provider>
+                      </OpenArtifact.Provider>
                     </OpenEvent.Provider>
                   </LineItem.Provider>
                 </TicketScope>
