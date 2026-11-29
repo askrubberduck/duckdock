@@ -30,12 +30,7 @@ export const report = () => {}
 
 // Each of names' entries while on, watching their kind's load for as long as it renders; off: none.
 export function useHostsLoad(names: string[], kind: LoadKind, on = true) {
-  const hs = useLoadWatch(names, kind, on)
-  return useDomainValue('hosts', (s) => Object.fromEntries(hs.map((h) => [h, s.by[h]])))
-}
-// names' kind watched while on, each once; the names watched.
-function useLoadWatch(names: (string | undefined)[], kind: LoadKind, on = true) {
-  const key = on ? [...new Set(names.filter(Boolean))].join('\n') : '' // the effect's dependency: names by value
+  const key = on ? names.join('\n') : '' // the effect's dependency: names by value
   const hs = key ? key.split('\n') : []
   useEffect(() => {
     for (const host of hs) scope.emit('hosts.watch', { host, kind }).catch(report)
@@ -43,16 +38,22 @@ function useLoadWatch(names: (string | undefined)[], kind: LoadKind, on = true) 
       for (const host of hs) scope.emit('hosts.unwatch', { host, kind }).catch(report)
     }
   }, [key, kind])
-  return hs
+  return useDomainValue('hosts', (s) => Object.fromEntries(hs.map((h) => [h, s.by[h]])))
 }
-// names' listening ports watched while on, with nothing read: a frontend's root keeps them for its menus and panes.
-export const usePortsWatch = (names: (string | undefined)[], on = true) => void useLoadWatch(names, 'ports', on)
-// A workspace's listening ports as its host's watch last read them; it renders again only when they change.
-export const usePorts = (host: string | undefined, ws: WorkspaceId | undefined) =>
-  wsPorts(
-    useDomainValue('hosts', (s) => (host ? s.by[host]?.ports : null)),
+// A workspace's listening ports, its host's ports load watched while on; none while off. It takes the ports alone, so
+// its reader renders when they change, not on every change of the host's entry.
+export function usePorts(host: string | undefined, ws: WorkspaceId | undefined, on = true) {
+  const h = on && host ? host : ''
+  useEffect(() => {
+    if (!h) return
+    scope.emit('hosts.watch', { host: h, kind: 'ports' }).catch(report)
+    return () => void scope.emit('hosts.unwatch', { host: h, kind: 'ports' }).catch(report)
+  }, [h])
+  return wsPorts(
+    useDomainValue('hosts', (s) => (h ? s.by[h]?.ports : null)),
     ws,
   )
+}
 
 // Whether host is up, for an effect that reads its answers again once it is back (a drop cleared them).
 export const useUp = (host: string | undefined) => useDomainValue('hosts', (s) => !!host && !!s.by[host]?.up)

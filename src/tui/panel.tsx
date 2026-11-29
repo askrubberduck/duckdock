@@ -761,7 +761,7 @@ export function WsInfo({
 }) {
   const ss = h.sessions.filter((s) => s.workspace.id === w.id)
   // its listening ports (hostd host.ports), read while this shows; none listening: its own port (DUCKDOCK_PORT)
-  const ports = usePorts(h.name, w.id)
+  const ports = usePorts(h.name, w.id, h.connected)
   const line = (k: string, v: string) => (
     <text
       key={k}
