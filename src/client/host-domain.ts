@@ -352,7 +352,6 @@ export const hosts = defineDomain('hosts', [], {
             if (!call) return
             let x: { s?: HostSystem; p?: HostProcs; err?: string }
             try {
-              // awaited: conn's call throws at once for a host it does not know
               x =
                 kind === 'system'
                   ? { s: await call(host, 'host.system', {}) }
