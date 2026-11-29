@@ -27,6 +27,7 @@ const p: HostProcs = {
     ownMem: 522 * MB,
     gpu: null,
   },
+  hist: [],
 }
 const names = { chat: () => 'Fix login', workspace: () => 'cozy' }
 const show = (r: ReturnType<typeof procRows>) =>

@@ -28,10 +28,11 @@ export type HostEntry = {
   up: boolean // host.connected
   downSince: number // when this client saw it drop, while down; 0 while up or never up
   want: Record<LoadKind, number> // readers watching each kind
-  system: HostSystem[] // the last LOAD_HISTORY answers, oldest first
+  system: HostSystem | null // the last answer
+  systemLoad: HostLoad[] // its hist: hostd's last LOAD_HISTORY loads
   systemErr: string
   procs: HostProcs | null
-  procsLoad: HostLoad[] // host.procs' loads, the last LOAD_HISTORY
+  procsLoad: HostLoad[] // the last answer's hist
   procsErr: string
   hub: HostInfo | null // a hub's host.info (its members), kept while a later read fails
   hubErr: string
@@ -102,14 +103,14 @@ declare module '@askrubberduck/eddy' {
   }
 }
 
-export const LOAD_HISTORY = 30 // load samples a host keeps, its spark
 const EVERY: Record<LoadKind, number> = { system: 5000, procs: 2000, hub: 5000 }
 const BLANK: HostEntry = {
   host: null,
   up: false,
   downSince: 0,
   want: { system: 0, procs: 0, hub: 0 },
-  system: [],
+  system: null,
+  systemLoad: [],
   systemErr: '',
   procs: null,
   procsLoad: [],
@@ -141,7 +142,7 @@ export const FAILS = 3,
 export const LIST_TTL = 10 * 60_000,
   LIST_RETRY = 30_000
 const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
-  system: { system: [], systemErr: '' },
+  system: { system: null, systemLoad: [], systemErr: '' },
   procs: { procs: null, procsLoad: [], procsErr: '' },
   hub: { hub: null, hubErr: '' },
 }
@@ -248,17 +249,13 @@ export const hosts = defineDomain('hosts', [], {
         !live(e, 'system')
           ? undefined
           : x
-            ? { system: [...e.system, x].slice(-LOAD_HISTORY), systemErr: '' }
+            ? { system: x, systemLoad: x.hist, systemErr: '' }
             : { systemErr: err ?? '' },
       ),
     ),
     procs: reduce((s, { input: { host, p, err } }) =>
       put(s, host, (e) =>
-        !live(e, 'procs')
-          ? undefined
-          : p
-            ? { procs: p, procsLoad: [...e.procsLoad, p.load].slice(-LOAD_HISTORY), procsErr: '' }
-            : { procsErr: err ?? '' },
+        !live(e, 'procs') ? undefined : p ? { procs: p, procsLoad: p.hist, procsErr: '' } : { procsErr: err ?? '' },
       ),
     ),
     hub: reduce((s, { input: { host, i, err } }) =>

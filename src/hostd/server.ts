@@ -54,6 +54,7 @@ import {
   type ToolStatus,
   type UsageWindow,
   AGENT_METHODS,
+  LOAD_EVERY_MS,
   agentOn,
   ONCE,
   settled,
@@ -102,7 +103,7 @@ import { BOARD_TOOLS } from './sessions-board.ts'
 import { listDirs } from './sessions-workspaces.ts'
 import { createSessions } from './sessions.ts'
 import { type Broadcast, createSettings, usesSecret } from './settings.ts'
-import { hostProcs, hostSystem } from './system.ts'
+import { hostProcs, hostSystem, sampleHist } from './system.ts'
 import { createTrackers } from './trackers.ts'
 import { toolUpdates, viaOf } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
@@ -1284,6 +1285,8 @@ export async function startServer(
   }
   life.every(2000, () => factorySeen(), { unref: true })
   life.every(PRUNE_MS, prune, { unref: true }) // as at the start, on an idle host too
+  void sampleHist().catch(() => {})
+  life.every(LOAD_EVERY_MS, () => void sampleHist().catch(() => {}), { unref: true })
 
   // ALIVE: a ping to each connection; one silent for deadMs (its silence timer) is closed, its tracker and MCP offers
   // with it.

@@ -45,6 +45,7 @@ const sys = (cpuUsage: number): HostSystem => ({
   ips: [],
   hostd: { version: 'v', pid: 1, startedAt: 0 },
   gpu: null,
+  hist: [],
 })
 
 test('a row a project, all summed over them; none dims, an escape is bad; router pooled; a hot host its cause', () => {

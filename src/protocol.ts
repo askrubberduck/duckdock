@@ -2481,8 +2481,11 @@ export interface HostLoad {
   ownMem: number // bytes (duckdock process tree RSS)
   gpu: HostGpu | null // Linux with nvidia-smi only; its GPUs as one: model "2 × A100", util their mean, memory summed
 }
-// The machine hostd runs on, read live.
+export const LOAD_HISTORY = 30 // load samples hostd keeps, one each LOAD_EVERY_MS: a spark's points
+export const LOAD_EVERY_MS = 2000
+// The machine hostd runs on, read live; hist: hostd's last LOAD_HISTORY loads, oldest first, sampled while no one asks.
 export interface HostSystem extends HostLoad {
+  hist: HostLoad[]
   hostname: string
   os: string // "Ubuntu 24.04.1 LTS", "macOS 26.1"
   kernel: string
@@ -2507,6 +2510,7 @@ export interface HostProc {
 export interface HostProcs {
   procs: HostProc[]
   load: HostLoad
+  hist: HostLoad[] // as HostSystem's
 }
 // Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),
 // user.signingkey (null: git picks the key itself).

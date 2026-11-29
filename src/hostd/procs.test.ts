@@ -32,11 +32,13 @@ test("host.procs: hostd's tree, hostd first; an agent's process names its chat, 
   const r = await until(
     async () => {
       const x = await call<HostProcs>('host.procs', {})
-      return x.procs.some((q) => q.session) && x.procs.some((q) => q.script) ? x : undefined
+      return x.procs.some((q) => q.session) && x.procs.some((q) => q.script) && x.hist.length ? x : undefined
     },
     10_000,
-    'the agent and the script',
+    'the agent, the script and the load history',
   )
+  // hostd samples its load with no reader, so a panel that opens shows a spark at once (it started blank each time)
+  expect(r.hist.at(-1)!.cpus).toBe(r.load.cpus)
   expect(r.procs[0]!.pid).toBe(process.pid) // an in-process hostd
   expect(r.load.cpus).toBeGreaterThan(0)
   expect(r.load.cpuSpeed).toBeGreaterThanOrEqual(0)

@@ -145,4 +145,4 @@ export function hotCause(s: HostLoad, check?: string) {
   return [...parts, ...(check ? [`check ${check}`] : [])].join(' · ')
 }
 
-export type Loads = Record<string, HostSystem[]> // by host, its last LOAD_HISTORY host.system answers, oldest first
+export type Loads = Record<string, HostLoad[]> // by host, its host.system hist
