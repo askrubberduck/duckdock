@@ -161,7 +161,8 @@ export type Pop = { up?: Pop } & (
 // (d: up -1, down 1), as /factory's queued ones in their queue. lines: the row drawn as these coloured lines in place of
 // left and right (still its filter text); a Cell is text, its colour and bold, or typed in from at (a new step, ms;
 // STEP_CPS; log: a log line's, LOG_CPS), filled in from at (fill: a bar over FILL_MS), shown till at (till: a cursor),
-// or lit till at (a flash), or 'spin', the shared ticker's frame; rev: reversed, bold (a badge, a band).
+// or lit till at (a flash), or 'spin', the shared ticker's frame; rev: reversed, bold (a badge, a band); since: its
+// text, then the time since at (Elapsed).
 // typing rates: a log line's (chars a second), a bar's fill (ms)
 export const LOG_CPS = 110,
   FILL_MS = 240
@@ -169,6 +170,7 @@ export type Cell =
   | [string, string]
   | [string, string, 'b' | 'rev']
   | [string, string, 'type' | 'log' | 'fill' | 'till' | 'lit', number]
+  | [string, string, 'since', number]
   | 'spin'
 // The turns picker's act on the turn picked.
 export type TurnsHow = 'tab' | 'workspace' | 'host' | 'sub' | 'reset' | 'review'

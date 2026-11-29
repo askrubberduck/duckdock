@@ -7,10 +7,14 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { uploaded } from '../client/attach.ts'
+import { kitHostLook, kitToolLook, kitWord } from '../client/kit-look.ts'
+import { kitActs, useKitReads } from '../client/kit-reads.ts'
+import type { Role } from '../client/look.ts'
 import {
   cutMarks,
   cutRows,
   feed,
+  kitDone,
   markRow,
   noLink,
   plan,
@@ -23,10 +27,11 @@ import {
   tsName,
 } from '../client/prep-run.ts'
 import { fixRoot, type RootFix } from '../client/rules-edit.ts'
-import { msg, timer } from '../client/store.ts'
+import { readKitLib } from '../client/scope.ts'
+import { msg, state, timer } from '../client/store.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
-import { kitOn } from '../protocol.ts'
+import { type HostKit, kitOn } from '../protocol.ts'
 import { CheckList, type Checks, formOf, put } from './hostform.tsx'
 import { KitImport } from './kit-new.tsx'
 import { links } from './markdown.tsx'
@@ -43,6 +48,14 @@ const MARKS: Record<string, 'prep.mark.pkg' | 'prep.mark.user' | 'prep.mark.sudo
   sudo: 'prep.mark.sudo',
   tailscale: 'prep.mark.tailscale',
 }
+// A kit row's look (kitToolLook's role) as a run step's glyph and class; the rest wait
+const ROLE_ST: Partial<Record<Role, St>> = { ok: 'ok', accent: 'run', err: 'fail', warn: 'skip' }
+// A step that ends skipped (its fn's answer), why: its reason
+class Skip {
+  constructor(readonly why: string) {}
+}
+// The kit a run step puts on the host: kit the setup kit, mine:<name> a library kit
+const kitOf = (k: string, setup: string) => (k === 'kit' ? setup : k.startsWith('mine:') ? k.slice(5) : null)
 
 // Settings › host › Advanced: the host is added already. A check first (its admin rights and login), then the window.
 export function PrepAdded({
@@ -177,6 +190,51 @@ function usePrepRun(
   }
   const done = useRef(new Set<string>()) // the steps done: a retry goes past them
   const call = client.call.bind(client)
+  // The host's kits and the library from the hosts domain while the run has a kit part. A kit step waits till the
+  // host has the version it wants installed (kitDone), asked again at each check (a library kit's: the library's
+  // ready one as it is now); none wanted any more skips the step. A stop rejects the wait.
+  const reads = useKitReads(client, !!rows && p.P('kit'))
+  const kits = reads.have[alias]
+  const kitsNow = useRef(kits),
+    libNow = useRef(reads.lib)
+  kitsNow.current = kits
+  libNow.current = reads.lib
+  type Want = { version: string; script: boolean } | null
+  const kitWait = useRef<{
+    name: string
+    want: () => Want
+    res: (r?: Skip) => void
+    rej: (e: Error) => void
+  } | null>(null)
+  const kitCheck = () => {
+    const w = kitWait.current,
+      x = w?.want()
+    if (!w) return
+    if (!x) ((kitWait.current = null), w.res(new Skip(t('kits.state.approve'))))
+    else if (
+      kitDone(
+        kitsNow.current?.find((y) => y.name === w.name),
+        x.version,
+        x.script,
+      )
+    )
+      ((kitWait.current = null), w.res())
+  }
+  useEffect(kitCheck, [kits, reads.lib])
+  const untilKit = (name: string, want: () => Want) =>
+    new Promise<Skip | void>((res, rej) => {
+      halt()
+      kitWait.current = { name, want, res, rej }
+      kitCheck()
+    })
+  const [kitErr, setKitErr] = useState('')
+  const rerun = (name: string, script: boolean) =>
+    void kitActs(call)
+      .rerun(alias, name, script)
+      .then(
+        () => setKitErr(''),
+        (e: unknown) => setKitErr(msg(e)),
+      )
 
   // the window closed or Stop: the run stops before its next step
   const alive = useRef(true)
@@ -186,13 +244,19 @@ function usePrepRun(
   const keys = useRef<((d: string) => void) | null>(null) // the terminal's input
   const [routeErr, setRouteErr] = useState('')
   const [written, setWritten] = useState<{ raw: string; own: boolean } | null>(null) // the Host block as the run left it
+  // the run goes on only while the window is open and not stopped: after each await of a step
+  const halt = () => {
+    if (!alive.current || stopped.current) throw new Error(t('prep.stopped'))
+  }
+  // fn's Skip: the step is skipped, its why shown
   const step = async (k: string, fn: () => Promise<unknown>) => {
     if (done.current.has(k)) return
-    if (!alive.current || stopped.current) throw new Error(t('prep.stopped'))
+    halt()
     mark(k, 'run')
     try {
-      await fn()
-      mark(k, 'ok')
+      const r = await fn()
+      if (r instanceof Skip) mark(k, 'skip', r.why)
+      else mark(k, 'ok')
     } catch (e) {
       mark(k, 'fail', msg(e))
       throw e
@@ -273,24 +337,46 @@ function usePrepRun(
       if (p.P('kit'))
         await step('kit', async () => {
           const f = await client.setupKit({ items: [...items], sudo: needSudo }, p.kitName)
+          halt()
           const up = await uploaded(call, src, { files: [{ name: 'kit', data: f.data }] })
+          halt()
           const k = await call(src, 'kit.put', {
             token: up.files![0]!.token,
             from: 'pack',
             hosts: [alias],
             own: !p.saveKit,
           })
+          halt()
           const r = await call(src, 'kit.review', { name: k.name })
+          halt()
           await call(src, 'kit.approve', { name: k.name, exec: r.to.exec })
+          // kit-sync places it, then hostd installs its tools and runs install.sh
+          const want = { version: r.to.version, script: f.install !== null }
+          await untilKit(k.name, () => want)
         })
       for (const m of p.P('kit') ? p.mine : [])
         await step(`mine:${m}`, async () => {
-          const k = (await call(src, 'kit.list', {})).kits.find((x) => x.name === m)
+          // the library read now (into the domain too); the domain's copy once a newer read lands there
+          const was = libNow.current,
+            fresh = await readKitLib(call, src)
+          halt()
+          const kitNow = () => {
+            const l = libNow.current
+            return (l && l !== was ? l : fresh).kits.find((x) => x.name === m)
+          }
+          const k = kitNow()
           if (!kitOn(k?.hosts, alias))
             await call(src, 'kit.assign', { name: m, hosts: [...(Array.isArray(k?.hosts) ? k.hosts : []), alias] })
+          halt()
+          // no approved version (now or later): it stays assigned and installs once approved; the run goes on
+          return untilKit(m, () => {
+            const x = kitNow()
+            return x?.ready ? { version: x.ready.version, script: !!x.install } : null
+          })
         })
       if (p.P('tailscale') && skipTs.current) (mark('route', 'skip'), mark('hn', 'skip'))
       else if (p.P('tailscale')) await route()
+      halt()
     } catch (e) {
       setErr(stopped.current ? t('prep.stopped') : msg(e))
       setRows(cutRows)
@@ -314,7 +400,12 @@ function usePrepRun(
     }
     setEnded(true)
   }
-  const stop = () => ((stopped.current = true), keys.current?.('\x03'))
+  const stop = () => {
+    stopped.current = true
+    keys.current?.('\x03')
+    kitWait.current?.rej(new Error(t('prep.stopped')))
+    kitWait.current = null
+  }
   const noTs = () => ((skipTs.current = true), keep(noLink(live.current)), keys.current?.('\x03'))
 
   // Step marks, a login link and a password prompt from the terminal's output (client/prep-run.ts)
@@ -326,7 +417,34 @@ function usePrepRun(
   const newSession = () => keep(session())
   // After a failed run: back to the parts, the run's state gone (a step done stays done on the host).
   const again = () => (newSession(), setRows(null), setRouteErr(''), setTerm(null), setErr(''), setEnded(false))
-  return { rows, term, err, ended, sess, routeErr, written, exited, keys, run, reroute, stop, noTs, again, onText }
+  // A run step's kit on the host, its library kit and its look there (a password's hint)
+  const kitAt = (name: string): { have?: HostKit; need: string } => {
+    const have = kits?.find((x) => x.name === name),
+      k = reads.lib?.kits.find((x) => x.name === name),
+      h = state.hosts.find((x) => x.name === alias)
+    const l = k && h && kitHostLook(k, h, have)
+    return { have, need: l?.k === 'password' ? kitWord(l) : '' }
+  }
+  return {
+    rows,
+    term,
+    err,
+    ended,
+    sess,
+    routeErr,
+    written,
+    exited,
+    keys,
+    run,
+    reroute,
+    stop,
+    noTs,
+    again,
+    onText,
+    kitAt,
+    kitErr,
+    rerun,
+  }
 }
 
 // alias: the host's name; target: as the check's; base: the Host block that a HostName or User change rewrites. add:
@@ -362,34 +480,52 @@ export function PrepHost({
   toAgents: () => void // Settings › Agents, to sign in there
 }) {
   const p = usePrepParts({ client, alias, check, login, identity, add: !!add, claude0 })
-  const { rows, term, err, ended, sess, routeErr, written, exited, keys, run, reroute, stop, noTs, again, onText } =
-    usePrepRun(
-      client,
-      { alias, target, base, identity, add },
-      {
-        P: p.P,
-        sys: p.sys,
-        sysParts: p.sysParts,
-        sysPkg: p.sysPkg,
-        rootStays: p.rootStays,
-        created: p.created,
-        uname: p.uname,
-        wkey: p.wkey,
-        keyFile: p.keyFile,
-        madeKey: p.madeKey,
-        workKey: p.workKey,
-        sudo: p.sudo,
-        server: p.server,
-        authKey: p.authKey,
-        claude: p.claude,
-        items: p.items,
-        needSudo: p.needSudo,
-        kitName: p.kitName,
-        mine: p.mine,
-        saveKit: p.saveKit,
-        src: p.src,
-      },
-    )
+  const {
+    rows,
+    term,
+    err,
+    ended,
+    sess,
+    routeErr,
+    written,
+    exited,
+    keys,
+    run,
+    reroute,
+    stop,
+    noTs,
+    again,
+    onText,
+    kitAt,
+    kitErr,
+    rerun,
+  } = usePrepRun(
+    client,
+    { alias, target, base, identity, add },
+    {
+      P: p.P,
+      sys: p.sys,
+      sysParts: p.sysParts,
+      sysPkg: p.sysPkg,
+      rootStays: p.rootStays,
+      created: p.created,
+      uname: p.uname,
+      wkey: p.wkey,
+      keyFile: p.keyFile,
+      madeKey: p.madeKey,
+      workKey: p.workKey,
+      sudo: p.sudo,
+      server: p.server,
+      authKey: p.authKey,
+      claude: p.claude,
+      items: p.items,
+      needSudo: p.needSudo,
+      kitName: p.kitName,
+      mine: p.mine,
+      saveKit: p.saveKit,
+      src: p.src,
+    },
+  )
   const next = p.next
   // the check's ssh -G target: user@hostname
   const who = check.resolve?.hostname ? `${check.resolve.user ?? login}@${check.resolve.hostname}` : `${login}@${alias}`
@@ -397,6 +533,37 @@ export function PrepHost({
   const glyph: Record<St, ReactNode> = { q: '○', run: <span className="spin" />, ok: '✓', fail: '✕', skip: '−' }
   const LI: Record<St, string> = { q: '', run: 'now', ok: 'ok', fail: 'bad', skip: 'warn' }
   const running = !!rows && !ended
+  // The kit steps' rows: the host's kit's tools, then its install.sh, as hostd reports them
+  const kitList = (rows ?? []).flatMap((r) => {
+    const name = kitOf(r.k, p.kitName)
+    return name ? [{ k: r.k, name, ...kitAt(name) }] : []
+  })
+  const kitRows = (k: string) =>
+    kitList
+      .filter((x) => x.k === k)
+      .flatMap(({ have }) => [
+        ...(have?.tools ?? []).map((x) => ({ key: `${x.kind}:${x.name}`, name: x.name, x })),
+        ...(have?.script ? [{ key: 'install.sh', name: 'install.sh', x: { state: have.script.state } }] : []),
+      ])
+      .map(({ key, name, x }) => {
+        const l = kitToolLook(x),
+          st = ROLE_ST[l.role] ?? 'q'
+        return (
+          <div
+            key={key}
+            className={`step sub ${st}`}
+          >
+            <span className="gl">{glyph[st]}</span>
+            <span
+              className="t trunc"
+              title={l.word}
+            >
+              {name}
+            </span>
+            <span className="ms">{l.from !== undefined ? <Elapsed from={l.from} /> : l.time}</span>
+          </div>
+        )
+      })
   return (
     <Dialog
       className="add-host prep"
@@ -440,6 +607,7 @@ export function PrepHost({
                       </span>
                       <span className="ms">{r.ms !== undefined && timer(r.ms, false)}</span>
                     </div>
+                    {kitRows(r.k)}
                     {r.k === 'sys'
                       && Object.entries(sess.marks).map(([k, st]) => (
                         <div
@@ -551,6 +719,33 @@ export function PrepHost({
                   </button>
                 </div>
               )}
+              {kitList.map(({ k, name, have, need }) => (
+                <div key={k}>
+                  {need && <div className="banner warn">{need}</div>}
+                  {[
+                    ...(have?.tools ?? [])
+                      .filter((x) => x.state === 'failed')
+                      .map((x) => ({ tool: x.name, script: false })),
+                    ...(have?.script?.state === 'failed' || have?.script?.state === 'unknown'
+                      ? [{ tool: 'install.sh', script: true }]
+                      : []),
+                  ].map((x) => (
+                    <div
+                      key={x.tool}
+                      className="banner warn"
+                    >
+                      <span className="grow">{t('kits.tool.failedRow', { tool: x.tool })}</span>
+                      <button
+                        className="sm"
+                        onClick={() => rerun(name, x.script)}
+                      >
+                        {t('prep.retry')}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {kitErr && <div className="banner warn">{kitErr}</div>}
               {err && <div className="banner warn">{err}</div>}
               {term && (
                 <div className="dlg-term tall">

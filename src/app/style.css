@@ -10279,6 +10279,18 @@ details.more[open] summary::after {
 .kit-conflict .ls-acts {
   margin-top: 0;
 }
+/* a kit's tool on a host: its name, state and install time (settings-kits.tsx) */
+.kit-tool {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 56px;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-1);
+}
+.kit-tool > :last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 /* the new kit's parts, a check each, the names under it (kit-new.tsx) */
 .kit-tree {
   list-style: none;

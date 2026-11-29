@@ -32,6 +32,22 @@ type Bin = { kit: string; name: string; path: string; sha: string; dl: string }
 const PKG_MS = 15 * 60_000 // a package's install at most
 const SCRIPT_MS = 30 * 60_000 // install.sh at most
 
+// A tool's state, the first rule that matches. host: what is on the host (ok, missing, conflict); run: what this hostd's
+// runs keep of it (none: no run touched it).
+//   1. a run holds it (queued, running): the run's. An installer can put the command there before it ends.
+//   2. the last run failed it: failed, till a new run clears it. A command there does not undo a failed install
+//      (npm's bin, then its postinstall failed).
+//   3. on the host: ok, with the last run's install time if a run installed it.
+//   4. the last run wants an admin's password for it: that, till it is on the host (the human installs it in a terminal).
+//   5. else what is on the host: missing, conflict.
+export function toolLook(host: KitTool, run: KitTool | undefined): KitTool {
+  if (run?.state === 'queued' || run?.state === 'running') return run
+  if (run?.state === 'failed') return run
+  if (host.state === 'ok') return run?.state === 'ok' ? run : host
+  if (run?.state === 'password') return run
+  return host
+}
+
 export function createKitRun(o: {
   home: string
   raw: Database
@@ -74,7 +90,7 @@ export function createKitRun(o: {
     setBin: o.raw.query('INSERT OR REPLACE INTO kit_bins (kit, name, path, sha, dl) VALUES (?, ?, ?, ?, ?)'),
     delBin: o.raw.query('DELETE FROM kit_bins WHERE kit = ? AND name = ?'),
   }
-  const busy = new Map<string, Map<string, KitTool>>() // by kit: a tool's state past its presence (running, failed…)
+  const busy = new Map<string, Map<string, KitTool>>() // by kit: a tool's state past its presence (queued, failed…)
   const logs = new Map<string, string>()
   const say = (kit: string, s: string) => {
     const l = (logs.get(kit) ?? '') + s
@@ -178,14 +194,11 @@ export function createKitRun(o: {
   }
 
   const tools = (kit: Kit) => kit.manifest.tools ?? {}
-  // Each tool's state: running/failed/password as its last try left it, else what is on the host.
+  // Each tool's state: what this hostd's runs keep of it (busy) over what is on the host, by toolLook.
   function toolsOf(name: string, kit: Kit): KitTool[] {
     const t = tools(kit),
       mem = busy.get(name)
-    const pick = (x: KitTool) => {
-      const m = mem?.get(`${x.kind}:${x.name}`)
-      return x.state === 'ok' || !m ? x : m
-    }
+    const pick = (x: KitTool) => toolLook(x, mem?.get(`${x.kind}:${x.name}`))
     return [
       ...(t.pkg ?? []).map((p): KitTool => ({
         kind: 'pkg',
@@ -200,17 +213,38 @@ export function createKitRun(o: {
       ...(t.bin ?? []).map((b): KitTool => ({ kind: 'bin', name: b.name, state: binState(name, b).state })),
     ].map(pick)
   }
-  const mark = (name: string, x: KitTool) =>
-    void (busy.get(name) ?? (busy.set(name, new Map()), busy.get(name)!)).set(`${x.kind}:${x.name}`, x)
+  // A tool's new state: running takes its start (at), an end its time (ms). Each but queued goes to the clients at
+  // once: an end shows before the next tool starts.
+  const mark = (name: string, x: KitTool) => {
+    const m = busy.get(name) ?? (busy.set(name, new Map()), busy.get(name)!)
+    const key = `${x.kind}:${x.name}`,
+      at = m.get(key)?.at,
+      now = Date.now()
+    m.set(key, x.state === 'running' ? { ...x, at: now } : x.state === 'queued' || !at ? x : { ...x, at, ms: now - at })
+    if (x.state !== 'queued') o.changed()
+  }
 
-  async function install(name: string, kit: Kit) {
+  // A queued tool its turn passes by (there by now, or a file not the kit's in its place): what the host has shows.
+  const pass = (name: string, kind: KitTool['kind'], tool: string) => {
+    const m = busy.get(name)
+    if (m?.get(`${kind}:${tool}`)?.state === 'queued') (m.delete(`${kind}:${tool}`), o.changed())
+  }
+
+  // retry: the tools the last run failed (by kind:name), installed again even with a command there
+  async function install(name: string, kit: Kit, retry: ReadonlySet<string>) {
     const t = tools(kit)
     const env = o.env(kit.manifest.secrets ?? [])
+    // Each tool not there waits for its turn, shown at once.
+    const wait = toolsOf(name, kit).filter((x) => x.state === 'missing' || retry.has(`${x.kind}:${x.name}`))
+    for (const x of wait) mark(name, { kind: x.kind, name: x.name, state: 'queued' })
+    if (wait.length) o.changed()
     for (const p of t.pkg ?? []) {
-      if (has(p.cmd ?? p.name)) continue
+      if (has(p.cmd ?? p.name) && !retry.has(`pkg:${p.name}`)) {
+        pass(name, 'pkg', p.name)
+        continue
+      }
       const x: KitTool = { kind: 'pkg', name: p.name, state: 'running' }
       mark(name, x)
-      o.changed()
       const m = manager()
       if (!m) {
         say(name, `${p.name}: no package manager known here\n`)
@@ -236,10 +270,12 @@ export function createKitRun(o: {
       mark(name, { ...x, state: ok && has(p.cmd ?? p.name) ? 'ok' : 'failed' })
     }
     for (const p of t.npm ?? []) {
-      if (has(p.cmd ?? p.name)) continue
+      if (has(p.cmd ?? p.name) && !retry.has(`npm:${p.name}`)) {
+        pass(name, 'npm', p.name)
+        continue
+      }
       const x: KitTool = { kind: 'npm', name: p.name, state: 'running' }
       mark(name, x)
-      o.changed()
       const code = sys('npm')
         ? await exec(name, npmArgv(p.name), user(), env.env, env.secrets, PKG_MS)
         : (say(name, 'no npm here\n'), 1)
@@ -247,9 +283,11 @@ export function createKitRun(o: {
     }
     for (const b of t.bin ?? []) {
       const s = binState(name, b).state
-      if (s !== 'missing') continue
+      if (s !== 'missing') {
+        pass(name, 'bin', b.name)
+        continue
+      }
       mark(name, { kind: 'bin', name: b.name, state: 'running' })
-      o.changed()
       await getBin(name, b).then(
         () => mark(name, { kind: 'bin', name: b.name, state: 'ok' }),
         (e: Error) => (say(name, `${e.message}\n`), mark(name, { kind: 'bin', name: b.name, state: 'failed' })),
@@ -288,8 +326,18 @@ export function createKitRun(o: {
   return {
     // Its tools, then its install.sh (force: again, kit.rerun). True: its tools are there and install.sh did not fail.
     run: async (name: string, kit: Kit, force = false) => {
-      busy.delete(name)
-      await install(name, kit)
+      // What the last run left goes but an installed tool's time; the tools it failed are installed again (retry), and
+      // they and the tools not there are queued below.
+      const m = busy.get(name)
+      const retry = new Set([...(m ?? [])].flatMap(([k, x]) => (x.state === 'failed' ? [k] : [])))
+      m?.forEach((x, k) => x.state !== 'ok' && m.delete(k))
+      // A run cut by an error: a tool it did not end failed, never queued or running for good.
+      await install(name, kit, retry).catch((e: unknown) => {
+        busy
+          .get(name)
+          ?.forEach((x) => (x.state === 'queued' || x.state === 'running') && mark(name, { ...x, state: 'failed' }))
+        throw e
+      })
       // install.sh after its tools only: one that is not there yet waits (the terminal's rerun runs it then).
       const ok = toolsOf(name, kit).every((x) => x.state === 'ok')
       if (ok) await script(name, kit, force)
@@ -300,10 +348,12 @@ export function createKitRun(o: {
     // A drop's first step, before its turn in the queue: what the kit runs now stops.
     kill: (name: string) => live.get(name)?.forEach(kill),
     state: (name: string, kit: Kit): { tools: KitTool[]; script?: KitScript } => {
-      const r = kit.files.has('install.sh') ? q.run.get(name) : null
+      // A run of another text is not this version's: none till this one runs.
+      const f = kit.files.get('install.sh'),
+        r = f ? q.run.get(name) : null
       return {
         tools: toolsOf(name, kit),
-        ...(r && { script: { state: r.state, code: r.code, at: r.at } }),
+        ...(r && r.sha === sha256(f!.data) && { script: { state: r.state, code: r.code, at: r.at } }),
       }
     },
     log: (name: string) => logs.get(name) ?? '',
