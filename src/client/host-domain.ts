@@ -35,7 +35,7 @@ export type HostEntry = {
   procsErr: string
   hub: HostInfo | null // a hub's host.info (its members), kept while a later read fails
   hubErr: string
-  reads: { [K in ReadKind]?: Answer<Reads[K]> } // its answers to the reads of scope.ts readHost
+  reads: { [K in ReadKey]?: Answer<Reads[KindOf<K>]> } // its answers to the reads of scope.ts readHost
   updates: Result<'tool.updates'> | null // the last tool.updates answer (its error inside)
   usage: Partial<Record<AgentKind, AgentUsage>> // each agent's reading as shown (keepUsage)
   usageGood: Partial<Record<AgentKind, AgentUsage>> // each agent's last reading with windows, credits or spend
@@ -44,9 +44,18 @@ export type HostEntry = {
   okAt: Record<string, number> // when each last answered
 }
 // What each read of scope.ts readHost answers: settings.get, kit.status's kits, kit.list (on the kits' source,
-// kitSource), host.status.
-export type Reads = { settings: SettingsView; kits: HostKit[]; kitLib: Result<'kit.list'>; status: HostStatus }
+// kitSource), host.status, factory.list.
+export type Reads = {
+  settings: SettingsView
+  kits: HostKit[]
+  kitLib: Result<'kit.list'>
+  status: HostStatus
+  factory: Result<'factory.list'>
+}
 export type ReadKind = keyof Reads
+// A read's key: its kind, or kind/sub (factory/<project>: a project's list; factory: the host's).
+export type ReadKey = ReadKind | `${ReadKind}/${string}`
+type KindOf<K extends ReadKey> = K extends `${infer R extends ReadKind}/${string}` ? R : K & ReadKind
 // A read's answer: v, the last one, kept while a later read fails (till FAILS or STALE_MS); err, the last failure;
 // n, the read whose v shows (an older read's answer lands nowhere); asking, the reads under way; at, when v landed;
 // fails, failed reads in a row.
@@ -72,8 +81,8 @@ type HostsActions = {
   system: Reduce<{ host: string; s?: HostSystem; err?: string }>
   procs: Reduce<{ host: string; p?: HostProcs; err?: string }>
   hub: Reduce<{ host: string; i?: HostInfo; err?: string }>
-  ask: Reduce<{ host: string; kind: ReadKind }> // a read went out
-  answer: Reduce<{ host: string; kind: ReadKind; n: number; v?: Reads[ReadKind]; err?: string; at: number }>
+  ask: Reduce<{ host: string; kind: ReadKey }> // a read went out
+  answer: Reduce<{ host: string; kind: ReadKey; n: number; v?: Reads[ReadKind]; err?: string; at: number }>
   updates: Reduce<{ host: string; v: Result<'tool.updates'> }>
   usage: Reduce<{ host: string; agent: AgentKind; u: AgentUsage; at: number }>
   models: Reduce<{
@@ -167,9 +176,12 @@ const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<Host
           downSince: e.up ? at : e.downSince,
         }
 
-const READ_KINDS: ReadKind[] = ['settings', 'kits', 'kitLib', 'status']
-const mapReads = (r: HostEntry['reads'], f: (k: ReadKind, a: Answer<unknown>) => Answer<unknown>) =>
-  Object.fromEntries(READ_KINDS.map((k) => [k, f(k, r[k] ?? NONE)])) as HostEntry['reads']
+const READ_KINDS: ReadKey[] = ['settings', 'kits', 'kitLib', 'status', 'factory']
+// each kind's answer and each sub key's (a project's factory list), so a drop clears them all
+const mapReads = (r: HostEntry['reads'], f: (k: ReadKey, a: Answer<unknown>) => Answer<unknown>) =>
+  Object.fromEntries(
+    [...new Set([...READ_KINDS, ...(Object.keys(r) as ReadKey[])])].map((k) => [k, f(k, r[k] ?? NONE)]),
+  ) as HostEntry['reads']
 
 const put = (s: HostsState, host: string, f: (e: HostEntry) => Partial<HostEntry> | undefined) => {
   const e = s.by[host] ?? BLANK,

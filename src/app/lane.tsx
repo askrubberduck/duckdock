@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
 // The ticket lane in a chat (DD-41, client/ticket-lane.ts): the pin under the chat bar, the task card heading the feed, this
 // run's event cards in it, the needs-you card with its answer, and the compact lane on the right panel's Ticket tab.
-// factory.list of the chat's project is read while the chat shows a ticket (lane.ts usePolled), and its run's review rounds once it has a PR; an answer goes
+// factory.list of the chat's project is read while the chat shows a ticket (factory-reads.ts useFactoryList), and its run's review rounds once it has a PR; an answer goes
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { Fragment, type ReactNode, useState } from 'react'
 
+import { readFactory, useFactoryList } from '../client/factory-reads.ts'
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import {
   alreadyOk,
@@ -28,7 +29,6 @@ import {
   type LaneData,
   needText,
   opens,
-  onFactory,
   type Pin,
   type Task,
   usePolled,
@@ -69,11 +69,8 @@ export function useLane(
 ): Lane | null {
   const key = s && keyOf(s.workspace.branch)
   const dep = `${host}/${s?.id}/${key}`
-  const [fl, bump] = usePolled(
-    s && key ? () => client.call(host, 'factory.list', { project: s.workspace.projectId }) : undefined,
-    dep,
-    (load) => onFactory(client, load, host, s!.workspace.projectId),
-  )
+  const project = s?.workspace.projectId
+  const fl = useFactoryList(client, host, project, !!key)?.v ?? null
   const [view] = useLoad(
     () => (key && opts.tracker ? client.tickets.view(key, opts.origin) : Promise.resolve(null)),
     [key, opts.tracker],
@@ -91,10 +88,13 @@ export function useLane(
   if (!d) return null
   // the call itself, re-read after it; refused, said and thrown on (the question's card keeps its text)
   const act: Act = (method, p) =>
-    client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as never).then(bump, (e: Error) => {
-      notifyError(e)
-      throw e
-    })
+    client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as never).then(
+      () => void readFactory(client.call, host, project).catch(() => {}),
+      (e: Error) => {
+        notifyError(e)
+        throw e
+      },
+    )
   return { ...d, act, subtasks: view?.children ?? [], items: fl?.items ?? [] }
 }
 

@@ -2,9 +2,10 @@ import { useState, useMemo, useEffect, useCallback } from 'react'
 
 import { ttlCache } from '../../cache.ts'
 import { useCleared } from '../../client/cleared.ts'
+import { readFactory, useFactoryList } from '../../client/factory-reads.ts'
 import { peekTickets } from '../../client/scope.ts'
 import { loadTickets, pendingApproval, pendingQuestion, state, type Key } from '../../client/store.ts'
-import { usePolled, onFactory, chatLane, hasPr, briefOf } from '../../client/ticket-lane.ts'
+import { usePolled, chatLane, hasPr, briefOf } from '../../client/ticket-lane.ts'
 import { planOf } from '../../client/tools.ts'
 import type { OpenKey } from '../../client/transcript.ts'
 import { type Client } from '../../client/types.ts'
@@ -32,13 +33,10 @@ export function useChat(m: ChatModel) {
   // The chat's ticket lane (client/ticket-lane.ts): its factory item's run, polled while shown, and the tracker's reading.
   const laneKey = cur ? ticketKey(cur.session.workspace.branch) : undefined,
     laneDep = `${cur?.key}/${laneKey}`
-  const [laneList, laneBump] = usePolled(
-    cur && laneKey && cur.host.connected
-      ? () => call(cur.host.name, 'factory.list', { project: cur.session.workspace.projectId })
-      : undefined,
-    laneDep,
-    (load) => onFactory(client, load, cur!.host.name, cur!.session.workspace.projectId),
-  )
+  const laneList =
+    useFactoryList(client, cur?.host.name, cur?.session.workspace.projectId, !!(laneKey && cur?.host.connected))?.v
+    ?? null
+  const laneBump = () => cur && void readFactory(call, cur.host.name, cur.session.workspace.projectId).catch(() => {})
   const [laneView, setLaneView] = useState<{ dep: string; v: TicketView | null }>()
   useEffect(() => {
     if (!cur || !laneKey) return

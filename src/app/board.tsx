@@ -33,6 +33,7 @@ import {
   useBoardPage,
 } from '../client/board.ts'
 import { duckLabel } from '../client/ducks.ts'
+import { useFactoryList } from '../client/factory-reads.ts'
 import { prOfItem, titleOf } from '../client/lane.ts'
 import { notifyError, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -86,7 +87,8 @@ export function complete(
 }
 
 const NO_POSTS: Post[] = [],
-  NO_CHANNELS: Channel[] = []
+  NO_CHANNELS: Channel[] = [],
+  NO_ITEMS: FactoryItem[] = []
 export function Board({
   client,
   host,
@@ -115,7 +117,6 @@ export function Board({
   const posts = page?.posts ?? NO_POSTS,
     loaded = !!page?.loaded,
     channels = page?.channels ?? NO_CHANNELS
-  const [items, setItems] = useState<FactoryItem[]>([]) // the project's factory items: its tickets' states
   const [f, setF] = useState<BoardFilter>({ k: 'all' })
   const marksAt = `${host}/${project}`
   const [marks, setMarks] = useState<BoardMarks>(() => prefs().board?.[marksAt] ?? NO_MARKS)
@@ -153,17 +154,15 @@ export function Board({
     readBoard(client.call, host, project)
       .catch((e) => live && notifyError(e))
       .finally(() => live && setRead(true))
-    const read = () =>
-      void client.call(host, 'factory.list', { project }).then(
-        (r) => live && setItems(r.items),
-        () => {},
-      )
-    read()
+    return () => void (live = false)
+  }, [host, project])
+  // the project's factory items: its tickets' states (read after the board, before its seen)
+  const items = useFactoryList(client, host, project)?.v?.items ?? NO_ITEMS
+  useEffect(() => {
     seen()
     const off = onPost(host, project, (p, fresh) => void (toastable(p, fresh) && seen()))
-    const offF = client.on((u) => void (u.type === 'factory' && u.host === host && u.project === project && read()))
     void readChannels(client.call, host, project)
-    return () => void ((live = false), off(), offF())
+    return off
   }, [host, project])
   // The view shown is read up to its newest post.
   useEffect(() => void (loaded && save((m) => readAll(posts, f, m))), [loaded, posts, viewKey(f)])
