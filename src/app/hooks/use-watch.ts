@@ -3,12 +3,12 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
 import { mutedPost, toastable, who as whoOf } from '../../client/board.ts'
+import { useBuildingViews } from '../../client/factory-reads.ts'
 import { factoryCounts } from '../../client/lane.ts'
 import { notifyAct, state } from '../../client/store.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../../client/ticket-lane.ts'
-import { buildingIn, feed, onViewEnd } from '../../client/views.ts'
+import { feed, onViewEnd } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
-import type { ProjectId } from '../../protocol.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import { links } from '../markdown.tsx'
 import type { Client, Overlay } from '../modals.tsx'
@@ -38,7 +38,8 @@ export function useWatch({
   viewFailed: (host: string, name: string, key: string, log: string) => void
 }) {
   // Every list read (the Factory, the Work board) says where builds stand; while one is under way as last seen, its
-  // project's line is read again as it changes till it ends, nothing more.
+  // project's line is read again as it changes till it ends, nothing more (useBuildingViews).
+  useBuildingViews(client, viewsOn)
   useEffect(() => {
     if (!viewsOn) return
     onViewEnd((host, item, v) =>
@@ -54,18 +55,7 @@ export function useWatch({
             }),
           ),
     )
-    const read = (only?: { host: string; project: ProjectId }) =>
-      buildingIn().forEach(
-        ({ host, project }) =>
-          (!only || (only.host === host && only.project === project))
-          && void call(host, 'factory.list', { project }).then(
-            (r) => feed(host, r.items, project),
-            () => {},
-          ),
-      )
-    const timer = setInterval(read, FACTORY_FALLBACK_MS),
-      off = client.on((u) => void (u.type === 'factory' && read(u)))
-    return () => void (onViewEnd(null), clearInterval(timer), off())
+    return () => onViewEnd(null)
   }, [viewsOn])
   // A post tagging the human, its board (or all projects') not open: a toast whose Open shows it there; the window in the background and
   // the pref on, a desktop notification too.

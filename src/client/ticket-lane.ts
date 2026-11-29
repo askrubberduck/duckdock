@@ -219,14 +219,9 @@ export const onFactory = (c: Pick<Client, 'on'>, fn: () => void, host?: string, 
   c.on((u) => void (u.type === 'factory' && (!host || u.host === host) && (!project || u.project === project) && fn()))
 
 // What get gives, every LANE_POLL_MS while get is set (its run's reviews, hostd caching them a minute), and again on
-// bump (after an answer). on: what else reads it again (onFactory), polled then every FACTORY_FALLBACK_MS only.
-// dep: whose; another's never shows.
+// bump (after an answer). dep: whose; another's never shows.
 export const LANE_POLL_MS = 3000
-export function usePolled<T>(
-  get: (() => Promise<T>) | undefined,
-  dep: string,
-  on?: (load: () => void) => () => void,
-): [T | null, () => void] {
+export function usePolled<T>(get: (() => Promise<T>) | undefined, dep: string): [T | null, () => void] {
   const [got, setGot] = useState<{ dep: string; v: T } | null>(null)
   const [n, setN] = useState(0)
   useEffect(() => {
@@ -238,9 +233,8 @@ export function usePolled<T>(
         () => {},
       )
     load()
-    const iv = setInterval(load, on ? FACTORY_FALLBACK_MS : LANE_POLL_MS),
-      off = on?.(load)
-    return () => ((live = false), clearInterval(iv), off?.())
+    const iv = setInterval(load, LANE_POLL_MS)
+    return () => ((live = false), clearInterval(iv))
   }, [dep, n, !get])
   return [got?.dep === dep ? got.v : null, () => setN((x) => x + 1)]
 }

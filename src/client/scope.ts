@@ -6,7 +6,16 @@ import { useEffect } from 'react'
 
 import type { AgentKind, AgentOption, AgentUsage, ModelInfo, ProjectId } from '../protocol.ts'
 import { board } from './board-domain.ts'
-import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
+import {
+  hosts,
+  LIST_RETRY,
+  LIST_TTL,
+  off,
+  type LoadKind,
+  type ReadKey,
+  type ReadKind,
+  type Reads,
+} from './host-domain.ts'
 import { lists } from './lists-domain.ts'
 import { msg, type Client } from './types.ts'
 
@@ -37,22 +46,30 @@ export const useHostLoad = (host: string, kind: LoadKind, on = true) => useHosts
 
 let readN = 0 // a read's number: a read's answer lands unless a later read's answer already did
 
-// Each read's call; refresh: hostd looks again (host.status: its login PATH).
-const READ: { [K in ReadKind]: (call: Client['call'], host: string, refresh: boolean) => Promise<Reads[K]> } = {
+// Each read's call; refresh: hostd looks again (host.status: its login PATH); project: its sub key (factory.list's).
+type ReadOpts = { refresh?: boolean; project?: ProjectId }
+const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts) => Promise<Reads[K]> } = {
   settings: (call, host) => call(host, 'settings.get', {}),
   kits: (call, host) => call(host, 'kit.status', {}).then((r) => r.kits),
   kitLib: (call, host) => call(host, 'kit.list', {}),
-  status: (call, host, refresh) => call(host, 'host.status', refresh ? { refresh: true } : {}),
+  status: (call, host, o) => call(host, 'host.status', o.refresh ? { refresh: true } : {}),
+  factory: (call, host, o) => call(host, 'factory.list', o.project ? { project: o.project } : {}),
 }
-// A read of a host, its answer kept in the hosts domain for every reader; a failure shows only while no later answer
-// landed.
-function readHost<K extends ReadKind>(call: Client['call'], host: string, kind: K, refresh = false): Promise<Reads[K]> {
-  const n = ++readN
-  scope.emit('hosts.ask', { host, kind }).catch(report)
-  return READ[kind](call, host, refresh).then(
-    (v) => (scope.emit('hosts.answer', { host, kind, n, v, at: Date.now() }).catch(report), v),
+// A read of a host, its answer kept in the hosts domain for every reader by kind, or kind/project; a failure shows
+// only while no later answer landed. The call goes out at once; one that throws is a rejection.
+export function readHost<K extends ReadKind>(
+  call: Client['call'],
+  host: string,
+  kind: K,
+  o: ReadOpts = {},
+): Promise<Reads[K]> {
+  const n = ++readN,
+    key: ReadKey = o.project ? `${kind}/${o.project}` : kind
+  scope.emit('hosts.ask', { host, kind: key }).catch(report)
+  return new Promise<Reads[K]>((r) => r(READ[kind](call, host, o))).then(
+    (v) => (scope.emit('hosts.answer', { host, kind: key, n, v, at: Date.now() }).catch(report), v),
     (e: unknown) => {
-      scope.emit('hosts.answer', { host, kind, n, err: msg(e), at: Date.now() }).catch(report)
+      scope.emit('hosts.answer', { host, kind: key, n, err: msg(e), at: Date.now() }).catch(report)
       throw e
     },
   )
@@ -62,7 +79,7 @@ export const readSettings = (call: Client['call'], host: string) => readHost(cal
 export const readKitLib = (call: Client['call'], src: string) => readHost(call, src, 'kitLib')
 export const readKits = (call: Client['call'], host: string) => readHost(call, host, 'kits')
 export const loadStatus = (call: Client['call'], host: string, refresh = false) =>
-  readHost(call, host, 'status', refresh)
+  readHost(call, host, 'status', { refresh })
 scope.on('hosts.reset', () => listing.clear())
 // A project's PR listing and an origin's ticket listing as last read (store.ts loadPrs, loadTickets).
 export const peekPrs = (host: string, project: ProjectId) => scope.read('lists').prs[`${host}/${project}`]

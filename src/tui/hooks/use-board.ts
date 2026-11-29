@@ -28,6 +28,7 @@ import {
   sayOnBoard,
   useBoardPage,
 } from '../../client/board.ts'
+import { useFactoryList } from '../../client/factory-reads.ts'
 import { readBoardMarks, readLabs, writeBoardMarks } from '../../client/prefs.ts'
 import { notifyAct, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -53,6 +54,7 @@ import { oneLine } from '../keys.ts'
 import { findProject, run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
+const NO_ITEMS: FactoryItem[] = []
 type BoardModel = Pick<Nav, 'pop' | 'popRef' | 'setPop'> & { call: Client['call']; client: Client }
 
 // The project board popup (B): its posts, live while it is open (seen then too), its keys; a post tagging the human
@@ -76,8 +78,6 @@ export function useBoard(m: BoardModel) {
   // the project's page in the board domain (client/board.ts), as the terminal shows it; its last one shows at once
   const page = useBoardPage(host, project)
   const posts = useMemo(() => (page?.posts ?? []).map(termPost), [page?.posts])
-  const [fac, setFac] = useState<{ at: string; items: FactoryItem[] }>()
-  const items = fac && fac.at === at ? fac.items : []
   const [marks, setMarks] = useState<{ at: string; m: BoardMarks }>()
   useEffect(() => void (at && setMarks({ at, m: readBoardMarks(at) })), [at])
   const mk = (at && marks?.at === at && marks.m) || NO_MARKS
@@ -88,13 +88,6 @@ export function useBoard(m: BoardModel) {
   }
   const channels = useMemo(() => (page?.channels ?? []).map(termChannel), [page?.channels])
   const f = open ? filterOf(open) : { k: 'all' as const }
-  const side = sideOf(
-    posts,
-    items,
-    host && project ? sessionsOf(host).filter((s) => liveIn(s, project)) : [], // out of the feed ones dim
-    mk,
-    channels,
-  )
   useEffect(() => {
     if (!host || !project) return
     followBoard(client)
@@ -104,16 +97,15 @@ export function useBoard(m: BoardModel) {
     () => void (page?.loaded && marks?.at === at && save(readAll(posts, f, mk))),
     [posts, page?.loaded, marks?.at, viewKey(f)],
   )
-  useEffect(() => {
-    if (!host || !project) return
-    const read = () =>
-      void call(host, 'factory.list', { project }).then(
-        (r) => setFac({ at: at!, items: r.items }),
-        () => {},
-      )
-    read()
-    return client.on((u) => void (u.type === 'factory' && u.host === host && u.project === project && read()))
-  }, [at])
+  // the project's factory items, read after its channels and before its board
+  const items = useFactoryList(client, host, project)?.v?.items ?? NO_ITEMS
+  const side = sideOf(
+    posts,
+    items,
+    host && project ? sessionsOf(host).filter((s) => liveIn(s, project)) : [], // out of the feed ones dim
+    mk,
+    channels,
+  )
   useEffect(() => {
     if (!host || !project) return
     // a failed seen is dropped (the human, 2026-11-29: as the app); the next open asks again

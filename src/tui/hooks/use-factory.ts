@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 
+import { useBuildingViews } from '../../client/factory-reads.ts'
 import { lineProjects } from '../../client/lane.ts'
 import { loadsOf, NO_METRICS, readMetrics, type MetricsData } from '../../client/metrics.ts'
 import { noteMotion } from '../../client/motion.ts'
@@ -7,8 +8,8 @@ import { peekTickets, useHostsLoad } from '../../client/scope.ts'
 import { loadTickets } from '../../client/store.ts'
 import { FACTORY_FALLBACK_MS } from '../../client/ticket-lane.ts'
 import { type Client } from '../../client/types.ts'
-import { feed, onViewEnd, buildingIn } from '../../client/views.ts'
-import { type Result, type ProjectId } from '../../protocol.ts'
+import { feed, onViewEnd } from '../../client/views.ts'
+import { type Result } from '../../protocol.ts'
 import { type Tickets } from '../../tickets.ts'
 import { connectedHosts, findProject, run } from '../nav.ts'
 import { type ViewsLab } from '../views-lab.ts'
@@ -93,25 +94,14 @@ export function useFactory(m: FactoryModel) {
     return () => void (stop(), setMet(NO_METRICS))
   }, [metOpen])
   const loads = useHostsLoad(connectedHosts(), 'system', metOpen)
-  // The views lab: a build's end said (as the app's toast), from every list read; while one is under way as last seen
-  // and /factory is closed, its project's line read again as it changes till it ends.
+  // The views lab: a build's end said (as the app's toast), from every list read; while one is under way as last seen,
+  // its project's line read again as it changes till it ends (useBuildingViews).
+  useBuildingViews(client, viewsOn())
   useEffect(() => {
     if (!viewsOn()) return
     onViewEnd((_, item, v) => viewSaid(v.name, item.key, v))
-    const read = (only?: { host: string; project: ProjectId }) =>
-      facOpen
-      || buildingIn().forEach(
-        ({ host, project }) =>
-          (!only || (only.host === host && only.project === project))
-          && void call(host, 'factory.list', { project }).then(
-            (r) => feed(host, r.items, project),
-            () => {},
-          ),
-      )
-    const timer = setInterval(read, FACTORY_FALLBACK_MS),
-      off = client.on((u) => void (u.type === 'factory' && read(u)))
-    return () => void (onViewEnd(null), clearInterval(timer), off())
-  }, [facOpen, viewsOn()])
+    return () => onViewEnd(null)
+  }, [viewsOn()])
 
   // each connected host's calls (calls: its list's), then its list again
   const eachHost = (calls: (h: string, r: Result<'factory.list'>) => Promise<unknown>[]) =>
