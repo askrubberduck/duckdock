@@ -578,6 +578,7 @@ export const PARAMS = {
   'host.system': P({}),
   'host.procs': P({}),
   'host.ports': P({}),
+  'host.load': P({ on: bool }),
   'git.signing': P({}),
   'agent.models': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),
   'agent.commands': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),

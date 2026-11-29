@@ -309,6 +309,7 @@ export function createClient(
           || m.method === 'channel'
           || m.method === 'kits'
           || m.method === 'hostOps'
+          || m.method === 'load'
         ) {
           emit({ type: m.method, host: name, ...m.params } as ClientUpdate) // TS does not correlate method and params here
           if (m.method === 'scriptExit' && quiet()) tryReplace(false)
@@ -592,6 +593,8 @@ export function createClient(
         log?.(`${name}: connected to hostd ${info!.version}, ${state.sessions.length} chats`)
         if (dock) void syncDock() // sent first: a settings.get after the emit finds the app layer
         emit({ type: 'hosts', host: name })
+        // a frontend's load, live (the hosts domain keeps its history); a hub's link to its member shows none
+        if (!via) void rpc('host.load', { on: true }).catch(() => {})
         ups.forEach((f) => f())
         if (trackers) void syncTrackers()
         // After connecting: the host stays usable while a remote upload runs. A failed replace (busy meanwhile,

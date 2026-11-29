@@ -20,7 +20,10 @@ test("host.procs: hostd's tree, hostd first; an agent's process names its chat, 
   const dir = realpathSync(await repo())
   mkdirSync(join(dir, '.duckdock'))
   writeFileSync(join(dir, '.duckdock/settings.toml'), '[scripts.run.dev]\ncommand = "sleep 30"\n')
-  const { call } = await client((await start(dir, withProc)).path)
+  const c = await client((await start(dir, withProc)).path),
+    { call } = c
+  // a frontend asks for the load: hostd samples it from then on, keeps its history and sends each next one
+  await call('host.load', { on: true })
   await call('settings.setHost', { patch: { shell: '/bin/sh' } })
   const p = await call<Project>('project.add', { path: dir })
   await call('project.setTrust', { project: p.id, mode: 'trusted' })
@@ -37,8 +40,9 @@ test("host.procs: hostd's tree, hostd first; an agent's process names its chat, 
     10_000,
     'the agent, the script and the load history',
   )
-  // hostd samples its load with no reader, so a panel that opens shows a spark at once (it started blank each time)
+  // a panel that opens shows the history at once (it started blank each time), and the load comes as pushed
   expect(r.hist.at(-1)!.cpus).toBe(r.load.cpus)
+  await until(() => c.notes.some((n) => n.method === 'load' && n.params.load.cpus === r.load.cpus), 10_000, 'a load')
   expect(r.procs[0]!.pid).toBe(process.pid) // an in-process hostd
   expect(r.load.cpus).toBeGreaterThan(0)
   expect(r.load.cpuSpeed).toBeGreaterThanOrEqual(0)

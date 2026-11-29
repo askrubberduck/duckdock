@@ -70,7 +70,7 @@ export type MetricsData = {
 export const NO_METRICS: MetricsData = { metrics: {}, routes: {}, loads: {}, at: 0 }
 // useHostsLoad's entries as MetricsData's loads.
 export const loadsOf = (es: Record<string, HostEntry | undefined>): Loads =>
-  Object.fromEntries(Object.entries(es).flatMap(([h, e]) => (e?.systemLoad.length ? [[h, e.systemLoad]] : [])))
+  Object.fromEntries(Object.entries(es).flatMap(([h, e]) => (e?.load.length ? [[h, e.load]] : [])))
 const METRICS_MS = 5000
 // Read each of hosts()' metrics and route now and every METRICS_MS into set; its stop.
 export function readMetrics(

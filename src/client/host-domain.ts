@@ -1,7 +1,7 @@
 // The hosts domain (eddy): each host's rows and fields (HostState), the one copy the store shows (state.hosts), its
-// link, and its load (host.system every 5 s, host.procs every 2 s, a hub's host.info every 5 s, host.ports every 5 s) read once for every
-// reader while one watches and the host is up. A kind's samples go when its last reader leaves or the host drops: a
-// reader that comes back starts a fresh history.
+// link, and its reads (host.system once, host.procs every 2 s, a hub's host.info every 5 s, host.ports every 5 s) read
+// once for every reader while one watches and the host is up; a kind's answer goes when its last reader leaves or the
+// host drops. Its load history comes from hostd (hist, then each load notification) and goes when the host drops.
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
@@ -20,6 +20,7 @@ import type {
   SettingsView,
   WorkspacePort,
 } from '../protocol.ts'
+import { LOAD_EVERY_MS, LOAD_HISTORY } from '../protocol.ts'
 import { applyRow } from './host-rows.ts'
 import { downText, msg, type Client, type HostState, type RowChange } from './types.ts'
 
@@ -29,12 +30,11 @@ export type HostEntry = {
   up: boolean // host.connected
   downSince: number // when this client saw it drop, while down; 0 while up or never up
   want: Record<LoadKind, number> // readers watching each kind
-  system: HostSystem | null // the last answer
-  systemLoad: HostLoad[] // its hist: hostd's last LOAD_HISTORY loads
+  system: HostSystem | null // host.system's answer: read as a reader starts, its load goes stale (load has it live)
   systemErr: string
   procs: HostProcs | null
-  procsLoad: HostLoad[] // the last answer's hist
   procsErr: string
+  load: HostLoad[] // the last LOAD_HISTORY loads: host.system's or host.procs' hist, then each load notification
   hub: HostInfo | null // a hub's host.info (its members), kept while a later read fails
   hubErr: string
   ports: WorkspacePort[] | null // host.ports' last answer, the ports workspaces listen on
@@ -84,6 +84,7 @@ type HostsActions = {
   unwatch: Reduce<One>
   system: Reduce<{ host: string; s?: HostSystem; err?: string }>
   procs: Reduce<{ host: string; p?: HostProcs; err?: string }>
+  load: Reduce<{ host: string; load: HostLoad }>
   hub: Reduce<{ host: string; i?: HostInfo; err?: string }>
   ports: Reduce<{ host: string; ports?: WorkspacePort[]; err?: string }>
   ask: Reduce<{ host: string; kind: ReadKey }> // a read went out
@@ -107,17 +108,17 @@ declare module '@askrubberduck/eddy' {
   }
 }
 
-const EVERY: Record<LoadKind, number> = { system: 5000, procs: 2000, hub: 5000, ports: 5000 }
+// system: till one read lands, its load then comes as hostd's load notification
+const EVERY: Record<LoadKind, number> = { system: 5000, procs: LOAD_EVERY_MS, hub: 5000, ports: 5000 }
 const BLANK: HostEntry = {
   host: null,
   up: false,
   downSince: 0,
   want: { system: 0, procs: 0, hub: 0, ports: 0 },
   system: null,
-  systemLoad: [],
   systemErr: '',
   procs: null,
-  procsLoad: [],
+  load: [],
   procsErr: '',
   hub: null,
   hubErr: '',
@@ -148,8 +149,8 @@ export const FAILS = 3,
 export const LIST_TTL = 10 * 60_000,
   LIST_RETRY = 30_000
 const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
-  system: { system: null, systemLoad: [], systemErr: '' },
-  procs: { procs: null, procsLoad: [], procsErr: '' },
+  system: { system: null, systemErr: '' },
+  procs: { procs: null, procsErr: '' },
   hub: { hub: null, hubErr: '' },
   ports: { ports: null, portsErr: '' },
 }
@@ -173,6 +174,7 @@ const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<Host
           ...NO_LOAD.procs,
           ...NO_LOAD.hub,
           ...NO_LOAD.ports,
+          load: [],
           ...NO_ANSWERS,
           // the reads under way stay counted, an older read still lands nowhere; the kits page says the source is off, not a blank library
           reads: mapReads(e.reads, (k, a) => ({
@@ -219,8 +221,7 @@ const failed = (e: HostEntry, k: string, at: number) => {
   return { fails: { ...e.fails, [k]: n }, drop: n >= FAILS || at - (e.okAt[k] ?? 0) > STALE_MS }
 }
 
-// The timers of the host/kind pairs polled now, by "host/kind". ponytail: one poll per pair on a timer; a host.load
-// push from hostd if polling grows costly.
+// The timers of the host/kind pairs polled now, by "host/kind".
 const timers = new Map<string, ReturnType<typeof setInterval>>()
 
 export const hosts = defineDomain('hosts', [], {
@@ -257,17 +258,17 @@ export const hosts = defineDomain('hosts', [], {
     // a reply after its readers left or its host dropped lands nowhere
     system: reduce((s, { input: { host, s: x, err } }) =>
       put(s, host, (e) =>
-        !live(e, 'system')
-          ? undefined
-          : x
-            ? { system: x, systemLoad: x.hist, systemErr: '' }
-            : { systemErr: err ?? '' },
+        !live(e, 'system') ? undefined : x ? { system: x, load: x.hist, systemErr: '' } : { systemErr: err ?? '' },
       ),
     ),
     procs: reduce((s, { input: { host, p, err } }) =>
       put(s, host, (e) =>
-        !live(e, 'procs') ? undefined : p ? { procs: p, procsLoad: p.hist, procsErr: '' } : { procsErr: err ?? '' },
+        !live(e, 'procs') ? undefined : p ? { procs: p, load: p.hist, procsErr: '' } : { procsErr: err ?? '' },
       ),
+    ),
+    // hostd's next load, to every connected host's history: a reader that opens shows it whole
+    load: reduce((s, { input: { host, load } }) =>
+      put(s, host, (e) => (e.up ? { load: [...e.load, load].slice(-LOAD_HISTORY) } : undefined)),
     ),
     hub: reduce((s, { input: { host, i, err } }) =>
       put(s, host, (e) => (!live(e, 'hub') ? undefined : i ? { hub: i, hubErr: '' } : { hubErr: err ?? '' })),
@@ -388,7 +389,9 @@ export const hosts = defineDomain('hosts', [], {
               x = { err: msg(e) }
             }
             // a reply to a pair's earlier timer lands nowhere
-            if (timers.get(k) === id) await ctx.emit(`hosts.${kind}`, { host, ...x }).catch(() => {})
+            if (timers.get(k) !== id) return
+            if (kind === 'system' && x.s) clearInterval(id) // its pair stays: no read again till it goes and comes back
+            await ctx.emit(`hosts.${kind}`, { host, ...x }).catch(() => {})
           }
           const id = setInterval(read, EVERY[kind])
           timers.set(k, id)

@@ -2483,7 +2483,8 @@ export interface HostLoad {
 }
 export const LOAD_HISTORY = 30 // load samples hostd keeps, one each LOAD_EVERY_MS: a spark's points
 export const LOAD_EVERY_MS = 2000
-// The machine hostd runs on, read live; hist: hostd's last LOAD_HISTORY loads, oldest first, sampled while no one asks.
+// The machine hostd runs on; hist: hostd's last LOAD_HISTORY loads, oldest first, sampled while a client asks for them
+// (host.load). The load notification carries each next one.
 export interface HostSystem extends HostLoad {
   hist: HostLoad[]
   hostname: string
@@ -2833,6 +2834,8 @@ export interface Methods {
   'host.system': [ParamsOf['host.system'], HostSystem]
   'host.procs': [ParamsOf['host.procs'], HostProcs]
   'host.ports': [ParamsOf['host.ports'], { ports: WorkspacePort[] }]
+  // on: this connection gets the load notification; hostd samples its load while one connection has it on.
+  'host.load': [ParamsOf['host.load'], {}]
   'git.signing': [ParamsOf['git.signing'], GitSigning]
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model
   // call). A project whose file is not trusted is listed from the duckdock home with user-level agent
@@ -3663,6 +3666,7 @@ export interface Notifications {
   // library: the kit library changed (hostd/kit-library.ts; kit-sync follows it); else this host's kits did.
   kits: { library: boolean }
   hostOps: { ops: HostOp[] } // the host's queue (host.ops) after any op's change
+  load: { load: HostLoad } // each LOAD_EVERY_MS, to the connections that asked (host.load)
   post: Post & { new?: true } // a board post: new on its first broadcast (written); again when it wakes, hides, shows
   channel: Channel // a private channel made, its members changed, closed
 }

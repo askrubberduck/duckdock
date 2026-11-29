@@ -120,6 +120,7 @@ interface Conn {
   subs: Set<string>
   silence: Timer // ALIVE.deadMs without a byte from it: closed (a hung client); each chunk restarts it
   ours?: boolean // the client is a process this hostd started (peer.ts); asked on its first method past AGENT_METHODS
+  load?: boolean // it asked for the load notification (host.load)
 }
 export { limits }
 type Sock = Socket<Conn>
@@ -1286,8 +1287,13 @@ export async function startServer(
   }
   life.every(2000, () => factorySeen(), { unref: true })
   life.every(PRUNE_MS, prune, { unref: true }) // as at the start, on an idle host too
-  void sampleHist().catch(() => {})
-  life.every(LOAD_EVERY_MS, () => void sampleHist().catch(() => {}), { unref: true })
+  // The load, sampled and sent while a connection asked for it (host.load): an agent's MCP or a hub's link does not.
+  const loadTick = async () => {
+    const to = [...conns].filter((s) => s.data.load),
+      load = await sampleHist(to.length > 0)
+    if (load) for (const s of to) if (conns.has(s)) send(s, { method: 'load', params: { load } })
+  }
+  life.every(LOAD_EVERY_MS, () => void loadTick().catch(() => {}), { unref: true })
 
   // ALIVE: a ping to each connection; one silent for deadMs (its silence timer) is closed, its tracker and MCP offers
   // with it.
@@ -1496,6 +1502,7 @@ export async function startServer(
         scripts: scripts.pids(),
       }),
     }),
+    'host.load': (p, s) => ((s.data.load = p.on), {}),
     'git.signing': () => gitSigning(),
     'agent.models': agentModels,
     'agent.commands': agentCommands,

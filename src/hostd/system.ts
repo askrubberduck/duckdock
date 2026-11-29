@@ -117,13 +117,15 @@ async function sampleLoad(): Promise<{ load: HostLoad; rows: ProcRow[] }> {
 const loads = ttlCache<ReturnType<typeof sampleLoad>>(1000, 1)
 const readLoad = () => loads.once('load', false, sampleLoad)
 
-// The last LOAD_HISTORY loads, oldest first: a reader that opens shows a spark at once. ponytail: one ps each
-// LOAD_EVERY_MS on every host, always; sample only while a client is connected if that costs.
+// The last LOAD_HISTORY loads, oldest first, while a client asks for them (on): a reader that opens shows a spark at
+// once. Off, nothing is sampled and the history goes: a later one would show a gap as a step.
 const hist: HostLoad[] = []
-export async function sampleHist() {
+export async function sampleHist(on: boolean): Promise<HostLoad | null> {
+  if (!on) return ((hist.length = 0), null)
   const { load } = await readLoad()
   hist.push(load)
   if (hist.length > LOAD_HISTORY) hist.shift()
+  return load
 }
 
 export async function hostSystem(): Promise<HostSystem> {
