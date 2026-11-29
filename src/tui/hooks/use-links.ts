@@ -14,11 +14,12 @@ type LinksModel = Pick<Nav, 'cur' | 'setPop'> & { late: { showTicket: (k: string
 export function useLinks(m: LinksModel) {
   const { cur, setPop, late } = m
   // A link, as its kind's prefs key says (openLinks, a git or ticket link's openGitLinks), else asked; through the
-  // host: the open chat's, when remote (an app link: never). A ticket key's (md.ts ticketMd, TicketText): its popup,
-  // read in the chat's project.
-  function openLink(u: string, kind: LinkKind) {
+  // host: at, else the open chat's, when remote (an app link: never). A ticket key's (md.ts ticketMd, TicketText): its
+  // popup, read in the chat's project.
+  function openLink(u: string, kind: LinkKind, at?: string) {
     if (TICKET_KEY.test(u)) return late.showTicket(u, cur && chatOrigin(cur))
-    const { host, mode: m } = linkWay(kind, cur && cur.host.name !== 'local' ? cur.host.name : undefined, {
+    const via = at ?? cur?.host.name
+    const { host, mode: m } = linkWay(kind, via !== 'local' ? via : undefined, {
       openLinks: readOpenLinks(),
       openGitLinks: readOpenGitLinks(),
     })

@@ -160,7 +160,7 @@ export function App({ deps }: { deps: AppDeps }) {
     pickWs: nav.pickWs,
     wsCur: nav.wsCur,
   })
-  const views = viewsLab({ call, cur: nav.cur, setPop: nav.setPop })
+  const views = viewsLab({ call, cur: nav.cur, setPop: nav.setPop, openLink: links.openLink })
   // Diff highlighting: OpenTUI's bundled tree-sitter grammars (js/ts/tsx/markdown/zig); other files get +/- colors and plain C.text.
   const syntax = useMemo(
     () =>
