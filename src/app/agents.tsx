@@ -946,7 +946,10 @@ export function AgentsPage({
   // each host's host.status as the hosts domain keeps it (references and times only: a load tick renders nothing),
   // beside this page's own failed reads (another page's failure is not this page's)
   const got = useDomainValue('hosts', (s) =>
-    state.hosts.flatMap((o) => [s.by[o.name]?.status ?? null, s.by[o.name]?.statusAt ?? 0]),
+    state.hosts.flatMap((o) => {
+      const a = s.by[o.name]?.reads.status
+      return [a?.v ?? null, a?.v ? a.at : 0]
+    }),
   )
   const [errs, setErrs] = useState<Record<string, string>>({})
   const sts: Record<string, Known> = Object.fromEntries(

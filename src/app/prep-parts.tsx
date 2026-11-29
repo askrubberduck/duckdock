@@ -78,7 +78,7 @@ export function usePrepParts({
       () => {},
     )
   useEffect(() => void reloadLib(), [])
-  const lib = useDomainValue('hosts', (s) => s.by[src]?.kitLib ?? null)
+  const lib = useDomainValue('hosts', (s) => s.by[src]?.reads.kitLib?.v ?? null)
   const P = (p: Part) => parts.has(p)
   const created = P('user') && user === 'create' && add // a user made from Settings would go unused: Add host only
   const worker = created ? uname : login

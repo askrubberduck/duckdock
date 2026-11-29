@@ -40,11 +40,16 @@ export function useKitReads(client: Pick<Client, 'call' | 'on'>, active: boolean
     })
   }, [active])
   const libNow = useDomainValue('hosts', (st) => ({
-    lib: (s && st.by[s]?.kitLib) || null,
-    libErr: s ? (st.by[s]?.kitLibErr ?? '') : t('kits.sourceUnknown'),
+    lib: (s && st.by[s]?.reads.kitLib?.v) || null,
+    libErr: s ? (st.by[s]?.reads.kitLib?.err ?? '') : t('kits.sourceUnknown'),
   }))
   const have = useDomainValue('hosts', (st) =>
-    Object.fromEntries(live.flatMap((h): [string, HostKit[]][] => (st.by[h]?.kits ? [[h, st.by[h].kits]] : []))),
+    Object.fromEntries(
+      live.flatMap((h): [string, HostKit[]][] => {
+        const v = st.by[h]?.reads.kits?.v
+        return v ? [[h, v]] : []
+      }),
+    ),
   )
   return { ...libNow, have }
 }

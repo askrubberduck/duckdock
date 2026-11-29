@@ -48,10 +48,15 @@ test('two readers share one poll, and a drop clears the load and the answers unt
   await loadStatus(c.call, 'local')
   const late = readSettings(c.call, 'local')
   await link('local', false, 2, c.hosts()[0])
-  expect(box()).toMatchObject({ system: [], downSince: 2, want: { system: 2 }, settings: null, status: null })
-  expect(box().statusErr).toBe('local is disconnected') // a page shows the host down, not a load that never ends
+  expect(box()).toMatchObject({
+    system: [],
+    downSince: 2,
+    want: { system: 2 },
+    reads: { settings: { v: null }, status: { v: null } },
+  })
+  expect(box().reads.status?.err).toBe('local is disconnected') // a page shows the host down, not a load that never ends
   await late
-  expect(box().settings).toBeNull()
+  expect(box().reads.settings?.v).toBeNull()
   // a render on a host that dropped asks it no listing, so it can never loop on its failures
   for (let i = 0; i < 3; i++) modelsOf(c.call, 'local', 'claude')
   expect(calls.filter((x) => x === 'local agent.models')).toHaveLength(0)
@@ -83,7 +88,7 @@ test('a status refresh and a failed read keep the known status, FAILS failures d
   fail(new Error('box is disconnected'))
   await again.catch(() => {})
   expect(peekStatus('box')).toBe(known)
-  expect(scope.read('hosts').by.box!.statusErr).toBe('box is disconnected')
+  expect(scope.read('hosts').by.box!.reads.status?.err).toBe('box is disconnected')
   expect(asked).toEqual([{}, { refresh: true }])
   for (let i = 1; i < FAILS; i++) {
     const r = loadStatus(call, 'box')
@@ -137,20 +142,25 @@ test('a kit library read that fails keeps it till FAILS, and a host drop drops i
   const lib = await readKitLib(call, 'kitsrc')
   await readKits(call, 'kitsrc')
   const box = () => scope.read('hosts').by.kitsrc!
-  expect(box().kitLib).toEqual(lib)
-  expect(box().kits).not.toBeNull()
+  expect(box().reads.kitLib?.v).toEqual(lib)
+  expect(box().reads.kits?.v).not.toBeNull()
   const refuse = (() => Promise.reject(new Error('refused'))) as never
   await readKitLib(refuse, 'kitsrc').catch(() => {})
-  expect(box()).toMatchObject({ kitLib: lib, kitLibErr: 'refused' })
+  expect(box()).toMatchObject({ reads: { kitLib: { v: lib, err: 'refused' } } })
   for (let i = 1; i < FAILS; i++) await readKitLib(refuse, 'kitsrc').catch(() => {})
-  expect(box().kitLib).toBeNull()
+  expect(box().reads.kitLib?.v).toBeNull()
   await readKitLib(call, 'kitsrc')
   await link('kitsrc', true, 1)
   await link('kitsrc', false, 2)
-  expect(box()).toMatchObject({ kits: null, kitLib: null, kitLibErr: 'kitsrc is disconnected' })
+  expect(box()).toMatchObject({
+    reads: { kits: { v: null }, kitLib: { v: null, err: 'kitsrc is disconnected' } },
+  })
   // a host first seen down says so too (host-state review r1: its entry started as BLANK, already down)
   await link('never', false, 3)
-  expect(scope.read('hosts').by.never).toMatchObject({ statusErr: 'never is disconnected', downSince: 0 })
+  expect(scope.read('hosts').by.never).toMatchObject({
+    reads: { status: { err: 'never is disconnected' } },
+    downSince: 0,
+  })
 })
 
 // Host rows in the hosts domain, their one owner, over the mock: a snapshot read before an update stays as it was
@@ -214,7 +224,7 @@ test('a host drop keeps its rows and sets downSince; back, downSince goes', () =
     jest.advanceTimersByTime(60_000)
     expect(s1()).toMatchObject({ connected: false, downSince: Date.now() })
     expect(s1().sessions.length).toBe(rows)
-    expect(scope.read('hosts').by['server-1']!.statusErr).toBe('server-1 is disconnected')
+    expect(scope.read('hosts').by['server-1']!.reads.status?.err).toBe('server-1 is disconnected')
     jest.advanceTimersByTime(8000)
     expect(s1().connected).toBe(true)
     expect(s1().downSince).toBeUndefined()
