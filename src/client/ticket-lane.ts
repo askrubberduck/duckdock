@@ -1,7 +1,6 @@
 // The ticket lane in a chat (DD-41), for the app and the TUI alike (the pips: lane.ts, the queue's): the chat's ticket (its factory item's, else the
 // one its workspace branch names), the stage pips, what needs the human, the task card and this run's event cards.
 // Built from factory.list and the ticket; nothing here calls anything.
-import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
 import {
@@ -218,29 +217,14 @@ export const FACTORY_FALLBACK_MS = 30_000
 export const onFactory = (c: Pick<Client, 'on'>, fn: () => void, host?: string, project?: ProjectId) =>
   c.on((u) => void (u.type === 'factory' && (!host || u.host === host) && (!project || u.project === project) && fn()))
 
-// What get gives, every LANE_POLL_MS while get is set (its run's reviews, hostd caching them a minute), and again on
-// bump (after an answer). dep: whose; another's never shows.
-export const LANE_POLL_MS = 3000
-export function usePolled<T>(get: (() => Promise<T>) | undefined, dep: string): [T | null, () => void] {
-  const [got, setGot] = useState<{ dep: string; v: T } | null>(null)
-  const [n, setN] = useState(0)
-  useEffect(() => {
-    if (!get) return
-    let live = true
-    const load = () =>
-      void get().then(
-        (v) => live && setGot({ dep, v }),
-        () => {},
-      )
-    load()
-    const iv = setInterval(load, LANE_POLL_MS)
-    return () => ((live = false), clearInterval(iv))
-  }, [dep, n, !get])
-  return [got?.dep === dep ? got.v : null, () => setN((x) => x + 1)]
-}
 // A run with a PR: its log moved it to pr with the URL.
 export const hasPr = (i: FactoryItem | undefined, log: FactoryLog[]) =>
   !!i && runLog(i, log).some((l) => l.to === 'pr' && l.reason?.startsWith('https://'))
+// The run whose review rounds the chat's lane shows (chatLane's reviews): its own item's, once the run has a PR.
+export function prRun(s: Pick<Session, 'id' | 'workspace'>, fl: { items: FactoryItem[]; log: FactoryLog[] } | null) {
+  const i = fl && keyOf(s.workspace.branch) ? itemOf(fl.items, s) : undefined
+  return i && runsIt(i, s) && hasPr(i, fl!.log) ? i : undefined
+}
 
 // The run's brief to the builder: its first user message, hostd's instructions around the prompt (its first line in
 // it), shown folded under the task card. undefined: the chat runs no item, or that message is not loaded.

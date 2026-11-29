@@ -1,11 +1,11 @@
-import { readFactory } from '../../client/factory-reads.ts'
+import { readFactory, readReady, readReviews } from '../../client/factory-reads.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
 // (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
 // strip (its first YOU_N entries, +N); then the Floor (the stations as columns from FLOOR_WIDE, else a list by station,
 // the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
 // the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
 import { board, COLUMNS, fmt, type Fmt, type FmtCtx, oneSignoff, STATIONS } from '../../client/fmt.ts'
-import { type InspectSection, inspectData, inspectOf } from '../../client/inspect.ts'
+import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
 import {
   acceptable,
   classable,
@@ -622,7 +622,13 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   )
   // i: its details, read (the line's facts, its reviews), then this card again with them
   const details = () =>
-    (more ? Promise.resolve(undefined) : inspectData(call, host, i)).then((v) =>
+    (more
+      ? Promise.resolve(undefined)
+      : Promise.all([
+          readReady(call, host, project, i.key).catch(() => undefined),
+          readReviews(call, host, i).catch(() => undefined),
+        ]).then(([ready, reviews]) => inspectReads(i, ready, reviews))
+    ).then((v) =>
       setPop((p) =>
         p?.k === 'choose' && p.title === title
           ? {

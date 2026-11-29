@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-import { readFactory, useFactoryLists } from '../../client/factory-reads.ts'
+import { readFactory, readReviews, useFactoryLists } from '../../client/factory-reads.ts'
 import { refusalText, whyLine } from '../../client/lane.ts'
 import { ticketParams } from '../../client/new-ws.ts'
 import { readyDoc } from '../../client/ready.ts'
@@ -55,7 +55,7 @@ export function useTickets(m: TicketsModel) {
       ),
     ).then((ls) => ls.filter((x) => x !== null))
   const roundsOf = (lists: Lists, k: string) =>
-    roundsFor(lists, k, (h, p) => call(h, 'factory.reviews', p), cardOf(k).projects)
+    roundsFor(lists, k, (h, p) => readReviews(call, h, p), cardOf(k).projects)
   // Under the menu whose row asked for it (closed by now), or the popup open now; again: in its own place (keep).
   async function showTicket(k: string, origin?: string, start?: () => unknown, line?: Line, keep?: { up?: Pop }) {
     const l = later(),

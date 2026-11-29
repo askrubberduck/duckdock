@@ -1,12 +1,12 @@
 /** @jsxImportSource react */
 // Factory's inspector (client/inspect.ts): a ticket card's details, and a release candidate's panel, fixed at the top
 // right: its R1–R5 and the runs it joins.
-import { useEffect, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
-import { inspectData, inspectDone, inspectHead, inspectOf, type InspectRow } from '../client/inspect.ts'
+import { useReady, useReviews } from '../client/factory-reads.ts'
+import { inspectHead, inspectOf, inspectReads, type InspectRow } from '../client/inspect.ts'
 import { candidateFacts, candidateOf, factGlyph, factRole, releaseLine, short, titleOf } from '../client/lane.ts'
-import { usePolled } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryItem } from '../protocol.ts'
 import { Stages, type FactoryProject } from './factory-parts.tsx'
@@ -95,8 +95,7 @@ export function InspectBody({
   i: FactoryItem
   model?: string | null // its builder chat's
 }) {
-  useEffect(() => () => inspectDone(p.host, i), [`${p.host}/${p.id}/${i.key}/${i.run}`]) // closed: read afresh next time
-  const [got] = usePolled(() => inspectData(client.call, p.host, i), `${p.host}/${p.id}/${i.key}/${i.run}`)
+  const got = inspectReads(i, useReady(client, p.host, i.project, i.key)?.v, useReviews(client, p.host, i)?.v)
   const d = {
     items: p.items,
     log: p.log,

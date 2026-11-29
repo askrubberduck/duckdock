@@ -1,4 +1,3 @@
-import { ttlCache } from '../cache.ts'
 // The ticket inspector (the app's popover, the TUI's side panel or popup): one item's why, kind, class, agent and
 // reviewer; its readiness (E1–E8 but the line's and the factory's own), blockers, criteria, review rounds, merge
 // (M1–M9) and release (R1–R5); its path with its matter's rungs. Sections without data are left out.
@@ -10,6 +9,7 @@ import {
   type FactoryFact,
   type FactoryItem,
   type FactoryLog,
+  type FactoryReady,
   type FactoryReview,
   type FactorySettings,
 } from '../protocol.ts'
@@ -39,7 +39,6 @@ import {
 } from './lane.ts'
 import { CRITERION_LOOK, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role, VIEW_LOOK, WAIT_GLYPH } from './look.ts'
 import { factMark, factText } from './ready.ts'
-import type { Client } from './types.ts'
 
 const INSPECT = [
   'why',
@@ -310,24 +309,13 @@ export function inspectHead(
   }
 }
 
-// Its readiness facts (factory.ready, its own row) and its run's review rounds (factory.reviews), read in parallel,
-// a few seconds kept by host/project/key/run: the TUI's moving selection reads each once. A failed read gives none.
-// inspectDone: its inspector closed, read afresh when it opens again.
-const cache = ttlCache<Promise<Pick<InspectData, 'facts' | 'reviews'>>>(10_000, 200)
-const keyOf = (host: string, i: Pick<FactoryItem, 'project' | 'key' | 'run'>) =>
-  `${host}/${i.project}/${i.key}/${i.run}`
-export const inspectDone = (host: string, i: Pick<FactoryItem, 'project' | 'key' | 'run'>) =>
-  void cache.delete(keyOf(host, i))
-export const inspectData = (call: Client['call'], host: string, i: FactoryItem) =>
-  cache.once(keyOf(host, i), false, () =>
-    Promise.all([
-      call(host, 'factory.ready', { project: i.project, key: i.key }).then(
-        (r) => r.rows.find((x) => x.key === i.key)?.facts,
-        () => undefined,
-      ),
-      call(host, 'factory.reviews', { project: i.project, key: i.key }).then(
-        (r) => r,
-        () => undefined,
-      ),
-    ]).then(([facts, reviews]) => ({ ...(facts && { facts }), ...(reviews && { reviews }) })),
-  )
+// Its readiness facts (factory.ready's own row) and its run's review rounds (factory.reviews), as read: none not read
+// or failed.
+export const inspectReads = (
+  i: Pick<FactoryItem, 'key'>,
+  ready: FactoryReady | null | undefined,
+  reviews: FactoryReview[] | null | undefined,
+): Pick<InspectData, 'facts' | 'reviews'> => {
+  const facts = ready?.rows.find((x) => x.key === i.key)?.facts
+  return { ...(facts && { facts }), ...(reviews && { reviews }) }
+}

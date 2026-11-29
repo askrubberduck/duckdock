@@ -2,10 +2,10 @@ import { useState, useMemo, useEffect, useCallback } from 'react'
 
 import { ttlCache } from '../../cache.ts'
 import { useCleared } from '../../client/cleared.ts'
-import { readFactory, useFactoryList } from '../../client/factory-reads.ts'
+import { readFactory, useFactoryList, useReviews } from '../../client/factory-reads.ts'
 import { peekTickets } from '../../client/scope.ts'
 import { loadTickets, pendingApproval, pendingQuestion, state, type Key } from '../../client/store.ts'
-import { usePolled, chatLane, hasPr, briefOf } from '../../client/ticket-lane.ts'
+import { chatLane, briefOf, prRun } from '../../client/ticket-lane.ts'
 import { planOf } from '../../client/tools.ts'
 import type { OpenKey } from '../../client/transcript.ts'
 import { type Client } from '../../client/types.ts'
@@ -60,15 +60,9 @@ export function useChat(m: ChatModel) {
   }, [cur?.key])
   const lv = laneView?.dep === laneDep ? laneView.v : null
   const laneTicket = lv && { title: lv.ticket.title, body: lv.body, read: lv.fetchedAt }
-  const lane0 = cur ? chatLane(cur.session, laneList, laneTicket) : null,
-    laneItem = lane0?.item
-  const [laneReviews] = usePolled(
-    cur && laneItem && lane0.mine && hasPr(laneItem, lane0.log)
-      ? () => call(cur.host.name, 'factory.reviews', { project: laneItem.project, key: laneItem.key })
-      : undefined,
-    `${laneDep}/${laneItem?.run}`,
-  )
-  const lane = cur && laneReviews?.length ? chatLane(cur.session, laneList, laneTicket, '', laneReviews) : lane0
+  const laneRun = cur ? prRun(cur.session, laneList) : undefined
+  const laneReviews = useReviews(client, cur?.host.name ?? '', laneRun)?.v
+  const lane = cur ? chatLane(cur.session, laneList, laneTicket, '', laneReviews ?? []) : null
   // a fold never spans a lane card (collapse)
   const cuts = (lane?.cards ?? []).map((c) => c.ts).filter(Number.isFinite),
     cutKey = cuts.join()
