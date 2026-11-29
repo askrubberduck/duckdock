@@ -4,6 +4,7 @@ import type { LastStore } from '../client/last.ts'
 import { changed } from '../client/store.ts'
 import { langOf, setLang } from '../i18n/index.ts'
 import type { AddMode } from './add-project.tsx'
+import { invoke } from './tauri.ts'
 
 export interface Prefs {
   fontSize: number
@@ -15,6 +16,7 @@ export interface Prefs {
   lang: 'auto' | 'en' | 'ru' // auto: the browser's language
   theme: 'system' | 'light' | 'dark' // system: the OS scheme
   chatWidth: 'narrow' | 'medium' | 'full' // the chat column (Settings › Appearance)
+  zoom: number // %, the desktop window's (one of ZOOMS); a browser zooms itself
   showCost: boolean // turn cost in chat and the Status panel (an API-equivalent estimate)
   tips?: boolean // a tip under the working line; absent: on (look.ts tipsOn)
   recent: string[] // "host/workspaceId", last picked first (palette)
@@ -66,6 +68,7 @@ const DEFAULTS: Prefs = {
   lang: 'auto',
   theme: 'system',
   chatWidth: 'full',
+  zoom: 100,
   showCost: false,
   recent: [],
   lastWs: {},
@@ -105,8 +108,14 @@ function apply(p: Prefs) {
     else el.dataset.theme = p.theme
     el.dataset.chatWidth = p.chatWidth
   }
+  invoke('plugin:webview|set_webview_zoom', { label: 'main', value: p.zoom / 100 })
   return p
 }
+
+export const ZOOMS = [80, 90, 100, 110, 125, 150]
+// ⌘= / ⌘−: the next step up or down from the current zoom, kept within ZOOMS.
+export const stepZoom = (cur: number, dir: 1 | -1) =>
+  dir > 0 ? (ZOOMS.find((z) => z > cur) ?? ZOOMS.at(-1)!) : (ZOOMS.findLast((z) => z < cur) ?? ZOOMS[0]!)
 prefs() // the language and theme are set before the first render
 
 // The system's prefers-reduced-motion: ui.css stops the CSS motion, script motion (diff.tsx, use-flip.ts) asks this.

@@ -50,6 +50,7 @@ export interface Cmd {
   run: () => void
   off?: boolean
   keywords?: string
+  over?: boolean // runs over an open overlay too (the window's zoom)
 }
 
 // A new workspace in the project: any in a git one; in a folder, only while it has no folder workspace.
