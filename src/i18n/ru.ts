@@ -995,6 +995,8 @@ export const ru: Record<keyof typeof en, string> = {
   'git.publish': 'Опубликовать ветку',
   'git.pushing': 'Push…',
   'git.pullFirst': 'Ветки разошлись: сначала pull',
+  'git.busyAsk': '{why}. Всё равно выполнить {op}? Агенты продолжат работу, а {op} изменит их файлы.',
+  'git.anyway': 'Всё равно выполнить',
   'panel.aheadBehind': 'к базе',
   'panel.dirty': 'изменено',
   'panel.chats': 'чаты',

@@ -1224,7 +1224,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           const dir = dirOf(w)
           if (changes) {
             const why = busyWhy(w.id)
-            if (why) throw new HostError('busy', why)
+            if (why && !p.force) throw new HostError('busy', why)
           }
           const op = await gitOp(dir)
           if (p.op === 'abort') {

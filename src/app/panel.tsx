@@ -10,7 +10,16 @@ import { canSquash, checkTiming, prOf } from '../client/prs.ts'
 import { ago, notify, state, wsLabel, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
-import type { FileContent, PrCheck, ProjectId, PullRequest, Result, Workspace, WorkspaceStatus } from '../protocol.ts'
+import {
+  isKind,
+  type FileContent,
+  type PrCheck,
+  type ProjectId,
+  type PullRequest,
+  type Result,
+  type Workspace,
+  type WorkspaceStatus,
+} from '../protocol.ts'
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { type Changes, ChangesList, type Confirm } from './changes.tsx'
 import { links, Markdown } from './markdown.tsx'
@@ -258,11 +267,16 @@ function Sync({
   confirm: Confirm
 }) {
   const [busy, setBusy] = useState<string | null>(null)
-  const go = (op: 'fetch' | 'pull' | 'push' | 'abort') => {
+  // A busy workspace refuses pull and abort without force: a confirm says why, then retries with it.
+  const go = (op: 'fetch' | 'pull' | 'push' | 'abort', force = false): Promise<void> => {
     setBusy(op)
     return client
-      .call(host, 'workspace.git', { id: ws.id, op })
-      .then(done, (e) => void notifyError(e))
+      .call(host, 'workspace.git', { id: ws.id, op, ...(force && { force }) })
+      .then(done, (e: Error) =>
+        isKind(e, 'busy') && !force
+          ? confirm(t('git.busyAsk', { why: e.message, op }), t('git.anyway'), () => go(op, true))
+          : void notifyError(e),
+      )
       .finally(() => setBusy(null))
   }
   const s = st.sync,

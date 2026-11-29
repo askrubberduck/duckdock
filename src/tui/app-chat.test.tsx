@@ -64,14 +64,19 @@ test('a waiting message from another chat: /deliver relays it, /discard then fin
   ).toEqual([true, false])
 })
 
-// The mock's branch is 2 behind its upstream; P pulls them in, level with it.
-test('sync: a branch behind its upstream shows ↓N, P pulls it level', async () => {
+// The mock's branch is 2 behind its upstream; P pulls them in, level with it. Its chat works: the pull is refused as
+// busy, a confirm asks, y pulls with force.
+test('sync: a branch behind its upstream shows ↓N, P pulls it level after a busy confirm', async () => {
   const h = await onPr42('w')
   await h.until('the sync line', (s) => /sync: ↑0 ↓2 2 to pull · fetched 5m/.test(s) && s.includes('→ origin/'))
   await h.keys('P')
+  await h.until('the busy confirm', (s) => s.includes('Run pull anyway?'))
+  h.later(400) // CONFIRM_DELAY
+  await h.keys('y')
   await h.until('the branch level with its upstream', (s) => /sync: ↑0 ↓0 up to date/.test(s))
   expect(h.calls.filter(([, m]) => m === 'workspace.git')).toEqual([
-    ['local', 'workspace.git', expect.objectContaining({ op: 'pull' })],
+    ['local', 'workspace.git', { id: expect.anything(), op: 'pull' }],
+    ['local', 'workspace.git', expect.objectContaining({ op: 'pull', force: true })],
   ])
 })
 
