@@ -5,15 +5,16 @@ import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect } from 'react'
 
 import type { AgentKind, AgentOption, AgentUsage, ModelInfo, ProjectId } from '../protocol.ts'
+import { board } from './board-domain.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
 import { lists } from './lists-domain.ts'
 import { msg, type Client } from './types.ts'
 
-export const scope = createScope({ name: 'client', domains: [hosts, lists] })
+export const scope = createScope({ name: 'client', domains: [hosts, lists, board] })
 export const { useDomainValue } = createScopeHooks(scope)
 
 // An emit fails only on a reducer's bug; the TUI must not write to the terminal, so it is dropped.
-const report = () => {}
+export const report = () => {}
 
 // Each of names' entries while on, watching their kind's load for as long as it renders; off: none.
 export function useHostsLoad(names: string[], kind: LoadKind, on = true) {

@@ -6,12 +6,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import {
-  merged,
   NO_MARKS,
   humanIn,
   lastAsk,
-  onChannel,
-  onPost,
   pickedOf,
   readAll,
   REPLIES_SHOWN,
@@ -23,12 +20,17 @@ import {
   viewKey,
   viewTag,
   who,
-  withChannel,
-  withPost,
   withTag,
   type BoardFilter,
   type BoardLabel,
   type BoardMarks,
+  channelAct,
+  followBoard,
+  onPost,
+  readBoard,
+  readChannels,
+  sayOnBoard,
+  useBoardPage,
 } from '../client/board.ts'
 import { duckLabel } from '../client/ducks.ts'
 import { prOfItem, titleOf } from '../client/lane.ts'
@@ -83,6 +85,8 @@ export function complete(
   return items.length ? { from, items: items.slice(0, 8) } : null
 }
 
+const NO_POSTS: Post[] = [],
+  NO_CHANNELS: Channel[] = []
 export function Board({
   client,
   host,
@@ -106,8 +110,11 @@ export function Board({
   openFactory?: (key: string) => void // the factory on the ticket's card
   openChat?: (host: string, s: Session) => void
 }) {
-  const [posts, setPosts] = useState<Post[]>([])
-  const [loaded, setLoaded] = useState(false)
+  // the project's page in the board domain (client/board.ts): its last one shows at once when it opens again
+  const page = useBoardPage(host, project)
+  const posts = page?.posts ?? NO_POSTS,
+    loaded = !!page?.loaded,
+    channels = page?.channels ?? NO_CHANNELS
   const [items, setItems] = useState<FactoryItem[]>([]) // the project's factory items: its tickets' states
   const [f, setF] = useState<BoardFilter>({ k: 'all' })
   const marksAt = `${host}/${project}`
@@ -121,12 +128,13 @@ export function Board({
   const [busy, setBusy] = useState(false)
   const [doneOpen, setDoneOpen] = useState(false) // the list's Done, unfolded
   const [archOpen, setArchOpen] = useState(false) // the list's channel archive, unfolded
-  const [channels, setChannels] = useState<Channel[]>([])
   const feed = useRef<HTMLDivElement>(null),
     box = useRef<HTMLTextAreaElement>(null),
     answering = useRef<PostId | null>(null), // the post an option's pick is on its way to
     stick = useRef(true), // the feed sits at its bottom: a new post keeps it there
     placed = useRef(false)
+  // this mount's read settled: the post at is placed in its answer, not in the last page shown meanwhile
+  const [read, setRead] = useState(false)
 
   const seen = () => void client.call(host, 'board.seen', { project }).catch(() => {})
   // The marks changed from the latest ones (a menu's act may run after a read saved newer ones).
@@ -139,11 +147,12 @@ export function Board({
   // ponytail: the newest BOARD_PAGE posts only; page back with board.list's before once a board outgrows it
   useEffect(() => {
     let live = true
-    ;(setPosts([]), setLoaded(false), (placed.current = false))
-    void client.call(host, 'board.list', { project }).then(
-      (r) => live && (setPosts((ps) => merged(r, ps)), setLoaded(true)),
-      (e) => live && (setLoaded(true), notifyError(e)),
-    )
+    placed.current = false
+    followBoard(client)
+    setRead(false)
+    readBoard(client.call, host, project)
+      .catch((e) => live && notifyError(e))
+      .finally(() => live && setRead(true))
     const read = () =>
       void client.call(host, 'factory.list', { project }).then(
         (r) => live && setItems(r.items),
@@ -151,19 +160,10 @@ export function Board({
       )
     read()
     seen()
-    const off = onPost(
-      client,
-      host,
-      project,
-      (p, fresh) => (setPosts((ps) => withPost(ps, p)), toastable(p, fresh) && seen()),
-    )
+    const off = onPost(host, project, (p, fresh) => void (toastable(p, fresh) && seen()))
     const offF = client.on((u) => void (u.type === 'factory' && u.host === host && u.project === project && read()))
-    void client.call(host, 'channel.list', { project }).then(
-      (r) => live && setChannels(r),
-      () => {},
-    )
-    const offC = onChannel(client, host, project, (c) => setChannels((cs) => withChannel(cs, c)))
-    return () => void ((live = false), off(), offF(), offC())
+    void readChannels(client.call, host, project)
+    return () => void ((live = false), off(), offF())
   }, [host, project])
   // The view shown is read up to its newest post.
   useEffect(() => void (loaded && save((m) => readAll(posts, f, m))), [loaded, posts, viewKey(f)])
@@ -181,7 +181,7 @@ export function Board({
   const chan = f.k === 'channel' ? channels.find((c) => c.id === f.id) : undefined
   const chanIn = chan && !chan.closed ? humanIn(chan) : undefined
   const chMethod = (m: 'channel.join' | 'channel.close', c: Channel) =>
-    void run(client.call(host, m, { project, channel: c.id }).then((n) => setChannels((cs) => withChannel(cs, n))))
+    void run(channelAct(client.call, host, m, { project, channel: c.id }))
   const joinCh = (c: Channel) => chMethod('channel.join', c)
   const [closing, setClosing] = useState(false) // Close channel asked once: the second click closes
   const comp = complete(
@@ -194,13 +194,13 @@ export function Board({
   useLayoutEffect(() => {
     const el = feed.current
     if (!el || !loaded) return
-    if (!placed.current) {
+    if (!placed.current && read) {
       placed.current = true
       const to = at && el.querySelector(`[data-post="${CSS.escape(at)}"]`)
       if (to) return to.scrollIntoView({ block: 'center' })
-    } else if (!stick.current) return
+    } else if (placed.current && !stick.current) return
     el.scrollTop = el.scrollHeight
-  }, [posts.length, loaded, viewKey(f)])
+  }, [posts.length, loaded, read, viewKey(f)])
 
   const pick = (c: Completion) => {
     if (!comp) return
@@ -210,14 +210,12 @@ export function Board({
     requestAnimationFrame(() => (box.current?.focus(), box.current?.setSelectionRange(to, to)))
   }
   const post = (v: string, parent?: Post | null) =>
-    client
-      .call(host, 'board.say', {
-        project,
-        text: v,
-        ...(parent && { parent: parent.id }),
-        ...((ch) => ch && { channel: ch })(parent?.channel ?? (f.k === 'channel' ? f.id : undefined)),
-      })
-      .then((p) => (setPosts((ps) => withPost(ps, p)), (stick.current = true)))
+    sayOnBoard(client.call, host, {
+      project,
+      text: v,
+      ...(parent && { parent: parent.id }),
+      ...((ch) => ch && { channel: ch })(parent?.channel ?? (f.k === 'channel' ? f.id : undefined)),
+    }).then(() => void (stick.current = true))
   const say = () => {
     const v = text.trim()
     if (!v || busy) return
