@@ -484,8 +484,9 @@ export type AgentEvent =
   | { type: 'notice'; kind: NoticeKind; text: string; n?: number; of?: number; model?: string }
   | { type: 'handoff'; to: SessionId; agent: AgentKind } // this chat was continued in session `to` (a fork, a plan's hand-off)
   | { type: 'branch_switch'; from: string | null; to: string } // workspace.switch; from: null when HEAD was detached
-  // artifact.publish: the agent marks a file of its workspace as a result for the human (workspace.artifacts).
-  | { type: 'artifact'; path: string; title?: string; note?: string }
+  // artifact.publish: the agent marks a file of its workspace as a result for the human (workspace.artifacts). url: the
+  // original the file is a copy of (a Claude Doc exported as markdown), opened as any link a chat gives.
+  | { type: 'artifact'; path: string; title?: string; note?: string; url?: string }
   | { type: 'moved'; fromHost: string } // workspace.import brought this chat here (fromHost: the client's name for the source)
   // hostd stopped the agent while it had background work, which ended with it; tasks: how many ran.
   | { type: 'agent_stopped'; reason: StopReason; tasks: number }
@@ -1067,6 +1068,7 @@ export interface Artifact {
   session?: SessionId // published: the chat that published it
   title?: string
   note?: string
+  url?: string // published: its original's link
 }
 export const byteType = (path: string): string | undefined =>
   BYTE_TYPES[/\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? '']

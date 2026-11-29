@@ -91,6 +91,12 @@ const ticketKey = typed(
 )
 const name100 = rule<string>('1 to 100 characters', isStr) // the handler's cleanName trims and counts
 const ask = chars(1, MAX_ASK)
+const httpsUrl = typed(
+  (e) => z.string(e),
+  'an https URL of up to 2000 characters',
+  // the length first, and a pattern that cannot backtrack: an agent's 100 KB url must not stall the dispatch
+  (v) => v.length <= 2000 && /^https:\/\/[^\s/\x00-\x1f\x7f][^\s\x00-\x1f\x7f]*$/.test(v),
+)
 const result = chars(1, MAX_FACTORY_RESULT)
 const orNull = (what: string, ok: (v: unknown) => boolean) =>
   rule<string | null>(`${what} or null`, (v) => v === null || ok(v))
@@ -731,6 +737,9 @@ export const PARAMS = {
     path: str.describe("The file's path, relative to your workspace's root"),
     title: chars(1, 200).describe('A title for the human; the file name if unset').optional(),
     note: chars(1, 2000).describe('What it is and what to look at, in a sentence or two').optional(),
+    url: httpsUrl
+      .describe('The original this file is a copy of, such as the Claude Doc you exported it from')
+      .optional(),
   }),
   'factory.enqueue': P({
     ...project,

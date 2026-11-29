@@ -25,6 +25,7 @@ import {
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { type Changes, ChangesList, type Confirm } from './changes.tsx'
+import { OriginalLink } from './chat-rows.tsx'
 import { LinkHost, links, Markdown } from './markdown.tsx'
 import { prefs } from './prefs.ts'
 import { Err, useLoad } from './settings-kit.tsx'
@@ -151,6 +152,7 @@ function FileView({
   back,
   backLabel,
   note,
+  url,
 }: {
   client: Client
   host: string
@@ -161,6 +163,7 @@ function FileView({
   back: () => void
   backLabel: string
   note?: string
+  url?: string // an artifact's original: its link beside Open
 }) {
   const [file, setFile] = useState<FileContent | null>(null)
   const [source, setSource] = useState<'preview' | 'source'>('preview')
@@ -214,6 +217,7 @@ function FileView({
             {t('panel.open')}
           </button>
         )}
+        {url && <OriginalLink url={url} />}
       </div>
       {note && <div className="art-note">{note}</div>}
       {!file ? (
@@ -243,9 +247,9 @@ function Artifacts({
   list: Artifact[] | null
   open: string | null
   setOpen: (path: string | null) => void
-  view: (path: string, note?: string) => ReactNode
+  view: (a: Pick<Artifact, 'path' | 'note' | 'url'>) => ReactNode
 }) {
-  if (open) return view(open, list?.find((a) => a.path === open)?.note)
+  if (open) return view(list?.find((a) => a.path === open) ?? { path: open })
   return (
     <div className="art-list">
       {!list ? (
@@ -1239,7 +1243,7 @@ export function Panel({
             list={arts}
             open={artifact}
             setOpen={setArtifact}
-            view={(path, note) => (
+            view={({ path, note, url }) => (
               <FileView
                 key={path}
                 client={client}
@@ -1251,6 +1255,7 @@ export function Panel({
                 back={() => setArtifact(null)}
                 backLabel={t('panel.tab.artifacts')}
                 note={note}
+                url={url}
               />
             )}
           />

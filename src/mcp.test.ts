@@ -660,9 +660,17 @@ test("artifact_publish marks a file of the chat's workspace; workspace.artifacts
     ['page.html', 'auto'],
   ])
   const s = shim()
-  expect(await s.text('artifact_publish', { path: './docs/report.md', title: 'Report', note: 'read §2' })).toBe(
-    'Published ./docs/report.md.',
+  expect(await s.text('artifact_publish', { path: 'page.html', url: 'http://claude.ai/artifact/x' })).toMatch(
+    /url must be an https URL/,
   )
+  expect(
+    await s.text('artifact_publish', {
+      path: './docs/report.md',
+      title: 'Report',
+      note: 'read §2',
+      url: 'https://claude.ai/artifact/x',
+    }),
+  ).toBe('Published ./docs/report.md.')
   expect(await s.text('artifact_publish', { path: 'out.md' })).toMatch(/escapes the workspace/)
   expect(await s.text('artifact_publish', { path: 'docs' })).toMatch(/not a file/)
   expect(await s.text('artifact_publish', { path: 'gone.md' })).toMatch(/no such file/)
@@ -674,6 +682,7 @@ test("artifact_publish marks a file of the chat's workspace; workspace.artifacts
     session: me.id,
     title: 'Report',
     note: 'read §2',
+    url: 'https://claude.ai/artifact/x',
   })
   expect(rest.map((a) => a.path).sort()).toEqual(['kept/done.md', 'page.html'])
   sh(`git reset -q --hard ${head} && rm -r docs page.html notes.txt out.md`)

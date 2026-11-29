@@ -78,6 +78,9 @@ test("the panel's Artifacts tab lists the published document; its transcript car
     </OpenArtifact.Provider>,
   )
   expect(text(card)).toContain(
-    'The agent published a document: Logging notes README.md How the logger works and where to call it. Open',
+    'The agent published a document: Logging notes README.md How the logger works and where to call it. Open Original',
   )
+  // its original opens as any link the chat gave: by openLinks, through the chat's host
+  expect(card).toMatch(/<a class="art-orig" href="https:\/\/claude\.ai\/artifact\/demo"/)
+  expect(text(panel('README.md'))).toContain('Open Original')
 }, 15_000)

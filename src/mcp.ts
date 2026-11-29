@@ -158,7 +158,7 @@ const CHAT_TOOLS = [
   {
     name: 'artifact_publish',
     description:
-      "Show the human a document you made in this workspace (md, html, pdf, an image): it goes on duckdock's artifact list and this chat's transcript, where the human opens it. Publish each document you make for the human to read, once it is ready; publish it again after a large change.",
+      "Show the human a document you made in this workspace (md, html, pdf, an image): it goes on duckdock's artifact list and this chat's transcript, where the human opens it. Publish each document you make for the human to read, once it is ready; publish it again after a large change. A Claude Doc you made: export it as markdown into the workspace, publish that file with url set to the doc's link, and again after you change the doc.",
     args: PARAMS['artifact.publish'].omit(noToken),
   },
 ] as const

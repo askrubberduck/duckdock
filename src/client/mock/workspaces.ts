@@ -409,6 +409,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
           session,
           ...(e.title && { title: e.title }),
           ...(e.note && { note: e.note }),
+          ...(e.url && { url: e.url }),
         })
       return [...out.values()].sort((a, b) => b.at - a.at)
     },

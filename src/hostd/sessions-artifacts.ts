@@ -35,6 +35,7 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
         path: relative(root, resolve(root, p.path)), // as git names it (./a.md is a.md); a link in the tree keeps its own
         ...(p.title && { title: p.title }),
         ...(p.note && { note: p.note }),
+        ...(p.url && { url: p.url }),
       })
       return {}
     },
@@ -68,6 +69,7 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
           session,
           ...(e.title && { title: e.title }),
           ...(e.note && { note: e.note }),
+          ...(e.url && { url: e.url }),
         })
       }
       return [...out.values()].sort((a, b) => b.at - a.at)

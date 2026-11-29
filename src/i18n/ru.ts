@@ -970,6 +970,7 @@ export const ru: Record<keyof typeof en, string> = {
   'panel.artifact.auto': 'изменён',
   'chat.artifact': 'Агент опубликовал документ:',
   'chat.artifactOpen': 'Открыть',
+  'chat.artifactOriginal': 'Оригинал',
   'panel.tab.status': 'Статус',
   'panel.loadingDiff': 'загрузка diff…',
   'panel.openTip': 'Открыть файл в редакторе',

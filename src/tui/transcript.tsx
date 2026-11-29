@@ -1572,7 +1572,10 @@ export const Entry = memo(
             wrapMode="none"
           >
             <span fg={C.accentText}>▤</span> {t('chat.artifact')} <b>{e.title ?? e.path.split('/').pop()}</b>{' '}
-            <span fg={C.dim}>{e.path}</span>
+            <span fg={C.dim}>
+              {e.path}
+              {e.url ? ` · ${e.url}` : ''}
+            </span>
           </text>
         )
       case 'moved':
