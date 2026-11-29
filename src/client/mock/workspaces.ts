@@ -8,6 +8,7 @@ import { liveEvents } from '../../hostd/handoff.ts'
 import {
   AGENTS,
   agentOn,
+  byteType,
   chatKind,
   cleanName,
   dirName,
@@ -48,6 +49,9 @@ import {
   TREE,
   workspace,
 } from './seed.ts'
+
+// A 1×1 png: what the mock's logo.png reads as bytes.
+const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
 // Every demo copy's git remotes (project.branches, project.setRemote).
 export const MOCK_REMOTES = ['origin', 'upstream']
@@ -385,6 +389,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'workspace.read': (host, p) => {
       ws(host, p.id)
       if (!FILES.includes(p.path)) throw new Error(`no such file: ${p.path}`)
+      if (p.as === 'bytes' && !byteType(p.path)) throw new Error(`not a type read as bytes: ${p.path}`)
+      // The mock's one bytes file is logo.png: PIXEL's own type.
+      if (p.as === 'bytes') return { path: p.path, size: 68, binary: true, truncated: false, text: null, data: PIXEL }
       if (p.path.endsWith('.png')) return { path: p.path, size: 4096, binary: true, truncated: false, text: null }
       const big = p.path.endsWith('.log')
       const text = big ? 'line\n'.repeat(2000) : `// mock contents of ${p.path}\nexport const x = 1;\n`

@@ -1042,7 +1042,22 @@ export interface FileContent {
   binary: boolean
   truncated: boolean // only the first 1 MB is returned
   text: string | null // null when binary
+  data?: string // as 'bytes' alone: the whole file, base64; none past MAX_READ_BYTES (truncated)
 }
+// workspace.read as 'bytes': the types a client shows from a file's bytes, by extension, with their mime. The cap keeps
+// the base64 answer under hostd's 16 MB line (limits.outBytes).
+export const BYTE_TYPES: Record<string, string> = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+}
+export const MAX_READ_BYTES = 10 << 20
+export const byteType = (path: string): string | undefined =>
+  BYTE_TYPES[/\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? '']
 
 export interface HostInfo {
   version: string

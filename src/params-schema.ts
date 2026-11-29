@@ -434,7 +434,7 @@ export const PARAMS = {
   'workspace.files': P(ws),
   'workspace.review': P({ ...rid, ...ws, session: sessionId.optional(), turn: int.optional() }),
   'workspace.review_dismiss': P({ ...session, finding: str, reason: str }),
-  'workspace.read': P({ ...ws, path: str }),
+  'workspace.read': P({ ...ws, path: str, as: oneOf(['text', 'bytes']).optional() }),
   'workspace.status': P(ws),
   'workspace.git': P({
     ...rid,

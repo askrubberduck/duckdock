@@ -18,8 +18,10 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { ttlCache } from '../cache.ts'
 import { DUCK_NAMES } from '../ducks.ts'
 import {
+  byteType,
   cleanName,
   dirName,
+  MAX_READ_BYTES,
   ghShorthand,
   HostError,
   midTurn,
@@ -1174,11 +1176,18 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           throw new Error(`path escapes the workspace: ${p.path}`)
         }
         if (!st.isFile()) throw new Error(`not a file: ${p.path}`)
-        const buf = Buffer.alloc(Math.min(st.size, MAX_READ))
+        const bytes = p.as === 'bytes'
+        if (bytes && !byteType(p.path)) throw new Error(`not a type read as bytes: ${p.path}`)
+        // Past the cap: none of it, so a client shows the binary stub with its size.
+        if (bytes && st.size > MAX_READ_BYTES)
+          return { path: p.path, size: st.size, binary: true, truncated: true, text: null }
+        const buf = Buffer.alloc(bytes ? st.size : Math.min(st.size, MAX_READ))
         let n = 0
         for (let r; n < buf.length && (r = readSync(fd, buf, n, buf.length - n, n));) n += r
         const data = buf.subarray(0, n)
         const binary = data.subarray(0, 8000).includes(0)
+        if (bytes)
+          return { path: p.path, size: st.size, binary, truncated: false, text: null, data: data.toString('base64') }
         return {
           path: p.path,
           size: st.size,
