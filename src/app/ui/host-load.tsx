@@ -1,10 +1,9 @@
 /** @jsxImportSource react */
 // Shared host load block (1-to-1 in Resources, Factory › Hosts and Settings › System):
 // fixed-column header (■ DD | Overall) + CPU, MEM and optional GPU rows with composite ticks, sparkline and HOT.
-import { LOAD_HISTORY } from '../../client/host-domain.ts'
 import { loadCells, loadHistory } from '../../client/system.ts'
 import { t } from '../../i18n/index.ts'
-import type { HostLoad as HostLoadData } from '../../protocol.ts'
+import { LOAD_HISTORY, type HostLoad as HostLoadData } from '../../protocol.ts'
 import { heatStyle } from './gauge.tsx'
 
 const W = 54,

@@ -8,7 +8,7 @@ import { metricsSections, type MetFact, type MetProject, type MetricsData } from
 import { cpuParts, memParts, procNames, procRows } from '../client/procs.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { HostSystem } from '../protocol.ts'
+import type { HostLoad as HostLoadData } from '../protocol.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
 import { useHostProcs } from './procs.tsx'
@@ -42,7 +42,7 @@ function HostMetricCard({
   call,
 }: {
   host: string
-  hist: HostSystem[]
+  hist: HostLoadData[]
   hot?: string
   call?: Client['call']
 }) {

@@ -155,7 +155,7 @@ export function useHostInfo(m: HostInfoModel) {
   // a host that is down: conn's own refusal, as a read of it would get
   const off = sysHost && sysE && !sysE.up ? downText(sysHost) : undefined
   const sysErr = off ?? (sysE?.systemErr || undefined)
-  const sysNow = sysErr ? undefined : sysE?.system.at(-1)
+  const sysNow = sysErr ? undefined : (sysE?.system ?? undefined)
   const sys: { host: string; s?: HostSystem; err?: string } | null =
     sysHost && (sysNow || sysErr) ? { host: sysHost, s: sysNow, err: sysErr } : null
   const procErr = off ?? (procE?.procsErr || undefined)

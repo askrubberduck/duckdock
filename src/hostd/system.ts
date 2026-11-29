@@ -5,7 +5,7 @@ import { z } from 'zod'
 
 import { ttlCache } from '../cache.ts'
 import { type HostGpu, nvidiaSmiGpu } from '../external-schema.ts'
-import { type HostLoad, type HostProc, type HostProcs, type HostSystem, VERSION } from '../protocol.ts'
+import { type HostLoad, type HostProc, type HostProcs, type HostSystem, LOAD_HISTORY, VERSION } from '../protocol.ts'
 import { runFile } from './proc.ts'
 import { buildProcs, ownTotals, sampleProcs, type ProcRow } from './procs.ts'
 
@@ -117,10 +117,20 @@ async function sampleLoad(): Promise<{ load: HostLoad; rows: ProcRow[] }> {
 const loads = ttlCache<ReturnType<typeof sampleLoad>>(1000, 1)
 const readLoad = () => loads.once('load', false, sampleLoad)
 
+// The last LOAD_HISTORY loads, oldest first: a reader that opens shows a spark at once. ponytail: one ps each
+// LOAD_EVERY_MS on every host, always; sample only while a client is connected if that costs.
+const hist: HostLoad[] = []
+export async function sampleHist() {
+  const { load } = await readLoad()
+  hist.push(load)
+  if (hist.length > LOAD_HISTORY) hist.shift()
+}
+
 export async function hostSystem(): Promise<HostSystem> {
   const [os, { load }] = await Promise.all([(osName ??= readOs()), readLoad()])
   return {
     ...load,
+    hist: [...hist],
     hostname: hostname(),
     os,
     kernel: release(),
@@ -136,5 +146,5 @@ export async function hostProcs(
   scripts: ReadonlyMap<number, NonNullable<HostProc['script']>>,
 ): Promise<HostProcs> {
   const { load, rows } = await readLoad()
-  return { procs: buildProcs(rows, load.cpus, sessions, scripts), load }
+  return { procs: buildProcs(rows, load.cpus, sessions, scripts), load, hist: [...hist] }
 }

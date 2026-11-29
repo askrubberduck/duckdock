@@ -17,7 +17,7 @@ import {
   trustState,
 } from '../../hostd/settings.ts'
 import { installCmd, type Installable, installResult, SUDO_EXIT, updateCmd } from '../../install-cmd.ts'
-import { AGENTS, agentOn, KIT_LOG, OP_DONE, TERMINAL_MS, TRACKER_SECRETS } from '../../protocol.ts'
+import { AGENTS, agentOn, KIT_LOG, LOAD_HISTORY, OP_DONE, TERMINAL_MS, TRACKER_SECRETS } from '../../protocol.ts'
 import type {
   AgentKind,
   AgentUsage,
@@ -224,6 +224,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     // one load sample for host.system and host.procs, as hostd's
     'host.system': (host) => ({
       ...cx.call(host, 'host.procs', {}).load,
+      hist: cx.call(host, 'host.procs', {}).hist,
       hostname: `${host}.mock`,
       os: 'Mock OS 1.0',
       kernel: '1.0.0',
@@ -256,20 +257,18 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
           : []),
         ...(ws ? [{ pid: 6001, ppid: 6000, name: 'bun', cpu: 0.8, rss: 86 * mb }] : []),
       ]
-      return {
-        procs,
-        load: {
-          cpus: 8,
-          cpuModel: 'Mock CPU',
-          cpuSpeed: 2400,
-          cpuUsage: 0.42,
-          ownCpu: procs.reduce((n, r) => n + r.cpu, 0) / 100,
-          memTotal: 16 * 2 ** 30,
-          memAvailable: 6 * 2 ** 30,
-          ownMem: procs.reduce((n, r) => n + r.rss, 0),
-          gpu: null,
-        },
+      const load = {
+        cpus: 8,
+        cpuModel: 'Mock CPU',
+        cpuSpeed: 2400,
+        cpuUsage: 0.42,
+        ownCpu: procs.reduce((n, r) => n + r.cpu, 0) / 100,
+        memTotal: 16 * 2 ** 30,
+        memAvailable: 6 * 2 ** 30,
+        ownMem: procs.reduce((n, r) => n + r.rss, 0),
+        gpu: null,
       }
+      return { procs, load, hist: Array<typeof load>(LOAD_HISTORY).fill(load) }
     },
     'git.signing': () => ({ on: true, format: 'ssh', key: '~/.ssh/id_ed25519.pub' }),
     'project.setTrust': (host, p) => {

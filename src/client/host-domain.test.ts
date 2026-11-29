@@ -29,7 +29,7 @@ const link = (name: string, connected: boolean, at: number, h?: HostState) =>
 
 // The hosts domain over the mock: two readers of one host share one host.system poll. A drop (the human, 2026-11-28)
 // clears the load and every answer of the host, keeps its readers, and drops an answer that comes after it; back up,
-// one poll again and a fresh history.
+// one poll again and hostd's history.
 test('two readers share one poll, and a drop clears the load and the answers until the host is back', async () => {
   const c = createMockClient()
   const calls: string[] = []
@@ -41,7 +41,7 @@ test('two readers share one poll, and a drop clears the load and the answers unt
 
   await scope.emit('hosts.watch', { host: 'local', kind: 'system' })
   await scope.emit('hosts.watch', { host: 'local', kind: 'system' })
-  await until(() => box().system.length === 1)
+  await until(() => !!box().system)
   expect(calls.filter((x) => x === 'local host.system')).toHaveLength(1)
 
   await readSettings(c.call, 'local')
@@ -49,7 +49,8 @@ test('two readers share one poll, and a drop clears the load and the answers unt
   const late = readSettings(c.call, 'local')
   await link('local', false, 2, c.hosts()[0])
   expect(box()).toMatchObject({
-    system: [],
+    system: null,
+    systemLoad: [],
     downSince: 2,
     want: { system: 2 },
     reads: { settings: { v: null }, status: { v: null } },
@@ -62,7 +63,7 @@ test('two readers share one poll, and a drop clears the load and the answers unt
   expect(calls.filter((x) => x === 'local agent.models')).toHaveLength(0)
 
   await link('local', true, 3, c.hosts()[0])
-  await until(() => box().system.length === 1)
+  await until(() => !!box().system)
   expect(box().downSince).toBe(0)
   expect(calls.filter((x) => x === 'local host.system')).toHaveLength(2)
 })

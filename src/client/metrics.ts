@@ -12,7 +12,7 @@ import {
   type FactoryMetrics,
   type FactoryRoute,
   type FactoryRouteModel,
-  type HostSystem,
+  type HostLoad,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import type { HostEntry } from './host-domain.ts'
@@ -35,7 +35,7 @@ export interface MetRow {
   pc?: string // its project's colour
   all?: boolean
   hot?: string // a hot host's cause
-  hist?: HostSystem[] // a host row's system history for unified HostLoad rendering
+  hist?: HostLoad[] // a host row's load history for unified HostLoad rendering
   facts: MetFact[]
 }
 export interface MetSection {
@@ -55,12 +55,12 @@ export interface MetProject {
 }
 export interface MetHost {
   name: string
-  hist: HostSystem[]
+  hist: HostLoad[]
   check?: string // the key of a check running on it
 }
 
 // What the numbers are read from while they show: each host's factory.metrics and factory.route (readMetrics), and
-// host.system's last LOAD_HISTORY answers, its spark (the hosts domain, loadsOf); at: the last metrics read.
+// host.system's hist, its spark (the hosts domain, loadsOf); at: the last metrics read.
 export type MetricsData = {
   metrics: Record<string, FactoryMetrics[]> // by host
   routes: Record<string, FactoryRoute[]> // by host
@@ -70,7 +70,7 @@ export type MetricsData = {
 export const NO_METRICS: MetricsData = { metrics: {}, routes: {}, loads: {}, at: 0 }
 // useHostsLoad's entries as MetricsData's loads.
 export const loadsOf = (es: Record<string, HostEntry | undefined>): Loads =>
-  Object.fromEntries(Object.entries(es).flatMap(([h, e]) => (e?.system.length ? [[h, e.system]] : [])))
+  Object.fromEntries(Object.entries(es).flatMap(([h, e]) => (e?.systemLoad.length ? [[h, e.systemLoad]] : [])))
 const METRICS_MS = 5000
 // Read each of hosts()' metrics and route now and every METRICS_MS into set; its stop.
 export function readMetrics(
