@@ -7,7 +7,7 @@ import type { Ctx, Deps } from './sessions.ts'
 
 // A chat's results for the human: artifact.publish and workspace.artifacts.
 export function createArtifacts(cx: Deps, mods: () => Ctx) {
-  const { db, must } = cx
+  const { db, must, settings } = cx
   // NUL-separated git output, untrimmed (a name may end in a space); null outside git or without a HEAD. -z goes
   // right after the command: after a -- it is a pathspec.
   const names = (dir: string, [cmd, ...args]: [string, ...string[]]) =>
@@ -26,6 +26,7 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
 
   const api = {
     artifactPublish(p: Params<'artifact.publish'>): Result<'artifact.publish'> {
+      if (!settings.artifactsOn()) throw new Error('artifacts are off: turn them on in Labs')
       const s = must(mods().chatCaller(p.token)) // a line's chat talks to the line alone
       const w = mods().mustWs(s.workspace.id)
       const { root } = mods().fileIn(w, p.path) // its refusal says why

@@ -687,4 +687,16 @@ test("artifact_publish marks a file of the chat's workspace; workspace.artifacts
   expect(rest.map((a) => a.path).sort()).toEqual(['kept/done.md', 'page.html'])
   sh(`git reset -q --hard ${head} && rm -r docs page.html notes.txt out.md`)
   expect(await list()).toEqual([])
+  // the Labs' artifacts off (their default): hostd refuses a publish
+  await c.call('settings.labs', { board: true, artifacts: false })
+  expect(me.mcp.env.DUCKDOCK_MCP_ARTIFACTS).toBe('1') // started with the lab on
+  const off = await chat('art-off', 'eider', 'Off') // a chat started with it off: hostd gives no artifact_publish
+  expect(off.mcp.env.DUCKDOCK_MCP_ARTIFACTS).toBeUndefined()
+  const offShim = shim(off.mcp)
+  expect((await offShim.tools()).map((t) => t.name)).not.toContain('artifact_publish')
+  await offShim.close()
+  await expect(c.call('artifact.publish', { token: me.mcp.env.DUCKDOCK_MCP_TOKEN, path: 'x.md' })).rejects.toThrow(
+    'artifacts are off: turn them on in Labs',
+  )
+  await c.call('settings.labs', { board: true, artifacts: true })
 })

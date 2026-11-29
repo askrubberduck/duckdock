@@ -875,7 +875,7 @@ type Scopes = {
   trackers: SyncedTrackers
   hold: { on?: true }
   trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (restore.ts restoreTrees)
-  labs: { board?: boolean }
+  labs: { board?: boolean; artifacts?: boolean }
 } & Record<`local:${string}`, ProjectSettings>
   & Record<`trust:${string}`, { hash?: string }>
   & Record<`mode:${string}`, { mode?: TrustMode }>

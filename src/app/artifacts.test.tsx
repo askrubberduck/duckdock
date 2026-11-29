@@ -10,11 +10,12 @@ import { asSessionId } from '../ids.ts'
 import type { SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { ItemView, OpenArtifact } from './chat-rows.tsx'
+import { setLinks } from './models.tsx'
 import { Panel } from './panel.tsx'
 
 afterEach(resetStore)
 const speed = mockLimits.speed
-afterAll(() => void (mockLimits.speed = speed))
+afterAll(() => (void (mockLimits.speed = speed), setLinks({ labs: [] })))
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
 // The Artifacts tab and the transcript card, as artifacts.html draws them, on the mock's demo chat that publishes
@@ -22,6 +23,7 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '
 // agent's note; the card's Open asks for that file.
 test("the panel's Artifacts tab lists the published document; its transcript card opens it", async () => {
   mockLimits.speed = 50
+  setLinks({ labs: ['artifacts'] })
   const c = createMockClient()
   connect(c)
   const ws = c
@@ -83,4 +85,15 @@ test("the panel's Artifacts tab lists the published document; its transcript car
   // its original opens as any link the chat gave: by openLinks, through the chat's host
   expect(card).toMatch(/<a class="art-orig" href="https:\/\/claude\.ai\/artifact\/demo"/)
   expect(text(panel('README.md'))).toContain('Open Original')
+  // the Labs' artifacts off (their default): no tab and no card
+  setLinks({ labs: [] })
+  expect(text(panel(null))).not.toContain('Artifacts')
+  expect(
+    renderToStaticMarkup(
+      <ItemView
+        i={{ k: 'artifact', seq: e.seq, e }}
+        running={false}
+      />,
+    ),
+  ).toBe('')
 }, 15_000)

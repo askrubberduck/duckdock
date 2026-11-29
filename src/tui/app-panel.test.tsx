@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-import { appHarness } from './app-harness.tsx'
+import { appHarness, PREFS_DIR } from './app-harness.tsx'
 
 // Enter on a project row folds its workspaces and opens them again (panel.tsx toggleRow), through the key router.
 test('enter on a project row folds it; again opens it', async () => {
@@ -64,8 +66,13 @@ test('n: a branch held by a workspace opens it', async () => {
 // A document the agent published (the mock's demo play: artifact.publish's event): a line in its chat, and a row of the
 // workspace's artifacts (workspace.artifacts) in its info, newest first.
 test("a published document: a line in its chat, a row of the workspace's artifacts", async () => {
-  const h = await appHarness()
+  const h = await appHarness({ prefs: { labs: ['artifacts'] } })
   await h.until('the line in the chat', (s) => s.includes('The agent published a document: Logging notes'))
+  // the lab turned off elsewhere (the app writes the same prefs file): the line goes, though its entry is memo'd
+  writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify({ labs: [] }))
+  await h.until('the line gone', (s) => !s.includes('The agent published a document'))
+  writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify({ labs: ['artifacts'] }))
+  await h.until('the line back', (s) => s.includes('The agent published a document: Logging notes'))
   await h.keys('Tab')
   for (let i = 0; i < 8 && !/│›[^│]*Request logging/.test(await h.frame()); i++) await h.keys('Up')
   await h.keys('w') // its details

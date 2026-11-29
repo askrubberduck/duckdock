@@ -27,6 +27,7 @@ import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { type Changes, ChangesList, type Confirm } from './changes.tsx'
 import { OriginalLink } from './chat-rows.tsx'
 import { LinkHost, links, Markdown } from './markdown.tsx'
+import { lab } from './models.tsx'
 import { prefs } from './prefs.ts'
 import { Err, useLoad } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
@@ -1133,9 +1134,9 @@ export function Panel({
   setArtifact: (path: string | null) => void
 }) {
   const { list, ...prActs } = pr
-  const arts = useArtifacts(client, host, ws)?.v ?? null
+  const arts = useArtifacts(client, lab('artifacts') ? host : undefined, ws)?.v ?? null // Labs' artifacts off: none
   // Its tab is there while it lists one, or shows one a card opened before the list came.
-  const hasArts = !!arts?.length || !!artifact
+  const hasArts = lab('artifacts') && (!!arts?.length || !!artifact)
   const artsTab = hasArts ? (['artifacts'] as const) : []
   const tab =
     (git || want === 'status' || want === 'artifacts') && (want !== 'artifacts' || hasArts)
