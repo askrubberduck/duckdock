@@ -230,6 +230,7 @@ export type FromServe =
           | 'live'
           | 'usage'
           | 'login'
+          | 'view'
           | 'notice'
           | 'factory'
           | 'post'

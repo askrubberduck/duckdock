@@ -566,7 +566,13 @@ export async function startServer(
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
   let viewsAt: ReturnType<typeof createViews> | undefined // views, as remote
   let review: ReturnType<typeof createReview> | undefined // as remote
+  // Workspace.views: its dir's builds, while not archived.
+  const withViews = (w: Workspace): Workspace => {
+    const v = w.archivedAt ? [] : (viewsAt?.inDir(w.dir) ?? [])
+    return v.length ? { ...w, views: v } : w
+  }
   const broadcast: Broadcast = (method, params, clients) => {
+    if (method === 'workspace') params = withViews(params as Workspace) as typeof params
     if (method === 'output' || method === 'pending' || method === 'live')
       return conns.forEach(
         (s) => s.data.subs.has((params as Notifications['output']).session) && send(s, { method, params }),
@@ -805,7 +811,12 @@ export async function startServer(
   )
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) })
   remote.resume()
-  const views = (viewsAt = createViews(settings, factory, home))
+  const views = (viewsAt = createViews(settings, factory, home, {
+    changed: (dir) => {
+      for (const w of db.workspaces()) if (w.dir === dir && !w.archivedAt) broadcast('workspace', scripts.withRuns(w))
+    },
+    ended: (n) => broadcast('view', n),
+  }))
   line = createFactory(
     db,
     sessions,
@@ -839,7 +850,13 @@ export async function startServer(
     return {
       w,
       main,
-      build: (name: string) => views.run(w.projectId, main, w.dir, name, { ticket: '', range: '', stage: 'manual' }),
+      // its end told once, by the call that started it (one joined is the starter's to tell)
+      build: (name: string) => {
+        let started = false
+        return views
+          .run(w.projectId, main, w.dir, name, { ticket: '', range: '', stage: 'manual' }, () => (started = true))
+          .then((v) => (started && views.ended({ at: { workspace: w.id }, v }), v))
+      },
     }
   }
   review = createReview(db, sessions, settings)
@@ -1389,7 +1406,7 @@ export async function startServer(
     'project.branches': sessions.projectBranches,
     'project.setRemote': (p: Params<'project.setRemote'>) => settings.setRemote(p),
     'workspace.create': sessions.workspaceCreate,
-    'workspace.list': sessions.workspaceList,
+    'workspace.list': async (p) => (await sessions.workspaceList(p)).map(withViews),
     'workspace.rename': sessions.workspaceRename,
     'workspace.remove': sessions.workspaceRemove,
     'workspace.archive': sessions.workspaceArchive,

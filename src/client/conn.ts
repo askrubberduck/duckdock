@@ -303,6 +303,7 @@ export function createClient(
           || m.method === 'live'
           || m.method === 'usage'
           || m.method === 'login'
+          || m.method === 'view'
           || m.method === 'notice'
           || m.method === 'factory'
           || m.method === 'post'
