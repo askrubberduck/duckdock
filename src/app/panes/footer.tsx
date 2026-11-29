@@ -11,6 +11,7 @@ import { t, tn } from '../../i18n/index.ts'
 import { markCounts } from '../items/host.tsx'
 import type { Cmd } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
+import { links } from '../markdown.tsx'
 import { notices, shown as shownNotices } from '../notices.ts'
 import { hostSt, MarkGlyph } from '../side.tsx'
 import { copy, isRemote } from '../tauri.ts'
@@ -158,8 +159,8 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
             )}{' '}
             <a
               href={notesUrl(latest)}
-              target="_blank"
               rel="noreferrer"
+              onClick={(e) => (e.preventDefault(), links.open(notesUrl(latest), 'local'))}
             >
               {t('selfUpdate.notes')} ↗
             </a>
