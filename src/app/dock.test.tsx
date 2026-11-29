@@ -1,9 +1,10 @@
-import { expect, setSystemTime, test } from 'bun:test'
+import { afterAll, expect, setSystemTime, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, type ReactElement, type ReactNode, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import { scope } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import type { Workspace } from '../protocol.ts'
@@ -21,6 +22,8 @@ const client = {
   on: () => () => {},
   openPty: async (_h: string, argv: string[]) => (ptys.push(argv), { write() {}, resize() {}, close() {} }),
 } as never
+// dock.run's waitPort leaves a minute's wait on local's ports: another file in this process would see it
+afterAll(() => scope.emit('scriptPorts.expire', { at: Infinity }))
 const w1: DockWs = { host: 'local', id: asWorkspaceId('w1'), dir: '/src/w1' }
 const ws = (x: DockWs): Workspace => ({
   id: x.id,

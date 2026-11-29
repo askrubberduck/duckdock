@@ -1995,7 +1995,7 @@ export const en = {
   'ports.open': 'Open',
   'ports.copy': 'Copy',
   'ports.listening': 'Script {name} listens on :{port}',
-  'ports.viaHost': "Host {host}. In this machine's browser, Open forwards the port over ssh -L.",
+  'ports.viaHost': "Host {host}. In this machine's browser, Open and Copy forward the port over ssh -L.",
   'dock.scripts': 'scripts',
   'dock.newTerm': 'New terminal',
   'dock.fold': 'Fold the dock down',

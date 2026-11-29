@@ -30,15 +30,18 @@ function parseSs(out: string): Listener[] {
     }))
   })
 }
-// lsof -F's fields, a line each: p<pid>, c<command>, n<address or path>.
-function parseLsof(out: string): { pid: number; name: string; n: string }[] {
-  const rows: { pid: number; name: string; n: string }[] = []
+// lsof -F's fields, a line each: p<pid>, c<command>, then each fd's f<fd>, t<type: IPv4, IPv6> and n<address or path>.
+function parseLsof(out: string): { pid: number; name: string; n: string; t: string }[] {
+  const rows: { pid: number; name: string; n: string; t: string }[] = []
   let pid = 0,
-    name = ''
+    name = '',
+    t = ''
   for (const l of out.split('\n'))
-    if (l[0] === 'p') ((pid = Number(l.slice(1))), (name = ''))
+    if (l[0] === 'p') ((pid = Number(l.slice(1))), (name = ''), (t = ''))
     else if (l[0] === 'c') name = l.slice(1)
-    else if (l[0] === 'n' && pid) rows.push({ pid, name, n: l.slice(1) })
+    else if (l[0] === 'f') t = ''
+    else if (l[0] === 't') t = l.slice(1)
+    else if (l[0] === 'n' && pid) rows.push({ pid, name, n: l.slice(1), t })
   return rows
 }
 
@@ -52,9 +55,10 @@ const run = (argv: string[]) =>
 // ponytail: Linux needs ss (iproute2); without it no ports. /proc/net/tcp with the fds' inodes if a host lacks it.
 async function listeners(): Promise<Listener[]> {
   if (process.platform === 'linux') return parseSs(await run(['ss', '-Htlnp']))
-  return parseLsof(await run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn']))
+  // lsof writes every address as *:port, IPv4's and IPv6's alike: its fd's type tells them apart
+  return parseLsof(await run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpctn']))
     .filter((r) => reached(r.n))
-    .map((r) => ({ pid: r.pid, name: r.name, port: port(r.n), v6: v6(r.n) }))
+    .map((r) => ({ pid: r.pid, name: r.name, port: port(r.n), v6: v6(r.n) || (r.t === 'IPv6' && r.n[0] === '*') }))
 }
 async function cwds(pids: number[]): Promise<Map<number, string>> {
   if (process.platform === 'linux')
