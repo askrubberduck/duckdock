@@ -74,8 +74,8 @@ export function useLoad<T>(
 export function useStatus(client: Pick<Client, 'call'>, host: string, connected: boolean) {
   useEffect(() => void loadStatus(client.call, host).catch(() => {}), [host, connected])
   const { st, err } = useDomainValue('hosts', (s) => ({
-    st: s.by[host]?.status ?? null,
-    err: s.by[host]?.statusErr ?? '',
+    st: s.by[host]?.reads.status?.v ?? null,
+    err: s.by[host]?.reads.status?.err ?? '',
   }))
   const refresh = () =>
     loadStatus(client.call, host, true).then(

@@ -4,8 +4,8 @@ import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect } from 'react'
 
-import type { AgentKind, AgentOption, AgentUsage, HostStatus, ModelInfo, ProjectId, SettingsView } from '../protocol.ts'
-import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind } from './host-domain.ts'
+import type { AgentKind, AgentOption, AgentUsage, ModelInfo, ProjectId } from '../protocol.ts'
+import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
 import { lists } from './lists-domain.ts'
 import { msg, type Client } from './types.ts'
 
@@ -36,67 +36,47 @@ export const useHostLoad = (host: string, kind: LoadKind, on = true) => useHosts
 
 let readN = 0 // a read's number: a read's answer lands unless a later read's answer already did
 
-// settings.get of a host, its answer kept in the hosts domain for every reader; a failure shows only while no later
-// answer landed.
-export function readSettings(call: Client['call'], host: string): Promise<SettingsView> {
+// Each read's call; refresh: hostd looks again (host.status: its login PATH).
+const READ: { [K in ReadKind]: (call: Client['call'], host: string, refresh: boolean) => Promise<Reads[K]> } = {
+  settings: (call, host) => call(host, 'settings.get', {}),
+  kits: (call, host) => call(host, 'kit.status', {}).then((r) => r.kits),
+  kitLib: (call, host) => call(host, 'kit.list', {}),
+  status: (call, host, refresh) => call(host, 'host.status', refresh ? { refresh: true } : {}),
+}
+// A read of a host, its answer kept in the hosts domain for every reader; a failure shows only while no later answer
+// landed.
+function readHost<K extends ReadKind>(call: Client['call'], host: string, kind: K, refresh = false): Promise<Reads[K]> {
   const n = ++readN
-  return call(host, 'settings.get', {}).then(
-    (v) => (scope.emit('hosts.settings', { host, n, v, at: Date.now() }).catch(report), v),
+  scope.emit('hosts.ask', { host, kind }).catch(report)
+  return READ[kind](call, host, refresh).then(
+    (v) => (scope.emit('hosts.answer', { host, kind, n, v, at: Date.now() }).catch(report), v),
     (e: unknown) => {
-      scope.emit('hosts.settings', { host, n, err: msg(e), at: Date.now() }).catch(report)
+      scope.emit('hosts.answer', { host, kind, n, err: msg(e), at: Date.now() }).catch(report)
       throw e
     },
   )
 }
-
-// kit.list of the kits' source and kit.status of a host, kept by the hosts domain as readSettings keeps settings.
-export function readKitLib(call: Client['call'], src: string) {
-  const n = ++readN
-  return call(src, 'kit.list', {}).then(
-    (v) => (scope.emit('hosts.kitLib', { host: src, n, v, at: Date.now() }).catch(report), v),
-    (e: unknown) => {
-      scope.emit('hosts.kitLib', { host: src, n, err: msg(e), at: Date.now() }).catch(report)
-      throw e
-    },
-  )
-}
-export function readKits(call: Client['call'], host: string) {
-  const n = ++readN
-  return call(host, 'kit.status', {}).then(
-    (r) => (scope.emit('hosts.kits', { host, n, v: r.kits, at: Date.now() }).catch(report), r.kits),
-    (e: unknown) => {
-      scope.emit('hosts.kits', { host, n, at: Date.now() }).catch(report)
-      throw e
-    },
-  )
-}
-
-// host.status of a host, kept as readSettings keeps settings; refresh: hostd looks again (its login PATH).
-const asking = new Map<string, number>() // host -> its reads under way
-const ask = (host: string, d: number) => asking.set(host, (asking.get(host) ?? 0) + d)
-scope.on('hosts.reset', () => (asking.clear(), listing.clear()))
-export function loadStatus(call: Client['call'], host: string, refresh = false): Promise<HostStatus> {
-  const n = ++readN
-  ask(host, 1)
-  return call(host, 'host.status', refresh ? { refresh: true } : {}).then(
-    (v) => (ask(host, -1), scope.emit('hosts.status', { host, n, v, at: Date.now() }).catch(report), v),
-    (e: unknown) => {
-      ask(host, -1)
-      scope.emit('hosts.status', { host, n, err: msg(e), at: Date.now() }).catch(report)
-      throw e
-    },
-  )
-}
+export const readSettings = (call: Client['call'], host: string) => readHost(call, host, 'settings')
+// kit.list of the kits' source and kit.status of a host
+export const readKitLib = (call: Client['call'], src: string) => readHost(call, src, 'kitLib')
+export const readKits = (call: Client['call'], host: string) => readHost(call, host, 'kits')
+export const loadStatus = (call: Client['call'], host: string, refresh = false) =>
+  readHost(call, host, 'status', refresh)
+scope.on('hosts.reset', () => listing.clear())
 // A project's PR listing and an origin's ticket listing as last read (store.ts loadPrs, loadTickets).
 export const peekPrs = (host: string, project: ProjectId) => scope.read('lists').prs[`${host}/${project}`]
 export const peekTickets = (origin: string) => scope.read('lists').tickets[origin]
 export const peekLists = () => scope.read('lists')
-export const peekStatus = (host: string) => scope.read('hosts').by[host]?.status ?? undefined
+export const peekStatus = (host: string) => scope.read('hosts').by[host]?.reads.status?.v ?? undefined
 // host.status again, hostd looking again: after a login, an install, on leaving settings, on focus.
 export const refreshStatus = (call: Client['call'], host: string) => void loadStatus(call, host, true).catch(() => {})
 // host.status once: unless it is known or under way.
 export const needStatus = (call: Client['call'], host: string) =>
-  void (peekStatus(host) || asking.get(host) || loadStatus(call, host).catch(() => {}))
+  void (
+    peekStatus(host)
+    || scope.read('hosts').by[host]?.reads.status?.asking
+    || loadStatus(call, host).catch(() => {})
+  )
 // agent.usage of a host's agent (hostd caches it 60 s; refresh: past the cache), kept by the domain's keepUsage; a
 // failure is a reading with its error. usage notifications land there too (store.connect).
 export function loadUsage(call: Client['call'], host: string, agent: AgentKind, refresh = false) {
@@ -165,7 +145,7 @@ export const peekUpdates = (host: string) => scope.read('hosts').by[host]?.updat
 // The hosts' answers that the peek reads above return: each frontend's root subscribes with this, and its tree's
 // renders peek. A load tick keeps these references, so it renders nothing.
 export const useHostReads = () =>
-  useDomainValue('hosts', (s) => Object.values(s.by).flatMap((e) => [e.status, e.updates, e.models]))
+  useDomainValue('hosts', (s) => Object.values(s.by).flatMap((e) => [e.reads.status?.v, e.updates, e.models]))
 
 // A host's settings as last read, read again as host or connected changes; err: the last read's failure while none is
 // known.
@@ -173,8 +153,8 @@ export function useSettings(call: Client['call'], host: string, connected: boole
   useEffect(() => void readSettings(call, host).catch(() => {}), [host, connected])
   // a load tick moves the entry, not these two
   const { v, err } = useDomainValue('hosts', (s) => ({
-    v: s.by[host]?.settings ?? null,
-    err: s.by[host]?.settingsErr ?? '',
+    v: s.by[host]?.reads.settings?.v ?? null,
+    err: s.by[host]?.reads.settings?.err ?? '',
   }))
   return { v, err: v ? '' : err }
 }

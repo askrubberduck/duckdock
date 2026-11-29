@@ -32,25 +32,23 @@ export type HostEntry = {
   procs: HostProcs | null
   procsLoad: HostLoad[] // host.procs' loads, the last LOAD_HISTORY
   procsErr: string
-  settings: SettingsView | null // the last settings.get answer; kept while the host is down
-  settingsErr: string
-  settingsN: number // the read whose answer shows: an older read's answer lands nowhere
-  kits: HostKit[] | null // its kit.status
-  kitsN: number
-  kitLib: Result<'kit.list'> | null // the kit library, when it is the kits' source (kitSource)
-  kitLibErr: string
-  kitLibN: number
-  status: HostStatus | null // the last host.status answer; kept while a later read fails
-  statusErr: string
-  statusN: number
-  statusAt: number // when status landed
+  reads: { [K in ReadKind]?: Answer<Reads[K]> } // its answers to the reads of scope.ts readHost
   updates: Result<'tool.updates'> | null // the last tool.updates answer (its error inside)
   usage: Partial<Record<AgentKind, AgentUsage>> // each agent's reading as shown (keepUsage)
   usageGood: Partial<Record<AgentKind, AgentUsage>> // each agent's last reading with windows, credits or spend
   models: Record<string, Listing> // agent.models by "agent/project"
-  fails: Record<string, number> // failed reads in a row, by what: settings, status, usage/<agent>, models/<agent/project>
+  fails: Record<string, number> // failed reads in a row, by what: usage/<agent>, models/<agent/project>
   okAt: Record<string, number> // when each last answered
 }
+// What each read of scope.ts readHost answers: settings.get, kit.status's kits, kit.list (on the kits' source,
+// kitSource), host.status.
+export type Reads = { settings: SettingsView; kits: HostKit[]; kitLib: Result<'kit.list'>; status: HostStatus }
+export type ReadKind = keyof Reads
+// A read's answer: v, the last one, kept while a later read fails (till FAILS or STALE_MS); err, the last failure;
+// n, the read whose v shows (an older read's answer lands nowhere); asking, the reads under way; at, when v landed;
+// fails, failed reads in a row.
+export type Answer<T> = { v: T | null; err: string; n: number; asking: number; at: number; fails: number }
+const NONE: Answer<never> = { v: null, err: '', n: 0, asking: 0, at: 0, fails: 0 }
 // An agent's listing: models null till one landed; error: a failure while none did; until: when to ask again;
 // asking: a read went out and its answer has not landed.
 export type Listing = {
@@ -70,10 +68,8 @@ type HostsActions = {
   unwatch: Reduce<One>
   system: Reduce<{ host: string; s?: HostSystem; err?: string }>
   procs: Reduce<{ host: string; p?: HostProcs; err?: string }>
-  settings: Reduce<{ host: string; n: number; v?: SettingsView; err?: string; at: number }>
-  kits: Reduce<{ host: string; n: number; v?: HostKit[]; at: number }>
-  kitLib: Reduce<{ host: string; n: number; v?: Result<'kit.list'>; err?: string; at: number }>
-  status: Reduce<{ host: string; n: number; v?: HostStatus; err?: string; at: number }>
+  ask: Reduce<{ host: string; kind: ReadKind }> // a read went out
+  answer: Reduce<{ host: string; kind: ReadKind; n: number; v?: Reads[ReadKind]; err?: string; at: number }>
   updates: Reduce<{ host: string; v: Result<'tool.updates'> }>
   usage: Reduce<{ host: string; agent: AgentKind; u: AgentUsage; at: number }>
   models: Reduce<{
@@ -105,18 +101,7 @@ const BLANK: HostEntry = {
   procs: null,
   procsLoad: [],
   procsErr: '',
-  settings: null,
-  settingsErr: '',
-  settingsN: 0,
-  kits: null,
-  kitsN: 0,
-  kitLib: null,
-  kitLibErr: '',
-  kitLibN: 0,
-  status: null,
-  statusErr: '',
-  statusN: 0,
-  statusAt: 0,
+  reads: {},
   updates: null,
   usage: {},
   usageGood: {},
@@ -127,14 +112,6 @@ const BLANK: HostEntry = {
 // What a host answered, gone when it drops: a disconnected host shows as one (its settings and status say so, as a
 // read of them would), never with its last answers.
 const NO_ANSWERS: Partial<HostEntry> = {
-  settings: null,
-  settingsErr: '',
-  kits: null,
-  kitLib: null,
-  kitLibErr: '',
-  status: null,
-  statusErr: '',
-  statusAt: 0,
   updates: null,
   usage: {},
   usageGood: {},
@@ -162,17 +139,29 @@ const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<Host
   e.up === up && e !== BLANK
     ? {}
     : up
-      ? { up, downSince: 0, settingsErr: '', statusErr: '' }
+      ? {
+          up,
+          downSince: 0,
+          reads: mapReads(e.reads, (k, a) => (k === 'settings' || k === 'status' ? { ...a, err: '' } : a)),
+        }
       : {
           ...NO_LOAD.system,
           ...NO_LOAD.procs,
           ...NO_ANSWERS,
-          settingsErr: downText(name),
-          statusErr: downText(name),
-          kitLibErr: downText(name), // the kits page says the source is off, not a blank library
+          // the reads under way stay counted, an older read still lands nowhere; the kits page says the source is off, not a blank library
+          reads: mapReads(e.reads, (k, a) => ({
+            ...NONE,
+            n: a.n,
+            asking: a.asking,
+            err: k === 'kits' ? '' : downText(name),
+          })),
           up,
           downSince: e.up ? at : e.downSince,
         }
+
+const READ_KINDS: ReadKind[] = ['settings', 'kits', 'kitLib', 'status']
+const mapReads = (r: HostEntry['reads'], f: (k: ReadKind, a: Answer<unknown>) => Answer<unknown>) =>
+  Object.fromEntries(READ_KINDS.map((k) => [k, f(k, r[k] ?? NONE)])) as HostEntry['reads']
 
 const put = (s: HostsState, host: string, f: (e: HostEntry) => Partial<HostEntry> | undefined) => {
   const e = s.by[host] ?? BLANK,
@@ -252,37 +241,24 @@ export const hosts = defineDomain('hosts', [], {
             : { procsErr: err ?? '' },
       ),
     ),
-    settings: reduce((s, { input: { host, n, v, err, at } }) =>
+    ask: reduce((s, { input: { host, kind } }) =>
       put(s, host, (e) => {
-        if (off(e) || n <= e.settingsN) return undefined
-        if (v) return { settings: v, settingsErr: '', settingsN: n, ...answered(e, 'settings', at) }
-        const { fails, drop } = failed(e, 'settings', at)
-        return { settingsErr: err ?? '', fails, ...(drop && { settings: null }) }
+        const a = e.reads[kind] ?? NONE
+        return { reads: { ...e.reads, [kind]: { ...a, asking: a.asking + 1 } } }
       }),
     ),
-    // kit.status of a host, kept as its settings are; a failure only counts (the kits page shows none for it)
-    kits: reduce((s, { input: { host, n, v, at } }) =>
+    // an answer after a later read's or after its host dropped lands nowhere; a failure only counts unless its known
+    // answer goes (FAILS, STALE_MS)
+    answer: reduce((s, { input: { host, kind, n, v, err, at } }) =>
       put(s, host, (e) => {
-        if (off(e) || n <= e.kitsN) return undefined
-        if (v) return { kits: v, kitsN: n, ...answered(e, 'kits', at) }
-        const { fails, drop } = failed(e, 'kits', at)
-        return { fails, ...(drop && { kits: null }) }
-      }),
-    ),
-    kitLib: reduce((s, { input: { host, n, v, err, at } }) =>
-      put(s, host, (e) => {
-        if (off(e) || n <= e.kitLibN) return undefined
-        if (v) return { kitLib: v, kitLibErr: '', kitLibN: n, ...answered(e, 'kitLib', at) }
-        const { fails, drop } = failed(e, 'kitLib', at)
-        return { kitLibErr: err ?? '', fails, ...(drop && { kitLib: null }) }
-      }),
-    ),
-    status: reduce((s, { input: { host, n, v, err, at } }) =>
-      put(s, host, (e) => {
-        if (off(e) || n <= e.statusN) return undefined
-        if (v) return { status: v, statusErr: '', statusN: n, statusAt: at, ...answered(e, 'status', at) }
-        const { fails, drop } = failed(e, 'status', at)
-        return { statusErr: err ?? '', fails, ...(drop && { status: null, statusAt: 0 }) }
+        const was = e.reads[kind] ?? NONE,
+          a = { ...was, asking: Math.max(0, was.asking - 1) }
+        const to = (x: Answer<unknown>) => ({ reads: { ...e.reads, [kind]: x } })
+        if (off(e) || n <= was.n) return was.asking ? to(a) : undefined
+        if (v) return to({ ...a, v, err: '', n, at, fails: 0 })
+        const fails = a.fails + 1,
+          drop = fails >= FAILS || at - a.at > STALE_MS
+        return to({ ...a, err: err ?? '', fails, ...(drop && { v: null }) })
       }),
     ),
     updates: reduce((s, { input: { host, v } }) => put(s, host, (e) => (off(e) ? undefined : { updates: v }))),
