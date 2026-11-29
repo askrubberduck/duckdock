@@ -3,7 +3,7 @@ import { useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { accountLine, loginHow, signIn } from '../../client/agent-login.ts'
-import { findBrowser, type Ask as LoginAsk } from '../../client/hostlogin.ts'
+import { findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from '../../client/hostlogin.ts'
 import { loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
 import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
 import { nativeCmd, type LoginKind, loginArgv, loginName, logoutArgv, mcpLoginArgv } from '../../client/native.ts'
@@ -133,10 +133,12 @@ export function useAway(m: AwayModel) {
         )
       code = s.code
       if (how === 'browser' && !opened) ((opened = true), void openUrl(s.url))
-      const open = () => (
-        void openUrl(s.url).then((ok) => ok || notify(t('tui.openFailed', { url: s.url }))),
-        ended.promise
+      // h through a remote host (its browser here, proxied: the page sees the host), o this machine's browser
+      const ways = linkWays(
+        s.url,
+        host !== 'local' && findBrowser() ? () => run(hostBrowse(host, s.url, undefined, loginLog)) : undefined,
       )
+      const pick = (go: () => unknown) => () => (go(), ended.promise)
       show({
         k: 'choose',
         title,
@@ -148,9 +150,14 @@ export function useAway(m: AwayModel) {
           '',
           t('signin.wait'),
         ].join('\n'),
-        opts: { o: open, ...(s.code && { c: () => (void copyText(s.code!), ended.promise) }), x: stop },
+        opts: {
+          ...(ways.h && { h: pick(ways.h) }),
+          o: pick(ways.b),
+          ...(s.code && { c: pick(() => void copyText(s.code!)) }),
+          x: stop,
+        },
         onClose: hide,
-        hint: t(s.code ? 'tui.signinKeysCode' : 'tui.signinKeys'),
+        hint: t(`tui.signinKeys${s.code ? 'Code' : ''}${ways.h ? 'Host' : ''}`, { host }),
         at: Date.now(),
       })
       if (hidden) keep(true) // its row's code
@@ -163,23 +170,33 @@ export function useAway(m: AwayModel) {
       call(host, 'host.status', {}).catch(() => null),
       kind === 'gh' ? null : readSettings(call, host).catch(() => null),
     ])
-    const cmd = loginArgv(kind, hs?.host, st?.tools[kind]?.path, device),
-      m = readOpenLinks(),
+    const cmd = loginArgv(kind, hs?.host, st?.tools[kind]?.path, device)
+    return relayed(l, host, loginName(kind), (relay) => loggedIn(host, kind, cmd, relay))
+  }
+  // A CLI login's pages (an agent's, an MCP server's): opened as the prefs say, else asked first (l: the ask's place,
+  // taken before any await). h through the host, a remote one's only.
+  function relayed(
+    l: ReturnType<typeof later>,
+    host: string,
+    agent: string,
+    go: (relay: LoginAsk) => Promise<unknown>,
+  ) {
+    const m = readOpenLinks(),
       remote = host !== 'local',
       h = remote && !!findBrowser()
     const via =
       (how: 'h' | 'b' | 'c'): LoginAsk =>
       (u, viaHost) =>
         void linkWays(u, () => viaHost().catch((e) => notify(`✕ ${(e as Error)?.message ?? e}`)))[how]?.()
-    if (m !== 'ask') return loggedIn(host, kind, cmd, via(m === 'host' && remote ? 'h' : 'b'))
-    const go = (how: 'h' | 'b' | 'c') => () => run(loggedIn(host, kind, cmd, via(how)))
+    if (m !== 'ask') return go(via(m === 'host' && remote ? 'h' : 'b'))
+    const pick = (how: 'h' | 'b' | 'c') => () => run(go(via(how)))
     l.open({
       k: 'choose',
       up: l.up,
       at: Date.now(),
-      text: t('tui.loginAsk', { agent: loginName(kind), host }),
+      text: t('tui.loginAsk', { agent, host }),
       hint: t(h ? 'tui.openKeys' : 'tui.openKeysLocal', { host }),
-      opts: { ...(h && { h: go('h') }), b: go('b'), c: go('c') },
+      opts: { ...(h && { h: pick('h') }), b: pick('b'), c: pick('c') },
     })
   }
   async function loggedIn(host: string, kind: LoginKind, argv: string[], relay?: LoginAsk) {
@@ -191,26 +208,20 @@ export function useAway(m: AwayModel) {
   }
 
   // An MCP server's sign-in (Session.mcp's auth) by the chat's agent CLI, in this terminal in its workspace, its pages
-  // opened as the prefs say (a browser here when they ask); signed in, the running agent starts that server again.
+  // opened as the prefs say (relayed); signed in, the running agent starts that server again.
   async function mcpLogin(host: string, s: Session, server: string) {
+    const l = later()
     const [st, hs] = await Promise.all([
       call(host, 'host.status', {}).catch(() => null),
       readSettings(call, host).catch(() => null),
     ])
-    const argv = mcpLoginArgv(s.agent, hs?.host, s.workspace.dir, server, st?.tools[s.agent]?.path),
-      how = readOpenLinks() === 'host' && host !== 'local' ? 'h' : 'b'
-    let code = -1
-    await suspended(
-      async () =>
-        void (code = await client.interactive(
-          host,
-          argv,
-          (u, viaHost) =>
-            void linkWays(u, () => viaHost().catch((e) => notify(`✕ ${(e as Error)?.message ?? e}`)))[how]?.(),
-        )),
-    )
-    if (code !== 0) return notify(`✕ ${t('mcp.loginFailed', { server, host, code })}`)
-    await call(host, 'session.mcpRestart', { session: s.id, server }).catch((e: Error) => notify(`✕ ${e.message}`))
+    const argv = mcpLoginArgv(s.agent, hs?.host, s.workspace.dir, server, st?.tools[s.agent]?.path)
+    return relayed(l, host, server, async (relay) => {
+      let code = -1
+      await suspended(async () => void (code = await client.interactive(host, argv, relay)))
+      if (code !== 0) return notify(`✕ ${t('mcp.loginFailed', { server, host, code })}`)
+      await call(host, 'session.mcpRestart', { session: s.id, server }).catch((e: Error) => notify(`✕ ${e.message}`))
+    })
   }
 
   // A logout row in the host popup: its CLI's logout in this terminal (opencode and gh pick the account there).
