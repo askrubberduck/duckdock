@@ -19,6 +19,8 @@ export function useLoadout(m: LoadoutModel) {
   // Loadout: the prefs file shared with the app (client/prefs.ts).
   const [slots, setSlots] = useState(() => readLoadout(PREFS, (e) => queueMicrotask(() => logActivity(e)))) // not mid-render
   const [statusFields, setStatusFields] = useState(() => readStatusLine()) // the chat's status line (/statusline)
+  const artsOn = () => readLabs().includes('artifacts')
+  const [artsLab, setArtsLab] = useState(artsOn) // the Labs' artifacts: read on each prefs change, not each render
   // Factory's lab turned off elsewhere (the app, another TUI): its popup, and any it opened, close.
   const inFactory = (p?: Pop | null): boolean =>
     !!p && ((p.k === 'menu' && (p.kind === 'factory' || p.kind === 'facSettings')) || inFactory(p.up))
@@ -28,6 +30,7 @@ export function useLoadout(m: LoadoutModel) {
         setSlots(readLoadout(PREFS, logActivity))
         bell.current = readNotify()
         setStatusFields(readStatusLine())
+        setArtsLab(artsOn())
         if (!readLabs().includes('factory') && inFactory(popRef.current)) setPop(null)
       }),
     [],
@@ -88,6 +91,6 @@ export function useLoadout(m: LoadoutModel) {
     setPop(m?.k === 'menu' ? { ...m, back: f } : f)
   }
 
-  return { slots, statusFields, setStatusFields, modelTarget, slotLabel, setModel, setOptionInForm }
+  return { slots, statusFields, setStatusFields, artsLab, modelTarget, slotLabel, setModel, setOptionInForm }
 }
 export type Loadout = ReturnType<typeof useLoadout>

@@ -2958,6 +2958,9 @@ export const en = {
     'Visual maps (floorplan and others) at the gate, on acceptance and in any workspace: a Views section in project settings, a button named after the view, v in the TUI.',
   'labs.vault': 'Vault',
   'labs.vault.note': 'Secrets and files duckdock places on hosts: the Environment page in Settings, /env in the TUI.',
+  'labs.artifacts': 'Artifacts',
+  'labs.artifacts.note':
+    'The documents agents make for you: the Artifacts tab in the panel, a card in the chat, the list in the TUI. Off: no chat gets the tool to publish one.',
   'factory.title': 'Factory',
   'factory.tab.floor': 'Floor',
   'factory.tab.board': 'Board',

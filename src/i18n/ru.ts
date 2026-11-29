@@ -2976,6 +2976,9 @@ export const ru: Record<keyof typeof en, string> = {
   'labs.vault': 'Хранилище',
   'labs.vault.note':
     'Секреты и файлы, которые duckdock кладёт на хосты: страница «Окружение» в настройках, /env в TUI.',
+  'labs.artifacts': 'Артефакты',
+  'labs.artifacts.note':
+    'Документы, которые агенты делают для вас: вкладка «Артефакты» в панели, карточка в чате, список в TUI. Выключено: ни один чат не получает инструмент для их публикации.',
   'factory.title': 'Фабрика',
   'factory.tab.floor': 'Цех',
   'factory.tab.board': 'Доска',

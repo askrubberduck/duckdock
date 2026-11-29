@@ -567,7 +567,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       mods().refreshLimits(host)
       return v
     },
-    'settings.labs': (host, p) => (labs.set(host, p.board), mods().refeed(host), {}),
+    'settings.labs': (host, p) => (labs.set(host, p.board), mods().refeed(host), {}), // the mock has no agent: artifacts pass
     'settings.dock': (host, p) => {
       const d = parse(dockSettings, p.dock, 'dock') // server.ts dispatch's parse
       dock.set(host, d)

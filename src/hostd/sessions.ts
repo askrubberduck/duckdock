@@ -35,7 +35,7 @@ import { createWorkspaces } from './sessions-workspaces.ts'
 import type { Broadcast, Settings } from './settings.ts'
 
 type Mcp = {
-  spec(session: SessionId, write: boolean, feed?: boolean): AdapterStart['mcp'] // feed: the feed's tools
+  spec(session: SessionId, write: boolean, feed?: boolean, artifacts?: boolean): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   before?(session: SessionId, input: unknown, ask: string): Promise<TicketBefore | 'busy' | null>

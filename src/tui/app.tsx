@@ -342,7 +342,9 @@ export function App({ deps }: { deps: AppDeps }) {
     questing: prompts.questing,
   })
   const { at, cur, pop, setPop, pickChat, setWsPick, ctx, also, view, focus } = nav
-  const arts = useArtifacts(client, view === 'ws' ? at?.h.name : undefined, at?.w ?? undefined)?.v ?? undefined // the workspace view's
+  // the workspace view's, while the Labs' artifacts are on
+  const arts =
+    useArtifacts(client, view === 'ws' && loadout.artsLab ? at?.h.name : undefined, at?.w ?? undefined)?.v ?? undefined
   useLastOpen(
     lastStore,
     at?.w ? { host: at.h.name, ws: at.w.id, ...(cur && { chat: cur.session.id }) } : null,
@@ -1161,6 +1163,7 @@ export function App({ deps }: { deps: AppDeps }) {
             cleared: chat.cleared,
             evs: chat.evs,
             lane: chat.lane,
+            artsLab: loadout.artsLab,
             turns: chat.turns,
             open: chat.open,
             opened: chat.opened,

@@ -99,6 +99,8 @@ export type StepLive = {
 export const StepsLive = createContext<StepLive | undefined>(undefined)
 // The open chat's factory item (its lane's): where a dispute stands (disputeState).
 export const LineItem = createContext<Pick<FactoryItem, 'dispute'> | undefined>(undefined)
+// The Labs' artifacts, as App read them on the last prefs change: a context, so a memo'd entry follows a toggle.
+export const ArtifactsLab = createContext(false)
 // A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
 export const chatNear = (near: string, id: string) =>
   state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id)
@@ -590,6 +592,7 @@ export const Entry = memo(
     planOpen?: boolean // a plan mirror's block shown (planKey)
   }): ReactNode {
     const item = useContext(LineItem),
+      arts = useContext(ArtifactsLab),
       own = openKey(i)
     if (i.k === 'thread') {
       // a run of board posts with one chat (DD-178): one line; open, its posts and wakes as they show alone
@@ -1566,6 +1569,7 @@ export const Entry = memo(
           </text>
         )
       case 'artifact':
+        if (!arts) return null // the Labs' artifacts off: no line
         return (
           <text
             marginTop={1}

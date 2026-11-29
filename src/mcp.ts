@@ -252,6 +252,7 @@ export const listed = (
   role = false,
   product = false,
   board = false, // the Labs' board (DUCKDOCK_MCP_BOARD): off, no feed_post or feed_read
+  artifacts = false, // the Labs' artifacts (DUCKDOCK_MCP_ARTIFACTS): off, no artifact_publish
 ) => [
   ...(tickets ? TOOLS : [])
     .filter((t) => write || (MCP_READ_TOOLS as readonly string[]).includes(t.name))
@@ -272,6 +273,7 @@ export const listed = (
     : CHAT_TOOLS
   )
     .filter((t) => board || !(BOARD_TOOL_NAMES as readonly string[]).includes(t.name))
+    .filter((t) => artifacts || t.name !== 'artifact_publish')
     .map((t) => ({
       ...t,
       annotations: { readOnlyHint: (MCP_READ_TOOLS as readonly string[]).includes(t.name), openWorldHint: false },
@@ -448,7 +450,8 @@ export async function main() {
     doc = process.env.DUCKDOCK_MCP_DOC === '1',
     role = process.env.DUCKDOCK_MCP_ROLE === '1',
     product = process.env.DUCKDOCK_MCP_PRODUCT === '1',
-    board = process.env.DUCKDOCK_MCP_BOARD === '1'
+    board = process.env.DUCKDOCK_MCP_BOARD === '1',
+    artifacts = process.env.DUCKDOCK_MCP_ARTIFACTS === '1'
   const home = process.env.DUCKDOCK_HOME ?? (await import('./hostd/db.ts')).duckdockHome()
   const rpc = hostd(join(home, 'hostd.sock'))
   const out = (m: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
@@ -480,13 +483,15 @@ export async function main() {
         return ok({})
       case 'tools/list': // io input: no additionalProperties false, other keys pass as at hostd
         return ok({
-          tools: listed(write, tickets, reviewer, builder, doc, role, product, board).map(({ args, ...t }) => ({
-            ...t,
-            inputSchema: (({ $schema: _, ...j }) => j)(z.toJSONSchema(args, { io: 'input' })),
-          })),
+          tools: listed(write, tickets, reviewer, builder, doc, role, product, board, artifacts).map(
+            ({ args, ...t }) => ({
+              ...t,
+              inputSchema: (({ $schema: _, ...j }) => j)(z.toJSONSchema(args, { io: 'input' })),
+            }),
+          ),
         })
       case 'tools/call': {
-        const t = listed(write, tickets, reviewer, builder, doc, role, product, board).find(
+        const t = listed(write, tickets, reviewer, builder, doc, role, product, board, artifacts).find(
           (x) => x.name === m.params?.name,
         )
         if (!t) return out({ id: m.id, error: { code: -32602, message: `unknown tool ${m.params?.name}` } })

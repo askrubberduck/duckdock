@@ -1049,6 +1049,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     agentOn: (a: AgentKind) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
     boardOn: () => db.settings('labs').board === true,
+    // The Labs' artifacts, as the client sent it: off, no chat gets artifact_publish, and a publish is refused.
+    artifactsOn: () => db.settings('labs').artifacts === true,
     hostFeed: () => host().feed !== false, // HostSettings.feed: off, every chat of this host is out of the feed
     feedRelays: () => feedRelays(host().feed), // HostSettings.feed 'local': the hub carries no post out or in
     // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
@@ -1128,7 +1130,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     setLabs(p: Params<'settings.labs'>) {
       const was = db.settings('labs').board === true
-      put('labs', { board: p.board })
+      put('labs', { board: p.board, artifacts: p.artifacts })
       if (p.board && !was) board.on()
       if (p.board !== was) board.moved()
       return {}

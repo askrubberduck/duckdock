@@ -423,8 +423,9 @@ export function createClient(
     let dockError: string | undefined
     const syncDock = latest(async () => {
       // The Labs hostd acts on, with or without a readable dock.json; sent beside the layer, not before its answer.
-      const labs = rpc('settings.labs', { board: readLabs().includes('board') }).catch((e: unknown) =>
-        log?.(`${name}: labs not synced: ${(e as Error)?.message ?? e}`),
+      const on = readLabs()
+      const labs = rpc('settings.labs', { board: on.includes('board'), artifacts: on.includes('artifacts') }).catch(
+        (e: unknown) => log?.(`${name}: labs not synced: ${(e as Error)?.message ?? e}`),
       )
       const d = dock!()
       if (!d) return void log?.(`${name}: no readable dock.json: app settings not sent`) // a missing or unparseable file wipes nothing
