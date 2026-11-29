@@ -1994,6 +1994,7 @@ export const en = {
   'ports.pid': 'pid {pid}',
   'ports.open': 'Open',
   'ports.copy': 'Copy',
+  'ports.listening': 'Script {name} listens on :{port}',
   'ports.viaHost': 'Host {host}. Open forwards the port to this machine over ssh -L.',
   'dock.scripts': 'scripts',
   'dock.newTerm': 'New terminal',

@@ -4,6 +4,7 @@ import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect } from 'react'
 
+import { t } from '../i18n/index.ts'
 import type { AgentKind, AgentOption, AgentUsage, ModelInfo, ProjectId, WorkspaceId } from '../protocol.ts'
 import { board } from './board-domain.ts'
 import {
@@ -17,10 +18,11 @@ import {
   type Reads,
 } from './host-domain.ts'
 import { lists } from './lists-domain.ts'
-import { wsPorts } from './ports.ts'
+import { portUrl, wsPorts } from './ports.ts'
+import { scriptPorts } from './script-ports.ts'
 import { msg, type Client } from './types.ts'
 
-export const scope = createScope({ name: 'client', domains: [hosts, lists, board] })
+export const scope = createScope({ name: 'client', domains: [hosts, lists, board, scriptPorts] })
 export const { useDomainValue } = createScopeHooks(scope)
 
 // An emit fails only on a reducer's bug; the TUI must not write to the terminal, so it is dropped.
@@ -178,4 +180,24 @@ export function useSettings(call: Client['call'], host: string, connected: boole
     err: s.by[host]?.reads.settings?.err ?? '',
   }))
   return { v, err: v ? '' : err }
+}
+
+// A script this client started: its first listening port within a minute is said, with Open (script-ports.ts).
+export const waitPort = (host: string, ws: WorkspaceId, name: string) =>
+  scope.emit('scriptPorts.started', { host, ws, name, at: Date.now() }).catch(report)
+// The frontend's toast for each heard port (store.ts notifyAct, passed in: store imports this module); open: the link
+// as this frontend opens a host's.
+export function useScriptPorts(
+  say: (text: string, level: 'ok', label: string, run: () => void) => void,
+  open: (url: string, host: string) => void,
+) {
+  const heard = useDomainValue('scriptPorts', (s) => s.heard)
+  useEffect(() => {
+    if (!heard.length) return
+    for (const x of heard)
+      say(t('ports.listening', { name: x.name, port: x.port.port }), 'ok', t('ports.open'), () =>
+        open(portUrl(x.port), x.host),
+      )
+    scope.emit('scriptPorts.said', { n: heard.length }).catch(report)
+  }, [heard])
 }

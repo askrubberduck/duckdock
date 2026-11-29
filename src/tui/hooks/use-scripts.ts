@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 
+import { waitPort } from '../../client/scope.ts'
 import { msg, tail, ANSI } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type ScriptState, type WorkspaceId } from '../../protocol.ts'
@@ -83,6 +84,7 @@ export function useScripts(m: ScriptsModel) {
     const host = at.h.name,
       ws = w.id
     const m = s.running && !restart ? 'script.stop' : 'script.run'
+    if (m === 'script.run') void waitPort(host, ws, s.name)
     void run(call(host, m, { workspace: ws, name: s.name }).then(() => loadScripts(host, ws)))
   }
 

@@ -6,6 +6,7 @@ import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
 import { portUrl, portWho } from '../client/ports.ts'
+import { waitPort } from '../client/scope.ts'
 import { ago, ANSI, key, timer, setupText, tail, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
@@ -75,7 +76,11 @@ export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void
           )
           .catch(() => {})
     },
-    run: (name: string) => ws && (show('run'), act(client.call(ws.host, 'script.run', { workspace: ws.id, name }))),
+    run: (name: string) =>
+      ws
+      && (show('run'),
+      void waitPort(ws.host, ws.id, name),
+      act(client.call(ws.host, 'script.run', { workspace: ws.id, name }))),
     stop: (names: string[]) =>
       ws
       && (show('run'),

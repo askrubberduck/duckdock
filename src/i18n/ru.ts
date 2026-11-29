@@ -2004,6 +2004,7 @@ export const ru: Record<keyof typeof en, string> = {
   'ports.pid': 'pid {pid}',
   'ports.open': 'Открыть',
   'ports.copy': 'Копировать',
+  'ports.listening': 'Скрипт {name} слушает :{port}',
   'ports.viaHost': 'Хост {host}. «Открыть» пробрасывает порт на эту машину через ssh -L.',
   'dock.scripts': 'скрипты',
   'dock.newTerm': 'Новый терминал',
