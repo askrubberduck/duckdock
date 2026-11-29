@@ -4,11 +4,18 @@ import { useState } from 'react'
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { accountLine, loginHow, signIn } from '../../client/agent-login.ts'
 import { findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from '../../client/hostlogin.ts'
-import { loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
+import {
+  hostLoginArgv,
+  hostLogoutArgv,
+  hostMcpLoginArgv,
+  loginDone,
+  logoutDone,
+  upgradeCmd,
+} from '../../client/install.ts'
 import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
-import { nativeCmd, type LoginKind, loginArgv, loginName, logoutArgv, mcpLoginArgv } from '../../client/native.ts'
+import { nativeCmd, type LoginKind, loginName } from '../../client/native.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
-import { readSettings, refreshStatus, loadUpdates } from '../../client/scope.ts'
+import { refreshStatus, loadUpdates } from '../../client/scope.ts'
 import { flushSeen, notify } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { hide } from '../../client/update-offer.ts'
@@ -166,11 +173,7 @@ export function useAway(m: AwayModel) {
   async function login(host: string, kind: LoginKind, device = false) {
     if (isAgent(kind) && AGENT_TRAITS[kind].hostLogin) return hostSignIn(host, kind, device)
     const l = later() // the ask under the host popup
-    const [st, hs] = await Promise.all([
-      call(host, 'host.status', {}).catch(() => null),
-      kind === 'gh' ? null : readSettings(call, host).catch(() => null),
-    ])
-    const cmd = loginArgv(kind, hs?.host, st?.tools[kind]?.path, device)
+    const cmd = await hostLoginArgv(call, host, kind, device)
     return relayed(l, host, loginName(kind), (relay) => loggedIn(host, kind, cmd, relay))
   }
   // A CLI login's pages (an agent's, an MCP server's): opened as the prefs say, else asked first (l: the ask's place,
@@ -211,11 +214,7 @@ export function useAway(m: AwayModel) {
   // opened as the prefs say (relayed); signed in, the running agent starts that server again.
   async function mcpLogin(host: string, s: Session, server: string) {
     const l = later()
-    const [st, hs] = await Promise.all([
-      call(host, 'host.status', {}).catch(() => null),
-      readSettings(call, host).catch(() => null),
-    ])
-    const argv = mcpLoginArgv(s.agent, hs?.host, s.workspace.dir, server, st?.tools[s.agent]?.path)
+    const argv = await hostMcpLoginArgv(call, host, s.agent, s.workspace.dir, server)
     return relayed(l, host, server, async (relay) => {
       let code = -1
       await suspended(async () => void (code = await client.interactive(host, argv, relay)))
@@ -226,15 +225,10 @@ export function useAway(m: AwayModel) {
 
   // A logout row in the host popup: its CLI's logout in this terminal (opencode and gh pick the account there).
   async function logout(host: string, kind: LoginKind) {
-    const [st, hs] = await Promise.all([
-      call(host, 'host.status', {}).catch(() => null),
-      kind === 'gh' ? null : readSettings(call, host).catch(() => null),
-    ])
+    const argv = await hostLogoutArgv(call, host, kind)
     const agent = loginName(kind)
     let code = -1
-    await suspended(
-      async () => void (code = await client.interactive(host, logoutArgv(kind, hs?.host, st?.tools[kind]?.path))),
-    )
+    await suspended(async () => void (code = await client.interactive(host, argv)))
     const r = await logoutDone(client, host, kind, code)
     notify(r === 'ok' ? t('logout.ok', { agent, host }) : `✕ ${t(`logout.${r}`, { agent, host, code })}`)
   }

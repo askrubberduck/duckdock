@@ -1,7 +1,9 @@
 import { BREW_PATH, type Hidden, quiet } from '../install-cmd.ts'
-// A client's side of installs (the commands are install-cmd.ts): duckdock's own update on the app's machine, and what
-// a login or logout left.
-import { loginAuth, type LoginKind } from './native.ts'
+// A client's side of installs (the commands are install-cmd.ts): duckdock's own update on the app's machine, a
+// login's, logout's or MCP login's argv on a host, and what a login or logout left.
+import type { AgentKind } from '../protocol.ts'
+import { loginArgv, loginAuth, type LoginKind, logoutArgv, mcpLoginArgv } from './native.ts'
+import { loadStatus, readSettings } from './scope.ts'
 import type { Client } from './types.ts'
 
 // duckdock's own update (SelfUpdate.brew), on the app's machine. The tap fetched first: brew's own auto-update can
@@ -15,6 +17,40 @@ export const upgradeCmd = (brew: 'cask' | 'formula', { hidden }: Hidden = {}) =>
     ],
     hidden,
   )
+
+// A CLI's argv on a host: its path there (host.status) and the agent's home dir (settings.get; gh has none). A failed
+// read runs the bare name without env.
+async function onHost(call: Client['call'], host: string, kind: LoginKind) {
+  const [st, hs] = await Promise.all([
+    loadStatus(call, host).catch(() => null),
+    kind === 'gh' ? null : readSettings(call, host).catch(() => null),
+  ])
+  return { s: hs?.host, exe: st?.tools[kind]?.path }
+}
+export async function hostLoginArgv(
+  call: Client['call'],
+  host: string,
+  kind: LoginKind,
+  device = false,
+  target?: string,
+) {
+  const { s, exe } = await onHost(call, host, kind)
+  return loginArgv(kind, s, exe, device, target)
+}
+export async function hostLogoutArgv(call: Client['call'], host: string, kind: LoginKind, target?: string) {
+  const { s, exe } = await onHost(call, host, kind)
+  return logoutArgv(kind, s, exe, target)
+}
+export async function hostMcpLoginArgv(
+  call: Client['call'],
+  host: string,
+  agent: AgentKind,
+  dir: string,
+  server: string,
+) {
+  const { s, exe } = await onHost(call, host, agent)
+  return mcpLoginArgv(agent, s, dir, server, exe)
+}
 
 // Signed in or not, null when unknown: one provider (target) by its saved credential in a fresh agent.providers, else
 // the agent's login in host.status.

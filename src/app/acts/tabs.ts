@@ -3,10 +3,17 @@
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
-import { loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
+import {
+  hostLoginArgv,
+  hostLogoutArgv,
+  hostMcpLoginArgv,
+  loginDone,
+  logoutDone,
+  upgradeCmd,
+} from '../../client/install.ts'
 import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
-import { loginArgv, loginName, logoutArgv, mcpLoginArgv, nativeCmd, type LoginKind } from '../../client/native.ts'
-import { readSettings, refreshStatus, loadUpdates } from '../../client/scope.ts'
+import { loginName, nativeCmd, type LoginKind } from '../../client/native.ts'
+import { refreshStatus, loadUpdates } from '../../client/scope.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, notify, notifyAct, notifyError, type Key } from '../../client/store.ts'
 import { byHand, hide } from '../../client/update-offer.ts'
@@ -110,16 +117,13 @@ export function tabActs(deps: TabDeps) {
       return deps.setSignin({ host, agent: kind, ...(device && { device }) })
     deps.setOverlay(null)
     if (isRemote) return notify(t('devices.refused', { what: `${loginName(kind)} login` }), 'error') // a terminal tab
-    const [st, hs] = await Promise.all([
-      deps.call(host, 'host.status', {}).catch(() => null),
-      kind === 'gh' ? null : readSettings(deps.call, host).catch(() => null),
-    ])
+    const argv = await hostLoginArgv(deps.call, host, kind, device, target)
     const agent = loginName(kind)
     const id = openTab({
       k: null,
       host,
       title: ['tab.login', { agent, host }],
-      argv: loginArgv(kind, hs?.host, st?.tools[kind]?.path, device, target),
+      argv,
       relay: true,
       // A failed login keeps its tab, whose output is the only diagnostics. Closing the tab kills the login; serve
       // still reports that exit, which is not a result (tabsRef: the closure's tabs are stale).
@@ -142,16 +146,13 @@ export function tabActs(deps: TabDeps) {
   async function logout(host: string, kind: LoginKind, target?: string) {
     deps.setOverlay(null)
     if (isRemote) return notify(t('devices.refused', { what: `${loginName(kind)} logout` }), 'error') // a terminal tab
-    const [st, hs] = await Promise.all([
-      deps.call(host, 'host.status', {}).catch(() => null),
-      kind === 'gh' ? null : readSettings(deps.call, host).catch(() => null),
-    ])
+    const argv = await hostLogoutArgv(deps.call, host, kind, target)
     const agent = loginName(kind)
     const id = openTab({
       k: null,
       host,
       title: ['tab.logout', { agent, host }],
-      argv: logoutArgv(kind, hs?.host, st?.tools[kind]?.path, target),
+      argv,
       onExit: (code) =>
         run(
           (async () => {
@@ -287,15 +288,12 @@ export function tabActs(deps: TabDeps) {
   // starts that server again. A failed one keeps its tab, as a login's.
   async function mcpLogin(host: string, s: Session, server: string) {
     if (isRemote) return notify(t('devices.refused', { what: `${s.agent} mcp login` }), 'error') // a terminal tab
-    const [st, hs] = await Promise.all([
-      deps.call(host, 'host.status', {}).catch(() => null),
-      readSettings(deps.call, host).catch(() => null),
-    ])
+    const argv = await hostMcpLoginArgv(deps.call, host, s.agent, s.workspace.dir, server)
     const id = openTab({
       k: null,
       host,
       title: ['tab.mcpLogin', { server, host }],
-      argv: mcpLoginArgv(s.agent, hs?.host, s.workspace.dir, server, st?.tools[s.agent]?.path),
+      argv,
       relay: true,
       onExit: (code) => {
         if (code !== 0) return
