@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
+import type { CheckStep } from '../client/deploy.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { all, settle } from './factory-harness.tsx'
@@ -12,13 +13,18 @@ import { text } from './phone-harness.tsx'
 import { PrepHost } from './prep-host.tsx'
 import { Term } from './term.tsx'
 
-const ok = (step: keyof Checks, detail = '') => ({ step, state: 'ok' as const, detail })
+const ok = (step: keyof Checks, detail = '', more?: Partial<CheckStep>) => ({
+  step,
+  state: 'ok' as const,
+  detail,
+  ...more,
+})
 const check: Checks = {
-  resolve: ok('resolve', 'deploy@10.0.9.40:22'),
-  connect: ok('connect', '1000'),
+  resolve: ok('resolve', 'deploy@10.0.9.40:22', { user: 'deploy', hostname: '10.0.9.40' }),
+  connect: ok('connect', '1000', { root: false }),
   platform: ok('platform', 'Linux x86_64'),
   hostd: ok('hostd'),
-  admin: ok('admin', 'pass'),
+  admin: ok('admin', 'pass', { admin: 'pass' }),
 }
 
 // "From ~/.ssh/config, installation only": the system session installs the kit's packages alone (no user, sudo or
@@ -204,7 +210,7 @@ test('Prepare server as root: a work user with a new key of its own, the key mad
       alias: 'box',
       target: { alias: 'box' },
       base: async () => 'Host box',
-      check: { ...check, connect: ok('connect', '0'), admin: ok('admin', 'root') },
+      check: { ...check, connect: ok('connect', '0', { root: true }), admin: ok('admin', 'root', { admin: 'root' }) },
       login: 'root',
       identity: '~/.ssh/id_ed25519',
       add: async (o) => void added.push(o),

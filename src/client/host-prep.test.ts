@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { authKeyUpload, type PrepOpts, prepCommand } from './host-prep.ts'
+import { authKeyUpload, type PrepOpts, prepCommand, prepPrompts, prepSteps } from './host-prep.ts'
 
 const SCRIPT = join(import.meta.dir, 'host-prep.sh')
 const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHostPrepTestKey'
@@ -85,6 +85,40 @@ test('a bad value runs nothing', () => {
   expect(root.out).toContain('system account')
   expect(root.log).toBe('')
   expect(existsSync(kept)).toBe(false)
+})
+
+// The steps sent and the passwords the wizard counts, by host-prep.sh's rules: sudo -v at the start for a login that
+// is no root, passwd in step sudo pass for its target. The host alone knows sudo's rules and /etc/shadow: an upper bound.
+test('prepSteps and prepPrompts follow the script', () => {
+  type Row = [
+    boolean,
+    PrepOpts['steps'],
+    PrepOpts['sudo'],
+    string | undefined,
+    PrepOpts['steps'],
+    boolean,
+    string | null,
+  ]
+  const rows: Row[] = [
+    // root, steps, sudo, user: steps sent, sudo -v asks, passwd for (the login is "me", or "root" for root)
+    [true, ['user', 'sudo'], 'nopass', 'duck', ['user', 'sudo'], false, null],
+    [true, ['user', 'sudo'], 'pass', 'duck', ['user', 'sudo'], false, 'duck'],
+    [true, ['sudo'], 'pass', undefined, ['sudo'], false, 'root'],
+    [true, ['sudo'], 'keep', undefined, [], false, null],
+    [true, ['pkg', 'tailscale'], undefined, undefined, ['pkg', 'tailscale'], false, null],
+    [false, ['pkg'], undefined, undefined, ['pkg'], true, null],
+    [false, ['sudo'], 'pass', undefined, ['sudo'], true, 'me'],
+    [false, ['user', 'sudo'], 'pass', 'duck', ['user', 'sudo'], true, 'duck'],
+    [false, ['user', 'sudo'], 'nopass', 'duck', ['user', 'sudo'], true, null],
+    [false, ['sudo'], 'keep', undefined, [], false, null],
+    [false, ['sudo', 'tailscale'], 'keep', undefined, ['tailscale'], true, null],
+    [false, [], undefined, undefined, [], false, null],
+  ]
+  for (const [root, steps, sudo, user, sent, ask, passwd] of rows) {
+    const o = { steps, sudo, user }
+    expect(prepSteps(o), JSON.stringify(o)).toEqual(sent)
+    expect(prepPrompts(o, root ? 'root' : 'me', root), `${root} ${JSON.stringify(o)}`).toEqual({ sudo: ask, passwd })
+  }
 })
 
 // The command survives the shell that parses it: the script and each arg arrive as sent. The auth key goes only

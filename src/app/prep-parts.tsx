@@ -1,12 +1,13 @@
 /** @jsxImportSource react */
 // Prepare server's parts (prep-host.tsx): the picks of each part, what they make the run do, and each part's screen.
 // The screens are render functions: the window calls them in its own render.
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 
+import { prepPrompts, prepSteps } from '../client/host-prep.ts'
 import { kitSlug, kitSource } from '../client/kit-look.ts'
 import type { RootFix } from '../client/rules-edit.ts'
 import { readKitLib, useDomainValue } from '../client/scope.ts'
-import { SETUP_GROUPS, SETUP_ITEMS, type SetupId, setupKit } from '../client/setup-kit.ts'
+import { dropped, SETUP_GROUPS, SETUP_ITEMS, type SetupId, setupKit } from '../client/setup-kit.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { kitOn } from '../protocol.ts'
@@ -48,7 +49,7 @@ export function usePrepParts({
   claude0: RootFix
 }) {
   const root = rootLogin(check),
-    admin = check.admin?.detail ?? 'none'
+    admin = check.admin?.admin ?? 'none'
   const [parts, setParts] = useState(() => new Set<Part>(root ? ['user', 'sudo', 'kit'] : ['kit']))
   const [cur, setCur] = useState<Part | null>(root ? 'user' : 'kit')
   const [user, setUser] = useState<'create' | 'keep'>(root && add ? 'create' : 'keep')
@@ -88,8 +89,11 @@ export function usePrepParts({
   const kitTaken = P('kit') && !!lib?.kits.some((k) => k.name === kitName)
   const kitBad = P('kit') && (!kitName || kitSlug(kitName) !== kitName || kitTaken)
   const noAdmin = admin === 'none' && (P('user') || P('sudo') || P('tailscale'))
-  // the user part keeps the login: nothing for the script to do
-  const sysParts = (['user', 'sudo', 'tailscale'] as const).filter((p) => P(p) && (p !== 'user' || created))
+  // the user part keeps the login, sudo keep: nothing for the script to do
+  const sysParts = prepSteps({
+    steps: (['user', 'sudo', 'tailscale'] as const).filter((p) => P(p) && (p !== 'user' || created)),
+    sudo,
+  })
   // no admin rights: the packages wait for the kit's own install, which says what to ask an admin for
   const sysPkg = P('kit') && admin !== 'none' && !!kit.manifest.tools?.pkg?.length
   const sys = sysParts.length > 0 || sysPkg
@@ -103,8 +107,13 @@ export function usePrepParts({
   const workKey = wkey === 'same' ? identity : wkey === 'new' ? `~/.ssh/${keyFile}` : wkey
   const noKey = created && !workKey
   const rootStays = root && !created // a root login that stays: Claude's mode there
-  // the terminal asks for passwords: sudo's of a login that has one, and a new user's own
-  const passwords = (sys && admin === 'pass' ? 1 : 0) + (created && P('sudo') && sudo === 'pass' ? 1 : 0)
+  // the passwords that the terminal may ask (serve adds the step pkg for the kit's packages)
+  const ask = prepPrompts(
+    { steps: [...(sysPkg ? (['pkg'] as const) : []), ...sysParts], sudo, ...(created && { user: uname }) },
+    login,
+    root,
+  )
+  const passwords = (ask.sudo ? 1 : 0) + (ask.passwd ? 1 : 0)
   const order = PARTS.filter(P),
     next = cur && order[order.indexOf(cur) + 1]
 
@@ -322,7 +331,7 @@ const hostdRow = () => (
 const itemRow = (p: RowIn, i: SetupId) => {
   const by = p.kit.why[i],
     x: { how: (typeof SETUP_ITEMS)[SetupId]['how']; deps?: readonly string[] } = SETUP_ITEMS[i],
-    na = i === 'antigravity' || (i === 'floorplan' && !p.items.has('claude'))
+    na = dropped(i, p.items)
   const req = i === 'git' || (i === 'sudo' && p.needSudo)
   const fixed = req || !!by
   const on = p.kit.items.includes(i) && !na
@@ -357,17 +366,30 @@ const itemRow = (p: RowIn, i: SetupId) => {
 }
 
 // a group of rows, folded unless open or a search is on
-const group = (p: GroupIn, id: string, name: string, n: number, m: number, children: ReactNode) => {
+function Group({
+  p,
+  id,
+  name,
+  n,
+  m,
+  children,
+}: {
+  p: GroupIn
+  id: string
+  name: string
+  n: number
+  m: number
+  children: ReactNode
+}) {
   const shown = p.open.has(id) || !!p.q.trim()
+  const body = useId()
   return (
-    <div
-      key={id}
-      className="grp"
-    >
+    <div className="grp">
       <button
         type="button"
         className="grp-h"
         aria-expanded={shown}
+        aria-controls={shown ? body : undefined}
         disabled={!!p.q.trim()} // a search opens every group
         onClick={() => p.setOpen((s) => tog(s, id))}
       >
@@ -375,7 +397,14 @@ const group = (p: GroupIn, id: string, name: string, n: number, m: number, child
         {name}
         <span className="cnt">{t('prep.kit.count', { n, m })}</span>
       </button>
-      {shown && <div className="alias-list">{children}</div>}
+      {shown && (
+        <div
+          className="alias-list"
+          id={body}
+        >
+          {children}
+        </div>
+      )}
     </div>
   )
 }
@@ -493,11 +522,11 @@ const sudoScreen = (p: SudoIn) => (
       ...(p.created
         ? []
         : [
-            [
+            ['keep', t('prep.sudo.keep'), t('prep.sudo.keepNote', { found: t(ADMIN_TEXT[p.admin]) })] as [
               'keep',
-              t('prep.sudo.keep'),
-              t('prep.sudo.keepNote', { found: t(ADMIN_TEXT[p.admin] ?? 'host.admin.none') }),
-            ] as ['keep', string, string],
+              string,
+              string,
+            ],
           ]),
     ])}
   </>
@@ -539,8 +568,9 @@ const tsScreen = (p: TsIn) => (
   </>
 )
 const kitScreen = (p: KitIn) => {
-  // the library's kits, but another host's own
+  // the library's kits, but another host's own: the group's rows and its counts
   const offered = (p.lib?.kits ?? []).filter((k) => !k.own || kitOn(k.hosts, p.alias))
+  const mineOn = (k: (typeof offered)[number]) => p.mine.has(k.name) || kitOn(k.hosts, p.alias)
   const on = new Set(p.kit.items),
     ql = p.q.trim().toLowerCase()
   return (
@@ -599,48 +629,50 @@ const kitScreen = (p: KitIn) => {
       {GROUPS.map(([g, ids]) => {
         const shown = ids.filter((i) => !ql || i.includes(ql))
         if (!shown.length) return null
-        return group(
-          p,
-          g,
-          t(`prep.grp.${g}`),
-          ids.filter((i) => i === 'hostd' || on.has(i)).length,
-          ids.length,
-          shown.map((i) => (i === 'hostd' ? hostdRow() : itemRow(p, i))),
+        return (
+          <Group
+            key={g}
+            p={p}
+            id={g}
+            name={t(`prep.grp.${g}`)}
+            n={ids.filter((i) => i === 'hostd' || on.has(i)).length}
+            m={ids.length}
+          >
+            {shown.map((i) => (i === 'hostd' ? hostdRow() : itemRow(p, i)))}
+          </Group>
         )
       })}
-      {!ql
-        && group(
-          p,
-          'mine',
-          t('prep.grp.mine'),
-          offered.filter((k) => p.mine.has(k.name) || kitOn(k.hosts, p.alias)).length,
-          offered.length,
-          <>
-            {offered
-              .filter((k) => k.name !== p.kitName || p.kitTaken)
-              .map((k) => (
-                <label
-                  key={k.name}
-                  className="alias"
-                >
-                  <input
-                    type="checkbox"
-                    checked={p.mine.has(k.name) || kitOn(k.hosts, p.alias)}
-                    disabled={kitOn(k.hosts, p.alias)}
-                    onChange={() => p.setMine((s) => tog(s, k.name))}
-                  />
-                  <span className="who">
-                    <span className="nm trunc">{k.name}</span>
-                    <span className="addr">{k.title ?? k.description ?? ''}</span>
-                  </span>
-                  <span className="tags">{howBadge(t('prep.mine.badge'))}</span>
-                </label>
-              ))}
-            <div className="alias-sub">
-              <small className="dim">{t('prep.mine.note')}</small>
-            </div>
-          </>,
-        )}
+      {!ql && (
+        <Group
+          p={p}
+          id="mine"
+          name={t('prep.grp.mine')}
+          n={offered.filter(mineOn).length}
+          m={offered.length}
+        >
+          {offered.map((k) => (
+            <label
+              key={k.name}
+              className="alias"
+            >
+              <input
+                type="checkbox"
+                checked={mineOn(k)}
+                disabled={kitOn(k.hosts, p.alias)}
+                onChange={() => p.setMine((s) => tog(s, k.name))}
+              />
+              <span className="who">
+                <span className="nm trunc">{k.name}</span>
+                <span className="addr">{k.title ?? k.description ?? ''}</span>
+              </span>
+              <span className="tags">{howBadge(t('prep.mine.badge'))}</span>
+            </label>
+          ))}
+          <div className="alias-sub">
+            <small className="dim">{t('prep.mine.note')}</small>
+          </div>
+        </Group>
+      )}
     </>
   )
 }

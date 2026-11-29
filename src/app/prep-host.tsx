@@ -105,7 +105,7 @@ export function PrepAdded({
       target={{ alias }}
       base={async () => (await client.sshHost(alias)).raw}
       check={c}
-      login={c.resolve?.detail?.split('@')[0] ?? ''}
+      login={c.resolve?.user ?? ''}
       identity={key ?? undefined}
       close={close}
       toHost={close} // its page is under the window
@@ -389,8 +389,8 @@ export function PrepHost({
       },
     )
   const next = p.next
-  // the check's ssh -G target without its port: user@hostname
-  const who = check.resolve?.detail?.replace(/:\d+(?: via .+)?$/, '') ?? `${login}@${alias}`
+  // the check's ssh -G target: user@hostname
+  const who = check.resolve?.hostname ? `${check.resolve.user ?? login}@${check.resolve.hostname}` : `${login}@${alias}`
 
   const glyph: Record<St, ReactNode> = { q: '○', run: <span className="spin" />, ok: '✓', fail: '✕', skip: '−' }
   const LI: Record<St, string> = { q: '', run: 'now', ok: 'ok', fail: 'bad', skip: 'warn' }
@@ -590,7 +590,7 @@ export function PrepHost({
               <>
                 {tn('prep.foot.items', (p.P('kit') ? p.kit.items.length : 0) + p.parts.size - (p.P('kit') ? 1 : 0))}
                 {' · '}
-                {tn('prep.foot.passwords', p.passwords)}
+                {p.passwords ? tn('prep.foot.passwords', p.passwords) : t('prep.foot.noPasswords')}
               </>
             )}
           </div>

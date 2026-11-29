@@ -64,7 +64,8 @@ if has user && id "$user" >/dev/null 2>&1 && [ "$(id -u "$user")" -lt 1000 ]; th
   bad "$user is a system account (uid below 1000): pick another user name"
 fi
 
-# Root, or sudo as the login user: one password prompt at the start.
+# Root, or sudo as the login user: one password prompt at the start. client/host-prep.ts's prepPrompts counts the
+# prompts by this rule and by step_sudo's passwd: change them together.
 R=
 if [ "$(id -u)" != 0 ] && [ -n "$steps" ] && ! { [ "$steps" = sudo ] && [ "$mode" = keep ]; }; then
   command -v sudo >/dev/null || bad 'this needs root, and there is no sudo here. Connect as root'
@@ -171,6 +172,7 @@ step_sudo() {
   case $mode in
     nopass) sudoers "$t ALL=(ALL) NOPASSWD:ALL" ;;
     pass)
+      # prepPrompts (client/host-prep.ts) counts this prompt
       if ! $R awk -F: -v u="$t" '$1 == u && $2 ~ /^\$/ { f = 1 } END { exit !f }' /etc/shadow; then
         say "set a password for $t"
         $R passwd "$t" || return

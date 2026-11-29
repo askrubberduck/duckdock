@@ -117,13 +117,16 @@ const present = (i: SetupId) => {
   return c ? `command -v ${c} >/dev/null || ` : ''
 }
 
+// A pick that the kit drops: no install on Linux, or its need not picked.
+export const dropped = (i: SetupId, picked: ReadonlySet<SetupId>) => {
+  const { na, needs } = item(i)
+  return !!na || (!!needs && !picked.has(needs))
+}
+
 export function setupKit(sel: SetupSelection, name: string): SetupKit {
   const picked = new Set(sel.items)
   const on = new Set<SetupId>(['git', ...(sel.sudo ? (['sudo'] as const) : [])])
-  for (const i of picked) {
-    const { na, needs } = item(i)
-    if (!na && (!needs || picked.has(needs))) on.add(i)
-  }
+  for (const i of picked) if (!dropped(i, picked)) on.add(i)
   const why: SetupKit['why'] = {}
   for (const i of on)
     // a Set's loop visits what it adds: deps of deps too
