@@ -4,7 +4,8 @@ import { readFactory, readReady, readReviews } from '../../client/factory-reads.
 // strip (its first YOU_N entries, +N); then the Floor (the stations as columns from FLOOR_WIDE, else a list by station,
 // the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
 // the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
-import { board, COLUMNS, fmt, type Fmt, type FmtCtx, oneSignoff, STATIONS } from '../../client/fmt.ts'
+import { factoryScreen, questionOf, type ScreenTok } from '../../client/factory-screen.ts'
+import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
 import {
   acceptable,
@@ -17,12 +18,9 @@ import {
   itemWorkspace,
   gateVerdicts,
   limitsOf,
-  lineProjects,
   linkOf,
   needOf,
-  needsYou,
   pathText,
-  queueIn,
   rankBefore,
   short,
   stagesOf,
@@ -35,17 +33,13 @@ import {
   alreadyOk,
   reworkOk,
   type Station,
-  whyLine,
-  wipMax,
 } from '../../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
 import { key, notify, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { kindName, t } from '../../i18n/index.ts'
-import { asProjectId } from '../../ids.ts'
 import {
   GATE,
-  RUNNING,
   type FactoryItem,
   type Params,
   type Project,
@@ -64,98 +58,28 @@ import type { Cell, Item, Pop, Run, SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
 export type FactoryView = 'floor' | 'board'
-export const YOU_N = 3,
-  QUEUE_N = 3,
-  FLOOR_WIDE = 140
+export const FLOOR_WIDE = 140
 const KEY_W = 10
 
-// A ticket on the screen: its host's list, its project, its item and its words; k: host/project/key.
-export type Tok = {
-  host: string
-  r: Result<'factory.list'>
-  id: ProjectId
-  name: string
-  i: FactoryItem
-  f: Fmt
-  k: string
-}
+// A ticket on the screen (client/factory-screen.ts).
+export type Tok = ScreenTok
 // sessionsOf: a host's chats, for the chats awaiting an approval that Needs you counts (lane.ts needsYou).
 type Hosts = {
   connectedHosts: () => string[]
   findProject: (host: string, id: ProjectId) => Project | undefined
-  sessionsOf: (host: string) => readonly Pick<Session, 'id' | 'status'>[]
+  sessionsOf: (host: string) => readonly Pick<Session, 'id' | 'status' | 'workspace'>[]
 }
-
-const ctxOf = (r: Result<'factory.list'>, id: ProjectId, now: number): FmtCtx => ({
-  items: r.items.filter((i) => i.project === id),
-  config: r.configured[id],
-  decisions: r.decisions.filter((d) => d.project === id),
-  halted: !!r.halted[id],
-  mergeQueue: r.mergeQueue[id],
-  providers: r.providers,
-  release: r.releases?.[id],
-  signoff: r.signoff?.[id],
-  now,
-})
-// Every connected host's tickets on the line (a dropped one off it, but one back to its author) with their words; the
-// YOU ones, a failure's first, then the oldest; the board's cells; the line stopped (all its projects halted).
-export function factoryOf(fac: Lists, { connectedHosts, findProject, sessionsOf }: Hosts, now: number) {
-  const shown = Object.entries(fac).filter(([h]) => connectedHosts().includes(h))
-  const projects = shown.flatMap(([host, r]) =>
-    lineProjects(r).map((id) => ({ host, r, id, name: findProject(host, id)?.name ?? id })),
-  )
-  const toks: Tok[] = projects.flatMap(({ host, r, id, name }) => {
-    const x = ctxOf(r, id, now)
-    return x
-      .items!.filter((i) => i.state !== 'dropped' || i.notReady)
-      .map((i) => ({ host, r, id, name, i, f: fmt(i, x), k: `${host}/${id}/${i.key}` }))
-  })
-  const failing = (i: FactoryItem) => (!!i.verdict && !i.verdict.pass) || !!i.dispute || i.state === 'waiting-human'
-  const yous = oneSignoff(
-    toks.filter((x) => x.f.cond === 'YOU'),
-    (x) => x.r.signoff?.[x.id],
-  ).sort((a, b) => +failing(b.i) - +failing(a.i) || a.i.updatedAt - b.i.updatedAt)
-  // Needs you as the badge and serve's push count it; the YOU cell's rest (no item on the board): admissions, lessons,
-  // decisions, chats.
-  const needs = shown.reduce((n, [h, r]) => n + needsYou(r, sessionsOf(h)), 0)
-  const stopped = !!projects.length && projects.every((p) => p.r.halted[p.id])
-  const cells = board(
-    toks.filter((x) => x.f.cond !== 'YOU' || yous.includes(x)).map((x) => x.f), // YOU as the strip counts it
+// The screen's model over every connected host's line (factory-screen.ts), the app's.
+export const screenOf = (fac: Lists, { connectedHosts, sessionsOf }: Hosts, now: number) =>
+  factoryScreen(
+    fac,
     {
-      work: toks.filter((x) => RUNNING.includes(x.i.state)).length,
-      wip: wipMax(shown.map(([, r]) => r)),
-      stopped,
-      providers: shown.flatMap(([, r]) => r.providers),
-      you: Math.max(0, needs - yous.length),
+      connected: connectedHosts(),
+      projectsOf: (host) => state.hosts.find((h) => h.name === host)?.projects ?? [],
+      sessionsOf,
     },
+    now,
   )
-  // the projects whose settings do not read (hostd's settingsError), each its line under the tabs
-  const broken = shown.flatMap(([host, r]) =>
-    Object.keys(r.settingsError ?? {})
-      .map(asProjectId)
-      .map((id) => ({ host, id, name: findProject(host, id)?.name ?? id, error: r.settingsError?.[id] ?? '' })),
-  )
-  return { projects, toks, yous, cells, stopped, needs, broken }
-}
-
-// The question a YOU entry asks, in a line (the app's strip's).
-export function questionOf({ i, f, r, id }: Tok) {
-  const c = r.configured[id],
-    so = r.signoff?.[id]
-  return GATE.includes(i.state)
-    ? t('factory.q.gate', { title: titleOf(i) })
-    : i.state === 'pr' && acceptable(i, c)
-      ? t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(i.mergeWhy) })
-      : f.phase === 'RELEASE' && so
-        ? t('factory.q.signoff', { tag: r.releases?.[id]?.next ?? '', sha: short(so) })
-        : i.asking?.to === 'human'
-          ? i.asking.question
-          : i.dispute
-            ? `${i.dispute.criterion}: ${i.dispute.text}`
-            : i.state === 'delivered'
-              ? t('factory.q.accept', { title: titleOf(i) })
-              : whyLine(i.why) || titleOf(i)
-}
 
 // COND (its object) and DETAIL in their colours: FAIL and STOP red, YOU the accent (the only one), WAIT warn.
 const condFg = (f: Fmt) =>
@@ -227,7 +151,7 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
   const { cols, lines, fv = 'floor' } = m
   const w = cols - 4,
     h = lines - 4
-  const o = factoryOf(m.fac, hosts, m.now)
+  const o = screenOf(m.fac, hosts, m.now)
   const order: Chip[] = []
   const rows: Seg[][] = [boardCells(o.cells)]
   const you = o.yous.slice(0, YOU_N)
@@ -244,25 +168,15 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
   for (const b of o.broken)
     rows.push([[`! ${b.name} · ${t('factory.settingsBroken', { error: b.error.replace(/\s+/g, ' ') })}`, C.err]])
   if (!o.projects.length) {
-    if (!Object.keys(m.fac).length) rows.push([], [[t('common.loading'), C.dim]])
+    if (!o.none) rows.push([], [[t('common.loading'), C.dim]])
     else rows.push([], [[t('factory.empty'), C.text, 'b']], [[t('factory.emptyHow'), C.dim]])
     return { ...o, rows: rows.map((l) => cutSegs(l, w)), order }
   }
   const room = Math.max(4, h - rows.length - 1)
-  const at = (phases: readonly string[]) => {
-    const xs = o.toks.filter((x) => phases.includes(x.f.phase))
-    // the queue in its order, each project's
-    const proj = (x: Tok) => `${x.host}/${x.id}`
-    return phases[0] === 'QUEUE'
-      ? xs.sort(
-          (a, b) =>
-            proj(a).localeCompare(proj(b))
-            || queueIn(a.r.items, a.id).indexOf(a.i) - queueIn(b.r.items, b.id).indexOf(b.i),
-        )
-      : xs
-  }
-  const ended = o.toks.filter((x) => x.f.phase === 'KEPT').length,
-    failed = o.toks.filter((x) => x.f.phase === 'FAILED').length
+  // the queue in its order, each project's (the model's)
+  const at = (phases: readonly string[]) => o.toks.filter((x) => phases.includes(x.f.phase))
+  const ended = o.kept,
+    failed = o.failed.length
   const foot: Seg[] = [
     [`KEPT ${ended}`, ended ? C.text : C.faint],
     [' · ', C.faint],
@@ -392,20 +306,20 @@ export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
     left: x.i.key,
     right: '',
     run: () =>
-      x.i.usageLimit ? (a.setPop(null), a.tabTo(key(x.host, x.i.usageLimit.session))) : a.setPop(cardOf(x, a, m.now)),
+      x.i.usageLimit ? (a.setPop(null), a.tabTo(key(x.p.host, x.i.usageLimit.session))) : a.setPop(cardOf(x, a, m.now)),
     view: () =>
       a.run(
-        a.showTicket(x.i.key, a.findProject(x.host, x.id)?.approvedOrigin ?? undefined, undefined, {
-          host: x.host,
-          project: x.id,
+        a.showTicket(x.i.key, a.findProject(x.p.host, x.p.id)?.approvedOrigin ?? undefined, undefined, {
+          host: x.p.host,
+          project: x.p.id,
         }),
       ),
     ...(x.i.state === 'queued'
       && !x.i.blocked && {
         shift: (d: -1 | 1) => {
-          const before = rankBefore(x.r.items, x.i, d)
+          const before = rankBefore(x.p.r.items, x.i, d)
           if (before !== undefined)
-            a.run(a.call(x.host, 'factory.rank', { project: x.id, key: x.i.key, before }).then(reload(a, x.host)))
+            a.run(a.call(x.p.host, 'factory.rank', { project: x.p.id, key: x.i.key, before }).then(reload(a, x.p.host)))
         },
       }),
   }))
@@ -416,11 +330,8 @@ const reload = (a: Pick<FactoryActions, 'call'>, host: string) => () => readFact
 const whoOf = (s: Station, i: FactoryItem) =>
   s.agent ?? s.by ?? (s.kind === 'run' && s.run === i.run ? i.agent : null) ?? t('factory.card.line')
 // Its history, a step a line: time, who, what (a rework ↺), its verdict; its reason or link under it.
-export function historyLines({ i, r, id }: Tok): Cell[][] {
-  return stepsOf(
-    i,
-    r.log.filter((l) => l.project === id),
-  ).flatMap((s): Cell[][] => {
+export function historyLines({ i, p }: Tok): Cell[][] {
+  return stepsOf(i, p.log).flatMap((s): Cell[][] => {
     const verdict = s.gate ?? (s.verdict ? (s.verdict.pass ? 'pass' : 'fail') : s.mark === 'x' ? 'fail' : null),
       bad = verdict === 'fail' || verdict === 'kill'
     const now = s.mark === 'c' || s.mark === 'w'
@@ -447,11 +358,14 @@ export function historyLines({ i, r, id }: Tok): Cell[][] {
 // kind, its title, PHASE COND DETAIL, the answer on top while it waits for the human (its question, dispute, document
 // or verdict), its acts as letters, its history; i its details (the inspector's sections and its prompt).
 export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSection[]): Extract<Pop, { k: 'choose' }> {
-  const { host, r, id: project, i } = x,
+  const {
+      p: { host, r, id: project, name },
+      i,
+    } = x,
     base = { project, key: i.key },
     c = r.configured[project]
   const { call, run, setPop } = a
-  const title = `${i.key} · ${x.name} · ${kindName(i.kind)}`
+  const title = `${i.key} · ${name} · ${kindName(i.kind)}`
   const acts: [string, string, () => unknown][] = []
   const act = (k: string, label: string, f: () => unknown) => acts.push([k, label, f])
   const send =
@@ -672,7 +586,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
           [[t('factory.card.details'), C.dim, 'b'] satisfies Cell],
           ...inspectLines(more, 96, {
             ...(c?.product?.goal && { goal: c.product.goal }),
-            where: t('factory.insp.where', { project: x.name, host }),
+            where: t('factory.insp.where', { project: name, host }),
           }),
           [],
           [[t('factory.card.prompt'), C.dim, 'b'] satisfies Cell],

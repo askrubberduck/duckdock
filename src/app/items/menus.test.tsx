@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test'
 
+import { factoryScreen } from '../../client/factory-screen.ts'
 import { factoryItem } from '../../client/lane-fixture.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { groups } from '../../client/sidebar.ts'
-import { key, state } from '../../client/store.ts'
+import { key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
-import { projectsOf } from '../factory-parts.tsx'
+import type { Result } from '../../protocol.ts'
 import { links } from '../markdown.tsx'
 import { setLinks } from '../models.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
@@ -20,6 +21,13 @@ const press = (items: MenuItems, label: string) => items.find((x) => x?.label ==
 
 const mock = createMockClient()
 const hosts = mock.hosts()
+// local's projects on the Factory screen (factory-screen.ts), their names its host's
+const projectsIn = (r: Result<'factory.list'>) =>
+  factoryScreen(
+    { local: r },
+    { connected: ['local'], projectsOf: () => hosts.find((h) => h.name === 'local')!.projects, sessionsOf: () => [] },
+    0,
+  ).every
 const h = hosts[0]!
 const s = h.sessions[0]!
 const r = { host: h, session: s, key: key(h.name, s.id) }
@@ -120,22 +128,14 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
   const id = asProjectId('p1'),
     run = factoryItem(id, 'ENG-1', 'working', 0, { costUsd: 2 })
   const r = await mock.call('local', 'factory.list', {})
-  const was = state.hosts
-  state.hosts = hosts // the project's name, its host's; put back once read
-  const [p] = projectsOf([
-    [
-      'local',
-      {
-        ...r,
-        items: [run],
-        halted: {},
-        paused: [id],
-        admission: {},
-        configured: { p1: { watch: { model: { agent: 'claude', model: 'm1' } } } },
-      },
-    ],
-  ])
-  state.hosts = was
+  const [p] = projectsIn({
+    ...r,
+    items: [run],
+    halted: {},
+    paused: [id],
+    admission: {},
+    configured: { p1: { watch: { model: { agent: 'claude', model: 'm1' } } } },
+  })
   if (!p) throw new Error('no project')
   const acts: LineMenuActions = {
     toggleForm: () => void did.push(['form']),
@@ -178,8 +178,7 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
 
 test("a backlog chip's menu: last in the queue of each project of its tracker", async () => {
   const r = await mock.call('local', 'factory.list', {})
-  state.hosts = hosts
-  const ps = projectsOf([['local', r]])
+  const ps = projectsIn(r)
   const put: string[] = []
   const items = chipMenu({ key: 'ENG-301', projects: ps }, { put: (p) => void put.push(p.id) })
   expect(labels(items)).toEqual(ps.map((p) => t('factory.pool.putIn', { project: p.name })))
