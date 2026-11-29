@@ -37,7 +37,16 @@ export type Key = string // "host/sessionId"
 export const key = (host: string, id: string): Key => `${host}/${id}`
 
 export const state = {
-  hosts: [] as HostState[],
+  // The hosts as the hosts domain keeps them (host-domain.ts), in the client's order: frozen snapshots that a change
+  // replaces, never changes. A test's assignment puts its hosts there as a client's update would.
+  get hosts(): HostState[] {
+    return shownHosts()
+  },
+  set hosts(hs: HostState[]) {
+    const at = Date.now()
+    scope.emit('hosts.order', { names: hs.map((h) => h.name), at }).catch(notifyError)
+    for (const host of hs) scope.emit('hosts.snapshot', { host, at }).catch(notifyError)
+  },
   events: new Map<Key, SessionEvent[]>(),
   seen: new Map<Key, number>(), // the last reply seq the user has looked at; see SeenStore
   selected: null as Key | null,
@@ -48,6 +57,28 @@ export const state = {
   pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock
   target: null as Target | null, // a search hit being opened (reach)
   inView: new Map<Key, ReadonlySet<string>>(), // the calls a chat's transcript shows in its running turn (callsInView)
+}
+// The projection: one array while the hosts' snapshots stay the same (a load tick moves the domain, not them), each with
+// its drop time (HostEntry.downSince) as one object for as long as both stay.
+let shownCut: { s: object | null; v: readonly HostState[] } = { s: null, v: [] }
+const withDown = new WeakMap<HostState, HostState>()
+function shownHosts(): HostState[] {
+  const s = scope.read('hosts')
+  if (shownCut.s === s) return shownCut.v as HostState[]
+  const v = s.order.flatMap((name) => {
+    const e = s.by[name],
+      h = e?.host
+    if (!h) return []
+    if (!e.downSince) return [h]
+    const x = withDown.get(h)
+    if (x?.downSince === e.downSince) return [x]
+    const y = Object.freeze({ ...h, downSince: e.downSince })
+    withDown.set(h, y)
+    return [y]
+  })
+  const same = v.length === shownCut.v.length && v.every((h, i) => h === shownCut.v[i])
+  shownCut = { s, v: same ? shownCut.v : Object.freeze(v) }
+  return shownCut.v as HostState[]
 }
 // A running ! shell's or tool call's output so far, until its end came.
 export const outputOf = (k: Key, id: string) => state.outputs.get(`${k}#${id}`)
@@ -438,6 +469,16 @@ export const chatMark = (host: string, s: Session) => sessionMark(s, unreadOf(ke
 // A field added here needs its readers moved to row:k first, and no tree view may read it (the sidebar, tabs,
 // palette, dock, counts, the order). todos is not one: the sidebar's workspace line shows its done/total.
 const ROW_ONLY: ReadonlySet<string> = new Set<keyof Session>(['said', 'lastSeq', 'replySeq', 'context', 'suggestion'])
+// Whether a row's change moves the tree: a field outside ROW_ONLY, its mark or its unread (apart: the mark hides it
+// behind working, input, error and bg). A new or a gone row moves it. A field compares by value: a row off the wire is
+// a new object whole, its nested ones too.
+export function movesTree(host: string, was: Session | undefined, now: Session | undefined) {
+  if (!was || !now) return true
+  const k = key(host, now.id)
+  for (const f of new Set([...Object.keys(was), ...Object.keys(now)]) as Set<keyof Session>)
+    if (!ROW_ONLY.has(f) && was[f] !== now[f] && JSON.stringify(was[f]) !== JSON.stringify(now[f])) return true
+  return chatMark(host, was) !== chatMark(host, now) || unreadOf(k, was) !== unreadOf(k, now)
+}
 
 // The ⚙ of a factory chat's row: its kind (Session.kind), on a workspace's row its first factory chat's; null: none.
 export const factoryKind = (ss: Session[]) => ss.find((s) => s.kind !== 'chat')?.kind ?? null
@@ -1017,27 +1058,27 @@ export function connect(client: Client, seen?: SeenStore) {
   const up = (client as { connected?: () => boolean }).connected
   serveUp = up
   let wasUp = false
-  // Each session row's tree part as last synced by its own change: the row without ROW_ONLY, its mark and its unread.
-  // The mock changes rows in place, so the old row itself cannot say what moved. A whole-host or bare
-  // update forgets them all: the rows may have moved without a change of their own.
-  const trees = new Map<Key, string>()
-  const treeOf = (host: string, s: Session) =>
-    JSON.stringify([
-      Object.entries(s).filter(([f]) => !ROW_ONLY.has(f)),
-      chatMark(host, s),
-      unreadOf(key(host, s.id), s), // apart: the mark hides it behind working, input, error and bg
-    ])
-  const sync = (u?: Extract<ClientUpdate, { type: 'hosts' }>) => {
-    state.hosts = client.hosts()
-    const at = Date.now()
-    scope
-      .emit('hosts.seen', { hosts: state.hosts.map((h) => ({ name: h.name, up: h.connected })), at })
-      .catch(notifyError)
-    const by = scope.read('hosts').by
-    for (const h of state.hosts) {
-      if (by[h.name]?.downSince) h.downSince = by[h.name]!.downSince
-      else delete h.downSince
-    }
+  // The one way in of the client's hosts: an update becomes the hosts domain's action. A row's change folds there, a
+  // whole host is its snapshot, a bare update the list's order and each host's snapshot. Then the store follows, and
+  // what moved bumps: one row's change its row:k, and the tree only when it moves it (movesTree); a whole host the tree
+  // when its snapshot is new.
+  const take = (u?: Extract<ClientUpdate, { type: 'hosts' }>) => {
+    const at = Date.now(),
+      c = u?.host ? u.change : undefined,
+      s = c && 'session' in c ? c.session : undefined,
+      before = state.hosts,
+      was = u?.host && s ? sessionOf(key(u.host, s.id)) : undefined
+    const whole = u?.host && !c && client.hosts().find((h) => h.name === u.host)
+    if (u?.host && c) scope.emit('hosts.row', { host: u.host, change: c }).catch(notifyError)
+    else if (whole) scope.emit('hosts.snapshot', { host: whole, at }).catch(notifyError)
+    else state.hosts = client.hosts()
+    sync()
+    if (!u?.host || !s) return void (state.hosts !== before && bump('tree'))
+    const k = key(u.host, s.id)
+    if (movesTree(u.host, was, sessionOf(k))) bump('tree', `row:${k}`)
+    else bump(`row:${k}`)
+  }
+  const sync = () => {
     if (up?.()) {
       wasUp = true
       if (offline) (dismiss(offline), (offline = 0))
@@ -1079,20 +1120,11 @@ export function connect(client: Client, seen?: SeenStore) {
       if (first) select(first)
       else state.selected = null
     }
-    // One row's change: its row:k, and the tree only when more than ROW_ONLY moved (a mark or unread too).
-    const c = u?.host ? u.change : undefined,
-      s = c && 'session' in c ? c.session : undefined
-    if (!u?.host || !s) return (trees.clear(), bump('tree'))
-    const k = key(u.host, s.id),
-      was = trees.get(k),
-      now = treeOf(u.host, s)
-    trees.set(k, now)
-    if (was === now) bump(`row:${k}`)
-    else bump('tree', `row:${k}`)
   }
   opened = (k) => void (subscribed.has(k) || read(k))
   client.on((u) => {
-    if (u.type === 'hosts') return sync(u)
+    if (current !== client) return // a later connect() (a test's next client) took the store
+    if (u.type === 'hosts') return take(u)
     if (u.type === 'usage')
       return void scope
         .emit('hosts.usage', { host: u.host, agent: u.agent, u: u.usage, at: Date.now() })
@@ -1145,13 +1177,12 @@ export function connect(client: Client, seen?: SeenStore) {
     if (last !== undefined && u.event.seq > last + 1) read(k)
     bump(`chat:${k}`)
   })
-  sync()
+  take()
 }
 
 // Tests only (app-harness.tsx): the store as before the first connect(), its timers stopped. Subscribers stay theirs.
 // The client connect() was given keeps its listener: the caller drops that client's updates itself.
 export function resetStore() {
-  state.hosts = []
   state.selected = null
   state.notices = []
   for (const m of [state.events, state.seen, state.outputs, state.pending, state.live]) m.clear()

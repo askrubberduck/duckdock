@@ -15,6 +15,7 @@ import type {
   Workspace,
 } from '../../protocol.ts'
 import { HostError, needsHuman, ONCE, ONCE_MS } from '../../protocol.ts'
+import { applyRow } from '../host-rows.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createFactory } from './factory.ts'
 import { createHosts } from './hosts.ts'
@@ -75,11 +76,29 @@ export type Ctx = Deps & {
 export type Seed = ReturnType<typeof seedHosts>
 
 // dock: the client's dock.json (prefs.ts readDock), sent to every host now and on dockChanged, as conn.ts does.
-export function createMockClient(dock?: () => DockSettings | undefined): Client {
+// db: the mock's own rows, as hostd's DB holds them; a test checks the wire's copies against them.
+export function createMockClient(dock?: () => DockSettings | undefined): Client & { db(): HostState[] } {
   const seed = seedHosts(),
     { hosts } = seed
   const listeners = new Set<(u: ClientUpdate) => void>()
   const H = (host: string) => hosts.find((h) => h.name === host)!
+  // The wire, as hostd's: its modules change their rows in place, as hostd's DB does, and the client gets copies. A
+  // row's update carries a copy of it, and hosts() folds those (applyRow) as conn.ts does. A whole host's update copies
+  // that host, and a bare one every host. A snapshot read before an update never changes after it.
+  let shown: HostState[] = [] // copied whole once the modules are built (their handles set)
+  const publish = (u: ClientUpdate): ClientUpdate => {
+    if (u.type !== 'hosts') return u
+    if (!u.host) return ((shown = structuredClone(hosts)), u)
+    const name = u.host
+    if (u.change) {
+      const change = structuredClone(u.change)
+      shown = shown.map((h) => (h.name === name ? applyRow(h, change) : h))
+      return { ...u, change }
+    }
+    const h = structuredClone(H(name))
+    shown = shown.map((x) => (x.name === name ? h : x))
+    return u
+  }
   const deps = {
     hosts,
     H,
@@ -93,7 +112,10 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
       if (!p) throw new Error(`no project ${id}`)
       return p
     },
-    emit: (u) => listeners.forEach((fn) => fn(u)),
+    emit: (u) => {
+      const v = publish(u)
+      listeners.forEach((fn) => fn(v))
+    },
     call: (host, m, p) => handlers[m](host, p),
     // As server.ts's dispatch: a hub's factory.enqueue and factory.release checked before their rid is looked up (its
     // name and epoch the member's, as hub-member.ts check), then a ONCE call runs once (once.ts). A handler's own calls
@@ -164,9 +186,11 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
     })
   }
   void syncDock()
+  shown = structuredClone(hosts)
   return {
     dockChanged: syncDock,
-    hosts: () => hosts,
+    hosts: () => shown,
+    db: () => hosts,
     on(fn) {
       listeners.add(fn)
       return () => listeners.delete(fn)
@@ -174,7 +198,7 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
     async call(host, method, params) {
       await Bun.sleep(30)
       if (!hosts.find((h) => h.name === host)?.connected) throw new HostError('disconnected', `${host} is disconnected`)
-      const r = deps.wire(host, method, params)
+      const r = structuredClone(await Promise.resolve(deps.wire(host, method, params))) // a result as the wire carries it
       // As hostd: factory {project} once a factory.* call changed the line (a read changes nothing: no read loop).
       const project = (params as { project?: ProjectId }).project
       if (method.startsWith('factory.') && project) {

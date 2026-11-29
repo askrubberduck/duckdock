@@ -1,6 +1,7 @@
-// The hosts domain (eddy): each host's link as the store last synced it, and its load (host.system every 5 s, host.procs
-// every 2 s) read once for every reader while one watches and the host is up. A kind's samples go when its last
-// reader leaves or the host drops: a reader that comes back starts a fresh history.
+// The hosts domain (eddy): each host's rows and fields (HostState), the one copy the store shows (state.hosts), its
+// link, and its load (host.system every 5 s, host.procs every 2 s) read once for every reader while one watches and the
+// host is up. A kind's samples go when its last reader leaves or the host drops: a reader that comes back starts a fresh
+// history.
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
@@ -17,11 +18,13 @@ import type {
   Result,
   SettingsView,
 } from '../protocol.ts'
-import { downText, msg, type Client } from './types.ts'
+import { applyRow } from './host-rows.ts'
+import { downText, msg, type Client, type HostState, type RowChange } from './types.ts'
 
 export type LoadKind = 'system' | 'procs'
 export type HostEntry = {
-  up: boolean
+  host: HostState | null // its rows and fields as the client last said; null: none said yet
+  up: boolean // host.connected
   downSince: number // when this client saw it drop, while down; 0 while up or never up
   want: Record<LoadKind, number> // readers watching each kind
   system: HostSystem[] // the last LOAD_HISTORY answers, oldest first
@@ -57,10 +60,12 @@ export type Listing = {
   until: number
   asking?: true
 }
-type HostsState = { by: Record<string, HostEntry> }
+type HostsState = { by: Record<string, HostEntry>; order: string[] } // order: the client's hosts, in its order
 type One = { host: string; kind: LoadKind }
 type HostsActions = {
-  seen: Reduce<{ hosts: { name: string; up: boolean }[]; at: number }>
+  snapshot: Reduce<{ host: HostState; at: number }> // a host whole: its connect, a field, its drop
+  row: Reduce<{ host: string; change: RowChange }> // one row of a host
+  order: Reduce<{ names: string[]; at: number }> // a host added or removed
   watch: Reduce<One>
   unwatch: Reduce<One>
   system: Reduce<{ host: string; s?: HostSystem; err?: string }>
@@ -91,6 +96,7 @@ declare module '@askrubberduck/eddy' {
 export const LOAD_HISTORY = 30 // load samples a host keeps, its spark
 const EVERY: Record<LoadKind, number> = { system: 5000, procs: 2000 }
 const BLANK: HostEntry = {
+  host: null,
   up: false,
   downSince: 0,
   want: { system: 0, procs: 0 },
@@ -150,6 +156,24 @@ const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
 let call: Client['call'] | undefined // store.connect()'s client
 export const bindHosts = (c: Client['call'] | undefined) => void (call = c)
 
+// A host that comes up or drops: back, its pages read again; down, its answers and load go and downSince is set. A host
+// first seen down (BLANK, up false already) still gets its pages' disconnected text.
+const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<HostEntry> =>
+  e.up === up && e !== BLANK
+    ? {}
+    : up
+      ? { up, downSince: 0, settingsErr: '', statusErr: '' }
+      : {
+          ...NO_LOAD.system,
+          ...NO_LOAD.procs,
+          ...NO_ANSWERS,
+          settingsErr: downText(name),
+          statusErr: downText(name),
+          kitLibErr: downText(name), // the kits page says the source is off, not a blank library
+          up,
+          downSince: e.up ? at : e.downSince,
+        }
+
 const put = (s: HostsState, host: string, f: (e: HostEntry) => Partial<HostEntry> | undefined) => {
   const e = s.by[host] ?? BLANK,
     p = f(e)
@@ -179,37 +203,26 @@ const failed = (e: HostEntry, k: string, at: number) => {
 const timers = new Map<string, ReturnType<typeof setInterval>>()
 
 export const hosts = defineDomain('hosts', [], {
-  state: { by: {} },
+  state: { by: {}, order: [] },
   actions: {
-    seen: reduce((s, { input }) => {
-      let by: Record<string, HostEntry> | undefined
-      // a host gone from the client's list counts as down
-      const named = new Set(input.hosts.map((h) => h.name))
-      const all = [
-        ...input.hosts,
-        ...Object.keys(s.by)
-          .filter((h) => !named.has(h))
-          .map((name) => ({ name, up: false })),
-      ]
-      for (const { name, up } of all) {
-        const e = s.by[name] ?? BLANK
-        if (e.up === up && s.by[name]) continue
-        by ??= { ...s.by }
-        by[name] = up
-          ? { ...e, up, downSince: 0, settingsErr: '', statusErr: '' } // back: its pages read again, loading
-          : {
-              ...e,
-              ...NO_LOAD.system,
-              ...NO_LOAD.procs,
-              ...NO_ANSWERS,
-              settingsErr: downText(name),
-              statusErr: downText(name),
-              kitLibErr: downText(name), // the kits page says the source is off, not a blank library
-              up,
-              downSince: e.up ? input.at : e.downSince,
-            }
-      }
-      return by && { by }
+    // downSince is this domain's (the store's projection adds it): one a snapshot carries goes
+    snapshot: reduce((s, { input, input: { at } }) => {
+      const { downSince: _, ...rest } = input.host,
+        host = 'downSince' in input.host ? rest : input.host
+      return put(s, host.name, (e) =>
+        e.host === host && e.up === host.connected ? undefined : { host, ...link(e, host.name, host.connected, at) },
+      )
+    }),
+    // a row of a host no snapshot named yet lands nowhere: its connect's snapshot carries it
+    row: reduce((s, { input: { host, change } }) =>
+      put(s, host, (e) => (e.host ? { host: applyRow(e.host, change) } : undefined)),
+    ),
+    // a host gone from the client's list counts as down
+    order: reduce((s, { input: { names, at } }) => {
+      const by = { ...s.by }
+      for (const [name, e] of Object.entries(s.by))
+        if (!names.includes(name)) by[name] = { ...e, ...link(e, name, false, at) }
+      return { by, order: names }
     }),
     watch: reduce((s, { input: { host, kind } }) =>
       put(s, host, (e) => ({ want: { ...e.want, [kind]: e.want[kind] + 1 } })),
@@ -320,7 +333,7 @@ export const hosts = defineDomain('hosts', [], {
             }
       }),
     ),
-    reset: reduce({ by: {} }),
+    reset: reduce({ by: {}, order: [] }),
   },
   watch: {
     // Starts a pair's timer as it goes live and stops it as it goes off; the pairs that stay keep theirs.

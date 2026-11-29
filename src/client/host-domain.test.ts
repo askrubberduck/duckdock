@@ -1,8 +1,10 @@
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, jest, test } from 'bun:test'
 
+import { asProjectId } from '../ids.ts'
+import type { Session } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { FAILS } from './host-domain.ts'
-import { createMockClient } from './mock.ts'
+import { createMockClient, mockLimits } from './mock.ts'
 import {
   loadStatus,
   loadUsage,
@@ -14,9 +16,16 @@ import {
   readSettings,
   scope,
 } from './scope.ts'
-import { connect, resetStore } from './store.ts'
+import { connect, key, resetStore, see, select, sessionOf, state, versionOf } from './store.ts'
+import type { HostState } from './types.ts'
 
 afterEach(resetStore)
+// A host whole as a client says it, up or down: the hosts domain's link follows it.
+const link = (name: string, connected: boolean, at: number, h?: HostState) =>
+  scope.emit('hosts.snapshot', {
+    host: { ...(h ?? { name, projects: [], workspaces: [], sessions: [] }), connected },
+    at,
+  })
 
 // The hosts domain over the mock: two readers of one host share one host.system poll. A drop (the human, 2026-11-28)
 // clears the load and every answer of the host, keeps its readers, and drops an answer that comes after it; back up,
@@ -38,7 +47,7 @@ test('two readers share one poll, and a drop clears the load and the answers unt
   await readSettings(c.call, 'local')
   await loadStatus(c.call, 'local')
   const late = readSettings(c.call, 'local')
-  await scope.emit('hosts.seen', { hosts: [{ name: 'local', up: false }], at: 2 })
+  await link('local', false, 2, c.hosts()[0])
   expect(box()).toMatchObject({ system: [], downSince: 2, want: { system: 2 }, settings: null, status: null })
   expect(box().statusErr).toBe('local is disconnected') // a page shows the host down, not a load that never ends
   await late
@@ -47,7 +56,7 @@ test('two readers share one poll, and a drop clears the load and the answers unt
   for (let i = 0; i < 3; i++) modelsOf(c.call, 'local', 'claude')
   expect(calls.filter((x) => x === 'local agent.models')).toHaveLength(0)
 
-  await scope.emit('hosts.seen', { hosts: [{ name: 'local', up: true }], at: 3 })
+  await link('local', true, 3, c.hosts()[0])
   await until(() => box().system.length === 1)
   expect(box().downSince).toBe(0)
   expect(calls.filter((x) => x === 'local host.system')).toHaveLength(2)
@@ -136,7 +145,80 @@ test('a kit library read that fails keeps it till FAILS, and a host drop drops i
   for (let i = 1; i < FAILS; i++) await readKitLib(refuse, 'kitsrc').catch(() => {})
   expect(box().kitLib).toBeNull()
   await readKitLib(call, 'kitsrc')
-  await scope.emit('hosts.seen', { hosts: [{ name: 'kitsrc', up: true }], at: 1 })
-  await scope.emit('hosts.seen', { hosts: [{ name: 'kitsrc', up: false }], at: 2 })
+  await link('kitsrc', true, 1)
+  await link('kitsrc', false, 2)
   expect(box()).toMatchObject({ kits: null, kitLib: null, kitLibErr: 'kitsrc is disconnected' })
+  // a host first seen down says so too (host-state review r1: its entry started as BLANK, already down)
+  await link('never', false, 3)
+  expect(scope.read('hosts').by.never).toMatchObject({ statusErr: 'never is disconnected', downSince: 0 })
+})
+
+// Host rows in the hosts domain, their one owner, over the mock: a snapshot read before an update stays as it was
+// (frozen: no torn read), and a row's update moves the tree only when the sidebar's part of it moved, else its row:k
+// alone (the open chat's replies, read as they come).
+test('host rows: a snapshot never changes after an update; a row-only change moves its row alone', async () => {
+  const speed = mockLimits.speed
+  mockLimits.speed = 10
+  try {
+    const c = createMockClient()
+    connect(c)
+    const ws = await c.call('local', 'workspace.create', { project: asProjectId('p1'), mode: 'worktree' })
+    const { id } = await c.call('local', 'session.create', { workspace: ws.id, agent: 'claude' })
+    const k = key('local', id)
+    await until(() => sessionOf(k))
+    select(k)
+    see(k)
+    const h0 = state.hosts.find((h) => h.name === 'local')!,
+      json = JSON.stringify(h0)
+    expect(Object.isFrozen(h0.sessions)).toBe(true)
+    const tree = () => versionOf((s) => s === 'tree')
+    let last = sessionOf(k)!,
+      t0 = tree()
+    const moves: { fields: string[]; tree: boolean }[] = []
+    c.on((u) => {
+      if (u.type !== 'hosts') return
+      const now = sessionOf(k)
+      if (u.change && 'session' in u.change && u.change.session.id === id && now) {
+        const fields = Object.keys({ ...last, ...now }).filter(
+          (f) => JSON.stringify(last[f as keyof Session]) !== JSON.stringify(now[f as keyof Session]),
+        )
+        moves.push({ fields, tree: tree() !== t0 })
+        last = now
+      }
+      t0 = tree()
+    })
+    await c.call('local', 'session.send', { session: id, text: 'hello there' })
+    await until(() => sessionOf(k)?.status === 'idle' && moves.some((m) => m.fields.includes('said')))
+    const rowOnly = ['said', 'lastSeq', 'replySeq', 'context', 'suggestion']
+    expect(moves.filter((m) => m.fields.includes('status')).every((m) => m.tree)).toBe(true)
+    const own = moves.filter((m) => m.fields.length && m.fields.every((f) => rowOnly.includes(f)))
+    expect(own.length).toBeGreaterThan(0)
+    expect(own.filter((m) => m.tree)).toEqual([])
+    expect(JSON.stringify(h0)).toBe(json)
+    expect(state.hosts.find((h) => h.name === 'local')).not.toBe(h0)
+  } finally {
+    mockLimits.speed = speed
+  }
+})
+
+// A drop (the mock's server-1, every 60 s for 8 s): connected off and downSince on its snapshot, its rows kept (#831);
+// back, downSince goes. Its answers going: the first test.
+test('a host drop keeps its rows and sets downSince; back, downSince goes', () => {
+  jest.useFakeTimers()
+  try {
+    const c = createMockClient()
+    connect(c)
+    const s1 = () => state.hosts.find((h) => h.name === 'server-1')!,
+      rows = s1().sessions.length
+    expect(rows).toBeGreaterThan(0)
+    jest.advanceTimersByTime(60_000)
+    expect(s1()).toMatchObject({ connected: false, downSince: Date.now() })
+    expect(s1().sessions.length).toBe(rows)
+    expect(scope.read('hosts').by['server-1']!.statusErr).toBe('server-1 is disconnected')
+    jest.advanceTimersByTime(8000)
+    expect(s1().connected).toBe(true)
+    expect(s1().downSince).toBeUndefined()
+  } finally {
+    jest.useRealTimers()
+  }
 })

@@ -216,11 +216,16 @@ test("the project's writing style: a saved one, set back to the host's, saves it
 // An offline host's overview stays live: Disable, Remove and Prepare go over ssh; its behaviour tab is read-only.
 test('an offline host: its overview acts, its behaviour tab says it has no data', async () => {
   const mock = createMockClient()
-  const was = state.hosts
   state.hosts = mock.hosts().map((h) => (h.name === 'server-1' ? { ...h, connected: false } : h))
   // as the store tells the hosts domain: server-1 up, then dropped, which lets go of its answers
   const seen = (up: boolean, at: number) =>
-    scope.emit('hosts.seen', { hosts: state.hosts.map((h) => ({ name: h.name, up: h.connected || up })), at })
+    Promise.all(
+      mock
+        .hosts()
+        .map((h) =>
+          scope.emit('hosts.snapshot', { host: { ...h, connected: h.name === 'server-1' ? up : h.connected }, at }),
+        ),
+    )
   const open = (sec?: string) =>
     host(() =>
       Settings({
@@ -266,7 +271,6 @@ test('an offline host: its overview acts, its behaviour tab says it has no data'
     b.done()
   } finally {
     await seen(true, 2) // server-1 back for the next tests
-    state.hosts = was
   }
 })
 

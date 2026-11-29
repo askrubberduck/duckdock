@@ -40,7 +40,6 @@ const onVps: HostKit = {
 }
 
 test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit off every host', async () => {
-  const had = state.hosts
   state.hosts = ['local', 'vps'].map((name) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }))
   const sent: unknown[][] = []
   const client = {
@@ -74,13 +73,11 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
   sent.length = 0
   await act(async () => find((e) => e.type === Seg && e.props.name === 'kit-hosts-vk-base').props.onChange('none'))
   expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', hosts: null }]])
-  state.hosts = had
 })
 
 // A kit's hosts are a list: one action in a row's slot. A host without the kit places it there and has no body; a host
 // with a conflict says Resolve and opens on it, its body ends with Remove.
 test('Kits: a host row has one action; a placed one is removed from its open body', async () => {
-  const had = state.hosts
   state.hosts = ['local', 'vps', 'box', 'far'].map((name) => ({
     name,
     connected: name === 'local' || name === 'vps',
@@ -122,7 +119,6 @@ test('Kits: a host row has one action; a placed one is removed from its open bod
   expect(st('far')).toBe(t('kits.state.off'))
   expect(st('box')).toBe(t('kits.state.off'))
   r.renderer.destroy()
-  state.hosts = had
 })
 
 test('Edit: a part removed and a name typed go in one kit.edit from the version shown', async () => {
@@ -166,7 +162,6 @@ test('Edit: a part removed and a name typed go in one kit.edit from the version 
 // Behaviour change (the human, 2026-11-23): a chosen host's switch became Place on and Remove from…; the removal asks
 // first, then assigns the list without it.
 test('Kits: Place on adds a host; Remove from… asks, then drops it', async () => {
-  const had = state.hosts
   state.hosts = ['local', 'vps'].map((name) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }))
   const sent: unknown[][] = []
   const some = { ...kit, hosts: ['local'] }
@@ -197,5 +192,4 @@ test('Kits: Place on adds a host; Remove from… asks, then drops it', async () 
   expect(dialog.props.text).toBe(t('kits.unplaceAsk', { name: 'vk-base', host: 'local' }))
   await act(async () => dialog.props.act())
   expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', hosts: [] }]])
-  state.hosts = had
 })

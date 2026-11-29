@@ -392,8 +392,10 @@ test('restartHost (ssh config saved): a new bridge at once, the host in its plac
         await c.restartHost!('r1')
         await until(() => spawns() > n)
         await until(() => c.hosts()[0]!.connected)
-        expect(c.hosts()[0]).toBe(r1!) // the same HostState, first still
-        expect(c.hosts()[1]).toBe(r2!)
+        // in its place, its state kept: a new HostState of the same rows (a change replaces it, never mutates it)
+        expect(c.hosts().map((h) => h.name)).toEqual(['r1', 'r2'])
+        expect(c.hosts()[0]!.sessions).toEqual(r1!.sessions)
+        expect(c.hosts()[1]!.sessions).toEqual(r2!.sessions)
         expect(notices).toEqual([])
       } finally {
         await c.removeHost('r1')
