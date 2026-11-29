@@ -74,10 +74,11 @@ export const cutMarks = (s: Session): Session => ({
 // A chunk of the terminal's output at now. Marks and links come from whole lines only: a chunk may end mid-line, the
 // open line waits for the next. ts: the Tailscale step's marks, in their order.
 export function feed(s: Session, chunk: string, now: number): { s: Session; ts: St[] } {
-  const text = (s.open + chunk).slice(-4096),
+  const text = s.open + chunk,
     cut = text.lastIndexOf('\n') + 1
+  // only the open line is cut: a long progress line without a newline stays bounded, a whole line is never lost
   const lines = text.slice(0, cut),
-    open = text.slice(cut)
+    open = text.slice(cut).slice(-4096)
   let marks = s.marks
   const ts: St[] = []
   for (const m of lines.matchAll(MARK)) {
@@ -85,7 +86,8 @@ export function feed(s: Session, chunk: string, now: number): { s: Session; ts: 
     if (m[2] === 'tailscale') ts.push(st)
     else if (marks[m[2]!] !== st) marks = { ...marks, [m[2]!]: st }
   }
-  const u = URL_RE.exec(lines)?.[0]
+  // the link in the last 4 KB of whole lines: URL_RE backtracks over a long run of text without spaces
+  const u = URL_RE.exec(lines.slice(-4096))?.[0]
   // a prompt waits on the open line; any line after it answered it
   const pw = PASS_RE.exec(open)?.[1]
   return {

@@ -7,6 +7,11 @@ import { feed, type Session, session, type St } from './prep-run.ts'
 type Want = Partial<Pick<Session, 'marks' | 'ask' | 'link' | 'linkAt'>> & { ts?: St[] }
 const cases: [string, string[], Want][] = [
   ['a mark split across chunks', ['@@duckdock beg', 'in user\r\n@@duckdock end user 0\n'], { marks: { user: 'ok' } }],
+  [
+    'a mark before a long output in one chunk',
+    [`@@duckdock begin pkg\n@@duckdock end pkg 0\n${'x'.repeat(5000)}\n`],
+    { marks: { pkg: 'ok' } },
+  ],
   ['a step that fails', ['@@duckdock begin pkg\n@@duckdock end pkg 100\n'], { marks: { pkg: 'fail' } }],
   [
     "Tailscale's marks go to its own row",
