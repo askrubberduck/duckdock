@@ -552,11 +552,12 @@ async function startBrowse(
   void exitOf(procs[0]!).then(close)
 }
 
-// A host's port here (the app shows a view in an iframe of it): one ssh -L per host and port, shared by refs (each
+// A host's port here (a view's iframe, a loopback link opened in this machine's browser): one ssh -L per host and port, shared by refs (each
 // hostForward one, given back by hostUnforward with its id) and closed when the last is; registered as a login is, so
 // a client exiting closes it too. Resolves with the local port once it takes a connection, and the forward's id. The
 // same number as the host's where free: a page may check its Host header (floorplan's serve answers 403 to another).
-// Keepalive as conn.ts's bridge: a forward dead after sleep exits, and the next open starts another.
+// Keepalive as conn.ts's bridge: a forward dead after sleep exits, and the next open starts another. v6: to the host's
+// ::1, for a server that listens there only (sshd resolves localhost to 127.0.0.1 alone on some hosts).
 type Forward = { id: number; refs: number; up: Promise<number>; close(): Promise<void> }
 const forwards = new Map<string, Forward>()
 const claimed = new Set<number>() // local ports picked by a forward still starting: another host's would see them free
@@ -566,9 +567,9 @@ const connects = (port: number) =>
     (s) => (s.end(), true),
     () => false,
   )
-export async function hostForward(host: string, port: number, log: (line: string) => void = () => {}) {
+export async function hostForward(host: string, port: number, log: (line: string) => void = () => {}, v6 = false) {
   if (ending) throw new Error(t('login.ending'))
-  const key = `${host} ${port}`
+  const key = `${host} ${port}${v6 ? ' v6' : ''}`
   let f = forwards.get(key)
   if (!f) {
     let tunnel: Subprocess | undefined, closing: Promise<void> | undefined
@@ -597,7 +598,7 @@ export async function hostForward(host: string, port: number, log: (line: string
             ...ssh(),
             '-N',
             '-L',
-            `127.0.0.1:${at}:127.0.0.1:${port}`,
+            `127.0.0.1:${at}:${v6 ? '[::1]' : '127.0.0.1'}:${port}`,
             '-o',
             'ExitOnForwardFailure=yes',
             '-o',

@@ -151,7 +151,7 @@ export type ToServe =
   | { id: number; op: 'url.open'; url?: string; pty?: number; host?: string }
   // A host's port here, for the app's iframe of a view: local, the same; else forwarded (hostForward). Result {port, id?}:
   // id, a forward's, given back by url.unforward (its last ref closes it). Result {}.
-  | { id: number; op: 'url.forward'; host: string; port: number }
+  | { id: number; op: 'url.forward'; host: string; port: number; v6?: boolean }
   | { id: number; op: 'url.unforward'; host: string; port: number; forward: number }
   | ({ id: number; op: 'links.set' } & Links) // the keys given, into the prefs file; sent back as a loadout message
   // Writes client/prefs.ts's file, which the TUI shares.
