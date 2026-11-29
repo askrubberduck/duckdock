@@ -84,7 +84,7 @@ import {
   type DialogsActions,
   type DialogsModel,
 } from './menus/overlays.tsx'
-import { type Client, homes, type Overlay, type PlanPick, type Row } from './modals.tsx'
+import { type Client, homes, type Overlay, type PlanPick, type Row, type SignInAsk } from './modals.tsx'
 import { hostBrowsing, lab, offHosts, type Slot, syncLoadout } from './models.tsx'
 import { ok } from './notices.ts'
 import { remoteBoot, stillPairs } from './pair.tsx'
@@ -189,6 +189,7 @@ function App({ client }: { client: Client }) {
   const [view, setView] = useState<string>('chat') // chat | changes (All changes, its tab open: allOpen) | t<id>
   const [allOpen, setAllOpen] = useState(false)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
+  const [signin, setSignin] = useState<SignInAsk | null>(null) // over the overlay, not instead of it
   const [facN, setFacN] = useState<FactoryCounts>({ needs: 0, gate: 0 }) // the open Factory's, for its sidebar rows
   const [renaming, setRenaming] = useState<string | null>(null) // "w", "c", "g" or "p" + its key
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null)
@@ -555,6 +556,7 @@ function App({ client }: { client: Client }) {
     call,
     tabsRef,
     setOverlay,
+    setSignin,
     settings,
   })
   // The update waited for (the offer's When they go quiet): installed once no chat works.
@@ -1213,6 +1215,7 @@ function App({ client }: { client: Client }) {
     wsRow,
     curStack,
     asks,
+    signin,
     hostNames,
     curHost,
     cmds,
@@ -1232,6 +1235,7 @@ function App({ client }: { client: Client }) {
     openEditor,
     editorItems,
     setAsks,
+    setSignin,
     settings,
     projectSettings,
     login,

@@ -36,6 +36,7 @@ import {
   run,
   type Client,
   type Overlay,
+  type SignInAsk,
   parent,
 } from '../modals.tsx'
 import { lab } from '../models.tsx'
@@ -76,6 +77,7 @@ export type DialogsModel = {
   wsRow: WsRow | undefined
   curStack: PullRequest[] | null
   asks: { url: string; host?: string; pty?: number }[]
+  signin: SignInAsk | null
   hostNames: string[]
   curHost: string
   cmds: Cmd[]
@@ -95,6 +97,7 @@ export type DialogsActions = {
   openEditor: LinkActs['openEditor']
   editorItems: FileMenus['editorItems']
   setAsks: Dispatch<SetStateAction<{ url: string; host?: string; pty?: number }[]>>
+  setSignin: (s: SignInAsk | null) => void
   settings: OpenSettings
   projectSettings: (host: string, p: Project) => void
   login: TabActs['login']
@@ -224,7 +227,7 @@ export const boards = (
 )
 
 export const dialogs = (
-  { client, overlay, ctx, card, wsRow, curStack, asks, hostNames, curHost, cmds, peekAt }: DialogsModel,
+  { client, overlay, ctx, card, wsRow, curStack, asks, signin, hostNames, curHost, cmds, peekAt }: DialogsModel,
   {
     setOverlay,
     setCtx,
@@ -239,6 +242,7 @@ export const dialogs = (
     openEditor,
     editorItems,
     setAsks,
+    setSignin,
     settings,
     projectSettings,
     login,
@@ -417,16 +421,6 @@ export const dialogs = (
         settings={settings}
       />
     )}
-    {overlay?.k === 'signin' && (
-      <SignInDialog
-        client={client}
-        host={overlay.host}
-        agent={overlay.agent}
-        device={overlay.device}
-        open={(url) => links.host(url, overlay.host)}
-        close={() => setOverlay(null)}
-      />
-    )}
     {overlay?.k === 'move' && (
       <MoveModal
         client={client}
@@ -456,6 +450,17 @@ export const dialogs = (
         client={client}
         close={() => setOverlay(null)}
         open={(host, tab) => setOverlay({ k: 'settings', tab, host })}
+      />
+    )}
+    {signin && (
+      <SignInDialog
+        key={`${signin.host}/${signin.agent}`}
+        client={client}
+        host={signin.host}
+        agent={signin.agent}
+        device={signin.device}
+        open={(url) => links.host(url, signin.host)}
+        close={() => setSignin(null)}
       />
     )}
     {asks[0]

@@ -15,7 +15,7 @@ import type { Installable } from '../../install-cmd.ts'
 import type { Session, ToolStatus } from '../../protocol.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import type { OpenSettings } from '../main.tsx'
-import { run, type Client, type Overlay } from '../modals.tsx'
+import { run, type Client, type Overlay, type SignInAsk } from '../modals.tsx'
 import { hostBrowsing } from '../models.tsx'
 import { ok } from '../notices.ts'
 import { isRemote, tauri } from '../tauri.ts'
@@ -30,6 +30,7 @@ export type TabDeps = Pick<WorkspaceState, 'cur'> & {
   call: Client['call']
   tabsRef: RefObject<TermTab[]>
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setSignin: (s: SignInAsk) => void
   settings: OpenSettings
 }
 
@@ -106,7 +107,7 @@ export function tabActs(deps: TabDeps) {
   // code; target: one of the agent's providers (opencode auth login <id>).
   async function login(host: string, kind: LoginKind, device = false, target?: string) {
     if (isAgent(kind) && AGENT_TRAITS[kind].hostLogin)
-      return deps.setOverlay({ k: 'signin', host, agent: kind, device })
+      return deps.setSignin({ host, agent: kind, ...(device && { device }) })
     deps.setOverlay(null)
     if (isRemote) return notify(t('devices.refused', { what: `${loginName(kind)} login` }), 'error') // a terminal tab
     const [st, hs] = await Promise.all([

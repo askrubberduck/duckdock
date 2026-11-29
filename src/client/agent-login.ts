@@ -3,6 +3,7 @@
 import { AGENT_TRAITS } from '../agents.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentAuth, AgentKind, AgentLoginHow, AgentUsage } from '../protocol.ts'
+import { refreshStatus } from './scope.ts'
 import type { Client } from './types.ts'
 
 export type SignIn =
@@ -58,7 +59,14 @@ export function signIn(
     over = false,
     took = false // done: the account is awaited
   const early = new Map<string, SignIn>() // ends that came before the reply named its id
-  const end = (s: SignIn) => ((over = true), off(), clearTimeout(late), set(s))
+  // done: hostd reads the host's status again, so a page left open (Settings › Agents) shows the account
+  const end = (s: SignIn) => (
+    (over = true),
+    off(),
+    clearTimeout(late),
+    s.state === 'done' && refreshStatus(client.call, host),
+    set(s)
+  )
   const endOf = (u: { ok: boolean; error?: string }): SignIn =>
     u.ok ? { state: 'done' } : { state: 'failed', error: u.error ?? '' }
   // done waits for the account (still cancellable: the sign-in has ended, so a cancel sends nothing)
