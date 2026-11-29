@@ -671,6 +671,19 @@ export const limitsOf = (i: FactoryItem, c?: FactorySettings) => [
 export const roundLine = (r: NonNullable<FactoryItem['review']>) =>
   t('lane.roundProgress', { round: r.round, done: r.seat, n: r.seats })
 
+// The key's item over each host's list (the Work page's, the TUI's ticket page's): in one of own's projects first (its
+// card's), then the latest.
+export const itemOf = (
+  lists: { h: string; r: Pick<Result<'factory.list'>, 'items' | 'log'> }[],
+  k: string,
+  own: Card['projects'] = [],
+) => {
+  const mine = (h: string, i: FactoryItem) => own.some((g) => g.on.some((x) => x.h.name === h && x.p.id === i.project))
+  return lists
+    .flatMap(({ h, r }) => r.items.filter((i) => i.key === k).map((i) => ({ h, i, log: r.log })))
+    .sort((a, b) => Number(mine(b.h, b.i)) - Number(mine(a.h, a.i)) || b.i.updatedAt - a.i.updatedAt)[0]
+}
+
 export function railOf(
   c: Pick<Card, 'key' | 'workspaces' | 'prs'>,
   i?: FactoryItem,

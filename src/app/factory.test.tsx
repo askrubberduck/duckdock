@@ -697,6 +697,7 @@ test('no settings apply: the line names the projects whose items run without the
   expect(setUps).toEqual(['local/p1'])
   expect(unset.stateOf('ENG-160')).toBe('pr')
   unset.done()
+  state.hosts = mock.hosts()
 
   const call = async (h: string, k: string, p: unknown) => {
     const r = await mock.call(h as never, k as never, p as never)
@@ -729,6 +730,7 @@ test('a broken settings file: its row under the bar opens the project settings; 
   })
   const needs = counts.at(-1)!.needs
   plain.done()
+  state.hosts = mock.hosts()
   const m = await mount({ tickets: mockTickets(), call } as never, {
     openProject: (h, id) => void opened.push(`${h}/${id}`),
     onCounts: (n) => counts.push(n),
@@ -960,6 +962,7 @@ test('the motion: a change moves, not a first read; a YOU just raised lifts its 
           }
         : x,
     )
+  state.hosts = mock.hosts()
   const t2 = await mount({ tickets: mockTickets(), call } as never)
   await t2.lineMenu('Halt all') // any act reads the list again
   expect(html(t2.find((e) => e.props.role === 'status')!)).toContain('ENG-162 done in the tracker: off the line')

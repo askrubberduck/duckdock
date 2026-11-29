@@ -31,9 +31,11 @@ const list = (items: FactoryItem[], o: Partial<Result<'factory.list'>> = {}): Re
 const none = () => {}
 function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
   return {
-    setFac: none,
     setPop: (p) => void (p && typeof p !== 'function' && pops.push(p)),
-    call: (...a) => (calls.push(a), Promise.resolve(a[1] === 'workspace.list' ? [] : { id: 'w1' }) as never),
+    call: (...a) => (
+      calls.push(a),
+      Promise.resolve(a[1] === 'workspace.list' ? [] : a[1] === 'factory.list' ? list([]) : { id: 'w1' }) as never
+    ),
     run: (p) => p.catch(none),
     tabTo: none,
     changesOf: none,

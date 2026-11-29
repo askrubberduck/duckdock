@@ -2,6 +2,7 @@ import {
   blockersOf,
   checklistOf,
   critsOf,
+  itemOf,
   needKind,
   pagePips,
   PIP_GLYPH,
@@ -78,20 +79,15 @@ export interface LaneData {
 }
 export const WIDE = 100
 
-// The key's item: the latest of every connected host's line (factory.list by host).
-type Lists = { h: string; r: { items: FactoryItem[]; log: FactoryLog[] } }[]
-export const itemOf = (lists: Lists, k: string) =>
-  lists
-    .flatMap(({ h, r }) => r.items.filter((i) => i.key === k).map((i) => ({ h, i, log: r.log })))
-    .sort((a, b) => b.i.updatedAt - a.i.updatedAt)[0]
-// The review rounds of the PR of its current run as these lists have it, read again each time (hostd caches them): a
-// new run without a PR has none, never the last run's. A failed read: none.
+// The review rounds of the PR of its current run as these lists have it (its item: own's projects first, itemOf), read
+// again each time (hostd caches them): a new run without a PR has none, never the last run's. A failed read: none.
 export const roundsFor = (
-  lists: Lists,
+  lists: Parameters<typeof itemOf>[0],
   k: string,
   get: (host: string, p: { project: ProjectId; key: string }) => Promise<FactoryReview[]>,
+  own?: Card['projects'],
 ): Promise<FactoryReview[]> => {
-  const f = itemOf(lists, k)
+  const f = itemOf(lists, k, own)
   return f && hasPr(f.i, f.log) ? get(f.h, { project: f.i.project, key: k }).catch(() => []) : Promise.resolve([])
 }
 

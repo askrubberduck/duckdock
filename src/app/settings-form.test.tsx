@@ -532,7 +532,7 @@ test("a repo's Factory sub-page writes its repository's layer: on, off and a gat
   function Page() {
     page = ProjectPage({
       sub: 'factory',
-      client: { call } as never,
+      client: { call, on: () => () => {} } as never,
       host: 'local',
       p,
       workspaces: 0,

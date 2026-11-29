@@ -103,6 +103,7 @@ export function mockClient(long = false) {
       view: async (k: string) => f(await tk.view(k)),
     },
     call: (async (...a: Parameters<typeof mock.call>) => f(await mock.call(...a))) as typeof mock.call,
+    on: mock.on, // the mock's pushes: the factory lists follow them (factory-reads.ts)
   }
 }
 
@@ -113,7 +114,11 @@ export async function board(item?: string, tickets: object = {}, long = false) {
   const listed = await m.tickets.list()
   for (const h of state.hosts)
     for (const p of h.projects) if (p.approvedOrigin) await loadTickets(async () => listed, p.approvedOrigin)
-  const client = { tickets: { ...m.tickets, config: async () => ({ repos: {} }), ...tickets }, call: m.call } as never
+  const client = {
+    tickets: { ...m.tickets, config: async () => ({ repos: {} }), ...tickets },
+    call: m.call,
+    on: m.on,
+  } as never
   let open = item
   return host(() =>
     Work({

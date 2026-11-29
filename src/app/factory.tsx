@@ -12,6 +12,7 @@
 // so in one toast at the bottom, 4 s.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.ts'
 import { board, fmt, type Cell, type FmtCtx, oneSignoff, PHASES, CONDS } from '../client/fmt.ts'
 import {
   acceptable,
@@ -32,11 +33,8 @@ import {
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
 import { gateChoices } from '../client/models.ts'
-import { noteMotion } from '../client/motion.ts'
-import { peekTickets, readSettings } from '../client/scope.ts'
+import { peekTickets, readSettings, useDomainValue } from '../client/scope.ts'
 import { msg, state } from '../client/store.ts'
-import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
-import { feed } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
 import {
   GATE,
@@ -126,9 +124,7 @@ export function Factory({
   openProject: (host: string, id: ProjectId) => void // the project's settings page
   onCounts?: (n: FactoryCounts) => void
 }) {
-  const [lists, setLists] = useState<Lists>({})
   const [err, setErr] = useState('')
-  const [tick, setTick] = useState(0)
   const [notes, setNotes] = useState<Record<string, string>>({}) // a form's note, by its k
   const [kinds, setKinds] = useState<Record<string, FactoryKind>>({}) // a gate item's kind as the human set it, by k
   const [classes, setClasses] = useState<Record<string, string>>({}) // a gate item's class as the human set it, by k
@@ -152,8 +148,11 @@ export function Factory({
   useMoves(box)
   const connected = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
   const up = connected()
-  const [typesafe, setTypesafe] = useState<Record<string, string | undefined>>({}) // each host's TypeSafe model, for the pickers
-  useEffect(() => onFactory(client, () => setTick((n) => n + 1)), [])
+  const lists: Lists = useFactoryLists(client, up)
+  // each host's TypeSafe model, for the pickers (its settings.get, read as the screen opens)
+  const typesafe = useDomainValue('hosts', (s) =>
+    Object.fromEntries(up.map((h) => [h, s.by[h]?.reads.settings?.v?.host.typesafe?.model])),
+  )
   // a ticket the line dropped by itself since the last read (done or canceled in its tracker): one line, 4 s
   const outside = (was: Result<'factory.list'> | undefined, r: Result<'factory.list'>) => {
     for (const i of r.items) {
@@ -171,27 +170,14 @@ export function Factory({
     const x = setTimeout(() => setToast({ text: '', at: 0 }), TOAST_MS)
     return () => clearTimeout(x)
   }, [toast.at])
-  useEffect(() => {
-    let live = true,
-      timer: Timer | undefined
-    void Promise.all(
-      up.flatMap((h) => [
-        client.call(h, 'factory.list', {}).then(
-          (r) =>
-            live && (feed(h, r.items), setLists((m) => (noteMotion(h, m[h], r), outside(m[h], r), { ...m, [h]: r }))),
-          () => {},
-        ),
-        readSettings(client.call, h).then(
-          (r) => live && setTypesafe((m) => ({ ...m, [h]: r.host.typesafe?.model })),
-          () => {},
-        ),
-      ]),
-    ).then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), FACTORY_FALLBACK_MS))))
-    return () => void ((live = false), clearTimeout(timer))
-  }, [tick, up.join()])
+  // each host's list that lands, set against the last one its readers saw (factory-reads.ts onLanded, as the motion)
+  useEffect(() => onLanded((_, was, r) => outside(was, r)), [])
+  useEffect(() => up.forEach((h) => void readSettings(client.call, h).catch(() => {})), [up.join()])
+  // after an act, each host's list again
+  const reread = () => up.forEach((h) => void readFactory(client.call, h).catch(() => {}))
   const act = (p: Promise<unknown>) =>
     p.then(
-      () => (setErr(''), setTick((n) => n + 1)),
+      () => (setErr(''), reread()),
       (e) => setErr(msg(e)),
     )
   // A waiting item's To PR (a push and gh pr create): its buttons give way to a progress line till the call is back.
@@ -854,7 +840,7 @@ export function Factory({
           pre={pre}
           lists={lists}
           setUp={setUp}
-          done={() => setTick((n) => n + 1)}
+          done={reread}
         />
       )}
       {err && (

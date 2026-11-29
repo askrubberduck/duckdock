@@ -1,4 +1,4 @@
-import { blockersOf, needKind, reworkOk, stoppable } from '../../client/lane.ts'
+import { blockersOf, itemOf, needKind, reworkOk, stoppable } from '../../client/lane.ts'
 import type { LinkKind } from '../../client/links.ts'
 import { readLabs } from '../../client/prefs.ts'
 import { peekLists } from '../../client/scope.ts'
@@ -12,7 +12,7 @@ import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tick
 import { askAnswer } from '../cards.tsx'
 import { type Nav } from '../hooks/use-nav.ts'
 import { type TicketOps } from '../hooks/use-tickets.ts'
-import { itemOf, type LaneData } from '../lane.ts'
+import { type LaneData } from '../lane.ts'
 import { connectedHosts } from '../nav.ts'
 import { type SetPop, type Run, type Pop } from './pop.ts'
 
@@ -27,7 +27,15 @@ export type LaneActions = Pick<TicketOps, 'showTicket' | 'toLine' | 'editTicket'
   popRef: Nav['popRef']
   tickets: Tickets
 }
-// The page over these lists; relist: the same page over newer ones (read again every 3 s while it is open).
+// The key's Work card (work.ts), else a bare one.
+export const cardOf = (k: string) =>
+  workCards(state.hosts, peekLists().prs, peekLists().tickets).find((x) => x.key === k) ?? {
+    key: k,
+    workspaces: [],
+    prs: [],
+    projects: [],
+  }
+// The page over these lists; relist: the same page over newer ones (as they are read again while it is open).
 export function lanePop(
   {
     k,
@@ -53,12 +61,8 @@ export function lanePop(
   a: LaneActions,
 ): Pop {
   const { showTicket, toLine, editTicket, saveLinks, roundsOf, openLink, tabTo, setPop, call, run, popRef, tickets } = a
-  const c = workCards(state.hosts, peekLists().prs, peekLists().tickets).find((x) => x.key === k) ?? {
-    key: k,
-    workspaces: [],
-    prs: [],
-  }
-  const f = itemOf(lists, k)
+  const c = cardOf(k)
+  const f = itemOf(lists, k, c.projects)
   const i = f?.i,
     host = f?.h ?? '',
     tHost = host || line?.host, // the ticket's host: its item's, else its line's

@@ -38,6 +38,7 @@ import {
   openBlockers,
   pagePips,
   isCurrent,
+  itemOf,
   pathOf,
   pathText,
   pipsOf,
@@ -838,4 +839,27 @@ test("the ticket page's reviewers station: the round under way on the current on
       .filter((s) => s.kind === 'reviewers' && s.run === 2)
       .map((s) => s.round),
   ).toEqual([undefined])
+})
+
+// One rule for a key's item over the hosts' lists (the Work page, the TUI's ticket page): its card's own project beats a
+// later item elsewhere; with none of its own, the latest.
+test("a key's item: the card's own project first, else the latest", () => {
+  const at = (project: string, updatedAt: number) =>
+    factoryItem(asProjectId(project), 'DD-1', 'queued', now, { updatedAt })
+  const lists = [
+    { h: 'a', r: { items: [at('p1', 1)], log: [] } },
+    { h: 'b', r: { items: [at('p2', 2)], log: [] } },
+  ]
+  const own = (h: string, p: string) => [{ on: [{ h: { name: h }, p: { id: asProjectId(p) } }] }] as never
+  const rows: [string, ReturnType<typeof own> | undefined, string][] = [
+    ['no own project', undefined, 'b/p2'],
+    ['own project older', own('a', 'p1'), 'a/p1'],
+    ['own project the latest', own('b', 'p2'), 'b/p2'],
+    ['own project on no list', own('c', 'p3'), 'b/p2'],
+  ]
+  for (const [why, o, want] of rows) {
+    const f = itemOf(lists, 'DD-1', o)
+    expect(`${why}: ${f?.h}/${f?.i.project}`).toBe(`${why}: ${want}`)
+  }
+  expect(itemOf(lists, 'DD-2')).toBeUndefined()
 })

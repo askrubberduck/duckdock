@@ -1,20 +1,38 @@
 // factory.list, one copy for each host and project in the hosts domain (scope.ts readHost, key factory/<project>; the
 // host's own list: factory). Each key with readers is read while its host is up: at once, on its host's factory push,
-// and every FACTORY_FALLBACK_MS for a push lost over a reconnect. Each answer goes through feed (views.ts).
+// and every FACTORY_FALLBACK_MS for a push lost over a reconnect. Each answer goes through feed (views.ts); a host's
+// list that lands is set against the one its readers saw last (noteMotion).
 import { useEffect } from 'react'
 
-import type { ProjectId } from '../protocol.ts'
+import type { ProjectId, Result } from '../protocol.ts'
 import { off } from './host-domain.ts'
+import { noteMotion } from './motion.ts'
 import { readHost, scope, useDomainValue } from './scope.ts'
 import { FACTORY_FALLBACK_MS } from './ticket-lane.ts'
 import type { Client } from './types.ts'
 import { buildingIn, feed } from './views.ts'
 
-export const readFactory = (call: Client['call'], host: string, project?: ProjectId) =>
-  readHost(call, host, 'factory', { project }).then((r) => (feed(host, r.items, project), r))
+// Each host's list that lands, set against the last one its readers saw (none: a key new to its readers, or its host
+// dropped since): the motion, and the app's ticket dropped outside.
+type Landed = (host: string, was: Result<'factory.list'> | undefined, r: Result<'factory.list'>) => void
+const landed = new Set<Landed>([noteMotion])
+export const onLanded = (f: Landed) => (landed.add(f), () => void landed.delete(f))
+export function readFactory(call: Client['call'], host: string, project?: ProjectId) {
+  return readHost(call, host, 'factory', { project }).then((r) => {
+    feed(host, r.items, project)
+    const k = project ? undefined : keys.get(keyOf(host))
+    if (k) {
+      // the list shown now: this answer, or the equal one it kept (the domain keeps an unchanged answer's reference)
+      const v = scope.read('hosts').by[host]?.reads.factory?.v
+      if (v === r) for (const f of landed) f(host, k.last, r)
+      if (v) k.last = v
+    }
+    return r
+  })
+}
 
 // The keys with readers: their count, the latest reader's call, the timer while the host is up, and whether the host was
-// seen up (its first connect reads again: a read sent before it failed).
+// seen up (its first connect reads again: a read sent before it failed), the host's list its readers saw last.
 type Key = {
   host: string
   project?: ProjectId
@@ -22,6 +40,7 @@ type Key = {
   call: Client['call']
   iv?: ReturnType<typeof setInterval>
   wasUp: boolean
+  last?: Result<'factory.list'>
 }
 const keys = new Map<string, Key>()
 const keyOf = (host: string, project?: ProjectId) => `${host}/${project ?? ''}`
@@ -31,7 +50,12 @@ const up = (host: string) => {
   return !e || !off(e)
 }
 const read = (k: Key) => void readFactory(k.call, k.host, k.project).catch(() => {})
-// Starts a key's timer (and reads it) as its host is up, stops it as the host drops.
+// A read under way: a new reader's read at once would read it twice (a page that read its lists, then mounts).
+// A landed answer is read again all the same: the line may have moved while nobody read it.
+const asking = (k: Key) =>
+  (scope.read('hosts').by[k.host]?.reads[k.project ? (`factory/${k.project}` as const) : 'factory']?.asking ?? 0) > 0
+// Starts a key's timer (and reads it unless a read is under way) as its host is up, stops it as the host drops (its
+// last goes).
 function sync() {
   for (const k of keys.values()) {
     const on = up(k.host),
@@ -39,8 +63,8 @@ function sync() {
       back = isUp && !k.wasUp
     k.wasUp = isUp
     // the timer first: the read's own emit runs this again
-    if (on && !k.iv) ((k.iv = setInterval(() => read(k), FACTORY_FALLBACK_MS)), read(k))
-    else if (!on && k.iv) (clearInterval(k.iv), (k.iv = undefined))
+    if (on && !k.iv) ((k.iv = setInterval(() => read(k), FACTORY_FALLBACK_MS)), asking(k) || read(k))
+    else if (!on && k.iv) (clearInterval(k.iv), (k.iv = undefined), (k.last = undefined))
     else if (back) read(k)
   }
 }
@@ -94,6 +118,26 @@ export function useFactoryList(
   }, [id])
   return useDomainValue('hosts', (s) =>
     host ? s.by[host]?.reads[project ? (`factory/${project}` as const) : 'factory'] : undefined,
+  )
+}
+
+// Each of hosts' own lists as last read, read while on; a host without one (none landed, or it dropped) is absent.
+export function useFactoryLists(client: Pick<Client, 'call' | 'on'>, hosts: string[], on = true) {
+  const id = on ? hosts.join('\n') : '' // the effect's dependency: hosts by value
+  const hs = id ? id.split('\n') : []
+  useEffect(() => {
+    if (!id) return
+    followFactory(client)
+    const leaves = hs.map((h) => want(client.call, h))
+    return () => leaves.forEach((leave) => leave())
+  }, [id])
+  return useDomainValue('hosts', (s) =>
+    Object.fromEntries(
+      hs.flatMap((h): [string, Result<'factory.list'>][] => {
+        const v = s.by[h]?.reads.factory?.v
+        return v ? [[h, v]] : []
+      }),
+    ),
   )
 }
 

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
@@ -14,10 +14,7 @@ import { LineQuestion } from './chat-cards.tsx'
 import { all } from './factory-harness.tsx'
 import { boardDialogEsc } from './modals.tsx'
 import { setLinks } from './models.tsx'
-import { workPoll } from './work-item.tsx'
 import { Pips, Work } from './work.tsx'
-
-afterEach(() => void (workPoll.ms = 3000)) // a test that set it short and failed
 
 // The board's hooks run in OpenTUI's test renderer (as strip.test's); its tree is read, and its rows pressed, without a
 // DOM. document: MenuButton's popover listeners only.
@@ -218,6 +215,7 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
           ? (answered.push(p), (it = item({ asking: null })))
           : (mock.call as any)(h, m, p)
     },
+    on: () => () => {},
   } as never
   let el: ReactNode
   function Host() {
@@ -352,6 +350,7 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
       { path: 'src/export.test.ts', line: 12, text: 'no test covers 10k rows', status: 'open' as const, url: null },
     ],
   }
+  let push = (_: unknown) => {}
   const client = {
     tickets: { config: async () => ({ repos: {} }), view: async () => view },
     call: async (h: string, m: string, p: any) =>
@@ -370,6 +369,7 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
         : m === 'factory.reviews'
           ? [round]
           : (mock.call as any)(h, m, p),
+    on: (f: (u: unknown) => void) => ((push = f), () => {}),
   } as never
   let el: ReactNode
   function Host() {
@@ -378,7 +378,6 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
       (x) => (el = x),
     )
   }
-  workPoll.ms = 50 // the page's next factory.list comes soon
   const s = await testRender(<Host />, { width: 20, height: 2 })
   const frame = () =>
     act(async () => {
@@ -403,6 +402,7 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
   // merged and released: the release station done, with its version
   ;((it = item({ state: 'merged', asking: null, release: 'v0.2.95' })),
     (rows = [...rows, { ...pr, ts: at + 180_000, from: 'pr', to: 'merged', reason: 'a'.repeat(40) }]))
+  push({ type: 'factory', host: 'local', project: it.project }) // its host's push: the page reads its list again
   await until(async () => (await frame(), /v0\.2\.95/.test(html())), 5000, "the page's next factory.list")
   expect(stations().filter((x) => x.startsWith('release'))).toEqual(['release:d'])
   expect(html()).toMatch(/data-station="release"[^>]*>.*?v0\.2\.95/)
@@ -658,6 +658,7 @@ test("the ticket page: a delivered document is the Factory's DocCard, with the d
             lessons: [],
           }
         : (mock.call as any)(h, m, p),
+    on: () => () => {},
   } as never
   let el: ReactNode
   const Host = () =>
