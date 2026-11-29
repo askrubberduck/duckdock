@@ -566,6 +566,7 @@ export const ru: Record<keyof typeof en, string> = {
   'prep.ts.key': 'Auth key',
   'prep.ts.keyNote': 'Без ключа появится кнопка входа по ссылке. Ключ не сохраняется на диск.',
   'prep.ts.linkHint': 'Откройте ссылку входа и войдите в tailnet. Подготовка продолжится после входа.',
+  'prep.ts.waits': 'Ждёт входа',
   'prep.ts.open': 'Открыть ссылку входа',
   'prep.kit.help': 'Выбор станет kit {name}. Он назначен этому хосту.',
   'prep.kit.name': 'Имя kit',
