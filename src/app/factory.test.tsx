@@ -304,13 +304,21 @@ test('the YOU strip walk: each kind enters with its card and one button, is acte
       await m.settle()
       await gone('ENG-163')
       // a running one's acts: on its card and in its menu; Open ticket the ticket page
-      expect(await m.acts('ENG-169')).toEqual(['Stop', 'Class: light', 'Class: standard', 'Class: deep', 'Open ticket'])
+      expect(await m.acts('ENG-169')).toEqual([
+        'Stop',
+        'Class: light',
+        'Class: standard',
+        'Class: deep',
+        'Open ticket',
+        'Halt',
+      ])
       expect(await m.menu('ENG-169')).toEqual([
         'Stop',
         'Class: light',
         'Class: standard',
         'Class: deep',
         'Open ticket',
+        'Halt',
         'Open card',
       ])
       await m.acts('ENG-169', 'Open ticket')

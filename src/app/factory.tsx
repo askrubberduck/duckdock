@@ -17,16 +17,16 @@ import { failing, factoryScreen, haltLine, questionOf, type ScreenTok } from '..
 import { PHASES, CONDS, YOU_N } from '../client/fmt.ts'
 import {
   acceptable,
+  actsFor,
   backlogOf,
-  classable,
+  type CardAct,
   classNames,
-  escapable,
   GATE_KEYS,
   gateVerdicts,
-  refinable,
   refine,
+  reworkOk,
   short,
-  stoppable,
+  stagesOf,
   whyLine,
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
@@ -269,54 +269,112 @@ export function Factory({
     )
   const gateActs = { setKinds, setClasses, setOff, prim, note, where, checked, verdict }
 
-  // An item's acts: its card's buttons and its chip's menu.
+  // An item's acts: its card's buttons and its chip's menu, lane.ts actsFor's (a note's own: its card opens on its
+  // form); then its views, ticket, chat and its project's halt.
   const call =
     (
       x: Tok,
-      m: 'factory.stop' | 'factory.accept' | 'factory.resolve' | 'factory.settle' | 'factory.class',
+      m:
+        | 'factory.stop'
+        | 'factory.accept'
+        | 'factory.resolve'
+        | 'factory.settle'
+        | 'factory.class'
+        | 'factory.dispute'
+        | 'factory.gate',
       rest: object = {},
     ) =>
     () =>
       act(client.call(x.p.host, m, { project: x.p.id, key: x.i.key, ...rest } as never))
-  const actsOf = (x: Tok): InspectAct[] => {
+  // own: the open card's own row, where a note's act has its form below it already
+  const actsOf = (x: Tok, own = false): InspectAct[] => {
     const { p, i } = x,
-      chat = chatOf(p.host, i)
+      chat = chatOf(p.host, i),
+      d = stagesOf(p.decisions, i).product,
+      ruling = d?.pending && d.outcome !== 'escalated' ? d : undefined
+    const card = () => setOpen(x.k),
+      confirm = (ok: boolean) => () =>
+        act(client.call(p.host, 'factory.confirm', { project: p.id, decision: ruling!.id, ok }))
+    const ACT: Record<CardAct, () => InspectAct[]> = {
+      answer: () => (own ? [] : [{ label: t('factory.answer'), act: card }]),
+      keep: () => [{ label: t('factory.keep'), act: call(x, 'factory.dispute', { verdict: 'keep' }) }],
+      dropCriterion: () => [
+        { label: t('factory.dropCriterion'), act: call(x, 'factory.dispute', { verdict: 'drop' }) },
+      ],
+      accept: () => [
+        { label: t('factory.accept'), act: call(x, 'factory.accept', { verdict: 'accept' }), primary: true },
+      ],
+      reject: () => [{ label: t('factory.reject'), act: call(x, 'factory.accept', { verdict: 'reject' }) }],
+      seen: () => [{ label: t('factory.seen'), act: call(x, 'factory.accept', { verdict: 'seen' }), primary: true }],
+      confirm: () => [{ label: t('factory.confirm'), act: confirm(true), primary: true }],
+      rejectDecision: () => [{ label: t('factory.rejectDecision'), act: confirm(false) }],
+      go: () => [{ label: t('factory.go'), act: () => verdict(x, 'go'), primary: true }],
+      goAll: () => [
+        {
+          label: t('factory.writes.goAll'),
+          act: call(x, 'factory.gate', { verdict: 'go', rows: (i.writes ?? []).map((_, n) => n) }),
+        },
+      ],
+      kill: () => [{ label: t('factory.kill'), act: () => verdict(x, 'kill'), danger: true }],
+      defer: () => [{ label: t('factory.defer'), act: () => verdict(x, 'defer') }],
+      research: () => [{ label: t('factory.research'), act: () => verdict(x, 'research') }],
+      clarify: () => (own ? [] : [{ label: t('factory.clarify'), act: card }]),
+      acceptSha: () => [
+        {
+          label: t('factory.accept.sha', { sha: short(i.sha!) }),
+          title: i.sha!,
+          act: call(x, 'factory.accept', { verdict: 'accept' }),
+          primary: true,
+        },
+      ],
+      signoff: () => [
+        {
+          label: t('factory.signoff', { sha: short(p.signoff!) }),
+          act: () => act(client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
+        },
+      ],
+      refine: () => [
+        {
+          label: t('factory.refine'),
+          title: t('factory.refineTip'),
+          act: () => act(refine(client.call, p.host, i).then((s) => openChat(p.host, s))),
+        },
+      ],
+      rework: () => (own ? [] : [{ label: t('factory.rework'), act: card }]),
+      already: () => [{ label: t('factory.doneAlready'), act: call(x, 'factory.resolve', { to: 'already' }) }],
+      requeue: () => [{ label: t('factory.requeue'), act: () => resolve(p.host, x.k, p.id, i.key, 'queued') }],
+      toPr: () => [
+        {
+          label: t(reworkOk(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
+          act: () => resolve(p.host, x.k, p.id, i.key, 'pr'),
+        },
+      ],
+      drop: () => [{ label: t('factory.drop'), act: () => resolve(p.host, x.k, p.id, i.key, 'dropped'), danger: true }],
+      stop: () => [{ label: t('factory.stop'), act: call(x, 'factory.stop') }],
+      settle: () => [{ label: t('factory.settle'), title: t('factory.settleWhy'), act: call(x, 'factory.settle') }],
+      // its reason's field, on its card
+      escape: () => [
+        {
+          label: t('factory.escape'),
+          act: () => (setEscaping(escaping.k === x.k ? { k: '', why: '' } : { k: x.k, why: '' }), setOpen(x.k)),
+        },
+      ],
+      class: () =>
+        classNames(p.config)
+          .filter((c) => c !== i.class)
+          .map((c) => ({ label: t('factory.classSet', { cls: c }), act: call(x, 'factory.class', { class: c }) })),
+    }
+    // a To PR under way here is busy before its list says so
+    const acts = actsFor(
+      { ...i, busy: going === x.k ? 'pr' : i.busy },
+      { config: p.config, ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!p.signoff },
+      Date.now(),
+    )
+      .flatMap((k) => ACT[k]())
+      // one primary: the first
+      .map((y, n, all) => (y.primary && all.findIndex((z) => z.primary) !== n ? { ...y, primary: false } : y))
     return [
-      ...(acceptable(i, p.config)
-        ? [
-            {
-              label: t('factory.accept.sha', { sha: short(i.sha!) }),
-              title: i.sha!,
-              act: call(x, 'factory.accept', { verdict: 'accept' }),
-              primary: true,
-            },
-          ]
-        : []),
-      ...(i.state === 'proposed' && refinable(i) // a waiting-human one's: its Needs you card
-        ? [
-            {
-              label: t('factory.refine'),
-              title: t('factory.refineTip'),
-              act: () => act(refine(client.call, p.host, i).then((s) => openChat(p.host, s))),
-            },
-          ]
-        : []),
-      ...(stoppable(i) ? [{ label: t('factory.stop'), act: call(x, 'factory.stop') }] : []),
-      ...(i.state === 'pr'
-        ? [{ label: t('factory.drop'), act: call(x, 'factory.resolve', { to: 'dropped' }), danger: true }]
-        : []),
-      ...(i.unsettled
-        ? [{ label: t('factory.settle'), title: t('factory.settleWhy'), act: call(x, 'factory.settle') }]
-        : []),
-      ...(escapable(i)
-        ? [
-            {
-              label: t('factory.escape'),
-              // its reason's field, on its card
-              act: () => (setEscaping(escaping.k === x.k ? { k: '', why: '' } : { k: x.k, why: '' }), setOpen(x.k)),
-            },
-          ]
-        : []),
+      ...acts,
       ...p.views.map((name) => {
         const v = i.views?.find((y) => y.name === name)
         return {
@@ -326,13 +384,12 @@ export function Factory({
           act: () => openView(p.host, i, name),
         }
       }),
-      ...(classable(i) && !GATE.includes(i.state)
-        ? classNames(p.config)
-            .filter((c) => c !== i.class)
-            .map((c) => ({ label: t('factory.classSet', { cls: c }), act: call(x, 'factory.class', { class: c }) }))
-        : []),
       ...(openTicket && i.url ? [{ label: t('work.menu.openTicket'), act: () => openTicket(i.key) }] : []),
       ...(chat ? [{ label: t('work.openChat'), act: () => openChat(p.host, chat) }] : []),
+      {
+        label: t(p.halted ? 'factory.resume' : 'factory.halt'),
+        act: () => halt([p], !p.halted),
+      },
     ]
   }
   const menu = (k: string, at: { x: number; y: number }) => {
@@ -861,7 +918,7 @@ export function Factory({
           i: cur.i,
           f: cur.f,
           form: formOf(cur),
-          acts: actsOf(cur),
+          acts: actsOf(cur, true),
           chat: (id) => chatOf(cur.p.host, cur.i, id as never),
           openChat: (s) => openChat(cur.p.host, s),
           close: () => setOpen(''),

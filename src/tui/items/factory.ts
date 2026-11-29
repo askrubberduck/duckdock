@@ -8,15 +8,13 @@ import { factoryScreen, questionOf, type ScreenTok } from '../../client/factory-
 import { COLUMNS, type Fmt, QUEUE_N, STATIONS, YOU_N, type board } from '../../client/fmt.ts'
 import { type InspectSection, inspectOf, inspectReads } from '../../client/inspect.ts'
 import {
-  acceptable,
-  classable,
+  actsFor,
+  type CardAct,
   classNames,
   classTip,
   decidingOf,
-  escapable,
   GATE_KEYS,
   itemWorkspace,
-  gateVerdicts,
   limitsOf,
   linkOf,
   needOf,
@@ -25,12 +23,8 @@ import {
   short,
   stagesOf,
   stepsOf,
-  stoppable,
   titleOf,
-  refinable,
   refine,
-  toPrOk,
-  alreadyOk,
   reworkOk,
   type Station,
 } from '../../client/lane.ts'
@@ -382,132 +376,132 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ruling = d?.pending && d.outcome !== 'escalated' ? d : undefined
   const so = r.signoff?.[project]
   let doc: string | undefined, card: string | undefined
-  if (need?.k === 'answer')
-    act('a', t('factory.answer'), () =>
-      setPop({
-        k: 'rename',
-        text: `${i.key}: ${need.question.replace(/\s+/g, ' ')}`,
-        q: '',
-        save: (text) =>
-          text.trim()
-            ? call(host, 'factory.answer', { ...base, text: askAnswer(text, need.options) }).then(reload(a, host))
-            : Promise.reject(new Error(t('factory.answerField'))),
-      }),
-    )
-  if (i.dispute && !i.dispute.product)
-    (act('k', t('factory.keep'), send('factory.dispute', { verdict: 'keep' })),
-      act('d', t('factory.dropCriterion'), send('factory.dispute', { verdict: 'drop' })))
-  if (i.state === 'delivered' && i.acceptor === 'human') {
-    ;((doc = i.result ?? ''), (card = titleOf(i)))
-    act('a', t('factory.accept'), send('factory.accept', { verdict: 'accept' }))
-    act('r', t('factory.reject'), send('factory.accept', { verdict: 'reject' }))
-  } else if (i.report) {
-    ;((doc = i.result ?? ''), (card = titleOf(i)))
-    act('s', t('factory.seen'), send('factory.accept', { verdict: 'seen' }))
-  }
-  // the product's decision pending the human's confirm (fmt's YOU confirm), in whatever state it stands
-  if (ruling) {
-    ;((card = ruling.matter),
+  // its document or matter on top: a delivered one's or a report's result, the decision pending, a write batch's rows
+  // as the agent wrote them (shown, never rendered)
+  if ((i.state === 'delivered' && i.acceptor === 'human') || i.report) ((doc = i.result ?? ''), (card = titleOf(i)))
+  if (ruling)
+    ((card = ruling.matter),
       (doc = [ruling.reason, ...(ruling.text ? ['', '```', ruling.text, '```'] : [])].join('\n')))
-    act('y', t('factory.confirm'), () => run(call(host, 'factory.confirm', { project, decision: ruling.id, ok: true })))
-    act('n', t('factory.rejectDecision'), () =>
-      run(call(host, 'factory.confirm', { project, decision: ruling.id, ok: false })),
-    )
-  }
-  if (GATE.includes(i.state)) {
-    // a write batch: its rows as the agent wrote them (shown, never rendered); g applies those not changed since, G
-    // re-confirms the changed ones too, on their tickets as they are now
-    const rows = (i.writes ?? []).flatMap((w, n) => (w.changed ? [] : [n]))
-    if (i.writes) doc = writesDoc(i.writes, [])
-    if (!i.writes || rows.length)
-      act('g', t('factory.go'), send('factory.gate', { verdict: 'go', ...(i.writes && { rows }) }))
-    if (i.writes?.some((w) => w.changed))
-      act('G', t('factory.writes.goAll'), send('factory.gate', { verdict: 'go', rows: i.writes.map((_, n) => n) }))
-    // the app's verdict buttons, the same keys: k kill, d defer, c clarify (its note asked), r research
-    const verdicts = gateVerdicts(i)
-    for (const [k, v] of Object.entries(GATE_KEYS))
-      if (verdicts.includes(v))
-        act(
-          k,
-          t(`factory.${v}`),
-          v === 'clarify'
-            ? () =>
-                setPop({
-                  k: 'rename',
-                  text: `${i.key}: ${t('factory.clarifyNote')}`,
-                  q: '',
-                  // an empty one goes too: hostd refuses it, its words shown
-                  save: (note) =>
-                    call(host, 'factory.gate', {
-                      ...base,
-                      verdict: 'clarify',
-                      ...(note.trim() && { note: note.trim() }),
-                    }).then(reload(a, host)),
-                })
-            : send('factory.gate', { verdict: v }),
-        )
-  }
-  if (acceptable(i, c))
-    act('a', t('factory.accept.sha', { sha: short(i.sha!) }), send('factory.accept', { verdict: 'accept' }))
-  if (x.f.phase === 'RELEASE' && so)
-    act('l', t('factory.signoff', { sha: short(so) }), () =>
-      run(call(host, 'factory.release_signoff', { project, sha: so }).then(reload(a, host))),
-    )
-  if (refinable(i))
-    act('f', t('factory.refine'), () => run(refine(call, host, i).then((s) => a.tabTo(key(host, s.id)))))
-  // going to PR (busy): nothing to resolve till it lands
-  if (i.state === 'waiting-human' && !i.busy) {
-    // rework: the failed review's builder chat again at once, the human's note with it
-    if (reworkOk(i))
-      act('r', t('factory.rework'), () =>
-        setPop({
-          k: 'rename',
-          text: `${i.key}: ${t('factory.reworkNote')}`,
-          q: '',
-          save: (note) =>
-            call(host, 'factory.resolve', { ...base, to: 'rework', ...(note.trim() && { note: note.trim() }) }).then(
-              reload(a, host),
-            ),
-        }),
-      )
-    if (alreadyOk(i)) act('a', t('factory.doneAlready'), send('factory.resolve', { to: 'already' }))
-    act('q', t('factory.requeue'), send('factory.resolve', { to: 'queued' }))
-    if (toPrOk(i, c) && !alreadyOk(i))
-      act(
-        'p',
-        t(reworkOk(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
-        () => (notify(`${i.key}: ${t('lane.need.busy')}`), send('factory.resolve', { to: 'pr' })()),
-      )
-    if (!i.dispute) act('d', t('factory.drop'), send('factory.resolve', { to: 'dropped' }))
-  }
-  if (stoppable(i)) act('x', t('factory.stop'), () => run(call(host, 'factory.stop', base)))
-  if (i.unsettled) act('u', t('factory.settle'), () => run(call(host, 'factory.settle', base).then(reload(a, host))))
-  else if (escapable(i, now))
-    act('e', t('factory.escape'), () =>
-      setPop({
-        k: 'rename',
-        text: `${i.key}: ${t('factory.escapeWhy')}`,
-        q: '',
-        save: (why) =>
-          why.trim()
-            ? call(host, 'factory.escape', { ...base, reason: why.trim() }).then(reload(a, host))
-            : Promise.reject(new Error(t('factory.escapeWhy'))),
-      }),
-    )
-  // its class: a digit picks one (C at the gate, where c is clarify)
+  if (GATE.includes(i.state) && i.writes) doc = writesDoc(i.writes, [])
+  // a note asked first, then sent with it (an empty one goes too where hostd refuses it, its words shown)
+  const asked = (text: string, save: (s: string) => Promise<unknown>) => () =>
+    setPop({ k: 'rename', text: `${i.key}: ${text}`, q: '', save })
   const names = classNames(c)
-  if (classable(i) && !i.writes)
-    act(GATE.includes(i.state) ? 'C' : 'c', t('factory.classSet', { cls: i.class ?? '—' }), () =>
-      setPop({
-        k: 'choose',
-        at: Date.now(),
-        text: `${i.key}: ${i.class ? classTip(i) : t('factory.class')}`,
-        hint: names.map((y, n) => `${n + 1} ${y}`).join(' · '),
-        opts: Object.fromEntries(
-          names.map((y, n) => [String(n + 1), () => run(call(host, 'factory.class', { ...base, class: y }))]),
-        ),
+  const gateKey = Object.fromEntries(Object.entries(GATE_KEYS).map(([k, v]) => [v, k]))
+  // each act (lane.ts actsFor), its key, label and call
+  const ACT: Record<CardAct, () => [string, string, () => unknown]> = {
+    answer: () => [
+      'a',
+      t('factory.answer'),
+      asked(need?.k === 'answer' ? need.question.replace(/\s+/g, ' ') : '', (text) =>
+        text.trim()
+          ? call(host, 'factory.answer', {
+              ...base,
+              text: askAnswer(text, need?.k === 'answer' ? need.options : undefined),
+            }).then(reload(a, host))
+          : Promise.reject(new Error(t('factory.answerField'))),
+      ),
+    ],
+    keep: () => ['k', t('factory.keep'), send('factory.dispute', { verdict: 'keep' })],
+    dropCriterion: () => ['d', t('factory.dropCriterion'), send('factory.dispute', { verdict: 'drop' })],
+    accept: () => ['a', t('factory.accept'), send('factory.accept', { verdict: 'accept' })],
+    reject: () => ['r', t('factory.reject'), send('factory.accept', { verdict: 'reject' })],
+    seen: () => ['s', t('factory.seen'), send('factory.accept', { verdict: 'seen' })],
+    confirm: () => [
+      'y',
+      t('factory.confirm'),
+      () => run(call(host, 'factory.confirm', { project, decision: ruling!.id, ok: true })),
+    ],
+    rejectDecision: () => [
+      'n',
+      t('factory.rejectDecision'),
+      () => run(call(host, 'factory.confirm', { project, decision: ruling!.id, ok: false })),
+    ],
+    // g applies the rows not changed since, G re-confirms the changed ones too, on their tickets as they are now
+    go: () => [
+      'g',
+      t('factory.go'),
+      send('factory.gate', {
+        verdict: 'go',
+        ...(i.writes && { rows: i.writes.flatMap((w, n) => (w.changed ? [] : [n])) }),
       }),
-    )
+    ],
+    goAll: () => [
+      'G',
+      t('factory.writes.goAll'),
+      send('factory.gate', { verdict: 'go', rows: (i.writes ?? []).map((_, n) => n) }),
+    ],
+    // the app's verdict buttons, the same keys: k kill, d defer, c clarify (its note asked), r research
+    kill: () => [gateKey.kill!, t('factory.kill'), send('factory.gate', { verdict: 'kill' })],
+    defer: () => [gateKey.defer!, t('factory.defer'), send('factory.gate', { verdict: 'defer' })],
+    research: () => [gateKey.research!, t('factory.research'), send('factory.gate', { verdict: 'research' })],
+    clarify: () => [
+      gateKey.clarify!,
+      t('factory.clarify'),
+      asked(t('factory.clarifyNote'), (note) =>
+        call(host, 'factory.gate', { ...base, verdict: 'clarify', ...(note.trim() && { note: note.trim() }) }).then(
+          reload(a, host),
+        ),
+      ),
+    ],
+    acceptSha: () => [
+      'a',
+      t('factory.accept.sha', { sha: short(i.sha!) }),
+      send('factory.accept', { verdict: 'accept' }),
+    ],
+    signoff: () => [
+      'l',
+      t('factory.signoff', { sha: short(so!) }),
+      () => run(call(host, 'factory.release_signoff', { project, sha: so! }).then(reload(a, host))),
+    ],
+    refine: () => ['f', t('factory.refine'), () => run(refine(call, host, i).then((s) => a.tabTo(key(host, s.id))))],
+    // rework: the failed review's builder chat again at once, the human's note with it
+    rework: () => [
+      'r',
+      t('factory.rework'),
+      asked(t('factory.reworkNote'), (note) =>
+        call(host, 'factory.resolve', { ...base, to: 'rework', ...(note.trim() && { note: note.trim() }) }).then(
+          reload(a, host),
+        ),
+      ),
+    ],
+    already: () => ['a', t('factory.doneAlready'), send('factory.resolve', { to: 'already' })],
+    requeue: () => ['q', t('factory.requeue'), send('factory.resolve', { to: 'queued' })],
+    toPr: () => [
+      'p',
+      t(reworkOk(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
+      () => (notify(`${i.key}: ${t('lane.need.busy')}`), send('factory.resolve', { to: 'pr' })()),
+    ],
+    drop: () => ['d', t('factory.drop'), send('factory.resolve', { to: 'dropped' })],
+    stop: () => ['x', t('factory.stop'), () => run(call(host, 'factory.stop', base))],
+    settle: () => ['u', t('factory.settle'), () => run(call(host, 'factory.settle', base).then(reload(a, host)))],
+    escape: () => [
+      'e',
+      t('factory.escape'),
+      asked(t('factory.escapeWhy'), (why) =>
+        why.trim()
+          ? call(host, 'factory.escape', { ...base, reason: why.trim() }).then(reload(a, host))
+          : Promise.reject(new Error(t('factory.escapeWhy'))),
+      ),
+    ],
+    // its class: a digit picks one (C at the gate, where c is clarify)
+    class: () => [
+      GATE.includes(i.state) ? 'C' : 'c',
+      t('factory.classSet', { cls: i.class ?? '—' }),
+      () =>
+        setPop({
+          k: 'choose',
+          at: Date.now(),
+          text: `${i.key}: ${i.class ? classTip(i) : t('factory.class')}`,
+          hint: names.map((y, n) => `${n + 1} ${y}`).join(' · '),
+          opts: Object.fromEntries(
+            names.map((y, n) => [String(n + 1), () => run(call(host, 'factory.class', { ...base, class: y }))]),
+          ),
+        }),
+    ],
+  }
+  for (const k of actsFor(i, { config: c, ruling: !!ruling, signoff: x.f.phase === 'RELEASE' && !!so }, now))
+    act(...ACT[k]())
   // its views: v opens the one, or chooses among several
   const vns = a.viewsOf(host, project),
     vopen = (name: string) => a.openView(host, { ...base, name })
