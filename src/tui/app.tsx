@@ -948,6 +948,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                 || m.kind === 'decisions'
                                                                 || m.kind === 'subs'
                                                                 || m.kind === 'kitEdit'
+                                                                || m.kind === 'kitSec'
                                                                 || m.kind === 'kitPick'
                                                                 || m.kind === 'usageLimit'
                                                               ? (m.rows ?? [])

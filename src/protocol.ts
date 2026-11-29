@@ -1131,6 +1131,7 @@ export type {
 } from './params-schema.ts'
 export type * from './settings-schema.ts'
 import type { HostGpu } from './external-schema.ts'
+import type { KitManifest } from './kit-schema.ts'
 import type { Tracker } from './tickets-shared.ts'
 // Writing styles: a rule hostd puts before every agent's prompt (settings.ts STYLE_TEXT); none: the agent's own.
 export const STYLES = ['askrubberduck', 'none'] as const
@@ -3284,8 +3285,16 @@ export interface Methods {
     { dir: string; skills: string[]; agents: string[]; commands: string[]; mcp: string[] },
   ]
   'kit.capture': [ParamsOf['kit.capture'], BlobInfo]
+  // The kit editor's marketplaces on this host, for an agent (antigravity and opencode: Claude's): the connected ones,
+  // then those of KNOWN_MARKETS (src/marketplaces.ts) and added not, unread. marketplace: one read from its source
+  // (a shallow clone into hostd's cache; connected: read from the agent's own copy). capture's market takes a
+  // marketplace's skills as files from the same place. marketplace with a source and no name: one the human adds, by
+  // the name its marketplace.json gives (the name its CLI registers).
+  'kit.marketplaces': [ParamsOf['kit.marketplaces'], { marketplaces: Marketplace[] }]
+  'kit.marketplace': [ParamsOf['kit.marketplace'], Marketplace]
   'kit.show': [ParamsOf['kit.show'], KitShow]
   'kit.file': [ParamsOf['kit.file'], { data: string }]
+  // edit: one new version, all its merges (each capture's token) in it.
   'kit.edit': [ParamsOf['kit.edit'], LibraryKit]
   'kit.assign': [ParamsOf['kit.assign'], {}]
   'kit.remove': [ParamsOf['kit.remove'], {}]
@@ -3378,7 +3387,7 @@ export type VaultHostState = {
   files: Record<string, { sha256: string; ours?: string; mode?: number; kept?: true }>
   owned: { secrets: string[]; files: string[] }
 }
-// What a kit version may run, as the approval shows it: its tools, its install.sh text, its MCP servers.
+// What a kit version may run, as the approval shows it: its tools, its install.sh text, its MCP servers, its plugins.
 export type KitExec = {
   version: string
   exec: string
@@ -3387,6 +3396,7 @@ export type KitExec = {
   bin: { name: string; url: string; path?: string; sha256: Record<string, string> }[]
   install: string | null
   mcp: Record<string, { command: string; args?: string[]; repos: string[]; env?: Record<string, string> }>
+  plugins: NonNullable<KitManifest['plugins']>
 }
 // The folder's version (to) against the ready one (from; none: never approved), and its files that changed.
 export type KitReview = {
@@ -3404,13 +3414,16 @@ export type KitShow = {
   files: { path: string; size: number }[]
   mcp: string[]
   tools: string[]
+  manifest: Pick<KitManifest, 'tools' | 'plugins'> // its [tools] table and [[plugins]] whole: the editor saves them back
 }
 // A kit's tool on a host. queued: its run waits for the tools before it; password: its install needs an admin's
 // password (argv: its run in a terminal there); conflict: a file not the kit's has its place (~/.local/bin).
 // at: its install's start (ms); ms: that install's time, once it ended. Both only for a tool this hostd ran.
+// A plugin's name is plugin@marketplace, agent the agent whose CLI installs it.
 export type KitTool = {
-  kind: 'pkg' | 'npm' | 'bin'
+  kind: 'pkg' | 'npm' | 'bin' | 'plugin'
   name: string
+  agent?: AgentKind
   state: 'ok' | 'missing' | 'queued' | 'running' | 'failed' | 'password' | 'conflict'
   argv?: string[]
   at?: number
@@ -3421,7 +3434,19 @@ export type KitScript = { state: 'running' | 'ok' | 'failed' | 'unknown'; code?:
 // A kit's parts by count (instructions: lines).
 export type KitParts = { skills: number; agents: number; commands: number; instructions: number }
 // A kit's [tools] by kind, their names (a bin's: its command).
-export type KitTools = { pkg?: string[]; npm?: string[]; bin?: string[] }
+export type KitTools = { pkg?: string[]; npm?: string[]; bin?: string[]; plugin?: string[] }
+// A plugin marketplace as a host reads it for the kit editor (hostd/marketplaces.ts). connected: the agent's CLI has
+// it here; source: where it comes from (null: it comes with the agent). plugins: null till read (a marketplace not
+// connected, kit.marketplace reads it); a plugin's skills: the skill dirs of a plugin in the marketplace's own repo
+// ([] when it lives elsewhere: it goes by reference only). error: why it could not be read.
+export type MarketPlugin = { name: string; description?: string; skills: string[]; installed: boolean }
+export type Marketplace = {
+  name: string
+  source: string | null
+  connected: boolean
+  plugins: MarketPlugin[] | null
+  error?: string
+}
 // The hosts a kit is on: all (new ones too), or these.
 export type KitHosts = 'all' | string[]
 export const kitOn = (h: KitHosts | null | undefined, host: string) => h === 'all' || (!!h && h.includes(host))

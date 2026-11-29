@@ -7,6 +7,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { uploaded } from '../client/attach.ts'
+import { saveDraft } from '../client/kit-edit.ts'
 import { kitHostLook, kitToolLook, kitWord } from '../client/kit-look.ts'
 import { kitActs, useKitReads } from '../client/kit-reads.ts'
 import type { Role } from '../client/look.ts'
@@ -33,6 +34,7 @@ import type { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type HostKit, kitOn } from '../protocol.ts'
 import { CheckList, type Checks, formOf, put } from './hostform.tsx'
+import { KitSide } from './kit-editor.tsx'
 import { KitImport } from './kit-new.tsx'
 import { links } from './markdown.tsx'
 import { PARTS, type Parts, partScreen, usePrepParts } from './prep-parts.tsx'
@@ -147,7 +149,9 @@ type RunParts = Pick<
   | 'server'
   | 'authKey'
   | 'claude'
-  | 'items'
+  | 'd'
+  | 'sel'
+  | 'kit'
   | 'needSudo'
   | 'kitName'
   | 'mine'
@@ -301,7 +305,7 @@ function usePrepRun(
         ))
     setErr('')
     setEnded(false)
-    const { created, wkey, keyFile, madeKey, workKey, items, needSudo, src } = p
+    const { created, wkey, keyFile, madeKey, workKey, d, needSudo, src } = p
     try {
       if (p.sys)
         await step('sys', async () => {
@@ -318,7 +322,7 @@ function usePrepRun(
               ...(p.server.trim() && { loginServer: p.server.trim() }),
             }),
             ...(p.P('tailscale') && p.authKey.trim() && { authKey: p.authKey.trim() }),
-            ...(p.sysPkg && { kit: { items: [...items], sudo: needSudo } }),
+            ...(p.sysPkg && { kit: { items: [...d.items], sudo: needSudo } }),
           })
           const code = await new Promise<number>((res) => ((exited.current = res), setTerm({ argv, n: Date.now() })))
           keep(noLink(live.current))
@@ -336,7 +340,7 @@ function usePrepRun(
       else if (p.rootStays) await step('root', () => fixRoot(call, alias, p.claude))
       if (p.P('kit'))
         await step('kit', async () => {
-          const f = await client.setupKit({ items: [...items], sudo: needSudo }, p.kitName)
+          const f = await client.setupKit(p.sel, p.kitName)
           halt()
           const up = await uploaded(call, src, { files: [{ name: 'kit', data: f.data }] })
           halt()
@@ -346,6 +350,15 @@ function usePrepRun(
             hosts: [alias],
             own: !p.saveKit,
           })
+          halt()
+          // the editor's skills and parts: captured where they were read, then one edit of the kit just put
+          await saveDraft(
+            call,
+            src,
+            { name: k.name, agents: d.agents, ...(d.desc.trim() && { description: d.desc.trim() }) },
+            { version: k.version, manifest: p.kit.manifest },
+            { ...d, was: { items: d.items, install: f.install } },
+          )
           halt()
           const r = await call(src, 'kit.review', { name: k.name })
           halt()
@@ -518,7 +531,9 @@ export function PrepHost({
       server: p.server,
       authKey: p.authKey,
       claude: p.claude,
-      items: p.items,
+      d: p.d,
+      sel: p.sel,
+      kit: p.kit,
       needSudo: p.needSudo,
       kitName: p.kitName,
       mine: p.mine,
@@ -763,7 +778,7 @@ export function PrepHost({
               )}
             </>
           ) : p.cur ? (
-            partScreen(p, p.cur)
+            partScreen(p, p.cur, client)
           ) : (
             <p className="help">{t('prep.none')}</p>
           )}
@@ -797,14 +812,13 @@ export function PrepHost({
             )}
           </div>
           {p.P('kit') && p.preview && !rows && (
-            <div className="toml">
-              <span className="lbl">kit.toml</span>
-              <pre className="log">{p.preview.toml}</pre>
-              <span className="lbl">install.sh</span>
-              <pre className="log">{p.preview.install ?? t('prep.kit.noScripts')}</pre>
+            <KitSide
+              preview={p.preview}
+              plugins={p.d.plugins}
+            >
               <small className="help">{t('prep.kit.assigned', { host: alias })}</small>
               <small className="help">{t('prep.kit.approveNote')}</small>
-            </div>
+            </KitSide>
           )}
         </aside>
       </div>

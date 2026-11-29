@@ -4,6 +4,14 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
+import {
+  draftParts,
+  type KitDraft,
+  removePart,
+  toggleHostSkill,
+  toggleMarketSkill,
+  togglePlugin,
+} from '../client/kit-edit.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { HostKit, LibraryKit } from '../protocol.ts'
@@ -73,6 +81,7 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
   sent.length = 0
   await act(async () => find((e) => e.type === Seg && e.props.name === 'kit-hosts-vk-base').props.onChange('none'))
   expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', hosts: null }]])
+  r.renderer.destroy() // mounted, it reads the hosts of the tests after it with its own client
 })
 
 // A kit's hosts are a list: one action in a row's slot. A host without the kit places it there and has no body; a host
@@ -121,42 +130,123 @@ test('Kits: a host row has one action; a placed one is removed from its open bod
   r.renderer.destroy()
 })
 
-test('Edit: a part removed and a name typed go in one kit.edit from the version shown', async () => {
-  const sent: unknown[][] = []
-  const client = {
-    call: async (host: string, m: string, p: unknown) => {
-      if (m === 'kit.show')
-        return {
-          version: kit.version,
-          files: ['agents/r.md', 'kit.toml', 'skills/x/SKILL.md'].map((path) => ({ path, size: 1 })),
-          mcp: [],
-          tools: [],
-        }
-      sent.push([host, m, p])
-      return kit
-    },
-  } as never
-  let el: ReactNode
-  const { KitEdit } = await import('./kit-edit.tsx')
-  function Host() {
-    el = KitEdit({ client, src: 'local', kit, lib: [kit], close: () => {}, done: () => {} })
-    return <text>page</text>
+// The one editor's save, by case: each change of the draft goes into one kit.edit from the version shown (a part
+// removed and a title, a tool as [tools] beside the kit's own bin, a plugin by reference with its source), and the
+// market and host skills as one capture on the reading host, relayed as the edit's merge.
+test('Edit: each change of the draft goes into one kit.edit from the version shown', async () => {
+  state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
+  const rg = { name: 'rg', url: 'https://example.com/rg.tar.gz', sha256: { 'linux-x64': '0'.repeat(64) } }
+  const show = {
+    version: kit.version,
+    files: ['agents/r.md', 'kit.toml', 'skills/x/SKILL.md'].map((path) => ({ path, size: 1 })),
+    mcp: [],
+    tools: ['rg'],
+    manifest: { tools: { bin: [rg] } },
   }
-  const r = await testRender(<Host />, { width: 20, height: 2 })
-  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
-  await settle(r)
-  await act(async () => find((e) => e.props?.['aria-label'] === `${t('kits.removePart')} r`).props.onClick())
-  await act(async () =>
-    find((e) => e.type === 'input' && e.props['aria-label'] === t('kits.newName')).props.onChange({
-      target: { value: 'База' },
-    }),
-  )
-  await settle(r)
-  await act(async () => find((e) => e.type === 'button' && label(e) === t('kits.save')).props.onClick())
-  await settle(r)
-  expect(sent).toEqual([
-    ['local', 'kit.edit', { name: 'vk-base', base: kit.version, title: 'База', drop: ['agents/r.md'] }],
-  ])
+  const mp = { name: 'claude-plugins-official', source: 'anthropics/claude-plugins-official' }
+  const base = { name: 'vk-base', base: kit.version }
+  const { KitEdit } = await import('./kit-new.tsx')
+  const { KitEditor } = await import('./kit-editor.tsx')
+  const cases: [string, (d: KitDraft) => KitDraft, unknown[][]][] = [
+    [
+      'a part removed and a title',
+      (d) =>
+        removePart(
+          { ...d, title: 'База' },
+          draftParts(d, show).parts.find((x) => x.name === 'r')!,
+        ),
+      [['local', 'kit.edit', { ...base, title: 'База', drop: ['agents/r.md'] }]],
+    ],
+    [
+      'a tool ticked: [tools] keeps the bin, adds the package',
+      (d) => ({ ...d, items: [...d.items, 'jq'] }),
+      [['local', 'kit.edit', { ...base, tools: { pkg: [{ name: 'jq' }], bin: [rg] } }]],
+    ],
+    [
+      'a plugin ticked: by reference, its source with it',
+      (d) => togglePlugin(d, 'claude', mp, 'superpowers'),
+      [
+        [
+          'local',
+          'kit.edit',
+          {
+            ...base,
+            plugins: [{ agent: 'claude', name: 'superpowers', ...{ marketplace: mp.name, source: mp.source } }],
+          },
+        ],
+      ],
+    ],
+    [
+      "a plugin's skill and a host's skill: files, one capture on the reading host",
+      (d) => toggleHostSkill(toggleMarketSkill(d, 'claude', mp, 'superpowers', 'brainstorming'), 'claude', 'review'),
+      [
+        [
+          'local',
+          'kit.capture',
+          {
+            agent: 'claude',
+            name: 'vk-base',
+            skills: ['review'],
+            subagents: [],
+            commands: [],
+            mcp: [],
+            market: [{ marketplace: mp.name, source: mp.source, plugin: 'superpowers', skills: ['brainstorming'] }],
+          },
+        ],
+        ['local', 'kit.edit', { ...base, merge: ['up'] }],
+      ],
+    ],
+    [
+      "a ticked plugin's skill goes with the plugin, not as a file",
+      (d) =>
+        togglePlugin(toggleMarketSkill(d, 'claude', mp, 'superpowers', 'brainstorming'), 'claude', mp, 'superpowers'),
+      [
+        [
+          'local',
+          'kit.edit',
+          {
+            ...base,
+            plugins: [{ agent: 'claude', name: 'superpowers', ...{ marketplace: mp.name, source: mp.source } }],
+          },
+        ],
+      ],
+    ],
+  ]
+  for (const [name, change, want] of cases) {
+    const sent: unknown[][] = []
+    const client = {
+      call: async (host: string, m: string, p: unknown) => {
+        if (m === 'kit.show') return show
+        if (m === 'blob.read') return { data: 'AAAA', eof: true }
+        if (m === 'blob.write') return { token: 'up' }
+        if (m === 'kit.capturable') return { dir: '~/.claude', skills: [], agents: [], commands: [], mcp: [] }
+        sent.push([host, m, p])
+        return m === 'kit.capture' ? { token: 'cap' } : kit
+      },
+      setupKit: async () => ({ toml: '', install: null, data: '' }),
+    } as never
+    let el: ReactNode
+    function Host() {
+      el = KitEdit({ client, src: 'local', kit, lib: [kit], close: () => {}, done: () => {} })
+      return <text>page</text>
+    }
+    const r = await testRender(<Host />, { width: 20, height: 2 })
+    await settle(r)
+    await act(async () =>
+      all(el)
+        .find((e) => e.type === KitEditor)!
+        .props.set(change),
+    )
+    await settle(r)
+    await act(async () =>
+      all(el)
+        .find((e) => e.type === 'button' && label(e) === t('kits.save'))!
+        .props.onClick(),
+    )
+    await settle(r)
+    expect([name, sent]).toEqual([name, want])
+    r.renderer.destroy()
+  }
 })
 
 // Behaviour change (the human, 2026-11-23): a chosen host's switch became Place on and Remove from…; the removal asks

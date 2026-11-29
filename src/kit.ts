@@ -139,11 +139,12 @@ export const hasHooks = (f: KitFile) => {
   return !!m && HOOKS.test(m[1]!)
 }
 // What a version may run: install.sh, an MCP server or a frontmatter's hooks can start any file of the kit, so the
-// whole version (the human's call, 2026-11-22: hooks count); [tools] alone run none of its files, so their hash;
-// nothing: '' (no approval needed).
+// whole version (the human's call, 2026-11-22: hooks count); [tools] and [[plugins]] alone run none of its files, so
+// their hash (a plugin's install runs its code as a tool's does); nothing: '' (no approval needed).
 export function execOf(m: KitManifest, files: KitFiles, version: string): string {
   if (files.has('install.sh') || Object.keys(m.mcp ?? {}).length) return version
   for (const [p, f] of files) if (p.endsWith('.md') && p !== 'instructions.md' && hasHooks(f)) return version
+  if (m.plugins?.length) return sha(canonical({ tools: m.tools ?? {}, plugins: m.plugins }))
   return m.tools && Object.values(m.tools).some((l) => l?.length) ? sha(canonical(m.tools)) : ''
 }
 const canonical = (v: unknown): string =>
@@ -233,6 +234,7 @@ export const execView = (k: Kit): KitExec => ({
   bin: k.manifest.tools?.bin ?? [],
   install: k.files.has('install.sh') ? new TextDecoder().decode(k.files.get('install.sh')!.data) : null,
   mcp: k.manifest.mcp ?? {},
+  plugins: k.manifest.plugins ?? [],
 })
 
 // Its parts by count, as the library lists them (hostd's and the mock's): instructions by lines; null (its file gone) none.
@@ -249,8 +251,11 @@ export const kitParts = (k: Kit | null): KitParts => {
 
 // Its [tools]' names by kind, as the library lists them (kit.list: hostd's and the mock's); a kind only with names.
 export const kitTools = (m: KitManifest): KitTools | undefined => {
-  const by = Object.entries(m.tools ?? {}).filter(([, l]) => l?.length)
-  return by.length ? Object.fromEntries(by.map(([k, l]) => [k, l!.map((t) => t.name)])) : undefined
+  const by: [string, string[]][] = Object.entries(m.tools ?? {}).flatMap(([k, l]) =>
+    l?.length ? [[k, l.map((t) => t.name)]] : [],
+  )
+  if (m.plugins?.length) by.push(['plugin', m.plugins.map((p) => `${p.name}@${p.marketplace}`)])
+  return by.length ? Object.fromEntries(by) : undefined
 }
 
 // What looks like a key in a kit's text files: a known secret's value (the host's and the vault's), and the common key
@@ -302,12 +307,13 @@ const tomlVal = (v: unknown): string =>
           .map(([k, x]) => `${tomlKey(k)} = ${tomlVal(x)}`)
           .join(', ')} }`
       : JSON.stringify(v).replaceAll('\x7f', '\\u007f') // TOML refuses a raw DEL; JSON leaves it
-export function manifestToml({ tools, mcp, ...top }: KitManifest): string {
+export function manifestToml({ tools, mcp, plugins, ...top }: KitManifest): string {
   const lines = (o: object) =>
     Object.entries(o).flatMap(([k, v]) => (v === undefined ? [] : [`${tomlKey(k)} = ${tomlVal(v)}`]))
   return `${[
     ...lines(top),
     ...(tools ? ['', '[tools]', ...lines(tools)] : []),
+    ...(plugins ?? []).flatMap((p) => ['', '[[plugins]]', ...lines(p)]),
     ...Object.entries(mcp ?? {}).flatMap(([n, d]) => ['', `[mcp.${tomlKey(n)}]`, ...lines(d)]),
   ].join('\n')}\n`
 }
@@ -317,10 +323,10 @@ const secretsOf = (d: NonNullable<KitManifest['mcp']>[string]) =>
 // A kit path's part: a skill is its dir, the rest their files.
 const partOf = (f: string) => (f.startsWith('skills/') ? f.split('/').slice(0, 2).join('/') : f)
 // A kit edited (kit.edit), in this order: parts dropped; parts taken from a library kit (lib) or from a captured kit
-// (merged, whole), each one replacing the kit's part of that name whole; files put (the human's text wins); kit.toml's
+// (merged, each whole, in order), each one replacing the kit's part of that name whole; files put (the human's text wins); kit.toml's
 // fields set. An MCP server comes and goes with the secrets it names that nothing else in the kit names. kit.toml is
 // written again only when its fields change: a hand-written one keeps its comments otherwise.
-export function editKit(k: Kit, p: Params<'kit.edit'>, lib: (name: string) => Kit | null, merged?: Kit): Kit {
+export function editKit(k: Kit, p: Params<'kit.edit'>, lib: (name: string) => Kit | null, merged: Kit[] = []): Kit {
   const files: KitFiles = new Map(k.files)
   const under = (path: string, f: string) => f === path || f.startsWith(`${path}/`)
   const cut = (path: string) => {
@@ -344,9 +350,9 @@ export function editKit(k: Kit, p: Params<'kit.edit'>, lib: (name: string) => Ki
     takeFrom(src, t.paths, t.kit)
     return [src.manifest, t.mcp ?? []] as const
   })
-  if (merged) {
-    takeFrom(merged, [...new Set([...merged.files.keys()].filter((f) => f !== 'kit.toml').map(partOf))], 'the capture')
-    takes.push([merged.manifest, Object.keys(merged.manifest.mcp ?? {})])
+  for (const c of merged) {
+    takeFrom(c, [...new Set([...c.files.keys()].filter((f) => f !== 'kit.toml').map(partOf))], 'the capture')
+    takes.push([c.manifest, Object.keys(c.manifest.mcp ?? {})])
   }
   for (const f of p.put ?? []) files.set(f.path, { data: Buffer.from(f.data, 'base64'), x: f.x ?? false })
   const m = files.get('kit.toml') === k.files.get('kit.toml') ? structuredClone(k.manifest) : manifestOf(files)
@@ -384,6 +390,17 @@ export function editKit(k: Kit, p: Params<'kit.edit'>, lib: (name: string) => Ki
     touched = true
   }
   if (p.agents) ((m.agents = p.agents), (touched = true))
+  // [[plugins]] and [tools] whole, as the editor sends them; an empty one goes
+  if (p.plugins) {
+    if (p.plugins.length) m.plugins = p.plugins
+    else delete m.plugins
+    touched = true
+  }
+  if (p.tools) {
+    if (Object.values(p.tools).some((l) => l?.length)) m.tools = p.tools
+    else delete m.tools
+    touched = true
+  }
   if (m.name !== k.manifest.name) throw new Error(`a kit keeps its name (${k.manifest.name}): its file is named so`)
   if (touched) files.set('kit.toml', { data: new TextEncoder().encode(manifestToml(m)), x: false })
   let bytes = 0
@@ -401,4 +418,8 @@ export const showKit = (k: Kit): KitShow => ({
     .toSorted((a, b) => (a.path < b.path ? -1 : 1)),
   mcp: Object.keys(k.manifest.mcp ?? {}),
   tools: Object.values(k.manifest.tools ?? {}).flatMap((l) => (l ?? []).map((t) => t.name)),
+  manifest: {
+    ...(k.manifest.tools && { tools: k.manifest.tools }),
+    ...(k.manifest.plugins && { plugins: k.manifest.plugins }),
+  },
 })

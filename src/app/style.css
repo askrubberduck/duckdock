@@ -7423,6 +7423,16 @@ button.alias[aria-selected="true"] {
   height: min(680px, 70vh);
   border-top: 1px solid var(--border);
 }
+/* the kit editor in Settings (kit-new.tsx KitEdit): the editor and its preview, no parts column */
+.prep-grid.ke-grid {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+.prep-main .ke-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+}
 .prep-grid .settings-nav {
   width: auto;
   overflow: auto;
@@ -10375,7 +10385,7 @@ details.more[open] summary::after {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* the new kit's parts, a check each, the names under it (kit-new.tsx) */
+/* a pick of parts, a check each, the names under it (kit-edit.tsx PartPicker) */
 .kit-tree {
   list-style: none;
   margin: 0;

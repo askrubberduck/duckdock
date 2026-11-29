@@ -48,6 +48,7 @@ import {
 } from '../protocol.ts'
 import type { HostOps } from './host-ops.ts'
 import type { KitRun } from './kit-run.ts'
+import type { Marketplaces } from './marketplaces.ts'
 import { table } from './schema.ts'
 import { usesSecret } from './settings.ts'
 
@@ -81,6 +82,7 @@ export function createKits(o: {
   hold: (b: Buffer) => Promise<BlobInfo> // bytes as a blob for the client to read (a capture)
   secrets: () => string[] // what a capture's key scan looks for
   run: KitRun // its tools and install.sh, once its files are placed
+  pluginSkills: Marketplaces['pluginSkills'] // a marketplace plugin's skills' dirs, for a capture's skills from it
   ops: Pick<HostOps, 'serial' | 'queue'> // the host's one queue: its calls and runs wait behind an install
   changed: () => void // a kit placed or dropped: the slash menus and the clients follow
 }) {
@@ -498,8 +500,9 @@ export function createKits(o: {
           .map(([n]) => n),
       }
     },
-    // A kit of what is picked, as kit pack would make it from a folder; a key in it refuses it.
-    capture: (p: Params<'kit.capture'>) => {
+    // A kit of what is picked, as kit pack would make it from a folder, a marketplace plugin's skills too (market); a
+    // key in it refuses it.
+    capture: async (p: Params<'kit.capture'>) => {
       const h = o.host(),
         k: NonNullable<AgentTraits['kit']> = AGENT_TRAITS[p.agent].kit!,
         root = rootOf(p.agent, h)
@@ -514,9 +517,14 @@ export function createKits(o: {
         else if (st.isDirectory())
           for (const n of readdirSync(abs)) if (!n.startsWith('.')) add(`${rel}/${n}`, join(abs, n))
       }
-      for (const n of [...p.skills, ...p.subagents, ...p.commands])
+      const market = p.market ?? []
+      for (const n of [...p.skills, ...p.subagents, ...p.commands, ...market.flatMap((m) => m.skills)])
         if (!partName(n)) throw new Error(`${JSON.stringify(n)} is no skill, agent or command name`)
       for (const s of p.skills) add(`skills/${s}`, join(root, k.skills, s))
+      for (const m of market) {
+        const dirs = await o.pluginSkills(p.agent, m.marketplace, m.source, m.plugin, m.skills)
+        m.skills.forEach((s, i) => add(`skills/${s}`, dirs[i]!))
+      }
       for (const a of p.subagents) if (k.agents) add(`agents/${a}.md`, join(root, k.agents, `${a}.md`))
       for (const c of p.commands) if (k.commands) add(`commands/${c}.md`, join(root, k.commands, `${c}.md`))
       const servers = (p.mcp ?? []).map((n) => {

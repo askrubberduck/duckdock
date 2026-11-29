@@ -146,7 +146,7 @@ test('an edit drops, takes, puts and sets fields; an MCP server goes with its se
   const cap = kitOf(
     new Map([['kit.toml', t('name = "c"\n[mcp.gh]\ncommand = "gh"\nrepos = ["*"]\nenv = { T = "${secret:GH}" }\n')]]),
   )
-  const m = editKit(base, { name: 'a', base: base.version }, lib, cap).manifest
+  const m = editKit(base, { name: 'a', base: base.version }, lib, [cap]).manifest
   expect(Object.keys(m.mcp!)).toEqual(['lin', 'gh'])
   expect(m.secrets).toEqual(['GH'])
 })

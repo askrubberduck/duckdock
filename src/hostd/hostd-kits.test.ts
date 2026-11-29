@@ -411,6 +411,60 @@ test('a queued binary whose place a file takes meanwhile reads as a conflict onc
   }
 })
 
+// A kit's [[plugins]] go by reference: kit.edit adds one, which runs code, so the version waits for approval; on apply
+// the claude CLI adds its marketplace (none connected) and installs it; a codex one, codex off here, is not shown.
+test('a kit plugin: its edit waits for approval, its apply adds the marketplace and installs it through the CLI', async () => {
+  const { c, user, send } = await rig()
+  const bin = join(user, 'fake-claude'),
+    log = join(user, 'claude.log'),
+    added = join(user, 'added')
+  mkdirSync(bin)
+  writeFileSync(
+    join(bin, 'claude'),
+    `#!/bin/sh\necho "$*" >> "${log}"\ncase "$*" in\n  "plugin marketplace list --json") if [ -e "${added}" ]; then echo '[{"name":"ponytail","source":"github","repo":"DietrichGebert/ponytail","installLocation":"/x"}]'; else echo '[]'; fi ;;\n  "plugin marketplace add "*) touch "${added}" ;;\n  "plugin install "*) mkdir -p "$CLAUDE_CONFIG_DIR/plugins"; printf '{"version":2,"plugins":{"%s":[{"installPath":"/x"}]}}' "$3" > "$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json" ;;\nesac\n`,
+    { mode: 0o755 },
+  )
+  const PATH = process.env.PATH
+  process.env.PATH = `${bin}:${PATH}`
+  try {
+    const { until } = await import('./hostd-harness.ts')
+    const plugins = [
+      { agent: 'claude', name: 'ponytail', marketplace: 'ponytail', source: 'DietrichGebert/ponytail' },
+      { agent: 'codex', name: 'ponytail', marketplace: 'ponytail' },
+    ]
+    const a = await lib(c, kit(SKILL))
+    const e = await c.call<Lib>('kit.edit', { name: 'vk-base', base: a.version, plugins })
+    expect(e.approve).toBe(true)
+    const shown = await c.call<any>('kit.show', { name: 'vk-base' })
+    expect(shown.manifest).toEqual({ plugins })
+
+    const file = await c.call<{ data: string }>('kit.file', { name: 'vk-base', path: 'kit.toml' })
+    const toml = Buffer.from(file.data, 'base64').toString()
+    await send(kit(SKILL, toml))
+    await until(async () => (await toolsOf(c))['ponytail@ponytail']?.state === 'ok')
+    expect((await c.call<any>('kit.status')).kits[0].tools).toEqual([
+      {
+        kind: 'plugin',
+        name: 'ponytail@ponytail',
+        agent: 'claude',
+        state: 'ok',
+        at: expect.any(Number),
+        ms: expect.any(Number),
+      },
+    ])
+    expect(
+      readFileSync(log, 'utf8')
+        .split('\n')
+        .filter((l) => l && !l.includes('list')),
+    ).toEqual(['plugin marketplace add DietrichGebert/ponytail', 'plugin install ponytail@ponytail'])
+    expect((await c.call<any>('kit.list')).kits[0].tools).toEqual({
+      plugin: ['ponytail@ponytail', 'ponytail@ponytail'],
+    })
+  } finally {
+    process.env.PATH = PATH
+  }
+})
+
 test("a kit's MCP server is under the host's: the host's of its name wins", async () => {
   const { c, send } = await rig()
   await send(kit(SKILL, 'name = "vk-base"\n[mcp.gh]\ncommand = "x"\nrepos = []\nenv = { T = "${secret:KIT_T}" }\n'))

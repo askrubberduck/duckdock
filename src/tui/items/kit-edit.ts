@@ -1,6 +1,7 @@
 import { KIT_AGENTS } from '../../agents.ts'
 import {
   addTake,
+  agentPicks,
   draftParts,
   type KitDraft,
   kitPicks,
@@ -15,15 +16,21 @@ import {
   removePart,
   textPath,
 } from '../../client/kit-edit.ts'
+import { setupKit } from '../../client/setup-kit.ts'
 import { t } from '../../i18n/index.ts'
-import type { AgentKind, KitShow, LibraryKit } from '../../protocol.ts'
+import { marketOfSource } from '../../marketplaces.ts'
+import type { AgentKind, KitShow, LibraryKit, Marketplace } from '../../protocol.ts'
 import { C } from '../views.tsx'
+import { kitPlugItems, kitToolsItems } from './kit-sec.ts'
 import type { Item, Pop, Run, SetPop } from './pop.ts'
 
 export type KitEditModel = { kit: LibraryKit; show: KitShow; d: KitDraft; lib: LibraryKit[] }
 export type KitEditDeps = {
   hosts: () => string[] // the hosts a capture may come from (captureHosts)
-  capturable: (host: string, agent: AgentKind) => Promise<Partial<Picks>>
+  capturable: (host: string, agent: AgentKind) => Promise<Partial<Picks> & { dir?: string }>
+  markets: (host: string, agent: AgentKind) => Promise<Marketplace[]> // kit.marketplaces
+  // kit.marketplace; name undefined: the one added from source, by its marketplace.json's name
+  market: (host: string, agent: AgentKind, name: string | undefined, source?: string) => Promise<Marketplace>
   show: (name: string) => Promise<KitShow> // another library kit's
   file: (path: string) => Promise<string> // the kit's file's text
   editor: (text: string, path: string) => Promise<string | null> // $EDITOR on it here; null: unchanged
@@ -39,33 +46,193 @@ const GROUP = {
   commands: 'kits.newCommands',
   mcp: 'kits.partMcp',
 } as const satisfies Record<PartGroup, string>
+type Sec = 'tools' | 'plug' | 'parts'
+const SECS: Sec[] = ['tools', 'plug', 'parts']
+const SEC_NAME = { tools: 'ke.sec.tools', plug: 'ke.sec.plug', parts: 'kits.parts' } as const
+// The editor's own state beside the draft: the agent shown, the groups shut or open, what the reading host told.
+type Box = {
+  d: KitDraft
+  ag: AgentKind
+  open: Set<string>
+  markets: Record<string, Marketplace[] | string> // host\0agent: its marketplaces, or why they could not be read
+  skills: Record<string, { dir: string; skills: string[] }> // host\0agent: its own skills
+}
 
-// /kits › p: the kit's editor as a menu: its name, description and agents (enter: a prompt), a row a part (space or d:
-// removed, back; enter or t: its text in $EDITOR), then add from a host, from another kit or written, kit.toml, and
-// Save. Each change draws the menu again; esc leaves without saving.
-export function openKitEdit(m: KitEditModel, x: KitEditDeps, up?: Pop, box = { d: m.d }) {
-  box.d = m.d // the latest draft: a pick that loads meanwhile adds to it, not to the one it opened from
-  x.setPop((p) => {
-    const was =
-      p?.k === 'menu' && p.kind === 'kitEdit' ? p : p?.up?.k === 'menu' && p.up.kind === 'kitEdit' ? p.up : null
-    // back: where esc and a save lead, the popup the editor opened from
-    const back = up ?? (was ? was.up : (p ?? undefined))
-    const set = (f: (d: KitDraft) => KitDraft) => openKitEdit({ ...m, d: f(box.d) }, x, back, box)
-    const save = (n: KitEditModel) => x.save(n).then(() => x.setPop(back ?? null))
-    return {
-      k: 'menu',
-      kind: 'kitEdit',
-      q: '',
-      idx: was?.idx ?? 0,
-      title: t('kits.editTitle', { name: m.kit.title ?? m.kit.name }),
-      rows: kitEditItems(m, { ...x, save, set }),
-      ...(back && { up: back }),
+// /kits › p: the kit's editor as a menu: its name, description and agents (enter: a prompt), its sections Tools, Skills
+// and plugins, and Contents (each a menu of its own, esc back here), kit.toml, and Save. Each change draws the menus
+// again; esc leaves without saving.
+export function openKitEdit(m: KitEditModel, x: KitEditDeps, up?: Pop) {
+  const box: Box = { d: m.d, ag: m.d.agents[0] ?? 'claude', open: new Set(), markets: {}, skills: {} }
+  const name = m.kit.title ?? m.kit.name
+  const title = t('kits.editTitle', { name })
+  const secTitle = (s: Sec) => `${name} › ${t(SEC_NAME[s])}`
+  const secOf = (p: Pop | undefined) =>
+    p?.k === 'menu' && p.kind === 'kitSec' ? SECS.find((s) => secTitle(s) === p.title) : undefined
+  const ours = (p: Pop | undefined) => (p?.k === 'menu' && p.kind === 'kitEdit' && p.title === title) || !!secOf(p)
+  let back = up
+  const cur = (): KitEditModel => ({ ...m, d: box.d })
+  const main = (was?: Pop): Pop => ({
+    k: 'menu',
+    kind: 'kitEdit',
+    q: '',
+    idx: was?.k === 'menu' ? was.idx : 0,
+    title,
+    rows: kitEditItems(cur(), { ...x, save, set, sec: openSec }),
+    ...(back && { up: back }),
+  })
+  const sec = (s: Sec, was: Pop | undefined, under: Pop): Pop => ({
+    k: 'menu',
+    kind: 'kitSec',
+    q: '',
+    idx: was?.k === 'menu' ? was.idx : 0,
+    title: secTitle(s),
+    rows: secRows(s),
+    up: under,
+  })
+  // our nearest popup drawn again (a prompt or a pick over it closes: its change is in)
+  const fresh = (p: Pop): Pop => {
+    const s = secOf(p)
+    return s ? sec(s, p, main(p.up)) : main(p)
+  }
+  const redraw = () =>
+    x.setPop((p) => {
+      let q = p ?? undefined
+      while (q && !ours(q)) q = q.up
+      return q ? fresh(q) : p
+    })
+  const soft = () => x.setPop((p) => (p && ours(p) ? fresh(p) : p)) // a read that lands: a prompt open stays
+  function set(f: (d: KitDraft) => KitDraft) {
+    box.d = f(box.d)
+    redraw()
+  }
+  function save(n: KitEditModel) {
+    return x.save(n).then(() => x.setPop(back ?? null))
+  }
+  function openSec(s: Sec) {
+    x.setPop((p) => (p && ours(p) ? sec(s, undefined, main(p)) : p))
+  }
+  const fold = (k: string) => {
+    box.open = new Set(box.open.has(k) ? [...box.open].filter((y) => y !== k) : [...box.open, k])
+    redraw()
+  }
+  const key = () => `${box.d.read}\0${box.ag}`
+  const secRows = (s: Sec): Item[] => {
+    if (s === 'tools') return kitToolsItems({ d: box.d, open: box.open, name: m.kit.name }, { set, fold })
+    if (s === 'parts') return kitPartsItems(cur(), { ...x, set })
+    const k = key(),
+      ag = box.ag
+    if (!(k in box.markets)) {
+      box.markets[k] = []
+      void x.markets(box.d.read, ag).then(
+        (l) => ((box.markets[k] = l), soft()),
+        (e: unknown) => ((box.markets[k] = e instanceof Error ? e.message : String(e)), soft()),
+      )
     }
+    if (!(k in box.skills) && ag !== 'antigravity') {
+      box.skills[k] = { dir: '', skills: [] }
+      void x.capturable(box.d.read, ag).then(
+        (w) => ((box.skills[k] = { dir: w.dir ?? '', skills: w.skills ?? [] }), soft()),
+        () => {},
+      )
+    }
+    const ms = box.markets[k]
+    const put = (mp: Marketplace) => {
+      const l = Array.isArray(box.markets[k]) ? box.markets[k] : []
+      box.markets[k] = l.some((y) => y.name === mp.name) ? l.map((y) => (y.name === mp.name ? mp : y)) : [...l, mp]
+      soft()
+    }
+    const agents = KIT_AGENTS.filter((g) => box.d.agents.includes(g))
+    const hosts = x.hosts()
+    return kitPlugItems(
+      {
+        d: box.d,
+        ag,
+        open: box.open,
+        markets: Array.isArray(ms) ? ms : null,
+        err: typeof ms === 'string' ? ms : '',
+        skills: box.skills[k]?.skills ?? null,
+        dir: box.skills[k]?.dir ?? '',
+      },
+      {
+        set,
+        fold,
+        agent: (dir) => {
+          const i = agents.indexOf(box.ag)
+          box.ag = agents[(i + dir + agents.length) % agents.length] ?? box.ag
+          redraw()
+        },
+        host: () => {
+          const to = hosts[(hosts.indexOf(box.d.read) + 1) % hosts.length]
+          if (to && to !== box.d.read) set((d) => ({ ...d, read: to, market: [], hostSkills: {} }))
+        },
+        read: (mp) =>
+          void x
+            .market(box.d.read, ag, mp.name, mp.source ?? undefined)
+            .then(put, (e: unknown) => put({ ...mp, plugins: [], error: e instanceof Error ? e.message : String(e) })),
+        addMarket: () =>
+          x.setPop((p) => ({
+            k: 'rename',
+            text: `${t('ke.mp.add')} (${t('ke.mp.addPh')}): `,
+            q: '',
+            up: p ?? undefined,
+            save: async (v) => {
+              const src = marketOfSource(v)
+              if (!src) return x.note(t('ke.mp.addHint'))
+              const mp = await x.market(box.d.read, ag, undefined, src)
+              box.open = new Set([...box.open, `${ag}/${mp.name}`])
+              put(mp)
+            },
+          })),
+      },
+    )
+  }
+  x.setPop((p) => {
+    back = up ?? p ?? undefined
+    return main()
   })
 }
 
-type Acts = KitEditDeps & { set: (f: (d: KitDraft) => KitDraft) => void }
+type Acts = KitEditDeps & { set: (f: (d: KitDraft) => KitDraft) => void; sec: (s: Sec) => void }
 export function kitEditItems({ kit, show, d, lib }: KitEditModel, a: Acts): Item[] {
+  const prompt = (text: string, q: string, save: (v: string) => void) =>
+    a.setPop((p) => ({ k: 'rename', text, q, up: p ?? undefined, save: async (v) => save(v) }))
+  const text = (path: string) =>
+    void a.run(
+      (d.put[path] !== undefined ? Promise.resolve(d.put[path]!) : a.file(path))
+        .then((was) => a.editor(was, path))
+        .then((v) => v !== null && a.set((c) => ({ ...c, put: { ...c.put, [path]: v } }))),
+    )
+  const row = (left: string, run: () => unknown, fg = C.text): Item => ({ left, right: '', run, keep: true, fg })
+  const v = draftParts(d, show)
+  const n = {
+    tools: setupKit({ items: d.items, lib: true }, kit.name).items.length,
+    plug: KIT_AGENTS.reduce((s, g) => s + agentPicks(d, g), 0),
+    parts: v.parts.filter((x) => !x.gone && x.group !== 'toml').length + v.mcp.filter((x) => !x.gone).length,
+  }
+  return [
+    row(`${t('kits.newName')}: ${d.title || kit.name}`, () =>
+      prompt(t('kits.newName'), d.title, (x) => a.set((c) => ({ ...c, title: x }))),
+    ),
+    { left: t('kits.editFile', { file: `${kit.name}.ddkit` }), right: '', fg: C.dim, keep: true },
+    row(`${t('kits.editDesc')}: ${d.desc || '—'}`, () =>
+      prompt(t('kits.editDesc'), d.desc, (x) => a.set((c) => ({ ...c, desc: x }))),
+    ),
+    row(`${t('kits.newFor')}: ${KIT_AGENTS.map((g) => `[${d.agents.includes(g) ? 'x' : ' '}] ${g}`).join('  ')}`, () =>
+      prompt(t('kits.newFor'), d.agents.join(', '), (x) => {
+        const agents = KIT_AGENTS.filter((g) => x.split(/[\s,]+/).includes(g))
+        if (agents.length) a.set((c) => ({ ...c, agents }))
+        else a.note(t('tui.kits.agentsBad', { agents: KIT_AGENTS.join(', ') }))
+      }),
+    ),
+    ...SECS.map((s): Item => ({ left: t(SEC_NAME[s]), right: `${n[s]}  ›`, run: () => a.sec(s), keep: true })),
+    row('kit.toml', () => text('kit.toml'), C.accent),
+    row(t('kits.save'), () => void a.run(a.save({ kit, show, d, lib })), C.ok),
+  ]
+}
+
+// Contents: a row a part (space or d: removed, back; enter or t: its text in $EDITOR), its MCP servers, then add from a
+// host, from another kit or written.
+export function kitPartsItems({ kit, show, d, lib }: KitEditModel, a: Omit<Acts, 'sec'>): Item[] {
   const prompt = (text: string, q: string, save: (v: string) => void) =>
     a.setPop((p) => ({ k: 'rename', text, q, up: p ?? undefined, save: async (v) => save(v) }))
   const text = (path: string) =>
@@ -179,30 +346,11 @@ export function kitEditItems({ kit, show, d, lib }: KitEditModel, a: Acts): Item
       )
     })
   return [
-    row(`${t('kits.newName')}: ${d.title || kit.name}`, () =>
-      prompt(t('kits.newName'), d.title, (x) => a.set((c) => ({ ...c, title: x }))),
-    ),
-    { left: t('kits.editFile', { file: `${kit.name}.ddkit` }), right: '', fg: C.dim, keep: true },
-    row(`${t('kits.editDesc')}: ${d.desc || '—'}`, () =>
-      prompt(t('kits.editDesc'), d.desc, (x) => a.set((c) => ({ ...c, desc: x }))),
-    ),
-    row(`${t('kits.newFor')}: ${d.agents.join(', ') || '—'}`, () =>
-      prompt(t('kits.newFor'), d.agents.join(', '), (x) => {
-        const agents = KIT_AGENTS.filter((g) => x.split(/[\s,]+/).includes(g))
-        if (agents.length) a.set((c) => ({ ...c, agents }))
-        else a.note(t('tui.kits.agentsBad', { agents: KIT_AGENTS.join(', ') }))
-      }),
-    ),
     ...parts,
     ...mcp,
-    ...(show.tools.length
-      ? [{ left: t('kits.toolsShown', { names: show.tools.join(', ') }), right: '', fg: C.dim, keep: true }]
-      : []),
     row(t('kits.addHost'), fromHost, C.accent),
     row(t('kits.addKit'), fromKit, C.accent),
     row(t('kits.addWrite'), write, C.accent),
-    row('kit.toml', () => text('kit.toml'), C.accent),
-    row(t('kits.save'), () => void a.run(a.save({ kit, show, d, lib })), C.ok),
   ]
 }
 

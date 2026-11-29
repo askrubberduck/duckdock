@@ -2,7 +2,8 @@
 // rides in a kit.
 import { z } from 'zod'
 
-import { KIT_AGENTS } from './agents.ts'
+import { KIT_AGENTS, PLUGIN_AGENTS } from './agents.ts'
+import { MARKET_NAME, MARKET_SOURCE } from './marketplaces.ts'
 import type { AgentKind } from './protocol.ts'
 import { mcpServer, mcpName, rule, isStr, upTo } from './settings-schema.ts'
 
@@ -45,6 +46,22 @@ const bin = z.strictObject(
   },
   TABLE,
 )
+// A plugin the kit installs by reference, through its agent's CLI (hostd/kit-run.ts): plugin@marketplace, the
+// marketplace added from source first when the host lacks it (none: one that comes with the agent).
+const marketName = rule<string>('a marketplace or plugin name', (v) => isStr(v) && MARKET_NAME.test(v))
+export const marketSource = rule<string>(
+  'GitHub owner/repo or an https git URL',
+  (v) => isStr(v) && v.length <= 300 && MARKET_SOURCE.test(v),
+)
+const kitPlugin = z.strictObject(
+  {
+    agent: rule<AgentKind>(PLUGIN_AGENTS.join(', '), (v) => PLUGIN_AGENTS.includes(v as AgentKind)),
+    name: marketName,
+    marketplace: marketName,
+    source: marketSource.optional(),
+  },
+  TABLE,
+)
 // A kit's env names its secrets only: the value is the host's (its secrets or the vault's).
 const kitMcp = mcpServer.extend({
   env: z
@@ -81,6 +98,7 @@ export const kitManifest = z.strictObject(
       )
       .optional(),
     mcp: z.record(mcpName, kitMcp, TABLE).optional(),
+    plugins: z.array(kitPlugin, { error: 'a list of plugins' }).max(100).optional(),
   },
   TABLE,
 )

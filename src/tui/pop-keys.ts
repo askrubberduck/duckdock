@@ -37,7 +37,17 @@ type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' |
   }
 // An open popup's keys: a menu's, a rename's, the tasks', a choice's letter and the form's; esc goes back.
 // Letter menus: a row's own keys by keyId, and no filter typed.
-const LETTERS = new Set(['archive', 'kits', 'env', 'permissions', 'statusline', 'kitEdit', 'kitPick', 'queue'])
+const LETTERS = new Set([
+  'archive',
+  'kits',
+  'env',
+  'permissions',
+  'statusline',
+  'kitEdit',
+  'kitSec',
+  'kitPick',
+  'queue',
+])
 export function popKeys(m: PopKeysModel) {
   const {
     addProject,

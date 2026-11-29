@@ -19,6 +19,7 @@ type Item<Id extends string = string> = {
   na?: true // no install on Linux
   pm?: Record<Exclude<Manager, 'brew'>, string> & { brew?: string } // names by manager: install.sh picks one
   url?: readonly [url: string, shell: string, ...args: string[]] // a vendor's installer
+  go?: string // go install's module@version, into ~/go/bin
 }
 const ALL = (n: string) => ({ 'apt-get': n, dnf: n, yum: n, apk: n, pacman: n, zypper: n, brew: n })
 
@@ -82,9 +83,25 @@ export const SETUP_ITEMS = {
   nodejs: { by: 'pkg', how: 'system', cmd: 'node' },
   npm: { by: 'pkg', how: 'system' },
   unzip: { by: 'pkg', how: 'system' },
+  'git-lfs': { by: 'pkg', how: 'system' },
+  gitleaks: { by: 'script', how: 'home', deps: ['go'], go: 'github.com/zricethezav/gitleaks/v8@latest' },
+  actionlint: { by: 'script', how: 'home', deps: ['go'], go: 'github.com/rhysd/actionlint/cmd/actionlint@latest' },
+  rtk: {
+    by: 'script',
+    how: 'vendor',
+    deps: ['curl'],
+    url: ['https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh', 'sh'],
+  },
+  'agent-browser': { by: 'npm', how: 'home', deps: ['nodejs', 'npm'] },
+  'typescript-language-server': { by: 'npm', how: 'home', deps: ['nodejs', 'npm'] },
+  gopls: { by: 'script', how: 'home', deps: ['go'], go: 'golang.org/x/tools/gopls@latest' },
+  pyright: { by: 'npm', how: 'home', deps: ['nodejs', 'npm'] },
+  pipx: { by: 'pkg', how: 'system', pm: { ...ALL('pipx'), pacman: 'python-pipx', zypper: 'python3-pipx' } },
 } as const satisfies Record<string, Item>
 export type SetupId = keyof typeof SETUP_ITEMS
 const item = (i: SetupId): Item<SetupId> => SETUP_ITEMS[i] // and a dep that is no id fails here
+// An item that install.sh installs, not [tools]: a script's, or a package named by manager.
+export const inScript = (i: SetupId) => item(i).by === 'script' || !!item(i).pm
 
 // The rows by group. hostd is a row, not a kit item: the host gets it by its deploy. nodejs, npm and unzip are no row:
 // they come only with what needs them.
@@ -92,14 +109,33 @@ export const SETUP_GROUPS = {
   req: ['hostd', 'git', 'sudo', 'curl'],
   agents: ['claude', 'codex', 'opencode', 'antigravity'],
   dd: ['gh', 'tmux', 'codegraph', 'graphify', 'floorplan'],
+  rec: [
+    'git-lfs',
+    'gitleaks',
+    'actionlint',
+    'rtk',
+    'agent-browser',
+    'typescript-language-server',
+    'gopls',
+    'pyright',
+    'pipx',
+  ],
   lang: ['nvm', 'uv', 'bun', 'rustup', 'go'],
   cli: ['ripgrep', 'fd', 'jq', 'fzf', 'bat', 'htop'],
   ctr: ['docker'],
   build: ['build-essential', 'pkg-config'],
 } as const satisfies Record<string, readonly (SetupId | 'hostd')[]>
 
-// items: the human's picks. sudo: the user or sudo part needs sudo on the host.
-export type SetupSelection = { items: readonly SetupId[]; sudo?: boolean }
+// items: the human's picks. sudo: the user or sudo part needs sudo on the host. lib: a library kit, git not
+// required. head and plugins go into kit.toml as they are.
+export type KitPlugin = NonNullable<KitManifest['plugins']>[number]
+export type SetupSelection = {
+  items: readonly SetupId[]
+  sudo?: boolean
+  lib?: boolean
+  head?: Pick<KitManifest, 'title' | 'description' | 'agents'>
+  plugins?: readonly KitPlugin[]
+}
 export type SetupKit = {
   items: SetupId[] // what the kit installs, picks and what they pull in
   why: Partial<Record<SetupId, SetupId[]>> // an item not picked: the items that pulled it in
@@ -126,8 +162,9 @@ export const dropped = (i: SetupId, picked: ReadonlySet<SetupId>) => {
 
 // The items a library kit brings by its [tools], each kind by its own installer: a pkg an item that a system manager
 // installs, by its package name or a manager's name for it (a name of several words: all of them); an npm an npm item
-// by its name; a bin an item by its command. install.sh's installs are not in [tools]: a kit's script finds none here.
-export const setupIn = (tools: KitTools | undefined): SetupId[] => {
+// by its name; a bin an item by its command. install.sh's installs: by its # installs line (setupKit's script).
+export const setupIn = (tools: KitTools | undefined, install?: string | null): SetupId[] => {
+  const sh = new Set(install?.match(/^# installs: (.*)$/m)?.[1]?.split(' ') ?? [])
   const pkg = new Set(tools?.pkg ?? []),
     npm = new Set(tools?.npm ?? []),
     bin = new Set(tools?.bin ?? [])
@@ -136,6 +173,7 @@ export const setupIn = (tools: KitTools | undefined): SetupId[] => {
     const x = item(i),
       n = x.name ?? i,
       c = x.cmd === undefined ? i : x.cmd
+    if (sh.has(i)) return true
     if (x.by === 'pkg' && (inPkg(n) || Object.values(x.pm ?? {}).some(inPkg))) return true
     return (x.by === 'npm' && npm.has(n)) || (!!c && bin.has(c))
   })
@@ -143,7 +181,7 @@ export const setupIn = (tools: KitTools | undefined): SetupId[] => {
 
 export function setupKit(sel: SetupSelection, name: string): SetupKit {
   const picked = new Set(sel.items)
-  const on = new Set<SetupId>(['git', ...(sel.sudo ? (['sudo'] as const) : [])])
+  const on = new Set<SetupId>([...(sel.lib ? [] : (['git'] as const)), ...(sel.sudo ? (['sudo'] as const) : [])])
   for (const i of picked) if (!dropped(i, picked)) on.add(i)
   const why: SetupKit['why'] = {}
   for (const i of on)
@@ -163,9 +201,11 @@ export function setupKit(sel: SetupSelection, name: string): SetupKit {
   const npm = items.filter((i) => item(i).by === 'npm').map(tool)
   const manifest: KitManifest = {
     name,
+    ...sel.head,
     ...(pkg.length + npm.length > 0 && {
       tools: { ...(pkg.length > 0 && { pkg }), ...(npm.length > 0 && { npm }) },
     }),
+    ...(sel.plugins?.length && { plugins: [...sel.plugins] }),
   }
 
   // A dep's or a need's step before its dependant's (uv before graphify, claude before floorplan).
@@ -191,13 +231,19 @@ export function setupKit(sel: SetupSelection, name: string): SetupKit {
   })
   const scriptLines = scripts.map((i) => {
     const { url } = item(i)
-    const run = url ? `get ${line(url)}` : installable(i) && line(installCmd(i, { hidden: true }))
-    if (!run) throw new Error(`${i}: no installer`) // a script item names its url or is installable
+    const { go } = item(i)
+    const run = go
+      ? `go install ${go}`
+      : url
+        ? `get ${line(url)}`
+        : installable(i) && line(installCmd(i, { hidden: true }))
+    if (!run) throw new Error(`${i}: no installer`) // a script item names its go module or url, or is installable
     return `${present(i)}${run} || fail=1`
   })
   const install = [
     '# duckdock setup kit: what [tools] cannot install by one name on each host',
-    'PATH=$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$HOME/.opencode/bin:$PATH',
+    `# installs: ${[...pms, ...scripts].join(' ')}`, // setupIn reads them back
+    'PATH=$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$HOME/.opencode/bin:$HOME/go/bin:$PATH',
     'fail=0',
     ...(pms.length
       ? [

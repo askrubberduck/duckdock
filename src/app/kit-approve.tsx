@@ -14,10 +14,12 @@ const src = () => kitSource() ?? ''
 
 const short = (v: string) => v.slice(0, 4)
 
-// Each line of what the version runs, + new, - gone, ' ' kept: packages, binaries with their sha256s, MCP servers.
+// Each line of what the version runs, + new, - gone, ' ' kept: packages, plugins, binaries with their sha256s, MCP
+// servers.
 const execLines = (x: KitExec | null) => [
   ...(x?.pkg ?? []).map((p) => `pkg   ${p.name}`),
   ...(x?.npm ?? []).map((p) => `npm   ${p.name}`),
+  ...(x?.plugins ?? []).map((p) => `plugin: ${p.name}@${p.marketplace} (${p.agent})`),
   ...(x?.bin ?? []).flatMap((b) => [
     `bin   ${b.name}  ${b.url}`,
     ...Object.entries(b.sha256).map(([k, v]) => `        ${k}  ${v.slice(0, 4)}…${v.slice(-4)}`),

@@ -14,12 +14,17 @@ import {
   scanKit,
   showKit,
 } from '../../kit.ts'
+import { KNOWN_MARKETS, marketAgent } from '../../marketplaces.ts'
 import {
   agentOn,
+  type AgentKind,
   HostError,
   type HostKit,
   type KitHosts,
+  type KitTool,
   type LibraryKit,
+  type Marketplace,
+  type MarketPlugin,
   TRACKER_SECRETS,
   VAULT_FILE,
   type VaultEntry,
@@ -29,13 +34,20 @@ import { mockLimits } from './seed.ts'
 
 const text = (s: string) => ({ data: new TextEncoder().encode(s), x: false })
 // tools: a [tools] table's lines
-const seedKit = (name: string, description: string, parts: string[], title?: string, tools?: string) =>
+const seedKit = (
+  name: string,
+  description: string,
+  parts: string[],
+  title?: string,
+  tools?: string,
+  agents?: readonly string[],
+) =>
   encodeKit(
     new Map([
       [
         'kit.toml',
         text(
-          `name = "${name}"\n${title ? `title = ${JSON.stringify(title)}\n` : ''}description = "${description}"\n${tools ? `[tools]\n${tools}\n` : ''}`,
+          `name = "${name}"\n${title ? `title = ${JSON.stringify(title)}\n` : ''}description = "${description}"\n${agents ? `agents = ${JSON.stringify(agents)}\n` : ''}${tools ? `[tools]\n${tools}\n` : ''}`,
         ),
       ],
       ...parts.map(
@@ -43,6 +55,91 @@ const seedKit = (name: string, description: string, parts: string[], title?: str
       ),
     ]),
   )
+
+// The marketplaces a host reads (hostd/marketplaces.ts): their plugins by source ([name, what, skills]), the ones each
+// host's agent has connected (null source: it comes with the agent), and the plugins installed there.
+const SUPER = [
+  'brainstorming',
+  'writing-plans',
+  'executing-plans',
+  'test-driven-development',
+  'systematic-debugging',
+  'verification-before-completion',
+]
+const CATALOG: Record<string, [string, string, string[]][]> = {
+  'askrubberduck/skills': [
+    [
+      'askrubberduck',
+      'The duck-* delivery skills and the commit trailer',
+      ['duck-run', 'duck-review', 'duck-plan', 'duck-proof', 'duck-shape', 'duck-why', 'duck-land', 'commit-authoring'],
+    ],
+  ],
+  'anthropics/claude-plugins-official': [
+    ['superpowers', 'Brainstorm, plan, test first, debug', SUPER],
+    ['skill-creator', 'Make, test and tune skills', ['skill-creator']],
+    ['frontend-design', 'Design for new UI', ['frontend-design']],
+    ['code-simplifier', 'An agent that simplifies changed code', []],
+    ['pr-review-toolkit', 'Review agents for a pull request', []],
+    ['typescript-lsp', 'TypeScript language server', []],
+    ['linear', 'Linear MCP server', []],
+  ],
+  'anthropics/skills': [['document-skills', 'PDF, Word, Excel and PowerPoint files', ['pdf', 'docx', 'xlsx', 'pptx']]],
+  'JuliusBrussee/caveman': [
+    ['caveman', 'Terse replies, fewer tokens', ['caveman', 'caveman-commit', 'caveman-review']],
+  ],
+  'Yeachan-Heo/oh-my-claudecode': [['oh-my-claudecode', 'Agents, teams and loops', ['autopilot', 'ralph', 'team']]],
+  'DietrichGebert/ponytail': [['ponytail', 'Less code, fewer layers', ['ponytail', 'ponytail-review']]],
+  'cathrynlavery/diagram-design': [['diagram-design', 'Diagrams as HTML, SVG and PNG', ['diagram-design']]],
+  'haydenschmitty/floorplan': [['floorplan', 'An interactive map of the codebase', ['floorplan']]],
+  'openai-curated': [
+    ['github', 'Issues, pull requests and checks', []],
+    ['superpowers', 'Brainstorm, plan, test first, debug', SUPER],
+    ['codex-security', 'Security review of a change', []],
+  ],
+  'openai-bundled': [
+    ['browser', 'A browser for the agent', []],
+    ['visualize', 'Charts and diagrams', []],
+  ],
+}
+const CONNECTED: Partial<Record<AgentKind, [name: string, source: string | null][]>> = {
+  claude: [
+    ['askrubberduck', 'askrubberduck/skills'],
+    ['claude-plugins-official', 'anthropics/claude-plugins-official'],
+    ['caveman', 'JuliusBrussee/caveman'],
+    ['ponytail', 'DietrichGebert/ponytail'],
+    ['floorplan', 'haydenschmitty/floorplan'],
+  ],
+  codex: [
+    ['openai-curated', null],
+    ['openai-bundled', null],
+    ['ponytail', 'DietrichGebert/ponytail'],
+  ],
+}
+const INSTALLED = new Set(['superpowers@claude-plugins-official', 'github@openai-curated'])
+const pluginsOf = (name: string, source: string | null): MarketPlugin[] | null =>
+  CATALOG[source ?? name]?.map(([p, description, skills]) => ({
+    name: p,
+    description,
+    skills,
+    installed: INSTALLED.has(`${p}@${name}`),
+  })) ?? null
+// A marketplace by name for an agent: connected (read), known (source; unread), or read from the source given. No
+// name: hostd's, its marketplace.json's (here: a known one's of that source).
+const marketOf = (agent: AgentKind, n: string | undefined, source?: string): Marketplace => {
+  const a = marketAgent(agent)
+  const name =
+    n
+    ?? Object.values(KNOWN_MARKETS)
+      .flatMap((l) => l ?? [])
+      .find((m) => m.source === source)?.name
+  if (!name) throw new Error(`could not read the marketplace ${source}`)
+  const c = CONNECTED[a]?.find(([n]) => n === name)
+  if (c) return { name, source: c[1], connected: true, plugins: pluginsOf(name, c[1]) }
+  const src = source ?? KNOWN_MARKETS[a]?.find((m) => m.name === name)?.source
+  const plugins = src ? pluginsOf(name, src) : null
+  if (!src || !plugins) throw new Error(`could not read the marketplace ${source ?? name}`)
+  return { name, source: src, connected: false, plugins }
+}
 
 export function createKits(cx: Deps, mods: () => Ctx) {
   type Lib = {
@@ -104,7 +201,9 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     const run = async () => {
       if (!live()) return
       const script = scripted.has(key) && (again || k.script?.state !== 'ok')
-      const wait = k.tools.filter((x) => x.state !== 'ok')
+      const h = mods().hostOf(host)
+      // as hostd's: a plugin waits for its agent's CLI on the host
+      const wait = k.tools.filter((x) => x.state !== 'ok' && (x.kind !== 'plugin' || agentOn(h, x.agent!)))
       for (const x of wait) ((x.state = 'queued'), delete x.at, delete x.ms)
       changed(host, false)
       for (const x of wait) {
@@ -237,7 +336,12 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       const k = readKit(b)
       if (k.version !== p.base) throw new HostError('stale', `${p.name} changed since it was shown; look again`)
       const lib = (n: string) => (l.bytes.has(n) ? readKit(l.bytes.get(n)!) : null)
-      const kit = editKit(k, p, lib, p.merge ? readKit(take(host, p.merge)) : undefined)
+      const kit = editKit(
+        k,
+        p,
+        lib,
+        (p.merge ?? []).map((t) => readKit(take(host, t))),
+      )
       const found = scanKit(kit.files)
       if (found.length) throw new Error(`what looks like a key is in the kit: ${found.join(', ')}`)
       l.bytes.set(p.name, Buffer.from(encodeKit(kit.files)))
@@ -252,16 +356,35 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       commands: [],
       mcp: [],
     }),
+    'kit.marketplaces': (_, p) => {
+      const a = marketAgent(p.agent)
+      const on = (CONNECTED[a] ?? []).map(([n]) => marketOf(p.agent, n))
+      const off = (KNOWN_MARKETS[a] ?? [])
+        .filter((m) => !on.some((x) => x.name === m.name))
+        .map((m) => ({ name: m.name, source: m.source, connected: false, plugins: null }))
+      return { marketplaces: [...on, ...off] }
+    },
+    'kit.marketplace': (_, p) => marketOf(p.agent, p.name, p.source),
     'kit.capture': (host, p) => {
+      // as hostd's: a market skill is one of its plugin's, read where kit.marketplaces reads it
+      const market = (p.market ?? []).flatMap((m) => {
+        const pl = marketOf(p.agent, m.marketplace, m.source).plugins?.find((x) => x.name === m.plugin)
+        const bad = m.skills.find((s) => !pl?.skills.includes(s))
+        if (bad) throw new Error(`${m.plugin}@${m.marketplace} has no skill ${bad}`)
+        return m.skills.map((s) => `skills/${s}/SKILL.md`)
+      })
       const b = seedKit(
         p.name,
         p.description ?? '',
         [
           ...p.skills.map((s) => `skills/${s}/SKILL.md`),
+          ...market,
           ...p.subagents.map((a) => `agents/${a}.md`),
           ...p.commands.map((c) => `commands/${c}.md`),
         ],
         p.title,
+        undefined,
+        p.agents,
       )
       const { token } = cx.call(host, 'blob.write', { offset: 0, data: Buffer.from(b).toString('base64') })
       return { token, size: b.length, sha256: hash(b) }
@@ -343,9 +466,17 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         missingSecrets: [],
         instructions: k.files.has('instructions.md'),
         at: Date.now(),
-        tools: (['pkg', 'npm', 'bin'] as const).flatMap((kind) =>
-          (kitTools(k.manifest)?.[kind] ?? []).map((name) => ({ kind, name, state: 'missing' as const })),
-        ),
+        tools: [
+          ...(['pkg', 'npm', 'bin'] as const).flatMap((kind) =>
+            (kitTools(k.manifest)?.[kind] ?? []).map((name): KitTool => ({ kind, name, state: 'missing' })),
+          ),
+          ...(k.manifest.plugins ?? []).map((x): KitTool => ({
+            kind: 'plugin',
+            name: `${x.name}@${x.marketplace}`,
+            agent: x.agent,
+            state: 'missing',
+          })),
+        ],
       }
       placedOf(host).set(p.name, kit)
       scripted[k.files.has('install.sh') ? 'add' : 'delete'](`${host}\0${p.name}`)
