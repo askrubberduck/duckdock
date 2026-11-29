@@ -20,6 +20,7 @@ const bad: Partial<Record<Method, [object, string]>> = {
   ],
   'session.read': [{ token, session: 1 }, 'session must be a string'],
   'session.review': [{ token, rid: '' }, 'rid must be 1 to 100 characters'],
+  'artifact.publish': [{ token, path: 'a.md', title: '' }, 'title must be 1 to 200 characters'],
   'factory.submit': [{ token, key: '../x' }, 'key must be a ticket key, like ENG-123'],
   'tracker.call': [{ token, op: 'get', args: 1 }, 'args must be a table'],
   'mcp.relay': [

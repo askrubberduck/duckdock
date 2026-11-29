@@ -1,7 +1,7 @@
 // `duckdock mcp`: the stdio MCP server hostd gives each agent it starts (AdapterStart.mcp). Ticket tools (when
 // DUCKDOCK_MCP_TICKETS), forwarded as tracker.call over $DUCKDOCK_HOME/hostd.sock with the chat's DUCKDOCK_MCP_TOKEN;
 // hostd knows the chat, its workspace branch (the default key) and where the call goes. Chat tools, outside the
-// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other, factory_answer and factory_accept_verdict in a role's chat (DUCKDOCK_MCP_ROLE), factory_decide and factory_revise alone in a project's product chat (DUCKDOCK_MCP_PRODUCT). MCP's legacy stdio framing (initialize handshake,
+// factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other, factory_answer and factory_accept_verdict in a role's chat (DUCKDOCK_MCP_ROLE), factory_decide and factory_revise alone in a project's product chat (DUCKDOCK_MCP_PRODUCT). MCP's legacy stdio framing (initialize handshake,
 // newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
 // back to it. Never starts hostd.
 import { connect, type Socket } from 'node:net'
@@ -154,6 +154,12 @@ const CHAT_TOOLS = [
     description:
       "Read this chat's duckdock review: its latest round (running, failed, APPROVE or REJECT with the failed criteria) and the findings still open.",
     args: PARAMS['session.review_read'].omit(noToken),
+  },
+  {
+    name: 'artifact_publish',
+    description:
+      "Show the human a document you made in this workspace (md, html, pdf, an image): it goes on duckdock's artifact list and this chat's transcript, where the human opens it. Publish each document you make for the human to read, once it is ready; publish it again after a large change.",
+    args: PARAMS['artifact.publish'].omit(noToken),
   },
 ] as const
 const verdict = PARAMS['factory.verdict'].omit(noToken),
@@ -614,6 +620,11 @@ export async function main() {
                 { type: 'text', text: v ? reviewText(v) : 'No review of this chat yet: review_request starts one.' },
               ],
             })
+          }
+          if (t.name === 'artifact_publish') {
+            const a = parse(t.args, raw, '')
+            await rpc('artifact.publish', { token, ...a })
+            return ok({ content: [{ type: 'text', text: `Published ${a.path}.` }] })
           }
           if (t.name === 'factory_verdict') {
             const a = parse(t.args, raw, '')

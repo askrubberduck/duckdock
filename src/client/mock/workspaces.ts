@@ -10,6 +10,7 @@ import {
   agentOn,
   byteType,
   chatKind,
+  DOC_TYPES,
   cleanName,
   dirName,
   ghShorthand,
@@ -21,6 +22,7 @@ import {
 } from '../../protocol.ts'
 import type {
   AgentKind,
+  Artifact,
   BlobInfo,
   MovedChat,
   PrCheck,
@@ -385,6 +387,31 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       }
     },
     'workspace.revert': (host, p) => (ws(host, p.id), {}),
+    'workspace.artifacts': (host, p) => {
+      ws(host, p.id)
+      const out = new Map<string, Artifact>()
+      // The branch's changed documents, as hostd lists them; the mock's files have no mtime: its last commit's.
+      for (const { path } of api['workspace.diff'](host, { id: p.id }).stat)
+        if (DOC_TYPES.test(path)) out.set(path, { path, kind: 'auto', at: Date.now() - 60_000 })
+      const published = H(host)
+        .sessions.filter((s) => s.workspace.id === p.id)
+        .flatMap((s) =>
+          mods()
+            .events(s.id)
+            .flatMap((e) => (e.type === 'artifact' ? [{ e, session: s.id }] : [])),
+        )
+        .sort((a, b) => a.e.ts - b.e.ts)
+      for (const { e, session } of published)
+        out.set(e.path, {
+          path: e.path,
+          kind: 'published',
+          at: e.ts,
+          session,
+          ...(e.title && { title: e.title }),
+          ...(e.note && { note: e.note }),
+        })
+      return [...out.values()].sort((a, b) => b.at - a.at)
+    },
     'workspace.files': (host, p) => (ws(host, p.id), { files: FILES, truncated: false }),
     'workspace.read': (host, p) => {
       ws(host, p.id)

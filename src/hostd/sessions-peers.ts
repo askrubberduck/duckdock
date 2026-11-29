@@ -300,5 +300,5 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     const m = db.waiting(id).find((e) => e.id === relay)
     return m ? { id: relay, sent: () => resolve(id, m, true) } : undefined
   }
-  return { notDelivering, redrive, replayRelay, caller, api }
+  return { notDelivering, redrive, replayRelay, caller, chatCaller, api }
 }

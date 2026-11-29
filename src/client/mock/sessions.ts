@@ -1241,6 +1241,9 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     'session.review_read': () => {
       throw new Error('no agents in mock mode')
     },
+    'artifact.publish': () => {
+      throw new Error('no agents in mock mode')
+    },
     'session.list': (host) => hosts.find((h) => h.name === host)!.sessions,
     'session.send': (host, p) => (send(host, p), {}),
     'session.queue': (host, p) => {

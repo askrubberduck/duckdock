@@ -1142,18 +1142,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     },
 
     async workspaceRead(p: Params<'workspace.read'>) {
-      const w = mustWs(p.id)
-      if (!p.path || isAbsolute(p.path)) throw new Error('path must be relative to the workspace')
-      const root = realpathSync(dirOf(w))
-      let real: string
-      try {
-        real = realpathSync(resolve(root, p.path))
-      } catch {
-        throw new Error(`no such file: ${p.path}`)
-      }
-      // realpath resolves .. and symlinks, so this also catches links pointing outside.
-      if (!inside(root, real)) throw new Error(`path escapes the workspace: ${p.path}`)
-      if (ownFile(real)) throw new Error(`duckdock's own files are not readable: ${p.path}`)
+      const { root, real } = fileIn(mustWs(p.id), p.path)
       // One fd for check and read: the path can't be swapped for a link, and a FIFO can't block us.
       let fd: number
       try {
@@ -1261,9 +1250,27 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       )
     },
   }
+  // A path of w's tree as a client or an agent names it: its real path, refused when it leaves the tree or is
+  // duckdock's own. A reader opens it with its own checks against a swap (workspaceRead).
+  function fileIn(w: Workspace, path: string) {
+    if (!path || isAbsolute(path)) throw new Error('path must be relative to the workspace')
+    const root = realpathSync(dirOf(w))
+    let real: string
+    try {
+      real = realpathSync(resolve(root, path))
+    } catch {
+      throw new Error(`no such file: ${path}`)
+    }
+    // realpath resolves .. and symlinks, so this also catches links pointing outside.
+    if (!inside(root, real)) throw new Error(`path escapes the workspace: ${path}`)
+    if (ownFile(real)) throw new Error(`duckdock's own files are not readable: ${path}`)
+    return { root, real }
+  }
+
   return {
     mustWs,
     mustProject,
+    fileIn,
     liveProject,
     liveWs,
     dirOf,

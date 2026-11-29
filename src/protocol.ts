@@ -484,6 +484,8 @@ export type AgentEvent =
   | { type: 'notice'; kind: NoticeKind; text: string; n?: number; of?: number; model?: string }
   | { type: 'handoff'; to: SessionId; agent: AgentKind } // this chat was continued in session `to` (a fork, a plan's hand-off)
   | { type: 'branch_switch'; from: string | null; to: string } // workspace.switch; from: null when HEAD was detached
+  // artifact.publish: the agent marks a file of its workspace as a result for the human (workspace.artifacts).
+  | { type: 'artifact'; path: string; title?: string; note?: string }
   | { type: 'moved'; fromHost: string } // workspace.import brought this chat here (fromHost: the client's name for the source)
   // hostd stopped the agent while it had background work, which ended with it; tasks: how many ran.
   | { type: 'agent_stopped'; reason: StopReason; tasks: number }
@@ -1056,6 +1058,16 @@ export const BYTE_TYPES: Record<string, string> = {
   svg: 'image/svg+xml',
 }
 export const MAX_READ_BYTES = 10 << 20
+// A file the agent makes for the human to read: what workspace.artifacts lists of a branch's changes.
+export const DOC_TYPES = /\.(md|markdown|html?|pdf|png|jpe?g|gif|webp|svg)$/i
+export interface Artifact {
+  path: string
+  kind: 'published' | 'auto'
+  at: number // published: the event's ts; auto: the file's mtime
+  session?: SessionId // published: the chat that published it
+  title?: string
+  note?: string
+}
 export const byteType = (path: string): string | undefined =>
   BYTE_TYPES[/\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? '']
 
@@ -1154,7 +1166,8 @@ export const createdKeys = (text: string) =>
   new Map([...text.matchAll(/^(.+?): ([A-Z][A-Z0-9]*-\d+) \S+$/gm)].map((m) => [m[1]!, m[2]!]))
 // The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.
 // feed_post counts as one: the human chose an ungated board (2026-11-15); its post reaches another agent only framed as
-// untrusted input. session_start, factory_enqueue and review_request are not: the chat's user approves each.
+// untrusted input. artifact_publish too: it marks a file of the chat's own workspace on its own chat. session_start,
+// factory_enqueue and review_request are not: the chat's user approves each.
 export const MCP_READ_TOOLS = [
   'ticket_get',
   'ticket_search',
@@ -1166,6 +1179,7 @@ export const MCP_READ_TOOLS = [
   'channel_leave',
   'session_read',
   'review_read',
+  'artifact_publish',
 ] as const
 // session.peers: another chat of this host, as an agent sees it.
 export interface Peer {
@@ -2670,6 +2684,10 @@ export interface Methods {
   // The user dismisses an open finding of a chat's review, with a reason.
   'workspace.review_dismiss': [ParamsOf['workspace.review_dismiss'], Review]
   'workspace.read': [ParamsOf['workspace.read'], FileContent]
+  // The workspace's artifacts, newest first, one a path: those its chats published (artifact.publish) and the
+  // document files its branch changed (DOC_TYPES; vs its own base, with uncommitted and untracked ones). A published
+  // one wins over the same path changed; a file gone is left out.
+  'workspace.artifacts': [ParamsOf['workspace.artifacts'], Artifact[]]
   'workspace.status': [ParamsOf['workspace.status'], WorkspaceStatus]
   // A git client's sync, in dir with this host's credentials, never prompting (60 s each); then the status. fetch:
   // origin, pruned. pull: git pull as the repo configures it, no editor; a conflict leaves the merge or rebase under
@@ -3015,6 +3033,9 @@ export interface Methods {
   // that chat's review (null: none yet).
   'session.review': [ParamsOf['session.review'], { reviewer: SessionId; round: number }]
   'session.review_read': [ParamsOf['session.review_read'], Review | null]
+  // The MCP server's artifact_publish: a file of the caller's workspace, checked as workspace.read checks it, goes
+  // on the caller's chat as an artifact event.
+  'artifact.publish': [ParamsOf['artifact.publish'], {}]
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in a ticket (its text the user read): no agent tool reaches these (factory.verdict below is the reviewer's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
@@ -3502,6 +3523,7 @@ export const AGENT_METHODS: readonly Method[] = [
   'session.read',
   'session.review',
   'session.review_read',
+  'artifact.publish',
   'factory.submit',
   'tracker.call',
   'factory.verdict',
