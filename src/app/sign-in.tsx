@@ -41,7 +41,7 @@ export function SignInDialog({
     <Dialog
       className="sign-in"
       onClose={done}
-      onKeyDown={(e) => e.key === 'Escape' && done()}
+      onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), done())} // never Settings' Esc under it
       aria-label={t('signin.title', { agent, host })}
     >
       <h3>{t('signin.title', { agent, host })}</h3>

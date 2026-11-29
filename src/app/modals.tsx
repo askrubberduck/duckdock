@@ -84,8 +84,10 @@ export type Overlay =
   | { k: 'accounts' } // every host's agent accounts: plans, limits, billing (accounts.tsx)
   | { k: 'board'; host: string; project: ProjectId; at?: PostId; all?: true } // a project's board (board.tsx); at: scrolled to; all: every project's (board-all.tsx), host and project its post's default
   | { k: 'move'; host: string; ws: Workspace; to?: string }
-  | { k: 'signin'; host: string; agent: AgentKind; device?: boolean } // a sign-in hostd runs (sign-in.tsx)
   | { k: 'settings'; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string }
+
+// A sign-in hostd runs (sign-in.tsx): a dialog of its own over whatever is open (Settings stays, with its page and draft).
+export type SignInAsk = { host: string; agent: AgentKind; device?: boolean }
 
 // Esc in a dialog the Work board opened itself (its confirm): that dialog's to close, not the board.
 export const boardDialogEsc = (ov: Overlay | null, t: Element) => ov?.k === 'work' && !!t.closest?.('.modal')
