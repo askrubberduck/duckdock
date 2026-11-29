@@ -323,13 +323,16 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   function viewRun(r: ItemRow, name: string): Promise<ViewState> {
     const stage = inGate(r.state) ? 'gate' : 'accept',
       run = r.run
-    // s stored as the view's entry (null: the entry dropped), its end told, and returned.
+    // s stored as the view's entry (null: the entry dropped), and returned. Its end told once, by the call that said
+    // building (queued, or its build started): one that joined a build under way leaves it to that build's starter.
+    let started = false
     const put = <S extends ViewState | null>(s: S): S => {
       const now = get(r.project, r.key)
       if (!now || now.run !== run) return s
       const vs = viewStates(now.views).filter((x) => x.name !== name)
       store.setViews(r.project, r.key, s ? [...vs, s] : vs)
-      if (s && s.state !== 'building') views.ended({ at: { project: r.project, key: r.key }, v: s })
+      if (s?.state === 'building') started = true
+      if (started && s && s.state !== 'building') views.ended({ at: { project: r.project, key: r.key }, v: s })
       return s
     }
     const failed = (log: string): ViewState => put({ name, state: 'failed', stage, log })

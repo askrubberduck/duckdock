@@ -48,6 +48,7 @@ import type {
   ProjectId,
   Session,
   SessionId,
+  ViewState,
 } from '../../protocol.ts'
 import { wilson } from '../../stats.ts'
 import { draftOf, onLineOf, rankOf, readyRowOf, ticketOpen } from '../../tickets-shared.ts'
@@ -1313,18 +1314,28 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           state: 'ready' as const,
           stage: i ? (i.state === 'proposed' ? ('gate' as const) : ('accept' as const)) : ('manual' as const),
         }
-      if (i) i.views = [...(i.views ?? []).filter((x) => x.name !== p.name), s]
-      const w = p.workspace && cx.ws(host, p.workspace)
-      if (w)
-        (Object.assign(w, { views: [...(w.views ?? []).filter((x) => x.name !== p.name), s] }),
-          cx.emit({ type: 'hosts', host }))
-      cx.emit({ type: 'view', host, at: w ? { workspace: w.id } : { project: p.project!, key: p.key! }, v: s })
+      const put = (vs: ViewState[] = []) => [...vs.filter((x) => x.name !== p.name), s]
+      if (i) i.views = put(i.views)
+      // its dir's workspace's views: the workspace's own, or an item's at accept (built in its workspace)
+      const wid = p.workspace ?? (s.stage === 'accept' ? i?.workspace : null),
+        w = wid ? cx.ws(host, wid) : undefined
+      if (w) (Object.assign(w, { views: put(w.views) }), cx.emit({ type: 'hosts', host }))
+      cx.emit({
+        type: 'view',
+        host,
+        at: p.workspace ? { workspace: p.workspace } : { project: p.project!, key: p.key! },
+        v: s,
+      })
       return s
     },
-    'view.open': (host, p) => (
-      cx.call(host, 'view.run', p),
-      { port: (H(host).workspaces.find((w) => w.id === p.workspace)?.port ?? 20000) + 9 }
-    ),
+    // Built first unless ready, as hostd's.
+    'view.open': (host, p) => {
+      const vs = p.workspace
+        ? cx.ws(host, p.workspace).views
+        : fItems.find((x) => x.project === p.project && x.key === p.key)?.views
+      if (vs?.find((x) => x.name === p.name)?.state !== 'ready') cx.call(host, 'view.run', p)
+      return { port: (H(host).workspaces.find((w) => w.id === p.workspace)?.port ?? 20000) + 9 }
+    },
   } satisfies Partial<Handlers>
   return {
     api,

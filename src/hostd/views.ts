@@ -168,10 +168,15 @@ export function createViews(
         going = builds.get(at)
       if (going) return going.p
       const b = build(project, main, dir, name, vars)
-      const p = b.p.then((s) => (last.set(at, s), builds.delete(at), tell.changed(dir), s)) // b.p never throws
+      const changed = () => {
+        try {
+          tell.changed(dir)
+        } catch {} // its database closed meanwhile (a shutdown): the build's end stands
+      }
+      const p = b.p.then((s) => (last.set(at, s), builds.delete(at), changed(), s)) // b.p never throws
       builds.set(at, { p, stop: b.stop, stage: vars.stage })
       onStart?.()
-      tell.changed(dir)
+      changed()
       return p
     },
     // Its serve in dir, started unless its own runs or starts (that one is joined); answers once it listens. Its port
@@ -219,13 +224,14 @@ export function createViews(
     },
     // Builds and serves in dir (all without one) stopped: a build's chat, a serve's process group.
     stop(dir?: string) {
+      for (const at of last.keys()) if (under(at, dir)) last.delete(at) // a new workspace in dir starts with none
       for (const [at, b] of builds) if (under(at, dir)) b.stop()
       for (const [at, s] of serves)
         if (under(at, dir)) (s.child ? kill(s.child) : (s.stopped = true), serves.delete(at))
     },
     // Those whose directory is gone (a workspace archived or removed).
     stopGone() {
-      for (const at of [...builds.keys(), ...serves.keys()]) {
+      for (const at of [...builds.keys(), ...serves.keys(), ...last.keys()]) {
         const dir = at.slice(0, at.lastIndexOf('\n'))
         if (!existsSync(dir)) this.stop(dir)
       }

@@ -423,8 +423,10 @@ describe("an item's views", () => {
     await enqueue('ENG-5', 'x', { kind: null })
     await until(() => (held.length ? true : null), 10_000, "a's build holding the gate")
     expect((await item('ENG-5')).views?.find((v) => v.name === 'b')?.state).toBe('building') // queued behind it
+    const click = c.call('view.run', { project: p.id, key: 'ENG-5', name: 'a' }) // joins a's build
     await c.call('settings.setLocal', { project: p.id, patch: { views: { b: null } } })
     held.splice(0).forEach((f) => f())
+    await click
     const b = await until(
       async () =>
         ((x) => (x && x.state !== 'building' ? x : null))((await item('ENG-5')).views?.find((v) => v.name === 'b')),
@@ -433,6 +435,11 @@ describe("an item's views", () => {
     )
     expect(b).toMatchObject({ state: 'failed', log: "no view b in this project's settings" })
     expect(seen.map((o) => o.text)).toEqual(['hold'])
+    // each end told once: the joined click tells nothing of its own; b's, though its build never started
+    expect(c.notes.flatMap((n) => (n.method === 'view' ? [`${n.params.v.name} ${n.params.v.state}`] : []))).toEqual([
+      'a ready',
+      'b failed',
+    ])
   })
 
   test('gate: a build still queued when its item is killed leaves no entry, never left building', async () => {
