@@ -4,6 +4,7 @@ import pierreDark from '@pierre/theme/themes/pierre-dark.json'
 import { useSyncExternalStore, useMemo, useEffect } from 'react'
 
 import { archiveRoot, type ArchiveRunner } from '../client/archive-run.ts'
+import { useArtifacts } from '../client/artifacts.ts'
 import { journal } from '../client/decisions.ts'
 import { kitSource } from '../client/kit-look.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
@@ -340,6 +341,7 @@ export function App({ deps }: { deps: AppDeps }) {
     questing: prompts.questing,
   })
   const { at, cur, pop, setPop, pickChat, setWsPick, ctx, also, view, focus } = nav
+  const arts = useArtifacts(client, view === 'ws' ? at?.h.name : undefined, at?.w ?? undefined)?.v ?? undefined // the workspace view's
   useLastOpen(
     lastStore,
     at?.w ? { host: at.h.name, ws: at.w.id, ...(cur && { chat: cur.session.id }) } : null,
@@ -1181,6 +1183,7 @@ export function App({ deps }: { deps: AppDeps }) {
           ...(view === 'ws'
             ? wsView({
                 at,
+                arts,
                 port,
                 mainRef: nav.mainRef,
                 wsCur: nav.wsCur,

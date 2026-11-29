@@ -71,7 +71,7 @@ import {
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionId, SessionStatus } from '../protocol.ts'
 import { AttChip, type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
-import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
+import { AskCard, LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import type { ForkAt } from './chat.tsx'
 import type { PendingSend } from './hooks/use-composer.ts'
@@ -845,6 +845,38 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
   )
 }
 
+// A published document's Open (main.tsx): it on the panel's Artifacts tab; none, no button (a chat of another host).
+export const OpenArtifact = createContext<((path: string) => void) | undefined>(undefined)
+
+// A document the agent published: its title, path and note; Open shows it in the panel. Its text is the agent's.
+function ArtifactCard({ e }: { e: Ev<'artifact'> }) {
+  const open = useContext(OpenArtifact)
+  return (
+    <AskCard
+      className="art-card"
+      head={
+        <>
+          {t('chat.artifact')} <b>{e.title ?? e.path.split('/').pop()}</b>
+        </>
+      }
+      label={t('chat.artifact')}
+      aside={<span className="dim small mono trunc">{e.path}</span>}
+      foot={
+        open && (
+          <button
+            className="sm"
+            onClick={() => open(e.path)}
+          >
+            {t('chat.artifactOpen')}
+          </button>
+        )
+      }
+    >
+      {e.note && <div className="art-note">{e.note}</div>}
+    </AskCard>
+  )
+}
+
 // What a review card does (main.tsx): a finding's file opens the diff there; dismiss asks workspace.review_dismiss.
 export const ReviewAct = createContext<
   { open: (path: string) => void; dismiss: (finding: string, reason: string) => Promise<unknown> } | undefined
@@ -1328,6 +1360,8 @@ function ItemBody({
         </Row>
       )
     }
+    case 'artifact':
+      return <ArtifactCard e={i.e} />
     case 'review':
       return (
         <ReviewCard

@@ -1565,6 +1565,16 @@ export const Entry = memo(
             ⎇ {e.from ? t('pr.switchLine', { from: e.from, to: e.to }) : t('pr.switchLineDetached', { to: e.to })}
           </text>
         )
+      case 'artifact':
+        return (
+          <text
+            marginTop={1}
+            wrapMode="none"
+          >
+            <span fg={C.accentText}>▤</span> {t('chat.artifact')} <b>{e.title ?? e.path.split('/').pop()}</b>{' '}
+            <span fg={C.dim}>{e.path}</span>
+          </text>
+        )
       case 'moved':
         return (
           <text

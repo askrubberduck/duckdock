@@ -56,7 +56,7 @@ let readN = 0 // a read's number: a read's answer lands unless a later read's an
 
 // Each read's call; refresh: hostd looks again (host.status: its login PATH); project, key, run: its sub key (a
 // project's factory.list, a key's factory.ready, a run's factory.reviews).
-type ReadOpts = { refresh?: boolean; project?: ProjectId; key?: string; run?: number }
+type ReadOpts = { refresh?: boolean; project?: ProjectId; key?: string; run?: number; ws?: WorkspaceId }
 const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts) => Promise<Reads[K]> } = {
   settings: (call, host) => call(host, 'settings.get', {}),
   kits: (call, host) => call(host, 'kit.status', {}).then((r) => r.kits),
@@ -65,10 +65,11 @@ const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts)
   factory: (call, host, o) => call(host, 'factory.list', o.project ? { project: o.project } : {}),
   reviews: (call, host, o) => call(host, 'factory.reviews', { project: o.project!, key: o.key! }),
   ready: (call, host, o) => call(host, 'factory.ready', { project: o.project!, key: o.key! }),
+  artifacts: (call, host, o) => call(host, 'workspace.artifacts', { id: o.ws! }),
 }
 // A read's key in the hosts domain: kind, then its project, key and run that are set.
 export function readKey<K extends ReadKind>(kind: K, o: Omit<ReadOpts, 'refresh'> = {}): K | `${K}/${string}` {
-  const sub = [o.project, o.key, o.run].filter((x) => x !== undefined).join('/')
+  const sub = [o.project, o.key, o.run, o.ws].filter((x) => x !== undefined).join('/')
   return sub ? `${kind}/${sub}` : kind
 }
 // A read of a host, its answer kept in the hosts domain for every reader by kind, or kind/project; a failure shows

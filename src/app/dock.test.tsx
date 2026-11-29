@@ -210,6 +210,8 @@ const panelData = {
   open: () => {},
   menu: { on: () => ({}), dots: () => null, file: () => [] },
   changes: { count: null, res: null, files: [], order: [] } as never,
+  artifact: null,
+  setArtifact: () => {},
 }
 
 test('outside git the right panel shows only Files and Status; a git tab left selected falls back to Files', () => {

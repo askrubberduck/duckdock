@@ -24,6 +24,7 @@ import { Boundary, IconButton } from '../ui/ui.tsx'
 export type SidePaneModel = {
   client: Client
   panel: PanelTab
+  artifact: string | null
   rightOpen: boolean
   phone: boolean
   tick: number
@@ -49,6 +50,7 @@ export type SidePaneModel = {
 export type SidePaneActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   setPanel: Dispatch<SetStateAction<PanelTab>>
+  setArtifact: (path: string | null) => void
   closeSide: () => void
   setTick: Dispatch<SetStateAction<number>>
   call: Client['call']
@@ -68,6 +70,7 @@ export const sidePane = (
   {
     client,
     panel,
+    artifact,
     rightOpen,
     phone,
     tick,
@@ -93,6 +96,7 @@ export const sidePane = (
   {
     setOverlay,
     setPanel,
+    setArtifact,
     closeSide,
     setTick,
     call,
@@ -169,6 +173,8 @@ export const sidePane = (
               tick={tick}
               tab={panel}
               setTab={setPanel}
+              artifact={artifact}
+              setArtifact={setArtifact}
               git={!!project?.git}
               editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)}
               confirm={confirm}

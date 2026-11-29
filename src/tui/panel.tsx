@@ -27,6 +27,7 @@ import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
   VERSION,
+  type Artifact,
   type Project,
   type PullRequest,
   type Session,
@@ -753,11 +754,13 @@ export function WsInfo({
   w,
   st,
   busy,
+  arts,
 }: {
   h: HostState
   w: Workspace
   st: WorkspaceStatus | null
   busy?: 'fetch' | 'pull' | 'push'
+  arts?: Artifact[] // its artifacts (workspace.artifacts), newest first
 }) {
   const ss = h.sessions.filter((s) => s.workspace.id === w.id)
   // its listening ports (hostd host.ports), read while this shows; none listening: its own port (DUCKDOCK_PORT)
@@ -931,6 +934,30 @@ export function WsInfo({
           </text>
         )
       })}
+      {arts?.length ? (
+        <text
+          fg={C.dim}
+          marginTop={1}
+          flexShrink={0}
+        >
+          {t('panel.tab.artifacts')}
+        </text>
+      ) : null}
+      {arts?.map((a) => (
+        <text
+          key={a.path}
+          fg={C.text}
+          flexShrink={0}
+          wrapMode="none"
+        >
+          {'  '}
+          <span fg={a.kind === 'published' ? C.accentText : C.dim}>{a.kind === 'published' ? '●' : '○'}</span>{' '}
+          {a.title ?? a.path.split('/').pop()}{' '}
+          <span fg={C.dim}>
+            {a.path} · {ago(Date.now() - a.at)}
+          </span>
+        </text>
+      ))}
     </box>
   )
 }

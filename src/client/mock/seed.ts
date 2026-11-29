@@ -829,6 +829,15 @@ export const demoPlays = (): [host: string, id: string, steps: Step[]][] => [
           ].join('\n'),
         },
       ],
+      [
+        200,
+        {
+          type: 'artifact',
+          path: 'README.md',
+          title: 'Logging notes',
+          note: 'How the logger works and where to call it.',
+        },
+      ],
       [300, { type: 'turn_end', turn: 1, costUsd: 0.0412, diffstat: stat(PATCH_BRANCH) }],
       [0, { type: 'status', status: 'idle' }],
       [
