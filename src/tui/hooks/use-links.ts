@@ -41,7 +41,7 @@ export function useLinks(m: LinksModel) {
     ...(viaHost && { h: viaHost }),
     b: () =>
       run(
-        localUrl(u, host, (h, p, v6) => hostForward(h, p, loginLog, v6)).then((x) =>
+        (localUrl(u, host, (h, p, v6) => hostForward(h, p, loginLog, v6)) ?? Promise.resolve(u)).then((x) =>
           openUrl(x).then((ok) => void (ok || notify(t('tui.openFailed', { url: x })))),
         ),
       ),

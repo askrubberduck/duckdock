@@ -66,17 +66,20 @@ async function cwds(pids: number[]): Promise<Map<number, string>> {
   const out = await run(['lsof', '-a', '-d', 'cwd', '-p', pids.join(','), '-Fn'])
   return new Map(parseLsof(out).map((r) => [r.pid, r.n]))
 }
-async function parents(): Promise<(pid: number) => Promise<number>> {
+function parents(): (pid: number) => Promise<number> {
   if (process.platform === 'linux')
     return async (pid) =>
       Number((await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '')).split(') ').at(-1)?.split(' ')[1] ?? 0) || 0
-  const m = new Map(
-    (await run(['ps', '-A', '-o', 'pid=,ppid='])).split('\n').flatMap((l) => {
-      const [a, b] = l.trim().split(/\s+/).map(Number)
-      return a ? [[a, b ?? 0] as const] : []
-    }),
-  )
-  return async (pid) => m.get(pid) ?? 0
+  // ps once a read, and only when a walk needs it
+  let m: Promise<Map<number, number>> | undefined
+  const read = async () =>
+    new Map(
+      (await run(['ps', '-A', '-o', 'pid=,ppid='])).split('\n').flatMap((l) => {
+        const [a, b] = l.trim().split(/\s+/).map(Number)
+        return a ? [[a, b ?? 0] as const] : []
+      }),
+    )
+  return async (pid) => (await (m ??= read())).get(pid) ?? 0
 }
 
 type PortsFrom = {
@@ -87,22 +90,25 @@ type PortsFrom = {
 async function read(from: PortsFrom): Promise<WorkspacePort[]> {
   const ls = (await listeners()).filter((l) => l.port && l.pid !== process.pid && !from.agents.has(l.pid))
   if (!ls.length) return []
-  const [dirs, cwd, up] = await Promise.all([
+  const up = parents()
+  const [dirs, cwd] = await Promise.all([
     Promise.all(from.workspaces.map(async (w) => ({ id: w.id, dir: await realpath(w.dir).catch(() => w.dir) }))),
     cwds([...new Set(ls.map((l) => l.pid))]),
-    parents(),
   ])
   dirs.sort((a, b) => b.dir.length - a.dir.length) // the deepest dir first: a workspace inside another's
   const seen = new Map<string, WorkspacePort>()
   for (const l of ls) {
-    // a script's process is its workspace's wherever its cwd is; another's, the workspace its cwd is in
-    let script: { workspace: WorkspaceId; name: string } | undefined, session: SessionId | undefined
-    for (let p = l.pid, n = 0; p > 1 && n < 64 && !script && !session; p = await up(p), n++) {
-      script = from.scripts.get(p)
-      session = from.agents.get(p)
-    }
+    // a script's process is its workspace's wherever its cwd is; another's, the workspace its cwd is in. The ancestors
+    // are read only where they can tell: a process in a workspace, or any while a script runs (it may cd elsewhere).
     const d = cwd.get(l.pid)
-    const ws = script?.workspace ?? (d ? dirs.find((x) => d === x.dir || d.startsWith(x.dir + sep))?.id : undefined)
+    const inWs = d ? dirs.find((x) => d === x.dir || d.startsWith(x.dir + sep))?.id : undefined
+    let script: { workspace: WorkspaceId; name: string } | undefined, session: SessionId | undefined
+    if (inWs || from.scripts.size)
+      for (let p = l.pid, n = 0; p > 1 && n < 64 && !script && !session; p = await up(p), n++) {
+        script = from.scripts.get(p)
+        session = from.agents.get(p)
+      }
+    const ws = script?.workspace ?? inWs
     if (!ws) continue
     // one row a port: a server on both 127.0.0.1 and ::1 is reached on 127.0.0.1
     const was = seen.get(`${ws} ${l.port}`)

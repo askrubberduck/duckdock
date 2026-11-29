@@ -30,7 +30,12 @@ export const report = () => {}
 
 // Each of names' entries while on, watching their kind's load for as long as it renders; off: none.
 export function useHostsLoad(names: string[], kind: LoadKind, on = true) {
-  const key = on ? names.join('\n') : '' // the effect's dependency: names by value
+  const hs = useLoadWatch(names, kind, on)
+  return useDomainValue('hosts', (s) => Object.fromEntries(hs.map((h) => [h, s.by[h]])))
+}
+// names' kind watched while on, each once; the names watched.
+function useLoadWatch(names: (string | undefined)[], kind: LoadKind, on = true) {
+  const key = on ? [...new Set(names.filter(Boolean))].join('\n') : '' // the effect's dependency: names by value
   const hs = key ? key.split('\n') : []
   useEffect(() => {
     for (const host of hs) scope.emit('hosts.watch', { host, kind }).catch(report)
@@ -38,8 +43,16 @@ export function useHostsLoad(names: string[], kind: LoadKind, on = true) {
       for (const host of hs) scope.emit('hosts.unwatch', { host, kind }).catch(report)
     }
   }, [key, kind])
-  return useDomainValue('hosts', (s) => Object.fromEntries(hs.map((h) => [h, s.by[h]])))
+  return hs
 }
+// names' listening ports watched while on, with nothing read: a frontend's root keeps them for its menus and panes.
+export const usePortsWatch = (names: (string | undefined)[], on = true) => void useLoadWatch(names, 'ports', on)
+// A workspace's listening ports as its host's watch last read them; it renders again only when they change.
+export const usePorts = (host: string | undefined, ws: WorkspaceId | undefined) =>
+  wsPorts(
+    useDomainValue('hosts', (s) => (host ? s.by[host]?.ports : null)),
+    ws,
+  )
 
 // Whether host is up, for an effect that reads its answers again once it is back (a drop cleared them).
 export const useUp = (host: string | undefined) => useDomainValue('hosts', (s) => !!host && !!s.by[host]?.up)

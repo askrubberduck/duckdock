@@ -1,8 +1,8 @@
 import type { ChangedFile } from '../client/changes.ts'
 import { hostLook, prState, syncState, TRUST_LOOK, usd } from '../client/look.ts'
-import { portWho, wsPorts } from '../client/ports.ts'
+import { portWho } from '../client/ports.ts'
 import { prOf, stackOf } from '../client/prs.ts'
-import { peekPrs, useHostLoad } from '../client/scope.ts'
+import { peekPrs, usePorts } from '../client/scope.ts'
 import { archivedRows, hostProjects } from '../client/sidebar.ts'
 import {
   ago,
@@ -761,7 +761,7 @@ export function WsInfo({
 }) {
   const ss = h.sessions.filter((s) => s.workspace.id === w.id)
   // its listening ports (hostd host.ports), read while this shows; none listening: its own port (DUCKDOCK_PORT)
-  const ports = wsPorts(useHostLoad(h.name, 'ports', h.connected)?.ports, w.id)
+  const ports = usePorts(h.name, w.id)
   const line = (k: string, v: string) => (
     <text
       key={k}

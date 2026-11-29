@@ -327,8 +327,8 @@ export function createWsClient(
     forwardPort(host: string, port: number, v6?: boolean): Promise<{ port: number; id?: number }> {
       return rpc({ op: 'url.forward', host, port, ...(v6 && { v6 }) })
     },
-    unforwardPort(host: string, port: number, forward: number): Promise<unknown> {
-      return rpc({ op: 'url.unforward', host, port, forward })
+    unforwardPort(forward: number): Promise<unknown> {
+      return rpc({ op: 'url.unforward', forward })
     },
     setLinks(links: Links): Promise<unknown> {
       return rpc({ op: 'links.set', ...links })

@@ -8,7 +8,7 @@ import { journal } from '../client/decisions.ts'
 import { kitSource } from '../client/kit-look.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readDock, readLabs, writeStatusLine } from '../client/prefs.ts'
-import { useHostLoad, useHostReads, useScriptPorts } from '../client/scope.ts'
+import { useHostReads, usePortsWatch, useScriptPorts } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
 import {
   subscribe,
@@ -163,7 +163,7 @@ export function App({ deps }: { deps: AppDeps }) {
     late: { showTicket: (k, origin) => void run(tk.showTicket(k, origin)) },
   })
   useScriptPorts(notifyAct, (url, host) => links.openLink(url, 'host', host)) // a script began to listen
-  useHostLoad(nav.cur?.host.name ?? '', 'ports', !!nav.cur) // the open chat's host's ports, for the palette's items
+  usePortsWatch([nav.at?.h.name, nav.cur?.host.name]) // the selected workspace's and the open chat's: panel, palette
   useLastChat({
     at: nav.at,
     chats: nav.chats,

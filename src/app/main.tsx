@@ -9,8 +9,7 @@ import { createRoot } from 'react-dom/client'
 
 import { followOps } from '../client/installs.ts'
 import { useLastOpen } from '../client/last.ts'
-import { wsPorts } from '../client/ports.ts'
-import { peekPorts, peekStatus, useHostLoad, useHostReads, useScriptPorts } from '../client/scope.ts'
+import { peekPorts, peekStatus, useHostReads, usePorts, usePortsWatch, useScriptPorts } from '../client/scope.ts'
 import { currentHost } from '../client/sidebar.ts'
 import {
   connect,
@@ -481,7 +480,8 @@ function App({ client }: { client: Client }) {
   useScriptPorts(notifyAct, (url, host) => links.host(url, host)) // a script began to listen
   // the selected workspace's listening ports (the dock's Ports tab, its host's workspace menus), read while one is
   // selected; none on a paired device, where localhost is its own
-  const ports = wsPorts(useHostLoad(wsRow?.host.name ?? '', 'ports', !!wsRow && !isRemote)?.ports, wsRow?.ws.id)
+  usePortsWatch([wsRow?.host.name], !isRemote)
+  const ports = usePorts(wsRow?.host.name, wsRow?.ws.id)
   const settings: OpenSettings = (tab = 'general', extra = {}) =>
     setOverlay({ k: 'settings', tab, host: extra.host ?? wsRow?.host.name, ...extra })
   const facProject = (host: string, id: ProjectId) => settings('project', { host, project: key(host, id) })
