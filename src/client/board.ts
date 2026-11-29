@@ -6,6 +6,7 @@ import {
   CHAT_NOTES,
   humanIn,
   type Channel,
+  type Params,
   type ChannelId,
   factoryBody,
   OFF_LINE,
@@ -27,9 +28,11 @@ import {
   type Project,
   type Workspace,
 } from '../protocol.ts'
+import { type Page } from './board-domain.ts'
 import { duckLabel } from './ducks.ts'
 import { titleOf } from './lane.ts'
 import { FROM_LOOK } from './look.ts'
+import { report, scope, useDomainValue } from './scope.ts'
 import { groups } from './sidebar.ts'
 import { ANSI, rows } from './store.ts'
 import { disputeCallOf, firstLine, verdictCallOf } from './tools.ts'
@@ -396,34 +399,74 @@ export function sideOf(
     archived: channels.filter((c) => c.closed),
   }
 }
-// A list of channels with one changed (a live update) in.
-export const withChannel = (cs: readonly Channel[], c: Channel) =>
-  cs.some((x) => x.id === c.id) ? cs.map((x) => (x.id === c.id ? c : x)) : [...cs, c]
 export { humanIn }
-// Live channel updates of one project of one host.
-export function onChannel(c: Pick<Client, 'on'>, host: string, project: ProjectId, fn: (ch: Channel) => void) {
-  return c.on((u) => {
-    if (u.type !== 'channel' || u.host !== host || u.project !== project) return
-    const { type: _, host: __, ...ch } = u
-    fn(ch)
+
+// A project's board in the board domain (board-domain.ts), one copy for the app, the TUI and the all-projects feed.
+export const pageKey = (host: string, project: ProjectId) => `${host}/${project}`
+let boardN = 0 // a read's number: only the latest read of a page lands
+
+// board.list of a project into its page: the posts pushed meanwhile stay in. A failure keeps the page, marks it loaded
+// and rejects: the caller tells the human (the app's notifyError, the TUI's run, the feed's fail).
+export function readBoard(call: Client['call'], host: string, project: ProjectId) {
+  const k = pageKey(host, project),
+    n = ++boardN
+  scope.emit('board.ask', { k, n }).catch(report)
+  return call(host, 'board.list', { project }).then(
+    (ps) => (hold(ps), void scope.emit('board.listed', { k, n, posts: ps }).catch(report), ps),
+    (e: unknown) => {
+      scope.emit('board.listed', { k, n }).catch(report)
+      throw e
+    },
+  )
+}
+// channel.list of a project into its page; a failure keeps the page's.
+export const readChannels = (call: Client['call'], host: string, project: ProjectId) =>
+  call(host, 'channel.list', { project }).then(
+    (cs) => void scope.emit('board.channels', { k: pageKey(host, project), cs }).catch(report),
+    () => {},
+  )
+// The human's post, in its page at once (the human, 2026-11-29); its push then replaces it by id.
+export const sayOnBoard = (call: Client['call'], host: string, params: Params<'board.say'>) =>
+  call(host, 'board.say', params).then(
+    (p) => (
+      hold([p]),
+      void scope.emit('board.post', { k: pageKey(host, params.project), p, fresh: false }).catch(report),
+      p
+    ),
+  )
+// A channel's join or close, in its page at once, as a post is.
+export const channelAct = (
+  call: Client['call'],
+  host: string,
+  m: 'channel.join' | 'channel.close',
+  params: Params<'channel.join'>,
+) =>
+  call(host, m, params).then(
+    (c) => (void scope.emit('board.channel', { k: pageKey(host, params.project), c }).catch(report), c),
+  )
+// The board's pushes into the domain, one listener for a client however many boards it shows.
+const following = new WeakSet<object>()
+export function followBoard(c: Pick<Client, 'on'>) {
+  if (following.has(c)) return
+  following.add(c)
+  c.on((u) => {
+    if (u.type === 'post') {
+      const { type: _, host, new: fresh, ...p } = u
+      hold([p])
+      return void scope.emit('board.post', { k: pageKey(host, p.project), p, fresh: !!fresh }).catch(report)
+    }
+    if (u.type === 'channel') {
+      const { type: _, host, ...c } = u
+      return void scope.emit('board.channel', { k: pageKey(host, c.project), c }).catch(report)
+    }
   })
 }
-
-// A loaded page with a live update in: a post replaces its earlier copy (woke, hidden) or joins the page.
-export const withPost = (posts: readonly Post[], p: Post) =>
-  posts.some((x) => x.id === p.id) ? posts.map((x) => (x.id === p.id ? p : x)) : [...posts, p]
-// A page loaded while live posts came: the live copies win (they are newer than the list's).
-export const merged = (list: readonly Post[], live: readonly Post[]) => (hold(list), live.reduce(withPost, [...list]))
-
-// Live posts of one project of one host; fresh: the post was just written (Notifications.post new).
-export function onPost(c: Pick<Client, 'on'>, host: string, project: ProjectId, fn: (p: Post, fresh: boolean) => void) {
-  return c.on((u) => {
-    if (u.type !== 'post' || u.host !== host || u.project !== project) return
-    const { type: _, host: __, new: fresh, ...p } = u
-    hold([p])
-    fn(p, !!fresh)
-  })
-}
+// Live posts of one project of one host, as they land in its page; fresh: just written (Notifications.post new).
+export const onPost = (host: string, project: ProjectId, fn: (p: Post, fresh: boolean) => void) =>
+  scope.on('board.post', (a) => void (a.input.k === pageKey(host, project) && fn(a.input.p, a.input.fresh)))
+// A project's page as the domain keeps it; undefined: never opened.
+export const useBoardPage = (host: string | undefined, project: ProjectId | undefined): Page | undefined =>
+  useDomainValue('board', (s) => (host && project ? s.pages[pageKey(host, project)] : undefined))
 
 // A project of the all-projects feed (DD-239): a sidebar group (one origin on several hosts is one), its feed on. It
 // reads one host's board, the open one's, else its first connected: the hub relays the other hosts' posts to it. on:

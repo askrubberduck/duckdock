@@ -1,18 +1,14 @@
 import { type KeyEvent } from '@opentui/core'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   feedScopes,
-  merged,
   humanIn,
   scopeOf,
   youOpen,
   mutedPost,
-  onChannel,
-  withChannel,
   NO_MARKS,
   pickedOf,
-  onPost,
   readAll,
   sideOf,
   termChannel,
@@ -21,17 +17,23 @@ import {
   viewKey,
   viewTag,
   who,
-  withPost,
   withTag,
   type BoardMarks,
   type FeedScope,
+  channelAct,
+  followBoard,
+  onPost,
+  readBoard,
+  readChannels,
+  sayOnBoard,
+  useBoardPage,
 } from '../../client/board.ts'
 import { readBoardMarks, readLabs, writeBoardMarks } from '../../client/prefs.ts'
 import { notifyAct, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { useFeedAll } from '../../client/use-feed-all.ts'
 import { t } from '../../i18n/index.ts'
-import { liveIn, type Channel, type FactoryItem, type Post, type ProjectId } from '../../protocol.ts'
+import { liveIn, type FactoryItem, type Post, type ProjectId } from '../../protocol.ts'
 import {
   ALL,
   allRow,
@@ -71,8 +73,9 @@ export function useBoard(m: BoardModel) {
   // All projects': where a post goes, the one picked (to: the open one's on entry, ctrl+p's after); none while its
   // hosts are down, so the draft waits.
   const targetOf = (b: BoardPop): FeedScope | undefined => scopes?.find((s) => s.key === b.to)
-  const [page, setPage] = useState<{ at: string; posts: Post[] }>()
-  const posts = page && page.at === at ? page.posts : []
+  // the project's page in the board domain (client/board.ts), as the terminal shows it; its last one shows at once
+  const page = useBoardPage(host, project)
+  const posts = useMemo(() => (page?.posts ?? []).map(termPost), [page?.posts])
   const [fac, setFac] = useState<{ at: string; items: FactoryItem[] }>()
   const items = fac && fac.at === at ? fac.items : []
   const [marks, setMarks] = useState<{ at: string; m: BoardMarks }>()
@@ -83,8 +86,7 @@ export function useBoard(m: BoardModel) {
     setMarks({ at, m: x })
     writeBoardMarks(at, x)
   }
-  const [chs, setChs] = useState<{ at: string; cs: Channel[] }>()
-  const channels = chs && chs.at === at ? chs.cs : []
+  const channels = useMemo(() => (page?.channels ?? []).map(termChannel), [page?.channels])
   const f = open ? filterOf(open) : { k: 'all' as const }
   const side = sideOf(
     posts,
@@ -95,17 +97,12 @@ export function useBoard(m: BoardModel) {
   )
   useEffect(() => {
     if (!host || !project) return
-    void call(host, 'channel.list', { project }).then(
-      (cs) => setChs({ at: at!, cs: cs.map(termChannel) }),
-      () => {},
-    )
-    return onChannel(client, host, project, (c) =>
-      setChs((x) => ({ at: at!, cs: withChannel(x && x.at === at ? x.cs : [], termChannel(c)) })),
-    )
+    followBoard(client)
+    void readChannels(call, host, project)
   }, [at])
   useEffect(
-    () => void (page?.at === at && marks?.at === at && save(readAll(posts, f, mk))),
-    [page, marks?.at, viewKey(f)],
+    () => void (page?.loaded && marks?.at === at && save(readAll(posts, f, mk))),
+    [posts, page?.loaded, marks?.at, viewKey(f)],
   )
   useEffect(() => {
     if (!host || !project) return
@@ -119,18 +116,12 @@ export function useBoard(m: BoardModel) {
   }, [at])
   useEffect(() => {
     if (!host || !project) return
-    const mine = (x?: { at: string; posts: Post[] }) => (x && x.at === at ? x.posts : [])
-    const seen = () => void run(call(host, 'board.seen', { project }))
-    void run(
-      call(host, 'board.list', { project }).then((ps) =>
-        setPage((x) => ({ at: at!, posts: merged(ps.map(termPost), mine(x)) })),
-      ),
-    )
+    // a failed seen is dropped (the human, 2026-11-29: as the app); the next open asks again
+    const seen = () => void call(host, 'board.seen', { project }).catch(() => {})
+    followBoard(client)
+    void run(readBoard(call, host, project))
     seen()
-    return onPost(client, host, project, (p, fresh) => {
-      setPage((x) => ({ at: at!, posts: withPost(mine(x), termPost(p)) }))
-      if (toastable(p, fresh)) seen()
-    })
+    return onPost(host, project, (p, fresh) => void (toastable(p, fresh) && seen()))
   }, [at])
   useEffect(
     () =>
@@ -245,13 +236,18 @@ export function useBoard(m: BoardModel) {
       // read only: e joins a call, c closes; the prompt is gone, so nothing types
       const ch = channels.find((x) => x.id === (bf as { id: string }).id)
       if (ch && !ch.closed && (c === 'c' || (c === 'e' && humanIn(ch) === 'called')))
-        void run(call(b.host, c === 'e' ? 'channel.join' : 'channel.close', { project: b.project, channel: ch.id }))
+        void run(
+          channelAct(call, b.host, c === 'e' ? 'channel.join' : 'channel.close', {
+            project: b.project,
+            channel: ch.id,
+          }),
+        )
     } else if (empty && /^[1-9]$/.test(c) && p?.options?.[+c - 1]) {
       if (pickedOf(p, shown) !== undefined || answering.current === p.id || !home) return true
       answering.current = p.id
       const label = p.options[+c - 1]!.label
       void run(
-        call(home.host, 'board.say', {
+        sayOnBoard(call, home.host, {
           project: home.project,
           text: label,
           parent: p.id,
@@ -272,7 +268,7 @@ export function useBoard(m: BoardModel) {
       if (!text || posting.current || !to) return true
       posting.current = true
       void run(
-        call(to.host, 'board.say', {
+        sayOnBoard(call, to.host, {
           project: to.project,
           text: b.reply || b.untag ? text : withTag(text, viewTag(bf)),
           ...(b.reply && { parent: b.reply }),

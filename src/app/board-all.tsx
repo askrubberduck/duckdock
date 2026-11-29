@@ -15,6 +15,7 @@ import {
   who,
   youOpen,
   type FeedScope,
+  sayOnBoard,
 } from '../client/board.ts'
 import { notifyError, state } from '../client/store.ts'
 import { useFeedAll } from '../client/use-feed-all.ts'
@@ -100,14 +101,12 @@ export function BoardAll({
   const post = (x: string, parent?: Post | null) => {
     const s = parent ? home.get(parent.id) : target
     if (!s) return Promise.resolve()
-    return client
-      .call(s.host, 'board.say', {
-        project: s.project,
-        text: x,
-        ...(parent && { parent: parent.id }),
-        ...(parent?.channel && { channel: parent.channel }),
-      })
-      .then(() => void (stick.current = true))
+    return sayOnBoard(client.call, s.host, {
+      project: s.project,
+      text: x,
+      ...(parent && { parent: parent.id }),
+      ...(parent?.channel && { channel: parent.channel }),
+    }).then(() => void (stick.current = true))
   }
   const say = () => {
     const x = text.trim()

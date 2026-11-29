@@ -1199,4 +1199,5 @@ export function resetStore() {
   bindHosts(undefined)
   scope.emit('hosts.reset').catch(() => {})
   scope.emit('lists.reset').catch(() => {})
+  scope.emit('board.reset').catch(() => {})
 }

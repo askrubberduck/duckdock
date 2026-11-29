@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
 import { boardPost } from '../client/board-fixture.ts'
+import { scope } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -19,6 +20,8 @@ const s1 = asSessionId('s1'),
   p1 = asProjectId('p1')
 const chat = (id: typeof s1, title: string) => ({ author: { kind: 'chat', id, title } }) as const
 
+// each test's boards from scratch: the board domain keeps a page across mounts (a reopen shows the last one)
+afterEach(() => void scope.emit('board.reset'))
 test('complete: @ offers the project chats by id or title and inserts the id; # the loaded tickets', () => {
   const chats = [
     { id: s1, title: 'router split' },
