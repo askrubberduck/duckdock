@@ -642,6 +642,11 @@ test('a running background task or shell run makes a workspace busy; force stops
     'workspace busy: 1 background task(s) running; pass force',
   )
   await expect(c.call('workspace.archive', { id: w.id })).rejects.toThrow('1 background task(s) running')
+  // pull and abort: refused as busy, then with force past that check (the task runs on).
+  await expect(c.call('workspace.git', { id: w.id, op: 'pull' })).rejects.toThrow('1 background task(s) running')
+  await expect(c.call('workspace.git', { id: w.id, op: 'abort', force: true })).rejects.toThrow(
+    'no merge or rebase under way',
+  )
   await c.call('session.stopTask', { session: s.id, task: 'bg1' })
   await c.call('session.shell', { session: s.id, command: 'sleep 30' })
   await expect(c.call('workspace.archive', { id: w.id })).rejects.toThrow(

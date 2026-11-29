@@ -425,8 +425,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     },
     // pull takes what is behind, push sends what is ahead.
     'workspace.git': (host, p) => {
-      const k = `${host}/${ws(host, p.id).id}`,
+      const w = ws(host, p.id),
+        k = `${host}/${w.id}`,
         sync = syncs.get(k) ?? { ahead: 0, behind: 2 }
+      const busy = H(host).sessions.filter((s) => s.workspace.id === w.id && midTurn(s.status)).length
+      if (busy && !p.force && (p.op === 'pull' || p.op === 'abort'))
+        throw new HostError('busy', `workspace busy: ${busy} chat(s) working`)
       if (p.op === 'pull') sync.behind = 0
       if (p.op === 'push') sync.ahead = 0
       syncs.set(k, sync)

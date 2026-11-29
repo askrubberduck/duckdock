@@ -206,7 +206,7 @@ export function useWsOps(m: WsOpsModel) {
       opts: Object.fromEntries(others.map((h, i) => [String(i + 1), () => go(h.name)])),
     })
   }
-  function gitOp(op: 'fetch' | 'pull' | 'push') {
+  function gitOp(op: 'fetch' | 'pull' | 'push', force = false) {
     if (!at || !w || !onWs() || w.archivedAt) return false
     if (gitBusy)
       return void notify(
@@ -218,8 +218,20 @@ export function useWsOps(m: WsOpsModel) {
       k = `${host}/${ws.id}`
     setGitBusy({ for: k, op })
     void run(
-      call(host, 'workspace.git', { id: ws.id, op })
-        .then((st) => (setWsStatus({ for: k, st }), setDiffTick((n) => n + 1)))
+      call(host, 'workspace.git', { id: ws.id, op, ...(force && { force }) })
+        .then(
+          (st) => (setWsStatus({ for: k, st }), setDiffTick((n) => n + 1)),
+          (e: Error) => {
+            // A busy workspace refuses a pull without force: y retries with it.
+            if (!isKind(e, 'busy') || force) throw e
+            setPop({
+              k: 'choose',
+              text: t('git.busyAsk', { why: e.message, op }),
+              opts: { y: () => void gitOp(op, true) },
+              at: Date.now(),
+            })
+          },
+        )
         .finally(() => setGitBusy(null)),
     )
   }

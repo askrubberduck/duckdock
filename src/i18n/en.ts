@@ -986,6 +986,8 @@ export const en = {
   'git.publish': 'Publish branch',
   'git.pushing': 'Pushing…',
   'git.pullFirst': 'Diverged: pull first',
+  'git.busyAsk': '{why}. Run {op} anyway? The agents keep working, and {op} changes their files.',
+  'git.anyway': 'Run anyway',
   'panel.aheadBehind': 'vs base',
   'panel.dirty': 'dirty',
   'panel.chats': 'chats',

@@ -442,6 +442,7 @@ export const PARAMS = {
     op: rule<'fetch' | 'pull' | 'push' | 'abort'>('fetch, pull, push or abort', (v) =>
       ['fetch', 'pull', 'push', 'abort'].includes(v as string),
     ),
+    force: bool.optional(), // pull or abort in a busy workspace: its chats keep working
   }),
   'workspace.history': P({ ...ws, agent }),
   'workspace.export': P({
