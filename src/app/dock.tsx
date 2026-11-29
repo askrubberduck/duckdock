@@ -239,7 +239,7 @@ function linked(text: string, host: string) {
         key={m.index}
         href={url}
         rel="noreferrer"
-        onClick={(e) => (e.preventDefault(), links.open(url, host))}
+        onClick={(e) => (e.preventDefault(), links.host(url, host))}
       >
         {url}
       </a>,

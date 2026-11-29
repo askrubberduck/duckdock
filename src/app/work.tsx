@@ -10,7 +10,17 @@ import { groups, originOf, urgentChat, type Group } from '../client/sidebar.ts'
 import { loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, notifyError } from '../client/store.ts'
 import { setTicketRepos } from '../client/ticket-links.ts'
 import type { HostState } from '../client/types.ts'
-import { closed, COLUMNS, dropAct, matches, workCards, type Card, type Column, type WorkWs } from '../client/work.ts'
+import {
+  cardHost,
+  closed,
+  COLUMNS,
+  dropAct,
+  matches,
+  workCards,
+  type Card,
+  type Column,
+  type WorkWs,
+} from '../client/work.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Project, PullRequest, Session, Workspace } from '../protocol.ts'
 import type { RepoMap, Ticket } from '../tickets-shared.ts'
@@ -224,10 +234,12 @@ export function Work({
         : []),
       ...(fac ? [{ label: t('factory.toLine'), kbd: 'F', act: fac }] : []),
       ...(chat ? [{ label: t('work.openChat'), kbd: 'O', act: () => openChat(chat.w.host.name, chat.x) }] : []),
-      ...(c.ticket ? [{ label: t('work.menu.openTicket'), act: () => links.open(c.ticket!.url) }] : []),
-      ...c.prs
-        .slice(0, 1)
-        .map((p) => ({ label: t('work.menu.openPr', { n: p.number }), kbd: 'P', act: () => links.open(p.url) })),
+      ...(c.ticket ? [{ label: t('work.menu.openTicket'), act: () => links.git(c.ticket!.url, cardHost(c)) }] : []),
+      ...c.prs.slice(0, 1).map((p) => ({
+        label: t('work.menu.openPr', { n: p.number }),
+        kbd: 'P',
+        act: () => links.git(p.url, cardHost(c)),
+      })),
       ...(draft
         ? [{ label: t('work.menu.ready', { n: draft.number }), disabled: busy, act: () => prDo('ready', c, draft) }]
         : []),

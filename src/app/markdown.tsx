@@ -6,6 +6,7 @@
 import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked'
 import { Component, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
+import type { LinkKind } from '../client/links.ts'
 import { type TicketRef, TicketsSeen, ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryItem } from '../protocol.ts'
@@ -14,12 +15,15 @@ import { copy } from './tauri.ts'
 import { IconButton } from './ui/ui.tsx'
 import type { ShownView } from './view.tsx'
 
-// How a clicked http(s) link opens; main.tsx swaps in its ask (Settings › Open links). host: the chat's (LinkHost),
-// which the link can go through.
+// How a clicked http(s) link opens, by its kind (client/links.ts); host: the one it can go through. go: the one
+// open, which use-link-asks.ts swaps for its ask (Settings › Open links).
 // view: a view's page in a tab of its workspace (view.tsx; main.tsx swaps it in).
 // ticket: a ticket key's panel in duckdock (main.tsx swaps in the Work item).
 export const links = {
-  open: (url: string, _host?: string) => void window.open(url, '_blank', 'noopener'),
+  go: (url: string, _kind: LinkKind, _host?: string) => void window.open(url, '_blank', 'noopener'),
+  app: (url: string) => links.go(url, 'app'),
+  host: (url: string, host: string | undefined) => links.go(url, 'host', host),
+  git: (url: string, host: string | undefined) => links.go(url, 'git', host),
   view: (_: ShownView): void => {},
   ticket: (_key: string): void => {},
 }
@@ -41,7 +45,8 @@ export const TicketScope = ({ items = NO_ITEMS, children }: { items?: FactoryIte
 // opens its panel, ⌘-click (Ctrl elsewhere) the tracker; neither toggles the row around it (a <summary>, a tab).
 export function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
   const [at, setAt] = useState<DOMRect | null>(null)
-  const item = useContext(TicketItems).find((x) => x.key === r.key),
+  const host = useContext(LinkHost),
+    item = useContext(TicketItems).find((x) => x.key === r.key),
     x = r.ticket,
     url = x && WEB.test(x.url) ? x.url : undefined // a tracker's URL, as Link's: http(s) only
   return (
@@ -54,7 +59,7 @@ export function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
       onClick={(e) => {
         e.preventDefault()
         e.stopPropagation()
-        if ((e.metaKey || e.ctrlKey) && url) links.open(url)
+        if ((e.metaKey || e.ctrlKey) && url) links.git(url, host)
         else links.ticket(r.key)
       }}
     >
@@ -101,18 +106,41 @@ export function TicketText({ s }: { s: string }) {
   )
 }
 
-function Link({ href, title, children }: { href: string; title?: string | null; children: ReactNode }) {
+// A link that opens by its kind (links): through host, the chat's (LinkHost) when not given. stop: the
+// row around it does not take the click.
+export function Link({
+  href,
+  title,
+  kind,
+  host,
+  className,
+  stop,
+  children,
+}: {
+  href: string
+  title?: string | null
+  kind: LinkKind
+  host?: string
+  className?: string
+  stop?: boolean
+  children: ReactNode
+}) {
   const url = href.trim(),
-    host = useContext(LinkHost)
+    via = useContext(LinkHost)
   if (/^mailto:/i.test(url)) return <span title={url}>{children}</span>
   if (!WEB.test(url)) return <>{children}</>
   return (
     <a
+      className={className}
       href={url}
       title={title ?? url}
       rel="noreferrer"
-      data-host={host}
-      onClick={(e) => (e.preventDefault(), links.open(url, e.currentTarget.dataset.host))}
+      data-host={host ?? via}
+      onClick={(e) => {
+        e.preventDefault()
+        if (stop) e.stopPropagation()
+        links.go(url, kind, e.currentTarget.dataset.host)
+      }}
     >
       {children}
     </a>
@@ -165,6 +193,7 @@ function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
         return refs && WEB.test(x.text) && !/\s/.test(x.text) ? (
           <Link
             key={i}
+            kind="host"
             href={x.text}
           >
             <code>{x.text}</code>
@@ -178,6 +207,7 @@ function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
         return (
           <Link
             key={i}
+            kind="host"
             href={x.href}
             title={x.title}
           >
@@ -188,6 +218,7 @@ function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
         return (
           <Link
             key={i}
+            kind="host"
             href={x.href}
             title={x.title}
           >

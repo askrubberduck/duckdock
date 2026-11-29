@@ -291,7 +291,12 @@ export async function main() {
       case 'links.set':
         if (m.labs !== undefined) throw refused('links.set labs') // the Mac's Labs (settings.labs)
         checkLinks(m)
-        writeLinks({ openLinks: m.openLinks, hostBrowser: m.hostBrowser, browserProfile: m.browserProfile })
+        writeLinks({
+          openLinks: m.openLinks,
+          openGitLinks: m.openGitLinks,
+          hostBrowser: m.hostBrowser,
+          browserProfile: m.browserProfile,
+        })
         each(loadout)
         return {}
       case 'tickets.list':

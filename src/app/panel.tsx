@@ -22,7 +22,7 @@ import {
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { type Changes, ChangesList, type Confirm } from './changes.tsx'
-import { links, Markdown } from './markdown.tsx'
+import { LinkHost, links, Markdown } from './markdown.tsx'
 import { prefs } from './prefs.ts'
 import { Err, useLoad } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
@@ -509,7 +509,15 @@ export function TicketBadge({ x }: { x: Ticket | { key: string } }) {
 }
 
 // The branch's ticket: status, assignee, then TicketDetails, and a link to it.
-function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promise<TicketData> }; tick: number }) {
+function TicketView({
+  host,
+  ticket,
+  tick,
+}: {
+  host: string
+  ticket: { key: string; view: () => Promise<TicketData> }
+  tick: number
+}) {
   const [v, err, reload] = useLoad(ticket.view, [ticket.key, tick])
   if (err)
     return (
@@ -534,7 +542,7 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
         </span>
         <button
           className="sm"
-          onClick={() => links.open(x.url)}
+          onClick={() => links.git(x.url, host)}
         >
           {t('ticket.open')}{' '}
           <Icon
@@ -543,7 +551,10 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
           />
         </button>
       </div>
-      <TicketDetails v={v} />
+      <TicketDetails
+        v={v}
+        host={host}
+      />
     </div>
   )
 }
@@ -551,7 +562,7 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
 // A ticket's priority, labels, reporter and dates, its epic, children and relations, description and comments
 // (markdown): the Ticket tab's and the work item page's (work-item.tsx), inside a .pr-view.
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale())
-export function TicketDetails({ v }: { v: TicketData }) {
+function TicketDetails({ v, host }: { v: TicketData; host: string }) {
   const meta = [
     v.priority && `${t('ticket.priority')} ${v.priority}`,
     v.reporter && `${t('ticket.reporter')} ${v.reporter}`,
@@ -592,7 +603,7 @@ export function TicketDetails({ v }: { v: TicketData }) {
                 <button
                   key={r.key}
                   className="link"
-                  onClick={() => links.open(r.url)}
+                  onClick={() => links.git(r.url, host)}
                 >
                   <TicketBadge x={r} /> {r.title}
                 </button>
@@ -708,7 +719,7 @@ function PrView({
         <span className="grow dim small">{t('pr.by', { author: pr.author, head: pr.head, base: pr.base })}</span>
         <button
           className="sm"
-          onClick={() => links.open(pr.url)}
+          onClick={() => links.git(pr.url, host)}
         >
           {t('pr.openOnGh')}{' '}
           <Icon
@@ -817,8 +828,8 @@ function PrView({
                     role={c.url ? 'link' : undefined}
                     tabIndex={c.url ? 0 : -1}
                     title={c.url ? t('pr.openCheck') : undefined}
-                    onClick={() => c.url && links.open(c.url)}
-                    onKeyDown={(e) => e.key === 'Enter' && c.url && links.open(c.url)}
+                    onClick={() => c.url && links.git(c.url, host)}
+                    onKeyDown={(e) => e.key === 'Enter' && c.url && links.git(c.url, host)}
                   >
                     <span className={`state ${CHECK_ROLE[c.state]}`}>
                       {icon === 'spin' ? (
@@ -890,11 +901,13 @@ function PrView({
 // Stack position, the PR's number (opens it on GitHub), its state, and Ready for review for a draft. No PR: the branch,
 // so the tabs under it never move.
 function PrHead({
+  host,
   pr,
   stack,
   ready,
   branch,
 }: {
+  host: string
   pr?: PullRequest
   stack: PullRequest[] | null
   ready: () => void
@@ -924,7 +937,7 @@ function PrHead({
       <button
         className={`sm pr-link ${prRole(pr)}`}
         title={t('pr.openOnGh')}
-        onClick={() => links.open(pr.url)}
+        onClick={() => links.git(pr.url, host)}
       >
         #{pr.number}
         <Icon
@@ -1075,102 +1088,106 @@ export function Panel({
       t(`panel.tab.${x}`)
     )
   return (
-    <div className="panel">
-      <PrHead
-        pr={thePr}
-        stack={stack}
-        ready={ready}
-        branch={branch}
-      />
-      <div className="bar">
-        <Tabs>
-          {(git
-            ? (['changes', 'pr', ...(ticket || lane ? ['ticket' as const] : []), 'files', 'status'] as const)
-            : (['files', 'status'] as const)
-          ).map((x) => (
-            <Tab
-              key={x}
-              on={tab === x}
-              onClick={() => setTab(x)}
-            >
-              {label(x)}
-            </Tab>
-          ))}
-        </Tabs>
-        <div className="acts">
-          <IconButton
-            icon="refresh"
-            label={t('common.refresh')}
-            onClick={refresh}
-          />
-        </div>
-      </div>
-      {tab === 'changes' && (
-        <ChangesList
-          c={changes}
-          open={open}
-          menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, () => open(f.path), f) }}
-        />
-      )}
-      {tab === 'files' && (
-        <Files
-          client={client}
+    <LinkHost.Provider value={host}>
+      <div className="panel">
+        <PrHead
           host={host}
-          ws={ws}
-          tick={tick}
-          editor={editor}
-          menu={menu}
+          pr={thePr}
+          stack={stack}
+          ready={ready}
+          branch={branch}
         />
-      )}
-      {tab === 'status' && (
-        <Status
-          client={client}
-          host={host}
-          ws={ws}
-          st={st}
-          err={stErr}
-          done={refresh}
-          confirm={confirm}
-        />
-      )}
-      {(tab === 'pr' || (tab === 'ticket' && !lane)) && workLink}
-      {tab === 'pr'
-        && (!branch ? (
-          <Empty>{t('pr.noBranch')}</Empty>
-        ) : !list ? (
-          <Empty>{t('common.loading')}</Empty>
-        ) : list.error ? (
-          <div className="pad">
-            <Err
-              e={list.error}
-              retry={refresh}
+        <div className="bar">
+          <Tabs>
+            {(git
+              ? (['changes', 'pr', ...(ticket || lane ? ['ticket' as const] : []), 'files', 'status'] as const)
+              : (['files', 'status'] as const)
+            ).map((x) => (
+              <Tab
+                key={x}
+                on={tab === x}
+                onClick={() => setTab(x)}
+              >
+                {label(x)}
+              </Tab>
+            ))}
+          </Tabs>
+          <div className="acts">
+            <IconButton
+              icon="refresh"
+              label={t('common.refresh')}
+              onClick={refresh}
             />
           </div>
-        ) : !thePr ? (
-          <Empty>{t('pr.none', { branch })}</Empty>
-        ) : (
-          <PrView
+        </div>
+        {tab === 'changes' && (
+          <ChangesList
+            c={changes}
+            open={open}
+            menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, () => open(f.path), f) }}
+          />
+        )}
+        {tab === 'files' && (
+          <Files
             client={client}
             host={host}
             ws={ws}
             tick={tick}
-            pr={thePr}
-            stack={stack}
-            ready={ready}
-            merge={merge}
-            {...prActs}
+            editor={editor}
+            menu={menu}
           />
-        ))}
-      {tab === 'ticket' && lane}
-      {tab === 'ticket'
-        && (ticket ? (
-          <TicketView
-            ticket={ticket}
-            tick={tick}
+        )}
+        {tab === 'status' && (
+          <Status
+            client={client}
+            host={host}
+            ws={ws}
+            st={st}
+            err={stErr}
+            done={refresh}
+            confirm={confirm}
           />
-        ) : (
-          !lane && <Empty>{t('ticket.none')}</Empty>
-        ))}
-    </div>
+        )}
+        {(tab === 'pr' || (tab === 'ticket' && !lane)) && workLink}
+        {tab === 'pr'
+          && (!branch ? (
+            <Empty>{t('pr.noBranch')}</Empty>
+          ) : !list ? (
+            <Empty>{t('common.loading')}</Empty>
+          ) : list.error ? (
+            <div className="pad">
+              <Err
+                e={list.error}
+                retry={refresh}
+              />
+            </div>
+          ) : !thePr ? (
+            <Empty>{t('pr.none', { branch })}</Empty>
+          ) : (
+            <PrView
+              client={client}
+              host={host}
+              ws={ws}
+              tick={tick}
+              pr={thePr}
+              stack={stack}
+              ready={ready}
+              merge={merge}
+              {...prActs}
+            />
+          ))}
+        {tab === 'ticket' && lane}
+        {tab === 'ticket'
+          && (ticket ? (
+            <TicketView
+              host={host}
+              ticket={ticket}
+              tick={tick}
+            />
+          ) : (
+            !lane && <Empty>{t('ticket.none')}</Empty>
+          ))}
+      </div>
+    </LinkHost.Provider>
   )
 }

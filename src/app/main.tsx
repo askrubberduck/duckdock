@@ -476,7 +476,7 @@ function App({ client }: { client: Client }) {
   // A plan's answer takes the composer's text with it; a hand-off opens the chat it starts.
   const thePlan = planOf(pending)
 
-  const { asks, setAsks } = useLinkAsks({ client, view, overlay, input, composing, wsRow })
+  const { asks, setAsks } = useLinkAsks({ client, view, overlay, input, composing })
   const settings: OpenSettings = (tab = 'general', extra = {}) =>
     setOverlay({ k: 'settings', tab, host: extra.host ?? wsRow?.host.name, ...extra })
   const facProject = (host: string, id: ProjectId) => settings('project', { host, project: key(host, id) })

@@ -74,6 +74,7 @@ export type ClientUpdate =
       type: 'loadout'
       loadout?: Slot[]
       openLinks?: OpenLinks
+      openGitLinks?: OpenLinks
       hostBrowser?: string
       browserProfile?: BrowserProfile
       labs?: Lab[]

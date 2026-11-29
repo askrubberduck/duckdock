@@ -29,6 +29,7 @@ import { t, tn } from '../i18n/index.ts'
 import { kitOn } from '../protocol.ts'
 import { CheckList, type Checks, formOf, put } from './hostform.tsx'
 import { KitImport } from './kit-new.tsx'
+import { links } from './markdown.tsx'
 import { PARTS, type Parts, partScreen, usePrepParts } from './prep-parts.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Term } from './term.tsx'
@@ -505,7 +506,7 @@ export function PrepHost({
                     <code className="trunc">{sess.link}</code>
                     <button
                       className="sm"
-                      onClick={() => void client.openUrl(sess.link)}
+                      onClick={() => links.host(sess.link, undefined)} // no duckdock host yet: browser or copy
                     >
                       {t('prep.ts.open')}
                     </button>

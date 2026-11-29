@@ -18,6 +18,7 @@ import {
   readLoadout,
   readDock,
   readOff,
+  readOpenGitLinks,
   readOpenLinks,
   readTrackers,
   TRACKERS,
@@ -75,6 +76,7 @@ export function loadoutMsg() {
     type: 'loadout',
     loadout: readLoadout(),
     openLinks: readOpenLinks(),
+    openGitLinks: readOpenGitLinks(),
     hostBrowser,
     browserProfile,
     labs: readLabs(),
@@ -86,6 +88,7 @@ export function loadoutMsg() {
 
 export function checkLinks(m: Links) {
   if (m.openLinks !== undefined && !OPEN_LINKS.includes(m.openLinks)) throw new Error('invalid openLinks')
+  if (m.openGitLinks !== undefined && !OPEN_LINKS.includes(m.openGitLinks)) throw new Error('invalid openGitLinks')
   if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile))
     throw new Error('invalid browserProfile')
   if (m.hostBrowser !== undefined && !BROWSER_IDS.includes(m.hostBrowser)) throw new Error('invalid hostBrowser')

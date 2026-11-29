@@ -668,7 +668,6 @@ test('a link ask closed on a touch screen leaves the composer unfocused outside 
                 overlay: null,
                 input,
                 composing,
-                wsRow: undefined,
               })),
               null
             ),

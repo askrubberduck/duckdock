@@ -49,7 +49,7 @@ import { clock, postRow, type PostDeps } from './board-post.tsx'
 import { boardSide, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { labelMenu } from './items/board.ts'
 import { isMod, kbd, keyChar, MAC } from './keys.ts'
-import { TicketRefs } from './markdown.tsx'
+import { Link, LinkHost, TicketRefs } from './markdown.tsx'
 import { run, type Client } from './modals.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { copy } from './tauri.ts'
@@ -386,289 +386,295 @@ export function Board({
     )
 
   return (
-    <section
-      className="work bd"
-      aria-label={t('board.title')}
-    >
-      <div
-        className="bar work-bar"
-        data-tauri-drag-region
+    <LinkHost.Provider value={host}>
+      <section
+        className="work bd"
+        aria-label={t('board.title')}
       >
-        {nav}
-        <span className="crumb">
-          <Icon
-            name="board"
-            size={13}
-          />
-          <b>{t('board.title')}</b>
-          <ScopeSwitch
-            host={host}
-            project={project}
-            go={go}
-          />
-        </span>
-        <span className="grow" />
-        <button
-          className="chip sm"
-          aria-pressed={f.k === 'hidden'}
-          onClick={() => view(f.k === 'hidden' ? { k: 'all' } : { k: 'hidden' })}
+        <div
+          className="bar work-bar"
+          data-tauri-drag-region
         >
-          {t('board.hidden')}
-        </button>
-        <IconButton
-          icon="x"
-          label={`${t('settings.close')} (esc)`}
-          onClick={close}
-        />
-      </div>
-      <div className="bd-body">
-        {boardSide({ side, f, doneOpen, archOpen }, { pick: view, menu: menuOf, setDoneOpen, setArchOpen })}
-        <div className="bd-main">
-          <div className="bd-head">
-            {head}
-            <span className="grow" />
-            {f.k === 'all' && (
-              <button
-                className="chip sm"
-                aria-pressed={f.bots === false}
-                onClick={() => setF(f.bots === false ? { k: 'all' } : { k: 'all', bots: false })}
-              >
-                {t('board.bots')}
-              </button>
-            )}
-            {f.k === 'ticket' && openTicket && (
-              <button
-                className="ghost sm"
-                onClick={() => openTicket(f.key)}
-              >
-                {t('board.openTicket')}
-              </button>
-            )}
-            {f.k === 'ticket' && (
-              <IconButton
-                icon="more"
-                label={t('board.labelMenu')}
-                onClick={(e) =>
-                  menuOf(
-                    side.labels.find((l) => l.key === f.key)
-                      ?? side.done.find((l) => l.key === f.key) ?? { key: f.key, unread: 0, muted: false },
-                    e,
-                  )
-                }
-              />
-            )}
-            {chan && !chan.closed && (
-              <button
-                className={`sm${closing ? ' danger' : ' ghost'}`}
-                onClick={() => (closing ? (setClosing(false), chMethod('channel.close', chan)) : setClosing(true))}
-                onBlur={() => setClosing(false)}
-              >
-                {t(closing ? 'board.closeSure' : 'board.closeChannel')}
-              </button>
-            )}
-            {viewed && openChat && (
-              <button
-                className="ghost sm"
-                onClick={() => openChat(host, viewed)}
-              >
-                {t('board.openChat')}
-              </button>
-            )}
-          </div>
-          {chan && (
-            <div className="bd-sum">
-              {chan.purpose && (
-                <div>
-                  <span>{t('board.purpose')}</span>
-                  {chan.purpose}
-                </div>
-              )}
-              <div>
-                <span>{t('board.you')}</span>
-                {t(
-                  chan.closed
-                    ? 'board.chArchived'
-                    : chanIn === 'in'
-                      ? 'board.chIn'
-                      : chanIn === 'called'
-                        ? 'board.chCalled'
-                        : 'board.chReads',
-                )}
-              </div>
-            </div>
-          )}
-          {item && (
-            <div className="bd-sum">
-              {fact('board.state', t(`factory.state.${item.state}`))}
-              {fact('board.builder', builder && (builder.title || builder.id))}
-              {fact('board.review', item.review && t('board.round', { n: item.review.round }))}
-              {fact(
-                'board.pr',
-                pr && (
-                  <a
-                    href={pr.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    #{pr.n}
-                  </a>
-                ),
-              )}
-            </div>
-          )}
-          <div className="bd-cols">
-            <TicketRefs.Provider value={(k) => (tickets.includes(k) || items.some((x) => x.key === k)) && ticket(k)}>
-              <div
-                className="bd-feed"
-                ref={feed}
-                onScroll={(e) => {
-                  const el = e.currentTarget
-                  stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-                }}
-              >
-                {loaded && !rows.length && <Empty>{t('board.empty')}</Empty>}
-                {rows}
-              </div>
-              {thread && (
-                <aside
-                  className="bd-side"
-                  aria-label={t('board.thread')}
-                >
-                  <div className="bar">
-                    <b>{t('board.thread')}</b>
-                    <span className="dim">{who(thread.post.author, chats)}</span>
-                    <span className="grow" />
-                    <IconButton
-                      icon="x"
-                      label={t('settings.close')}
-                      onClick={() => openThread(null)}
-                    />
-                  </div>
-                  <div className="bd-feed">
-                    {postRow(thread.post, undefined, false, d)}
-                    {thread.replies.map((r, k, a) => postRow(r, a[k - 1] ?? thread.post, false, d))}
-                  </div>
-                </aside>
-              )}
-            </TicketRefs.Provider>
-          </div>
-          {f.k === 'channel' && chanIn !== 'in' ? (
-            <div className="bd-ro">
-              <Icon
-                name="eye"
-                size={13}
-              />
-              {t(chan?.closed ? 'board.chArchived' : chanIn === 'called' ? 'board.chCalled' : 'board.readOnly')}
-              <span className="grow" />
-              {chan && chanIn === 'called' && (
-                <button
-                  className="sm primary"
-                  onClick={() => joinCh(chan)}
-                >
-                  {t('board.join')}
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="bd-compose">
-              {projFeed === 'local' && <div className="bd-re">{t('board.local')}</div>}
-              {feedOff && (
-                <div className="bd-re">
-                  {t('board.projectOff')}
-                  <button
-                    className="link"
-                    onClick={() => void run(client.call(host, 'settings.setLocal', { project, patch: { feed: true } }))}
-                  >
-                    {t('board.turnOn')}
-                  </button>
-                </div>
-              )}
-              {reply && (
-                <div className="bd-re">
-                  <Icon
-                    name="reply"
-                    size={12}
-                  />
-                  {t('board.replying', { who: who(reply.author, chats), at: clock(reply.ts) })}
-                  <button
-                    className="link"
-                    onClick={() => (thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null))}
-                  >
-                    {t('common.cancel')}
-                  </button>
-                </div>
-              )}
-              {comp && (
-                <div
-                  className="bd-complete"
-                  role="listbox"
-                >
-                  {comp.items.map((c, i) => (
-                    <button
-                      key={c.insert}
-                      role="option"
-                      aria-selected={i === 0}
-                      className="ghost sm"
-                      onMouseDown={(e) => e.preventDefault()} // the textarea keeps its focus and caret
-                      onClick={() => pick(c)}
-                    >
-                      {c.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="bd-in">
-                {tag && (
-                  <button
-                    className="bd-tagx"
-                    aria-label={t('board.untag', { tag })}
-                    onClick={() => setTag(null)}
-                  >
-                    {tag}
-                    <Icon
-                      name="x"
-                      size={10}
-                    />
-                  </button>
-                )}
-                <textarea
-                  ref={box}
-                  rows={3}
-                  value={text}
-                  maxLength={MAX_MESSAGE}
-                  aria-label={t('board.post')}
-                  placeholder={t('board.placeholder')}
-                  onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
-                  onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && isMod(e, MAC, false)) return (e.preventDefault(), say())
-                    if (comp && (e.key === 'Tab' || e.key === 'Enter'))
-                      return (e.preventDefault(), pick(comp.items[0]!))
-                  }}
-                />
-              </div>
-              <div className="bd-row">
-                <span>{t('board.hint')}</span>
-                <span className="grow" />
-                <button
-                  className="sm primary"
-                  disabled={busy || !text.trim()}
-                  onClick={say}
-                >
-                  {t('board.post')} <kbd>{kbd('↵')}</kbd>
-                </button>
-              </div>
-            </div>
-          )}
+          {nav}
+          <span className="crumb">
+            <Icon
+              name="board"
+              size={13}
+            />
+            <b>{t('board.title')}</b>
+            <ScopeSwitch
+              host={host}
+              project={project}
+              go={go}
+            />
+          </span>
+          <span className="grow" />
+          <button
+            className="chip sm"
+            aria-pressed={f.k === 'hidden'}
+            onClick={() => view(f.k === 'hidden' ? { k: 'all' } : { k: 'hidden' })}
+          >
+            {t('board.hidden')}
+          </button>
+          <IconButton
+            icon="x"
+            label={`${t('settings.close')} (esc)`}
+            onClick={close}
+          />
         </div>
-      </div>
-      {ctx && (
-        <Menu
-          anchor={ctx.at}
-          items={ctx.items}
-          close={() => setCtx(null)}
-        />
-      )}
-    </section>
+        <div className="bd-body">
+          {boardSide({ side, f, doneOpen, archOpen }, { pick: view, menu: menuOf, setDoneOpen, setArchOpen })}
+          <div className="bd-main">
+            <div className="bd-head">
+              {head}
+              <span className="grow" />
+              {f.k === 'all' && (
+                <button
+                  className="chip sm"
+                  aria-pressed={f.bots === false}
+                  onClick={() => setF(f.bots === false ? { k: 'all' } : { k: 'all', bots: false })}
+                >
+                  {t('board.bots')}
+                </button>
+              )}
+              {f.k === 'ticket' && openTicket && (
+                <button
+                  className="ghost sm"
+                  onClick={() => openTicket(f.key)}
+                >
+                  {t('board.openTicket')}
+                </button>
+              )}
+              {f.k === 'ticket' && (
+                <IconButton
+                  icon="more"
+                  label={t('board.labelMenu')}
+                  onClick={(e) =>
+                    menuOf(
+                      side.labels.find((l) => l.key === f.key)
+                        ?? side.done.find((l) => l.key === f.key) ?? { key: f.key, unread: 0, muted: false },
+                      e,
+                    )
+                  }
+                />
+              )}
+              {chan && !chan.closed && (
+                <button
+                  className={`sm${closing ? ' danger' : ' ghost'}`}
+                  onClick={() => (closing ? (setClosing(false), chMethod('channel.close', chan)) : setClosing(true))}
+                  onBlur={() => setClosing(false)}
+                >
+                  {t(closing ? 'board.closeSure' : 'board.closeChannel')}
+                </button>
+              )}
+              {viewed && openChat && (
+                <button
+                  className="ghost sm"
+                  onClick={() => openChat(host, viewed)}
+                >
+                  {t('board.openChat')}
+                </button>
+              )}
+            </div>
+            {chan && (
+              <div className="bd-sum">
+                {chan.purpose && (
+                  <div>
+                    <span>{t('board.purpose')}</span>
+                    {chan.purpose}
+                  </div>
+                )}
+                <div>
+                  <span>{t('board.you')}</span>
+                  {t(
+                    chan.closed
+                      ? 'board.chArchived'
+                      : chanIn === 'in'
+                        ? 'board.chIn'
+                        : chanIn === 'called'
+                          ? 'board.chCalled'
+                          : 'board.chReads',
+                  )}
+                </div>
+              </div>
+            )}
+            {item && (
+              <div className="bd-sum">
+                {fact('board.state', t(`factory.state.${item.state}`))}
+                {fact('board.builder', builder && (builder.title || builder.id))}
+                {fact('board.review', item.review && t('board.round', { n: item.review.round }))}
+                {fact(
+                  'board.pr',
+                  pr && (
+                    <Link
+                      href={pr.url}
+                      kind="git"
+                      host={host}
+                    >
+                      #{pr.n}
+                    </Link>
+                  ),
+                )}
+              </div>
+            )}
+            <div className="bd-cols">
+              <TicketRefs.Provider value={(k) => (tickets.includes(k) || items.some((x) => x.key === k)) && ticket(k)}>
+                <div
+                  className="bd-feed"
+                  ref={feed}
+                  onScroll={(e) => {
+                    const el = e.currentTarget
+                    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+                  }}
+                >
+                  {loaded && !rows.length && <Empty>{t('board.empty')}</Empty>}
+                  {rows}
+                </div>
+                {thread && (
+                  <aside
+                    className="bd-side"
+                    aria-label={t('board.thread')}
+                  >
+                    <div className="bar">
+                      <b>{t('board.thread')}</b>
+                      <span className="dim">{who(thread.post.author, chats)}</span>
+                      <span className="grow" />
+                      <IconButton
+                        icon="x"
+                        label={t('settings.close')}
+                        onClick={() => openThread(null)}
+                      />
+                    </div>
+                    <div className="bd-feed">
+                      {postRow(thread.post, undefined, false, d)}
+                      {thread.replies.map((r, k, a) => postRow(r, a[k - 1] ?? thread.post, false, d))}
+                    </div>
+                  </aside>
+                )}
+              </TicketRefs.Provider>
+            </div>
+            {f.k === 'channel' && chanIn !== 'in' ? (
+              <div className="bd-ro">
+                <Icon
+                  name="eye"
+                  size={13}
+                />
+                {t(chan?.closed ? 'board.chArchived' : chanIn === 'called' ? 'board.chCalled' : 'board.readOnly')}
+                <span className="grow" />
+                {chan && chanIn === 'called' && (
+                  <button
+                    className="sm primary"
+                    onClick={() => joinCh(chan)}
+                  >
+                    {t('board.join')}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="bd-compose">
+                {projFeed === 'local' && <div className="bd-re">{t('board.local')}</div>}
+                {feedOff && (
+                  <div className="bd-re">
+                    {t('board.projectOff')}
+                    <button
+                      className="link"
+                      onClick={() =>
+                        void run(client.call(host, 'settings.setLocal', { project, patch: { feed: true } }))
+                      }
+                    >
+                      {t('board.turnOn')}
+                    </button>
+                  </div>
+                )}
+                {reply && (
+                  <div className="bd-re">
+                    <Icon
+                      name="reply"
+                      size={12}
+                    />
+                    {t('board.replying', { who: who(reply.author, chats), at: clock(reply.ts) })}
+                    <button
+                      className="link"
+                      onClick={() =>
+                        thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null)
+                      }
+                    >
+                      {t('common.cancel')}
+                    </button>
+                  </div>
+                )}
+                {comp && (
+                  <div
+                    className="bd-complete"
+                    role="listbox"
+                  >
+                    {comp.items.map((c, i) => (
+                      <button
+                        key={c.insert}
+                        role="option"
+                        aria-selected={i === 0}
+                        className="ghost sm"
+                        onMouseDown={(e) => e.preventDefault()} // the textarea keeps its focus and caret
+                        onClick={() => pick(c)}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="bd-in">
+                  {tag && (
+                    <button
+                      className="bd-tagx"
+                      aria-label={t('board.untag', { tag })}
+                      onClick={() => setTag(null)}
+                    >
+                      {tag}
+                      <Icon
+                        name="x"
+                        size={10}
+                      />
+                    </button>
+                  )}
+                  <textarea
+                    ref={box}
+                    rows={3}
+                    value={text}
+                    maxLength={MAX_MESSAGE}
+                    aria-label={t('board.post')}
+                    placeholder={t('board.placeholder')}
+                    onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
+                    onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && isMod(e, MAC, false)) return (e.preventDefault(), say())
+                      if (comp && (e.key === 'Tab' || e.key === 'Enter'))
+                        return (e.preventDefault(), pick(comp.items[0]!))
+                    }}
+                  />
+                </div>
+                <div className="bd-row">
+                  <span>{t('board.hint')}</span>
+                  <span className="grow" />
+                  <button
+                    className="sm primary"
+                    disabled={busy || !text.trim()}
+                    onClick={say}
+                  >
+                    {t('board.post')} <kbd>{kbd('↵')}</kbd>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+        {ctx && (
+          <Menu
+            anchor={ctx.at}
+            items={ctx.items}
+            close={() => setCtx(null)}
+          />
+        )}
+      </section>
+    </LinkHost.Provider>
   )
 }

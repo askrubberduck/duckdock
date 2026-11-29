@@ -87,7 +87,7 @@ export const chatMenu = (
         {
           label: r.session.remote.replace(/^https:\/\//, ''),
           title: t('remote.linkTip'),
-          act: () => links.open(r.session.remote!, r.host.name),
+          act: () => links.host(r.session.remote!, r.host.name),
         },
       ]
     : []),

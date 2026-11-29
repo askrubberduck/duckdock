@@ -278,7 +278,7 @@ export function transcriptView(m: TranscriptViewModel) {
           key={cardKey(c)} // its unfold state stays with it as cards come
           c={c}
           width={mainW - 5}
-          open={openLink}
+          open={(u) => openLink(u, 'host')}
         />
       ))
   // What the human opened in this chat.

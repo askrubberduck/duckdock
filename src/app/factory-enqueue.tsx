@@ -10,6 +10,7 @@ import { kindName, t, tn } from '../i18n/index.ts'
 import type { FactoryItem, FactoryReady, FactoryReadyRow, FactoryWrite } from '../protocol.ts'
 import { DiffLines } from './chat-cards.tsx'
 import type { Enqueue, Lists, SetUp } from './factory.tsx'
+import { Link } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 
 // project: "host/projectId" of a connected host's git project. The readiness card (factory.ready): a key read from the
@@ -178,14 +179,14 @@ export function EnqueueForm({
             {card.rows[0] && !card.epic && (
               <>
                 {' '}
-                <a
+                <Link
                   className="link small"
                   href={card.rows[0].url}
-                  target="_blank"
-                  rel="noreferrer"
+                  kind="git"
+                  host={o?.h}
                 >
                   {t('factory.openTicket')}
-                </a>
+                </Link>
               </>
             )}
           </div>

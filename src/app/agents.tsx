@@ -382,6 +382,7 @@ export function AgentBody({
         <>
           <Usage
             usage={usage}
+            host={h.name}
             a={a}
             connected={h.connected && !!tool}
             api={mode === 'second' && used && 'key' in second}

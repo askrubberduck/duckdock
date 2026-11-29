@@ -66,6 +66,22 @@ export function GeneralPage({
         />
       </Row>
       <Row
+        id="gitLinks"
+        title={t('settings.app.openGitLinks')}
+        desc={t('settings.app.openGitLinksNote')}
+      >
+        <Seg
+          name="openGitLinks"
+          value={l.openGitLinks}
+          onChange={(openGitLinks) => setLinks({ openGitLinks })}
+          options={[
+            { value: 'ask', label: t('settings.app.linksAsk') },
+            { value: 'system', label: t('settings.app.linksSystem') },
+            { value: 'host', label: t('settings.app.linksHost') },
+          ]}
+        />
+      </Row>
+      <Row
         id="hostBrowser"
         title={t('settings.app.hostBrowser')}
         desc={t('settings.app.hostBrowserNote')}
@@ -156,7 +172,7 @@ export function GeneralPage({
             )}
             <button
               className="link"
-              onClick={() => links.open(REPO, 'local')}
+              onClick={() => links.app(REPO)}
             >
               {REPO.replace('https://', '')}
             </button>

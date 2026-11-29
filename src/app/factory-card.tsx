@@ -227,7 +227,7 @@ export function ticketCard({
                   {url && (
                     <button
                       className="chatl"
-                      onClick={() => links.open(url)}
+                      onClick={() => links.git(url, p.host)}
                     >
                       {url}
                     </button>

@@ -10,6 +10,7 @@ import type { FactoryItem, FactoryKind } from '../protocol.ts'
 import { WriteRows } from './factory-enqueue.tsx'
 import { ViewButtons, type FactoryProject } from './factory-parts.tsx'
 import { kbd } from './keys.ts'
+import { Link } from './markdown.tsx'
 
 export type GateEntry = { p: FactoryProject; i: FactoryItem; k: string }
 export type GateModel = {
@@ -61,14 +62,14 @@ export const gateForm = (
         {g.i.url ? (
           <div>
             {kindName(g.i.kind)}{' '}
-            <a
+            <Link
               className="link small"
               href={g.i.url}
-              target="_blank"
-              rel="noreferrer"
+              kind="git"
+              host={g.p.host}
             >
               {t('factory.openTicket')}
-            </a>
+            </Link>
           </div>
         ) : (
           <div className="fac-choices">

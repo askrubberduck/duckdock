@@ -915,7 +915,10 @@ export const en = {
   'settings.app.themeDark': 'dark',
   'settings.app.openLinks': 'Open links',
   'settings.app.openLinksNote':
-    "Chat links and login pages, here and in the TUI. Through the host: a separate browser whose traffic goes through the chat's or the login's remote host; for this machine, your browser.",
+    "Links of chats, logs, logins and dev servers, here and in the TUI. Through the host: a separate browser whose traffic goes through the link's remote host; for this machine, your browser.",
+  'settings.app.openGitLinks': 'Open git and ticket links',
+  'settings.app.openGitLinksNote':
+    "PRs, CI checks and tracker tickets, here and in the TUI. Through the host: through the project's host.",
   'settings.app.linksAsk': 'Ask',
   'settings.app.linksSystem': 'My browser',
   'settings.app.linksHost': 'Through the host',
