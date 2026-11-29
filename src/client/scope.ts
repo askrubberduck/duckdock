@@ -103,6 +103,9 @@ scope.on('hosts.reset', () => listing.clear())
 export const peekPrs = (host: string, project: ProjectId) => scope.read('lists').prs[`${host}/${project}`]
 export const peekTickets = (origin: string) => scope.read('lists').tickets[origin]
 export const peekLists = () => scope.read('lists')
+// The listings and the trackers' map that the peeks above return: each frontend's root subscribes with this.
+const listReads = (s: ReturnType<typeof peekLists>) => [s.prs, s.tickets, s.repos]
+export const useListReads = () => useDomainValue('lists', listReads)
 export const peekStatus = (host: string) => scope.read('hosts').by[host]?.reads.status?.v ?? undefined
 // A workspace's listening ports as last read (the hosts domain's 'ports' load, while a reader watches its host).
 export const peekPorts = (host: string, ws: WorkspaceId) => wsPorts(scope.read('hosts').by[host]?.ports, ws)

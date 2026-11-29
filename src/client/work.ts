@@ -5,8 +5,9 @@ import { originKey, type PullRequest, type Result, type Session, type Workspace 
 // of its own (unlinked). No manual status: the column follows the data.
 import { keyOf, prefixOf, ticketPrefixes, type RepoMap, type Ticket, type TicketList } from '../tickets-shared.ts'
 import { prOf } from './prs.ts'
+import { peekLists } from './scope.ts'
 import { groups, type Group } from './sidebar.ts'
-import { state, waits } from './store.ts'
+import { waits } from './store.ts'
 import type { HostState } from './types.ts'
 
 // In order: a card stands in the furthest one any of its workspaces or PRs reached.
@@ -50,13 +51,13 @@ function wsColumn(w: WorkWs): Column | undefined {
 }
 
 // prs: the lists domain's ("host/projectId"); tickets: its tickets (by origin); repos: Trackers.repos (by originKey, as
-// ticketOf and ticket-links.ts read it: state.trackerRepos); usage:
+// the lists domain's repos, as ticketOf and ticket-links.ts read it); usage:
 // every host's usage.byBranch rows.
 export function workCards(
   hosts: HostState[],
   prs: Record<string, Result<'pr.list'>>,
   tickets: Record<string, TicketList>,
-  repos: Record<string, RepoMap> = state.trackerRepos,
+  repos: Record<string, RepoMap> = peekLists().repos,
   usage: ByBranch = [],
 ): Card[] {
   const gs = groups(hosts),
