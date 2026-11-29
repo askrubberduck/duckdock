@@ -50,7 +50,7 @@ test('two readers share one poll, and a drop clears the load and the answers unt
   await link('local', false, 2, c.hosts()[0])
   expect(box()).toMatchObject({
     system: null,
-    systemLoad: [],
+    load: [],
     downSince: 2,
     want: { system: 2 },
     reads: { settings: { v: null }, status: { v: null } },

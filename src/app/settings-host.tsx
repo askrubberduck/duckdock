@@ -331,7 +331,7 @@ const SIGN_FORMAT: Record<string, string> = { ssh: 'SSH', openpgp: 'GPG', x509: 
 // The machine, refreshed every 5 s while the page is open.
 function SystemSec({ h }: { h: HostState }) {
   const e = useHostLoad(h.name, 'system', h.connected)
-  const hist = e?.systemLoad ?? [],
+  const hist = e?.load ?? [],
     err = e?.systemErr ?? ''
   const sys = e?.system ?? null
   return (

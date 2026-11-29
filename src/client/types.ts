@@ -67,6 +67,7 @@ export type ClientUpdate =
   | ({ type: 'factory'; host: string } & Notifications['factory']) // read factory.list of the project again
   | ({ type: 'kits'; host: string } & Notifications['kits']) // a host's kits, or its library (kit-sync follows that)
   | ({ type: 'hostOps'; host: string } & Notifications['hostOps']) // the host's queue (client/installs.ts follows it)
+  | ({ type: 'load'; host: string } & Notifications['load']) // the host's load, each LOAD_EVERY_MS (host.load)
   | ({ type: 'post'; host: string } & Notifications['post']) // a board post written, woke a chat, hidden or shown
   | ({ type: 'channel'; host: string } & Notifications['channel']) // a private channel made, changed or closed
   // ws.ts only: serve's prefs file (prefs.ts) on connect and on change; browsers: those installed on serve's machine.

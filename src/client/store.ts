@@ -1125,6 +1125,7 @@ export function connect(client: Client, seen?: SeenStore) {
   client.on((u) => {
     if (current !== client) return // a later connect() (a test's next client) took the store
     if (u.type === 'hosts') return take(u)
+    if (u.type === 'load') return void scope.emit('hosts.load', { host: u.host, load: u.load }).catch(console.error)
     if (u.type === 'usage')
       return void scope
         .emit('hosts.usage', { host: u.host, agent: u.agent, u: u.usage, at: Date.now() })

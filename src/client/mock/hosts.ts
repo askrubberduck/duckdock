@@ -270,6 +270,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       }
       return { procs, load, hist: Array<typeof load>(LOAD_HISTORY).fill(load) }
     },
+    'host.load': () => ({}), // its hist stays as host.procs gives it: no load notification
     'git.signing': () => ({ on: true, format: 'ssh', key: '~/.ssh/id_ed25519.pub' }),
     'project.setTrust': (host, p) => {
       const x = proj(host, p.project)

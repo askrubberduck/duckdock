@@ -236,6 +236,7 @@ export type FromServe =
           | 'channel'
           | 'kits'
           | 'hostOps'
+          | 'load'
       }
     >
   // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine. version:
