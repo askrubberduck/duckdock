@@ -10,7 +10,7 @@ import { createRoot } from 'react-dom/client'
 import { followOps } from '../client/installs.ts'
 import { useLastOpen } from '../client/last.ts'
 import { bindForwards } from '../client/port-forwards.ts'
-import { peekPorts, peekStatus, useHostReads, usePorts, useScriptPorts } from '../client/scope.ts'
+import { peekPorts, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { currentHost } from '../client/sidebar.ts'
 import {
   connect,
@@ -184,9 +184,10 @@ export type MenuOn = (items: () => MenuItems) => {
 export type OpenFactory = (fv?: FactoryView | 'settings', pre?: Enqueue, item?: string) => void
 
 function App({ client }: { client: Client }) {
-  // the tree's renders read the store and peek the hosts' answers: they re-render with App
+  // the tree's renders read the store and peek the hosts' answers and the lists: they re-render with App
   useSlice(COLD)
   useHostReads()
+  useListReads()
   const [view, setView] = useState<string>('chat') // chat | changes (All changes, its tab open: allOpen) | t<id>
   const [allOpen, setAllOpen] = useState(false)
   const [overlay, setOverlay] = useState<Overlay | null>(null)

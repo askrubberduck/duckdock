@@ -623,7 +623,7 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
     call: async () => [],
   } as unknown as Client
   const send = (u: ClientUpdate) => fns.forEach((fn) => fn(u))
-  const all: Slice[] = ['tree', 'notices', 'lists', 'app', 'chat:sl/a', 'row:sl/a', 'chat:sl/b', 'row:sl/b']
+  const all: Slice[] = ['tree', 'notices', 'app', 'chat:sl/a', 'row:sl/a', 'chat:sl/b', 'row:sl/b']
   const moved = (f: () => void) => {
     const was = all.map((s) => versionOf((x) => x === s))
     f()

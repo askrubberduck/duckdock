@@ -1,22 +1,25 @@
 // The lists domain (eddy): each project's PR listing and each origin's ticket listing, as store.ts's loadPrs and
-// loadTickets last read them. Only the latest read of a listing lands: an older one answering later (a poll begun
-// before a refresh after pr.ready, or before a filter change) must not put the old state back.
+// loadTickets last read them, and the trackers' repo map (ticket-links.ts setTicketRepos). Only the latest read of a
+// listing lands: an older one answering later (a poll begun before a refresh after pr.ready, or before a filter
+// change) must not put the old state back.
 import { defineDomain, reduce } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
 import type { Result } from '../protocol.ts'
-import type { TicketList } from '../tickets-shared.ts'
+import type { RepoMap, TicketList } from '../tickets-shared.ts'
 
 type List = 'prs' | 'tickets'
 type ListsState = {
   prs: Record<string, Result<'pr.list'>> // "host/projectId"
   tickets: Record<string, TicketList> // by Project.approvedOrigin (its tracker scope)
   asked: Record<List, Record<string, number>> // the latest read of each listing; its answer alone lands
+  repos: Record<string, RepoMap> // Trackers.repos (by originKey)
 }
 type ListsActions = {
   ask: Reduce<{ list: List; k: string; n: number }>
   prs: Reduce<{ k: string; n: number; r: Result<'pr.list'> }>
   tickets: Reduce<{ k: string; n: number; r: TicketList }>
+  repos: Reduce<Record<string, RepoMap>>
   reset: Reduce
 }
 
@@ -26,7 +29,7 @@ declare module '@askrubberduck/eddy' {
   }
 }
 
-const EMPTY: ListsState = { prs: {}, tickets: {}, asked: { prs: {}, tickets: {} } }
+const EMPTY: ListsState = { prs: {}, tickets: {}, asked: { prs: {}, tickets: {} }, repos: {} }
 
 export const lists = defineDomain('lists', [], {
   state: EMPTY,
@@ -36,6 +39,7 @@ export const lists = defineDomain('lists', [], {
     tickets: reduce((s, { input: { k, n, r } }) =>
       s.asked.tickets[k] === n ? { tickets: { ...s.tickets, [k]: r } } : undefined,
     ),
+    repos: reduce((_, { input }) => ({ repos: input })),
     reset: reduce(EMPTY),
   },
 })

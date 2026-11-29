@@ -9,7 +9,7 @@ import { journal } from '../client/decisions.ts'
 import { kitSource } from '../client/kit-look.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readDock, readLabs, writeStatusLine } from '../client/prefs.ts'
-import { useHostReads, usePorts, useScriptPorts } from '../client/scope.ts'
+import { useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
 import {
   subscribe,
@@ -149,6 +149,7 @@ export function App({ deps }: { deps: AppDeps }) {
     savedDrafts = shared.drafts
   useSyncExternalStore(subscribe, getVersion)
   useHostReads() // the menus' builders peek the hosts' answers
+  useListReads() // and the PR and ticket listings
   const r = useRenderer()
   const { width: cols, height: lines } = useTerminalDimensions()
   const call: Client['call'] = (host, m, p) => client.call(host, m, p)

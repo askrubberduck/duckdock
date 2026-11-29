@@ -26,7 +26,7 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { shownCommand } from '../shell-words.ts'
-import { keyOf, prefixOf, ticketPrefixes, type RepoMap, type Ticket, type TicketList } from '../tickets-shared.ts'
+import { keyOf, prefixOf, ticketPrefixes, type Ticket, type TicketList } from '../tickets-shared.ts'
 import { bindHosts } from './host-domain.ts'
 import { peekPrs, peekTickets, scope } from './scope.ts'
 import { msg, type Client, type ClientUpdate, type HostState } from './types.ts'
@@ -51,7 +51,6 @@ export const state = {
   seen: new Map<Key, number>(), // the last reply seq the user has looked at; see SeenStore
   selected: null as Key | null,
   notices: [] as Notice[], // oldest first, the last 50; a new array on every change
-  trackerRepos: {} as Record<string, RepoMap>, // Trackers.repos (by originKey); see ticket-links.ts setTicketRepos
   live: new Map<Key, Map<string, { kind: LiveKind; text: string; end: number; parent?: string }>>(), // by chat, then block id: Notifications.live; end: its at plus its text's length
   outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
   pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock
@@ -95,10 +94,9 @@ const dropOutputs = (k: Key) => {
 }
 
 // What a change touched: tree (hosts, projects, workspaces, session membership and marks, selected, seen), notices,
-// lists (prs, tickets, tracker repos), one chat's transcript (chat:k: events, outputs, pending, target), one session
-// row's own fields (row:k), one chat's streaming blocks (live:k), drafts (the app's composer drafts, app/shared.ts), app
-// (anything else: changed()).
-export type Slice = 'tree' | 'notices' | 'lists' | 'drafts' | 'app' | `chat:${Key}` | `row:${Key}` | `live:${Key}`
+// one chat's transcript (chat:k: events, outputs, pending, target), one session row's own fields (row:k), one chat's
+// streaming blocks (live:k), drafts (the app's composer drafts, app/shared.ts), app (anything else: changed()).
+export type Slice = 'tree' | 'notices' | 'drafts' | 'app' | `chat:${Key}` | `row:${Key}` | `live:${Key}`
 let version = 0
 // ponytail: an entry per chat:k and row:k ever bumped, kept for the process's life (one number each): dropping one
 // would take versionOf back down, no longer a valid snapshot. Fold dropped ones into a base sum if it ever counts.
@@ -904,8 +902,6 @@ export async function loadTickets(
   scope.emit('lists.tickets', { k: origin, n, r }).catch(() => {})
   return peekTickets(origin) ?? r
 }
-// A listing that landed redraws the lists slice's readers.
-scope.on(['lists.prs', 'lists.tickets'], () => bump('lists'))
 // The listed ticket a branch names (keyOf); one not listed (done, someone else's, the factory's) as its key only, when
 // a listed ticket has its prefix (work.ts's keyIn: not patch-1 or release-2). ponytail: no prefix known while nothing
 // of that team or project is listed; the tracker map's team/project (keyIn's) would cover that.
@@ -917,7 +913,8 @@ export function ticketOf(
     ts = origin ? peekTickets(origin)?.tickets : undefined
   if (!k || !ts) return undefined
   return (
-    ts.find((x) => x.key === k) ?? (ticketPrefixes(ts, state.trackerRepos).has(prefixOf(k)) ? { key: k } : undefined)
+    ts.find((x) => x.key === k)
+    ?? (ticketPrefixes(ts, scope.read('lists').repos).has(prefixOf(k)) ? { key: k } : undefined)
   )
 }
 

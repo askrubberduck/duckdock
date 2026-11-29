@@ -1,11 +1,10 @@
 // A ticket key in chat text as a link (DD-177), the app's and the TUI's: which keys link and what they show, read off
 // the ticket listings the clients already load (the lists domain, loadTickets) and the trackers' repo map; nothing is
 // fetched per key.
-import { createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, createElement, useContext, type ReactNode } from 'react'
 
 import { prefixOf, ticketPrefixes, type RepoMap, type Ticket } from '../tickets-shared.ts'
-import { peekLists } from './scope.ts'
-import { bump, state, subscribe } from './store.ts'
+import { peekLists, scope, useDomainValue } from './scope.ts'
 
 // A key in text: DD-151 or #DD-151, upper case. TICKET_KEY: a whole string that is one.
 export const KEY_IN_TEXT = /#?\b([A-Z][A-Z0-9]*-\d+)\b/g
@@ -27,26 +26,21 @@ const NOT_PROSE = new RegExp(
   'gm',
 )
 
-// The Linear teams and Jira projects mapped to repos (Trackers.repos, state.trackerRepos): their keys link with no
-// ticket listed. The app sets it from trackers.get and each trackers.set, the TUI from trackers.json.
-let reposAt = 0
-export function setTicketRepos(r: Record<string, RepoMap>) {
-  ;((state.trackerRepos = r), reposAt++, bump('lists'))
-}
+// The Linear teams and Jira projects mapped to repos (Trackers.repos, the lists domain's repos): their keys link with
+// no ticket listed. The app sets it from trackers.get and each trackers.set, the TUI from trackers.json.
+export const setTicketRepos = (r: Record<string, RepoMap>) => void scope.emit('lists.repos', r).catch(() => {})
 
-// What the listings and the map are now; the index below is built once per one.
-const stamp = () =>
-  `${reposAt}:${Object.values(peekLists().tickets)
-    .map((l) => l.fetchedAt)
-    .join()}`
-let index: { at: string; byKey: Map<string, Ticket>; prefixes: Set<string> } | undefined
+// The index below is built once per listings and map: the domain replaces each on a change.
+type Lists = ReturnType<typeof peekLists>
+let index:
+  | { tickets: Lists['tickets']; repos: Lists['repos']; byKey: Map<string, Ticket>; prefixes: Set<string> }
+  | undefined
 function indexed() {
-  const at = stamp()
-  if (index?.at !== at) {
+  const { tickets, repos } = peekLists()
+  if (index?.tickets !== tickets || index.repos !== repos) {
     const byKey = new Map<string, Ticket>()
-    for (const l of Object.values(peekLists().tickets))
-      for (const x of l.tickets) if (!byKey.has(x.key)) byKey.set(x.key, x)
-    index = { at, byKey, prefixes: ticketPrefixes(byKey.values(), state.trackerRepos) }
+    for (const l of Object.values(tickets)) for (const x of l.tickets) if (!byKey.has(x.key)) byKey.set(x.key, x)
+    index = { tickets, repos, byKey, prefixes: ticketPrefixes(byKey.values(), repos) }
   }
   return index
 }
@@ -91,9 +85,10 @@ export function ticketSpans(text: string, known: (key: string) => TicketRef | un
   return out
 }
 
-// One store subscription for a transcript: its ticket texts re-render when a listing or the map lands (a key may link
-// now), not on every store change. Outside one, a text links by what is there when it renders.
-const Seen = createContext('')
+// One subscription for a transcript: its ticket texts re-render when a listing or the map lands (a key may link now),
+// not on every change. Outside one, a text links by what is there when it renders.
+const Seen = createContext<unknown>(undefined)
+const seenOf = (s: Lists) => [s.tickets, s.repos] // one function: eddy keeps an equal value only for the same selector
 export const TicketsSeen = ({ children }: { children: ReactNode }) =>
-  createElement(Seen.Provider, { value: useSyncExternalStore(subscribe, stamp, stamp) }, children)
+  createElement(Seen.Provider, { value: useDomainValue('lists', seenOf) }, children)
 export const useTicketsSeen = () => useContext(Seen)
