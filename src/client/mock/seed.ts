@@ -836,6 +836,7 @@ export const demoPlays = (): [host: string, id: string, steps: Step[]][] => [
           path: 'README.md',
           title: 'Logging notes',
           note: 'How the logger works and where to call it.',
+          url: 'https://claude.ai/artifact/demo', // the Claude Doc it was exported from
         },
       ],
       [300, { type: 'turn_end', turn: 1, costUsd: 0.0412, diffstat: stat(PATCH_BRANCH) }],

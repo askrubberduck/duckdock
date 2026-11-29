@@ -77,7 +77,7 @@ import type { ForkAt } from './chat.tsx'
 import type { PendingSend } from './hooks/use-composer.ts'
 import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
-import { Markdown, TicketText } from './markdown.tsx'
+import { Link, Markdown, TicketText } from './markdown.tsx'
 import { copy } from './tauri.ts'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Chev, Icon, type IconName } from './ui/icons.tsx'
@@ -845,6 +845,17 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
   )
 }
 
+// An artifact's original (a Claude Doc it is a copy of): a link the chat gave, opened as any (openLinks, its host).
+export const OriginalLink = ({ url }: { url: string }) => (
+  <Link
+    href={url}
+    kind="host"
+    className="art-orig"
+  >
+    {t('chat.artifactOriginal')}
+  </Link>
+)
+
 // A published document's Open (main.tsx): it on the panel's Artifacts tab; none, no button (a chat of another host).
 export const OpenArtifact = createContext<((path: string) => void) | undefined>(undefined)
 
@@ -862,13 +873,18 @@ function ArtifactCard({ e }: { e: Ev<'artifact'> }) {
       label={t('chat.artifact')}
       aside={<span className="dim small mono trunc">{e.path}</span>}
       foot={
-        open && (
-          <button
-            className="sm"
-            onClick={() => open(e.path)}
-          >
-            {t('chat.artifactOpen')}
-          </button>
+        (open || e.url) && (
+          <>
+            {open && (
+              <button
+                className="sm"
+                onClick={() => open(e.path)}
+              >
+                {t('chat.artifactOpen')}
+              </button>
+            )}
+            {e.url && <OriginalLink url={e.url} />}
+          </>
         )
       }
     >

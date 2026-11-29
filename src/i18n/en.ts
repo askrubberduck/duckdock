@@ -962,6 +962,7 @@ export const en = {
   'panel.artifact.auto': 'changed',
   'chat.artifact': 'The agent published a document:',
   'chat.artifactOpen': 'Open',
+  'chat.artifactOriginal': 'Original',
   'panel.tab.status': 'Status',
   'panel.loadingDiff': 'loading diff…',
   'panel.openTip': 'Open file in editor',
