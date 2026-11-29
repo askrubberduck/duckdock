@@ -2,11 +2,13 @@
 // The Work screen's item page (Item): the ticket's one place, its workspaces, chats, PRs and $ on its execution rail.
 import { useEffect, useState, type ReactNode } from 'react'
 
+import { readFactory, useFactoryLists } from '../client/factory-reads.ts'
 import {
   blockersOf,
   checklistOf,
   classTip,
   critsOf,
+  itemOf,
   needKind,
   pagePips,
   railOf,
@@ -22,10 +24,9 @@ import { peekLists } from '../client/scope.ts'
 import { chatMark, state, notifyError } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr, usePolled } from '../client/ticket-lane.ts'
-import { feed } from '../client/views.ts'
 import { cardHost, type Card, type WorkWs } from '../client/work.ts'
 import { kindName, locale, t } from '../i18n/index.ts'
-import type { FactoryItem, PullRequest, Result, Session, TodoItem } from '../protocol.ts'
+import type { PullRequest, Session, TodoItem } from '../protocol.ts'
 import { onLineOf, type Ticket } from '../tickets-shared.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
 import { Findings, Pips, TicketNeed } from './lane.tsx'
@@ -39,9 +40,6 @@ import { Icon } from './ui/icons.tsx'
 import { IconButton } from './ui/ui.tsx'
 import { TicketEdit, TicketActs } from './work-ticket.tsx'
 
-// How often an open item page asks factory.list again. Mutable for tests.
-export const workPoll = { ms: 3000 }
-
 // As the usage report writes it: ≈ estimated from the price table, + some turns without a price.
 export const cardUsd = (c: Card) =>
   c.costUsd === undefined ? '—' : `${c.estimated ? '≈' : ''}${usd(c.costUsd)}${c.unpriced ? '+' : ''}`
@@ -49,7 +47,7 @@ export const cardUsd = (c: Card) =>
 // The item's page: what needs the human on top (one banner, its acts in place), the header (pips, criteria, $, turns,
 // runs, the last review), its blockers; then the task (the ticket: description folded, criteria with the latest
 // verdict, subtasks, links) and the execution rail (lane.ts), the rail first in a narrow window. The ticket is read
-// when the page opens (tickets.ts caches the view); every connected host's factory.list, polled while it is open.
+// when the page opens (tickets.ts caches the view); every connected host's factory.list, read while it is open (factory-reads.ts).
 export function Item({
   client,
   c,
@@ -76,8 +74,7 @@ export function Item({
     () => (tracked ? client.tickets.view(c.key, origin) : Promise.resolve(null)),
     [c.key, origin, tracked],
   )
-  const [lists, setLists] = useState<Record<string, Result<'factory.list'>>>({})
-  const [tick, setTick] = useState(0)
+  const lists = useFactoryLists(client, up, lab('factory'))
   const [more, setMore] = useState(false)
   const [editing, setEditing] = useState(false)
   // E: Edit, outside a field
@@ -98,37 +95,22 @@ export function Item({
     document.addEventListener('keydown', on)
     return () => document.removeEventListener('keydown', on)
   }, [v, editing])
-  useEffect(() => {
-    if (!lab('factory')) return
-    let live = true,
-      timer: Timer | undefined
-    void Promise.all(
-      up.map((h) =>
-        client.call(h, 'factory.list', {}).then(
-          (r) => live && (feed(h, r.items), setLists((m) => ({ ...m, [h]: r }))),
-          () => {},
-        ),
-      ),
-    ).then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), workPoll.ms))))
-    return () => void ((live = false), clearTimeout(timer))
-  }, [tick, up.join()])
   const act = (p: Promise<unknown>) =>
     void p.then(
-      () => setTick((n) => n + 1),
+      () => up.forEach((h) => void readFactory(client.call, h).catch(() => {})),
       (e) => notifyError(e),
     )
 
-  // The key's item: in one of the card's projects first, then the latest.
-  const mine = (host: string, i: FactoryItem) =>
-    c.projects.some((g) => g.on.some(({ h, p }) => h.name === host && p.id === i.project))
+  // a key's item, its subtasks' too: in one of the card's projects first (itemOf)
   const onLine = (key: string) =>
-    Object.entries(lists)
-      .filter(([h]) => up.includes(h))
-      .flatMap(([host, r]) => r.items.filter((i) => i.key === key).map((i) => ({ host, i, log: r.log })))
-      .sort((a, b) => Number(mine(b.host, b.i)) - Number(mine(a.host, a.i)) || b.i.updatedAt - a.i.updatedAt)[0]
+    itemOf(
+      Object.entries(lists).map(([h, r]) => ({ h, r })),
+      key,
+      c.projects,
+    )
   const f = onLine(c.key),
     i = f?.i,
-    host = f?.host ?? '',
+    host = f?.h ?? '',
     via = host || cardHost(c) // the host its links go through
   // the project's kinds: its line's settings on a connected host, else the built-in ones
   const kinds = kindsFor(

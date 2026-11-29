@@ -184,6 +184,9 @@ const mapReads = (r: HostEntry['reads'], f: (k: ReadKey, a: Answer<unknown>) => 
     [...new Set([...READ_KINDS, ...(Object.keys(r) as ReadKey[])])].map((k) => [k, f(k, r[k] ?? NONE)]),
   ) as HostEntry['reads']
 
+// Two answers alike in content (answers are plain JSON from hostd). ponytail: a serialisation per answer; a version
+// from hostd if a list grows large.
+const same = (a: unknown, b: unknown) => a !== null && JSON.stringify(a) === JSON.stringify(b)
 const put = (s: HostsState, host: string, f: (e: HostEntry) => Partial<HostEntry> | undefined) => {
   const e = s.by[host] ?? BLANK,
     p = f(e)
@@ -275,7 +278,8 @@ export const hosts = defineDomain('hosts', [], {
           a = { ...was, asking: Math.max(0, was.asking - 1) }
         const to = (x: Answer<unknown>) => ({ reads: { ...e.reads, [kind]: x } })
         if (off(e) || n <= was.n) return was.asking ? to(a) : undefined
-        if (v) return to({ ...a, v, err: '', n, at, fails: 0 })
+        // an answer equal to the one shown keeps its reference: a reader of it moves only when it changed
+        if (v) return to({ ...a, v: same(was.v, v) ? was.v : v, err: '', n, at, fails: 0 })
         const fails = a.fails + 1,
           drop = fails >= FAILS || at - a.at > STALE_MS
         return to({ ...a, err: err ?? '', fails, ...(drop && { v: null }) })

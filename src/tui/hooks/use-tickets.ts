@@ -1,16 +1,16 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
+import { readFactory, useFactoryLists } from '../../client/factory-reads.ts'
 import { refusalText, whyLine } from '../../client/lane.ts'
 import { ticketParams } from '../../client/new-ws.ts'
 import { readyDoc } from '../../client/ready.ts'
 import { type ChatPlace, notify, state, wsLabel } from '../../client/store.ts'
 import { type Changed, fileOf, parseFile, saveTicket, type Rel } from '../../client/ticket-edit.ts'
-import { FACTORY_FALLBACK_MS, onFactory } from '../../client/ticket-lane.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type Project } from '../../protocol.ts'
 import { type Tickets, type TicketView, type Ticket, keyOf as ticketKey, decomposeDraft } from '../../tickets.ts'
-import { type Lists, type Line, lanePop } from '../items/lane-pop.ts'
+import { cardOf, type Lists, type Line, lanePop } from '../items/lane-pop.ts'
 import { type Pop } from '../items/pop.ts'
 import { roundsFor } from '../lane.ts'
 import { connectedHosts, run, findProject, wsId } from '../nav.ts'
@@ -48,18 +48,20 @@ export function useTickets(m: TicketsModel) {
   const factoryLists = () =>
     Promise.all(
       connectedHosts().map((h) =>
-        call(h, 'factory.list', {}).then(
+        readFactory(call, h).then(
           (r) => ({ h, r }),
           () => null,
         ),
       ),
     ).then((ls) => ls.filter((x) => x !== null))
-  const roundsOf = (lists: Lists, k: string) => roundsFor(lists, k, (h, p) => call(h, 'factory.reviews', p))
+  const roundsOf = (lists: Lists, k: string) =>
+    roundsFor(lists, k, (h, p) => call(h, 'factory.reviews', p), cardOf(k).projects)
   // Under the menu whose row asked for it (closed by now), or the popup open now; again: in its own place (keep).
   async function showTicket(k: string, origin?: string, start?: () => unknown, line?: Line, keep?: { up?: Pop }) {
     const l = later(),
       up = keep ? keep.up : l.up
     const [v, lists] = await Promise.all([tickets.view(k, origin), factoryLists()])
+    shown.current = lists
     const reviews = await roundsOf(lists, k)
     l.open(
       lanePop(
@@ -130,19 +132,22 @@ export function useTickets(m: TicketsModel) {
     if ('changed' in r) return saidChanged(v.ticket.key, r.changed)
     notify(r.wrote.length ? `✓ ${t('ticket.saved', { key: v.ticket.key })}` : t('ticket.unchanged'))
   }
-  // An open ticket page follows its line: answered anywhere (here, the app, the CLI), its needs-you goes; its review
-  // rounds follow the PR (hostd caches them a minute: the fallback read is often enough).
+  // An open ticket page follows its line (factory-reads.ts): answered anywhere (here, the app, the CLI), its needs-you
+  // goes; its review rounds follow the PR (hostd caches them a minute: the fallback read is often enough). A failed
+  // read keeps the host's list till the domain drops it. The lists it was built on do not build it again: a page put in
+  // its place drops a load started on it (later).
+  const relisting = pop?.k === 'choose' && !!pop.relist
+  const lists = useFactoryLists(client, connectedHosts(), relisting)
+  const shown = useRef<Lists>([]) // the lists the open page was built on
   useEffect(() => {
     if (pop?.k !== 'choose' || !pop.relist) return
+    const ls = Object.entries(lists).map(([h, r]) => ({ h, r }))
+    if (ls.length === shown.current.length && ls.every((x, n) => x.r === shown.current[n]!.r)) return
+    shown.current = ls
     let live = true
-    const relist = () =>
-      void factoryLists()
-        .then((ls) => pop.relist!(ls))
-        .then((p) => live && setPop((m) => (m === pop ? p : m)))
-    const timer = setInterval(relist, FACTORY_FALLBACK_MS),
-      off = onFactory(client, relist)
-    return () => void ((live = false), clearInterval(timer), off())
-  }, [pop])
+    void pop.relist(ls).then((p) => live && setPop((m) => (m === pop ? p : m)))
+    return () => void (live = false)
+  }, [lists])
   // Its own branch (Linear's) or <branchPrefix>eng-123-title (ticketParams); then the new-chat form with the ticket as
   // the message (its key and title), to read and send.
   // breakdown (tab): a draft to break it into tickets, in the ticket's workspace if one has it.

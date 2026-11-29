@@ -45,9 +45,13 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
       m === 'settings.get'
         ? view
         : m === 'factory.list'
-          ? { providers: [{ key: 'codex:a', agent: 'codex', account: 'a', until: 0, reason: 'x', waits: 1 }] }
+          ? {
+              items: [],
+              providers: [{ key: 'codex:a', agent: 'codex', account: 'a', until: 0, reason: 'x', waits: 1 }],
+            }
           : {}
     ),
+    on: () => () => {},
   } as never
   let el: ReactNode
   function Host() {

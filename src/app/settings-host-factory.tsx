@@ -35,6 +35,7 @@ import {
   valueOf,
   valueText,
 } from '../client/factory-keys.ts'
+import { readFactory, useFactoryList } from '../client/factory-reads.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
 import { configOf, slotOf } from '../client/models.ts'
 import { loadModels, peekModels } from '../client/scope.ts'
@@ -81,7 +82,7 @@ export function FactoryPage({
   copy,
   dock,
 }: {
-  client: Pick<Client, 'call'>
+  client: Pick<Client, 'call' | 'on'>
   h: HostState
   init?: string
   app?: (patch: unknown) => Promise<unknown>
@@ -106,10 +107,7 @@ export function FactoryPage({
     ...(app && dock && { app: dock }),
     ...(copy?.key && dock && { repo: dock.repos?.[copy.key] }),
   }
-  const [list, , reloadList] = useLoad(
-    () => remember(`${host}/factory.list`, client.call(host, 'factory.list', {})),
-    [host, h.connected],
-  )
+  const list = useFactoryList(client, host)?.v
   const s = useSave()
   const [bad, setBad] = useState('')
   const [add, setAdd] = useState<AgentConfig>({ agent: 'claude' })
@@ -159,7 +157,12 @@ export function FactoryPage({
     loadModels(client.call, host, agent, pid || undefined),
     peekModels(host, agent, pid || undefined)?.models ?? []
   )
-  const resume = (key: string) => s.go(() => client.call(host, 'factory.providerResume', { key }).then(reloadList))
+  const resume = (key: string) =>
+    s.go(() =>
+      client
+        .call(host, 'factory.providerResume', { key })
+        .then(() => void readFactory(client.call, host).catch(() => {})),
+    )
 
   // One key's editor in a layer: own is that layer's value (undefined: unset), inh what shows through it.
   const editor = (k: FacKey, layer: Layer, own: unknown, inh: unknown) => {

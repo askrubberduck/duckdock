@@ -1,3 +1,4 @@
+import { readFactory } from '../../client/factory-reads.ts'
 // /factory in the TUI (design-factory-floor §6): the app's Factory screen in monospace text, the same vocabulary
 // (client/fmt.ts). On top the board's cells (LINE, WORK, YOU, WAIT, FAIL, a provider out; a zero dim), then the YOU
 // strip (its first YOU_N entries, +N); then the Floor (the stations as columns from FLOOR_WIDE, else a list by station,
@@ -88,7 +89,7 @@ type Hosts = {
 const ctxOf = (r: Result<'factory.list'>, id: ProjectId, now: number): FmtCtx => ({
   items: r.items.filter((i) => i.project === id),
   config: r.configured[id],
-  decisions: (r.decisions ?? []).filter((d) => d.project === id),
+  decisions: r.decisions.filter((d) => d.project === id),
   halted: !!r.halted[id],
   mergeQueue: r.mergeQueue[id],
   providers: r.providers,
@@ -364,7 +365,6 @@ export const legendLines = (): Cell[][] => [
 ]
 
 export type FactoryActions = Hosts & {
-  setFac: (f: (m: Lists) => Lists) => void
   setPop: SetPop
   call: Client['call']
   run: Run
@@ -410,8 +410,7 @@ export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
       }),
   }))
 }
-const reload = (a: Pick<FactoryActions, 'call' | 'setFac'>, host: string) => () =>
-  a.call(host, 'factory.list', {}).then((r) => a.setFac((m) => ({ ...m, [host]: r })))
+const reload = (a: Pick<FactoryActions, 'call'>, host: string) => () => readFactory(a.call, host)
 
 // Who took a step: its agent, who decided it, else the line (the app's card's).
 const whoOf = (s: Station, i: FactoryItem) =>

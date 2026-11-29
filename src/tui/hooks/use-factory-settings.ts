@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { dockNone, takeFrom } from '../../client/dock-take.ts'
 import { repoFirst } from '../../client/factory-keys.ts'
+import { readFactory, useFactoryList } from '../../client/factory-reads.ts'
 import { dockRead, patchDock } from '../../client/prefs.ts'
 import { readSettings } from '../../client/scope.ts'
 import { hostProjects } from '../../client/sidebar.ts'
@@ -13,17 +14,23 @@ import { type FacSettingsModel } from '../items/factory-settings.ts'
 import { run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
-type FactorySettingsModel = Pick<Nav, 'setPop'> & { call: Client['call']; client: Pick<Client, 'dockChanged'> }
+type FactorySettingsModel = Pick<Nav, 'pop' | 'setPop'> & {
+  call: Client['call']
+  client: Pick<Client, 'call' | 'on' | 'dockChanged'>
+}
 // The host popup's factory settings: the view last read (settings.get of the host and a project, factory.list's out
 // providers); open shows the popup at once and reads it, of the host's first project. app (All hosts): the app layer is
 // dock.json's own, over the host's copy (a host a push missed has the old one); a project's repo layer too (dockRead). repo: the
 // project column edits that layer; by default unless the local layer sets factory keys or roles (repoFirst).
-export function useFactorySettings({ call, client, setPop }: FactorySettingsModel) {
-  const [fs, setFs] = useState<Omit<FacSettingsModel, 'projects' | 'slots'>>()
+export function useFactorySettings({ call, client, pop, setPop }: FactorySettingsModel) {
+  const [got, setFs] = useState<Omit<FacSettingsModel, 'projects' | 'slots' | 'providers'>>()
+  // the open popup's host's list, read while it is open (factory-reads.ts): its out providers
+  const list = useFactoryList(client, pop?.k === 'menu' && pop.kind === 'facSettings' ? pop.host : undefined)?.v
+  const fs = got && { ...got, providers: list?.providers ?? [] }
   const projectsOf = (host: string) => hostProjects(state.hosts.find((h) => h.name === host) ?? { projects: [] })
   const load = (host: string, project?: ProjectId, app = false, repo?: boolean) =>
-    Promise.all([call(host, 'settings.get', project ? { project } : {}), call(host, 'factory.list', {})]).then(
-      async ([view, l]) => {
+    Promise.all([call(host, 'settings.get', project ? { project } : {}), readFactory(call, host)]).then(
+      async ([view]) => {
         const key =
           (project && repoKey(projectsOf(host).find((p) => p.id === project)?.approvedOrigin ?? null)) || undefined
         const file = app || key ? dockRead() : undefined
@@ -58,7 +65,6 @@ export function useFactorySettings({ call, client, setPop }: FactorySettingsMode
           // unparseable: said (its layers locked); none here while hosts keep a copy: offered back
           dockNote:
             file && 'error' in file ? file : takes.length ? { takes, missing: !!file && 'missing' in file } : undefined,
-          providers: l.providers,
         })
       },
     )

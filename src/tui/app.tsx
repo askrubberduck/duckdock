@@ -351,7 +351,7 @@ export function App({ deps }: { deps: AppDeps }) {
     late: { act: () => act.ACT },
   })
   const factory = useFactory({ call, client, tickets, pop: nav.pop, viewSaid: views.viewSaid, viewsOn: views.viewsOn })
-  const facSettings = useFactorySettings({ call, client, setPop: nav.setPop })
+  const facSettings = useFactorySettings({ call, client, pop: nav.pop, setPop: nav.setPop })
   const devices = useDevices({ remotePanel })
   const archiveHub = useArchiveHub({
     call,
@@ -727,7 +727,6 @@ export function App({ deps }: { deps: AppDeps }) {
                                             sel: m.sel,
                                           },
                                           {
-                                            setFac: factory.setFac,
                                             setPop,
                                             call,
                                             run,
