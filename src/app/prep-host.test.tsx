@@ -117,8 +117,10 @@ test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes
     sshHost: async () => ({ raw: moved.at(-1) ?? 'Host staging', own: true }),
     on: () => () => {},
   } as never
-  let el: ReactNode
+  let el: ReactNode,
+    renders = 0
   function Host() {
+    renders++
     el = PrepHost({
       client,
       alias: 'staging',
@@ -145,6 +147,11 @@ test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes
   await settle(r)
   // Stop: ^C to the session, which exits 130; the run ends stopped, with no kit after it
   const first = find((e) => e.type === Term)!
+  // a progress line that only rewrites the open line renders nothing (the split's review: 3 renders for 3 chunks)
+  const before = renders
+  for (const c of ['Downloading 1%\r', 'Downloading 2%\r', 'Downloading 3%\r'])
+    await act(async () => first.props.onText(c))
+  expect(renders).toBe(before)
   first.props.keys.current = (d: string) => void typed.push(d)
   await act(async () => button(t('prep.stop'))!.props.onClick())
   expect(typed).toEqual(['\x03'])
