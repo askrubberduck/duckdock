@@ -5,7 +5,7 @@ import { zstdCompressSync } from 'node:zlib'
 
 import { fake } from '../adapters/fake.ts'
 import { encodeKit, type KitFiles, packTar } from '../kit.ts'
-import type { AdapterStart, Session, Workspace } from '../protocol.ts'
+import type { AdapterStart, KitTool, Session, Workspace } from '../protocol.ts'
 import { cleanup, client, repo, sha256, start, temp, waitStatus } from './hostd-harness.ts'
 
 const HOME = process.env.HOME
@@ -173,6 +173,13 @@ test('a kit with install.sh or MCP runs its whole version; [tools] alone their h
   // a version that waits for its approval: hosts still get the approved one's tools
   await lib(kit(SKILL, 'name = "vk-base"\n[tools]\npkg = [{ name = "htop" }]\n'))
   expect(await listed()).toEqual(ready)
+  // install: the ready version's install.sh (the wizard waits for it), never the folder's while it waits
+  const head = async () => (await c.call<any>('kit.list')).kits[0]
+  expect(await head()).not.toHaveProperty('install')
+  const withSh = await lib(kit({ ...SKILL, 'install.sh': 'true' }, `name = "vk-base"\n[tools]\n${all}`))
+  expect(await head()).not.toHaveProperty('install')
+  await c.call('kit.approve', { name: 'vk-base', exec: withSh.exec })
+  expect((await head()).install).toBe(true)
   const plain = await lib(kit(SKILL))
   expect(plain.exec).toBe('')
   expect((await c.call<any>('kit.list')).kits[0]).not.toHaveProperty('tools')
@@ -305,6 +312,103 @@ test("a binary is placed in ~/.local/bin only with its sha256; a file not the ki
   await send(kit(SKILL, bin(sha256(body), 'mine')))
   expect(await tool('mine')).toBe('conflict')
   expect(readFileSync(join(user, '.local/bin/mine'), 'utf8')).toBe('x')
+})
+
+// npm i -g -- <name> on PATH for a test: waits for its gate (gate/<name>), then puts the command in ~/.local/bin;
+// gate/<name>.fail fails that one try instead; gate/<name>.early puts the command there before it waits (npm's bin,
+// then its postinstall).
+function fakeNpm(user: string) {
+  const bin = join(user, 'fake-npm'),
+    gate = join(user, 'gate')
+  mkdirSync(bin)
+  mkdirSync(gate)
+  writeFileSync(
+    join(bin, 'npm'),
+    `#!/bin/sh\nn="$4"\nif [ -e "${gate}/$n.early" ]; then mkdir -p "$HOME/.local/bin"; printf '#!/bin/sh\\n' > "$HOME/.local/bin/$n"; chmod +x "$HOME/.local/bin/$n"; fi\nwhile [ ! -e "${gate}/$n" ] && [ ! -e "${gate}/$n.fail" ]; do sleep 0.05; done\nif [ -e "${gate}/$n.fail" ]; then rm "${gate}/$n.fail"; exit 1; fi\nmkdir -p "$HOME/.local/bin"\nprintf '#!/bin/sh\\n' > "$HOME/.local/bin/$n"\nchmod +x "$HOME/.local/bin/$n"\n`,
+    { mode: 0o755 },
+  )
+  const PATH = process.env.PATH
+  process.env.PATH = `${bin}:${PATH}`
+  return {
+    open: (n: string, how: '' | 'fail' | 'early' = '') => writeFileSync(join(gate, how ? `${n}.${how}` : n), ''),
+    restore: () => void (process.env.PATH = PATH),
+  }
+}
+const toolsOf = async (c: C) =>
+  Object.fromEntries(((await c.call<any>('kit.status')).kits[0]?.tools ?? []).map((t: any) => [t.name, t])) as Record<
+    string,
+    KitTool
+  >
+
+// The wizard's kit rows and the Kits page read this: each tool queued at the run's start, then running with its
+// start, then ok with its time, and the clients hear of each end at once. A Retry of a failed tool keeps the time of
+// one installed before it.
+test('a kit run reports each tool: queued, running from its start, ok with its time, a kits event at its end', async () => {
+  const { c, user, send } = await rig()
+  const npm = fakeNpm(user)
+  try {
+    const { until } = await import('./hostd-harness.ts')
+    const tools = () => toolsOf(c)
+    const kitsNotes = () => c.notes.filter((n) => n.method === 'kits').length
+    npm.open('dd-a', 'early') // its command there while its installer still runs: running, not ok
+    npm.open('dd-b', 'early') // its command there, then its install fails (npm's bin, then postinstall): failed
+    await send(kit(SKILL, 'name = "vk-base"\n[tools]\nnpm = [{ name = "dd-a" }, { name = "dd-b" }]\n'))
+    await until(async () => existsSync(join(user, '.local/bin/dd-a')))
+    await Bun.sleep(100)
+    const a = await tools()
+    expect(a['dd-a']!.state).toBe('running')
+    expect(a['dd-a']!.at).toBeGreaterThan(0)
+    expect(a['dd-b']).toEqual({ kind: 'npm', name: 'dd-b', state: 'queued' })
+    const heard = kitsNotes()
+    npm.open('dd-a')
+    await until(async () => (await tools())['dd-a']?.state === 'ok')
+    const b = await tools()
+    expect(b['dd-a']).toMatchObject({ at: a['dd-a']!.at, ms: expect.any(Number) })
+    expect(b['dd-b']!.state).toBe('running')
+    expect(kitsNotes()).toBeGreaterThan(heard)
+    const heardB = kitsNotes()
+    npm.open('dd-b', 'fail')
+    await until(async () => (await tools())['dd-b']?.state === 'failed')
+    expect(existsSync(join(user, '.local/bin/dd-b'))).toBe(true)
+    await Bun.sleep(100)
+    expect((await tools())['dd-b']!.state).toBe('failed') // the run's end, not the command there
+    expect((await tools())['dd-b']!.ms).toBeGreaterThanOrEqual(0)
+    expect(kitsNotes()).toBeGreaterThan(heardB)
+    // Retry: dd-b installed again though its command is there; dd-a, installed, keeps its time
+    await c.call('kit.rerun', { name: 'vk-base', script: false })
+    await until(async () => (await tools())['dd-b']?.state === 'running')
+    npm.open('dd-b')
+    await until(async () => (await tools())['dd-b']?.state === 'ok')
+    expect((await tools())['dd-a']).toEqual(b['dd-a']!)
+  } finally {
+    npm.restore()
+  }
+})
+
+// A queued tool that its turn passes by shows what the host has: a file not the kit's at a binary's place is a
+// conflict, never queued for good.
+test('a queued binary whose place a file takes meanwhile reads as a conflict once its turn passes', async () => {
+  const { c, user, send } = await rig()
+  const npm = fakeNpm(user)
+  try {
+    const { until } = await import('./hostd-harness.ts')
+    const plat = `${process.platform}-${process.arch}`
+    await send(
+      kit(
+        SKILL,
+        `name = "vk-base"\n[tools]\nnpm = [{ name = "dd-a" }]\n[[tools.bin]]\nname = "dd-c"\nurl = "https://x.test/dd-c"\nsha256 = { "${plat}" = "${'0'.repeat(64)}" }\n`,
+      ),
+    )
+    await until(async () => (await toolsOf(c))['dd-a']?.state === 'running')
+    expect((await toolsOf(c))['dd-c']!.state).toBe('queued')
+    mkdirSync(join(user, '.local/bin'), { recursive: true })
+    writeFileSync(join(user, '.local/bin/dd-c'), 'mine')
+    npm.open('dd-a')
+    await until(async () => (await toolsOf(c))['dd-a']?.state === 'ok')
+    await until(async () => (await toolsOf(c))['dd-c']?.state === 'conflict')
+  } finally {
+    npm.restore()
+  }
 })
 
 test("a kit's MCP server is under the host's: the host's of its name wins", async () => {

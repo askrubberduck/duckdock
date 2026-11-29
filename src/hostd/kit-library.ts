@@ -164,6 +164,7 @@ export function createKitLibrary(o: {
       secrets: m?.secrets ?? [],
       parts: kitParts(kit),
       ...(tools && { tools }),
+      ...(r?.files.has('install.sh') && { install: true as const }),
       hosts: hosts ?? null,
       ...(!kit && { missing: true as const }),
       ...(r && { ready: { version: r.version, exec: r.exec } }),

@@ -25,6 +25,7 @@ import {
   type VaultEntry,
 } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
+import { mockLimits } from './seed.ts'
 
 const text = (s: string) => ({ data: new TextEncoder().encode(s), x: false })
 // tools: a [tools] table's lines
@@ -90,6 +91,42 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   const hash = (b: string | Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex')
   const placed = new Map<string, Map<string, HostKit>>()
   const placedOf = (host: string) => placed.get(host) ?? (placed.set(host, new Map()), placed.get(host)!)
+  // As hostd's kit-run: each tool not there queued, then one at a time running from its start and ok with its time,
+  // then install.sh running and ok; a kits event at each change. As hostd's queue, a run asked while one runs (a
+  // kit.rerun, a new placement) starts after it; a run of a kit dropped or placed again since stops.
+  const runs = new Map<string, Promise<void>>() // host\0kit -> its last run
+  const scripted = new Set<string>() // host\0kit: its placed version has install.sh
+  const tick = () => new Promise((r) => setTimeout(r, 800 / mockLimits.speed))
+  // again: install.sh runs again, ran ok or not (a new placement, kit.rerun with script)
+  const runTools = (host: string, k: HostKit, again: boolean) => {
+    const key = `${host}\0${k.name}`
+    const live = () => placedOf(host).get(k.name) === k
+    const run = async () => {
+      if (!live()) return
+      const script = scripted.has(key) && (again || k.script?.state !== 'ok')
+      const wait = k.tools.filter((x) => x.state !== 'ok')
+      for (const x of wait) ((x.state = 'queued'), delete x.at, delete x.ms)
+      changed(host, false)
+      for (const x of wait) {
+        await tick()
+        if (!live()) return
+        x.state = 'running'
+        x.at = Date.now()
+        changed(host, false)
+        await tick()
+        if (!live()) return
+        x.state = 'ok'
+        x.ms = Date.now() - x.at
+        changed(host, false)
+      }
+      if (!script) return
+      k.script = { state: 'running', code: null, at: Date.now() }
+      changed(host, false)
+      await tick()
+      if (live()) ((k.script = { state: 'ok', code: 0, at: Date.now() }), changed(host, false))
+    }
+    runs.set(key, (runs.get(key) ?? Promise.resolve()).then(run))
+  }
 
   const view = (l: Lib, name: string): LibraryKit => {
     const b = l.bytes.get(name),
@@ -99,7 +136,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     try {
       k = b ? readKit(b) : null
     } catch {}
-    const tools = r && kitTools(readKit(r).manifest) // as hostd's: the ready version's
+    const tools = r && kitTools(readKit(r).manifest) // as hostd's: the ready version's, as its install.sh
     return {
       name,
       ...(k?.manifest.title && { title: k.manifest.title }),
@@ -110,6 +147,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       secrets: k?.manifest.secrets ?? [],
       parts: kitParts(k),
       ...(tools && { tools }),
+      ...(r && readKit(r).files.has('install.sh') && { install: true as const }),
       hosts: hosts ?? null,
       ...(!k && { missing: true as const }),
       ...(r && { ready: { version: readKit(r).version, exec: readKit(r).exec } }),
@@ -305,10 +343,13 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         missingSecrets: [],
         instructions: k.files.has('instructions.md'),
         at: Date.now(),
-        tools: [],
+        tools: (['pkg', 'npm', 'bin'] as const).flatMap((kind) =>
+          (kitTools(k.manifest)?.[kind] ?? []).map((name) => ({ kind, name, state: 'missing' as const })),
+        ),
       }
       placedOf(host).set(p.name, kit)
-      changed(host, false)
+      scripted[k.files.has('install.sh') ? 'add' : 'delete'](`${host}\0${p.name}`)
+      runTools(host, kit, true)
       return kit
     },
     'kit.drop': (host, p) => {
@@ -452,6 +493,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'kit.rerun': (host, p) => {
       const k = placedOf(host).get(p.name)
       if (!k) throw new Error(`no kit ${p.name} on this host`)
+      runTools(host, k, !!p.script)
       return k
     },
     'kit.log': (host, p) => {

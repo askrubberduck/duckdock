@@ -6,13 +6,15 @@ import {
   type KitExec,
   kitOn,
   type KitReview,
+  type KitScript,
+  type KitTool,
   type KitTools,
   type LibraryKit,
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
 import type { Role } from './look.ts'
-import { dockHub, state } from './store.ts'
+import { dockHub, state, timer } from './store.ts'
 import type { HostState } from './types.ts'
 
 // The kits' source, the library's host: the hub, if there is one, else this computer. null: a host names a hub
@@ -52,7 +54,8 @@ export const kitToolsLine = (tools: KitTools | undefined) =>
 // none: not on this host; off: the host is not connected; hub: its hub places it; approve: no version of it may go yet
 // (it runs programs the human has not approved); pending: not placed yet; conflicts: n paths left as they were;
 // password: a tool's install wants an admin's password (tool: its name); failed: a tool's install or install.sh
-// failed; unknown: hostd stopped while install.sh ran; running: a tool or install.sh runs; secrets: n names it lacks;
+// failed; unknown: hostd stopped while install.sh ran; running: a tool waits or runs, or install.sh runs; secrets: n
+// names it lacks;
 // ok: placed.
 export type KitHostLook =
   | { k: 'none' | 'off' | 'hub' | 'approve' | 'pending' | 'failed' | 'unknown' | 'running' | 'ok' }
@@ -72,7 +75,8 @@ export function kitHostLook(k: LibraryKit, h: HostState, have: HostKit | undefin
   if (have?.script?.state === 'unknown') return { k: 'unknown' }
   if (have?.tools.some((t) => t.state === 'failed' || t.state === 'conflict') || have?.script?.state === 'failed')
     return { k: 'failed' }
-  if (have?.tools.some((t) => t.state === 'running') || have?.script?.state === 'running') return { k: 'running' }
+  if (have?.tools.some((t) => t.state === 'queued' || t.state === 'running') || have?.script?.state === 'running')
+    return { k: 'running' }
   if (have?.missingSecrets.length) return { k: 'secrets', n: have.missingSecrets.length }
   return { k: 'ok' }
 }
@@ -139,6 +143,29 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
 }
 export const kitNeeds = (l: KitHostLook) =>
   ['conflicts', 'secrets', 'approve', 'password', 'failed', 'unknown'].includes(l.k)
+
+// A kit's tool or its install.sh on a host (the wizard's kit rows, Settings › Kits' host row, the TUI's kits): its
+// word, its colour role, and its time: an ended install's as text, a running one's start for an Elapsed (from).
+export function kitToolLook(x: { state: KitTool['state'] | KitScript['state']; at?: number; ms?: number }): {
+  role: Role
+  word: string
+  time?: string
+  from?: number
+} {
+  const role: Role =
+    x.state === 'ok'
+      ? 'ok'
+      : x.state === 'running'
+        ? 'accent'
+        : x.state === 'failed' || x.state === 'conflict'
+          ? 'err'
+          : x.state === 'password' || x.state === 'unknown'
+            ? 'warn'
+            : 'dim'
+  const word = t(`kits.tool.${x.state}`)
+  if (x.ms !== undefined) return { role, word, time: timer(x.ms, false) }
+  return x.state === 'running' && x.at ? { role, word, from: x.at } : { role, word }
+}
 
 // A line diff of two texts (install.sh in the approval): ' ' kept, '-' gone, '+' new. LCS: the scripts are short.
 export function lineDiff(a: string, b: string): { op: ' ' | '-' | '+'; line: string }[] {

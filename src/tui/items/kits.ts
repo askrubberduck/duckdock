@@ -1,4 +1,4 @@
-import { kitHostLook, kitRole, kitRow, kitToolsLine, kitWord, reviewText } from '../../client/kit-look.ts'
+import { kitHostLook, kitRole, kitRow, kitToolLook, kitToolsLine, kitWord, reviewText } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { HostKit, KitConflict, KitReview, LibraryKit, Result } from '../../protocol.ts'
@@ -84,6 +84,23 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
               ]),
           ]
         : []),
+      // a line per tool this hostd installs or installed, or that is not there: its state and its time
+      ...per.flatMap(({ h, mine }) =>
+        (mine?.tools ?? [])
+          .filter((x) => x.state !== 'ok' || x.ms !== undefined)
+          .map((x): Cell[] => {
+            const l = kitToolLook(x)
+            return [
+              [`    ${h.name} ${x.name} `, C.dim],
+              [l.word, C[l.role]],
+              ...(l.from !== undefined
+                ? [[' ', C.dim, 'since', l.from] as Cell]
+                : l.time
+                  ? [[` ${l.time}`, C.dim] as Cell]
+                  : []),
+            ]
+          }),
+      ),
       ...(k.approve ? [[[`  ${t('kits.waits', { name: k.name, v: k.version.slice(0, 4) })}`, C.warn] as Cell]] : []),
     ]
     // One host of hosts, by number (one alone: at once).

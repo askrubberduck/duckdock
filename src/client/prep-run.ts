@@ -2,6 +2,7 @@
 // around each of its steps, `tailscale up` prints a login link, sudo and passwd ask on the open line. React- and
 // zod-free: the app bundles it.
 import { t } from '../i18n/index.ts'
+import type { HostKit } from '../protocol.ts'
 
 export type St = 'q' | 'run' | 'ok' | 'fail' | 'skip'
 export type Row = { k: string; label: string; st: St; why?: string; at?: number; ms?: number } // at: its start; ms: its time
@@ -37,6 +38,14 @@ export const plan = (o: {
         ]
       : []),
   ].map((r) => ({ ...r, st: 'q' as St }))
+
+// The run's kit step ends once the host has the kit's version and each of its tools, and install.sh (script: the kit
+// has one) ran ok for it.
+export const kitDone = (have: HostKit | undefined, version: string, script: boolean) =>
+  !!have
+  && have.version === version
+  && have.tools.every((x) => x.state === 'ok')
+  && (!script || have.script?.state === 'ok')
 
 // Row k's new state at now: run starts its time, an end stops it (a skip has none); why: a failure's text
 export const markRow = (rs: Row[] | null, k: string, st: St, now: number, why?: string) =>

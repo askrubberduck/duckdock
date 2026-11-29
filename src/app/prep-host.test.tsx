@@ -5,8 +5,10 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
 import type { CheckStep } from '../client/deploy.ts'
+import { createMockClient, mockLimits } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import { encodeKit, readKit } from '../kit.ts'
 import { all, settle } from './factory-harness.tsx'
 import type { Checks } from './hostform.tsx'
 import { text } from './phone-harness.tsx'
@@ -31,7 +33,6 @@ const check: Checks = {
 // Tailscale step), the host is added as it is, and the setup kit goes to the library assigned to this host only,
 // approved with the exec its review showed.
 test('Prepare server, installation only: packages, add, then the kit put for this host and approved', async () => {
-  const had = state.hosts
   state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
   const sent: unknown[][] = [],
     added: (string | undefined)[] = []
@@ -83,7 +84,8 @@ test('Prepare server, installation only: packages, add, then the kit put for thi
   await settle(r, 50)
   expect(added).toEqual([undefined])
   const kitCalls = sent.filter(
-    (x) => typeof x[1] === 'string' && (x[1] as string).startsWith('kit.') && x[1] !== 'kit.list',
+    (x) =>
+      typeof x[1] === 'string' && (x[1] as string).startsWith('kit.') && !['kit.list', 'kit.status'].includes(x[1]),
   )
   expect(kitCalls).toEqual([
     ['local', 'kit.put', { token: 'tk', from: 'pack', hosts: ['staging'], own: true }],
@@ -91,27 +93,39 @@ test('Prepare server, installation only: packages, add, then the kit put for thi
     ['local', 'kit.approve', { name: 'staging-setup', exec: 'e'.repeat(64) }],
   ])
   await act(async () => r.renderer.destroy())
-  state.hosts = had
 })
 
 // "Tailscale and installation from Settings": Stop cuts the session with ^C and runs nothing after it; Retry opens a new
 // session and goes on; a tailnet route that fails keeps the HostName, and Check again moves it once the route passes.
 // The end shows the Host block as written and opens the host's page.
 test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes on Check again', async () => {
-  const had = state.hosts
-  state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
+  state.hosts = ['local', 'staging'].map((name) => ({
+    name,
+    connected: true,
+    projects: [],
+    workspaces: [],
+    sessions: [],
+  }))
   const sent: unknown[][] = [],
     typed: string[] = [],
     moved: string[] = [],
     opened: string[] = []
   let routes = 0
+  const ons: ((u: unknown) => void)[] = []
   const client = {
     call: async (host: string, m: string, p: unknown) => {
       sent.push([host, m, p])
       if (m === 'kit.list') return { dir: '/k', kits: [] }
       if (m === 'blob.write') return { token: 'tk' }
       if (m === 'kit.put') return { name: 'staging-setup' }
-      if (m === 'kit.review') return { name: 'staging-setup', from: null, to: { exec: 'e'.repeat(64) } }
+      if (m === 'kit.review') return { name: 'staging-setup', from: null, to: { version: 'v1', exec: 'e'.repeat(64) } }
+      // the kit step waits for the host's install of the version approved
+      if (m === 'kit.status' && host === 'staging' && kitPuts())
+        return { kits: [{ name: 'staging-setup', version: 'v1', tools: [], conflicts: [], missingSecrets: [] }] }
+      if (m === 'kit.status') return { kits: [] }
+      // as kit-sync and hostd: the kit placed and installed, then the host's kits event
+      if (m === 'kit.approve')
+        setTimeout(() => ons.forEach((f) => f({ type: 'kits', host: 'staging', library: false })))
       return {}
     },
     prepArgv: async () => ({ argv: ['ssh', '-tt', 'staging', 'cmd'] }),
@@ -121,7 +135,7 @@ test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes
     checkSsh: async () => ++routes > 1, // the first route check fails
     setSshHost: async (_: string, raw: string) => void moved.push(raw),
     sshHost: async () => ({ raw: moved.at(-1) ?? 'Host staging', own: true }),
-    on: () => () => {},
+    on: (f: (u: unknown) => void) => (ons.push(f), () => {}),
   } as never
   let el: ReactNode,
     renders = 0
@@ -183,13 +197,11 @@ test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes
   await act(async () => button(t('prep.toHost'))!.props.onClick())
   expect(opened).toEqual(['host'])
   await act(async () => r.renderer.destroy())
-  state.hosts = had
 })
 
 // "A new server as root": the wizard makes a work user. Its own new key is made on this machine first, goes to the
 // script for the user's authorized_keys, and to Add host for the Host block; a root login that stays is not fixed then.
 test('Prepare server as root: a work user with a new key of its own, the key made first and passed on', async () => {
-  const had = state.hosts
   state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
   const made: string[] = [],
     preps: unknown[] = [],
@@ -236,5 +248,221 @@ test('Prepare server as root: a work user with a new key of its own, the key mad
   await settle(r, 50)
   expect(added).toEqual([{ user: 'duck', key: '~/.ssh/box-duck_ed25519' }])
   await act(async () => r.renderer.destroy())
-  state.hosts = had
+})
+
+// "Installation" on the mock, with the library's dev-tools ticked: each kit's rows come from the host's kits (the hosts
+// domain). Each tool waits, runs, then ends with its time, one after the other, then install.sh runs; a rerun asked
+// while a tool runs goes after the run (no row back to queued). Each kit step ends once its rows are ok, and the run
+// with them.
+test('Prepare server on the mock: the kit rows go in order to done, then the kit steps and the run end', async () => {
+  const had = mockLimits.speed
+  mockLimits.speed = 8 // a step each 100 ms: a rerun lands while a tool runs
+  const c = createMockClient()
+  state.hosts = structuredClone(c.db()) // the domain freezes what it takes; the mock changes its own rows
+  const enc = (s: string) => ({ data: new TextEncoder().encode(s), x: false })
+  const bytes = encodeKit(
+    new Map([
+      ['kit.toml', enc('name = "server-1-setup"\n[tools]\npkg = [{ name = "git" }, { name = "tmux" }]\n')],
+      ['install.sh', enc('true\n')],
+    ]),
+  )
+  const kit = readKit(bytes)
+  // kit-sync: a library kit's ready version from the source to the host, if it has one
+  const place = async (name: string) => {
+    const lib = (await c.call('local', 'kit.list', {})).kits.find((k) => k.name === name)!
+    if (!lib.ready) return // none approved: nothing to place
+    const got = await c.call('local', 'kit.get', { name })
+    const { data } = await c.call('local', 'blob.read', { token: got.token, offset: 0 })
+    const { token } = await c.call('server-1', 'blob.write', { offset: 0, data })
+    await c.call('server-1', 'kit.apply', { name, version: lib.ready.version, exec: lib.ready.exec, token })
+  }
+  // dev-tools again with one more skill: the same exec, so ready at once, a new version
+  const bump = async () => {
+    const got = await c.call('local', 'kit.get', { name: 'dev-tools', current: true })
+    const { data } = await c.call('local', 'blob.read', { token: got.token, offset: 0 })
+    const files = new Map(readKit(Buffer.from(data, 'base64')).files)
+    files.set('skills/more/SKILL.md', enc('---\nname: more\n---\n'))
+    const up = await c.call('local', 'blob.write', {
+      offset: 0,
+      data: Buffer.from(encodeKit(files)).toString('base64'),
+    })
+    await c.call('local', 'kit.put', { token: up.token })
+  }
+  const client = {
+    // the setup kit's library side as the first test's; kit-sync's placement on the host as the mock's kit.apply
+    call: async (host: string, m: string, p: never) => {
+      if (m === 'kit.put') return { name: 'server-1-setup' }
+      if (m === 'kit.review')
+        return { name: 'server-1-setup', from: null, to: { version: kit.version, exec: kit.exec } }
+      if (m === 'kit.approve') {
+        const { token } = await c.call('server-1', 'blob.write', {
+          offset: 0,
+          data: Buffer.from(bytes).toString('base64'),
+        })
+        return c.call('server-1', 'kit.apply', { name: 'server-1-setup', version: kit.version, exec: kit.exec, token })
+      }
+      const out = await c.call(host, m as never, p)
+      const name = (p as { name?: string }).name
+      // dev-tools gets a new ready version after its assign and before kit-sync places it: only that one goes there
+      if (m === 'kit.assign' && name === 'dev-tools') setTimeout(() => void bump().then(() => place(name)), 100)
+      else if (m === 'kit.assign') setTimeout(() => void place(name!), 100)
+      return out
+    },
+    on: c.on.bind(c),
+    prepArgv: async () => ({ argv: ['ssh', '-tt', 'server-1', 'cmd'] }),
+    sshHost: async () => ({ raw: 'Host server-1', own: false }),
+    setupKit: async () => ({ toml: 'name = "server-1-setup"', install: 'true\n', data: 'AAAA' }),
+    sshKeys: async () => [],
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = PrepHost({
+      client,
+      alias: 'server-1',
+      target: { alias: 'server-1' },
+      base: async () => 'Host server-1',
+      check,
+      login: 'deploy',
+      add: async () => {},
+      close: () => {},
+      toHost: () => {},
+      toAgents: () => {},
+    })
+    return <text>prep</text>
+  }
+  // a library kit whose version waits for approval: its step is skipped, it stays assigned, the run goes on
+  const held = encodeKit(new Map([['kit.toml', enc('name = "held"\n[tools]\npkg = [{ name = "htop" }]\n')]]))
+  const up = await c.call('local', 'blob.write', { offset: 0, data: Buffer.from(held).toString('base64') })
+  await c.call('local', 'kit.put', { token: up.token })
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await settle(r)
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
+  // the kit part: tick the library's dev-tools and held
+  await act(async () =>
+    find((e) => e.type === 'button' && text(e.props.children) === t('prep.part.kit'))!.props.onClick(),
+  )
+  await settle(r)
+  for (const name of ['dev-tools', 'held']) {
+    const row = find((e) => e.type === 'label' && e.key === name)!
+    await act(async () =>
+      all(row.props.children)
+        .find((e) => e.type === 'input')!
+        .props.onChange(),
+    )
+  }
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await settle(r)
+  await act(async () => find((e) => e.type === Term)!.props.onExit(0))
+  // each kit row's states as they show, by its key
+  const seen: Record<string, string[]> = {}
+  const order: string[] = [] // a row's key each time it shows running
+  const toHost = () => find((e) => e.type === 'button' && text(e.props.children) === t('prep.toHost'))
+  const sample = () => {
+    for (const e of all(el).filter((x) => (x.props?.className ?? '').startsWith('step sub '))) {
+      const st = e.props.className.slice('step sub '.length),
+        s = (seen[e.key!] ??= [])
+      if (s.at(-1) !== st) (s.push(st), st === 'run' && order.push(e.key!))
+    }
+  }
+  // a rerun while the setup kit's first tool runs on the host
+  let rerun = false
+  const off = c.on((u) => {
+    if (rerun || u.type !== 'kits' || u.host !== 'server-1') return
+    void c.call('server-1', 'kit.status', {}).then((x) => {
+      const k = x.kits.find((y) => y.name === 'server-1-setup')
+      if (!rerun && k?.tools[0]?.state === 'running')
+        ((rerun = true), void c.call('server-1', 'kit.rerun', { name: 'server-1-setup', script: false }))
+    })
+  })
+  for (let i = 0; i < 2000 && !toHost(); i++) (await settle(r, 5), sample())
+  off()
+  expect(rerun).toBe(true)
+  expect(toHost()).toBeTruthy()
+  const done = ['q', 'run', 'ok']
+  expect(seen).toEqual({
+    'pkg:git': done,
+    'pkg:tmux': done,
+    'install.sh': ['run', 'ok'],
+    'pkg:fd-find': done,
+    'pkg:jq': done,
+    'npm:@colbymchenry/codegraph': done,
+    'bin:rg': done,
+  })
+  expect(order).toEqual([
+    'pkg:git',
+    'pkg:tmux',
+    'install.sh',
+    'pkg:fd-find',
+    'pkg:jq',
+    'npm:@colbymchenry/codegraph',
+    'bin:rg',
+  ])
+  const heldStep = find(
+    (e) =>
+      e.props?.className === 'step skip'
+      && all(e.props.children).some((x) => x.props?.title === t('kits.state.approve')),
+  )
+  expect(heldStep).toBeTruthy()
+  expect((await c.call('local', 'kit.list', {})).kits.find((k) => k.name === 'held')?.hosts).toEqual(['server-1'])
+  await act(async () => r.renderer.destroy())
+  mockLimits.speed = had
+})
+
+// Stop while the kit's approval is on its way: the run ends stopped after its answer, and waits for no install.
+test('Prepare server: Stop during the kit step ends the run stopped, never done', async () => {
+  state.hosts = ['local', 'staging'].map((name) => ({
+    name,
+    connected: true,
+    projects: [],
+    workspaces: [],
+    sessions: [],
+  }))
+  let approved = () => {}
+  const client = {
+    call: async (_: string, m: string) => {
+      if (m === 'kit.list') return { dir: '/k', kits: [] }
+      if (m === 'kit.status') return { kits: [] }
+      if (m === 'blob.write') return { token: 'tk' }
+      if (m === 'kit.put') return { name: 'staging-setup' }
+      if (m === 'kit.review') return { name: 'staging-setup', from: null, to: { version: 'v1', exec: 'e' } }
+      if (m === 'kit.approve') return new Promise<object>((res) => (approved = () => res({})))
+      return {}
+    },
+    prepArgv: async () => ({ argv: ['ssh', '-tt', 'staging', 'cmd'] }),
+    sshHost: async () => ({ raw: 'Host staging', own: false }),
+    setupKit: async () => ({ toml: '', install: null, data: 'AAAA' }),
+    sshKeys: async () => [],
+    on: () => () => {},
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = PrepHost({
+      client,
+      alias: 'staging',
+      target: { alias: 'staging' },
+      base: async () => 'Host staging',
+      check,
+      login: 'deploy',
+      add: async () => {},
+      close: () => {},
+      toHost: () => {},
+      toAgents: () => {},
+    })
+    return <text>prep</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await settle(r)
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
+  const button = (label: string) => find((e) => e.type === 'button' && text(e.props.children) === label)
+  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+  await settle(r)
+  await act(async () => find((e) => e.type === Term)!.props.onExit(0))
+  await settle(r, 50)
+  await act(async () => button(t('prep.stop'))!.props.onClick())
+  await act(async () => approved())
+  await settle(r, 50)
+  expect(all(el).some((e) => text(e.props?.children) === t('prep.stopped'))).toBe(true)
+  expect(button(t('prep.toHost'))).toBeUndefined()
+  expect(button(t('prep.retry'))).toBeTruthy()
+  await act(async () => r.renderer.destroy())
 })

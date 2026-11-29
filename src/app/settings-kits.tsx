@@ -5,7 +5,7 @@
 // library on no host; serve's kit-sync places what the library assigns.
 import { useRef, useState } from 'react'
 
-import { kitHostLook, kitRole, kitRow, kitSource, kitToolsLine, kitWord } from '../client/kit-look.ts'
+import { kitHostLook, kitRole, kitRow, kitSource, kitToolLook, kitToolsLine, kitWord } from '../client/kit-look.ts'
 import { kitActs, useKitReads } from '../client/kit-reads.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -14,6 +14,7 @@ import { KitApprove, KitLog } from './kit-approve.tsx'
 import { KitEdit } from './kit-edit.tsx'
 import { exportKit, KitImport, KitNew } from './kit-new.tsx'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
+import { Elapsed } from './ui/elapsed.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Empty } from './ui/ui.tsx'
@@ -310,6 +311,24 @@ export function KitsPage({
                           const skipped = !!mine?.skipped.length
                           const body = (!!conflicts.length || logs || skipped || (pick && on)) && (
                             <>
+                              {mine?.tools.map((x) => {
+                                const tl = kitToolLook(x)
+                                return (
+                                  <div
+                                    key={`${x.kind}:${x.name}`}
+                                    className="kit-tool"
+                                  >
+                                    <span className="mono small">{x.name}</span>
+                                    <ListStatus
+                                      role={tl.role}
+                                      word={tl.word}
+                                    />
+                                    <span className="dim small mono">
+                                      {tl.from !== undefined ? <Elapsed from={tl.from} /> : tl.time}
+                                    </span>
+                                  </div>
+                                )
+                              })}
                               {/* off line: hostd cannot take a resolve, so its buttons wait */}
                               {conflicts.map((c) => (
                                 <div

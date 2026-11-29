@@ -3349,13 +3349,16 @@ export type KitShow = {
   mcp: string[]
   tools: string[]
 }
-// A kit's tool on a host. password: its install needs an admin's password (argv: its run in a terminal there);
-// conflict: a file not the kit's has its place (~/.local/bin).
+// A kit's tool on a host. queued: its run waits for the tools before it; password: its install needs an admin's
+// password (argv: its run in a terminal there); conflict: a file not the kit's has its place (~/.local/bin).
+// at: its install's start (ms); ms: that install's time, once it ended. Both only for a tool this hostd ran.
 export type KitTool = {
   kind: 'pkg' | 'npm' | 'bin'
   name: string
-  state: 'ok' | 'missing' | 'running' | 'failed' | 'password' | 'conflict'
+  state: 'ok' | 'missing' | 'queued' | 'running' | 'failed' | 'password' | 'conflict'
   argv?: string[]
+  at?: number
+  ms?: number
 }
 // Its install.sh here: unknown: hostd stopped while it ran, and it does not run it again by itself.
 export type KitScript = { state: 'running' | 'ok' | 'failed' | 'unknown'; code?: number | null; at: number }
@@ -3369,7 +3372,7 @@ export const kitOn = (h: KitHosts | null | undefined, host: string) => h === 'al
 // A library's kit. hosts null: on none. missing: in kits.json, its file gone from the folder (hosts keep theirs, a new
 // host gets none). exec: what its version may run (src/kit.ts execOf); '' none. tools: the [tools] names of the version
 // hosts get (ready) by kind, a kind only when it lists some (src/kit.ts kitTools); none with no ready version.
-// install.sh's own installs are not in it.
+// install.sh's own installs are not in it. script: the ready version has an install.sh.
 export type LibraryKit = {
   name: string
   title?: string
@@ -3380,6 +3383,7 @@ export type LibraryKit = {
   secrets: string[]
   parts: KitParts
   tools?: KitTools
+  install?: true
   hosts: KitHosts | null
   missing?: true
   ready?: { version: string; exec: string } // the version hosts get: approved, or one that runs nothing
