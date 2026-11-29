@@ -219,7 +219,10 @@ test('an unknown host key: the failed step shows its fingerprint, and Trust pass
 
 test('a root login warns at its connect step and offers the pick; another uid does not', () => {
   const ok = (detail: string) =>
-    ({ resolve: { step: 'resolve', state: 'ok' }, connect: { step: 'connect', state: 'ok', detail } }) as const
+    ({
+      resolve: { step: 'resolve', state: 'ok' },
+      connect: { step: 'connect', state: 'ok', detail, root: detail === '0' },
+    }) as const
   const picked: string[] = []
   const props = {
     alias: 'box',
@@ -260,14 +263,15 @@ test('the key menu offers a new key; an existing key picked after it ends it', a
 // The check is done only with its admin step; no admin rights warn under it and never fail it: a host to add needs none.
 test('the admin step: the check is ready after it; no rights warn without failing', () => {
   const ok = (step: CheckStep['step'], detail = '') => ({ step, state: 'ok' as const, detail })
+  const admin = (a: 'none' | 'pass') => ({ ...ok('admin', a), admin: a })
   const c = { resolve: ok('resolve'), connect: ok('connect', '1000'), platform: ok('platform'), hostd: ok('hostd') }
   expect(checkState(c)).toBe('run')
-  expect(checkState({ ...c, admin: ok('admin', 'none') })).toBe('ok')
-  const el = all(CheckList({ c: { ...c, admin: ok('admin', 'none') }, alias: 'box', term: 'ssh box' }))
+  expect(checkState({ ...c, admin: admin('none') })).toBe('ok')
+  const el = all(CheckList({ c: { ...c, admin: admin('none') }, alias: 'box', term: 'ssh box' }))
   expect(el.some((e) => e.props.className === 'step warn')).toBe(true)
   expect(el.some((e) => e.props.children === t('host.admin.noneHint'))).toBe(true)
   expect(
-    all(CheckList({ c: { ...c, admin: ok('admin', 'pass') }, alias: 'box', term: 'ssh box' })).some(
+    all(CheckList({ c: { ...c, admin: admin('pass') }, alias: 'box', term: 'ssh box' })).some(
       (e) => e.props.className === 'step warn',
     ),
   ).toBe(false)

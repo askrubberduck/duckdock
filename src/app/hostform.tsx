@@ -4,7 +4,7 @@
 // and lines without a field (options, comments) stay where they are.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import type { CheckStep, Step } from '../client/deploy.ts'
+import type { Admin, CheckStep, Step } from '../client/deploy.ts'
 import type { RootFix } from '../client/rules-edit.ts'
 import { aliasOf, blockError, DEFAULT_BIN, extra, kv, validAlias, validKeyFile } from '../client/sshconfig.ts'
 import type { createWsClient } from '../client/ws.ts'
@@ -740,17 +740,16 @@ export function useCheck() {
 const STEPS: Step[] = ['resolve', 'connect', 'platform', 'hostd', 'admin']
 export const checkState = (c: Checks) =>
   STEPS.some((s) => c[s]?.state === 'fail') ? 'fail' : c.admin?.state === 'ok' ? 'ok' : 'run'
-export const ADMIN_TEXT: Record<string, Parameters<typeof t>[0]> = {
+export const ADMIN_TEXT: Record<Admin, Parameters<typeof t>[0]> = {
   root: 'host.admin.root',
   nopass: 'host.admin.nopass',
   pass: 'host.admin.pass',
   none: 'host.admin.none',
 }
 // The check's admin rights (deploy.ts Admin); none: a warning, preparing the server needs them.
-const noAdmin = (c: Checks) => c.admin?.state === 'ok' && c.admin.detail === 'none'
-// The check logged in as root (its connect step's uid, the last line: a login's rc may print before it): claude's
-// bypass will not start there (rootBlocked).
-export const rootLogin = (c: Checks) => c.connect?.state === 'ok' && c.connect.detail?.split('\n').at(-1) === '0'
+const noAdmin = (c: Checks) => c.admin?.state === 'ok' && c.admin.admin === 'none'
+// The check logged in as root (its connect step's uid 0): claude's bypass will not start there (rootBlocked).
+export const rootLogin = (c: Checks) => c.connect?.state === 'ok' && !!c.connect.root
 const ms = (n: number) => (n < 1000 ? `${n} ms` : `${(n / 1000).toFixed(1)} s`)
 const glyph = {
   warn: () => <Icon name="alert" />,
@@ -807,7 +806,7 @@ export function CheckList({
             : s === 'platform'
               ? t('host.check.supported', { platform: x.detail ?? '' })
               : s === 'admin'
-                ? t(ADMIN_TEXT[x.detail ?? ''] ?? 'host.admin.none')
+                ? t(ADMIN_TEXT[x.admin ?? 'none'])
                 : x.detail || t('host.check.missing')
   return (
     <div

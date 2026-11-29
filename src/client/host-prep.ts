@@ -42,6 +42,20 @@ const RULES: [keyof PrepOpts, RegExp, string][] = [
 ]
 const PACKAGE = /^[A-Za-z0-9][A-Za-z0-9.+_-]*$/
 
+// The steps the script runs: sudo in mode keep does nothing, so it is not sent.
+export const prepSteps = (o: Pick<PrepOpts, 'steps' | 'sudo'>) =>
+  o.steps.filter((s) => s !== 'sudo' || o.sudo !== 'keep')
+
+// The passwords that the script may ask, by its own rules (host-prep.sh: sudo -v at the start, passwd in step sudo).
+// root: the login is uid 0; login: its user name. sudo: sudo -v may ask the login's password. passwd: the user whose
+// new password passwd may ask. Only the host sees sudo's rules and cache and /etc/shadow: this is an upper bound.
+export function prepPrompts(o: Pick<PrepOpts, 'steps' | 'sudo' | 'user'>, login: string, root: boolean) {
+  const steps = prepSteps(o)
+  const sudo = !root && steps.length > 0
+  const passwd = steps.includes('sudo') && o.sudo === 'pass' ? o.user || login : null
+  return { sudo, passwd }
+}
+
 export function prepCommand(o: PrepOpts): string {
   for (const s of o.steps) if (!PREP_STEPS.includes(s)) throw new Error(`step must be one of ${PREP_STEPS.join(', ')}`)
   for (const p of o.packages ?? []) if (!PACKAGE.test(p)) throw new Error(`package must be a package name: ${p}`)
@@ -52,7 +66,7 @@ export function prepCommand(o: PrepOpts): string {
   if (o.steps.includes('user') && !o.user) throw new Error('user must be set for the step user')
   if (o.steps.includes('sudo') && !o.sudo) throw new Error('sudo must be set for the step sudo')
   const args = [
-    o.steps.join(','),
+    prepSteps(o).join(','),
     (o.packages ?? []).join(' '),
     o.user ?? '',
     o.pubkey ?? '',

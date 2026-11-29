@@ -993,7 +993,7 @@ function AddHostForm({
         target={target}
         base={async () => (await client.sshHost(name)).raw}
         check={check}
-        login={check.resolve?.detail?.split('@')[0] ?? ''}
+        login={check.resolve?.user ?? ''}
         identity={isNew ? formOf(block).key || undefined : picked?.identity}
         add={addFor}
         claude={pick === 'user' ? undefined : pick}

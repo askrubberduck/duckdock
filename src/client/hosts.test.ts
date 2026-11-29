@@ -237,11 +237,15 @@ test('add a host: check walks a draft block step by step: its own lines, a faile
     expect(ok).toBe(true)
     expect(steps(out)).toEqual([
       'resolve ok me@10.0.0.9:2201 via hop',
-      'connect ok 0', // the login's uid: root here (hostform rootLogin)
+      'connect ok 0', // the login's uid: root here
       'platform ok Linux x86_64',
       'hostd ok',
       'admin ok root',
     ])
+    // the facts as fields: no frontend parses a detail
+    expect(out[1]).toMatchObject({ step: 'resolve', user: 'me', hostname: '10.0.0.9' })
+    expect(out[3]).toMatchObject({ step: 'connect', root: true })
+    expect(out.at(-1)).toMatchObject({ step: 'admin', admin: 'root' })
     expect(readFileSync(join(s.d, 'calls'), 'utf8')).toContain(' draft /opt/dd/duckdock --version') // the draft's remote binary
     expect(out.every((x: { ms?: number; state: string }) => x.state === 'run' || x.ms! >= 0)).toBe(true)
   }
@@ -256,7 +260,9 @@ test('add a host: check walks a draft block step by step: its own lines, a faile
         `const s = []; await d.check({ raw: "Host draft\\n  HostName h" }, (x) => s.push(x)); console.log(JSON.stringify(s))`,
         { ...s.env, ...env },
       )
-    expect(steps(run()).slice(-2)).toEqual(['hostd ok 0.2.81+1.abc', 'admin ok none'])
+    const out = run()
+    expect(steps(out).slice(-2)).toEqual(['hostd ok 0.2.81+1.abc', 'admin ok none'])
+    expect(out[3]).toMatchObject({ step: 'connect', root: false })
     expect(steps(run({ UNAME: 'SunOS sun4u' })).slice(2)).toEqual(['platform fail SunOS sun4u'])
   }
   {

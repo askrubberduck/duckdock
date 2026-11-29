@@ -278,7 +278,9 @@ export async function keyLogin(target: { alias?: string; raw?: string }, key: st
 }
 
 export type Step = 'resolve' | 'connect' | 'platform' | 'hostd' | 'admin'
-// ok detail: resolve "user@host:port[ via jump]", connect the login's uid (`id -u`; "0": root, rootLogin), platform `uname -sm`, hostd its version ("" = not there: deploy puts it), admin an Admin.
+// ok detail: resolve "user@host:port[ via jump]", connect the login's uid (`id -u`), platform `uname -sm`, hostd its version ("" = not there: deploy puts it), admin an Admin.
+// The facts go as fields, never parsed from a detail: resolve user and hostname, connect root (uid 0, rootLogin),
+// admin admin.
 // admin asks no password: none is no failure (a host to add needs no sudo), only what preparing the server may do.
 // fail: why is ssh's last stderr line, detail all of it; key: an unknown host key's fingerprint (scanKey), for trustKey.
 export type CheckStep = {
@@ -288,7 +290,12 @@ export type CheckStep = {
   detail?: string
   why?: string
   key?: string
+  user?: string
+  hostname?: string
+  root?: boolean
+  admin?: Admin
 }
+type StepOk = Pick<CheckStep, 'detail' | 'user' | 'hostname' | 'root' | 'admin'>
 // Check connection: the alias (raw: a draft block for it) step by step, stopping at the first failure. Resolves to ok.
 // signal: its UI gone; the running step's ssh is killed and nothing more is emitted.
 export async function check(
@@ -300,19 +307,22 @@ export async function check(
   const go = async (config?: string) => {
     const bin = target.raw ? (extra(target.raw, 'bin') ?? DEFAULT_BIN) : remoteBin(alias)
     let r: Resolved | null = null
-    const steps: [Step, () => Promise<string>][] = [
+    const steps: [Step, () => Promise<string | StepOk>][] = [
       [
         'resolve',
         async () => {
           r = resolved(await sh([...ssh(config), '-G', alias], 10_000, false, signal))
-          return `${r.user}@${r.hostname}:${r.port}${r.jump ? ` via ${r.jump}` : ''}`
+          const { user, hostname } = r
+          return { detail: `${user}@${hostname}:${r.port}${r.jump ? ` via ${r.jump}` : ''}`, user, hostname }
         },
       ],
       [
         'connect',
         async () => {
           try {
-            return await sh([...ssh(config), alias, 'id', '-u'], 30_000, false, signal)
+            // the last line: a login's rc may print before it
+            const detail = await sh([...ssh(config), alias, 'id', '-u'], 30_000, false, signal)
+            return { detail, root: detail.split('\n').at(-1)?.trim() === '0' }
           } catch (e) {
             const k =
               UNKNOWN_KEY.test((e as { detail?: string }).detail ?? '') && (await scanKey(alias, config, signal))
@@ -338,7 +348,8 @@ export async function check(
             .catch((e: unknown): Admin => {
               if (signal?.aborted) throw e // its UI gone: nothing more is emitted
               return 'none'
-            }),
+            })
+            .then((admin) => ({ detail: admin, admin })),
       ],
     ]
     for (const [step, fn] of steps) {
@@ -347,8 +358,8 @@ export async function check(
       const t0 = performance.now(),
         ms = () => Math.round(performance.now() - t0)
       try {
-        const detail = await fn()
-        emit({ step, state: 'ok', ms: ms(), detail })
+        const out = await fn()
+        emit({ step, state: 'ok', ms: ms(), ...(typeof out === 'string' ? { detail: out } : out) })
       } catch (e) {
         if (signal?.aborted) return false
         const { detail, key } = e as { detail?: string; key?: string }

@@ -1,5 +1,8 @@
 import { VERSION } from '../../protocol.ts'
+import type { Prep } from '../../serve/prep.ts'
 import type { CheckStep } from '../deploy.ts'
+import { prepPrompts, prepSteps } from '../host-prep.ts'
+import { setupKit } from '../setup-kit.ts'
 import { aliasOf, blockError, extra, kv, type Resolved, validKeyFile } from '../sshconfig.ts'
 // Add host and Settings › Connection without ssh: made-up ~/.ssh/config aliases, duckdock's own blocks in memory. A
 // check fails at connect for ~/.ssh/id_rsa (the host takes no such key), for mac-mini's unknown host key until trusted, and
@@ -89,9 +92,15 @@ export function mockSsh() {
           const t = setTimeout(ok, ms)
           signal?.addEventListener('abort', () => (clearTimeout(t), ok()), { once: true })
         })
-      const step = async (s: CheckStep['step'], ms: number, detail: string) =>
-        out({ step: s, state: 'run' }) && (await nap(ms), out({ step: s, state: 'ok', ms, detail }))
-      if (!(await step('resolve', 38, `${r.user}@${r.hostname}:${r.port}${r.jump ? ` via ${r.jump}` : ''}`)))
+      const step = async (s: CheckStep['step'], ms: number, detail: string, more?: Partial<CheckStep>) =>
+        out({ step: s, state: 'run' }) && (await nap(ms), out({ step: s, state: 'ok', ms, detail, ...more }))
+      const { user, hostname } = r
+      if (
+        !(await step('resolve', 38, `${user}@${hostname}:${r.port}${r.jump ? ` via ${r.jump}` : ''}`, {
+          user,
+          hostname,
+        }))
+      )
         return false
       if (r.identity === '~/.ssh/id_rsa' || fresh.has(r.identity ?? '')) {
         out({ step: 'connect', state: 'run' })
@@ -120,15 +129,12 @@ export function mockSsh() {
         })
         return false
       }
+      const admin = user === 'root' ? 'root' : alias === 'pi' ? 'none' : alias === 'staging-db' ? 'nopass' : 'pass'
       return (
-        !!(await step('connect', 812, ''))
+        !!(await step('connect', 812, user === 'root' ? '0' : '1000', { root: user === 'root' }))
         && !!(await step('platform', 64, 'Linux x86_64'))
         && !!(await step('hostd', 210, alias === 'staging-db' ? VERSION : ''))
-        && !!(await step(
-          'admin',
-          90,
-          r.user === 'root' ? 'root' : alias === 'pi' ? 'none' : alias === 'staging-db' ? 'nopass' : 'pass',
-        ))
+        && !!(await step('admin', 90, admin, { admin }))
       )
     },
     trust: async (target: { alias?: string; raw?: string }, key: string) => {
@@ -148,14 +154,24 @@ export function mockSsh() {
       fresh.delete(key),
       ['sh', '-c', 'printf "password: "; read -r p; echo "[mock] $0.pub added to ~/.ssh/authorized_keys"', key]
     ),
-    // Prepare server: each step's markers, as host-prep.sh prints them; a password asked when the login is no root.
-    prep: async (target: { alias?: string; raw?: string }, p: { steps: readonly string[] }) => [
-      'sh',
-      '-c',
-      'printf "[sudo] password: "; read -r x; for s in "$@"; do echo "@@duckdock begin $s"; sleep 1; echo "[mock] $s"; echo "@@duckdock end $s 0"; done',
-      'prep',
-      ...p.steps,
-    ],
+    // Prepare server: each step's markers, as host-prep.sh prints them, and the prompts that prepPrompts says it asks.
+    // The step pkg comes first when the kit has packages, as serve's prepArgv adds it.
+    prep: async (target: { alias?: string; raw?: string }, p: Prep) => {
+      const alias = target.raw ? aliasOf(target.raw) : target.alias!
+      const login = (target.raw ? fields(target.raw) : of(alias))?.user ?? 'me'
+      const pkg = !!p.kit && !!setupKit(p.kit, 'setup').manifest.tools?.pkg?.length && !p.steps.includes('pkg')
+      const steps = prepSteps({ ...p, steps: pkg ? ['pkg', ...p.steps] : p.steps })
+      const ask = prepPrompts({ ...p, steps }, login, login === 'root')
+      return [
+        'sh',
+        '-c',
+        '[ -z "$1" ] || { printf "%s" "$1"; read -r x; }; pw=$2; shift 2; for s; do echo "@@duckdock begin $s"; [ "$s" = sudo ] && [ -n "$pw" ] && { echo "duckdock: set a password for $pw"; printf "New password: "; read -r x; printf "Retype new password: "; read -r x; }; sleep 1; echo "[mock] $s"; echo "@@duckdock end $s 0"; done',
+        'prep',
+        ask.sudo ? `[sudo] password for ${login}: ` : '',
+        ask.passwd ?? '',
+        ...steps,
+      ]
+    },
     tailnet: async (alias: string) => `${alias}.tail-mock.ts.net`,
     keys: async () => [
       { path: '~/.ssh/deploy_ed25519', agent: false },
