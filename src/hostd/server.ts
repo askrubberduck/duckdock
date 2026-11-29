@@ -93,6 +93,7 @@ import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
+import { workspacePorts } from './ports.ts'
 import { reloadPath, runFile, which } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import { claudeHome, createRemote, homeOverride, type Remote } from './remote.ts'
@@ -1488,6 +1489,13 @@ export async function startServer(
     'tool.updates': updates,
     'host.system': hostSystem,
     'host.procs': () => hostProcs(sessions.agentPids(), scripts.pids()),
+    'host.ports': async () => ({
+      ports: await workspacePorts({
+        workspaces: db.workspaces().filter((w) => !w.archivedAt),
+        agents: sessions.agentPids(),
+        scripts: scripts.pids(),
+      }),
+    }),
     'git.signing': () => gitSigning(),
     'agent.models': agentModels,
     'agent.commands': agentCommands,

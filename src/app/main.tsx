@@ -9,7 +9,8 @@ import { createRoot } from 'react-dom/client'
 
 import { followOps } from '../client/installs.ts'
 import { useLastOpen } from '../client/last.ts'
-import { peekStatus, useHostReads } from '../client/scope.ts'
+import { wsPorts } from '../client/ports.ts'
+import { peekPorts, peekStatus, useHostLoad, useHostReads, useScriptPorts } from '../client/scope.ts'
 import { currentHost } from '../client/sidebar.ts'
 import {
   connect,
@@ -477,6 +478,10 @@ function App({ client }: { client: Client }) {
   const thePlan = planOf(pending)
 
   const { asks, setAsks } = useLinkAsks({ client, view, overlay, input, composing })
+  useScriptPorts(notifyAct, (url, host) => links.host(url, host)) // a script began to listen
+  // the selected workspace's listening ports (the dock's Ports tab, its host's workspace menus), read while one is
+  // selected; none on a paired device, where localhost is its own
+  const ports = wsPorts(useHostLoad(wsRow?.host.name ?? '', 'ports', !!wsRow && !isRemote)?.ports, wsRow?.ws.id)
   const settings: OpenSettings = (tab = 'general', extra = {}) =>
     setOverlay({ k: 'settings', tab, host: extra.host ?? wsRow?.host.name, ...extra })
   const facProject = (host: string, id: ProjectId) => settings('project', { host, project: key(host, id) })
@@ -852,6 +857,7 @@ function App({ client }: { client: Client }) {
     editorItems,
     wsViewOpen,
     viewsOf,
+    portsOf: peekPorts,
     removeWs,
     curHost,
     newChatIn,
@@ -1149,6 +1155,7 @@ function App({ client }: { client: Client }) {
     rightOpen,
     phone,
     tick,
+    ports,
     wsKey,
     wsRow,
     project,

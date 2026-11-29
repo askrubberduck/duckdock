@@ -8,9 +8,19 @@ import { journal } from '../client/decisions.ts'
 import { kitSource } from '../client/kit-look.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readDock, readLabs, writeStatusLine } from '../client/prefs.ts'
-import { useHostReads } from '../client/scope.ts'
+import { useHostLoad, useHostReads, useScriptPorts } from '../client/scope.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
-import { subscribe, getVersion, fuzzy, wsLabel, state, dockHub, notify, type ChatPlace } from '../client/store.ts'
+import {
+  subscribe,
+  getVersion,
+  fuzzy,
+  wsLabel,
+  state,
+  dockHub,
+  notify,
+  notifyAct,
+  type ChatPlace,
+} from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { useListsPoll } from '../client/use-lists-poll.ts'
 import { useMessageSearch } from '../client/use-search.ts'
@@ -152,6 +162,8 @@ export function App({ deps }: { deps: AppDeps }) {
     setPop: nav.setPop,
     late: { showTicket: (k, origin) => void run(tk.showTicket(k, origin)) },
   })
+  useScriptPorts(notifyAct, (url, host) => links.openLink(url, 'host', host)) // a script began to listen
+  useHostLoad(nav.cur?.host.name ?? '', 'ports', !!nav.cur) // the open chat's host's ports, for the palette's items
   useLastChat({
     at: nav.at,
     chats: nav.chats,
@@ -648,6 +660,7 @@ export function App({ deps }: { deps: AppDeps }) {
                 unlisted: slash.unlisted,
                 desc: slash.desc,
                 slashRun: wsOps.slashRun,
+                openLink: (u) => links.openLink(u, 'host'),
                 mcp: (x) =>
                   void (x.state === 'auth'
                     ? away.mcpLogin(cur!.host.name, cur!.session, x.name)

@@ -5,11 +5,13 @@
 import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
+import { portUrl, portWho } from '../client/ports.ts'
+import { waitPort } from '../client/scope.ts'
 import { ago, ANSI, key, timer, setupText, tail, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
-import type { Result, ScriptState, SetupState, Workspace, WorkspaceId } from '../protocol.ts'
+import type { Result, ScriptState, SetupState, Workspace, WorkspaceId, WorkspacePort } from '../protocol.ts'
 import { links } from './markdown.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { copy, isRemote } from './tauri.ts'
@@ -18,7 +20,7 @@ import { Elapsed } from './ui/elapsed.tsx'
 import { Boundary, Empty, IconButton, Resizer, Tab, Tabs } from './ui/ui.tsx'
 
 type WsClient = ReturnType<typeof createWsClient>
-type DockTab = 'run' | number // number: a terminal's id
+type DockTab = 'run' | 'ports' | number // number: a terminal's id
 export interface DockWs {
   host: string
   id: WorkspaceId
@@ -74,7 +76,11 @@ export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void
           )
           .catch(() => {})
     },
-    run: (name: string) => ws && (show('run'), act(client.call(ws.host, 'script.run', { workspace: ws.id, name }))),
+    run: (name: string) =>
+      ws
+      && (show('run'),
+      void waitPort(ws.host, ws.id, name),
+      act(client.call(ws.host, 'script.run', { workspace: ws.id, name }))),
     stop: (names: string[]) =>
       ws
       && (show('run'),
@@ -105,7 +111,16 @@ export function useScripts(
   return scripts
 }
 
-type DockProps = { client: WsClient; d: Docked; host?: string; ws?: Workspace; tick: number; acts?: ReactNode } // acts: the bar's end (main.tsx: run)
+// acts: the bar's end (main.tsx: run); ports: the workspace's listening ports (hostd host.ports)
+type DockProps = {
+  client: WsClient
+  d: Docked
+  host?: string
+  ws?: Workspace
+  ports?: WorkspacePort[]
+  tick: number
+  acts?: ReactNode
+}
 
 // The right column: the panel (panel.tsx) over the dock, sharing one width, shown or hidden as one (prefs sideOpen);
 // hidden, it stays mounted for the terminals.
@@ -141,10 +156,11 @@ export function Side({
 
 // Always rendered, hidden without a workspace or while closed: the terminals in it stay mounted.
 // Under the panel it folds down to its tab row (an accordion; a tab unfolds it).
-export function Dock({ client, d, host, ws, tick, acts }: DockProps) {
+export function Dock({ client, d, host, ws, ports = [], tick, acts }: DockProps) {
   const open = !!ws,
     min = !!prefs().dockMin
   const show = d.show
+  const tab = d.tab === 'ports' && !ports.length ? 'run' : d.tab // its last port gone: back to Run
   return (
     <div
       className={`dock${min ? ' min' : ''}`}
@@ -166,15 +182,23 @@ export function Dock({ client, d, host, ws, tick, acts }: DockProps) {
         />
         <Tabs>
           <Tab
-            on={d.tab === 'run'}
+            on={tab === 'run'}
             onClick={() => show('run')}
           >
             {t('dock.run')}
           </Tab>
+          {ports.length > 0 && (
+            <Tab
+              on={tab === 'ports'}
+              onClick={() => show('ports')}
+            >
+              {t('dock.ports')} <span className="count">{ports.length}</span>
+            </Tab>
+          )}
           {d.mine.map((x) => (
             <Tab
               key={x.tid}
-              on={d.tab === x.tid}
+              on={tab === x.tid}
               onClick={() => show(x.tid)}
               close={() => d.close(x)}
             >
@@ -191,8 +215,15 @@ export function Dock({ client, d, host, ws, tick, acts }: DockProps) {
         </Tabs>
         {acts && <div className="acts">{acts}</div>}
       </div>
-      {host && ws && d.tab === 'run' && (
+      {host && ws && tab === 'ports' && (
+        <Ports
+          host={host}
+          ports={ports}
+        />
+      )}
+      {host && ws && tab === 'run' && (
         <Scripts
+          ports={ports}
           client={client}
           host={host}
           ws={ws}
@@ -202,7 +233,7 @@ export function Dock({ client, d, host, ws, tick, acts }: DockProps) {
         />
       )}
       {d.terms.map((x) => {
-        const on = open && !min && d.tab === x.tid && d.mine.includes(x)
+        const on = open && !min && tab === x.tid && d.mine.includes(x)
         return (
           <Boundary
             key={x.tid}
@@ -386,6 +417,7 @@ function Scripts({
   client,
   host,
   ws,
+  ports,
   tick,
   run,
   stop,
@@ -393,6 +425,7 @@ function Scripts({
   client: Client
   host: string
   ws: Workspace
+  ports: WorkspacePort[]
   tick: number
   run: (name: string) => void
   stop: (names: string[]) => void
@@ -482,7 +515,24 @@ function Scripts({
           key={s.name}
           {...row(s.name)}
           {...runRow(s, now)}
-          note={s.default && <span className="dim small">{t('common.default')}</span>}
+          note={
+            <>
+              {s.default && <span className="dim small">{t('common.default')}</span>}
+              {s.running
+                && ports
+                  .filter((p) => p.script === s.name)
+                  .map((p) => (
+                    <a
+                      key={p.port}
+                      className="port-link"
+                      href={portUrl(p)}
+                      onClick={(e) => (e.preventDefault(), e.stopPropagation(), links.host(portUrl(p), host))}
+                    >
+                      :{p.port}
+                    </a>
+                  ))}
+            </>
+          }
           actions={
             <>
               <IconButton
@@ -501,6 +551,40 @@ function Scripts({
           }
         />
       ))}
+    </div>
+  )
+}
+
+// The Ports tab: each port a row, as a script's (terminal-like): the port, its process and who started it, copy and
+// open. On a remote host, open forwards it (client/loopback.ts).
+function Ports({ host, ports }: { host: string; ports: WorkspacePort[] }) {
+  return (
+    <div className="scripts">
+      {ports.map((p) => (
+        <section key={p.port}>
+          <div className="script-head port-head">
+            <span className="port">:{p.port}</span>
+            <span className="dim trunc">
+              {p.name} · {portWho(p)} · {t('ports.pid', { pid: p.pid })}
+            </span>
+            <span className="acts">
+              <button
+                className="ghost small"
+                onClick={() => copy(portUrl(p))}
+              >
+                {t('ports.copy')}
+              </button>
+              <button
+                className="sm"
+                onClick={() => links.host(portUrl(p), host)}
+              >
+                {t('ports.open')}
+              </button>
+            </span>
+          </div>
+        </section>
+      ))}
+      {host !== 'local' && <div className="dim small pad">{t('ports.viaHost', { host })}</div>}
     </div>
   )
 }

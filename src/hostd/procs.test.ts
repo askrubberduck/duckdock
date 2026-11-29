@@ -3,7 +3,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import type { AdapterFactory, HostProcs, Project, Session, Workspace } from '../protocol.ts'
+import type { AdapterFactory, HostProcs, Project, Session, Workspace, WorkspacePort } from '../protocol.ts'
 import { cleanup, client, repo, start, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -58,4 +58,40 @@ test("host.procs: hostd's tree, hostd first; an agent's process names its chat, 
   expect(r.procs.find((q) => q.session)).toMatchObject({ name: 'sleep', session: s.id })
   expect(r.procs.find((q) => q.script)).toMatchObject({ script: { workspace: ws.id, name: 'dev' } })
   await call('script.stop', { workspace: ws.id, name: 'dev' })
+})
+
+// A process listens in a workspace's dir: host.ports names the workspace by its cwd, and a script's server by its
+// script. A server the human started (here the test's own child, no child of hostd) shows with neither.
+test("host.ports: a workspace's listening ports, a script's by its name, the human's own by none", async () => {
+  const dir = realpathSync(await repo())
+  mkdirSync(join(dir, '.duckdock'))
+  writeFileSync(join(dir, 'serve.js'), "console.log(Bun.serve({ port: 0, fetch: () => new Response('') }).port)\n")
+  writeFileSync(join(dir, '.duckdock/settings.toml'), `[scripts.run.dev]\ncommand = "${process.execPath} serve.js"\n`)
+  const { call } = await client((await start(dir)).path)
+  await call('settings.setHost', { patch: { shell: '/bin/sh' } })
+  const p = await call<Project>('project.add', { path: dir })
+  await call('project.setTrust', { project: p.id, mode: 'trusted' })
+  const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
+  await call('script.run', { workspace: ws.id, name: 'dev' })
+  const own = Bun.spawn([process.execPath, 'serve.js'], { cwd: dir, stdout: 'ignore' })
+  try {
+    const r = await until(
+      async () => {
+        const x = (await call<{ ports: WorkspacePort[] }>('host.ports', {})).ports
+        return x.some((q) => q.script) && x.some((q) => q.pid === own.pid) ? x : undefined
+      },
+      15_000,
+      'the script and the own server',
+    )
+    expect(r.find((q) => q.script)).toMatchObject({ workspace: ws.id, script: 'dev' })
+    expect(r.find((q) => q.pid === own.pid)).toEqual({
+      workspace: ws.id,
+      port: expect.any(Number),
+      name: expect.any(String),
+      pid: own.pid,
+    })
+  } finally {
+    own.kill()
+    await call('script.stop', { workspace: ws.id, name: 'dev' })
+  }
 })

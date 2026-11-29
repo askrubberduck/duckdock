@@ -1,7 +1,8 @@
 import type { ChangedFile } from '../client/changes.ts'
 import { hostLook, prState, syncState, TRUST_LOOK, usd } from '../client/look.ts'
+import { portWho, wsPorts } from '../client/ports.ts'
 import { prOf, stackOf } from '../client/prs.ts'
-import { peekPrs } from '../client/scope.ts'
+import { peekPrs, useHostLoad } from '../client/scope.ts'
 import { archivedRows, hostProjects } from '../client/sidebar.ts'
 import {
   ago,
@@ -759,6 +760,8 @@ export function WsInfo({
   busy?: 'fetch' | 'pull' | 'push'
 }) {
   const ss = h.sessions.filter((s) => s.workspace.id === w.id)
+  // its listening ports (hostd host.ports), read while this shows; none listening: its own port (DUCKDOCK_PORT)
+  const ports = wsPorts(useHostLoad(h.name, 'ports', h.connected)?.ports, w.id)
   const line = (k: string, v: string) => (
     <text
       key={k}
@@ -811,7 +814,11 @@ export function WsInfo({
         </text>
       ) : null}
       {line(t('common.path'), w.dir)}
-      {w.port === undefined ? null : line(t('tui.portLabel'), String(w.port))}
+      {ports.length
+        ? line(t('tui.portLabel'), ports.map((p) => `:${p.port} ${p.name} · ${portWho(p)}`).join(', '))
+        : w.port === undefined
+          ? null
+          : line(t('tui.portLabel'), String(w.port))}
       {line(t('dock.setup'), setupText(w.setup))}
       {st && (st.baseBranch ?? st.baseSha)
         ? line(

@@ -1,5 +1,5 @@
 // The hosts domain (eddy): each host's rows and fields (HostState), the one copy the store shows (state.hosts), its
-// link, and its load (host.system every 5 s, host.procs every 2 s, a hub's host.info every 5 s) read once for every
+// link, and its load (host.system every 5 s, host.procs every 2 s, a hub's host.info every 5 s, host.ports every 5 s) read once for every
 // reader while one watches and the host is up. A kind's samples go when its last reader leaves or the host drops: a
 // reader that comes back starts a fresh history.
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
@@ -18,11 +18,12 @@ import type {
   HostInfo,
   Result,
   SettingsView,
+  WorkspacePort,
 } from '../protocol.ts'
 import { applyRow } from './host-rows.ts'
 import { downText, msg, type Client, type HostState, type RowChange } from './types.ts'
 
-export type LoadKind = 'system' | 'procs' | 'hub'
+export type LoadKind = 'system' | 'procs' | 'hub' | 'ports'
 export type HostEntry = {
   host: HostState | null // its rows and fields as the client last said; null: none said yet
   up: boolean // host.connected
@@ -36,6 +37,8 @@ export type HostEntry = {
   procsErr: string
   hub: HostInfo | null // a hub's host.info (its members), kept while a later read fails
   hubErr: string
+  ports: WorkspacePort[] | null // host.ports' last answer, the ports workspaces listen on
+  portsErr: string
   reads: { [K in ReadKey]?: Answer<Reads[KindOf<K>]> } // its answers to the reads of scope.ts readHost
   updates: Result<'tool.updates'> | null // the last tool.updates answer (its error inside)
   usage: Partial<Record<AgentKind, AgentUsage>> // each agent's reading as shown (keepUsage)
@@ -82,6 +85,7 @@ type HostsActions = {
   system: Reduce<{ host: string; s?: HostSystem; err?: string }>
   procs: Reduce<{ host: string; p?: HostProcs; err?: string }>
   hub: Reduce<{ host: string; i?: HostInfo; err?: string }>
+  ports: Reduce<{ host: string; ports?: WorkspacePort[]; err?: string }>
   ask: Reduce<{ host: string; kind: ReadKey }> // a read went out
   answer: Reduce<{ host: string; kind: ReadKey; n: number; v?: Reads[ReadKind]; err?: string; at: number }>
   updates: Reduce<{ host: string; v: Result<'tool.updates'> }>
@@ -103,12 +107,12 @@ declare module '@askrubberduck/eddy' {
   }
 }
 
-const EVERY: Record<LoadKind, number> = { system: 5000, procs: 2000, hub: 5000 }
+const EVERY: Record<LoadKind, number> = { system: 5000, procs: 2000, hub: 5000, ports: 5000 }
 const BLANK: HostEntry = {
   host: null,
   up: false,
   downSince: 0,
-  want: { system: 0, procs: 0, hub: 0 },
+  want: { system: 0, procs: 0, hub: 0, ports: 0 },
   system: null,
   systemLoad: [],
   systemErr: '',
@@ -117,6 +121,8 @@ const BLANK: HostEntry = {
   procsErr: '',
   hub: null,
   hubErr: '',
+  ports: null,
+  portsErr: '',
   reads: {},
   updates: null,
   usage: {},
@@ -145,6 +151,7 @@ const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
   system: { system: null, systemLoad: [], systemErr: '' },
   procs: { procs: null, procsLoad: [], procsErr: '' },
   hub: { hub: null, hubErr: '' },
+  ports: { ports: null, portsErr: '' },
 }
 
 let call: Client['call'] | undefined // store.connect()'s client
@@ -165,6 +172,7 @@ const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<Host
           ...NO_LOAD.system,
           ...NO_LOAD.procs,
           ...NO_LOAD.hub,
+          ...NO_LOAD.ports,
           ...NO_ANSWERS,
           // the reads under way stay counted, an older read still lands nowhere; the kits page says the source is off, not a blank library
           reads: mapReads(e.reads, (k, a) => ({
@@ -264,6 +272,20 @@ export const hosts = defineDomain('hosts', [], {
     hub: reduce((s, { input: { host, i, err } }) =>
       put(s, host, (e) => (!live(e, 'hub') ? undefined : i ? { hub: i, hubErr: '' } : { hubErr: err ?? '' })),
     ),
+    // the same ports again change nothing: a poll every 5 s must not render its readers again
+    ports: reduce((s, { input: { host, ports, err } }) =>
+      put(s, host, (e) =>
+        !live(e, 'ports')
+          ? undefined
+          : ports
+            ? !e.portsErr && JSON.stringify(ports) === JSON.stringify(e.ports)
+              ? undefined
+              : { ports, portsErr: '' }
+            : err === e.portsErr
+              ? undefined
+              : { portsErr: err ?? '' },
+      ),
+    ),
     ask: reduce((s, { input: { host, kind } }) =>
       put(s, host, (e) => {
         const a = e.reads[kind] ?? NONE
@@ -340,7 +362,9 @@ export const hosts = defineDomain('hosts', [], {
     poll: watch(
       (s) =>
         Object.entries(s.by)
-          .flatMap(([h, e]) => (['system', 'procs', 'hub'] as const).filter((k) => live(e, k)).map((k) => `${h}/${k}`))
+          .flatMap(([h, e]) =>
+            (['system', 'procs', 'hub', 'ports'] as const).filter((k) => live(e, k)).map((k) => `${h}/${k}`),
+          )
           .sort(),
       (keys, _prev, ctx) => {
         for (const [k, id] of timers) if (!keys.includes(k)) (clearInterval(id), timers.delete(k))
@@ -350,14 +374,16 @@ export const hosts = defineDomain('hosts', [], {
             kind = k.slice(k.lastIndexOf('/') + 1) as LoadKind
           const read = async () => {
             if (!call) return
-            let x: { s?: HostSystem; p?: HostProcs; i?: HostInfo; err?: string }
+            let x: { s?: HostSystem; p?: HostProcs; i?: HostInfo; ports?: WorkspacePort[]; err?: string }
             try {
               x =
                 kind === 'system'
                   ? { s: await call(host, 'host.system', {}) }
                   : kind === 'procs'
                     ? { p: await call(host, 'host.procs', {}) }
-                    : { i: await call(host, 'host.info', {}) }
+                    : kind === 'hub'
+                      ? { i: await call(host, 'host.info', {}) }
+                      : { ports: (await call(host, 'host.ports', {})).ports }
             } catch (e) {
               x = { err: msg(e) }
             }

@@ -27,7 +27,7 @@ export function useLinkAsks({
   function openLink(url: string, host?: string, pty?: number, m = openLinks()) {
     const via = linkVia(host)
     if (m === 'host' && via) void run(client.openUrl(url, { host: via, pty }))
-    else if (m !== 'ask') sysOpen(client, url)
+    else if (m !== 'ask') sysOpen(client, url, via)
     else setAsks((a) => [...a, { url, host: via, pty }])
   }
   links.go = (url, kind, host) => {

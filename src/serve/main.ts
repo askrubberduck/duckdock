@@ -594,9 +594,9 @@ export async function main() {
         if (!Number.isInteger(m.port) || m.port < 1 || m.port > 65535) throw new Error('invalid port')
         if (m.host === 'local' || process.env.DUCKDOCK_MOCK) return { port: m.port }
         known(client, m.host)
-        return hostForward(m.host, m.port, loginLog)
+        return hostForward(m.host, m.port, loginLog, m.v6 === true)
       case 'url.unforward':
-        hostUnforward(m.host, m.port, m.forward)
+        hostUnforward(m.forward)
         return {}
     }
   }

@@ -1,5 +1,6 @@
-import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
+import { hostBrowse, hostForward, loginLog } from '../../client/hostlogin.ts'
 import { type LinkKind, linkWay } from '../../client/links.ts'
+import { localUrl } from '../../client/loopback.ts'
 import { readOpenGitLinks, readOpenLinks } from '../../client/prefs.ts'
 import { notify } from '../../client/store.ts'
 import { TICKET_KEY } from '../../client/ticket-links.ts'
@@ -23,7 +24,7 @@ export function useLinks(m: LinksModel) {
       openLinks: readOpenLinks(),
       openGitLinks: readOpenGitLinks(),
     })
-    const ways = linkWays(u, host ? () => run(hostBrowse(host, u, undefined, loginLog)) : undefined)
+    const ways = linkWays(u, host ? () => run(hostBrowse(host, u, undefined, loginLog)) : undefined, host)
     if (m === 'host' && host) return ways.h!()
     if (m !== 'ask') return ways.b()
     setPop({
@@ -35,9 +36,15 @@ export function useLinks(m: LinksModel) {
     })
   }
   // The ask's choices by letter: h through the host (when there is one), b the system browser, c the clipboard.
-  const linkWays = (u: string, viaHost?: () => unknown) => ({
+  // b, the system browser: a remote host's loopback link through a forward of its port (client/loopback.ts)
+  const linkWays = (u: string, viaHost?: () => unknown, host?: string) => ({
     ...(viaHost && { h: viaHost }),
-    b: () => void openUrl(u).then((ok) => ok || notify(t('tui.openFailed', { url: u }))),
+    b: () =>
+      run(
+        localUrl(u, host, (h, p, v6) => hostForward(h, p, loginLog, v6)).then((x) =>
+          openUrl(x).then((ok) => void (ok || notify(t('tui.openFailed', { url: x })))),
+        ),
+      ),
     c: () => run(copyText(u).then(() => notify(t('toast.copied', { text: u })))),
   })
   const links = useLinkClick((u) => openLink(u, 'host'))

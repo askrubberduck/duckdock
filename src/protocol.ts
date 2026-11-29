@@ -2512,6 +2512,18 @@ export interface HostProcs {
   load: HostLoad
   hist: HostLoad[] // as HostSystem's
 }
+// A TCP port a process of a workspace listens on (host.ports): the process's cwd is in the workspace's dir. script: a
+// workspace script started it, session: a chat's agent; neither: the human's own (a terminal). v6: it listens on ::1
+// alone, so its link is http://[::1]:port.
+export interface WorkspacePort {
+  workspace: WorkspaceId
+  port: number
+  name: string // the process's command
+  pid: number
+  v6?: true
+  script?: string
+  session?: SessionId
+}
 // Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),
 // user.signingkey (null: git picks the key itself).
 export interface GitSigning {
@@ -2820,6 +2832,7 @@ export interface Methods {
   ]
   'host.system': [ParamsOf['host.system'], HostSystem]
   'host.procs': [ParamsOf['host.procs'], HostProcs]
+  'host.ports': [ParamsOf['host.ports'], { ports: WorkspacePort[] }]
   'git.signing': [ParamsOf['git.signing'], GitSigning]
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model
   // call). A project whose file is not trusted is listed from the duckdock home with user-level agent

@@ -3,6 +3,7 @@
 // over them.
 import type { JSX, Dispatch, ReactNode, SetStateAction } from 'react'
 
+import { localUrl, loopback } from '../../client/loopback.ts'
 import { key, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -30,6 +31,7 @@ import {
   Notices,
   OpenAsk,
   InstallLog,
+  linkVia,
   ViewLog,
   run,
   type Client,
@@ -469,7 +471,7 @@ export const dialogs = (
                 ? copy(a.url)
                 : how === 'host'
                   ? run(client.openUrl(a.url, { host: a.host, pty: a.pty }))
-                  : sysOpen(client, a.url)
+                  : sysOpen(client, a.url, a.host)
             }
           />
         )
@@ -479,6 +481,12 @@ export const dialogs = (
 
 // A path as the editor items take it: its folder and its name.
 const split = (path: string) => [parent(path), path.slice(path.lastIndexOf('/') + 1)] as const
-// Tauri ignores target=_blank: serve opens links in the system browser.
-export const sysOpen = (client: Client, url: string) =>
-  tauri ? void run(client.openUrl(url)) : void window.open(url, '_blank', 'noopener')
+// Tauri ignores target=_blank: serve opens links in the system browser. host: the link's; a remote one's loopback link
+// opens through a forward of its port (client/loopback.ts).
+export function sysOpen(client: Client, url: string, host?: string) {
+  const open = (u: string) => (tauri ? void run(client.openUrl(u)) : void window.open(u, '_blank', 'noopener'))
+  const via = linkVia(host)
+  if (!via || !loopback(url)) return open(url)
+  // serve opens it once the forward is up: a window.open after that wait is no longer the click's, and may be blocked
+  void run(localUrl(url, via, (h, p, v6) => client.forwardPort(h, p, v6)).then((u) => client.openUrl(u)))
+}

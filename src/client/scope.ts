@@ -4,7 +4,8 @@ import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect } from 'react'
 
-import type { AgentKind, AgentOption, AgentUsage, ModelInfo, ProjectId } from '../protocol.ts'
+import { t } from '../i18n/index.ts'
+import type { AgentKind, AgentOption, AgentUsage, ModelInfo, ProjectId, WorkspaceId } from '../protocol.ts'
 import { board } from './board-domain.ts'
 import {
   hosts,
@@ -17,9 +18,11 @@ import {
   type Reads,
 } from './host-domain.ts'
 import { lists } from './lists-domain.ts'
+import { portUrl, wsPorts } from './ports.ts'
+import { scriptPorts } from './script-ports.ts'
 import { msg, type Client } from './types.ts'
 
-export const scope = createScope({ name: 'client', domains: [hosts, lists, board] })
+export const scope = createScope({ name: 'client', domains: [hosts, lists, board, scriptPorts] })
 export const { useDomainValue } = createScopeHooks(scope)
 
 // An emit fails only on a reducer's bug; the TUI must not write to the terminal, so it is dropped.
@@ -86,6 +89,8 @@ export const peekPrs = (host: string, project: ProjectId) => scope.read('lists')
 export const peekTickets = (origin: string) => scope.read('lists').tickets[origin]
 export const peekLists = () => scope.read('lists')
 export const peekStatus = (host: string) => scope.read('hosts').by[host]?.reads.status?.v ?? undefined
+// A workspace's listening ports as last read (the hosts domain's 'ports' load, while a reader watches its host).
+export const peekPorts = (host: string, ws: WorkspaceId) => wsPorts(scope.read('hosts').by[host]?.ports, ws)
 // host.status again, hostd looking again: after a login, an install, on leaving settings, on focus.
 export const refreshStatus = (call: Client['call'], host: string) => void loadStatus(call, host, true).catch(() => {})
 // host.status once: unless it is known or under way.
@@ -175,4 +180,35 @@ export function useSettings(call: Client['call'], host: string, connected: boole
     err: s.by[host]?.reads.settings?.err ?? '',
   }))
   return { v, err: v ? '' : err }
+}
+
+// A script this client starts: its first listening port within a minute is said, with Open (script-ports.ts). A
+// restart's old process may still listen a moment: its pids, as last read, are not the new run's.
+export const waitPort = (host: string, ws: WorkspaceId, name: string) =>
+  scope
+    .emit('scriptPorts.started', {
+      host,
+      ws,
+      name,
+      at: Date.now(),
+      skip: peekPorts(host, ws)
+        .filter((p) => p.script === name)
+        .map((p) => p.pid),
+    })
+    .catch(report)
+// The frontend's toast for each heard port (store.ts notifyAct, passed in: store imports this module); open: the link
+// as this frontend opens a host's.
+export function useScriptPorts(
+  say: (text: string, level: 'ok', label: string, run: () => void) => void,
+  open: (url: string, host: string) => void,
+) {
+  const heard = useDomainValue('scriptPorts', (s) => s.heard)
+  useEffect(() => {
+    if (!heard.length) return
+    for (const x of heard)
+      say(t('ports.listening', { name: x.name, port: x.port.port }), 'ok', t('ports.open'), () =>
+        open(portUrl(x.port), x.host),
+      )
+    scope.emit('scriptPorts.said', { n: heard.length }).catch(report)
+  }, [heard])
 }

@@ -60,7 +60,7 @@ test("a host's port forwarded here on the same number, one ssh -L per host and p
   const c = await hostForward('box', port)
   expect(c.id).not.toBe(a.id)
   expect(starts().length).toBe(2)
-  hostUnforward('box', port, a.id) // a ref on the dead one: the new one stays
+  hostUnforward(a.id) // a ref on the dead one: the new one stays
   const [again] = starts()[1]!
   await Bun.sleep(100)
   expect(alive(again)).toBe(true)
@@ -74,13 +74,28 @@ test('the last ref given back closes the forward', async () => {
   const a = await hostForward('box', port),
     b = await hostForward('box', port)
   const [pid] = starts()[0]!
-  hostUnforward('box', port, a.id)
+  hostUnforward(a.id)
   await Bun.sleep(100)
   expect(alive(pid)).toBe(true) // b holds it
-  hostUnforward('box', port, b.id)
+  hostUnforward(b.id)
   await until(() => !alive(pid), 5000, 'the forward to close')
   expect((await hostForward('box', port)).id).not.toBe(a.id) // a new one
   expect(starts().length).toBe(2)
+}, 15000)
+
+// A server on the host's ::1 alone: its forward goes to [::1], apart from the 127.0.0.1 one, and its ref given back by
+// id closes it (the bug: a v6 forward kept under its own key could never be released).
+test("a v6 forward goes to the host's ::1, its own tunnel, and its last ref closes it", async () => {
+  rmSync(join(dir, 'starts'), { force: true })
+  const port = freePort()
+  const v6 = await hostForward('box', port, undefined, true)
+  expect(readFileSync(join(dir, 'args'), 'utf8')).toContain(`127.0.0.1:${v6.port}:[::1]:${port}`)
+  const v4 = await hostForward('box', port)
+  expect(v4.id).not.toBe(v6.id)
+  const [pid] = starts()[0]!
+  hostUnforward(v6.id)
+  await until(() => !alive(pid), 5000, 'the v6 forward to close')
+  hostUnforward(v4.id)
 }, 15000)
 
 test("two hosts' same port at once: each its own local port", async () => {

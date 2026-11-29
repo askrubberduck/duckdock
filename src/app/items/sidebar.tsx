@@ -4,6 +4,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 
 import { wsFeedOff } from '../../client/board.ts'
+import { portUrl } from '../../client/ports.ts'
 import {
   type ArchivedRow,
   type chatRows,
@@ -24,6 +25,7 @@ import {
   type PullRequest,
   type Session,
   type Workspace,
+  type WorkspacePort,
   type TrustMode,
 } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
@@ -88,6 +90,7 @@ export type SidebarMenuDeps = Pick<WorkspaceState, 'wsRow'> & {
   archiveChat: ChatActs['archiveChat']
   restoreChat: ChatActs['restoreChat']
   prFor: (host: string, w: Workspace) => PullRequest | undefined
+  portsOf: (host: string, ws: Workspace['id']) => WorkspacePort[] // scope.ts peekPorts
 }
 // A chat's row in a project of the chats layout (client/sidebar.ts chatRows).
 export type ChatRow = ReturnType<typeof chatRows>[number]
@@ -102,6 +105,23 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
           disabled: !h.connected,
           act: () => set(!off),
         }
+  // Its listening ports to open: one an item, more a group; none listening, its own port (DUCKDOCK_PORT) as before.
+  const portItems = (h: HostState, w: Workspace): MenuItems => {
+    const ps = deps.portsOf(h.name, w.id)
+    const open = (p: WorkspacePort) => () => links.host(portUrl(p), h.name)
+    if (ps.length > 1)
+      return [{ label: t('menu.openPorts'), sub: ps.map((p) => ({ label: `:${p.port}`, hint: p.name, act: open(p) })) }]
+    if (ps[0]) return [{ label: t('menu.openListening', { port: ps[0].port }), hint: ps[0].name, act: open(ps[0]) }]
+    return w.port === undefined
+      ? []
+      : [
+          {
+            label: t('menu.openPort', { port: w.port }),
+            title: t('bar.portTip', { port: w.port }),
+            act: () => links.host(`http://localhost:${w.port}`, h.name),
+          },
+        ]
+  }
   const projectMenu = (h: HostState, p: Project): MenuItems => {
     const add = canAddWs(h, p) && h.connected
     return [
@@ -290,15 +310,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
             },
             { label: t('menu.openWith'), sub: deps.editorItems(h.name, w.dir).slice(0, 3) },
           ]),
-      ...(w.port !== undefined && !isRemote
-        ? [
-            {
-              label: t('menu.openPort', { port: w.port }),
-              title: t('bar.portTip', { port: w.port }),
-              act: () => links.host(`http://localhost:${w.port}`, h.name),
-            },
-          ]
-        : []),
+      ...(isRemote ? [] : portItems(h, w)),
       // a view (ViewSettings): built first unless ready, then opened from the host
       ...deps.viewsOf(h, w.projectId).map((name) => ({
         label: t('menu.view', { name }),
