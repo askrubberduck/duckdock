@@ -11,6 +11,7 @@ import { ago, notify, state, wsLabel, msg, notifyError } from '../client/store.t
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import {
+  byteType,
   isKind,
   type FileContent,
   type PrCheck,
@@ -30,6 +31,7 @@ import { Elapsed } from './ui/elapsed.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { type MenuItems, Seg } from './ui/menu.tsx'
 import { Empty, IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
+import { hasSource, Viewer } from './viewer.tsx'
 
 const bytes = (n: number) =>
   new Intl.NumberFormat(locale(), { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(n)
@@ -157,16 +159,19 @@ function Files({
   const [file, setFile] = useState<FileContent | null>(null)
   const [source, setSource] = useState<'preview' | 'source'>('preview')
   useEffect(() => setPath(null), [ws.id])
+  // A file read whole (a pdf, an image) is not read again on each tick: up to 13 MB of base64 a turn end. Its re-read
+  // keeps the shown file until the new one comes.
+  const whole = !!path && !!byteType(path)
   useEffect(() => {
     if (!path) return
     let live = true
-    setFile(null)
-    client.call(host, 'workspace.read', { id: ws.id, path }).then(
+    setFile((f) => (f?.path === path ? f : null))
+    client.call(host, 'workspace.read', { id: ws.id, path, ...(whole && { as: 'bytes' as const }) }).then(
       (r) => live && setFile(r),
       (e) => live && (setPath(null), notifyError(e)),
     )
     return () => void (live = false)
-  }, [host, ws.id, path, tick])
+  }, [host, ws.id, path, whole ? 0 : tick])
 
   if (path) {
     return (
@@ -188,7 +193,7 @@ function Files({
           >
             {path}
           </span>
-          {/\.(md|markdown)$/i.test(path) && (
+          {hasSource(path) && (
             <Seg
               value={source}
               onChange={setSource}
@@ -210,20 +215,17 @@ function Files({
         </div>
         {!file ? (
           <Empty>{t('common.loading')}</Empty>
-        ) : file.binary ? (
+        ) : file.binary && file.data === undefined ? (
           <Empty>{t('panel.binary', { size: bytes(file.size) })}</Empty>
         ) : (
           <>
             {file.truncated && (
               <div className="banner warn flat">{t('panel.truncated', { size: bytes(file.size) })}</div>
             )}
-            {/\.(md|markdown)$/i.test(path) && source === 'preview' ? (
-              <div className="md-view pad">
-                <Markdown text={file.text ?? ''} />
-              </div>
-            ) : (
-              <pre className="code">{file.text}</pre>
-            )}
+            <Viewer
+              file={file}
+              source={source === 'source'}
+            />
           </>
         )}
       </div>

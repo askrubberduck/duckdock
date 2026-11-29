@@ -3280,6 +3280,23 @@ html.phone .qm-hint:not(.important) {
   font: var(--text-xs)/var(--lh-xs) var(--font-mono);
   white-space: pre;
 }
+.viewer-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: #fff; /* a page's own default, as a browser shows it */
+}
+.viewer-img {
+  flex: 1;
+  overflow: auto;
+  padding: var(--sp-2);
+}
+.viewer-img img {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+}
 .status dl {
   display: grid;
   grid-template-columns: var(--label-w) 1fr;

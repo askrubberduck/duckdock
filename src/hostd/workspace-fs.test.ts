@@ -4,7 +4,7 @@ import { afterAll, afterEach, expect, mock, test } from 'bun:test'
 import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { FileContent, Project, Workspace } from '../protocol.ts'
+import { type FileContent, MAX_READ_BYTES, type Project, type Workspace } from '../protocol.ts'
 import { setEnv } from '../test-hostd.ts'
 import { cleanup, client, repo, start, temp } from './hostd-harness.ts'
 
@@ -136,6 +136,29 @@ test("workspace.read: text, binary, size cap; rejects escaping paths incl. symli
   await expect(read('dirlink/secret')).rejects.toThrow(/escapes/)
   await expect(read(join(outside, 'secret'))).rejects.toThrow(/relative/)
   await expect(read('fifo')).rejects.toThrow(/not a file/) // opened non-blocking: no hang
+  // as 'bytes': the whole file of a known type, through the same guard; an unknown type or one past the cap refused.
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0]), Buffer.alloc((1 << 20) + 5, 1)])
+  writeFileSync(join(dir, 'a.png'), png)
+  writeFileSync(join(dir, 'huge.pdf'), Buffer.alloc(MAX_READ_BYTES + 1))
+  symlinkSync(join(outside, 'secret'), join(dir, 'out.pdf'))
+  const bytes = (path: string) => c.call<FileContent>('workspace.read', { id, path, as: 'bytes' })
+  expect(await bytes('a.png')).toEqual({
+    path: 'a.png',
+    size: png.length,
+    binary: true,
+    truncated: false,
+    text: null,
+    data: png.toString('base64'),
+  })
+  await expect(bytes('a.txt')).rejects.toThrow(/not a type/)
+  expect(await bytes('huge.pdf')).toEqual({
+    path: 'huge.pdf',
+    size: MAX_READ_BYTES + 1,
+    binary: true,
+    truncated: true,
+    text: null,
+  })
+  await expect(bytes('out.pdf')).rejects.toThrow(/escapes/)
   // duckdock's own home as a folder workspace: neither read nor diff
   writeFileSync(join(home, 'secrets.json'), '{}')
   const own = await c.call<Workspace>('workspace.create', {
