@@ -89,6 +89,7 @@ import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
 import { eventBytes, fit, HEAVY, limits } from './limits.ts'
 import { watchLoginLoss } from './login-loss.ts'
+import { createMarketplaces } from './marketplaces.ts'
 import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
@@ -682,9 +683,11 @@ export async function startServer(
     reload: () => reloadPath(console.error),
     updated: async () => updates({ refresh: true }),
   })
+  const markets = createMarketplaces({ home, host: () => db.settings('host'), env: () => settings.hostEnv().env })
   const kits = createKits({
     home,
     ops,
+    pluginSkills: markets.pluginSkills,
     raw: db.raw,
     host: () => db.settings('host'),
     hasSecret: (n) => settings.secretValue(n) !== undefined,
@@ -703,6 +706,8 @@ export async function startServer(
         ),
       lines: settings.secretLines,
       changed: () => (broadcast('kits', { library: false }), hub.kitsChanged(false)),
+      plugins: markets,
+      on: (a) => agentOn(db.settings('host'), a),
     }),
     changed: kitsChanged,
   })
@@ -1715,6 +1720,8 @@ export async function startServer(
     'kit.rerun': kits.rerun,
     'kit.capturable': kits.capturable,
     'kit.capture': kits.capture,
+    'kit.marketplaces': markets['kit.marketplaces'],
+    'kit.marketplace': markets['kit.marketplace'],
     'vault.list': vault.list,
     'vault.set': vault.set,
     'vault.delete': vault.delete,

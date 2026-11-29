@@ -343,13 +343,19 @@ export function createKitLibrary(o: {
       const k = kitAt(p.name)
       if (!k) throw new Error(`no kit ${p.name} in ${dir()}`)
       if (k.version !== p.base) throw new HostError('stale', `${p.name} changed since it was shown; look again`)
-      // the capture's blob read, taken only once the edit holds: a refused edit leaves it for the next try
-      const kit = editKit(k, p, kitAt, p.merge ? readKit(readFileSync(o.path(p.merge))) : undefined)
+      // the captures' blobs read, taken only once the edit holds: a refused edit leaves them for the next try
+      const merge = p.merge ?? []
+      const kit = editKit(
+        k,
+        p,
+        kitAt,
+        merge.map((t) => readKit(readFileSync(o.path(t)))),
+      )
       const found = scanKit(kit.files, o.secrets())
       if (found.length)
         throw new Error(`what looks like a key is in the kit: ${found.slice(0, 5).join(', ')}; take it out`)
       writeAtomic(file(p.name), encodeKit(kit.files))
-      if (p.merge) o.take(p.merge)
+      for (const t of merge) o.take(t)
       const a = readAssign()
       promote(p.name, a)
       o.changed()

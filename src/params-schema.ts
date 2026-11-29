@@ -6,7 +6,7 @@ import { KIT_AGENTS } from './agents.ts'
 import { blockError } from './client/sshconfig.ts'
 import { HANDLE } from './ducks.ts'
 import { INSTALLABLE } from './install-cmd.ts'
-import { kitName } from './kit-schema.ts'
+import { kitManifest, kitName, marketSource } from './kit-schema.ts'
 import {
   AGENTS,
   ARCHIVE_CLEAN_MAX,
@@ -921,6 +921,12 @@ export const PARAMS = {
     own: bool.optional(), // one host's own kit (true) or a library's for any host (false); absent: as it was
   }),
   'kit.capturable': P({ agent: kitAgent }),
+  'kit.marketplaces': P({ agent: kitAgent }),
+  // name absent: the marketplace added from source, by the name its marketplace.json gives
+  'kit.marketplace': P({ agent: kitAgent, name: str.optional(), source: marketSource.optional() }).refine(
+    (p) => p.name !== undefined || p.source !== undefined,
+    { error: 'name or source is needed' },
+  ),
   'kit.capture': P({
     agent: kitAgent,
     name: kitName,
@@ -931,6 +937,11 @@ export const PARAMS = {
     subagents: z.array(str).max(500),
     commands: z.array(str).max(500),
     mcp: z.array(mcpName).max(100).optional(), // the host's servers it carries (their secrets by name)
+    // skills of a marketplace's plugins, as files (kit.marketplaces: where it is read)
+    market: z
+      .array(P({ marketplace: str, source: marketSource.optional(), plugin: str, skills: z.array(str).max(500) }))
+      .max(50)
+      .optional(),
   }),
   'kit.show': P({ name: kitName }),
   'kit.file': P({ name: kitName, path: str }),
@@ -947,7 +958,9 @@ export const PARAMS = {
       .array(P({ kit: kitName, paths: z.array(str).max(2000), mcp: z.array(mcpName).max(100).optional() }))
       .max(50)
       .optional(),
-    merge: str.optional(), // a captured kit's token on this host (kit.capture, relayed): all of it
+    merge: z.array(str).max(20).optional(), // captured kits' tokens on this host (kit.capture, relayed): all of each
+    plugins: kitManifest.shape.plugins, // kit.toml's [[plugins]], the whole list (absent: as it is)
+    tools: kitManifest.shape.tools, // kit.toml's [tools], the whole table (absent: as it is)
     put: z
       .array(P({ path: str, data: rule<string>('base64', isStr), x: bool.optional() }))
       .max(200)

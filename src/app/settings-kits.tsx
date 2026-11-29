@@ -11,8 +11,7 @@ import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { type KitConflict, kitOn, type LibraryKit } from '../protocol.ts'
 import { KitApprove, KitLog } from './kit-approve.tsx'
-import { KitEdit } from './kit-edit.tsx'
-import { exportKit, KitImport, KitNew } from './kit-new.tsx'
+import { exportKit, KitEdit, KitImport } from './kit-new.tsx'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
@@ -27,7 +26,7 @@ export function KitsPage({
   toHub,
   term,
 }: {
-  client: Pick<WsClient, 'call' | 'on'>
+  client: Pick<WsClient, 'call' | 'on' | 'setupKit'>
   toHub: () => void
   term?: (host: string, kit: string, tool: string, argv: string[]) => void
 }) {
@@ -216,6 +215,9 @@ export function KitsPage({
                         {!!k.parts.instructions && (
                           <span className="badge">{t('kits.instructions', { n: k.parts.instructions })}</span>
                         )}
+                        {!!k.tools?.plugin?.length && (
+                          <span className="badge">{t('kits.plugins', { n: k.tools.plugin.length })}</span>
+                        )}
                         {!!k.secrets.length && (
                           <span className="badge">{t('kits.secrets', { names: k.secrets.join(', ') })}</span>
                         )}
@@ -318,7 +320,9 @@ export function KitsPage({
                                     key={`${x.kind}:${x.name}`}
                                     className="kit-tool"
                                   >
-                                    <span className="mono small">{x.name}</span>
+                                    <span className="mono small">
+                                      {x.kind === 'plugin' && <span className="badge">{t('ke.plugin')}</span>} {x.name}
+                                    </span>
                                     <ListStatus
                                       role={tl.role}
                                       word={tl.word}
@@ -460,22 +464,13 @@ export function KitsPage({
           done={opened}
         />
       )}
-      {making && (
-        <KitNew
-          client={client}
-          src={src}
-          taken={lib?.kits.map((k) => k.name) ?? []}
-          close={() => setMaking(false)}
-          done={opened}
-        />
-      )}
-      {editing && (
+      {(making || editing) && (
         <KitEdit
           client={client}
           src={src}
           kit={editing}
           lib={lib?.kits ?? []}
-          close={() => setEditing(null)}
+          close={() => (setMaking(false), setEditing(null))}
           done={opened}
         />
       )}

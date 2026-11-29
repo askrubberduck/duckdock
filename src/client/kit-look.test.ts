@@ -22,6 +22,8 @@ test('kitToolLook: a role for each tool state, a live time while it runs, a fixe
     password: row({ state: 'password', at, ms: 10 }),
     conflict: row({ state: 'conflict' }),
     unknown: row({ state: 'unknown' }),
+    pluginNoCli: row({ state: 'missing', kind: 'plugin', agent: 'codex' }),
+    pluginOk: row({ state: 'ok', kind: 'plugin', agent: 'codex', at, ms: 10 }),
   }).toEqual({
     missing: ['dim', null, null],
     queued: ['dim', null, null],
@@ -32,5 +34,7 @@ test('kitToolLook: a role for each tool state, a live time while it runs, a fixe
     password: ['warn', null, timer(10, false)],
     conflict: ['err', null, null],
     unknown: ['warn', null, null],
+    pluginNoCli: ['warn', null, null], // its agent's CLI is not on the host
+    pluginOk: ['ok', null, timer(10, false)],
   })
 })

@@ -1,8 +1,12 @@
-// A library kit's edit as the app and the TUI make it: a draft of what to drop, take, put and set, its parts as the
-// editor lists them, and its save (one kit.edit from the version shown; parts from a host captured there first and
-// relayed as its merge). Free of node and zod: the app bundles it.
-import type { AgentKind, KitShow, LibraryKit, Method, Params, Result } from '../protocol.ts'
+// A kit's edit as the app and the TUI make it (Settings › Kits' Edit and New kit, Prepare server's Kit): a draft of
+// its tools, plugins, skills and parts, its parts as the editor lists them, and its save (kit.edit from the version
+// shown; skills and parts from a host captured there first and relayed as its merge). Free of node and zod: the app
+// bundles it.
+import { AGENT_TRAITS, type AgentTraits, PLUGIN_AGENTS } from '../agents.ts'
+import { t } from '../i18n/index.ts'
+import type { AgentKind, KitShow, LibraryKit, Marketplace, Method, Params, Result } from '../protocol.ts'
 import { download, uploaded } from './attach.ts'
+import { type KitPlugin, type SetupId, setupIn, setupKit } from './setup-kit.ts'
 
 // The hosts a capture may come from: connected, no hub's member (its hub is the source).
 export const captureHosts = (hosts: { name: string; connected: boolean; member?: { name?: string } }[]) =>
@@ -11,8 +15,6 @@ export type PartGroup = 'skills' | 'agents' | 'commands' | 'mcp'
 export type Picks = Record<PartGroup, string[]>
 export const NO_PICKS: Picks = { skills: [], agents: [], commands: [], mcp: [] }
 export const PICK_GROUPS: PartGroup[] = ['skills', 'agents', 'commands', 'mcp']
-// The parts a kit lists, in order: install.sh and its kit.toml show, but change in a shell or as text.
-export const PART_GROUPS = ['skills', 'agents', 'commands', 'instructions', 'install'] as const
 
 // A kit path's part: a skill is its dir, the rest their files.
 export const partOf = (path: string) => (path.startsWith('skills/') ? path.split('/').slice(0, 2).join('/') : path)
@@ -51,6 +53,8 @@ export const enc = (s: string) => new TextEncoder().encode(s).toBase64()
 export const dec = (b: string) => new TextDecoder().decode(Uint8Array.fromBase64(b))
 
 export type KitTake = { kit: string; paths: string[]; mcp: string[] }
+// A marketplace plugin's skills the kit copies as files (kit.capture's market), by the agent whose marketplaces show it.
+type MarketPick = { agent: AgentKind; marketplace: string; source?: string; plugin: string; skills: string[] }
 export type KitDraft = {
   title: string
   desc: string
@@ -60,16 +64,46 @@ export type KitDraft = {
   put: Record<string, string> // path -> text
   take: KitTake[]
   fromHost: { host: string; agent: AgentKind; picks: Picks } | null
+  items: SetupId[] // its tools as setup items (setup-kit.ts)
+  plugins: KitPlugin[] // kit.toml's [[plugins]]: by reference
+  market: MarketPick[] // a marketplace's skills: files
+  hostSkills: Partial<Record<AgentKind, string[]>> // the reading host's skills: files
+  read: string // the host that reads the marketplaces and its skills
+  was: { items: SetupId[]; install: string | null } // the tools as shown and install.sh's text
 }
-export const draftOf = (k: LibraryKit): KitDraft => ({
-  title: k.title ?? '',
-  desc: k.description ?? '',
-  agents: k.agents,
+// install: the kit's install.sh text (null: none).
+export const draftOf = (k: LibraryKit, show: KitShow, read: string, install: string | null = null): KitDraft => {
+  const m = show.manifest.tools
+  const items = setupIn(
+    { pkg: m?.pkg?.map((x) => x.name), npm: m?.npm?.map((x) => x.name), bin: m?.bin?.map((x) => x.name) },
+    install,
+  )
+  return {
+    ...newDraft(read),
+    title: k.title ?? '',
+    desc: k.description ?? '',
+    agents: k.agents,
+    items,
+    plugins: show.manifest.plugins ?? [],
+    was: { items, install },
+  }
+}
+// A new kit's (Settings › New kit) or a setup kit's (Prepare server): items its tools picked first.
+export const newDraft = (read: string, items: SetupId[] = []): KitDraft => ({
+  title: '',
+  desc: '',
+  agents: ['claude', 'codex'],
   drop: [],
   dropMcp: [],
   put: {},
   take: [],
   fromHost: null,
+  items,
+  plugins: [],
+  market: [],
+  hostSkills: {},
+  read,
+  was: { items: [], install: null },
 })
 const toggle = <T>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x])
 
@@ -154,38 +188,185 @@ export function addTake(d: KitDraft, x: KitTake): KitDraft {
 }
 export const toggleAgent = (d: KitDraft, a: AgentKind): KitDraft => ({ ...d, agents: toggle(d.agents, a) })
 
-type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
-// The draft saved: one kit.edit from show's version on the kits' source src.
-export async function saveDraft(call: Call, src: string, k: LibraryKit, show: KitShow, d: KitDraft) {
-  let merge: string | undefined
-  const h = d.fromHost
-  if (h && Object.values(h.picks).some((l) => l.length)) {
-    const b = await call(h.host, 'kit.capture', {
-      agent: h.agent,
-      name: k.name,
-      skills: h.picks.skills,
-      subagents: h.picks.agents,
-      commands: h.picks.commands,
-      mcp: h.picks.mcp,
-    })
-    const parts = await download(call, h.host, b.token)
-    const data = new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()).toBase64()
-    merge = (await uploaded(call, src, { files: [{ name: 'kit', data }] })).files![0]!.token
+// The agents whose plugins a kit takes by reference (opencode: none, its skills go as files).
+export const plugAgent = (a: AgentKind) => PLUGIN_AGENTS.includes(a)
+const isPlugin = (a: AgentKind, mp: string, p: string) => (x: KitPlugin) =>
+  x.agent === a && x.marketplace === mp && x.name === p
+const isPick = (a: AgentKind, mp: string, p: string) => (x: MarketPick) =>
+  x.agent === a && x.marketplace === mp && x.plugin === p
+export const pluginOn = (d: KitDraft, a: AgentKind, mp: string, p: string) => d.plugins.some(isPlugin(a, mp, p))
+// A plugin ticked or not: by reference, the marketplace's source with it (none: it comes with the agent).
+export function togglePlugin(d: KitDraft, a: AgentKind, m: Pick<Marketplace, 'name' | 'source'>, p: string): KitDraft {
+  if (pluginOn(d, a, m.name, p)) return { ...d, plugins: d.plugins.filter((x) => !isPlugin(a, m.name, p)(x)) }
+  return {
+    ...d,
+    plugins: [...d.plugins, { agent: a, name: p, marketplace: m.name, ...(m.source && { source: m.source }) }],
   }
+}
+export const marketSkillOn = (d: KitDraft, a: AgentKind, mp: string, p: string, s: string) =>
+  !!d.market.find(isPick(a, mp, p))?.skills.includes(s)
+export function toggleMarketSkill(
+  d: KitDraft,
+  a: AgentKind,
+  m: Pick<Marketplace, 'name' | 'source'>,
+  p: string,
+  s: string,
+): KitDraft {
+  const was = d.market.find(isPick(a, m.name, p))
+  const skills = toggle(was?.skills ?? [], s)
+  const rest = d.market.filter((x) => x !== was)
+  return {
+    ...d,
+    market: skills.length
+      ? [...rest, { agent: a, marketplace: m.name, ...(m.source && { source: m.source }), plugin: p, skills }]
+      : rest,
+  }
+}
+export const toggleHostSkill = (d: KitDraft, a: AgentKind, s: string): KitDraft => ({
+  ...d,
+  hostSkills: { ...d.hostSkills, [a]: toggle(d.hostSkills[a] ?? [], s) },
+})
+// The market skills copied as files: not those of a plugin the kit installs.
+const looseMarket = (d: KitDraft) => d.market.filter((m) => !pluginOn(d, m.agent, m.marketplace, m.plugin))
+// An agent's picks in Skills and plugins: its plugins, its skills as files.
+export const agentPicks = (d: KitDraft, a: AgentKind) =>
+  d.plugins.filter((x) => x.agent === a).length
+  + looseMarket(d)
+    .filter((m) => m.agent === a)
+    .reduce((n, m) => n + m.skills.length, 0)
+  + (d.hostSkills[a]?.length ?? 0)
+// The plugins' CLI lines as a host runs them on apply (AGENT_TRAITS plugins): a marketplace added once from its source,
+// then each install (agy's: of the plugin's folder, that the host finds in the marketplace's copy).
+export function pluginLines(plugins: readonly KitPlugin[]) {
+  const seen = new Set<string>()
+  return plugins.flatMap((p) => {
+    const cli: AgentTraits['plugins'] = AGENT_TRAITS[p.agent].plugins
+    if (!cli) return []
+    const add = cli.add && p.source && !seen.has(`${p.agent}\0${p.marketplace}`)
+    if (add) seen.add(`${p.agent}\0${p.marketplace}`)
+    return [
+      ...(add ? [[...cli.add!, p.source!].join(' ')] : []),
+      [...cli.install, cli.dir ? t('ke.pluginDir') : `${p.name}@${p.marketplace}`].join(' '),
+    ]
+  })
+}
+
+// What a save captures, by host and agent: the parts from a host, the reading host's skills, the market skills.
+type Capture = { host: string; agent: AgentKind; picks: Picks; market: Omit<MarketPick, 'agent'>[] }
+function capturesOf(d: KitDraft): Capture[] {
+  const out: Capture[] = []
+  const at = (host: string, agent: AgentKind) =>
+    out.find((c) => c.host === host && c.agent === agent)
+    ?? (out.push({ host, agent, picks: { skills: [], agents: [], commands: [], mcp: [] }, market: [] }), out.at(-1)!)
+  const h = d.fromHost
+  if (h && Object.values(h.picks).some((l) => l.length)) at(h.host, h.agent).picks = { ...h.picks }
+  for (const [a, l] of Object.entries(d.hostSkills) as [AgentKind, string[]][])
+    if (l.length) {
+      const c = at(d.read, a)
+      c.picks = { ...c.picks, skills: [...new Set([...c.picks.skills, ...l])] }
+    }
+  for (const { agent, ...m } of looseMarket(d)) at(d.read, agent).market.push(m)
+  return out
+}
+
+type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
+type Head = { title?: string; description?: string; agents?: AgentKind[] }
+// A capture on its host, relayed to the kits' source src: its token there. head: a new kit's title and agents.
+async function relay(call: Call, src: string, name: string, c: Capture, head: Head = {}) {
+  const b = await call(c.host, 'kit.capture', {
+    agent: c.agent,
+    name,
+    ...head,
+    skills: c.picks.skills,
+    subagents: c.picks.agents,
+    commands: c.picks.commands,
+    mcp: c.picks.mcp,
+    ...(c.market.length && { market: c.market }),
+  })
+  const parts = await download(call, c.host, b.token)
+  const data = new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()).toBase64()
+  return (await uploaded(call, src, { files: [{ name: 'kit', data }] })).files![0]!.token
+}
+
+type Tool = { name: string }
+// The kit's [tools] with the draft's items: an entry of no setup item stays, one whose items are all picked stays, the
+// rest go; the picks no entry covers come as setupKit makes them.
+function toolsWith(was: KitShow['manifest']['tools'], items: SetupId[], name: string) {
+  const picked = new Set(items),
+    covered = new Set<SetupId>()
+  const keep = <E extends Tool>(k: 'pkg' | 'npm' | 'bin', l: E[] = []) =>
+    l.filter((e) => {
+      const ids = setupIn({ [k]: [e.name] })
+      if (ids.some((i) => !picked.has(i))) return false
+      ids.forEach((i) => covered.add(i))
+      return true
+    })
+  const pkg = keep('pkg', was?.pkg),
+    npm = keep('npm', was?.npm),
+    bin = keep('bin', was?.bin)
+  const sk = setupKit({ items, lib: true }, name)
+  const add = <E extends Tool>(k: 'pkg' | 'npm', l: E[], more: E[] = []) => [
+    ...l,
+    ...more.filter((e) => !setupIn({ [k]: [e.name] }).every((i) => covered.has(i))),
+  ]
+  const p = add('pkg', pkg, sk.manifest.tools?.pkg),
+    n = add('npm', npm, sk.manifest.tools?.npm)
+  const tools = { ...(p.length && { pkg: p }), ...(n.length && { npm: n }), ...(bin.length && { bin }) }
+  return { tools, install: sk.install }
+}
+// install.sh written by hand (not setupKit's): a save keeps it, so a tool that needs it cannot be picked.
+export const ownInstall = (d: KitDraft) => !!d.was.install && !d.was.install.startsWith('# duckdock setup kit')
+const sameSet = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x) => b.includes(x))
+
+// The draft saved: one kit.edit from show's version on the kits' source src, each capture's merge in it. k: the kit as
+// shown. caps: what to capture (a new kit's first went into its put).
+export async function saveDraft(
+  call: Call,
+  src: string,
+  k: Pick<LibraryKit, 'name' | 'title' | 'description' | 'agents'>,
+  show: Pick<KitShow, 'version' | 'manifest'>,
+  d: KitDraft,
+  caps = capturesOf(d),
+) {
+  const merges: string[] = []
+  for (const c of caps) merges.push(await relay(call, src, k.name, c))
   const title = d.title.trim(),
     desc = d.desc.trim()
-  return call(src, 'kit.edit', {
+  // tools changed: [tools] again, and install.sh too where setupKit wrote it (a hand-written one stays)
+  const tools = !sameSet(d.items, d.was.items) && toolsWith(show.manifest.tools, d.items, k.name)
+  const own = !ownInstall(d)
+  const sh = tools && own && tools.install !== d.was.install ? tools.install : undefined
+  const put = { ...d.put, ...(sh && { 'install.sh': sh }) }
+  const drop = [...d.drop, ...(tools && own && d.was.install && !tools.install ? ['install.sh'] : [])]
+  const plugins = JSON.stringify(d.plugins) !== JSON.stringify(show.manifest.plugins ?? [])
+  const edit: Params<'kit.edit'> = {
     name: k.name,
     base: show.version,
     ...(title !== (k.title ?? '') && { title: title || null }),
     ...(desc !== (k.description ?? '') && { description: desc || null }),
     ...(d.agents.join() !== k.agents.join() && { agents: d.agents }),
-    ...(d.drop.length && { drop: d.drop }),
+    ...(drop.length && { drop }),
     ...(d.dropMcp.length && { dropMcp: d.dropMcp }),
     ...(d.take.length && { take: d.take }),
-    ...(merge && { merge }),
-    ...(Object.keys(d.put).length && {
-      put: Object.entries(d.put).map(([path, v]) => ({ path, data: enc(v), x: path === 'install.sh' })),
+    ...(merges.length && { merge: merges }),
+    ...(tools && { tools: tools.tools }),
+    ...(plugins && { plugins: d.plugins }),
+    ...(Object.keys(put).length && {
+      put: Object.entries(put).map(([path, v]) => ({ path, data: enc(v), x: path === 'install.sh' })),
     }),
-  })
+  }
+  if (Object.keys(edit).length === 2) return null // nothing changed
+  return call(src, 'kit.edit', edit)
+}
+
+// A new kit: its first capture (none: an empty one on the reading host) put from pack, then the rest of the draft.
+export async function saveNew(call: Call, src: string, name: string, d: KitDraft) {
+  const [first = { host: d.read, agent: d.agents[0] ?? 'claude', picks: NO_PICKS, market: [] }, ...caps] = capturesOf(d)
+  const title = d.title.trim(),
+    desc = d.desc.trim()
+  const head = { ...(title !== name && { title }), ...(desc && { description: desc }), agents: d.agents }
+  const token = await relay(call, src, name, first, head)
+  const k = await call(src, 'kit.put', { token, from: 'pack' })
+  const show = { version: k.version, manifest: {} }
+  return (await saveDraft(call, src, k, show, { ...d, title: k.title ?? '', desc: k.description ?? '' }, caps)) ?? k
 }

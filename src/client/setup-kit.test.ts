@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { kitOf, manifestToml } from '../kit.ts'
+import { kitOf, kitTools, manifestToml } from '../kit.ts'
 import { SETUP_ITEMS, type SetupId, setupIn, setupKit } from './setup-kit.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'dd-setup-kit-'))
@@ -22,7 +22,14 @@ const asKit = (k: ReturnType<typeof setupKit>) =>
 test('the whole catalog makes a kit that kitOf and sh accept', () => {
   const k = setupKit({ items: Object.keys(SETUP_ITEMS) as SetupId[], sudo: true }, 'box-setup')
   const kit = asKit(k)
-  expect(kit.manifest.tools?.npm).toEqual([{ name: '@colbymchenry/codegraph', cmd: 'codegraph' }])
+  expect(kit.manifest.tools?.npm).toEqual([
+    { name: '@colbymchenry/codegraph', cmd: 'codegraph' },
+    { name: 'agent-browser' },
+    { name: 'typescript-language-server' },
+    { name: 'pyright' },
+  ])
+  // the editor reads a kit's picks back: [tools] by name, install.sh's by its # installs line
+  expect(setupIn(kitTools(kit.manifest), k.install)).toEqual(k.items)
   expect(kit.manifest.tools?.pkg?.map((t) => t.name)).not.toContain('build-essential') // a dnf host has none
   writeFileSync(join(dir, 'all.sh'), k.install!)
   expect(Bun.spawnSync(['sh', '-n', join(dir, 'all.sh')]).exitCode).toBe(0)
@@ -30,6 +37,14 @@ test('the whole catalog makes a kit that kitOf and sh accept', () => {
   const plain = setupKit({ items: ['tmux', 'jq'] }, 'plain')
   expect(plain.install).toBeNull()
   expect(asKit(plain).manifest.tools?.pkg?.map((t) => t.name)).toEqual(['git', 'tmux', 'jq'])
+  // a library kit's: no git of its own, its plugins as [[plugins]]
+  const plugins = [{ agent: 'claude' as const, name: 'superpowers', marketplace: 'claude-plugins-official' }]
+  const lib = asKit(setupKit({ items: ['jq'], lib: true, plugins, head: { agents: ['claude'] } }, 'lib'))
+  expect([lib.manifest.tools?.pkg, lib.manifest.plugins, lib.manifest.agents]).toEqual([
+    [{ name: 'jq' }],
+    plugins,
+    ['claude'],
+  ])
 })
 
 // Catches a pick that installs without what it runs on, and floorplan's install failing on a host without claude.

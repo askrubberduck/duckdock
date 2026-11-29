@@ -49,6 +49,10 @@ export interface AgentTraits {
   // Where a kit's parts go (hostd/kits.ts): its dir (env: the variable naming it, from the host env; else dir under
   // $HOME) and each part's folder in it; null: a kit puts no file there (its instructions still reach the chats).
   kit: { env: string | null; dir: string; skills: string; agents?: string; commands?: string } | null
+  // Its plugins (kit.toml [[plugins]], hostd/kit-run.ts): its CLI's argv to add a marketplace (null: it has none; it
+  // takes Claude's) and to install plugin@marketplace; dir: install takes the plugin's folder, not plugin@marketplace.
+  // null: no plugins (its kit parts still go as files).
+  plugins: { add: string[] | null; install: string[]; dir?: true } | null
 }
 
 export const AGENT_TRAITS = {
@@ -73,6 +77,7 @@ export const AGENT_TRAITS = {
     rootBypass: 'IS_SANDBOX',
     key: { env: 'ANTHROPIC_API_KEY', secret: 'CLAUDE_API_KEY' },
     kit: { env: 'CLAUDE_CONFIG_DIR', dir: '.claude', skills: 'skills', agents: 'agents', commands: 'commands' },
+    plugins: { add: ['claude', 'plugin', 'marketplace', 'add'], install: ['claude', 'plugin', 'install'] },
   },
   codex: {
     exe: 'codex',
@@ -96,6 +101,7 @@ export const AGENT_TRAITS = {
     key: { env: 'CODEX_API_KEY', secret: 'CODEX_API_KEY' }, // codex's own: a host's OPENAI_API_KEY for other tools moves no chat
     // Its user skills are $HOME/.agents/skills, whatever CODEX_HOME says (learn.chatgpt.com/docs/build-skills).
     kit: { env: null, dir: '.agents', skills: 'skills' },
+    plugins: { add: ['codex', 'plugin', 'marketplace', 'add'], install: ['codex', 'plugin', 'add'] },
   },
   // homeEnv is its config dir; its history is under $XDG_DATA_HOME/opencode (usage-scan.ts vendorData).
   opencode: {
@@ -126,6 +132,7 @@ export const AGENT_TRAITS = {
       agents: 'agents',
       commands: 'commands',
     },
+    plugins: null, // its plugins are npm modules in opencode.json, no marketplace
   },
   // homeEnv is read off the agy binary's strings: no Antigravity doc names a home variable, and agy 1.5.2 keeps its
   // login and conversations in ~/.gemini/antigravity-cli whatever ANTIGRAVITY_APP_DATA_DIR says (tried), so for agy
@@ -150,7 +157,10 @@ export const AGENT_TRAITS = {
     needsV2: false,
     rootBypass: null,
     key: { env: 'GEMINI_API_KEY', secret: 'GEMINI_API_KEY' },
-    kit: null,
+    // agy's global customizations (its builtin agy-customizations skill): ~/.gemini/config/skills/<name>/SKILL.md.
+    kit: { env: null, dir: '.gemini/config', skills: 'skills' },
+    // agy plugin install takes a folder (a Claude plugin's too); it has no marketplace of its own
+    plugins: { add: null, install: ['agy', 'plugin', 'install'], dir: true },
   },
 } satisfies Record<AgentKind, AgentTraits>
 
@@ -159,6 +169,8 @@ export const isAgent = (t: string): t is AgentKind => Object.hasOwn(AGENT_TRAITS
 
 // The agents a kit installs for (kit.toml agents): those it puts files for.
 export const KIT_AGENTS = (Object.keys(AGENT_TRAITS) as AgentKind[]).filter((a) => AGENT_TRAITS[a].kit)
+// The agents a kit installs plugins for (kit.toml [[plugins]]).
+export const PLUGIN_AGENTS = (Object.keys(AGENT_TRAITS) as AgentKind[]).filter((a) => AGENT_TRAITS[a].plugins)
 
 // Whether a queued message can be sent right now: either the agent accepts mid-turn steering or no turn is running.
 export const canSteerQueued = (s: Pick<Session, 'agent' | 'status'>) =>

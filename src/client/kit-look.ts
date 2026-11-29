@@ -145,13 +145,22 @@ export const kitNeeds = (l: KitHostLook) =>
   ['conflicts', 'secrets', 'approve', 'password', 'failed', 'unknown'].includes(l.k)
 
 // A kit's tool or its install.sh on a host (the wizard's kit rows, Settings › Kits' host row, the TUI's kits): its
-// word, its colour role, and its time: an ended install's as text, a running one's start for an Elapsed (from).
-export function kitToolLook(x: { state: KitTool['state'] | KitScript['state']; at?: number; ms?: number }): {
+// word, its colour role, and its time: an ended install's as text, a running one's start for an Elapsed (from). A
+// plugin not installed waits for its agent's CLI on the host.
+export function kitToolLook(x: {
+  state: KitTool['state'] | KitScript['state']
+  at?: number
+  ms?: number
+  kind?: KitTool['kind']
+  agent?: KitTool['agent']
+}): {
   role: Role
   word: string
   time?: string
   from?: number
 } {
+  if (x.kind === 'plugin' && x.state === 'missing')
+    return { role: 'warn', word: t('kits.tool.needscli', { agent: x.agent ?? '' }) }
   const role: Role =
     x.state === 'ok'
       ? 'ok'
@@ -192,6 +201,7 @@ export function lineDiff(a: string, b: string): { op: ' ' | '-' | '+'; line: str
 const execText = (x: KitExec | null) => [
   ...(x?.pkg ?? []).map((p) => `pkg ${p.name}`),
   ...(x?.npm ?? []).map((p) => `npm ${p.name}`),
+  ...(x?.plugins ?? []).map((p) => `plugin: ${p.name}@${p.marketplace} (${p.agent})`),
   ...(x?.bin ?? []).map((b) => `bin ${b.name} ${b.url} ${Object.keys(b.sha256).join(' ')}`),
   ...Object.entries(x?.mcp ?? {}).map(
     ([n, m]) => `mcp ${n}: ${[m.command, ...(m.args ?? [])].join(' ')} repos ${m.repos.join(', ')}`,

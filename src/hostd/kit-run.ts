@@ -1,6 +1,7 @@
 // What a kit runs on this host once its files are placed (hostd/kits.ts): its [tools] (packages by name through the
-// host's manager, npm's, binaries from a URL checked by sha256 into ~/.local/bin) and then its install.sh. A tool
-// present (which cmd) is not installed again. install.sh runs once per sha256: kit_runs keeps it; a run cut by a
+// host's manager, npm's, binaries from a URL checked by sha256 into ~/.local/bin), its [[plugins]] through their
+// agents' CLIs (hostd/marketplaces.ts says which are there), and then its install.sh. A tool present (which cmd) is
+// not installed again. install.sh runs once per sha256: kit_runs keeps it; a run cut by a
 // stop is unknown at the next start, and only kit.rerun runs it again. Output goes through redactStream into a log
 // of the last KIT_LOG bytes per kit. A run is an op of the host's one queue (hostd/host-ops.ts): it waits behind an
 // install, and a long npm or apt keeps the next apply waiting meanwhile.
@@ -21,16 +22,21 @@ import {
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
 import { MANAGERS, type Manager, npmArgv, pkgArgv, pkgTermArgv } from '../install-argv.ts'
 import { type Kit, sha256 } from '../kit.ts'
-import { KIT_LOG, type KitScript, type KitTool } from '../protocol.ts'
+import { type AgentKind, KIT_LOG, type KitScript, type KitTool } from '../protocol.ts'
 import { binDir, exec as run, kill, runPath, sys, userHome as user } from './host-ops.ts'
+import type { Marketplaces } from './marketplaces.ts'
 import { table } from './schema.ts'
 
 type Run = { kit: string; sha: string; state: KitScript['state']; code: number | null; at: number }
 type Bin = { kit: string; name: string; path: string; sha: string; dl: string }
 const PKG_MS = 15 * 60_000 // a package's install at most
 const SCRIPT_MS = 30 * 60_000 // install.sh at most
+// A tool's key in a run's states: a plugin's by its agent too (claude's and codex's askrubberduck@askrubberduck).
+const keyOf = (x: Pick<KitTool, 'kind' | 'name' | 'agent'>) =>
+  x.agent ? `${x.kind}:${x.agent}:${x.name}` : `${x.kind}:${x.name}`
 
 // A tool's state, the first rule that matches. host: what is on the host (ok, missing, conflict); run: what this hostd's
 // runs keep of it (none: no run touched it).
@@ -55,6 +61,8 @@ export function createKitRun(o: {
   env: (secrets: string[]) => { env: Record<string, string>; secrets: Record<string, string> }
   lines: (extra: Record<string, string>) => [string, string][]
   changed: () => void
+  plugins: Pick<Marketplaces, 'cli' | 'present' | 'listed' | 'connected' | 'pluginDir' | 'refresh'>
+  on: (a: AgentKind) => boolean // the agent is on for this host (agentOn): its plugins go
 }) {
   table(
     o.raw,
@@ -194,11 +202,13 @@ export function createKitRun(o: {
   }
 
   const tools = (kit: Kit) => kit.manifest.tools ?? {}
+  const plugins = (kit: Kit) => (kit.manifest.plugins ?? []).filter((p) => o.on(p.agent))
+  const idOf = (p: { name: string; marketplace: string }) => `${p.name}@${p.marketplace}`
   // Each tool's state: what this hostd's runs keep of it (busy) over what is on the host, by toolLook.
   function toolsOf(name: string, kit: Kit): KitTool[] {
     const t = tools(kit),
       mem = busy.get(name)
-    const pick = (x: KitTool) => toolLook(x, mem?.get(`${x.kind}:${x.name}`))
+    const pick = (x: KitTool) => toolLook(x, mem?.get(keyOf(x)))
     return [
       ...(t.pkg ?? []).map((p): KitTool => ({
         kind: 'pkg',
@@ -211,13 +221,20 @@ export function createKitRun(o: {
         state: has(p.cmd ?? p.name) ? 'ok' : 'missing',
       })),
       ...(t.bin ?? []).map((b): KitTool => ({ kind: 'bin', name: b.name, state: binState(name, b).state })),
+      // its agent's CLI not here: missing, and no run installs it (the clients say it needs that CLI)
+      ...plugins(kit).map((p): KitTool => ({
+        kind: 'plugin',
+        name: idOf(p),
+        agent: p.agent,
+        state: o.plugins.present(p.agent, p.name, p.marketplace) ? 'ok' : 'missing',
+      })),
     ].map(pick)
   }
   // A tool's new state: running takes its start (at), an end its time (ms). Each but queued goes to the clients at
   // once: an end shows before the next tool starts.
   const mark = (name: string, x: KitTool) => {
     const m = busy.get(name) ?? (busy.set(name, new Map()), busy.get(name)!)
-    const key = `${x.kind}:${x.name}`,
+    const key = keyOf(x),
       at = m.get(key)?.at,
       now = Date.now()
     m.set(key, x.state === 'running' ? { ...x, at: now } : x.state === 'queued' || !at ? x : { ...x, at, ms: now - at })
@@ -225,22 +242,26 @@ export function createKitRun(o: {
   }
 
   // A queued tool its turn passes by (there by now, or a file not the kit's in its place): what the host has shows.
-  const pass = (name: string, kind: KitTool['kind'], tool: string) => {
+  const pass = (name: string, x: Pick<KitTool, 'kind' | 'name' | 'agent'>) => {
     const m = busy.get(name)
-    if (m?.get(`${kind}:${tool}`)?.state === 'queued') (m.delete(`${kind}:${tool}`), o.changed())
+    if (m?.get(keyOf(x))?.state === 'queued') (m.delete(keyOf(x)), o.changed())
   }
 
   // retry: the tools the last run failed (by kind:name), installed again even with a command there
   async function install(name: string, kit: Kit, retry: ReadonlySet<string>) {
     const t = tools(kit)
     const env = o.env(kit.manifest.secrets ?? [])
+    for (const a of new Set(plugins(kit).map((p) => p.agent))) await o.plugins.refresh(a)
     // Each tool not there waits for its turn, shown at once.
-    const wait = toolsOf(name, kit).filter((x) => x.state === 'missing' || retry.has(`${x.kind}:${x.name}`))
-    for (const x of wait) mark(name, { kind: x.kind, name: x.name, state: 'queued' })
+    const wait = toolsOf(name, kit).filter(
+      (x) => (x.state === 'missing' || retry.has(keyOf(x))) && !(x.agent && !o.plugins.cli(x.agent)),
+    )
+    for (const x of wait)
+      mark(name, { kind: x.kind, name: x.name, ...(x.agent && { agent: x.agent }), state: 'queued' })
     if (wait.length) o.changed()
     for (const p of t.pkg ?? []) {
       if (has(p.cmd ?? p.name) && !retry.has(`pkg:${p.name}`)) {
-        pass(name, 'pkg', p.name)
+        pass(name, { kind: 'pkg', name: p.name })
         continue
       }
       const x: KitTool = { kind: 'pkg', name: p.name, state: 'running' }
@@ -271,7 +292,7 @@ export function createKitRun(o: {
     }
     for (const p of t.npm ?? []) {
       if (has(p.cmd ?? p.name) && !retry.has(`npm:${p.name}`)) {
-        pass(name, 'npm', p.name)
+        pass(name, { kind: 'npm', name: p.name })
         continue
       }
       const x: KitTool = { kind: 'npm', name: p.name, state: 'running' }
@@ -284,7 +305,7 @@ export function createKitRun(o: {
     for (const b of t.bin ?? []) {
       const s = binState(name, b).state
       if (s !== 'missing') {
-        pass(name, 'bin', b.name)
+        pass(name, { kind: 'bin', name: b.name })
         continue
       }
       mark(name, { kind: 'bin', name: b.name, state: 'running' })
@@ -292,6 +313,34 @@ export function createKitRun(o: {
         () => mark(name, { kind: 'bin', name: b.name, state: 'ok' }),
         (e: Error) => (say(name, `${e.message}\n`), mark(name, { kind: 'bin', name: b.name, state: 'failed' })),
       )
+    }
+    // A plugin through its agent's CLI: its marketplace added first when the CLI lacks it and the kit names a source,
+    // then plugin@marketplace (agy: the plugin's folder, from the marketplace's copy) installed.
+    for (const p of plugins(kit)) {
+      const x: KitTool = { kind: 'plugin', name: idOf(p), agent: p.agent, state: 'running' },
+        cli = o.plugins.cli(p.agent)
+      if (cli) await o.plugins.listed(p.agent)
+      if (!cli || (o.plugins.present(p.agent, p.name, p.marketplace) && !retry.has(keyOf(x)))) {
+        pass(name, x)
+        continue
+      }
+      mark(name, x)
+      const tr: NonNullable<AgentTraits['plugins']> = AGENT_TRAITS[p.agent].plugins!
+      const step = (argv: string[]) => exec(name, [cli, ...argv.slice(1)], user(), env.env, env.secrets, PKG_MS)
+      let ok = true
+      if (tr.add && p.source && !(await o.plugins.connected(p.agent)).some((m) => m.name === p.marketplace))
+        ok = (await step([...tr.add, p.source])) === 0
+      const target = !ok
+        ? null
+        : tr.dir
+          ? await o.plugins
+              .pluginDir(p.agent, p.marketplace, p.source, p.name)
+              .then((x) => x.dir)
+              .catch((e: Error) => (say(name, `${e.message}\n`), null))
+          : x.name
+      ok = !!target && (await step([...tr.install, target])) === 0
+      await o.plugins.refresh(p.agent)
+      mark(name, { ...x, state: ok && o.plugins.present(p.agent, p.name, p.marketplace) ? 'ok' : 'failed' })
     }
     // A binary that left the kit, unchanged since it wrote it: gone.
     for (const r of q.bins.all(name)) if (!(t.bin ?? []).some((b) => b.name === r.name)) dropBin(r)
@@ -338,8 +387,9 @@ export function createKitRun(o: {
           ?.forEach((x) => (x.state === 'queued' || x.state === 'running') && mark(name, { ...x, state: 'failed' }))
         throw e
       })
-      // install.sh after its tools only: one that is not there yet waits (the terminal's rerun runs it then).
-      const ok = toolsOf(name, kit).every((x) => x.state === 'ok')
+      // install.sh after its tools only: one that is not there yet waits (the terminal's rerun runs it then). A plugin
+      // whose agent's CLI is not here waits for nothing: no run of this host installs it.
+      const ok = toolsOf(name, kit).every((x) => x.state === 'ok' || (!!x.agent && !o.plugins.cli(x.agent)))
       if (ok) await script(name, kit, force)
       else say(name, 'install.sh waits for its tools\n')
       o.changed()

@@ -5,12 +5,14 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
 import type { CheckStep } from '../client/deploy.ts'
+import { type KitDraft, toggleHostSkill } from '../client/kit-edit.ts'
 import { createMockClient, mockLimits } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { encodeKit, readKit } from '../kit.ts'
 import { all, settle } from './factory-harness.tsx'
 import type { Checks } from './hostform.tsx'
+import { KitEditor } from './kit-editor.tsx'
 import { text } from './phone-harness.tsx'
 import { PrepHost } from './prep-host.tsx'
 import { Term } from './term.tsx'
@@ -31,7 +33,8 @@ const check: Checks = {
 
 // "From ~/.ssh/config, installation only": the system session installs the kit's packages alone (no user, sudo or
 // Tailscale step), the host is added as it is, and the setup kit goes to the library assigned to this host only,
-// approved with the exec its review showed.
+// approved with the exec its review showed. A skill ticked in the kit editor is captured where it was read (here: the
+// host is not added yet) and goes into the kit by one edit before the approval.
 test('Prepare server, installation only: packages, add, then the kit put for this host and approved', async () => {
   state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
   const sent: unknown[][] = [],
@@ -41,7 +44,9 @@ test('Prepare server, installation only: packages, add, then the kit put for thi
       sent.push([host, m, p])
       if (m === 'kit.list') return { dir: '/k', kits: [] }
       if (m === 'blob.write') return { token: 'tk' }
-      if (m === 'kit.put') return { name: 'staging-setup' }
+      if (m === 'blob.read') return { data: '', eof: true }
+      if (m === 'kit.put') return { name: 'staging-setup', version: 'v1' }
+      if (m === 'kit.capture') return { token: 'cap' }
       if (m === 'kit.review') return { name: 'staging-setup', from: null, to: { exec: 'e'.repeat(64) } }
       return {}
     },
@@ -71,6 +76,9 @@ test('Prepare server, installation only: packages, add, then the kit put for thi
   const r = await testRender(<Host />, { width: 20, height: 2 })
   await settle(r)
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
+  await act(async () =>
+    find((e) => e.type === KitEditor)!.props.set((d: KitDraft) => toggleHostSkill(d, 'claude', 'review')),
+  )
   await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
   await settle(r)
   expect(sent.find((x) => x[0] === 'prep')).toEqual([
@@ -89,6 +97,12 @@ test('Prepare server, installation only: packages, add, then the kit put for thi
   )
   expect(kitCalls).toEqual([
     ['local', 'kit.put', { token: 'tk', from: 'pack', hosts: ['staging'], own: true }],
+    [
+      'local',
+      'kit.capture',
+      { agent: 'claude', name: 'staging-setup', skills: ['review'], subagents: [], commands: [], mcp: [] },
+    ],
+    ['local', 'kit.edit', { name: 'staging-setup', base: 'v1', merge: ['tk'] }],
     ['local', 'kit.review', { name: 'staging-setup' }],
     ['local', 'kit.approve', { name: 'staging-setup', exec: 'e'.repeat(64) }],
   ])

@@ -81,6 +81,7 @@ export type Pop = { up?: Pop } & (
         | 'archive'
         | 'kits'
         | 'kitEdit'
+        | 'kitSec'
         | 'kitPick'
         | 'env'
         | 'permissions'

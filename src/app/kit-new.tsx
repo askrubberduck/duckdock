@@ -1,20 +1,18 @@
 /** @jsxImportSource react */
 // The kits page's dialogs. Import: a .ddkit read first (kit.put dry), with what it would replace and what in it looks
-// like a key, then put (from import), or under another name. New kit: a host's agent's skills, agents and commands
-// (kit.capturable), captured there (kit.capture), relayed and put on the source (from pack: a key refuses it).
+// like a key, then put (from import), or under another name. Edit and New kit: the kit editor (kit-editor.tsx), saved
+// by src/client/kit-edit.ts (a new kit: captured on the reading host, put from pack, then edited).
 import { useEffect, useState } from 'react'
 
-import { KIT_AGENTS } from '../agents.ts'
 import { download, uploaded } from '../client/attach.ts'
-import { captureHosts, NO_PICKS, type Picks } from '../client/kit-edit.ts'
+import { captureHosts, dec, draftOf, type KitDraft, newDraft, saveDraft, saveNew } from '../client/kit-edit.ts'
 import { kitSlug } from '../client/kit-look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentKind, LibraryKit, Result } from '../protocol.ts'
-import { PartPicker, useCapturable } from './kit-edit.tsx'
+import type { KitShow, LibraryKit, Result } from '../protocol.ts'
+import { KitEditor, KitSide, usePreview } from './kit-editor.tsx'
 import { Err, useSave, type WsClient } from './settings-kit.tsx'
-import { Seg } from './ui/menu.tsx'
-import { Dialog } from './ui/ui.tsx'
+import { Dialog, IconButton } from './ui/ui.tsx'
 
 const short = (v: string) => v.slice(0, 4)
 type Call = Pick<WsClient, 'call'>
@@ -139,113 +137,133 @@ export function KitImport({
   )
 }
 
-export function KitNew({
+// Settings › Kits' Edit (kit: a library kit, kit.show first) and New kit (none): the kit editor in a dialog, its
+// preview beside it. A new kit's name is its title's slug; it takes no name in the library.
+export function KitEdit({
   client,
   src,
-  taken,
+  kit,
+  lib,
   close,
   done,
 }: {
-  client: Call
+  client: Pick<WsClient, 'call' | 'setupKit'>
   src: string
-  taken: string[] // the library's names: a new kit takes none of them
+  kit: LibraryKit | null
+  lib: LibraryKit[]
   close: () => void
   done: (name: string) => void
 }) {
   const hosts = captureHosts(state.hosts)
-  const [host, setHost] = useState(hosts.includes('local') ? 'local' : (hosts[0] ?? ''))
-  const [agent, setAgent] = useState<AgentKind>('claude')
-  const what = useCapturable(client, host, agent)
-  const [pick, setPick] = useState<Picks>(NO_PICKS)
-  const [kitAgents, setKitAgents] = useState<AgentKind[]>([...KIT_AGENTS])
-  const [name, setName] = useState('')
+  const read = hosts.includes('local') ? 'local' : (hosts[0] ?? '')
+  const [show, setShow] = useState<KitShow>()
+  const [d, setD] = useState<KitDraft | null>(() => (kit ? null : newDraft(read)))
   const s = useSave()
-  const slug = kitSlug(name)
-  const go = () =>
-    s.go(async () => {
-      if (taken.includes(slug)) throw new Error(t('kits.newTaken', { name: slug }))
-      const b = await client.call(host, 'kit.capture', {
-        agent,
-        name: slug,
-        ...(name.trim() !== slug && { title: name.trim() }),
-        agents: kitAgents,
-        skills: pick.skills,
-        subagents: pick.agents,
-        commands: pick.commands,
-        mcp: pick.mcp,
+  useEffect(() => {
+    if (kit)
+      void s.go(async () => {
+        const sh = await client.call(src, 'kit.show', { name: kit.name })
+        const install = sh.files.some((f) => f.path === 'install.sh')
+          ? dec((await client.call(src, 'kit.file', { name: kit.name, path: 'install.sh' })).data)
+          : null
+        setShow(sh)
+        setD(draftOf(kit, sh, read, install))
       })
-      const parts = await download((...x) => client.call(...x), host, b.token)
-      const data = new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()).toBase64()
-      const up = await uploaded((...x) => client.call(...x), src, { files: [{ name: 'kit', data }] })
-      const k = await client.call(src, 'kit.put', { token: up.files![0]!.token, from: 'pack' })
-      done(k.name)
+  }, [])
+  const call = client.call.bind(client)
+  const slug = kit ? kit.name : kitSlug(d?.title ?? '')
+  const title = d?.title.trim() ?? ''
+  const preview = usePreview(
+    client,
+    {
+      items: d?.items ?? [],
+      lib: true,
+      plugins: d?.plugins ?? [],
+      head: {
+        ...(title && title !== slug && { title }),
+        ...(d?.desc.trim() && { description: d.desc.trim() }),
+        agents: d?.agents ?? [],
+      },
+    },
+    slug || 'kit',
+    !!d,
+  )
+  const save = () =>
+    s.go(async () => {
+      if (!kit && lib.some((k) => k.name === slug)) throw new Error(t('kits.newTaken', { name: slug }))
+      const k = kit ? await saveDraft(call, src, kit, show!, d!) : await saveNew(call, src, slug, d!)
+      done(k?.name ?? slug)
       close()
     })
+  const head = d && (
+    <div className="hf">
+      <label htmlFor="ke-n">{t('kits.newName')}</label>
+      <input
+        id="ke-n"
+        value={d.title}
+        placeholder={kit?.name ?? 'vk-base'}
+        aria-label={t('kits.newName')}
+        onChange={(e) => {
+          const v = e.target.value
+          setD((x) => x && { ...x, title: v })
+        }}
+      />
+      <small className="dim mono">
+        {kit
+          ? t('kits.editFile', { file: `${kit.name}.ddkit` })
+          : slug
+            ? t('kits.newFile', { file: `${slug}.ddkit` })
+            : t('kits.newNoFile')}
+      </small>
+    </div>
+  )
   return (
     <Dialog
-      className="kit-new"
+      className="add-host prep kit-ed"
+      aria-labelledby="ke-t"
       onClose={close}
     >
-      <h3>{t('kits.newTitle')}</h3>
-      <div className="field">
-        <label>{t('kits.newName')}</label>
-        <input
-          className="mono"
-          value={name}
-          placeholder="vk-base"
-          aria-label={t('kits.newName')}
-          onChange={(e) => setName(e.target.value)}
-        />
+      <div className="dlg-head">
+        <h3 id="ke-t">
+          {kit ? t('kits.editTitle', { name: kit.title ?? kit.name }) : t('kits.newTitle')}
+          <span className="grow" />
+          <IconButton
+            icon="x"
+            label={`${t('settings.close')} (esc)`}
+            onClick={close}
+          />
+        </h3>
+        <div className="dlg-row">
+          <span className="dlg-src">{kit ? t('kits.editFile', { file: `${kit.name}.ddkit` }) : t('ke.newSrc')}</span>
+        </div>
       </div>
-      {!!name.trim() && (
-        <p className="dim small mono">{slug ? t('kits.newFile', { file: `${slug}.ddkit` }) : t('kits.newNoFile')}</p>
-      )}
-      <div className="field">
-        <label>{t('kits.newHost')}</label>
-        <Seg
-          name="kit-new-host"
-          value={host}
-          onChange={(h) => (setHost(h), setPick(NO_PICKS))}
-          options={hosts.map((h) => ({ value: h, label: h }))}
-        />
+      <div className="prep-grid ke-grid">
+        <div className="prep-main">
+          {d && (
+            <KitEditor
+              client={client}
+              src={src}
+              d={d}
+              set={(f) => setD((x) => x && f(x))}
+              head={head}
+              name={slug}
+              kit={kit ?? undefined}
+              show={show}
+              others={lib.filter((k) => k.name !== kit?.name)}
+              hosts={hosts}
+            />
+          )}
+          <Err e={s.err} />
+        </div>
+        <aside className="prep-side">
+          <KitSide
+            preview={preview}
+            plugins={d?.plugins ?? []}
+          >
+            <small className="help">{t('kits.editHint')}</small>
+          </KitSide>
+        </aside>
       </div>
-      <div className="field">
-        <label>{t('kits.newAgent')}</label>
-        <Seg
-          name="kit-new-agent"
-          value={agent}
-          onChange={(a) => (setAgent(a), setPick(NO_PICKS))}
-          options={KIT_AGENTS.map((a) => ({ value: a, label: a }))}
-        />
-      </div>
-      {what && <p className="dim small mono">{what.dir}</p>}
-      {what && (
-        <PartPicker
-          names={{ skills: what.skills, agents: what.agents, commands: what.commands, mcp: what.mcp }}
-          sel={pick}
-          set={setPick}
-        />
-      )}
-      <div className="field">
-        <label>{t('kits.newFor')}</label>
-        <span className="kit-pick">
-          {KIT_AGENTS.map((a) => (
-            <label
-              key={a}
-              className="check"
-            >
-              <input
-                type="checkbox"
-                checked={kitAgents.includes(a)}
-                onChange={(e) => setKitAgents((x) => (e.target.checked ? [...x, a] : x.filter((y) => y !== a)))}
-              />{' '}
-              {a}
-            </label>
-          ))}
-        </span>
-      </div>
-      <p className="dim small">{t('kits.newHint')}</p>
-      <Err e={s.err} />
       <div className="actions">
         <button
           type="button"
@@ -257,10 +275,10 @@ export function KitNew({
         <button
           type="button"
           className="primary"
-          disabled={!slug || !host || !kitAgents.length}
-          onClick={() => void go()}
+          disabled={!d || !d.agents.length || !slug || s.busy}
+          onClick={() => void save()}
         >
-          {t('kits.newGo')}
+          {t(kit ? 'kits.save' : 'kits.newGo')}
         </button>
       </div>
     </Dialog>
