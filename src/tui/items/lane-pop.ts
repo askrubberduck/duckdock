@@ -19,7 +19,7 @@ import { type SetPop, type Run, type Pop } from './pop.ts'
 export type Lists = { h: string; r: Result<'factory.list'> }[]
 export type Line = { host: string; project: ProjectId }
 export type LaneActions = Pick<TicketOps, 'showTicket' | 'toLine' | 'editTicket' | 'saveLinks' | 'roundsOf'> & {
-  openLink: (u: string, kind: LinkKind) => void
+  openLink: (u: string, kind: LinkKind, at?: string) => void
   tabTo: Nav['tabTo']
   setPop: SetPop
   call: Client['call']
@@ -61,6 +61,7 @@ export function lanePop(
   const f = itemOf(lists, k)
   const i = f?.i,
     host = f?.h ?? '',
+    tHost = host || line?.host, // the ticket's host: its item's, else its line's
     again = () => showTicket(k, origin, start, line, { up })
   const toLineKey = line && readLabs().includes('factory') && !onLineOf(i) ? () => run(toLine(line, k)) : undefined // free to go on (factory.enqueue's rule)
   const lane: LaneData = {
@@ -163,7 +164,7 @@ export function lanePop(
       })
     },
     // $VISUAL on a host (the item's, else the line's, else the first connected) on the ticket as one file
-    e: () => editTicket(host || line?.host || connectedHosts()[0], v, origin).then(again),
+    e: () => editTicket(tHost || connectedHosts()[0], v, origin).then(again),
     // its links as a menu: enter on one removes it; the last two rows add one, asking for its key
     l: () => {
       const has = linksOfView(v),
@@ -260,7 +261,7 @@ export function lanePop(
       .filter(Boolean)
       .join(' · '),
     opts: {
-      o: () => openLink(v.ticket.url, 'git'),
+      o: () => openLink(v.ticket.url, 'git', tHost || c.workspaces[0]?.host.name || 'local'), // never the open chat's
       ...acts,
       ...(start && { s: start }),
       ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line) }),
