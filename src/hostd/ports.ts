@@ -10,9 +10,10 @@ import { runFile } from './proc.ts'
 
 type Listener = { pid: number; port: number; name: string; v6: boolean }
 const port = (addr: string) => Number(addr.slice(addr.lastIndexOf(':') + 1))
-const v6 = (addr: string) => addr.startsWith('[::1]:') // on ::1 alone: 127.0.0.1 does not reach it
+// on ::1 or every IPv6 address: 127.0.0.1 may not reach it, ::1 does (an IPv4 listener on the port clears it below)
+const v6 = (addr: string) => /^\[::1?\]:/.test(addr)
 // Reached on the host's loopback (its link, a forward): a loopback or every-address bind, not a LAN or tailnet one.
-const LOOPBACK = /^(127\.[\d.]+|\[::1\]|0\.0\.0\.0|\*|\[::\]|\[::ffff:127\.[\d.]+\])(%\w+)?:\d+$/
+const LOOPBACK = /^(127\.0\.0\.1|\[::1\]|0\.0\.0\.0|\*|\[::\]|\[::ffff:127\.0\.0\.1\])(%\w+)?:\d+$/
 const reached = (addr: string) => LOOPBACK.test(addr)
 
 // ss's lines: `LISTEN 0 511 127.0.0.1:5173 0.0.0.0:* users:(("node",pid=1234,fd=21))`.
