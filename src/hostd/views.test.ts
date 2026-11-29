@@ -5,7 +5,7 @@ import { symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { Project, Workspace } from '../protocol.ts'
-import { cleanup, client, repo, start, temp } from './hostd-harness.ts'
+import { cleanup, client, repo, start, temp, until } from './hostd-harness.ts'
 import { checkProject } from './settings.ts'
 
 afterEach(cleanup)
@@ -97,6 +97,32 @@ test("each view its own port: a second view, or another listener on the workspac
   } finally {
     other.stop(true)
   }
+})
+
+test("a workspace's build told to every client: its workspace building, then with the end, the end once", async () => {
+  const home = await temp(),
+    src = await repo({})
+  const s = await start(home)
+  const c = await client(s.path),
+    other = await client(s.path)
+  const p = await c.call<Project>('project.add', { path: src })
+  await c.call('settings.setLocal', { project: p.id, patch: { views: { bad: { serve: SERVE, prompt: '!exit' } } } })
+  const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+  const failed = await c.call('view.run', { workspace: w.id, name: 'bad' })
+  await until(() => other.notes.some((n) => n.method === 'view'))
+  const said = other.notes.flatMap((n) =>
+    n.method === 'view'
+      ? [n]
+      : n.method === 'workspace' && n.params.id === w.id && n.params.views
+        ? [n.params.views]
+        : [],
+  )
+  expect(said).toEqual([
+    [{ name: 'bad', state: 'building', stage: 'manual' }],
+    [failed],
+    { method: 'view', params: { at: { workspace: w.id }, v: failed } },
+  ])
+  expect((await other.call<Workspace[]>('workspace.list', {})).find((x) => x.id === w.id)!.views).toEqual([failed])
 })
 
 test("keep is never copied through a link in the view's directory", async () => {

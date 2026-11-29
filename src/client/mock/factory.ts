@@ -1305,7 +1305,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (p.verdict === 'go' && p.blockedBy?.length) Object.assign(i, { blockedBy: p.blockedBy, blocked: true })
       return i
     },
-    // A view builds at once here; its serve is the workspace's last port (else 20009).
+    // A view builds at once here, its end told as hostd's; its serve is the workspace's last port (else 20009).
     'view.run': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key),
         s = {
@@ -1314,6 +1314,11 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           stage: i ? (i.state === 'proposed' ? ('gate' as const) : ('accept' as const)) : ('manual' as const),
         }
       if (i) i.views = [...(i.views ?? []).filter((x) => x.name !== p.name), s]
+      const w = p.workspace && cx.ws(host, p.workspace)
+      if (w)
+        (Object.assign(w, { views: [...(w.views ?? []).filter((x) => x.name !== p.name), s] }),
+          cx.emit({ type: 'hosts', host }))
+      cx.emit({ type: 'view', host, at: w ? { workspace: w.id } : { project: p.project!, key: p.key! }, v: s })
       return s
     },
     'view.open': (host, p) => (

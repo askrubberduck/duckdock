@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { cp, lstat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 
-import type { AdapterFactory, AgentKind, ProjectId, ViewSettings, ViewState } from '../protocol.ts'
+import type { AdapterFactory, AgentKind, Notifications, ProjectId, ViewSettings, ViewState } from '../protocol.ts'
 import { killGroup } from './proc.ts'
 import type { Settings } from './settings.ts'
 
@@ -18,11 +18,18 @@ type Vars = { ticket: string; range: string; stage: ViewState['stage'] }
 // child: null while it starts (its port reserved already); stopped: stopped before its child was spawned.
 type Serve = { child: ChildProcess | null; port: number; ready: Promise<number>; stopped?: boolean }
 
-export function createViews(settings: Settings, adapters: (a: AgentKind) => AdapterFactory, home: string) {
+// tell: changed, a build in dir started or ended (its workspace's views moved); ended, what a build's owner says of
+// its end (server.ts, factory-line.ts), to every client.
+export function createViews(
+  settings: Settings,
+  adapters: (a: AgentKind) => AdapterFactory,
+  home: string,
+  tell: { changed: (dir: string) => void; ended: (n: Notifications['view']) => void },
+) {
   const k = (dir: string, name: string) => `${dir}\n${name}`
   const under = (at: string, dir?: string) => dir === undefined || at.startsWith(`${dir}\n`)
   // under way; stop: ends its chat now (a failure)
-  const builds = new Map<string, { p: Promise<ViewState>; stop: () => void }>()
+  const builds = new Map<string, { p: Promise<ViewState>; stop: () => void; stage: ViewState['stage'] }>()
   const last = new Map<string, ViewState>() // this hostd run's last build in a dir
   const serves = new Map<string, Serve>()
   const of = (project: ProjectId, name: string): ViewSettings => {
@@ -129,11 +136,18 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
     throw new Error(`${name}: serve did not listen on ${port} within ${viewLimits.listenMs / 1000} s`)
   }
 
+  const state = (dir: string, name: string): ViewState | undefined => {
+    const b = builds.get(k(dir, name))
+    return b ? { name, state: 'building', stage: b.stage } : last.get(k(dir, name))
+  }
   return {
-    state: (dir: string, name: string) =>
-      builds.has(k(dir, name))
-        ? { name, state: 'building' as const, stage: 'manual' as const }
-        : last.get(k(dir, name)),
+    state,
+    // Each view's in dir: its build under way, else its last.
+    inDir: (dir: string) =>
+      [...new Set([...builds.keys(), ...last.keys()])]
+        .filter((at) => under(at, dir))
+        .map((at) => state(dir, at.slice(dir.length + 1))!),
+    ended: tell.ended,
     // A gate's worktree's directory, made empty under DUCKDOCK_HOME ($TMPDIR is cleaned under a long-lived one). Named
     // gate-<project dir>-XXXXXX, the project's worktree dir name (sessions.ts), so the usage scanner can map it.
     gateDir: (project: string) => (
@@ -154,9 +168,10 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
         going = builds.get(at)
       if (going) return going.p
       const b = build(project, main, dir, name, vars)
-      const p = b.p.then((s) => (last.set(at, s), s)).finally(() => builds.delete(at))
-      builds.set(at, { p, stop: b.stop })
+      const p = b.p.then((s) => (last.set(at, s), builds.delete(at), tell.changed(dir), s)) // b.p never throws
+      builds.set(at, { p, stop: b.stop, stage: vars.stage })
       onStart?.()
+      tell.changed(dir)
       return p
     },
     // Its serve in dir, started unless its own runs or starts (that one is joined); answers once it listens. Its port

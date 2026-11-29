@@ -934,6 +934,7 @@ export interface Workspace {
   // ahead: commits since its own base (WorkspaceStatus.ahead), 0 on the base branch itself.
   diff?: { added: number; removed: number; ahead: number }
   review?: { session: SessionId; round: number; pass: boolean | null } // its latest review round (workspace.review): the reviewed chat's
+  views?: ViewState[] // the last builds of views in its dir, this hostd run's (building while one runs); absent: none ran
 }
 // code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
 export interface SetupState {
@@ -1310,6 +1311,8 @@ export interface ViewState {
   stage: 'gate' | 'accept' | 'manual'
   log?: string
 }
+// Where a view built: an item's (its gate or accept build) or a workspace's (view.run of one).
+export type ViewAt = { project: ProjectId; key: string } | { workspace: WorkspaceId }
 export const ROLE_DENIED_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'] // claude's write tools, never a role's: plan mode only asks before them
 export const MAX_ROLE_BRIEF = 4000,
   MAX_ASK = 4000,
@@ -3689,6 +3692,7 @@ export interface Notifications {
   scriptExit: { workspace: WorkspaceId; name: string; code: number | null; startedAt?: number; endedAt?: number } // hostd's clock
   usage: { agent: AgentKind; usage: AgentUsage } // the cached agent.usage after a live update
   login: { id: string; ok: boolean; error?: string } // an agent.login's end, to every client
+  view: { at: ViewAt; v: ViewState } // a view's build ended (ready or failed), to every client
   notice: { workspace: WorkspaceId; text: string } // what hostd did not do on its own, and why (autoArchiveOnMerge)
   // The project's part of factory.list changed (hostd compares after every factory.* call and every 2 s): read it again.
   factory: { project: ProjectId }

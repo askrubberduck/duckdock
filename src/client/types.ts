@@ -63,6 +63,7 @@ export type ClientUpdate =
   | ({ type: 'pending'; host: string } & Notifications['pending']) // a tool call whose input is still coming
   | ({ type: 'usage'; host: string } & Notifications['usage']) // agent.usage after a live update
   | ({ type: 'login'; host: string } & Notifications['login']) // an agent.login's end
+  | ({ type: 'view'; host: string } & Notifications['view']) // a view's build ended
   | ({ type: 'notice'; host: string; workspace: WorkspaceId | '' } & Omit<Notifications['notice'], 'workspace'>) // '': the client's own, of no workspace
   | ({ type: 'factory'; host: string } & Notifications['factory']) // read factory.list of the project again
   | ({ type: 'kits'; host: string } & Notifications['kits']) // a host's kits, or its library (kit-sync follows that)
