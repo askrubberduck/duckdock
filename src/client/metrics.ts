@@ -1,9 +1,11 @@
 // The Factory's numbers (⚙: the app's panel, the TUI's m), as sections the two frontends only render: Outcomes, Spend,
 // Quality and Autonomy a row per project shown (factory.metrics) and an all row over them when more than one shows;
-// Router and Hosts factory-wide (factory.route pooled over the projects, host.system's last LOAD_HISTORY answers).
+// Router and Hosts factory-wide (factory.route pooled over the projects, hostd's last LOAD_HISTORY loads).
 // A fact is a code, a value and its tail (an interval, never a bare percent); w: its least width in characters, so a
 // value that changes moves nothing. tone: zero (none: dims), bad (an escape, a closed PR), warn (a host hot, a week
 // near its cap).
+import { useEffect, useState } from 'react'
+
 import { t } from '../i18n/index.ts'
 import {
   FACTORY_DEFAULTS,
@@ -17,6 +19,7 @@ import {
 import { wilson } from '../stats.ts'
 import type { HostEntry } from './host-domain.ts'
 import { trimDollars } from './lane.ts'
+import { useHostsLoad } from './scope.ts'
 import { hotCause, type Loads } from './system.ts'
 import type { Client } from './types.ts'
 
@@ -59,7 +62,7 @@ export interface MetHost {
   check?: string // the key of a check running on it
 }
 
-// What the numbers are read from while they show: each host's factory.metrics and factory.route (readMetrics), and
+// What the numbers are read from while they show: each host's factory.metrics and factory.route (useMetrics), and
 // host.system's hist, its spark (the hosts domain, loadsOf); at: the last metrics read.
 export type MetricsData = {
   metrics: Record<string, FactoryMetrics[]> // by host
@@ -69,30 +72,34 @@ export type MetricsData = {
 }
 export const NO_METRICS: MetricsData = { metrics: {}, routes: {}, loads: {}, at: 0 }
 // useHostsLoad's entries as MetricsData's loads.
-export const loadsOf = (es: Record<string, HostEntry | undefined>): Loads =>
+const loadsOf = (es: Record<string, HostEntry | undefined>): Loads =>
   Object.fromEntries(Object.entries(es).flatMap(([h, e]) => (e?.load.length ? [[h, e.load]] : [])))
 const METRICS_MS = 5000
-// Read each of hosts()' metrics and route now and every METRICS_MS into set; its stop.
-export function readMetrics(
-  call: Client['call'],
-  hosts: () => string[],
-  set: (f: (m: MetricsData) => MetricsData) => void,
-) {
-  let live = true
-  const read = () =>
-    hosts().forEach((h) => {
-      call(h, 'factory.metrics', {}).then(
-        (r) => live && set((x) => ({ ...x, metrics: { ...x.metrics, [h]: r }, at: Date.now() })),
-        () => {},
-      )
-      call(h, 'factory.route', {}).then(
-        (r) => live && set((x) => ({ ...x, routes: { ...x.routes, [h]: r } })),
-        () => {},
-      )
-    })
-  read()
-  const timer = setInterval(read, METRICS_MS)
-  return () => void ((live = false), clearInterval(timer))
+// The numbers of hosts while open (⚙ in the app, m in the TUI): each host's factory.metrics and factory.route now and
+// every METRICS_MS, and its load history from the hosts domain; closed: gone, a reopen a first read.
+export function useMetrics(client: Pick<Client, 'call'>, hosts: string[], open: boolean): MetricsData {
+  const [m, setM] = useState<MetricsData>(NO_METRICS)
+  const id = hosts.join('\n') // the effect's dependency: hosts by value
+  useEffect(() => {
+    if (!open) return
+    let live = true
+    const read = () =>
+      hosts.forEach((h) => {
+        client.call(h, 'factory.metrics', {}).then(
+          (r) => live && setM((x) => ({ ...x, metrics: { ...x.metrics, [h]: r }, at: Date.now() })),
+          () => {},
+        )
+        client.call(h, 'factory.route', {}).then(
+          (r) => live && setM((x) => ({ ...x, routes: { ...x.routes, [h]: r } })),
+          () => {},
+        )
+      })
+    read()
+    const timer = setInterval(read, METRICS_MS)
+    return () => void ((live = false), clearInterval(timer), setM(NO_METRICS))
+  }, [open, id])
+  const loads = useHostsLoad(hosts, 'system', open)
+  return { ...m, loads: loadsOf(loads) }
 }
 
 // k of n's Wilson 95% interval, "21–100%"; none: "".
