@@ -9,6 +9,7 @@ import type {
   AgentOption,
   AgentUsage,
   ModelInfo,
+  HostKit,
   HostLoad,
   HostProcs,
   HostStatus,
@@ -31,6 +32,11 @@ export type HostEntry = {
   settings: SettingsView | null // the last settings.get answer; kept while the host is down
   settingsErr: string
   settingsN: number // the read whose answer shows: an older read's answer lands nowhere
+  kits: HostKit[] | null // its kit.status
+  kitsN: number
+  kitLib: Result<'kit.list'> | null // the kit library, when it is the kits' source (kitSource)
+  kitLibErr: string
+  kitLibN: number
   status: HostStatus | null // the last host.status answer; kept while a later read fails
   statusErr: string
   statusN: number
@@ -60,6 +66,8 @@ type HostsActions = {
   system: Reduce<{ host: string; s?: HostSystem; err?: string }>
   procs: Reduce<{ host: string; p?: HostProcs; err?: string }>
   settings: Reduce<{ host: string; n: number; v?: SettingsView; err?: string; at: number }>
+  kits: Reduce<{ host: string; n: number; v?: HostKit[]; at: number }>
+  kitLib: Reduce<{ host: string; n: number; v?: Result<'kit.list'>; err?: string; at: number }>
   status: Reduce<{ host: string; n: number; v?: HostStatus; err?: string; at: number }>
   updates: Reduce<{ host: string; v: Result<'tool.updates'> }>
   usage: Reduce<{ host: string; agent: AgentKind; u: AgentUsage; at: number }>
@@ -94,6 +102,11 @@ const BLANK: HostEntry = {
   settings: null,
   settingsErr: '',
   settingsN: 0,
+  kits: null,
+  kitsN: 0,
+  kitLib: null,
+  kitLibErr: '',
+  kitLibN: 0,
   status: null,
   statusErr: '',
   statusN: 0,
@@ -110,6 +123,9 @@ const BLANK: HostEntry = {
 const NO_ANSWERS: Partial<HostEntry> = {
   settings: null,
   settingsErr: '',
+  kits: null,
+  kitLib: null,
+  kitLibErr: '',
   status: null,
   statusErr: '',
   statusAt: 0,
@@ -188,6 +204,7 @@ export const hosts = defineDomain('hosts', [], {
               ...NO_ANSWERS,
               settingsErr: downText(name),
               statusErr: downText(name),
+              kitLibErr: downText(name), // the kits page says the source is off, not a blank library
               up,
               downSince: e.up ? input.at : e.downSince,
             }
@@ -228,6 +245,23 @@ export const hosts = defineDomain('hosts', [], {
         if (v) return { settings: v, settingsErr: '', settingsN: n, ...answered(e, 'settings', at) }
         const { fails, drop } = failed(e, 'settings', at)
         return { settingsErr: err ?? '', fails, ...(drop && { settings: null }) }
+      }),
+    ),
+    // kit.status of a host, kept as its settings are; a failure only counts (the kits page shows none for it)
+    kits: reduce((s, { input: { host, n, v, at } }) =>
+      put(s, host, (e) => {
+        if (off(e) || n <= e.kitsN) return undefined
+        if (v) return { kits: v, kitsN: n, ...answered(e, 'kits', at) }
+        const { fails, drop } = failed(e, 'kits', at)
+        return { fails, ...(drop && { kits: null }) }
+      }),
+    ),
+    kitLib: reduce((s, { input: { host, n, v, err, at } }) =>
+      put(s, host, (e) => {
+        if (off(e) || n <= e.kitLibN) return undefined
+        if (v) return { kitLib: v, kitLibErr: '', kitLibN: n, ...answered(e, 'kitLib', at) }
+        const { fails, drop } = failed(e, 'kitLib', at)
+        return { kitLibErr: err ?? '', fails, ...(drop && { kitLib: null }) }
       }),
     ),
     status: reduce((s, { input: { host, n, v, err, at } }) =>

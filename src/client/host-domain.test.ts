@@ -3,7 +3,17 @@ import { afterEach, expect, test } from 'bun:test'
 import { until } from '../test-hostd.ts'
 import { FAILS } from './host-domain.ts'
 import { createMockClient } from './mock.ts'
-import { loadStatus, loadUsage, modelsOf, peekModels, peekStatus, readSettings, scope } from './scope.ts'
+import {
+  loadStatus,
+  loadUsage,
+  modelsOf,
+  peekModels,
+  peekStatus,
+  readKitLib,
+  readKits,
+  readSettings,
+  scope,
+} from './scope.ts'
 import { connect, resetStore } from './store.ts'
 
 afterEach(resetStore)
@@ -107,4 +117,26 @@ test('a listing read marks its entry under way, and its answer clears the mark',
   await until(() => !!l()?.models)
   expect(l()?.asking).toBeUndefined()
   expect(peekModels('local', 'claude')?.models.length).toBeGreaterThan(0)
+})
+
+// The kits in the hosts domain (#831's rule, the human 2026-11-28): the library on its source and a host's kits are
+// that host's answers. A failed library read keeps it beside its error, FAILS in a row drop it; a drop drops both.
+test('a kit library read that fails keeps it till FAILS, and a host drop drops its kits and library', async () => {
+  const c = createMockClient()
+  // its own host name: a kits page another file left mounted may still answer for local
+  const call = ((_h: string, m: never, p: never) => c.call('local', m, p)) as typeof c.call
+  const lib = await readKitLib(call, 'kitsrc')
+  await readKits(call, 'kitsrc')
+  const box = () => scope.read('hosts').by.kitsrc!
+  expect(box().kitLib).toEqual(lib)
+  expect(box().kits).not.toBeNull()
+  const refuse = (() => Promise.reject(new Error('refused'))) as never
+  await readKitLib(refuse, 'kitsrc').catch(() => {})
+  expect(box()).toMatchObject({ kitLib: lib, kitLibErr: 'refused' })
+  for (let i = 1; i < FAILS; i++) await readKitLib(refuse, 'kitsrc').catch(() => {})
+  expect(box().kitLib).toBeNull()
+  await readKitLib(call, 'kitsrc')
+  await scope.emit('hosts.seen', { hosts: [{ name: 'kitsrc', up: true }], at: 1 })
+  await scope.emit('hosts.seen', { hosts: [{ name: 'kitsrc', up: false }], at: 2 })
+  expect(box()).toMatchObject({ kits: null, kitLib: null, kitLibErr: 'kitsrc is disconnected' })
 })

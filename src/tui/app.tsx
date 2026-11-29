@@ -368,7 +368,6 @@ export function App({ deps }: { deps: AppDeps }) {
     call,
     client,
     open: nav.pop?.k === 'menu' && nav.pop.kind === 'kits',
-    hosts: state.hosts.filter((h) => h.connected).map((h) => h.name),
     suspended: away.suspended,
   })
   const vault = useVault({

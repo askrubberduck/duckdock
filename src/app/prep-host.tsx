@@ -9,6 +9,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { uploaded } from '../client/attach.ts'
 import { kitSlug, kitSource } from '../client/kit-look.ts'
 import { fixRoot, type RootFix } from '../client/rules-edit.ts'
+import { readKitLib, useDomainValue } from '../client/scope.ts'
 import { SETUP_GROUPS, SETUP_ITEMS, type SetupId, setupKit } from '../client/setup-kit.ts'
 import { msg, timer } from '../client/store.ts'
 import type { createWsClient } from '../client/ws.ts'
@@ -179,7 +180,14 @@ export function PrepHost({
   const [ended, setEnded] = useState(false)
   const exited = useRef<(code: number) => void>(() => {})
   const src = kitSource() ?? 'local'
-  const [lib, , reloadLib] = useLoad(() => client.call(src, 'kit.list', {}), [])
+  // the library, kept by the hosts domain (client/scope.ts); read as the wizard opens and after an import
+  const reloadLib = () =>
+    readKitLib(client.call, src).then(
+      () => {},
+      () => {},
+    )
+  useEffect(() => void reloadLib(), [])
+  const lib = useDomainValue('hosts', (s) => s.by[src]?.kitLib ?? null)
   const P = (p: Part) => parts.has(p)
   const created = P('user') && user === 'create' && !!add // a user made from Settings would go unused: Add host only
   const worker = created ? uname : login

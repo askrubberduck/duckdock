@@ -57,6 +57,28 @@ export function readSettings(call: Client['call'], host: string): Promise<Settin
   )
 }
 
+// kit.list of the kits' source and kit.status of a host, kept by the hosts domain as readSettings keeps settings.
+export function readKitLib(call: Client['call'], src: string) {
+  const n = ++readN
+  return now(() => call(src, 'kit.list', {})).then(
+    (v) => (scope.emit('hosts.kitLib', { host: src, n, v, at: Date.now() }).catch(report), v),
+    (e: unknown) => {
+      scope.emit('hosts.kitLib', { host: src, n, err: msg(e), at: Date.now() }).catch(report)
+      throw e
+    },
+  )
+}
+export function readKits(call: Client['call'], host: string) {
+  const n = ++readN
+  return now(() => call(host, 'kit.status', {})).then(
+    (r) => (scope.emit('hosts.kits', { host, n, v: r.kits, at: Date.now() }).catch(report), r.kits),
+    (e: unknown) => {
+      scope.emit('hosts.kits', { host, n, at: Date.now() }).catch(report)
+      throw e
+    },
+  )
+}
+
 // host.status of a host, kept as readSettings keeps settings; refresh: hostd looks again (its login PATH).
 const asking = new Map<string, number>() // host -> its reads under way
 const ask = (host: string, d: number) => asking.set(host, (asking.get(host) ?? 0) + d)

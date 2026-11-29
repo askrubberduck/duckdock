@@ -2,17 +2,16 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
-import { useEffect, useState } from 'react'
-
 import { KIT_AGENTS } from '../../agents.ts'
 import { download, uploaded } from '../../client/attach.ts'
 import { captureHosts, dec, draftOf, saveDraft } from '../../client/kit-edit.ts'
 import { kitSlug, kitSource } from '../../client/kit-look.ts'
+import { kitActs, useKitReads } from '../../client/kit-reads.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { encodeKit, filesOf, kitOf, readKit } from '../../kit.ts'
-import type { HostKit, KitConflict, LibraryKit, Result } from '../../protocol.ts'
+import type { LibraryKit } from '../../protocol.ts'
 import { type KitEditDeps, openKitEdit } from '../items/kit-edit.ts'
 import { type Away } from './use-away.ts'
 
@@ -25,49 +24,32 @@ export function useKits({
   call,
   client,
   open,
-  hosts,
   suspended,
 }: {
   call: Client['call']
   client: Client
   open: boolean
-  hosts: string[]
   suspended: Away['suspended']
 }) {
-  const [lib, setLib] = useState<Result<'kit.list'>>()
-  const [have, setHave] = useState<Record<string, HostKit[]>>({})
-  const loadLib = () => call(src(), 'kit.list', {}).then(setLib, () => setLib(undefined))
-  const loadHost = (h: string) =>
-    call(h, 'kit.status', {}).then(
-      (r) => setHave((m) => ({ ...m, [h]: r.kits })),
-      () => {},
-    )
-  useEffect(() => {
-    if (!open) return
-    void loadLib()
-    hosts.forEach((h) => void loadHost(h))
-    return client.on((u) => {
-      if (u.type !== 'kits') return
-      if (u.library) u.host === src() && void loadLib()
-      else void loadHost(u.host)
-    })
-  }, [open, hosts.join()])
+  const k = useKitReads(client, open),
+    lib = k.lib ?? undefined,
+    have = k.have
+  const acts = kitActs(call),
+    loadLib = acts.reread
   return {
     lib,
     have,
-    assign: (name: string, hosts: LibraryKit['hosts']) => call(src(), 'kit.assign', { name, hosts }).then(loadLib),
-    remove: (name: string) => call(src(), 'kit.remove', { name }).then(loadLib),
-    fresh: () => call(src(), 'kit.pending', { from: null }).then(loadLib),
+    assign: acts.assign,
+    remove: acts.remove,
+    fresh: acts.fresh,
     review: (name: string) => call(src(), 'kit.review', { name }),
-    approve: (name: string, exec: string) => call(src(), 'kit.approve', { name, exec }).then(loadLib),
-    rerun: (host: string, name: string, script: boolean) =>
-      call(host, 'kit.rerun', { name, script }).finally(() => loadHost(host)),
+    approve: acts.approve,
+    rerun: acts.rerun,
     log: (host: string, name: string) => call(host, 'kit.log', { name }).then((r) => r.text),
     // A tool's install that wants an admin's password, in this terminal; then its tools are checked again.
     term: (host: string, name: string, argv: string[]) =>
       suspended(() => client.interactive(host, argv)).then(() => call(host, 'kit.rerun', { name })),
-    resolve: (host: string, name: string, c: KitConflict, take: 'take' | 'keep') =>
-      call(host, 'kit.resolve', { name, path: c.path, take, disk: c.disk, kit: c.kit }).finally(() => loadHost(host)),
+    resolve: acts.resolve,
     // A .ddkit file on this machine into the library, on no host.
     importFile: async (path: string) => {
       const data = readFileSync(resolve(path.replace(/^~(?=\/)/, process.env.HOME ?? '~'))).toString('base64')
