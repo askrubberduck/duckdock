@@ -4,7 +4,7 @@ import { decision, factoryItem, unsureClass } from '../../client/lane-fixture.ts
 import { state } from '../../client/store.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { because, type FactoryDecision, type FactoryItem, type Result } from '../../protocol.ts'
-import { cardOf, factoryItems, factoryLayout, factoryOf, paint, type FactoryActions } from './factory.ts'
+import { cardOf, factoryItems, factoryLayout, paint, screenOf, type FactoryActions } from './factory.ts'
 import type { Cell, Pop } from './pop.ts'
 
 // /factory's screen (design-factory-floor §6) built from a host's list: the board line, the YOU strip, the Floor and
@@ -84,12 +84,15 @@ test("the board's YOU: Needs you whole, the card-less ones too", () => {
       lessons: [{ id: 1 }] as never,
     }),
   }
-  const o = factoryOf(
+  const o = screenOf(
     fac,
-    { ...acts([], []), sessionsOf: () => [{ id: asSessionId('c1'), status: 'needs-approval' }] },
+    {
+      ...acts([], []),
+      sessionsOf: () => [{ id: asSessionId('c1'), status: 'needs-approval', workspace: { projectId: p1 } as never }],
+    },
     0,
   )
-  expect([o.yous.length, o.needs]).toEqual([1, 4])
+  expect([o.yous.length, o.counts.needs]).toEqual([1, 4])
   expect(o.cells.find((c) => c.id === 'you')?.text).toBe('YOU 4')
 })
 
@@ -99,7 +102,7 @@ function card(i: FactoryItem, o: Partial<Result<'factory.list'>> = {}) {
     calls: unknown[][] = []
   const a = acts(pops, calls)
   const fac = { box: list([i], o) }
-  const x = factoryOf(fac, a, 0).toks[0]!
+  const x = screenOf(fac, a, 0).toks[0]!
   return { c: cardOf(x, a, 0), pops, calls, a, fac }
 }
 const pick = async (c: Extract<Pop, { k: 'choose' }>, k: string) => {

@@ -77,7 +77,7 @@ import { devicesItems } from './items/devices.ts'
 import { dirItems } from './items/dirs.ts'
 import { metricsLines, metricsOf } from './items/factory-metrics.ts'
 import { factorySettingsItems, modelPickItems } from './items/factory-settings.ts'
-import { factoryItems, factoryLayout, factoryOf, paint } from './items/factory.ts'
+import { factoryItems, factoryLayout, paint, screenOf } from './items/factory.ts'
 import { kitsItems } from './items/kits.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
@@ -976,8 +976,10 @@ export function App({ deps }: { deps: AppDeps }) {
   const popk = popKeys({
     menuItems,
     call,
-    toggleLine: () =>
-      factory.toggleLine(factoryOf(factory.fac, { connectedHosts, findProject, sessionsOf }, Date.now()).stopped),
+    toggleLine: () => {
+      const o = screenOf(factory.fac, { connectedHosts, findProject, sessionsOf }, Date.now())
+      void factory.toggleLine(o.projects, !o.stopped)
+    },
     resumeProviders: factory.resumeProviders,
     lines,
     cur: nav.cur,

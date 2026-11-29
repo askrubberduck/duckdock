@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 
 import { readFactory, useBuildingViews, useFactoryLists } from '../../client/factory-reads.ts'
+import { haltLine, type ScreenProject } from '../../client/factory-screen.ts'
 import { lineProjects } from '../../client/lane.ts'
 import { useMetrics } from '../../client/metrics.ts'
 import { peekTickets } from '../../client/scope.ts'
@@ -69,16 +70,13 @@ export function useFactory(m: FactoryModel) {
         }),
       ),
     )
-  // /factory's A: the whole line halted, each project of each connected host not so already; stopped (the caller's
-  // andon), resumed.
-  const toggleLine = (stopped: boolean) => {
-    const on = !stopped
-    return eachHost((h, r) =>
-      lineProjects(r)
-        .filter((id) => !!r.halted[id] !== on)
-        .map((id) => call(h, 'factory.halt', { project: id, on })),
+  // /factory's A: the whole line halted (factory-screen.ts haltLine), or resumed when it stopped; then each list again, a failed halt too.
+  const toggleLine = (projects: ScreenProject[], on: boolean) =>
+    run(
+      haltLine((h, project, on) => call(h, 'factory.halt', { project, on }), projects, on).finally(() =>
+        connectedHosts().forEach((h) => void readFactory(call, h).catch(() => {})),
+      ),
     )
-  }
   // /factory's R: each out provider of each connected host back (factory.providerResume).
   const resumeProviders = () =>
     eachHost((h, r) => r.providers.map((x) => call(h, 'factory.providerResume', { key: x.key })))

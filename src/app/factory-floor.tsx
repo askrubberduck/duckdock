@@ -5,7 +5,7 @@
 // place in its project's queue (factory.rank), a backlog ticket into a queue (factory.enqueue).
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 
-import { COLUMNS, columnOf, STATIONS, type Column, type Fmt } from '../client/fmt.ts'
+import { COLUMNS, columnOf, QUEUE_N, STATIONS, type Column, type Fmt } from '../client/fmt.ts'
 import { candidateOf, queueIn, titleOf } from '../client/lane.ts'
 import { ageOf, MOTION_MS } from '../client/motion.ts'
 import { t } from '../i18n/index.ts'
@@ -88,7 +88,6 @@ export function useMoves(box: RefObject<HTMLElement | null>) {
   })
 }
 
-const QUEUE_N = 3
 // The Floor: the stations in a row (two on a tablet, down on a phone), each its chips; the queue a stack of three and
 // "+N"; the release a box a project (its candidate's keys, else its last tag); under it the week's KEPT and FAILED, the
 // failed in their red tray, and the one toast.
@@ -102,6 +101,8 @@ export function floor({
   menu,
   openRelease,
   stopped,
+  kept,
+  failed,
   board,
   toast,
 }: {
@@ -113,13 +114,13 @@ export function floor({
   menu: Menu
   openRelease: (p: FactoryProject) => void
   stopped: boolean
+  kept: number // the week's tickets kept (KEPT)
+  failed: Tok[] // and failed (FAILED), in their tray
   board: () => void
   toast: string
 }) {
   const { all } = ui
-  const at = (s: string) => toks.filter((x) => x.f.phase === s)
-  const failed = toks.filter((x) => x.f.cond === 'FAIL'),
-    kept = toks.filter((x) => x.f.phase === 'KEPT').length
+  const at = (s: string) => toks.filter((x) => x.f.phase === s) // the queue in its order: the screen's
   return (
     <>
       <div

@@ -1,20 +1,11 @@
 /** @jsxImportSource react */
-// The Factory screen's small pieces: a matter's stages, an item's verdict and view buttons, the projects it shows.
-import { answerWord, byText, decidingOf, fp, lineProjects, type stagesOf } from '../client/lane.ts'
-import { state } from '../client/store.ts'
+// The Factory screen's small pieces: a matter's stages, an item's verdict and view buttons.
+import type { ScreenProject } from '../client/factory-screen.ts'
+import { answerWord, byText, decidingOf, fp, type stagesOf } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
-import {
-  decidePass,
-  watchPass,
-  type FactoryItem,
-  type FactorySettings,
-  type Result,
-  type Session,
-} from '../protocol.ts'
+import { decidePass, watchPass, type FactoryItem, type FactorySettings, type Session } from '../protocol.ts'
 import { Verdict } from './chat-cards.tsx'
 import { links } from './markdown.tsx'
-import { lab } from './models.tsx'
-import { isRemote } from './tauri.ts'
 
 export const pct = (x: number) => Math.round(x * 100)
 
@@ -179,27 +170,5 @@ export const ViewButtons = ({ host, i, names }: { host: string; i: FactoryItem; 
 
 // The watch of the same family as the product (claude, its only agent): no independent check.
 export const sameFamily = (c?: FactorySettings) => !!c?.product && !!c.watch?.model && c.watch.model.agent === 'claude'
-// A project shows while its line is set up, has items or is halted; its name from the host's list.
-export const projectsOf = (shown: [string, Result<'factory.list'>][]) =>
-  shown.flatMap(([host, r]) => {
-    const h = state.hosts.find((x) => x.name === host)
-    return lineProjects(r).map((id) => ({
-      host,
-      id,
-      name: h?.projects.find((p) => p.id === id)?.name ?? id,
-      views: (lab('views') && !isRemote && h?.projects.find((p) => p.id === id)?.views) || [],
-      halted: r.halted[id],
-      paused: r.paused.includes(id),
-      config: r.configured[id],
-      items: r.items.filter((i) => i.project === id),
-      log: r.log.filter((l) => l.project === id),
-      events: r.events.filter((e) => e.project === id),
-      decisions: r.decisions.filter((d) => d.project === id),
-      admission: r.admission[id],
-      signoff: r.signoff?.[id],
-      releases: r.releases?.[id],
-      week: r.week[id] ?? 0,
-      mergeQueue: r.mergeQueue[id],
-    }))
-  })
-export type FactoryProject = ReturnType<typeof projectsOf>[number]
+// A project on the screen (client/factory-screen.ts).
+export type FactoryProject = ScreenProject

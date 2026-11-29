@@ -295,6 +295,9 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
 // A release's sign-off is its project's (factory.release_signoff) though every held ticket asks it: of a YOU list
 // (k: host/project/key) the first of a project keeps it, the rest go. A card that owes its own need (its YOU no
 // sign-off) stays.
+// The YOU strip's entries and the Floor's queue shown before their +N (a phone's strip: 1, the app's CSS).
+export const YOU_N = 3,
+  QUEUE_N = 3
 export const oneSignoff = <X extends { k: string; f: Fmt }>(xs: X[], signoff: (x: X) => string | undefined) => {
   const seen = new Set<string>()
   return xs.filter((x) => {

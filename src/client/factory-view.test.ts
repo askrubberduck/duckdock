@@ -1,97 +1,64 @@
-// The Factory's view of one item that a real hostd line walks from queued to merged: at each stop the client rules
-// (lane, fmt, inspect, ticket-lane, motion) read the same factory.list and must agree on where it stands and on
-// whether it needs the human.
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { cleanup, fakeGh, line } from '../hostd/hostd-harness.ts'
-import type { FactoryItem, Result } from '../protocol.ts'
-import { fmt } from './fmt.ts'
-import { inspectOf } from './inspect.ts'
-import { laneOf, needOf, needsYou, nowOf, pathOf } from './lane.ts'
-import { ageOf, noteMotion } from './motion.ts'
-import { cardsOf } from './ticket-lane.ts'
+import { t } from '../i18n/index.ts'
+import { asProjectId } from '../ids.ts'
+import type { Result } from '../protocol.ts'
+import { factoryScreen, failing, questionOf, type ScreenHosts } from './factory-screen.ts'
+import { needsYou, queueIn, titleOf } from './lane.ts'
+import { createMockClient } from './mock.ts'
 
-afterEach(cleanup)
+const p1 = asProjectId('p1'),
+  p3 = asProjectId('p3')
 
-const { prIs } = fakeGh()
+// The Factory screen's model, the app's and the TUI's (the human, 2026-11-29), over the mock's own factory.list: the
+// board's cells, the YOU strip, the queue, the week's FAILED, the empty screen and the broken settings.
+test('the factory screen: one model for both frontends, case by case', async () => {
+  const c = createMockClient()
+  const r = await c.call('local', 'factory.list', {}),
+    known = c.hosts().find((h) => h.name === 'local')!.projects
+  const hosts = (connected: string[]): ScreenHosts => ({
+    connected,
+    projectsOf: (h) => (h === 'local' ? known : []),
+    sessionsOf: () => [],
+  })
+  const s = factoryScreen({ local: r }, hosts(['local']), Date.now())
+  const keys = (xs: { i: { key: string } }[]) => xs.map((x) => x.i.key)
 
-test('one item from queued to merged: lane, fmt, inspect, ticket lane and motion agree at each stop', async () => {
-  const l = await line('commit', { protected: ['f*.txt'] }) // the builder's f1.txt: the human's to pass
-  const host = `h-${crypto.randomUUID()}` // motion marks are module-global: this run's own
-  let prev: Result<'factory.list'> | undefined
-  // The views at a stop: the item's lane, its fmt cond, the host's YOU count, its need, its path's current station,
-  // where it runs, its ticket lane's cards, its inspect sections; motion noted against the last stop's read.
-  const stop = async (state: string) => {
-    const it: FactoryItem = await l.reach('ENG-1', state)
-    const r = await l.list()
-    const i = r.items.find((x) => x.key === 'ENG-1')!
-    noteMotion(host, prev, r)
-    const moved = ageOf('step', `${host}/${i.project}/${i.key}`) < Infinity
-    prev = r
-    const f = fmt(i, { items: r.items, config: r.configured[i.project], decisions: r.decisions })
-    const sections = inspectOf(i, { items: r.items, log: r.log, decisions: r.decisions, now: Date.now() })
-    return {
-      it,
-      lane: laneOf(i),
-      you: f.cond === 'YOU',
-      needs: needsYou(r),
-      need: needOf(i)?.k ?? null,
-      at: pathOf(i, r.log).find((s) => s.mark === 'c' || s.mark === 'w')?.kind ?? null,
-      now: nowOf(i, Date.now()) !== null, // a running step
-      cards: cardsOf(i, r.log).map((c) => c.k),
-      inspect: sections.length > 0,
-      moved,
-    }
+  // the queue in hostd's order (queueIn), a queued one it does not start (blocked) after; the week's FAILED by its phase
+  const q = queueIn(r.items, p1).map((i) => i.key)
+  expect(keys(s.queue).slice(0, q.length)).toEqual(q)
+  expect(s.queue.length).toBeGreaterThan(q.length)
+  expect(keys(s.failed)).toEqual(keys(s.toks.filter((x) => x.f.phase === 'FAILED')))
+  expect(s.failed.length).toBeGreaterThan(0)
+  // the YOU strip: a failure's first; each its question in a line
+  const gate = s.yous.find((x) => x.i.state === 'proposed')!
+  expect(questionOf(gate)).toBe(t('factory.q.gate', { title: titleOf(gate.i) }))
+  expect(questionOf(gate, 'its form says')).toBe(t('factory.q.gate', { title: titleOf(gate.i) }))
+  const plain = s.yous.find((x) => x.i.state === 'waiting-human' && !x.i.asking && !x.i.dispute)
+  if (plain) expect(questionOf(plain, 'its form says')).toBe('its form says')
+  const fails = s.yous.map((x) => failing(x.i)) // a failure's first
+  expect(fails.indexOf(false) === -1 || fails.lastIndexOf(true) < fails.indexOf(false)).toBe(true)
+  expect(s.counts.needs).toBe(needsYou(r, []))
+  expect(s.cells.find((x) => x.id === 'you')!.text).toBe(`YOU ${s.counts.needs}`)
+
+  // WIP: a host's cap once, however many of its projects show
+  const two: Result<'factory.list'> = {
+    ...r,
+    slots: { ...r.slots, wip: 2 },
+    configured: { ...r.configured, [p3]: r.configured[p1]! },
   }
+  const w = factoryScreen({ local: two }, hosts(['local']), Date.now())
+  expect(w.projects.length).toBe(2)
+  expect(w.cells.find((x) => x.id === 'work')!.text).toMatch(/\/2$/)
 
-  await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
-  const built = await stop('working')
-  expect([built.at, built.lane, built.you, built.needs, built.need, built.now, built.moved]).toEqual([
-    'run',
-    'running',
-    false,
-    0,
-    null,
-    true,
-    false, // the first read moves nothing (DD-130)
-  ])
+  // empty: once every connected host answered and no project is on a line; before, it loads
+  const none: Result<'factory.list'> = { ...r, items: [], configured: {}, halted: {}, paused: [] }
+  expect(factoryScreen({ local: none }, hosts(['local']), 0).none).toBe(true)
+  expect(factoryScreen({ local: none }, hosts(['local', 'server-1']), 0).none).toBe(false)
 
-  // a protected path changed: the line parks it for the human. Every view says the human owes it, once.
-  const parked = await stop('waiting-human')
-  expect(parked.it.reason).toBe('protected paths changed: f1.txt')
-  expect([parked.at, parked.lane, parked.you, parked.needs, parked.need !== null, parked.moved]).toEqual([
-    'human',
-    'needs',
-    true,
-    1,
-    true,
-    true,
-  ])
-  expect(parked.cards).toEqual(['parked']) // one card for the park, no failed reviewers beside it
-  expect(parked.inspect).toBe(true)
-
-  await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'pr' })
-  const pr = await stop('pr')
-  expect([pr.at, pr.lane, pr.you, pr.needs, pr.need, pr.now, pr.moved]).toEqual([
-    'pr',
-    'held',
-    false,
-    0,
-    null,
-    false,
-    true,
-  ])
-
-  prIs({ state: 'MERGED', mergeCommit: { oid: 'a'.repeat(40) }, baseRefName: 'main' })
-  const merged = await stop('merged')
-  prIs(null)
-  expect([merged.at, merged.lane, merged.you, merged.needs, merged.need, merged.moved]).toEqual([
-    null,
-    'held',
-    false,
-    0,
-    null,
-    true,
-  ])
-  expect(merged.cards).toEqual(['parked', 'pr', 'merged']) // a merged card keeps its run's PR
-}, 30_000)
+  // broken settings: a project its host knows, the picked one's alone
+  const bad = { ...r, settingsError: { [p1]: 'bad toml', [asProjectId('p9')]: 'bad toml' } }
+  const broken = (project?: string) =>
+    factoryScreen({ local: bad }, hosts(['local']), 0, { project }).broken.map((b) => b.id)
+  expect([broken(), broken('local/p1'), broken('server-1/p2')]).toEqual([[p1], [p1], []])
+})

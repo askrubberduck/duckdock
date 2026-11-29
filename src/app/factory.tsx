@@ -13,7 +13,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { onLanded, readFactory, useFactoryLists } from '../client/factory-reads.ts'
-import { board, fmt, type Cell, type FmtCtx, oneSignoff, PHASES, CONDS } from '../client/fmt.ts'
+import { failing, factoryScreen, haltLine, questionOf, type ScreenTok } from '../client/factory-screen.ts'
+import { PHASES, CONDS, YOU_N } from '../client/fmt.ts'
 import {
   acceptable,
   backlogOf,
@@ -22,14 +23,11 @@ import {
   escapable,
   GATE_KEYS,
   gateVerdicts,
-  needsYou,
   refinable,
   refine,
   short,
   stoppable,
-  titleOf,
   whyLine,
-  wipMax,
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
 import { useMetrics } from '../client/metrics.ts'
@@ -40,7 +38,6 @@ import { t } from '../i18n/index.ts'
 import {
   GATE,
   OFF_LINE,
-  RUNNING,
   type FactoryItem,
   type FactoryKind,
   type ProjectId,
@@ -55,12 +52,13 @@ import { gateForm, type GateEntry } from './factory-gate.tsx'
 import { ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
 import { metricsPanel } from './factory-metrics.tsx'
 import { inboxOf, type NeedEntry } from './factory-needs.tsx'
-import { openView, projectsOf, viewTip, type FactoryProject } from './factory-parts.tsx'
+import { openView, viewTip, type FactoryProject } from './factory-parts.tsx'
 import { enqueueAt, fitting, originOf } from './factory-pool.ts'
 import { chipMenu, lineMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
 import type { Client } from './modals.tsx'
-import { loadout } from './models.tsx'
+import { lab, loadout } from './models.tsx'
+import { isRemote } from './tauri.ts'
 import { Menu, Popover, type Anchor, type MenuItems } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
@@ -95,7 +93,6 @@ type You = {
   fail?: boolean // it waits for you on a failure (a failed review, a dispute, a run back from its limits)
   ts?: number // since when
 }
-const YOU_N = 3 // the strip's entries shown before its +N (a phone's: 1, CSS)
 
 export function Factory({
   client,
@@ -189,28 +186,26 @@ export function Factory({
     )
   }
 
-  // The projects shown (set up, with items or halted), each its colour; the one picked filters what follows.
-  const shown = Object.entries(lists).filter(([host]) => up.includes(host))
-  const every = projectsOf(shown),
-    pc = new Map(every.map((p, n) => [p, pcOf(n)])),
-    projects = every.filter((p) => !proj || `${p.host}/${p.id}` === proj)
-  useEffect(() => void (proj && !every.some((p) => `${p.host}/${p.id}` === proj) && setProj('')), [proj, every.length])
-  const ctxOf = (p: FactoryProject): FmtCtx => ({
-    items: p.items,
-    config: p.config,
-    decisions: p.decisions,
-    halted: !!p.halted,
-    mergeQueue: p.mergeQueue,
-    providers: lists[p.host]?.providers,
-    release: p.releases,
-    signoff: p.signoff,
-  })
-  // Every ticket on the line (a dropped one off it, but one sent back to its author), with its words.
-  const toks: Tok[] = projects.flatMap((p) =>
-    p.items
-      .filter((i) => i.state !== 'dropped' || i.notReady)
-      .map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}`, f: fmt(i, ctxOf(p)), pc: pc.get(p)! })),
+  // The screen (client/factory-screen.ts): the projects shown, each its colour; the one picked filters what follows.
+  const s = factoryScreen(
+    lists,
+    {
+      connected: up,
+      projectsOf: (h) => state.hosts.find((x) => x.name === h)?.projects ?? [],
+      sessionsOf: (h) => state.hosts.find((x) => x.name === h)?.sessions ?? [],
+      viewsOf: (h, id) =>
+        (lab('views') && !isRemote && state.hosts.find((x) => x.name === h)?.projects.find((p) => p.id === id)?.views)
+        || [],
+    },
+    Date.now(),
+    { project: proj },
   )
+  const { every, projects } = s,
+    pc = new Map(every.map((p, n) => [p, pcOf(n)]))
+  useEffect(() => void (proj && !every.some((p) => `${p.host}/${p.id}` === proj) && setProj('')), [proj, every.length])
+  const withPc = (x: ScreenTok): Tok => ({ ...x, pc: pc.get(x.p)! })
+  const toks: Tok[] = s.toks.map(withPc),
+    byK = new Map(toks.map((x) => [x.k, x]))
   const openUsageChat = (k: string) => {
     const tok = toks.find((x) => x.k === k)
     const chat = tok?.i.usageLimit && chatOf(tok.p.host, tok.i, tok.i.usageLimit.session)
@@ -430,28 +425,9 @@ export function Factory({
 
   // The YOU strip: an entry per YOU item, then the entries on no item (a lesson, an admission, a decision of a ticket
   // not shown); a one-click act as its button where it needs no words, else Answer, opening its card.
-  const question = (x: Tok) => {
-    const { i, p } = x,
-      e = inbox.find((y) => tokOf(y) === x)
-    return GATE.includes(i.state)
-      ? t('factory.q.gate', { title: titleOf(i) })
-      : i.state === 'pr' && acceptable(i, p.config)
-        ? t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(i.mergeWhy) })
-        : x.f.phase === 'RELEASE' && p.signoff
-          ? t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff) })
-          : i.asking?.to === 'human'
-            ? i.asking.question
-            : i.dispute
-              ? `${i.dispute.criterion}: ${i.dispute.text}`
-              : i.state === 'delivered'
-                ? t('factory.q.accept', { title: titleOf(i) })
-                : (e?.why ?? (whyLine(i.why) || titleOf(i)))
-  }
+  const question = (x: Tok) => questionOf(x, inbox.find((y) => tokOf(y) === x)?.why)
   const answer = (k: string) => ({ label: t('factory.you.open'), act: () => setOpen(k) })
-  const mine = oneSignoff(
-    toks.filter((x) => x.f.cond === 'YOU'),
-    (x) => x.p.signoff,
-  )
+  const mine = s.yous.map((x) => byK.get(x.k)!)
   const yous: You[] = [
     ...mine.map((x): You => {
       const { p, i } = x,
@@ -484,7 +460,7 @@ export function Factory({
         action: x.f.detail,
         q: question(x),
         btn,
-        fail: (!!i.verdict && !i.verdict.pass) || !!i.dispute || i.state === 'waiting-human',
+        fail: failing(i),
         ts: i.updatedAt,
       }
     }),
@@ -500,55 +476,17 @@ export function Factory({
       })),
   ].sort((a, b) => +!!b.fail - +!!a.fail || (a.ts ?? Infinity) - (b.ts ?? Infinity)) // a failure's first, then the oldest
 
-  // The board's cells over the projects shown; the line stops when all of them halt.
-  const outs = [...new Set(projects.map((p) => p.host))].flatMap((host) =>
-    (lists[host]?.providers ?? []).map((p) => ({ ...p, host })),
-  )
-  // Needs you as the badge and serve's push count it (lane.ts needsYou): over the hosts shown, and over the project picked
-  // (its cut of its host's list and chats) for the YOU cell; the strip may group rows, the number is that one rule.
-  const sessionsOf = (h: string) => state.hosts.find((x) => x.name === h)?.sessions ?? []
-  const needs = shown.reduce((n, [h, r]) => n + needsYou(r, sessionsOf(h)), 0)
-  const cut = (h: string, r: Result<'factory.list'>, id: ProjectId) =>
-    needsYou(
-      {
-        items: r.items.filter((i) => i.project === id),
-        decisions: r.decisions.filter((d) => d.project === id),
-        lessons: r.lessons.filter((l) => l.project === id),
-        admission: r.admission[id] ? { [id]: r.admission[id] } : {},
-        ...(r.signoff?.[id] && { signoff: { [id]: r.signoff[id] } }),
-        ...(r.settingsError?.[id] && { settingsError: { [id]: r.settingsError[id] } }),
-      },
-      sessionsOf(h).filter((s) => s.workspace.projectId === id),
-    )
-  // A project whose settings do not read (hostd's settingsError): a row each under the bar, the one picked alone.
-  const broken = shown.flatMap(([host, r]) =>
-    (state.hosts.find((x) => x.name === host)?.projects ?? []).flatMap(({ id, name }) => {
-      const error = r.settingsError?.[id],
-        p = every.find((x) => x.host === host && x.id === id)
-      return error && (!proj || proj === `${host}/${id}`) ? [{ host, id, name, error, pc: p && pc.get(p) }] : []
-    }),
-  )
-  const shownNeeds = proj ? projects.reduce((n, p) => n + cut(p.host, lists[p.host]!, p.id), 0) : needs
-  const stopped = !!projects.length && projects.every((p) => p.halted),
-    cells: Cell[] = board(
-      toks.filter((x) => x.f.cond !== 'YOU' || mine.includes(x)).map((x) => x.f), // YOU as the strip counts it
-      {
-        work: toks.filter((x) => RUNNING.includes(x.i.state)).length,
-        wip: wipMax(projects.map((p) => lists[p.host]!)),
-        stopped,
-        providers: outs,
-        you: Math.max(0, shownNeeds - mine.length), // YOU in all: needsYou's count
-      },
-    )
-  const gateN = every.reduce((n, p) => n + p.items.filter((i) => GATE.includes(i.state)).length, 0)
-  const first = every.find((p) => p.config)
-  const firstK = first ? `${first.host}/${first.id}` : ''
-  const none = up.length > 0 && up.every((h) => lists[h]) && !every.length,
+  // The board's cells, the providers out, the broken settings, the counts: the screen's.
+  const { cells, outs, stopped, counts } = s
+  const broken = s.broken.map((b) => {
+    const p = every.find((x) => x.host === b.host && x.id === b.id)
+    return { ...b, pc: p && pc.get(p) }
+  })
+  const first = counts.first,
+    firstK = first ? `${first.host}/${first.id}` : ''
+  const none = s.none,
     unset = every.filter((p) => !p.config && p.items.some((i) => !OFF_LINE.includes(i.state)))
-  useEffect(
-    () => void onCounts?.({ needs, gate: gateN, ...(first && { first: { host: first.host, id: first.id } }) }),
-    [needs, gateN, firstK],
-  )
+  useEffect(() => void onCounts?.(counts), [counts.needs, counts.gate, firstK])
   // ? the vocabulary; M the numbers; G the enqueue form; F, B the views; ⌘↵ the open card's primary act; never while
   // typing.
   useEffect(() => {
@@ -581,7 +519,7 @@ export function Factory({
   })
 
   const halt = (ps: FactoryProject[], on: boolean) =>
-    act(Promise.all(ps.map((p) => client.call(p.host, 'factory.halt', { project: p.id, on }))))
+    act(haltLine((host, project, on) => client.call(host, 'factory.halt', { project, on }), ps, on))
   const lineItems = () =>
     lineMenu(
       { projects: every, form },
@@ -611,7 +549,7 @@ export function Factory({
       return { origin, x, pc: pc.get(ps[0]!) ?? pcOf(0), ids: ps.map((p) => p.id).join(' ') }
     }),
   )
-  const settingsOf = projects.find((p) => p.config) ?? first
+  const settingsOf = projects.find((p) => p.config) ?? every.find((p) => p.config)
   const cur = toks.find((x) => x.k === open),
     entry = !cur ? inbox.find((e) => e.k === open) : undefined
   useEffect(() => void (open && !cur && !entry && setOpen('')), [open, !!cur, !!entry])
@@ -885,6 +823,8 @@ export function Factory({
           menu,
           openRelease: (p) => setRel(`${p.host}/${p.id}`),
           stopped,
+          kept: s.kept,
+          failed: s.failed.map(withPc),
           board: () => go('board'),
           toast: toast.text,
         })
@@ -968,7 +908,11 @@ export function Factory({
           projects: projects.map((p) => ({ ...p, pc: pc.get(p)! })),
           title: `${t('factory.met.title')} · ${proj ? (projects[0]?.name ?? '') : t('factory.projects.all')}`,
           pc: proj && projects[0] ? pc.get(projects[0]) : undefined,
-          checks: Object.fromEntries(shown.map(([h, r]) => [h, r.items.find((i) => i.state === 'claimed')?.key])),
+          checks: Object.fromEntries(
+            Object.entries(lists)
+              .filter(([h]) => up.includes(h))
+              .map(([h, r]) => [h, r.items.find((i) => i.state === 'claimed')?.key]),
+          ),
           call: client.call,
           settings: () => (settingsOf ? setUp(settingsOf.host, settingsOf.id) : setUp(up[0]!)),
           close: () => setMet(false),
