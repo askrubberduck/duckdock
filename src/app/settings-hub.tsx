@@ -4,15 +4,13 @@
 import { useEffect, useState } from 'react'
 
 import { fmtTime } from '../client/look.ts'
-import { readSettings } from '../client/scope.ts'
+import { readSettings, useHostLoad } from '../client/scope.ts'
 import { dockHub, state } from '../client/store.ts'
+import { downText } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { HostInfo } from '../protocol.ts'
 import { Err, Mark, Row, Sec, useLoad, useSave, type WsClient } from './settings-kit.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
-
-const POLL_MS = 5000 // the members' connections, while the page is open
 
 export function HubPage({
   api,
@@ -31,15 +29,10 @@ export function HubPage({
   useEffect(() => (setPick(hub), setChanging(false)), [hub])
   const s = useSave()
   const [check, checkErr] = useLoad(() => (pick && pick !== hub ? api.check(pick) : Promise.resolve(null)), [pick, hub])
-  const [info, infoErr, reloadInfo] = useLoad(
-    () => (hub ? call(hub, 'host.info', {}) : Promise.resolve(null as HostInfo | null)),
-    [hub],
-  )
-  useEffect(() => {
-    if (!hub) return
-    const id = setInterval(() => void reloadInfo(), POLL_MS)
-    return () => clearInterval(id)
-  }, [hub])
+  // the members' connections, read while the page is open; a failed read keeps the last beside its error
+  const hubE = useHostLoad(hub ?? '', 'hub', !!hub)
+  const info = (hub && hubE?.hub) || null,
+    infoErr = hub && hubE && !hubE.up ? downText(hub) : (hubE?.hubErr ?? '')
   const [hubSettings] = useLoad(() => (hub ? readSettings(call, hub) : Promise.resolve(null)), [hub])
   const servers = Object.keys(hubSettings?.host.mcp ?? {}).join(', ')
   // Unanswered (the hub down): its members by name, as the client last heard them.
