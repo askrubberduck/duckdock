@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { createMockClient, mockLimits } from '../../client/mock.ts'
 import { modelsOf } from '../../client/scope.ts'
-import { key, state } from '../../client/store.ts'
+import { connect, key, sessionOf, state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { secretRef } from '../../protocol.ts'
@@ -24,7 +24,7 @@ const was = { hosts: state.hosts, notices: state.notices }
 afterEach(() => void Object.assign(state, was))
 function demo() {
   const mock = createMockClient()
-  state.hosts = mock.hosts()
+  connect(mock) // its rows follow the mock's updates, as the TUI's
   const calls: unknown[][] = []
   const call: Client['call'] = (...x) => (calls.push(x), mock.call(...x))
   const h = state.hosts.find((x) => x.name === 'local')!,
@@ -131,7 +131,7 @@ test("the model menu cycles the chat's agent options in place: values, then back
   const { session } = d.cur
   const rows = () =>
     modelItems(
-      { cur: d.cur, slots: [] },
+      { cur: { ...d.cur, session: sessionOf(d.cur.key)! }, slots: [] }, // the row as the TUI renders it now
       {
         call: d.call,
         run: d.run,
@@ -170,8 +170,8 @@ test('a query ranks a waiting chat above its workspace of the same name', async 
   } finally {
     mockLimits.speed = speed
   }
-  const chat = state.hosts.flatMap((h) => h.sessions).find((s) => s.title === 'clean build dir')!
-  while (chat.status !== 'needs-approval') await Bun.sleep(20)
+  const chat = () => state.hosts.flatMap((h) => h.sessions).find((s) => s.title === 'clean build dir')!
+  while (chat().status !== 'needs-approval') await Bun.sleep(20)
   const rows = paletteItems(
     {
       q: 'clean build dir',

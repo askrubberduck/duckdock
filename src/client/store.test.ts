@@ -14,6 +14,7 @@ import { until } from '../test-hostd.ts'
 import type { TicketList } from '../tickets.ts'
 import { peekPrs, peekTickets } from './scope.ts'
 import {
+  movesTree,
   returnable,
   subagentBrief,
   changed,
@@ -159,7 +160,7 @@ function fake(host: string, logs: Record<string, AgentEvent[]>) {
   }
   const sessions = Object.keys(logs).map(row)
   const client = {
-    hosts: () => [{ name: host, connected: true, projects: [], workspaces: [], sessions }],
+    hosts: () => structuredClone([{ name: host, connected: true, projects: [], workspaces: [], sessions }]), // as the wire: a copy
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
     call: async (_h: string, _m: string, p: { session: string }) => (
       reads.push(p.session),
@@ -287,7 +288,7 @@ test("a turn's end in a git project lists its PRs fresh (an agent may have merge
           { id: 'n', git: false },
         ],
         workspaces: [],
-        sessions: ss,
+        sessions: [...ss], // as the wire: a list of its own
       },
     ],
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
@@ -617,7 +618,7 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
     ss = ['a', 'b'].map((id) => ({ id, status: 'idle', workspace: { id: 'w' }, lastSeq: 2, replySeq: 2 }) as Session)
   let connected = true
   const client = {
-    hosts: () => [{ name: h, connected, projects: [], workspaces: [], sessions: ss }],
+    hosts: () => [{ name: h, connected, projects: [], workspaces: [], sessions: [...ss] }], // as the wire: a list of its own
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
     call: async () => [],
   } as unknown as Client
@@ -628,10 +629,11 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
     f()
     return all.filter((s, i) => versionOf((x) => x === s) !== was[i])
   }
-  // as the mock: the row changed in place, its change naming it
+  // as hostd: the row anew, its change naming it
   const row = (id: string, o: Partial<Session>) => () => {
-    const s = ss.find((x) => x.id === id)!
-    Object.assign(s, o)
+    const i = ss.findIndex((x) => x.id === id),
+      s = { ...ss[i]!, ...o }
+    ss[i] = s
     send({ type: 'hosts', host: h, change: { session: s } })
   }
   state.seen.set('sl/b', 2) // b read
@@ -639,7 +641,7 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
   await Bun.sleep(10) // a, selected, read
   expect(moved(() => see('sl/a'))).toEqual(['tree']) // a's unread reply seen
   moved(row('a', {}))
-  moved(row('b', {})) // a row's first change after a whole-host update: the tree's, as nothing is known of it
+  moved(row('b', {}))
   const reply = () => {
     send({ type: 'event', host: h, event: { type: 'assistant_text', text: 'x', session: 'a', seq: 3, ts: 3 } as never })
     row('a', { lastSeq: 3, replySeq: 3, said: 'x' })()
@@ -811,7 +813,7 @@ test("a host's drop time: set when it goes down after being up, kept while down,
     call: async () => [],
   } as unknown as Client)
   const hosts = (set?: boolean) => (
-    set !== undefined && (hs[0]!.connected = set),
+    set !== undefined && (hs[0] = { ...hs[0]!, connected: set }),
     fns.forEach((fn) => fn({ type: 'hosts' })),
     state.hosts.map((h) => h.downSince)
   )
@@ -950,4 +952,36 @@ test('subagentBrief: the report once the task ended, its latest result', () => {
   const task = { id: 't', kind: 'agent', description: 'run tests', tool: 'ag', startedAt: 0 } as const
   expect(subagentBrief(evs.slice(0, 1), { ...task, status: 'running' })).toBe('Subagent task: run tests')
   expect(subagentBrief(evs, { ...task, status: 'completed' })).toBe('Subagent task: run tests\n\nall 48 pass')
+})
+
+// The tree or row:k decision (movesTree), over each ROW_ONLY field and the fields the sidebar shows: a change of a
+// ROW_ONLY field alone moves its row only; any other field, a new or a gone row, or an unread that flips, the tree too.
+test('movesTree: ROW_ONLY fields alone stay in the row; tree fields, a new or gone row and unread move the tree', () => {
+  const base = {
+    id: asSessionId('mt'),
+    title: 't',
+    status: 'idle',
+    workspace: { id: 'w', label: 'w' },
+    lastSeq: 2,
+    replySeq: 2,
+  } as unknown as Session
+  state.seen.set('mh/mt', 2)
+  const cases: [Partial<Session>, boolean][] = [
+    [{ said: 'x' }, false],
+    [{ lastSeq: 3 }, false],
+    [{ context: { used: 1, window: 2 } as never }, false],
+    [{ suggestion: 'next' } as never, false],
+    [{ workspace: { id: 'w', label: 'w' } as never }, false], // a new object, the same value
+    [{ replySeq: 3 }, true], // now unread
+    [{ status: 'working' }, true],
+    [{ title: 'u' }, true],
+    [{ workspace: { id: 'w', label: 'v' } as never }, true],
+    [{ todos: [{ text: 'x', status: 'pending' }] as never }, true],
+    [{ bg: 1 }, true],
+    [{ owes: true as const }, true],
+    [{ pending: 1 }, true],
+  ]
+  expect(cases.map(([o]) => movesTree('mh', base, { ...base, ...o }))).toEqual(cases.map(([, t]) => t))
+  expect([movesTree('mh', undefined, base), movesTree('mh', base, undefined)]).toEqual([true, true])
+  state.seen.delete('mh/mt')
 })

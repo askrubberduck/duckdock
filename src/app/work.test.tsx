@@ -490,7 +490,8 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
   for (const h of state.hosts) for (const p of h.projects) if (p.origin) await loadTickets(async () => listed, p.origin)
   const loc = state.hosts.find((h) => h.name === 'local')!,
     f = loc.workspaces.find((w) => w.id === 'f00d')!
-  loc.workspaces.push({ ...f, id: asWorkspaceId('f00d2'), name: 'f00d2', branch: 'eng-142-again' }) // ENG-142: two live workspaces
+  const two = { ...f, id: asWorkspaceId('f00d2'), name: 'f00d2', branch: 'eng-142-again' } // ENG-142: two live workspaces
+  state.hosts = state.hosts.map((h) => (h === loc ? { ...h, workspaces: [...h.workspaces, two] } : h))
   let merged = () => {}
   const client = {
     tickets: { config: async () => ({ repos: {} }) },

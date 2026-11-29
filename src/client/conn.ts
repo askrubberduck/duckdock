@@ -202,7 +202,9 @@ export function createClient(
   const host = (name: string) => {
     let removed = false,
       stale = false // stale: restart() asked while a connect was opening
-    const state: HostState = { name, connected: false, projects: [], workspaces: [], sessions: [] }
+    // Replaced on each change, never changed in place: a reader's snapshot stays as it was (hosts()).
+    let state: HostState = { name, connected: false, projects: [], workspaces: [], sessions: [] }
+    const set = (p: Partial<HostState>) => void (state = { ...state, ...p })
     const notice = (text: string) => emit({ type: 'notice', host: name, workspace: '', text })
     let t: Transport | null = null
     const life = lifetime() // stop: the pending reconnect cancelled, then the connection closed
@@ -252,10 +254,7 @@ export function createClient(
     let silence: Timer | undefined // ALIVE: no line from hostd for deadMs (it pings), a hung hostd: closed, reconnected
     const undeadline = () => (clearTimeout(deadline), (deadline = undefined))
     let buf = ''
-    const row = (change: RowChange) => (
-      Object.assign(state, applyRow(state, change)),
-      emit({ type: 'hosts', host: name, change })
-    )
+    const row = (change: RowChange) => ((state = applyRow(state, change)), emit({ type: 'hosts', host: name, change }))
     const onData = (chunk: string) => {
       deadline?.refresh()
       silence?.refresh()
@@ -338,10 +337,10 @@ export function createClient(
           via?.post?.(name, m.params)
         } else if (m.method === 'trees') {
           treesNoted = true // newer than a host.info read before it
-          state.trees = m.params.pending || undefined
+          set({ trees: m.params.pending || undefined })
           emit({ type: 'hosts', host: name })
         } else if (m.method === 'hub') {
-          state.hub = m.params.members.length ? m.params.members : undefined
+          set({ hub: m.params.members.length ? m.params.members : undefined })
           emit({ type: 'hosts', host: name })
           if (trackers) void syncTrackers()
         } else if (m.method === 'workspaceRemoved') row({ workspaceRemoved: m.params.workspace })
@@ -448,7 +447,7 @@ export function createClient(
       for (const p of pending.values()) p.rej(new HostError('disconnected', downText(name)))
       pending.clear()
       if (state.connected) {
-        state.connected = false
+        set({ connected: false })
         emit({ type: 'hosts', host: name })
       }
       retry()
@@ -507,7 +506,7 @@ export function createClient(
     // compiled client is replaced with this build (forward only: nothing kept to roll back to).
     const failed = async (why: string) => {
       if (removed) return
-      state.error = why
+      set({ error: why })
       emit({ type: 'hosts', host: name })
       if (why === said) return
       said = why
@@ -569,23 +568,25 @@ export function createClient(
         info = await rpc('host.info', {})
         // Each list lands as its reply is read: a notification read after it is newer and must not be overwritten.
         await Promise.all([
-          rpc('project.list', {}, (r) => (state.projects = r)),
-          rpc('workspace.list', {}, (r) => (state.workspaces = r)),
-          rpc('session.list', {}, (r) => (state.sessions = r)),
+          rpc('project.list', {}, (r) => set({ projects: r })),
+          rpc('workspace.list', {}, (r) => set({ workspaces: r })),
+          rpc('session.list', {}, (r) => set({ sessions: r })),
         ])
         const v = verdict(info!.version)
-        state.version = info!.version
-        state.home = info!.home
-        state.root = info!.root
-        if (!treesNoted) state.trees = info!.trees
-        state.hub = info!.hub?.map((m) => m.name)
-        state.member = info!.member
-        state.outdated = v === 'ok' ? undefined : v === 'newer' ? 'client' : 'hostd'
         if (v === 'ok') replaced = deployed = false
         undeadline()
         up = true
-        state.connected = true
-        state.error = undefined
+        set({
+          version: info!.version,
+          home: info!.home,
+          root: info!.root,
+          ...(!treesNoted && { trees: info!.trees }),
+          hub: info!.hub?.map((m) => m.name),
+          member: info!.member,
+          outdated: v === 'ok' ? undefined : v === 'newer' ? 'client' : 'hostd',
+          connected: true,
+          error: undefined,
+        })
         said = ''
         upAt = Date.now()
         log?.(`${name}: connected to hostd ${info!.version}, ${state.sessions.length} chats`)
@@ -607,7 +608,9 @@ export function createClient(
     void connect()
 
     return {
-      state,
+      get state() {
+        return state
+      },
       async call<M extends Method>(method: M, params: Params<M>): Promise<Result<M>> {
         if (!state.connected) throw new HostError('disconnected', downText(name))
         // A remote gets this build first. Resolves once reconnected to the new hostd. Asked again meanwhile (a second

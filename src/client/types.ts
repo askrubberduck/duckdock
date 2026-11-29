@@ -36,7 +36,7 @@ export interface HostState {
   error?: string // why the last connect failed before hostd answered; cleared on connect
   hub?: string[] // the hosts it is the hub of (host.info hub, then its hub notifications); absent: no hub
   member?: HubEpoch // the hub it joined and its epoch, as host.info said at its connection
-  downSince?: number // when this client saw it drop (store.ts sync), while down; never set if it was never up
+  downSince?: number // when this client saw it drop (the hosts domain's; store.ts adds it), while down; never if never up
   projects: Project[]
   workspaces: Workspace[]
   sessions: Session[] // last known rows; kept (read-only) while disconnected

@@ -8,7 +8,7 @@ import { decision, factoryItem, unsureClass } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { MOTION_MS, noteMotion } from '../client/motion.ts'
 import { scope } from '../client/scope.ts'
-import { loadTickets, state } from '../client/store.ts'
+import { connect, loadTickets, resetStore, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { because, type FactoryDecision, type Result } from '../protocol.ts'
@@ -43,7 +43,7 @@ async function step(name: string, f: () => Promise<void>) {
 }
 
 // a test that binds the hosts domain to its mock leaves it unbound
-afterEach(() => (bindHosts(undefined), scope.emit('hosts.reset')))
+afterEach(() => (bindHosts(undefined), resetStore()))
 test('the screen on the mock: the board cells, tickets at their stations; Drop a PR; halt all, resume; a ticket put on the line from its key', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
@@ -188,7 +188,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
 // card and the count. The client's calls are recorded, none stubbed. The other answers of each kind: the next test.
 test('the YOU strip walk: each kind enters with its card and one button, is acted on, and is gone everywhere', async () => {
   const mock = createMockClient()
-  state.hosts = mock.hosts()
+  connect(mock) // its rows follow the mock's updates, as the app's
   // the demo's server-1 chat asks to run rm -rf build (2 s in, at the mock's speed 1): Needs you counts it, the strip
   // has no row for it
   const rmAsk = () => state.hosts.find((h) => h.name === 'server-1')!.sessions.find((x) => x.id === '7c21')!.status
@@ -820,8 +820,11 @@ test("a card's limits, and Log and Diff with a workspace (M17)", async () => {
   expect(html(m.drawer())).not.toContain('role="tab"') // its workspace not listed (gone): no Diff
   m.done()
   // listed, its folder there: Log and Diff
-  const h = state.hosts.find((x) => x.name === 'local')!
-  h.workspaces = [...h.workspaces, { ...h.workspaces[0]!, id: asWorkspaceId('w-eng-161') }]
+  state.hosts = state.hosts.map((h) =>
+    h.name === 'local'
+      ? { ...h, workspaces: [...h.workspaces, { ...h.workspaces[0]!, id: asWorkspaceId('w-eng-161') }] }
+      : h,
+  )
   const n = await mount({ tickets: mockTickets(), call: mock.call } as never)
   await n.open('ENG-161')
   expect(html(n.drawer())).toContain('role="tab"')
@@ -899,7 +902,6 @@ test('⚙ the numbers: read while open, a row a project, the router and hosts fa
   const call = (h: string, method: string, p: never) => (calls.push(method), mock.call(h, method as never, p))
   // the hosts domain reads a host's load through the store's client, as connect() binds it
   bindHosts(call as never)
-  await scope.emit('hosts.seen', { hosts: state.hosts.map((h) => ({ name: h.name, up: h.connected })), at: 0 })
   const m = await mount({ tickets: mockTickets(), call } as never, { setUp: (h, p) => set.push(`${h}/${p}`) })
   const panel = () => m.find((e) => e.props['data-metrics'])
   expect(calls).not.toContain('factory.metrics') // read only while open

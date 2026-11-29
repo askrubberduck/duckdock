@@ -169,7 +169,7 @@ test("the mock's hub counts the host's wip cap and places nothing on a member of
   expect((await c.call('server-1', 'factory.room', {})).wip).toBe(0)
   await c.call('local', 'hub.set', { members: [m('local'), m('server-1')], epoch: 1 })
   await c.call('local', 'hub.lines', {}) // its rooms read once: the origin active
-  const s1 = c.hosts().find((h) => h.name === 'server-1')!
+  const s1 = c.db().find((h) => h.name === 'server-1')!
   s1.connected = false
   try {
     expect((await c.call('local', 'hub.enqueue', { origin, key: 'API-88' })).host).toBeNull()
@@ -184,7 +184,7 @@ test("the mock's hub counts the host's wip cap and places nothing on a member of
 test("the mock's hub activates no origin while a member never reported, off line or unreachable", async () => {
   for (const gone of ['server-1', 'gone']) {
     const c = createMockClient(),
-      s1 = c.hosts().find((h) => h.name === 'server-1')!
+      s1 = c.db().find((h) => h.name === 'server-1')!
     s1.connected = gone !== 'server-1'
     try {
       await c.call('local', 'hub.set', { members: [m('local'), m(gone)], epoch: 1 })
@@ -223,7 +223,7 @@ test("the mock runs a hub's rid once, as hostd's once, and refuses it in a later
 test("the mock's hub.set: a dropped member off line gets its hub.leave once it is back, as hostd's", async () => {
   const c = createMockClient()
   await c.call('local', 'hub.set', { members: [m('local'), m('server-1')], epoch: 1 })
-  const s1 = c.hosts().find((h) => h.name === 'server-1')!
+  const s1 = c.db().find((h) => h.name === 'server-1')!
   s1.connected = false
   try {
     await c.call('local', 'hub.set', { members: [m('local')], epoch: 1 })
@@ -366,7 +366,7 @@ test("the mock's Project.layout follows hostd's: a folder's chats, a repo's work
   expect(layout('p1')).toBe('workspaces')
 })
 
-test("the mock's hosts updates name what changed: a copy folded from them equals hosts() after a run", async () => {
+test("the mock's hosts updates name what changed: a copy folded from them equals its own rows after a run", async () => {
   const speed = mockLimits.speed
   mockLimits.speed = 10
   const c = createMockClient()
@@ -383,7 +383,7 @@ test("the mock's hosts updates name what changed: a copy folded from them equals
   // After each step: a whole-host update would mend what an earlier wrong change broke.
   const step = async <T>(p: Promise<T>) => {
     const r = await p
-    expect(copy).toEqual(structuredClone(c.hosts()))
+    expect(copy).toEqual(structuredClone(c.db()))
     return r
   }
   try {
