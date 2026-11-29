@@ -19,6 +19,7 @@ import type { WsRow } from '../hooks/use-workspace.ts'
 import type { FileMenus } from '../items/files.tsx'
 import { paletteItems, type Cmd } from '../items/palette.tsx'
 import type { AddProject as AddProjectAct, MenuOn, OpenFactory, OpenSettings } from '../main.tsx'
+import { links } from '../markdown.tsx'
 import {
   AddHost,
   ImportModal,
@@ -420,7 +421,7 @@ export const dialogs = (
         host={overlay.host}
         agent={overlay.agent}
         device={overlay.device}
-        open={(url) => sysOpen(client, url)}
+        open={(url) => links.host(url, overlay.host)}
         close={() => setOverlay(null)}
       />
     )}

@@ -1208,6 +1208,9 @@ export const en = {
   'tui.keyUnused': 'saved, not used',
   'tui.signinKeys': 'o open the page again · x cancel the sign-in · esc hide',
   'tui.signinKeysCode': 'o open the link · c copy the code · x cancel the sign-in · esc hide',
+  'tui.signinKeysHost': 'h open through {host} · o open in my browser · x cancel the sign-in · esc hide',
+  'tui.signinKeysCodeHost':
+    'h open through {host} · o open in my browser · c copy the code · x cancel the sign-in · esc hide',
   'tui.signinDone': 'esc close',
   'tui.signinGoing': 'sign-in to {agent} runs — show',
   'tui.keyEmpty': 'Type the key.',
