@@ -19,9 +19,9 @@ import { SHIFT } from '../keys.ts'
 import type { AddProject, OpenFactory, OpenSettings, ShowChanges } from '../main.tsx'
 import { run, type Row, type Overlay, type PlanPick } from '../modals.tsx'
 import { lab } from '../models.tsx'
-import { prefs, setPrefs } from '../prefs.ts'
+import { prefs, setPrefs, stepZoom } from '../prefs.ts'
 import { shelf } from '../shared.ts'
-import { isRemote } from '../tauri.ts'
+import { isRemote, tauri } from '../tauri.ts'
 import type { Anchor, MenuItems } from '../ui/menu.tsx'
 import { EDITORS } from './files.tsx'
 import { canAddWs, type Cmd } from './palette.tsx'
@@ -213,6 +213,25 @@ export const commandItems = (
       keywords: 'diff review all changes',
     },
     { id: 'sidebar', key: 'b', label: t('bar.left'), run: toggleLeft },
+    ...(tauri
+      ? [
+          {
+            id: 'zoomIn',
+            key: '=',
+            label: t('cmd.zoomIn'),
+            run: () => setPrefs({ zoom: stepZoom(prefs().zoom, 1) }),
+            over: true,
+          },
+          {
+            id: 'zoomOut',
+            key: '-',
+            label: t('cmd.zoomOut'),
+            run: () => setPrefs({ zoom: stepZoom(prefs().zoom, -1) }),
+            over: true,
+          },
+          { id: 'zoomReset', key: '0', label: t('cmd.zoomReset'), run: () => setPrefs({ zoom: 100 }), over: true },
+        ]
+      : []),
     { id: 'panel', key: 'd', label: t('bar.side'), run: toggleSide, off: !wsRow },
     {
       id: 'dock',

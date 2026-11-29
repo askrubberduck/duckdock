@@ -93,7 +93,7 @@ export function useAppKeys(
       if (c && !(c.id === 'settings' && ov?.k === 'settings') && !(ov?.k === 'project' && k === 'n')) {
         e.preventDefault()
         e.stopPropagation()
-        if (!ov && !c.off) c.run()
+        if ((!ov || c.over) && !c.off) c.run()
         return
       }
       if (mod && !e.altKey && !(e.ctrlKey && e.metaKey) && !ov && /^[1-9]$/.test(k)) {

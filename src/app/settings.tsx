@@ -142,6 +142,8 @@ const TERMS: Record<PageK, () => string[]> = {
     'theme dark light',
     t('settings.app.chatWidth'),
     'width narrow medium full',
+    t('settings.app.zoom'),
+    'zoom scale',
     t('settings.app.terminal'),
     t('settings.app.fontSize'),
     t('settings.app.fontFamily'),

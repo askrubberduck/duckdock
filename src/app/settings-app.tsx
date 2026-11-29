@@ -5,11 +5,12 @@ import { useEffect, useState } from 'react'
 import { tipsOn } from '../client/look.ts'
 import { msg, notify, notifyError } from '../client/store.ts'
 import { locale, t } from '../i18n/index.ts'
+import { MOD } from './keys.ts'
 import { links } from './markdown.tsx'
 import { hostBrowsing, setLinks } from './models.tsx'
-import { prefs, setPrefs } from './prefs.ts'
+import { prefs, setPrefs, ZOOMS } from './prefs.ts'
 import { Row, Sec, Err, Field, type WsClient } from './settings-kit.tsx'
-import { isRemote } from './tauri.ts'
+import { isRemote, tauri } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Switch } from './ui/ui.tsx'
@@ -332,70 +333,98 @@ export function AppearancePage() {
   ] as const
   return (
     <>
-      <Row
-        id="theme"
-        title={t('settings.app.theme')}
+      <Sec
+        id="window"
+        title={t('settings.app.window')}
+        note={t('settings.app.thisDevice')}
       >
-        <Seg
-          name="theme"
-          value={p.theme}
-          onChange={(theme) => setPrefs({ theme })}
-          options={[
-            { value: 'system', label: t('settings.app.themeSystem') },
-            { value: 'light', label: t('settings.app.themeLight') },
-            { value: 'dark', label: t('settings.app.themeDark') },
-          ]}
-        />
-      </Row>
-      <Row
-        id="chatWidth"
-        title={t('settings.app.chatWidth')}
-      >
-        <Seg
-          name="chatWidth"
-          value={p.chatWidth}
-          onChange={(chatWidth) => setPrefs({ chatWidth })}
-          options={(['narrow', 'medium', 'full'] as const).map((w) => ({ value: w, label: t(`bar.width.${w}`) }))}
-        />
-      </Row>
-      <Row
-        id="subagents"
-        title={t('settings.app.subagents')}
-        desc={t('settings.app.subagentsHint')}
-      >
-        <Seg
-          name="subagents"
-          value={p.subagents === false ? 'off' : 'on'}
-          onChange={(v) => setPrefs({ subagents: v === 'on' })}
-          options={[
-            { value: 'on', label: t('settings.app.subagentsShow') },
-            { value: 'off', label: t('settings.app.subagentsHide') },
-          ]}
-        />
-      </Row>
+        <Row
+          id="theme"
+          title={t('settings.app.theme')}
+          desc={t('settings.app.themeHint')}
+        >
+          <Seg
+            name="theme"
+            value={p.theme}
+            onChange={(theme) => setPrefs({ theme })}
+            options={[
+              { value: 'system', label: t('settings.app.themeSystem') },
+              { value: 'light', label: t('settings.app.themeLight') },
+              { value: 'dark', label: t('settings.app.themeDark') },
+            ]}
+          />
+        </Row>
+        <Row
+          id="chatWidth"
+          title={t('settings.app.chatWidth')}
+          desc={t('settings.app.chatWidthHint')}
+        >
+          <Seg
+            name="chatWidth"
+            value={p.chatWidth}
+            onChange={(chatWidth) => setPrefs({ chatWidth })}
+            options={(['narrow', 'medium', 'full'] as const).map((w) => ({ value: w, label: t(`bar.width.${w}`) }))}
+          />
+        </Row>
+        {tauri && (
+          <Row
+            id="zoom"
+            title={t('settings.app.zoom')}
+            desc={t('settings.app.zoomHint', { mod: MOD })}
+          >
+            <Seg
+              name="zoom"
+              value={String(p.zoom)}
+              onChange={(v) => setPrefs({ zoom: Number(v) })}
+              options={ZOOMS.map((z) => ({ value: String(z), label: `${z} %` }))}
+            />
+          </Row>
+        )}
+        <Row
+          id="subagents"
+          title={t('settings.app.subagents')}
+          desc={t('settings.app.subagentsHint')}
+        >
+          <Seg
+            name="subagents"
+            value={p.subagents === false ? 'off' : 'on'}
+            onChange={(v) => setPrefs({ subagents: v === 'on' })}
+            options={[
+              { value: 'on', label: t('settings.app.subagentsShow') },
+              { value: 'off', label: t('settings.app.subagentsHide') },
+            ]}
+          />
+        </Row>
+      </Sec>
       {!isRemote && (
         <Sec
           id="terminal"
           title={t('settings.app.terminal')}
         >
-          <div className="field">
-            <span>{t('settings.app.fontSize')}</span>
+          <Row
+            id="fontSize"
+            title={t('settings.app.fontSize')}
+            desc={t('settings.app.fontSizeHint')}
+          >
             <Seg
               name="fontSize"
               value={String(p.fontSize)}
               onChange={(v) => setPrefs({ fontSize: Number(v) })}
               options={['11', '12', '13', '14', '16'].map((v) => ({ value: v, label: v }))}
             />
-          </div>
-          <div className="field">
-            <span>{t('settings.app.fontFamily')}</span>
+          </Row>
+          <Row
+            id="fontFamily"
+            title={t('settings.app.fontFamily')}
+            desc={t('settings.app.fontFamilyHint')}
+          >
             <Seg
               name="fontFamily"
               value={p.fontFamily}
               onChange={(fontFamily) => setPrefs({ fontFamily })}
               options={fonts.map(([value, label]) => ({ value, label }))}
             />
-          </div>
+          </Row>
           <pre
             className="term-preview"
             style={{ fontFamily: p.fontFamily, fontSize: p.fontSize }}
