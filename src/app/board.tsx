@@ -49,7 +49,7 @@ import { clock, postRow, type PostDeps } from './board-post.tsx'
 import { boardSide, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { labelMenu } from './items/board.ts'
 import { isMod, kbd, keyChar, MAC } from './keys.ts'
-import { TicketRefs } from './markdown.tsx'
+import { Link, TicketRefs } from './markdown.tsx'
 import { run, type Client } from './modals.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { copy } from './tauri.ts'
@@ -505,13 +505,13 @@ export function Board({
               {fact(
                 'board.pr',
                 pr && (
-                  <a
+                  <Link
                     href={pr.url}
-                    target="_blank"
-                    rel="noreferrer"
+                    kind="git"
+                    host={host}
                   >
                     #{pr.n}
-                  </a>
+                  </Link>
                 ),
               )}
             </div>

@@ -154,7 +154,16 @@ export async function main() {
     const msg = { ...loadoutMsg(), prefsFile: PREFS, update }
     return {
       msg,
-      s: linksSent(msg.loadout, msg.openLinks, msg.hostBrowser, msg.browserProfile, msg.labs, msg.off, update),
+      s: linksSent(
+        msg.loadout,
+        msg.openLinks,
+        msg.openGitLinks,
+        msg.hostBrowser,
+        msg.browserProfile,
+        msg.labs,
+        msg.off,
+        update,
+      ),
     }
   }
   const sendLoadout = (force?: Sock) => {
@@ -496,6 +505,7 @@ export async function main() {
           throw new Error('invalid labs')
         writeLinks({
           openLinks: m.openLinks,
+          openGitLinks: m.openGitLinks,
           hostBrowser: m.hostBrowser,
           browserProfile: m.browserProfile,
           labs: m.labs,

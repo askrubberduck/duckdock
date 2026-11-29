@@ -20,6 +20,7 @@ import { InspectBody } from './factory-inspect.tsx'
 import { Lessons } from './factory-lessons.tsx'
 import { Stages } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
+import { Link } from './markdown.tsx'
 
 // The station a ticket's chip stands at on the Floor; the header's cells (* lit).
 const stationOf = (el: unknown, k: string) =>
@@ -113,7 +114,7 @@ test('the screen on the mock: the board cells, tickets at their stations; Drop a
   )
   expect(all(form()).filter((e) => e.type === 'pre')[1]!.props.children).toContain('Users who sign in from a deep link')
   expect(html(form())).toContain('protected .github/**, .duckdock/** → your accept') // the line's globs
-  expect(all(form()).find((e) => e.type === 'a')!.props.href).toBe('https://linear.app/acme/issue/eng-142')
+  expect(all(form()).find((e) => e.type === Link)!.props.href).toBe('https://linear.app/acme/issue/eng-142')
   expect(html(form())).toContain('the gate decides: you')
   expect(html(form())).toContain('from [factory], not the ticket')
   expect(put().props.disabled).toBe(false)

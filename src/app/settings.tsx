@@ -123,6 +123,8 @@ const TERMS: Record<PageK, () => string[]> = {
     'tip hint совет',
     t('settings.app.openLinks'),
     'link browser url',
+    t('settings.app.openGitLinks'),
+    'git pr ticket github link',
     t('settings.app.hostBrowser'),
     'chrome chromium edge brave',
     t('settings.app.browserProfile'),

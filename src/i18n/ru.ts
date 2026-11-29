@@ -925,7 +925,9 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.app.themeDark': 'тёмная',
   'settings.app.openLinks': 'Открывать ссылки',
   'settings.app.openLinksNote':
-    'Ссылки в чатах и страницы входа, здесь и в TUI. Через хост: отдельный браузер, чей трафик идёт через удалённый хост чата или входа; для этой машины — ваш браузер.',
+    'Ссылки чатов, логов, входа и dev-серверов, здесь и в TUI. Через хост: отдельный браузер, чей трафик идёт через удалённый хост ссылки; для этой машины — ваш браузер.',
+  'settings.app.openGitLinks': 'Открывать ссылки git и билетов',
+  'settings.app.openGitLinksNote': 'PR, проверки CI и билеты трекера, здесь и в TUI. Через хост: через хост проекта.',
   'settings.app.linksAsk': 'Спрашивать',
   'settings.app.linksSystem': 'Мой браузер',
   'settings.app.linksHost': 'Через хост',

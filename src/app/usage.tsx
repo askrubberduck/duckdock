@@ -23,6 +23,7 @@ import { CTX_AT, ctxLevel, ctxPct, span, tokens, windowLevel as level } from '..
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
+import { Link } from './markdown.tsx'
 import { Row } from './settings-kit.tsx'
 import { Gauge, Lcd } from './ui/gauge.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -356,16 +357,16 @@ const limitsTip = (u: AgentUsage | null) => {
     .join('\n')
 }
 
-const consoleOf = (a: AgentKind) => {
-  const host = AGENT_TRAITS[a].console
+// An agent's console: a host link, through the host whose account it is.
+const consoleOf = (a: AgentKind, host: string | undefined) => {
+  const site = AGENT_TRAITS[a].console
   return (
-    <a
-      href={`https://${host}`}
-      target="_blank"
-      rel="noreferrer"
+    <Link
+      href={`https://${site}`}
+      host={host}
     >
-      {host}
-    </a>
+      {site}
+    </Link>
   )
 }
 
@@ -374,12 +375,14 @@ const consoleOf = (a: AgentKind) => {
 type UsageOf = ReturnType<typeof useUsage>
 export function Usage({
   usage: [u, get],
+  host,
   a,
   connected,
   off,
   api,
 }: {
   usage: UsageOf
+  host: string
   a: AgentKind
   connected: boolean
   off?: string
@@ -398,7 +401,7 @@ export function Usage({
     ) : perToken ? (
       <>
         {u.spent && `${spentText(u.spent).line} · `}
-        {t('usage.perToken')} {consoleOf(a)}
+        {t('usage.perToken')} {consoleOf(a, host)}
       </>
     ) : (
       [
@@ -505,7 +508,7 @@ export function AccountCard({
         && (a?.kind === 'apiKey' ? (
           <p className="dim">
             {e.spent && `${spentText(e.spent).line} · `}
-            {t('usage.perToken')} {consoleOf(e.agent)}
+            {t('usage.perToken')} {consoleOf(e.agent, e.hosts[0])}
           </p>
         ) : (
           <>

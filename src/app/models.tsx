@@ -53,6 +53,7 @@ export function setLoadout(l: Slot[]) {
 // the browsers installed on its machine).
 type LinksState = {
   openLinks: OpenLinks
+  openGitLinks: OpenLinks
   hostBrowser?: string
   browserProfile: BrowserProfile
   labs: Lab[]
@@ -62,9 +63,17 @@ type LinksState = {
   prefsFile?: string
   update?: SelfUpdate | null // a newer duckdock, serve's check
 }
-let links: LinksState = { openLinks: 'ask', browserProfile: 'host', labs: [], off: [], browsers: [] }
+let links: LinksState = {
+  openLinks: 'ask',
+  openGitLinks: 'ask',
+  browserProfile: 'host',
+  labs: [],
+  off: [],
+  browsers: [],
+}
 let saveLinks = (_: Links) => {}
 export const openLinks = () => links.openLinks
+export const openGitLinks = () => links.openGitLinks
 export const hostBrowsing = () => links
 export const lab = (id: Lab) => links.labs.includes(id)
 export const offHosts = () => links.off
@@ -85,6 +94,7 @@ export function syncLoadout(
     if (u.type !== 'loadout') return
     links = {
       openLinks: u.openLinks ?? 'ask',
+      openGitLinks: u.openGitLinks ?? 'ask',
       hostBrowser: u.hostBrowser,
       browserProfile: u.browserProfile ?? 'host',
       labs: u.labs ?? [],

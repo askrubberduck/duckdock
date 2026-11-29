@@ -23,7 +23,7 @@ import { chatMark, state, notifyError } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr, usePolled } from '../client/ticket-lane.ts'
 import { feed } from '../client/views.ts'
-import type { Card, WorkWs } from '../client/work.ts'
+import { cardHost, type Card, type WorkWs } from '../client/work.ts'
 import { kindName, locale, t } from '../i18n/index.ts'
 import type { FactoryItem, PullRequest, Result, Session, TodoItem } from '../protocol.ts'
 import { onLineOf, type Ticket } from '../tickets-shared.ts'
@@ -128,7 +128,8 @@ export function Item({
       .sort((a, b) => Number(mine(b.host, b.i)) - Number(mine(a.host, a.i)) || b.i.updatedAt - a.i.updatedAt)[0]
   const f = onLine(c.key),
     i = f?.i,
-    host = f?.host ?? ''
+    host = f?.host ?? '',
+    via = host || cardHost(c) // the host its links go through
   // the project's kinds: its line's settings on a connected host, else the built-in ones
   const kinds = kindsFor(
     c.projects
@@ -195,7 +196,7 @@ export function Item({
       {p.checks && <span className="badge">{t(`pr.checks.${p.checks}`)}</span>}
       <button
         className="link"
-        onClick={() => links.open(p.url)}
+        onClick={() => links.git(p.url, via)}
       >
         {t('pr.openOnGh')}{' '}
         <Icon
@@ -272,7 +273,7 @@ export function Item({
         {(c.ticket ?? v?.ticket) && (
           <button
             className="sm"
-            onClick={() => links.open((c.ticket ?? v!.ticket).url)}
+            onClick={() => links.git((c.ticket ?? v!.ticket).url, via)}
           >
             {t('ticket.open')}{' '}
             <Icon
@@ -532,7 +533,12 @@ export function Item({
                   {!s.folded
                     && (s.ws || s.plan || (s.pr && s.kind === 'pr') || (s.verdict && !s.verdict.pass) || s.review) && (
                       <div className="evd">
-                        {s.review && <Findings r={s.review} />}
+                        {s.review && (
+                          <Findings
+                            r={s.review}
+                            host={via}
+                          />
+                        )}
                         {s.plan && plan(s.plan)}
                         {s.verdict && !s.verdict.pass && (
                           <Verdict

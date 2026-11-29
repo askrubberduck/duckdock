@@ -4,10 +4,9 @@ import type { TextBox } from '../chip-text.tsx'
 import { links } from '../markdown.tsx'
 import { sysOpen } from '../menus/overlays.tsx'
 import { type Client, type Overlay, run, linkVia } from '../modals.tsx'
-import { openLinks } from '../models.tsx'
+import { openGitLinks, openLinks } from '../models.tsx'
 import { focusComposer } from '../phone.tsx'
 // Links App opens: by Settings › Open links, else asked; the asks wait in turn, a login's close with its pty.
-import type { WsRow } from './use-workspace.ts'
 
 export function useLinkAsks({
   client,
@@ -15,25 +14,23 @@ export function useLinkAsks({
   overlay,
   input,
   composing,
-  wsRow,
 }: {
   client: Client
   view: string
   overlay: Overlay | null
   input: RefObject<TextBox | null>
   composing: boolean
-  wsRow: WsRow | undefined
 }) {
-  // A link, as Settings › Open links says, else asked. host: the one it can go through (a chat's link: the open
-  // workspace's); pty: a login's, through its own tunnel.
-  function openLink(url: string, host?: string, pty?: number) {
-    const via = linkVia(host),
-      m = openLinks()
+  // A link, as its setting says (Settings › Open links, a git or ticket link's own), else asked. host: the one it can
+  // go through (none: an app link); pty: a login's, through its own tunnel.
+  function openLink(url: string, host?: string, pty?: number, m = openLinks()) {
+    const via = linkVia(host)
     if (m === 'host' && via) void run(client.openUrl(url, { host: via, pty }))
     else if (m !== 'ask') sysOpen(client, url)
     else setAsks((a) => [...a, { url, host: via, pty }])
   }
-  links.open = (url, host = wsRow?.host.name) => void openLink(url, host) // no host given: the workspace's (its PR)
+  links.go = (url, kind, host) =>
+    void openLink(url, kind === 'app' ? undefined : host, undefined, kind === 'git' ? openGitLinks() : openLinks())
   const openRef = useRef(openLink)
   openRef.current = openLink
   // Asks wait in turn on top of whatever is open; a login's go with it.

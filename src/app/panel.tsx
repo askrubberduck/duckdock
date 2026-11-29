@@ -509,7 +509,15 @@ export function TicketBadge({ x }: { x: Ticket | { key: string } }) {
 }
 
 // The branch's ticket: status, assignee, then TicketDetails, and a link to it.
-function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promise<TicketData> }; tick: number }) {
+function TicketView({
+  host,
+  ticket,
+  tick,
+}: {
+  host: string
+  ticket: { key: string; view: () => Promise<TicketData> }
+  tick: number
+}) {
   const [v, err, reload] = useLoad(ticket.view, [ticket.key, tick])
   if (err)
     return (
@@ -534,7 +542,7 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
         </span>
         <button
           className="sm"
-          onClick={() => links.open(x.url)}
+          onClick={() => links.git(x.url, host)}
         >
           {t('ticket.open')}{' '}
           <Icon
@@ -543,7 +551,10 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
           />
         </button>
       </div>
-      <TicketDetails v={v} />
+      <TicketDetails
+        v={v}
+        host={host}
+      />
     </div>
   )
 }
@@ -551,7 +562,7 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
 // A ticket's priority, labels, reporter and dates, its epic, children and relations, description and comments
 // (markdown): the Ticket tab's and the work item page's (work-item.tsx), inside a .pr-view.
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale())
-export function TicketDetails({ v }: { v: TicketData }) {
+function TicketDetails({ v, host }: { v: TicketData; host: string }) {
   const meta = [
     v.priority && `${t('ticket.priority')} ${v.priority}`,
     v.reporter && `${t('ticket.reporter')} ${v.reporter}`,
@@ -592,7 +603,7 @@ export function TicketDetails({ v }: { v: TicketData }) {
                 <button
                   key={r.key}
                   className="link"
-                  onClick={() => links.open(r.url)}
+                  onClick={() => links.git(r.url, host)}
                 >
                   <TicketBadge x={r} /> {r.title}
                 </button>
@@ -708,7 +719,7 @@ function PrView({
         <span className="grow dim small">{t('pr.by', { author: pr.author, head: pr.head, base: pr.base })}</span>
         <button
           className="sm"
-          onClick={() => links.open(pr.url)}
+          onClick={() => links.git(pr.url, host)}
         >
           {t('pr.openOnGh')}{' '}
           <Icon
@@ -817,8 +828,8 @@ function PrView({
                     role={c.url ? 'link' : undefined}
                     tabIndex={c.url ? 0 : -1}
                     title={c.url ? t('pr.openCheck') : undefined}
-                    onClick={() => c.url && links.open(c.url)}
-                    onKeyDown={(e) => e.key === 'Enter' && c.url && links.open(c.url)}
+                    onClick={() => c.url && links.git(c.url, host)}
+                    onKeyDown={(e) => e.key === 'Enter' && c.url && links.git(c.url, host)}
                   >
                     <span className={`state ${CHECK_ROLE[c.state]}`}>
                       {icon === 'spin' ? (
@@ -890,11 +901,13 @@ function PrView({
 // Stack position, the PR's number (opens it on GitHub), its state, and Ready for review for a draft. No PR: the branch,
 // so the tabs under it never move.
 function PrHead({
+  host,
   pr,
   stack,
   ready,
   branch,
 }: {
+  host: string
   pr?: PullRequest
   stack: PullRequest[] | null
   ready: () => void
@@ -924,7 +937,7 @@ function PrHead({
       <button
         className={`sm pr-link ${prRole(pr)}`}
         title={t('pr.openOnGh')}
-        onClick={() => links.open(pr.url)}
+        onClick={() => links.git(pr.url, host)}
       >
         #{pr.number}
         <Icon
@@ -1077,6 +1090,7 @@ export function Panel({
   return (
     <div className="panel">
       <PrHead
+        host={host}
         pr={thePr}
         stack={stack}
         ready={ready}
@@ -1165,6 +1179,7 @@ export function Panel({
       {tab === 'ticket'
         && (ticket ? (
           <TicketView
+            host={host}
             ticket={ticket}
             tick={tick}
           />

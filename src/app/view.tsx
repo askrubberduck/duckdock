@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // A view inside the app (factory-views, 06): its page in an iframe, a tab of its workspace's row (acts/tabs.ts). The tab
 // opens at once: view.open builds it first unless ready, the tab spinning meanwhile. A remote host's port is forwarded
-// here first (url.forward); Open in browser is links.open, the old way and the TUI's.
+// here first (url.forward); Open in browser is links.host, the old way and the TUI's.
 import { useEffect, useRef, useState } from 'react'
 
 import { msg } from '../client/store.ts'
@@ -81,7 +81,7 @@ export function ViewPane({
         .call(v.host, 'view.run', params)
         .then((s) => (s.state === 'failed' ? Promise.reject(new Error(s.log ?? '')) : open())),
     )
-  const browser = () => port !== null && links.open(`http://localhost:${port}`, v.host)
+  const browser = () => port !== null && links.host(`http://localhost:${port}`, v.host)
   const tag = state === 'building' ? 'building' : state === 'failed' ? 'failed' : 'ready'
   return (
     <section

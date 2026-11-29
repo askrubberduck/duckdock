@@ -295,7 +295,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
             {
               label: t('menu.openPort', { port: w.port }),
               title: t('bar.portTip', { port: w.port }),
-              act: () => links.open(`http://localhost:${w.port}`, h.name),
+              act: () => links.host(`http://localhost:${w.port}`, h.name),
             },
           ]
         : []),
@@ -354,7 +354,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
         : [
             null,
             ...(w.branch ? [{ label: t('menu.copyBranch'), hint: w.branch, act: () => copy(w.branch!) }] : []),
-            ...(pr ? [{ label: t('work.menu.openPr', { n: pr.number }), act: () => links.open(pr.url) }] : []),
+            ...(pr ? [{ label: t('work.menu.openPr', { n: pr.number }), act: () => links.git(pr.url, h.name) }] : []),
             ...(w.mode === 'worktree' && !w.archivedAt
               ? [{ label: t('cmd.archive'), disabled: !h.connected, act: () => deps.archiveWs(h, w) }]
               : []),

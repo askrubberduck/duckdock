@@ -11,7 +11,7 @@ import { t, tn } from '../../i18n/index.ts'
 import { markCounts } from '../items/host.tsx'
 import type { Cmd } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
-import { links } from '../markdown.tsx'
+import { Link } from '../markdown.tsx'
 import { notices, shown as shownNotices } from '../notices.ts'
 import { hostSt, MarkGlyph } from '../side.tsx'
 import { copy, isRemote } from '../tauri.ts'
@@ -157,13 +157,12 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
             ) : (
               t('selfUpdate.toastSub', { current: current?.split('+')[0] ?? '' })
             )}{' '}
-            <a
+            <Link
               href={notesUrl(latest)}
-              rel="noreferrer"
-              onClick={(e) => (e.preventDefault(), links.open(notesUrl(latest), 'local'))}
+              kind="app"
             >
               {t('selfUpdate.notes')} ↗
-            </a>
+            </Link>
           </span>
         )}
         {o.k === 'hand' && !isRemote && (

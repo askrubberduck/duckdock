@@ -45,6 +45,7 @@ import {
 import { keyOf, type Ticket } from '../tickets-shared.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './chat-cards.tsx'
 import { ItemVerdict } from './factory-parts.tsx'
+import { Link } from './markdown.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 import { useLoad } from './settings-kit.tsx'
@@ -343,7 +344,7 @@ const prNum = (url: string) => {
   return m ? `#${m[1]}` : url
 }
 // A round's findings, each at path:line with fixed/open/declined, and the reviewer's conversation on GitHub.
-export const Findings = ({ r }: { r: FactoryReview }) => (
+export const Findings = ({ r, host }: { r: FactoryReview; host?: string }) => (
   <>
     {r.findings.map((f, n) => (
       <div
@@ -360,14 +361,14 @@ export const Findings = ({ r }: { r: FactoryReview }) => (
       </div>
     ))}
     {r.url && (
-      <a
+      <Link
         className="small"
         href={r.url}
-        target="_blank"
-        rel="noreferrer"
+        kind="git"
+        host={host}
       >
         {t('lane.review.chat')} ↗
-      </a>
+      </Link>
     )}
   </>
 )
@@ -410,24 +411,22 @@ export function EventCard({ c }: { c: Card }) {
           </span>
         )}
         {(c.k === 'merged' || c.k === 'closed') && c.url && (
-          <a
+          <Link
             href={c.url}
-            target="_blank"
-            rel="noreferrer"
-            onClick={(e) => e.stopPropagation()}
+            kind="git"
+            stop
           >
             {prNum(c.url)}
-          </a>
+          </Link>
         )}
         {c.k === 'pr' && c.url && (
-          <a
+          <Link
             href={c.url}
-            target="_blank"
-            rel="noreferrer"
-            onClick={(e) => e.stopPropagation()}
+            kind="git"
+            stop
           >
             {c.url.replace(/^https:\/\/github\.com\//, '')}
-          </a>
+          </Link>
         )}
         {Number.isFinite(c.ts) && ( // the round under way has no time of its own
           <span

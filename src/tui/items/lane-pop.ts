@@ -1,5 +1,5 @@
 import { blockersOf, needKind, reworkOk, stoppable } from '../../client/lane.ts'
-import { readLabs } from '../../client/prefs.ts'
+import { type LinkKind, readLabs } from '../../client/prefs.ts'
 import { peekLists } from '../../client/scope.ts'
 import { state, notify, key } from '../../client/store.ts'
 import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
@@ -18,7 +18,7 @@ import { type SetPop, type Run, type Pop } from './pop.ts'
 export type Lists = { h: string; r: Result<'factory.list'> }[]
 export type Line = { host: string; project: ProjectId }
 export type LaneActions = Pick<TicketOps, 'showTicket' | 'toLine' | 'editTicket' | 'saveLinks' | 'roundsOf'> & {
-  openLink: (u: string) => void
+  openLink: (u: string, kind: LinkKind) => void
   tabTo: Nav['tabTo']
   setPop: SetPop
   call: Client['call']
@@ -259,7 +259,7 @@ export function lanePop(
       .filter(Boolean)
       .join(' · '),
     opts: {
-      o: () => openLink(v.ticket.url),
+      o: () => openLink(v.ticket.url, 'git'),
       ...acts,
       ...(start && { s: start }),
       ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line) }),

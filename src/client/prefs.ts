@@ -66,12 +66,18 @@ export const readNotify = (file = PREFS): Notify =>
   NOTIFY.includes(prefs(file).notify) ? prefs(file).notify : 'notify'
 // The TUI's working line shows a tip unless "tips": false (look.ts tipsOn).
 export const readTips = (file = PREFS) => tipsOn(prefs(file).tips)
-// How a link opens (a chat's, a login's page), in the app and the TUI: asked each time, the system browser, or through
-// the link's host (the system browser for the local one).
+// How a link opens, in the app and the TUI: asked each time, the system browser, or through the link's host (the
+// system browser for the local one). openLinks: a chat's, a log's, a login's page, duckdock's own; openGitLinks: a PR,
+// a CI check, a tracker's ticket.
 export type OpenLinks = 'ask' | 'system' | 'host'
 export const OPEN_LINKS: OpenLinks[] = ['ask', 'system', 'host']
+// A link's kind, in the app and the TUI: duckdock's own (app: by openLinks, never through a host), what a host or its
+// chats give (host: by openLinks), a PR, a CI check or a tracker's ticket (git: by openGitLinks).
+export type LinkKind = 'app' | 'host' | 'git'
 export const readOpenLinks = (file = PREFS): OpenLinks =>
   OPEN_LINKS.includes(prefs(file).openLinks) ? prefs(file).openLinks : 'ask'
+export const readOpenGitLinks = (file = PREFS): OpenLinks =>
+  OPEN_LINKS.includes(prefs(file).openGitLinks) ? prefs(file).openGitLinks : 'ask'
 // Through the host (Settings › General): which browser (hostlogin.ts BROWSERS; absent, unknown or not installed: the
 // first found) and its profile: one-time (removed when it closes), per host, or one shared by every host.
 export const BROWSER_IDS = ['chrome', 'chromium', 'edge', 'brave']
@@ -110,7 +116,13 @@ export function readStatusLine(file = PREFS): StatusField[] {
   return f.length ? f : STATUS_DEFAULT
 }
 export const writeStatusLine = (fields: StatusField[], file = PREFS) => writePrefs({ statusLine: fields }, file)
-export type Links = { openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; labs?: Lab[] }
+export type Links = {
+  openLinks?: OpenLinks
+  openGitLinks?: OpenLinks
+  hostBrowser?: string
+  browserProfile?: BrowserProfile
+  labs?: Lab[]
+}
 // Only the keys given (undefined ones would drop the file's).
 export const writeLinks = (v: Links, file = PREFS) =>
   write(

@@ -258,7 +258,7 @@ test('w: the PR header with its checks summary and link', async () => {
 })
 
 // The system opener: a stand-in (clip.ts opener), never the real browser; it notes the URL it was given.
-test("a link (a check's) asks how to open it; with the prefs' openLinks on my browser it opens at once", async () => {
+test("a link (a check's) asks how to open it; with the prefs' openGitLinks on my browser it opens at once", async () => {
   const { opener } = await import('./clip.ts') // after app-harness.tsx set the mock's dirs
   const stub = join(home, 'open'),
     opened = join(home, 'opened'),
@@ -282,7 +282,7 @@ test("a link (a check's) asks how to open it; with the prefs' openLinks on my br
 
     rmSync(opened)
     h = await onPr42('c')
-    writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify({ openLinks: 'system' }))
+    writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify({ openGitLinks: 'system' }))
     await h.until('the checks list', (s) => s.includes('Checks · #42'))
     await h.type('test')
     await h.until('its row', (s) => /│› … test /.test(s))

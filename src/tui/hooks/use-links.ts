@@ -1,5 +1,5 @@
 import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
-import { readOpenLinks } from '../../client/prefs.ts'
+import { type LinkKind, readOpenGitLinks, readOpenLinks } from '../../client/prefs.ts'
 import { notify } from '../../client/store.ts'
 import { TICKET_KEY } from '../../client/ticket-links.ts'
 import { t } from '../../i18n/index.ts'
@@ -12,12 +12,13 @@ type LinksModel = Pick<Nav, 'cur' | 'setPop'> & { late: { showTicket: (k: string
 // Links: the transcript's clicks, and how a link opens (prefs openLinks, else asked).
 export function useLinks(m: LinksModel) {
   const { cur, setPop, late } = m
-  // A link, as the prefs file's openLinks says (the app's Settings › Open links), else asked; through the host: the
-  // open chat's, when remote. A ticket key's (md.ts ticketMd, TicketText): its popup, read in the chat's project.
-  function openLink(u: string) {
+  // A link, as its kind's prefs key says (openLinks, a git or ticket link's openGitLinks), else asked; through the
+  // host: the open chat's, when remote (an app link: never). A ticket key's (md.ts ticketMd, TicketText): its popup,
+  // read in the chat's project.
+  function openLink(u: string, kind: LinkKind = 'host') {
     if (TICKET_KEY.test(u)) return late.showTicket(u, cur && chatOrigin(cur))
-    const host = cur && cur.host.name !== 'local' ? cur.host.name : undefined,
-      m = readOpenLinks()
+    const host = kind !== 'app' && cur && cur.host.name !== 'local' ? cur.host.name : undefined,
+      m = kind === 'git' ? readOpenGitLinks() : readOpenLinks()
     const ways = linkWays(u, host ? () => run(hostBrowse(host, u, undefined, loginLog)) : undefined)
     if (m === 'host' && host) return ways.h!()
     if (m !== 'ask') return ways.b()

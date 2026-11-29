@@ -244,6 +244,7 @@ export type FromServe =
       type: 'loadout'
       loadout?: Slot[]
       openLinks?: OpenLinks
+      openGitLinks?: OpenLinks
       hostBrowser?: string
       browserProfile?: BrowserProfile
       labs?: Lab[]

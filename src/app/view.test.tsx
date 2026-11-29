@@ -112,15 +112,15 @@ test('a view opens at once, building: view.open, then an iframe of its forwarded
   await m.settle(() => !m.find((e) => e.props.className === 'spin').length)
   expect(m.find((e) => e.props.className === 'spin').length).toBe(0)
 
-  const opened: [string, string?][] = [],
-    was = links.open
-  links.open = (url, h) => void opened.push([url, h])
+  const opened: [string, string, string?][] = [],
+    was = links.go
+  links.go = (url, kind, h) => void opened.push([url, kind, h])
   try {
     await m.press(t('view.browser'), () => opened.length > 0)
   } finally {
-    links.open = was
+    links.go = was
   }
-  expect(opened).toEqual([['http://localhost:4100', 'box']])
+  expect(opened).toEqual([['http://localhost:4100', 'host', 'box']])
   m.done()
 })
 

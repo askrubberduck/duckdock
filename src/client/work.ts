@@ -36,6 +36,9 @@ export interface Card {
   unpriced?: boolean // some turn without a price: costUsd is a lower bound
 }
 export type ByBranch = Result<'usage.byBranch'>
+// The host a card's PR and ticket links go through: its first workspace's, else a connected one of its project's.
+export const cardHost = (c: Card) =>
+  c.workspaces[0]?.host.name ?? c.projects.flatMap((g) => g.on).find(({ h }) => h.connected)?.h.name
 
 const rank = (c: Column) => COLUMNS.indexOf(c)
 // A live workspace without its PR in review: a chat waiting for the human (waits) or failed, or every chat done with commits on the branch
