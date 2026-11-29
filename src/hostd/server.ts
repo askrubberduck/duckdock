@@ -1396,6 +1396,7 @@ export async function startServer(
     'workspace.revert': sessions.workspaceRevert,
     'workspace.files': sessions.workspaceFiles,
     'workspace.read': sessions.workspaceRead,
+    'workspace.artifacts': sessions.workspaceArtifacts,
     'workspace.status': sessions.workspaceStatus,
     'workspace.review': (p) => review!.start(p),
     'workspace.review_dismiss': (p) => review!.dismiss(p),
@@ -1622,6 +1623,7 @@ export async function startServer(
       return { reviewer: r.id, round: review!.get(id)!.rounds.at(-1)!.round }
     },
     'session.review_read': (p) => review!.get(sessions.chatCaller(p.token)),
+    'artifact.publish': sessions.artifactPublish,
     'factory.submit': line.submit,
     'factory.enqueue': line.enqueue,
     'factory.list': line.list,

@@ -435,6 +435,7 @@ export const PARAMS = {
   'workspace.review': P({ ...rid, ...ws, session: sessionId.optional(), turn: int.optional() }),
   'workspace.review_dismiss': P({ ...session, finding: str, reason: str }),
   'workspace.read': P({ ...ws, path: str, as: oneOf(['text', 'bytes']).optional() }),
+  'workspace.artifacts': P(ws),
   'workspace.status': P(ws),
   'workspace.git': P({
     ...rid,
@@ -725,6 +726,12 @@ export const PARAMS = {
   'session.read': P({ ...token, ...session }),
   'session.review': P({ ...rid, ...token }),
   'session.review_read': P(token),
+  'artifact.publish': P({
+    ...token,
+    path: str.describe("The file's path, relative to your workspace's root"),
+    title: chars(1, 200).describe('A title for the human; the file name if unset').optional(),
+    note: chars(1, 2000).describe('What it is and what to look at, in a sentence or two').optional(),
+  }),
   'factory.enqueue': P({
     ...project,
     key: ticketKey,

@@ -106,6 +106,8 @@ function line(e: AgentEvent, agent?: string): string | null {
       return `[workspace switched from branch ${e.from ?? '(detached HEAD)'} to ${e.to}]`
     case 'moved':
       return `[workspace moved here from host ${e.fromHost}]`
+    case 'artifact':
+      return `[published ${e.path}${e.title ? `: ${cut(firstLine(e.title), 200)}` : ''}]`
     case 'rewound':
       return '[chat reset to this point; files were not reverted]'
     case 'forked':

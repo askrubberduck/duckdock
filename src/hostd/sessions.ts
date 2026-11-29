@@ -25,6 +25,7 @@ import type {
 import type { Blobs } from './blob.ts'
 import type { Db, ProjectRow, QueuedRow } from './db.ts'
 import type { Scripts } from './scripts.ts'
+import { createArtifacts } from './sessions-artifacts.ts'
 import { createBoard } from './sessions-board.ts'
 import { type Base, createDiff } from './sessions-diff.ts'
 import { createPeers } from './sessions-peers.ts'
@@ -135,6 +136,7 @@ export type Ctx = Deps & {
   liveWs(id: WorkspaceId): Workspace
   dirOf(w: Workspace): string
   ownFile(real: string): boolean
+  fileIn(w: Workspace, path: string): { root: string; real: string } // sessions-artifacts' publish
   holdsHome(w: Workspace): void
   serial<T>(id: string, f: () => Promise<T>, block?: boolean): Promise<T>
   wsRemoving(id: WorkspaceId): boolean
@@ -171,6 +173,7 @@ export type Ctx = Deps & {
   notDelivering(s: Session): void
   replayRelay(id: SessionId, relay: string): Relay | undefined
   caller(token: unknown): SessionId // the board's: a line's chat posts too
+  chatCaller(token: unknown): SessionId // a chat tool's: a line's chat refused
   // sessions-board.ts: the project board.
   boardSettled(id: SessionId): void
   boardChat(s: Session, note: 'hatch' | 'gone'): void // sessions-turns.ts: a chat came or left, a quiet factory post
@@ -239,6 +242,7 @@ export function createSessions(
   const { api: transfer } = createTransfer(deps, mods)
   const { api: peers, redrive, ...p } = createPeers(deps, mods)
   const { api: board, boardRedrive, ...b } = createBoard(deps, mods)
+  const { api: artifacts } = createArtifacts(deps, mods)
   const api = {
     ...peers,
     ...board,
@@ -246,6 +250,7 @@ export function createSessions(
     ...transfer,
     ...workspaces,
     ...diff,
+    ...artifacts,
     bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
     async stopAll() {
       cx.down = true

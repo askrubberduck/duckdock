@@ -749,6 +749,12 @@ export function openDb(home: string) {
       }
       return out.reverse()
     },
+    // A chat's own events of a type, oldest first (workspace.artifacts' published ones).
+    eventsOf: <T extends AgentEvent['type']>(session: SessionId, type: T) =>
+      db
+        .query<EventRow, Bind>(`SELECT * FROM events WHERE session_id = ? AND type = ? AND ${OWN} ORDER BY seq`)
+        .all(session, type)
+        .map(toEvent) as Extract<SessionEvent, { type: T }>[],
     // before: the newest one under that seq
     lastEvent: <T extends AgentEvent['type']>(session: SessionId, type: T, before = Number.MAX_SAFE_INTEGER) =>
       one(

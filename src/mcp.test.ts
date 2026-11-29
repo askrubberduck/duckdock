@@ -19,7 +19,7 @@ import {
   until,
   waitStatus,
 } from './hostd/hostd-harness.ts'
-import type { AdapterStart, Post, Project, Session, Workspace } from './protocol.ts'
+import type { AdapterStart, Artifact, Post, Project, Session, Workspace } from './protocol.ts'
 import { MAIN } from './serve/serve-fixture.ts'
 import { more, testHome } from './test-hostd.ts'
 import type { TicketView } from './tickets.ts'
@@ -112,6 +112,7 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'factory_enqueue',
     'review_request',
     'review_read',
+    'artifact_publish',
   ])
   expect(await s.req('ping')).toMatchObject({ id: 3, result: {} })
   expect(await s.req('server/discover')).toMatchObject({ id: 4, error: { code: -32601 } }) // a dual-era client falls back to initialize
@@ -157,6 +158,7 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'factory_enqueue',
     'review_request',
     'review_read',
+    'artifact_publish',
   ])
   const hints = (n: string) => tools.find((t) => t.name === n).annotations
   expect([hints('ticket_get'), hints('ticket_create'), hints('ticket_move')]).toEqual([
@@ -186,6 +188,7 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'factory_enqueue',
     'review_request',
     'review_read',
+    'artifact_publish',
   ])
   expect(await none.req('tools/call', { name: 'ticket_get', arguments: {} })).toMatchObject({ error: { code: -32602 } })
   await none.close()
@@ -636,4 +639,43 @@ test('tool arguments parse with the zod schema before hostd; rid is required of 
   for (const name of ['ticket_create', 'ticket_comment'])
     expect(tools.find((t) => t.name === name).inputSchema.required).toContain('rid')
   await s.close()
+})
+
+// artifact.publish through the shim and workspace.artifacts on the real hostd. A changed document is listed by
+// itself: untracked, or committed on the branch; one removed is not. A publish wins over its path, spelt as git spells
+// it. A path out of the tree is refused, and a removed file leaves the list.
+test("artifact_publish marks a file of the chat's workspace; workspace.artifacts lists it and the changed documents", async () => {
+  const dir = me.ws.dir
+  const sh = (cmd: string) => expect(Bun.spawnSync(['sh', '-c', cmd], { cwd: dir }).exitCode).toBe(0)
+  const head = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: dir }).stdout.toString().trim()
+  sh(
+    'mkdir -p docs kept && echo "# r" > docs/report.md && echo x > notes.txt && echo "<p>" > page.html'
+      + ' && ln -s /etc/hosts out.md && echo a > kept/done.md && echo b > kept/gone.md && git add kept'
+      + ' && git -c user.name=t -c user.email=t@t commit -qm docs && git rm -q kept/gone.md',
+  )
+  const list = () => c.call<Artifact[]>('workspace.artifacts', { id: me.ws.id })
+  expect((await list()).map((a) => [a.path, a.kind]).sort()).toEqual([
+    ['docs/report.md', 'auto'],
+    ['kept/done.md', 'auto'],
+    ['page.html', 'auto'],
+  ])
+  const s = shim()
+  expect(await s.text('artifact_publish', { path: './docs/report.md', title: 'Report', note: 'read §2' })).toBe(
+    'Published ./docs/report.md.',
+  )
+  expect(await s.text('artifact_publish', { path: 'out.md' })).toMatch(/escapes the workspace/)
+  expect(await s.text('artifact_publish', { path: 'docs' })).toMatch(/not a file/)
+  expect(await s.text('artifact_publish', { path: 'gone.md' })).toMatch(/no such file/)
+  await s.close()
+  const [first, ...rest] = await list()
+  expect(first).toMatchObject({
+    path: 'docs/report.md',
+    kind: 'published',
+    session: me.id,
+    title: 'Report',
+    note: 'read §2',
+  })
+  expect(rest.map((a) => a.path).sort()).toEqual(['kept/done.md', 'page.html'])
+  sh(`git reset -q --hard ${head} && rm -r docs page.html notes.txt out.md`)
+  expect(await list()).toEqual([])
 })
