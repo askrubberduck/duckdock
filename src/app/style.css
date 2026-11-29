@@ -3366,6 +3366,20 @@ html.phone .qm-hint:not(.important) {
   flex: none;
   margin-left: auto;
 }
+/* the Ports tab's row (dock.tsx Ports): no details to unfold */
+.port-head {
+  cursor: default;
+}
+.port-head .port {
+  flex: none;
+  color: var(--accent-text);
+  font-weight: 500;
+}
+/* a running script's port on its row, opened as a link is */
+.script-head .port-link {
+  flex: none;
+  color: var(--accent-text);
+}
 .script-cmd {
   display: flex;
   gap: var(--sp-1);

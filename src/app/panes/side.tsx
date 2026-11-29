@@ -4,7 +4,7 @@ import type { JSX, Dispatch, SetStateAction } from 'react'
 
 import { loadPrs, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { Project, WorkspaceStatus, PullRequest, ScriptState } from '../../protocol.ts'
+import type { Project, WorkspaceStatus, PullRequest, ScriptState, WorkspacePort } from '../../protocol.ts'
 import type { TicketList } from '../../tickets-shared.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
@@ -27,6 +27,7 @@ export type SidePaneModel = {
   rightOpen: boolean
   phone: boolean
   tick: number
+  ports: WorkspacePort[] // the workspace's listening ports (main.tsx reads them while the column shows)
   wsKey: string | null
   wsRow: WsRow | undefined
   project: Project | undefined
@@ -70,6 +71,7 @@ export const sidePane = (
     rightOpen,
     phone,
     tick,
+    ports,
     wsKey,
     wsRow,
     project,
@@ -112,6 +114,7 @@ export const sidePane = (
       d={dock}
       host={wsRow?.host.name}
       ws={wsRow?.ws}
+      ports={ports}
       tick={tick}
       inert={behind}
       open={rightOpen}

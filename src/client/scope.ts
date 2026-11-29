@@ -4,7 +4,7 @@ import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect } from 'react'
 
-import type { AgentKind, AgentOption, AgentUsage, ModelInfo, ProjectId } from '../protocol.ts'
+import type { AgentKind, AgentOption, AgentUsage, ModelInfo, ProjectId, WorkspaceId } from '../protocol.ts'
 import { board } from './board-domain.ts'
 import {
   hosts,
@@ -17,6 +17,7 @@ import {
   type Reads,
 } from './host-domain.ts'
 import { lists } from './lists-domain.ts'
+import { wsPorts } from './ports.ts'
 import { msg, type Client } from './types.ts'
 
 export const scope = createScope({ name: 'client', domains: [hosts, lists, board] })
@@ -86,6 +87,8 @@ export const peekPrs = (host: string, project: ProjectId) => scope.read('lists')
 export const peekTickets = (origin: string) => scope.read('lists').tickets[origin]
 export const peekLists = () => scope.read('lists')
 export const peekStatus = (host: string) => scope.read('hosts').by[host]?.reads.status?.v ?? undefined
+// A workspace's listening ports as last read (the hosts domain's 'ports' load, while a reader watches its host).
+export const peekPorts = (host: string, ws: WorkspaceId) => wsPorts(scope.read('hosts').by[host]?.ports, ws)
 // host.status again, hostd looking again: after a login, an install, on leaving settings, on focus.
 export const refreshStatus = (call: Client['call'], host: string) => void loadStatus(call, host, true).catch(() => {})
 // host.status once: unless it is known or under way.

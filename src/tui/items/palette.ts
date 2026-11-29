@@ -1,6 +1,8 @@
 import { decisionRow, type journal } from '../../client/decisions.ts'
 import { MARK_LOOK } from '../../client/look.ts'
 import { mcpText } from '../../client/look.ts'
+import { portUrl } from '../../client/ports.ts'
+import { peekPorts } from '../../client/scope.ts'
 import { find, hitPath, ago, lastActive, fuzzy } from '../../client/store.ts'
 import { track } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
@@ -53,11 +55,13 @@ export function paletteItems(
     slashRun,
     decisions,
     mcp,
+    openLink,
   }: {
     ACT: Record<string, (id?: string) => unknown>
     dump: (seq: number) => void
     slashRun: (name: string) => void
     decisions: () => void // the factory's decisions journal (decisionItems)
+    openLink: (url: string) => void // as a chat's link opens (use-links.ts): through the chat's host, or forwarded
     mcp: (server: McpTrouble) => void // the open chat's MCP server: started again, or signed in to (Session.mcp)
   } & Pick<Nav, 'setFilter' | 'tabTo' | 'pickWs' | 'focusOn'>
     & Pick<ViewsLab, 'viewsOf' | 'openP' | 'rebuildP'>
@@ -83,6 +87,14 @@ export function paletteItems(
       run: () => mcp(x),
     })),
     ...keyed.map((b) => ({ left: t(b.desc ?? b.label), right: keyText(b), run: () => ACT[b.id]?.(b.keys[0]) })),
+    // the open chat's workspace's listening ports, a port an item (the app's workspace menu's)
+    ...(cur
+      ? peekPorts(cur.host.name, cur.session.workspace.id).map((p) => ({
+          left: t('menu.openListening', { port: p.port }),
+          right: p.name,
+          run: () => openLink(portUrl(p)),
+        }))
+      : []),
     // the open chat's workspace's views, by name (the app's palette's)
     ...(cur
       ? viewsOf(cur.host.name, cur.session.workspace.projectId).flatMap((name): Item[] => {

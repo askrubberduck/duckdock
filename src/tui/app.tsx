@@ -648,6 +648,7 @@ export function App({ deps }: { deps: AppDeps }) {
                 unlisted: slash.unlisted,
                 desc: slash.desc,
                 slashRun: wsOps.slashRun,
+                openLink: (u) => links.openLink(u, 'host'),
                 mcp: (x) =>
                   void (x.state === 'auth'
                     ? away.mcpLogin(cur!.host.name, cur!.session, x.name)

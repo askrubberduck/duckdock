@@ -184,6 +184,7 @@ test('a query ranks a waiting chat above its workspace of the same name', async 
     },
     {
       ACT: {},
+      openLink: none,
       setFilter: none,
       tabTo: none,
       pickWs: none,
