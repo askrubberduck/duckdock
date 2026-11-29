@@ -3361,11 +3361,15 @@ export type KitTool = {
 export type KitScript = { state: 'running' | 'ok' | 'failed' | 'unknown'; code?: number | null; at: number }
 // A kit's parts by count (instructions: lines).
 export type KitParts = { skills: number; agents: number; commands: number; instructions: number }
+// A kit's [tools] by kind, their names (a bin's: its command).
+export type KitTools = { pkg?: string[]; npm?: string[]; bin?: string[] }
 // The hosts a kit is on: all (new ones too), or these.
 export type KitHosts = 'all' | string[]
 export const kitOn = (h: KitHosts | null | undefined, host: string) => h === 'all' || (!!h && h.includes(host))
 // A library's kit. hosts null: on none. missing: in kits.json, its file gone from the folder (hosts keep theirs, a new
-// host gets none). exec: what its version may run (src/kit.ts execOf); '' none.
+// host gets none). exec: what its version may run (src/kit.ts execOf); '' none. tools: the [tools] names of the version
+// hosts get (ready) by kind, a kind only when it lists some (src/kit.ts kitTools); none with no ready version.
+// install.sh's own installs are not in it.
 export type LibraryKit = {
   name: string
   title?: string
@@ -3375,6 +3379,7 @@ export type LibraryKit = {
   agents: AgentKind[]
   secrets: string[]
   parts: KitParts
+  tools?: KitTools
   hosts: KitHosts | null
   missing?: true
   ready?: { version: string; exec: string } // the version hosts get: approved, or one that runs nothing

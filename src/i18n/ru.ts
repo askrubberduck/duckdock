@@ -575,6 +575,7 @@ export const ru: Record<keyof typeof en, string> = {
   'prep.kit.import': 'Импорт .ddkit',
   'prep.kit.count': '{n} из {m}',
   'prep.kit.for': 'нужен для: {list}',
+  'prep.kit.from': 'из {kit}',
   'prep.kit.needsClaude': 'Нужен claude. Отметьте claude, чтобы поставить floorplan.',
   'prep.kit.approveNote':
     'Кнопка «Подготовить и добавить» одобряет этот kit. Скрипт kit запускается только после одобрения.',

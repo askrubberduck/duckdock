@@ -161,8 +161,21 @@ test('a kit with install.sh or MCP runs its whole version; [tools] alone their h
   const tools = await lib(kit(SKILL, 'name = "vk-base"\n[tools]\npkg = [{ name = "ripgrep", cmd = "rg" }]\n'))
   expect(tools.exec).toMatch(/^[0-9a-f]{64}$/)
   expect(tools.exec).not.toBe(tools.version)
+  // kit.list names the tools of the version hosts get (the wizard's "from" badges), by kind, a kind only with names
+  const all = `pkg = [{ name = "ripgrep", cmd = "rg" }]\nnpm = [{ name = "@colbymchenry/codegraph", cmd = "codegraph" }]
+[[tools.bin]]\nname = "fd"\nurl = "https://x.test/fd"\nsha256 = { linux-x64 = "${'0'.repeat(64)}" }\n`
+  const full = await lib(kit(SKILL, `name = "vk-base"\n[tools]\n${all}`))
+  const listed = async () => (await c.call<any>('kit.list')).kits[0].tools
+  expect(await listed()).toBeUndefined() // no version ready yet
+  await c.call('kit.approve', { name: 'vk-base', exec: full.exec })
+  const ready = { pkg: ['ripgrep'], npm: ['@colbymchenry/codegraph'], bin: ['fd'] }
+  expect(await listed()).toEqual(ready)
+  // a version that waits for its approval: hosts still get the approved one's tools
+  await lib(kit(SKILL, 'name = "vk-base"\n[tools]\npkg = [{ name = "htop" }]\n'))
+  expect(await listed()).toEqual(ready)
   const plain = await lib(kit(SKILL))
   expect(plain.exec).toBe('')
+  expect((await c.call<any>('kit.list')).kits[0]).not.toHaveProperty('tools')
   await expect(
     lib(kit(SKILL, 'name = "vk-base"\n[mcp.gh]\ncommand = "x"\nrepos = []\nenv = { T = "raw" }\n')),
   ).rejects.toThrow('a kit carries no values')

@@ -20,7 +20,20 @@ import { dirname, join } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
 import { KIT_NAME, kitsJson, librarySnapshot, vaultJson, vaultSecrets } from '../kit-schema.ts'
-import { editKit, encodeKit, showKit, execView, type Kit, kitOf, readKit, renamed, scanKit, sha256 } from '../kit.ts'
+import {
+  editKit,
+  encodeKit,
+  showKit,
+  execView,
+  type Kit,
+  kitOf,
+  kitParts,
+  kitTools,
+  readKit,
+  renamed,
+  scanKit,
+  sha256,
+} from '../kit.ts'
 import {
   type BlobInfo,
   HostError,
@@ -139,9 +152,8 @@ export function createKitLibrary(o: {
   const view = (name: string, kit: Kit | null, a: Assign): LibraryKit => {
     const hosts = a.hosts[name]
     const r = readyAt(name)
-    const n = (top: string) => [...(kit?.files.keys() ?? [])].filter((p) => p.startsWith(`${top}/`))
-    const text = kit?.files.get('instructions.md')
-    const m = kit?.manifest
+    const m = kit?.manifest,
+      tools = r && kitTools(r.manifest) // what a host gets: the ready version's
     return {
       name,
       ...(m?.title && { title: m.title }),
@@ -150,12 +162,8 @@ export function createKitLibrary(o: {
       exec: kit?.exec ?? '',
       agents: m?.agents ?? KIT_AGENTS,
       secrets: m?.secrets ?? [],
-      parts: {
-        skills: new Set(n('skills').map((p) => p.split('/')[1])).size,
-        agents: n('agents').length,
-        commands: n('commands').length,
-        instructions: text ? new TextDecoder().decode(text.data).trim().split('\n').length : 0,
-      },
+      parts: kitParts(kit),
+      ...(tools && { tools }),
       hosts: hosts ?? null,
       ...(!kit && { missing: true as const }),
       ...(r && { ready: { version: r.version, exec: r.exec } }),

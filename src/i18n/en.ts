@@ -569,6 +569,7 @@ export const en = {
   'prep.kit.import': 'Import .ddkit',
   'prep.kit.count': '{n} of {m}',
   'prep.kit.for': 'needed for: {list}',
+  'prep.kit.from': 'from {kit}',
   'prep.kit.needsClaude': 'Needs claude. Tick claude to install floorplan.',
   'prep.kit.approveNote': '"Prepare and add" approves this kit. Its script runs only after the approval.',
   'prep.grp.req': 'Required',

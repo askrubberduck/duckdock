@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { kitOf, manifestToml } from '../kit.ts'
-import { SETUP_ITEMS, type SetupId, setupKit } from './setup-kit.ts'
+import { SETUP_ITEMS, type SetupId, setupIn, setupKit } from './setup-kit.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'dd-setup-kit-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -68,4 +68,29 @@ test('install.sh installs the name of the host manager', () => {
   })
   expect(run('dnf')).toEqual({ code: 0, log: 'install -y fd-find pkgconf-pkg-config\n' })
   expect(run('brew', 'Darwin')).toEqual({ code: 0, log: 'install fd\ninstall pkgconf\n' })
+})
+
+// Catches a library kit's tool that the wizard does not mark as brought: a manager's own name (Debian's fd-find,
+// Alpine's build-base), the npm name, a bin by its command; and a name of no item marked.
+test('setupIn finds the items a kit brings by any of their names', () => {
+  for (const i of Object.keys(SETUP_ITEMS) as SetupId[]) {
+    const x: { by: string; name?: string } = SETUP_ITEMS[i]
+    if (x.by !== 'script') expect(setupIn({ [x.by]: [x.name ?? i] })).toContain(i)
+  }
+  const cases: [Parameters<typeof setupIn>[0], SetupId[]][] = [
+    [{ pkg: ['fd-find'] }, ['fd']],
+    [{ pkg: ['docker.io'] }, ['docker']],
+    [{ pkg: ['golang'] }, ['go']],
+    [{ pkg: ['build-base'] }, ['build-essential']],
+    [{ npm: ['@colbymchenry/codegraph'] }, ['codegraph']],
+    [{ bin: ['rg', 'gcc', 'node'] }, ['ripgrep', 'build-essential', 'nodejs']],
+    [{ bin: ['floorplan', 'nvm'] }, []], // no command shows them
+    [{ pkg: ['left-pad'], npm: ['codegraph'], bin: ['ripgrep'] }, []],
+    [{ pkg: ['@colbymchenry/codegraph'], npm: ['jq'] }, []], // each kind by its own installer
+    [{ pkg: ['gh', 'claude'] }, []], // installed by a script, not by a manager
+    [{ pkg: ['gcc', 'gcc-c++'] }, []], // dnf's build-essential is three packages
+    [{ pkg: ['gcc', 'gcc-c++', 'make'] }, ['build-essential']],
+    [undefined, []],
+  ]
+  for (const [tools, ids] of cases) expect(setupIn(tools)).toEqual(ids)
 })

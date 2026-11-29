@@ -1,7 +1,19 @@
 // Kits as hostd's (kit-library.ts on each host, kits.ts per host): a library of .ddkit bytes checked by readKit, each
 // host's kits by name. The mock places no file: a kit's files are its parts per agent, a seeded conflict on server-1.
 import { KIT_AGENTS } from '../../agents.ts'
-import { editKit, encodeKit, execView, type Kit, kitOf, readKit, renamed, scanKit, showKit } from '../../kit.ts'
+import {
+  editKit,
+  encodeKit,
+  execView,
+  type Kit,
+  kitOf,
+  kitParts,
+  kitTools,
+  readKit,
+  renamed,
+  scanKit,
+  showKit,
+} from '../../kit.ts'
 import {
   agentOn,
   HostError,
@@ -15,12 +27,15 @@ import {
 import type { Ctx, Deps, Handlers } from './index.ts'
 
 const text = (s: string) => ({ data: new TextEncoder().encode(s), x: false })
-const seedKit = (name: string, description: string, parts: string[], title?: string) =>
+// tools: a [tools] table's lines
+const seedKit = (name: string, description: string, parts: string[], title?: string, tools?: string) =>
   encodeKit(
     new Map([
       [
         'kit.toml',
-        text(`name = "${name}"\n${title ? `title = ${JSON.stringify(title)}\n` : ''}description = "${description}"\n`),
+        text(
+          `name = "${name}"\n${title ? `title = ${JSON.stringify(title)}\n` : ''}description = "${description}"\n${tools ? `[tools]\n${tools}\n` : ''}`,
+        ),
       ],
       ...parts.map(
         (p) => [p, text(p.endsWith('SKILL.md') ? `---\nname: ${p.split('/')[1]}\n---\n` : `# ${p}\n`)] as const,
@@ -52,6 +67,20 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   local.bytes.set('vk-base', seedKit('vk-base', 'Skills and agents', ['skills/review/SKILL.md', 'agents/reviewer.md']))
   local.bytes.set('notes', seedKit('notes', 'Note skills', ['skills/notes/SKILL.md', 'instructions.md']))
   local.hosts.set('vk-base', 'all')
+  // [tools] that hit setup items by a manager's name (the wizard's "from" badges), approved as kit.approve keeps it
+  const devTools = seedKit(
+    'dev-tools',
+    'Search tools',
+    ['skills/search/SKILL.md'],
+    undefined,
+    [
+      'pkg = [{ name = "fd-find", cmd = "fdfind" }, { name = "jq" }]',
+      'npm = [{ name = "@colbymchenry/codegraph", cmd = "codegraph" }]',
+      `bin = [{ name = "rg", url = "https://example.com/rg.tar.gz", sha256 = { linux-x64 = "${'0'.repeat(64)}" } }]`,
+    ].join('\n'),
+  )
+  local.bytes.set('dev-tools', devTools)
+  local.approved.set('dev-tools', new Set([readKit(devTools).exec]))
   const snaps = new Map<string, Lib>() // library.export's, by their token
   const vaults = new Map<string, Map<string, { e: VaultEntry; value: string }>>() // a source's entries
   const vaultOf = (host: string) => vaults.get(host) ?? (vaults.set(host, new Map()), vaults.get(host)!)
@@ -70,7 +99,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     try {
       k = b ? readKit(b) : null
     } catch {}
-    const n = (top: string) => [...(k?.files.keys() ?? [])].filter((p) => p.startsWith(`${top}/`))
+    const tools = r && kitTools(readKit(r).manifest) // as hostd's: the ready version's
     return {
       name,
       ...(k?.manifest.title && { title: k.manifest.title }),
@@ -79,12 +108,8 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       exec: k?.exec ?? '',
       agents: k?.manifest.agents ?? KIT_AGENTS,
       secrets: k?.manifest.secrets ?? [],
-      parts: {
-        skills: new Set(n('skills').map((p) => p.split('/')[1])).size,
-        agents: n('agents').length,
-        commands: n('commands').length,
-        instructions: k?.files.has('instructions.md') ? 1 : 0,
-      },
+      parts: kitParts(k),
+      ...(tools && { tools }),
       hosts: hosts ?? null,
       ...(!k && { missing: true as const }),
       ...(r && { ready: { version: readKit(r).version, exec: readKit(r).exec } }),

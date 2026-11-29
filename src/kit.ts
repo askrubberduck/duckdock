@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 
 import { kitManifest, type KitManifest } from './kit-schema.ts'
-import type { KitExec, KitShow, Params } from './protocol.ts'
+import type { KitExec, KitParts, KitShow, KitTools, Params } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
 export const KIT_LIMITS = { entries: 2000, bytes: 50 << 20, instructions: 64 << 10 }
@@ -234,6 +234,24 @@ export const execView = (k: Kit): KitExec => ({
   install: k.files.has('install.sh') ? new TextDecoder().decode(k.files.get('install.sh')!.data) : null,
   mcp: k.manifest.mcp ?? {},
 })
+
+// Its parts by count, as the library lists them (hostd's and the mock's): instructions by lines; null (its file gone) none.
+export const kitParts = (k: Kit | null): KitParts => {
+  const n = (top: string) => [...(k?.files.keys() ?? [])].filter((p) => p.startsWith(`${top}/`))
+  const text = k?.files.get('instructions.md')
+  return {
+    skills: new Set(n('skills').map((p) => p.split('/')[1])).size,
+    agents: n('agents').length,
+    commands: n('commands').length,
+    instructions: text ? new TextDecoder().decode(text.data).trim().split('\n').length : 0,
+  }
+}
+
+// Its [tools]' names by kind, as the library lists them (kit.list: hostd's and the mock's); a kind only with names.
+export const kitTools = (m: KitManifest): KitTools | undefined => {
+  const by = Object.entries(m.tools ?? {}).filter(([, l]) => l?.length)
+  return by.length ? Object.fromEntries(by.map(([k, l]) => [k, l!.map((t) => t.name)])) : undefined
+}
 
 // What looks like a key in a kit's text files: a known secret's value (the host's and the vault's), and the common key
 // shapes. A heuristic: it finds what it knows, and a clean scan proves nothing.
