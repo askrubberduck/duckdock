@@ -26,9 +26,9 @@
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.330",
     "@askrubberduck/eddy": "0.4.7",
-    "@opentui/core": "^0.9.7",
-    "@opentui/react": "^0.9.7",
-    "@pierre/diffs": "1.6.4",
+    "@opentui/core": "^0.9.8",
+    "@opentui/react": "^0.9.8",
+    "@pierre/diffs": "1.7.1",
     "@pierre/theme": "2.1.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
