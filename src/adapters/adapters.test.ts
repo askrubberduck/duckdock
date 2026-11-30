@@ -20,6 +20,7 @@ import {
 } from './opencode.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { lines } from './recorded-edits.ts'
+import { usageLimit } from './usage-limit.ts'
 
 afterEach(cleanup)
 
@@ -382,6 +383,20 @@ test("each agent's proposed rule prefix reaches its approval request", () => {
   expect(shellPrefix(['git * --force'])).toBeUndefined()
   expect(shellPrefix(['git status'])).toBeUndefined() // exact
   expect(shellPrefix(undefined)).toBeUndefined()
+})
+
+// Which error texts are a usage limit (usage-limit.ts): a throttle that names tokens is one (Bedrock's, PR #911 review);
+// the context, the tokens alone and a billing setup are not, and the factory judges those (notALimit).
+test('a limit text: a throttle is a limit, a context or billing setup error is not', () => {
+  expect(
+    [
+      'claude: API Error: 429 Too many tokens, please wait before trying again.',
+      'Too many requests',
+      'Context window exceeded',
+      'claude: too many tokens in the prompt',
+      'antigravity: billing quota configuration is missing for this project',
+    ].map((m) => usageLimit(m)?.type ?? 'error'),
+  ).toEqual(['usage_limit', 'usage_limit', 'error', 'error', 'error'])
 })
 
 // A server waiting for a sign-in reads as auth, a dead one as failed with its error; the rest are no trouble.

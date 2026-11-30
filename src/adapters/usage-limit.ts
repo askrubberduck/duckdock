@@ -13,13 +13,19 @@ const QUOTA =
 const OTHER_LIMIT =
   /\b(?:context (?:window|length|limit)|input (?:length|limit)|(?:max(?:imum)?|too many) (?:output )?tokens|billing quota configuration)\b/i
 
+// A throttle that names tokens (Bedrock's "429 Too many tokens, please wait") is a rate limit all the same.
+const THROTTLE = /\b429\b|please wait|throttl/i
+// Not a usage limit, nor an outage that waiting mends: the context, the tokens, the account's billing setup. The
+// factory judges such a turn (factory-line.ts outage), as the session shows it as an error.
+export const notALimit = (message: string) => OTHER_LIMIT.test(message) && !THROTTLE.test(message)
+
 const UNIT: Record<string, number> = { h: 3_600_000, m: 60_000, s: 1000 }
 
 export function usageLimit(
   message: string,
   { resetAt, confirmed, retry }: { resetAt?: number | null; confirmed?: boolean; retry?: true } = {},
 ): Limit | undefined {
-  if (!confirmed && (OTHER_LIMIT.test(message) || !QUOTA.test(message))) return
+  if (!confirmed && (notALimit(message) || !QUOTA.test(message))) return
   const iso =
     /\b(?:resets?(?:\s+at)?|try again (?:at|after))\s*:?\s*(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2}))/i.exec(
       message,
