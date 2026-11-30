@@ -6,7 +6,7 @@ import {
   changedFiles,
   watchEdits,
   fileOrder,
-  turnPicks,
+  diffPicks,
   liveTurn,
 } from '../../client/changes.ts'
 import { diffBases, defaultPick } from '../../client/prs.ts'
@@ -130,16 +130,16 @@ export function useChanges(m: ChangesModel) {
   useEffect(() => void (w && at.p.git && at.h.connected && loadPrs(client, at.h.name, at.p.id)), [statusKey])
   function turnStep(d: number) {
     if (!w) return false
-    // Cycle: a merged PR's own changes, branch, uncommitted, the branch's commits (newest first), the chat's turns
-    // (client/changes.ts turnPicks).
+    // Cycle through client/changes.ts diffPicks; a base is b's, so the branch is one stop.
     const last = cur && state.events.get(cur.key)?.findLast((e) => e.type === 'turn_end')
-    const opts = [
-      ...(defPick ? [defPick] : []),
-      '',
-      'u',
-      ...commits.map((c) => `c:${c.sha}`),
-      ...turnPicks(last?.type === 'turn_end' ? last.turn : 0, liveTurn(cur?.session)).map((n) => `t:${n}`),
-    ]
+    const opts = diffPicks({
+      def: defPick,
+      branch: [''],
+      commits,
+      lastEnded: last?.type === 'turn_end' ? last.turn : 0,
+      running: liveTurn(cur?.session),
+      pick: diffPick,
+    })
     setDiffPick(opts[(opts.indexOf(diffPick) + d + opts.length) % opts.length]!)
   }
   // The open chat's running turn (liveTurn): picked, false without one.

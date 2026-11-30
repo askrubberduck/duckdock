@@ -8,8 +8,8 @@ import {
   changeTree,
   diffParams,
   fileOrder,
+  diffPicks,
   liveTurn,
-  turnPicks,
   watchEdits,
   type ChangedFile,
 } from '../client/changes.ts'
@@ -97,8 +97,6 @@ export function useChanges({
     return e?.type === 'turn_end' ? e.turn : 0
   })
   const running = useSelect(`row:${chat?.k ?? ''}`, () => (on && chat ? liveTurn(sessionOf(chat.k)) : undefined))
-  // the picked turn stays offered while its end is on its way (hostd drops turnStat before its turn_end)
-  const turns = turnPicks(n, running ?? (pick.startsWith('t:') ? Number(pick.slice(2)) : undefined))
   useEffect(() => {
     setPick(def)
     setSel(null)
@@ -110,24 +108,33 @@ export function useChanges({
 
   const files = useMemo(() => (res ? changedFiles(res.patch, res.stat) : []), [res])
   const order = fileOrder(files, asTree)
-  // One chip: a merged PR's own changes, the branch against a base (or the workspace's own), what is not committed, a
-  // commit, or a chat turn.
+  // One chip over client/changes.ts diffPicks; its branch stop is one per base (or the workspace's own).
   // An older hostd ignores base and sends no at: no bases then, so no diff is labeled with one it wasn't taken against.
   const known = bases.length > 0 && (pick.startsWith('b:') || !res || !!res.at)
-  const options = [
-    ...(pr?.state === 'merged'
-      ? [{ value: `p:${pr.number}`, label: `#${pr.number}`, hint: t('diff.hintMerged') }]
-      : []),
-    ...(known
-      ? bases.map((b) => ({ value: b.value === undefined ? '' : `b:${b.value}`, label: b.label, hint: b.hint }))
-      : [{ value: '', label: t('diff.wholeBranch') }]),
-    { value: 'u', label: t('diff.uncommitted') },
-    ...(res?.commits ?? []).map((c) => ({ value: `c:${c.sha}`, label: `${c.sha.slice(0, 7)} ${c.subject}` })),
-    ...turns.map((n) => ({
-      value: `t:${n}`,
-      label: t(n === running ? 'diff.turnRunning' : 'diff.turn', { id: chat!.id, n }),
-    })),
-  ]
+  const branchOpts = known
+    ? bases.map((b) => ({ value: b.value === undefined ? '' : `b:${b.value}`, label: b.label, hint: b.hint }))
+    : [{ value: '', label: t('diff.wholeBranch') }]
+  const commits = res?.commits ?? []
+  const options = diffPicks({
+    def,
+    branch: branchOpts.map((o) => o.value),
+    commits,
+    lastEnded: n,
+    running,
+    pick,
+  }).map((v): { value: string; label: string; hint?: string } => {
+    const rest = v.slice(2)
+    if (v.startsWith('p:')) return { value: v, label: `#${rest}`, hint: t('diff.hintMerged') }
+    if (v === 'u') return { value: v, label: t('diff.uncommitted') }
+    if (v.startsWith('c:'))
+      return { value: v, label: `${rest.slice(0, 7)} ${commits.find((c) => c.sha === rest)!.subject}` }
+    if (v.startsWith('t:'))
+      return {
+        value: v,
+        label: t(Number(rest) === running ? 'diff.turnRunning' : 'diff.turn', { id: chat!.id, n: rest }),
+      }
+    return branchOpts.find((o) => o.value === v)!
+  })
   const choose = (v: string) => (setSel(null), setPick(v))
   // Only a branch view's rows, while they are the diff now picked (not a previous workspace's or base's).
   const revertable = (f: ChangedFile) => canRevert && branchView && res?.for === asked && !!res.at && !!f.revertable

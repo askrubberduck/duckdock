@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { changedFiles, watchEdits } from './changes.ts'
+import { changedFiles, diffPicks, watchEdits } from './changes.ts'
 import { state } from './store.ts'
 import type { ClientUpdate } from './types.ts'
 
@@ -111,4 +111,36 @@ test("watchEdits: a tool result in the workspace's chats calls once per wait; ot
   await Bun.sleep(40)
   expect(n).toBe(1)
   state.hosts = []
+})
+
+// The app's chip and the TUI's [ ] both step through these picks; a picked turn stays while its turn_end is on its way.
+test('diffPicks: order, and which turn stays offered as turns start and end', () => {
+  const commits = [
+    { sha: 'bbb', subject: 'b', at: 2 },
+    { sha: 'aaa', subject: 'a', at: 1 },
+  ]
+  const base = { def: '', branch: [''], commits: [], lastEnded: 0, pick: '' }
+  const cases: [string, Partial<Parameters<typeof diffPicks>[0]>, string[]][] = [
+    ['no chat', {}, ['', 'u']],
+    [
+      'merged PR, bases, commits',
+      { def: 'p:7', branch: ['', 'b:main'], commits },
+      ['p:7', '', 'b:main', 'u', 'c:bbb', 'c:aaa'],
+    ],
+    ['ended turns', { lastEnded: 2 }, ['', 'u', 't:1', 't:2']],
+    ['a turn runs', { lastEnded: 2, running: 3 }, ['', 'u', 't:1', 't:2', 't:3']],
+    [
+      'the running turn picked, turnStat gone before turn_end',
+      { lastEnded: 2, pick: 't:3' },
+      ['', 'u', 't:1', 't:2', 't:3'],
+    ],
+    ['an ended turn picked: nothing added', { lastEnded: 2, pick: 't:2' }, ['', 'u', 't:1', 't:2']],
+    ['the picked turn ended', { lastEnded: 3, pick: 't:3' }, ['', 'u', 't:1', 't:2', 't:3']],
+    [
+      'the running turn over the picked one',
+      { lastEnded: 3, running: 4, pick: 't:3' },
+      ['', 'u', 't:1', 't:2', 't:3', 't:4'],
+    ],
+  ]
+  for (const [name, o, want] of cases) expect([name, diffPicks({ ...base, ...o })]).toEqual([name, want])
 })
