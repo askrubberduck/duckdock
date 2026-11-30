@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { KIT_AGENTS, PLUGIN_AGENTS } from './agents.ts'
 import { MARKET_NAME, MARKET_SOURCE } from './marketplaces.ts'
 import type { AgentKind } from './protocol.ts'
-import { mcpServer, mcpName, rule, isStr, upTo } from './settings-schema.ts'
+import { httpsUrl, mcpServer, mcpName, rule, isStr, upTo } from './settings-schema.ts'
 
 const TABLE = { error: 'a table' }
 export const KIT_NAME = /^[a-z0-9][a-z0-9-]{0,40}$/
@@ -33,7 +33,7 @@ const PLATFORM = /^(linux|darwin)-(x64|arm64)$/
 const bin = z.strictObject(
   {
     name: cmd,
-    url: rule<string>('an https URL', (v) => isStr(v) && /^https:\/\/[^\s]+$/.test(v)),
+    url: httpsUrl,
     path: rule<string>(
       'a path in the archive (no * ? [)',
       (v) => isStr(v) && v.length <= 200 && !/[*?[]/.test(v),

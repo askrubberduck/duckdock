@@ -4,7 +4,7 @@
 // moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 
-import { useArtifacts } from '../client/artifacts.ts'
+import { artName, useArtifacts } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
 import { CHECK_ROLE, prRole, prState, REVIEW_ROLE, syncState, usd } from '../client/look.ts'
 import { canSquash, checkTiming, prOf } from '../client/prs.ts'
@@ -25,8 +25,7 @@ import {
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { type Changes, ChangesList, type Confirm } from './changes.tsx'
-import { OriginalLink } from './chat-rows.tsx'
-import { LinkHost, links, Markdown } from './markdown.tsx'
+import { LinkHost, links, Markdown, OriginalLink } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { prefs } from './prefs.ts'
 import { Err, useLoad } from './settings-kit.tsx'
@@ -269,7 +268,7 @@ function Artifacts({
               name="file"
               size={14}
             />
-            <span className="name trunc">{a.title ?? a.path.split('/').pop()}</span>
+            <span className="name trunc">{artName(a)}</span>
             <span className="dim">{ago(Date.now() - a.at)}</span>
             <span className="sub">
               <span className={a.kind === 'published' ? 'art-mark' : undefined}>{t(`panel.artifact.${a.kind}`)}</span>

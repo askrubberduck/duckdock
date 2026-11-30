@@ -4,11 +4,9 @@
 // svg goes through <img> (no script there), never inline.
 import { useEffect, useState } from 'react'
 
-import { byteType, type FileContent } from '../protocol.ts'
+import { byteType, type FileContent, isHtml, isMd } from '../protocol.ts'
 import { Markdown } from './markdown.tsx'
 
-export const isMd = (path: string) => /\.(md|markdown)$/i.test(path)
-export const isHtml = (path: string) => /\.html?$/i.test(path)
 // A type with a rendered view and its source.
 export const hasSource = (path: string) => isMd(path) || isHtml(path)
 
@@ -17,7 +15,7 @@ function useBlobUrl(data: string | undefined, type: string | undefined) {
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
     if (data === undefined || !type) return setUrl(null)
-    const u = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type }))
+    const u = URL.createObjectURL(new Blob([Uint8Array.fromBase64(data)], { type }))
     setUrl(u)
     return () => URL.revokeObjectURL(u)
   }, [data, type])

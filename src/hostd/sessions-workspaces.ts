@@ -44,6 +44,7 @@ import {
   cleanOrigin,
   git,
   gitBusy,
+  gitNames,
   gitOp,
   hasRef,
   originKey,
@@ -1113,12 +1114,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
 
     async workspaceFiles(p: Params<'workspace.files'>) {
       const w = mustWs(p.id)
-      // Untrimmed: tryGit's trim would eat spaces at the ends of the first/last names.
-      const out = await git(dirOf(w), ['ls-files', '--cached', '--others', '--exclude-standard', '-z']).catch(
-        () => null,
-      )
+      const out = await gitNames(dirOf(w), ['ls-files', '--cached', '--others', '--exclude-standard'])
       if (out !== null) {
-        const files = [...new Set(out.split('\0').filter(Boolean))] // a conflicted path is listed per stage
+        const files = [...new Set(out)] // a conflicted path is listed per stage
         return { files: files.slice(0, MAX_FILES), truncated: files.length > MAX_FILES }
       }
       const files: string[] = []

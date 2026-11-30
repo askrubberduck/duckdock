@@ -43,6 +43,13 @@ export const typed = <S extends z.ZodType>(
   what: string,
   ok: (v: z.output<S>) => boolean = () => true,
 ) => base({ error: what }).refine(ok, { error: what })
+// An https link: an artifact's original, a kit's download.
+export const httpsUrl = typed(
+  (e) => z.string(e),
+  'an https URL of up to 2000 characters',
+  // the length first, and a pattern that cannot backtrack: an agent's 100 KB url must not stall the dispatch
+  (v) => v.length <= 2000 && /^https:\/\/[^\s/\x00-\x1f\x7f][^\s\x00-\x1f\x7f]*$/.test(v),
+)
 const table = <S extends z.ZodRawShape>(s: S) => z.strictObject(s, TABLE).partial()
 export const isObj = (v: unknown): v is Record<PropertyKey, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)

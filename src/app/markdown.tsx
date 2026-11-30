@@ -147,6 +147,17 @@ export function Link({
   )
 }
 
+// An artifact's original (a Claude Doc it is a copy of): a link the chat gave, opened as any (openLinks, its host).
+export const OriginalLink = ({ url }: { url: string }) => (
+  <Link
+    href={url}
+    kind="host"
+    className="art-orig"
+  >
+    {t('chat.artifactOriginal')}
+  </Link>
+)
+
 // Entities in text become their characters, as text (React escapes them again); code keeps them as typed.
 const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' }
 const decode = (s: string) =>

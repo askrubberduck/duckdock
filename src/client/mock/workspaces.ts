@@ -10,11 +10,12 @@ import {
   agentOn,
   byteType,
   chatKind,
-  DOC_TYPES,
   cleanName,
   dirName,
   ghShorthand,
   HostError,
+  isDoc,
+  mergeArtifacts,
   midTurn,
   originKey,
   otherAgent,
@@ -387,12 +388,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       }
     },
     'workspace.revert': (host, p) => (ws(host, p.id), {}),
-    'workspace.artifacts': (host, p) => {
+    'workspace.artifacts': (host, p): Artifact[] => {
       ws(host, p.id)
-      const out = new Map<string, Artifact>()
       // The branch's changed documents, as hostd lists them; the mock's files have no mtime: its last commit's.
-      for (const { path } of api['workspace.diff'](host, { id: p.id }).stat)
-        if (DOC_TYPES.test(path)) out.set(path, { path, kind: 'auto', at: Date.now() - 60_000 })
+      const auto = api['workspace.diff'](host, { id: p.id })
+        .stat.filter(({ path }) => isDoc(path))
+        .map(({ path }) => ({ path, kind: 'auto' as const, at: Date.now() - 60_000 }))
       const published = H(host)
         .sessions.filter((s) => s.workspace.id === p.id)
         .flatMap((s) =>
@@ -400,18 +401,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
             .events(s.id)
             .flatMap((e) => (e.type === 'artifact' ? [{ e, session: s.id }] : [])),
         )
-        .sort((a, b) => a.e.ts - b.e.ts)
-      for (const { e, session } of published)
-        out.set(e.path, {
-          path: e.path,
-          kind: 'published',
-          at: e.ts,
-          session,
-          ...(e.title && { title: e.title }),
-          ...(e.note && { note: e.note }),
-          ...(e.url && { url: e.url }),
-        })
-      return [...out.values()].sort((a, b) => b.at - a.at)
+      return mergeArtifacts(auto, published)
     },
     'workspace.files': (host, p) => (ws(host, p.id), { files: FILES, truncated: false }),
     'workspace.read': (host, p) => {

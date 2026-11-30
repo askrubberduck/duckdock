@@ -1,3 +1,4 @@
+import { artName } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
 import { hostLook, prState, syncState, TRUST_LOOK, usd } from '../client/look.ts'
 import { portWho } from '../client/ports.ts'
@@ -952,7 +953,7 @@ export function WsInfo({
         >
           {'  '}
           <span fg={a.kind === 'published' ? C.accentText : C.dim}>{a.kind === 'published' ? '●' : '○'}</span>{' '}
-          {a.title ?? a.path.split('/').pop()}{' '}
+          {artName(a)}{' '}
           <span fg={C.dim}>
             {a.path} · {ago(Date.now() - a.at)}
           </span>

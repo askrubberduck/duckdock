@@ -6,6 +6,9 @@ import type { Workspace } from '../protocol.ts'
 import { readHost, readKey, useDomainValue } from './scope.ts'
 import type { Client } from './types.ts'
 
+// An artifact's name for the human: its title, else its file's name.
+export const artName = (a: { title?: string; path: string }) => a.title ?? a.path.split('/').pop()
+
 export function useArtifacts(
   client: Pick<Client, 'call' | 'on' | 'hosts'>,
   host: string | undefined,
