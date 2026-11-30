@@ -43,6 +43,7 @@ const onVps: HostKit = {
   ...kit,
   files: 1,
   conflicts: [conflict],
+  shared: [],
   skipped: [],
   missingSecrets: [],
   instructions: false,
@@ -88,7 +89,8 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
 })
 
 // A kit's hosts are a list: one action in a row's slot. A host without the kit places it there and has no body; a host
-// with a conflict says Resolve and opens on it, its body ends with Remove.
+// with a conflict opens on it with no action, its body ends with Remove. The body puts a failed tool with its cause
+// first, then the files another kit puts, then the installed tools as one line (the human, 2026-11-30).
 test('Kits: a host row has one action; a placed one is removed from its open body', async () => {
   state.hosts = ['local', 'vps', 'box', 'far'].map((name) => ({
     name,
@@ -98,12 +100,22 @@ test('Kits: a host row has one action; a placed one is removed from its open bod
     sessions: [],
   }))
   const some = { ...kit, hosts: ['vps', 'box'] }
+  const why = 'exit 243: npm error code EACCES: permission denied'
+  const placed: HostKit = {
+    ...onVps,
+    shared: [{ kit: 'other', files: 3 }],
+    tools: [
+      { kind: 'pkg', name: 'git', state: 'ok' },
+      { kind: 'npm', name: 'pyright', state: 'failed', why },
+      { kind: 'plugin', name: 'p@m', agent: 'claude', state: 'ok' },
+    ],
+  }
   const client = {
     call: async (host: string, m: string) =>
       m === 'kit.list'
         ? { dir: '/k', kits: [some] }
         : m === 'kit.status'
-          ? { kits: host === 'vps' || host === 'box' ? [{ ...onVps, hosts: some.hosts }] : [] }
+          ? { kits: host === 'vps' || host === 'box' ? [placed] : [] }
           : {},
     on: () => () => {},
   } as never
@@ -120,7 +132,23 @@ test('Kits: a host row has one action; a placed one is removed from its open bod
   const row = (id: string) => all(el).find((e) => e.type === ListRow && e.props.id === id)!.props
   expect(label(row('local').action)).toBe(t('kits.place', { host: 'local' }))
   expect(row('local').body).toBeUndefined()
-  expect(label(row('vps').action)).toBe(t('kits.resolveRow'))
+  expect(row('vps').action).toBeUndefined()
+  const text = (n: ReactNode): string =>
+    typeof n === 'string' || typeof n === 'number'
+      ? String(n)
+      : Array.isArray(n)
+        ? n.map(text).join('')
+        : n && typeof n === 'object' && 'props' in n
+          ? typeof (n as ReactElement<any>).type === 'function'
+            ? text(((n as ReactElement<any>).type as (p: unknown) => ReactNode)((n as ReactElement<any>).props))
+            : text((n as ReactElement<any>).props.children)
+          : ''
+  const shown = text(row('vps').body)
+  const at = (s: string) => shown.indexOf(s)
+  expect(at('pyright')).toBeGreaterThan(-1)
+  expect(at(why)).toBeGreaterThan(at('pyright'))
+  expect(at('other already puts 3 files here')).toBeGreaterThan(at(why))
+  expect(at('Installed: 1 program, 1 plugin')).toBeGreaterThan(at('other already puts 3 files here'))
   const inVps = all(row('vps').body)
     .filter((e) => e.type === 'button')
     .map((e) => label(e))

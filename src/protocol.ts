@@ -3532,7 +3532,7 @@ export type KitShow = {
 // A kit's tool on a host. queued: its run waits for the tools before it; password: its install needs an admin's
 // password (argv: its run in a terminal there); conflict: a file not the kit's has its place (~/.local/bin).
 // at: its install's start (ms); ms: that install's time, once it ended. Both only for a tool this hostd ran.
-// A plugin's name is plugin@marketplace, agent the agent whose CLI installs it.
+// A plugin's name is plugin@marketplace, agent the agent whose CLI installs it. why: a failed install's cause, one line.
 export type KitTool = {
   kind: 'pkg' | 'npm' | 'bin' | 'plugin'
   name: string
@@ -3542,6 +3542,7 @@ export type KitTool = {
   at?: number
   ms?: number
   ask?: KitAsk
+  why?: string
 }
 // A run that waits for an answer (hostd/kit-run.ts runs installs in a pty): alive, its output still for ASK_IDLE ms
 // and its last line not ended. text: its last lines, redacted; at: since when it waits. kit.answer sends the answer;
@@ -3599,15 +3600,16 @@ export type LibraryKit = {
   own?: true // one host's own (its hosts): no picker offers it to another host
 }
 // A path the kit would write and did not. reason: edited (its file, changed since), foreign (a file not the kit's),
-// kit (other: the kit that has it), link (a link on its way), error (it could not be written or removed). disk, kit: their sha256 ('' none: the kit drops it).
+// link (a link on its way), error (it could not be written or removed). disk, kit: their sha256 ('' none: the kit drops it).
+// Another kit's path is no conflict: HostKit.shared counts it.
 export type KitConflict = {
   path: string
-  reason: 'edited' | 'foreign' | 'kit' | 'link' | 'error'
-  other?: string
+  reason: 'edited' | 'foreign' | 'link' | 'error'
   disk: string
   kit: string
 }
-// A kit on a host. skipped: its agents turned off here (their part not placed); redo: placed for another set of
+// A kit on a host. shared: its paths another kit has here, by that kit (it gives way; it takes them once that kit lets
+// them go). skipped: its agents turned off here (their part not placed); redo: placed for another set of
 // agents than this host's now (kit-sync applies it again); missingSecrets: those it names that this host lacks.
 export type HostKit = {
   name: string
@@ -3615,6 +3617,7 @@ export type HostKit = {
   exec: string
   files: number
   conflicts: KitConflict[]
+  shared: { kit: string; files: number }[]
   skipped: AgentKind[]
   missingSecrets: string[]
   instructions: boolean

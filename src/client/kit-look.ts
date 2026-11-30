@@ -1,6 +1,6 @@
 // A kit on a host as the app and the TUI show it (Settings › Kits, the TUI's kits): one word from the library's kit,
 // the host and its kit.status. Free of node and zod: the app bundles it.
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import {
   type HostKit,
   type KitAsk,
@@ -167,6 +167,27 @@ export function askChoices(text: string): [string, string][] {
     ]
   const alt = last.match(/\(([\w-]+(?:\/[\w-]+)+)\)/)
   return alt ? alt[1]!.split('/').map((w) => [w, w]) : []
+}
+
+// A kit's tools on a host as its row shows them: each one not installed (it needs the human or still runs), then the
+// installed ones as one line of counts (installed: none, no line).
+export function kitToolSplit(tools: KitTool[]) {
+  const ok = tools.filter((x) => x.state === 'ok'),
+    plugins = ok.filter((x) => x.kind === 'plugin').length
+  return {
+    open: tools.filter((x) => x.state !== 'ok'),
+    ok,
+    installed: ok.length
+      ? t('kits.installed', {
+          what: [
+            ok.length > plugins && tn('kits.nPrograms', ok.length - plugins),
+            plugins && tn('kits.nPlugins', plugins),
+          ]
+            .filter(Boolean)
+            .join(', '),
+        })
+      : '',
+  }
 }
 
 // A kit's tool or its install.sh on a host (the wizard's kit rows, Settings › Kits' host row, the TUI's kits): its

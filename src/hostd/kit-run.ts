@@ -113,10 +113,24 @@ export function createKitRun(o: {
   }
   const busy = new Map<string, Map<string, KitTool>>() // by kit: a tool's state past its presence (queued, failed…)
   const logs = new Map<string, string>()
+  const said = new Map<string, number>() // by kit: the chars its log took in all, cut ones too
   const say = (kit: string, s: string) => {
     const l = (logs.get(kit) ?? '') + s
     logs.set(kit, l.length > KIT_LOG ? l.slice(-KIT_LOG) : l)
+    said.set(kit, (said.get(kit) ?? 0) + s.length)
   }
+  // The last line of the kit's log since from (a said count), the command lines left out: a failure's cause.
+  const lastLine = (kit: string, from: number) => {
+    const l = logs.get(kit) ?? ''
+    return l
+      .slice(Math.max(0, l.length - ((said.get(kit) ?? 0) - from)))
+      .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
+      .split(/\r?\n|\r/)
+      .map((x) => x.trim())
+      .filter((x) => x && !x.startsWith('$ '))
+      .at(-1)
+  }
+  const cut = (s: string) => s.slice(0, 200)
 
   const has = (cmd: string) => !!Bun.which(cmd, { PATH: runPath() })
   const manager = (): Manager | null =>
@@ -158,19 +172,38 @@ export function createKitRun(o: {
       }),
     })
   // A tool's run in a pty: asks while it waits (argv: its run in a terminal there), running again on its output. pw:
-  // sudo asked for a password; its end is password then (end).
+  // sudo asked for a password; its end is password then (end). code, from: its last failed command's exit code and
+  // the log's said count at that command's start (ran).
   const askOf = (name: string, x: KitTool, argv: string[]) => {
     const a = {
       tool: `${x.kind}:${x.name}`,
       argv,
       pw: false,
+      from: said.get(name) ?? 0,
+      code: 0 as number | null,
       to: (q: KitAsk | null) => mark(name, q ? { ...x, state: 'asks', ask: q, argv: a.argv } : x),
       password: () => void (a.pw = true),
     }
     return a
   }
-  const end = (name: string, x: KitTool, a: ReturnType<typeof askOf>, ok: boolean) =>
-    mark(name, a.pw ? { ...x, state: 'password', argv: a.argv } : { ...x, state: ok ? 'ok' : 'failed' })
+  // A command of the tool's run: a failed one keeps its exit code and where its output starts (a later one runs on).
+  const ran = async (name: string, a: ReturnType<typeof askOf>, go: () => Promise<number | null>) => {
+    const from = said.get(name) ?? 0,
+      code = await go()
+    if (code !== 0) ((a.code = code), (a.from = from))
+    return code
+  }
+  // A failed end's why: the failed command's exit code and its last line; all exited 0, the tool is still not there.
+  const end = (name: string, x: KitTool, a: ReturnType<typeof askOf>, ok: boolean) => {
+    if (a.pw) return mark(name, { ...x, state: 'password', argv: a.argv })
+    if (ok) return mark(name, { ...x, state: 'ok' })
+    const l = lastLine(name, a.from)
+    const why =
+      a.code === 0
+        ? 'the install ended with no error, and the tool is still not there'
+        : [a.code !== null && `exit ${a.code}`, l].filter(Boolean).join(': ') || 'stopped'
+    mark(name, { ...x, state: 'failed', why: cut(why) })
+  }
 
   const binPlatform = () => `${process.platform}-${process.arch}`
   // A file's sha256, read again only when its stat changed: a status reads every kit binary.
@@ -321,12 +354,12 @@ export function createKitRun(o: {
       const m = manager()
       if (!m) {
         say(name, `${p.name}: no package manager known here\n`)
-        mark(name, { ...x, state: 'failed' })
+        mark(name, { ...x, state: 'failed', why: 'no package manager known here' })
         continue
       }
       if (m !== 'brew' && !root() && !sys('sudo')) {
         say(name, `${p.name}: installing it needs root, and there is no sudo here\n`)
-        mark(name, { ...x, state: 'failed' })
+        mark(name, { ...x, state: 'failed', why: 'installing it needs root, and there is no sudo here' })
         continue
       }
       if (
@@ -340,7 +373,8 @@ export function createKitRun(o: {
       let ok = true
       const a = askOf(name, x, pkgTermArgv(m, p.name))
       for (const argv of pkgArgv(m, p.name, { root: root(), hidden: true }))
-        if (!a.pw && (await exec(name, argv, user(), env.env, env.secrets, PKG_MS, a)) !== 0) ok = false
+        if (!a.pw && (await ran(name, a, () => exec(name, argv, user(), env.env, env.secrets, PKG_MS, a))) !== 0)
+          ok = false
       end(name, x, a, ok && has(p.cmd ?? p.name))
     }
     for (const p of t.npm ?? []) {
@@ -352,8 +386,8 @@ export function createKitRun(o: {
       mark(name, x)
       const a = askOf(name, x, npmArgv(p.name))
       const code = sys('npm')
-        ? await exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a)
-        : (say(name, 'no npm here\n'), 1)
+        ? await ran(name, a, () => exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a))
+        : (say(name, 'no npm here\n'), (a.code = null), 1)
       end(name, x, a, code === 0 && has(p.cmd ?? p.name))
     }
     for (const b of t.bin ?? []) {
@@ -365,7 +399,10 @@ export function createKitRun(o: {
       mark(name, { kind: 'bin', name: b.name, state: 'running' })
       await getBin(name, b).then(
         () => mark(name, { kind: 'bin', name: b.name, state: 'ok' }),
-        (e: Error) => (say(name, `${e.message}\n`), mark(name, { kind: 'bin', name: b.name, state: 'failed' })),
+        (e: Error) => (
+          say(name, `${e.message}\n`),
+          mark(name, { kind: 'bin', name: b.name, state: 'failed', why: cut(e.message) })
+        ),
       )
     }
     // A plugin through its agent's CLI: its marketplace added first when the CLI lacks it and the kit names a source,
@@ -383,7 +420,7 @@ export function createKitRun(o: {
       const a = askOf(name, x, [cli])
       const step = (argv: string[]) => (
         (a.argv = [cli, ...argv.slice(1)]),
-        exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a)
+        ran(name, a, () => exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a))
       )
       let ok = true
       if (tr.add && p.source && !(await o.plugins.connected(p.agent)).some((m) => m.name === p.marketplace))
@@ -394,7 +431,7 @@ export function createKitRun(o: {
           ? await o.plugins
               .pluginDir(p.agent, p.marketplace, p.source, p.name)
               .then((x) => x.dir)
-              .catch((e: Error) => (say(name, `${e.message}\n`), null))
+              .catch((e: Error) => (say(name, `${e.message}\n`), (a.code = null), null))
           : x.name
       ok = !!target && !a.pw && (await step([...tr.install, target])) === 0
       await o.plugins.refresh(p.agent)
@@ -456,7 +493,7 @@ export function createKitRun(o: {
           ?.forEach(
             (x) =>
               (x.state === 'queued' || x.state === 'running' || x.state === 'asks')
-              && mark(name, { ...x, state: 'failed' }),
+              && mark(name, { ...x, state: 'failed', why: cut(String((e as Error)?.message ?? e)) }),
           )
         throw e
       })
@@ -502,6 +539,7 @@ export function createKitRun(o: {
       o.raw.query('DELETE FROM kit_runs WHERE kit = ?').run(name)
       busy.delete(name)
       logs.delete(name)
+      said.delete(name)
       rmSync(join(o.home, 'kits-applied', `${name}.d`), { recursive: true, force: true })
     },
   }
