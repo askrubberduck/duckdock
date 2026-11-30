@@ -355,6 +355,7 @@ export function App({ deps }: { deps: AppDeps }) {
     on: loadout.artsLab,
     pickChat,
     quoteIn: comp.quoteIn,
+    openLink: links.openLink,
     setFocus: nav.setFocus,
     setPop,
     view,

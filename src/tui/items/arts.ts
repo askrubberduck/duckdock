@@ -21,6 +21,7 @@ export function artsItems(
 export function artCommentItems(
   { threads }: { threads: ArtifactThread[] },
   a: {
+    original?: () => unknown // the Claude Doc it is a copy of (its url): opened as any chat link
     chat: () => unknown
     write: (title: string, send: (text: string) => Promise<unknown>) => unknown
     open: (text: string) => Promise<unknown>
@@ -30,6 +31,7 @@ export function artCommentItems(
 ): Item[] {
   const name = (th: ArtifactThread) => (th.quote ? `«${th.quote.split('\n')[0]}»` : t('thread.wholeFile'))
   return [
+    ...(a.original ? [{ left: t('chat.artifactOriginal'), right: '', run: a.original }] : []),
     { left: t('tui.artToChat'), right: '', run: a.chat },
     { left: t('tui.artNewThread'), right: '', run: () => a.write(t('tui.artNewThread'), a.open) },
     ...threads

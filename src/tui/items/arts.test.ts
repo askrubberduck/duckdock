@@ -19,7 +19,7 @@ test("the artifacts popup: md and text open in the terminal, the app's types say
   expect(said.map((x) => x.split(' ')[1])).toEqual(['c.pdf', 'd.png', 'e.svg', 'f.html'])
 })
 
-// q's menu over a file's threads: the chat comment and a new thread first, then each open thread's reply and Resolve;
+// q's menu over a file's threads: its original (when it has one), the chat comment and a new thread first, then each open thread's reply and Resolve;
 // a resolved thread has none. A prompt's text goes to its own act.
 test("an artifact's q menu: chat, new thread, then each open thread's reply and resolve", async () => {
   const done: string[] = []
@@ -42,6 +42,7 @@ test("an artifact's q menu: chat, new thread, then each open thread's reply and 
       ],
     },
     {
+      original: () => done.push('original'),
       chat: () => done.push('chat'),
       write: (title, send) => (done.push(`write ${title}`), send('hi')),
       open: async (text) => void done.push(`open ${text}`),
@@ -50,6 +51,7 @@ test("an artifact's q menu: chat, new thread, then each open thread's reply and 
     },
   )
   expect(rows.map((r) => [r.left, r.right])).toEqual([
+    ['Original', ''],
     ['Comment in the chat', ''],
     ['New thread on the file', ''],
     ['Reply: «Pro is $20»', 'waits for the agent'],
@@ -59,6 +61,7 @@ test("an artifact's q menu: chat, new thread, then each open thread's reply and 
   ])
   for (const r of rows) await r.run!()
   expect(done).toEqual([
+    'original',
     'chat',
     'write New thread on the file',
     'open hi',
