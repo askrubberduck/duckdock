@@ -92,8 +92,12 @@ test("a published document: a line in its chat, a row of the workspace's artifac
   expect(h.calls.some(([, m, p]) => m === 'workspace.read' && (p as { path: string }).path === 'README.md')).toBe(true)
   // q: its menu. A new thread on the file (step 5): the note's prompt, then the thread under the file
   await h.keys('q')
-  await h.until('the comment menu', (s) => s.includes('Comment in the chat') && s.includes('New thread on the file'))
-  await h.keys('Down', 'Enter')
+  // the demo publish names its original (url): Original opens it as any chat link, first in the menu
+  await h.until(
+    'the comment menu',
+    (s) => /Original\s/.test(s) && s.includes('Comment in the chat') && s.includes('New thread on the file'),
+  )
+  await h.keys('Down', 'Down', 'Enter')
   await h.type('add tests')
   await h.keys('Enter')
   await h.until(
@@ -108,7 +112,7 @@ test("a published document: a line in its chat, a row of the workspace's artifac
   // q, its first row: a comment in the chat that published it, its path quoted as the reply (step 4)
   await h.keys('q')
   await h.until('the comment menu again', (s) => s.includes('Comment in the chat'))
-  await h.keys('Enter')
+  await h.keys('Down', 'Enter')
   await h.until(
     'the reply quote',
     (s) => /[│┃▎] *README\.md *[│┃]?$/m.test(s) && !s.includes('mock contents of README.md'),

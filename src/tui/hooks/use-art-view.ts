@@ -9,10 +9,12 @@ import { type Artifact, type FileContent } from '../../protocol.ts'
 import { artCommentItems, artsItems } from '../items/arts.ts'
 import { run } from '../nav.ts'
 import { type Composer } from './use-composer.ts'
+import { type Links } from './use-links.ts'
 import { type Nav } from './use-nav.ts'
 
 type ArtViewModel = Pick<Nav, 'at' | 'cur' | 'pickChat' | 'setFocus' | 'setPop' | 'view'>
-  & Pick<Composer, 'quoteIn'> & {
+  & Pick<Composer, 'quoteIn'>
+  & Pick<Links, 'openLink'> & {
     call: Client['call']
     client: Client
     arts?: Artifact[]
@@ -21,7 +23,7 @@ type ArtViewModel = Pick<Nav, 'at' | 'cur' | 'pickChat' | 'setFocus' | 'setPop' 
 // An artifact in the workspace view (artifacts.html, TUI): o lists the workspace's, enter reads one (workspace.read)
 // into the main view, esc goes back to the workspace's info. Another workspace or view closes it.
 export function useArtView(m: ArtViewModel) {
-  const { arts, at, call, client, cur, on, pickChat, quoteIn, setFocus, setPop, view } = m
+  const { arts, at, call, client, cur, on, openLink, pickChat, quoteIn, setFocus, setPop, view } = m
   const [open, setOpen] = useState<{ key: string; file: FileContent } | null>(null)
   const key = at?.w && view === 'ws' ? `${at.h.name}/${at.w.id}` : ''
   const keyRef = useRef(key)
@@ -86,9 +88,8 @@ export function useArtView(m: ArtViewModel) {
     const host = at.h.name,
       w = at.w,
       path = art.path
-    const to =
-      arts?.find((a) => a.path === path)?.session
-      ?? (cur?.host.name === host && cur.session.workspace.id === w.id ? cur.session.id : undefined)
+    const a = arts?.find((x) => x.path === path)
+    const to = a?.session ?? (cur?.host.name === host && cur.session.workspace.id === w.id ? cur.session.id : undefined)
     if (!to || !at.h.sessions.some((s) => s.id === to)) return void notify(t('tui.artNoChat'))
     // the prompt's save: refused, the prompt stays with its text (pop-keys shows the error)
     // done: the menu closes (its rows are stale), back on the file
@@ -102,6 +103,7 @@ export function useArtView(m: ArtViewModel) {
       rows: artCommentItems(
         { threads: shown },
         {
+          ...(a?.url && { original: () => openLink(a.url!, 'host', host) }),
           chat: () => (pickChat(chatKey(host, to)), quoteIn(artQuote(path), 'reply', chatKey(host, to))),
           write: (title, send) => setPop({ k: 'rename', text: title, q: '', save: send }),
           open: (text) => said(call(host, 'artifact.comment', { id: w.id, path, session: to, text })),
