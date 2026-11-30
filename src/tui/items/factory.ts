@@ -290,7 +290,7 @@ export type FactoryActions = Hosts & {
     title: string,
     rows: { name: string; state?: ViewState['state']; open: () => unknown; rebuild: () => unknown }[],
   ) => unknown
-  rebuildView: (host: string, p: Params<'view.run'>, key: string) => unknown
+  rebuildView: (host: string, p: Params<'view.run'>) => unknown
 }
 
 // /factory's rows for the key router (pop-keys.ts): the screen's tickets in j/k's order, enter its card, → its ticket.
@@ -515,7 +515,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
               name,
               state: i.views?.find((y) => y.name === name)?.state,
               open: () => vopen(name),
-              rebuild: () => a.rebuildView(host, { ...base, name }, i.key),
+              rebuild: () => a.rebuildView(host, { ...base, name }),
             })),
           ),
     )

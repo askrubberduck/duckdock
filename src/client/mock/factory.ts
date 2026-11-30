@@ -1324,6 +1324,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         type: 'view',
         host,
         at: p.workspace ? { workspace: p.workspace } : { project: p.project!, key: p.key! },
+        ws: p.workspace ?? i?.workspace ?? null,
         v: s,
       })
       return s

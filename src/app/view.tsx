@@ -5,16 +5,14 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { msg } from '../client/store.ts'
-import { track } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
-import type { ProjectId, WorkspaceId } from '../protocol.ts'
+import type { ViewAt, WorkspaceId } from '../protocol.ts'
 import { links } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
-// Which view: at is view.open's and view.run's params besides its name; target, the item's key or the workspace's name;
+// Which view: at is view.open's and view.run's params besides its name; target, the item's key or the workspace's label;
 // ws: the workspace whose tab row shows it (null: an item without one, shown in whichever is open).
-export type ViewAt = { workspace: WorkspaceId } | { project: ProjectId; key: string }
 export type ShownView = { host: string; name: string; target: string; at: ViewAt; ws: WorkspaceId | null }
 // Its tab's key, by what the view is (not its label): the same view opened again goes to its tab.
 export const viewKey = (v: ShownView) =>
@@ -37,11 +35,7 @@ export function ViewPane({
   const [n, setN] = useState(0) // a reload: the iframe anew
   const fail = (e: unknown) => (setErr(msg(e)), setState('failed'))
   const params = { ...v.at, name: v.name }
-  // A workspace's build is tracked, so its menus spin too (hostd tells no client of those); an item's, hostd lists.
-  const open = () => {
-    const p = client.call(v.host, 'view.open', params)
-    return 'workspace' in v.at ? track(v.host, v.at.workspace, v.name, p) : p
-  }
+  const open = () => client.call(v.host, 'view.open', params)
   const opened = (r: { port: number }) => (setErr(''), setState('loading'), setPort(r.port), setN((x) => x + 1))
   // Each open or rebuild a turn: only the last one's answer counts, and none after the tab closed. buildFailed: the last
   // answer was a failed build, so Reload builds again rather than show the old page.

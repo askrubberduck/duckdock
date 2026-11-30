@@ -3,11 +3,10 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
 import { mutedPost, toastable, who as whoOf } from '../../client/board.ts'
-import { useBuildingViews } from '../../client/factory-reads.ts'
 import { factoryCounts } from '../../client/lane.ts'
 import { notifyAct, state } from '../../client/store.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../../client/ticket-lane.ts'
-import { feed, onViewEnd } from '../../client/views.ts'
+import { useViewEnds } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import { links } from '../markdown.tsx'
@@ -37,26 +36,14 @@ export function useWatch({
   viewsOn: boolean
   viewFailed: (host: string, name: string, key: string, log: string) => void
 }) {
-  // Every list read (the Factory, the Work board) says where builds stand; while one is under way as last seen, its
-  // project's line is read again as it changes till it ends, nothing more (useBuildingViews).
-  useBuildingViews(client, viewsOn)
-  useEffect(() => {
-    if (!viewsOn) return
-    onViewEnd((host, item, v) =>
-      v.state === 'failed'
-        ? viewFailed(host, v.name, item.key, v.log ?? '')
-        : notifyAct(t('view.toastReady', { name: v.name, key: item.key }), 'ok', t('view.open'), () =>
-            links.view({
-              host,
-              name: v.name,
-              target: item.key,
-              at: { project: item.project, key: item.key },
-              ws: item.workspace,
-            }),
-          ),
-    )
-    return () => onViewEnd(null)
-  }, [viewsOn])
+  // Each build's end that hostd says, an item's or a workspace's, whichever client started it.
+  useViewEnds(client, viewsOn, ({ host, at, v, target, ws }) =>
+    v.state === 'failed'
+      ? viewFailed(host, v.name, target, v.log ?? '')
+      : notifyAct(t('view.toastReady', { name: v.name, key: target }), 'ok', t('view.open'), () =>
+          links.view({ host, name: v.name, target, at, ws }),
+        ),
+  )
   // A post tagging the human, its board (or all projects') not open: a toast whose Open shows it there; the window in the background and
   // the pref on, a desktop notification too.
   const ov = useRef(overlay)
@@ -92,7 +79,7 @@ export function useWatch({
     const one = (h: string) =>
       void call(h, 'factory.counts', {})
         .then(
-          (r) => (feed(h, r.items), factoryCounts(r, state.hosts.find((x) => x.name === h)?.sessions)),
+          (r) => factoryCounts(r, state.hosts.find((x) => x.name === h)?.sessions),
           () => ({ needs: 0, gate: 0 }),
         )
         .then((n) => {

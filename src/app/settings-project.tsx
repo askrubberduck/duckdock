@@ -8,9 +8,8 @@ import { useContext, useEffect, useRef, useState } from 'react'
 
 import { FACTORY_SETTINGS } from '../client/factory-keys.ts'
 import { TRUST_LOOK } from '../client/look.ts'
-import { notify, notifyAct, state, removeProjectText, notifyError } from '../client/store.ts'
+import { state, removeProjectText, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import { lastLine } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
 import {
   type DockSettings,
@@ -29,7 +28,6 @@ import {
   DEFAULT_REMOTE,
   secretRef,
 } from '../protocol.ts'
-import { links } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { viewDraft, viewsNext, viewsBad, ViewsSec } from './settings-factory.tsx'
 import { chip, FactoryPage } from './settings-host-factory.tsx'
@@ -809,25 +807,9 @@ export function ProjectPage({
   const lackVars = Object.entries(v?.repo?.env ?? {})
     .filter(([, x]) => lack?.some((n) => x.includes(secretRef(n))))
     .map(([k]) => k)
-  const openView = (name: string) =>
-    buildIn
-    && ctx.current.guard(() =>
-      links.view({ host, name, target: buildIn.name, at: { workspace: buildIn.id }, ws: buildIn.id }),
-    )
+  // its end hostd's to say (useViewEnds)
   const buildView = (name: string) =>
-    buildIn
-    && void client.call(host, 'view.run', { workspace: buildIn.id, name }).then(
-      (s) =>
-        s.state === 'ready'
-          ? notifyAct(
-              t('view.toastReady', { name, key: buildIn.name }),
-              'ok',
-              t('view.open'),
-              () => void openView(name),
-            )
-          : notify(t('view.toastFailed', { name, key: buildIn.name, line: lastLine(s.log) }), 'error'),
-      (e) => notifyError(e),
-    )
+    buildIn && void client.call(host, 'view.run', { workspace: buildIn.id, name }).catch(notifyError)
   const removeText = removeProjectText(p.name, workspaces)
   return (
     <>

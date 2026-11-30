@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react'
 
-import { readFactory, useBuildingViews, useFactoryLists } from '../../client/factory-reads.ts'
+import { readFactory, useFactoryLists } from '../../client/factory-reads.ts'
 import { haltLine, type ScreenProject } from '../../client/factory-screen.ts'
 import { lineProjects } from '../../client/lane.ts'
 import { useMetrics } from '../../client/metrics.ts'
 import { peekTickets } from '../../client/scope.ts'
 import { loadTickets } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
-import { onViewEnd } from '../../client/views.ts'
+import { useViewEnds } from '../../client/views.ts'
 import { type Result } from '../../protocol.ts'
 import { type Tickets } from '../../tickets.ts'
 import { connectedHosts, findProject, run } from '../nav.ts'
@@ -51,14 +51,8 @@ export function useFactory(m: FactoryModel) {
   }, [fac, facOpen])
   // m: the numbers (client/metrics.ts useMetrics) of each connected host while they show; closed: gone.
   const met = useMetrics(client, connectedHosts(), facOpen && !!pop.metrics)
-  // The views lab: a build's end said (as the app's toast), from every list read; while one is under way as last seen,
-  // its project's line read again as it changes till it ends (useBuildingViews).
-  useBuildingViews(client, viewsOn())
-  useEffect(() => {
-    if (!viewsOn()) return
-    onViewEnd((_, item, v) => viewSaid(v.name, item.key, v))
-    return () => onViewEnd(null)
-  }, [viewsOn()])
+  // The views lab: each build's end that hostd says (as the app's toast), whichever client started it.
+  useViewEnds(client, viewsOn(), ({ v, target }) => viewSaid(v.name, target, v))
 
   // each connected host's calls (calls: its list's), then its list again
   const eachHost = (calls: (h: string, r: Result<'factory.list'>) => Promise<unknown>[]) =>

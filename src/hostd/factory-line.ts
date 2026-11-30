@@ -332,10 +332,12 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       const vs = viewStates(now.views).filter((x) => x.name !== name)
       store.setViews(r.project, r.key, s ? [...vs, s] : vs)
       if (s?.state === 'building') started = true
-      if (started && s && s.state !== 'building') views.ended({ at: { project: r.project, key: r.key }, v: s })
+      if (started && s && s.state !== 'building')
+        views.ended({ at: { project: r.project, key: r.key }, v: s, ws: now.workspace ?? null })
       return s
     }
-    const failed = (log: string): ViewState => put({ name, state: 'failed', stage, log })
+    // its own failure before any build: its end to tell
+    const failed = (log: string): ViewState => ((started = true), put({ name, state: 'failed', stage, log }))
     // Its item left the gate while it waited: its building entry dropped, nothing of it is shown.
     const left: ViewState = { name, state: 'failed', stage, log: 'it left the gate before its build' }
     return (async () => {

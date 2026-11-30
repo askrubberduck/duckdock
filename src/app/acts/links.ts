@@ -1,6 +1,5 @@
 // How App opens things outside it: an editor, a workspace's view.
-import { notify, notifyAct, wsLabel } from '../../client/store.ts'
-import { track } from '../../client/views.ts'
+import { notify, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Workspace } from '../../protocol.ts'
 import { links } from '../markdown.tsx'
@@ -28,21 +27,11 @@ export function linkActs(deps: LinkDeps) {
           ),
         ),
     )
+  // Its end is hostd's to say (useViewEnds); a call that fails before any build, said here.
   const wsViewRun = (host: string, w: Workspace, name: string) =>
-    void track(
-      host,
-      w.id,
-      name,
-      deps
-        .call(host, 'view.run', { workspace: w.id, name })
-        .then((s) => (s.state === 'failed' ? Promise.reject(new Error(s.log ?? '')) : s)),
-    ).then(
-      () =>
-        notifyAct(t('view.toastReady', { name, key: wsLabel(w) }), 'ok', t('view.open'), () =>
-          wsViewOpen(host, w, name),
-        ),
-      (e) => deps.viewFailed(host, name, wsLabel(w), deps.errText(e, name)),
-    )
+    void deps
+      .call(host, 'view.run', { workspace: w.id, name })
+      .catch((e: unknown) => deps.viewFailed(host, name, wsLabel(w), deps.errText(e, name)))
   // In a tab at once: it builds there unless ready, and says there how that went.
   const wsViewOpen = (host: string, w: Workspace, name: string) =>
     links.view({ host, name, target: wsLabel(w), at: { workspace: w.id }, ws: w.id })
