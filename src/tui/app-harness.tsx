@@ -59,7 +59,6 @@ export async function appHarness(
     { setLang },
     mock,
     store,
-    { followOps },
     { openState },
     { panel },
     { synced },
@@ -71,7 +70,6 @@ export async function appHarness(
     import('../i18n/index.ts'),
     import('../client/mock.ts'),
     import('../client/store.ts'),
-    import('../client/installs.ts'),
     import('../client/state.ts'),
     import('../serve/panel.ts'),
     import('./synced.ts'),
@@ -125,7 +123,6 @@ export async function appHarness(
     shared = synced(stateDb, logActivity)
   live.add(done)
   store.connect(client, shared.seen)
-  followOps(client)
   unwatch = stateDb.watch(shared.remote)
   const deps = {
     client,
