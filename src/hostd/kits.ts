@@ -402,8 +402,10 @@ export function createKits(o: {
       o.run.kill(p.name),
       serial(() => {
         placed(p.name, null)
-        // A file it could not remove (edited) stays the human's.
+        // A file it could not remove (edited) stays the human's; a kit that gave way to it is placed again (a conflict).
+        const left = q.rows.all(p.name).map((r) => r.path)
         o.raw.query("DELETE FROM kit_files WHERE kit = ? AND state != 'own'").run(p.name)
+        o.raw.transaction(() => revive(p.name, left))()
         q.unInstall.run(p.name)
         o.run.drop(p.name)
         read.delete(p.name)
@@ -423,7 +425,7 @@ export function createKits(o: {
           throw new HostError('stale', `${p.path} changed since it was shown; look again`)
         const w = q.owner.get(r.path, p.name)
         if (p.take === 'keep') {
-          if (!r.want) q.del.run(p.name, r.path)
+          if (!r.want) (q.del.run(p.name, r.path), o.raw.transaction(() => revive(p.name, [r.path]))())
           else if (w) put({ ...r, state: 'suppressed', other: w.kit, mark: w.want })
           else put({ ...r, state: 'keep', other: '', mark: d })
         } else if (!r.want) {

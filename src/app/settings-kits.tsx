@@ -2,8 +2,8 @@
 // Settings › Kits: the kit library on its source (kit.list, again on its kits notification) and each connected host's
 // kits (kit.status, again on that host's). A kit opens to its parts and its hosts: all, chosen ones, or none
 // (kit.assign); a conflict there takes the kit's file or keeps the host's (kit.resolve); another kit's file is no
-// conflict, one line by that kit. Import puts a .ddkit in the
-// library on no host; serve's kit-sync places what the library assigns.
+// conflict, one line by that kit. Import puts a .ddkit in the library on no host; serve's kit-sync places what the
+// library assigns.
 import { useRef, useState } from 'react'
 
 import {
@@ -19,7 +19,7 @@ import {
 } from '../client/kit-look.ts'
 import { kitActs, useKitReads } from '../client/kit-reads.ts'
 import { state } from '../client/store.ts'
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import { type HostKit, type KitConflict, kitOn, type KitTool, type LibraryKit } from '../protocol.ts'
 import { KitApprove, KitLog } from './kit-approve.tsx'
 import { KitAsk } from './kit-ask.tsx'
@@ -544,7 +544,7 @@ function HostTools({ mine }: { mine: HostKit }) {
           key={x.kit}
           className="dim small"
         >
-          {t('kits.shared', { n: x.files, kit: x.kit })}
+          {tn('kits.shared', x.files, { kit: x.kit })}
         </p>
       ))}
       {split.installed && (

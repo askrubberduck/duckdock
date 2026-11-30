@@ -1,6 +1,6 @@
 // A kit on a host as the app and the TUI show it (Settings › Kits, the TUI's kits): one word from the library's kit,
 // the host and its kit.status. Free of node and zod: the app bundles it.
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import {
   type HostKit,
   type KitAsk,
@@ -180,8 +180,8 @@ export function kitToolSplit(tools: KitTool[]) {
     installed: ok.length
       ? t('kits.installed', {
           what: [
-            ok.length > plugins && t('kits.nPrograms', { n: ok.length - plugins }),
-            plugins && t('kits.nPlugins', { n: plugins }),
+            ok.length > plugins && tn('kits.nPrograms', ok.length - plugins),
+            plugins && tn('kits.nPlugins', plugins),
           ]
             .filter(Boolean)
             .join(', '),

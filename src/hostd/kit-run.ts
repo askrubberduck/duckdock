@@ -172,8 +172,8 @@ export function createKitRun(o: {
       }),
     })
   // A tool's run in a pty: asks while it waits (argv: its run in a terminal there), running again on its output. pw:
-  // sudo asked for a password; its end is password then (end). from: the log's said count at its start; code: its
-  // last failed command's exit code (ran).
+  // sudo asked for a password; its end is password then (end). code, from: its last failed command's exit code and
+  // the log's said count at that command's start (ran).
   const askOf = (name: string, x: KitTool, argv: string[]) => {
     const a = {
       tool: `${x.kind}:${x.name}`,
@@ -186,7 +186,13 @@ export function createKitRun(o: {
     }
     return a
   }
-  const ran = (a: ReturnType<typeof askOf>, code: number | null) => (code !== 0 && (a.code = code), code)
+  // A command of the tool's run: a failed one keeps its exit code and where its output starts (a later one runs on).
+  const ran = async (name: string, a: ReturnType<typeof askOf>, go: () => Promise<number | null>) => {
+    const from = said.get(name) ?? 0,
+      code = await go()
+    if (code !== 0) ((a.code = code), (a.from = from))
+    return code
+  }
   // A failed end's why: the failed command's exit code and its last line; all exited 0, the tool is still not there.
   const end = (name: string, x: KitTool, a: ReturnType<typeof askOf>, ok: boolean) => {
     if (a.pw) return mark(name, { ...x, state: 'password', argv: a.argv })
@@ -367,7 +373,8 @@ export function createKitRun(o: {
       let ok = true
       const a = askOf(name, x, pkgTermArgv(m, p.name))
       for (const argv of pkgArgv(m, p.name, { root: root(), hidden: true }))
-        if (!a.pw && ran(a, await exec(name, argv, user(), env.env, env.secrets, PKG_MS, a)) !== 0) ok = false
+        if (!a.pw && (await ran(name, a, () => exec(name, argv, user(), env.env, env.secrets, PKG_MS, a))) !== 0)
+          ok = false
       end(name, x, a, ok && has(p.cmd ?? p.name))
     }
     for (const p of t.npm ?? []) {
@@ -378,12 +385,9 @@ export function createKitRun(o: {
       const x: KitTool = { kind: 'npm', name: p.name, state: 'running' }
       mark(name, x)
       const a = askOf(name, x, npmArgv(p.name))
-      const code = ran(
-        a,
-        sys('npm')
-          ? await exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a)
-          : (say(name, 'no npm here\n'), 1),
-      )
+      const code = sys('npm')
+        ? await ran(name, a, () => exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a))
+        : (say(name, 'no npm here\n'), (a.code = null), 1)
       end(name, x, a, code === 0 && has(p.cmd ?? p.name))
     }
     for (const b of t.bin ?? []) {
@@ -416,7 +420,7 @@ export function createKitRun(o: {
       const a = askOf(name, x, [cli])
       const step = (argv: string[]) => (
         (a.argv = [cli, ...argv.slice(1)]),
-        exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a).then((c) => ran(a, c))
+        ran(name, a, () => exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a))
       )
       let ok = true
       if (tr.add && p.source && !(await o.plugins.connected(p.agent)).some((m) => m.name === p.marketplace))

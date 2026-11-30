@@ -147,11 +147,8 @@ test('Kits: a host row has one action; a placed one is removed from its open bod
   const at = (s: string) => shown.indexOf(s)
   expect(at('pyright')).toBeGreaterThan(-1)
   expect(at(why)).toBeGreaterThan(at('pyright'))
-  expect(at(t('kits.shared', { n: 3, kit: 'other' }))).toBeGreaterThan(at(why))
-  const installed = t('kits.installed', {
-    what: `${t('kits.nPrograms', { n: 1 })}, ${t('kits.nPlugins', { n: 1 })}`,
-  })
-  expect(at(installed)).toBeGreaterThan(at(t('kits.shared', { n: 3, kit: 'other' })))
+  expect(at('other already puts 3 files here')).toBeGreaterThan(at(why))
+  expect(at('Installed: 1 program, 1 plugin')).toBeGreaterThan(at('other already puts 3 files here'))
   const inVps = all(row('vps').body)
     .filter((e) => e.type === 'button')
     .map((e) => label(e))

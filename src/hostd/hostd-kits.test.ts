@@ -217,6 +217,15 @@ test("a file the kit found as its own is the human's again on a drop; a kit that
   expect(readFileSync(path, 'utf8')).toBe('mine')
   await c.call('kit.drop', { name: 'vk-base' })
   expect(readFileSync(path, 'utf8')).toBe('theirs')
+  // vk-base gives way to other now; the human edits the file, then other drops: the edit stays, and vk-base shows it
+  // as a conflict, not as a path a gone kit puts (the review of the kit host row, 2026-11-30).
+  expect((await send(kit({ ...SKILL, 'agents/rev.md': 'mine' }))).shared).toEqual([{ kit: 'other', files: 2 }])
+  writeFileSync(path, 'edited')
+  await c.call('kit.drop', { name: 'other' })
+  const back = (await c.call<any>('kit.status')).kits.find((k: any) => k.name === 'vk-base')
+  expect(back.shared).toEqual([])
+  expect(back.conflicts.find((x: any) => x.path === path).reason).toBe('foreign')
+  expect(readFileSync(path, 'utf8')).toBe('edited')
   expect(user).toBeTruthy()
 })
 

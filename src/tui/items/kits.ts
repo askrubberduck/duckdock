@@ -11,7 +11,7 @@ import {
   reviewText,
 } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
-import { t } from '../../i18n/index.ts'
+import { t, tn } from '../../i18n/index.ts'
 import type { HostKit, KitConflict, KitReview, LibraryKit, Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
@@ -122,7 +122,7 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
               ...(x.state === 'failed' && x.why ? [[[`      ${x.why}`, C.err] as Cell]] : []),
             ]
           }),
-          ...mine.shared.map((x): Cell[] => [[`    ${h.name} ${t('kits.shared', { n: x.files, kit: x.kit })}`, C.dim]]),
+          ...mine.shared.map((x): Cell[] => [[`    ${h.name} ${tn('kits.shared', x.files, { kit: x.kit })}`, C.dim]]),
           ...(split.installed ? [[[`    ${h.name} ${split.installed}`, C.dim] as Cell]] : []),
         ]
       }),
