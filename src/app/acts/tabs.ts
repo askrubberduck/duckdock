@@ -11,9 +11,9 @@ import {
   logoutDone,
   upgradeCmd,
 } from '../../client/install.ts'
-import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
+import { install as hidden, selfUpgrade, type Steps, terminal } from '../../client/installs.ts'
 import { loginName, nativeCmd, type LoginKind } from '../../client/native.ts'
-import { refreshStatus, loadUpdates } from '../../client/scope.ts'
+import { loadUpdates } from '../../client/scope.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, notify, notifyAct, notifyError, type Key } from '../../client/store.ts'
 import { byHand, hide } from '../../client/update-offer.ts'
@@ -167,25 +167,16 @@ export function tabActs(deps: TabDeps) {
     })
   }
   // A missing tool installed, or one updated (up: the way it was installed), hidden on the host (client/installs.ts):
-  // its button spins meanwhile. Done: the host's status read again. Failed: its toast shows the log
-  // (the installLog overlay), or the terminal tab (installTerm) where sudo can ask.
-  const acts = (done: () => unknown, term: () => unknown) => ({
-    done,
-    log: (k: string) => deps.setOverlay({ k: 'installLog', key: k }),
-    term: () => void run(Promise.resolve(term())),
-  })
-  function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back = host) {
-    const a = acts(
-      () => refreshStatus(deps.call, host),
-      () => installTerm(host, tool, up, back),
-    )
-    void run(hidden(deps.client, host, tool, up, a))
-  }
+  // its button spins meanwhile. Failed, this client's or another's: its toast shows the log (the installLog overlay),
+  // or the terminal tab (installTerm) where sudo can ask. App hands opSteps to followOps once.
+  const log = (k: string) => deps.setOverlay({ k: 'installLog', key: k })
+  const opSteps: Steps = { log, term: (host, tool, up) => void run(installTerm(host, tool, up)) }
+  const install = (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) =>
+    void run(hidden(deps.client, host, tool, up))
   // The old way, in a terminal tab (sudo and installer prompts work there), at the head of the host's queue (terminal).
   // Then hostd says whether the tool is there; a failed run keeps its tab, which says why. A closed tab kills its run,
   // and its exit (serve's pty.exit) ends the op.
-  // back: the host Settings was on (its Agents page lists every host), opened again there; else the tool's own.
-  async function installTerm(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back = host) {
+  async function installTerm(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
     const k = up ? 'update' : 'install'
     let id = -1
     const { r, code } = await terminal(
@@ -208,14 +199,14 @@ export function tabActs(deps: TabDeps) {
     if (!deps.tabsRef.current.some((x) => x.id === id)) return
     if (r !== 'ok')
       return (
-        patchTab(id, { retry: () => (closeTab(id), installTerm(host, tool, up, back)) }),
+        patchTab(id, { retry: () => (closeTab(id), installTerm(host, tool, up)) }),
         notify(t(`${k}.${r}`, { tool, host, code }), 'error')
       )
     ok(t(`${k}.ok`, { tool, host }))
     if (up) void loadUpdates(deps.client, host, true) // before the page below asks: hostd hands it this check
     closeTab(id)
     deps.settings(isAgent(tool) ? 'agents' : 'host', {
-      host: isAgent(tool) ? back : host,
+      host,
       ...(isAgent(tool) ? { agent: tool } : { sec: 'tools' }),
     })
   }
@@ -224,10 +215,7 @@ export function tabActs(deps: TabDeps) {
   // it says to restart it. Failed: the toast keeps it, with its log and the terminal tab (selfUpdateTerm).
   function selfUpdate(latest: string, brew: 'cask' | 'formula') {
     hide(latest) // the offer taken: a wait for quiet (client/update-offer.ts) runs no second one
-    const a = acts(
-      () => restart(latest),
-      () => selfUpdateTerm(latest, brew),
-    )
+    const a = { done: () => restart(latest), log, term: () => selfUpdateTerm(latest, brew) }
     void run(selfUpgrade(deps.client, latest, brew, a))
   }
   const restart = (latest: string) =>
@@ -311,6 +299,7 @@ export function tabActs(deps: TabDeps) {
     logout,
     mcpLogin,
     install,
+    opSteps,
     kitTerm,
     selfUpdate,
     checkUpdate,

@@ -1,5 +1,5 @@
 import { type useRenderer } from '@opentui/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { accountLine, loginHow, signIn } from '../../client/agent-login.ts'
@@ -12,10 +12,10 @@ import {
   logoutDone,
   upgradeCmd,
 } from '../../client/install.ts'
-import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
+import { followOps, install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
 import { nativeCmd, type LoginKind, loginName } from '../../client/native.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
-import { refreshStatus, loadUpdates } from '../../client/scope.ts'
+import { loadUpdates } from '../../client/scope.ts'
 import { flushSeen, notify } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { hide } from '../../client/update-offer.ts'
@@ -235,23 +235,11 @@ export function useAway(m: AwayModel) {
 
   // A row in the host popup per missing tool, and per newer version (up: the way it was installed): its install or
   // update hidden (client/installs.ts), its row spinning meanwhile; then hostd re-reads its login PATH and says whether
-  // the tool is there. Failed: its toast and row open the log popup, or it runs the old way (installTerm).
-  const acts = (done: () => unknown, term: () => Promise<unknown>) => ({
-    done,
-    log: (k: string) => setPop({ k: 'log', key: k }),
-    term: () => void run(term()),
-  })
-  const install = (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }): Promise<unknown> =>
-    hidden(
-      client,
-      host,
-      tool,
-      up,
-      acts(
-        () => refreshStatus(client.call, host), // hostd looks again: the popup's rows show the tool
-        () => installTerm(host, tool, up),
-      ),
-    )
+  // the tool is there. Failed, this client's or another's: its toast and row open the log popup, or it runs the old
+  // way (installTerm). Its steps go to followOps once.
+  const log = (k: string) => setPop({ k: 'log', key: k })
+  useEffect(() => followOps(client, { log, term: (host, tool, up) => void run(installTerm(host, tool, up)) }), [])
+  const install = (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) => hidden(client, host, tool, up)
   // The same in this terminal (sudo prompts work), the TUI suspended, at the head of the host's queue (terminal).
   async function installTerm(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
     const k = up ? 'update' : 'install'
@@ -268,15 +256,11 @@ export function useAway(m: AwayModel) {
   // Failed: the update box offers Retry, the log and this terminal (selfUpdateTerm).
   async function selfUpdate(latest: string, brew: 'cask' | 'formula') {
     hide(latest) // the offer taken: a wait for quiet (client/update-offer.ts) runs no second one
-    await selfUpgrade(
-      client,
-      latest,
-      brew,
-      acts(
-        () => quit(latest),
-        () => selfUpdateTerm(latest, brew),
-      ),
-    )
+    await selfUpgrade(client, latest, brew, {
+      done: () => quit(latest),
+      log,
+      term: () => void run(selfUpdateTerm(latest, brew)),
+    })
   }
   async function selfUpdateTerm(latest: string, brew: 'cask' | 'formula') {
     let code = -1

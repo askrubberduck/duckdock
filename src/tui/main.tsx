@@ -4,7 +4,6 @@ import { Component, type ReactNode } from 'react'
 
 import { archiveRunner } from '../client/archive-run.ts'
 import { endLogins } from '../client/hostlogin.ts'
-import { followOps } from '../client/installs.ts'
 import { kitSyncClient } from '../client/kit-sync.ts'
 import { DOCK, hostNames, readDock, readTrackers, watchLoadout, TRACKERS, lastFile } from '../client/prefs.ts'
 import { openState } from '../client/state.ts'
@@ -93,7 +92,6 @@ client.on(
 const stateDb = openState(),
   shared = synced(stateDb, logActivity)
 connect(client, shared.seen)
-followOps(client)
 stateDb.watch(shared.remote)
 if (stateDb.readonly) notify(`✕ ${t('tui.stateNewer')}`)
 const lastStore = process.env.DUCKDOCK_MOCK ? { load: () => undefined, save() {} } : lastFile()
