@@ -59,6 +59,7 @@ import {
   ONCE,
   settled,
   HostError,
+  isKind,
   TYPESAFE_KEY,
   VERSION,
   withCharge,
@@ -279,9 +280,7 @@ async function ghAuth(path: string | null, env: Record<string, string>): Promise
     detail: state ? `${login || 'token'}: ${state}` : 'not logged in; run `gh auth login` on this host',
   }
 }
-// One gh answer per 60 s: the login poll and every settings load would each wait on GitHub otherwise.
-let ghLast: { at: number; v: Promise<AgentAuth> } | null = null
-const GH_TTL_MS = 60_000
+const ghLast = ttlCache<Promise<AgentAuth>>(60_000, 1)
 const FACTORY_FULL_MS = 30_000 // factorySeen's backstop: a full pass this often, its inputs still or not
 const UPDATES_TTL_MS = 3600_000
 
@@ -385,7 +384,7 @@ function policyOf(a: AgentKind, binary: string | undefined, env: () => Record<st
       .once(key, refresh, () =>
         Promise.race([
           read({ binary, env: e, cwd: homedir(), signal: AbortSignal.timeout(POLICY_MS) }),
-          Bun.sleep(POLICY_MS + 1000).then(() => Promise.reject(new Error('codex config/read timed out'))),
+          Bun.sleep(POLICY_MS + 1000).then(() => Promise.reject(new Error(`${a} login policy read timed out`))),
         ]),
       )
       .catch(() => null)
@@ -394,58 +393,77 @@ function policyOf(a: AgentKind, binary: string | undefined, env: () => Record<st
   }
 }
 
-// agentEnv: an agent's env as its chats get it, secrets resolved (opencode reads provider keys from it).
+// An agent's login state (host.status), as its chats would sign in: its binary, its home dir (homeEnv) and its chats'
+// env (env: secrets resolved; a key set there signs it in). read: a reading kept by scope (opencode's).
+type AuthIn = { tool: ToolStatus | null; home: Record<string, string>; env: () => Record<string, string> }
+type AuthOut = { auth: AgentAuth; read?: { scope: string; sample: number } }
+const AUTHS: Record<AgentKind, (o: AuthIn, s: HostSettings, refresh: boolean) => Promise<AuthOut>> = {
+  claude: async ({ tool, home }, s) => {
+    const keySet = 'ANTHROPIC_API_KEY' in { ...process.env, ...s.env, ...s.agents?.claude?.env }
+    return { auth: await asked(() => claudeAuth(tool?.path ?? null, keySet, home)) }
+  },
+  codex: async ({ tool, home, env }) => {
+    let keySet = false // the key codex's chats read, there (a missing secret: none, and its chats fail to start)
+    try {
+      keySet = !!env()[AGENT_TRAITS.codex.key.env]
+    } catch {}
+    return { auth: await asked(() => codexAuth(tool?.path ?? null, keySet, home)) }
+  },
+  opencode: async ({ tool, home, env }, _, refresh) => {
+    let own: Record<string, string> = {}
+    try {
+      own = env() // opencode reads provider keys from it; a missing secret: opencode's own store alone
+    } catch {}
+    const ocHome = { ...home, ...own }
+    const scope = createHash('sha256')
+      .update(JSON.stringify([tool?.path, tool?.version, ocHome]))
+      .digest('hex')
+    const r = await ocStatus(scope, refresh, () => asked(() => opencodeAuth(tool?.path ?? null, tool?.version, ocHome)))
+    return { auth: r.auth, read: { scope, sample: r.sample } }
+  },
+  antigravity: async ({ tool, home, env }) => {
+    let keySet = !!process.env[AGENT_TRAITS.antigravity.key.env]
+    try {
+      const v = env()[AGENT_TRAITS.antigravity.key.env]
+      if (v !== undefined) keySet = !!v
+    } catch {}
+    return { auth: await asked(() => antigravityAuth(tool?.path ?? null, keySet, home)) }
+  },
+}
+
+// agentEnv: an agent's env as its chats get it, secrets resolved.
 async function hostStatus(
   s: HostSettings,
   env: () => Record<string, string>,
   agentEnv: (a: AgentKind) => Record<string, string>,
   refresh = false,
 ): Promise<HostStatus & { loginReads: Partial<Record<AgentKind, { scope: string; sample: number }>> }> {
-  const keySet = 'ANTHROPIC_API_KEY' in { ...process.env, ...s.env, ...s.agents?.claude?.env }
-  let ghEnv: Record<string, string> = {},
-    ocEnv: Record<string, string> = {}
+  let ghEnv: Record<string, string> = {}
   try {
     ghEnv = env() // GH_TOKEN may be a secret, as for pr.list
   } catch {}
-  try {
-    ocEnv = agentEnv('opencode') // a missing secret: opencode's own store alone
-  } catch {}
-  let cxKey = false // the key codex's chats read, there (a missing secret: none, and its chats fail to start)
-  try {
-    cxKey = !!agentEnv('codex')[AGENT_TRAITS.codex.key.env]
-  } catch {}
-  let agyKey = !!process.env[AGENT_TRAITS.antigravity.key.env]
-  try {
-    const v = agentEnv('antigravity')[AGENT_TRAITS.antigravity.key.env]
-    if (v !== undefined) agyKey = !!v
-  } catch {}
   const tools = await findTools(s, refresh)
-  if (refresh || !ghLast || Date.now() - ghLast.at > GH_TTL_MS)
-    ghLast = { at: Date.now(), v: asked(() => ghAuth(tools.gh?.path ?? null, ghEnv)) }
-  const ghP = ghLast.v
-  const oc = tools.opencode,
-    ocHome = { ...homeEnv(s, 'opencode'), ...ocEnv }
-  const ocKey = createHash('sha256')
-    .update(JSON.stringify([oc?.path, oc?.version, ocHome]))
-    .digest('hex')
+  // One gh answer per 60 s: the login poll and every settings load would each wait on GitHub otherwise.
+  let ghP = refresh ? undefined : ghLast.get('gh')
+  if (!ghP) ghLast.set('gh', (ghP = asked(() => ghAuth(tools.gh?.path ?? null, ghEnv))))
   const policyP = Promise.all(
     AGENTS.map((a) => policyOf(a, tools[a]?.path, () => ({ ...homeEnv(s, a), ...agentEnv(a) }), refresh)),
   )
-  const [claude, codex, opencode, antigravity] = await Promise.all([
-    asked(() => claudeAuth(tools.claude?.path ?? null, keySet, homeEnv(s, 'claude'))),
-    asked(() => codexAuth(tools.codex?.path ?? null, cxKey, homeEnv(s, 'codex'))),
-    ocStatus(ocKey, refresh, () => asked(() => opencodeAuth(oc?.path ?? null, oc?.version, ocHome))),
-    asked(() => antigravityAuth(tools.antigravity?.path ?? null, agyKey, homeEnv(s, 'antigravity'))),
-  ])
+  const reads = await Promise.all(
+    AGENTS.map((a) => AUTHS[a]({ tool: tools[a], home: homeEnv(s, a), env: () => agentEnv(a) }, s, refresh)),
+  )
   const gh = await ghP
-  // The other agents' checks can outlast a refresh of opencode's cached answer.
-  const cached = ocDone.peek(ocKey)
-  const current = cached && cached.sample > opencode.sample ? cached : opencode
-  const auths = [claude, codex, current.auth, antigravity]
+  // The other agents' checks can outlast a refresh of a kept reading.
+  const current = reads.map((r) => {
+    const cached = r.read && ocDone.peek(r.read.scope)
+    return cached && cached.sample > r.read!.sample
+      ? { auth: cached.auth, read: { ...r.read!, sample: cached.sample } }
+      : r
+  })
   const policy = await policyP
   const agents = Object.fromEntries(
     AGENTS.map((a, i) => {
-      const x = auths[i]!
+      const x = current[i]!.auth
       const v = tools[a]?.version
       const configFile = x.configFile ?? configFiles({ ...process.env, ...s.env, ...s.agents?.[a]?.env })[a]
       return [
@@ -461,7 +479,7 @@ async function hostStatus(
     }),
   ) as HostStatus['agents']
   return {
-    loginReads: { opencode: { scope: ocKey, sample: current.sample } },
+    loginReads: Object.fromEntries(AGENTS.flatMap((a, i) => (current[i]!.read ? [[a, current[i]!.read]] : []))),
     tools,
     agents,
     gh: {
@@ -1096,6 +1114,7 @@ export async function startServer(
   type Prs = Result<'pr.list'>
   const prCache = ttlCache<Prs>(Infinity, 500) // by project
   const prRuns = new Map<string, Promise<Prs>>()
+  const ghOff = new Set<ProjectId>() // its last listing failed on gh itself (HostError gh): the PR poll stops there
   // Bumped by pr.ready and pr.merge: a listing or view begun before it is not cached (it may predate the change).
   const prGen = new Map<string, number>()
   const gen = (id: ProjectId) => prGen.get(id) ?? 0
@@ -1115,13 +1134,18 @@ export async function startServer(
       })()
         .then(
           (prs) => {
+            ghOff.delete(proj.id)
             // not awaited: a teardown may take a minute
             sessions
               .autoArchive(proj.id, prs)
               .catch((e) => console.warn(`duckdock hostd: autoArchive of ${proj.name} failed: ${e?.message ?? e}`))
             return { prs, fetchedAt: Date.now() }
           },
-          (e) => ({ prs: [], error: failure(e, secrets), fetchedAt: Date.now() }),
+          (e) => {
+            if (isKind(e, 'gh')) ghOff.add(proj.id)
+            else ghOff.delete(proj.id)
+            return { prs: [], error: failure(e, secrets), fetchedAt: Date.now() }
+          },
         )
         .then((r) => (g === gen(proj.id) && prCache.set(proj.id, r), r))
         .finally(() => prRuns.get(proj.id) === run && prRuns.delete(proj.id))
@@ -1241,6 +1265,7 @@ export async function startServer(
         const projects = db.projects()
         const ids = new Set(projects.map((p) => p.id))
         for (const id of pollErrs.keys()) if (!ids.has(id)) pollErrs.delete(id)
+        for (const id of ghOff) if (!ids.has(id)) ghOff.delete(id)
         for (const proj of projects) {
           let on: boolean | undefined
           try {
@@ -1259,7 +1284,7 @@ export async function startServer(
           if (error && pollErrs.get(proj.id) !== error)
             console.warn(`duckdock hostd: PR poll of ${proj.name}: ${error}`)
           pollErrs.set(proj.id, error)
-          if (/^gh (not found|is not logged in)/.test(error)) return
+          if (ghOff.has(proj.id)) return
         }
       } catch (e) {
         console.warn('duckdock hostd: pr poll failed:', e instanceof Error ? e.message : e)

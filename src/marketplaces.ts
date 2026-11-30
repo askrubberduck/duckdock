@@ -1,5 +1,6 @@
 // Plugin marketplaces as the kit editor offers them (hostd/marketplaces.ts reads them on a host): the ones duckdock
 // knows, what it recommends, and their order. Zod- and node-free: the app bundles it.
+import { AGENT_TRAITS } from './agents.ts'
 import type { AgentKind } from './protocol.ts'
 
 // A marketplace's source: GitHub owner/repo, or an https git URL. No path: a kit goes to other hosts.
@@ -36,8 +37,8 @@ export const KNOWN_MARKETS: Partial<Record<AgentKind, { name: string; source: st
     { name: 'floorplan', source: 'haydenschmitty/floorplan' },
   ],
 }
-// The marketplace whose CLI an agent's plugins come through.
-export const marketAgent = (a: AgentKind): AgentKind => (a === 'antigravity' || a === 'opencode' ? 'claude' : a)
+// The marketplace whose CLI an agent's plugins come through: its own if it adds marketplaces, else Claude's.
+export const marketAgent = (a: AgentKind): AgentKind => (AGENT_TRAITS[a].plugins?.add ? a : 'claude')
 
 // Recommended: plugins by agent:plugin, skills by name.
 export const REC_PLUGINS = new Set([

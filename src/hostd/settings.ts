@@ -23,7 +23,7 @@ import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import type { z } from 'zod'
 
 import { AGENT_TRAITS } from '../agents.ts'
-import { vaultSecrets } from '../kit-schema.ts'
+import { SECRET_NAME, vaultSecrets } from '../kit-schema.ts'
 import { sessionOpts } from '../params-schema.ts'
 import {
   AGENTS,
@@ -78,7 +78,6 @@ import { cleanOrigin } from './git.ts'
 import { runFile, which } from './proc.ts'
 import { redact, redactStored, secretLines } from './redact.ts'
 
-export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/
 const SECRET_REF = /\$\{secret:([^}]*)\}/g
 export const usesSecret = (v: string) => v.includes('${secret:')
 const MAX_PROJECT_FILE = 256 << 10
