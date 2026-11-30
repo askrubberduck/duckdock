@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 
-import { chatNames, fileTagsIn, liveIn, REFS_HEAD, taggable, tagsIn, type Session } from '../protocol.ts'
+import { chatNames, fileTagsIn, liveIn, refsBlock, taggable, tagsIn, type Session } from '../protocol.ts'
 import { unfence } from './handoff.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
@@ -74,7 +74,7 @@ export function createReferences({ db, redact, mcp }: Deps, mods: () => Ctx) {
     const found = (await snapshot(s, text)).map((x) =>
       unfence(capRedacted(x, (v) => redact(v, secrets), SNAPSHOT_TEXT, 'head')),
     )
-    return found.length ? `${REFS_HEAD}\n<duckdock-message>\n${found.join('\n\n')}\n</duckdock-message>` : ''
+    return found.length ? refsBlock(found) : ''
   }
   return { refsText }
 }

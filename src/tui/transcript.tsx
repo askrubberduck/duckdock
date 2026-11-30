@@ -75,7 +75,9 @@ import {
   lineAsk,
   openKey,
   ctxKey,
+  ctxParts,
   planKey,
+  refsKey,
   rowKey,
   type OpenKey,
   omittedIn,
@@ -573,6 +575,7 @@ export const Entry = memo(
     go,
     opens,
     ctxOpen,
+    refsOpen,
     planOpen,
   }: {
     i: Shown
@@ -590,6 +593,7 @@ export const Entry = memo(
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
     opens?: ReadonlyMap<OpenKey, boolean> // a thread's or a group's: its members opened one by one; none: as the group
     ctxOpen?: boolean // a user item's context shown (ctxKey)
+    refsOpen?: boolean // its tags' snapshots shown (refsKey)
     planOpen?: boolean // a plan mirror's block shown (planKey)
   }): ReactNode {
     const item = useContext(LineItem),
@@ -1222,6 +1226,7 @@ export const Entry = memo(
         // a plan mirror's split (transcript.ts): the plan in its block, the human's words after it a bubble
         const plan = e.planFrom && i.k === 'user' ? (i.plan ?? { text: e.text }) : undefined
         const said = plan ? (plan.comment ?? '') : e.text
+        const parts = e.context ? ctxParts(e.context) : undefined
         if (e.origin && !plan)
           return (
             <From
@@ -1240,29 +1245,41 @@ export const Entry = memo(
             flexShrink={0}
           >
             {e.native && <text fg={C.dim}>{t('fork.native', { agent: e.native })}</text>}
-            {e.context && (
-              // the context a fork's first message took to its agent: a line a click opens
-              <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(ctxKey(i))}>
-                <box flexDirection="column">
-                  <text
-                    fg={C.dim}
-                    wrapMode="none"
+            {parts
+              // the context a fork's first message took to its agent, then its tags' snapshots: a line each a click
+              // opens
+              && (
+                [
+                  [parts.head, t('handoff.ctx'), ctxKey(i), ctxOpen],
+                  [parts.refs, t('mention.ctx'), refsKey(i), refsOpen],
+                ] as const
+              ).map(([text, label, key, shown]) =>
+                text ? (
+                  <Click
+                    key={key}
+                    click={(m) => m.button === MouseButton.LEFT && toggle?.(key)}
                   >
-                    {`${ctxOpen ? '▾' : '▸'} ${t('handoff.ctx')} · ${ctxSize(e.context)}`}
-                  </text>
-                  {ctxOpen && (
-                    <box
-                      border={['left']}
-                      borderColor={C.dim}
-                      paddingLeft={1}
-                      flexShrink={0}
-                    >
-                      <text fg={C.dim}>{e.context}</text>
+                    <box flexDirection="column">
+                      <text
+                        fg={C.dim}
+                        wrapMode="none"
+                      >
+                        {`${shown ? '▾' : '▸'} ${label} · ${ctxSize(text)}`}
+                      </text>
+                      {shown && (
+                        <box
+                          border={['left']}
+                          borderColor={C.dim}
+                          paddingLeft={1}
+                          flexShrink={0}
+                        >
+                          <text fg={C.dim}>{text}</text>
+                        </box>
+                      )}
                     </box>
-                  )}
-                </box>
-              </Click>
-            )}
+                  </Click>
+                ) : null,
+              )}
             {plan && e.planFrom && (
               // the mirror of the source's handed-off plan: folded to its head until opened; a copy's source on
               // another host by the title it had then
@@ -1755,6 +1772,7 @@ export const Entry = memo(
     && a.opens === b.opens
     && Bun.deepEquals(a.sub, b.sub) // a sub-agent's blocks being written
     && a.ctxOpen === b.ctxOpen
+    && a.refsOpen === b.refsOpen
     && a.planOpen === b.planOpen,
 )
 

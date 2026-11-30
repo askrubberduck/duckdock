@@ -7,9 +7,10 @@ import { state } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
 import { groupTurns, type Item } from '../client/transcript.ts'
 import type { HostState } from '../client/types.ts'
+import { handoffText } from '../hostd/handoff.ts'
 import { setLang } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
-import { CODEX_PLAN, type AgentEvent, type BgTask, type SessionEvent } from '../protocol.ts'
+import { CODEX_PLAN, REFS_HEAD, type AgentEvent, type BgTask, type SessionEvent } from '../protocol.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { OpenEvent, Deliver, ItemView, Omitted, Opens, PendingBubble } from './chat-rows.tsx'
 import { Chat } from './chat.tsx'
@@ -37,6 +38,45 @@ test("a fork's first message: its context is a folded card naming the source cha
   expect(html).toContain('Context from &quot;schema move&quot;')
   expect(html).toContain('1 turn · 1k characters')
   expect(html).toContain('check the plan')
+})
+
+// A fork's first message that names a chat: hostd appends its tags' snapshots to the hand-off (sessions-turns.ts send).
+// Two folded cards: the hand-off by its source chat, then the snapshots by their own label (review r2).
+test("a context with a hand-off and tags' snapshots: two cards, the snapshots' labelled apart", () => {
+  const refs = `${REFS_HEAD}\n<duckdock-message>\nChat @pintail review [s3]\n</duckdock-message>`
+  const ts = groupTurns(
+    evs(
+      { type: 'turn_start', turn: 1 },
+      { type: 'turn_end', turn: 1 },
+      { type: 'forked', from: asSessionId('src'), at: 2, agent: 'claude' },
+      { type: 'user', text: 'ask @pintail', context: `You continue a chat…\n\n${refs}` },
+    ),
+  )
+  const html = renderToString(
+    createElement(ItemView, { i: ts.at(-1)!.items[0]!, running: false, link: () => ({ title: 'schema move' }) }),
+  )
+  expect(html.match(/class="[^"]*ctx-card/g)).toHaveLength(2)
+  expect(html.indexOf('Context from &quot;schema move&quot;')).toBeLessThan(html.indexOf('Context of the references'))
+  expect(html).toContain('1 turn · ')
+  expect(html.match(/1 turn/g)).toHaveLength(1) // the snapshots' card counts no turns
+  // A hand-off that quotes a sent message's block (handoffText indents it after its speaker) is one card (review of
+  // #903 tails: the first head found split it).
+  const quoted = handoffText({
+    agent: 'claude',
+    events: [{ type: 'user', text: `see\n${refs}` }],
+    status: null,
+  })
+  const one = groupTurns(
+    evs(
+      { type: 'forked', from: asSessionId('src'), at: 2, agent: 'claude' },
+      { type: 'user', text: 'go on', context: quoted },
+    ),
+  )
+  const plain = renderToString(
+    createElement(ItemView, { i: one.at(-1)!.items[0]!, running: false, link: () => ({ title: 'schema move' }) }),
+  )
+  expect(plain.match(/class="[^"]*ctx-card/g)).toHaveLength(1)
+  expect(plain).not.toContain('Context of the references')
 })
 
 // A plan handed off to a copy on another host: the copy's one send is the plan and the human's words. Its context card,

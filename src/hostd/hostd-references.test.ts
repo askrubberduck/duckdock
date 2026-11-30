@@ -4,8 +4,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import type { Session, SessionEvent, Workspace } from '../protocol.ts'
-import { chat, cleanup, line, repo, until } from './hostd-harness.ts'
+import { implementPlan, REFS_HEAD, type Session, type SessionEvent, type Workspace } from '../protocol.ts'
+import { chat, cleanup, line, repo, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -62,4 +62,36 @@ test('a limit retry sends no snapshot when the first send had none, though its t
   writeFileSync(join(s.workspace.dir, 'later.md'), 'x')
   await c.call('session.resumeLimit', { session: s.id, seq: limit.seq })
   expect(await until(() => a.sends[n + 1] ?? null, 10_000, 'the retry')).toBe(sent)
+}, 30_000)
+
+// A plan's hand-off sends the agent's plan as the first message: its tags are the agent's, not the human's (review r2
+// T2). A hand-off without a comment gets no snapshot; a copy's send with one, the comment's tags only.
+test("a plan's hand-off gets snapshots of the human's comment only, never of the plan's tags", async () => {
+  const { c, a, p, tk } = await line('held')
+  tk.put('ENG-9', 'x', { title: 'In the plan' })
+  tk.put('ENG-7', 'y', { title: 'In the comment' })
+  const ws = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', name: 'calm-mallard' })
+  const s = await c.call<Session>('session.create', { workspace: ws.id, agent: 'codex', permission: 'bypass' })
+  const other = await c.call<Session>('session.create', { workspace: ws.id, agent: 'codex', permission: 'bypass' })
+  await c.call('session.send', { session: s.id, text: 'plan it' })
+  const n = a.sends.indexOf(await until(() => a.sends.find((x) => x.includes('plan it')) ?? null, 10_000, 'the ask'))
+  const plan = `1. fix #ENG-9 with @${other.handle}`
+  a.emits[n]!({ type: 'approval_request', id: 'p', tool: 'ExitPlanMode', input: { plan } })
+  await waitStatus(c, s.id, 'needs-approval')
+  const head = implementPlan(plan)
+  const to = await c.call<Session>('session.create', { workspace: ws.id, agent: 'codex', from: s.id, prompt: head })
+  const handed = await until(() => a.sends.find((x) => x.includes(head)) ?? null, 10_000, 'the hand-off')
+  expect(handed).not.toContain(REFS_HEAD)
+  await c.call('session.approve', { session: s.id, id: 'p', decision: 'deny', message: 'handed', to: to.id })
+  a.emits[n]!({ type: 'turn_complete' })
+  await waitStatus(c, s.id, 'idle')
+
+  const last = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.lastSeq
+  const f = await c.call<Session>('session.fork', { session: s.id, seq: last })
+  const text = `${head}\n\nsee #ENG-7`
+  await c.call('session.send', { session: f.id, text, planFrom: s.id })
+  const sent = await until(() => a.sends.find((x) => x.includes(text)) ?? null, 10_000, 'the copy')
+  expect(sent).toContain('Ticket ENG-7: In the comment.')
+  expect(sent).not.toContain('Ticket ENG-9')
+  expect(sent).not.toContain(`session_read ${other.id}`)
 }, 30_000)

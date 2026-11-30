@@ -11,11 +11,18 @@ const src: MentionSrc = {
   chats: [
     { id: asSessionId('s1'), title: 'router split', workspace: { id: w1, projectId: p, branch: 'dd-240' } as never },
     { id: asSessionId('s2'), title: 'ports', handle: 'mallard', workspace: { id: w2, projectId: p } as never },
-    { id: asSessionId('s3'), title: 'review', handle: 'pintail', workspace: { id: w1, projectId: p } as never },
+    {
+      id: asSessionId('s3'),
+      title: 'review',
+      handle: 'pintail',
+      aliases: ['old-duck'], // a rename keeps its old handle
+      workspace: { id: w1, projectId: p } as never,
+    },
   ],
   remote: [
     { id: asSessionId('r1'), handle: 'marbled', title: 'site', agent: 'claude', kind: 'chat', host: 'mini' },
     { id: asSessionId('r2'), handle: 'mallard', title: 'clash', agent: 'claude', kind: 'chat', host: 'mini' },
+    { id: asSessionId('r3'), handle: 'old-duck', title: 'alias clash', agent: 'claude', kind: 'chat', host: 'mini' },
   ],
   files: ['src/app/main.tsx', 'README.md', 'LICENSE', 'src/app/[id]/page.tsx'],
   tickets: [{ key: 'DD-148', title: 'dock' }, { key: 'XY-1' }],
@@ -45,6 +52,7 @@ test('complete: the word at the caret and its candidates', () => {
     'files:@./LICENSE', // in the form hostd's file tag reads whole; [id] it cannot
   ])
   expect(ins('@pin')).toEqual(['chats:@pintail']) // by its duck's name too
+  expect(ins('@old-d')).toEqual(['chats:@pintail']) // by an alias, which hides a remote chat of that handle, as in hostd
   expect(ins('@dd-2')).toEqual(['chats:@s1']) // by branch
   expect(ins('@src/ap')).toEqual(['files:@src/app/main.tsx'])
   expect(complete('@mal and', 2, src)).toMatchObject({ from: 0, to: 4 }) // the whole word, a pick replaces it

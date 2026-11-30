@@ -47,9 +47,12 @@ export function complete(text: string, caret: number, src: MentionSrc) {
   else {
     const here = (s: MentionSrc['chats'][number]) => !!src.ws && s.workspace.id === src.ws
     const names = chatNames(src.chats) // a local chat's name wins, as in hostd
+    const named = new Set([...names].flatMap(([n, id]) => (has(n) ? [id] : []))) // by its id, handle or an alias
     items = [
       ...[...src.chats.filter(here), ...src.chats.filter((s) => !here(s))]
-        .filter((s) => has(s.id, s.title, s.handle, s.handle && duckLabel(s.handle), s.workspace.branch ?? undefined))
+        .filter(
+          (s) => named.has(s.id) || has(s.title, s.handle && duckLabel(s.handle), s.workspace.branch ?? undefined),
+        )
         .map((s) => chat(s.handle ?? s.id, [s.title, here(s) ? t('mention.here') : (s.workspace.branch ?? undefined)])),
       ...(src.remote ?? [])
         .filter((r) => !names.has(r.handle ?? r.id) && has(r.handle, r.title, r.branch, r.host))
