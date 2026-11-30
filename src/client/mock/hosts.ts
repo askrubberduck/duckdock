@@ -283,7 +283,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'git.signing': () => ({ on: true, format: 'ssh', key: '~/.ssh/id_ed25519.pub' }),
     'project.setTrust': (host, p) => {
       const x = proj(host, p.project)
-      if (!TRUST_MODES.includes(p.mode)) throw new Error(`mode must be "trusted", "ask" or "unsafe"`)
+      if (!TRUST_MODES.includes(p.mode)) throw new Error(`mode must be one of ${TRUST_MODES.join(', ')}`)
       x.trustMode = p.mode
       recolor(host, x)
       relayout(host)
