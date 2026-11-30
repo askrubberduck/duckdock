@@ -347,6 +347,9 @@ test('serve ignores non-object frames and bad pty input', async () => {
   await until(() => got.some((m) => m.type === 'pty.data' && atob(m.data).includes('got-hi')))
   ws.send(JSON.stringify({ id: 2, op: 'call', host: 'local', method: 'session.list', params: {} }))
   expect((await reply(2)).result).toEqual(expect.any(Array))
+  // A request that fails the schema gets its error, as any request gets one reply.
+  ws.send(JSON.stringify({ id: 3, op: 'url.forward', host: 'local', port: 'x' }))
+  expect((await reply(3)).error).toBe('port must be an integer')
   ws.close()
   await Bun.sleep(50)
 })
@@ -382,7 +385,7 @@ test('editor.open: validates, builds argv (mock never spawns)', async () => {
   const c = await connect(s.url)
   await until(() => c.hosts().length > 0)
   await expect(c.openEditor('local', 'rel/dir')).rejects.toThrow('absolute')
-  await expect(c.openEditor('local', '/x', undefined, 'vim' as 'code')).rejects.toThrow('unknown editor')
+  await expect(c.openEditor('local', '/x', undefined, 'vim' as 'code')).rejects.toThrow('editor must be')
   await expect(c.openEditor('local', '/x', '../etc/passwd')).rejects.toThrow('escapes')
   await expect(c.openEditor('nope', '/x')).rejects.toThrow('unknown host')
   const r = await c.openEditor('server-1', '/srv/app', 'src/a.ts', 'code').catch((e) => e.message as string)
@@ -700,7 +703,7 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
     ]
     await c.setLoadout(app)
     expect(readLoadout(prefs)).toEqual(app)
-    await expect(c.setLoadout([{ agent: 'vim', model: 'x' }] as never)).rejects.toThrow('invalid loadout')
+    await expect(c.setLoadout([{ agent: 'vim', model: 'x' }] as never)).rejects.toThrow('loadout[0].agent must be')
     expect(readLoadout(prefs)).toEqual(app)
     await Bun.sleep(400) // past the file watch's poll (250 ms)
     expect(loadouts.length).toBe(1) // its own write is not echoed back
@@ -727,14 +730,14 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
     expect(loadouts.at(-1)).toMatchObject({ openLinks: 'system', hostBrowser: 'brave', browserProfile: 'shared' })
     expect(readHostBrowser(prefs)).toEqual({ browser: 'brave', profile: 'shared' })
     expect(readOpenLinks(prefs)).toBe('system') // one key set, the others kept
-    await expect(c.setLinks({ openLinks: 'nope' as never })).rejects.toThrow('invalid openLinks')
-    await expect(c.setLinks({ browserProfile: 'nope' as never })).rejects.toThrow('invalid browserProfile')
-    await expect(c.setLinks({ hostBrowser: '../x' })).rejects.toThrow('invalid hostBrowser')
+    await expect(c.setLinks({ openLinks: 'nope' as never })).rejects.toThrow('openLinks must be')
+    await expect(c.setLinks({ browserProfile: 'nope' as never })).rejects.toThrow('browserProfile must be')
+    await expect(c.setLinks({ hostBrowser: '../x' })).rejects.toThrow('hostBrowser must be')
     expect(readHostBrowser(prefs).browser).toBe('brave')
     await c.setLinks({ labs: ['factory'] }) // Labs
     await until(() => loadouts.at(-1)?.labs?.includes('factory'))
     expect(readLabs(prefs)).toEqual(['factory'])
-    await expect(c.setLinks({ labs: ['nope'] as never })).rejects.toThrow('invalid labs')
+    await expect(c.setLinks({ labs: ['nope'] as never })).rejects.toThrow('labs[0] must be')
     writeFileSync(prefs, JSON.stringify({ hostBrowser: 'typo', browserProfile: 'weird' })) // a hand edit: ignored
     expect(readHostBrowser(prefs)).toEqual({ browser: undefined, profile: 'host' })
 

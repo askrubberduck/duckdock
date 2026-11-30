@@ -1,0 +1,199 @@
+// A page's frames to `duckdock serve` (serve/wire.ts re-exports the type), parsed once where serve and serve --remote
+// read them (serve/handlers.ts readFrame). Not for the app bundle (zod): the app imports the type alone.
+import { z } from 'zod'
+
+import { KIT_AGENTS, PLUGIN_AGENTS } from './agents.ts'
+import { clipboardFiles, loadout } from './client-schema.ts'
+import { PREP_STEPS } from './client/host-prep.ts'
+import type { Op } from './client/journal.ts'
+import { validOp } from './client/journal.ts'
+import { LABS } from './client/labs.ts'
+import type { CopyOpts, MoveOpts } from './client/move.ts'
+import { BROWSER_IDS, BROWSER_PROFILES, type Links, OPEN_LINKS } from './client/prefs.ts'
+import { SETUP_ITEMS, type SetupId, type SetupSelection } from './client/setup-kit.ts'
+import { projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
+import type { Prep } from './serve/prep.ts'
+import { bool, isStr, oneOf, rule, str, tracker, trackersPatch } from './settings-schema.ts'
+
+const num = z.number({ error: 'a number' }),
+  int = rule<number>('an integer', Number.isInteger),
+  size = rule<number>('a positive integer', (v) => Number.isInteger(v) && Number(v) > 0), // a terminal's cols or rows
+  opt = { alias: str.optional(), raw: str.optional() } // a saved host's alias, or an unsaved block
+const setupId = rule<SetupId>('a setup item', (v) => isStr(v) && Object.hasOwn(SETUP_ITEMS, v))
+const setupSelection = z.object({
+  items: z.array(setupId).readonly(),
+  sudo: bool.optional(),
+  lib: bool.optional(),
+  head: z
+    .object({ title: str.optional(), description: str.optional(), agents: z.array(oneOf(KIT_AGENTS)).optional() })
+    .optional(),
+  plugins: z
+    .array(z.object({ agent: oneOf(PLUGIN_AGENTS), name: str, marketplace: str, source: str.optional() }))
+    .readonly()
+    .optional(),
+  commands: z.partialRecord(setupId, z.object({ install: str.optional(), setup: str.optional() })).optional(),
+}) satisfies z.ZodType<SetupSelection>
+const prep = z.object({
+  steps: z.array(oneOf(PREP_STEPS)),
+  user: str.optional(),
+  sudo: oneOf(['nopass', 'pass', 'keep']).optional(),
+  loginServer: str.optional(),
+  tsHostname: str.optional(),
+  key: str.optional(),
+  kit: setupSelection.optional(),
+  authKey: str.optional(),
+}) satisfies z.ZodType<Prep>
+const moveOpts = z.object({
+  workspace: workspaceId,
+  project: projectId,
+  chats: bool.optional(),
+  onDiverged: oneOf(['overwrite', 'rename']).optional(),
+}) satisfies z.ZodType<MoveOpts>
+const copyOpts = z.object({
+  workspace: workspaceId,
+  session: sessionId,
+  seq: num,
+  project: projectId,
+}) satisfies z.ZodType<CopyOpts>
+const links = z.object({
+  openLinks: oneOf(OPEN_LINKS).optional(),
+  openGitLinks: oneOf(OPEN_LINKS).optional(),
+  hostBrowser: oneOf(BROWSER_IDS).optional(),
+  browserProfile: oneOf(BROWSER_PROFILES).optional(),
+  labs: z.array(oneOf(LABS)).optional(),
+}) satisfies z.ZodType<Links>
+
+const req = <const O extends string, S extends z.ZodRawShape>(op: O, shape: S) =>
+  z.object({ op: z.literal(op), ...shape })
+// Requests: each gets exactly one {id, result} | {id, error}.
+const request = z.discriminatedUnion(
+  'op',
+  [
+    req('call', { host: str, method: str, params: z.unknown().optional() }),
+    // host.add deploys (log frames), then saves and connects; raw: its block, saved first (as ssh.host.set); user: into
+    // ~/.ssh/config, marked as duckdock's.
+    req('host.add', { alias: str, raw: str.optional(), user: bool.optional() }),
+    req('host.rm', { alias: str }),
+    // A host off or back on (prefs.ts setHostOn): off kept in the prefs file, sent back as a loadout message. Result {}.
+    req('host.enable', { alias: str, on: bool }),
+    req('ssh.aliases', {}), // Result SshAlias[] (mock: made up).
+    req('ssh.host.get', { alias: str }), // Result SshHost
+    // Writes the block into duckdock's ssh_config once ssh reads it; a connected host reconnects with it.
+    req('ssh.host.set', { alias: str, raw: str }),
+    // Check connection, as check frames; raw: an unsaved block, checked from a temporary config. Result {ok}.
+    req('ssh.host.check', { check: num, ...opt }), // check: carried by its frames
+    // Adds the host key a failed check showed (its key) to known_hosts, while the host still offers it. Result {}.
+    req('ssh.host.trust', { key: str, ...opt }),
+    req('ssh.keys', {}), // Result SshKey[]: ~/.ssh's private keys, agent: loaded in ssh-agent
+    req('ssh.key.new', { name: str }), // A new ed25519 key at ~/.ssh/<name>. Result {path}.
+    // The argv of a password login that adds key's .pub to the host's authorized_keys, for pty.open on local. Result {argv}.
+    req('ssh.key.login', { key: str, ...opt }),
+    // Prepare server: the terminal's argv (pty.open on local) that runs host-prep.sh on the host. Result {argv}.
+    req('host.prep', { prep, ...opt }),
+    req('host.tailnet', { alias: str }), // Result {name}: the host's MagicDNS name, null: none
+    // The setup kit of these picks: kit.toml and install.sh to show, data (base64) for kit.put. Result as setupKitFiles.
+    req('kit.setup', { sel: setupSelection, name: str }),
+    req('host.reconnect', { alias: str }), // a known host that is down: connect now, not after the backoff
+    // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.
+    req('workspace.move', { from: str, to: str, ...moveOpts.shape }),
+    // move.ts copyChat from host `from` to `to`, progress as log frames. Result: CopyResult.
+    req('chat.copy', { from: str, to: str, ...copyOpts.shape }),
+    // result {pty}
+    // relay: an agent login whose URLs are asked about (openAsk; client/hostlogin.ts), a remote one going through the
+    // host; argv is the bare login command. hidden: an install with no terminal (Client.hidden), its output as pty.data.
+    req('pty.open', {
+      host: str,
+      argv: z.array(str),
+      cols: size,
+      rows: size,
+      relay: bool.optional(),
+      hidden: bool.optional(),
+    }),
+    // A webview can get only names on a Finder paste. Read local files only when those names still match.
+    req('clip.files', clipboardFiles.shape),
+    // Opens dir (or dir/file) in an editor on this machine; remote hosts over ssh. Result {argv, fallback}.
+    // custom: template split on whitespace into argv (no shell); {dir}, {file} (dir/file, else dir) and
+    // {host} are substituted inside each word.
+    req('editor.open', {
+      host: str,
+      dir: str,
+      file: str.optional(),
+      editor: oneOf(['code', 'zed', 'custom']).optional(),
+      template: str.optional(),
+    }),
+    // http(s) only, in this machine's browser. Result {argv}. pty: through that login's host (openAsk); host (no pty):
+    // through that remote host, a tunnel of its own (hostBrowse); no url with a remote host: a bare browser there.
+    // Result {argv: []} for both.
+    req('url.open', { url: str.optional(), pty: num.optional(), host: str.optional() }),
+    // A host's port here, for the app's iframe of a view: local, the same; else forwarded (hostForward). Result {port, id?}:
+    // id, a forward's, given back by url.unforward (its last ref closes it). Result {}.
+    req('url.forward', { host: str, port: int, v6: bool.optional() }),
+    req('url.unforward', { forward: num }),
+    req('links.set', links.shape), // the keys given, into the prefs file; sent back as a loadout message
+    // Writes client/prefs.ts's file, which the TUI shares.
+    req('loadout.set', { loadout }),
+    // The update check ran now (client/self-update.ts). Result SelfUpdate | null, sent to every page as the loadout's update too.
+    req('selfUpdate.check', {}),
+    // A merge patch into dock.json (client/prefs.ts), the app layer: checked whole once merged, then sent to every
+    // connected host (settings.dock). Result {dock, failed}: the layer saved, the hosts whose push failed. Denied to a device.
+    // ifEmpty: a host's copy taken back (client/dock-take.ts), refused once the file has settings.
+    req('dock.set', { patch: z.unknown(), ifEmpty: bool.optional() }),
+    // dock.json as the settings forms show it (prefs.ts dockRead), sent again as a dock message on every change of the file.
+    // Denied to a device.
+    req('dock.get', {}),
+    // A host's archive run now (client/archive-run.ts), on serve's disk; answered once it ends. Its status comes as archive
+    // messages. Denied to a device.
+    req('archive.now', { host: str }),
+    // from's archive restored onto to (archive-run.ts restore): answered once to's hostd took it and restarts.
+    req('archive.restore', { from: str, to: str }),
+    // trackers.json (tickets.ts), on serve's machine. get and set answer a TrackersView: no secret leaves serve.
+    // test: {user} the saved credentials sign in as.
+    req('trackers.get', {}),
+    req('trackers.set', { patch: trackersPatch }),
+    req('trackers.test', { tracker }),
+    req('tickets.list', { origin: str.optional(), q: str.optional(), refresh: bool.optional() }), // TicketList
+    req('ticket.view', { key: str, origin: str.optional(), refresh: bool.optional() }), // TicketView
+    ticketActs, // tickets.ts ticketAct: the only ticket writes here
+    // state.db (client/state.ts; serve sends StateMsg): a page's journal batch (journal.ts; by: its id), answered after
+    // COMMIT with {hi, revs} (the page's high-water, each draft's rev) or {busy: true} (try again shortly); a lost text by
+    // id, {text} (null: dismissed).
+    req('state.apply', { by: str, from: num, ops: z.array(z.custom<Op>(validOp)) }),
+    req('state.lost', { lost: int }),
+    // serve --remote's paired devices (devices.ts), on serve's machine; denied to a device: a device pairs or revokes none.
+    // pair: a new code, replacing any pending one (Issued); list: Device[]; revoke: {}, its sockets close within 250 ms.
+    req('devices.pair', { name: str }),
+    req('devices.list', {}),
+    req('devices.revoke', { device: str }),
+    // The dock's hub (client/hub.ts), over serve's ssh; denied to a device. check: whether each other host can be a member of
+    // hub, {members: {name, ok, why?}[]}; set: hub (null: none), {} once set up, else an error naming the members left out.
+    req('hub.check', { hub: str }),
+    req('hub.set', { hub: str.nullable() }),
+    // Remote access on serve's machine (remote-cli.ts): its RemoteStatus; set turns it on or off, then answers the same.
+    req('remote.status', {}),
+    req('remote.set', { on: bool }),
+    // Where it runs (panel.ts): "local" or a host alias; checked, then moved (progress as log frames). Result Moved:
+    // missing, what the target lacks (then nothing moved), else the status there.
+    req('remote.move', { to: str }),
+    // serve --remote only (push.ts): the panel's VAPID public key {key}; this device's Web Push subscription (its
+    // PushSubscription's endpoint and keys, base64url; lang: its phrase's), replacing an earlier one, {}; none, {}.
+    req('push.key', {}),
+    req('push.subscribe', { endpoint: str, p256dh: str, auth: str, lang: str }),
+    req('push.unsubscribe', {}),
+  ],
+  { error: 'a serve op' },
+)
+// Frames without an id: no reply.
+const signal = z.discriminatedUnion(
+  'op',
+  [
+    req('pty.input', { pty: num, data: str }),
+    req('pty.resize', { pty: num, cols: size, rows: size }),
+    req('pty.close', { pty: num }),
+    req('ssh.host.check.cancel', { check: num }), // its UI is gone: the check's ssh is killed, it answers {ok: false}
+    req('pong', {}), // the answer to serve's ping
+  ],
+  { error: 'a serve op' },
+)
+// signal first: a failed request's issues are the last, the ones parse names.
+export const toServe = z.union([signal, z.intersection(z.object({ id: num }), request)])
+export type ToServe = z.infer<typeof toServe>

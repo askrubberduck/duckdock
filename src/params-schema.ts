@@ -53,10 +53,10 @@ export const RELAY_TAGS = 50 // a relayed post's ticket tags (board.relay)
 export const MAX_SEND = 1 << 20 // characters of one session.send text
 // Ids hostd mints (src/ids.ts) and clients send back, a brand apiece so one kind never stands in for another. brand()
 // is type-only (zod returns the schema itself): the parse and its output are str's.
-const sessionId = str.brand<'SessionId'>(),
+export const sessionId = str.brand<'SessionId'>(),
   workspaceId = str.brand<'WorkspaceId'>(),
-  projectId = str.brand<'ProjectId'>(),
-  channelId = str.brand<'ChannelId'>()
+  projectId = str.brand<'ProjectId'>()
+const channelId = str.brand<'ChannelId'>()
 export type ChannelId = z.infer<typeof channelId>
 export type SessionId = z.infer<typeof sessionId>
 export type WorkspaceId = z.infer<typeof workspaceId>

@@ -233,6 +233,12 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
     expect(f.error).toStartWith('refused:')
     expect(devices.actions(1)[0]!.op).toBe(m.op)
   }
+  // One that fails the schema is refused aloud still; a denied request that fails it is refused, not answered by it.
+  const resizes = () => c.frames.filter((f) => f.type === 'refused' && f.op === 'pty.resize').length
+  const n = resizes()
+  c.ws.send(JSON.stringify({ op: 'pty.resize', pty: 1, cols: 'a', rows: null }))
+  await until(() => resizes() === n + 1)
+  await refused({ op: 'pty.open' })
   // Pairing is the Mac's: a device mints no code.
   const before = devices.list().length
   await refused({ op: 'devices.pair', name: 'evil' })
@@ -412,7 +418,9 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
   await until(() =>
     c.frames.some((f) => f.type === 'loadout' && f.openLinks === 'system' && f.browserProfile === 'once'),
   )
-  expect((await c.rpc({ op: 'links.set', openLinks: 'nope' })).error).toBe('invalid openLinks')
+  expect((await c.rpc({ op: 'links.set', openLinks: 'nope' })).error).toBe(
+    'openLinks must be "ask", "system" or "host"',
+  )
   await refused({ op: 'links.set', labs: ['remote'] })
   await refused({ op: 'url.open', url: 'https://example.com', host: 'server-1' })
 })

@@ -18,6 +18,9 @@ import {
   MAX_ASKS,
   MAX_FACTORY_RESULT,
   MCP_READ_TOOLS,
+  type Method,
+  type Params,
+  type Result,
   rpcError,
   VERSION,
   type Peer,
@@ -28,10 +31,24 @@ import {
   type TrackerArgs,
   type TrackerOp,
 } from './protocol.ts'
-import { parse, str } from './settings-schema.ts'
+import { isObj, parse, str } from './settings-schema.ts'
 import { draftOf, type TicketList, type TicketView } from './tickets.ts'
 
 const VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']
+// A JSON-RPC request from the agent: an id and a method (none: a notification or a reply, not answered). A field of
+// params that is not what MCP says counts as unset.
+const mcpRequest = z.object({
+  id: z.union([z.string(), z.number()]),
+  method: z.string(),
+  params: z
+    .looseObject({
+      protocolVersion: z.string().optional().catch(undefined),
+      name: z.string().optional().catch(undefined),
+      arguments: z.record(z.string(), z.unknown()).optional().catch(undefined),
+    })
+    .optional()
+    .catch(undefined),
+})
 // Each tool's input: its hostd method's params less the token, or tracker.call's args; inputSchema is made of it.
 const T = trackerArgs.shape,
   noToken = { token: true } as const,
@@ -351,9 +368,9 @@ const chatLine = (c: BoardChat) =>
 const peerLine = (p: Peer) =>
   `${p.id} [${p.status}] ${p.title} (workspace ${p.workspace}${p.branch ? `, branch ${p.branch}` : ''})`
 
-export function textOf(op: TrackerOp, r: any): string {
-  if (typeof r?.proposed === 'string')
-    return `Proposed in ${r.proposed} at the factory gate (${r.why}): it is written on the human's go; carry on with your task.`
+export function textOf(op: TrackerOp, r: Result<'tracker.call'>): string {
+  if (isObj(r) && typeof r.proposed === 'string')
+    return `Proposed in ${r.proposed} at the factory gate (${String(r.why)}): it is written on the human's go; carry on with your task.`
   if (op === 'get') {
     const v = r as TicketView,
       t = v.ticket
@@ -376,7 +393,7 @@ export function textOf(op: TrackerOp, r: any): string {
     const { created, error } = r as { created: { ref: string; key: string; url: string }[]; error?: string }
     return [...created.map(createdLine), ...(error ? [`Stopped there: ${error}`] : [])].join('\n')
   }
-  if (op === 'move') return `Moved to ${r?.state ?? 'the new status'}.`
+  if (op === 'move') return `Moved to ${String((isObj(r) ? r.state : undefined) ?? 'the new status')}.`
   if (op === 'link') return 'Links updated.'
   if (op === 'edit') return 'Ticket edited.'
   return 'Comment posted.'
@@ -386,6 +403,13 @@ export function textOf(op: TrackerOp, r: any): string {
 // answers hostd's ping; silent for ALIVE.deadMs (a hung hostd), it is closed, and the next call opens another.
 function hostd(path: string) {
   type Conn = { x: Socket; pending: Map<number, { res: (v: unknown) => void; rej: (e: Error) => void }> }
+  type Reply = {
+    id?: number
+    method?: string
+    params?: unknown
+    result?: unknown
+    error?: Parameters<typeof rpcError>[0]
+  }
   let s: Promise<Conn> | null = null,
     id = 0
   const open = () => {
@@ -417,7 +441,7 @@ function hostd(path: string) {
         buf = lines.pop()!
         for (const l of lines) {
           if (!l.trim()) continue
-          let m: any
+          let m: Reply | null
           try {
             m = JSON.parse(l)
           } catch {
@@ -428,20 +452,21 @@ function hostd(path: string) {
             x.write(JSON.stringify({ id: ++id, method: 'pong', params: m.params }) + '\n')
             continue
           }
-          const p = pending.get(m?.id)
-          pending.delete(m?.id)
-          if (m?.error) p?.rej(rpcError(m.error))
+          if (m?.id === undefined) continue // no call of this connection's
+          const p = pending.get(m.id)
+          pending.delete(m.id)
+          if (m.error) p?.rej(rpcError(m.error))
           else p?.res(m.result)
         }
       })
     })
     return c
   }
-  return async (method: string, params: unknown) => {
+  return async <M extends Method>(method: M, params: Params<M>): Promise<Result<M>> => {
     const { x, pending } = await (s ??= open())
     const n = ++id
-    return new Promise<any>((res, rej) => {
-      pending.set(n, { res, rej })
+    return new Promise<Result<M>>((res, rej) => {
+      pending.set(n, { res: (v) => res(v as Result<M>), rej }) // hostd's answer to method: its own data, typed
       x.write(JSON.stringify({ id: n, method, params }) + '\n')
     })
   }
@@ -466,8 +491,9 @@ export async function main() {
   const at = process.argv.indexOf('--relay'),
     relayed = at > 0 ? process.argv[at + 1] : undefined
 
-  async function handle(m: any) {
-    if (m?.id === undefined || m.id === null || typeof m.method !== 'string') return // a notification (initialized, cancelled) or a reply
+  async function handle(line: unknown) {
+    const { data: m } = mcpRequest.safeParse(line)
+    if (!m) return // a notification (initialized, cancelled) or a reply
     const ok = (result: unknown) => out({ id: m.id, result })
     if (relayed && (m.method === 'tools/list' || m.method === 'tools/call'))
       try {
@@ -481,7 +507,7 @@ export async function main() {
       case 'initialize': {
         const asked = m.params?.protocolVersion
         return ok({
-          protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS.at(-1),
+          protocolVersion: asked && VERSIONS.includes(asked) ? asked : VERSIONS.at(-1),
           capabilities: { tools: {} },
           serverInfo: { name: relayed ?? 'duckdock', version: VERSION },
         })
@@ -534,10 +560,7 @@ export async function main() {
           }
           if (t.name === 'feed_read') {
             const a = parse(t.args, raw, '')
-            const r: { posts: Post[]; chats: BoardChat[]; channels: Channel[] } = await rpc('board.read', {
-              token,
-              ...a,
-            })
+            const r = await rpc('board.read', { token, ...a })
             const chats = r.chats.length ? [CHATS_DATA, ...r.chats.map(chatLine)] : ['No other live chats.']
             const names = new Map(r.chats.map((c) => [c.id as string, c.handle ?? c.id]))
             const chans = r.channels.length ? ['', CHANNELS_DATA, ...r.channels.map((c) => channelLine(c, names))] : []
@@ -551,8 +574,12 @@ export async function main() {
             return ok({ content: [{ type: 'text', text: [...chats, ...chans, '', ...posts].join('\n') }] })
           }
           if (t.name === 'channel_create' || t.name === 'channel_invite' || t.name === 'channel_leave') {
-            const a = parse(t.args, raw, '')
-            const c: Channel = await rpc(t.name.replace('_', '.') as 'channel.create', { token, ...a })
+            const c =
+              t.name === 'channel_create'
+                ? await rpc('channel.create', { token, ...parse(t.args, raw, '') })
+                : t.name === 'channel_invite'
+                  ? await rpc('channel.invite', { token, ...parse(t.args, raw, '') })
+                  : await rpc('channel.leave', { token, ...parse(t.args, raw, '') })
             const verb = t.name === 'channel_create' ? 'Made' : t.name === 'channel_invite' ? 'Called into' : 'Left'
             return ok({
               content: [
