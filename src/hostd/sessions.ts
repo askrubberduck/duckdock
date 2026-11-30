@@ -1,5 +1,6 @@
 import { lifetime } from '../lifetime.ts'
 import type {
+  BoardChat,
   FeedOff,
   Adapter,
   AdapterEvent,
@@ -29,15 +30,18 @@ import { createArtifacts } from './sessions-artifacts.ts'
 import { createBoard } from './sessions-board.ts'
 import { type Base, createDiff } from './sessions-diff.ts'
 import { createPeers } from './sessions-peers.ts'
+import { createReferences } from './sessions-refs.ts'
 import { createTransfer } from './sessions-transfer.ts'
 import { createTurns } from './sessions-turns.ts'
 import { createWorkspaces } from './sessions-workspaces.ts'
 import type { Broadcast, Settings } from './settings.ts'
+import type { createTrackers } from './trackers.ts'
 
 type Mcp = {
   spec(session: SessionId, write: boolean, feed?: boolean, artifacts?: boolean): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
+  get?: ReturnType<typeof createTrackers>['get']
   before?(session: SessionId, input: unknown, ask: string): Promise<TicketBefore | 'busy' | null>
   decided?(session: SessionId, ask: string, allow: boolean): void
   servers?(session: SessionId, duckdock: NonNullable<AdapterStart['mcp']>): AdapterStart['servers'] // mcp-relay.ts
@@ -180,6 +184,16 @@ export type Ctx = Deps & {
   boardHandles(project: ProjectId, since: number, notBy?: SessionId): string[] // the handles its posts since carry
   boardOrigin(project: ProjectId): string | undefined // the origin its posts and handles share with other hosts
   boardPrivate(post: PostId, reader: SessionId): boolean // sessions-peers.ts: a channel's post the reader is not in
+  peerResult(id: SessionId, reader: SessionId): string | null // sessions-refs.ts: a chat's snapshot
+  granted(source: SessionId, target: SessionId): boolean // sessions-peers.ts: a reference's grant (one way), live and in the feed
+  checkAsk(me: Session, target?: Session): void // sessions-refs.ts: an ask's refusal; target absent: another host's
+  boardRemote(project: ProjectId, host: string, id: SessionId): BoardChat | undefined
+  askCheck(me: Session, text: string): void // sessions-refs.ts: an ask's post refused before the send commits
+  boardAsk(me: Session, text: string): void
+  // sessions-refs.ts: a message's references (sessions-turns.ts send)
+  readRefs: ReturnType<typeof createReferences>['readRefs']
+  resolveRefs: ReturnType<typeof createReferences>['resolveRefs']
+  recordRefs: ReturnType<typeof createReferences>['recordRefs']
   // sessions-turns.ts: a chat's handle (ducks.ts). handleIn: one for a chat coming to a project (a moved one's kept if
   // free); rehome: a restored chat's, again if another took it meanwhile; syncHandle: a chat's to its origin's hub.
   handleIn(project: ProjectId, ws: string, want?: string): string
@@ -241,6 +255,7 @@ export function createSessions(
   const { api: diff, diffSweep, diffsDone, ...d } = createDiff(deps, mods)
   const { api: transfer } = createTransfer(deps, mods)
   const { api: peers, redrive, ...p } = createPeers(deps, mods)
+  const refs = createReferences(deps, mods)
   const { api: board, boardRedrive, ...b } = createBoard(deps, mods)
   const { api: artifacts } = createArtifacts(deps, mods)
   const api = {
@@ -259,7 +274,7 @@ export function createSessions(
       await diffsDone() // one under way still reads the DB
     },
   }
-  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...d, ...p, ...b }
+  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...d, ...p, ...b, ...refs }
   const cx: Ctx = Object.assign(deps, helpers)
 
   // hostd restarted: nothing is running any more; a turn waiting on the user waits on, its asks dead (openAsks).

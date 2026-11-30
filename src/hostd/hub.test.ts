@@ -10,6 +10,7 @@ import { fake, fakeSends } from '../adapters/fake.ts'
 import { createClient } from '../client/conn.ts'
 import {
   type AdapterStart,
+  type BoardChat,
   type FactoryRoom,
   HostError,
   type HostInfo,
@@ -938,6 +939,32 @@ describe('the feed across hosts', () => {
 
   const woke = (chat: Session) =>
     fakeSends.find((s) => s.text.startsWith('Post on the project feed by') && s.text.includes(`@${chat.handle}`))
+
+  test("an ask of another host's chat is the sender's feed post: the relay takes it there and wakes that chat", async () => {
+    const a = await host('calm-mallard'),
+      b = await host('calm-pintail')
+    const hub = await feedHub({ a, b })
+    await hub.joins()
+    fakeSends.length = 0
+    const ws = await b.c.call<Workspace>('workspace.create', { project: b.p.id, mode: 'worktree', name: 'swift-goose' })
+    const peer = await b.c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
+    const card = await until(async () =>
+      (await a.c.call<{ chats: BoardChat[] }>('board.read', { token: a.token })).chats.find((x) => x.id === peer.id),
+    )
+    const target = { kind: 'session', host: card.host, session: card.id } as const
+    await a.c.call('session.send', {
+      session: a.chat.id,
+      text: 'Check @peer',
+      refs: [{ at: 6, label: '@peer', mode: 'ask', target }],
+    })
+    const ask = await until(async () => (await a.list()).find((x) => x.text.startsWith('From the human')))
+    expect([ask.author.kind, ask.text]).toEqual(['chat', `From the human: Check @${peer.handle}`])
+    expect((await until(async () => (await b.list()).find((x) => x.id === ask.id))).tags).toContainEqual({
+      kind: 'chat',
+      ref: peer.id,
+    })
+    await until(async () => woke(peer)?.text ?? null)
+  }, 30_000)
 
   test("a post tags another host's chat: it wakes there as untrusted input, and its reply wakes the author", async () => {
     const a = await host('calm-mallard'),

@@ -392,6 +392,8 @@ export type AgentEvent =
       type: 'user'
       text: string
       context?: string
+      refs?: MessageRef[]
+      snapshots?: RefSnapshot[]
       native?: AgentKind
       images?: ImageRef[]
       files?: FileRef[]
@@ -735,10 +737,40 @@ export interface Session {
 // A message queued in hostd (queued_messages) waiting for the current turn to end, or being steered now (sending).
 export const MAX_QUEUED = 20
 export const QUEUE_PREVIEW = 2_000
+export type MessageRef = import('./params-schema.ts').MessageRef
+export type RefSnapshot = { ref: MessageRef; context: string }
+export function refsFit(text: string, refs: readonly MessageRef[]) {
+  let end = 0
+  return refs.every(({ at, label }) => {
+    if (at < end || text.slice(at, at + label.length) !== label) return false
+    end = at + label.length
+    return true
+  })
+}
+// A local chat's tag in a project's feed: its handle there, else its id (a handle is its own project's).
+export const chatTag = (s: Pick<Session, 'id' | 'handle' | 'workspace'>, project: ProjectId) =>
+  `@${s.handle && s.workspace.projectId === project ? s.handle : s.id}`
+// A message's ask as its feed post (hostd's and the mock's): from the human, each ask's label its target's tag; any
+// other label loses its @ and tags nobody. An ask's tag glued to a word gets spaces, so tagsIn reads it (its bounds).
+export function askText(text: string, refs: readonly MessageRef[], tag: (ref: MessageRef) => string) {
+  let out = '',
+    end = 0
+  for (const ref of refs) {
+    out += text.slice(end, ref.at)
+    end = ref.at + ref.label.length
+    if (ref.mode !== 'ask') {
+      out += ref.label.replace(/^@/, '')
+      continue
+    }
+    out += `${/[\w@#]$/.test(out) ? ' ' : ''}${tag(ref)}${/^[\w-]/.test(text.slice(end)) ? ' ' : ''}`
+  }
+  return `From the human: ${out + text.slice(end)}`
+}
 export type QueueAction = ParamsOf['session.queue']['action']
 export interface QueuedMessage {
   id: string
   text: string
+  refs?: MessageRef[]
   truncated?: true
   attachments?: { name?: string; kind: 'image' | 'file' }[]
   at: number
@@ -2816,7 +2848,7 @@ export interface Methods {
   'session.send': [ParamsOf['session.send'], {}]
   // Acts on a queued message (Session.queue): delete drops it, edit drops it and returns its text to the composer,
   // steer sends it now (mid-turn where steersMidTurn, or starts a new turn when idle).
-  'session.queue': [ParamsOf['session.queue'], { text?: string; droppedAttachments?: number }]
+  'session.queue': [ParamsOf['session.queue'], { text?: string; refs?: MessageRef[]; droppedAttachments?: number }]
   // A user event's image (ImageRef.id), read on the host.
   'session.image': [ParamsOf['session.image'], { mime: ImageMime; data: string }]
   // A user event's file (FileRef.id), copied into a blob the client reads (blob.read).
