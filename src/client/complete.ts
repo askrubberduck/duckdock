@@ -1,0 +1,97 @@
+// The @ and # completion of the feed's and the chats' composers: the word at the caret as tagsIn (and hostd's file tag,
+// sessions-refs.ts) reads it, and what it may name. A pick is plain text: the word becomes its insert and a space.
+import { useEffect } from 'react'
+
+import { t } from '../i18n/index.ts'
+import { chatNames, fileTagsIn, liveIn, type BoardChat, type Session, type WorkspaceId } from '../protocol.ts'
+import { duckLabel } from './ducks.ts'
+import { peekTickets, readHost, readKey, useDomainValue } from './scope.ts'
+import { state } from './store.ts'
+import type { Client } from './types.ts'
+
+export type Mention = { label: string; insert: string; group: 'chats' | 'files' | 'tickets'; detail: string }
+// chats: the project's (ws's first); remote: the origin's on other hosts; files: ws's, relative.
+export type MentionSrc = {
+  chats: readonly Pick<Session, 'id' | 'title' | 'handle' | 'aliases' | 'workspace'>[]
+  ws?: WorkspaceId
+  remote?: readonly BoardChat[]
+  files?: readonly string[]
+  tickets: readonly { key: string; title?: string }[]
+}
+const MAX = 12
+
+// The @ or # word the caret is in, not after a word character, @ or # (tagsIn's boundary); from, to: its span.
+export function mentionAt(text: string, caret: number) {
+  const m = /(?<![\w@#])([@#])([\w./-]*)$/.exec(text.slice(0, caret))
+  if (!m) return null
+  return { mark: m[1]!, q: m[2]!, from: m.index, to: caret + /^[\w./-]*/.exec(text.slice(caret))![0].length }
+}
+
+// The word's candidates, chats then files for @, tickets for #, at most MAX; null: no word, or nothing matches.
+export function complete(text: string, caret: number, src: MentionSrc) {
+  const w = mentionAt(text, caret)
+  if (!w) return null
+  const q = w.q.toLowerCase(),
+    has = (...xs: (string | undefined)[]) => xs.some((x) => x?.toLowerCase().includes(q))
+  const chat = (tag: string, detail: (string | undefined)[]): Mention => ({
+    label: `@${tag}`,
+    insert: `@${tag}`,
+    group: 'chats',
+    detail: detail.filter(Boolean).join(' · '),
+  })
+  let items: Mention[]
+  if (w.mark === '#')
+    items = src.tickets
+      .filter((k) => k.key.toLowerCase().startsWith(q) || has(k.title))
+      .map((k) => ({ label: `#${k.key}`, insert: `#${k.key}`, group: 'tickets', detail: k.title ?? '' }))
+  else {
+    const here = (s: MentionSrc['chats'][number]) => !!src.ws && s.workspace.id === src.ws
+    const names = chatNames(src.chats) // a local chat's name wins, as in hostd
+    items = [
+      ...[...src.chats.filter(here), ...src.chats.filter((s) => !here(s))]
+        .filter((s) => has(s.id, s.title, s.handle, s.handle && duckLabel(s.handle), s.workspace.branch ?? undefined))
+        .map((s) => chat(s.handle ?? s.id, [s.title, here(s) ? t('mention.here') : (s.workspace.branch ?? undefined)])),
+      ...(src.remote ?? [])
+        .filter((r) => !names.has(r.handle ?? r.id) && has(r.handle, r.title, r.branch, r.host))
+        .map((r) => chat(r.handle ?? r.id, [r.title, r.host && t('mention.host', { host: r.host })])),
+      // as hostd's file tag reads them whole (fileTagsIn): LICENSE as ./LICENSE; a path with other characters, none
+      ...(src.files ?? [])
+        .map((f) => (/[/.]/.test(f) ? f : `./${f}`))
+        .filter((f) => f.toLowerCase().includes(q) && fileTagsIn(`@${f}`, names)[0] === f)
+        .slice(0, MAX)
+        .map((f): Mention => ({ label: `@${f}`, insert: `@${f}`, group: 'files', detail: '' })),
+    ]
+  }
+  return items.length ? { from: w.from, to: w.to, items: items.slice(0, MAX) } : null
+}
+// The text with the word replaced by m and a space; at: where the cursor goes.
+export function pickMention(text: string, w: { from: number; to: number }, m: Mention) {
+  const head = `${text.slice(0, w.from)}${m.insert} `
+  return { text: head + text.slice(w.to).replace(/^ /, ''), at: head.length }
+}
+
+// What a chat's message may name, as hostd reads it at send: its project's other live chats, the origin's on other
+// hosts, its workspace's files and its project's listed tickets. on: a word is typed; the reads go out as it opens.
+export function useMentions(call: Client['call'], host: string | undefined, s: Session | undefined, on: boolean) {
+  const ws = s?.workspace.id,
+    project = s?.workspace.projectId
+  useEffect(() => {
+    if (!on || !host || !ws || !project) return
+    void readHost(call, host, 'files', { ws }).catch(() => {})
+    void readHost(call, host, 'remote', { project }).catch(() => {})
+  }, [on, host, ws])
+  const files = useDomainValue('hosts', (x) => (host && ws ? x.by[host]?.reads[readKey('files', { ws })]?.v : null))
+  const remote = useDomainValue('hosts', (x) =>
+    host && project ? x.by[host]?.reads[readKey('remote', { project })]?.v : null,
+  )
+  if (!s || !project) return null
+  const h = state.hosts.find((x) => x.name === host),
+    origin = h?.projects.find((p) => p.id === project)?.approvedOrigin
+  return {
+    chats: h?.sessions.filter((x) => liveIn(x, project) && x.id !== s.id) ?? [],
+    ws,
+    remote: remote ?? [],
+    files: files ?? [],
+    tickets: (origin && peekTickets(origin)?.tickets) || [],
+  } satisfies MentionSrc
+}

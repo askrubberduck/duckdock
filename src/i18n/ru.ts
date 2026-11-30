@@ -373,6 +373,12 @@ export const ru: Record<keyof typeof en, string> = {
   'chat.sendOffline': 'serve отключён; отправка подождёт подключения',
   'chat.sendHostDown': '{host} отключён; отправка подождёт подключения',
   'chat.hostDown': '{host} отключён — отправка и ответы на запросы подождут его возвращения',
+  'mention.chats': 'Чаты',
+  'mention.files': 'Файлы',
+  'mention.tickets': 'Тикеты',
+  'mention.ctx': 'Контекст ссылок',
+  'mention.here': 'этот воркспейс',
+  'mention.host': 'хост {host}',
   'chat.slashCompact': 'Пересказать разговор, чтобы освободить контекст',
   'chat.slashUnavailable':
     'Команды агента недоступны: {error}. Если hostd устарел, перезапустите его (ссылка «перезапустить» в приложении или R в списке воркспейсов TUI).',

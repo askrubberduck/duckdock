@@ -186,16 +186,9 @@ export type Ctx = Deps & {
   boardHandles(project: ProjectId, since: number, notBy?: SessionId): string[] // the handles its posts since carry
   boardOrigin(project: ProjectId): string | undefined // the origin its posts and handles share with other hosts
   boardPrivate(post: PostId, reader: SessionId): boolean // sessions-peers.ts: a channel's post the reader is not in
+  boardRemote(project: ProjectId): BoardChat[] // sessions-refs.ts: the origin's chats on other hosts
   peerResult(id: SessionId, reader: SessionId): string | null // sessions-refs.ts: a chat's snapshot
-  granted(source: SessionId, target: SessionId): boolean // sessions-peers.ts: a reference's grant (one way), live and in the feed
-  checkAsk(me: Session, target?: Session): void // sessions-refs.ts: an ask's refusal; target absent: another host's
-  boardRemote(project: ProjectId, host: string, id: SessionId): BoardChat | undefined
-  askCheck(me: Session, text: string): void // sessions-refs.ts: an ask's post refused before the send commits
-  boardAsk(me: Session, text: string): void
-  // sessions-refs.ts: a message's references (sessions-turns.ts send)
-  readRefs: ReturnType<typeof createReferences>['readRefs']
-  resolveRefs: ReturnType<typeof createReferences>['resolveRefs']
-  recordRefs: ReturnType<typeof createReferences>['recordRefs']
+  refsText(s: Session, text: string): Promise<string> // sessions-turns.ts send: the snapshots of a message's tags
   // sessions-turns.ts: a chat's handle (ducks.ts). handleIn: one for a chat coming to a project (a moved one's kept if
   // free); rehome: a restored chat's, again if another took it meanwhile; syncHandle: a chat's to its origin's hub.
   handleIn(project: ProjectId, ws: string, want?: string): string

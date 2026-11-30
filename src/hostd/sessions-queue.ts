@@ -13,7 +13,6 @@ import {
   type AgentEvent,
   type Params,
   type QueuedMessage,
-  type Result,
   type Session,
   type SessionId,
   type SessionStatus,
@@ -21,7 +20,6 @@ import {
 import type { QueuedRow } from './db.ts'
 import type { checkFiles, createFiles } from './files.ts'
 import type { checkImages, createImages } from './images.ts'
-import { redactReferences } from './redact.ts'
 import type { Deps, Via } from './sessions.ts'
 
 type QueueDeps = Pick<Deps, 'db' | 'redact' | 'done'> & {
@@ -94,14 +92,11 @@ export function createMessageQueue({
         ...(r.files ?? []).map((x) => ({ name: x.name, kind: 'file' as const })),
       ]
       const text = redact(r.text, secrets)
-      const preview = text.slice(0, QUEUE_PREVIEW)
-      const refs = r.refs && redactReferences(r.text, r.refs, (v) => redact(v, secrets), preview)
       return {
         id: r.id,
-        text: preview,
+        text: text.slice(0, QUEUE_PREVIEW),
         ...(text.length > QUEUE_PREVIEW && { truncated: true as const }),
         ...(atts.length && { attachments: atts }),
-        ...(refs?.length && { refs }),
         at: r.at,
         ...(delivering.get(s.id) === r.id && { sending: true as const }),
         ...(r.rid && { rid: r.rid }),
@@ -128,7 +123,6 @@ export function createMessageQueue({
         text: p.text,
         ...(refs.length && { images: refs }),
         ...(files.length && { files }),
-        ...(p.refs?.length && { refs: p.refs }),
         ...(p.rid && { rid: p.rid }),
         at: Date.now(),
       })
@@ -166,7 +160,7 @@ export function createMessageQueue({
     }
     try {
       await send(
-        { session: id, text: row.text, ...(row.refs && { refs: row.refs }), ...(rid && { rid }) },
+        { session: id, text: row.text, ...(rid && { rid }) },
         {
           fromQueue: {
             row,
@@ -217,7 +211,7 @@ export function createMessageQueue({
 
   // delete and edit are sync: once.ts writes their done in the same transaction. A row on its way goes too: its commit
   // finds it gone and sends nothing.
-  function queue(p: Params<'session.queue'>): Result<'session.queue'> | Promise<{}> {
+  function queue(p: Params<'session.queue'>): { text?: string; droppedAttachments?: number } | Promise<{}> {
     const s = liveSession(p.session)
     const row = db.queued(s.id).find((x) => x.id === p.id)
     if (!row) throw new HostError('stale', 'the queued message is gone')
@@ -239,9 +233,7 @@ export function createMessageQueue({
     drop(s.id, [row])
     notify(s.id)
     const n = (row.images?.length ?? 0) + (row.files?.length ?? 0)
-    return p.action === 'edit'
-      ? { text: row.text, ...(row.refs && { refs: row.refs }), ...(n && { droppedAttachments: n }) }
-      : {}
+    return p.action === 'edit' ? { text: row.text, ...(n && { droppedAttachments: n }) } : {}
   }
 
   return {

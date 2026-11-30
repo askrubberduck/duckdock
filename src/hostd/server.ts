@@ -1643,6 +1643,7 @@ export async function startServer(
     'channel.close': sessions.channelClose,
     'board.read': sessions.boardRead,
     'board.list': sessions.boardList,
+    'board.remote': sessions.boardRemoteChats,
     'board.hide': sessions.boardHide,
     'board.mute': sessions.boardMute,
     'board.off': sessions.boardOff,

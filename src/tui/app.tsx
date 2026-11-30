@@ -1104,6 +1104,8 @@ export function App({ deps }: { deps: AppDeps }) {
     slashRows(
       {
         slashList: slash.slashList,
+        mentionList: slash.mentionList,
+        mentionQ: slash.mentionQ,
         slashIdx: comp.slashIdx,
         slashQ: comp.slashQ,
         slashErr: comp.slashErr,
@@ -1162,6 +1164,7 @@ export function App({ deps }: { deps: AppDeps }) {
             usage: host.usage,
             reslash: slash.reslash,
             slashList: slash.slashList,
+            mentionList: slash.mentionList,
           }),
         }))(
           transcriptView({

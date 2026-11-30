@@ -48,6 +48,7 @@ import {
   key,
   report,
   sessionOf,
+  state,
   summary,
   taskRuns,
   type Key,
@@ -70,7 +71,18 @@ import {
   type OpenKey,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionId, SessionStatus } from '../protocol.ts'
+import {
+  chatNames,
+  REFS_HEAD,
+  tagWords,
+  type AgentKind,
+  type FactoryItem,
+  type Review,
+  type Session,
+  type SessionEvent,
+  type SessionId,
+  type SessionStatus,
+} from '../protocol.ts'
 import { AttChip, type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
 import { AskCard, LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
@@ -1025,6 +1037,45 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
     ),
   )
 
+// The human's text: an @ tag of a chat links to it (tagWords, a name of chatNames over the chats of the message's
+// project on its host, which a Link opens), a ticket key as TicketText.
+function TagText({ s, session, link }: { s: string; session: SessionId; link?: Link }) {
+  const h = s.includes('@') ? state.hosts.find((x) => x.sessions.some((c) => c.id === session)) : undefined,
+    project = h?.sessions.find((c) => c.id === session)!.workspace.projectId
+  if (!h) return <TicketText s={s} />
+  const names = chatNames(h.sessions.filter((c) => c.workspace.projectId === project))
+  const out: ReactNode[] = []
+  let at = 0
+  for (const m of tagWords(s)) {
+    const id = m[1] && names.get(m[1]),
+      open = id && link?.(id).open
+    if (!open) continue
+    out.push(
+      <TicketText
+        key={at}
+        s={s.slice(at, m.index)}
+      />,
+      <a
+        key={m.index}
+        className="tk"
+        href="#"
+        onClick={(e) => (e.preventDefault(), e.stopPropagation(), open())}
+      >
+        {m[0]}
+      </a>,
+    )
+    at = m.index + m[0].length
+  }
+  return at ? (
+    <>
+      {out}
+      <TicketText s={s.slice(at)} />
+    </>
+  ) : (
+    <TicketText s={s} />
+  )
+}
+
 // The context a fork's first message took to its agent (its user event's context): folded, the source chat named.
 function CtxCard({
   at,
@@ -1037,7 +1088,8 @@ function CtxCard({
   ctx?: { from?: string; title?: string; turns: number }
   link?: Link
 }) {
-  const title = ctx?.title || (ctx?.from && link?.(ctx.from).title)
+  const title = ctx?.title || (ctx?.from && link?.(ctx.from).title),
+    refs = !ctx?.from && text.startsWith(REFS_HEAD) // only the snapshots of the message's tags
   return (
     <Row
       at={at}
@@ -1045,9 +1097,11 @@ function CtxCard({
       head={
         <>
           <Chev />
-          <span className="ctx-title">{title ? t('handoff.ctxFrom', { title }) : t('handoff.ctx')}</span>
+          <span className="ctx-title">
+            {title ? t('handoff.ctxFrom', { title }) : refs ? t('mention.ctx') : t('handoff.ctx')}
+          </span>
           <span className="dim">
-            {[...(ctx?.turns ? [tn('handoff.ctxTurns', ctx.turns)] : []), ctxSize(text)].join(' · ')}
+            {[...(ctx?.turns && !refs ? [tn('handoff.ctxTurns', ctx.turns)] : []), ctxSize(text)].join(' · ')}
           </span>
           <CopyBtn text={text} />
         </>
@@ -1226,12 +1280,22 @@ function ItemBody({
               files={i.e.files}
               f={image}
               file={file}
-              text={(x) => <TicketText s={x} />}
+              text={(x) => (
+                <TagText
+                  s={x}
+                  session={i.e.session}
+                  link={link}
+                />
+              )}
             />
           ) : (
             (said || (!i.e.images?.length && !i.e.files?.length)) && (
               <div className="bubble">
-                <TicketText s={said} />
+                <TagText
+                  s={said}
+                  session={i.e.session}
+                  link={link}
+                />
               </div>
             )
           )}

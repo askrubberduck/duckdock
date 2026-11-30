@@ -17,13 +17,13 @@ import {
   type FeedScope,
   sayOnBoard,
 } from '../client/board.ts'
+import { complete, pickMention, type Mention } from '../client/complete.ts'
 import { notifyError, state } from '../client/store.ts'
 import { useFeedAll } from '../client/use-feed-all.ts'
 import { t } from '../i18n/index.ts'
 import { MAX_MESSAGE, liveIn, taggable, type Post, type PostId, type ProjectId } from '../protocol.ts'
 import { clock, postRow, type PostDeps } from './board-post.tsx'
 import { dot, ScopeSwitch, type FeedGo } from './board-side.tsx'
-import { complete, type Completion } from './board.tsx'
 import { scopeMenu } from './items/board.ts'
 import { isMod, kbd, MAC } from './keys.ts'
 import { run, type Client } from './modals.tsx'
@@ -83,17 +83,16 @@ export function BoardAll({
   const target = reply ? where.get(reply.id) : scopes.find((s) => s.key === to),
     dest = reply ? home.get(reply.id) : target
   const chats = dest ? sessionsOf(dest).filter((s) => taggable(s, dest.project)) : []
-  const comp = complete(text, caret, chats, [])
+  const comp = complete(text, caret, { chats, tickets: [] })
 
   useLayoutEffect(() => {
     const el = feed.current
     if (el && loaded && stick.current) el.scrollTop = el.scrollHeight
   }, [posts.length, loaded, v.k, v.only])
 
-  const pick = (c: Completion) => {
+  const pick = (c: Mention) => {
     if (!comp) return
-    const x = `${text.slice(0, comp.from)}${c.insert} ${text.slice(caret)}`,
-      at = comp.from + c.insert.length + 1
+    const { text: x, at } = pickMention(text, comp, c)
     ;(setText(x), setCaret(at))
     requestAnimationFrame(() => (box.current?.focus(), box.current?.setSelectionRange(at, at)))
   }
@@ -339,6 +338,7 @@ export function BoardAll({
                     onClick={() => pick(c)}
                   >
                     {c.label}
+                    {c.detail && <span className="dim"> {c.detail}</span>}
                   </button>
                 ))}
               </div>

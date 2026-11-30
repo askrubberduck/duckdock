@@ -1,11 +1,13 @@
 /** @jsxImportSource react */
-// The chat composer's command popup: while the word at the cursor is "/" plus a name, it lists matching commands.
+// The chat composer's command popup: while the word at the cursor is "/" plus a name, it lists matching commands;
+// while it is an @ or # word in a chat's composer, what it may name (client/complete.ts), in the same popup.
 import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 
+import { complete, mentionAt, pickMention, useMentions, type Mention } from '../client/complete.ts'
 import { msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentKind, ProjectId, SessionId, SlashCommand } from '../protocol.ts'
+import type { AgentKind, ProjectId, Session, SessionId, SlashCommand } from '../protocol.ts'
 import type { TextBox } from './chip-text.tsx'
 import { imeKey } from './keys.ts'
 import { Popover } from './ui/menu.tsx'
@@ -46,12 +48,13 @@ export function useSlash(
   src: SlashSrc | undefined,
   text: string,
   setText: (s: string) => void,
+  chat?: Session, // the chat whose composer this is: @ and # complete
 ) {
   const key = host && src ? `${host}/${'session' in src ? src.session : `${src.agent}/${src.project ?? ''}`}` : ''
   const [cmds, setCmds] = useState<SlashCommand[]>([])
   const [err, setErr] = useState('') // why the agent's list is missing
   const [idx, setIdx] = useState(0)
-  const [shut, setShut] = useState<string | null>(null) // the query Esc closed it at
+  const [shut, setShut] = useState<string | null>(null) // the query Esc closed it at (an @ or # word's: with its mark)
   const [caret, setCaret] = useState(text.length)
   const ta = useRef<TextBox | null>(null)
   const place = useRef<number | null>(null) // where a pick puts the cursor, once its text renders
@@ -96,6 +99,17 @@ export function useSlash(
       ? [...builtins(), ...(src.btw ? [{ name: 'btw', description: t('cmd.btw'), argumentHint: t('btw.hint') }] : [])]
       : []
   const list = (typing && shut !== at.q && slashMatches([...own, ...cmds], `/${at.q}`)) || []
+  const c = Math.min(caret, text.length),
+    word = ((w) => w && `${w.mark}${w.q}`)(chat && !at ? mentionAt(text, c) : null) || undefined
+  const can = useMentions(call, host, chat, !!word)
+  const comp = (can && word !== shut && complete(text, c, can)) || null,
+    refs = comp?.items ?? []
+  const pickRef = (m: Mention) => {
+    const r = pickMention(text, comp!, m)
+    if (r.text === text) return void (ta.current?.setSelectionRange(r.at, r.at), setCaret(r.at))
+    place.current = r.at
+    setText(r.text)
+  }
   const pick = (c: SlashCommand) => {
     const head = `${text.slice(0, at!.from)}/${c.name} `
     const next = head + text.slice(at!.to).replace(/^ /, '')
@@ -106,8 +120,19 @@ export function useSlash(
   }
   // true: the key was the popup's.
   const onKey = (e: KeyboardEvent) => {
-    if (!list.length || imeKey(e.nativeEvent)) return false
+    if (imeKey(e.nativeEvent)) return false
     const k = e.key
+    if (refs.length && !list.length) {
+      if (k === 'ArrowDown' || k === 'ArrowUp')
+        setIdx((i) => (i + (k === 'ArrowDown' ? 1 : refs.length - 1)) % refs.length)
+      else if (k === 'Tab' || (k === 'Enter' && !e.shiftKey)) pickRef(refs[Math.min(idx, refs.length - 1)]!)
+      else if (k === 'Escape') setShut(word!)
+      else return false
+      e.preventDefault()
+      e.stopPropagation()
+      return true
+    }
+    if (!list.length) return false
     if (k === 'Enter' && list.some((c) => c.name === at!.q)) return false // complete already: main.tsx sends it
     if (k === 'ArrowDown' || k === 'ArrowUp')
       setIdx((i) => (i + (k === 'ArrowDown' ? 1 : list.length - 1)) % list.length)
@@ -118,36 +143,83 @@ export function useSlash(
     e.stopPropagation()
     return true
   }
-  const popup = list.length > 0 && (
-    <Popover
-      side="up"
-      stretch
-      focus={false}
-      anchor={(el) => el.parentElement!.getBoundingClientRect()}
-      close={() => setShut(at!.q)}
-      className="menu slash"
-      role="listbox"
-    >
-      {list.map((c, i) => (
-        <div
-          key={c.name}
-          role="option"
-          aria-selected={i === idx}
-          className={`mi${i === idx ? ' on' : ''}`}
-          ref={(el) => void (i === idx && el?.scrollIntoView({ block: 'nearest' }))}
-          onMouseDown={(e) => e.preventDefault()}
-          onMouseEnter={() => setIdx(i)}
-          onClick={() => pick(c)}
+  const group = (i: number) => (i === 0 || refs[i - 1]!.group !== refs[i]!.group) && refs[i]!.group
+  const popup =
+    list.length > 0 ? (
+      <Popover
+        side="up"
+        stretch
+        focus={false}
+        anchor={(el) => el.parentElement!.getBoundingClientRect()}
+        close={() => setShut(at!.q)}
+        className="menu slash"
+        role="listbox"
+      >
+        {list.map((c, i) => (
+          <div
+            key={c.name}
+            role="option"
+            aria-selected={i === idx}
+            className={`mi${i === idx ? ' on' : ''}`}
+            ref={(el) => void (i === idx && el?.scrollIntoView({ block: 'nearest' }))}
+            onMouseDown={(e) => e.preventDefault()}
+            onMouseEnter={() => setIdx(i)}
+            onClick={() => pick(c)}
+          >
+            <span className="mono">
+              /{c.name}
+              {c.argumentHint && <span className="dim"> {c.argumentHint}</span>}
+            </span>
+            <span className="mi-label dim">{c.description}</span>
+          </div>
+        ))}
+        {err && <div className="dim small slash-note">{t('chat.slashUnavailable', { error: err })}</div>}
+      </Popover>
+    ) : (
+      refs.length > 0 && (
+        <Popover
+          side="up"
+          stretch
+          focus={false}
+          anchor={(el) => el.parentElement!.getBoundingClientRect()}
+          close={() => setShut(word!)}
+          className="menu slash"
+          role="listbox"
         >
-          <span className="mono">
-            /{c.name}
-            {c.argumentHint && <span className="dim"> {c.argumentHint}</span>}
-          </span>
-          <span className="mi-label dim">{c.description}</span>
-        </div>
-      ))}
-      {err && <div className="dim small slash-note">{t('chat.slashUnavailable', { error: err })}</div>}
-    </Popover>
-  )
+          {refs.map((m, i) => [
+            group(i) && (
+              <div
+                key={`g-${m.group}`}
+                className="mi-group"
+              >
+                {t(`mention.${m.group}`)}
+              </div>
+            ),
+            <div
+              key={m.insert}
+              role="option"
+              aria-selected={i === idx}
+              className={`mi${i === idx ? ' on' : ''}`}
+              ref={(el) => void (i === idx && el?.scrollIntoView({ block: 'nearest' }))}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setIdx(i)}
+              onClick={() => pickRef(m)}
+            >
+              <span className="ref-row">
+                {m.group === 'files' ? (
+                  <span className="icon">▤</span>
+                ) : m.group === 'chats' ? (
+                  <span className="dot" />
+                ) : (
+                  <span />
+                )}
+                <span className={m.group === 'files' ? 'mono' : undefined}>{m.label}</span>
+                <span className="dim trunc">{m.detail}</span>
+              </span>
+            </div>,
+          ])}
+        </Popover>
+      )
+    )
   return { popup, onKey, onSelect }
 }
