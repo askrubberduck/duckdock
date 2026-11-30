@@ -437,6 +437,16 @@ export const PARAMS = {
   'workspace.review_dismiss': P({ ...session, finding: str, reason: str }),
   'workspace.read': P({ ...ws, path: str, as: oneOf(['text', 'bytes']).optional() }),
   'workspace.artifacts': P(ws),
+  'artifact.threads': P({ ...ws, path: str.optional() }),
+  'artifact.comment': P({
+    ...ws,
+    path: str,
+    session: sessionId.optional(), // a new thread's chat; a note in thread goes to that thread's
+    quote: chars(1, 2000).optional(),
+    thread: chars(1, 64).optional(),
+    text: chars(1, MAX_ASK),
+  }),
+  'artifact.resolve': P({ thread: chars(1, 64), open: bool.optional() }),
   'workspace.status': P(ws),
   'workspace.git': P({
     ...rid,
@@ -736,6 +746,16 @@ export const PARAMS = {
     url: httpsUrl
       .describe('The original this file is a copy of, such as the Claude Doc you exported it from')
       .optional(),
+  }),
+  'artifact.threads_of': P({
+    ...token,
+    path: str.describe("One file's threads, relative to your workspace's root; all open ones if unset").optional(),
+  }),
+  'artifact.reply': P({
+    ...token,
+    thread: chars(1, 64).describe("The thread's id, as its message or artifact_threads gives it"),
+    text: chars(1, MAX_ASK).describe('Your answer to the human, in a sentence or a few').optional(),
+    resolve: bool.describe('Close the thread: its point is done').optional(),
   }),
   'factory.enqueue': P({
     ...project,

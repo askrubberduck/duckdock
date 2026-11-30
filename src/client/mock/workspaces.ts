@@ -15,6 +15,7 @@ import {
   ghShorthand,
   HostError,
   isDoc,
+  threadMessage,
   mergeArtifacts,
   midTurn,
   originKey,
@@ -24,6 +25,7 @@ import {
 import type {
   AgentKind,
   Artifact,
+  ArtifactThread,
   BlobInfo,
   MovedChat,
   PrCheck,
@@ -89,6 +91,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   const projRow = (host: string, x: Project) => emit({ type: 'hosts', host, change: { project: x } })
   const blob = (token: string) => join(tmpdir(), `dd-mock-blob-${token.replace(/[^\w-]/g, '')}`) // a file: the TUI's ticket edit opens it in $VISUAL
   const reviews = new Map<string, Review>() // by the reviewed chat
+  const threads = new Map<string, ArtifactThread>() // artifact.comment's, by id, as hostd keeps them
+  const gitName = (path: string) => path.replace(/^(\.\/)+/, '') // as hostd names a file (./a.md is a.md)
   // Scripts: one "dev" run script per workspace that prints a line a second while running.
   const scriptLogs = new Map<string, string>() // "host/workspace/name"
   const running = new Map<string, Timer>()
@@ -402,6 +406,47 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
             .flatMap((e) => (e.type === 'artifact' ? [{ e, session: s.id }] : [])),
         )
       return mergeArtifacts(auto, published)
+    },
+    'artifact.threads': (host, p): ArtifactThread[] => (
+      ws(host, p.id),
+      [...threads.values()].filter((t) => t.ws === p.id && (p.path === undefined || t.path === gitName(p.path)))
+    ),
+    // hostd's checks and order (sent, then stored); the mock keeps no Labs state of its own (settings.labs).
+    'artifact.comment': (host, p): ArtifactThread => {
+      const w = ws(host, p.id)
+      const path = gitName(p.path)
+      if (!FILES.includes(path)) throw new Error(`not a file: ${p.path}`)
+      const note = { by: 'human' as const, text: p.text, at: Date.now() }
+      const was = p.thread ? threads.get(p.thread) : undefined
+      if (p.thread && !was) throw new Error(`no thread ${p.thread}`)
+      if (was && (was.ws !== w.id || was.path !== path)) throw new Error(`thread ${p.thread} is not on ${path}`)
+      const to = was?.session ?? p.session
+      if (!to) throw new Error('a new thread needs its chat (session)')
+      const s = H(host).sessions.find((x) => x.id === to)
+      if (!s) throw new Error(`no session ${to}`)
+      if (s.workspace.id !== w.id) throw new Error(`chat ${s.id} is not in workspace ${w.name}`)
+      const t: ArtifactThread = was
+        ? { ...was, state: 'open', notes: [...was.notes, note] }
+        : {
+            id: `t${threads.size + 1}`,
+            ws: w.id,
+            path,
+            ...(p.quote && { quote: p.quote }),
+            session: s.id,
+            state: 'open',
+            at: note.at,
+            notes: [note],
+          }
+      cx.call(host, 'session.send', { session: t.session, text: threadMessage(t, p.text) })
+      threads.set(t.id, t)
+      return t
+    },
+    'artifact.resolve': (_host, p): ArtifactThread => {
+      const t = threads.get(p.thread)
+      if (!t) throw new Error(`no thread ${p.thread}`)
+      const next = { ...t, state: p.open ? ('open' as const) : ('resolved' as const) }
+      threads.set(t.id, next)
+      return next
     },
     'workspace.files': (host, p) => (ws(host, p.id), { files: FILES, truncated: false }),
     'workspace.read': (host, p) => {

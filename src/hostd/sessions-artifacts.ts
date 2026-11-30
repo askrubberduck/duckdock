@@ -9,14 +9,37 @@ import {
   type Params,
   type Result,
   type Session,
+  threadMessage,
   type Workspace,
 } from '../protocol.ts'
 import { gitNames, toplevel, tryGit } from './git.ts'
 import type { Ctx, Deps } from './sessions.ts'
+import { createThreadStore } from './thread-store.ts'
 
-// A chat's results for the human: artifact.publish and workspace.artifacts.
+const MAX_NOTES = 200 // a thread's notes: an agent in a loop stops here
+
+// A chat's results for the human: artifact.publish, workspace.artifacts and the files' comment threads.
 export function createArtifacts(cx: Deps, mods: () => Ctx) {
   const { db, must, settings } = cx
+  const threads = createThreadStore(db.raw)
+  const labOn = () => {
+    if (!settings.artifactsOn()) throw new Error('artifacts are off: turn them on in Labs')
+  }
+  const mustThread = (id: string) => {
+    const t = threads.get(id)
+    if (!t) throw new Error(`no thread ${id}`)
+    return t
+  }
+  // A file of w as git names it (./a.md is a.md; a link in the tree keeps its own); fileIn refuses one out of the tree.
+  const inTree = (w: Workspace, path: string) => {
+    const { root } = mods().fileIn(w, path)
+    return relative(root, resolve(root, path))
+  }
+  // The same name for a path that need not exist (a file gone keeps its threads).
+  const named = (w: Workspace, path: string) => {
+    const root = mods().dirOf(w)
+    return relative(root, resolve(root, path))
+  }
   // A file of w's tree as workspace.read would take it: its mtime; null when gone, not a file or out of the tree.
   const mtime = (w: Workspace, path: string) => {
     try {
@@ -53,19 +76,69 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
 
   const api = {
     artifactPublish(p: Params<'artifact.publish'>): Result<'artifact.publish'> {
-      if (!settings.artifactsOn()) throw new Error('artifacts are off: turn them on in Labs')
+      labOn()
       const s = must(mods().chatCaller(p.token)) // a line's chat talks to the line alone
       const w = mods().mustWs(s.workspace.id)
-      const { root } = mods().fileIn(w, p.path) // its refusal says why
+      const path = inTree(w, p.path) // its refusal says why
       if (mtime(w, p.path) === null) throw new Error(`not a file: ${p.path}`)
       mods().append(s.id, {
         type: 'artifact',
-        path: relative(root, resolve(root, p.path)), // as git names it (./a.md is a.md); a link in the tree keeps its own
+        path,
         ...(p.title && { title: p.title }),
         ...(p.note && { note: p.note }),
         ...(p.url && { url: p.url }),
       })
       return {}
+    },
+
+    // A workspace's threads whose chat is still there (a removed chat's stay out of sight); a file gone keeps its own.
+    artifactThreads(p: Params<'artifact.threads'>): Result<'artifact.threads'> {
+      const w = mods().mustWs(p.id)
+      return threads.list(w.id, p.path === undefined ? undefined : named(w, p.path)).filter((t) => db.get(t.session))
+    },
+
+    // The human's note goes to the thread's chat as a message: at once as the human's send goes (it may steer), or
+    // after the turn (commentWake idle). It is stored once the send took it: a refused send (an archived chat, a full
+    // queue) stores nothing.
+    async artifactComment(p: Params<'artifact.comment'>): Promise<Result<'artifact.comment'>> {
+      labOn()
+      const w = mods().mustWs(p.id)
+      const path = inTree(w, p.path)
+      if (mtime(w, p.path) === null) throw new Error(`not a file: ${p.path}`)
+      const note = { by: 'human' as const, text: p.text, at: Date.now() }
+      const was = p.thread ? mustThread(p.thread) : undefined
+      if (was && (was.ws !== w.id || was.path !== path)) throw new Error(`thread ${p.thread} is not on ${path}`)
+      if (was && was.notes.length >= MAX_NOTES) throw new Error(`thread ${was.id} is full (${MAX_NOTES} notes)`)
+      const to = was?.session ?? p.session
+      if (!to) throw new Error('a new thread needs its chat (session)')
+      const s = must(to)
+      if (s.workspace.id !== w.id) throw new Error(`chat ${s.id} is not in workspace ${w.name}`)
+      const t = was ?? { id: threads.newId(), path, ...(p.quote && { quote: p.quote }) }
+      const calm = settings.effective(w.projectId).commentWake === 'idle'
+      await mods().api.send({ session: s.id, text: threadMessage(t, p.text) }, { queue: true, ...(calm && { calm }) })
+      return was ? threads.note(was, note, 'open') : threads.open(t.id, w.id, path, s.id, p.quote ?? '', note)
+    },
+
+    artifactResolve: (p: Params<'artifact.resolve'>): Result<'artifact.resolve'> =>
+      threads.note(mustThread(p.thread), null, p.open ? 'open' : 'resolved'),
+
+    // The agent's: its own chat's open threads, and its answer in one of them.
+    artifactThreadsOf(p: Params<'artifact.threads_of'>): Result<'artifact.threads_of'> {
+      labOn()
+      const s = must(mods().chatCaller(p.token))
+      const w = mods().mustWs(s.workspace.id)
+      const path = p.path === undefined ? undefined : named(w, p.path)
+      return threads.list(w.id, path).filter((t) => t.session === s.id && t.state === 'open')
+    },
+    artifactReply(p: Params<'artifact.reply'>): Result<'artifact.reply'> {
+      labOn()
+      const s = must(mods().chatCaller(p.token))
+      const t = mustThread(p.thread)
+      if (t.session !== s.id) throw new Error(`thread ${p.thread} belongs to another chat`)
+      if (!p.text && !p.resolve) throw new Error('give text, resolve or both')
+      if (p.text && t.notes.length >= MAX_NOTES) throw new Error(`thread ${t.id} is full (${MAX_NOTES} notes)`)
+      const note = p.text ? { by: 'agent' as const, text: p.text, at: Date.now() } : null
+      return threads.note(t, note, p.resolve ? 'resolved' : t.state)
     },
 
     async workspaceArtifacts(p: Params<'workspace.artifacts'>): Promise<Result<'workspace.artifacts'>> {

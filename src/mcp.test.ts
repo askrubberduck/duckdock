@@ -19,7 +19,16 @@ import {
   until,
   waitStatus,
 } from './hostd/hostd-harness.ts'
-import type { AdapterStart, Artifact, Post, Project, Session, Workspace } from './protocol.ts'
+import type {
+  AdapterStart,
+  Artifact,
+  ArtifactThread,
+  Post,
+  Project,
+  Session,
+  SessionEvent,
+  Workspace,
+} from './protocol.ts'
 import { MAIN } from './serve/serve-fixture.ts'
 import { more, testHome } from './test-hostd.ts'
 import type { TicketView } from './tickets.ts'
@@ -113,6 +122,8 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'review_request',
     'review_read',
     'artifact_publish',
+    'artifact_threads',
+    'artifact_reply',
   ])
   expect(await s.req('ping')).toMatchObject({ id: 3, result: {} })
   expect(await s.req('server/discover')).toMatchObject({ id: 4, error: { code: -32601 } }) // a dual-era client falls back to initialize
@@ -159,6 +170,8 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'review_request',
     'review_read',
     'artifact_publish',
+    'artifact_threads',
+    'artifact_reply',
   ])
   const hints = (n: string) => tools.find((t) => t.name === n).annotations
   expect([hints('ticket_get'), hints('ticket_create'), hints('ticket_move')]).toEqual([
@@ -189,6 +202,8 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'review_request',
     'review_read',
     'artifact_publish',
+    'artifact_threads',
+    'artifact_reply',
   ])
   expect(await none.req('tools/call', { name: 'ticket_get', arguments: {} })).toMatchObject({ error: { code: -32602 } })
   await none.close()
@@ -732,4 +747,67 @@ test("a chat's start gives the Claude Doc copies' folder by the project's settin
   expect(off.mcp.env.DUCKDOCK_MCP_ARTIFACT_COPY).toBeUndefined()
   expect(await desc(off.mcp)).not.toContain('Claude Doc')
   await c.call('settings.setLocal', { project: p.id, patch: { artifactCopy: null, artifactDir: null } })
+})
+
+// A comment thread (artifacts.html step 5) through a real hostd and the shim: the human's note on a quote reaches the
+// chat as a message naming the thread; the agent reads its open threads and answers, closing it; another chat cannot
+// answer it; a new note of the human's opens it again. With the Labs' artifacts off, no note goes.
+test("a thread: the human's note reaches the chat, the agent answers and resolves it, a new note opens it again", async () => {
+  const dir = me.ws.dir
+  Bun.spawnSync(['sh', '-c', 'mkdir -p docs && echo "# Prices" > docs/prices.md'], { cwd: dir })
+  try {
+    const t = await c.call<ArtifactThread>('artifact.comment', {
+      id: me.ws.id,
+      path: './docs/prices.md',
+      session: me.id,
+      quote: 'Pro is $20',
+      text: 'Conductor charges $25: check it',
+    })
+    expect(t).toMatchObject({ path: 'docs/prices.md', quote: 'Pro is $20', session: me.id, state: 'open' })
+    await waitStatus(c, me.id, 'idle')
+    const said = (await c.call<SessionEvent[]>('session.events', { session: me.id, since: 0 })).findLast(
+      (e) => e.type === 'user',
+    )
+    expect(said && 'text' in said && said.text).toBe(
+      `> docs/prices.md: Pro is $20\n\nConductor charges $25: check it\n\n[duckdock: thread ${t.id} on docs/prices.md; answer it with artifact_reply]`,
+    )
+    const s = shim()
+    expect(await s.text('artifact_threads', {})).toBe(
+      `Thread ${t.id} on docs/prices.md, at "Pro is $20" (open):\n- human: Conductor charges $25: check it`,
+    )
+    const other = shim(peer.mcp)
+    expect(await other.text('artifact_reply', { thread: t.id, text: 'mine' })).toBe(
+      `thread ${t.id} belongs to another chat`,
+    )
+    await other.close()
+    expect(await s.text('artifact_reply', { thread: t.id, text: 'Fixed in section 2', resolve: true })).toBe(
+      `Thread ${t.id}: resolved.`,
+    )
+    expect(await s.text('artifact_threads', {})).toBe('No open threads.')
+    await s.close()
+    const again = await c.call<ArtifactThread>('artifact.comment', {
+      id: me.ws.id,
+      path: 'docs/prices.md',
+      session: me.id,
+      thread: t.id,
+      text: 'and the table too',
+    })
+    expect(again.state).toBe('open')
+    expect(again.notes.map((n) => `${n.by}: ${n.text}`)).toEqual([
+      'human: Conductor charges $25: check it',
+      'agent: Fixed in section 2',
+      'human: and the table too',
+    ])
+    await waitStatus(c, me.id, 'idle')
+    expect(await c.call<ArtifactThread[]>('artifact.threads', { id: me.ws.id, path: 'docs/prices.md' })).toEqual([
+      again,
+    ])
+    await c.call('settings.labs', { board: true, artifacts: false })
+    await expect(
+      c.call('artifact.comment', { id: me.ws.id, path: 'docs/prices.md', session: me.id, text: 'x' }),
+    ).rejects.toThrow('artifacts are off: turn them on in Labs')
+  } finally {
+    await c.call('settings.labs', { board: true, artifacts: true })
+    Bun.spawnSync(['rm', '-r', 'docs'], { cwd: dir })
+  }
 })

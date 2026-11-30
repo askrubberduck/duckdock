@@ -1091,6 +1091,35 @@ export const isMd = (path: string) => /\.(md|markdown)$/i.test(path)
 export const isHtml = (path: string) => /\.html?$/i.test(path)
 // A file the agent makes for the human to read: what workspace.artifacts lists of a branch's changes.
 export const isDoc = (path: string) => isMd(path) || isHtml(path) || !!byteType(path)
+// A comment thread on a file of a workspace (artifacts.html step 5): on a quote (none: the whole file), kept by hostd,
+// with its chat (the one that published the file, else the human's open chat there). A human note goes to that chat as
+// a message; the agent answers with artifact.reply. open: the human's note is the last, or the agent's answer has not
+// closed it; resolved: either closed it.
+export interface ThreadNote {
+  by: 'human' | 'agent'
+  text: string
+  at: number
+}
+export interface ArtifactThread {
+  id: string
+  ws: WorkspaceId
+  path: string
+  quote?: string
+  session: SessionId
+  state: 'open' | 'resolved'
+  at: number
+  notes: ThreadNote[]
+}
+// The text a thread's chat gets for the human's note: the path and the quote as a markdown quote, the note, and how to
+// answer (artifact_reply).
+export const threadMessage = (t: Pick<ArtifactThread, 'id' | 'path' | 'quote'>, text: string) =>
+  [
+    `> ${t.path}${t.quote ? `: ${t.quote.trim().split('\n').join('\n> ')}` : ''}`,
+    '',
+    text,
+    '',
+    `[duckdock: thread ${t.id} on ${t.path}; answer it with artifact_reply]`,
+  ].join('\n')
 // workspace.artifacts' list, for hostd and the mock: a published one wins over its path changed, the newest publish over
 // an older; a fork's copy of a publish (the same ts) keeps its source's chat. Newest first.
 export function mergeArtifacts(
@@ -1210,7 +1239,8 @@ export const createdKeys = (text: string) =>
   new Map([...text.matchAll(/^(.+?): ([A-Z][A-Z0-9]*-\d+) \S+$/gm)].map((m) => [m[1]!, m[2]!]))
 // The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.
 // feed_post counts as one: the human chose an ungated board (2026-11-15); its post reaches another agent only framed as
-// untrusted input. artifact_publish too: it marks a file of the chat's own workspace on its own chat. session_start,
+// untrusted input. artifact_publish too: it marks a file of the chat's own workspace on its own chat; artifact_threads
+// and artifact_reply read and answer its own chat's threads. session_start,
 // factory_enqueue and review_request are not: the chat's user approves each.
 export const MCP_READ_TOOLS = [
   'ticket_get',
@@ -1224,6 +1254,8 @@ export const MCP_READ_TOOLS = [
   'session_read',
   'review_read',
   'artifact_publish',
+  'artifact_threads',
+  'artifact_reply',
 ] as const
 // session.peers: another chat of this host, as an agent sees it.
 export interface Peer {
@@ -2751,6 +2783,13 @@ export interface Methods {
   // document files its branch changed (isDoc; vs its own base, with uncommitted and untracked ones). A published
   // one wins over the same path changed; a file gone is left out.
   'workspace.artifacts': [ParamsOf['workspace.artifacts'], Artifact[]]
+  // A workspace's comment threads (path: one file's), oldest first.
+  'artifact.threads': [ParamsOf['artifact.threads'], ArtifactThread[]]
+  // The human's note: a new thread on path (quote: the selection; none, the whole file) for session, or one more in
+  // thread. Its chat gets it as a message (threadMessage): at once, or after its turn by the commentWake setting.
+  'artifact.comment': [ParamsOf['artifact.comment'], ArtifactThread]
+  // The human closes a thread, or opens it again (open).
+  'artifact.resolve': [ParamsOf['artifact.resolve'], ArtifactThread]
   'workspace.status': [ParamsOf['workspace.status'], WorkspaceStatus]
   // A git client's sync, in dir with this host's credentials, never prompting (60 s each); then the status. fetch:
   // origin, pruned. pull: git pull as the repo configures it, no editor; a conflict leaves the merge or rebase under
@@ -3100,6 +3139,10 @@ export interface Methods {
   // The MCP server's artifact_publish: a file of the caller's workspace, checked as workspace.read checks it, goes
   // on the caller's chat as an artifact event.
   'artifact.publish': [ParamsOf['artifact.publish'], {}]
+  // The MCP server's artifact_threads: the open threads of the caller's workspace (path: one file's).
+  'artifact.threads_of': [ParamsOf['artifact.threads_of'], ArtifactThread[]]
+  // The MCP server's artifact_reply: the agent's answer in a thread of its own chat; resolve closes it.
+  'artifact.reply': [ParamsOf['artifact.reply'], ArtifactThread]
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in a ticket (its text the user read): no agent tool reaches these (factory.verdict below is the reviewer's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
@@ -3629,6 +3672,8 @@ export const AGENT_METHODS: readonly Method[] = [
   'session.review',
   'session.review_read',
   'artifact.publish',
+  'artifact.threads_of',
+  'artifact.reply',
   'factory.submit',
   'tracker.call',
   'factory.verdict',

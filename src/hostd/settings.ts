@@ -438,6 +438,7 @@ const SOURCED = [
   'feed',
   'artifactCopy',
   'artifactDir',
+  'commentWake',
 ] as const
 type Sourced = Pick<ProjectSettings, (typeof SOURCED)[number]>
 export const layersFrom = (
