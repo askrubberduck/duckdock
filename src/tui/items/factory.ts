@@ -34,6 +34,7 @@ import type { Client } from '../../client/types.ts'
 import { kindName, t } from '../../i18n/index.ts'
 import {
   GATE,
+  rankable,
   type FactoryItem,
   type Params,
   type Project,
@@ -308,14 +309,13 @@ export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
           project: x.p.id,
         }),
       ),
-    ...(x.i.state === 'queued'
-      && !x.i.blocked && {
-        shift: (d: -1 | 1) => {
-          const before = rankBefore(x.p.r.items, x.i, d)
-          if (before !== undefined)
-            a.run(a.call(x.p.host, 'factory.rank', { project: x.p.id, key: x.i.key, before }).then(reload(a, x.p.host)))
-        },
-      }),
+    ...(rankable(x.i) && {
+      shift: (d: -1 | 1) => {
+        const before = rankBefore(x.p.r.items, x.i, d)
+        if (before !== undefined)
+          a.run(a.call(x.p.host, 'factory.rank', { project: x.p.id, key: x.i.key, before }).then(reload(a, x.p.host)))
+      },
+    }),
   }))
 }
 const reload = (a: Pick<FactoryActions, 'call'>, host: string) => () => readFactory(a.call, host)

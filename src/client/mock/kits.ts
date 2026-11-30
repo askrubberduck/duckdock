@@ -1,6 +1,7 @@
 // Kits as hostd's (kit-library.ts on each host, kits.ts per host): a library of .ddkit bytes checked by readKit, each
 // host's kits by name. The mock places no file: a kit's files are its parts per agent, a seeded conflict on server-1.
 import { KIT_AGENTS } from '../../agents.ts'
+import { SECRET_NAME, vaultFile } from '../../kit-schema.ts'
 import {
   editKit,
   encodeKit,
@@ -519,20 +520,17 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'vault.list': (host) => ({ entries: [...vaultOf(host).values()].map((x) => x.e) }),
     'vault.set': (host, p) => {
       notPending(host)
-      if (p.kind === 'secret' && (Object.values(TRACKER_SECRETS) as string[]).includes(p.name))
-        throw new Error(`${p.name} is a tracker's: set it on the Account page`)
-      if (p.kind === 'secret' && !/^[A-Z_][A-Z0-9_]*$/.test(p.name))
-        throw new Error('secret name must match ^[A-Z_][A-Z0-9_]*$')
-      if (
-        p.kind === 'file'
-        && (!/^~\/[^/]/.test(p.name) || p.name.split('/').some((x) => x === '..' || x === '.' || !x))
-      )
-        throw new Error(`${p.name}: a vault file is a path under ~/`)
-      if (p.kind === 'file' && p.value !== undefined && Buffer.from(p.value, 'base64').length > VAULT_FILE)
-        throw new Error(`${p.name}: a vault file is at most 1 MB`)
+      // hostd's checks, in its order (vault.ts set)
+      if (p.kind === 'secret') {
+        if (!SECRET_NAME.test(p.name)) throw new Error(`secret name must match ${SECRET_NAME.source}`)
+        if ((Object.values(TRACKER_SECRETS) as string[]).includes(p.name))
+          throw new Error(`${p.name} is a tracker's: set it on the Account page`)
+      } else vaultFile(p.name)
       const v = vaultOf(host)
       const was = [...v.values()].find((x) => x.e.kind === p.kind && x.e.name === p.name)
       if (!was && p.value === undefined) throw new Error(`${p.name}: a new entry needs its value`)
+      if (p.kind === 'file' && p.value !== undefined && Buffer.from(p.value, 'base64').length > VAULT_FILE)
+        throw new Error(`${p.name}: a vault file is at most ${VAULT_FILE >> 20} MB`)
       const value = p.value ?? was!.value
       const e = {
         id: was?.e.id ?? crypto.randomUUID(),

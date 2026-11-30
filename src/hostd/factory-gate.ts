@@ -36,6 +36,7 @@ import {
   SYNCED,
   type ProjectId,
   originKey,
+  rankable,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import {
@@ -977,7 +978,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         const notes: PlaceNote[] = []
         for (const i of out.items) {
           const r = must(proj.id, i.key)
-          if (r.state !== 'queued' || r.blocked) {
+          if (!rankable(r)) {
             notes.push({ key: r.key, why: r.blocked ? 'blocked' : 'gate' })
             continue
           }

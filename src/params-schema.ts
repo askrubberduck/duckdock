@@ -6,7 +6,7 @@ import { KIT_AGENTS } from './agents.ts'
 import { blockError } from './client/sshconfig.ts'
 import { HANDLE } from './ducks.ts'
 import { INSTALLABLE } from './install-cmd.ts'
-import { kitManifest, kitName, marketSource } from './kit-schema.ts'
+import { isVaultFile, kitManifest, kitName, marketSource } from './kit-schema.ts'
 import {
   AGENTS,
   ARCHIVE_CLEAN_MAX,
@@ -204,7 +204,7 @@ const kitHosts = z.union([z.literal('all'), z.array(str, { error: 'a list of hos
 // A vault file's path: under the host's home, ~/…, no . or .. segment (hostd checks the rest on the disk).
 const vaultPath = rule<string>(
   'a path under ~/, without . or .. segments',
-  (v) => isStr(v) && /^~\/[^/]/.test(v) && v.length <= 1024 && !v.split('/').some((x) => x === '..' || x === '.' || !x),
+  (v) => isStr(v) && v.length <= 1024 && isVaultFile(v),
 )
 // An agent a kit puts files for (AGENT_TRAITS kit).
 const kitAgent = rule<AgentKind>(`one of ${KIT_AGENTS.join(', ')}`, (v) => KIT_AGENTS.includes(v as AgentKind))

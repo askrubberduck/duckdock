@@ -9,7 +9,7 @@ import { COLUMNS, columnOf, QUEUE_N, STATIONS, type Column, type Fmt } from '../
 import { candidateOf, queueIn, titleOf } from '../client/lane.ts'
 import { ageOf, MOTION_MS } from '../client/motion.ts'
 import { t } from '../i18n/index.ts'
-import type { FactoryItem } from '../protocol.ts'
+import { rankable, type FactoryItem } from '../protocol.ts'
 import type { Ticket } from '../tickets-shared.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import { chipDrag, chipOf } from './factory-pool.ts'
@@ -416,7 +416,7 @@ export function board({
                           x,
                           open,
                           menu,
-                          x.i.state === 'queued' && !x.i.blocked
+                          rankable(x.i)
                             ? {
                                 start: () => setTimeout(() => setDrag(x.k)),
                                 end: () => setDrag(''),

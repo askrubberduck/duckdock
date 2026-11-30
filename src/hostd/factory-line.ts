@@ -29,6 +29,7 @@ import {
   type Account,
   type SessionId,
   type ProjectId,
+  rankable,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { resolveAccount } from './accounts.ts'
@@ -1301,7 +1302,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       // The human's order of a queued item in its project's queue (protocol.ts rerank).
       rank(p: Params<'factory.rank'>): FactoryItem {
         const r = must(p.project, p.key.toUpperCase())
-        if (r.state !== 'queued' || r.blocked)
+        if (!rankable(r))
           throw new Error(`${r.key} is ${r.blocked ? 'blocked' : r.state}: only a queued item is ordered`)
         const queue = queueOf(store.queuedRanks(r.project), (x) => x.created_at),
           ranks = rerank(queue, r.key, p.before?.toUpperCase() ?? null)
