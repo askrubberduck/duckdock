@@ -28,7 +28,7 @@ import type { Slot } from './models.ts'
 import type { CopyOpts, CopyResult, MoveOpts, MoveResult } from './move.ts'
 import type { DockRead, Links } from './prefs.ts'
 import type { SetupSelection } from './setup-kit.ts'
-import type { Client, ClientUpdate, HostState, SelfUpdate } from './types.ts'
+import { type Client, type ClientUpdate, type HostState, type Passthrough, passes, type SelfUpdate } from './types.ts'
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, 'id'> : never) : never
 export interface Pty {
@@ -79,6 +79,7 @@ export function createWsClient(
     })
 
   let seq = 0 // the last host-state frame's (wire.ts)
+  const passed = (m: FromServe): m is Extract<FromServe, { type: Passthrough }> => 'type' in m && passes(m.type)
   const onMessage = (ws: WebSocket, e: MessageEvent) => {
     const m = JSON.parse(e.data) as FromServe
     if (!('type' in m)) {
@@ -120,20 +121,7 @@ export function createWsClient(
       emit(m)
     } else if (
       m.type === 'event'
-      || m.type === 'script'
-      || m.type === 'scriptExit'
-      || m.type === 'output'
-      || m.type === 'pending'
-      || m.type === 'live'
-      || m.type === 'usage'
-      || m.type === 'login'
-      || m.type === 'view'
-      || m.type === 'notice'
-      || m.type === 'factory'
-      || m.type === 'post'
-      || m.type === 'channel'
-      || m.type === 'kits'
-      || m.type === 'hostOps'
+      || passed(m)
       || m.type === 'loadout'
       || m.type === 'dock'
       || m.type === 'openAsk'

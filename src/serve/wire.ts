@@ -8,7 +8,7 @@ import type { SetupSelection } from '../client/setup-kit.ts'
 import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
-import type { ClientUpdate, HostState, RowChange, SelfUpdate } from '../client/types.ts'
+import type { ClientUpdate, HostState, Passthrough, RowChange, SelfUpdate } from '../client/types.ts'
 import type { ArchiveStatus } from '../protocol.ts'
 import { type ErrorKind, HostError, type SessionEvent } from '../protocol.ts'
 import type { TicketAct, Tracker, TrackersPatch } from '../tickets.ts'
@@ -219,27 +219,7 @@ export type FromServe =
   | { type: 'host'; seq: number; host: HostState }
   | { type: 'row'; seq: number; host: string; change: RowChange }
   | { type: 'event'; host: string; event: SessionEvent }
-  | Extract<
-      ClientUpdate,
-      {
-        type:
-          | 'script'
-          | 'scriptExit'
-          | 'output'
-          | 'pending'
-          | 'live'
-          | 'usage'
-          | 'login'
-          | 'view'
-          | 'notice'
-          | 'factory'
-          | 'post'
-          | 'channel'
-          | 'kits'
-          | 'hostOps'
-          | 'load'
-      }
-    >
+  | Extract<ClientUpdate, { type: Passthrough }>
   // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine. version:
   // serve's VERSION; prefsFile: that file (Settings › About); update: a newer duckdock (self-update.ts), null: none.
   | {

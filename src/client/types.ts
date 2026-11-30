@@ -51,6 +51,29 @@ export type RowChange =
   | { workspace: Workspace }
   | { workspaceRemoved: WorkspaceId }
 
+// hostd's notifications that a client passes on as they are: conn.ts emits each as a ClientUpdate of its name, serve
+// sends it on (wire.ts FromServe), ws.ts emits it again. A name missing here never reaches a frontend.
+export const PASSTHROUGH = [
+  'script',
+  'scriptExit',
+  'output',
+  'pending',
+  'live',
+  'usage',
+  'login',
+  'view',
+  'notice',
+  'factory',
+  'post',
+  'channel',
+  'kits',
+  'hostOps',
+  'load',
+] as const satisfies readonly (keyof Notifications)[]
+export type Passthrough = (typeof PASSTHROUGH)[number]
+const passing: ReadonlySet<string> = new Set(PASSTHROUGH)
+export const passes = (name: string): name is Passthrough => passing.has(name)
+
 export type ClientUpdate =
   // Re-read hosts(). Neither field: the host list changed; host alone: that host changed whole (its connection, its
   // hub); host and change: that one row of it.
