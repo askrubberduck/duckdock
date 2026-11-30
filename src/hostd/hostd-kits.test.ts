@@ -206,14 +206,15 @@ test("a file the kit found as its own is the human's again on a drop; a kit that
   await c.call('kit.drop', { name: 'vk-base' })
   expect(readFileSync(join(claude, 'agents/rev.md'), 'utf8')).toBe('r1') // found, never written: left
 
-  // other gives way to vk-base on a path vk-base writes, then vk-base drops: other takes it.
+  // other gives way to vk-base on a path vk-base writes, with no conflict (the human, 2026-11-30: another kit's file is
+  // no conflict); then vk-base drops: other takes it.
   rmSync(join(claude, 'agents/rev.md'))
   await send(kit({ ...SKILL, 'agents/rev.md': 'mine' }))
   const v = await send(kit({ 'agents/rev.md': 'theirs' }, 'name = "other"\n'))
   const path = join(claude, 'agents/rev.md')
-  const cf = v.conflicts.find((x: any) => x.path === path)
-  expect(cf.reason).toBe('kit')
-  await c.call('kit.resolve', { name: 'other', path, take: 'keep', disk: cf.disk, kit: cf.kit })
+  expect(v.conflicts).toEqual([])
+  expect(v.shared).toEqual([{ kit: 'vk-base', files: 2 }]) // a path per agent dir
+  expect(readFileSync(path, 'utf8')).toBe('mine')
   await c.call('kit.drop', { name: 'vk-base' })
   expect(readFileSync(path, 'utf8')).toBe('theirs')
   expect(user).toBeTruthy()
@@ -364,7 +365,7 @@ function fakeNpm(user: string) {
   mkdirSync(gate)
   writeFileSync(
     join(bin, 'npm'),
-    `#!/bin/sh\nn="$4"\nif [ -e "${gate}/$n.early" ]; then mkdir -p "$HOME/.local/bin"; printf '#!/bin/sh\\n' > "$HOME/.local/bin/$n"; chmod +x "$HOME/.local/bin/$n"; fi\nwhile [ ! -e "${gate}/$n" ] && [ ! -e "${gate}/$n.fail" ]; do sleep 0.05; done\nif [ -e "${gate}/$n.fail" ]; then rm "${gate}/$n.fail"; exit 1; fi\nmkdir -p "$HOME/.local/bin"\nprintf '#!/bin/sh\\n' > "$HOME/.local/bin/$n"\nchmod +x "$HOME/.local/bin/$n"\n`,
+    `#!/bin/sh\nn="$4"\nif [ -e "${gate}/$n.early" ]; then mkdir -p "$HOME/.local/bin"; printf '#!/bin/sh\\n' > "$HOME/.local/bin/$n"; chmod +x "$HOME/.local/bin/$n"; fi\nwhile [ ! -e "${gate}/$n" ] && [ ! -e "${gate}/$n.fail" ]; do sleep 0.05; done\nif [ -e "${gate}/$n.fail" ]; then rm "${gate}/$n.fail"; echo "npm error code EACCES: $n"; exit 1; fi\nmkdir -p "$HOME/.local/bin"\nprintf '#!/bin/sh\\n' > "$HOME/.local/bin/$n"\nchmod +x "$HOME/.local/bin/$n"\n`,
     { mode: 0o755 },
   )
   const PATH = process.env.PATH
@@ -413,12 +414,14 @@ test('a kit run reports each tool: queued, running from its start, ok with its t
     await Bun.sleep(100)
     expect((await tools())['dd-b']!.state).toBe('failed') // the run's end, not the command there
     expect((await tools())['dd-b']!.ms).toBeGreaterThanOrEqual(0)
+    expect((await tools())['dd-b']!.why).toBe('exit 1: npm error code EACCES: dd-b') // its cause, from its own output
     expect(kitsNotes()).toBeGreaterThan(heardB)
     // Retry: dd-b installed again though its command is there; dd-a, installed, keeps its time
     await c.call('kit.rerun', { name: 'vk-base', script: false })
     await until(async () => (await tools())['dd-b']?.state === 'running')
     npm.open('dd-b')
     await until(async () => (await tools())['dd-b']?.state === 'ok')
+    expect((await tools())['dd-b']!.why).toBeUndefined()
     expect((await tools())['dd-a']).toEqual(b['dd-a']!)
   } finally {
     npm.restore()

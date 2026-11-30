@@ -1,7 +1,8 @@
 // The kits on this host (protocol.ts kit.apply): each one's files in its agents' dirs (AGENT_TRAITS kit), what each
 // path is (kit_files), the version placed (kit_installs) and its .ddkit (<home>/kits-applied, for a conflict's take).
 // A path has one owner. A file is the kit's once written by it, or found with the kit's sha256 (the host a kit was
-// packed on owns its files at once); anything else on the way is a conflict the human resolves.
+// packed on owns its files at once). A path another kit owns it gives way to (suppressed): it takes the path once that
+// kit lets it go. Anything else on the way is a conflict the human resolves.
 import type { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import {
@@ -58,7 +59,7 @@ type Row = {
   base: string // the part's dir it sits in: no link is followed below it, and emptied dirs go up to it
   want: string // the kit's sha256 for it; '' the kit drops it
   state: 'own' | 'conflict' | 'keep' | 'suppressed'
-  other: string // conflict kit, suppressed: the kit that has it
+  other: string // suppressed: the kit that has it
   mark: string // conflict: its reason; keep: the disk's sha256 kept; suppressed: the winner's sha256 then
 }
 const SECRET_ONLY = /^\$\{secret:[A-Z_][A-Z0-9_]*\}$/
@@ -230,8 +231,8 @@ export function createKits(o: {
     const want = kit ? targets(kit, o.host()) : new Map<string, Target>()
     const rows = new Map(q.rows.all(name).map((r) => [r.path, r]))
     const freed: string[] = []
-    const conflict = (path: string, t: Target | null, base: string, mark: string, other = '') =>
-      put({ kit: name, path, base, want: t?.sha ?? '', state: 'conflict', other, mark })
+    const conflict = (path: string, t: Target | null, base: string, mark: string) =>
+      put({ kit: name, path, base, want: t?.sha ?? '', state: 'conflict', other: '', mark })
     const tried = (path: string, t: Target | null, base: string, f: () => void) => {
       try {
         f()
@@ -259,11 +260,7 @@ export function createKits(o: {
         continue
       }
       const w = q.owner.get(path, name)
-      if (r?.state === 'suppressed' && w && w.kit === r.other && w.want === r.mark) {
-        put({ ...r, want: t.sha })
-        continue
-      }
-      if (w) conflict(path, t, t.base, 'kit', w.kit)
+      if (w) put({ kit: name, path, base: t.base, want: t.sha, state: 'suppressed', other: w.kit, mark: w.want })
       else if (d === '') wrote()
       else if (d === t.sha) own('found')
       else conflict(path, t, t.base, r?.state === 'conflict' && r.mark === 'edited' ? 'edited' : 'foreign')
@@ -340,20 +337,17 @@ export function createKits(o: {
       .filter((r) => r.state === 'conflict')
       .map((r) => {
         const d = disk(r.path, r.base)
-        return {
-          path: r.path,
-          reason: r.mark as KitConflict['reason'],
-          ...(r.other && { other: r.other }),
-          disk: d === 'link' ? '' : d,
-          kit: r.want,
-        }
+        return { path: r.path, reason: r.mark as KitConflict['reason'], disk: d === 'link' ? '' : d, kit: r.want }
       })
+    const shared = new Map<string, number>()
+    for (const r of rows) if (r.state === 'suppressed') shared.set(r.other, (shared.get(r.other) ?? 0) + 1)
     return {
       name: i.name,
       version: i.version,
       exec: i.exec,
       files: rows.filter((r) => r.state === 'own').length,
       conflicts,
+      shared: [...shared].map(([kit, files]) => ({ kit, files })),
       skipped,
       missingSecrets: (m.secrets ?? []).filter((n) => !o.hasSecret(n)),
       instructions: !!i.text,

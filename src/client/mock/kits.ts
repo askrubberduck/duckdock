@@ -486,6 +486,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
                 },
               ]
             : [],
+        shared: [],
         skipped: agents.filter((a) => !agentOn(h, a)),
         missingSecrets: [],
         instructions: k.files.has('instructions.md'),
