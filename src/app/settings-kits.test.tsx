@@ -6,12 +6,15 @@ import { act, type ReactElement, type ReactNode } from 'react'
 
 import {
   draftParts,
+  enc,
   type KitDraft,
   removePart,
+  setCmd,
   toggleHostSkill,
   toggleMarketSkill,
   togglePlugin,
 } from '../client/kit-edit.ts'
+import { setupKit } from '../client/setup-kit.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { HostKit, LibraryKit } from '../protocol.ts'
@@ -130,6 +133,51 @@ test('Kits: a host row has one action; a placed one is removed from its open bod
   r.renderer.destroy()
 })
 
+// A tool's question on a host (kitAsk): the open row shows its last lines and the choices of its last line; a choice
+// goes to kit.answer for install.sh (no tool).
+test('Kits: a question opens its host row; Yes sends its answer', async () => {
+  state.hosts = ['local', 'ask-box'].map((name) => ({
+    name,
+    connected: true,
+    projects: [],
+    workspaces: [],
+    sessions: [],
+  }))
+  const sent: unknown[][] = []
+  const text = 'Reading package lists... Done\nDo you want to continue? [Y/n] '
+  const asks: HostKit = {
+    ...onVps,
+    conflicts: [],
+    script: { state: 'asks', at: 1, step: 'codegraph', ask: { text, at: 2 } },
+  }
+  const client = {
+    call: async (host: string, m: string, p: unknown) => {
+      if (m === 'kit.list') return { dir: '/k', kits: [kit] }
+      if (m === 'kit.status') return { kits: host === 'ask-box' ? [asks] : [] }
+      sent.push([host, m, p])
+      return {}
+    },
+    on: () => () => {},
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = KitsPage({ client, toHub: () => {} })
+    return <text>page</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await act(async () => {
+    await Bun.sleep(20)
+    await r.renderOnce()
+  })
+  expect(all(el).find((e) => e.type === List && e.props.className === 'kit-host-list')!.props.open).toBe('ask-box')
+  const body = all(all(el).find((e) => e.type === ListRow && e.props.id === 'ask-box')!.props.body)
+  const ask = body.find((e) => e.props?.q)!
+  expect(ask.props.q.name).toBe('codegraph')
+  await act(async () => ask.props.send('Y'))
+  expect(sent).toEqual([['ask-box', 'kit.answer', { name: 'vk-base', at: 2, text: 'Y' }]])
+  r.renderer.destroy()
+})
+
 // The one editor's save, by case: each change of the draft goes into one kit.edit from the version shown (a part
 // removed and a title, a tool as [tools] beside the kit's own bin, a plugin by reference with its source), and the
 // market and host skills as one capture on the reading host, relayed as the edit's merge.
@@ -161,6 +209,66 @@ test('Edit: each change of the draft goes into one kit.edit from the version sho
       'a tool ticked: [tools] keeps the bin, adds the package',
       (d) => ({ ...d, items: [...d.items, 'jq'] }),
       [['local', 'kit.edit', { ...base, tools: { pkg: [{ name: 'jq' }], bin: [rg] } }]],
+    ],
+    [
+      "a tool's install changed: it leaves [tools] and runs alone in install.sh, its line in [commands]",
+      (d) => setCmd({ ...d, items: [...d.items, 'jq'] }, 'jq', 'install', 'brew install jq'),
+      [
+        [
+          'local',
+          'kit.edit',
+          {
+            ...base,
+            tools: { bin: [rg] },
+            commands: { jq: { install: 'brew install jq' } },
+            put: [
+              {
+                path: 'install.sh',
+                data: enc(
+                  setupKit({ items: ['jq'], lib: true, commands: { jq: { install: 'brew install jq' } } }, 'vk-base')
+                    .install!,
+                ),
+                x: true,
+              },
+            ],
+          },
+        ],
+      ],
+    ],
+    [
+      "codegraph ticked: its setup for the kit's agents in [commands] and install.sh, after the installs",
+      (d) => ({ ...d, items: [...d.items, 'codegraph'] }),
+      [
+        [
+          'local',
+          'kit.edit',
+          {
+            ...base,
+            tools: {
+              pkg: [{ name: 'nodejs', cmd: 'node' }, { name: 'npm' }],
+              npm: [{ name: '@colbymchenry/codegraph', cmd: 'codegraph' }],
+              bin: [rg],
+            },
+            commands: { codegraph: { setup: 'codegraph install --yes --target claude' } },
+            put: [
+              {
+                path: 'install.sh',
+                data: enc(
+                  setupKit(
+                    {
+                      items: ['codegraph'],
+                      lib: true,
+                      commands: { codegraph: { setup: 'codegraph install --yes --target claude' } },
+                    },
+                    'vk-base',
+                  ).install!,
+                ),
+                x: true,
+              },
+            ],
+          },
+        ],
+      ],
     ],
     [
       'a plugin ticked: by reference, its source with it',

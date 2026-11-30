@@ -1,10 +1,19 @@
 import { afterAll, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { kitOf, kitTools, manifestToml } from '../kit.ts'
-import { SETUP_ITEMS, type SetupId, setupIn, setupKit } from './setup-kit.ts'
+import { installLine, SETUP_ITEMS, type SetupId, setupIn, setupKit, setupLine } from './setup-kit.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'dd-setup-kit-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -108,4 +117,68 @@ test('setupIn finds the items a kit brings by any of their names', () => {
     [undefined, []],
   ]
   for (const [tools, ids] of cases) expect(setupIn(tools)).toEqual(ids)
+})
+
+// Catches a changed install that still goes through [tools] or the managers' one run, a setup that runs before an
+// install it needs, an item's lines without its step line (KitScript.step names the item before), a read-back that
+// loses the item that left [tools], and a default line that sh cannot read.
+test('commands: a changed install runs alone in install.sh, the setups after all installs, each under its step', () => {
+  const commands = {
+    jq: { install: 'brew install jq' },
+    fd: { install: 'cargo install fd-find' },
+    codegraph: { setup: setupLine('codegraph', ['claude', 'codex']) },
+    rtk: { setup: ' rtk init -g\n\n rtk init -g --codex ' },
+    tmux: { setup: '' },
+  }
+  const k = setupKit({ items: ['jq', 'fd', 'tmux', 'codegraph', 'rtk'], commands }, 'x')
+  expect(k.manifest.tools?.pkg?.map((x) => x.name)).toEqual(['git', 'curl', 'tmux', 'nodejs', 'npm'])
+  expect(k.manifest.tools?.npm).toEqual([{ name: '@colbymchenry/codegraph', cmd: 'codegraph' }])
+  expect(k.manifest.commands).toEqual({
+    fd: { install: 'cargo install fd-find' },
+    jq: { install: 'brew install jq' },
+    codegraph: { setup: 'codegraph install --yes --target claude,codex' },
+    rtk: { setup: 'rtk init -g\nrtk init -g --codex' },
+  })
+  const sh = k.install!.split('\n')
+  const at = (l: string) => sh.indexOf(l)
+  expect(k.install).not.toContain('fd-find ;;') // out of the managers' run
+  expect(at('echo "@@duckdock step jq"') + 1).toBe(at('command -v jq >/dev/null || { brew install jq'))
+  expect(at('echo "@@duckdock step fd"') + 1).toBe(at('command -v fd >/dev/null || { cargo install fd-find'))
+  expect(at('echo "@@duckdock step rtk"')).toBeGreaterThanOrEqual(0)
+  const setups = sh.slice(at('echo "@@duckdock step codegraph"'), -2)
+  expect(setups).toEqual([
+    'echo "@@duckdock step codegraph"',
+    'codegraph install --yes --target claude,codex || fail=1',
+    'echo "@@duckdock step rtk"',
+    'rtk init -g || fail=1',
+    'rtk init -g --codex || fail=1',
+  ])
+  expect(at('echo "@@duckdock step codegraph"')).toBeGreaterThan(sh.findLastIndex((l) => l.startsWith('command -v')))
+  expect(setupIn(kitTools(asKit(k).manifest), k.install)).toEqual(k.items)
+  // a setup alone makes an install.sh
+  expect(setupKit({ items: ['tmux'], commands: { tmux: { setup: 'tmux -V' } } }, 'x').install).toContain(
+    'tmux -V || fail=1',
+  )
+  const all = (Object.keys(SETUP_ITEMS) as SetupId[]).map(
+    (i) => `${installLine(i)}\n${setupLine(i, ['claude', 'codex', 'opencode', 'antigravity'])}`,
+  )
+  writeFileSync(join(dir, 'lines.sh'), all.join('\n'))
+  expect(Bun.spawnSync(['sh', '-n', join(dir, 'lines.sh')]).exitCode).toBe(0)
+})
+
+// Catches a changed install's `A && B` ungrouped behind the present check (`command -v jq || A && B`): B ran on a host
+// that has the tool.
+test('a present tool runs no part of its changed install', () => {
+  const bin = join(dir, 'present')
+  mkdirSync(bin)
+  for (const t of ['sh', 'touch']) symlinkSync(Bun.which(t)!, join(bin, t))
+  writeFileSync(join(bin, 'jq'), '#!/bin/sh\n')
+  chmodSync(join(bin, 'jq'), 0o755)
+  const install = setupKit(
+    { items: ['jq'], lib: true, commands: { jq: { install: 'touch a && touch b' } } },
+    'x',
+  ).install!
+  writeFileSync(join(bin, 'install.sh'), install)
+  const r = Bun.spawnSync(['sh', join(bin, 'install.sh')], { cwd: bin, env: { PATH: bin, HOME: bin } })
+  expect([r.exitCode, existsSync(join(bin, 'a')), existsSync(join(bin, 'b'))]).toEqual([0, false, false])
 })

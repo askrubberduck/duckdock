@@ -5,8 +5,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { installCmd, installResult, type Installable, SUDO_EXIT, updateCmd } from '../install-cmd.ts'
-import { type HostOp, KIT_LOG, OP_DONE, type Params, TERMINAL_MS, type ToolStatus } from '../protocol.ts'
-import { redactStream } from './redact.ts'
+import { type HostOp, KIT_LOG, type KitAsk, OP_DONE, type Params, TERMINAL_MS, type ToolStatus } from '../protocol.ts'
+import { limits } from './limits.ts'
+import { redactStream, secretLines } from './redact.ts'
 
 const BREW = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin']
 const INSTALL_MS = 30 * 60_000 // an install or update at most
@@ -27,7 +28,9 @@ export const kill = (pid: number) => {
   } catch {} // gone
 }
 
-// say: the op's log; lines: what to redact from it; group: the run's process groups, for a stop to kill.
+// say: the op's log; lines: what to redact from it; group: the run's process groups, for a stop to kill. pty: run it
+// in a pseudo-terminal, an installer's question to ask (a KitAsk and write, its answer's way in; null: it goes on);
+// password: sudo asked for one, and the run was killed.
 export type ExecOpts = {
   cwd: string
   env: Record<string, string>
@@ -35,11 +38,13 @@ export type ExecOpts = {
   say: (s: string) => void
   lines: () => [string, string][]
   group?: Set<number>
+  pty?: { ask: (a: KitAsk | null, write?: (s: string) => void) => void; password?: () => void }
 }
 // argv (its command by its path, sys), its output redacted to say, in its own process group: past ms the group is
 // killed. Its exit code (null: it could not start, or was killed).
 export async function exec(argv: string[], x: ExecOpts): Promise<number | null> {
   x.say(`$ ${argv.join(' ')}\n`)
+  if (x.pty) return execPty(argv, x, x.pty)
   const push = redactStream(x.lines, x.say)
   const bin = sys(argv[0]!)
   if (!bin) return (push(`${argv[0]}: not found\n`, true), null)
@@ -72,6 +77,127 @@ export async function exec(argv: string[], x: ExecOpts): Promise<number | null> 
     return null
   } finally {
     clearTimeout(timer)
+  }
+}
+
+// A complete escape sequence at an ESC (CSI, OSC, a two-character one); a read can cut one.
+const ESC_SEQ = /^\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]*[0-~])/
+const SUDO_ASK = /^\[sudo\] password for |^Password:\s*$/ // sudo's prompt, a question's last line
+const PROMPT_END = /[?:\])>›]\s*$/ // a prompt's end, on a line a CR redrew
+
+// exec in a pseudo-terminal: its output still for limits.askIdleMs while it lives, and its last line not ended (an
+// installer's `Continue? [y/N] `), is a question: ask gets its last lines (redacted) and the pty's write. New output
+// ends it (ask null). A line a CR redrew (a spinner) is no question unless it ends as a prompt; sudo's password
+// prompt is none either: the run is killed and password told. The log takes whole lines (a CR keeps a line's last
+// redraw); an answer is redacted from it as a secret is (secretLines). While it asks, ms waits and askMs runs:
+// unanswered for that long, the group is killed.
+async function execPty(argv: string[], x: ExecOpts, pty: NonNullable<ExecOpts['pty']>): Promise<number | null> {
+  let tail = ''
+  const said: [string, string][] = []
+  const lines = () => [...x.lines(), ...said]
+  const push = redactStream(lines, (s) => (x.say(s), (tail = (tail + s).slice(-4096))))
+  const bin = sys(argv[0]!)
+  if (!bin) return (push(`${argv[0]}: not found\n`, true), null)
+  let timer: Timer | undefined, idle: Timer | undefined, wait: Timer | undefined
+  let asking = false,
+    dead = false,
+    pid = 0
+  let carry = '', // an escape sequence or a CR that a read cut, for the next
+    open = '', // the line not ended yet
+    redrawn = false // a CR redrew open
+  let left = x.ms,
+    since = Date.now()
+  const arm = () => {
+    since = Date.now()
+    timer = setTimeout(() => {
+      x.say(`killed after ${x.ms / 60_000} min\n`)
+      kill(pid)
+    }, left)
+  }
+  const quiet = () => {
+    clearTimeout(wait)
+    if (!asking) return
+    asking = false
+    pty.ask(null)
+    if (!dead) arm()
+  }
+  const take = (d: string) => {
+    let s = carry + d
+    carry = ''
+    const e = s.lastIndexOf('\x1b')
+    if (e >= 0 && s.length - e < 256 && !ESC_SEQ.test(s.slice(e))) ((carry = s.slice(e)), (s = s.slice(0, e)))
+    if (s.endsWith('\r')) ((carry = `\r${carry}`), (s = s.slice(0, -1)))
+    const ls = (open + Bun.stripANSI(s).replaceAll('\r\n', '\n')).split('\n')
+    const last = ls.pop()!
+    redrawn = ls.length ? last.includes('\r') : redrawn || last.includes('\r')
+    open = last.slice(last.lastIndexOf('\r') + 1)
+    for (const l of ls) push(`${l.slice(l.lastIndexOf('\r') + 1)}\n`)
+    if (open.length > 4096) (push(open), (open = ''))
+  }
+  try {
+    const dec = new TextDecoder()
+    let eof!: () => void
+    const closed = new Promise<void>((r) => (eof = r))
+    const p = Bun.spawn([bin, ...argv.slice(1)], {
+      cwd: x.cwd,
+      env: { ...process.env, ...x.env, PATH: runPath(), NO_COLOR: '1', npm_config_progress: 'false' },
+      detached: true,
+      terminal: {
+        cols: 120,
+        rows: 40,
+        data(_, d) {
+          quiet()
+          take(dec.decode(d, { stream: true }))
+          clearTimeout(idle)
+          idle = setTimeout(question, limits.askIdleMs)
+        },
+        exit: () => eof(),
+      },
+    })
+    pid = p.pid
+    const question = () => {
+      const last = open.trim()
+      if (dead || p.exitCode !== null || p.signalCode || !last || (redrawn && !PROMPT_END.test(last))) return
+      if (SUDO_ASK.test(last)) {
+        dead = true
+        x.say(`\n${last}\nsudo wants a password; killed\n`)
+        pty.password?.()
+        return kill(pid)
+      }
+      // the open line redacted on its own: the log's stream keeps its hold
+      let q = ''
+      redactStream(lines, (s) => (q += s))(open, true)
+      clearTimeout(timer)
+      left -= Date.now() - since
+      asking = true
+      const text = (tail + q).split('\n').slice(-6).join('\n').trim()
+      pty.ask({ text, at: Date.now() }, (s) => {
+        said.push(...secretLines({ ANSWER: s.trimEnd() }))
+        p.terminal!.write(s)
+      })
+      wait = setTimeout(() => {
+        dead = true
+        x.say(`\nno answer in ${limits.askMs / 60_000} min; killed\n`)
+        kill(pid)
+      }, limits.askMs)
+    }
+    x.group?.add(p.pid)
+    arm()
+    void p.exited.finally(() => x.group?.delete(p.pid))
+    const code = await p.exited
+    // its last output: the pty's end, or a moment when a child it left holds the pty
+    await Promise.race([closed, Bun.sleep(200)])
+    p.terminal!.close()
+    push(open, true)
+    return p.signalCode ? null : code
+  } catch (e) {
+    push(`${(e as Error).message}\n`, true)
+    return null
+  } finally {
+    dead = true
+    quiet()
+    clearTimeout(timer)
+    clearTimeout(idle)
   }
 }
 

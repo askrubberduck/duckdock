@@ -2,6 +2,9 @@ import { KIT_AGENTS } from '../../agents.ts'
 import {
   addTake,
   agentPicks,
+  type CmdField,
+  cmdChanged,
+  cmdOf,
   draftParts,
   type KitDraft,
   kitPicks,
@@ -14,9 +17,11 @@ import {
   picksPaths,
   removeMcp,
   removePart,
+  resetCmd,
+  setCmd,
   textPath,
 } from '../../client/kit-edit.ts'
-import { setupKit } from '../../client/setup-kit.ts'
+import { type SetupId, setupKit } from '../../client/setup-kit.ts'
 import { t } from '../../i18n/index.ts'
 import { marketOfSource } from '../../marketplaces.ts'
 import type { AgentKind, KitShow, LibraryKit, Marketplace } from '../../protocol.ts'
@@ -115,9 +120,42 @@ export function openKitEdit(m: KitEditModel, x: KitEditDeps, up?: Pop) {
     box.open = new Set(box.open.has(k) ? [...box.open].filter((y) => y !== k) : [...box.open, k])
     redraw()
   }
+  // A tool's Install and Setup (enter on its row): i its install in a prompt, s its setup in $EDITOR, r both back to
+  // duckdock's. A change draws Tools again.
+  const cmds = (i: SetupId) =>
+    x.setPop((p) => {
+      const d = box.d
+      const line = (f: CmdField) =>
+        `${t(f === 'install' ? 'ke.t.inst' : 'ke.t.setup')}${cmdChanged(d, i, f) ? `  ${t('ke.t.changed')}` : ''}\n  ${cmdOf(d, i, f).replaceAll('\n', '\n  ') || t('ke.t.setupPh')}`
+      return {
+        k: 'choose',
+        at: x.clock(),
+        title: i,
+        text: [line('install'), line('setup'), '', t('ke.t.askNote')].join('\n'),
+        hint: t('tui.kits.cmdKeys'),
+        up: p ?? undefined,
+        opts: {
+          i: () =>
+            x.setPop((q) => ({
+              k: 'rename',
+              text: t('ke.t.inst'),
+              q: cmdOf(box.d, i, 'install'),
+              up: q ?? undefined,
+              save: async (v) => set((c) => setCmd(c, i, 'install', v)),
+            })),
+          s: () =>
+            void x.run(
+              x
+                .editor(cmdOf(box.d, i, 'setup'), `${i}-setup.sh`)
+                .then((v) => v !== null && set((c) => setCmd(c, i, 'setup', v))),
+            ),
+          r: () => set((c) => resetCmd(resetCmd(c, i, 'install'), i, 'setup')),
+        },
+      }
+    })
   const key = () => `${box.d.read}\0${box.ag}`
   const secRows = (s: Sec): Item[] => {
-    if (s === 'tools') return kitToolsItems({ d: box.d, open: box.open, name: m.kit.name }, { set, fold })
+    if (s === 'tools') return kitToolsItems({ d: box.d, open: box.open, name: m.kit.name }, { set, fold, cmds })
     if (s === 'parts') return kitPartsItems(cur(), { ...x, set })
     const k = key(),
       ag = box.ag

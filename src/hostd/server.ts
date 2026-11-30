@@ -1735,6 +1735,7 @@ export async function startServer(
     'kit.status': kits.status,
     'kit.resolve': kits.resolve,
     'kit.rerun': kits.rerun,
+    'kit.answer': kits.answer,
     'kit.capturable': kits.capturable,
     'kit.capture': kits.capture,
     'kit.marketplaces': markets['kit.marketplaces'],

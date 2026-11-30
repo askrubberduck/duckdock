@@ -937,6 +937,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                 rerun: kits.rerun,
                                                                 log: kits.log,
                                                                 term: kits.term,
+                                                                answer: kits.answer,
                                                                 fresh: kits.fresh,
                                                                 clock: Date.now,
                                                                 run,

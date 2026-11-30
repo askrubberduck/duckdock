@@ -12,6 +12,7 @@ import { t } from '../i18n/index.ts'
 import { encodeKit, readKit } from '../kit.ts'
 import { all, settle } from './factory-harness.tsx'
 import type { Checks } from './hostform.tsx'
+import { KitAsk } from './kit-ask.tsx'
 import { KitEditor } from './kit-editor.tsx'
 import { text } from './phone-harness.tsx'
 import { PrepHost } from './prep-host.tsx'
@@ -276,7 +277,12 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
   const enc = (s: string) => ({ data: new TextEncoder().encode(s), x: false })
   const bytes = encodeKit(
     new Map([
-      ['kit.toml', enc('name = "server-1-setup"\n[tools]\npkg = [{ name = "git" }, { name = "tmux" }]\n')],
+      [
+        'kit.toml',
+        enc(
+          'name = "server-1-setup"\n[tools]\npkg = [{ name = "git" }, { name = "tmux" }]\n[commands.codegraph]\nsetup = "codegraph install --yes --target claude"\n',
+        ),
+      ],
       ['install.sh', enc('true\n')],
     ]),
   )
@@ -388,15 +394,24 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
         ((rerun = true), void c.call('server-1', 'kit.rerun', { name: 'server-1-setup', script: false }))
     })
   })
-  for (let i = 0; i < 2000 && !toHost(); i++) (await settle(r, 5), sample())
+  // install.sh's codegraph setup asks (the mock as hostd's pty): its question under the run, a choice answers it
+  let asked = ''
+  const answer = async () => {
+    const q = find((e) => e.type === KitAsk)
+    if (!q || asked) return
+    asked = q.props.q.ask.text
+    await act(async () => q.props.send('global'))
+  }
+  for (let i = 0; i < 2000 && !toHost(); i++) (await settle(r, 5), sample(), await answer())
   off()
   expect(rerun).toBe(true)
+  expect(asked).toContain('(global/local)')
   expect(toHost()).toBeTruthy()
   const done = ['q', 'run', 'ok']
   expect(seen).toEqual({
     'pkg:git': done,
     'pkg:tmux': done,
-    'install.sh': ['run', 'ok'],
+    'install.sh': ['run', 'skip', 'run', 'ok'], // asks (warn) between
     'pkg:fd-find': done,
     'pkg:jq': done,
     'npm:@colbymchenry/codegraph': done,
@@ -405,6 +420,7 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
   expect(order).toEqual([
     'pkg:git',
     'pkg:tmux',
+    'install.sh',
     'install.sh',
     'pkg:fd-find',
     'pkg:jq',

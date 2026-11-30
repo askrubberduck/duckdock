@@ -5,12 +5,22 @@
 // library on no host; serve's kit-sync places what the library assigns.
 import { useRef, useState } from 'react'
 
-import { kitHostLook, kitRole, kitRow, kitSource, kitToolLook, kitToolsLine, kitWord } from '../client/kit-look.ts'
+import {
+  kitAsk,
+  kitHostLook,
+  kitRole,
+  kitRow,
+  kitSource,
+  kitToolLook,
+  kitToolsLine,
+  kitWord,
+} from '../client/kit-look.ts'
 import { kitActs, useKitReads } from '../client/kit-reads.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { type KitConflict, kitOn, type LibraryKit } from '../protocol.ts'
 import { KitApprove, KitLog } from './kit-approve.tsx'
+import { KitAsk } from './kit-ask.tsx'
 import { exportKit, KitEdit, KitImport } from './kit-new.tsx'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -257,8 +267,10 @@ export function KitsPage({
                         open={
                           k.name in hostOpen
                             ? hostOpen[k.name]
-                            : looks.find(({ host, l }) => l.k === 'conflicts' && kitOf(host, k.name)?.conflicts.length)
-                                ?.host
+                            : looks.find(
+                                ({ host, l }) =>
+                                  l.k === 'asks' || (l.k === 'conflicts' && kitOf(host, k.name)?.conflicts.length),
+                              )?.host
                         }
                         setOpen={(x) => setHostOpen((o) => ({ ...o, [k.name]: x }))}
                       >
@@ -308,11 +320,19 @@ export function KitsPage({
                                 {t('kits.place', { host: h.name })}
                               </button>
                             ) : undefined
+                          const q = mine && kitAsk(mine)
                           const conflicts = mine?.conflicts ?? []
                           const logs = !!mine && (!!mine.tools.length || !!mine.script)
                           const skipped = !!mine?.skipped.length
                           const body = (!!conflicts.length || logs || skipped || (pick && on)) && (
                             <>
+                              {q && (
+                                <KitAsk
+                                  q={q}
+                                  send={(text) => s.go(() => acts.answer(h.name, k.name, q.tool, q.ask.at, text))}
+                                  term={term && q.argv ? () => term(h.name, k.name, q.name, q.argv!) : undefined}
+                                />
+                              )}
                               {mine?.tools.map((x) => {
                                 const tl = kitToolLook(x)
                                 return (

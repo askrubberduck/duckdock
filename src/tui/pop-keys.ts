@@ -184,7 +184,11 @@ export function popKeys(m: PopKeysModel) {
     if (pop.k === 'rename') {
       if (id === 'escape') popBack(pop)
       else if (id === 'return') void run(pop.save(pop.q).then(() => setPop((m) => (m === pop ? (pop.up ?? null) : m)))) // back; a save that opened another popup keeps it
-      else return false // the input's
+      else if (pop.picks?.length && (id === 'left' || id === 'right')) {
+        const n = pop.picks.length,
+          i = pop.picks.indexOf(pop.q)
+        setPop({ ...pop, q: pop.picks[(i + (id === 'left' ? n - 1 : 1) + (i < 0 && id === 'left' ? 1 : 0)) % n]! })
+      } else return false // the input's
       return true
     }
     if (pop.k === 'tasks') {

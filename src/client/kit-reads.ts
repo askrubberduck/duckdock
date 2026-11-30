@@ -64,6 +64,9 @@ export const kitActs = (call: Client['call']) => ({
   approve: (name: string, exec: string) => call(src(), 'kit.approve', { name, exec }).then(() => lib(call)),
   rerun: (h: string, name: string, script: boolean) =>
     call(h, 'kit.rerun', { name, script }).finally(() => host(call, h)),
+  // text to what of the kit asks there (kitAsk's tool; none: its install.sh), at: the ask's (stale once it changed)
+  answer: (h: string, name: string, tool: string | undefined, at: number, text: string) =>
+    call(h, 'kit.answer', { name, ...(tool && { tool }), at, text }).finally(() => host(call, h)),
   resolve: (h: string, name: string, c: KitConflict, take: 'take' | 'keep') =>
     call(h, 'kit.resolve', { name, path: c.path, take, disk: c.disk, kit: c.kit }).finally(() => host(call, h)),
 })

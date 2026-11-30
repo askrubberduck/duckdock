@@ -974,6 +974,7 @@ export const PARAMS = {
     merge: z.array(str).max(20).optional(), // captured kits' tokens on this host (kit.capture, relayed): all of each
     plugins: kitManifest.shape.plugins, // kit.toml's [[plugins]], the whole list (absent: as it is)
     tools: kitManifest.shape.tools, // kit.toml's [tools], the whole table (absent: as it is)
+    commands: kitManifest.shape.commands, // kit.toml's [commands], the whole table (absent: as it is)
     put: z
       .array(P({ path: str, data: rule<string>('base64', isStr), x: bool.optional() }))
       .max(200)
@@ -988,6 +989,17 @@ export const PARAMS = {
   'kit.drop': P({ name: kitName }),
   'kit.status': P({}),
   'kit.rerun': P({ name: kitName, script: bool.optional() }),
+  // at: the ask's own (KitAsk.at), the one the human saw; text: one line, no control characters
+  'kit.answer': P({
+    name: kitName,
+    tool: str.optional(),
+    at: nonNeg,
+    text: rule<string>(
+      'a line of at most 1000 characters, no control characters',
+      // oxlint-disable-next-line no-control-regex
+      (v) => isStr(v) && v.length <= 1000 && !/[\x00-\x1f\x7f]/.test(v),
+    ),
+  }),
   'vault.list': P({}),
   'vault.set': P({
     kind: oneOf(['secret', 'file']),
