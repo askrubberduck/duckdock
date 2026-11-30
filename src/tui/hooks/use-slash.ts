@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { slashMatches, builtins, slashAt } from '../../app/slash.tsx'
-import { complete, mentionAt, pickMention, useMentions } from '../../client/complete.ts'
+import { complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/complete.ts'
 import { labsTyped } from '../../client/labs.ts'
 import { readLabs } from '../../client/prefs.ts'
 import { type Key, msg } from '../../client/store.ts'
@@ -19,6 +19,7 @@ import { type Prompts } from './use-prompts.ts'
 
 // The slash menu of the composer and the new-chat form: the agent's commands and duckdock's own; in the composer an @
 // or # word's candidates (client/complete.ts) in the same menu.
+const TAG_HL = 1 // the composer's tag highlights, as one ref
 const slashCache = new Map<Key, SlashCommand[]>() // shown while a fresh list loads
 type SlashModel = Pick<ChatForm, 'formPrompt'>
   & Pick<Nav, 'cur' | 'focus' | 'pop' | 'popRef'>
@@ -116,7 +117,35 @@ export function useSlash(m: SlashModel) {
   // The composer's @ or # word, as text and caret: state only while one is typed.
   const [ment, setMent] = useState<{ text: string; caret: number } | null>(null)
   const [mentShut, setMentShut] = useState<string | null>(null) // the word esc closed it at
-  const can = useMentions(call, cur?.host.name, cur?.session, !!ment)
+  const [tagged, setTagged] = useState(false) // the composer's text holds an @: its files and remote chats get read
+  const can = useMentions(call, cur?.host.name, cur?.session, !!ment || tagged)
+  const canRef = useRef(can)
+  canRef.current = can
+  // The tags hostd reads, as a ticket link looks (markup.link.label), set on the textarea itself: no render a key.
+  // A highlight counts the buffer's own cells (tabs, wide graphemes) without newlines.
+  function mark(shell: boolean) {
+    const ta = inputRef.current,
+      style = ta?.syntaxStyle?.getStyleId('markup.link.label'),
+      text = ta?.plainText ?? ''
+    if (!ta || style == null) return
+    ta.removeHighlightsByRef(TAG_HL)
+    if (shell || !canRef.current) return
+    const cells = (i: number) => ta.editBuffer.stringIndexToCellOffset(i) - (text.slice(0, i).match(/\n/g)?.length ?? 0)
+    for (const [a, b] of tagSpans(text, canRef.current))
+      ta.addHighlightByCharRange({ start: cells(a), end: cells(b), styleId: style, hlRef: TAG_HL })
+  }
+  // A new textarea (another chat or view: its initialValue fires no change, focus or not), or what the tags may name
+  // arrived (the files and remote reads, a chat's start): marked from its draft.
+  const seen = useRef<{ ta: unknown; key: string }>({ ta: null, key: '' })
+  useEffect(() => {
+    const ta = inputRef.current,
+      key = `${cur?.key}|${can ? [can.chats.length, can.remote.length, can.files.length, can.tickets.length] : ''}`
+    if (ta === seen.current.ta && key === seen.current.key) return
+    seen.current = { ta, key }
+    const d = (cur && drafts.current.get(cur.key)) ?? ''
+    setTagged(!isShell(d) && d.includes('@'))
+    mark(!cur || isShell(d))
+  })
   const mentionOf = (s: string, c: number) => {
     const w = mentionAt(s, c)
     return (
@@ -192,6 +221,8 @@ export function useSlash(m: SlashModel) {
     else setSlash(null)
     const c = ta ? caret(ta) : 0
     setMent(!shell && mentionAt(ta.plainText, c) ? { text: ta.plainText, caret: c } : null)
+    setTagged(!shell && ta.plainText.includes('@'))
+    mark(shell)
   }
 
   return { desc, offLab, unlisted, slashList, mentionList, mentionQ, slashKey, reslash }

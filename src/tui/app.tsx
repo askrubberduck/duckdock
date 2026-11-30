@@ -1178,6 +1178,7 @@ export function App({ deps }: { deps: AppDeps }) {
             reslash: slash.reslash,
             slashList: slash.slashList,
             mentionList: slash.mentionList,
+            syntax,
           }),
         }))(
           transcriptView({

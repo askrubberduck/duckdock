@@ -543,6 +543,7 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
     model: string | undefined
     slashRows: (max: number, w: number) => ReactNode
     quoteSel: string | null // a transcript selection: ^l, ^r take it
+    syntax: SyntaxStyle // its tag highlights' style (use-slash.ts)
   }
 // model, effort: what the chat runs, for its status line (transcriptView's).
 export function composerView(m: ComposerViewModel) {
@@ -582,6 +583,7 @@ export function composerView(m: ComposerViewModel) {
     slashErr,
     slashList,
     mentionList,
+    syntax,
     slashRows,
     submit,
     thePlan,
@@ -942,6 +944,7 @@ export function composerView(m: ComposerViewModel) {
               onContentChange={onText}
               onCursorChange={reslash}
               onSubmit={submit}
+              syntaxStyle={syntax}
               flexGrow={1}
               wrapMode="char"
               keyBindings={COMPOSER_KEYS}

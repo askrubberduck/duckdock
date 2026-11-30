@@ -3,7 +3,7 @@
 // while it is an @ or # word in a chat's composer, what it may name (client/complete.ts), in the same popup.
 import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 
-import { complete, mentionAt, pickMention, useMentions, type Mention } from '../client/complete.ts'
+import { complete, mentionAt, pickMention, tagSpans, useMentions, type Mention } from '../client/complete.ts'
 import { msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -101,7 +101,7 @@ export function useSlash(
   const list = (typing && shut !== at.q && slashMatches([...own, ...cmds], `/${at.q}`)) || []
   const c = Math.min(caret, text.length),
     word = ((w) => w && `${w.mark}${w.q}`)(chat && !at ? mentionAt(text, c) : null) || undefined
-  const can = useMentions(call, host, chat, !!word)
+  const can = useMentions(call, host, chat, !!word || text.includes('@')) // a tag typed or recalled: files to mark
   const comp = (can && word !== shut && complete(text, c, can)) || null,
     refs = comp?.items ?? []
   const pickRef = (m: Mention) => {
@@ -221,5 +221,5 @@ export function useSlash(
         </Popover>
       )
     )
-  return { popup, onKey, onSelect }
+  return { popup, onKey, onSelect, marks: can ? tagSpans(text, can) : [] }
 }

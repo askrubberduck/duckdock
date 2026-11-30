@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // The chat composer's @ completion on the mock, as App runs it (useSlash with its chat): `@ma` lists the project's chat
-// under its group head, Enter puts `@mallard ` in the text; `@src` lists the workspace's files (workspace.files).
+// under its group head, Enter puts `@mallard ` in the text, marked as a tag; `@src` lists the workspace's files
+// (workspace.files).
 import { afterEach, expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
@@ -23,13 +24,14 @@ test('@ in a chat composer: grouped candidates, Enter inserts the tag and a spac
   await until(() => !!chat())
   let popup: ReactNode = null,
     onKey: ReturnType<typeof useSlash>['onKey'] = () => false,
+    marks: ReturnType<typeof useSlash>['marks'] = [],
     text = '',
     type: (s: string) => void = () => {}
   function Host() {
     const [v, setV] = useState('')
     ;((text = v), (type = setV))
     const s = useSlash(c.call, host, { session: chat()!.id }, v, setV, chat())
-    ;((popup = s.popup), (onKey = s.onKey))
+    ;((popup = s.popup), (onKey = s.onKey), (marks = s.marks))
     return <text>composer</text>
   }
   const r = await act(() => testRender(<Host />, { width: 20, height: 2 }))
@@ -44,6 +46,7 @@ test('@ in a chat composer: grouped candidates, Enter inserts the tag and a spac
   await act(async () => void onKey(key_('Enter') as never))
   await draw()
   expect(text).toBe('ask @mallard ')
+  expect(marks).toEqual([[4, 12]])
   expect(popup).toBeFalsy()
 
   await act(async () => type('@src/l'))

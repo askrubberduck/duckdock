@@ -34,6 +34,20 @@ const canonical = (el: HTMLElement) =>
   [...el.childNodes].every((c, i, all) =>
     i === all.length - 1 ? isEnd(c) : c.nodeType === Node.TEXT_NODE || isShell(c),
   )
+// Offset i of e's text (as build leaves it) as a DOM point: in a text node, or beside a chip (inside one: after it).
+function point(e: HTMLElement, i: number): [Node, number] {
+  for (const c of e.childNodes) {
+    const n = c.nodeType === Node.TEXT_NODE ? c.nodeValue!.length : isShell(c) ? c.dataset.tag!.length : 0
+    if (isEnd(c)) return [e, [...e.childNodes].indexOf(c)]
+    if (i <= n && c.nodeType === Node.TEXT_NODE) return [c, i]
+    if (i < n) return [e, [...e.childNodes].indexOf(c) + 1]
+    i -= n
+  }
+  return [e, e.childNodes.length]
+}
+// The marked spans of every field, as the CSS custom highlight `tag`: it leaves the nodes, the caret and undo alone.
+const tagMarks = globalThis.CSS?.highlights ? new Highlight() : null
+if (tagMarks) CSS.highlights.set('tag', tagMarks)
 const pattern = (tags: string[]) =>
   tags.length ? new RegExp(tags.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null
 
@@ -41,6 +55,7 @@ export function ChipText({
   value,
   onChange,
   tags,
+  marks,
   chip,
   input,
   placeholder,
@@ -54,6 +69,7 @@ export function ChipText({
   value: string
   onChange: (v: string) => void
   tags: string[] // the live ones: drawn as chips; any other is text
+  marks?: readonly (readonly [number, number])[] // spans [from, to) of value to highlight (client/complete.ts tagSpans)
   chip: (tag: string) => ReactNode
   input: RefObject<TextBox | null>
   placeholder: string
@@ -85,19 +101,9 @@ export function ChipText({
     return [at(e, r.startContainer, r.startOffset), at(e, r.endContainer, r.endOffset)]
   }
   const select = (e: TextBox, from: number, to = from) => {
-    const point = (i: number): [Node, number] => {
-      for (const c of e.childNodes) {
-        const n = c.nodeType === Node.TEXT_NODE ? c.nodeValue!.length : isShell(c) ? c.dataset.tag!.length : 0
-        if (isEnd(c)) return [e, [...e.childNodes].indexOf(c)]
-        if (i <= n && c.nodeType === Node.TEXT_NODE) return [c, i]
-        if (i < n) return [e, [...e.childNodes].indexOf(c) + 1] // inside a chip: after it
-        i -= n
-      }
-      return [e, e.childNodes.length]
-    }
     const r = document.createRange()
-    r.setStart(...point(from))
-    r.setEnd(...point(to))
+    r.setStart(...point(e, from))
+    r.setEnd(...point(e, to))
     caret.current = to
     if (document.activeElement !== e) return
     const s = getSelection()!
@@ -142,6 +148,19 @@ export function ChipText({
     } else if (p !== null) select(e, p)
   }, [value, tagsKey])
   const drawn = useRef('')
+  const marksKey = marks?.join(' ') ?? ''
+  useLayoutEffect(() => {
+    const e = el.current
+    if (!e || !tagMarks || !marks?.length) return
+    const rs = marks.map(([a, b]) => {
+      const r = document.createRange()
+      r.setStart(...point(e, a))
+      r.setEnd(...point(e, b))
+      tagMarks.add(r)
+      return r
+    })
+    return () => rs.forEach((r) => tagMarks.delete(r))
+  }, [value, tagsKey, marksKey])
 
   const input_ = () => {
     const e = el.current
