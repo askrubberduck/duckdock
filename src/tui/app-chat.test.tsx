@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { appHarness, fresh, home, onPr42, PREFS_DIR } from './app-harness.tsx'
+import { C } from './views.tsx'
 
 // The TUI's chat and workspace views in-process (app-harness.tsx): the transcript's rows, the chat commands, the
 // ticket pin, drafts and the last-open chat; tabs, changes and the pointer in app-chat-{tabs,changes,pointer}. The demo's TUI opens on the chat "add request logging".
@@ -395,7 +396,7 @@ test('/btw shows a side question as a card out of the chat; d dismisses it', asy
 })
 
 // The composer's @ completion (client/complete.ts) in the slash menu's look: `@ma` lists the project's other chat by
-// its handle, Enter puts `@mallard ` in the text as plain text.
+// its handle, Enter puts `@mallard ` in the text as plain text, in a ticket link's colour.
 test('@ in the composer: the chats of the project, enter inserts the tag and a space', async () => {
   const h = await fresh()
   await h.keys('C-k')
@@ -409,4 +410,11 @@ test('@ in the composer: the chats of the project, enter inserts the tag and a s
   await h.until('the candidate', (s) => /› @mallard\s+\S/.test(s))
   await h.keys('Enter')
   await h.until('the tag in the text', (s) => s.includes('ask @mallard') && !s.includes('› @mallard'))
+  const link = [1, 3, 5].map((i) => parseInt(C.link.slice(i, i + 2), 16)).join()
+  const marked = async () =>
+    (await h.spans()).lines.some((l) =>
+      l.spans.some((c) => c.text.trim() === '@mallard' && c.fg.toInts().slice(0, 3).join() === link),
+    )
+  for (const end = performance.now() + 2000; performance.now() < end && !(await marked()); await Bun.sleep(10));
+  expect(await marked()).toBe(true)
 })

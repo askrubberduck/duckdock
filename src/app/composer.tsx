@@ -73,6 +73,7 @@ export function Composer({
           value={text}
           onChange={setText}
           tags={[...att.tags, ...quotes.tags]}
+          marks={slash.marks}
           chip={(s) => {
             const a = att.byTag(s),
               q = quotes.byTag(s),

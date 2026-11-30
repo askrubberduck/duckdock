@@ -3,7 +3,16 @@
 import { useEffect } from 'react'
 
 import { t } from '../i18n/index.ts'
-import { chatNames, fileTagsIn, liveIn, type BoardChat, type Session, type WorkspaceId } from '../protocol.ts'
+import {
+  chatNames,
+  fileTagsIn,
+  fileTagWords,
+  liveIn,
+  tagWords,
+  type BoardChat,
+  type Session,
+  type WorkspaceId,
+} from '../protocol.ts'
 import { duckLabel } from './ducks.ts'
 import { peekTickets, readHost, readKey, useDomainValue } from './scope.ts'
 import { state } from './store.ts'
@@ -19,6 +28,8 @@ export type MentionSrc = {
   tickets: readonly { key: string; title?: string }[]
 }
 const MAX = 12
+// A workspace file as its tag reads it whole (fileTagsIn): LICENSE as ./LICENSE.
+const fileTag = (f: string) => (/[/.]/.test(f) ? f : `./${f}`)
 
 // The @ or # word the caret is in, not after a word character, @ or # (tagsIn's boundary); from, to: its span.
 export function mentionAt(text: string, caret: number) {
@@ -57,9 +68,9 @@ export function complete(text: string, caret: number, src: MentionSrc) {
       ...(src.remote ?? [])
         .filter((r) => !names.has(r.handle ?? r.id) && has(r.handle, r.title, r.branch, r.host))
         .map((r) => chat(r.handle ?? r.id, [r.title, r.host && t('mention.host', { host: r.host })])),
-      // as hostd's file tag reads them whole (fileTagsIn): LICENSE as ./LICENSE; a path with other characters, none
+      // a path with other characters than a file tag's: none
       ...(src.files ?? [])
-        .map((f) => (/[/.]/.test(f) ? f : `./${f}`))
+        .map(fileTag)
         .filter((f) => f.toLowerCase().includes(q) && fileTagsIn(`@${f}`, names)[0] === f)
         .slice(0, MAX)
         .map((f): Mention => ({ label: `@${f}`, insert: `@${f}`, group: 'files', detail: '' })),
@@ -71,6 +82,24 @@ export function complete(text: string, caret: number, src: MentionSrc) {
 export function pickMention(text: string, w: { from: number; to: number }, m: Mention) {
   const head = `${text.slice(0, w.from)}${m.insert} `
   return { text: head + text.slice(w.to).replace(/^ /, ''), at: head.length }
+}
+
+// The spans [from, to) of text's tags that hostd reads at send (sessions-refs.ts), for the composers to highlight: a chat
+// of src or of another host (by id or handle; a local name wins), a ticket's key, a listed file of the workspace (./ or
+// not). None in a slash command (hostd sends it alone) or a shell line (session.shell). Not mirrored: hostd's cut at
+// SNAPSHOT_MAX tags, and a file past the workspace's listing (left unmarked).
+export function tagSpans(text: string, src: MentionSrc) {
+  if (/^(\/|!\S)/.test(text)) return []
+  const names = chatNames([...(src.remote ?? []), ...src.chats])
+  const span = (m: RegExpExecArray): [number, number] => [m.index, m.index + m[0].length]
+  const paths = Array.from(fileTagWords(text)).filter((m) => /[/.]/.test(m[1]!) && !names.has(m[1]!)), // fileTagsIn's rule
+    files = paths.length ? new Set((src.files ?? []).map(fileTag)) : null
+  return [
+    ...Array.from(tagWords(text))
+      .filter((m) => m[2] || names.has(m[1]!))
+      .map(span),
+    ...paths.filter((m) => files!.has(m[1]!) || files!.has(m[1]!.replace(/^\.\//, ''))).map(span),
+  ].sort((a, b) => a[0] - b[0])
 }
 
 // What a chat's message may name, as hostd reads it at send: its project's other live chats, the origin's on other

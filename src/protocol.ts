@@ -1294,12 +1294,12 @@ export const chatNames = (chats: readonly Pick<Session, 'id' | 'handle' | 'alias
 // Each tag word of text where it stands, as tagsIn reads it: m[1] the name of an @, m[2] the key of a #.
 export const tagWords = (text: string) =>
   text.matchAll(/(?<![\w@#])(?:@([\w-]+)|#([A-Za-z][A-Za-z0-9]*-\d+))(?![\w-])/g)
-// A message's @<relative path> tags as hostd reads them (sessions-refs.ts): word characters, . / and -, with a slash or
-// a dot, its trailing dots a sentence's; not a name of chats. Each once, in text order.
+// Each @<path> word of text where it stands: m[1] word characters, . / and -, its trailing dots a sentence's.
+export const fileTagWords = (text: string) => text.matchAll(/(?<![\w@#])@([\w./-]*[\w/-])/g)
+// A message's @<relative path> tags as hostd reads them (sessions-refs.ts): a fileTagWords path with a slash or a dot;
+// not a name of chats. Each once, in text order.
 export const fileTagsIn = (text: string, chats: ReadonlyMap<string, SessionId>) =>
-  [...new Set(Array.from(text.matchAll(/(?<![\w@#])@([\w./-]*[\w/-])/g), (m) => m[1]!))].filter(
-    (p) => /[/.]/.test(p) && !chats.has(p),
-  )
+  [...new Set(Array.from(fileTagWords(text), (m) => m[1]!))].filter((p) => /[/.]/.test(p) && !chats.has(p))
 // A post's tags as hostd reads them (sessions-board.ts), and the clients of a chat's feed_post (tools.ts): @<name> of
 // one of chats (chatNames: an id, a handle, a former one), @human, #KEY (upper-cased); each once, in text order.
 export function tagsIn(text: string, chats: ReadonlyMap<string, SessionId>): PostTag[] {

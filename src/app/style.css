@@ -2338,6 +2338,11 @@ html.phone .qm-hint:not(.important) {
   font: var(--text-md)/var(--lh-md) var(--font-sans);
   color: var(--fg);
 }
+/* A tag hostd reads (chip-text.tsx tagMarks): .tk's colour and underline, the text kept as typed */
+.composer .chip-text::highlight(tag) {
+  color: var(--accent-text);
+  text-decoration: underline dotted color-mix(in srgb, var(--accent-text) 50%, transparent);
+}
 .composer .chip-text[data-empty]::before {
   content: attr(data-placeholder);
   position: absolute;
