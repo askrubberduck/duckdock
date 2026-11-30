@@ -45,7 +45,7 @@ const p = await c.call<Project>('project.add', { path: (await moveRig()).src })
 await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
 // A chat in its own worktree whose agent ran a turn: its MCP server as hostd gave it.
 async function chat(branch: string, handle: string, title: string) {
-  const ws = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', branch })
+  const ws = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', branch, name: handle }) // no random breed: it would hold a handle
   const s = await c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
   await c.call('session.send', { session: s.id, text: 'hi' })
   await waitStatus(c, s.id, 'idle')
