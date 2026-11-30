@@ -865,18 +865,20 @@ export const OpenArtifact = createContext<((path: string) => void) | undefined>(
 
 // A document the agent published: its title, path and note; Open shows it in the panel. Its text is the agent's.
 function ArtifactCard({ e }: { e: Ev<'artifact'> }) {
-  const open = useContext(OpenArtifact)
+  const ctx = useContext(OpenArtifact)
   if (!lab('artifacts')) return null // the Labs' artifacts off: no card
+  const open = e.doc ? undefined : ctx // a Claude Doc (artifacts.html 2b) has no file: its Original alone
+  const said = t(e.doc ? 'chat.artifactDoc' : 'chat.artifact')
   return (
     <AskCard
       className="art-card"
       head={
         <>
-          {t('chat.artifact')} <b>{artName(e)}</b>
+          {said} <b>{artName(e)}</b>
         </>
       }
-      label={t('chat.artifact')}
-      aside={<span className="dim small mono trunc">{e.path}</span>}
+      label={said}
+      aside={<span className="dim small mono trunc">{e.doc ? 'claude.ai' : e.path}</span>}
       foot={
         (open || e.url) && (
           <>

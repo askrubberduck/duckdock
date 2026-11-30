@@ -138,6 +138,25 @@ export function planSoFar(json: string): string | null | undefined {
     return // not JSON the model would send (a raw control character): its tool_call shows it whole
   }
 }
+// A Claude Doc made through the claude.ai connector (artifacts.html 2b): its create or batch call, and its link in the
+// tool's answer (frame.artifactUrl). The title: the doc's name in the call.
+const CLAUDE_DOC_TOOL = /^mcp__claude_ai_Claude_Docs__(batch|create)$/
+// A batch that edits a doc (container.id, no create) makes none.
+export function claudeDocOf(name: string, input: unknown, output: string): { url: string; title?: string } | null {
+  const i = input as { container?: { create?: { name?: unknown } }; name?: unknown; title?: unknown } | null
+  if (name.endsWith('__batch') && !i?.container?.create) return null
+  let url: unknown
+  try {
+    // the answer: one JSON object, then the connector's prose for the agent
+    url = (JSON.parse(output.split('\n\n')[0]!) as { frame?: { artifactUrl?: unknown } }).frame?.artifactUrl
+  } catch {
+    return null
+  }
+  if (typeof url !== 'string' || !url.startsWith('https://claude.ai/artifact/')) return null
+  const title = [i?.container?.create?.name, i?.title, i?.name].find((x): x is string => typeof x === 'string' && !!x)
+  return { url, ...(title && { title: title.slice(0, 200) }) }
+}
+
 export function mapClaudeMessage(
   m: SDKMessage,
   cost: {
@@ -158,6 +177,7 @@ export function mapClaudeMessage(
     calls?: Map<string, unknown>
     todos?: Map<string, unknown>
     files?: Map<string, string>
+    docs?: Map<string, { name: string; input: unknown }> // a Claude Doc tool's call (CLAUDE_DOC_TOOL), till its result
     nested?: Set<string>
     progress?: Map<string, string>
     acc?: ReturnType<typeof claudeAcc>
@@ -263,6 +283,7 @@ export function mapClaudeMessage(
         if (b.name === 'TodoWrite' && !m.parent_tool_use_id)
           (cost.todos ??= new Map()).set(b.id, (b.input as { todos?: unknown })?.todos) // a subagent's own list is not the chat's
         if (b.name === 'Bash' || b.name === 'Agent' || b.name === 'Task') (cost.calls ??= new Map()).set(b.id, b.input)
+        if (CLAUDE_DOC_TOOL.test(b.name)) (cost.docs ??= new Map()).set(b.id, { name: b.name, input: b.input })
       }
     }
   } else if (m.type === 'user' && Array.isArray(m.message.content)) {
@@ -283,6 +304,12 @@ export function mapClaudeMessage(
         ...diff,
       })
       cost.files?.delete(b.tool_use_id)
+      // a Claude Doc it made: an artifact of its link (hostd drops it while the Labs' artifacts are off)
+      const call = cost.docs?.get(b.tool_use_id)
+      const doc = call && !b.is_error && claudeDocOf(call.name, call.input, stringify(b.content))
+      if (doc)
+        out.push({ type: 'artifact', path: doc.url, url: doc.url, doc: true, ...(doc.title && { title: doc.title }) })
+      cost.docs?.delete(b.tool_use_id)
       if (cost.todos?.has(b.tool_use_id)) {
         if (!b.is_error) out.push(...todosOf(cost.todos.get(b.tool_use_id)))
         cost.todos.delete(b.tool_use_id)

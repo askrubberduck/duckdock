@@ -75,7 +75,7 @@ export function useArtView(m: ArtViewModel) {
       q: '',
       idx: 0,
       title: t('panel.tab.artifacts'),
-      rows: artsItems({ arts }, { show, note: notify }),
+      rows: artsItems({ arts }, { show, note: notify, link: (url) => openLink(url, 'host', at.h.name) }),
     })
   }
   const closeArt = () => !!art && (setOpen(null), true)

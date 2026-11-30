@@ -952,7 +952,9 @@ export function WsInfo({
           wrapMode="none"
         >
           {'  '}
-          <span fg={a.kind === 'published' ? C.accentText : C.dim}>{a.kind === 'published' ? '●' : '○'}</span>{' '}
+          <span fg={a.kind === 'auto' ? C.dim : C.accentText}>
+            {a.kind === 'doc' ? '↗' : a.kind === 'published' ? '●' : '○'}
+          </span>{' '}
           {artName(a)}{' '}
           <span fg={C.dim}>
             {a.path} · {ago(Date.now() - a.at)}

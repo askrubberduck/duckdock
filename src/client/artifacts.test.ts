@@ -4,6 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, createElement } from 'react'
 
 import { asSessionId, asWorkspaceId } from '../ids.ts'
+import { mergeArtifacts } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { useArtifacts, watchFile } from './artifacts.ts'
 import { createMockClient } from './mock.ts'
@@ -103,3 +104,26 @@ test("an open text file goes stale with the agent's edits; a file read whole onl
     for (const off of offs) off()
   }
 }, 15_000)
+
+// workspace.artifacts' merge (protocol.ts, hostd's and the mock's) over a Claude Doc (artifacts.html 2b): the doc stays
+// as its link while no published file names it as its original; a copy published with that url takes its place.
+test('a Claude Doc is a link artifact till a published copy names it', () => {
+  const at = (ts: number) => ({ session: asSessionId('s'), seq: ts, ts })
+  const doc = {
+    e: {
+      type: 'artifact' as const,
+      path: 'https://claude.ai/artifact/x',
+      url: 'https://claude.ai/artifact/x',
+      doc: true as const,
+      title: 'Plan',
+      ...at(1),
+    },
+    session: asSessionId('s'),
+  }
+  const copy = {
+    e: { type: 'artifact' as const, path: 'docs/plan.md', url: 'https://claude.ai/artifact/x', ...at(2) },
+    session: asSessionId('s'),
+  }
+  expect(mergeArtifacts([], [doc]).map((a) => [a.kind, a.path])).toEqual([['doc', 'https://claude.ai/artifact/x']])
+  expect(mergeArtifacts([], [doc, copy]).map((a) => [a.kind, a.path])).toEqual([['published', 'docs/plan.md']])
+})

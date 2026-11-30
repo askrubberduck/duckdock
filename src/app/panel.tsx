@@ -36,7 +36,7 @@ import {
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { type Changes, ChangesList, type Confirm } from './changes.tsx'
-import { LinkHost, links, Markdown, OriginalLink } from './markdown.tsx'
+import { Link, LinkHost, links, Markdown, OriginalLink } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { prefs } from './prefs.ts'
 import { ReplyBox, type QuoteActs, SelPop } from './sel-pop.tsx'
@@ -336,32 +336,54 @@ function Artifacts({
       ) : !list.length ? (
         <Empty>{t('panel.noArtifacts')}</Empty>
       ) : (
-        list.map((a) => (
-          <button
-            key={a.path}
-            className="art-row"
-            title={a.note}
-            onClick={() => setOpen(a.path)}
-          >
-            <Icon
-              name="file"
-              size={14}
-            />
-            <span className="name trunc">{artName(a)}</span>
-            <span className="dim">{ago(Date.now() - a.at)}</span>
-            <span className="sub">
-              <span className={a.kind === 'published' ? 'art-mark' : undefined}>{t(`panel.artifact.${a.kind}`)}</span>
-              <span>·</span>
-              <span className="trunc">{a.path}</span>
-              {openThreads(threads, a.path) > 0 && (
-                <>
-                  <span>·</span>
-                  <span>{tn('thread.n', openThreads(threads, a.path))}</span>
-                </>
-              )}
-            </span>
-          </button>
-        ))
+        list.map((a) =>
+          a.kind === 'doc' ? (
+            // a Claude Doc (artifacts.html 2b): no file here, the row opens its link as any chat link
+            <Link
+              key={a.path}
+              href={a.path}
+              kind="host"
+              className="art-row"
+            >
+              <Icon
+                name="globe"
+                size={14}
+              />
+              <span className="name trunc">{artName(a)}</span>
+              <span className="dim">{ago(Date.now() - a.at)}</span>
+              <span className="sub">
+                <span className="art-mark">{t('panel.artifact.doc')}</span>
+                <span>·</span>
+                <span className="trunc">{a.path.replace(/^https:\/\//, '')}</span>
+              </span>
+            </Link>
+          ) : (
+            <button
+              key={a.path}
+              className="art-row"
+              title={a.note}
+              onClick={() => setOpen(a.path)}
+            >
+              <Icon
+                name="file"
+                size={14}
+              />
+              <span className="name trunc">{artName(a)}</span>
+              <span className="dim">{ago(Date.now() - a.at)}</span>
+              <span className="sub">
+                <span className={a.kind === 'published' ? 'art-mark' : undefined}>{t(`panel.artifact.${a.kind}`)}</span>
+                <span>·</span>
+                <span className="trunc">{a.path}</span>
+                {openThreads(threads, a.path) > 0 && (
+                  <>
+                    <span>·</span>
+                    <span>{tn('thread.n', openThreads(threads, a.path))}</span>
+                  </>
+                )}
+              </span>
+            </button>
+          ),
+        )
       )}
     </div>
   )

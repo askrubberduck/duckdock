@@ -1593,11 +1593,8 @@ export const Entry = memo(
             marginTop={1}
             wrapMode="none"
           >
-            <span fg={C.accentText}>▤</span> {t('chat.artifact')} <b>{artName(e)}</b>{' '}
-            <span fg={C.dim}>
-              {e.path}
-              {e.url ? ` · ${e.url}` : ''}
-            </span>
+            <span fg={C.accentText}>{e.doc ? '↗' : '▤'}</span> {t(e.doc ? 'chat.artifactDoc' : 'chat.artifact')}{' '}
+            <b>{artName(e)}</b> <span fg={C.dim}>{e.doc ? e.path : `${e.path}${e.url ? ` · ${e.url}` : ''}`}</span>
           </text>
         )
       case 'moved':
