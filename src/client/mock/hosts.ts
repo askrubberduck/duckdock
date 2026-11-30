@@ -42,7 +42,7 @@ import type {
   Trust,
 } from '../../protocol.ts'
 import { DEFAULT_REMOTE, HostError, hubJoins, hubLeaves, layoutOf, projectFeed, withCharge } from '../../protocol.ts'
-import { dockSettings, parse } from '../../settings-schema.ts'
+import { dockSettings, parse, quoted } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, mockInstall, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'
 import { MOCK_REMOTES } from './workspaces.ts'
@@ -283,7 +283,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'git.signing': () => ({ on: true, format: 'ssh', key: '~/.ssh/id_ed25519.pub' }),
     'project.setTrust': (host, p) => {
       const x = proj(host, p.project)
-      if (!TRUST_MODES.includes(p.mode)) throw new Error(`mode must be one of ${TRUST_MODES.join(', ')}`)
+      if (!TRUST_MODES.includes(p.mode)) throw new Error(`mode must be ${quoted(TRUST_MODES)}`)
       x.trustMode = p.mode
       recolor(host, x)
       relayout(host)
