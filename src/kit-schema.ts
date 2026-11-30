@@ -14,6 +14,11 @@ export const kitName = rule<string>(
   (v) => isStr(v) && KIT_NAME.test(v),
 )
 export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/
+// A vault file's name, as hostd's vault (vault.ts) and the mock check it: a path under ~/, no . or .. part.
+export function vaultFile(p: string) {
+  if (!/^~\/[^/]/.test(p) || p.split('/').some((x) => x === '..' || x === '.' || !x))
+    throw new Error(`${p}: a vault file is a path under ~/`)
+}
 const secretName = rule<string>(
   'a secret name: upper case letters, digits and _',
   (v) => isStr(v) && SECRET_NAME.test(v),

@@ -22,7 +22,7 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 
-import { SECRET_NAME, vaultJson } from '../kit-schema.ts'
+import { SECRET_NAME, vaultFile, vaultJson } from '../kit-schema.ts'
 import {
   HostError,
   type Params,
@@ -38,7 +38,6 @@ import { secretStore } from './settings.ts'
 
 type Entry = Omit<VaultEntry, 'sha256' | 'size'>
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex')
-const VAULT_PATH = /^~\/[^/]/
 
 export function createVault(o: {
   home: string // hostd's own home: no vault file goes in it
@@ -122,8 +121,7 @@ export function createVault(o: {
   }
   // A ~/ path's form: under ~/, no . or .. segment.
   function form(p: string) {
-    if (!VAULT_PATH.test(p) || p.split('/').some((x) => x === '..' || x === '.' || !x))
-      throw new Error(`${p}: a vault file is a path under ~/`)
+    vaultFile(p)
     return join(user(), p.slice(2))
   }
   // A ~/ path on this host, its parents checked: no link and nothing but dirs between $HOME and it, and none of them
