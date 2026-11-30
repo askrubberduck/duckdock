@@ -10372,6 +10372,17 @@ details.more[open] summary::after {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* a failed tool's cause under its row, whole: it is the one fact the human acts on */
+.kit-why {
+  color: var(--err);
+  margin: calc(-1 * var(--sp-1)) 0 var(--sp-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kit-installed > summary {
+  cursor: pointer;
+  margin: var(--sp-1) 0;
+}
 /* a pick of parts, a check each, the names under it (kit-edit.tsx PartPicker) */
 .kit-tree {
   list-style: none;

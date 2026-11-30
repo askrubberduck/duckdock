@@ -169,6 +169,27 @@ export function askChoices(text: string): [string, string][] {
   return alt ? alt[1]!.split('/').map((w) => [w, w]) : []
 }
 
+// A kit's tools on a host as its row shows them: each one not installed (it needs the human or still runs), then the
+// installed ones as one line of counts (installed: none, no line).
+export function kitToolSplit(tools: KitTool[]) {
+  const ok = tools.filter((x) => x.state === 'ok'),
+    plugins = ok.filter((x) => x.kind === 'plugin').length
+  return {
+    open: tools.filter((x) => x.state !== 'ok'),
+    ok,
+    installed: ok.length
+      ? t('kits.installed', {
+          what: [
+            ok.length > plugins && t('kits.nPrograms', { n: ok.length - plugins }),
+            plugins && t('kits.nPlugins', { n: plugins }),
+          ]
+            .filter(Boolean)
+            .join(', '),
+        })
+      : '',
+  }
+}
+
 // A kit's tool or its install.sh on a host (the wizard's kit rows, Settings › Kits' host row, the TUI's kits): its
 // word, its colour role, and its time: an ended install's as text, a running one's start for an Elapsed (from). A
 // plugin not installed waits for its agent's CLI on the host.

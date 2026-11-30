@@ -19,6 +19,7 @@ const vps: HostKit = {
   ...kit,
   files: 1,
   conflicts: [c],
+  shared: [],
   skipped: [],
   missingSecrets: [],
   instructions: false,

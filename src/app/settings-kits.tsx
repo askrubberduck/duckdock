@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 // Settings › Kits: the kit library on its source (kit.list, again on its kits notification) and each connected host's
 // kits (kit.status, again on that host's). A kit opens to its parts and its hosts: all, chosen ones, or none
-// (kit.assign); a conflict there takes the kit's file or keeps the host's (kit.resolve). Import puts a .ddkit in the
+// (kit.assign); a conflict there takes the kit's file or keeps the host's (kit.resolve); another kit's file is no
+// conflict, one line by that kit. Import puts a .ddkit in the
 // library on no host; serve's kit-sync places what the library assigns.
 import { useRef, useState } from 'react'
 
@@ -12,13 +13,14 @@ import {
   kitRow,
   kitSource,
   kitToolLook,
+  kitToolSplit,
   kitToolsLine,
   kitWord,
 } from '../client/kit-look.ts'
 import { kitActs, useKitReads } from '../client/kit-reads.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { type KitConflict, kitOn, type LibraryKit } from '../protocol.ts'
+import { type HostKit, type KitConflict, kitOn, type KitTool, type LibraryKit } from '../protocol.ts'
 import { KitApprove, KitLog } from './kit-approve.tsx'
 import { KitAsk } from './kit-ask.tsx'
 import { exportKit, KitEdit, KitImport } from './kit-new.tsx'
@@ -280,7 +282,8 @@ export function KitsPage({
                           // An off-line host reads off line, the kit there or not (kitRow still counts it as not here).
                           const shown: typeof l = h.connected ? l : { k: 'off' }
                           const pick = Array.isArray(k.hosts)
-                          // The slot, first match: a password, a failed run, a conflict, else placing it here.
+                          // The slot, first match: a password, a failed run, else placing it here. Conflicts: the row
+                          // opens on a click, its body has them.
                           const action =
                             l.k === 'password' && term && mine ? (
                               <button
@@ -305,13 +308,6 @@ export function KitsPage({
                               >
                                 {t('kits.rerun')}
                               </button>
-                            ) : l.k === 'conflicts' ? (
-                              <button
-                                className="sm"
-                                onClick={() => setHostOpen((o) => ({ ...o, [k.name]: h.name }))}
-                              >
-                                {t('kits.resolveRow')}
-                              </button>
                             ) : pick && !on ? (
                               <button
                                 className="sm"
@@ -324,7 +320,11 @@ export function KitsPage({
                           const conflicts = mine?.conflicts ?? []
                           const logs = !!mine && (!!mine.tools.length || !!mine.script)
                           const skipped = !!mine?.skipped.length
-                          const body = (!!conflicts.length || logs || skipped || (pick && on)) && (
+                          const body = (!!conflicts.length
+                            || logs
+                            || skipped
+                            || !!mine?.shared.length
+                            || (pick && on)) && (
                             <>
                               {q && (
                                 <KitAsk
@@ -333,26 +333,7 @@ export function KitsPage({
                                   term={term && q.argv ? () => term(h.name, k.name, q.name, q.argv!) : undefined}
                                 />
                               )}
-                              {mine?.tools.map((x) => {
-                                const tl = kitToolLook(x)
-                                return (
-                                  <div
-                                    key={`${x.kind}:${x.name}`}
-                                    className="kit-tool"
-                                  >
-                                    <span className="mono small">
-                                      {x.kind === 'plugin' && <span className="badge">{t('ke.plugin')}</span>} {x.name}
-                                    </span>
-                                    <ListStatus
-                                      role={tl.role}
-                                      word={tl.word}
-                                    />
-                                    <span className="dim small mono">
-                                      {tl.from !== undefined ? <Elapsed from={tl.from} /> : tl.time}
-                                    </span>
-                                  </div>
-                                )
-                              })}
+                              {mine && <HostTools mine={mine} />}
                               {/* off line: hostd cannot take a resolve, so its buttons wait */}
                               {conflicts.map((c) => (
                                 <div
@@ -361,16 +342,14 @@ export function KitsPage({
                                   data-conflict={c.path}
                                 >
                                   <span className="mono small">{c.path}</span>
-                                  <span className="dim small">{t(`kits.why.${c.reason}`, { kit: c.other ?? '' })}</span>
+                                  <span className="dim small">{t(`kits.why.${c.reason}`)}</span>
                                   <div className="ls-acts">
                                     <button
                                       className="sm"
                                       disabled={c.reason === 'link' || !h.connected}
                                       onClick={() => void resolve(h.name, k.name, c, 'keep')}
                                     >
-                                      {c.reason === 'kit'
-                                        ? t('kits.keepOther', { kit: c.other ?? '' })
-                                        : t('kits.keep')}
+                                      {t('kits.keep')}
                                     </button>
                                     <button
                                       className="sm primary"
@@ -524,6 +503,55 @@ export function KitsPage({
           close={() => setDrop(null)}
           act={() => s.go(() => acts.remove(drop))}
         />
+      )}
+    </>
+  )
+}
+
+// A host's kit tools in its open row: what needs the human or still runs first, each with a failure's cause; the files
+// another kit puts; then the installed ones folded into one line.
+function HostTools({ mine }: { mine: HostKit }) {
+  const split = kitToolSplit(mine.tools)
+  const row = (x: KitTool) => {
+    const tl = kitToolLook(x)
+    return (
+      <div key={`${x.kind}:${x.agent ?? ''}:${x.name}`}>
+        <div className="kit-tool">
+          <span className="mono small">
+            {x.kind === 'plugin' && (
+              <span className="badge">
+                {t('ke.plugin')}
+                {x.agent && ` · ${x.agent}`}
+              </span>
+            )}{' '}
+            {x.name}
+          </span>
+          <ListStatus
+            role={tl.role}
+            word={tl.word}
+          />
+          <span className="dim small mono">{tl.from !== undefined ? <Elapsed from={tl.from} /> : tl.time}</span>
+        </div>
+        {x.state === 'failed' && x.why && <div className="kit-why mono small">{x.why}</div>}
+      </div>
+    )
+  }
+  return (
+    <>
+      {split.open.map(row)}
+      {mine.shared.map((x) => (
+        <p
+          key={x.kit}
+          className="dim small"
+        >
+          {t('kits.shared', { n: x.files, kit: x.kit })}
+        </p>
+      ))}
+      {split.installed && (
+        <details className="kit-installed">
+          <summary className="dim small">{split.installed}</summary>
+          {split.ok.map(row)}
+        </details>
       )}
     </>
   )

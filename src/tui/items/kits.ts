@@ -5,6 +5,7 @@ import {
   kitRole,
   kitRow,
   kitToolLook,
+  kitToolSplit,
   kitToolsLine,
   kitWord,
   reviewText,
@@ -100,23 +101,31 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
               ]),
           ]
         : []),
-      // a line per tool this hostd installs or installed, or that is not there: its state and its time
-      ...per.flatMap(({ h, mine }) =>
-        (mine?.tools ?? [])
-          .filter((x) => x.state !== 'ok' || x.ms !== undefined)
-          .map((x): Cell[] => {
+      // per host: a line per tool not installed, its state, its time and a failure's cause; the files another kit puts;
+      // the installed ones as one line of counts
+      ...per.flatMap(({ h, mine }): Cell[][] => {
+        if (!mine) return []
+        const split = kitToolSplit(mine.tools)
+        return [
+          ...split.open.flatMap((x): Cell[][] => {
             const l = kitToolLook(x)
             return [
-              [`    ${h.name} ${x.name} `, C.dim],
-              [l.word, C[l.role]],
-              ...(l.from !== undefined
-                ? [[' ', C.dim, 'since', l.from] as Cell]
-                : l.time
-                  ? [[` ${l.time}`, C.dim] as Cell]
-                  : []),
+              [
+                [`    ${h.name} ${x.agent ? `${x.agent} ` : ''}${x.name} `, C.dim],
+                [l.word, C[l.role]],
+                ...(l.from !== undefined
+                  ? [[' ', C.dim, 'since', l.from] as Cell]
+                  : l.time
+                    ? [[` ${l.time}`, C.dim] as Cell]
+                    : []),
+              ],
+              ...(x.state === 'failed' && x.why ? [[[`      ${x.why}`, C.err] as Cell]] : []),
             ]
           }),
-      ),
+          ...mine.shared.map((x): Cell[] => [[`    ${h.name} ${t('kits.shared', { n: x.files, kit: x.kit })}`, C.dim]]),
+          ...(split.installed ? [[[`    ${h.name} ${split.installed}`, C.dim] as Cell]] : []),
+        ]
+      }),
       // a question: its last lines, the keys
       ...asks.flatMap(({ host, q }): Cell[][] => [
         [
@@ -155,7 +164,7 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
         at: a.clock(),
         text: conflicts
           .slice(0, 9)
-          .map((x, i) => `${i + 1} ${x.host} ${x.c.path}: ${t(`kits.why.${x.c.reason}`, { kit: x.c.other ?? '' })}`)
+          .map((x, i) => `${i + 1} ${x.host} ${x.c.path}: ${t(`kits.why.${x.c.reason}`)}`)
           .join('\n'),
         hint: t('tui.moveKeys'),
         up: m ?? undefined,
