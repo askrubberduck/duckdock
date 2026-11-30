@@ -80,10 +80,11 @@ export function useComposer(m: ComposerModel) {
   const [quotes, setQuotesState] = useState(new Map<Key, Quotes>())
   const quotesRef = useRef(quotes)
   const setQuotes = (k: Key, q: Quotes) => setQuotesState((quotesRef.current = new Map(quotesRef.current).set(k, q)))
-  function quoteIn(s: string, how: 'add' | 'reply') {
-    if (!cur) return
-    const k = cur.key,
-      q = quotesRef.current.get(k) ?? { added: [] }
+  // to: another chat's reply (an artifact's comment, use-art-view.ts); its composer is not the one on screen yet.
+  function quoteIn(s: string, how: 'add' | 'reply', to?: Key) {
+    const k = to ?? cur?.key
+    if (!k) return
+    const q = quotesRef.current.get(k) ?? { added: [] }
     focusOn('composer')
     if (how === 'reply') return setQuotes(k, { ...q, reply: s })
     const ta = inputRef.current

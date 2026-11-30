@@ -46,6 +46,7 @@ import {
   type ProjectId,
   type ProjectLayout,
   type SessionEvent,
+  type SessionId,
   type TrustMode,
 } from '../protocol.ts'
 import { chatActs } from './acts/chat.ts'
@@ -109,6 +110,7 @@ import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side
 import { subButton, subChat, subPane } from './panes/sub.tsx'
 import { focusComposer, phoneDoc, useDevice } from './phone.tsx'
 import { lastPref, prefs, setPrefs, type Prefs } from './prefs.ts'
+import type { QuoteActs } from './sel-pop.tsx'
 import { pushLang } from './settings-app.tsx'
 import type { SettingsTab } from './settings.tsx'
 import { startShared } from './shared.ts'
@@ -1161,6 +1163,16 @@ function App({ client }: { client: Client }) {
     composerEl,
   }
   const changesAndTermsActs: ChangesAndTermsActions = { comment, patchTab, closeTab, fileMenu, dots }
+  // An artifact's comment (artifacts.html step 4) goes to the chat that published it, else the open chat of its
+  // workspace; Add to chat only when that chat is the open one.
+  const artComment = (a: { session?: SessionId }): QuoteActs | undefined => {
+    if (!wsRow) return
+    const host = wsRow.host.name
+    const to = a.session ?? (cur?.session.workspace.id === wsRow.ws.id ? cur.session.id : undefined)
+    if (!to || !wsRow.host.sessions.some((s) => s.id === to)) return
+    const open = cur?.host.name === host && cur.session.id === to
+    return { ...(open && { add: quotes.add }), reply: (q, text) => replyQuote(q, text, { host, session: to }) }
+  }
   const sidePaneModel: SidePaneModel = {
     client,
     panel,
@@ -1191,6 +1203,7 @@ function App({ client }: { client: Client }) {
     setOverlay,
     setPanel,
     setArtifact,
+    artComment,
     closeSide: drawers.close,
     setTick,
     call,

@@ -3303,6 +3303,14 @@ html.phone .qm-hint:not(.important) {
   font: var(--text-xs)/var(--lh-xs) var(--font-mono);
   white-space: pre;
 }
+/* the viewer under an artifact's selection popup (sel-pop.tsx): the fileview's rest */
+.viewer-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
 .viewer-frame {
   flex: 1;
   min-height: 0;

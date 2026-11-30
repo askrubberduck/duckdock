@@ -24,7 +24,7 @@ type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop'>
     'baseStep' | 'file' | 'filePathRef' | 'files' | 'order' | 'setAsTree' | 'setDiffTick' | 'toggleFold' | 'turnStep'
   >
   & Pick<Away, 'suspended'>
-  & Pick<ArtView, 'openArts'>
+  & Pick<ArtView, 'commentArt' | 'openArts'>
   & Pick<Board, 'openBoard'>
   & Pick<Devices, 'refreshDevices'>
   & Pick<TicketOps, 'showTicket'>
@@ -47,6 +47,7 @@ export function wsActs(m: WsActsModel) {
     gitOp,
     moveWs,
     openBoard,
+    commentArt,
     openArts,
     openChecks,
     openForm,
@@ -119,6 +120,7 @@ export function wsActs(m: WsActsModel) {
       )
     },
     arts: () => openArts(), // the workspace's artifacts (use-art-view.ts)
+    artComment: () => commentArt(), // the open artifact's (use-art-view.ts)
     factory: () => setPop({ k: 'menu', kind: 'factory', q: '', idx: 0 }),
     board: () => (at && readLabs().includes('board') ? openBoard(at.h.name, at.p.id) : false),
     labs: () => setPop({ k: 'menu', kind: 'labs', q: '', idx: 1 }),

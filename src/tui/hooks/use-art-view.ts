@@ -1,24 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { watchFile } from '../../client/artifacts.ts'
-import { notify } from '../../client/store.ts'
+import { artQuote } from '../../client/quotes.ts'
+import { key as chatKey, notify } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type Artifact, type FileContent } from '../../protocol.ts'
 import { artsItems } from '../items/arts.ts'
 import { run } from '../nav.ts'
+import { type Composer } from './use-composer.ts'
 import { type Nav } from './use-nav.ts'
 
-type ArtViewModel = Pick<Nav, 'at' | 'setFocus' | 'setPop' | 'view'> & {
-  call: Client['call']
-  client: Client
-  arts?: Artifact[]
-  on: boolean // the Labs' artifacts
-}
+type ArtViewModel = Pick<Nav, 'at' | 'cur' | 'pickChat' | 'setFocus' | 'setPop' | 'view'>
+  & Pick<Composer, 'quoteIn'> & {
+    call: Client['call']
+    client: Client
+    arts?: Artifact[]
+    on: boolean // the Labs' artifacts
+  }
 // An artifact in the workspace view (artifacts.html, TUI): o lists the workspace's, enter reads one (workspace.read)
 // into the main view, esc goes back to the workspace's info. Another workspace or view closes it.
 export function useArtView(m: ArtViewModel) {
-  const { arts, at, call, client, on, setFocus, setPop, view } = m
+  const { arts, at, call, client, cur, on, pickChat, quoteIn, setFocus, setPop, view } = m
   const [open, setOpen] = useState<{ key: string; file: FileContent } | null>(null)
   const key = at?.w && view === 'ws' ? `${at.h.name}/${at.w.id}` : ''
   const keyRef = useRef(key)
@@ -71,6 +74,18 @@ export function useArtView(m: ArtViewModel) {
     })
   }
   const closeArt = () => !!art && (setOpen(null), true)
-  return { art, openArts, closeArt }
+  // q on the open one (artifacts.html step 4): its chat's composer, the path quoted as a reply; the chat that published
+  // it, else this workspace's open chat.
+  const commentArt = () => {
+    if (!art || !at?.w) return false
+    const host = at.h.name
+    const to =
+      arts?.find((a) => a.path === art.path)?.session
+      ?? (cur?.host.name === host && cur.session.workspace.id === at.w.id ? cur.session.id : undefined)
+    if (!to || !at.h.sessions.some((s) => s.id === to)) return void notify(t('tui.artNoChat'))
+    pickChat(chatKey(host, to))
+    quoteIn(artQuote(art.path), 'reply', chatKey(host, to))
+  }
+  return { art, openArts, closeArt, commentArt }
 }
 export type ArtView = ReturnType<typeof useArtView>

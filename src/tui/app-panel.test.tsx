@@ -90,6 +90,18 @@ test("a published document: a line in its chat, a row of the workspace's artifac
     (s) => s.includes('README.md · ') && s.includes('mock contents of README.md'),
   )
   expect(h.calls.some(([, m, p]) => m === 'workspace.read' && (p as { path: string }).path === 'README.md')).toBe(true)
-  await h.keys('Escape')
-  await h.until('the info again', (s) => !s.includes('mock contents of README.md') && s.includes('Artifacts'))
+  // q: a comment in the chat that published it, its path quoted as the reply (artifacts.html step 4)
+  await h.keys('q')
+  await h.until(
+    'the reply quote',
+    (s) => /[│┃▎] *README\.md *[│┃]?$/m.test(s) && !s.includes('mock contents of README.md'),
+  )
+  await h.type('add a usage example')
+  await h.keys('Enter')
+  await h.until('the comment sent', () =>
+    h.calls.some(
+      ([, m, p]) => m === 'session.send' && (p as { text: string }).text === '> README.md\n\nadd a usage example',
+    ),
+  )
+  expect(h.calls.find(([, m]) => m === 'session.send')?.[2]).toMatchObject({ session: 'a3f9' })
 })
