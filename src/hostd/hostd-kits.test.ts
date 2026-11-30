@@ -282,6 +282,46 @@ test('install.sh runs once per text, with the kit as its folder; kit.rerun runs 
   expect(readFileSync(mark, 'utf8')).toBe('x\nx\ny\n')
 })
 
+// Catches an answer echoed into the log, an answer to a question asked since (at), and sudo's password typed into
+// a plain input.
+test('install.sh that asks waits for kit.answer in its pty, with its step; unanswered past askMs it fails', async () => {
+  const { limits } = await import('./limits.ts')
+  const was = { askIdleMs: limits.askIdleMs, askMs: limits.askMs }
+  Object.assign(limits, { askIdleMs: 150, askMs: 1500 })
+  try {
+    const { c, send } = await rig()
+    const { until } = await import('./hostd-harness.ts')
+    const st = async () => (await c.call<any>('kit.status')).kits[0]
+    const ask = 'echo "@@duckdock step codegraph"; printf "Continue? [y/N] "; read a; test "$a" = yes-please'
+    await send(kit({ ...SKILL, 'install.sh': ask }))
+    await until(async () => (await st()).script?.state === 'asks')
+    const s = (await st()).script
+    expect(s.step).toBe('codegraph')
+    expect(s.ask.text).toBe('Continue? [y/N]')
+    // a tool's answer when install.sh asks: nothing of that asks
+    const at = s.ask.at
+    await expect(c.call('kit.answer', { name: 'vk-base', tool: 'pkg:jq', at, text: 'y' })).rejects.toThrow('asks now')
+    await expect(c.call('kit.answer', { name: 'vk-base', at: at + 1, text: 'y' })).rejects.toThrow('asks now')
+    await c.call('kit.answer', { name: 'vk-base', at, text: 'yes-please' })
+    await until(async () => (await st()).script?.state === 'ok')
+    const log = (await c.call<{ text: string }>('kit.log', { name: 'vk-base' })).text
+    expect(log).not.toContain('@@duckdock')
+    expect(log).not.toContain('yes-please')
+    await expect(c.call('kit.answer', { name: 'vk-base', at, text: 'y' })).rejects.toThrow('asks now')
+
+    await send(kit({ ...SKILL, 'install.sh': `${ask} # v2` }))
+    await until(async () => (await st()).script?.state === 'asks')
+    await until(async () => (await st()).script?.state === 'failed')
+    expect((await c.call<{ text: string }>('kit.log', { name: 'vk-base' })).text).toContain('no answer in')
+
+    await send(kit({ ...SKILL, 'install.sh': 'printf "[sudo] password for vk: "; read a' }))
+    await until(async () => (await st()).script?.state === 'failed')
+    expect((await c.call<{ text: string }>('kit.log', { name: 'vk-base' })).text).toContain('sudo wants a password')
+  } finally {
+    Object.assign(limits, was)
+  }
+})
+
 test("a binary is placed in ~/.local/bin only with its sha256; a file not the kit's there is a conflict", async () => {
   const { c, user, send } = await rig()
   const body = new TextEncoder().encode('#!/bin/sh\necho hi\n')

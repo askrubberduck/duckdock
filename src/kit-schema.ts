@@ -99,6 +99,15 @@ export const kitManifest = z.strictObject(
       .optional(),
     mcp: z.record(mcpName, kitMcp, TABLE).optional(),
     plugins: z.array(kitPlugin, { error: 'a list of plugins' }).max(100).optional(),
+    // The editor's command lines by setup item (src/client/setup-kit.ts): install in place of duckdock's, setup after
+    // it. install.sh is made from them; they are kept here so the editor shows them again.
+    commands: z
+      .record(
+        rule<string>('a setup item', (k) => isStr(k) && /^[a-z0-9][a-z0-9-]{0,40}$/.test(k)),
+        z.strictObject({ install: upTo(2000).optional(), setup: upTo(4000).optional() }, TABLE),
+        TABLE,
+      )
+      .optional(),
   },
   TABLE,
 )

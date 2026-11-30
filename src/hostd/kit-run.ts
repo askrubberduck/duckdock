@@ -5,6 +5,9 @@
 // stop is unknown at the next start, and only kit.rerun runs it again. Output goes through redactStream into a log
 // of the last KIT_LOG bytes per kit. A run is an op of the host's one queue (hostd/host-ops.ts): it waits behind an
 // install, and a long npm or apt keeps the next apply waiting meanwhile.
+// Installs and install.sh run in a pty (host-ops.ts exec): one that waits for an answer is asks (KitAsk) till new
+// output, and kit.answer writes the human's line to it. install.sh says the setup item it runs now (KitScript.step) by
+// a line of its own output, `echo "@@duckdock step <id>"`: such lines set step and stay out of the log.
 import type { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import {
@@ -25,7 +28,15 @@ import { dirname, join } from 'node:path'
 import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
 import { MANAGERS, type Manager, npmArgv, pkgArgv, pkgTermArgv } from '../install-argv.ts'
 import { type Kit, sha256 } from '../kit.ts'
-import { type AgentKind, KIT_LOG, type KitScript, type KitTool } from '../protocol.ts'
+import {
+  type AgentKind,
+  HostError,
+  KIT_LOG,
+  type KitAsk,
+  type KitScript,
+  type KitTool,
+  type Params,
+} from '../protocol.ts'
 import { binDir, exec as run, kill, runPath, sys, userHome as user } from './host-ops.ts'
 import type { Marketplaces } from './marketplaces.ts'
 import { table } from './schema.ts'
@@ -37,17 +48,19 @@ const SCRIPT_MS = 30 * 60_000 // install.sh at most
 // A tool's key in a run's states: a plugin's by its agent too (claude's and codex's askrubberduck@askrubberduck).
 const keyOf = (x: Pick<KitTool, 'kind' | 'name' | 'agent'>) =>
   x.agent ? `${x.kind}:${x.agent}:${x.name}` : `${x.kind}:${x.name}`
+// install.sh's step line (the module's head), at a line's start in its output.
+const STEP = /^@@duckdock step ([a-z0-9-]+)\r?(?:\n|$)/gm
 
 // A tool's state, the first rule that matches. host: what is on the host (ok, missing, conflict); run: what this hostd's
 // runs keep of it (none: no run touched it).
-//   1. a run holds it (queued, running): the run's. An installer can put the command there before it ends.
+//   1. a run holds it (queued, running, asks): the run's. An installer can put the command there before it ends.
 //   2. the last run failed it: failed, till a new run clears it. A command there does not undo a failed install
 //      (npm's bin, then its postinstall failed).
 //   3. on the host: ok, with the last run's install time if a run installed it.
 //   4. the last run wants an admin's password for it: that, till it is on the host (the human installs it in a terminal).
 //   5. else what is on the host: missing, conflict.
 export function toolLook(host: KitTool, run: KitTool | undefined): KitTool {
-  if (run?.state === 'queued' || run?.state === 'running') return run
+  if (run?.state === 'queued' || run?.state === 'running' || run?.state === 'asks') return run
   if (run?.state === 'failed') return run
   if (host.state === 'ok') return run?.state === 'ok' ? run : host
   if (run?.state === 'password') return run
@@ -110,8 +123,13 @@ export function createKitRun(o: {
     (process.platform === 'darwin' ? (['brew'] as const) : MANAGERS).find((m) => sys(m)) ?? null
   const live = new Map<string, Set<number>>() // by kit: its runs' process groups, for a drop to stop
   const root = () => process.getuid?.() === 0
+  // by kit: its run that asks now (tool: its kind:name, none: install.sh's), and the way to its pty
+  const asking = new Map<string, { tool?: string; at: number; write: (s: string) => void }>()
+  const scripts = new Map<string, Pick<KitScript, 'step' | 'ask'>>() // by kit: its install.sh's run now
 
   // argv to the kit's log, its process group the kit's (a drop kills it). Its exit code (null: not started, or killed).
+  // ask: it runs in a pty, and its question goes there (tool: whose, for kit.answer; password: sudo asked for one).
+  // out: its log's text first.
   const exec = (
     kit: string,
     argv: string[],
@@ -119,15 +137,40 @@ export function createKitRun(o: {
     env: Record<string, string>,
     secrets: Record<string, string>,
     ms: number,
+    ask?: { tool?: string; to: (a: KitAsk | null) => void; password?: () => void; out?: (s: string) => string },
   ) =>
     run(argv, {
       cwd,
       env,
       ms,
-      say: (s) => say(kit, s),
+      say: (s) => say(kit, ask?.out ? ask.out(s) : s),
       lines: () => o.lines(secrets),
       group: live.get(kit) ?? (live.set(kit, new Set()), live.get(kit)!),
+      ...(ask && {
+        pty: {
+          ask: (a, write) => {
+            if (a && write) asking.set(kit, { ...(ask.tool && { tool: ask.tool }), at: a.at, write })
+            else asking.delete(kit)
+            ask.to(a)
+          },
+          ...(ask.password && { password: ask.password }),
+        },
+      }),
     })
+  // A tool's run in a pty: asks while it waits (argv: its run in a terminal there), running again on its output. pw:
+  // sudo asked for a password; its end is password then (end).
+  const askOf = (name: string, x: KitTool, argv: string[]) => {
+    const a = {
+      tool: `${x.kind}:${x.name}`,
+      argv,
+      pw: false,
+      to: (q: KitAsk | null) => mark(name, q ? { ...x, state: 'asks', ask: q, argv: a.argv } : x),
+      password: () => void (a.pw = true),
+    }
+    return a
+  }
+  const end = (name: string, x: KitTool, a: ReturnType<typeof askOf>, ok: boolean) =>
+    mark(name, a.pw ? { ...x, state: 'password', argv: a.argv } : { ...x, state: ok ? 'ok' : 'failed' })
 
   const binPlatform = () => `${process.platform}-${process.arch}`
   // A file's sha256, read again only when its stat changed: a status reads every kit binary.
@@ -230,14 +273,23 @@ export function createKitRun(o: {
       })),
     ].map(pick)
   }
-  // A tool's new state: running takes its start (at), an end its time (ms). Each but queued goes to the clients at
-  // once: an end shows before the next tool starts.
+  // A tool's new state: running takes its start (at; one that asked keeps it), an end its time (ms). Each but queued
+  // goes to the clients at once: an end shows before the next tool starts.
   const mark = (name: string, x: KitTool) => {
     const m = busy.get(name) ?? (busy.set(name, new Map()), busy.get(name)!)
     const key = keyOf(x),
-      at = m.get(key)?.at,
+      was = m.get(key),
+      at = was?.at,
       now = Date.now()
-    m.set(key, x.state === 'running' ? { ...x, at: now } : x.state === 'queued' || !at ? x : { ...x, at, ms: now - at })
+    const on = (s?: KitTool['state']) => s === 'running' || s === 'asks'
+    m.set(
+      key,
+      on(x.state)
+        ? { ...x, at: on(was?.state) ? at : now }
+        : x.state === 'queued' || !at
+          ? x
+          : { ...x, at, ms: now - at },
+    )
     if (x.state !== 'queued') o.changed()
   }
 
@@ -286,9 +338,10 @@ export function createKitRun(o: {
         continue
       }
       let ok = true
+      const a = askOf(name, x, pkgTermArgv(m, p.name))
       for (const argv of pkgArgv(m, p.name, { root: root(), hidden: true }))
-        if ((await exec(name, argv, user(), env.env, env.secrets, PKG_MS)) !== 0) ok = false
-      mark(name, { ...x, state: ok && has(p.cmd ?? p.name) ? 'ok' : 'failed' })
+        if (!a.pw && (await exec(name, argv, user(), env.env, env.secrets, PKG_MS, a)) !== 0) ok = false
+      end(name, x, a, ok && has(p.cmd ?? p.name))
     }
     for (const p of t.npm ?? []) {
       if (has(p.cmd ?? p.name) && !retry.has(`npm:${p.name}`)) {
@@ -297,10 +350,11 @@ export function createKitRun(o: {
       }
       const x: KitTool = { kind: 'npm', name: p.name, state: 'running' }
       mark(name, x)
+      const a = askOf(name, x, npmArgv(p.name))
       const code = sys('npm')
-        ? await exec(name, npmArgv(p.name), user(), env.env, env.secrets, PKG_MS)
+        ? await exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a)
         : (say(name, 'no npm here\n'), 1)
-      mark(name, { ...x, state: code === 0 && has(p.cmd ?? p.name) ? 'ok' : 'failed' })
+      end(name, x, a, code === 0 && has(p.cmd ?? p.name))
     }
     for (const b of t.bin ?? []) {
       const s = binState(name, b).state
@@ -326,7 +380,11 @@ export function createKitRun(o: {
       }
       mark(name, x)
       const tr: NonNullable<AgentTraits['plugins']> = AGENT_TRAITS[p.agent].plugins!
-      const step = (argv: string[]) => exec(name, [cli, ...argv.slice(1)], user(), env.env, env.secrets, PKG_MS)
+      const a = askOf(name, x, [cli])
+      const step = (argv: string[]) => (
+        (a.argv = [cli, ...argv.slice(1)]),
+        exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a)
+      )
       let ok = true
       if (tr.add && p.source && !(await o.plugins.connected(p.agent)).some((m) => m.name === p.marketplace))
         ok = (await step([...tr.add, p.source])) === 0
@@ -338,9 +396,9 @@ export function createKitRun(o: {
               .then((x) => x.dir)
               .catch((e: Error) => (say(name, `${e.message}\n`), null))
           : x.name
-      ok = !!target && (await step([...tr.install, target])) === 0
+      ok = !!target && !a.pw && (await step([...tr.install, target])) === 0
       await o.plugins.refresh(p.agent)
-      mark(name, { ...x, state: ok && o.plugins.present(p.agent, p.name, p.marketplace) ? 'ok' : 'failed' })
+      end(name, x, a, ok && o.plugins.present(p.agent, p.name, p.marketplace))
     }
     // A binary that left the kit, unchanged since it wrote it: gone.
     for (const r of q.bins.all(name)) if (!(t.bin ?? []).some((b) => b.name === r.name)) dropBin(r)
@@ -367,7 +425,18 @@ export function createKitRun(o: {
     q.setRun.run(name, sha, 'running', null, Date.now())
     o.changed()
     const env = o.env(kit.manifest.secrets ?? [])
-    const code = await exec(name, ['sh', 'install.sh'], dir, env.env, env.secrets, SCRIPT_MS)
+    const now: Pick<KitScript, 'step' | 'ask'> = {}
+    scripts.set(name, now)
+    // ponytail: a step line split across two of redactStream's chunks stays in the log; echo writes it whole
+    const out = (s: string) => s.replace(STEP, (_, id: string) => ((now.step = id), o.changed(), ''))
+    const code = await exec(name, ['sh', 'install.sh'], dir, env.env, env.secrets, SCRIPT_MS, {
+      to: (a) => {
+        if (a) now.ask = { ...a, text: a.text.replace(STEP, '').trim() }
+        else delete now.ask
+        o.changed()
+      },
+      out,
+    }).finally(() => scripts.delete(name))
     q.setRun.run(name, sha, code === 0 ? 'ok' : 'failed', code, Date.now())
     say(name, `install.sh exited ${code}\n`)
   }
@@ -384,7 +453,11 @@ export function createKitRun(o: {
       await install(name, kit, retry).catch((e: unknown) => {
         busy
           .get(name)
-          ?.forEach((x) => (x.state === 'queued' || x.state === 'running') && mark(name, { ...x, state: 'failed' }))
+          ?.forEach(
+            (x) =>
+              (x.state === 'queued' || x.state === 'running' || x.state === 'asks')
+              && mark(name, { ...x, state: 'failed' }),
+          )
         throw e
       })
       // install.sh after its tools only: one that is not there yet waits (the terminal's rerun runs it then). A plugin
@@ -403,8 +476,25 @@ export function createKitRun(o: {
         r = f ? q.run.get(name) : null
       return {
         tools: toolsOf(name, kit),
-        ...(r && r.sha === sha256(f!.data) && { script: { state: r.state, code: r.code, at: r.at } }),
+        ...(r
+          && r.sha === sha256(f!.data) && {
+            script: ((now) => ({
+              state: r.state === 'running' && now?.ask ? 'asks' : r.state,
+              code: r.code,
+              at: r.at,
+              ...(r.state === 'running' && now),
+            }))(scripts.get(name)),
+          }),
       }
+    },
+    // kit.answer: the human's line to the kit's run that asks (protocol.ts).
+    answer: (p: Params<'kit.answer'>) => {
+      const a = asking.get(p.name)
+      if (!a || a.tool !== p.tool || a.at !== p.at)
+        throw new HostError('stale', `nothing of ${p.name} asks now; look again`)
+      asking.delete(p.name)
+      a.write(`${p.text}\n`)
+      return {}
     },
     log: (name: string) => logs.get(name) ?? '',
     drop(name: string) {

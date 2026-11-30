@@ -1,4 +1,14 @@
-import { kitHostLook, kitRole, kitRow, kitToolLook, kitToolsLine, kitWord, reviewText } from '../../client/kit-look.ts'
+import {
+  askChoices,
+  kitAsk,
+  kitHostLook,
+  kitRole,
+  kitRow,
+  kitToolLook,
+  kitToolsLine,
+  kitWord,
+  reviewText,
+} from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { HostKit, KitConflict, KitReview, LibraryKit, Result } from '../../protocol.ts'
@@ -26,6 +36,7 @@ export type KitsActions = {
   rerun: (host: string, name: string, script: boolean) => Promise<unknown>
   log: (host: string, name: string) => Promise<string>
   term: (host: string, name: string, argv: string[]) => Promise<unknown>
+  answer: (host: string, name: string, tool: string | undefined, at: number, text: string) => Promise<unknown> // kit.answer
   fresh: () => Promise<unknown> // the library on the source empty, its pending copy given up
   clock: () => number
   run: Run
@@ -34,7 +45,8 @@ export type KitsActions = {
 
 // /kits: a row per library kit, its hosts' states under it. space: all hosts or none; h: the chosen hosts (a list);
 // r: its conflicts, by number, then t (the kit's) or k (the host's); a: the folder's version's approval (y);
-// t: a tool's install that wants a password, in this terminal; x: run its tools and install.sh again on a host
+// enter: answer a host's question (kitAsk), ←→ its choices; t: a tool's install that asks or wants a password, in
+// this terminal; x: run its tools and install.sh again on a host
 // (by number); l: a host's log (by number); e: export it to a file here; d: remove the kit (y); i on any row: import
 // a .ddkit by its path here; p: its editor (its parts, a check each to add); o: the kit in a folder here and a shell in it, packed back on its exit; c: a new kit from a host's agent (name [host] [agent]);
 // n on the pending line: start the library again on the source (y).
@@ -61,6 +73,10 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
       per.map((x) => ({ host: x.h.name, l: x.l })),
     )
     const conflicts = per.flatMap((x) => (x.mine?.conflicts ?? []).map((c) => ({ host: x.h.name, c })))
+    const asks = per.flatMap(({ h, mine }) => {
+      const q = mine && kitAsk(mine)
+      return q ? [{ host: h.name, q }] : []
+    })
     const lines: Cell[][] = [
       [
         [k.title ?? k.name, C.text],
@@ -101,6 +117,20 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
             ]
           }),
       ),
+      // a question: its last lines, the keys
+      ...asks.flatMap(({ host, q }): Cell[][] => [
+        [
+          [`    ${host} `, C.dim],
+          [t('kits.state.asks', { tool: q.name }), C.warn],
+          [' ', C.dim, 'since', q.ask.at],
+        ],
+        ...q.ask.text
+          .trimEnd()
+          .split('\n')
+          .slice(-3)
+          .map((l, i, all): Cell[] => [[`      ${l}`, i === all.length - 1 ? C.text : C.dim]]),
+        [[`      ${t('tui.kits.askKeys')}`, C.dim]],
+      ]),
       ...(k.approve ? [[[`  ${t('kits.waits', { name: k.name, v: k.version.slice(0, 4) })}`, C.warn] as Cell]] : []),
     ]
     // One host of hosts, by number (one alone: at once).
@@ -147,11 +177,32 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
           ]),
         ),
       }))
+    const answer = () =>
+      pickHost(
+        asks.map((x) => x.host),
+        (h) => {
+          const { q } = asks.find((x) => x.host === h)!
+          const picks = askChoices(q.ask.text).map(([v]) => v)
+          a.setPop((m) => ({
+            k: 'rename',
+            text: t('tui.kits.answerTitle', {
+              tool: q.name,
+              host: h,
+              q: q.ask.text.trimEnd().split('\n').at(-1) ?? '',
+            }),
+            q: picks[0] ?? '',
+            ...(picks.length && { picks }),
+            up: m ?? undefined,
+            save: (v) => a.answer(h, k.name, q.tool, q.ask.at, v).then(() => a.note(t('ke.q.sent', { tool: q.name }))),
+          }))
+        },
+      )
     return {
       lines,
       left: k.name,
       right: '',
       keep: true,
+      ...(asks.length && { run: answer }),
       keys: {
         ...keys,
         space: () => void a.run(a.assign(k.name, k.hosts === null ? 'all' : null)),
@@ -207,6 +258,8 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
             ),
           ),
         t: () => {
+          const q = asks.find((y) => y.q.argv)
+          if (q) return void a.run(a.term(q.host, k.name, q.q.argv!))
           const x = per.find((y) => y.l.k === 'password' && y.mine)
           const tool = x?.mine?.tools.find((y) => y.state === 'password')
           if (x && tool?.argv) void a.run(a.term(x.h.name, k.name, tool.argv))

@@ -452,6 +452,7 @@ export function createKits(o: {
       return s
     },
     log: (p: Params<'kit.log'>) => (status(p.name), { text: o.run.log(p.name) }),
+    answer: (p: Params<'kit.answer'>) => (status(p.name), o.run.answer(p)),
     // The MCP servers of the kits here, by name: the first kit's (by name) of two that name one; kit: whose (its
     // file's name, and the name the human gave it).
     mcp: (): Record<string, NonNullable<KitManifest['mcp']>[string] & { kit: KitRef }> => {

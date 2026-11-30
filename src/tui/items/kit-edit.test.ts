@@ -83,7 +83,9 @@ test('the TUI sections: Tools and Skills and plugins as the app shows them', () 
     'opencode/askrubberduck',
   ])
   const moved: number[] = []
-  const tools = () => kitToolsItems({ d, open: new Set(), name: kit.name }, { set, fold: () => {} })
+  const opened: string[] = []
+  const tools = () =>
+    kitToolsItems({ d, open: new Set(), name: kit.name }, { set, fold: () => {}, cmds: (i) => void opened.push(i) })
   const plug = (ag: 'claude' | 'opencode') =>
     kitPlugItems(
       { d, ag, open, markets: [mp, duck], err: '', skills: [], dir: '' },
@@ -94,10 +96,12 @@ test('the TUI sections: Tools and Skills and plugins as the app shows them', () 
   expect(d.items).toEqual(['gopls'])
   expect([at(tools(), 'go').left.trim(), at(tools(), 'go').right]).toEqual([
     '[x] go',
-    `${t('prep.kit.for', { list: 'gopls' })}  ${t('prep.how.system')}`,
+    `${t('prep.kit.for', { list: 'gopls' })}  ${t('prep.how.system')}  ${t('ke.t.opts')} ›`,
   ])
   at(tools(), 'go').keys!.space!() // needed for gopls: stays
   expect(d.items).toEqual(['gopls'])
+  at(tools(), 'gopls').run!() // enter: its commands
+  expect(opened).toEqual(['gopls'])
   at(plug('claude'), 'superpowers').keys!.space!()
   expect(d.plugins).toEqual([
     { agent: 'claude', name: 'superpowers', marketplace: mp.name, source: 'anthropics/claude-plugins-official' },

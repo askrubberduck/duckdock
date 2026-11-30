@@ -3,10 +3,10 @@
 // installers that are no package (agents, gh, graphify and floorplan from install-cmd.ts, the language managers' own
 // scripts). kit-run.ts runs [tools] first, so a script's curl or unzip is there before install.sh. Ids only: the app
 // maps them to its copy. Zod- and node-free: the app bundles it.
-import type { Manager } from '../install-argv.ts'
+import { type Manager, npmArgv, pkgArgv } from '../install-argv.ts'
 import { CODEGRAPH_NPM, installable, installCmd, LINUX_MANAGERS, PKG, quiet } from '../install-cmd.ts'
 import type { KitManifest } from '../kit-schema.ts'
-import type { KitTools } from '../protocol.ts'
+import type { AgentKind, KitTools } from '../protocol.ts'
 import { quoted } from '../shell-words.ts'
 
 type Item<Id extends string = string> = {
@@ -126,7 +126,11 @@ export const SETUP_GROUPS = {
   build: ['build-essential', 'pkg-config'],
 } as const satisfies Record<string, readonly (SetupId | 'hostd')[]>
 
-// items: the human's picks. sudo: the user or sudo part needs sudo on the host. lib: a library kit, git not
+// An item's command lines (kit.toml's [commands]): install in place of duckdock's, setup after all installs.
+export type SetupCmd = { install?: string; setup?: string }
+export type SetupCmds = Partial<Record<SetupId, SetupCmd>>
+
+// items: the human's picks. commands: the lines of each, as the editor resolved them (setupCmds). sudo: the user or sudo part needs sudo on the host. lib: a library kit, git not
 // required. head and plugins go into kit.toml as they are.
 export type KitPlugin = NonNullable<KitManifest['plugins']>[number]
 export type SetupSelection = {
@@ -135,6 +139,7 @@ export type SetupSelection = {
   lib?: boolean
   head?: Pick<KitManifest, 'title' | 'description' | 'agents'>
   plugins?: readonly KitPlugin[]
+  commands?: SetupCmds
 }
 export type SetupKit = {
   items: SetupId[] // what the kit installs, picks and what they pull in
@@ -153,6 +158,56 @@ const present = (i: SetupId) => {
   const c = item(i).cmd === undefined ? i : item(i).cmd
   return c ? `command -v ${c} >/dev/null || ` : ''
 }
+
+// install.sh's line that sets KitScript.step (hostd/kit-run.ts reads it and keeps it out of the log).
+const step = (i: SetupId) => `echo "@@duckdock step ${i}"`
+
+// An item's install as install.sh or [tools] runs it, the editor's default line: a package by apt's name (the host's
+// manager runs it otherwise, until the human changes it), npm's install, go's, a vendor's (get, install.sh's own), or
+// install-cmd.ts's installer.
+export function installLine(i: SetupId): string {
+  const x = item(i)
+  if (x.by === 'pkg')
+    return pkgArgv('apt-get', x.pm?.['apt-get'] ?? x.name ?? i, { root: false, hidden: true }) // sudo -n: no password asked
+      .map(line)
+      .join(' && ')
+  if (x.by === 'npm') return line(npmArgv(x.name ?? i))
+  if (x.go) return `go install ${x.go}`
+  if (x.url) return `get ${line(x.url)}`
+  if (!installable(i)) throw new Error(`${i}: no installer`) // a script item names its go module or url, or is installable
+  return line(installCmd(i, { hidden: true }))
+}
+// An item's setup after its install, made from the kit's agents ('': none): codegraph's and rtk's hooks for each agent
+// they know.
+const CODEGRAPH_TARGET: Partial<Record<AgentKind, string>> = {
+  claude: 'claude',
+  codex: 'codex',
+  opencode: 'opencode',
+  antigravity: 'antigravity',
+}
+const RTK_INIT: Partial<Record<AgentKind, string>> = {
+  claude: '',
+  codex: ' --codex',
+  opencode: ' --opencode',
+  antigravity: ' --agent antigravity',
+}
+export function setupLine(i: SetupId, agents: readonly AgentKind[]): string {
+  if (i === 'codegraph') {
+    const to = agents.flatMap((a) => CODEGRAPH_TARGET[a] ?? [])
+    return to.length ? `codegraph install --yes --target ${to.join(',')}` : ''
+  }
+  if (i === 'rtk')
+    return agents
+      .flatMap((a) => (RTK_INIT[a] === undefined ? [] : [`rtk init -g --auto-patch${RTK_INIT[a]}`]))
+      .join('\n')
+  return ''
+}
+// A setup's commands, a line each, blank lines out.
+export const setupLines = (s: string | undefined) =>
+  (s ?? '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
 
 // A pick that the kit drops: no install on Linux, or its need not picked.
 export const dropped = (i: SetupId, picked: ReadonlySet<SetupId>) => {
@@ -192,13 +247,23 @@ export function setupKit(sel: SetupSelection, name: string): SetupKit {
     }
   const items = (Object.keys(SETUP_ITEMS) as SetupId[]).filter((i) => on.has(i))
 
+  // a changed install leaves [tools] and the managers' one run: install.sh runs it alone
+  const cmd = (i: SetupId) => sel.commands?.[i]
+  const own = (i: SetupId) => !!cmd(i)?.install?.trim()
+  const commands = Object.fromEntries(
+    items.flatMap((i) => {
+      const install = cmd(i)?.install?.trim(),
+        setup = setupLines(cmd(i)?.setup).join('\n')
+      return install || setup ? [[i, { ...(install && { install }), ...(setup && { setup }) }]] : []
+    }),
+  )
   const tool = (i: SetupId) => {
     const n = item(i).name ?? i,
       c = item(i).cmd ?? i
     return { name: n, ...(c !== n && { cmd: c }) }
   }
-  const pkg = items.filter((i) => item(i).by === 'pkg' && !item(i).pm).map(tool)
-  const npm = items.filter((i) => item(i).by === 'npm').map(tool)
+  const pkg = items.filter((i) => item(i).by === 'pkg' && !item(i).pm && !own(i)).map(tool)
+  const npm = items.filter((i) => item(i).by === 'npm' && !own(i)).map(tool)
   const manifest: KitManifest = {
     name,
     ...sel.head,
@@ -206,6 +271,7 @@ export function setupKit(sel: SetupSelection, name: string): SetupKit {
       tools: { ...(pkg.length > 0 && { pkg }), ...(npm.length > 0 && { npm }) },
     }),
     ...(sel.plugins?.length && { plugins: [...sel.plugins] }),
+    ...(Object.keys(commands).length > 0 && { commands }),
   }
 
   // A dep's or a need's step before its dependant's (uv before graphify, claude before floorplan).
@@ -217,29 +283,26 @@ export function setupKit(sel: SetupSelection, name: string): SetupKit {
     order.push(i)
   }
   items.forEach(visit)
-  // The packages first, in one run of the manager (one apt-get update), then the installers in order.
-  const pms = order.filter((i) => item(i).pm)
-  const scripts = order.filter((i) => !item(i).pm && item(i).by === 'script')
-  if (!pms.length && !scripts.length) return { items, why, manifest, install: null }
+  // The packages first, in one run of the manager (one apt-get update), then the installers and the changed installs
+  // in order, then the setups.
+  const pms = order.filter((i) => item(i).pm && !own(i))
+  const scripts = order.filter((i) => (!item(i).pm && item(i).by === 'script') || own(i))
+  const setups = order.filter((i) => commands[i]?.setup)
+  if (!pms.length && !scripts.length && !setups.length) return { items, why, manifest, install: null }
   const pkgLines = pms.flatMap((i) => {
     const by = Map.groupBy(Object.entries(item(i).pm!), ([, n]) => n)
     const arms = [...by].map(([n, ms]) => `${ms.map(([m]) => m).join('|')}) p=${quoted(n)} ;;`)
     return [
+      step(i),
       `case $m in ${arms.join(' ')} *) p= ;; esac`,
       `${present(i)}if [ -n "$p" ]; then ps="$ps $p"; else echo "duckdock: no ${i} package for \${m:-this host}"; fail=1; fi`,
     ]
   })
-  const scriptLines = scripts.map((i) => {
-    const { url } = item(i)
-    const { go } = item(i)
-    const run = go
-      ? `go install ${go}`
-      : url
-        ? `get ${line(url)}`
-        : installable(i) && line(installCmd(i, { hidden: true }))
-    if (!run) throw new Error(`${i}: no installer`) // a script item names its go module or url, or is installable
-    return `${present(i)}${run} || fail=1`
-  })
+  const scriptLines = scripts.flatMap((i) => [
+    step(i),
+    `${present(i)}{ ${commands[i]?.install ?? installLine(i)}\n} || fail=1`, // grouped: a present tool runs no part
+  ])
+  const setupSh = setups.flatMap((i) => [step(i), ...setupLines(commands[i]!.setup).map((l) => `${l} || fail=1`)])
   const install = [
     '# duckdock setup kit: what [tools] cannot install by one name on each host',
     `# installs: ${[...pms, ...scripts].join(' ')}`, // setupIn reads them back
@@ -257,6 +320,7 @@ export function setupKit(sel: SetupSelection, name: string): SetupKit {
       : []),
     ...(scripts.some((i) => item(i).url) ? [GET] : []),
     ...scriptLines,
+    ...setupSh,
     'exit $fail',
     '',
   ].join('\n')

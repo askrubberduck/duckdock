@@ -3,6 +3,7 @@
 import { KIT_AGENTS } from '../../agents.ts'
 import {
   agentPicks,
+  cmdOf,
   type KitDraft,
   ownInstall,
   marketSkillOn,
@@ -12,7 +13,15 @@ import {
   toggleMarketSkill,
   togglePlugin,
 } from '../../client/kit-edit.ts'
-import { dropped, inScript, SETUP_GROUPS, SETUP_ITEMS, type SetupId, setupKit } from '../../client/setup-kit.ts'
+import {
+  dropped,
+  inScript,
+  SETUP_GROUPS,
+  SETUP_ITEMS,
+  type SetupId,
+  setupKit,
+  setupLines,
+} from '../../client/setup-kit.ts'
 import { t } from '../../i18n/index.ts'
 import { DUCK_MARKET, duckFirst, duckSkillsFirst, recPlugin, recSkill } from '../../marketplaces.ts'
 import type { AgentKind, Marketplace, MarketPlugin } from '../../protocol.ts'
@@ -34,8 +43,12 @@ export type SecActs = {
   fold: (key: string) => void // a group shut or open
 }
 
-// Tools: the groups of Prepare server but Required, a row an item; space ticks, enter folds a group.
-export function kitToolsItems(m: { d: KitDraft; open: Set<string>; name: string }, a: SecActs): Item[] {
+// Tools: the groups of Prepare server but Required, a row an item; space ticks, enter folds a group or opens a tool's
+// commands (cmds; none with a hand-written install.sh).
+export function kitToolsItems(
+  m: { d: KitDraft; open: Set<string>; name: string },
+  a: SecActs & { cmds: (i: SetupId) => void },
+): Item[] {
   const kit = setupKit({ items: m.d.items, lib: true }, m.name || 'kit'),
     on = new Set(kit.items),
     picked = new Set(m.d.items),
@@ -62,11 +75,13 @@ export function kitToolsItems(m: { d: KitDraft; open: Set<string>; name: string 
             right: [
               ...(REC.has(i) ? [t('ke.rec')] : []),
               ...(by ? [t('prep.kit.for', { list: by.join(', ') })] : []),
+              ...(on.has(i) && setupLines(cmdOf(m.d, i, 'setup')).length ? [t('ke.t.badge')] : []),
               t(`prep.how.${SETUP_ITEMS[i].how}`),
+              ...(na || own ? [] : [`${t('ke.t.opts')} ›`]),
             ].join('  '),
             fg: na || by || off ? C.faint : C.text,
             keep: true,
-            run: flip,
+            run: na || own ? flip : () => a.cmds(i),
             keys: { space: flip },
           }
         })

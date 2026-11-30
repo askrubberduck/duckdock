@@ -3378,6 +3378,9 @@ export interface Methods {
   // rerun: its tools checked and the missing ones installed again; script: its install.sh run again too. log: the
   // tools' and install.sh's last output here, redacted, its last KIT_LOG bytes.
   'kit.rerun': [ParamsOf['kit.rerun'], HostKit]
+  // answer: text and a newline to the kit's run that asks (a tool's, by kind:name, else its install.sh); refused
+  // (stale) when nothing of the kit asks now, or it asks a question other than the one at names (KitAsk.at).
+  'kit.answer': [ParamsOf['kit.answer'], {}]
   // The vault on the kits' source (hostd/vault.ts): secrets and files, each for the hosts it names, never archived
   // (a hub's move carries it, with the library).
   // list: no value in it; set: a new entry, or one's value, data or hosts; get: one's value or data (base64), for its
@@ -3475,7 +3478,7 @@ export type KitShow = {
   files: { path: string; size: number }[]
   mcp: string[]
   tools: string[]
-  manifest: Pick<KitManifest, 'tools' | 'plugins'> // its [tools] table and [[plugins]] whole: the editor saves them back
+  manifest: Pick<KitManifest, 'tools' | 'plugins' | 'commands'> // its [tools], [[plugins]] and [commands] whole: the editor saves them back
 }
 // A kit's tool on a host. queued: its run waits for the tools before it; password: its install needs an admin's
 // password (argv: its run in a terminal there); conflict: a file not the kit's has its place (~/.local/bin).
@@ -3485,13 +3488,27 @@ export type KitTool = {
   kind: 'pkg' | 'npm' | 'bin' | 'plugin'
   name: string
   agent?: AgentKind
-  state: 'ok' | 'missing' | 'queued' | 'running' | 'failed' | 'password' | 'conflict'
+  state: 'ok' | 'missing' | 'queued' | 'running' | 'asks' | 'failed' | 'password' | 'conflict'
   argv?: string[]
   at?: number
   ms?: number
+  ask?: KitAsk
 }
-// Its install.sh here: unknown: hostd stopped while it ran, and it does not run it again by itself.
-export type KitScript = { state: 'running' | 'ok' | 'failed' | 'unknown'; code?: number | null; at: number }
+// A run that waits for an answer (hostd/kit-run.ts runs installs in a pty): alive, its output still for ASK_IDLE ms
+// and its last line not ended. text: its last lines, redacted; at: since when it waits. kit.answer sends the answer;
+// past ASK_MS it fails.
+export type KitAsk = { text: string; at: number }
+export const ASK_IDLE = 3000
+export const ASK_MS = 30 * 60_000
+// Its install.sh here: unknown: hostd stopped while it ran, and it does not run it again by itself. step: the setup
+// item it runs now (install.sh's `# duckdock step <id>` lines), for a question's row.
+export type KitScript = {
+  state: 'running' | 'asks' | 'ok' | 'failed' | 'unknown'
+  code?: number | null
+  at: number
+  step?: string
+  ask?: KitAsk
+}
 // A kit's parts by count (instructions: lines).
 export type KitParts = { skills: number; agents: number; commands: number; instructions: number }
 // A kit's [tools] by kind, their names (a bin's: its command).

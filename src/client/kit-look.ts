@@ -3,6 +3,7 @@
 import { t } from '../i18n/index.ts'
 import {
   type HostKit,
+  type KitAsk,
   type KitExec,
   kitOn,
   type KitReview,
@@ -53,14 +54,15 @@ export const kitToolsLine = (tools: KitTools | undefined) =>
 
 // none: not on this host; off: the host is not connected; hub: its hub places it; approve: no version of it may go yet
 // (it runs programs the human has not approved); pending: not placed yet; conflicts: n paths left as they were;
-// password: a tool's install wants an admin's password (tool: its name); failed: a tool's install or install.sh
+// asks: a tool's run or install.sh waits for an answer (tool: its name, install.sh's step); password: a tool's install
+// wants an admin's password (tool: its name); failed: a tool's install or install.sh
 // failed; unknown: hostd stopped while install.sh ran; running: a tool waits or runs, or install.sh runs; secrets: n
 // names it lacks;
 // ok: placed.
 export type KitHostLook =
   | { k: 'none' | 'off' | 'hub' | 'approve' | 'pending' | 'failed' | 'unknown' | 'running' | 'ok' }
   | { k: 'conflicts' | 'secrets'; n: number }
-  | { k: 'password'; tool: string }
+  | { k: 'password' | 'asks'; tool: string }
 
 export function kitHostLook(k: LibraryKit, h: HostState, have: HostKit | undefined): KitHostLook {
   const on = kitOn(k.hosts, h.name)
@@ -70,6 +72,8 @@ export function kitHostLook(k: LibraryKit, h: HostState, have: HostKit | undefin
   if (on && !k.ready && !have) return { k: 'approve' }
   if (on && k.ready && !k.missing && (!have || have.version !== k.ready.version)) return { k: 'pending' }
   if (have?.conflicts.length) return { k: 'conflicts', n: have.conflicts.length }
+  const q = have && kitAsk(have)
+  if (q) return { k: 'asks', tool: q.name }
   const pw = have?.tools.find((t) => t.state === 'password')
   if (pw) return { k: 'password', tool: pw.name }
   if (have?.script?.state === 'unknown') return { k: 'unknown' }
@@ -85,14 +89,14 @@ export function kitHostLook(k: LibraryKit, h: HostState, have: HostKit | undefin
 export const kitWord = (l: KitHostLook) =>
   l.k === 'conflicts' || l.k === 'secrets'
     ? t(`kits.state.${l.k}`, { n: l.n })
-    : l.k === 'password'
-      ? t('kits.state.password', { tool: l.tool })
+    : l.k === 'password' || l.k === 'asks'
+      ? t(`kits.state.${l.k}`, { tool: l.tool })
       : t(`kits.state.${l.k}`)
 // Its colour role: placed ok; waiting on the human warn; broken err; the rest dim.
 export const kitRole = (l: KitHostLook): Role =>
   l.k === 'ok'
     ? 'ok'
-    : ['conflicts', 'approve', 'password', 'unknown'].includes(l.k)
+    : ['conflicts', 'approve', 'password', 'asks', 'unknown'].includes(l.k)
       ? 'warn'
       : l.k === 'secrets' || l.k === 'failed'
         ? 'err'
@@ -142,7 +146,28 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
   return { state, word, role, host: x?.host }
 }
 export const kitNeeds = (l: KitHostLook) =>
-  ['conflicts', 'secrets', 'approve', 'password', 'failed', 'unknown'].includes(l.k)
+  ['conflicts', 'secrets', 'approve', 'password', 'asks', 'failed', 'unknown'].includes(l.k)
+
+// What of a kit on a host waits for an answer (kit.answer's tool: kind:name; none: its install.sh), first a tool's.
+// name: the tool's, install.sh's step, else install.sh.
+export function kitAsk(have: HostKit): { tool?: string; name: string; argv?: string[]; ask: KitAsk } | null {
+  const x = have.tools.find((y): y is KitTool & { ask: KitAsk } => y.state === 'asks' && !!y.ask)
+  if (x) return { tool: `${x.kind}:${x.name}`, name: x.name, ...(x.argv && { argv: x.argv }), ask: x.ask }
+  const s = have.script
+  return s?.state === 'asks' && s.ask ? { name: s.step ?? 'install.sh', ask: s.ask } : null
+}
+// A question's quick answers from its last line: [Y/n] or [y/N] Yes and No, (a/b) each word. [value, label].
+export function askChoices(text: string): [string, string][] {
+  const last = text.trimEnd().split('\n').at(-1) ?? ''
+  const yn = last.match(/\[([Yy])\/([Nn])\]/)
+  if (yn)
+    return [
+      [yn[1]!, t('ke.q.yes')],
+      [yn[2]!, t('ke.q.no')],
+    ]
+  const alt = last.match(/\(([\w-]+(?:\/[\w-]+)+)\)/)
+  return alt ? alt[1]!.split('/').map((w) => [w, w]) : []
+}
 
 // A kit's tool or its install.sh on a host (the wizard's kit rows, Settings › Kits' host row, the TUI's kits): its
 // word, its colour role, and its time: an ended install's as text, a running one's start for an Elapsed (from). A
@@ -168,7 +193,7 @@ export function kitToolLook(x: {
         ? 'accent'
         : x.state === 'failed' || x.state === 'conflict'
           ? 'err'
-          : x.state === 'password' || x.state === 'unknown'
+          : x.state === 'password' || x.state === 'asks' || x.state === 'unknown'
             ? 'warn'
             : 'dim'
   const word = t(`kits.tool.${x.state}`)

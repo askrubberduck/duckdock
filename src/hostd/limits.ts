@@ -1,4 +1,4 @@
-import type { SessionEvent } from '../protocol.ts'
+import { ASK_IDLE, ASK_MS, type SessionEvent } from '../protocol.ts'
 
 // Mutable for tests. A client this far behind is dropped; it reconnects and resyncs (a session.image answer is ~7 MB). agent.models: cache
 // lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
@@ -24,6 +24,8 @@ export const limits = {
   diffBytes: 4 << 20,
   factoryCheckMs: 20 * 60_000,
   factoryReleaseMs: 60 * 60_000,
+  askIdleMs: ASK_IDLE, // a kit run's output still this long, its last line not ended: a question (host-ops.ts execPty)
+  askMs: ASK_MS, // how long it waits for the answer
 }
 // What one session.events reply carries at most (the newest events that fit, at least one), and one event: a quarter
 // of the cap, so a reply never hits it.

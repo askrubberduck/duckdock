@@ -8,6 +8,9 @@ import { KIT_AGENTS } from '../agents.ts'
 import {
   addTake,
   agentPicks,
+  type CmdField,
+  cmdChanged,
+  cmdOf,
   dec,
   draftParts,
   type DraftPart,
@@ -20,6 +23,8 @@ import {
   pluginOn,
   removeMcp,
   removePart,
+  resetCmd,
+  setCmd,
   textPath,
   toggleAgent,
   toggleHostSkill,
@@ -35,6 +40,8 @@ import {
   type SetupId,
   type SetupSelection,
   setupKit,
+  setupLine,
+  setupLines,
 } from '../client/setup-kit.ts'
 import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -345,35 +352,54 @@ function toolsSec(
     const fixed = req || !!by || (own && inScript(i) && !picked.has(i))
     const lit = on.has(i) && !na
     const from = p.prep?.from.get(i)
+    const cmds = !na && !own, // a hand-written install.sh keeps its own commands
+      shown = cmds && f.open.has(`t:${i}`)
     return (
-      <label
-        key={i}
-        className={`alias${fixed || na ? ' off' : ''}${na ? ' na' : ''}`}
-      >
-        <input
-          type="checkbox"
-          checked={lit}
-          disabled={fixed || na}
-          onChange={() => p.set((d) => ({ ...d, items: [...tog(new Set(d.items), i)] }))}
-        />
-        <span className="who">
-          <span className="nm trunc">{i}</span>
-          <span className="addr">
-            {i === 'floorplan' && na ? t('prep.kit.needsClaude') : t(`prep.item.${i}`)}
-            {i === 'docker' && <span className="w"> {t('prep.item.dockerRisk')}</span>}
+      <div key={i}>
+        <label className={`alias${fixed || na ? ' off' : ''}${na ? ' na' : ''}`}>
+          <input
+            type="checkbox"
+            checked={lit}
+            disabled={fixed || na}
+            onChange={() => p.set((d) => ({ ...d, items: [...tog(new Set(d.items), i)] }))}
+          />
+          <span className="who">
+            <span className="nm trunc">{i}</span>
+            <span className="addr">
+              {i === 'floorplan' && na ? t('prep.kit.needsClaude') : t(`prep.item.${i}`)}
+              {i === 'docker' && <span className="w"> {t('prep.item.dockerRisk')}</span>}
+            </span>
           </span>
-        </span>
-        <span className="tags">
-          {REC.has(i) && recBadge()}
-          {req && <span className="badge">{t('prep.req')}</span>}
-          {by && <span className="badge">{t('prep.kit.for', { list: by.join(', ') })}</span>}
-          {from && <span className="badge">{t('prep.kit.from', { kit: from.join(', ') })}</span>}
-          {lit && x.deps?.some((dep) => !ROWS.has(dep)) && (
-            <span className="badge">+ {x.deps.filter((dep) => !ROWS.has(dep)).join(', ')}</span>
-          )}
-          {howBadge(t(`prep.how.${x.how}`))}
-        </span>
-      </label>
+          <span className="tags">
+            {REC.has(i) && recBadge()}
+            {req && <span className="badge">{t('prep.req')}</span>}
+            {by && <span className="badge">{t('prep.kit.for', { list: by.join(', ') })}</span>}
+            {from && <span className="badge">{t('prep.kit.from', { kit: from.join(', ') })}</span>}
+            {lit && x.deps?.some((dep) => !ROWS.has(dep)) && (
+              <span className="badge">+ {x.deps.filter((dep) => !ROWS.has(dep)).join(', ')}</span>
+            )}
+            {howBadge(t(`prep.how.${x.how}`))}
+            {lit && setupLines(cmdOf(p.d, i, 'setup')).length > 0 && <span className="badge">{t('ke.t.badge')}</span>}
+            {cmds && (
+              <button
+                type="button"
+                className="sm ghost"
+                aria-expanded={shown}
+                onClick={(e) => (e.preventDefault(), f.setOpen((s) => tog(s, `t:${i}`)))}
+              >
+                {`${t('ke.t.opts')} ${shown ? '▾' : '›'}`}
+              </button>
+            )}
+          </span>
+        </label>
+        {shown && (
+          <div className="alias-sub ke-tool">
+            {cmdField(p, i, 'install')}
+            {cmdField(p, i, 'setup')}
+            <small className="dim">{t('ke.t.askNote')}</small>
+          </div>
+        )}
+      </div>
     )
   }
   const hostd = (
@@ -429,6 +455,56 @@ function toolsSec(
       })}
       {!ql && p.mine}
     </>
+  )
+}
+
+// A tool's Install or Setup line: duckdock's until the human changes it; Reset puts duckdock's back.
+function cmdField(p: KitEditorProps, i: SetupId, f: CmdField) {
+  const v = cmdOf(p.d, i, f),
+    id = `ke-c-${i}-${f}`
+  const set = (x: string) => p.set((d) => setCmd(d, i, f, x))
+  const help =
+    f === 'install'
+      ? t(SETUP_ITEMS[i].by === 'pkg' ? 'ke.t.instPkg' : 'ke.t.instHelp')
+      : t(setupLine(i, KIT_AGENTS) ? 'ke.t.ours' : 'ke.t.setupHelp')
+  return (
+    <div className="hf">
+      <div className="ke-cmd-h">
+        <label htmlFor={id}>{t(f === 'install' ? 'ke.t.inst' : 'ke.t.setup')}</label>
+        {cmdChanged(p.d, i, f) && (
+          <>
+            <span className="badge">{t('ke.t.changed')}</span>
+            <button
+              type="button"
+              className="sm ghost"
+              onClick={() => p.set((d) => resetCmd(d, i, f))}
+            >
+              {t('ke.t.reset')}
+            </button>
+          </>
+        )}
+      </div>
+      {f === 'setup' ? (
+        <textarea
+          id={id}
+          className="mono ke-cmd"
+          rows={Math.max(1, v.split('\n').length)}
+          value={v}
+          placeholder={t('ke.t.setupPh')}
+          spellCheck={false}
+          onChange={(e) => set(e.target.value)}
+        />
+      ) : (
+        <input
+          id={id}
+          className="mono"
+          value={v}
+          spellCheck={false}
+          onChange={(e) => set(e.target.value)}
+        />
+      )}
+      <small className="dim">{help}</small>
+    </div>
   )
 }
 

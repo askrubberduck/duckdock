@@ -45,6 +45,7 @@ export function useKits({
     review: (name: string) => call(src(), 'kit.review', { name }),
     approve: acts.approve,
     rerun: acts.rerun,
+    answer: acts.answer,
     log: (host: string, name: string) => call(host, 'kit.log', { name }).then((r) => r.text),
     // A tool's install that wants an admin's password, in this terminal; then its tools are checked again.
     term: (host: string, name: string, argv: string[]) =>

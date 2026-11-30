@@ -13,6 +13,7 @@ const kit: LibraryKit = {
   parts: { skills: 1, agents: 0, commands: 0, instructions: 0 },
   hosts: 'all',
 }
+const q = 'Reading package lists... Done\nDo you want to continue? [Y/n] '
 const c = { path: '/h/a.md', reason: 'foreign' as const, disk: 'a'.repeat(64), kit: 'b'.repeat(64) }
 const vps: HostKit = {
   ...kit,
@@ -25,14 +26,14 @@ const vps: HostKit = {
   tools: [],
 }
 
-test('/kits: space takes a kit off every host; r picks a conflict, t takes the kit file with the sha256s shown', () => {
+test('/kits: space takes a kit off every host; r picks a conflict, t takes the kit file with the sha256s shown; enter answers its question', async () => {
   const did: unknown[] = []
   let pop: Pop | null = null
   const items = kitsItems(
     {
       source: 'local',
       lib: { dir: '/k', kits: [kit] },
-      have: { vps: [vps] },
+      have: { vps: [{ ...vps, script: { state: 'asks', at: 1, step: 'codegraph', ask: { text: q, at: 2 } } }] },
       hosts: [{ name: 'vps', connected: true, projects: [], workspaces: [], sessions: [] }],
     },
     {
@@ -55,6 +56,7 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
       rerun: async () => {},
       log: async () => '',
       term: async () => {},
+      answer: async (...x) => void did.push(['answer', ...x]),
       fresh: async () => {},
       clock: () => 0,
       run: (p) => p,
@@ -68,4 +70,11 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
   ;(pop as unknown as { opts: Record<string, () => void> }).opts['1']!()
   ;(pop as unknown as { opts: Record<string, () => void> }).opts.t!()
   expect(did[1]).toEqual(['resolve', 'vps', 'vk-base', c, 'take'])
+  // install.sh's codegraph step asks: its last line under the kit, enter a prompt with its choices, sent to its input
+  expect(row.lines!.flat().some((x) => x[0].includes('Do you want to continue? [Y/n]'))).toBe(true)
+  row.run!()
+  const p = pop as unknown as { q: string; picks: string[]; save: (v: string) => Promise<unknown> }
+  expect([p.q, p.picks]).toEqual(['Y', ['Y', 'n']])
+  await p.save('n')
+  expect(did[2]).toEqual(['answer', 'vps', 'vk-base', undefined, 2, 'n'])
 })

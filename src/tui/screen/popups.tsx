@@ -514,7 +514,7 @@ export function popupView(m: PopupViewModel) {
         rows={lines}
         height={4}
         width={72}
-        hint={t('tui.renameKeys')}
+        hint={pop.picks?.length ? t('tui.kits.answerKeys', { picks: pop.picks.join(' ') }) : t('tui.renameKeys')}
       >
         <input
           focused

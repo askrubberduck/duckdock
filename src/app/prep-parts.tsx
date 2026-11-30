@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { prepPrompts, prepSteps } from '../client/host-prep.ts'
-import { type KitDraft, newDraft } from '../client/kit-edit.ts'
+import { type KitDraft, newDraft, setupCmds } from '../client/kit-edit.ts'
 import { kitSlug, kitSource, kitToolsLine } from '../client/kit-look.ts'
 import type { RootFix } from '../client/rules-edit.ts'
 import { readKitLib, useDomainValue } from '../client/scope.ts'
@@ -90,6 +90,7 @@ export function usePrepParts({
     sudo: needSudo,
     plugins: d.plugins,
     head: { ...(desc && { description: desc }), agents: d.agents },
+    commands: setupCmds(d),
   }
   const kit = setupKit(sel, kitName)
   const unameBad = created && !/^[a-z_][a-z0-9_-]{0,31}$/.test(uname)

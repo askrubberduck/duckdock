@@ -5,7 +5,17 @@
 import { useEffect, useState } from 'react'
 
 import { download, uploaded } from '../client/attach.ts'
-import { captureHosts, dec, draftOf, type KitDraft, newDraft, saveDraft, saveNew } from '../client/kit-edit.ts'
+import {
+  captureHosts,
+  dec,
+  draftOf,
+  type KitDraft,
+  newDraft,
+  ownInstall,
+  saveDraft,
+  saveNew,
+  setupCmds,
+} from '../client/kit-edit.ts'
 import { kitSlug } from '../client/kit-look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -179,6 +189,7 @@ export function KitEdit({
       items: d?.items ?? [],
       lib: true,
       plugins: d?.plugins ?? [],
+      ...(d && !ownInstall(d) && { commands: setupCmds(d) }),
       head: {
         ...(title && title !== slug && { title }),
         ...(d?.desc.trim() && { description: d.desc.trim() }),

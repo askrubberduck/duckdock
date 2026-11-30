@@ -307,7 +307,7 @@ const tomlVal = (v: unknown): string =>
           .map(([k, x]) => `${tomlKey(k)} = ${tomlVal(x)}`)
           .join(', ')} }`
       : JSON.stringify(v).replaceAll('\x7f', '\\u007f') // TOML refuses a raw DEL; JSON leaves it
-export function manifestToml({ tools, mcp, plugins, ...top }: KitManifest): string {
+export function manifestToml({ tools, mcp, plugins, commands, ...top }: KitManifest): string {
   const lines = (o: object) =>
     Object.entries(o).flatMap(([k, v]) => (v === undefined ? [] : [`${tomlKey(k)} = ${tomlVal(v)}`]))
   return `${[
@@ -315,6 +315,7 @@ export function manifestToml({ tools, mcp, plugins, ...top }: KitManifest): stri
     ...(tools ? ['', '[tools]', ...lines(tools)] : []),
     ...(plugins ?? []).flatMap((p) => ['', '[[plugins]]', ...lines(p)]),
     ...Object.entries(mcp ?? {}).flatMap(([n, d]) => ['', `[mcp.${tomlKey(n)}]`, ...lines(d)]),
+    ...Object.entries(commands ?? {}).flatMap(([n, d]) => ['', `[commands.${tomlKey(n)}]`, ...lines(d)]),
   ].join('\n')}\n`
 }
 
@@ -390,7 +391,7 @@ export function editKit(k: Kit, p: Params<'kit.edit'>, lib: (name: string) => Ki
     touched = true
   }
   if (p.agents) ((m.agents = p.agents), (touched = true))
-  // [[plugins]] and [tools] whole, as the editor sends them; an empty one goes
+  // [[plugins]], [tools] and [commands] whole, as the editor sends them; an empty one goes
   if (p.plugins) {
     if (p.plugins.length) m.plugins = p.plugins
     else delete m.plugins
@@ -399,6 +400,11 @@ export function editKit(k: Kit, p: Params<'kit.edit'>, lib: (name: string) => Ki
   if (p.tools) {
     if (Object.values(p.tools).some((l) => l?.length)) m.tools = p.tools
     else delete m.tools
+    touched = true
+  }
+  if (p.commands) {
+    if (Object.keys(p.commands).length) m.commands = p.commands
+    else delete m.commands
     touched = true
   }
   if (m.name !== k.manifest.name) throw new Error(`a kit keeps its name (${k.manifest.name}): its file is named so`)
@@ -421,5 +427,6 @@ export const showKit = (k: Kit): KitShow => ({
   manifest: {
     ...(k.manifest.tools && { tools: k.manifest.tools }),
     ...(k.manifest.plugins && { plugins: k.manifest.plugins }),
+    ...(k.manifest.commands && { commands: k.manifest.commands }),
   },
 })

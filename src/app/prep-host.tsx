@@ -8,7 +8,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { uploaded } from '../client/attach.ts'
 import { saveDraft } from '../client/kit-edit.ts'
-import { kitHostLook, kitToolLook, kitWord } from '../client/kit-look.ts'
+import { kitAsk, kitHostLook, kitToolLook, kitWord } from '../client/kit-look.ts'
 import { kitActs, useKitReads } from '../client/kit-reads.ts'
 import type { Role } from '../client/look.ts'
 import {
@@ -34,6 +34,7 @@ import type { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type HostKit, kitOn } from '../protocol.ts'
 import { CheckList, type Checks, formOf, put } from './hostform.tsx'
+import { KitAsk } from './kit-ask.tsx'
 import { KitSide } from './kit-editor.tsx'
 import { KitImport } from './kit-new.tsx'
 import { links } from './markdown.tsx'
@@ -232,6 +233,13 @@ function usePrepRun(
       kitCheck()
     })
   const [kitErr, setKitErr] = useState('')
+  const answer = (name: string, tool: string | undefined, at: number, text: string) =>
+    kitActs(call)
+      .answer(alias, name, tool, at, text)
+      .then(
+        () => setKitErr(''),
+        (e: unknown) => setKitErr(msg(e)),
+      )
   const rerun = (name: string, script: boolean) =>
     void kitActs(call)
       .rerun(alias, name, script)
@@ -457,6 +465,7 @@ function usePrepRun(
     kitAt,
     kitErr,
     rerun,
+    answer,
   }
 }
 
@@ -512,6 +521,7 @@ export function PrepHost({
     kitAt,
     kitErr,
     rerun,
+    answer,
   } = usePrepRun(
     client,
     { alias, target, base, identity, add },
@@ -551,7 +561,8 @@ export function PrepHost({
   // The kit steps' rows: the host's kit's tools, then its install.sh, as hostd reports them
   const kitList = (rows ?? []).flatMap((r) => {
     const name = kitOf(r.k, p.kitName)
-    return name ? [{ k: r.k, name, ...kitAt(name) }] : []
+    const at = name && kitAt(name)
+    return name && at ? [{ k: r.k, name, ...at, q: at.have && kitAsk(at.have) }] : []
   })
   const kitRows = (k: string) =>
     kitList
@@ -734,9 +745,16 @@ export function PrepHost({
                   </button>
                 </div>
               )}
-              {kitList.map(({ k, name, have, need }) => (
+              {kitList.map(({ k, name, have, need, q }) => (
                 <div key={k}>
-                  {need && <div className="banner warn">{need}</div>}
+                  {q ? (
+                    <KitAsk
+                      q={q}
+                      send={(text) => answer(name, q.tool, q.ask.at, text)}
+                    />
+                  ) : (
+                    need && <div className="banner warn">{need}</div>
+                  )}
                   {[
                     ...(have?.tools ?? [])
                       .filter((x) => x.state === 'failed')
