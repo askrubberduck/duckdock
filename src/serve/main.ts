@@ -3,7 +3,6 @@ import { posix } from 'node:path'
 
 import type { ServerWebSocket, Subprocess } from 'bun'
 
-import { clipboardFiles, loadout } from '../client-schema.ts'
 import { archiveRunner } from '../client/archive-run.ts'
 import { clipAtts } from '../client/clip-files.ts'
 import { terminalArgv } from '../client/conn.ts'
@@ -28,7 +27,6 @@ import {
   DOCK,
   dockRead,
   hostNames,
-  LABS,
   PREFS,
   readDock,
   patchDock,
@@ -46,7 +44,6 @@ import { exitOf } from '../hostd/proc.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../install-cmd.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE, type Method } from '../protocol.ts'
-import { parse, tracker } from '../settings-schema.ts'
 import { patchTrackers, trackersView } from '../tickets.ts'
 // `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
 // plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
@@ -55,10 +52,10 @@ import {
   applyState,
   BACKPRESSURE,
   backend,
-  checkLinks,
   hostsFrame,
   known,
   loadoutMsg,
+  readFrame,
   saveTrackers,
   sendFrame,
   ticketOp,
@@ -247,9 +244,7 @@ export async function main() {
     editor: 'code' | 'zed' | 'custom' = 'code',
     template?: string,
   ) {
-    if (editor !== 'code' && editor !== 'zed' && editor !== 'custom')
-      throw new Error(`unknown editor ${JSON.stringify(editor)}`)
-    if (typeof dir !== 'string' || !posix.isAbsolute(dir)) throw new Error('dir must be an absolute path')
+    if (!posix.isAbsolute(dir)) throw new Error('dir must be an absolute path')
     const path = file ? posix.join(dir, file) : dir
     if (file && !path.startsWith(posix.join(dir, '/'))) throw new Error(`file escapes dir: ${file}`)
     if (host !== 'local') alias(host)
@@ -384,7 +379,6 @@ export async function main() {
           return {}
         })
       case 'host.enable': {
-        if (typeof m.on !== 'boolean') throw new Error('on must be a boolean')
         const mock = !!process.env.DUCKDOCK_MOCK,
           named = mock ? [...client.hosts().map((h) => h.name), ...readOff()] : readHosts()
         if (m.alias !== 'local' && !named.includes(m.alias)) throw new Error(`unknown host ${JSON.stringify(m.alias)}`)
@@ -488,21 +482,17 @@ export async function main() {
         return { pty: id }
       }
       case 'clip.files':
-        return clipAtts(parse(clipboardFiles, m, 'clip.files'))
+        return clipAtts(m)
       case 'editor.open':
         known(client, m.host)
         return openEditor(m.host, m.dir, m.file, m.editor, m.template)
       case 'selfUpdate.check':
         return checkUpdate()
       case 'loadout.set':
-        if (!loadout.safeParse(m.loadout).success) throw new Error('invalid loadout')
         writeLoadout(m.loadout)
         sent = loadoutNow().s
         return {}
       case 'links.set':
-        checkLinks(m)
-        if (m.labs !== undefined && !(Array.isArray(m.labs) && m.labs.every((x) => LABS.includes(x))))
-          throw new Error('invalid labs')
         writeLinks({
           openLinks: m.openLinks,
           openGitLinks: m.openGitLinks,
@@ -529,13 +519,12 @@ export async function main() {
       case 'trackers.get':
         return trackersView(readTrackers(undefined, false, console.error))
       case 'trackers.set':
-        return saveTrackers(patchTrackers(readTrackers(undefined, true, console.error), m.patch ?? {}), client, tickets)
+        return saveTrackers(patchTrackers(readTrackers(undefined, true, console.error), m.patch), client, tickets)
       case 'trackers.test':
-        return tickets.test(parse(tracker, m.tracker, 'tracker'))
+        return tickets.test(m.tracker)
       case 'state.apply':
         return applyState(store, m, stateTo)
       case 'state.lost':
-        if (!Number.isSafeInteger(m.lost)) throw new Error('invalid lost id')
         return { text: store.lostText(m.lost) ?? null }
       case 'tickets.list':
       case 'ticket.view':
@@ -554,19 +543,18 @@ export async function main() {
         await moveHub((h, method, p) => client.call(h, method, p), client.hosts(), m.hub)
         return {}
       case 'devices.pair':
-        return remotePanel.pair(typeof m.name === 'string' ? m.name : '')
+        return remotePanel.pair(m.name)
       case 'devices.list':
         return remotePanel.list()
       case 'devices.revoke':
-        await remotePanel.revoke(String(m.device))
+        await remotePanel.revoke(m.device)
         return {}
       case 'remote.status':
         return remotePanel.status()
       case 'remote.set':
-        return remotePanel.setOn(m.on === true)
+        return remotePanel.setOn(m.on)
       case 'remote.move':
-        if (typeof m.to !== 'string' || (m.to !== 'local' && !validAlias(m.to)))
-          throw new Error(`invalid host alias ${JSON.stringify(m.to)}`)
+        if (m.to !== 'local' && !validAlias(m.to)) throw new Error(`invalid host alias ${JSON.stringify(m.to)}`)
         return remotePanel.move(m.to, log)
       case 'url.open': {
         if (m.url === undefined && m.host !== undefined && m.host !== 'local' && m.pty === undefined) {
@@ -591,7 +579,7 @@ export async function main() {
         return { argv }
       }
       case 'url.forward':
-        if (!Number.isInteger(m.port) || m.port < 1 || m.port > 65535) throw new Error('invalid port')
+        if (m.port < 1 || m.port > 65535) throw new Error('invalid port')
         if (m.host === 'local' || process.env.DUCKDOCK_MOCK) return { port: m.port }
         known(client, m.host)
         return hostForward(m.host, m.port, loginLog, m.v6 === true)
@@ -625,25 +613,17 @@ export async function main() {
   }
   async function onFrame(ws: Sock, raw: string | Buffer) {
     if (!pages.has(ws)) return
-    let m: ToServe
-    try {
-      m = JSON.parse(String(raw))
-    } catch {
-      return
-    }
-    if (!m || typeof m !== 'object') return
+    const f = readFrame(raw)
+    if (!f) return
+    if (!('m' in f)) return void (f.id !== undefined && sendFrame(ws, JSON.stringify(errorFrame(f.id, f.error))))
+    const { m } = f
     if (!('id' in m)) {
       // Only a pong answers a ping: a page whose other frames still go out (a timer) may hang otherwise.
       if (m.op === 'pong') return void ws.data.silence?.refresh()
       if (m.op === 'ssh.host.check.cancel') return void ws.data.checks.get(m.check)?.abort()
       const t = ws.data.ptys.has(m.pty) ? ptys.get(m.pty) : undefined
-      if (m.op === 'pty.input') typeof m.data === 'string' && t?.terminal?.write(m.data)
-      else if (m.op === 'pty.resize')
-        Number.isInteger(m.cols)
-          && Number.isInteger(m.rows)
-          && m.cols > 0
-          && m.rows > 0
-          && t?.terminal?.resize(m.cols, m.rows)
+      if (m.op === 'pty.input') t?.terminal?.write(m.data)
+      else if (m.op === 'pty.resize') t?.terminal?.resize(m.cols, m.rows)
       else if (t) kill(t)
       return
     }

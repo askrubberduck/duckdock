@@ -20,24 +20,23 @@ import type { ServerWebSocket } from 'bun'
 import icon180 from '../../assets/icon-180.png' with { type: 'file' }
 import icon192 from '../../assets/icon-192.png' with { type: 'file' }
 import icon512 from '../../assets/icon-512.png' with { type: 'file' }
-import { loadout as loadoutSchema } from '../client-schema.ts'
 import { delta } from '../client/journal.ts'
 import { copyChat, moveWorkspace } from '../client/move.ts'
 import { PREFS, readRemote, readTrackers, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE, type Method, REMOTE_DENIED, VERSION } from '../protocol.ts'
-import { parse, tracker } from '../settings-schema.ts'
+import { requestOp } from '../serve-schema.ts'
 import { patchTrackers, trackersView } from '../tickets.ts'
 import { node, openDevices, proxies, whyNotServed } from './devices.ts'
 import {
   applyState,
   BACKPRESSURE,
   backend,
-  checkLinks,
   hostsFrame,
   known,
   loadoutMsg,
+  readFrame,
   saveTrackers,
   sendFrame,
   ticketOp,
@@ -279,18 +278,16 @@ export async function main() {
           log,
         )
       case 'loadout.set':
-        if (!loadoutSchema.safeParse(m.loadout).success) throw new Error('invalid loadout')
         writeLoadout(m.loadout)
         return {}
       case 'trackers.get':
         return trackersView(readTrackers(undefined, false, console.error))
       case 'trackers.set':
-        return saveTrackers(patchTrackers(readTrackers(undefined, true, console.error), m.patch ?? {}), client, tickets)
+        return saveTrackers(patchTrackers(readTrackers(undefined, true, console.error), m.patch), client, tickets)
       case 'trackers.test':
-        return tickets.test(parse(tracker, m.tracker, 'tracker'))
+        return tickets.test(m.tracker)
       case 'links.set':
         if (m.labs !== undefined) throw refused('links.set labs') // the Mac's Labs (settings.labs)
-        checkLinks(m)
         writeLinks({
           openLinks: m.openLinks,
           openGitLinks: m.openGitLinks,
@@ -315,10 +312,10 @@ export async function main() {
       case 'push.subscribe': {
         let host = ''
         try {
-          host = new URL(String(m.endpoint)).protocol === 'https:' ? new URL(String(m.endpoint)).hostname : ''
+          host = new URL(m.endpoint).protocol === 'https:' ? new URL(m.endpoint).hostname : ''
         } catch {}
-        const key = (x: unknown) => typeof x === 'string' && /^[\w-]{16,128}$/.test(x)
-        if (!PUSH_HOSTS.test(host) || String(m.endpoint).length > 2048) throw new Error("not a push service's endpoint")
+        const key = (x: string) => /^[\w-]{16,128}$/.test(x)
+        if (!PUSH_HOSTS.test(host) || m.endpoint.length > 2048) throw new Error("not a push service's endpoint")
         if (!key(m.p256dh) || !key(m.auth)) throw new Error('invalid push keys')
         if (
           !devices.subscribe({
@@ -429,22 +426,27 @@ export async function main() {
       async message(ws, raw) {
         const { device } = ws.data
         if (!devices.valid(device)) return ws.close(REVOKED.code, REVOKED.reason)
-        let m: ToServe
-        try {
-          m = JSON.parse(String(raw))
-        } catch {
-          return
-        }
-        if (!m || typeof m !== 'object') return
+        const f = readFrame(raw)
+        if (!f) return
         seen(device)
-        if (!('id' in m) && m.op === 'pong') return void ws.data.silence?.refresh()
-        if (!('id' in m)) {
-          // pty.input/resize/close (or anything else without an id): no pty here. Refused aloud, journaled without its data.
-          const op = String((m as { op?: unknown }).op)
+        // pty.input/resize/close (or anything else without an id): no pty here. Refused aloud, journaled without its data.
+        const refuse = (op: string) => {
           devices.log(device, op, {}, true)
           send(ws, { type: 'refused', op, error: refusal(op) })
-          return
         }
+        if (!('m' in f)) {
+          if (f.id === undefined) return refuse(f.op)
+          // A request that fails the schema, journaled without its data (a call by its method): refused if its op is
+          // denied or none of toServe's, or its method is denied; else its error.
+          const what = f.op === 'call' && f.method !== undefined ? f.method : f.op,
+            ops: ReadonlySet<string> = REMOTE_DENIED_OPS,
+            methods: ReadonlySet<string> = REMOTE_DENIED,
+            no = ops.has(f.op) || !requestOp(f.op) || (f.op === 'call' && methods.has(what))
+          devices.log(device, what, {}, no)
+          return sendFrame(ws, JSON.stringify(errorFrame(f.id, no ? refused(what) : f.error)))
+        }
+        const { m } = f
+        if (!('id' in m)) return m.op === 'pong' ? void ws.data.silence?.refresh() : refuse(m.op)
         const r: FromServe = await handle(m, ws).then(
           (result) => ({ id: m.id, result }),
           (e) => errorFrame(m.id, e),

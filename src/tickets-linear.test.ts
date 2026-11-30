@@ -12,6 +12,8 @@ import { changedSince, saveTicket, type EditOps } from './client/ticket-edit.ts'
 import { fakeFetch, type Req } from './hostd/hostd-harness.ts'
 import { KEY } from './params-schema.ts'
 import { originKey, type FactoryState } from './protocol.ts'
+import { toServe } from './serve-schema.ts'
+import { parse } from './settings-schema.ts'
 import {
   acceptanceOf,
   createTickets,
@@ -557,18 +559,19 @@ describe('Linear create, its other teams and failures', () => {
   })
 })
 
-// What an agent or the app asks, checked before anything reaches a tracker (runOp's and ticketAct's parse). A message
+// What an agent or the app asks, checked before anything reaches a tracker (runOp's parse, serve's toServe). A message
 // "no tracker is set up": the ask passed, on to no tracker.
 test('the ops check each param before any write: one table of refusals', async () => {
   const t = tickets({})
   const create = (items: object[]) => runOp(t, 'create', { items } as never)
+  const act = async (m: object) => parse(toServe, { id: 1, ...m }, '') // a page's ticket act, as serve reads it
   const cases: [() => Promise<unknown>, string][] = [
-    [() => ticketAct(t, { op: 'ticket.comment', key: 'ENG-1', text: '  ' }), 'text must be'],
-    [() => ticketAct(t, { op: 'ticket.comment', key: '../x', text: 'hi' }), 'key must be'],
-    [() => ticketAct(t, { op: 'ticket.move', key: 'ENG-1', status: '' }), 'status must be'],
-    [() => ticketAct(t, { op: 'ticket.create', title: 'x', body: '', parent: 'nope' }), 'parent must be'],
+    [() => act({ op: 'ticket.comment', key: 'ENG-1', text: '  ' }), 'text must be'],
+    [() => act({ op: 'ticket.comment', key: '../x', text: 'hi' }), 'key must be'],
+    [() => act({ op: 'ticket.move', key: 'ENG-1', status: '' }), 'status must be'],
+    [() => ticketAct(t, { op: 'ticket.create', title: 'x', body: '', parent: 'nope' }), 'parent must be'], // drafts'
     [() => ticketAct(t, { op: 'ticket.create', title: '', body: '' }), 'title must be'],
-    [() => ticketAct(t, { op: 'trackers.set' } as never), 'unknown ticket act'],
+    [() => act({ op: 'ticket.delete', key: 'ENG-1' }), 'op must be a serve op'],
     [() => runOp(t, 'get', { key: '../x' }), 'key must be a ticket key'],
     [() => runOp(t, 'comment', { key: 'ENG-1', text: ' ' }), 'text must be'],
     [() => runOp(t, 'move', { key: 'ENG-1', state: 'canceled' as never }), 'state must be started or done'],

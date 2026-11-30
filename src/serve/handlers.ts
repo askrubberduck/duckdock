@@ -1,18 +1,14 @@
 // What serve (main.ts) and serve --remote (remote.ts) answer alike. Each side runs its own checks (remote.ts's
-// REMOTE_DENIED_OPS, REMOTE_DENIED; main.ts's labs) before calling in here.
+// REMOTE_DENIED_OPS, REMOTE_DENIED) before calling in here.
 import type { ServerWebSocket } from 'bun'
 
 import { createClient } from '../client/conn.ts'
 import { findBrowsers } from '../client/hostlogin.ts'
-import { validOps } from '../client/journal.ts'
+import { validBatch } from '../client/journal.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import {
-  BROWSER_IDS,
-  BROWSER_PROFILES,
   DOCK,
   hostNames,
-  type Links,
-  OPEN_LINKS,
   readHostBrowser,
   readLabs,
   readLoadout,
@@ -28,6 +24,8 @@ import {
 import { busy, type Snapshot, type State } from '../client/state.ts'
 import type { Client, ClientUpdate } from '../client/types.ts'
 import { VERSION } from '../protocol.ts'
+import { toServe } from '../serve-schema.ts'
+import { isObj, parse } from '../settings-schema.ts'
 import { createTickets, type TicketAct, ticketAct, type Tickets, trackersView } from '../tickets.ts'
 import type { FromServe, ToServe } from './wire.ts'
 
@@ -86,12 +84,28 @@ export function loadoutMsg() {
   } satisfies FromServe
 }
 
-export function checkLinks(m: Links) {
-  if (m.openLinks !== undefined && !OPEN_LINKS.includes(m.openLinks)) throw new Error('invalid openLinks')
-  if (m.openGitLinks !== undefined && !OPEN_LINKS.includes(m.openGitLinks)) throw new Error('invalid openGitLinks')
-  if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile))
-    throw new Error('invalid browserProfile')
-  if (m.hostBrowser !== undefined && !BROWSER_IDS.includes(m.hostBrowser)) throw new Error('invalid hostBrowser')
+// A page's frame, parsed once (toServe). null: no JSON object, ignored. One that fails the schema: its id if it has a
+// numeric one (that request gets the error), its op and a call's method as sent.
+export function readFrame(
+  raw: string | Buffer,
+): { m: ToServe } | { id: number | undefined; op: string; method: string | undefined; error: unknown } | null {
+  let v: unknown
+  try {
+    v = JSON.parse(String(raw))
+  } catch {
+    return null
+  }
+  if (!isObj(v)) return null
+  try {
+    return { m: parse(toServe, v, '') }
+  } catch (error) {
+    return {
+      id: typeof v.id === 'number' ? v.id : undefined,
+      op: String(v.op),
+      method: typeof v.method === 'string' ? v.method : undefined,
+      error,
+    }
+  }
 }
 
 // trackers.set's tail, once the patch is applied.
@@ -107,10 +121,7 @@ export function ticketOp(
   m: Extract<ToServe, { op: 'tickets.list' | 'ticket.view' | TicketAct['op'] }>,
 ): Promise<unknown> {
   if (m.op === 'tickets.list') return tickets.list(m.origin, m.q, m.refresh)
-  if (m.op === 'ticket.view') {
-    if (typeof m.key !== 'string') throw new Error('key must be a string')
-    return tickets.view(m.key, m.origin, m.refresh)
-  }
+  if (m.op === 'ticket.view') return tickets.view(m.key, m.origin, m.refresh)
   return ticketAct(tickets, m)
 }
 
@@ -120,7 +131,7 @@ export async function applyState(
   m: Extract<ToServe, { op: 'state.apply' }>,
   stateTo: (s: Snapshot) => void,
 ) {
-  if (!validOps(m.by, m.ops) || !Number.isSafeInteger(m.from) || m.from < 1) throw new Error('invalid state ops')
+  if (!validBatch(m.by, m.ops)) throw new Error('invalid state ops')
   const revs: Record<string, number> = {}
   let hi: number
   try {

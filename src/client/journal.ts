@@ -30,7 +30,7 @@ export interface Journal {
 export const newId = () =>
   [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
-// serve's limits on one batch: its op count (validOps) and, at 3 bytes per UTF-16 unit at most, well under its
+// serve's limits on one batch: its op count (validBatch) and, at 3 bytes per UTF-16 unit at most, well under its
 // websocket's 32 MB payload (a first op over it still goes alone: a text is at most 1 MB, ~6 MB escaped).
 const MAX_OPS = 10_000,
   MAX_BYTES = 16 << 20
@@ -111,12 +111,8 @@ export function validOp(o: any): o is Op {
   }
   return false
 }
-export const validOps = (by: unknown, ops: unknown): ops is Op[] =>
-  typeof by === 'string'
-  && /^[0-9a-f]{32}$/.test(by)
-  && Array.isArray(ops)
-  && ops.length <= MAX_OPS
-  && ops.every(validOp)
+// A batch's own limits, its ops each checked already (serve's toServe, validOp): its writer's id and its op count.
+export const validBatch = (by: string, ops: readonly Op[]) => /^[0-9a-f]{32}$/.test(by) && ops.length <= MAX_OPS
 
 // The shelf as the store leaves it after op (state.ts's rules), for what a client shows before the store has it.
 export function applyShelf(s: Shelf, op: Op): Shelf {
