@@ -71,6 +71,19 @@ const among = <const T extends readonly string[]>(xs: T, unset?: string) =>
 
 export const str = z.string({ error: 'a string' })
 export const bool = z.boolean({ error: 'true or false' })
+// The folder in a workspace where an agent puts its copies of Claude Docs (artifactDir): relative, inside the tree.
+const artifactDir = rule<string>(
+  'a folder inside the workspace: relative, without ., .., .git, //, a trailing / or the characters * ? [ ] ! \\',
+  (v) =>
+    isStr(v)
+    && v.length <= 200
+    && !/^[/~]|[\x00-\x1f*?[\]!\\]|\s$/.test(v)
+    && v.split('/').every((x) => x !== '' && x !== '.' && x !== '..')
+    && v.split('/')[0] !== '.git',
+)
+// The Labs' artifacts, on each layer (dock < host < project): artifactCopy, the agent copies its Claude Doc into
+// artifactDir as md and publishes that file with the doc's link (default on); artifactDir, default ".duckdock/artifacts".
+const artifactKeys = { artifactCopy: bool, artifactDir }
 const minutes = rule<number>('a number of minutes over 0', (v) => isNum(v) && v > 0)
 // A limit of 0 lets nothing run: refused, as a typo rather than a way to stop the line (factory.halt is).
 const limitUsd = rule<number>('a number over 0', (v) => isNum(v) && v > 0)
@@ -457,6 +470,7 @@ export const hostSettings = table({
     TABLE,
   ),
   plan: bool, // new chats start in plan mode (AGENT_TRAITS plan); default true
+  ...artifactKeys,
   // false: this host's chats are out of the feed, whatever a project says (Session.feedOff 'host'); "local": in it on
   // this host alone (protocol.ts feedRelays); default true
   feed: z.union([bool, z.literal('local')], { error: 'true, false or "local"' }),
@@ -605,6 +619,7 @@ export const projectSettings = table({
   // A new worktree's own git config sets push.autoSetupRemote: a plain git push sets its upstream. Default true.
   pushUpstream: bool,
   plan: bool, // over the host's plan
+  ...artifactKeys,
   style, // over the host's style
   layout: oneOf(LAYOUTS), // Project.layout: the sidebar lists its chats or its workspaces; unset, by git (layoutOf)
   subchats: bool, // Project.subchats: a chats layout lists a chat's subchats under it; unset, off
@@ -666,6 +681,7 @@ export type ArchiveSettings = z.infer<typeof archiveSettings>
 export const dockSettings = table({
   limitMode,
   plan: bool, // new chats start in plan mode, on every host (under each host's own plan); default true
+  ...artifactKeys,
   stream: bool, // live text on every host (under each host's own stream); default false
   steer: bool, // steer mid-turn on every host (under each host's own steer); default false
   style, // the writing style on every host (under each host's own); default "askrubberduck"

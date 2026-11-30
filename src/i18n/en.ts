@@ -2074,6 +2074,12 @@ export const en = {
   'settings.project.subchatsHint': 'Subchats stand as rows under their parent chat. Subagents stay out of the sidebar.',
   'settings.project.subchatsOff': 'Works only in the Chats layout.',
   'settings.feed': 'Feed',
+  'settings.project.artifactCopy': 'Claude Doc copy',
+  'settings.project.artifactCopyHint':
+    'The agent exports its Claude Doc as md into the workspace. It publishes the file with a link to the original.',
+  'settings.project.artifactDir': 'Folder for copies',
+  'settings.project.artifactDirHint':
+    "The agent puts its copies here. duckdock adds the folder to the workspace's .git/info/exclude: copies stay out of commits.",
   'settings.project.feedHint': "The project's chats read the feed, post to it and wake each other.",
   'settings.project.feedHostOff': 'The feed is off on this host.',
   'settings.host.feedHint':

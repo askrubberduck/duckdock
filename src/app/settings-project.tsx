@@ -26,6 +26,7 @@ import {
   STYLES,
   type Style,
   DEFAULT_REMOTE,
+  ARTIFACT_DIR,
   secretRef,
 } from '../protocol.ts'
 import { lab } from './models.tsx'
@@ -92,7 +93,7 @@ export const SUBS = {
   actions: ['prompt'],
   factory: ['factory-line', 'factory-classes', 'factory-queue', 'factory-decide', 'factory-pool', 'factory-roles'],
   hosts: ['trust', 'workspaces', 'danger'],
-  misc: ['layout', 'subchats', 'feed', 'files', 'plan', 'style', 'views'],
+  misc: ['layout', 'subchats', 'feed', 'artifactCopy', 'artifactDir', 'files', 'plan', 'style', 'views'],
 } as const
 export type Sub = keyof typeof SUBS
 // Factory only with its lab on.
@@ -109,7 +110,7 @@ const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
   scripts: ['scripts'],
   actions: ['prompt'],
   factory: [...FACTORY_SETTINGS],
-  misc: ['layout', 'subchats', 'feed', 'files', 'plan', 'style', 'views'],
+  misc: ['layout', 'subchats', 'feed', 'artifactCopy', 'artifactDir', 'files', 'plan', 'style', 'views'],
 }
 
 const TRUST = { none: '', trusted: 'ok', changed: 'err', untrusted: 'warn' } as const
@@ -158,6 +159,7 @@ export function LocalForm({
     branchPrefix: cur.branchPrefix ?? '',
     baseBranch: cur.baseBranch ?? '',
     prompt: cur.prompt ?? '',
+    artifactDir: cur.artifactDir ?? '',
     files: (cur.files ?? []).join('\n'),
   })
   const [auto, setAuto] = useState(!!cur.autoArchiveOnMerge)
@@ -183,6 +185,7 @@ export function LocalForm({
   const [layout, setLayout] = useState<'' | ProjectLayout>(cur.layout ?? '')
   const [subchats, setSubchats] = useState(cur.subchats === undefined ? '' : cur.subchats ? 'on' : 'off')
   const [feed, setFeed] = useState(tri(cur.feed))
+  const [artCopy, setArtCopy] = useState(tri(cur.artifactCopy))
   const chatsLayout = (layout || eff.layout || layoutOf(git)) === 'chats' // subchats nest only in the chats layout
   const [run, setRun] = useState(
     Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({
@@ -227,6 +230,8 @@ export function LocalForm({
     ...(layout && { layout }),
     ...(subchats && { subchats: subchats === 'on' }),
     ...(feed && { feed: feed === 'on' }),
+    ...(artCopy && { artifactCopy: artCopy === 'on' }),
+    ...(f.artifactDir.trim() && { artifactDir: f.artifactDir.trim() }),
     views: viewsNext(views),
     // the host's Factory page writes these: kept as they are
     factory: cur.factory,
@@ -534,6 +539,32 @@ export function LocalForm({
               ]}
             />
           </Row>
+          {lab('artifacts') && (
+            <>
+              <Row
+                id="artifactCopy"
+                title={t('settings.project.artifactCopy')}
+                desc={t('settings.project.artifactCopyHint')}
+                mark={src('artifactCopy')}
+              >
+                {triSeg('artifactCopy', artCopy, setArtCopy)}
+              </Row>
+              <Row
+                id="artifactDir"
+                title={t('settings.project.artifactDir')}
+                desc={t('settings.project.artifactDirHint')}
+                mark={src('artifactDir', true)}
+              >
+                <input
+                  className="mono"
+                  aria-label={t('settings.project.artifactDir')}
+                  value={f.artifactDir}
+                  onChange={(e) => s('artifactDir')(e.target.value)}
+                  placeholder={eff.artifactDir ?? ARTIFACT_DIR}
+                />
+              </Row>
+            </>
+          )}
           <Row
             id="files"
             title={t('settings.project.files')}

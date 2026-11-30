@@ -1,10 +1,10 @@
 // The MCP shim (mcp.ts) as an agent runs it: the command and env a real hostd gave the chat's agent, talking to that
 // hostd. Its tickets come from the harness's tracker (a client relaying them).
 import { afterAll, expect, test } from 'bun:test'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import { fake } from './adapters/fake.ts'
 import {
@@ -699,4 +699,37 @@ test("artifact_publish marks a file of the chat's workspace; workspace.artifacts
     'artifacts are off: turn them on in Labs',
   )
   await c.call('settings.labs', { board: true, artifacts: true })
+})
+
+// The project's Claude Doc copy (artifactCopy, artifactDir; artifacts.html settings): on by default, the agent's
+// artifact_publish says where its copies go, and hostd names that folder in the workspace's .git/info/exclude; off, the
+// tool says nothing of copies.
+test("a chat's start gives the Claude Doc copies' folder by the project's setting, excluded from git", async () => {
+  const exclude = (dir: string) => {
+    const f = Bun.spawnSync(['git', 'rev-parse', '--git-path', 'info/exclude'], { cwd: dir })
+    return readFileSync(resolve(dir, f.stdout.toString().trim()), 'utf8').split('\n')
+  }
+  const desc = async (m: McpServer) => {
+    const s = shim(m)
+    const d = (await s.tools()).find((t) => t.name === 'artifact_publish').description as string
+    await s.close()
+    return d
+  }
+  expect(me.mcp.env.DUCKDOCK_MCP_ARTIFACT_COPY).toBe('.duckdock/artifacts')
+  await until(() => exclude(me.ws.dir).includes('/.duckdock/artifacts/'), 5000, 'the exclude line')
+  expect(await desc(me.mcp)).toContain('export it as markdown into .duckdock/artifacts/')
+  await c.call('settings.setLocal', { project: p.id, patch: { artifactDir: 'docs/copies' } })
+  const moved = await chat('art-dir', 'tidy', 'Dir')
+  expect(moved.mcp.env.DUCKDOCK_MCP_ARTIFACT_COPY).toBe('docs/copies')
+  await until(() => exclude(moved.ws.dir).includes('/docs/copies/'), 5000, 'the exclude line')
+  for (const bad of ['../out', '.', '.git/x', 'docs/', 'a//b', '*.md', '/abs'])
+    await expect(c.call('settings.setLocal', { project: p.id, patch: { artifactDir: bad } })).rejects.toThrow(
+      'artifactDir must be a folder inside the workspace',
+    )
+  await c.call('settings.setLocal', { project: p.id, patch: { artifactCopy: false } })
+  const off = await chat('art-nocopy', 'keen', 'No copy')
+  expect(off.mcp.env.DUCKDOCK_MCP_ARTIFACTS).toBe('1')
+  expect(off.mcp.env.DUCKDOCK_MCP_ARTIFACT_COPY).toBeUndefined()
+  expect(await desc(off.mcp)).not.toContain('Claude Doc')
+  await c.call('settings.setLocal', { project: p.id, patch: { artifactCopy: null, artifactDir: null } })
 })

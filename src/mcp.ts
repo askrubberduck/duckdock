@@ -158,7 +158,7 @@ const CHAT_TOOLS = [
   {
     name: 'artifact_publish',
     description:
-      "Show the human a document you made in this workspace (md, html, pdf, an image): it goes on duckdock's artifact list and this chat's transcript, where the human opens it. Publish each document you make for the human to read, once it is ready; publish it again after a large change. A Claude Doc you made: export it as markdown into the workspace, publish that file with url set to the doc's link, and again after you change the doc.",
+      "Show the human a document you made in this workspace (md, html, pdf, an image): it goes on duckdock's artifact list and this chat's transcript, where the human opens it. Publish each document you make for the human to read, once it is ready; publish it again after a large change.",
     args: PARAMS['artifact.publish'].omit(noToken),
   },
 ] as const
@@ -252,7 +252,7 @@ export const listed = (
   role = false,
   product = false,
   board = false, // the Labs' board (DUCKDOCK_MCP_BOARD): off, no feed_post or feed_read
-  artifacts = false, // the Labs' artifacts (DUCKDOCK_MCP_ARTIFACTS): off, no artifact_publish
+  artifacts: false | { copy?: string } = false, // the Labs' artifacts (DUCKDOCK_MCP_ARTIFACTS): off, no artifact_publish
 ) => [
   ...(tickets ? TOOLS : [])
     .filter((t) => write || (MCP_READ_TOOLS as readonly string[]).includes(t.name))
@@ -276,6 +276,12 @@ export const listed = (
     .filter((t) => artifacts || t.name !== 'artifact_publish')
     .map((t) => ({
       ...t,
+      // artifactCopy on: the agent's Claude Doc goes into the workspace as md, published with its link
+      ...(t.name === 'artifact_publish'
+        && artifacts
+        && artifacts.copy && {
+          description: `${t.description} A Claude Doc you made: export it as markdown into ${artifacts.copy}/ in the workspace, publish that file with url set to the doc's link, and again after you change the doc.`,
+        }),
       annotations: { readOnlyHint: (MCP_READ_TOOLS as readonly string[]).includes(t.name), openWorldHint: false },
     })),
   ...(reviewer ? [{ ...VERDICT_TOOL, annotations: { readOnlyHint: false, openWorldHint: false } }] : []),
@@ -451,7 +457,8 @@ export async function main() {
     role = process.env.DUCKDOCK_MCP_ROLE === '1',
     product = process.env.DUCKDOCK_MCP_PRODUCT === '1',
     board = process.env.DUCKDOCK_MCP_BOARD === '1',
-    artifacts = process.env.DUCKDOCK_MCP_ARTIFACTS === '1'
+    copy = process.env.DUCKDOCK_MCP_ARTIFACT_COPY,
+    artifacts = process.env.DUCKDOCK_MCP_ARTIFACTS === '1' && { ...(copy && { copy }) }
   const home = process.env.DUCKDOCK_HOME ?? (await import('./hostd/db.ts')).duckdockHome()
   const rpc = hostd(join(home, 'hostd.sock'))
   const out = (m: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')

@@ -38,7 +38,7 @@ import type { Broadcast, Settings } from './settings.ts'
 import type { createTrackers } from './trackers.ts'
 
 type Mcp = {
-  spec(session: SessionId, write: boolean, feed?: boolean, artifacts?: boolean): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish
+  spec(session: SessionId, write: boolean, feed?: boolean, artifacts?: false | { copy?: string }): AdapterStart['mcp'] // feed: the feed's tools; artifacts: artifact_publish, its copies' folder
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   get?: ReturnType<typeof createTrackers>['get']
@@ -141,6 +141,8 @@ export type Ctx = Deps & {
   dirOf(w: Workspace): string
   ownFile(real: string): boolean
   fileIn(w: Workspace, path: string): { root: string; real: string } // sessions-artifacts' publish
+  // sessions-artifacts.ts: the Labs' artifacts for an agent's start, its copies' folder excluded from git.
+  artifactsFor(s: Session): false | { copy?: string }
   holdsHome(w: Workspace): void
   serial<T>(id: string, f: () => Promise<T>, block?: boolean): Promise<T>
   wsRemoving(id: WorkspaceId): boolean
@@ -257,7 +259,7 @@ export function createSessions(
   const { api: peers, redrive, ...p } = createPeers(deps, mods)
   const refs = createReferences(deps, mods)
   const { api: board, boardRedrive, ...b } = createBoard(deps, mods)
-  const { api: artifacts } = createArtifacts(deps, mods)
+  const { api: artifacts, ...a } = createArtifacts(deps, mods)
   const api = {
     ...peers,
     ...board,
@@ -274,7 +276,7 @@ export function createSessions(
       await diffsDone() // one under way still reads the DB
     },
   }
-  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...d, ...p, ...b, ...refs }
+  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...d, ...p, ...b, ...refs, ...a }
   const cx: Ctx = Object.assign(deps, helpers)
 
   // hostd restarted: nothing is running any more; a turn waiting on the user waits on, its asks dead (openAsks).

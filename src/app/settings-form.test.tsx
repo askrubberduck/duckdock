@@ -849,3 +849,48 @@ test('env and git pages open with no host row open', async () => {
     state.hosts = was
   }
 })
+
+// artifacts.html settings: the Claude Doc copy and its folder only with the Labs' artifacts on; a pick and a folder save
+// into the layer, "as below" and an empty folder leave them to the layers under it.
+test("Misc: the Claude Doc copy and its folder with the artifacts lab on; they save into the project's layer", async () => {
+  let el: ReactNode,
+    saved: unknown,
+    redraw = () => {}
+  function Host() {
+    const [, bump] = useState(0)
+    redraw = () => bump((n) => n + 1)
+    const s = { busy: false, ok: false, err: null, go() {} } as never
+    el = LocalForm({
+      sub: 'misc',
+      cur: {},
+      save: (p: unknown) => void (saved = p),
+      discard() {},
+      s,
+      host: 'local',
+      toEnv() {},
+      effective: {},
+    } as never)
+    return <text>form</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
+  const seg = () => find((e) => e.props.name === 'artifactCopy')?.props
+  const dir = () =>
+    find((e) => e.type === 'input' && e.props['aria-label'] === t('settings.project.artifactDir'))!.props
+  const dirty = () => find((e) => e.props.discard !== undefined && e.props.save !== undefined)!.props
+  setLinks({ labs: [] })
+  await settle(r)
+  expect(seg()).toBeUndefined()
+  await act(async () => (setLinks({ labs: ['artifacts'] }), redraw()))
+  await settle(r)
+  expect(seg()!.value).toBe('')
+  expect(dir().placeholder).toBe('.duckdock/artifacts')
+  await act(async () => (seg()!.onChange('off'), dir().onChange({ target: { value: ' docs/copies ' } })))
+  await settle(r)
+  dirty().save()
+  expect(saved).toMatchObject({ artifactCopy: false, artifactDir: 'docs/copies' })
+  await act(async () => (seg()!.onChange(''), dir().onChange({ target: { value: '' } })))
+  await settle(r)
+  expect(dirty().on).toBe(false)
+  setLinks({ labs: [] })
+})

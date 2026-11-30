@@ -355,6 +355,35 @@ test("the project popup's layout: default ✓ from the default; a pick writes th
   expect(d.calls.at(-1)).toEqual(['local', 'settings.setLocal', { project, patch: { layout: null } }])
 })
 
+// artifacts.html: the Claude Doc copy (enter: inherit, on, off, this copy's setting) and its folder, with the Labs'
+// artifacts on only.
+test("the project popup's Claude Doc copy: none with the lab off; enter steps it through on, off, inherit", async () => {
+  const d = demo()
+  const project = state.hosts[0]!.projects[0]!.id
+  const rows = async (arts: boolean) =>
+    trustItems(
+      { host: 'local', project, trustV: await d.mock.call('local', 'settings.get', { project }), now: 0, arts },
+      { call: d.call, run: d.run, setPop: d.setPop, loadTrust: async () => {} },
+    )
+  expect((await rows(false)).some((r) => r.left.startsWith('Claude Doc copy'))).toBe(false)
+  const on = await rows(true)
+  expect(
+    on.filter((r) => r.left.startsWith('Claude Doc copy') || r.left.startsWith('Folder for copies')),
+  ).toMatchObject([
+    { left: 'Claude Doc copy: Inherit', right: 'on' },
+    { left: 'Folder for copies: .duckdock/artifacts' },
+  ])
+  const steps: unknown[] = []
+  for (const _ of [1, 2, 3]) {
+    by(await rows(true), 'Claude Doc copy').run!()
+    await d.ran()
+    const call = d.calls.at(-1)!
+    steps.push((call[2] as { patch: unknown }).patch)
+    await d.mock.call('local', 'settings.setLocal', call[2] as never)
+  }
+  expect(steps).toEqual([{ artifactCopy: true }, { artifactCopy: false }, { artifactCopy: null }])
+})
+
 // n's Where in a git project of the chats layout: the folder, a workspace (its list), a new one; each place picked is
 // startChat's.
 test("the new chat's Where: the folder, the workspaces' list, a new workspace; a pick starts there", () => {

@@ -1176,7 +1176,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       )
       const agentPid = (pid: number) => void (l.gen === gen && (l.pid ??= pid)) // the first: a later child is not the agent
       const o = db.sessionOpts(s.id)
-      const server = mcp?.spec(s.id, start.trusted, inFeed, settings.artifactsOn())
+      const server = mcp?.spec(s.id, start.trusted, inFeed, mods().artifactsFor(s))
       const servers = server && mcp?.servers?.(s.id, server)
       return factory(s.agent)({
         ...(server && { mcp: server }),
