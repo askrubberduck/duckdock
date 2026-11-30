@@ -759,6 +759,7 @@ async function connect(
 
 // An MCP server's state as codex reports it: its start (startupStatus/updated's status) or its connection
 // (mcpServerStatus/list's runtimeStatus); a failure for want of a sign-in, or authenticationRequired, waits for one.
+// A status duckdock does not know is no trouble, as for every agent (the human, 2026-11-30).
 export function codexMcp(
   name: string,
   status: string | null | undefined,
@@ -770,9 +771,9 @@ export function codexMcp(
       ? 'auth'
       : status === 'failed'
         ? 'failed'
-        : status === 'ready' || status === 'connected' || status === 'disabled'
-          ? 'ok'
-          : 'starting' // starting, notStarted, or none known (a reload's server not yet up again)
+        : status === 'starting' || status === 'notStarted' || status == null
+          ? 'starting' // none known: a reload's server not yet up again
+          : 'ok' // ready, connected, disabled, or a status unknown to duckdock, as claude's and opencode's
   return { name, state, ...(state === 'failed' && error && { error }) }
 }
 

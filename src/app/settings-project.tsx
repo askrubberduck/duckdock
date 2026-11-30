@@ -28,6 +28,7 @@ import {
   DEFAULT_REMOTE,
   ARTIFACT_DIR,
   secretRef,
+  TRUST_MODES,
 } from '../protocol.ts'
 import { lab } from './models.tsx'
 import { viewDraft, viewsNext, viewsBad, ViewsSec } from './settings-factory.tsx'
@@ -102,7 +103,6 @@ export const subOf = (sec?: string): Sub =>
     (k) => (k !== 'factory' || lab('factory')) && (SUBS[k] as readonly string[]).includes(sec ?? ''),
   ) ?? 'git'
 
-const MODES: TrustMode[] = ['ask', 'trusted', 'unsafe']
 // The keys each sub-page edits: the copy's local layer setting one opens that sub-page on "On <host> only".
 const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
   git: ['branchPrefix', 'baseBranch', 'autoArchiveOnMerge', 'deleteBranchOnArchive', 'pushUpstream'],
@@ -860,7 +860,7 @@ export function ProjectPage({
           }
         >
           <div className="modes">
-            {MODES.map((m) => (
+            {TRUST_MODES.map((m) => (
               <label
                 key={m}
                 className={`mode${p.trustMode === m ? ' on' : ''}`}

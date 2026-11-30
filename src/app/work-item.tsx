@@ -21,6 +21,7 @@ import {
 } from '../client/lane.ts'
 import { CRITERION_LOOK, REVIEW_ROLE, spent, usd } from '../client/look.ts'
 import { peekLists } from '../client/scope.ts'
+import { currentTodo, todoCount } from '../client/steps.ts'
 import { chatMark, state, notifyError } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr } from '../client/ticket-lane.ts'
@@ -202,8 +203,8 @@ export function Item({
     return s.reason && !s.reason.startsWith('https://') ? s.reason : ''
   }
   const plan = (p: TodoItem[]) => {
-    const d = p.filter((x) => x.status === 'done').length,
-      now = p.find((x) => x.status === 'active')
+    const d = todoCount(p).done,
+      now = currentTodo(p)
     return (
       <>
         <div className="r">

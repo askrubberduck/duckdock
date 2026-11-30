@@ -74,6 +74,9 @@ export const todoCount = (items: TodoItem[]) => ({
   done: items.filter((x) => x.status === 'done').length,
   total: items.length,
 })
+// The item in progress: the active one, else the next pending (the human, 2026-11-30).
+export const currentTodo = (items: TodoItem[]) =>
+  items.find((x) => x.status === 'active') ?? items.find((x) => x.status === 'pending')
 // Outside the transcript only while something on it is left.
 export const openTodos = (s: Pick<Session, 'todos'>) =>
   s.todos?.some((x) => x.status !== 'done') ? s.todos : undefined

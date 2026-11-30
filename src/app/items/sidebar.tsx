@@ -27,6 +27,7 @@ import {
   type Workspace,
   type WorkspacePort,
   type TrustMode,
+  TRUST_MODES,
 } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
@@ -151,7 +152,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       {
         label: t('menu.trust'),
         disabled: !h.connected,
-        sub: (['ask', 'trusted', 'unsafe'] as const).map((m) => ({
+        sub: TRUST_MODES.map((m) => ({
           label: t(`trust.mode.${m}`),
           checked: p.trustMode === m,
           // trusted applies later edits unseen: confirm it like the TUI does

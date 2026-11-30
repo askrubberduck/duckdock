@@ -21,6 +21,7 @@ import {
   roundLine,
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent } from '../client/look.ts'
+import { currentTodo, todoCount } from '../client/steps.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import type { Card } from '../client/work.ts'
@@ -314,9 +315,9 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     ]
     ;(exec.push(l), timed.add(l))
     if (s.plan) {
-      const k = s.plan.filter((y) => y.status === 'done').length,
+      const k = todoCount(s.plan).done,
         n = s.plan.length,
-        now = s.plan.find((y) => y.status === 'active')
+        now = currentTodo(s.plan)
       exec.push([
         [
           `   ${t('page.plan')} ${'▰'.repeat(Math.round((5 * k) / n))}${'▱'.repeat(5 - Math.round((5 * k) / n))} ${k}/${n}${now ? ` ${now.text}` : ''}`,

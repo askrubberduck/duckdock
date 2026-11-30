@@ -55,7 +55,7 @@ export const isObj = (v: unknown): v is Record<PropertyKey, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 export const isStr = (v: unknown): v is string => typeof v === 'string'
 export const isNum = (v: unknown): v is number => typeof v === 'number'
-const quoted = (xs: readonly string[]) =>
+export const quoted = (xs: readonly string[]) =>
   xs
     .map((x) => `"${x}"`)
     .join(', ')
