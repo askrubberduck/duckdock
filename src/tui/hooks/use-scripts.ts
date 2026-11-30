@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 
 import { waitPort } from '../../client/scope.ts'
-import { msg, tail, ANSI } from '../../client/store.ts'
+import { readScripts, useScriptList } from '../../client/scripts.ts'
+import { tail, ANSI } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type ScriptState, type WorkspaceId } from '../../protocol.ts'
 import { LOAD_DELAY, run } from '../nav.ts'
@@ -14,18 +15,15 @@ export function useScripts(m: ScriptsModel) {
   const w = at?.w
   // Index 0 is setup, then list[i - 1].
   const [scriptIdx, setScriptIdx] = useState(0)
-  const [scripts, setScripts] = useState<{ for: string; list: ScriptState[] | null; err: string } | null>(null)
   const [logs, setLogs] = useState<Record<string, string>>({})
 
   // Scripts of the selected workspace (its tab shows whether one failed). An untrusted project file etc. lists nothing;
   // the error shows instead.
   const scriptsKey = w ? `${at.h.name}/${w.id}` : ''
-  const loadScripts = (host: string, ws: WorkspaceId) =>
-    call(host, 'script.list', { workspace: ws }).then(
-      (x) => setScripts({ for: `${host}/${ws}`, list: x.run, err: '' }),
-      (e) => setScripts({ for: `${host}/${ws}`, list: [], err: msg(e) }),
-    )
-  const list = scripts?.for === scriptsKey ? scripts.list : null
+  const loadScripts = (host: string, ws: WorkspaceId) => readScripts(call, host, ws).catch(() => {})
+  const read = useScriptList(at?.h.name, w?.id),
+    scriptsErr = read?.err ?? ''
+  const list = scriptsErr ? NO_SCRIPTS : (read?.v ?? null) // a failure shows alone, as the list's error
   const scriptName = scriptIdx ? list?.[scriptIdx - 1]?.name : 'setup'
   const listRef = useRef(list)
   listRef.current = list
@@ -88,6 +86,7 @@ export function useScripts(m: ScriptsModel) {
     void run(call(host, m, { workspace: ws, name: s.name }).then(() => loadScripts(host, ws)))
   }
 
-  return { scriptIdx, setScriptIdx, scripts, logs, scriptsKey, list, scriptName, setWantScript, script }
+  return { scriptIdx, setScriptIdx, scriptsErr, logs, scriptsKey, list, scriptName, setWantScript, script }
 }
 export type Scripts = ReturnType<typeof useScripts>
+const NO_SCRIPTS: ScriptState[] = []

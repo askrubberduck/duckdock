@@ -6,6 +6,7 @@
 // scans it. Then the paired devices, last seen, each revocable (its sockets close at once). The phone's side: pair.tsx.
 import { useEffect, useState } from 'react'
 
+import { useTick } from '../client/clock.ts'
 import { accessText, deviceWhere } from '../client/look.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -62,21 +63,19 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
   }, [st?.on, st?.why])
   const [code, setCode] = useState<(Issued & { at: number }) | null>(null)
   const [name, setName] = useState('iPhone')
-  const [now, setNow] = useState(Date.now())
   const [del, setDel] = useState<Device | null>(null)
   const s = useSave()
-  const issue = () => s.go(() => api.pair(name).then((c) => (setNow(Date.now()), setCode({ ...c, at: Date.now() }))))
-  // While a code waits: the countdown, and the list again so the phone that used it shows (and the code goes). Both
-  // stop once it expires.
+  const issue = () => s.go(() => api.pair(name).then((c) => setCode({ ...c, at: Date.now() })))
+  // While a code waits: the countdown on the shared ticker, and the list again so the phone that used it shows (and the
+  // code goes). Both stop once it expires.
+  useTick(!!code && Date.now() < code.expires, true)
   useEffect(() => {
     if (!code) return
-    const stop = () => (clearInterval(tick), clearInterval(poll))
-    const tick = setInterval(() => (setNow(Date.now()), Date.now() >= code.expires && stop()), 1000)
-    const poll = setInterval(() => void reload(), 2000)
-    return stop
+    const poll = setInterval(() => (Date.now() >= code.expires ? clearInterval(poll) : void reload()), 2000)
+    return () => clearInterval(poll)
   }, [code])
   useEffect(() => void (code && list?.some((d) => d.created >= code.at) && setCode(null)), [list])
-  const left = code ? code.expires - now : 0
+  const left = code ? code.expires - Date.now() : 0
   const at = st?.at ?? 'local'
   const mv = useSave()
   const [moving, setMoving] = useState<{ to: string; line?: string; missing?: string[] } | null>(null)

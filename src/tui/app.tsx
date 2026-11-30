@@ -1244,7 +1244,7 @@ export function App({ deps }: { deps: AppDeps }) {
                   logs: scripts.logs,
                   scriptIdx: scripts.scriptIdx,
                   scriptName: scripts.scriptName,
-                  scripts: scripts.scripts,
+                  scriptsErr: scripts.scriptsErr,
                   scriptsKey: scripts.scriptsKey,
                   lift: prompts.lift,
                   focus: nav.focus,

@@ -8,11 +8,12 @@ import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
 import { macUrl } from '../client/loopback.ts'
 import { portUrl, portWho } from '../client/ports.ts'
 import { waitPort } from '../client/scope.ts'
-import { ago, ANSI, key, timer, setupText, tail, msg, notifyError } from '../client/store.ts'
+import { readScripts, useScriptList } from '../client/scripts.ts'
+import { ago, ANSI, key, timer, setupText, tail, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
-import type { Result, ScriptState, SetupState, Workspace, WorkspaceId, WorkspacePort } from '../protocol.ts'
+import type { ScriptState, SetupState, Workspace, WorkspaceId, WorkspacePort } from '../protocol.ts'
 import { links } from './markdown.tsx'
 import { linkVia } from './modals.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -100,20 +101,13 @@ export function useScripts(
   ws: { host: string; id: WorkspaceId; running?: number } | null,
   tick: number,
 ) {
-  const [scripts, setScripts] = useState<ScriptState[]>([])
   const k = ws && key(ws.host, ws.id)
-  useEffect(() => setScripts([]), [k])
   useEffect(() => {
-    if (!ws) return
-    let live = true
-    client.call(ws.host, 'script.list', { workspace: ws.id }).then(
-      (r) => live && setScripts(r.run),
-      () => {},
-    )
-    return () => void (live = false)
+    if (ws) void readScripts(client.call, ws.host, ws.id).catch(() => {})
   }, [k, tick, ws?.running])
-  return scripts
+  return useScriptList(ws?.host, ws?.id)?.v ?? NO_SCRIPTS
 }
+const NO_SCRIPTS: ScriptState[] = []
 
 // acts: the bar's end (main.tsx: run); ports: the workspace's listening ports (hostd host.ports)
 type DockProps = {
@@ -435,12 +429,12 @@ function Scripts({
   run: (name: string) => void
   stop: (names: string[]) => void
 }) {
-  const [list, setList] = useState<Result<'script.list'> | null>(null)
-  const [err, setErr] = useState('')
+  const read = useScriptList(host, ws.id),
+    list = read?.v ?? null,
+    err = read?.err ?? ''
   const [logs, setLogs] = useState<Record<string, string>>({})
   const [, bump] = useState(0)
   useEffect(() => {
-    setList(null)
     setLogs({})
     return client.on((u) => {
       if (u.type === 'script' && u.host === host && u.workspace === ws.id)
@@ -448,14 +442,9 @@ function Scripts({
     })
   }, [host, ws.id])
   useEffect(() => {
-    let live = true
-    client.call(host, 'script.list', { workspace: ws.id }).then(
-      (r) => live && (setList(r), setErr('')),
-      (e) => live && setErr(msg(e)),
-    )
-    return () => void (live = false)
+    void readScripts(client.call, host, ws.id).catch(() => {})
   }, [host, ws.id, tick, ws.running]) // running: a script another client started
-  const names = list ? ['setup', 'teardown', ...list.run.map((r) => r.name)] : []
+  const names = list ? ['setup', 'teardown', ...list.map((r) => r.name)] : []
   useEffect(() => {
     let live = true
     for (const name of names) {
@@ -514,8 +503,8 @@ function Scripts({
         note={<span className="dim small note trunc">{t('panel.teardownNote')}</span>}
       />
       <h4 className="group">{t('dock.scripts')}</h4>
-      {!list.run.length && <Empty>{t('panel.noRun')}</Empty>}
-      {list.run.map((s) => (
+      {!list.length && <Empty>{t('panel.noRun')}</Empty>}
+      {list.map((s) => (
         <ScriptRow
           key={s.name}
           {...row(s.name)}
