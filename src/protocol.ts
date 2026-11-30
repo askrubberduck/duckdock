@@ -917,7 +917,9 @@ export interface Project {
 // (settings.trust). trusted: applies as is, edits included; a file that fails validation blocks
 // workspace creation and chat starts. unsafe: ignored entirely (branchPrefix too), and chats default
 // to permission "ask" whatever the agent's defaultPermission.
-export type TrustMode = 'trusted' | 'ask' | 'unsafe'
+// In this order wherever they are listed (the human, 2026-11-30).
+export const TRUST_MODES = ['trusted', 'ask', 'unsafe'] as const
+export type TrustMode = (typeof TRUST_MODES)[number]
 
 // Where chats run. A project has any number of worktree workspaces and at most one folder
 // workspace (dir = the project path itself).

@@ -4,7 +4,7 @@
 import { Fragment, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react'
 
 import { alwaysDraft, alwaysWords, firstCut, reviewText, ruleOf, type RuleDraft } from '../client/rules-edit.ts'
-import { TODO_GLYPH, todoCount } from '../client/steps.ts'
+import { currentTodo, TODO_GLYPH, todoCount } from '../client/steps.ts'
 import {
   approvalQuestion,
   askChanges,
@@ -579,7 +579,7 @@ export const TodoList = ({ items }: { items: TodoItem[] }) => (
 // pending, and the count; a click opens the whole list above it.
 export function TodoStrip({ items }: { items: TodoItem[] }) {
   const [open, setOpen] = useState(false)
-  const now = items.find((x) => x.status === 'active') ?? items.find((x) => x.status === 'pending')
+  const now = currentTodo(items)
   return (
     <div className="todo-strip">
       {open && <TodoList items={items} />}

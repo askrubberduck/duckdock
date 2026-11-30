@@ -28,6 +28,7 @@ import {
   type ImageMime,
   type Method,
   type TrackerOp,
+  TRUST_MODES,
 } from './protocol.ts'
 import {
   archivePath,
@@ -392,7 +393,7 @@ export const PARAMS = {
   }),
   'project.remove': P({ ...id, force: bool.optional() }),
   'project.branches': P({ ...project, fetch: bool.optional() }),
-  'project.setTrust': P({ ...project, mode: oneOf(['trusted', 'ask', 'unsafe']) }),
+  'project.setTrust': P({ ...project, mode: oneOf(TRUST_MODES) }),
   // null: origin again. hostd checks the copy has the remote.
   'project.setRemote': P({
     ...project,

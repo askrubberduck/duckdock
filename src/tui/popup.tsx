@@ -3,7 +3,7 @@ import { type ReactNode } from 'react'
 import { useTick } from '../client/clock.ts'
 import { TRUST_LOOK } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
-import { type Project, type SettingsView } from '../protocol.ts'
+import { type Project, type SettingsView, TRUST_MODES } from '../protocol.ts'
 import { type Cell, type Item, FILL_MS, LOG_CPS } from './items/pop.ts'
 import { choiceLine, cut, cutStart, spinFrame, width, windowStart } from './keys.ts'
 import { bg, Click, C, Elapsed, mark, textRow } from './views.tsx'
@@ -106,7 +106,7 @@ export function Trust({ p, v }: { p: Project; v: SettingsView | null }) {
       >
         {TRUST_LOOK[p.trustColor].glyph} {t(`trust.${p.trustColor}`)}
       </text>
-      {(['trusted', 'ask', 'unsafe'] as const).map((m) => (
+      {TRUST_MODES.map((m) => (
         <text
           key={m}
           flexShrink={0}

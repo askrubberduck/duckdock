@@ -407,6 +407,8 @@ test("each agent's MCP server states map to one shape", () => {
   expect(codexMcp('x', 'authenticationRequired').state).toBe('auth')
   expect(codexMcp('x', 'ready').state).toBe('ok')
   expect(codexMcp('x', 'starting').state).toBe('starting')
+  expect(codexMcp('x', 'notStarted').state).toBe('starting')
+  expect(codexMcp('x', 'someNewState').state).toBe('ok') // unknown: no trouble, as claude's and opencode's
   expect(codexMcp('x', null).state).toBe('starting') // a reload's server not up yet: no all-clear before it starts
   expect(
     opencodeMcp([

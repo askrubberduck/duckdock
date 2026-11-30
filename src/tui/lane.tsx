@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react'
 import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import { type Need, PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
-import { TODO_GLYPH, todoCount } from '../client/steps.ts'
+import { currentTodo, TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { type Card, type LaneData, needText } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
 import type { SessionId, TodoItem } from '../protocol.ts'
@@ -294,7 +294,7 @@ export function CardLine({ c, width, open }: { c: Card; width: number; open?: (u
 // plan ▰▰▰▱▱ 3/5 the item in progress
 export function PlanLine({ items, width }: { items: TodoItem[]; width: number }) {
   const { done } = todoCount(items),
-    now = items.find((x) => x.status === 'active') ?? items.find((x) => x.status === 'pending')
+    now = currentTodo(items)
   const bar = '▰'.repeat(done) + '▱'.repeat(items.length - done)
   return (
     <text
