@@ -2260,6 +2260,22 @@ html.phone .qm-hint:not(.important) {
 .slash-note {
   padding: var(--sp-1) var(--sp-2) 0;
 }
+/* the @ and # popup: a group's head; a row's mark, name, then its detail */
+.mi-group {
+  padding: 6px 10px 2px;
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+.ref-row {
+  display: grid;
+  grid-template-columns: 14px auto 1fr;
+  gap: var(--sp-2);
+  align-items: baseline;
+  min-width: 0;
+}
+.ref-row .dot {
+  align-self: center;
+}
 .composer .box:focus-within,
 .composer .box.sending {
   border-color: var(--ring);

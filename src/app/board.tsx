@@ -32,7 +32,7 @@ import {
   sayOnBoard,
   useBoardPage,
 } from '../client/board.ts'
-import { duckLabel } from '../client/ducks.ts'
+import { complete, pickMention, type Mention } from '../client/complete.ts'
 import { useFactoryList } from '../client/factory-reads.ts'
 import { prOfItem, titleOf } from '../client/lane.ts'
 import { notifyError, state } from '../client/store.ts'
@@ -59,32 +59,6 @@ import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
 import { Empty, IconButton, TicketChip } from './ui/ui.tsx'
-
-export type Completion = { label: string; insert: string }
-// The @ or # word the caret ends: this project's chats (hostd tags by id) or the loaded posts' tickets; null: none.
-export function complete(
-  text: string,
-  caret: number,
-  chats: readonly Pick<Session, 'id' | 'title' | 'handle'>[],
-  tickets: readonly string[],
-): { from: number; items: Completion[] } | null {
-  const m = /(?:^|[\s(])([@#])([\w-]*)$/.exec(text.slice(0, caret))
-  if (!m) return null
-  const q = m[2]!.toLowerCase(),
-    from = caret - m[2]!.length - 1
-  const items =
-    m[1] === '@'
-      ? chats
-          .filter((s) =>
-            [s.id, s.title, s.handle, s.handle && duckLabel(s.handle)].some((x) => x?.toLowerCase().includes(q)),
-          )
-          .map((s) => ({
-            label: s.handle ? `${duckLabel(s.handle)} @${s.handle} · ${s.title}` : `${s.title || s.id} · ${s.id}`,
-            insert: `@${s.handle ?? s.id}`,
-          }))
-      : tickets.filter((k) => k.toLowerCase().startsWith(q)).map((k) => ({ label: `#${k}`, insert: `#${k}` }))
-  return items.length ? { from, items: items.slice(0, 8) } : null
-}
 
 const NO_POSTS: Post[] = [],
   NO_CHANNELS: Channel[] = [],
@@ -183,12 +157,10 @@ export function Board({
     void run(channelAct(client.call, host, m, { project, channel: c.id }))
   const joinCh = (c: Channel) => chMethod('channel.join', c)
   const [closing, setClosing] = useState(false) // Close channel asked once: the second click closes
-  const comp = complete(
-    text,
-    caret,
-    chats.filter((s) => taggable(s, project)), // the chats hostd tags
-    tickets,
-  )
+  const comp = complete(text, caret, {
+    chats: chats.filter((s) => taggable(s, project)), // the chats hostd tags
+    tickets: tickets.map((key) => ({ key })),
+  })
 
   useLayoutEffect(() => {
     const el = feed.current
@@ -201,10 +173,9 @@ export function Board({
     el.scrollTop = el.scrollHeight
   }, [posts.length, loaded, read, viewKey(f)])
 
-  const pick = (c: Completion) => {
+  const pick = (c: Mention) => {
     if (!comp) return
-    const v = `${text.slice(0, comp.from)}${c.insert} ${text.slice(caret)}`,
-      to = comp.from + c.insert.length + 1
+    const { text: v, at: to } = pickMention(text, comp, c)
     ;(setText(v), setCaret(to))
     requestAnimationFrame(() => (box.current?.focus(), box.current?.setSelectionRange(to, to)))
   }
@@ -615,6 +586,7 @@ export function Board({
                         onClick={() => pick(c)}
                       >
                         {c.label}
+                        {c.detail && <span className="dim"> {c.detail}</span>}
                       </button>
                     ))}
                   </div>

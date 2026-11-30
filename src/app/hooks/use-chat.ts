@@ -119,6 +119,7 @@ export function useChat({
       : cur && { session: cur.session.id, btw: canSubchat(cur.session) },
     text,
     setText,
+    composing ? undefined : cur?.session,
   )
   const agent = pickSel.agent
   const defPerm = defaultPerm(hostSettings, agent, project?.trustMode === 'unsafe')

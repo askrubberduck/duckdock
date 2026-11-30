@@ -393,3 +393,20 @@ test('/btw shows a side question as a card out of the chat; d dismisses it', asy
   await h.keys('d')
   await h.until('no card', (s) => !s.includes('⑂ Side question'))
 })
+
+// The composer's @ completion (client/complete.ts) in the slash menu's look: `@ma` lists the project's other chat by
+// its handle, Enter puts `@mallard ` in the text as plain text.
+test('@ in the composer: the chats of the project, enter inserts the tag and a space', async () => {
+  const h = await fresh()
+  await h.keys('C-k')
+  await h.type('Fix the login redirect loop')
+  await h.until('the chat in the palette', (s) => /│› .*Fix the login redirect loop/.test(s))
+  await h.keys('Enter')
+  await h.until('the chat', (s) => s.includes('The duck is listening'))
+  await h.keys('Enter')
+  await h.until('its composer', (s) => s.includes('message (enter to send)'))
+  await h.type('ask @ma')
+  await h.until('the candidate', (s) => /› @mallard\s+\S/.test(s))
+  await h.keys('Enter')
+  await h.until('the tag in the text', (s) => s.includes('ask @mallard') && !s.includes('› @mallard'))
+})

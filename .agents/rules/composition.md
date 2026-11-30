@@ -21,7 +21,7 @@ hostd's factory and sessions are context modules that a root composes:
 - `createSessions` (`src/hostd/sessions.ts`) composes eight: `sessions-turns.ts` (live chats, turns, asks, tasks),
   `sessions-workspaces.ts` (projects, worktrees), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`,
   `sessions-board.ts` (the project board; its SQL in `board-store.ts`), `sessions-artifacts.ts` (a chat's published
-  files and a workspace's artifact list), `sessions-refs.ts` (a message's references: snapshots, grants, asks).
+  files and a workspace's artifact list), `sessions-refs.ts` (the snapshots of a message's tags).
 - In `createFactory` and `createSessions`, each module owns its state. The other modules get it only through the
   typed `Ctx`, by a call, never by a read of its maps. A new `Ctx` member needs a second module that uses it.
 - A composition root (`createFactory`, `createSessions`, the mock's `createMockClient`) builds without a cast. Each

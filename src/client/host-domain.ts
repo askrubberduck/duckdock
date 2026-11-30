@@ -8,6 +8,7 @@ import type { DomainType, Reduce } from '@askrubberduck/eddy'
 import type {
   AgentKind,
   Artifact,
+  BoardChat,
   AgentOption,
   AgentUsage,
   FactoryReady,
@@ -53,7 +54,7 @@ export type HostEntry = {
 }
 // What each read of scope.ts readHost answers: settings.get, kit.status's kits, kit.list (on the kits' source,
 // kitSource), host.status, factory.list, factory.reviews, factory.ready, workspace.artifacts, script.list,
-// factory.counts.
+// factory.counts, workspace.files, board.remote.
 export type Reads = {
   settings: SettingsView
   kits: HostKit[]
@@ -65,11 +66,14 @@ export type Reads = {
   artifacts: Artifact[]
   scripts: ScriptState[]
   counts: Result<'factory.counts'>
+  files: string[] // workspace.files' list
+  remote: BoardChat[] // board.remote
 }
 export type ReadKind = keyof Reads
 // A read's key: its kind, or kind/sub (factory/<project>: a project's list; factory: the host's; reviews/<project>/
 // <key>/<run>: a run's review rounds; ready/<project>/<key>: a key's readiness card; artifacts/<workspace>: its list;
-// scripts/<workspace>: its run scripts).
+// scripts/<workspace>: its run scripts; files/<workspace>: its files; remote/<project>: the origin's chats on other
+// hosts).
 export type ReadKey = ReadKind | `${ReadKind}/${string}`
 type KindOf<K extends ReadKey> = K extends `${infer R extends ReadKind}/${string}` ? R : K & ReadKind
 // A read's answer: v, the last one, kept while a later read fails (till FAILS or STALE_MS); err, the last failure;

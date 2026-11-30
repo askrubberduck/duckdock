@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 import { slashMatches, builtins, slashAt } from '../../app/slash.tsx'
+import { complete, mentionAt, pickMention, useMentions } from '../../client/complete.ts'
 import { labsTyped } from '../../client/labs.ts'
 import { readLabs } from '../../client/prefs.ts'
 import { type Key, msg } from '../../client/store.ts'
@@ -16,7 +17,8 @@ import { type ChatForm } from './use-form.tsx'
 import { type Nav } from './use-nav.ts'
 import { type Prompts } from './use-prompts.ts'
 
-// The slash menu of the composer and the new-chat form: the agent's commands and duckdock's own.
+// The slash menu of the composer and the new-chat form: the agent's commands and duckdock's own; in the composer an @
+// or # word's candidates (client/complete.ts) in the same menu.
 const slashCache = new Map<Key, SlashCommand[]>() // shown while a fresh list loads
 type SlashModel = Pick<ChatForm, 'formPrompt'>
   & Pick<Nav, 'cur' | 'focus' | 'pop' | 'popRef'>
@@ -111,6 +113,29 @@ export function useSlash(m: SlashModel) {
       && slashMatches([...(mid || formSlash ? [] : [...builtins(), ...own(q)]), ...cmds], `/${q}`))
     || []
   const slashList = slashOf(slashQ, slashMid)
+  // The composer's @ or # word, as text and caret: state only while one is typed.
+  const [ment, setMent] = useState<{ text: string; caret: number } | null>(null)
+  const [mentShut, setMentShut] = useState<string | null>(null) // the word esc closed it at
+  const can = useMentions(call, cur?.host.name, cur?.session, !!ment)
+  const mentionOf = (s: string, c: number) => {
+    const w = mentionAt(s, c)
+    return (
+      (can
+        && w
+        && !formSlash
+        && !pop
+        && focus === 'composer'
+        && !asking
+        && !questing
+        && mentShut !== s.slice(w.from, c)
+        && complete(s, c, can))
+      || null
+    )
+  }
+  const mention = ment && !slashList.length ? mentionOf(ment.text, ment.caret) : null,
+    mentionList = mention?.items ?? [],
+    mentionQ = mention ? ment!.text.slice(mention.from + 1, ment!.caret) : '' // the word typed, after its mark
+  useEffect(() => setSlashIdx(0), [mention?.from, ment?.text])
   // true: the key was the popup's (so neither the textarea nor a panel sees it).
   // The query and list are the text's now, not the render's: a key in the burst that typed the query (a fast
   // "/new⏎") would act on the menu of its first character.
@@ -122,7 +147,7 @@ export function useSlash(m: SlashModel) {
     const q = at?.q ?? null,
       list = q === slashQ ? slashList : slashOf(q, !!at && !at.whole),
       idx = q === slashQ ? slashIdx : 0
-    if (!ta || !at || !list.length) return false
+    if (!ta || !at || !list.length) return !form && !!ta && mentionKey(id, s, caret(ta))
     const enter = id === 'return' || id === 'kpenter'
     if (enter && list.some((c) => c.name === q)) return false // complete already: submit sends it
     if (id === 'down' || id === 'up') setSlashIdx((i) => (i + (id === 'down' ? 1 : list.length - 1)) % list.length)
@@ -137,6 +162,24 @@ export function useSlash(m: SlashModel) {
     else return false
     return true
   }
+  function mentionKey(id: string, s: string, c: number) {
+    const ta = inputRef.current,
+      m = mentionOf(s, c)
+    if (!ta || !m) return false
+    const enter = id === 'return' || id === 'kpenter',
+      n = m.items.length
+    if (id === 'down' || id === 'up') setSlashIdx((i) => (i + (id === 'down' ? 1 : n - 1)) % n)
+    else if (id === 'tab' || enter) {
+      const r = pickMention(s, m, m.items[Math.min(slashIdx, n - 1)]!)
+      ta.setText(r.text.slice(0, r.at)) // its end, in the textarea's units, is where the cursor goes back to
+      ta.gotoBufferEnd()
+      const end = ta.cursorOffset
+      ta.setText(r.text)
+      ta.cursorOffset = end
+    } else if (id === 'escape') setMentShut(s.slice(m.from, c))
+    else return false
+    return true
+  }
   // The word at the cursor: typed, or the cursor moved onto or off it.
   function reslash() {
     if (formPrompt(popRef.current)) {
@@ -144,10 +187,13 @@ export function useSlash(m: SlashModel) {
       return void setSlash(fa ? slashAt(fa.plainText, caret(fa)) : null)
     }
     const ta = inputRef.current
-    if (ta && cur) setSlash(isShell(drafts.current.get(cur.key)) ? null : slashAt(ta.plainText, caret(ta)))
+    const shell = !ta || !cur || isShell(drafts.current.get(cur.key))
+    if (!shell) setSlash(slashAt(ta.plainText, caret(ta)))
     else setSlash(null)
+    const c = ta ? caret(ta) : 0
+    setMent(!shell && mentionAt(ta.plainText, c) ? { text: ta.plainText, caret: c } : null)
   }
 
-  return { desc, offLab, unlisted, slashList, slashKey, reslash }
+  return { desc, offLab, unlisted, slashList, mentionList, mentionQ, slashKey, reslash }
 }
 export type Slash = ReturnType<typeof useSlash>

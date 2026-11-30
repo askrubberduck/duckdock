@@ -533,7 +533,7 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
   >
   & Pick<ChatActs, 'lostHere' | 'openQueue' | 'usageLimit' | 'resumeLimit'>
   & Pick<HostInfo, 'uKey' | 'usage'>
-  & Pick<Slash, 'reslash' | 'slashList'> & {
+  & Pick<Slash, 'reslash' | 'slashList' | 'mentionList'> & {
     effort: string
     lines: number
     mainW: number
@@ -579,6 +579,7 @@ export function composerView(m: ComposerViewModel) {
     setQ,
     slashErr,
     slashList,
+    mentionList,
     slashRows,
     submit,
     thePlan,
@@ -960,7 +961,7 @@ export function composerView(m: ComposerViewModel) {
           </box>
         </>
       )
-    slash = slashList.length > 0 && (
+    slash = (slashList.length > 0 || mentionList.length > 0) && (
       <box
         position="absolute"
         left={2}

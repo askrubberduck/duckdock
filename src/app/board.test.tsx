@@ -12,7 +12,7 @@ import { t } from '../i18n/index.ts'
 import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
 import type { Post } from '../protocol.ts'
 import { BoardAll } from './board-all.tsx'
-import { Board, complete } from './board.tsx'
+import { Board } from './board.tsx'
 import { all, settle } from './factory-harness.tsx'
 
 const s1 = asSessionId('s1'),
@@ -22,26 +22,6 @@ const chat = (id: typeof s1, title: string) => ({ author: { kind: 'chat', id, ti
 
 // each test's boards from scratch: the board domain keeps a page across mounts (a reopen shows the last one)
 afterEach(() => void scope.emit('board.reset'))
-test('complete: @ offers the project chats by id or title and inserts the id; # the loaded tickets', () => {
-  const chats = [
-    { id: s1, title: 'router split' },
-    { id: s2, title: 'clean build' },
-  ]
-  expect(complete('hi @rou', 7, chats, [])).toEqual({ from: 3, items: [{ label: 'router split · s1', insert: '@s1' }] })
-  expect(complete('@', 1, chats, [])?.items.map((x) => x.insert)).toEqual(['@s1', '@s2'])
-  expect(complete('see #dd', 7, chats, ['DD-148', 'XY-1'])).toEqual({
-    from: 4,
-    items: [{ label: '#DD-148', insert: '#DD-148' }],
-  })
-  expect(complete('a@b', 3, chats, [])).toBeNull() // an address, not a tag
-  expect(complete('@zz', 3, chats, [])).toBeNull()
-  // a chat with a handle: found by it and by its duck's name, inserted as @handle
-  const ducks = [{ id: s1, title: 'router split', handle: 'pintail' }]
-  expect(complete('@pin', 4, ducks, [])?.items).toEqual([
-    { label: 'Pintail @pintail · router split', insert: '@pintail' },
-  ])
-})
-
 test('the board: threads, heads, filters, hidden only under Hidden, what a post is, the thread aside, the composer', async () => {
   state.hosts = [
     {

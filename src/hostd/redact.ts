@@ -1,15 +1,4 @@
-import { secretRef, type MessageRef, type Question } from '../protocol.ts'
-
-export function redactReferences(text: string, refs: MessageRef[], mask: <T>(value: T) => T, preview = mask(text)) {
-  let end = 0
-  return refs.flatMap((ref) => {
-    const at = mask(text.slice(0, ref.at)).length
-    const red = mask(ref)
-    if (at < end || preview.slice(at, at + red.label.length) !== red.label) return []
-    end = at + red.label.length
-    return [{ ...red, at }]
-  })
-}
+import { secretRef, type Question } from '../protocol.ts'
 
 // Secret values become ${secret:NAME} in everything hostd stores or sends. One pass over the raw text: every
 // occurrence of every secret line found first, overlapping or adjacent ones merged into one run, each run replaced

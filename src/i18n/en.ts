@@ -369,6 +369,12 @@ export const en = {
   'chat.sendOffline': 'serve is disconnected; Send waits for it',
   'chat.sendHostDown': '{host} is disconnected; Send waits for it',
   'chat.hostDown': '{host} is disconnected — sending and approvals wait until it is back',
+  'mention.chats': 'Chats',
+  'mention.files': 'Files',
+  'mention.tickets': 'Tickets',
+  'mention.ctx': 'Context of the references',
+  'mention.here': 'this workspace',
+  'mention.host': 'host {host}',
   'chat.slashCompact': 'Summarize the conversation to free context',
   'chat.slashUnavailable':
     "Agent commands unavailable: {error}. If hostd is outdated, restart it (the app's restart link, or R in the TUI's workspaces).",

@@ -222,7 +222,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     async read(p: Params<'session.read'>): Promise<Result<'session.read'>> {
       const me = must(chatCaller(p.token)),
         s = peer(p.session)
-      if (s.workspace.projectId !== me.workspace.projectId && !mods().granted(me.id, s.id))
+      if (s.workspace.projectId !== me.workspace.projectId)
         throw new Error(`no session ${p.session} in this chat's project`)
       const stat = await mods()
         .workspaceDiff({ id: s.workspace.id })

@@ -157,27 +157,6 @@ describe('a plan', () => {
     expect([(await row()).status, (await row()).queue]).toEqual(['working', undefined])
   })
 
-  test('a plan comment keeps its reference while a second request waits after restart', async () => {
-    const bash = { type: 'approval_request', id: 'a1', tool: 'Bash', input: { command: 'ls' } } as const
-    const { s, c, events, sent } = await askedAtRestart(PLAN, bash)
-    const comment = {
-      session: s.id,
-      id: PLAN.id,
-      decision: 'deny',
-      message: 'Use @here',
-      refs: [{ at: 4, mode: 'link', label: '@here', target: { kind: 'workspace', workspace: s.workspace.id } }],
-    }
-    await expect(c.call('session.approve', comment)).rejects.toMatchObject({ kind: 'busy' })
-    expect((await events()).some((e) => e.type === 'approval_resolved' && e.id === PLAN.id)).toBe(false)
-    await c.call('session.approve', { session: s.id, id: bash.id, decision: 'deny' })
-    await c.call('session.approve', comment)
-    expect(await sent(2)).toContain('Use @here')
-    expect((await events()).findLast((e) => e.type === 'user')).toMatchObject({
-      text: comment.message,
-      refs: comment.refs,
-    })
-  })
-
   test('a completed Codex plan survives hostd restart and implements once in a new turn', async () => {
     const home = await temp(),
       m = manual(),
