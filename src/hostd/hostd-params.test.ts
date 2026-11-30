@@ -21,6 +21,8 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'session.read': [{ token, session: 1 }, 'session must be a string'],
   'session.review': [{ token, rid: '' }, 'rid must be 1 to 100 characters'],
   'artifact.publish': [{ token, path: 'a.md', url: 'https://' }, 'url must be an https URL of up to 2000 characters'],
+  'artifact.threads_of': [{ token, path: 1 }, 'path must be a string'],
+  'artifact.reply': [{ token, thread: '' }, 'thread must be 1 to 64 characters'],
   'factory.submit': [{ token, key: '../x' }, 'key must be a ticket key, like ENG-123'],
   'tracker.call': [{ token, op: 'get', args: 1 }, 'args must be a table'],
   'mcp.relay': [
