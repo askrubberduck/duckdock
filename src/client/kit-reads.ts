@@ -39,11 +39,10 @@ export function useKitReads(client: Pick<Client, 'call' | 'on'>, active: boolean
       else void host(client.call, u.host)
     })
   }, [active])
-  // a source that is down shows its down text, not its last library: the page acts on what it shows
-  const libNow = useDomainValue('hosts', (st) => ({
-    lib: (s && st.by[s]?.up && st.by[s]?.reads.kitLib?.v) || null,
-    libErr: s ? (st.by[s]?.reads.kitLib?.err ?? '') : t('kits.sourceUnknown'),
-  }))
+  const libNow = {
+    lib: useKitLib(s),
+    libErr: useDomainValue('hosts', (st) => (s ? (st.by[s]?.reads.kitLib?.err ?? '') : t('kits.sourceUnknown'))),
+  }
   const have = useDomainValue('hosts', (st) =>
     Object.fromEntries(
       live.flatMap((h): [string, HostKit[]][] => {
@@ -54,6 +53,13 @@ export function useKitReads(client: Pick<Client, 'call' | 'on'>, active: boolean
   )
   return { ...libNow, have }
 }
+
+// The library on src as last read; none while src is down or no read landed since it came back: a page acts on it.
+export const useKitLib = (src: string) =>
+  useDomainValue('hosts', (st) => {
+    const e = st.by[src]
+    return (e?.up && !e.reads.kitLib?.stale && e.reads.kitLib?.v) || null
+  })
 
 // The library's actions and a host's, each reading again what it changed.
 export const kitActs = (call: Client['call']) => ({

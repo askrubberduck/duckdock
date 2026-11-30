@@ -11,7 +11,7 @@ import { toInstall } from '../client/installs.ts'
 import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
 import { rootBlocked, rootPatch, type RootFix } from '../client/rules-edit.ts'
-import { loadModels, loadStatus, useDomainValue, useRead, loadUpdates } from '../client/scope.ts'
+import { loadModels, loadStatus, useDomainValue, usePageRead, loadUpdates } from '../client/scope.ts'
 import { ago, msg, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
@@ -224,7 +224,7 @@ export function AgentBody({
   const adv = useSave()
   const homeS = useSave() // its own: its error shows under the field
   const envSave = useSave()
-  const { v: secrets, reload: reloadSecrets } = useRead(client.call, host, 'secrets', {}, [h.connected])
+  const { v: secrets, reload: reloadSecrets } = usePageRead(client.call, host, 'secrets')
   const [draft, setDraft] = useState<Rows | null>(null)
   const second = SIGNIN[a]
   const used = secondOn(a, hs)
@@ -1202,11 +1202,7 @@ function TypeSafeHosts({
 export function TypeSafeRow({ client, h }: { client: Client; h: HostState }) {
   const host = h.name
   const { hs, err, setHost } = useHostSettings(client, h)
-  const {
-    v: secrets,
-    err: secretsErr,
-    reload: reloadSecrets,
-  } = useRead(client.call, host, 'secrets', {}, [h.connected])
+  const { v: secrets, err: secretsErr, reload: reloadSecrets } = usePageRead(client.call, host, 'secrets')
   const set = !!secrets?.some((x) => x.name === TYPESAFE_KEY)
   const chip: Chip = !h.connected ? 'offline' : !secrets ? 'unknown' : set ? 'keySet' : 'noKey'
   return (

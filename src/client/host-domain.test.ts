@@ -1,5 +1,8 @@
 import { afterEach, expect, jest, test } from 'bun:test'
 
+import { testRender } from '@opentui/react/test-utils'
+import { act, createElement } from 'react'
+
 import { asProjectId } from '../ids.ts'
 import type { Session } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
@@ -16,6 +19,7 @@ import {
   needStatus,
   readSettings,
   scope,
+  usePageRead,
 } from './scope.ts'
 import { connect, key, resetStore, see, select, sessionOf, state, versionOf } from './store.ts'
 import type { HostState } from './types.ts'
@@ -67,7 +71,35 @@ test('two readers share one poll; a drop clears the load and keeps the answers m
   expect(box().reads.status).toMatchObject({ v: status, err: 'local is disconnected' }) // stale till a read lands
   needStatus(c.call, 'local')
   await until(() => !box().reads.status?.err)
+  expect(box().reads.status?.stale).toBe(false)
   expect(calls.filter((x) => x === 'local host.status')).toHaveLength(2)
+})
+
+// A page's read (usePageRead): a down host's last answer with the down text; back up, the kept one shows no more (it
+// would show as live, its form on), the read again's failure shows alone, and its next answer shows.
+test("a page shows a down host's last answer marked down, and back up only a read after the return", async () => {
+  const c = createMockClient()
+  let fail = false
+  const call = ((h, m, p) => (fail ? Promise.reject(new Error('boom')) : c.call(h, m, p))) as typeof c.call
+  connect(c)
+  let shown = { v: null as unknown, err: '', reload: async () => {} }
+  const Reader = () => ((shown = usePageRead(call, 'local', 'settings')), null)
+  const s = await act(() => testRender(createElement(Reader), { width: 20, height: 2 }))
+  try {
+    await until(() => !!shown.v, 5000, 'the settings')
+    const before = shown.v
+    await act(() => link('local', false, 2, c.hosts()[0]))
+    expect(shown).toMatchObject({ v: before, err: 'local is disconnected' })
+    fail = true
+    await act(() => link('local', true, 3, c.hosts()[0])) // its return reads again: it fails
+    await until(() => shown.err === 'boom', 5000, 'the failure')
+    expect(shown.v).toBeNull()
+    fail = false
+    await act(() => shown.reload())
+    expect(shown).toMatchObject({ v: before, err: '' })
+  } finally {
+    act(() => s.renderer.destroy())
+  }
 })
 
 // host.status in the hosts domain: a refresh asks hostd to look again and keeps the known status until it answers

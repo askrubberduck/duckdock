@@ -85,12 +85,13 @@ test('a failure keeps the list till FAILS, a host drop marks it down and its ret
     expect(answer('local', 'p1')?.v).toBeNull()
     failing(false)
     await readFactory(c.call, 'local', p1)
-    expect(answer('local', 'p1')?.v).not.toBeNull()
+    const kept = answer('local', 'p1')?.v
+    expect(kept).not.toBeNull()
 
     const h = c.hosts().find((x) => x.name === 'local')!
     await scope.emit('hosts.snapshot', { host: { ...h, connected: false }, at: Date.now() })
-    expect(answer('local', 'p1')?.err).toBe('local is disconnected')
-    expect(answer('local', 'p1')?.v).not.toBeNull()
+    expect(answer('local', 'p1')).toMatchObject({ err: 'local is disconnected', stale: true })
+    expect(answer('local', 'p1')?.v).toBe(kept)
     const before = n(reads, 'local p1')
     await scope.emit('hosts.snapshot', { host: { ...h, connected: true }, at: Date.now() })
     await until(() => !answer('local', 'p1')?.err, 5000, 'the list again')

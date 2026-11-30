@@ -82,9 +82,18 @@ type KindOf<K extends ReadKey> = K extends `${infer R extends ReadKind}/${string
 // A read's answer: v, the last one, kept while a later read fails (till FAILS or STALE_MS) and while its host is down;
 // err, the last failure (the down text while its host is down);
 // n, the read whose v shows (an older read's answer lands nowhere); asking, the reads under way; at, when v landed;
-// fails, failed reads in a row.
-export type Answer<T> = { v: T | null; err: string; n: number; asking: number; at: number; fails: number }
-const NONE: Answer<never> = { v: null, err: '', n: 0, asking: 0, at: 0, fails: 0 }
+// fails, failed reads in a row; stale, v is from before a drop: no read landed since.
+export type Answer<T> = {
+  v: T | null
+  err: string
+  n: number
+  asking: number
+  at: number
+  fails: number
+  stale: boolean
+}
+const NONE: Answer<never> = { v: null, err: '', n: 0, asking: 0, at: 0, fails: 0, stale: false }
+
 // An agent's listing: models null till one landed; error: a failure while none did; until: when to ask again;
 // asking: a read went out and its answer has not landed.
 export type Listing = {
@@ -187,8 +196,8 @@ const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<Host
       ? {
           up,
           downSince: 0,
-          // a kept answer keeps the down text till a read lands (needStatus reads it again)
-          reads: mapReads(e.reads, (k, a) => ((k === 'settings' || k === 'status') && !a.v ? { ...a, err: '' } : a)),
+          // a kept answer keeps the down text and stale till a read lands; one without a value says nothing
+          reads: mapReads(e.reads, (_, a) => (a.v ? a : { ...a, err: '' })),
         }
       : {
           ...NO_LOAD.system,
@@ -198,7 +207,7 @@ const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<Host
           load: [],
           ...NO_ANSWERS,
           // the reads under way stay counted, an older read still lands nowhere
-          reads: mapReads(e.reads, (k, a) => ({ ...a, err: k === 'kits' ? '' : downText(name) })),
+          reads: mapReads(e.reads, (k, a) => ({ ...a, err: k === 'kits' ? '' : downText(name), stale: !!a.v })),
           up,
           downSince: e.up ? at : e.downSince,
         }
@@ -255,11 +264,11 @@ export const hosts = defineDomain('hosts', [], {
     row: reduce((s, { input: { host, change } }) =>
       put(s, host, (e) => (e.host ? { host: applyRow(e.host, change) } : undefined)),
     ),
-    // a host gone from the client's list counts as down
+    // a host gone from the client's list counts as down, its answers gone: it has no pages to show them
     order: reduce((s, { input: { names, at } }) => {
       const by = { ...s.by }
       for (const [name, e] of Object.entries(s.by))
-        if (!names.includes(name)) by[name] = { ...e, ...link(e, name, false, at) }
+        if (!names.includes(name)) by[name] = { ...e, ...link(e, name, false, at), reads: {} }
       return { by, order: names }
     }),
     watch: reduce((s, { input: { host, kind } }) =>
@@ -318,7 +327,7 @@ export const hosts = defineDomain('hosts', [], {
         const to = (x: Answer<unknown>) => ({ reads: { ...e.reads, [kind]: x } })
         if (off(e) || n <= was.n) return was.asking ? to(a) : undefined
         // an answer equal to the one shown keeps its reference: a reader of it moves only when it changed
-        if (v) return to({ ...a, v: same(was.v, v) ? was.v : v, err: '', n, at, fails: 0 })
+        if (v) return to({ ...a, v: same(was.v, v) ? was.v : v, err: '', n, at, fails: 0, stale: false })
         const fails = a.fails + 1,
           drop = fails >= FAILS || at - a.at > STALE_MS
         return to({ ...a, err: err ?? '', fails, ...(drop && { v: null }) })
