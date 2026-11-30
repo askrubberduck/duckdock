@@ -4,16 +4,26 @@
 // moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { artName, useArtifacts, watchFile } from '../client/artifacts.ts'
+import {
+  artName,
+  openThreads,
+  readThreads,
+  threadsOn,
+  useArtifacts,
+  useThreads,
+  watchFile,
+} from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
 import { CHECK_ROLE, prRole, prState, REVIEW_ROLE, syncState, usd } from '../client/look.ts'
 import { canSquash, checkTiming, prOf } from '../client/prs.ts'
 import { artQuote } from '../client/quotes.ts'
 import { ago, notify, state, wsLabel, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import { locale, t } from '../i18n/index.ts'
+import { locale, t, tn } from '../i18n/index.ts'
 import {
   type Artifact,
+  type ArtifactThread,
+  type SessionId,
   byteType,
   isKind,
   type FileContent,
@@ -32,6 +42,7 @@ import { prefs } from './prefs.ts'
 import { ReplyBox, type QuoteActs, SelPop } from './sel-pop.tsx'
 import { Err, useLoad } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
+import { type ThreadActs, Threads } from './threads.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { type MenuItems, Seg } from './ui/menu.tsx'
@@ -156,6 +167,7 @@ function FileView({
   note,
   url,
   comment,
+  threads,
 }: {
   client: Client
   host: string
@@ -167,14 +179,36 @@ function FileView({
   backLabel: string
   note?: string
   url?: string // an artifact's original: its link beside Open
-  comment?: QuoteActs // an artifact's chat (artifacts.html step 4): a selection or Comment goes there, its path quoted
+  comment?: QuoteActs & { session: SessionId } // an artifact's chat (artifacts.html steps 4, 5): a selection, Comment and a new thread go there
+  threads?: ArtifactThread[] // the workspace's (step 5): this file's show under it
 }) {
   const [file, setFile] = useState<FileContent | null>(null)
   const [commenting, setCommenting] = useState(false)
   const view = useRef<HTMLDivElement>(null)
+  // a thread's call; the threads read again at once (its own note need not wait for an event)
+  const said = (r: Promise<unknown>) =>
+    r.then(
+      () => (void readThreads(client.call, host, ws.id), true),
+      (e) => (notifyError(e), false),
+    )
+  const newThread = (quote: string | undefined, text: string) =>
+    said(
+      client.call(host, 'artifact.comment', {
+        id: ws.id,
+        path,
+        session: comment!.session,
+        ...(quote && { quote: quote.slice(0, 2000) }), // hostd's cap: a longer selection keeps its start
+        text,
+      }),
+    )
+  const tActs: ThreadActs = {
+    note: (thread, text) => said(client.call(host, 'artifact.comment', { id: ws.id, path, thread, text })),
+    resolve: (thread, open) => said(client.call(host, 'artifact.resolve', { thread, open })),
+  }
   const sel: QuoteActs | undefined = comment && {
     ...(comment.add && { add: (s: string) => comment.add!(artQuote(path, s)) }),
     reply: (s, text) => comment.reply(artQuote(path, s), text),
+    thread: newThread,
   }
   const [source, setSource] = useState<'preview' | 'source'>('preview')
   // A file read whole (a pdf, an image) is not read again on each tick: up to 13 MB of base64 a turn end. Its re-read
@@ -242,7 +276,7 @@ function FileView({
       {commenting && comment && (
         <ReplyBox
           quote={path}
-          send={(text) => comment.reply(artQuote(path), text)}
+          send={(text) => newThread(undefined, text)} // step 5: a thread on the whole file
           close={() => setCommenting(false)}
           style={{ position: 'relative', width: 'auto', margin: 'var(--sp-2)' }}
         />
@@ -270,6 +304,10 @@ function FileView({
               acts={sel}
             />
           )}
+          <Threads
+            list={threadsOn(threads, path)}
+            acts={tActs}
+          />
         </>
       )}
     </div>
@@ -279,11 +317,13 @@ function FileView({
 // The chat's documents (workspace.artifacts), newest first; open: the one shown, its row's path.
 function Artifacts({
   list,
+  threads,
   open,
   setOpen,
   view,
 }: {
   list: Artifact[] | null
+  threads?: ArtifactThread[] // the workspace's: a row's open count
   open: string | null
   setOpen: (path: string | null) => void
   view: (a: Pick<Artifact, 'path' | 'note' | 'url' | 'session'>) => ReactNode
@@ -313,6 +353,12 @@ function Artifacts({
               <span className={a.kind === 'published' ? 'art-mark' : undefined}>{t(`panel.artifact.${a.kind}`)}</span>
               <span>·</span>
               <span className="trunc">{a.path}</span>
+              {openThreads(threads, a.path) > 0 && (
+                <>
+                  <span>·</span>
+                  <span>{tn('thread.n', openThreads(threads, a.path))}</span>
+                </>
+              )}
             </span>
           </button>
         ))
@@ -1171,10 +1217,13 @@ export function Panel({
   menu: RowMenu
   artifact: string | null
   setArtifact: (path: string | null) => void
-  comment?: (a: Pick<Artifact, 'session'>) => QuoteActs | undefined // its chat's (main.tsx): none, no Comment
+  // its chat's (main.tsx): the quick comment and the thread's chat; none, no Comment
+  comment?: (a: Pick<Artifact, 'session'>) => (QuoteActs & { session: SessionId }) | undefined
 }) {
   const { list, ...prActs } = pr
   const arts = useArtifacts(client, lab('artifacts') ? host : undefined, ws)?.v ?? null // Labs' artifacts off: none
+  // read while the Artifacts tab shows: its rows' counts, an open file's threads
+  const threads = useThreads(client, lab('artifacts') && want === 'artifacts' ? host : undefined, ws)?.v ?? undefined
   // Its tab is there while it lists one, or shows one a card opened before the list came.
   const hasArts = lab('artifacts') && (!!arts?.length || !!artifact)
   const artsTab = hasArts ? (['artifacts'] as const) : []
@@ -1282,6 +1331,7 @@ export function Panel({
         {tab === 'artifacts' && (
           <Artifacts
             list={arts}
+            threads={threads}
             open={artifact}
             setOpen={setArtifact}
             view={(a) => (
@@ -1298,6 +1348,7 @@ export function Panel({
                 note={a.note}
                 url={a.url}
                 comment={comment?.(a)}
+                threads={threads}
               />
             )}
           />

@@ -3308,6 +3308,15 @@ html.phone .qm-hint:not(.important) {
   font: var(--text-xs)/var(--lh-xs) var(--font-mono);
   white-space: pre;
 }
+/* a file's comment threads under it (threads.tsx) */
+.art-threads {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border-top: 1px solid var(--border);
+  max-height: 45%;
+  overflow: auto;
+}
 /* the viewer under an artifact's selection popup (sel-pop.tsx): the fileview's rest */
 .viewer-wrap {
   flex: 1;

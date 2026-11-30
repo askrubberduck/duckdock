@@ -7,7 +7,7 @@ import { mockLimits } from '../client/mock/seed.ts'
 import { readHost } from '../client/scope.ts'
 import { connect, resetStore } from '../client/store.ts'
 import { asSessionId } from '../ids.ts'
-import type { SessionEvent } from '../protocol.ts'
+import type { SessionEvent, SessionId } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { ItemView, OpenArtifact } from './chat-rows.tsx'
 import { setLinks } from './models.tsx'
@@ -30,7 +30,7 @@ test("the panel's Artifacts tab lists the published document; its transcript car
     .hosts()
     .find((h) => h.name === 'local')!
     .workspaces.find((w) => w.id === 'a3f9')!
-  const panel = (artifact: string | null, comment?: () => { reply: () => Promise<boolean> }) =>
+  const panel = (artifact: string | null, comment?: () => { session: SessionId; reply: () => Promise<boolean> }) =>
     renderToStaticMarkup(
       <Panel
         client={c}
@@ -72,7 +72,9 @@ test("the panel's Artifacts tab lists the published document; its transcript car
   expect(open).toContain('How the logger works and where to call it.')
   // step 4: Comment with a chat to send it to (main.tsx artComment), none without one
   expect(open).not.toContain('Comment')
-  expect(text(panel('README.md', () => ({ reply: async () => true })))).toContain('Comment')
+  expect(text(panel('README.md', () => ({ session: asSessionId('a3f9'), reply: async () => true })))).toContain(
+    'Comment',
+  )
 
   const asked: string[] = []
   const card = renderToStaticMarkup(

@@ -1219,6 +1219,7 @@ export function App({ deps }: { deps: AppDeps }) {
                 at,
                 arts,
                 art: artView.art,
+                threads: artView.threads,
                 syntax,
                 port,
                 mainRef: nav.mainRef,

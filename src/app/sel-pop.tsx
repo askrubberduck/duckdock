@@ -10,6 +10,7 @@ import { Icon } from './ui/icons.tsx'
 export type QuoteActs = {
   add?: (s: string) => void // none: no Add to chat (an artifact's chat that is not the open one)
   reply: (quote: string, text: string) => Promise<boolean>
+  thread?: (quote: string, text: string) => Promise<boolean> // an artifact's: a new comment thread on the selection
   sub?: (s: string) => void
 }
 
@@ -28,10 +29,10 @@ function picked(root: HTMLElement | null) {
 // it is open, a scroll or a click in the transcript leaves it.
 export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; acts: QuoteActs }) {
   const [sel, setSel] = useState<ReturnType<typeof picked>>(null)
-  const [replying, setReplying] = useState(false)
+  const [replying, setReplying] = useState<'reply' | 'thread' | null>(null)
   const typing = useRef(false)
-  typing.current = replying
-  const close = () => (setSel(null), setReplying(false))
+  typing.current = replying !== null
+  const close = () => (setSel(null), setReplying(null))
   useEffect(() => {
     const el = root.current
     if (!el) return
@@ -67,14 +68,17 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
   if (!sel) return null
   const up = sel.at.top > 48
   const style = {
-    left: Math.max(8, Math.min(sel.at.left, window.innerWidth - (replying ? 370 : acts.sub ? 420 : 260))),
+    left: Math.max(
+      8,
+      Math.min(sel.at.left, window.innerWidth - (replying ? 370 : acts.thread ? 340 : acts.sub ? 420 : 260)),
+    ),
     ...(up ? { bottom: window.innerHeight - sel.at.top + 6 } : { top: sel.at.bottom + 6 }),
   }
   if (replying)
     return (
       <ReplyBox
         quote={sel.text}
-        send={(text) => acts.reply(sel.text, text)}
+        send={(text) => (replying === 'thread' && acts.thread ? acts.thread : acts.reply)(sel.text, text)}
         close={close}
         style={style}
       />
@@ -96,13 +100,22 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
           <kbd>{MOD}L</kbd>
         </button>
       )}
-      <button onClick={() => setReplying(true)}>
+      <button onClick={() => setReplying('reply')}>
         <Icon
           name="reply"
           size={14}
         />
         {t('chat.reply')}
       </button>
+      {acts.thread && (
+        <button onClick={() => setReplying('thread')}>
+          <Icon
+            name="quote"
+            size={14}
+          />
+          {t('thread.new')}
+        </button>
+      )}
       {acts.sub && (
         <button onClick={() => (acts.sub!(sel.text), globalThis.getSelection?.()?.removeAllRanges(), setSel(null))}>
           <span aria-hidden>⑂</span>
