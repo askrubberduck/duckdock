@@ -67,6 +67,8 @@ const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts)
   reviews: (call, host, o) => call(host, 'factory.reviews', { project: o.project!, key: o.key! }),
   ready: (call, host, o) => call(host, 'factory.ready', { project: o.project!, key: o.key! }),
   artifacts: (call, host, o) => call(host, 'workspace.artifacts', { id: o.ws! }),
+  scripts: (call, host, o) => call(host, 'script.list', { workspace: o.ws! }).then((r) => r.run),
+  counts: (call, host) => call(host, 'factory.counts', {}),
 }
 // A read's key in the hosts domain: kind, then its project, key and run that are set.
 export function readKey<K extends ReadKind>(kind: K, o: Omit<ReadOpts, 'refresh'> = {}): K | `${K}/${string}` {

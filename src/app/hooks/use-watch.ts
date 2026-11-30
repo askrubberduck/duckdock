@@ -4,6 +4,7 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
 import { mutedPost, toastable, who as whoOf } from '../../client/board.ts'
 import { factoryCounts } from '../../client/lane.ts'
+import { readHost, useDomainValue } from '../../client/scope.ts'
 import { notifyAct, state } from '../../client/store.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../../client/ticket-lane.ts'
 import { useViewEnds } from '../../client/views.ts'
@@ -67,37 +68,35 @@ export function useWatch({
     return () => void off()
   }, [])
   useEffect(() => void (!facLab && setOverlay((o) => (o?.k === 'factory' ? null : o))), [facLab])
-  // The Factory closed: its counts for the sidebar row and the phone's tab (factory.counts), each host's read as its
-  // line changes, every host's every FACTORY_FALLBACK_MS; one that fails counts 0.
+  // The Factory closed: its counts for the sidebar row and the phone's tab (factory.counts, in the hosts domain), each
+  // host's read as its line changes, every host's every FACTORY_FALLBACK_MS; one that fails counts 0.
   const facClosed = facLab && overlay?.k !== 'factory'
   useEffect(() => {
     if (!facClosed) return
-    let live = true
-    // by: this connected set's hosts only (a change of it is a new run); none left counts 0, as no answer would set it
-    const by = new Map<string, { needs: number; gate: number }>()
-    if (!connected.length) setFacN((f) => ({ ...f, needs: 0, gate: 0 }))
-    const one = (h: string) =>
-      void call(h, 'factory.counts', {})
-        .then(
-          (r) => factoryCounts(r, state.hosts.find((x) => x.name === h)?.sessions),
-          () => ({ needs: 0, gate: 0 }),
-        )
-        .then((n) => {
-          if (!live) return
-          by.set(h, n)
-          const ns = [...by.values()]
-          setFacN((f) => ({
-            ...f,
-            needs: ns.reduce((s, n) => s + n.needs, 0),
-            gate: ns.reduce((s, n) => s + n.gate, 0),
-          }))
-        })
+    const one = (h: string) => void readHost(call, h, 'counts').catch(() => {})
     const load = () => connected.forEach(one)
     load()
     const timer = setInterval(load, FACTORY_FALLBACK_MS),
       offs = connected.map((h) => onFactory(client, () => one(h), h))
-    return () => void ((live = false), clearInterval(timer), offs.forEach((off) => off()))
+    return () => void (clearInterval(timer), offs.forEach((off) => off()))
   }, [facClosed, connected.join()])
+  const counts = useDomainValue('hosts', (s) =>
+    connected.map((h) => {
+      const a = s.by[h]?.reads.counts
+      return a?.err ? null : (a?.v ?? null)
+    }),
+  )
+  useEffect(() => {
+    if (!facClosed) return
+    const ns = counts.map((r, i) =>
+      r ? factoryCounts(r, state.hosts.find((x) => x.name === connected[i])?.sessions) : { needs: 0, gate: 0 },
+    )
+    setFacN((f) => ({
+      ...f,
+      needs: ns.reduce((s, n) => s + n.needs, 0),
+      gate: ns.reduce((s, n) => s + n.gate, 0),
+    }))
+  }, [facClosed, counts])
   // A push tapped (serve --remote's sw.js): Factory, by /?needs on a page it opened, else its message to this one.
   useEffect(() => {
     if (!isRemote) return

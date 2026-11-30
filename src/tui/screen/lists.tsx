@@ -281,7 +281,7 @@ export function changesView(m: ChangesViewModel) {
   return { title, body, tabbed }
 }
 
-type ScriptsViewModel = Pick<Scripts, 'list' | 'logs' | 'scriptIdx' | 'scriptName' | 'scripts' | 'scriptsKey'>
+type ScriptsViewModel = Pick<Scripts, 'list' | 'logs' | 'scriptIdx' | 'scriptName' | 'scriptsErr' | 'scriptsKey'>
   & Pick<Prompts, 'lift'>
   & Pick<Nav, 'focus' | 'mainRef'>
   & Pick<Keys, 'pickScript'> & { at: Place; lines: number; mainW: number; port: string }
@@ -299,7 +299,7 @@ export function scriptsView(m: ScriptsViewModel) {
     port,
     scriptIdx,
     scriptName,
-    scripts,
+    scriptsErr,
     scriptsKey,
   } = m
   const w = at.w
@@ -324,7 +324,7 @@ export function scriptsView(m: ScriptsViewModel) {
               },
             ]
           : []),
-        ...(scripts?.for === scriptsKey && scripts.err
+        ...(scriptsErr
           ? [
               {
                 node: () => (
@@ -332,7 +332,7 @@ export function scriptsView(m: ScriptsViewModel) {
                     key="err"
                     fg={C.err}
                   >
-                    {scripts.err}
+                    {scriptsErr}
                   </text>
                 ),
               },

@@ -6,12 +6,13 @@
 // a host's own in its row (HostKeep), as on its Behaviour tab.
 import { useEffect, useState } from 'react'
 
+import { useArchiveOnHub } from '../client/archive-hub.ts'
 import { restoreHost, restoreTargets, type RestoreTarget } from '../client/archive-pick.ts'
 import { archiveEvery, archivedHost, archiveSize } from '../client/archive-rule.ts'
 import { archiveLook, cpWord, daysWord } from '../client/look.ts'
 import { dockHub, hubOf, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { RETENTION_DAYS, type DockSettings, type Result } from '../protocol.ts'
+import { RETENTION_DAYS, type DockSettings } from '../protocol.ts'
 import { FolderPick } from './modals.tsx'
 import { CheckpointsField, HostKeep } from './settings-host.tsx'
 import {
@@ -69,15 +70,7 @@ export function ArchivePage({
   const a = dock?.archive
   const hub = dockHub()
   const toHub = a?.to === 'hub'
-  const [onHub, setOnHub] = useState<Result<'archive.status'>>()
-  const poll = () => (hub ? client.call(hub, 'archive.status', {}).then(setOnHub, () => {}) : Promise.resolve())
-  useEffect(() => {
-    setOnHub(undefined) // another hub's, or one from before: not shown as this one's
-    if (!toHub || !hub) return
-    void poll()
-    const h = setInterval(poll, 10_000)
-    return () => clearInterval(h)
-  }, [toHub, hub])
+  const { onHub, hubNow } = useArchiveOnHub(client.call, hub, toHub)
   const every = archiveEvery(a)
   const set = (archive: unknown) => s.go(() => save({ archive }))
   const setHost = (host: string, v: unknown) => set({ hosts: { [host]: v } })
@@ -235,9 +228,7 @@ export function ArchivePage({
             const now = () =>
               void s.go(() => {
                 if (!viaHub) return client.archiveNow(h.name)
-                const p = client.call(hub, 'archive.now', { host: h.name })
-                void poll()
-                return p.finally(poll)
+                return hubNow(h.name)
               })
             const canNow = (viaHub || h.connected) && look.state !== 'off' && !st?.running
             const next = add.trim().replace(/(.)\/$/, '$1')
