@@ -613,7 +613,7 @@ export function askWhat(input: unknown) {
   )
 }
 
-export { implementPlan, planOf } from '../protocol.ts'
+export { implementPlan, planComment, planOf } from '../protocol.ts'
 // A plan's steps: its top-level numbered items, else its top-level bullets.
 export const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.match(/^[-*+]\s/gm)?.length ?? 0
 // A plan block's head: "Plan · 3 steps", once answered with its outcome: "· approved" (this chat runs it), "· handed
@@ -641,19 +641,6 @@ export const handedTo = (es: readonly SessionEvent[]) =>
 // from" row.
 export const planMirror = (es: readonly SessionEvent[], from?: SessionId) =>
   !!from && es.some((e) => e.type === 'user' && e.planFrom === from)
-// A plan mirror's text split: the plan, and the human's words after it (a copy's send, answerPlan), when the chat's own
-// history has the plan (its copied ask) and the text starts with it; else all of it is the plan.
-export function planComment(text: string, events: readonly SessionEvent[]): { plan: string; comment?: string } {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i]!
-    const plan = e.type === 'approval_request' ? planOf(e) : undefined
-    if (plan === undefined) continue
-    const head = implementPlan(plan),
-      rest = text.startsWith(head) ? text.slice(head.length) : ''
-    return rest.startsWith('\n\n') && rest.trim() ? { plan: head, comment: rest.trim() } : { plan: text }
-  }
-  return { plan: text }
-}
 // A hand-off to another host: to that host's project of this one's origin (look.ts copyHosts).
 export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace' | { host: string; project: ProjectId }
 // An approval's answer as both frontends offer it: a decision, or stop (deny, and the turn stops: session.approve's

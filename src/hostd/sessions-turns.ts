@@ -16,6 +16,7 @@ import {
   isKind,
   agentOffText,
   implementPlan,
+  planComment,
   planOf,
   CODEX_PLAN,
   settled,
@@ -2041,8 +2042,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
             ? [FORKED_EARLIER, note, bash, told].filter(Boolean).join('\n\n') // the files are newer than its session
             : undefined)
       // The snapshots of the tags of the human's own text, for its new send only, stored with it: a redelivery (a limit's
-      // replay) sends the stored context, none if it had none. A command, a relay and a wake get none.
-      const tagged = !limit?.replay && !cmd && !origin && !relay ? await mods().refsText(s, p.text) : ''
+      // replay) sends the stored context, none if it had none. A command, a relay and a wake get none. A plan's hand-off:
+      // the tags of the human's comment after the plan only (planComment).
+      const own = planFrom ? (planComment(p.text, db.events(s.id, 0)).comment ?? '') : p.text
+      const tagged = own && !limit?.replay && !cmd && !origin && !relay ? await mods().refsText(s, own) : ''
       const ctx = [context ?? [note, bash, told].filter(Boolean).join('\n\n'), tagged].filter(Boolean).join('\n\n')
       const kept = tagged ? ctx : context
       const steers = AGENT_TRAITS[s.agent].steersCommand

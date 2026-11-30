@@ -67,13 +67,14 @@ import {
   omittedIn,
   openKey,
   ctxKey,
+  ctxParts,
+  refsKey,
   rowKey,
   type OpenKey,
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
   chatNames,
-  REFS_HEAD,
   tagWords,
   type AgentKind,
   type FactoryItem,
@@ -1077,19 +1078,21 @@ function TagText({ s, session, link }: { s: string; session: SessionId; link?: L
 }
 
 // The context a fork's first message took to its agent (its user event's context): folded, the source chat named.
+// refs: the snapshots of the message's tags (ctxParts), a card of their own.
 function CtxCard({
   at,
   text,
   ctx,
   link,
+  refs,
 }: {
   at: OpenKey
   text: string
   ctx?: { from?: string; title?: string; turns: number }
   link?: Link
+  refs?: boolean
 }) {
-  const title = ctx?.title || (ctx?.from && link?.(ctx.from).title),
-    refs = !ctx?.from && text.startsWith(REFS_HEAD) // only the snapshots of the message's tags
+  const title = !refs && (ctx?.title || (ctx?.from && link?.(ctx.from).title))
   return (
     <Row
       at={at}
@@ -1255,15 +1258,23 @@ function ItemBody({
       // a mirror's own words: the human's after the plan (a copy's send), as a bubble below it
       const said = mirror ? (i.plan?.comment ?? '') : i.e.text
       const line = i.e.native && <div className="handoff-row dim small">{t('fork.native', { agent: i.e.native })}</div>
+      const parts = i.e.context ? ctxParts(i.e.context) : undefined
       const card = (line || i.e.context || mirror) && (
         <>
           {line}
-          {i.e.context && (
+          {parts?.head && (
             <CtxCard
               at={ctxKey(i)}
-              text={i.e.context}
+              text={parts.head}
               ctx={i.ctx}
               link={link}
+            />
+          )}
+          {parts?.refs && (
+            <CtxCard
+              at={refsKey(i)}
+              text={parts.refs}
+              refs
             />
           )}
           {mirror}

@@ -32,6 +32,7 @@ import {
   cardAt,
   ctxKey,
   planKey,
+  refsKey,
   duration,
   omittedIn,
   openKey,
@@ -401,6 +402,7 @@ export function transcriptView(m: TranscriptViewModel) {
                                 open={open || mine(i)}
                                 opens={i.k === 'thread' || (i.k === 'group' && !open) ? seqs : undefined} // /expand: a group's steps open
                                 ctxOpen={i.k === 'user' && !!i.e.context && (open || !!seqs.get(ctxKey(i)))}
+                                refsOpen={i.k === 'user' && !!i.e.context && (open || !!seqs.get(refsKey(i)))}
                                 planOpen={i.k === 'user' && !!i.e.planFrom && (open || !!seqs.get(planKey(i)))}
                                 syntax={syntax}
                                 width={mainW - 5}

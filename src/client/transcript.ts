@@ -1,7 +1,7 @@
 // The transcript's model, the app's and the TUI's: a session's events as turns, a tool's call, result and approval as
 // one item, steps collapsed into groups, a turn's duration, an item's open key and where a lane card goes.
 import { t } from '../i18n/index.ts'
-import type { ApprovalDecision, SessionEvent, SessionId } from '../protocol.ts'
+import { REFS_HEAD, type ApprovalDecision, type SessionEvent, type SessionId } from '../protocol.ts'
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from './board.ts'
 import { bgEnd, doneStep, FOLD_MIN, hiddenIds, lastTodos, omittedOf, stepOf, thinkStep, type Step } from './steps.ts'
 import { deliveredOf, isAgentTool, shownEvents } from './store.ts'
@@ -467,13 +467,24 @@ export const duration = (turn: Turn) => (turn.end?.ts ?? turn.last) - turn.start
 
 // What opens a shown item (a frontend's opened set), a space each: an item's by its seq (rowKey), a thread's by its
 // seq, a group's by its key (its first member opens alone), a user item's context line apart from its pastes (ctxKey),
-// a plan mirror's block apart from its comment's pastes (planKey, the TUI's).
-export type OpenKey = `${'s' | 't' | 'g' | 'c' | 'p'}:${number}`
+// a plan mirror's block apart from its comment's pastes (planKey, the TUI's), its tags' snapshots apart (refsKey).
+export type OpenKey = `${'s' | 't' | 'g' | 'c' | 'p' | 'r'}:${number}`
 export const rowKey = (seq: number): OpenKey => `s:${seq}`
 export const openKey = (i: Item | Group | Thread): OpenKey =>
   i.k === 'thread' ? `t:${i.seq}` : i.k === 'group' ? `g:${i.key}` : rowKey(i.seq)
 export const ctxKey = (i: Item): OpenKey => `c:${i.seq}`
 export const planKey = (i: Item): OpenKey => `p:${i.seq}`
+export const refsKey = (i: Item): OpenKey => `r:${i.seq}`
+// A user event's context as two cards: what hostd put first (a hand-off, a note, shell runs), and the snapshots of
+// its tags, which hostd appends (sessions-refs.ts refsBlock); each one empty when the context has none. The block
+// starts a line and ends the context: a hand-off that quotes its head (indented, after a speaker) splits nothing.
+const REFS_OPEN = `${REFS_HEAD}\n<duckdock-message>\n`
+export const ctxParts = (ctx: string) => {
+  const at = ctx.lastIndexOf(REFS_OPEN)
+  return at < 0 || (at > 0 && ctx[at - 1] !== '\n') || !ctx.endsWith('</duckdock-message>')
+    ? { head: ctx, refs: '' }
+    : { head: ctx.slice(0, at).trimEnd(), refs: ctx.slice(at) }
+}
 
 // Where a lane card goes, by its time: before the first turn (n -1); in turn n before its shown item j (j = the items'
 // count: after them, Infinity: after its footer); after all turns (n = their count: an untimed card, or no turns).
