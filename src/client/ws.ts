@@ -37,16 +37,6 @@ export interface Pty {
   close(): void
 }
 
-// Native where the runtime has it (Bun, Safari 18.2+); PTY output is the hot path.
-const fromBase64 = (s: string): Uint8Array => {
-  const native = (Uint8Array as { fromBase64?: (s: string) => Uint8Array }).fromBase64
-  if (native) return native.call(Uint8Array, s)
-  const bin = atob(s),
-    out = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
-  return out
-}
-
 // serve is down (disconnected): changes.tsx skips these quietly; the store folds their notices into its standing one.
 export const offline = () => new HostError('disconnected', t('bar.offline'))
 
@@ -153,7 +143,7 @@ export function createWsClient(
     else if (m.type === 'ping') send({ op: 'pong' })
     else if (m.type === 'log') log(m.text)
     else if (m.type === 'check') checks.get(m.check)?.(m)
-    else if (m.type === 'pty.data') ptys.get(m.pty)?.onData(fromBase64(m.data))
+    else if (m.type === 'pty.data') ptys.get(m.pty)?.onData(Uint8Array.fromBase64(m.data))
     else if (m.type === 'pty.exit') {
       ptys.get(m.pty)?.onExit(m.code, m.reason)
       ptys.delete(m.pty)
