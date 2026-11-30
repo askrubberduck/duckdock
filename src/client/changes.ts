@@ -1,7 +1,7 @@
 // The changes view's files, shared by the TUI and the app: workspace.diff's patch cut into files, each with its
 // status, name and dir, +/- and its own patch; a folder tree over them; when the diff on screen is stale.
 import { t } from '../i18n/index.ts'
-import type { DiffStat, Session, SessionId } from '../protocol.ts'
+import type { DiffCommit, DiffStat, Session, SessionId } from '../protocol.ts'
 import { state } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -43,12 +43,28 @@ export const diffParams = (pick: string, chat?: SessionId) =>
 
 // The running turn whose files hostd names (Session.turnStat): the one a changes view can open, its key and hint live.
 export const liveTurn = (s?: Session) => (s?.turnStat?.stat.length ? s.turnStat.turn : undefined)
-// The chat turns a changes view offers: 1 to the last one ended, then the running one once Session.turnStat names it
-// (hostd diffs it against its start checkpoint). Its pick t:<n> stays when it ends.
-export const turnPicks = (lastEnded: number, running?: number) => [
-  ...Array.from({ length: lastEnded }, (_, i) => i + 1),
-  ...(running !== undefined && running > lastEnded ? [running] : []),
-]
+// The picks a changes view offers, in order: a merged PR's own changes (def, client/prs.ts defaultPick), the branch
+// (branch: "" or one per base), what is not committed, the commits as hostd lists them, then the chat's turns: 1 to
+// the last one ended, then the running one once Session.turnStat names it (hostd diffs it against its start
+// checkpoint). A picked turn stays offered while its end is on its way (hostd drops turnStat before its turn_end).
+export function diffPicks(o: {
+  def: string
+  branch: string[]
+  commits: DiffCommit[]
+  lastEnded: number
+  running?: number
+  pick: string
+}) {
+  const running = o.running ?? (o.pick.startsWith('t:') ? Number(o.pick.slice(2)) : undefined)
+  return [
+    ...(o.def ? [o.def] : []),
+    ...o.branch,
+    'u',
+    ...o.commits.map((c) => `c:${c.sha}`),
+    ...Array.from({ length: o.lastEnded }, (_, i) => `t:${i + 1}`),
+    ...(running !== undefined && running > o.lastEnded ? [`t:${running}`] : []),
+  ]
+}
 
 // hostd takes the patch and the numstat from one git diff, so stat[i] is the patch's file i (its paths unquoted).
 export function changedFiles(patch: string, stat: DiffStat[]): ChangedFile[] {
