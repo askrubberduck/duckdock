@@ -73,10 +73,12 @@ export function useLoad<T>(
 // client/installs.ts), a fresh one when the human presses Refresh; a failure shows while none is known.
 export function useStatus(client: Pick<Client, 'call'>, host: string, connected: boolean) {
   useEffect(() => void loadStatus(client.call, host).catch(() => {}), [host, connected])
-  const { st, err } = useDomainValue('hosts', (s) => ({
-    st: s.by[host]?.reads.status?.v ?? null,
-    err: s.by[host]?.reads.status?.err ?? '',
-  }))
+  // a status kept from before a drop is not live till a read after the return lands (usePageRead's rule)
+  const { st, err } = useDomainValue('hosts', (s) => {
+    const e = s.by[host],
+      a = e?.reads.status
+    return { st: (e?.up && a?.stale ? null : a?.v) ?? null, err: a?.err ?? '' }
+  })
   const refresh = () =>
     loadStatus(client.call, host, true).then(
       () => {},

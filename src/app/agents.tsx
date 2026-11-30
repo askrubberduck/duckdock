@@ -943,8 +943,10 @@ export function AgentsPage({
   // beside this page's own failed reads (another page's failure is not this page's)
   const got = useDomainValue('hosts', (s) =>
     state.hosts.flatMap((o) => {
-      const a = s.by[o.name]?.reads.status
-      return [a?.v ?? null, a?.v ? a.at : 0]
+      const e = s.by[o.name],
+        a = e?.reads.status,
+        v = e?.up && a?.stale ? null : a?.v // kept from before a drop: not live till a read after the return lands
+      return [v ?? null, v && a ? a.at : 0]
     }),
   )
   const [errs, setErrs] = useState<Record<string, string>>({})
