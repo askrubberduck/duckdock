@@ -690,7 +690,7 @@ test("artifact_publish marks a file of the chat's workspace; workspace.artifacts
   // the Labs' artifacts off (their default): hostd refuses a publish
   await c.call('settings.labs', { board: true, artifacts: false })
   expect(me.mcp.env.DUCKDOCK_MCP_ARTIFACTS).toBe('1') // started with the lab on
-  const off = await chat('art-off', 'eider', 'Off') // a chat started with it off: hostd gives no artifact_publish
+  const off = await chat('art-off', 'calm', 'Off') // a chat started with it off: hostd gives no artifact_publish
   expect(off.mcp.env.DUCKDOCK_MCP_ARTIFACTS).toBeUndefined()
   const offShim = shim(off.mcp)
   expect((await offShim.tools()).map((t) => t.name)).not.toContain('artifact_publish')

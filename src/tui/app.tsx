@@ -35,6 +35,7 @@ import { wsActs } from './acts-ws.ts'
 import { acts } from './acts.ts'
 import { useAddProject } from './hooks/use-add-project.ts'
 import { useArchiveHub } from './hooks/use-archive-hub.ts'
+import { useArtView } from './hooks/use-art-view.ts'
 import { useAway } from './hooks/use-away.ts'
 import { useBoard } from './hooks/use-board.ts'
 import { useChanges } from './hooks/use-changes.ts'
@@ -345,6 +346,7 @@ export function App({ deps }: { deps: AppDeps }) {
   // the workspace view's, while the Labs' artifacts are on
   const arts =
     useArtifacts(client, view === 'ws' && loadout.artsLab ? at?.h.name : undefined, at?.w ?? undefined)?.v ?? undefined
+  const artView = useArtView({ at, arts, call, on: loadout.artsLab, setFocus: nav.setFocus, setPop, view })
   useLastOpen(
     lastStore,
     at?.w ? { host: at.h.name, ws: at.w.id, ...(cur && { chat: cur.session.id }) } : null,
@@ -431,6 +433,7 @@ export function App({ deps }: { deps: AppDeps }) {
   })
   const actsNav = navActs({
     r,
+    closeArt: artView.closeArt,
     lines,
     activity,
     at: nav.at,
@@ -491,6 +494,7 @@ export function App({ deps }: { deps: AppDeps }) {
   })
   const actsWs = wsActs({
     call,
+    openArts: artView.openArts,
     client,
     tickets,
     alsoOf: nav.alsoOf,
@@ -956,6 +960,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                 || m.kind === 'views'
                                                                 || m.kind === 'decisions'
                                                                 || m.kind === 'subs'
+                                                                || m.kind === 'arts'
                                                                 || m.kind === 'kitEdit'
                                                                 || m.kind === 'kitSec'
                                                                 || m.kind === 'kitPick'
@@ -1196,6 +1201,8 @@ export function App({ deps }: { deps: AppDeps }) {
             ? wsView({
                 at,
                 arts,
+                art: artView.art,
+                syntax,
                 port,
                 mainRef: nav.mainRef,
                 wsCur: nav.wsCur,

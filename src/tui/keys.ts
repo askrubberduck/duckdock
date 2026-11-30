@@ -78,6 +78,7 @@ export const KEYS: Binding[] = [
   { id: 'hostInfo', ctx: ['ws'], keys: ['H'], label: 'tui.k.hostInfo', footer: true, desc: 'tui.d.hostInfo' },
   { id: 'moveWs', ctx: ['ws'], keys: ['m'], label: 'tui.k.moveWs', desc: 'tui.d.moveWs' },
   { id: 'feed', ctx: ['ws'], keys: ['F'], label: 'tui.k.feed', desc: 'tui.d.feed' },
+  { id: 'arts', ctx: ['ws'], keys: ['o'], label: 'tui.k.arts', desc: 'tui.d.arts' },
   // workspace.git on the branch's upstream (live with a branch and an origin).
   { id: 'gitFetch', ctx: ['ws'], keys: ['f'], label: 'git.fetch', desc: 'tui.d.gitFetch' },
   { id: 'gitPull', ctx: ['ws'], keys: ['P'], label: 'git.pull', desc: 'tui.d.gitPull' },

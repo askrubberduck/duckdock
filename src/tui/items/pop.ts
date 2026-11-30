@@ -72,6 +72,7 @@ export type Pop = { up?: Pop } & (
         | 'trust'
         | 'turns'
         | 'subs'
+        | 'arts'
         | 'tickets'
         | 'factory'
         | 'facSettings'

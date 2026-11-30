@@ -81,4 +81,15 @@ test("a published document: a line in its chat, a row of the workspace's artifac
     (s) => s.includes('Artifacts') && /● Logging notes README\.md/.test(s),
   )
   expect(s).toMatch(/● Logging notes README\.md · /)
+  // o: the workspace's artifacts; enter shows the md in the main view, esc goes back to the info
+  await h.keys('o')
+  await h.until('the artifacts popup', (s) => /● Logging notes\s+README\.md/.test(s) && !s.includes('git sync'))
+  await h.keys('Enter')
+  await h.until(
+    'the file in the main view',
+    (s) => s.includes('README.md · ') && s.includes('mock contents of README.md'),
+  )
+  expect(h.calls.some(([, m, p]) => m === 'workspace.read' && (p as { path: string }).path === 'README.md')).toBe(true)
+  await h.keys('Escape')
+  await h.until('the info again', (s) => !s.includes('mock contents of README.md') && s.includes('Artifacts'))
 })

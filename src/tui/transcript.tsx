@@ -166,7 +166,7 @@ export function useLinkClick(go: (url: string) => void) {
 }
 const MD = mdNode(C)
 // Its ticket keys link (ticketMd).
-const Md = memo(function Md({ text, syntax }: { text: string; syntax: SyntaxStyle }) {
+export const Md = memo(function Md({ text, syntax }: { text: string; syntax: SyntaxStyle }) {
   useTicketsSeen()
   return (
     <markdown
