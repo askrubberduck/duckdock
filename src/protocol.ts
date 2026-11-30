@@ -1060,8 +1060,6 @@ export const BYTE_TYPES: Record<string, string> = {
   svg: 'image/svg+xml',
 }
 export const MAX_READ_BYTES = 10 << 20
-// A file the agent makes for the human to read: what workspace.artifacts lists of a branch's changes.
-export const DOC_TYPES = /\.(md|markdown|html?|pdf|png|jpe?g|gif|webp|svg)$/i
 export interface Artifact {
   path: string
   kind: 'published' | 'auto'
@@ -1073,6 +1071,32 @@ export interface Artifact {
 }
 export const byteType = (path: string): string | undefined =>
   BYTE_TYPES[/\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? '']
+export const isMd = (path: string) => /\.(md|markdown)$/i.test(path)
+export const isHtml = (path: string) => /\.html?$/i.test(path)
+// A file the agent makes for the human to read: what workspace.artifacts lists of a branch's changes.
+export const isDoc = (path: string) => isMd(path) || isHtml(path) || !!byteType(path)
+// workspace.artifacts' list, for hostd and the mock: a published one wins over its path changed, the newest publish over
+// an older; a fork's copy of a publish (the same ts) keeps its source's chat. Newest first.
+export function mergeArtifacts(
+  auto: Artifact[],
+  published: { e: Extract<SessionEvent, { type: 'artifact' }>; session: SessionId }[],
+): Artifact[] {
+  const out = new Map(auto.map((a) => [a.path, a]))
+  for (const { e, session } of published.toSorted((a, b) => a.e.ts - b.e.ts)) {
+    const was = out.get(e.path)
+    if (was?.kind === 'published' && was.at === e.ts) continue
+    out.set(e.path, {
+      path: e.path,
+      kind: 'published',
+      at: e.ts,
+      session,
+      ...(e.title && { title: e.title }),
+      ...(e.note && { note: e.note }),
+      ...(e.url && { url: e.url }),
+    })
+  }
+  return [...out.values()].sort((a, b) => b.at - a.at)
+}
 
 export interface HostInfo {
   version: string
@@ -2691,7 +2715,7 @@ export interface Methods {
   'workspace.review_dismiss': [ParamsOf['workspace.review_dismiss'], Review]
   'workspace.read': [ParamsOf['workspace.read'], FileContent]
   // The workspace's artifacts, newest first, one a path: those its chats published (artifact.publish) and the
-  // document files its branch changed (DOC_TYPES; vs its own base, with uncommitted and untracked ones). A published
+  // document files its branch changed (isDoc; vs its own base, with uncommitted and untracked ones). A published
   // one wins over the same path changed; a file gone is left out.
   'workspace.artifacts': [ParamsOf['workspace.artifacts'], Artifact[]]
   'workspace.status': [ParamsOf['workspace.status'], WorkspaceStatus]

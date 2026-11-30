@@ -3,6 +3,7 @@ import { afterAll, afterEach, expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, createElement } from 'react'
 
+import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { until } from '../test-hostd.ts'
 import { useArtifacts } from './artifacts.ts'
 import { createMockClient } from './mock.ts'
@@ -42,4 +43,22 @@ test("a workspace's artifacts are read as shown, and again on a chat's artifact 
   } finally {
     s.renderer.destroy()
   }
+}, 15_000)
+
+// A fork copies its source's events with their ts: the mock lists a publish as hostd does (mergeArtifacts), under the
+// chat that made it, not under its fork.
+test("a fork's copy of a publish keeps its source chat", async () => {
+  mockLimits.speed = 50
+  const c = createMockClient()
+  const id = asSessionId('a3f9')
+  const e = await until(
+    async () => (await c.call('local', 'session.events', { session: id, since: 0 })).find((x) => x.type === 'artifact'),
+    10_000,
+    "the demo chat's publish",
+  )
+  const fork = await c.call('local', 'session.fork', { session: id, seq: e.seq })
+  const ws = asWorkspaceId('a3f9')
+  expect(fork.workspace.id).toBe(ws)
+  const list = await c.call('local', 'workspace.artifacts', { id: ws })
+  expect(list.find((a) => a.path === 'README.md')).toMatchObject({ kind: 'published', session: id })
 }, 15_000)
