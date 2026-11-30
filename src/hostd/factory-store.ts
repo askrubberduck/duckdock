@@ -8,7 +8,9 @@ import {
   LIVE,
   LISTED_OUTCOMES,
   OFF_LINE,
+  OPEN_LESSON,
   RUNNING,
+  SYNCED,
   type AgentKind,
   type DecideQuestion,
   type FactoryAcceptor,
@@ -768,7 +770,7 @@ export function createFactoryStore(conn: Database) {
   const whereOf = (project: string | undefined) =>
     project === undefined ? (['', []] as const) : (['WHERE project = ?', [project]] as const)
   // The writes waiting at the gate or queued (mine's): their keys' versions move with the line's own writes.
-  const PENDING = sqlIn([...GATE, 'queued'])
+  const PENDING = sqlIn(SYNCED)
   // A run in its held window, where a revert still escapes it: merged code, or a document a role accepted (held_until set).
   const HOLDS = "(state = 'merged' OR (state = 'accepted' AND held_until IS NOT NULL))"
 
@@ -1342,7 +1344,7 @@ export function createFactoryStore(conn: Database) {
             AND to_state = 'queued'
             AND (
               (
-                from_state IN ('proposed', 'deferred', 'dropped')
+                from_state IN (${sqlIn([...GATE, 'dropped'])})
                 AND (reason LIKE 'go by rule %' OR reason LIKE 'go by product:%' OR reason LIKE 'go by decide:%')
               )
               OR (from_state IS NULL AND reason LIKE 'research for % by product:%')
@@ -1542,7 +1544,7 @@ export function createFactoryStore(conn: Database) {
       raw
         .query<LessonRow, Bind>(`
           SELECT * FROM factory_lessons
-          WHERE project = ? AND state IN ('proposed', 'active')
+          WHERE project = ? AND state IN (${sqlIn(OPEN_LESSON)})
           ORDER BY id
         `)
         .all(project),
@@ -1551,7 +1553,7 @@ export function createFactoryStore(conn: Database) {
         .query<LessonRow, Bind>(`
           SELECT l.* FROM factory_lessons_fts f
           JOIN factory_lessons l ON l.id = f.rowid
-          WHERE factory_lessons_fts MATCH ? AND l.project = ? AND l.state IN ('proposed', 'active')
+          WHERE factory_lessons_fts MATCH ? AND l.project = ? AND l.state IN (${sqlIn(OPEN_LESSON)})
         `)
         .all(match, project),
     // One a builder named, past proposed.

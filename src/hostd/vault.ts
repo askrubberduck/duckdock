@@ -22,7 +22,7 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 
-import { vaultJson } from '../kit-schema.ts'
+import { SECRET_NAME, vaultJson } from '../kit-schema.ts'
 import {
   HostError,
   type Params,
@@ -34,7 +34,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { table } from './schema.ts'
-import { SECRET_NAME, secretStore } from './settings.ts'
+import { secretStore } from './settings.ts'
 
 type Entry = Omit<VaultEntry, 'sha256' | 'size'>
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex')

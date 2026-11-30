@@ -12,11 +12,11 @@ import {
   repoApplies,
   repoEnv,
   repoLayer,
-  SECRET_NAME,
   trustColor,
   trustState,
 } from '../../hostd/settings.ts'
 import { installCmd, type Installable, installResult, SUDO_EXIT, updateCmd } from '../../install-cmd.ts'
+import { SECRET_NAME } from '../../kit-schema.ts'
 import { AGENTS, agentOn, KIT_LOG, LOAD_HISTORY, OP_DONE, TERMINAL_MS, TRACKER_SECRETS } from '../../protocol.ts'
 import type {
   AgentKind,

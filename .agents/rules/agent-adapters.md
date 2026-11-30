@@ -16,5 +16,5 @@ paths:
 - A new agent is an entry in: `AGENTS` (`src/protocol.ts`), `AGENT_TRAITS`, each table of
   `src/adapters/index.ts`, `importers` (`src/adapters/import.ts`, with its module's `importer`), `RESOLVE`
   (`src/hostd/accounts.ts`), `AGENT_INSTALL` (`src/install-cmd.ts`), `AGENT_LATEST` (`src/hostd/updates.ts`),
-  `LOGIN_ARGS` (`src/client/native.ts`) and, with transcripts, the scanner in `src/hostd/usage-scan.ts`.
+  `LOGIN_ARGS` (`src/client/native.ts`), `AUTHS` (`src/hostd/server.ts`) and, with transcripts, the scanner in `src/hostd/usage-scan.ts`.
 - A role's agent stays `claude` in `src/settings-schema.ts` (`factoryRole`). Its type is that literal.

@@ -2083,6 +2083,7 @@ export interface FactoryLesson {
 }
 export const MAX_LESSON = 500,
   MAX_LESSONS = 15 // a lesson's characters; active ones in a builder's prompt, the newest
+export const OPEN_LESSON: readonly FactoryLesson['state'][] = ['proposed', 'active'] // not retired: deduped against
 // A review round on the run's PR (factory.reviews): a GitHub review, oldest first, numbered from 1. reviewer: its
 // author's login; sha: the commit it reviewed; changed: the paths changed since the previous round's sha (null: the
 // first round, or git could not say). findings: its threads, each at path:line with its first comment (a reviewer's

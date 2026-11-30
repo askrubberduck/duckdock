@@ -13,7 +13,7 @@ export const kitName = rule<string>(
   'lower case letters, digits and - (up to 41), starting with a letter or digit',
   (v) => isStr(v) && KIT_NAME.test(v),
 )
-const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/
+export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/
 const secretName = rule<string>(
   'a secret name: upper case letters, digits and _',
   (v) => isStr(v) && SECRET_NAME.test(v),
