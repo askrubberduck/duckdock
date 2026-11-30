@@ -90,8 +90,25 @@ test("a published document: a line in its chat, a row of the workspace's artifac
     (s) => s.includes('README.md · ') && s.includes('mock contents of README.md'),
   )
   expect(h.calls.some(([, m, p]) => m === 'workspace.read' && (p as { path: string }).path === 'README.md')).toBe(true)
-  // q: a comment in the chat that published it, its path quoted as the reply (artifacts.html step 4)
+  // q: its menu. A new thread on the file (step 5): the note's prompt, then the thread under the file
   await h.keys('q')
+  await h.until('the comment menu', (s) => s.includes('Comment in the chat') && s.includes('New thread on the file'))
+  await h.keys('Down', 'Enter')
+  await h.type('add tests')
+  await h.keys('Enter')
+  await h.until(
+    'the thread under the file',
+    (s) => /▤ whole file · waits for the agent/.test(s) && /You .*add tests/.test(s),
+  )
+  expect(h.calls.find(([, m]) => m === 'artifact.comment')?.[2]).toMatchObject({
+    path: 'README.md',
+    session: 'a3f9',
+    text: 'add tests',
+  })
+  // q, its first row: a comment in the chat that published it, its path quoted as the reply (step 4)
+  await h.keys('q')
+  await h.until('the comment menu again', (s) => s.includes('Comment in the chat'))
+  await h.keys('Enter')
   await h.until(
     'the reply quote',
     (s) => /[│┃▎] *README\.md *[│┃]?$/m.test(s) && !s.includes('mock contents of README.md'),
@@ -103,5 +120,5 @@ test("a published document: a line in its chat, a row of the workspace's artifac
       ([, m, p]) => m === 'session.send' && (p as { text: string }).text === '> README.md\n\nadd a usage example',
     ),
   )
-  expect(h.calls.find(([, m]) => m === 'session.send')?.[2]).toMatchObject({ session: 'a3f9' })
+  expect(h.calls.findLast(([, m]) => m === 'session.send')?.[2]).toMatchObject({ session: 'a3f9' })
 })

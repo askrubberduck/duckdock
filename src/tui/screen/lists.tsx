@@ -1,11 +1,12 @@
 import { type SyntaxStyle, pathToFiletype } from '@opentui/core'
 import { type ReactNode } from 'react'
 
+import { waitsAgent } from '../../client/artifacts.ts'
 import { changeTree, fileNote, liveTurn } from '../../client/changes.ts'
 import { scriptState } from '../../client/look.ts'
-import { setupText } from '../../client/store.ts'
+import { ago, setupText } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { type Artifact, type FileContent, isMd } from '../../protocol.ts'
+import { type Artifact, type ArtifactThread, type FileContent, isMd } from '../../protocol.ts'
 import { type Changes } from '../hooks/use-changes.ts'
 import { type Keys } from '../hooks/use-keys.ts'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -26,11 +27,12 @@ type WsViewModel = Pick<Nav, 'mainRef' | 'wsCur'>
     port: string
     arts?: Artifact[]
     art: FileContent | null // an artifact opened from o (use-art-view.ts): in place of the info, esc back
+    threads: ArtifactThread[] // its comment threads, under it
     syntax: SyntaxStyle
   }
 // The main view on a workspaces row (its info or its project's trust page), on the changes and on the scripts.
 export function wsView(m: WsViewModel) {
-  const { art, arts, at, gitBusy, mainRef, port, st, statusKey, syntax, trustV, wsCur } = m
+  const { art, arts, at, gitBusy, mainRef, port, st, statusKey, syntax, threads, trustV, wsCur } = m
   const w = at.w
   let title: string, body: ReactNode
   if (w && art)
@@ -50,6 +52,39 @@ export function wsView(m: WsViewModel) {
           ) : (
             <text fg={C.text}>{art.text ?? t('tui.artBinary')}</text>
           )}
+          {threads.length > 0 && (
+            <text
+              fg={C.dim}
+              marginTop={1}
+            >
+              {`── ${t('tui.artThreads')} · ${tn('thread.count', threads.filter((x) => x.state === 'open').length)} ──`}
+            </text>
+          )}
+          {threads.map((th) => (
+            <box
+              key={th.id}
+              flexDirection="column"
+              marginTop={1}
+            >
+              <text fg={th.state === 'open' ? C.text : C.dim}>
+                <span fg={C.accentText}>▤</span> {th.quote ? `«${th.quote.split('\n')[0]}»` : t('thread.wholeFile')}
+                <span fg={C.dim}>
+                  {` · ${t(th.state !== 'open' ? 'thread.resolved' : waitsAgent(th) ? 'thread.waits' : 'thread.open')}`}
+                </span>
+              </text>
+              {th.notes.map((n, i) => (
+                <text
+                  key={i}
+                  fg={C.text}
+                >
+                  {'  '}
+                  <b>{t(n.by === 'human' ? 'thread.you' : 'thread.agent')}</b>
+                  <span fg={C.dim}>{` ${ago(Date.now() - n.at)}  `}</span>
+                  {n.text}
+                </text>
+              ))}
+            </box>
+          ))}
         </scrollbox>
       ),
       tabbed: false,

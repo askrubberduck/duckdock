@@ -1165,13 +1165,17 @@ function App({ client }: { client: Client }) {
   const changesAndTermsActs: ChangesAndTermsActions = { comment, patchTab, closeTab, fileMenu, dots }
   // An artifact's comment (artifacts.html step 4) goes to the chat that published it, else the open chat of its
   // workspace; Add to chat only when that chat is the open one.
-  const artComment = (a: { session?: SessionId }): QuoteActs | undefined => {
+  const artComment = (a: { session?: SessionId }): (QuoteActs & { session: SessionId }) | undefined => {
     if (!wsRow) return
     const host = wsRow.host.name
     const to = a.session ?? (cur?.session.workspace.id === wsRow.ws.id ? cur.session.id : undefined)
     if (!to || !wsRow.host.sessions.some((s) => s.id === to)) return
     const open = cur?.host.name === host && cur.session.id === to
-    return { ...(open && { add: quotes.add }), reply: (q, text) => replyQuote(q, text, { host, session: to }) }
+    return {
+      session: to,
+      ...(open && { add: quotes.add }),
+      reply: (q, text) => replyQuote(q, text, { host, session: to }),
+    }
   }
   const sidePaneModel: SidePaneModel = {
     client,

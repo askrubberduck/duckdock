@@ -94,7 +94,7 @@ export const SUBS = {
   actions: ['prompt'],
   factory: ['factory-line', 'factory-classes', 'factory-queue', 'factory-decide', 'factory-pool', 'factory-roles'],
   hosts: ['trust', 'workspaces', 'danger'],
-  misc: ['layout', 'subchats', 'feed', 'artifactCopy', 'artifactDir', 'files', 'plan', 'style', 'views'],
+  misc: ['layout', 'subchats', 'feed', 'artifactCopy', 'artifactDir', 'commentWake', 'files', 'plan', 'style', 'views'],
 } as const
 export type Sub = keyof typeof SUBS
 // Factory only with its lab on.
@@ -110,7 +110,7 @@ const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
   scripts: ['scripts'],
   actions: ['prompt'],
   factory: [...FACTORY_SETTINGS],
-  misc: ['layout', 'subchats', 'feed', 'artifactCopy', 'artifactDir', 'files', 'plan', 'style', 'views'],
+  misc: ['layout', 'subchats', 'feed', 'artifactCopy', 'artifactDir', 'commentWake', 'files', 'plan', 'style', 'views'],
 }
 
 const TRUST = { none: '', trusted: 'ok', changed: 'err', untrusted: 'warn' } as const
@@ -186,6 +186,7 @@ export function LocalForm({
   const [subchats, setSubchats] = useState(cur.subchats === undefined ? '' : cur.subchats ? 'on' : 'off')
   const [feed, setFeed] = useState(tri(cur.feed))
   const [artCopy, setArtCopy] = useState(tri(cur.artifactCopy))
+  const [wake, setWake] = useState<'' | 'always' | 'idle'>(cur.commentWake ?? '')
   const chatsLayout = (layout || eff.layout || layoutOf(git)) === 'chats' // subchats nest only in the chats layout
   const [run, setRun] = useState(
     Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({
@@ -231,6 +232,7 @@ export function LocalForm({
     ...(subchats && { subchats: subchats === 'on' }),
     ...(feed && { feed: feed === 'on' }),
     ...(artCopy && { artifactCopy: artCopy === 'on' }),
+    ...(wake && { commentWake: wake }),
     ...(f.artifactDir.trim() && { artifactDir: f.artifactDir.trim() }),
     views: viewsNext(views),
     // the host's Factory page writes these: kept as they are
@@ -561,6 +563,23 @@ export function LocalForm({
                   value={f.artifactDir}
                   onChange={(e) => s('artifactDir')(e.target.value)}
                   placeholder={eff.artifactDir ?? ARTIFACT_DIR}
+                />
+              </Row>
+              <Row
+                id="commentWake"
+                title={t('settings.project.commentWake')}
+                desc={t('settings.project.commentWakeHint')}
+                mark={src('commentWake')}
+              >
+                <Seg
+                  name="commentWake"
+                  value={wake}
+                  onChange={setWake}
+                  options={[
+                    { value: '', label: t('settings.project.inherit') },
+                    { value: 'always', label: t('settings.project.wakeAlways') },
+                    { value: 'idle', label: t('settings.project.wakeIdle') },
+                  ]}
                 />
               </Row>
             </>

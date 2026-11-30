@@ -8,6 +8,7 @@ import type { DomainType, Reduce } from '@askrubberduck/eddy'
 import type {
   AgentKind,
   Artifact,
+  ArtifactThread,
   BoardChat,
   AgentOption,
   AgentUsage,
@@ -64,6 +65,7 @@ export type Reads = {
   reviews: FactoryReview[]
   ready: FactoryReady
   artifacts: Artifact[]
+  threads: ArtifactThread[] // artifact.threads: a workspace's comment threads
   scripts: ScriptState[]
   counts: Result<'factory.counts'>
   files: string[] // workspace.files' list

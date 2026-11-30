@@ -56,6 +56,15 @@ export function trustItems(
   const local = (patch: Params<'settings.setLocal'>['patch']) => () =>
     run(call(host, 'settings.setLocal', { project, patch }).then(() => loadTrust(host, project)))
   const copy = trustV?.local?.artifactCopy
+  const wake = trustV?.local?.commentWake
+  const wakeWord = (w: 'always' | 'idle' | undefined) =>
+    t(
+      w === undefined
+        ? 'settings.project.inherit'
+        : w === 'idle'
+          ? 'settings.project.wakeIdle'
+          : 'settings.project.wakeAlways',
+    )
   const artRows: Item[] = arts
     ? [
         {
@@ -67,6 +76,12 @@ export function trustItems(
           left: `${t('settings.project.artifactDir')}: ${trustV?.effective.artifactDir ?? ARTIFACT_DIR}`,
           right: '',
           run: () => notify(t('settings.project.artifactDirHint')),
+        },
+        // enter: as below, always, when free
+        {
+          left: `${t('settings.project.commentWake')}: ${wakeWord(wake)}`,
+          right: wakeWord(trustV?.effective.commentWake ?? 'always'),
+          run: local({ commentWake: wake === undefined ? 'always' : wake === 'always' ? 'idle' : null }),
         },
       ]
     : []

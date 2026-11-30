@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { watchFile } from '../../client/artifacts.ts'
+import { readThreads, threadsOn, useThreads, watchFile } from '../../client/artifacts.ts'
 import { artQuote } from '../../client/quotes.ts'
 import { key as chatKey, notify } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type Artifact, type FileContent } from '../../protocol.ts'
-import { artsItems } from '../items/arts.ts'
+import { artCommentItems, artsItems } from '../items/arts.ts'
 import { run } from '../nav.ts'
 import { type Composer } from './use-composer.ts'
 import { type Nav } from './use-nav.ts'
@@ -28,6 +28,9 @@ export function useArtView(m: ArtViewModel) {
   keyRef.current = key
   useEffect(() => setOpen(null), [key]) // left: back to the info next time
   const art = open && open.key === key ? open.file : null
+  // the open one's threads (artifacts.html step 5), read while it shows
+  const all = useThreads(client, art ? at?.h.name : undefined, at?.w ?? undefined)?.v ?? undefined
+  const shown = art ? threadsOn(all, art.path) : []
   // read again as the agent changes it (watchFile); a failed read keeps the shown one (a rewrite by rename)
   const shownPath = art?.path
   useEffect(() => {
@@ -76,16 +79,38 @@ export function useArtView(m: ArtViewModel) {
   const closeArt = () => !!art && (setOpen(null), true)
   // q on the open one (artifacts.html step 4): its chat's composer, the path quoted as a reply; the chat that published
   // it, else this workspace's open chat.
+  // q (artifacts.html steps 4, 5): a menu of a comment into the chat, a new thread on the file, each open thread's
+  // reply and Resolve; the text in a prompt. The chat: the one that published it, else this workspace's open chat.
   const commentArt = () => {
     if (!art || !at?.w) return false
-    const host = at.h.name
+    const host = at.h.name,
+      w = at.w,
+      path = art.path
     const to =
-      arts?.find((a) => a.path === art.path)?.session
-      ?? (cur?.host.name === host && cur.session.workspace.id === at.w.id ? cur.session.id : undefined)
+      arts?.find((a) => a.path === path)?.session
+      ?? (cur?.host.name === host && cur.session.workspace.id === w.id ? cur.session.id : undefined)
     if (!to || !at.h.sessions.some((s) => s.id === to)) return void notify(t('tui.artNoChat'))
-    pickChat(chatKey(host, to))
-    quoteIn(artQuote(art.path), 'reply', chatKey(host, to))
+    // the prompt's save: refused, the prompt stays with its text (pop-keys shows the error)
+    // done: the menu closes (its rows are stale), back on the file
+    const said = (p: Promise<unknown>) => p.then(() => (setPop(null), setFocus('main'), readThreads(call, host, w.id)))
+    setPop({
+      k: 'menu',
+      kind: 'arts',
+      q: '',
+      idx: 0,
+      title: path,
+      rows: artCommentItems(
+        { threads: shown },
+        {
+          chat: () => (pickChat(chatKey(host, to)), quoteIn(artQuote(path), 'reply', chatKey(host, to))),
+          write: (title, send) => setPop({ k: 'rename', text: title, q: '', save: send }),
+          open: (text) => said(call(host, 'artifact.comment', { id: w.id, path, session: to, text })),
+          note: (thread, text) => said(call(host, 'artifact.comment', { id: w.id, path, thread, text })),
+          resolve: (thread) => run(said(call(host, 'artifact.resolve', { thread }))),
+        },
+      ),
+    })
   }
-  return { art, openArts, closeArt, commentArt }
+  return { art, threads: shown, openArts, closeArt, commentArt }
 }
 export type ArtView = ReturnType<typeof useArtView>
