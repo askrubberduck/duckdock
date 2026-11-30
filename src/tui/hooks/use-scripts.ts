@@ -23,7 +23,7 @@ export function useScripts(m: ScriptsModel) {
   const loadScripts = (host: string, ws: WorkspaceId) => readScripts(call, host, ws).catch(() => {})
   const read = useScriptList(at?.h.name, w?.id),
     scriptsErr = read?.err ?? ''
-  const list = read?.v ?? (scriptsErr ? NO_SCRIPTS : null)
+  const list = scriptsErr ? NO_SCRIPTS : (read?.v ?? null) // a failure shows alone, as the list's error
   const scriptName = scriptIdx ? list?.[scriptIdx - 1]?.name : 'setup'
   const listRef = useRef(list)
   listRef.current = list

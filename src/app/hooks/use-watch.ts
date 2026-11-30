@@ -86,17 +86,13 @@ export function useWatch({
       return a?.err ? null : (a?.v ?? null)
     }),
   )
-  useEffect(() => {
-    if (!facClosed) return
-    const ns = counts.map((r, i) =>
+  // the sums as numbers: the selection is a new array each render, the effect runs only as a sum changes
+  const ns = counts.map((r, i) =>
       r ? factoryCounts(r, state.hosts.find((x) => x.name === connected[i])?.sessions) : { needs: 0, gate: 0 },
-    )
-    setFacN((f) => ({
-      ...f,
-      needs: ns.reduce((s, n) => s + n.needs, 0),
-      gate: ns.reduce((s, n) => s + n.gate, 0),
-    }))
-  }, [facClosed, counts])
+    ),
+    needs = ns.reduce((s, n) => s + n.needs, 0),
+    gate = ns.reduce((s, n) => s + n.gate, 0)
+  useEffect(() => void (facClosed && setFacN((f) => ({ ...f, needs, gate }))), [facClosed, needs, gate])
   // A push tapped (serve --remote's sw.js): Factory, by /?needs on a page it opened, else its message to this one.
   useEffect(() => {
     if (!isRemote) return
