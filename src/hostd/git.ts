@@ -27,6 +27,13 @@ export const tryGit = (dir: string, args: string[], env: Record<string, string> 
     () => null,
   )
 
+// NUL-separated git output, untrimmed (a name may end in a space); null outside git or without a HEAD. -z goes right
+// after the command: after a -- it is a pathspec.
+export const gitNames = (dir: string, [cmd, ...args]: [string, ...string[]]) =>
+  git(dir, [cmd, '-z', ...args])
+    .then((o) => o.split('\0').filter(Boolean))
+    .catch(() => null)
+
 // git.signing: read from the home dir (system and global config). env: tests point GIT_CONFIG_GLOBAL elsewhere.
 export async function gitSigning(env: Record<string, string> = {}): Promise<GitSigning> {
   const get = (...k: string[]) =>

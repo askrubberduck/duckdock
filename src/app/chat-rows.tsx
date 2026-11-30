@@ -3,6 +3,7 @@
 // marker, and the contexts the feed's provider sets (delivery, review acts, open event).
 import { createContext, type CSSProperties, type ReactNode, useContext, useMemo, useState } from 'react'
 
+import { artName } from '../client/artifacts.ts'
 import { type BoardSay, fromOf, quoteOf, who } from '../client/board.ts'
 import {
   ctxSize,
@@ -77,7 +78,7 @@ import type { ForkAt } from './chat.tsx'
 import type { PendingSend } from './hooks/use-composer.ts'
 import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
-import { Link, Markdown, TicketText } from './markdown.tsx'
+import { Link, Markdown, OriginalLink, TicketText } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { copy } from './tauri.ts'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -846,17 +847,6 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
   )
 }
 
-// An artifact's original (a Claude Doc it is a copy of): a link the chat gave, opened as any (openLinks, its host).
-export const OriginalLink = ({ url }: { url: string }) => (
-  <Link
-    href={url}
-    kind="host"
-    className="art-orig"
-  >
-    {t('chat.artifactOriginal')}
-  </Link>
-)
-
 // A published document's Open (main.tsx): it on the panel's Artifacts tab; none, no button (a chat of another host).
 export const OpenArtifact = createContext<((path: string) => void) | undefined>(undefined)
 
@@ -869,7 +859,7 @@ function ArtifactCard({ e }: { e: Ev<'artifact'> }) {
       className="art-card"
       head={
         <>
-          {t('chat.artifact')} <b>{e.title ?? e.path.split('/').pop()}</b>
+          {t('chat.artifact')} <b>{artName(e)}</b>
         </>
       }
       label={t('chat.artifact')}

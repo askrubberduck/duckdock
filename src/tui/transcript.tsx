@@ -9,6 +9,7 @@ import {
 import { useRenderer } from '@opentui/react'
 import { createContext, memo, useContext, useEffect, useRef, type ReactNode } from 'react'
 
+import { artName } from '../client/artifacts.ts'
 import { boardRuns, fromOf, quoteOf, who } from '../client/board.ts'
 import { useElapsed } from '../client/clock.ts'
 import {
@@ -1575,7 +1576,7 @@ export const Entry = memo(
             marginTop={1}
             wrapMode="none"
           >
-            <span fg={C.accentText}>▤</span> {t('chat.artifact')} <b>{e.title ?? e.path.split('/').pop()}</b>{' '}
+            <span fg={C.accentText}>▤</span> {t('chat.artifact')} <b>{artName(e)}</b>{' '}
             <span fg={C.dim}>
               {e.path}
               {e.url ? ` · ${e.url}` : ''}

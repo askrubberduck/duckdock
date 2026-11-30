@@ -3226,18 +3226,23 @@ html.phone .qm-hint:not(.important) {
 }
 .files,
 .status,
-.fileview {
+.fileview,
+.art-list {
   flex: 1;
   min-height: 0;
   overflow: auto;
   font-size: var(--text-xs);
   line-height: var(--lh-xs);
 }
-.files {
+.files,
+.art-list {
   padding: var(--sp-1);
+}
+.files {
   font-family: var(--font-mono);
 }
-.files .row {
+.files .row,
+.art-row {
   all: unset;
   box-sizing: border-box;
   display: flex;
@@ -3248,10 +3253,12 @@ html.phone .qm-hint:not(.important) {
   border-radius: var(--r-sm);
   cursor: pointer;
 }
-.files .row:hover {
+.files .row:hover,
+.art-row:hover {
   background: var(--hover);
 }
-.files .row:focus-visible {
+.files .row:focus-visible,
+.art-row:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
@@ -3297,32 +3304,12 @@ html.phone .qm-hint:not(.important) {
   max-width: 100%;
   margin: 0 auto;
 }
-.art-list {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--sp-1);
-  font-size: var(--text-xs);
-  line-height: var(--lh-xs);
-}
 .art-row {
-  all: unset;
-  box-sizing: border-box;
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) auto;
   gap: 2px var(--sp-2);
   align-items: baseline;
-  width: 100%;
   padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-sm);
-  cursor: pointer;
-}
-.art-row:hover {
-  background: var(--hover);
-}
-.art-row:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
 }
 .art-row .icon {
   grid-row: span 2;

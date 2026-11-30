@@ -4,6 +4,7 @@
 import { liveEvents } from '../hostd/handoff.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { ApprovalDecision, Session, SessionEvent, SessionId } from '../protocol.ts'
+import { artName } from './artifacts.ts'
 import { allEvents } from './store.ts'
 import { toolArg, toolLabel } from './tools.ts'
 import { callOf, groupTurns, omittedIn, toolName, type Ev, type Item } from './transcript.ts'
@@ -75,7 +76,7 @@ function itemLines(i: Item, m: ChatMeta): string[] {
     case 'notice':
       return quote(i.e.text)
     case 'artifact':
-      return quote(`${t('chat.artifact')} ${i.e.title ?? i.e.path.split('/').pop()} (${i.e.path})`)
+      return quote(`${t('chat.artifact')} ${artName(i.e)} (${i.e.path})`)
     case 'handoff': {
       const e = i.e
       return quote(
