@@ -38,7 +38,7 @@ import {
 import { readFactory, useFactoryList } from '../client/factory-reads.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
 import { configOf, slotOf } from '../client/models.ts'
-import { loadModels, peekModels } from '../client/scope.ts'
+import { loadModels, peekModels, useRead } from '../client/scope.ts'
 import { hostProjects } from '../client/sidebar.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -53,7 +53,7 @@ import {
   FACTORY_AUTO_FROM,
 } from '../protocol.ts'
 import { gateMenu as gateMenuOf, ModelMenu } from './models.tsx'
-import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
+import { Err, Mark, Sec, useSave } from './settings-kit.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 type Layer = 'app' | 'host' | 'repo' | 'local'
@@ -97,11 +97,11 @@ export function FactoryPage({
   const pid = app ? '' : picked,
     top: Layer = app ? 'app' : 'host'
   const proj = projects.find((p) => p.id === pid)
-  const [got, err, reload] = useLoad(
-    () => remember(`${host}/factory/${pid}`, client.call(host, 'settings.get', pid ? { project: pid } : {})),
-    [host, pid, h.connected, proj?.trustColor],
-    [host, pid],
-  )
+  const {
+    v: got,
+    err,
+    reload,
+  } = useRead(client.call, host, 'settings', pid ? { project: pid } : {}, [h.connected, proj?.trustColor])
   const v = got && {
     ...got,
     ...(app && dock && { app: dock }),
@@ -518,7 +518,7 @@ export function FactoryPage({
       {v?.warning && <div className="banner warn">{v.warning}</div>}
       <Err e={s.err || bad} />
       <Err
-        e={err}
+        e={h.connected ? err : ''}
         retry={reload}
       />
       {v

@@ -279,15 +279,6 @@ export const Err = ({ e, retry }: { e: string; retry?: () => unknown }) =>
 
 export const Loading = ({ on }: { on: boolean }) => (on ? <Empty>{t('common.loading')}</Empty> : null)
 
-// Last values a host answered with: a disconnected host's pages show them, read-only.
-const known = new Map<string, unknown>()
-
-export const remember = <T,>(k: string, p: Promise<T>): Promise<T> =>
-  p.then(
-    (v) => (known.set(k, v), v),
-    (e) => (known.has(k) ? (known.get(k) as T) : Promise.reject(e)),
-  )
-
 // The dirty-draft hookup between a page and the screen. foot: the screen's footer slot, below the scrolling body; save:
 // the open draft's save, for the screen's ⌘S; sec: the section the screen opened on, scrolled to once it shows; guard: go
 // once a dirty draft is discarded (asked), else at once.

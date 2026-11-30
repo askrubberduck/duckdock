@@ -13,6 +13,7 @@ import {
   peekStatus,
   readKitLib,
   readKits,
+  needStatus,
   readSettings,
   scope,
 } from './scope.ts'
@@ -28,9 +29,10 @@ const link = (name: string, connected: boolean, at: number, h?: HostState) =>
   })
 
 // The hosts domain over the mock: two readers of one host share one host.system poll. A drop (the human, 2026-11-28)
-// clears the load and every answer of the host, keeps its readers, and drops an answer that comes after it; back up,
-// one poll again and hostd's history.
-test('two readers share one poll, and a drop clears the load and the answers until the host is back', async () => {
+// clears the load, keeps its readers, and drops an answer that comes after it; its reads' answers stay, marked down
+// (the human, 2026-11-30: a down host's pages show its last answers). Back up, one poll again and hostd's history, and
+// needStatus reads the kept status again: its answer replaces the mark.
+test('two readers share one poll; a drop clears the load and keeps the answers marked down till a read', async () => {
   const c = createMockClient()
   const calls: string[] = []
   const call = c.call
@@ -44,20 +46,16 @@ test('two readers share one poll, and a drop clears the load and the answers unt
   await until(() => !!box().system)
   expect(calls.filter((x) => x === 'local host.system')).toHaveLength(1)
 
-  await readSettings(c.call, 'local')
-  await loadStatus(c.call, 'local')
+  const settings = await readSettings(c.call, 'local'),
+    status = await loadStatus(c.call, 'local')
   const late = readSettings(c.call, 'local')
   await link('local', false, 2, c.hosts()[0])
-  expect(box()).toMatchObject({
-    system: null,
-    load: [],
-    downSince: 2,
-    want: { system: 2 },
-    reads: { settings: { v: null }, status: { v: null } },
-  })
-  expect(box().reads.status?.err).toBe('local is disconnected') // a page shows the host down, not a load that never ends
+  expect(box()).toMatchObject({ system: null, load: [], downSince: 2, want: { system: 2 } })
+  // a page shows the last answers and the host down, not a load that never ends
+  expect(box().reads.status).toMatchObject({ v: status, err: 'local is disconnected' })
+  expect(box().reads.settings).toMatchObject({ v: settings, err: 'local is disconnected' })
   await late
-  expect(box().reads.settings?.v).toBeNull()
+  expect(box().reads.settings?.err).toBe('local is disconnected') // it landed nowhere
   // a render on a host that dropped asks it no listing, so it can never loop on its failures
   for (let i = 0; i < 3; i++) modelsOf(c.call, 'local', 'claude')
   expect(calls.filter((x) => x === 'local agent.models')).toHaveLength(0)
@@ -66,6 +64,10 @@ test('two readers share one poll, and a drop clears the load and the answers unt
   await until(() => !!box().system)
   expect(box().downSince).toBe(0)
   expect(calls.filter((x) => x === 'local host.system')).toHaveLength(2)
+  expect(box().reads.status).toMatchObject({ v: status, err: 'local is disconnected' }) // stale till a read lands
+  needStatus(c.call, 'local')
+  await until(() => !box().reads.status?.err)
+  expect(calls.filter((x) => x === 'local host.status')).toHaveLength(2)
 })
 
 // host.status in the hosts domain: a refresh asks hostd to look again and keeps the known status until it answers
@@ -135,8 +137,9 @@ test('a listing read marks its entry under way, and its answer clears the mark',
 })
 
 // The kits in the hosts domain (#831's rule, the human 2026-11-28): the library on its source and a host's kits are
-// that host's answers. A failed library read keeps it beside its error, FAILS in a row drop it; a drop drops both.
-test('a kit library read that fails keeps it till FAILS, and a host drop drops its kits and library', async () => {
+// that host's answers. A failed library read keeps it beside its error, FAILS in a row drop it; a drop keeps both,
+// the library marked down (kit-reads.ts shows a down source's down text, not its library).
+test('a kit library read that fails keeps it till FAILS, and a host drop keeps its kits and library', async () => {
   const c = createMockClient()
   // its own host name: a kits page another file left mounted may still answer for local
   const call = ((_h: string, m: never, p: never) => c.call('local', m, p)) as typeof c.call
@@ -150,11 +153,11 @@ test('a kit library read that fails keeps it till FAILS, and a host drop drops i
   expect(box()).toMatchObject({ reads: { kitLib: { v: lib, err: 'refused' } } })
   for (let i = 1; i < FAILS; i++) await readKitLib(refuse, 'kitsrc').catch(() => {})
   expect(box().reads.kitLib?.v).toBeNull()
-  await readKitLib(call, 'kitsrc')
+  const kept = await readKitLib(call, 'kitsrc')
   await link('kitsrc', true, 1)
   await link('kitsrc', false, 2)
   expect(box()).toMatchObject({
-    reads: { kits: { v: null }, kitLib: { v: null, err: 'kitsrc is disconnected' } },
+    reads: { kits: { v: expect.anything(), err: '' }, kitLib: { v: kept, err: 'kitsrc is disconnected' } },
   })
   // a host first seen down says so too (host-state review r1: its entry started as BLANK, already down)
   await link('never', false, 3)
@@ -213,7 +216,7 @@ test('host rows: a snapshot never changes after an update; a row-only change mov
 })
 
 // A drop (the mock's server-1, every 60 s for 8 s): connected off and downSince on its snapshot, its rows kept (#831);
-// back, downSince goes. Its answers going: the first test.
+// back, downSince goes. Its answers kept, marked down: the first test.
 test('a host drop keeps its rows and sets downSince; back, downSince goes', () => {
   jest.useFakeTimers()
   try {

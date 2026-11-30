@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { archivedHost, ownOr } from '../client/archive-rule.ts'
 import { cpWord, daysWord, hostToolLook, restartText } from '../client/look.ts'
-import { readSettings, useHostLoad, useSettings, loadUpdates } from '../client/scope.ts'
+import { readSettings, useHostLoad, useRead, useSettings, loadUpdates } from '../client/scope.ts'
 import { notify, notifyError } from '../client/store.ts'
 import { systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -25,7 +25,6 @@ import { PrepAdded } from './prep-host.tsx'
 import { chip } from './settings-host-factory.tsx'
 import {
   useLoad,
-  remember,
   useSave,
   Sec,
   Mark,
@@ -57,7 +56,7 @@ import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
 
 function Secrets({ client, host }: { client: Client; host: string }) {
-  const [list, err, reload] = useLoad(() => remember(`${host}/secrets`, client.call(host, 'secret.list', {})), [host])
+  const { v: list, err, reload } = useRead(client.call, host, 'secrets', {}, [])
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
   const [del, setDel] = useState<string | null>(null)

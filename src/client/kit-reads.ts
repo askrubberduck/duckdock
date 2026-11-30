@@ -39,8 +39,9 @@ export function useKitReads(client: Pick<Client, 'call' | 'on'>, active: boolean
       else void host(client.call, u.host)
     })
   }, [active])
+  // a source that is down shows its down text, not its last library: the page acts on what it shows
   const libNow = useDomainValue('hosts', (st) => ({
-    lib: (s && st.by[s]?.reads.kitLib?.v) || null,
+    lib: (s && st.by[s]?.up && st.by[s]?.reads.kitLib?.v) || null,
     libErr: s ? (st.by[s]?.reads.kitLib?.err ?? '') : t('kits.sourceUnknown'),
   }))
   const have = useDomainValue('hosts', (st) =>

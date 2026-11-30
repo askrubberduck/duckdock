@@ -1,7 +1,8 @@
 // The hosts domain (eddy): each host's rows and fields (HostState), the one copy the store shows (state.hosts), its
 // link, and its reads (host.system once, host.procs every 2 s, a hub's host.info every 5 s, host.ports every 5 s) read
 // once for every reader while one watches and the host is up; a kind's answer goes when its last reader leaves or the
-// host drops. Its load history comes from hostd (hist, then each load notification) and goes when the host drops.
+// host drops. Its load history comes from hostd (hist, then each load notification) and goes when the host drops. The
+// answers of readHost's reads stay when it drops, marked down (the human, 2026-11-30).
 import { defineDomain, reduce, watch } from '@askrubberduck/eddy'
 import type { DomainType, Reduce } from '@askrubberduck/eddy'
 
@@ -54,7 +55,7 @@ export type HostEntry = {
 }
 // What each read of scope.ts readHost answers: settings.get, kit.status's kits, kit.list (on the kits' source,
 // kitSource), host.status, factory.list, factory.reviews, factory.ready, workspace.artifacts, script.list,
-// factory.counts, workspace.files, board.remote.
+// factory.counts, workspace.files, board.remote, secret.list.
 export type Reads = {
   settings: SettingsView
   kits: HostKit[]
@@ -68,15 +69,18 @@ export type Reads = {
   counts: Result<'factory.counts'>
   files: string[] // workspace.files' list
   remote: BoardChat[] // board.remote
+  secrets: Result<'secret.list'>
 }
 export type ReadKind = keyof Reads
-// A read's key: its kind, or kind/sub (factory/<project>: a project's list; factory: the host's; reviews/<project>/
+// A read's key: its kind, or kind/sub (factory/<project>: a project's list; factory: the host's; settings/<project>:
+// a project's settings; reviews/<project>/
 // <key>/<run>: a run's review rounds; ready/<project>/<key>: a key's readiness card; artifacts/<workspace>: its list;
 // scripts/<workspace>: its run scripts; files/<workspace>: its files; remote/<project>: the origin's chats on other
 // hosts).
 export type ReadKey = ReadKind | `${ReadKind}/${string}`
 type KindOf<K extends ReadKey> = K extends `${infer R extends ReadKind}/${string}` ? R : K & ReadKind
-// A read's answer: v, the last one, kept while a later read fails (till FAILS or STALE_MS); err, the last failure;
+// A read's answer: v, the last one, kept while a later read fails (till FAILS or STALE_MS) and while its host is down;
+// err, the last failure (the down text while its host is down);
 // n, the read whose v shows (an older read's answer lands nowhere); asking, the reads under way; at, when v landed;
 // fails, failed reads in a row.
 export type Answer<T> = { v: T | null; err: string; n: number; asking: number; at: number; fails: number }
@@ -148,8 +152,7 @@ const BLANK: HostEntry = {
   fails: {},
   okAt: {},
 }
-// What a host answered, gone when it drops: a disconnected host shows as one (its settings and status say so, as a
-// read of them would), never with its last answers.
+// What a host answered outside readHost's reads, gone when it drops: its agents' readings and listings, its updates.
 const NO_ANSWERS: Partial<HostEntry> = {
   updates: null,
   usage: {},
@@ -174,8 +177,9 @@ const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
 let call: Client['call'] | undefined // store.connect()'s client
 export const bindHosts = (c: Client['call'] | undefined) => void (call = c)
 
-// A host that comes up or drops: back, its pages read again; down, its answers and load go and downSince is set. A host
-// first seen down (BLANK, up false already) still gets its pages' disconnected text.
+// A host that comes up or drops: back, its pages read again; down, its load and NO_ANSWERS go, its reads' answers stay
+// with the down text as their err (stale till a read lands), and downSince is set. A host first seen down (BLANK, up
+// false already) still gets its pages' disconnected text.
 const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<HostEntry> =>
   e.up === up && e !== BLANK
     ? {}
@@ -183,7 +187,8 @@ const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<Host
       ? {
           up,
           downSince: 0,
-          reads: mapReads(e.reads, (k, a) => (k === 'settings' || k === 'status' ? { ...a, err: '' } : a)),
+          // a kept answer keeps the down text till a read lands (needStatus reads it again)
+          reads: mapReads(e.reads, (k, a) => ((k === 'settings' || k === 'status') && !a.v ? { ...a, err: '' } : a)),
         }
       : {
           ...NO_LOAD.system,
@@ -192,19 +197,14 @@ const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<Host
           ...NO_LOAD.ports,
           load: [],
           ...NO_ANSWERS,
-          // the reads under way stay counted, an older read still lands nowhere; the kits page says the source is off, not a blank library
-          reads: mapReads(e.reads, (k, a) => ({
-            ...NONE,
-            n: a.n,
-            asking: a.asking,
-            err: k === 'kits' ? '' : downText(name),
-          })),
+          // the reads under way stay counted, an older read still lands nowhere
+          reads: mapReads(e.reads, (k, a) => ({ ...a, err: k === 'kits' ? '' : downText(name) })),
           up,
           downSince: e.up ? at : e.downSince,
         }
 
 const READ_KINDS: ReadKey[] = ['settings', 'kits', 'kitLib', 'status', 'factory']
-// each kind's answer and each sub key's (a project's factory list), so a drop clears them all
+// each kind's answer and each sub key's (a project's factory list), so a drop marks them all
 const mapReads = (r: HostEntry['reads'], f: (k: ReadKey, a: Answer<unknown>) => Answer<unknown>) =>
   Object.fromEntries(
     [...new Set([...READ_KINDS, ...(Object.keys(r) as ReadKey[])])].map((k) => [k, f(k, r[k] ?? NONE)]),
