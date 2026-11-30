@@ -5,7 +5,7 @@ import { act, createElement } from 'react'
 
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { until } from '../test-hostd.ts'
-import { useArtifacts } from './artifacts.ts'
+import { useArtifacts, watchFile } from './artifacts.ts'
 import { createMockClient } from './mock.ts'
 import { mockLimits } from './mock/seed.ts'
 import { scope } from './scope.ts'
@@ -61,4 +61,45 @@ test("a fork's copy of a publish keeps its source chat", async () => {
   expect(fork.workspace.id).toBe(ws)
   const list = await c.call('local', 'workspace.artifacts', { id: ws })
   expect(list.find((a) => a.path === 'README.md')).toMatchObject({ kind: 'published', session: id })
+}, 15_000)
+
+// An open file read again as the agent works (step 3): the demo chat's tool results in its workspace stale a text file
+// (README.md), never a file read whole (logo.png), which only a publish of its own path stales; another workspace's
+// work stales neither.
+test("an open text file goes stale with the agent's edits; a file read whole only with its own publish", async () => {
+  mockLimits.speed = 50
+  const c = createMockClient()
+  connect(c)
+  const n = { text: 0, whole: 0, other: 0 }
+  const offs = [
+    watchFile(c, 'local', 'a3f9', 'README.md', () => n.text++),
+    watchFile(c, 'local', 'a3f9', 'logo.png', () => n.whole++),
+    watchFile(c, 'local', 'e441', 'README.md', () => n.other++),
+  ]
+  try {
+    await until(
+      async () =>
+        (await c.call('local', 'session.events', { session: asSessionId('a3f9'), since: 0 })).some(
+          (e) => e.type === 'artifact',
+        ) && n.text > 0,
+      10_000,
+      "the demo chat's edits and its publish",
+    )
+    expect(n).toEqual({ text: n.text, whole: 0, other: 0 })
+    // a turn in another workspace (e441) stales its own file, not a3f9's
+    await until(
+      async () =>
+        (await c.call('local', 'session.events', { session: asSessionId('a3f9'), since: 0 })).some(
+          (e) => e.type === 'turn_end',
+        ),
+      10_000,
+      "the demo chat's turn end",
+    )
+    const was = n.text
+    await c.call('local', 'session.send', { session: asSessionId('e441'), text: 'add a test' })
+    await until(() => n.other > 0, 10_000, "e441's tool result")
+    expect(n.text).toBe(was)
+  } finally {
+    for (const off of offs) off()
+  }
 }, 15_000)

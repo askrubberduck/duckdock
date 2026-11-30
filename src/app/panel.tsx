@@ -4,7 +4,7 @@
 // moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 
-import { artName, useArtifacts } from '../client/artifacts.ts'
+import { artName, useArtifacts, watchFile } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
 import { CHECK_ROLE, prRole, prState, REVIEW_ROLE, syncState, usd } from '../client/look.ts'
 import { canSquash, checkTiming, prOf } from '../client/prs.ts'
@@ -170,15 +170,17 @@ function FileView({
   // A file read whole (a pdf, an image) is not read again on each tick: up to 13 MB of base64 a turn end. Its re-read
   // keeps the shown file until the new one comes.
   const whole = !!byteType(path)
+  const [again, setAgain] = useState(0) // the agent changed it (watchFile)
+  useEffect(() => watchFile(client, host, ws.id, path, () => setAgain((n) => n + 1)), [host, ws.id, path])
   useEffect(() => {
     let live = true
     setFile((f) => (f?.path === path ? f : null))
     client.call(host, 'workspace.read', { id: ws.id, path, ...(whole && { as: 'bytes' as const }) }).then(
       (r) => live && setFile(r),
-      (e) => live && (back(), notifyError(e)),
+      (e) => live && !again && (back(), notifyError(e)), // mid-edit (a rewrite by rename): the shown one stays
     )
     return () => void (live = false)
-  }, [host, ws.id, path, whole ? 0 : tick])
+  }, [host, ws.id, path, whole ? 0 : tick, again])
   return (
     <div className="fileview">
       <div className="panel-tools">

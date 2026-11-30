@@ -346,7 +346,7 @@ export function App({ deps }: { deps: AppDeps }) {
   // the workspace view's, while the Labs' artifacts are on
   const arts =
     useArtifacts(client, view === 'ws' && loadout.artsLab ? at?.h.name : undefined, at?.w ?? undefined)?.v ?? undefined
-  const artView = useArtView({ at, arts, call, on: loadout.artsLab, setFocus: nav.setFocus, setPop, view })
+  const artView = useArtView({ at, arts, call, client, on: loadout.artsLab, setFocus: nav.setFocus, setPop, view })
   useLastOpen(
     lastStore,
     at?.w ? { host: at.h.name, ws: at.w.id, ...(cur && { chat: cur.session.id }) } : null,

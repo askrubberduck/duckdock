@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { watchFile } from '../../client/artifacts.ts'
 import { notify } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -10,19 +11,39 @@ import { type Nav } from './use-nav.ts'
 
 type ArtViewModel = Pick<Nav, 'at' | 'setFocus' | 'setPop' | 'view'> & {
   call: Client['call']
+  client: Client
   arts?: Artifact[]
   on: boolean // the Labs' artifacts
 }
 // An artifact in the workspace view (artifacts.html, TUI): o lists the workspace's, enter reads one (workspace.read)
 // into the main view, esc goes back to the workspace's info. Another workspace or view closes it.
 export function useArtView(m: ArtViewModel) {
-  const { arts, at, call, on, setFocus, setPop, view } = m
+  const { arts, at, call, client, on, setFocus, setPop, view } = m
   const [open, setOpen] = useState<{ key: string; file: FileContent } | null>(null)
   const key = at?.w && view === 'ws' ? `${at.h.name}/${at.w.id}` : ''
   const keyRef = useRef(key)
   keyRef.current = key
   useEffect(() => setOpen(null), [key]) // left: back to the info next time
   const art = open && open.key === key ? open.file : null
+  // read again as the agent changes it (watchFile); a failed read keeps the shown one (a rewrite by rename)
+  const shownPath = art?.path
+  useEffect(() => {
+    if (!shownPath || !at?.w) return
+    const host = at.h.name,
+      id = at.w.id,
+      k = key
+    let n = 0 // the newest read wins: an older one can land last on a slow link
+    return watchFile(client, host, id, shownPath, () => {
+      const mine = ++n
+      void call(host, 'workspace.read', { id, path: shownPath }).then(
+        (file) =>
+          mine === n
+          && keyRef.current === k
+          && setOpen((o) => (o?.key === k && o.file.path === file.path ? { key: k, file } : o)),
+        () => {},
+      )
+    })
+  }, [key, shownPath])
   const show = (a: Artifact) => {
     if (!at?.w) return
     const host = at.h.name,
