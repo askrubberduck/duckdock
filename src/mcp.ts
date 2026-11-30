@@ -497,7 +497,14 @@ export async function main() {
     const ok = (result: unknown) => out({ id: m.id, result })
     if (relayed && (m.method === 'tools/list' || m.method === 'tools/call'))
       try {
-        return ok(await rpc('mcp.relay', { token, server: relayed, method: m.method, params: m.params ?? {} }))
+        return ok(
+          await rpc('mcp.relay', {
+            token,
+            server: relayed,
+            method: m.method,
+            params: (isObj(line) ? line.params : undefined) ?? {},
+          }),
+        )
       } catch (e) {
         if (m.method === 'tools/call')
           return ok({ content: [{ type: 'text', text: (e as Error).message }], isError: true })

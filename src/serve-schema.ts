@@ -18,6 +18,8 @@ import { bool, isStr, oneOf, rule, str, tracker, trackersPatch } from './setting
 const num = z.number({ error: 'a number' }),
   int = rule<number>('an integer', Number.isInteger),
   size = rule<number>('a positive integer', (v) => Number.isInteger(v) && Number(v) > 0), // a terminal's cols or rows
+  // pty.open's: 0 too, as a hidden one sends (no terminal)
+  openSize = rule<number>('an integer of 0 or more', (v) => Number.isInteger(v) && Number(v) >= 0),
   opt = { alias: str.optional(), raw: str.optional() } // a saved host's alias, or an unsaved block
 const setupId = rule<SetupId>('a setup item', (v) => isStr(v) && Object.hasOwn(SETUP_ITEMS, v))
 const setupSelection = z.object({
@@ -104,8 +106,8 @@ const request = z.discriminatedUnion(
     req('pty.open', {
       host: str,
       argv: z.array(str),
-      cols: size,
-      rows: size,
+      cols: openSize,
+      rows: openSize,
       relay: bool.optional(),
       hidden: bool.optional(),
     }),
@@ -157,7 +159,11 @@ const request = z.discriminatedUnion(
     // state.db (client/state.ts; serve sends StateMsg): a page's journal batch (journal.ts; by: its id), answered after
     // COMMIT with {hi, revs} (the page's high-water, each draft's rev) or {busy: true} (try again shortly); a lost text by
     // id, {text} (null: dismissed).
-    req('state.apply', { by: str, from: num, ops: z.array(z.custom<Op>(validOp)) }),
+    req('state.apply', {
+      by: str,
+      from: rule<number>('a positive integer', (v) => Number.isSafeInteger(v) && Number(v) >= 1),
+      ops: z.array(z.custom<Op>(validOp)),
+    }),
     req('state.lost', { lost: int }),
     // serve --remote's paired devices (devices.ts), on serve's machine; denied to a device: a device pairs or revokes none.
     // pair: a new code, replacing any pending one (Issued); list: Device[]; revoke: {}, its sockets close within 250 ms.
@@ -182,18 +188,22 @@ const request = z.discriminatedUnion(
   ],
   { error: 'a serve op' },
 )
-// Frames without an id: no reply.
+// Frames without an id: no reply. Strict: one with an id is no signal.
+const sig = <const O extends string, S extends z.ZodRawShape>(op: O, shape: S) =>
+  z.strictObject({ op: z.literal(op), ...shape })
 const signal = z.discriminatedUnion(
   'op',
   [
-    req('pty.input', { pty: num, data: str }),
-    req('pty.resize', { pty: num, cols: size, rows: size }),
-    req('pty.close', { pty: num }),
-    req('ssh.host.check.cancel', { check: num }), // its UI is gone: the check's ssh is killed, it answers {ok: false}
-    req('pong', {}), // the answer to serve's ping
+    sig('pty.input', { pty: num, data: str }),
+    sig('pty.resize', { pty: num, cols: size, rows: size }),
+    sig('pty.close', { pty: num }),
+    sig('ssh.host.check.cancel', { check: num }), // its UI is gone: the check's ssh is killed, it answers {ok: false}
+    sig('pong', {}), // the answer to serve's ping
   ],
   { error: 'a serve op' },
 )
 // signal first: a failed request's issues are the last, the ones parse names.
 export const toServe = z.union([signal, z.intersection(z.object({ id: num }), request)])
 export type ToServe = z.infer<typeof toServe>
+// A request op of toServe's (ticket acts too): serve --remote refuses any other.
+export const requestOp = (op: string) => request._zod.propValues.op?.has(op) === true

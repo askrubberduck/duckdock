@@ -6,7 +6,7 @@ import { trackerError, type TrackerError } from './external-schema.ts'
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts). No UI imports: hostd uses it too.
 import { redact } from './hostd/redact.ts'
-import { KEY, OP_ARGS, ticketActs, ticketDrafts, type TicketAct } from './params-schema.ts'
+import { KEY, OP_ARGS, ticketDrafts, type TicketAct } from './params-schema.ts'
 import { originKey, type TicketDraft, type TrackerArgs, type TrackerOp } from './protocol.ts'
 import { parse, trackersPatch } from './settings-schema.ts'
 import { jiraTracker } from './tickets-jira.ts'
@@ -503,13 +503,12 @@ export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promis
   throw new Error(`unknown tracker op ${op}`)
 }
 
-// The app's ticket acts (serve; serve --remote, a paired device's too), each parsed here (ticketActs): where a ticket
-// can move, a comment on it, a move to one of those, a new ticket (title, body, an existing parent), the owner's edit
-// of its title and description and of its links (client/ticket-edit.ts, as an agent's ticket_edit and ticket_link
-// without the question). No other tracker write.
+// The app's ticket acts (serve; serve --remote, a paired device's too), parsed where serve reads them (ticketActs in
+// serve-schema.ts's toServe): where a ticket can move, a comment on it, a move to one of those, a new ticket (title,
+// body, an existing parent), the owner's edit of its title and description and of its links (client/ticket-edit.ts, as
+// an agent's ticket_edit and ticket_link without the question). No other tracker write.
 export type { TicketAct }
-export async function ticketAct(t: Tickets, raw: TicketAct): Promise<unknown> {
-  const a = parse(ticketActs, raw, '')
+export async function ticketAct(t: Tickets, a: TicketAct): Promise<unknown> {
   switch (a.op) {
     case 'ticket.statuses':
       return t.statuses(a.key.toUpperCase(), a.origin)

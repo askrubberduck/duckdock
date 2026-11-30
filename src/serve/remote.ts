@@ -26,6 +26,7 @@ import { PREFS, readRemote, readTrackers, watchLoadout, writeLinks, writeLoadout
 import { openState, type Snapshot } from '../client/state.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE, type Method, REMOTE_DENIED, VERSION } from '../protocol.ts'
+import { requestOp } from '../serve-schema.ts'
 import { patchTrackers, trackersView } from '../tickets.ts'
 import { node, openDevices, proxies, whyNotServed } from './devices.ts'
 import {
@@ -435,11 +436,14 @@ export async function main() {
         }
         if (!('m' in f)) {
           if (f.id === undefined) return refuse(f.op)
-          // A request that fails the schema: a denied op refused still, else its error; journaled without its data.
-          const denied: ReadonlySet<string> = REMOTE_DENIED_OPS,
-            no = denied.has(f.op)
-          devices.log(device, f.op, {}, no)
-          return sendFrame(ws, JSON.stringify(errorFrame(f.id, no ? refused(f.op) : f.error)))
+          // A request that fails the schema, journaled without its data (a call by its method): refused if its op is
+          // denied or none of toServe's, or its method is denied; else its error.
+          const what = f.op === 'call' && f.method !== undefined ? f.method : f.op,
+            ops: ReadonlySet<string> = REMOTE_DENIED_OPS,
+            methods: ReadonlySet<string> = REMOTE_DENIED,
+            no = ops.has(f.op) || !requestOp(f.op) || (f.op === 'call' && methods.has(what))
+          devices.log(device, what, {}, no)
+          return sendFrame(ws, JSON.stringify(errorFrame(f.id, no ? refused(what) : f.error)))
         }
         const { m } = f
         if (!('id' in m)) return m.op === 'pong' ? void ws.data.silence?.refresh() : refuse(m.op)

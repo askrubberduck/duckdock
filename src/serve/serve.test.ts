@@ -350,6 +350,10 @@ test('serve ignores non-object frames and bad pty input', async () => {
   // A request that fails the schema gets its error, as any request gets one reply.
   ws.send(JSON.stringify({ id: 3, op: 'url.forward', host: 'local', port: 'x' }))
   expect((await reply(3)).error).toBe('port must be an integer')
+  // A hidden install (ws.ts hidden: no terminal, cols and rows 0) opens and runs to its end.
+  ws.send(JSON.stringify({ id: 4, op: 'pty.open', host: 'local', argv: ['true'], cols: 0, rows: 0, hidden: true }))
+  const hidden = (await reply(4)).result.pty
+  await until(() => got.some((m) => m.type === 'pty.exit' && m.pty === hidden && m.code === 0))
   ws.close()
   await Bun.sleep(50)
 })

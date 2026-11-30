@@ -239,6 +239,10 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   c.ws.send(JSON.stringify({ op: 'pty.resize', pty: 1, cols: 'a', rows: null }))
   await until(() => resizes() === n + 1)
   await refused({ op: 'pty.open' })
+  await refused({ op: 'nope.op' }) // none of serve's ops: refused and journaled so, not run
+  expect(devices.actions(1)[0]).toMatchObject({ op: 'nope.op', refused: 1 })
+  await refused({ op: 'call', host: 5, method: 'vault.get' }) // a call that fails the schema: by its method
+  expect(devices.actions(1)[0]).toMatchObject({ op: 'vault.get', refused: 1 })
   // Pairing is the Mac's: a device mints no code.
   const before = devices.list().length
   await refused({ op: 'devices.pair', name: 'evil' })

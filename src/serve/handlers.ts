@@ -4,7 +4,7 @@ import type { ServerWebSocket } from 'bun'
 
 import { createClient } from '../client/conn.ts'
 import { findBrowsers } from '../client/hostlogin.ts'
-import { validOps } from '../client/journal.ts'
+import { validBatch } from '../client/journal.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import {
   DOCK,
@@ -85,10 +85,10 @@ export function loadoutMsg() {
 }
 
 // A page's frame, parsed once (toServe). null: no JSON object, ignored. One that fails the schema: its id if it has a
-// numeric one (that request gets the error), its op as sent.
+// numeric one (that request gets the error), its op and a call's method as sent.
 export function readFrame(
   raw: string | Buffer,
-): { m: ToServe } | { id: number | undefined; op: string; error: unknown } | null {
+): { m: ToServe } | { id: number | undefined; op: string; method: string | undefined; error: unknown } | null {
   let v: unknown
   try {
     v = JSON.parse(String(raw))
@@ -99,7 +99,12 @@ export function readFrame(
   try {
     return { m: parse(toServe, v, '') }
   } catch (error) {
-    return { id: typeof v.id === 'number' ? v.id : undefined, op: String(v.op), error }
+    return {
+      id: typeof v.id === 'number' ? v.id : undefined,
+      op: String(v.op),
+      method: typeof v.method === 'string' ? v.method : undefined,
+      error,
+    }
   }
 }
 
@@ -126,7 +131,7 @@ export async function applyState(
   m: Extract<ToServe, { op: 'state.apply' }>,
   stateTo: (s: Snapshot) => void,
 ) {
-  if (!validOps(m.by, m.ops) || !Number.isSafeInteger(m.from) || m.from < 1) throw new Error('invalid state ops')
+  if (!validBatch(m.by, m.ops)) throw new Error('invalid state ops')
   const revs: Record<string, number> = {}
   let hi: number
   try {
