@@ -2,12 +2,13 @@
 // Right panel for the selected workspace: a PR header (stack position, number, state, Ready for review), then
 // Changes (the list, changes.tsx; a file opens in the main view, diff.tsx), PR (details, checks), Ticket (the branch's, tickets.ts), Files, Status; the scripts are in the dock (dock.tsx). Refetches when `tick`
 // moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { artName, useArtifacts, watchFile } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
 import { CHECK_ROLE, prRole, prState, REVIEW_ROLE, syncState, usd } from '../client/look.ts'
 import { canSquash, checkTiming, prOf } from '../client/prs.ts'
+import { artQuote } from '../client/quotes.ts'
 import { ago, notify, state, wsLabel, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
@@ -28,6 +29,7 @@ import { type Changes, ChangesList, type Confirm } from './changes.tsx'
 import { LinkHost, links, Markdown, OriginalLink } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { prefs } from './prefs.ts'
+import { ReplyBox, type QuoteActs, SelPop } from './sel-pop.tsx'
 import { Err, useLoad } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -153,6 +155,7 @@ function FileView({
   backLabel,
   note,
   url,
+  comment,
 }: {
   client: Client
   host: string
@@ -164,8 +167,15 @@ function FileView({
   backLabel: string
   note?: string
   url?: string // an artifact's original: its link beside Open
+  comment?: QuoteActs // an artifact's chat (artifacts.html step 4): a selection or Comment goes there, its path quoted
 }) {
   const [file, setFile] = useState<FileContent | null>(null)
+  const [commenting, setCommenting] = useState(false)
+  const view = useRef<HTMLDivElement>(null)
+  const sel: QuoteActs | undefined = comment && {
+    ...(comment.add && { add: (s: string) => comment.add!(artQuote(path, s)) }),
+    reply: (s, text) => comment.reply(artQuote(path, s), text),
+  }
   const [source, setSource] = useState<'preview' | 'source'>('preview')
   // A file read whole (a pdf, an image) is not read again on each tick: up to 13 MB of base64 a turn end. Its re-read
   // keeps the shown file until the new one comes.
@@ -219,8 +229,24 @@ function FileView({
             {t('panel.open')}
           </button>
         )}
+        {comment && (
+          <button
+            className="sm"
+            onClick={() => setCommenting(true)}
+          >
+            {t('panel.comment')}
+          </button>
+        )}
         {url && <OriginalLink url={url} />}
       </div>
+      {commenting && comment && (
+        <ReplyBox
+          quote={path}
+          send={(text) => comment.reply(artQuote(path), text)}
+          close={() => setCommenting(false)}
+          style={{ position: 'relative', width: 'auto', margin: 'var(--sp-2)' }}
+        />
+      )}
       {note && <div className="art-note">{note}</div>}
       {!file ? (
         <Empty>{t('common.loading')}</Empty>
@@ -229,10 +255,21 @@ function FileView({
       ) : (
         <>
           {file.truncated && <div className="banner warn flat">{t('panel.truncated', { size: bytes(file.size) })}</div>}
-          <Viewer
-            file={file}
-            source={source === 'source'}
-          />
+          <div
+            ref={view}
+            className="viewer-wrap"
+          >
+            <Viewer
+              file={file}
+              source={source === 'source'}
+            />
+          </div>
+          {sel && (
+            <SelPop
+              root={view}
+              acts={sel}
+            />
+          )}
         </>
       )}
     </div>
@@ -249,7 +286,7 @@ function Artifacts({
   list: Artifact[] | null
   open: string | null
   setOpen: (path: string | null) => void
-  view: (a: Pick<Artifact, 'path' | 'note' | 'url'>) => ReactNode
+  view: (a: Pick<Artifact, 'path' | 'note' | 'url' | 'session'>) => ReactNode
 }) {
   if (open) return view(list?.find((a) => a.path === open) ?? { path: open })
   return (
@@ -1086,6 +1123,7 @@ export function Panel({
   ws,
   artifact,
   setArtifact,
+  comment,
   tick,
   tab: want,
   setTab,
@@ -1133,6 +1171,7 @@ export function Panel({
   menu: RowMenu
   artifact: string | null
   setArtifact: (path: string | null) => void
+  comment?: (a: Pick<Artifact, 'session'>) => QuoteActs | undefined // its chat's (main.tsx): none, no Comment
 }) {
   const { list, ...prActs } = pr
   const arts = useArtifacts(client, lab('artifacts') ? host : undefined, ws)?.v ?? null // Labs' artifacts off: none
@@ -1245,19 +1284,20 @@ export function Panel({
             list={arts}
             open={artifact}
             setOpen={setArtifact}
-            view={({ path, note, url }) => (
+            view={(a) => (
               <FileView
-                key={path}
+                key={a.path}
                 client={client}
                 host={host}
                 ws={ws}
-                path={path}
+                path={a.path}
                 tick={tick}
                 editor={editor}
                 back={() => setArtifact(null)}
                 backLabel={t('panel.tab.artifacts')}
-                note={note}
-                url={url}
+                note={a.note}
+                url={a.url}
+                comment={comment?.(a)}
               />
             )}
           />

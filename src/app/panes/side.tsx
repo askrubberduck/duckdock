@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The right column: the panel over the dock (dock.tsx Side).
-import type { JSX, Dispatch, SetStateAction } from 'react'
+import type { ComponentProps, JSX, Dispatch, SetStateAction } from 'react'
 
 import { loadPrs, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -51,6 +51,7 @@ export type SidePaneActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   setPanel: Dispatch<SetStateAction<PanelTab>>
   setArtifact: (path: string | null) => void
+  artComment: NonNullable<ComponentProps<typeof Panel>['comment']>
   closeSide: () => void
   setTick: Dispatch<SetStateAction<number>>
   call: Client['call']
@@ -97,6 +98,7 @@ export const sidePane = (
     setOverlay,
     setPanel,
     setArtifact,
+    artComment,
     closeSide,
     setTick,
     call,
@@ -175,6 +177,7 @@ export const sidePane = (
               setTab={setPanel}
               artifact={artifact}
               setArtifact={setArtifact}
+              comment={artComment}
               git={!!project?.git}
               editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)}
               confirm={confirm}

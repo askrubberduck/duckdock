@@ -71,6 +71,8 @@ export const KEYS: Binding[] = [
   // An imported chat lands in a folder workspace of its own dir.
   { id: 'import', ctx: ['ws'], keys: ['I'], label: 'tui.k.import', footer: true, desc: 'tui.d.import' },
   { id: 'editor', ctx: ['ws'], keys: ['e'], label: 'tui.k.editor', footer: true, desc: 'tui.d.editor' },
+  // q on an open artifact (use-art-view.ts): a comment, its path quoted
+  { id: 'artComment', ctx: ['ws'], keys: ['q'], label: 'tui.k.artComment', desc: 'tui.d.artComment' },
   { id: 'checks', ctx: ['ws'], keys: ['c'], label: 'tui.k.checks', footer: true, desc: 'tui.d.checks' },
   { id: 'stackDown', ctx: ['ws'], keys: ['['], label: 'tui.k.stackDown', footer: true, desc: 'tui.d.stackDown' },
   { id: 'stackUp', ctx: ['ws'], keys: [']'], label: 'tui.k.stackUp', footer: true, desc: 'tui.d.stackUp' },

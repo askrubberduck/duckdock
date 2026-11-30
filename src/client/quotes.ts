@@ -16,6 +16,9 @@ function onLines(text: string, block: string, from: number, to: number) {
   return `${before}${before && !before.endsWith('\n') ? '\n' : ''}${block}\n${after.startsWith('\n') ? '' : '\n'}${after}`
 }
 
+// A comment on an artifact (artifacts.html, step 4) quotes its path, then the text selected in it (none: the file).
+export const artQuote = (path: string, sel?: string) => (sel?.trim() ? `${path}: ${sel.trim()}` : path)
+
 // A reply's quote goes first, a blank line, then the text.
 export const withReply = (reply: string | undefined, text: string) =>
   reply?.trim() ? `${quote(reply)}\n\n${text}` : text

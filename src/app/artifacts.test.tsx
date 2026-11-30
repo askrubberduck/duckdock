@@ -30,7 +30,7 @@ test("the panel's Artifacts tab lists the published document; its transcript car
     .hosts()
     .find((h) => h.name === 'local')!
     .workspaces.find((w) => w.id === 'a3f9')!
-  const panel = (artifact: string | null) =>
+  const panel = (artifact: string | null, comment?: () => { reply: () => Promise<boolean> }) =>
     renderToStaticMarkup(
       <Panel
         client={c}
@@ -53,6 +53,7 @@ test("the panel's Artifacts tab lists the published document; its transcript car
         confirm={() => {}}
         artifact={artifact}
         setArtifact={() => {}}
+        comment={comment}
       />,
     )
   expect(text(panel(null))).not.toContain('Artifacts') // none read: no tab, Files instead
@@ -69,6 +70,9 @@ test("the panel's Artifacts tab lists the published document; its transcript car
   const open = text(panel('README.md'))
   expect(open).toContain('Artifacts README.md')
   expect(open).toContain('How the logger works and where to call it.')
+  // step 4: Comment with a chat to send it to (main.tsx artComment), none without one
+  expect(open).not.toContain('Comment')
+  expect(text(panel('README.md', () => ({ reply: async () => true })))).toContain('Comment')
 
   const asked: string[] = []
   const card = renderToStaticMarkup(

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { type RefObject, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
 import { imeKey, MAC, MOD } from './keys.ts'
@@ -8,7 +8,7 @@ import { Icon } from './ui/icons.tsx'
 // reply: sends the quote and the text typed under it; true once hostd took it. sub: a subchat of the chat, the quote in
 // its draft (absent: none here, a subchat's own transcript).
 export type QuoteActs = {
-  add: (s: string) => void
+  add?: (s: string) => void // none: no Add to chat (an artifact's chat that is not the open one)
   reply: (quote: string, text: string) => Promise<boolean>
   sub?: (s: string) => void
 }
@@ -28,11 +28,10 @@ function picked(root: HTMLElement | null) {
 // it is open, a scroll or a click in the transcript leaves it.
 export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; acts: QuoteActs }) {
   const [sel, setSel] = useState<ReturnType<typeof picked>>(null)
-  const [reply, setReply] = useState<string | null>(null)
-  const [sending, setSending] = useState(false)
+  const [replying, setReplying] = useState(false)
   const typing = useRef(false)
-  typing.current = reply !== null
-  const close = () => (setSel(null), setReply(null))
+  typing.current = replying
+  const close = () => (setSel(null), setReplying(false))
   useEffect(() => {
     const el = root.current
     if (!el) return
@@ -49,18 +48,10 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
     )
   }, [root])
   const add = () => {
-    if (!sel) return
+    if (!sel || !acts.add) return
     acts.add(sel.text)
     globalThis.getSelection?.()?.removeAllRanges()
     setSel(null)
-  }
-  const send = () => {
-    if (!sel || reply === null || !reply.trim() || sending) return
-    setSending(true)
-    void acts
-      .reply(sel.text, reply)
-      .then((ok) => ok && close())
-      .finally(() => setSending(false))
   }
   useEffect(() => {
     if (!sel) return
@@ -68,7 +59,7 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
       if (typing.current) return // the field takes its own keys
       if (e.key === 'Escape') return setSel(null)
       const mod = MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-      if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyL') (e.preventDefault(), add())
+      if (mod && acts.add && !e.altKey && !e.shiftKey && e.code === 'KeyL') (e.preventDefault(), add())
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
@@ -76,48 +67,17 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
   if (!sel) return null
   const up = sel.at.top > 48
   const style = {
-    left: Math.max(8, Math.min(sel.at.left, window.innerWidth - (reply !== null ? 370 : acts.sub ? 420 : 260))),
+    left: Math.max(8, Math.min(sel.at.left, window.innerWidth - (replying ? 370 : acts.sub ? 420 : 260))),
     ...(up ? { bottom: window.innerHeight - sel.at.top + 6 } : { top: sel.at.bottom + 6 }),
   }
-  if (reply !== null)
+  if (replying)
     return (
-      <div
-        className="sel-pop reply"
+      <ReplyBox
+        quote={sel.text}
+        send={(text) => acts.reply(sel.text, text)}
+        close={close}
         style={style}
-      >
-        <div
-          className="q trunc"
-          title={sel.text}
-        >
-          {sel.text.split('\n').find((l) => l.trim()) ?? sel.text}
-        </div>
-        <div className="row">
-          <textarea
-            autoFocus
-            rows={2}
-            value={reply}
-            placeholder={t('chat.replyPh')}
-            onChange={(e) => setReply(e.target.value)}
-            onKeyDown={(e) => {
-              if (imeKey(e.nativeEvent)) return
-              if (e.key === 'Escape') close()
-              else if (e.key === 'Enter' && !e.shiftKey) (e.preventDefault(), send())
-            }}
-          />
-          <button
-            className="primary sm icon-only"
-            disabled={!reply.trim() || sending}
-            title={t('chat.send')}
-            aria-label={t('chat.send')}
-            onClick={send}
-          >
-            <Icon
-              name="arrowUp"
-              size={14}
-            />
-          </button>
-        </div>
-      </div>
+      />
     )
   return (
     <div
@@ -126,15 +86,17 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
       style={style}
       onMouseDown={(e) => e.preventDefault()} // the selection stays
     >
-      <button onClick={add}>
-        <Icon
-          name="plus"
-          size={14}
-        />
-        {t('chat.addToChat')}
-        <kbd>{MOD}L</kbd>
-      </button>
-      <button onClick={() => setReply('')}>
+      {acts.add && (
+        <button onClick={add}>
+          <Icon
+            name="plus"
+            size={14}
+          />
+          {t('chat.addToChat')}
+          <kbd>{MOD}L</kbd>
+        </button>
+      )}
+      <button onClick={() => setReplying(true)}>
         <Icon
           name="reply"
           size={14}
@@ -147,6 +109,69 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
           {t('sub.ask')}
         </button>
       )}
+    </div>
+  )
+}
+
+// A reply under its quote (the quote's first line shown, the whole on hover): Enter sends, Esc drops it. send: true once
+// hostd took it, then it closes. SelPop's over a selection; an artifact's Comment under its file (panel.tsx).
+export function ReplyBox({
+  quote,
+  send,
+  close,
+  style,
+}: {
+  quote: string
+  send: (text: string) => Promise<boolean>
+  close: () => void
+  style?: CSSProperties
+}) {
+  const [reply, setReply] = useState('')
+  const [sending, setSending] = useState(false)
+  const go = () => {
+    if (!reply.trim() || sending) return
+    setSending(true)
+    void send(reply)
+      .then((ok) => ok && close())
+      .finally(() => setSending(false))
+  }
+  return (
+    <div
+      className="sel-pop reply"
+      style={style}
+    >
+      <div
+        className="q trunc"
+        title={quote}
+      >
+        {quote.split('\n').find((l) => l.trim()) ?? quote}
+      </div>
+      <div className="row">
+        <textarea
+          autoFocus
+          rows={2}
+          value={reply}
+          placeholder={t('chat.replyPh')}
+          onChange={(e) => setReply(e.target.value)}
+          onKeyDown={(e) => {
+            if (imeKey(e.nativeEvent)) return
+            if (e.key === 'Escape') close()
+            else if (e.key === 'Enter' && !e.shiftKey) (e.preventDefault(), go())
+          }}
+        />
+        <button
+          className="primary sm icon-only"
+          disabled={!reply.trim() || sending}
+          title={t('chat.send')}
+          aria-label={t('chat.send')}
+          onClick={go}
+        >
+          <Icon
+            name="arrowUp"
+            size={14}
+          />
+        </button>
+      </div>
     </div>
   )
 }
