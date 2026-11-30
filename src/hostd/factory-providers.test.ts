@@ -157,6 +157,19 @@ describe("a chat's provider out", () => {
     expect((await reach('ENG-1', 'pr')).waitUntil).toBeNull()
   }, 20_000)
 
+  // OUTAGE caught "billing quota configuration" by its "quota" and held the whole provider out; waiting never mends a
+  // billing setup (the human, 2026-11-30). No recorded stream carries this text: it is the adapters' own exclusion.
+  test("a chat that fails on the account's billing setup is judged, not held as the provider out", async () => {
+    const { a, item } = await held({ retries: 0 })
+    a.emits[0]!({ type: 'exit', message: 'antigravity: billing quota configuration is missing for this project' })
+    const w = await until(
+      async () => ((x) => (x.state !== 'working' ? x : null))(await item('ENG-1')),
+      10_000,
+      'a judgment',
+    )
+    expect([w.waitUntil, w.reason?.startsWith('provider:')]).toEqual([null, false])
+  }, 20_000)
+
   test('a chat whose prompt never went (hostd stopped between its making and the send) is prompted at the next start, not judged', async () => {
     const one = await line('hang', { retries: 0 })
     await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-1' })

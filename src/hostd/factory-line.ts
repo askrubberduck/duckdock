@@ -1,6 +1,7 @@
 import type { SQLQueryBindings } from 'bun:sqlite'
 import { existsSync, rmSync } from 'node:fs'
 
+import { notALimit } from '../adapters/usage-limit.ts'
 import {
   because,
   whyText,
@@ -1004,7 +1005,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     const marked = limit && db.lastEvent(id, 'usage_limit')
     const err = marked?.type === 'usage_limit' ? marked.message : acts.get(id)?.err
-    if (!err || (!limit && !OUTAGE.test(err))) return false
+    if (!err || (!limit && (notALimit(err) || !OUTAGE.test(err)))) return false
     const why = said(because('outage', { err: err.slice(0, 300) }))
     set(r, { ...(limit ? {} : f), ...paid(r, cost), wait_until: limit?.resetAt ?? backoff(0, Date.now()), ...why }) // till markOut sets the provider's
     log(r, r.state, r.state, why.reason)

@@ -13,6 +13,10 @@ const QUOTA =
 const OTHER_LIMIT =
   /\b(?:context (?:window|length|limit)|input (?:length|limit)|(?:max(?:imum)?|too many) (?:output )?tokens|billing quota configuration)\b/i
 
+// Not a usage limit, nor an outage that waiting mends: the context, the tokens, the account's billing setup. The
+// factory judges such a turn (factory-line.ts outage), as the session shows it as an error.
+export const notALimit = (message: string) => OTHER_LIMIT.test(message)
+
 const UNIT: Record<string, number> = { h: 3_600_000, m: 60_000, s: 1000 }
 
 export function usageLimit(
