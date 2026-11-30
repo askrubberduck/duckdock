@@ -35,7 +35,7 @@ import { interactiveLogin, loginLog } from './hostlogin.ts'
 import { blocks, remoteBin } from './hosts.ts'
 import { readLabs, readOff } from './prefs.ts'
 import { DEFAULT_BIN, extra } from './sshconfig.ts'
-import { downText, type Client, type ClientUpdate, type HostState, type RowChange } from './types.ts'
+import { downText, passes, type Client, type ClientUpdate, type HostState, type RowChange } from './types.ts'
 
 // A hostd notification, typed by its method.
 type Note = { [K in keyof Notifications]: { method: K; params: Notifications[K] } }[keyof Notifications]
@@ -295,23 +295,7 @@ export function createClient(
         } else if (m.method === 'project') row({ project: m.params })
         else if (m.method === 'projectRemoved') row({ projectRemoved: m.params.project })
         else if (m.method === 'workspace') row({ workspace: m.params })
-        else if (
-          m.method === 'script'
-          || m.method === 'scriptExit'
-          || m.method === 'output'
-          || m.method === 'pending'
-          || m.method === 'live'
-          || m.method === 'usage'
-          || m.method === 'login'
-          || m.method === 'view'
-          || m.method === 'notice'
-          || m.method === 'factory'
-          || m.method === 'post'
-          || m.method === 'channel'
-          || m.method === 'kits'
-          || m.method === 'hostOps'
-          || m.method === 'load'
-        ) {
+        else if (passes(m.method)) {
           emit({ type: m.method, host: name, ...m.params } as ClientUpdate) // TS does not correlate method and params here
           if (m.method === 'scriptExit' && quiet()) tryReplace(false)
         } else if (m.method === 'ping') {

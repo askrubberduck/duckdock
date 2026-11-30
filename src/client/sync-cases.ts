@@ -220,5 +220,15 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
       const last = await send(s, 'after')
       await until(() => upTo(k, last))
     })
+
+    // ws.ts dropped hostd's load push, so the chart in Settings › Host stood still after its first read.
+    test('the load push of a host that asked for it reaches the client', async () => {
+      let got = false
+      const off = K.client.on((u) => void (u.type === 'load' && u.host === K.host && (got = true)))
+      await K.client.call(K.host, 'host.load', { on: true })
+      await until(() => got, 10_000, 'a load update')
+      off()
+      await K.client.call(K.host, 'host.load', { on: false })
+    }, 15_000)
   })
 }
