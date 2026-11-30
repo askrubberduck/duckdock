@@ -14,10 +14,11 @@ export const kitName = rule<string>(
   (v) => isStr(v) && KIT_NAME.test(v),
 )
 export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/
-// A vault file's name, as hostd's vault (vault.ts) and the mock check it: a path under ~/, no . or .. part.
+// A vault file's name, as hostd's vault (vault.ts), its params (params-schema.ts) and the mock check it: a path under
+// ~/, no . or .. part.
+export const isVaultFile = (p: string) => /^~\/[^/]/.test(p) && !p.split('/').some((x) => x === '..' || x === '.' || !x)
 export function vaultFile(p: string) {
-  if (!/^~\/[^/]/.test(p) || p.split('/').some((x) => x === '..' || x === '.' || !x))
-    throw new Error(`${p}: a vault file is a path under ~/`)
+  if (!isVaultFile(p)) throw new Error(`${p}: a vault file is a path under ~/`)
 }
 const secretName = rule<string>(
   'a secret name: upper case letters, digits and _',
@@ -129,7 +130,6 @@ export const librarySnapshot = z.strictObject(
   TABLE,
 )
 // The vault's vault.json and secrets.json (hostd/vault.ts), parsed where they are read and at a library import.
-const SECRET = /^[A-Z_][A-Z0-9_]*$/
 export const vaultJson = z.strictObject(
   {
     entries: z.array(
@@ -137,7 +137,10 @@ export const vaultJson = z.strictObject(
         {
           id: rule<string>('a uuid', (v) => isStr(v) && /^[0-9a-f-]{36}$/.test(v)),
           kind: z.enum(['secret', 'file']),
-          name: rule<string>('a secret name or a ~/ path', (v) => isStr(v) && (SECRET.test(v) || /^~\/[^/]/.test(v))),
+          name: rule<string>(
+            'a secret name or a ~/ path',
+            (v) => isStr(v) && (SECRET_NAME.test(v) || /^~\/[^/]/.test(v)),
+          ),
           mode: z.union([z.literal(0o600), z.literal(0o644)]).optional(),
           hosts: z.union([z.literal('all'), z.array(rule<string>('a host name', isStr))]).nullable(),
           at: rule<number>('a time', (v) => typeof v === 'number'),
@@ -150,7 +153,7 @@ export const vaultJson = z.strictObject(
 )
 // A host's secrets.json is of its form too (hostd/settings.ts secretStore), from its vault's mark.
 export const vaultSecrets = z.record(
-  rule<string>('a secret name', (k) => isStr(k) && SECRET.test(k)),
+  rule<string>('a secret name', (k) => isStr(k) && SECRET_NAME.test(k)),
   z.object({
     value: rule<string>('a string', isStr),
     updatedAt: rule<number>('a time', (v) => typeof v === 'number'),

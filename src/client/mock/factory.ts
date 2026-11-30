@@ -32,6 +32,7 @@ import {
   HostError,
   originKey,
   counted,
+  rankable,
 } from '../../protocol.ts'
 import type {
   FactoryWhy,
@@ -662,7 +663,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       // hostd's: at its place, before checked again; gone, last; one at the gate or blocked keeps none (notes)
       const place = (i: FactoryItem): Result<'factory.enqueue'> => {
         if (before === undefined) return { items: [i], skipped: [] }
-        if (i.state !== 'queued' || i.blocked)
+        if (!rankable(i))
           return {
             items: [i],
             skipped: [],
@@ -1222,8 +1223,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const key = p.key.toUpperCase(),
         i = fItems.find((x) => x.project === p.project && x.key === key)
       if (!i) throw new Error(`no factory item ${key} in project ${p.project}`)
-      if (i.state !== 'queued' || i.blocked)
-        throw new Error(`${i.key} is ${i.blocked ? 'blocked' : i.state}: only a queued item is ordered`)
+      if (!rankable(i)) throw new Error(`${i.key} is ${i.blocked ? 'blocked' : i.state}: only a queued item is ordered`)
       const queue = queueOf(
         fItems.filter((x) => x.project === p.project),
         (x) => x.createdAt,

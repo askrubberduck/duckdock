@@ -7,6 +7,7 @@ import {
   type FactorySettings,
   type FactoryState,
   type ProviderOut,
+  rankable,
 } from '../protocol.ts'
 import {
   awaitsGo,
@@ -228,10 +229,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
     return { phase, cond: 'FAIL', detail: 'recipe failed' }
   const you = youOf(i, x)
   if (you) return { phase, cond: 'YOU', detail: you }
-  if (
-    x.halted
-    && ((i.state === 'queued' && !i.blocked) || (i.state === 'pr' && !!x.config?.merge) || phase === 'RELEASE')
-  )
+  if (x.halted && (rankable(i) || (i.state === 'pr' && !!x.config?.merge) || phase === 'RELEASE'))
     return {
       phase,
       cond: 'STOP',
