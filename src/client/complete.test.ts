@@ -65,7 +65,7 @@ test('complete: the word at the caret and its candidates', () => {
 
 // What both composers mark: the tags hostd reads at send. A chat of the project or another host (by handle or id), any
 // ticket key, a workspace file with ./ or without; an unknown name, an address and a path that is no file stay text.
-// A slash command and a shell line get no references, so nothing in them is marked.
+// A slash command gets no references, so nothing in it is marked. A "!" line is the composer's call (shell or not).
 test('tagSpans: the tags hostd reads', () => {
   const marked = (text: string) => tagSpans(text, src).map(([a, b]) => text.slice(a, b))
   expect(
@@ -84,6 +84,5 @@ test('tagSpans: the tags hostd reads', () => {
     '@README.md',
   ])
   expect(marked('/review @mallard')).toEqual([])
-  expect(marked('!cat @README.md')).toEqual([])
-  expect(marked('! @mallard')).toEqual(['@mallard']) // not a shell line: "!" then a space
+  expect(marked('!cat @README.md')).toEqual(['@README.md']) // a paired device sends it as a message
 })
