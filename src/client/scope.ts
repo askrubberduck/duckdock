@@ -47,7 +47,7 @@ export function usePorts(host: string | undefined, ws: WorkspaceId | undefined, 
   )
 }
 
-// Whether host is up, for an effect that reads its answers again once it is back (a drop cleared them).
+// Whether host is up, for an effect that reads its answers again once it is back (a drop marked them down).
 export const useUp = (host: string | undefined) => useDomainValue('hosts', (s) => !!host && !!s.by[host]?.up)
 
 // One host's entry, watching its kind's load while on.
@@ -56,10 +56,10 @@ export const useHostLoad = (host: string, kind: LoadKind, on = true) => useHosts
 let readN = 0 // a read's number: a read's answer lands unless a later read's answer already did
 
 // Each read's call; refresh: hostd looks again (host.status: its login PATH); project, key, run: its sub key (a
-// project's factory.list, a key's factory.ready, a run's factory.reviews).
+// project's factory.list or settings.get, a key's factory.ready, a run's factory.reviews).
 type ReadOpts = { refresh?: boolean; project?: ProjectId; key?: string; run?: number; ws?: WorkspaceId }
 const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts) => Promise<Reads[K]> } = {
-  settings: (call, host) => call(host, 'settings.get', {}),
+  settings: (call, host, o) => call(host, 'settings.get', o.project ? { project: o.project } : {}),
   kits: (call, host) => call(host, 'kit.status', {}).then((r) => r.kits),
   kitLib: (call, host) => call(host, 'kit.list', {}),
   status: (call, host, o) => call(host, 'host.status', o.refresh ? { refresh: true } : {}),
@@ -71,6 +71,7 @@ const READ: { [K in ReadKind]: (call: Client['call'], host: string, o: ReadOpts)
   counts: (call, host) => call(host, 'factory.counts', {}),
   files: (call, host, o) => call(host, 'workspace.files', { id: o.ws! }).then((r) => r.files),
   remote: (call, host, o) => call(host, 'board.remote', { project: o.project! }),
+  secrets: (call, host) => call(host, 'secret.list', {}),
 }
 // A read's key in the hosts domain: kind, then its project, key and run that are set.
 export function readKey<K extends ReadKind>(kind: K, o: Omit<ReadOpts, 'refresh'> = {}): K | `${K}/${string}` {
@@ -115,13 +116,11 @@ export const peekStatus = (host: string) => scope.read('hosts').by[host]?.reads.
 export const peekPorts = (host: string, ws: WorkspaceId) => wsPorts(scope.read('hosts').by[host]?.ports, ws)
 // host.status again, hostd looking again: after a login, an install, on leaving settings, on focus.
 export const refreshStatus = (call: Client['call'], host: string) => void loadStatus(call, host, true).catch(() => {})
-// host.status once: unless it is known or under way.
-export const needStatus = (call: Client['call'], host: string) =>
-  void (
-    peekStatus(host)
-    || scope.read('hosts').by[host]?.reads.status?.asking
-    || loadStatus(call, host).catch(() => {})
-  )
+// host.status once: unless it is known and current (not kept from before a drop) or under way.
+export const needStatus = (call: Client['call'], host: string) => {
+  const a = scope.read('hosts').by[host]?.reads.status
+  void ((a?.v && !a.stale) || a?.asking || loadStatus(call, host).catch(() => {}))
+}
 // agent.usage of a host's agent (hostd caches it 60 s; refresh: past the cache), kept by the domain's keepUsage; a
 // failure is a reading with its error. usage notifications land there too (store.connect).
 export function loadUsage(call: Client['call'], host: string, agent: AgentKind, refresh = false) {
@@ -192,17 +191,31 @@ export const peekUpdates = (host: string) => scope.read('hosts').by[host]?.updat
 export const useHostReads = () =>
   useDomainValue('hosts', (s) => Object.values(s.by).flatMap((e) => [e.reads.status?.v, e.updates, e.models]))
 
-// A host's settings as last read, read again as host or connected changes; err: the last read's failure while none is
-// known.
-export function useSettings(call: Client['call'], host: string, connected: boolean) {
-  useEffect(() => void readSettings(call, host).catch(() => {}), [host, connected])
-  // a load tick moves the entry, not these two
-  const { v, err } = useDomainValue('hosts', (s) => ({
-    v: s.by[host]?.reads.settings?.v ?? null,
-    err: s.by[host]?.reads.settings?.err ?? '',
-  }))
-  return { v, err: v ? '' : err }
+// A read of host for a page, read again as host or its key changes, as host comes back, and as again changes: its
+// answer as the page shows it: while host is down, the kept one with the down text (read-only); back up, none till a
+// read lands (the kept one would show as live), then the answer, with the failure while none is known. reload reads
+// again and resolves once it landed.
+export function usePageRead<K extends ReadKind>(
+  call: Client['call'],
+  host: string,
+  kind: K,
+  o: Omit<ReadOpts, 'refresh'> = {},
+  again?: unknown,
+) {
+  const key = readKey(kind, o)
+  const reload = () =>
+    readHost(call, host, kind, o).then(
+      () => {},
+      () => {},
+    )
+  // a load tick moves the entry, not these
+  const { a, up } = useDomainValue('hosts', (s) => ({ a: s.by[host]?.reads[key], up: !!s.by[host]?.up }))
+  useEffect(() => void reload(), [host, key, up, again])
+  const v = (up && a?.stale ? null : a?.v) ?? null
+  return { v, err: v && up ? '' : (a?.err ?? ''), reload }
 }
+// A host's settings as a page shows them.
+export const useSettings = (call: Client['call'], host: string) => usePageRead(call, host, 'settings')
 
 // A script this client starts: its first listening port within a minute is said, with Open (script-ports.ts). A
 // restart's old process may still listen a moment: its pids, as last read, are not the new run's.

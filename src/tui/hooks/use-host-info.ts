@@ -129,8 +129,11 @@ export function useHostInfo(m: HostInfoModel) {
     closed: new Set(),
   })
   const sysHost = pop?.k === 'menu' && pop.kind === 'host' ? pop.host : undefined
-  // the host popup's install and update rows, from its host.status in the hosts domain (an install there reads it again)
-  const st = useDomainValue('hosts', (s) => (sysHost ? (s.by[sysHost]?.reads.status?.v ?? null) : null))
+  // the host popup's install and update rows, from its host.status in the hosts domain (an install there reads it
+  // again); none while the host is down: they act on it
+  const st = useDomainValue('hosts', (s) =>
+    sysHost && s.by[sysHost]?.up ? (s.by[sysHost]?.reads.status?.v ?? null) : null,
+  )
   // an install there moves its status's tools: the popup's rows read again (not the first answer's arrival)
   const tools = st ? `${sysHost}:${Object.keys(st.tools).filter((x) => st.tools[x as keyof typeof st.tools])}` : ''
   const [again, setAgain] = useState(0)

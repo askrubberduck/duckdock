@@ -20,7 +20,8 @@ export function useRunning(m: RunningModel) {
   useEffect(() => {
     if (runKey) void readScripts(call, at!.h.name, w!.id).catch(() => {})
   }, [runKey])
-  const listed = useScriptList(at?.h.name, w?.id)?.v
+  // a down host's strip runs nothing: its last list is not what runs now
+  const listed = useScriptList(at?.h.connected ? at.h.name : undefined, w?.id)?.v
   const runNames = (runKey && listed?.filter((s) => s.running)) || []
   // What runs in the open chat: the line above its composer; ↓ (an empty composer) or a click opens /tasks.
   const runLines = cur ? runningOf(cur.session, evs ?? [], runNames, state.inView.get(cur.key)) : []

@@ -11,7 +11,7 @@ import { toInstall } from '../client/installs.ts'
 import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
 import { rootBlocked, rootPatch, type RootFix } from '../client/rules-edit.ts'
-import { loadModels, loadStatus, useDomainValue, loadUpdates } from '../client/scope.ts'
+import { loadModels, loadStatus, useDomainValue, usePageRead, loadUpdates } from '../client/scope.ts'
 import { ago, msg, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
@@ -44,7 +44,6 @@ import {
   Mark,
   objOf,
   patch,
-  remember,
   Row,
   rowsOf,
   Sec,
@@ -225,11 +224,7 @@ export function AgentBody({
   const adv = useSave()
   const homeS = useSave() // its own: its error shows under the field
   const envSave = useSave()
-  const [secrets, , reloadSecrets] = useLoad(
-    () => remember(`${host}/secrets`, client.call(host, 'secret.list', {})),
-    [host, h.connected],
-    [host],
-  )
+  const { v: secrets, reload: reloadSecrets } = usePageRead(client.call, host, 'secrets')
   const [draft, setDraft] = useState<Rows | null>(null)
   const second = SIGNIN[a]
   const used = secondOn(a, hs)
@@ -948,8 +943,10 @@ export function AgentsPage({
   // beside this page's own failed reads (another page's failure is not this page's)
   const got = useDomainValue('hosts', (s) =>
     state.hosts.flatMap((o) => {
-      const a = s.by[o.name]?.reads.status
-      return [a?.v ?? null, a?.v ? a.at : 0]
+      const e = s.by[o.name],
+        a = e?.reads.status,
+        v = e?.up && a?.stale ? null : a?.v // kept from before a drop: not live till a read after the return lands
+      return [v ?? null, v && a ? a.at : 0]
     }),
   )
   const [errs, setErrs] = useState<Record<string, string>>({})
@@ -1207,11 +1204,7 @@ function TypeSafeHosts({
 export function TypeSafeRow({ client, h }: { client: Client; h: HostState }) {
   const host = h.name
   const { hs, err, setHost } = useHostSettings(client, h)
-  const [secrets, secretsErr, reloadSecrets] = useLoad(
-    () => remember(`${host}/secrets`, client.call(host, 'secret.list', {})),
-    [host, h.connected],
-    [host],
-  )
+  const { v: secrets, err: secretsErr, reload: reloadSecrets } = usePageRead(client.call, host, 'secrets')
   const set = !!secrets?.some((x) => x.name === TYPESAFE_KEY)
   const chip: Chip = !h.connected ? 'offline' : !secrets ? 'unknown' : set ? 'keySet' : 'noKey'
   return (

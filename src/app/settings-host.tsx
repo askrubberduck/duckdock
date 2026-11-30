@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { archivedHost, ownOr } from '../client/archive-rule.ts'
 import { cpWord, daysWord, hostToolLook, restartText } from '../client/look.ts'
-import { readSettings, useHostLoad, useSettings, loadUpdates } from '../client/scope.ts'
+import { readSettings, useHostLoad, usePageRead, useSettings, loadUpdates } from '../client/scope.ts'
 import { notify, notifyError } from '../client/store.ts'
 import { systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -25,7 +25,6 @@ import { PrepAdded } from './prep-host.tsx'
 import { chip } from './settings-host-factory.tsx'
 import {
   useLoad,
-  remember,
   useSave,
   Sec,
   Mark,
@@ -57,7 +56,7 @@ import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
 
 function Secrets({ client, host }: { client: Client; host: string }) {
-  const [list, err, reload] = useLoad(() => remember(`${host}/secrets`, client.call(host, 'secret.list', {})), [host])
+  const { v: list, err, reload } = usePageRead(client.call, host, 'secrets')
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
   const [del, setDel] = useState<string | null>(null)
@@ -145,7 +144,7 @@ function Secrets({ client, host }: { client: Client; host: string }) {
 
 // HOST pages. A disconnected host shows its last known values; its form controls are disabled.
 export function useHostSettings(client: Pick<Client, 'call'>, h: HostState) {
-  const { v, err } = useSettings(client.call, h.name, h.connected)
+  const { v, err } = useSettings(client.call, h.name)
   const reload = () =>
     readSettings(client.call, h.name).then(
       () => {},
@@ -642,13 +641,24 @@ export function OverviewTab({
                   >
                     {tool}
                   </span>,
-                  <Version
-                    key="v"
-                    host={h.name}
-                    tool={tool}
-                    x={x}
-                    install={install}
-                  />,
+                  // a down host's tools as last read: its version alone, no ring that would install (agents.tsx HostVersion)
+                  h.connected ? (
+                    <Version
+                      key="v"
+                      host={h.name}
+                      tool={tool}
+                      x={x}
+                      install={install}
+                    />
+                  ) : (
+                    <span
+                      key="v"
+                      className="mono"
+                      title={x?.version ?? undefined}
+                    >
+                      {x?.version ?? '—'}
+                    </span>
+                  ),
                   <ListStatus
                     key="state"
                     {...hostToolLook(h, x, tool === 'gh' ? st.gh : undefined)}

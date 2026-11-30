@@ -73,10 +73,12 @@ export function useLoad<T>(
 // client/installs.ts), a fresh one when the human presses Refresh; a failure shows while none is known.
 export function useStatus(client: Pick<Client, 'call'>, host: string, connected: boolean) {
   useEffect(() => void loadStatus(client.call, host).catch(() => {}), [host, connected])
-  const { st, err } = useDomainValue('hosts', (s) => ({
-    st: s.by[host]?.reads.status?.v ?? null,
-    err: s.by[host]?.reads.status?.err ?? '',
-  }))
+  // a status kept from before a drop is not live till a read after the return lands (usePageRead's rule)
+  const { st, err } = useDomainValue('hosts', (s) => {
+    const e = s.by[host],
+      a = e?.reads.status
+    return { st: (e?.up && a?.stale ? null : a?.v) ?? null, err: a?.err ?? '' }
+  })
   const refresh = () =>
     loadStatus(client.call, host, true).then(
       () => {},
@@ -278,15 +280,6 @@ export const Err = ({ e, retry }: { e: string; retry?: () => unknown }) =>
   ) : null
 
 export const Loading = ({ on }: { on: boolean }) => (on ? <Empty>{t('common.loading')}</Empty> : null)
-
-// Last values a host answered with: a disconnected host's pages show them, read-only.
-const known = new Map<string, unknown>()
-
-export const remember = <T,>(k: string, p: Promise<T>): Promise<T> =>
-  p.then(
-    (v) => (known.set(k, v), v),
-    (e) => (known.has(k) ? (known.get(k) as T) : Promise.reject(e)),
-  )
 
 // The dirty-draft hookup between a page and the screen. foot: the screen's footer slot, below the scrolling body; save:
 // the open draft's save, for the screen's ⌘S; sec: the section the screen opened on, scrolled to once it shows; guard: go

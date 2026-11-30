@@ -6,8 +6,9 @@ import { useEffect, useRef, useState } from 'react'
 import { prepPrompts, prepSteps } from '../client/host-prep.ts'
 import { type KitDraft, newDraft, setupCmds } from '../client/kit-edit.ts'
 import { kitSlug, kitSource, kitToolsLine } from '../client/kit-look.ts'
+import { useKitLib } from '../client/kit-reads.ts'
 import type { RootFix } from '../client/rules-edit.ts'
-import { readKitLib, useDomainValue } from '../client/scope.ts'
+import { readKitLib } from '../client/scope.ts'
 import { type SetupId, type SetupSelection, setupIn, setupKit } from '../client/setup-kit.ts'
 import { state } from '../client/store.ts'
 import type { createWsClient } from '../client/ws.ts'
@@ -79,7 +80,7 @@ export function usePrepParts({
       () => {},
     )
   useEffect(() => void reloadLib(), [])
-  const lib = useDomainValue('hosts', (s) => s.by[src]?.reads.kitLib?.v ?? null)
+  const lib = useKitLib(src)
   const P = (p: Part) => parts.has(p)
   const created = P('user') && user === 'create' && add // a user made from Settings would go unused: Add host only
   const worker = created ? uname : login

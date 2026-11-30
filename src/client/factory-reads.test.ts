@@ -69,9 +69,9 @@ test('readers of one list share one read and one timer, and a push re-reads only
   }
 })
 
-// #831 (the human): a failed read keeps the list beside its error till FAILS in a row; a drop clears it, and its
-// return reads it again.
-test('a failure keeps the list till FAILS, a host drop clears it and its return reads it again', async () => {
+// #831 (the human): a failed read keeps the list beside its error till FAILS in a row; a drop keeps it marked down
+// (the human, 2026-11-30), and its return reads it again.
+test('a failure keeps the list till FAILS, a host drop marks it down and its return reads it again', async () => {
   const { c, reads, failing } = await mock()
   const Reader = () => (useFactoryList(c, 'local', p1), null)
   const s = await act(() => testRender(createElement(Reader), { width: 20, height: 2 }))
@@ -85,14 +85,16 @@ test('a failure keeps the list till FAILS, a host drop clears it and its return 
     expect(answer('local', 'p1')?.v).toBeNull()
     failing(false)
     await readFactory(c.call, 'local', p1)
-    expect(answer('local', 'p1')?.v).not.toBeNull()
+    const kept = answer('local', 'p1')?.v
+    expect(kept).not.toBeNull()
 
     const h = c.hosts().find((x) => x.name === 'local')!
     await scope.emit('hosts.snapshot', { host: { ...h, connected: false }, at: Date.now() })
-    expect(answer('local', 'p1')).toMatchObject({ v: null, err: 'local is disconnected' })
+    expect(answer('local', 'p1')).toMatchObject({ err: 'local is disconnected', stale: true })
+    expect(answer('local', 'p1')?.v).toBe(kept)
     const before = n(reads, 'local p1')
     await scope.emit('hosts.snapshot', { host: { ...h, connected: true }, at: Date.now() })
-    await until(() => answer('local', 'p1')?.v, 5000, 'the list again')
+    await until(() => !answer('local', 'p1')?.err, 5000, 'the list again')
     expect(n(reads, 'local p1')).toBe(before + 1)
   } finally {
     act(() => s.renderer.destroy())
