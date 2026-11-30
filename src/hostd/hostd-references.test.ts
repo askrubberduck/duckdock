@@ -17,7 +17,7 @@ afterEach(cleanup)
 test('an ask is the sender’s feed post: it wakes its chat in another project, the reply wakes the sender, a referenced project gets no grant back, and the grant ends with the feed or the archive', async () => {
   const starts: AdapterStart[] = []
   const c = await client((await start(await temp(), (o) => (starts.push(o), fake(o)))).path)
-  await c.call('settings.labs', { board: true })
+  await c.call('settings.labs', { board: true, artifacts: false })
   const source = await chat(c, await temp(), 'folder', { prompt: 'source' })
   const target = await chat(c, await temp(), 'folder', { prompt: 'target' })
   const other = await chat(c, await temp(), 'folder', { prompt: 'other' })
@@ -84,7 +84,7 @@ test('an ask is the sender’s feed post: it wakes its chat in another project, 
 test('an ask is refused before its send, the answer is a post in its own feed, and a removed author’s wake stays in its project alone', async () => {
   const starts: AdapterStart[] = []
   const c = await client((await start(await temp(), (o) => (starts.push(o), fake(o)))).path)
-  await c.call('settings.labs', { board: true })
+  await c.call('settings.labs', { board: true, artifacts: false })
   const source = await chat(c, await temp(), 'folder', { prompt: 'source' })
   const target = await chat(c, await temp(), 'folder', { prompt: 'target' })
   const sibling = await c.call<Session>('session.create', {

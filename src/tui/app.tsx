@@ -724,7 +724,13 @@ export function App({ deps }: { deps: AppDeps }) {
                                 )
                               : m.kind === 'trust'
                                 ? trustItems(
-                                    { host: m.host!, project: m.project!, trustV: trust.trustV, now: Date.now() },
+                                    {
+                                      host: m.host!,
+                                      project: m.project!,
+                                      trustV: trust.trustV,
+                                      now: Date.now(),
+                                      arts: loadout.artsLab,
+                                    },
                                     { call, run, setPop, loadTrust: trust.loadTrust },
                                   )
                                 : m.kind === 'tickets'

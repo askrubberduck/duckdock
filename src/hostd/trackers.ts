@@ -153,8 +153,14 @@ export function createTrackers<S>(o: {
   return {
     // At an agent's start: its MCP server, with a fresh token for this chat. Ticket tools only when a call could be
     // served now (synced trackers, or a client offering); write: the project is trusted, so the write tools are listed.
-    // feed: the chat is in the feed (Session.feedOff absent): its feed_* tools
-    spec(session: SessionId, write: boolean, feed = false, artifacts = false): NonNullable<AdapterStart['mcp']> {
+    // feed: the chat is in the feed (Session.feedOff absent): its feed_* tools. artifacts: the Labs' artifacts, with
+    // the folder for its Claude Doc copies (artifactsFor).
+    spec(
+      session: SessionId,
+      write: boolean,
+      feed = false,
+      artifacts: false | { copy?: string } = false,
+    ): NonNullable<AdapterStart['mcp']> {
       drop(session)
       const token = randomBytes(24).toString('hex')
       tokens.set(token, session)
@@ -176,6 +182,7 @@ export function createTrackers<S>(o: {
           ...(o.product?.(session) && { DUCKDOCK_MCP_PRODUCT: '1' }),
           ...(feed && { DUCKDOCK_MCP_BOARD: '1' }),
           ...(artifacts && { DUCKDOCK_MCP_ARTIFACTS: '1' }),
+          ...(artifacts && artifacts.copy && { DUCKDOCK_MCP_ARTIFACT_COPY: artifacts.copy }),
           ...(build && { DUCKDOCK_BUILD: build }),
         },
       }

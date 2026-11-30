@@ -1103,6 +1103,8 @@ export interface Artifact {
 }
 export const byteType = (path: string): string | undefined =>
   BYTE_TYPES[/\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? '']
+// The folder for an agent's Claude Doc copies (artifactDir) when no layer names one.
+export const ARTIFACT_DIR = '.duckdock/artifacts'
 export const isMd = (path: string) => /\.(md|markdown)$/i.test(path)
 export const isHtml = (path: string) => /\.html?$/i.test(path)
 // A file the agent makes for the human to read: what workspace.artifacts lists of a branch's changes.

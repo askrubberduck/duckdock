@@ -2084,6 +2084,12 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.project.subchatsHint': 'Подчаты стоят строками под чатом-родителем. Субагенты в сайдбар не попадают.',
   'settings.project.subchatsOff': 'Работает только в раскладке «Чаты».',
   'settings.feed': 'Лента',
+  'settings.project.artifactCopy': 'Копия Claude Doc',
+  'settings.project.artifactCopyHint':
+    'Агент экспортирует свой Claude Doc в md в workspace. Он публикует файл со ссылкой на оригинал.',
+  'settings.project.artifactDir': 'Папка для копий',
+  'settings.project.artifactDirHint':
+    'Сюда агент кладёт копии. duckdock добавляет папку в .git/info/exclude workspace: копии не попадают в коммит.',
   'settings.project.feedHint': 'Чаты проекта читают ленту, пишут в неё и будят друг друга.',
   'settings.project.feedHostOff': 'Лента выключена на хосте.',
   'settings.host.feedHint':
