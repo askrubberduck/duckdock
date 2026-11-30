@@ -111,6 +111,7 @@ export function createMessageQueue({
     p: Params<'session.send'>,
     pics: ReturnType<typeof checkImages>,
     docs: ReturnType<typeof checkFiles>,
+    calm?: true, // it waits for the turn's end: no steer
   ): {} => {
     if (db.queued(s.id).length >= MAX_QUEUED)
       throw new HostError('busy', `the queue is full (at most ${MAX_QUEUED} messages)`)
@@ -133,7 +134,8 @@ export function createMessageQueue({
     // steer on: alone in the queue, it goes into the running turn as the human's steer would send it
     const rows = db.queued(s.id)
     if (
-      steers()
+      !calm
+      && steers()
       && rows.length === 1
       && !delivering.has(s.id)
       && midTurn(sendStatus(s))

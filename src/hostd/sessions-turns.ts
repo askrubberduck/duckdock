@@ -1932,7 +1932,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // queue: queued while msgQueue.holds, at once and again at the commit below (a turn may have begun meanwhile).
     async send(
       p: Params<'session.send'>,
-      { relay, still, origin, planFrom, told, exitPlan, limit, queue, fromQueue, receipt }: Via = {},
+      { relay, still, origin, planFrom, told, exitPlan, limit, queue, calm, fromQueue, receipt }: Via = {},
     ) {
       await configuring.get(p.session)?.catch(() => {}) // an agent switch under way: this goes to the agent it leaves
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
@@ -1959,7 +1959,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       }
       if (queue && msgQueue.holds(p.session)) {
         const { s, pics, docs } = checked()
-        return msgQueue.enqueue(s, p, pics, docs)
+        return msgQueue.enqueue(s, p, pics, docs, calm)
       }
       // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
       // their turn ends and this starts the next.

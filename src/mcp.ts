@@ -11,6 +11,7 @@ import { z } from 'zod'
 
 import { PARAMS, trackerArgs } from './params-schema.ts'
 import {
+  type ArtifactThread,
   ALIVE,
   createdLine,
   proposedText,
@@ -178,6 +179,18 @@ const CHAT_TOOLS = [
       "Show the human a document you made in this workspace (md, html, pdf, an image): it goes on duckdock's artifact list and this chat's transcript, where the human opens it. Publish each document you make for the human to read, once it is ready; publish it again after a large change.",
     args: PARAMS['artifact.publish'].omit(noToken),
   },
+  {
+    name: 'artifact_threads',
+    description:
+      "Read the open comment threads the human left on files of this workspace for this chat: each thread's id, file, the quoted place and the notes. A new note of the human's also comes to you as a message.",
+    args: PARAMS['artifact.threads_of'].omit(noToken),
+  },
+  {
+    name: 'artifact_reply',
+    description:
+      'Answer the human in a comment thread on a file (its id from the message or artifact_threads): your text goes into the thread, where the human reads it beside the file. Set resolve once its point is done.',
+    args: PARAMS['artifact.reply'].omit(noToken),
+  },
 ] as const
 const verdict = PARAMS['factory.verdict'].omit(noToken),
   revisions = ['go', 'kill', 'keep', 'drop'] as const,
@@ -260,6 +273,12 @@ const REVISE_TOOL = {
 const BUILDER_WRITE =
   " In this factory chat no user is asked: a rule the owner set applies it at once; otherwise it joins this chat's one proposal of tracker writes at the factory gate (FP-<n>), written only on the human's go. Tickets it creates are not put on the line."
 // A line's chat gets no chat tools: it talks to the line alone (its builder through factory_ask).
+// A thread as an agent reads it: its id, file and quote, then each note by who wrote it.
+const threadText = (t: ArtifactThread) =>
+  [
+    `Thread ${t.id} on ${t.path}${t.quote ? `, at "${t.quote}"` : ''} (${t.state}):`,
+    ...t.notes.map((n) => `- ${n.by}: ${n.text}`),
+  ].join('\n')
 export const listed = (
   write: boolean,
   tickets: boolean,
@@ -290,7 +309,7 @@ export const listed = (
     : CHAT_TOOLS
   )
     .filter((t) => board || !(BOARD_TOOL_NAMES as readonly string[]).includes(t.name))
-    .filter((t) => artifacts || t.name !== 'artifact_publish')
+    .filter((t) => artifacts || !t.name.startsWith('artifact_'))
     .map((t) => ({
       ...t,
       // artifactCopy on: the agent's Claude Doc goes into the workspace as md, published with its link
@@ -671,6 +690,18 @@ export async function main() {
             const a = parse(t.args, raw, '')
             await rpc('artifact.publish', { token, ...a })
             return ok({ content: [{ type: 'text', text: `Published ${a.path}.` }] })
+          }
+          if (t.name === 'artifact_threads') {
+            const a = parse(t.args, raw, '')
+            const ts: ArtifactThread[] = await rpc('artifact.threads_of', { token, ...a })
+            return ok({
+              content: [{ type: 'text', text: ts.length ? ts.map(threadText).join('\n\n') : 'No open threads.' }],
+            })
+          }
+          if (t.name === 'artifact_reply') {
+            const a = parse(t.args, raw, '')
+            const th: ArtifactThread = await rpc('artifact.reply', { token, ...a })
+            return ok({ content: [{ type: 'text', text: `Thread ${th.id}: ${th.state}.` }] })
           }
           if (t.name === 'factory_verdict') {
             const a = parse(t.args, raw, '')

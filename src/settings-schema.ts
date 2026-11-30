@@ -82,8 +82,9 @@ const artifactDir = rule<string>(
     && v.split('/')[0] !== '.git',
 )
 // The Labs' artifacts, on each layer (dock < host < project): artifactCopy, the agent copies its Claude Doc into
-// artifactDir as md and publishes that file with the doc's link (default on); artifactDir, default ".duckdock/artifacts".
-const artifactKeys = { artifactCopy: bool, artifactDir }
+// artifactDir as md and publishes that file with the doc's link (default on); artifactDir, default ".duckdock/artifacts";
+// commentWake, a thread note reaches its chat at once ("always", the default) or after its turn ("idle").
+const artifactKeys = { artifactCopy: bool, artifactDir, commentWake: oneOf(['always', 'idle']) }
 const minutes = rule<number>('a number of minutes over 0', (v) => isNum(v) && v > 0)
 // A limit of 0 lets nothing run: refused, as a typo rather than a way to stop the line (factory.halt is).
 const limitUsd = rule<number>('a number over 0', (v) => isNum(v) && v > 0)

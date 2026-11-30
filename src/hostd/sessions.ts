@@ -90,6 +90,7 @@ export type Via = {
   // row on its way, deleted with its user event (handed, then: send awaits the agent's receipt); steer: the human's,
   // into a running turn too.
   queue?: true
+  calm?: true // queued, it waits for the turn's end: no steer (an artifact comment's commentWake idle)
   fromQueue?: { row: QueuedRow; steer?: true; handed: () => void }
   receipt?: true // send awaits the agent's receipt, its failure a rejection: session.fork ask's, which then removes the aside
 }
