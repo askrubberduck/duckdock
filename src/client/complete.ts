@@ -86,10 +86,10 @@ export function pickMention(text: string, w: { from: number; to: number }, m: Me
 
 // The spans [from, to) of text's tags that hostd reads at send (sessions-refs.ts), for the composers to highlight: a chat
 // of src or of another host (by id or handle; a local name wins), a ticket's key, a listed file of the workspace (./ or
-// not). None in a slash command (hostd sends it alone) or a shell line (session.shell). Not mirrored: hostd's cut at
-// SNAPSHOT_MAX tags, and a file past the workspace's listing (left unmarked).
+// not). None in a slash command (hostd sends it alone); a shell line (session.shell) the composer knows, and marks
+// nothing. Not mirrored: hostd's cut at SNAPSHOT_MAX tags, and a file past the workspace's listing (left unmarked).
 export function tagSpans(text: string, src: MentionSrc) {
-  if (/^(\/|!\S)/.test(text)) return []
+  if (text.startsWith('/')) return []
   const names = chatNames([...(src.remote ?? []), ...src.chats])
   const span = (m: RegExpExecArray): [number, number] => [m.index, m.index + m[0].length]
   const paths = Array.from(fileTagWords(text)).filter((m) => /[/.]/.test(m[1]!) && !names.has(m[1]!)), // fileTagsIn's rule

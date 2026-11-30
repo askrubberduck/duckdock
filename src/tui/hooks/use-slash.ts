@@ -134,14 +134,18 @@ export function useSlash(m: SlashModel) {
     for (const [a, b] of tagSpans(text, canRef.current))
       ta.addHighlightByCharRange({ start: cells(a), end: cells(b), styleId: style, hlRef: TAG_HL })
   }
-  // A new textarea (another chat or view: its initialValue fires no change, focus or not), or what the tags may name
-  // arrived (the files and remote reads, a chat's start): marked from its draft.
-  const seen = useRef<{ ta: unknown; key: string }>({ ta: null, key: '' })
+  // A new textarea (another chat or view: its initialValue fires no change, focus or not), or a change in what the tags
+  // may name (a chat's start, end or new handle; the files and remote reads): marked from its draft.
+  const seen = useRef<{ ta: unknown; files: unknown; key: string }>({ ta: null, files: null, key: '' })
   useEffect(() => {
     const ta = inputRef.current,
-      key = `${cur?.key}|${can ? [can.chats.length, can.remote.length, can.files.length, can.tickets.length] : ''}`
-    if (ta === seen.current.ta && key === seen.current.key) return
-    seen.current = { ta, key }
+      files = can?.files.length ? can.files : null, // an unread list is a new [] each render
+      key = JSON.stringify([
+        cur?.key,
+        can && [...can.chats, ...can.remote].map((c) => [c.id, c.handle, 'aliases' in c && c.aliases]),
+      ])
+    if (ta === seen.current.ta && files === seen.current.files && key === seen.current.key) return
+    seen.current = { ta, files, key }
     const d = (cur && drafts.current.get(cur.key)) ?? ''
     setTagged(!isShell(d) && d.includes('@'))
     mark(!cur || isShell(d))

@@ -73,7 +73,7 @@ export function Composer({
           value={text}
           onChange={setText}
           tags={[...att.tags, ...quotes.tags]}
-          marks={slash.marks}
+          marks={mode === 'shell' ? undefined : slash.marks} // a paired device's "!" line is a message: marked
           chip={(s) => {
             const a = att.byTag(s),
               q = quotes.byTag(s),
