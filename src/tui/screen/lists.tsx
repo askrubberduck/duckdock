@@ -5,7 +5,7 @@ import { changeTree, fileNote, liveTurn } from '../../client/changes.ts'
 import { scriptState } from '../../client/look.ts'
 import { setupText } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
-import type { Artifact } from '../../protocol.ts'
+import { type Artifact, type FileContent, isMd } from '../../protocol.ts'
 import { type Changes } from '../hooks/use-changes.ts'
 import { type Keys } from '../hooks/use-keys.ts'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -16,16 +16,44 @@ import { windowStart, cut } from '../keys.ts'
 import { type Place } from '../nav.ts'
 import { WsInfo, FileLine } from '../panel.tsx'
 import { Trust } from '../popup.tsx'
+import { Md } from '../transcript.tsx'
 import { C, Click, type Row, textRow } from '../views.tsx'
 
 type WsViewModel = Pick<Nav, 'mainRef' | 'wsCur'>
   & Pick<Changes, 'gitBusy' | 'st' | 'statusKey'>
-  & Pick<ProjectTrust, 'trustV'> & { at: Place; port: string; arts?: Artifact[] }
+  & Pick<ProjectTrust, 'trustV'> & {
+    at: Place
+    port: string
+    arts?: Artifact[]
+    art: FileContent | null // an artifact opened from o (use-art-view.ts): in place of the info, esc back
+    syntax: SyntaxStyle
+  }
 // The main view on a workspaces row (its info or its project's trust page), on the changes and on the scripts.
 export function wsView(m: WsViewModel) {
-  const { arts, at, gitBusy, mainRef, port, st, statusKey, trustV, wsCur } = m
+  const { art, arts, at, gitBusy, mainRef, port, st, statusKey, syntax, trustV, wsCur } = m
   const w = at.w
   let title: string, body: ReactNode
+  if (w && art)
+    return {
+      title: `${art.path} · ${w.name}${art.truncated ? ` · ${t('tui.artCut')}` : ''}`,
+      body: (
+        <scrollbox
+          ref={mainRef}
+          key={`${wsCur}/${art.path}`}
+          flexGrow={1}
+        >
+          {isMd(art.path) ? (
+            <Md
+              text={art.text ?? ''}
+              syntax={syntax}
+            />
+          ) : (
+            <text fg={C.text}>{art.text ?? t('tui.artBinary')}</text>
+          )}
+        </scrollbox>
+      ),
+      tabbed: false,
+    }
   title = w ? `${w.name} · ${at.h.name} · ${w.branch ?? w.dir}${port}` : t('tui.trust', { name: at.p.name })
   body = w ? (
     <scrollbox

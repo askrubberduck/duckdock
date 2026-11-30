@@ -2,6 +2,7 @@ import { type useRenderer } from '@opentui/react'
 
 import { flushSeen } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
+import { type ArtView } from './hooks/use-art-view.ts'
 import { type Changes } from './hooks/use-changes.ts'
 import { type Composer } from './hooks/use-composer.ts'
 import { type Nav } from './hooks/use-nav.ts'
@@ -35,13 +36,15 @@ type NavActsModel = Pick<
   & Pick<Scroll, 'scrolled' | 'toBottom'>
   & Pick<Changes, 'filePathRef' | 'files' | 'order' | 'setFilePath'>
   & Pick<Scripts, 'list' | 'setScriptIdx'>
-  & Pick<Composer, 'atts' | 'drafts'> & { activity: string[]; lines: number; r: ReturnType<typeof useRenderer> }
+  & Pick<Composer, 'atts' | 'drafts'>
+  & Pick<ArtView, 'closeArt'> & { activity: string[]; lines: number; r: ReturnType<typeof useRenderer> }
 // The bindings that move: focus, tabs, the lists' cursor, scrolling, the filter, the palette, back and quit.
 export function navActs(m: NavActsModel) {
   const {
     activity,
     at,
     atts,
+    closeArt,
     cur,
     cycle,
     drafts,
@@ -112,15 +115,18 @@ export function navActs(m: NavActsModel) {
     filter: () => setFilter({ side: 'ws', q: '', typing: true }),
     palette: () => openPalette(),
     search: () => setPop({ k: 'menu', kind: 'search', q: '', idx: 0, title: t('cmd.searchMessages') }),
-    // A list's esc: its filter first, the main view back to its list; else the composer. The composer's: a notice.
+    // A list's esc: an open artifact first, its filter, the main view back to its list; else the composer. The
+    // composer's: a notice.
     back: () =>
-      filter
-        ? setFilter(null)
-        : focusRef.current === 'main'
-          ? setFocus(side === 'chats' ? 'composer' : side)
-          : focusRef.current !== 'composer' && cur
-            ? focusOn('composer')
-            : dismissShown(),
+      closeArt()
+        ? undefined
+        : filter
+          ? setFilter(null)
+          : focusRef.current === 'main'
+            ? setFocus(side === 'chats' ? 'composer' : side)
+            : focusRef.current !== 'composer' && cur
+              ? focusOn('composer')
+              : dismissShown(),
     log: () => setPop({ k: 'menu', kind: 'log', q: '', idx: Math.max(0, activity.length - 1) }),
     // /quit: asks first while a chat has an unsent draft or images (^c ^c does not).
     quit: () => {

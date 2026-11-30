@@ -5,6 +5,7 @@ import { dockHub, loadTickets, notify, wsLabel } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { type Tickets, keyOf as ticketKey } from '../tickets.ts'
+import { type ArtView } from './hooks/use-art-view.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Board } from './hooks/use-board.ts'
 import { type Changes } from './hooks/use-changes.ts'
@@ -23,6 +24,7 @@ type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop'>
     'baseStep' | 'file' | 'filePathRef' | 'files' | 'order' | 'setAsTree' | 'setDiffTick' | 'toggleFold' | 'turnStep'
   >
   & Pick<Away, 'suspended'>
+  & Pick<ArtView, 'openArts'>
   & Pick<Board, 'openBoard'>
   & Pick<Devices, 'refreshDevices'>
   & Pick<TicketOps, 'showTicket'>
@@ -45,6 +47,7 @@ export function wsActs(m: WsActsModel) {
     gitOp,
     moveWs,
     openBoard,
+    openArts,
     openChecks,
     openForm,
     order,
@@ -115,6 +118,7 @@ export function wsActs(m: WsActsModel) {
         ).then(() => setDiffTick((n) => n + 1)),
       )
     },
+    arts: () => openArts(), // the workspace's artifacts (use-art-view.ts)
     factory: () => setPop({ k: 'menu', kind: 'factory', q: '', idx: 0 }),
     board: () => (at && readLabs().includes('board') ? openBoard(at.h.name, at.p.id) : false),
     labs: () => setPop({ k: 'menu', kind: 'labs', q: '', idx: 1 }),
