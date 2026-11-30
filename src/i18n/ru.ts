@@ -997,6 +997,8 @@ export const ru: Record<keyof typeof en, string> = {
   'panel.comment': 'Комментарий',
   'panel.noArtifacts': 'нет артефактов',
   'panel.artifact.published': 'опубликован',
+  'panel.artifact.doc': 'Claude Doc',
+  'chat.artifactDoc': 'Агент создал Claude Doc:',
   'panel.artifact.auto': 'изменён',
   'chat.artifact': 'Агент опубликовал документ:',
   'chat.artifactOpen': 'Открыть',

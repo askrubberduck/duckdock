@@ -499,8 +499,9 @@ export type AgentEvent =
   | { type: 'handoff'; to: SessionId; agent: AgentKind } // this chat was continued in session `to` (a fork, a plan's hand-off)
   | { type: 'branch_switch'; from: string | null; to: string } // workspace.switch; from: null when HEAD was detached
   // artifact.publish: the agent marks a file of its workspace as a result for the human (workspace.artifacts). url: the
-  // original the file is a copy of (a Claude Doc exported as markdown), opened as any link a chat gives.
-  | { type: 'artifact'; path: string; title?: string; note?: string; url?: string }
+  // original the file is a copy of (a Claude Doc exported as markdown), opened as any link a chat gives. doc: a Claude Doc
+  // the agent made (the claude adapter reads its tool's answer, artifacts.html 2b): no file, path and url are its link.
+  | { type: 'artifact'; path: string; title?: string; note?: string; url?: string; doc?: true }
   | { type: 'moved'; fromHost: string } // workspace.import brought this chat here (fromHost: the client's name for the source)
   // hostd stopped the agent while it had background work, which ended with it; tasks: how many ran.
   | { type: 'agent_stopped'; reason: StopReason; tasks: number }
@@ -1077,8 +1078,8 @@ export const BYTE_TYPES: Record<string, string> = {
 }
 export const MAX_READ_BYTES = 10 << 20
 export interface Artifact {
-  path: string
-  kind: 'published' | 'auto'
+  path: string // a doc's: its link
+  kind: 'published' | 'auto' | 'doc' // doc: a Claude Doc the agent made, no file (opened as a link)
   at: number // published: the event's ts; auto: the file's mtime
   session?: SessionId // published: the chat that published it
   title?: string
@@ -1123,7 +1124,8 @@ export const threadMessage = (t: Pick<ArtifactThread, 'id' | 'path' | 'quote'>, 
     `[duckdock: thread ${t.id} on ${t.path}; answer it with artifact_reply]`,
   ].join('\n')
 // workspace.artifacts' list, for hostd and the mock: a published one wins over its path changed, the newest publish over
-// an older; a fork's copy of a publish (the same ts) keeps its source's chat. Newest first.
+// an older; a fork's copy of a publish (the same ts) keeps its source's chat. A Claude Doc (doc) stays while no published
+// copy names it as its url. Newest first.
 export function mergeArtifacts(
   auto: Artifact[],
   published: { e: Extract<SessionEvent, { type: 'artifact' }>; session: SessionId }[],
@@ -1131,10 +1133,10 @@ export function mergeArtifacts(
   const out = new Map(auto.map((a) => [a.path, a]))
   for (const { e, session } of published.toSorted((a, b) => a.e.ts - b.e.ts)) {
     const was = out.get(e.path)
-    if (was?.kind === 'published' && was.at === e.ts) continue
+    if ((was?.kind === 'published' || was?.kind === 'doc') && was.at === e.ts) continue
     out.set(e.path, {
       path: e.path,
-      kind: 'published',
+      kind: e.doc ? 'doc' : 'published',
       at: e.ts,
       session,
       ...(e.title && { title: e.title }),
@@ -1142,9 +1144,9 @@ export function mergeArtifacts(
       ...(e.url && { url: e.url }),
     })
   }
-  return [...out.values()].sort((a, b) => b.at - a.at)
+  const copied = new Set([...out.values()].flatMap((a) => (a.kind === 'published' && a.url ? [a.url] : [])))
+  return [...out.values()].filter((a) => a.kind !== 'doc' || !copied.has(a.path)).sort((a, b) => b.at - a.at)
 }
-
 export interface HostInfo {
   version: string
   platform: string // e.g. "linux-x64"
@@ -3960,6 +3962,7 @@ export type AdapterEvent =
           | 'notice'
           | 'cleared'
           | 'todos'
+          | 'artifact' // a Claude Doc the agent made (doc): the claude adapter's
       }
     >
   | {

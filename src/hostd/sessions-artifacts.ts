@@ -156,7 +156,7 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
       const published = mods()
         .chatsIn(w.id)
         .flatMap((s) => db.eventsOf(s.id, 'artifact').map((e) => ({ e, session: s.id })))
-        .filter(({ e }) => mtime(w, e.path) !== null) // gone, or now a link out of the tree
+        .filter(({ e }) => e.doc || mtime(w, e.path) !== null) // gone, or now a link out of the tree; a doc has no file
       return mergeArtifacts(auto, published)
     },
   }

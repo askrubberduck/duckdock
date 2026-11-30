@@ -1,5 +1,5 @@
-// The workspace's artifacts popup (o): a row each, newest first, the published ones marked ●. Enter shows md and text
-// in the main view; another type (pdf, html, an image) has its viewer in the app.
+// The workspace's artifacts popup (o): a row each, newest first, the published ones marked ●, a Claude Doc ↗. Enter shows
+// md and text in the main view; another type (pdf, html, an image) has its viewer in the app; a Claude Doc opens its link.
 import { artName, waitsAgent } from '../../client/artifacts.ts'
 import { t } from '../../i18n/index.ts'
 import { type Artifact, type ArtifactThread, byteType, isHtml } from '../../protocol.ts'
@@ -7,12 +7,21 @@ import { type Item } from './pop.ts'
 
 export function artsItems(
   { arts }: { arts: Artifact[] },
-  { show, note }: { show: (a: Artifact) => unknown; note: (text: string) => void },
+  {
+    show,
+    note,
+    link,
+  }: { show: (a: Artifact) => unknown; note: (text: string) => void; link: (url: string) => unknown },
 ): Item[] {
   return arts.map((a) => ({
-    left: `${a.kind === 'published' ? '●' : '○'} ${artName(a)}`,
-    right: a.path,
-    run: () => (byteType(a.path) || isHtml(a.path) ? note(t('tui.artInApp', { path: a.path })) : show(a)),
+    left: `${a.kind === 'doc' ? '↗' : a.kind === 'published' ? '●' : '○'} ${artName(a)}`,
+    right: a.kind === 'doc' ? t('panel.artifact.doc') : a.path,
+    run: () =>
+      a.kind === 'doc'
+        ? link(a.path)
+        : byteType(a.path) || isHtml(a.path)
+          ? note(t('tui.artInApp', { path: a.path }))
+          : show(a),
   }))
 }
 

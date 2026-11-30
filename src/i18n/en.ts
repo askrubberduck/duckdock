@@ -989,6 +989,8 @@ export const en = {
   'panel.comment': 'Comment',
   'panel.noArtifacts': 'no artifacts',
   'panel.artifact.published': 'published',
+  'panel.artifact.doc': 'Claude Doc',
+  'chat.artifactDoc': 'The agent made a Claude Doc:',
   'panel.artifact.auto': 'changed',
   'chat.artifact': 'The agent published a document:',
   'chat.artifactOpen': 'Open',

@@ -1349,3 +1349,36 @@ describe('todos', () => {
     ])
   })
 })
+
+// A Claude Doc the agent made through the claude.ai connector (artifacts.html 2b), from a real turn recorded with the
+// SDK (sanitized: the doc's link and ids replaced): the batch call's doc name and its answer's frame.artifactUrl become an
+// artifact of that link, after the call's own result.
+test('claude: a Claude Doc made through the connector becomes an artifact of its link', async () => {
+  const cost = { total: 0 }
+  const evs = (await lines('claude-docs-batch.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))
+  const at = evs.findIndex((e) => e.type === 'artifact')
+  expect(evs[at]).toEqual({
+    type: 'artifact',
+    path: 'https://claude.ai/artifact/TESTSLUG0000000000000',
+    url: 'https://claude.ai/artifact/TESTSLUG0000000000000',
+    doc: true,
+    title: 'duckdock artifact test',
+  })
+  expect(evs[at - 1]).toMatchObject({ type: 'tool_result', isError: false })
+  expect(evs.filter((e) => e.type === 'artifact')).toHaveLength(1)
+  // the same call editing that doc (container.id, no create) makes none
+  const edit = (await lines('claude-docs-batch.jsonl')).map((m) =>
+    m.type === 'assistant'
+      ? {
+          ...m,
+          message: {
+            ...m.message,
+            content: m.message.content.map((b: any) =>
+              b.type === 'tool_use' ? { ...b, input: { container: { kind: 'project', id: 'p1' }, batch: [] } } : b,
+            ),
+          },
+        }
+      : m,
+  )
+  expect(edit.flatMap((m) => mapClaudeMessage(m as any, { total: 0 })).some((e) => e.type === 'artifact')).toBe(false)
+})
