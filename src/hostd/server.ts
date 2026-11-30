@@ -455,9 +455,10 @@ async function hostStatus(
   const gh = await ghP
   // The other agents' checks can outlast a refresh of a kept reading.
   const current = reads.map((r) => {
-    const cached = r.read && ocDone.peek(r.read.scope)
-    return cached && cached.sample > r.read!.sample
-      ? { auth: cached.auth, read: { ...r.read!, sample: cached.sample } }
+    const { read } = r,
+      cached = read && ocDone.peek(read.scope)
+    return read && cached && cached.sample > read.sample
+      ? { auth: cached.auth, read: { ...read, sample: cached.sample } }
       : r
   })
   const policy = await policyP
