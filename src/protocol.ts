@@ -1629,10 +1629,12 @@ export const rankThen =
   <T extends { rank: number }>(at: (x: T) => number) =>
   (a: T, b: T) =>
     a.rank - b.rank || at(a) - at(b)
+// An item in its project's queue: queued and not blocked. Only such an item moves in it (factory.rank).
+export const rankable = (x: { state: FactoryState; blocked: unknown }) => x.state === 'queued' && !x.blocked
 export const queueOf = <T extends { state: FactoryState; blocked: unknown; rank: number }>(
   items: readonly T[],
   at: (x: T) => number,
-) => items.filter((x) => x.state === 'queued' && !x.blocked).sort(rankThen(at))
+) => items.filter(rankable).sort(rankThen(at))
 // The merge queue ([factory.merge]: hostd merges a project's PRs one at a time, its head first): each project's pr
 // keys, by rank, then as put on (at, as queueOf's).
 export const mergeQueueOf = <T extends { project: ProjectId; key: string; state: FactoryState; rank: number }>(
