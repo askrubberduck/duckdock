@@ -90,6 +90,21 @@ const ticketKey = typed(
   'a ticket key, like ENG-123',
   (v) => KEY.test(v),
 )
+const messageRef = P({
+  at: z.int().min(0),
+  label: chars(1, 300),
+  mode: z.enum(['link', 'ask']),
+  target: z.discriminatedUnion('kind', [
+    // host: another host of the origin, by its hub name (BoardChat.host); absent: this host
+    P({ kind: z.literal('session'), session: sessionId, host: chars(1, 200).optional() }),
+    P({ kind: z.literal('workspace'), workspace: workspaceId }),
+    P({ kind: z.literal('project'), project: projectId }),
+    P({ kind: z.literal('file'), workspace: workspaceId, path: chars(1, 4096) }),
+    P({ kind: z.literal('ticket'), origin: chars(1, 500), key: ticketKey }),
+  ]),
+}).refine((r) => r.mode === 'link' || r.target.kind === 'session', { error: 'ask needs a chat' })
+export type MessageRef = z.infer<typeof messageRef>
+export const messageRefs = z.array(messageRef).max(20)
 const name100 = rule<string>('1 to 100 characters', isStr) // the handler's cleanName trims and counts
 const ask = chars(1, MAX_ASK)
 const result = chars(1, MAX_FACTORY_RESULT)
@@ -467,6 +482,7 @@ export const PARAMS = {
     agent,
     permission: permission.optional(),
     prompt: str.optional(),
+    refs: messageRefs.optional(),
     images: images.optional(),
     files: files.optional(),
     from: sessionId.optional(), // the chat this one continues (a plan's hand-off): it gets a handoff event
@@ -517,6 +533,7 @@ export const PARAMS = {
     ...rid,
     ...session,
     text: str,
+    refs: messageRefs.optional(),
     images: images.optional(),
     files: files.optional(),
     planFrom: sessionId.optional(), // the chat this copy came from (its forked event's from): text is its plan
@@ -537,6 +554,7 @@ export const PARAMS = {
     id: str,
     decision: oneOf(['allow', 'deny', 'always', 'never']),
     message: upTo(MAX_SEND).optional(),
+    refs: messageRefs.optional(),
     // A plan's hand-off to that chat: the turn stops; the message goes to the agent alone, no user message.
     to: sessionId.optional(),
     // to's host, when the chat is a copy on another host (client/tools.ts answerPlan): hostd does not see it

@@ -19,6 +19,7 @@ import type {
   FileRef,
   HostSettings,
   ImageRef,
+  MessageRef,
   LimitMode,
   PermissionMode,
   Project,
@@ -251,6 +252,7 @@ export function openDb(home: string) {
       text TEXT NOT NULL,
       images TEXT,
       files TEXT,
+      refs TEXT,
       rid TEXT,
       at INTEGER NOT NULL
     )
@@ -260,6 +262,18 @@ export function openDb(home: string) {
   // HostSettings / DockSettings / SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask");
   // "hold": host.shutdown's hold ({on}), which the next start takes (server.ts).
   table(db, 'CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)')
+  table(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS reference_grants (
+      source TEXT NOT NULL,
+      target TEXT NOT NULL,
+      PRIMARY KEY (source, target)
+    )
+  `,
+  )
+  const removeGrants = (id: SessionId) =>
+    db.query('DELETE FROM reference_grants WHERE source = ?1 OR target = ?1').run(id)
 
   // Running script process groups (pgid = leader pid) and the leader's `ps -o lstart=`, so a hostd
   // that died without stopping them can kill them on its next start.
@@ -460,7 +474,14 @@ export function openDb(home: string) {
     // A chat moved back here: its agent session and context stayed on the other host.
     // session.archive (at) and session.restore (null).
     setChatArchived: (id: SessionId, at: number | null) =>
-      db.query('UPDATE sessions SET chat_archived_at = ? WHERE id = ?').run(at, id),
+      db.transaction(() => {
+        db.query('UPDATE sessions SET chat_archived_at = ? WHERE id = ?').run(at, id)
+        if (at !== null) removeGrants(id)
+      })(),
+    grantRef: (source: SessionId, target: SessionId) =>
+      db.query('INSERT OR IGNORE INTO reference_grants VALUES (?, ?)').run(source, target),
+    hasRef: (source: SessionId, target: SessionId) =>
+      !!db.query('SELECT 1 FROM reference_grants WHERE source = ? AND target = ?').get(source, target),
     resetAgent: (id: SessionId) =>
       db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, status = 'idle' WHERE id = ?").run(id),
     remove(id: SessionId) {
@@ -479,6 +500,7 @@ export function openDb(home: string) {
           `).run(id, kind)
         db.query('DELETE FROM events WHERE session_id = ?').run(id)
         db.query('DELETE FROM queued_messages WHERE session_id = ?').run(id)
+        removeGrants(id)
         db.query('DELETE FROM agent_sessions WHERE session_id = ?').run(id)
         db.query('DELETE FROM sessions WHERE id = ?').run(id)
       })()
@@ -548,14 +570,15 @@ export function openDb(home: string) {
         .map(toQueued),
     enqueue(session: SessionId, r: Omit<QueuedRow, 'ord'>) {
       db.query(`
-        INSERT INTO queued_messages (id, session_id, ord, text, images, files, rid, at)
-        SELECT ?, ?, coalesce(max(ord), 0) + 1, ?, ?, ?, ?, ? FROM queued_messages WHERE session_id = ?2
+        INSERT INTO queued_messages (id, session_id, ord, text, images, files, refs, rid, at)
+        SELECT ?, ?, coalesce(max(ord), 0) + 1, ?, ?, ?, ?, ?, ? FROM queued_messages WHERE session_id = ?2
       `).run(
         r.id,
         session,
         r.text,
         r.images?.length ? JSON.stringify(r.images) : null,
         r.files?.length ? JSON.stringify(r.files) : null,
+        r.refs?.length ? JSON.stringify(r.refs) : null,
         r.rid ?? null,
         r.at,
       )
@@ -716,7 +739,14 @@ export function openDb(home: string) {
     setWsFeedOff: (id: WorkspaceId, off: boolean) =>
       db.query('UPDATE workspaces SET feed_off = ? WHERE id = ?').run(off ? 1 : 0, id),
     setArchived: (id: WorkspaceId, at: number | null) =>
-      db.query('UPDATE workspaces SET archived_at = ? WHERE id = ?').run(at, id),
+      db.transaction(() => {
+        db.query('UPDATE workspaces SET archived_at = ? WHERE id = ?').run(at, id)
+        if (at !== null)
+          db.query(`
+            DELETE FROM reference_grants WHERE source IN (SELECT id FROM sessions WHERE workspace_id = ?1)
+              OR target IN (SELECT id FROM sessions WHERE workspace_id = ?1)
+          `).run(id)
+      })(),
     setMovedTo: (id: WorkspaceId, to: Workspace['movedTo'] | null) =>
       db.query('UPDATE workspaces SET moved_to = ? WHERE id = ?').run(to ? JSON.stringify(to) : null, id),
     removeWorkspace: (id: WorkspaceId) => db.query('DELETE FROM workspaces WHERE id = ?').run(id),
@@ -795,6 +825,7 @@ export type QueuedRow = {
   text: string
   images?: ImageRef[]
   files?: FileRef[]
+  refs?: MessageRef[]
   rid?: string
   at: number
 }
@@ -804,6 +835,7 @@ type QueuedDbRow = {
   text: string
   images: string | null
   files: string | null
+  refs: string | null
   rid: string | null
   at: number
 }
@@ -813,6 +845,7 @@ const toQueued = (r: QueuedDbRow): QueuedRow => ({
   text: r.text,
   ...(r.images && { images: JSON.parse(r.images) as ImageRef[] }),
   ...(r.files && { files: JSON.parse(r.files) as FileRef[] }),
+  ...(r.refs && { refs: JSON.parse(r.refs) as MessageRef[] }),
   ...(r.rid && { rid: r.rid }),
   at: r.at,
 })

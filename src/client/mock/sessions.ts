@@ -32,6 +32,10 @@ import {
   agentOffText,
   agentOn,
   midTurn,
+  askText,
+  chatTag,
+  originKey,
+  refsFit,
   canDrain,
   queueHolds,
   limitModeOf,
@@ -56,7 +60,10 @@ import type {
   ImageMime,
   ImageRef,
   MessageHit,
+  MessageRef,
+  RefSnapshot,
   Post,
+  ProjectId,
   Params,
   Risk,
   Session,
@@ -278,7 +285,15 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   const subchatsOf = (host: string, id: string) =>
     hosts.find((h) => h.name === host)!.sessions.filter((s) => s.parent === id)
   // hostd's queue (sessions-queue.ts): the same rules (queueHolds, canDrain), in the same order.
-  type MockQueued = { id: string; text: string; refs: ImageRef[]; docs: FileRef[]; at: number; rid?: string }
+  type MockQueued = {
+    id: string
+    text: string
+    refs: ImageRef[]
+    docs: FileRef[]
+    mentions?: MessageRef[]
+    at: number
+    rid?: string
+  }
   const queues = new Map<SessionId, MockQueued[]>()
   const pausedQueues = new Set<SessionId>()
   const delivering = new Map<SessionId, string>() // a steer on its way into a running turn
@@ -297,6 +312,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           text: q.text.slice(0, QUEUE_PREVIEW),
           ...(q.text.length > QUEUE_PREVIEW && { truncated: true as const }),
           ...(atts.length && { attachments: atts }),
+          ...(q.mentions?.length && { refs: q.mentions }),
           at: q.at,
           ...(delivering.get(s.id) === q.id && { sending: true as const }),
           ...(q.rid && { rid: q.rid }),
@@ -337,7 +353,15 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       limited: !!s.limit,
       delivering: delivering.has(s.id),
     })
-    if (go && !shelved(s)) start(host, s, takeQueued(host, s, xs[0]!.id)!)
+    if (go && !shelved(s)) {
+      const q = xs[0]!
+      try {
+        resolveRefs(host, s, q.text, q.mentions)
+        start(host, s, takeQueued(host, s, q.id)!)
+      } catch {
+        pauseQueue(host, s)
+      }
+    }
   }
   const guesses = new Map<string, string>() // session -> the suggestion its running turn ends with
   const reviews = new Map<string, boolean[]>() // by chat: the reviewer's answers, true a deny
@@ -460,6 +484,87 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   const shells = new Map<string, (() => void)[]>() // session -> running "sleep" shells' ends
   const pics = new Map<string, { mime: ImageMime; data: string }>() // "session/id" -> a sent image
   const blobs = new Map<string, { name: string; data: string }>() // "session/id" -> a sent file
+  // hostd's saidIn: a tag of a chat out of the feed is refused (the Labs' off waits for its on)
+  const untagged = (host: string, project: ProjectId, text: string, me?: SessionId) => {
+    const live = H(host).sessions.filter((s) => liveIn(s, project) && s.id !== me)
+    const out = tagsIn(text, chatNames(live)).flatMap((t) => {
+      const s = t.kind === 'chat' ? live.find((x) => x.id === t.ref) : undefined
+      return s?.feedOff && s.feedOff !== 'labs' ? [{ name: `@${s.handle ?? s.id}`, off: s.feedOff }] : []
+    })
+    if (out.length) throw new HostError('refused', outOfFeed(out))
+  }
+  // hostd's askTag: an ask's chat as its post tags it.
+  const askTag =
+    (host: string, s: Session) =>
+    ({ target: t }: MessageRef) =>
+      ((c) => (c ? chatTag(c, s.workspace.projectId) : ''))(
+        t.kind === 'session' ? H(host).sessions.find((x) => x.id === t.session) : undefined,
+      )
+  // hostd's resolveRefs (sessions-refs.ts): the same refusals. The mock's hub relays nothing: another host's chat is stale.
+  const resolveRefs = (host: string, s: Session, text: string, refs: MessageRef[] = []): RefSnapshot[] => {
+    if (!refsFit(text, refs)) throw new HostError('refused', 'reference positions do not match the message')
+    if (refs.some((r) => r.mode === 'ask')) {
+      const post = askText(text, refs, askTag(host, s))
+      if (post.length > MAX_MESSAGE)
+        throw new HostError('refused', `this question is too long for the feed (at most ${MAX_MESSAGE} characters)`)
+      untagged(host, s.workspace.projectId, post, s.id)
+    }
+    const stale = () => new HostError('stale', 'a reference target is unavailable')
+    return refs.map((ref) => {
+      const { target } = ref
+      let context: string
+      if (target.kind === 'ticket') {
+        const origin = proj(host, s.workspace.projectId).approvedOrigin
+        if (!origin || originKey(origin) !== originKey(target.origin)) throw stale()
+        context = `Ticket ${target.key}. Read it with ticket_get.`
+      } else if (target.kind === 'session') {
+        const chat = target.host ? undefined : H(host).sessions.find((c) => c.id === target.session)
+        if (!chat || shelved(chat)) throw stale()
+        const can = (x: Session) => !shelved(x) && !x.feedOff && !x.reviewOf
+        if (ref.mode === 'ask' && (s.id === chat.id || !can(s) || !can(chat) || !text.trim()))
+          throw new HostError('refused', 'this question cannot reach its chat')
+        const tag = chatTag(chat, s.workspace.projectId)
+        context = `Chat ${tag} ${chat.title} [${chat.id}] in ${chat.workspace.name} (${chat.status})\nRead it with session_read ${chat.id}; ask it with feed_post ${tag}.`
+      } else if (target.kind === 'project') context = `Project ${proj(host, target.project).name}`
+      else {
+        const w = ws(host, target.workspace)
+        if (w.archivedAt) throw stale()
+        if (target.kind === 'file') {
+          if (!cx.call(host, 'workspace.files', { id: w.id }).files.includes(target.path)) throw stale()
+          context = `File ${target.path} in workspace ${w.name}`
+        } else context = `Workspace ${w.label ?? w.name}`
+      }
+      return { ref, context }
+    })
+  }
+  // hostd's boardAsk: one post of the sender in its project's feed, tagging each ask's chat. The mock wakes no chat for
+  // a tag (no agents), so it marks none woken.
+  const publishRefs = (host: string, s: Session, text: string, snapshots: RefSnapshot[]) => {
+    const asks = snapshots.flatMap(({ ref: { mode, target } }) =>
+      mode === 'ask' && target.kind === 'session' ? [target.session] : [],
+    )
+    if (!asks.length) return
+    const list = board.get(host) ?? []
+    const post: Post = {
+      id: rid(),
+      project: s.workspace.projectId,
+      author: { kind: 'chat', id: s.id, title: s.title, ...(s.handle && { handle: s.handle }) },
+      parent: null,
+      text: askText(
+        text,
+        snapshots.map((x) => x.ref),
+        askTag(host, s),
+      ),
+      tags: [...new Set(asks)].map((ref) => ({ kind: 'chat' as const, ref })),
+      ts: Math.max(Date.now(), (list.at(-1)?.ts ?? 0) + 1),
+      depth: 0,
+      hidden: false,
+      woke: [],
+      stopped: false,
+    }
+    board.set(host, [...list, post])
+    emit({ type: 'post', host, ...post, new: true })
+  }
   // session.send; planFrom: session.create's prompt or a copy's send, a plan handed off from that chat.
   const send = (host: string, p: Params<'session.send'>, planFrom = p.planFrom) => {
     const { s } = find(host, p.session)
@@ -474,6 +579,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     }
     if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
     if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
+    if (p.text.startsWith('/') && p.refs?.length) throw new Error('a slash command takes no references') // hostd's
+    resolveRefs(host, s, p.text, p.refs)
     const rd = mods().blobReader([...(p.images ?? []), ...(p.files ?? [])].flatMap((x) => x.token ?? []))
     let checked: [ReturnType<typeof checkImages>, ReturnType<typeof checkFiles>]
     try {
@@ -507,7 +614,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     if (!planFrom && queueHolds({ status, queued: qOf(s.id).length })) {
       if (qOf(s.id).length >= MAX_QUEUED)
         throw new HostError('busy', `the queue is full (at most ${MAX_QUEUED} messages)`)
-      const q = { id: rid(), text: p.text, refs, docs, at: Date.now(), ...(p.rid && { rid: p.rid }) }
+      const q = { id: rid(), text: p.text, refs, docs, mentions: p.refs, at: Date.now(), ...(p.rid && { rid: p.rid }) }
       queues.set(s.id, [...qOf(s.id), q])
       pausedQueues.delete(s.id)
       syncQueue(host, s)
@@ -525,16 +632,17 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           .catch(() => {}) // busy: it waits in the queue, as hostd's
       return drain(host, s)
     }
-    start(host, s, { text: p.text, refs, docs }, planFrom)
+    start(host, s, { text: p.text, refs, docs, mentions: p.refs }, planFrom)
   }
   // hostd's commit: the limit, then the proposal, then the turn.
   const start = (
     host: string,
     s: Session,
-    { text, refs, docs }: Pick<MockQueued, 'text' | 'refs' | 'docs'>,
+    { text, refs, docs, mentions }: Pick<MockQueued, 'text' | 'refs' | 'docs' | 'mentions'>,
     planFrom?: SessionId,
   ) => {
     const p = { session: s.id, text }
+    const snapshots = resolveRefs(host, s, text, mentions)
     if (s.limit?.resuming) throw new HostError('busy', 'chat is resuming')
     clearLimit(s)
     dismissProposal(host, s)
@@ -574,6 +682,13 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     reviewAgain(host, s)
     const steps = turn(host, p.session, p.text, true, refs, docs)
     const mark = { ...(planFrom && { planFrom }), ...(context && { context }), ...(forkNow && { native: s.agent }) }
+    if (snapshots.length) {
+      const first = steps.shift()
+      if (first?.[1].type === 'user') {
+        push(host, s.id, { ...first[1], ...mark, refs: mentions, snapshots })
+        publishRefs(host, s, text, snapshots)
+      }
+    }
     play(
       host,
       p.session,
@@ -911,7 +1026,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       emit(row(host, s))
       boardChat(host, s, 'hatch')
       if (src) push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
-      if (p.prompt || p.images?.length || p.files?.length)
+      if (p.prompt || p.images?.length || p.files?.length || p.refs?.length)
         send(
           host,
           {
@@ -919,6 +1034,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
             text: p.prompt ?? '',
             ...(p.images?.length && { images: p.images }),
             ...(p.files?.length && { files: p.files }),
+            ...(p.refs?.length && { refs: p.refs }),
           },
           src ? src.id : undefined,
         )
@@ -1131,13 +1247,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           'channel',
           `post ${parent.id} is ${parent.channel ? 'in another channel' : 'not in this channel'}`,
         )
-      // hostd's: a tag of a chat out of the feed is refused (the Labs' off waits for its on)
-      const live = H(host).sessions.filter((s) => liveIn(s, p.project))
-      const out = tagsIn(p.text, chatNames(live)).flatMap((t) => {
-        const s = t.kind === 'chat' ? live.find((x) => x.id === t.ref) : undefined
-        return s?.feedOff && s.feedOff !== 'labs' ? [{ name: `@${s.handle ?? s.id}`, off: s.feedOff }] : []
-      })
-      if (out.length) throw new Error(outOfFeed(out))
+      untagged(host, p.project, p.text)
       const post: Post = {
         id: crypto.randomUUID(),
         project: p.project,
@@ -1251,7 +1361,9 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (p.action !== 'steer') {
         takeQueued(host, s, q.id)
         const n = q.refs.length + q.docs.length
-        return p.action === 'edit' ? { text: q.text, ...(n && { droppedAttachments: n }) } : {}
+        return p.action === 'edit'
+          ? { text: q.text, ...(q.mentions?.length && { refs: q.mentions }), ...(n && { droppedAttachments: n }) }
+          : {}
       }
       if (s.status === 'released') throw new Error('session is released')
       if (delivering.has(s.id)) throw new HostError('busy', 'a queued message is on its way')
@@ -1259,6 +1371,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (midTurn(status) && !AGENT_TRAITS[s.agent].steersMidTurn)
         throw new HostError('busy', `${s.agent} takes a message after its turn`)
       if (s.limit?.resuming) throw new HostError('busy', 'chat is resuming') // hostd's beforeSend, mid-turn too
+      resolveRefs(host, s, q.text, q.mentions)
       pausedQueues.delete(s.id)
       if (!midTurn(status)) {
         start(host, s, takeQueued(host, s, q.id)!)
@@ -1275,12 +1388,15 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
             const got = takeQueued(host, s, q.id)
             if (!got) return syncQueue(host, s)
             if (!midTurn(s.status)) return start(host, s, got)
+            const snapshots = resolveRefs(host, s, got.text, got.mentions)
             push(host, s.id, {
               type: 'user',
               text: got.text,
+              ...(snapshots.length && { refs: got.mentions, snapshots }),
               ...(got.refs.length && { images: got.refs }),
               ...(got.docs.length && { files: got.docs }),
             })
+            publishRefs(host, s, got.text, snapshots)
             drain(host, s)
           },
           Math.max(10, 120 / mockLimits.speed),
@@ -1461,10 +1577,15 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         p.images?.length || p.files?.length
           ? { session: p.session, text: 'Attachments for my comment on the plan.', images: p.images, files: p.files }
           : undefined
+      if (p.refs?.length) {
+        if (p.decision !== 'deny' || p.to || plan === undefined)
+          throw new HostError('refused', 'references go with a plan comment: deny, no hand-off')
+        resolveRefs(host, s, p.message ?? '', p.refs)
+      }
       if (atts && (p.decision !== 'deny' || p.to || plan === undefined))
         throw new Error('attachments go with a plan comment: deny, no hand-off')
       // the mock steers them through its queue: a full one refuses before the plan is answered, not after
-      if (atts && ask?.tool !== CODEX_PLAN && qOf(s.id).length >= MAX_QUEUED)
+      if ((atts || p.refs?.length) && ask?.tool !== CODEX_PLAN && qOf(s.id).length >= MAX_QUEUED)
         throw new HostError('busy', `the queue is full (at most ${MAX_QUEUED} messages)`)
       if (p.to) {
         if (
@@ -1492,8 +1613,9 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         })
         const text = allow ? [implementPlan(plan), message].filter(Boolean).join('\n\n') : message
         // hostd's: the attachments go in the one send that opens the next turn
-        if (atts || !text) push(host, s.id, { type: 'status', status: 'idle' })
-        if (atts) send(host, { ...atts, text: [text, atts.text].filter(Boolean).join('\n\n') })
+        if (atts || p.refs?.length || !text) push(host, s.id, { type: 'status', status: 'idle' })
+        if (p.refs?.length) send(host, { ...atts, session: s.id, text: p.message ?? '', refs: p.refs })
+        else if (atts) send(host, { ...atts, text: [text, atts.text].filter(Boolean).join('\n\n') })
         else if (text) play(host, s.id, turn(host, s.id, text, false))
         return {}
       }
@@ -1540,9 +1662,9 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         [0, { type: 'status', status: 'idle' }],
       ])
       // hostd's steer into the turn the deny goes on with: an agent that takes no message mid-turn gets it after
-      if (atts) {
+      if (atts || p.refs?.length) {
         const n = qOf(s.id).length
-        send(host, atts)
+        send(host, p.refs?.length ? { ...atts, session: s.id, text: p.message ?? '', refs: p.refs } : atts!)
         const q = qOf(s.id).length > n ? qOf(s.id).at(-1) : undefined
         if (q && AGENT_TRAITS[s.agent].steersMidTurn)
           void Promise.resolve()

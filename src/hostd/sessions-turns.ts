@@ -67,12 +67,20 @@ import { defaultNamed, newSessionId, titleOf } from './db.ts'
 import { askerOf, gateEnv } from './decide.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
 import { checkpoint, git, removeCheckpoints } from './git.ts'
-import { FORKED_EARLIER, forkedEarlier, handoffText, handoffTitle, liveEvents, nativeCut } from './handoff.ts'
+import {
+  FORKED_EARLIER,
+  forkedEarlier,
+  handoffText,
+  handoffTitle,
+  liveEvents,
+  nativeCut,
+  referenceText,
+} from './handoff.ts'
 import type { HandleAsk } from './hub-member.ts'
 import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
 import { exitOf, killGroup } from './proc.ts'
-import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redact.ts'
+import { capHead, capRedacted, maskAnswers, redactReferences, redactStream, safeAt } from './redact.ts'
 import { createUsageLimits } from './sessions-limits.ts'
 import { createMessageQueue } from './sessions-queue.ts'
 import { createSessionTitles, ordinaryTitleMessage } from './sessions-titles.ts'
@@ -523,8 +531,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (allow) setPlan(p.session, false) // before the send: an agent it starts starts out of plan mode
     try {
       return await api.send(
-        { session: p.session, text: '', ...attached(atts) },
-        { ...(told && { told }), ...(allow && { exitPlan: true }) },
+        {
+          session: p.session,
+          ...attached(atts),
+          text: p.refs?.length ? (message ?? '') : (attached(atts)?.text ?? ''),
+          refs: p.refs,
+        },
+        { ...(told && !p.refs?.length && { told }), ...(allow && { exitPlan: true }) },
       )
     } catch (e) {
       if (allow) setPlan(p.session, true) // the plan was not sent: the chat keeps planning
@@ -591,9 +604,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(p.to && { to: p.to, ...(p.host && { host: p.host }) }),
         ...(plan !== undefined && !p.to && p.message && { message: p.message }),
       },
-      text || (atts ? 'See the attachments for my comment on the plan.' : ''),
+      (p.refs?.length ? '' : text) || (atts ? 'See the attachments for my comment on the plan.' : ''),
     )
-    if (t) await resume({ session: p.session, text: '', ...attached(atts) }, { told: t })
+    if (p.refs?.length) {
+      const send = { session: p.session, ...attached(atts), text: p.message ?? '', refs: p.refs }
+      if (t) await resume(send, { told: t })
+      else await api.send(send)
+    } else if (t) await resume({ session: p.session, text: '', ...attached(atts) }, { told: t })
     return {}
   }
   // A plan's hand-off (session.create from) only while the source's plan waits: a retry, or one whose approve was lost,
@@ -1803,6 +1820,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const [pics, docs] = attachmentsOf(p)
       if ((pics.length || docs.length) && p.prompt?.startsWith('/'))
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
+      if (p.refs?.length && p.prompt?.startsWith('/')) throw new Error('a slash command takes no references')
       const id = newId()
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? 'bypass'
       await insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
@@ -1833,13 +1851,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(x.n && { n: x.n }),
       }))
       const files = docs.map((x) => ({ name: x.name, data: x.buf.toString('base64'), ...(x.n && { n: x.n }) }))
-      if (p.prompt || images.length || files.length)
+      if (p.prompt || images.length || files.length || p.refs?.length)
         await api.send(
           {
             session: id,
             text: p.prompt ?? '',
             ...(images.length && { images }),
             ...(files.length && { files }),
+            ...(p.refs?.length && { refs: p.refs }),
           },
           src ? { planFrom: src.id } : {},
         )
@@ -1954,10 +1973,15 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         // After told it is plain text: told must reach the agent now.
         const cmd = (!told || !!limit?.replay) && p.text.startsWith('/')
         if (cmd && (pics.length || docs.length)) throw new Error('a slash command takes no images or files')
+        if (cmd && p.refs?.length) throw new Error('a slash command takes no references')
         return { s, pics, docs, cmd }
       }
+      const read = p.refs?.length
+        ? await mods().readRefs(liveSession(p.session).workspace.projectId, p.refs)
+        : undefined
       if (queue && msgQueue.holds(p.session)) {
         const { s, pics, docs } = checked()
+        if (p.refs?.length) mods().resolveRefs(s, p.text, p.refs, read)
         return msgQueue.enqueue(s, p, pics, docs)
       }
       // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
@@ -2045,6 +2069,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (liveSession(s.id).agent !== s.agent) throw new Error(`chat ${s.title} changed its agent; send again`)
       // The commit: from here to startTurn nothing awaits, so the queue's decision holds.
       if (still && !still()) return {}
+      // A redelivery sends its snapshots again; only a new message resolves, grants and asks.
+      const kept = limit?.replay?.snapshots ?? (again?.type === 'user' ? again.snapshots : undefined)
+      const snapshots = kept ?? (p.refs?.length ? mods().resolveRefs(must(s.id), p.text, p.refs, read) : [])
       if (queue && msgQueue.holds(s.id)) return msgQueue.enqueue(s, p, pics, docs)
       if (fromQueue?.steer && !canSteerQueued({ agent: s.agent, status: sendStatus(must(s.id)) }))
         throw new HostError('busy', `${s.agent} takes a message after its turn`)
@@ -2064,10 +2091,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         type: 'user',
         text: p.text,
         // what went to the agent before text; a command's waits for the next send but where the agent steers it in
-        ...(context && (!cmd || steers) && { context }),
+        ...((snapshots.length || (context && (!cmd || steers))) && { context: ctx }),
         ...(forkNow && { native: s.agent }),
         ...(refs.length && { images: refs }),
         ...(stored.refs.length && { files: stored.refs }),
+        ...(snapshots.length && {
+          refs: redactReferences(
+            p.text,
+            snapshots.map((x) => x.ref),
+            (v) => redact(v, l.secrets),
+          ),
+          snapshots,
+        }),
         ...(relay && { relay: relay.id }),
         ...(origin && { origin }),
         ...(planFrom && { planFrom }),
@@ -2076,6 +2111,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       db.raw.transaction(() => {
         if (row) db.dequeue(s.id, row.id) // still saw it: no await since
         if (!limit?.replay && (p.text || !told)) ev = append(s.id, said)
+        if (!kept && snapshots.length) mods().recordRefs(must(s.id), p.text, snapshots)
         if (p.rid) cx.done(p.rid, {})
       })()
       fromQueue?.handed()
@@ -2100,7 +2136,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const got =
         !cmd || !ctx
           ? a.send(
-              [ctx, p.text, filesText(stored.paths)].filter(Boolean).join('\n\n'),
+              [ctx, p.text, referenceText(snapshots), filesText(stored.paths)].filter(Boolean).join('\n\n'),
               imgs.length ? imgs : undefined,
               exitPlan,
             )
@@ -2259,6 +2295,21 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         throw new Error('stop goes with deny, on a request that is no plan')
       if ((p.images?.length || p.files?.length) && (p.decision !== 'deny' || p.to || planOf(ask.ev) === undefined))
         throw new Error('attachments go with a plan comment: deny, no hand-off')
+      if (p.refs?.length) {
+        if (p.decision !== 'deny' || p.to || planOf(ask.ev) === undefined)
+          throw new HostError('refused', 'references go with a plan comment: deny, no hand-off')
+        if (p.message?.startsWith('/')) throw new HostError('refused', 'a slash command takes no references')
+        if (ask.dead && deadOf(l).length > 1)
+          throw new HostError('busy', 'answer the other requests before commenting on this plan')
+        const s = must(p.session)
+        mods().resolveRefs(s, p.message ?? '', p.refs)
+        if (p.refs.some((r) => r.target.kind === 'ticket')) {
+          await mods().readRefs(s.workspace.projectId, p.refs)
+          if (l.asks.get(p.id) !== ask) throw none
+          if (ask.dead && deadOf(l).length > 1)
+            throw new HostError('busy', 'answer the other requests before commenting on this plan')
+        }
+      }
       if (ask.ev.tool === CODEX_PLAN) return answerProposal(p, l, ask.ev)
       if (ask.dead && p.stop) {
         // a restart's ask the human denies and stops on: the cut turn ends, never resumed, the rest declined with it
@@ -2298,7 +2349,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (p.stop) await api.interrupt({ session: p.session }) // as the human's interrupt: queue, shells, the other asks
       // A plan's allow message or its comment's attachments go into the turn the answer goes on with; an agent that
       // takes no message mid-turn gets them after the turn, from the queue.
-      const later = steer ? { text: steer } : attached(attsOf(p))
+      const later = p.refs?.length
+        ? { ...attached(attsOf(p)), text: p.message ?? '', refs: p.refs }
+        : steer
+          ? { text: steer }
+          : attached(attsOf(p))
       if (later) {
         const s = db.get(p.session)
         const via: Via = s && !AGENT_TRAITS[s.agent].steersMidTurn ? { queue: true } : {}

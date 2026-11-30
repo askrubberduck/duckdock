@@ -15,11 +15,11 @@ import {
   shelved,
 } from '../protocol.ts'
 import { keyOf, slugOf as ticketSlug, type TicketView } from '../tickets.ts'
+import { unfence } from './handoff.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 // What a delivered session.start task's receiving agent gets: the text fenced, with no fence marker left inside it or in
 // the title and workspace (those also lose quotes, line breaks and >), so it can neither close the fence nor fake a frame.
-export const unfence = (s: string) => s.replace(/<(\s*\/?\s*duckdock-message)/gi, '‹$1') // spaced spellings too
 export const attr = (s: string) =>
   unfence(s)
     .replace(/>/g, '›')
@@ -94,6 +94,14 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     const s = typeof id === 'string' ? db.get(id) : undefined
     if (!s || shelved(s)) throw new Error(`no session ${id}`)
     return s
+  }
+  const peerResult = (id: SessionId, reader: SessionId) => {
+    const said = db.lastEvent(id, 'assistant_text')
+    const start = said && db.lastEvent(id, 'turn_start', said.seq)
+    const by = start && db.lastEvent(id, 'user', start.seq)
+    return by?.origin?.kind === 'board' && mods().boardPrivate(by.origin.post, reader)
+      ? PRIVATE_TURN
+      : (said?.text ?? null)
   }
 
   // session.start's task: a message event in the new chat, waiting for its user (deliver); nothing reaches its agent here.
@@ -214,7 +222,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     async read(p: Params<'session.read'>): Promise<Result<'session.read'>> {
       const me = must(chatCaller(p.token)),
         s = peer(p.session)
-      if (s.workspace.projectId !== me.workspace.projectId)
+      if (s.workspace.projectId !== me.workspace.projectId && !mods().granted(me.id, s.id))
         throw new Error(`no session ${p.session} in this chat's project`)
       const stat = await mods()
         .workspaceDiff({ id: s.workspace.id })
@@ -224,15 +232,11 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         )
       // A turn a private channel's post started is its members' to read (DD-224): its text stays out for any other chat.
       // Its origin is the user event just before its turn_start (a message sent mid-turn comes after that).
-      const said = db.lastEvent(s.id, 'assistant_text')
-      const start = said && db.lastEvent(s.id, 'turn_start', said.seq)
-      const by = start && db.lastEvent(s.id, 'user', start.seq)
-      const hidden = by?.origin?.kind === 'board' && mods().boardPrivate(by.origin.post, me.id)
       return {
         id: s.id,
         title: s.title,
         status: s.status,
-        result: hidden ? PRIVATE_TURN : (said?.text ?? null),
+        result: peerResult(s.id, me.id),
         stat,
         turns: db.turns(s.id),
         costUsd: db.cost(s.id),
@@ -300,5 +304,5 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     const m = db.waiting(id).find((e) => e.id === relay)
     return m ? { id: relay, sent: () => resolve(id, m, true) } : undefined
   }
-  return { notDelivering, redrive, replayRelay, caller, chatCaller, api }
+  return { notDelivering, redrive, replayRelay, caller, chatCaller, peerResult, api }
 }
