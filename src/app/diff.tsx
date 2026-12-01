@@ -29,15 +29,17 @@ import { Empty, IconButton } from './ui/ui.tsx'
 const BIG = 1500
 // The header's height (style.css .diff-head): CodeView lays every file out from it before one is on screen.
 const HEAD = 24
-type Box = { path: string; range: LineRange }
-interface Acts {
+export type Box = { path: string; range: LineRange }
+// thread: a second send, to a thread on the file (an artifact's, code-file.tsx)
+export interface Acts {
   open: (b: Box) => void
   close: () => void
   submit: (b: Box, text: string) => void
+  thread?: (b: Box, text: string) => void
 }
 const CHANGE = { A: 'new', D: 'deleted', M: 'change', R: 'rename-pure' } as const
-const THEME = { dark: 'pierre-dark', light: 'pierre-light' } as const
-const POOL = { workerFactory: () => new Worker(worker as string), poolSize: 2 }
+export const THEME = { dark: 'pierre-dark', light: 'pierre-light' } as const
+export const POOL = { workerFactory: () => new Worker(worker as string), poolSize: 2 }
 
 // A file's diff as CodeView takes it; one with no hunks (binary, a pure rename, cut) an empty one, its note in the header.
 function toDiff(f: ChangedFile): FileDiffMetadata {
@@ -135,12 +137,13 @@ export default function ChangesView({
         diffStyle: style,
         stickyHeaders: true,
         itemMetrics: { diffHeaderHeight: HEAD },
+        disableLineNumbers: !prefs().lineNumbers,
         enableGutterUtility: !!comment,
         enableLineSelection: true,
         onGutterUtilityClick: (range: LineRange, ctx: { item: { id: string } }) =>
           acts.current.open({ path: ctx.item.id, range }),
       }) as const,
-    [prefs().theme, style],
+    [prefs().theme, prefs().lineNumbers, style],
   )
   // The file picked, once it is listed (and again on every pick of it).
   const ready = items.length > 0
@@ -243,8 +246,18 @@ export default function ChangesView({
   )
 }
 
-// The comment box under the lines: Esc cancels, ⌘/Ctrl+Enter comments.
-function CommentBox({ path, range, acts }: { path: string; range: LineRange; acts: RefObject<Acts> }) {
+// The comment box under the lines: Esc cancels, ⌘/Ctrl+Enter comments (send: the button's name, the diff's Comment).
+export function CommentBox({
+  path,
+  range,
+  acts,
+  send,
+}: {
+  path: string
+  range: LineRange
+  acts: RefObject<Acts>
+  send?: string
+}) {
   const [text, setText] = useState('')
   const ref = useRef<HTMLTextAreaElement>(null)
   // after the gutter click is done with the focus (autoFocus loses it to the diff)
@@ -271,12 +284,21 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
         >
           {t('common.cancel')}
         </button>
+        {acts.current.thread && (
+          <button
+            className="sm"
+            disabled={!text.trim()}
+            onClick={() => text.trim() && acts.current.thread!({ path, range }, text)}
+          >
+            {t('thread.new')}
+          </button>
+        )}
         <button
           className="primary sm"
           disabled={!text.trim()}
           onClick={submit}
         >
-          {t('diff.comment')} <kbd>{MOD}↵</kbd>
+          {send ?? t('diff.comment')} <kbd>{MOD}↵</kbd>
         </button>
       </div>
     </div>

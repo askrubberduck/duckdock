@@ -3156,7 +3156,8 @@ html.phone .qm-hint:not(.important) {
   border-bottom: 1px solid var(--border);
 }
 /* CodeView's scroll root (diff.tsx) */
-.diff-body {
+.diff-body,
+.code-file {
   flex: 1;
   min-height: 0;
   overflow: auto;

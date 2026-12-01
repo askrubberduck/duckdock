@@ -961,6 +961,8 @@ export const en = {
   'settings.app.fontFamily': 'Font',
   'settings.app.scrollback': 'scrollback',
   'settings.app.openWith': 'Open with',
+  'settings.app.lineNumbers': 'Line numbers',
+  'settings.app.lineNumbersHint': 'In the file tab and the diff.',
   'settings.app.customCommand': 'custom command',
   'settings.app.commandHint':
     'run on this machine without a shell; words split on spaces; {dir}, {file}, {host} are replaced',
@@ -2367,6 +2369,7 @@ export const en = {
   'diff.line': 'Line {n}',
   'diff.lines': 'Lines {a}–{b}',
   'diff.comment': 'Comment',
+  'file.toChat': 'To chat',
   'diff.commentPlaceholder': 'Comment on these lines…',
   'diff.commentAdded': 'Comment added to the message',
   'panel.preview': 'Preview',

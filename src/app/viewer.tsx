@@ -2,10 +2,19 @@
 // A workspace file shown by its type: md rendered, html in a sandbox, pdf and images from their bytes (workspace.read
 // as 'bytes'), the rest as text. The file is the agent's, so untrusted: html runs no script and gets an opaque origin,
 // svg goes through <img> (no script there), never inline.
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 
 import { byteType, type FileContent, isHtml, isMd } from '../protocol.ts'
+import type { LineRange } from './changes.tsx'
 import { Markdown } from './markdown.tsx'
+
+// the diff's chunk (@pierre/diffs + shiki); until it loads, the plain text
+const CodeFile = lazy(() => import('./code-file.tsx'))
+// A line comment's sends (code-file.tsx): to the chat's draft, to a thread on the artifact.
+export type LineComment = {
+  toChat?: (r: LineRange, text: string, quote: string) => Promise<boolean> | void
+  toThread?: (quote: string, text: string) => Promise<boolean> | void
+}
 
 // A type with a rendered view and its source.
 export const hasSource = (path: string) => isMd(path) || isHtml(path)
@@ -31,7 +40,7 @@ export function viewOf(file: FileContent, source: boolean): 'pdf' | 'image' | 'm
   return 'text'
 }
 
-export function Viewer({ file, source }: { file: FileContent; source: boolean }) {
+export function Viewer({ file, source, lines }: { file: FileContent; source: boolean; lines?: LineComment }) {
   const view = viewOf(file, source)
   const url = useBlobUrl(file.data, file.data === undefined ? undefined : byteType(file.path))
   switch (view) {
@@ -67,7 +76,17 @@ export function Viewer({ file, source }: { file: FileContent; source: boolean })
           srcDoc={file.text ?? ''}
         />
       )
-    case 'text':
-      return <pre className="code">{file.text}</pre>
+    case 'text': {
+      const plain = <pre className="code">{file.text}</pre>
+      return (
+        <Suspense fallback={plain}>
+          <CodeFile
+            path={file.path}
+            text={file.text ?? ''}
+            {...lines}
+          />
+        </Suspense>
+      )
+    }
   }
 }
