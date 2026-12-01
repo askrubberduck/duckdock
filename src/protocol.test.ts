@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { asSessionId } from './ids.ts'
 import {
   dirName,
   FACTORY_WHY,
@@ -7,6 +8,8 @@ import {
   hubJoins,
   hubLeaves,
   needsHuman,
+  REFS_MAX,
+  refsIn,
   repoKey,
   whyText,
   type FactoryWhyCode,
@@ -118,4 +121,23 @@ test('needsHuman over each thing an item can ask, and what it does not owe the h
   const of = (f: (c: [object, boolean]) => unknown) =>
     Object.fromEntries(Object.entries(cases).map(([k, c]) => [k, f(c)]))
   expect(of(([o]) => i(o))).toEqual(of(([, want]) => want))
+})
+
+// The one rule of what a chat's message references (hostd snapshots it, the composers mark it, the sent message links
+// it). Regression: the composers marked more tags than hostd read.
+test('refsIn: chats and tickets first, files on the slots left, each occurrence where it stands', () => {
+  const names = new Map([['mallard', asSessionId('s2')]])
+  const read = (text: string) => refsIn(text, names).map((r) => `${r.kind}:${text.slice(r.from, r.to)}`)
+  expect(read('@mallard, @zz, #dd-1 and @src/a.ts; @mallard.ts again @mallard')).toEqual([
+    'chat:@mallard',
+    'ticket:#dd-1',
+    'file:@src/a.ts',
+    'file:@mallard.ts', // a file, not the chat mallard
+    'chat:@mallard',
+  ])
+  const keys = Array.from({ length: REFS_MAX + 1 }, (_, i) => `#K-${i}`).join(' ')
+  expect(read(`@src/a.ts ${keys} #K-0`)).toEqual([
+    ...Array.from({ length: REFS_MAX }, (_, i) => `ticket:#K-${i}`),
+    'ticket:#K-0', // a repeat takes no slot
+  ]) // the 21st key and the file past REFS_MAX stay text
 })
