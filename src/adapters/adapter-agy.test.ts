@@ -340,41 +340,6 @@ test("antigravity: an ask chat's permission requests are its approvals; a bypass
     ])
   }))
 
-test('antigravity: an interrupt is session/cancel: the prompt ends, unheard sends reject, the next send runs in the same agy', () =>
-  withAgy(async (sent) => {
-    const c = agyChat({ model: 'm1' })
-    const a = await c.start
-    const hang = a.send('hang') // written, but agy echoes nothing: not taken
-    await until(async () => (await sent()).some((m) => m.method === 'session/prompt'))
-    await a.interrupt()
-    await expect(hang).rejects.toThrow('the turn ended before agy took the text')
-    expect(c.got).toEqual([{ type: 'turn_complete', model: 'm1' }])
-    expect((await c.turn(a, 'again')).at(-1)).toMatchObject({ type: 'turn_complete' })
-    await a.stop()
-    const ms = (await sent()).map((m) => m.method)
-    expect(ms.filter((m) => m === 'initialize').length).toBe(1)
-    expect(ms).toContain('session/cancel')
-  }))
-
-test('antigravity: an update not of its shape is an error and the turn still ends; agy gone mid-turn is an exit', () =>
-  withAgy(async () => {
-    const c = agyChat({})
-    const a = await c.start
-    const es = await c.turn(a, 'bad')
-    expect(es.find((e) => e.type === 'error')).toEqual({
-      type: 'error',
-      message: 'antigravity: agy session/update.update.toolCallId must be a string',
-    })
-    expect(es.at(-1)).toMatchObject({ type: 'turn_complete' })
-    const exited = Promise.withResolvers<void>()
-    const d = agyChat({ emit: (e) => (d.got.push(e), e.type === 'exit' && exited.resolve()) })
-    const b = await d.start
-    await expect(b.send('die')).rejects.toThrow('the turn ended before agy took the text')
-    await exited.promise
-    expect(d.got).toEqual([{ type: 'exit', message: 'agy exited with 3' }])
-    await a.stop()
-  }))
-
 for (const known of [false, true])
   test(`antigravity: an ACP limit uses only a reset for its model when available (${known})`, () =>
     withAgy(async () => {

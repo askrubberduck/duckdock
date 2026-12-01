@@ -5,7 +5,8 @@
 // which waits at form.created for a reply (a cancel plays the recorded dismissal). "seq"/"par": one shell call that asks twice
 // (external_directory, then shell), one ask at a time or both at once; "twice": two shell calls asking for echo; "edit": a ticket_edit call and its ask; "withdraw": two asks and a form that opencode itself closes (one ask allowed) (permission.replied,
 // form.cancelled: its own TUI's answer, an interrupt's rejection), shapes as 2.3.2 sends them. Each request is appended to $FAKE_OPENCODE_LOG.
-// A session update with a title echoes session.renamed.
+// A session update with a title echoes session.renamed. "hang": a turn that only an interrupt ends; "die": the serve
+// exits with 3 mid-turn; "bad": a malformed event, then the bypass turn.
 // FAKE_OPENCODE_SESSIONS: a json file of { info, messages } by session id, which GET /api/session/:id and its message
 // pages (oldest first; the cursor is an index) answer.
 import { appendFileSync } from "node:fs";
@@ -125,6 +126,9 @@ const server = Bun.serve({
         await ask(["per_ed", "call_ed", "duckdock_ticket_edit", "*", "*"]);
         event("session.execution.succeeded", {});
       }, 10);
+      else if (body.text === "hang") setTimeout(() => event("session.execution.started", {}), 10);
+      else if (body.text === "die") setTimeout(() => (event("session.execution.started", {}), process.exit(3)), 10);
+      else if (body.text === "bad") setTimeout(() => (send("{bad json"), replay(turns[mode])), 10);
       else if (body.text === "loop") {
         send("{bad json");
         event("session.execution.started", {});
