@@ -25,7 +25,7 @@ export type PermissionMode = (typeof PERMISSIONS)[number]
 export type AgentPermission = Exclude<PermissionMode, 'auto'>
 // A new chat of an agent with a plan mode starts in it, unless the settings say plan: false. hostd, the mock and the app.
 export const planOn = (set?: boolean) => set ?? true
-export type NoticeKind = 'retry' | 'warning' | 'reroute' | 'compact'
+type NoticeKind = 'retry' | 'warning' | 'reroute' | 'compact'
 export type LiveKind = 'text' | 'thinking'
 export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'released'
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
@@ -72,7 +72,7 @@ export const feedOffBy = (
             : undefined
 // HostSettings.feed (DD-244): unset or true, on; false, off; 'local', on for this host alone: the hub carries none of
 // its posts out, brings none in, and gives its chats no handles. A project's feed cannot lift it.
-export type HostFeed = boolean | 'local'
+type HostFeed = boolean | 'local'
 export const feedRelays = (host: HostFeed | undefined) => host !== 'local'
 // Project.feed as hostd and the mock send it: projectOn, the project's own feed as its layers give it.
 export const projectFeed = (host: HostFeed | undefined, projectOn: boolean): false | 'local' | undefined =>
@@ -611,7 +611,6 @@ export interface MessageHit {
 // best: up to 20 of the host's best (its bm25); recent: a page of up to 50, newest first (ts, then session and seq,
 // descending), the rows strictly below after. total: every match on the host.
 export type SearchMode = 'best' | 'recent'
-export type SearchCursor = Pick<MessageHit, 'ts' | 'session' | 'seq'>
 export const SEARCH_MIN = 3, // characters of a query before messages are searched
   SEARCH_BEST = 20, // hits a host gives in best
   SEARCH_PAGE = 50 // a recent page; one this long has more after it
@@ -1067,7 +1066,7 @@ export interface FileContent {
 }
 // workspace.read as 'bytes': the types a client shows from a file's bytes, by extension, with their mime. The cap keeps
 // the base64 answer under hostd's 16 MB line (limits.outBytes).
-export const BYTE_TYPES: Record<string, string> = {
+const BYTE_TYPES: Record<string, string> = {
   pdf: 'application/pdf',
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -1171,6 +1170,7 @@ import type {
   MoveMeta,
   ParamsOf,
   ProjectId,
+  RelayAuthor,
   RelayChat,
   RelayPost,
   SessionId,
@@ -1284,9 +1284,7 @@ export type PostTag = { kind: 'chat'; ref: SessionId } | { kind: 'ticket'; ref: 
 // remote: a post another host of the project's origin wrote, relayed by the hub (DD-236): host, as the hub names it,
 // and who wrote it there (a chat's handle and title). It is untrusted whoever wrote it.
 export type PostAuthor =
-  | { kind: 'chat'; id: SessionId; title: string; handle?: string; line?: true }
-  | { kind: 'human' }
-  | { kind: 'factory' }
+  | RelayAuthor
   | { kind: 'remote'; host: string; who: 'chat' | 'human' | 'factory'; title?: string; handle?: string; line?: true }
 // The names a project's chats are tagged by: each one's id, handle and former handles.
 export const chatNames = (chats: readonly Pick<Session, 'id' | 'handle' | 'aliases'>[]) =>
@@ -1678,7 +1676,7 @@ export const landed = (s: FactoryState, doc: boolean) =>
   doc ? s === 'accepted' : s === 'merged' || s === 'kept' || s === 'already'
 // A project's queue (tick's starts, factory.rank, its position): its queued items not blocked, by rank, then as put
 // on (at: an item's put-on time, a row's created_at or a FactoryItem's createdAt).
-export const rankThen =
+const rankThen =
   <T extends { rank: number }>(at: (x: T) => number) =>
   (a: T, b: T) =>
     a.rank - b.rank || at(a) - at(b)
@@ -2041,7 +2039,7 @@ export const needsHuman = (
 // decide settled, the product's in effect, the human's (you); decide's answers not admitted on a matter the line
 // decided (shadow; advice on the human's own go is none), and decide's dollars, its evals' too (usd).
 // decide: the decide model and each question's latest eval of it (k agreed of n), admitted or not (absent: no model).
-export interface FactoryDay {
+interface FactoryDay {
   kept: number
   usd: number
   fpy: { k: number; n: number }
@@ -2123,7 +2121,7 @@ export const OPEN_LESSON: readonly FactoryLesson['state'][] = ['proposed', 'acti
 // first round, or git could not say). findings: its threads, each at path:line with its first comment (a reviewer's
 // text, untrusted) and status: fixed (the code it points at changed since: outdated), declined (resolved as it
 // stands), open. url: the review on GitHub, where the reviewer's conversation is.
-export interface ReviewFinding {
+interface ReviewFinding {
   path: string
   line: number | null
   text: string
@@ -2662,7 +2660,7 @@ export interface GitSigning {
 }
 
 // JSON-RPC methods: name -> [params, result].
-export interface Methods {
+interface Methods {
   'host.info': [ParamsOf['host.info'], HostInfo]
   // Stops hostd (sessions resume from the DB on the next start; scripts die). Refused while
   // host.info's busy is non-zero unless force. With hold, the next start alone starts no chat by itself (no resend of a
