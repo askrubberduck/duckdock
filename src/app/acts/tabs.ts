@@ -29,7 +29,7 @@ import { isRemote, tauri } from '../tauri.ts'
 import { viewKey, type ShownView } from '../view.tsx'
 
 // What tabActs reads from App.
-export type TabDeps = Pick<WorkspaceState, 'cur'> & {
+type TabDeps = Pick<WorkspaceState, 'cur'> & {
   nextTab: RefObject<number>
   setView: Dispatch<SetStateAction<string>>
   setTabs: Dispatch<SetStateAction<TermTab[]>>

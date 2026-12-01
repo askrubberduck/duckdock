@@ -108,7 +108,7 @@ export const Pips = ({ ps }: { ps: Pip[] }) => (
 )
 
 // the needs-you answer in the feed, or the builder's own question card
-export const focusAnswer = () => {
+const focusAnswer = () => {
   const el = document.querySelector<HTMLElement>(
     '.lane-need input, .lane-need button, .q-card textarea, .q-card input, .q-card button',
   )
@@ -748,7 +748,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
 }
 
 // The run's brief to the builder (its first message: hostd's instructions and the prompt), folded under the task card.
-export function Brief({ text }: { text: string }) {
+function Brief({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="lane-brief">

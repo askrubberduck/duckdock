@@ -103,7 +103,7 @@ export const parent = (p: string) => p.slice(0, p.lastIndexOf('/')) || '/'
 
 // Modal form; FormData values arrive trimmed. On success shows the overlay submit returns (or none);
 // on failure toasts and stays open.
-export function FormModal({
+function FormModal({
   title,
   label,
   submit,
@@ -157,7 +157,11 @@ export function FormModal({
 }
 
 // The host's settings, fetched again when reload changes. null until they load.
-export const useHostSettings = (call: Client['call'], host: string | undefined, reload: unknown): HostSettings | null =>
+export const useHostSettingsValue = (
+  call: Client['call'],
+  host: string | undefined,
+  reload: unknown,
+): HostSettings | null =>
   useLoad(
     () => (host ? readSettings(call, host).then((v) => v.host) : Promise.resolve(null)),
     [host, reload],
@@ -261,7 +265,7 @@ export function ImportModal({
   const [host, setHost] = useState(init)
   const [agent, setAgent] = useState<AgentKind>('claude')
   const [perm, setPerm] = useState<'' | PermissionMode>('')
-  const hs = useHostSettings(call, host, null),
+  const hs = useHostSettingsValue(call, host, null),
     def = defaultPerm(hs, agent, false)
   return (
     <FormModal
@@ -839,7 +843,7 @@ export const sshReason = (e: string) =>
 
 // Resolves once the host is connected: an add returns before its first connect (conn.ts addHost).
 const UP_MS = 120_000
-export const whenUp = (client: Client, name: string) =>
+const whenUp = (client: Client, name: string) =>
   new Promise<void>((res, rej) => {
     const up = () => !!client.hosts().find((h) => h.name === name)?.connected
     if (up()) return res()

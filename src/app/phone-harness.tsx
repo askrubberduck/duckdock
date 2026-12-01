@@ -234,15 +234,7 @@ export const TABLETS: Record<string, Device> = Object.fromEntries(
 )
 // The layers that cover the whole screen (position: fixed from the top edge): each pads the edges its box touches
 // (style.css's frame).
-export const FULL_SCREEN = [
-  '.app',
-  '.settings-screen',
-  '.pair-screen',
-  '.modal-bg',
-  '.lightbox',
-  '.ff-met',
-  '.ff-drawer',
-]
+const FULL_SCREEN = ['.app', '.settings-screen', '.pair-screen', '.modal-bg', '.lightbox', '.ff-met', '.ff-drawer']
 // What covers a control under it, so that it does not count: a full-screen layer, a tablet's drawers and scrim, a
 // popover.
 const COVERS = [...FULL_SCREEN.slice(1), '.drawer-scrim', 'aside.right', '.l-open > .side', '.pop'].join()

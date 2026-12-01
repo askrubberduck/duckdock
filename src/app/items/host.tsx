@@ -21,7 +21,7 @@ export type HostActions = {
   addProject: (host: string) => void
   settings: (tab: SettingsTab, extra: { host: string }) => void
 }
-export type SummaryActions = {
+type SummaryActions = {
   client: Client
   switchHost: (h: HostState) => void
   pickProject: (host: string, id: string) => void

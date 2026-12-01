@@ -135,4 +135,3 @@ export function useSidebar({
     peekAt,
   }
 }
-export type SidebarState = ReturnType<typeof useSidebar>

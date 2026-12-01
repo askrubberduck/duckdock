@@ -7,7 +7,7 @@ import { run, type Client } from '../modals.tsx'
 import { prefs } from '../prefs.ts'
 
 // What linkActs reads from App.
-export type LinkDeps = {
+type LinkDeps = {
   client: Client
   call: Client['call']
   viewFailed: (host: string, name: string, key: string, log: string) => void

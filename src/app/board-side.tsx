@@ -14,7 +14,7 @@ import { scopeMenu } from './items/board.ts'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
-export type SideModel = { side: ReturnType<typeof sideOf>; f: BoardFilter; doneOpen: boolean; archOpen: boolean }
+type SideModel = { side: ReturnType<typeof sideOf>; f: BoardFilter; doneOpen: boolean; archOpen: boolean }
 export type SideActions = {
   pick: (f: BoardFilter) => void
   menu: (l: BoardLabel, e: MouseEvent) => void

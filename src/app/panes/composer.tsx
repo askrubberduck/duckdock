@@ -27,13 +27,13 @@ import { prefs } from '../prefs.ts'
 import { RunningStrip } from '../running.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { ContextChip } from '../usage.tsx'
-export type AgentMissingModel = {
+type AgentMissingModel = {
   wsRow: WsRow | undefined
   bang: boolean
   sendAgent: AgentKind | undefined
   missing: boolean
 }
-export type AgentMissingActions = {
+type AgentMissingActions = {
   settings: OpenSettings
   install: TabActs['install']
 }

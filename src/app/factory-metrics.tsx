@@ -97,7 +97,7 @@ function HostMetricCard({
   )
 }
 
-export interface MetricsModel {
+interface MetricsModel {
   data: MetricsData
   projects: (FactoryProject & { pc: string })[]
   title: string

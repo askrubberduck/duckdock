@@ -12,7 +12,7 @@ export const TOKEN = 'duckdock.device'
 export type Who = { node: string | null; login: string; owner: boolean; paired: boolean }
 // code: type it; done: paired; error: the code was refused; revoked: the token no longer pairs; foreign: this login
 // (or none: a guest, a tagged node) may not pair; offline: the Mac does not answer (asleep, serve --remote down).
-export type PairState = 'code' | 'done' | 'error' | 'revoked' | 'foreign' | 'offline'
+type PairState = 'code' | 'done' | 'error' | 'revoked' | 'foreign' | 'offline'
 const ALPHABET = /[^A-HJKMNP-Z2-9]/g // devices.ts's: no 0/O, 1/I/L
 export const typed = (s: string) => s.toUpperCase().replace(ALPHABET, '').slice(0, 8)
 

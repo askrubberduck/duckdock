@@ -25,7 +25,7 @@ import { isRemote, tauri } from '../tauri.ts'
 import type { Anchor, MenuItems } from '../ui/menu.tsx'
 import { EDITORS } from './files.tsx'
 import { canAddWs, type Cmd } from './palette.tsx'
-export type CommandItemsModel = {
+type CommandItemsModel = {
   view: string
   remoteBusy: Set<string>
   rightOpen: boolean
@@ -42,7 +42,7 @@ export type CommandItemsModel = {
   here: { h: HostState; p: Project } | undefined
   hereChats: boolean // here is a project of the chats layout: New chat starts there (main.tsx newChat)
 }
-export type CommandItemsActions = {
+type CommandItemsActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   setRenaming: Dispatch<SetStateAction<string | null>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>

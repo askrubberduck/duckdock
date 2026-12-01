@@ -7,8 +7,8 @@ import type { GateConfig } from '../../protocol.ts'
 import { sameFamily, type FactoryProject } from '../factory-parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 
-export type ModelKind = 'watch' | 'decide'
-export type LineMenuModel = {
+type ModelKind = 'watch' | 'decide'
+type LineMenuModel = {
   projects: FactoryProject[]
   form: boolean // the enqueue form open under the bar
 }

@@ -43,7 +43,7 @@ export const TicketScope = ({ items = NO_ITEMS, children }: { items?: FactoryIte
 
 // A ticket key that links (ticket-links.ts): mono in the accent, its tracker status's dot, a card on hover. A click
 // opens its panel, ⌘-click (Ctrl elsewhere) the tracker; neither toggles the row around it (a <summary>, a tab).
-export function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
+function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
   const [at, setAt] = useState<DOMRect | null>(null)
   const host = useContext(LinkHost),
     item = useContext(TicketItems).find((x) => x.key === r.key),
@@ -385,7 +385,7 @@ function item(it: Tokens.ListItem, d: number): ReactNode {
 const LIMIT = { text: 64_000, run: 300, budget: 1_000_000 }
 const DELIMS = /[[\]()!*_~`<\\]/g
 const DEEP = new RegExp(`^(?:[ \\t]*(?:>|(?:[-*+]|\\d{1,9}[.)])(?=[ \\t]|$))){${DEPTH + 1}}`, 'm')
-export function lex(text: string): Token[] | null {
+function lex(text: string): Token[] | null {
   if (text.length > LIMIT.text || DEEP.test(text)) return null
   try {
     const l = new Lexer()
@@ -468,7 +468,7 @@ export function queueHighlight(job: () => Promise<unknown>) {
 // Plain at once; highlighted once on screen (not in a folded row or far up the transcript) when the lazy chunk and the
 // language load (skipped for no/unknown lang or a huge block). While the code streams in, highlighting waits for a
 // 300 ms pause and the last highlight stays, with the newer tail plain.
-export function CodeBlock({ code, lang }: { code: string; lang: string }) {
+function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const [hl, setHl] = useState<{ code: string; lines: Line[] } | null>(null)
   const el = useRef<HTMLDivElement>(null)
   useEffect(() => {

@@ -32,4 +32,3 @@ export function useSub(cur: Row | undefined) {
   const close = () => (cur && setSubs(({ [cur.key]: _, ...m }) => m), setFocus(false))
   return { row, focus: focus && !!row, setFocus, input, hist, open, close }
 }
-export type SubState = ReturnType<typeof useSub>

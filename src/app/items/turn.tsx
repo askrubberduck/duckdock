@@ -10,11 +10,11 @@ import type { MenuItems } from '../ui/menu.tsx'
 
 // seq: the event to fork at. end: the finished turn's, for its rewind and review (a plan mid-turn has none); last:
 // whether it is the chat's latest (nothing to rewind).
-export type TurnMenuModel = { seq: number; busy: boolean; end?: { turn: number; last: boolean } }
+type TurnMenuModel = { seq: number; busy: boolean; end?: { turn: number; last: boolean } }
 
 // The places a chat goes from here, the turn's ⋯ and a plan's Hand off alike: a tab, a workspace, another host. The
 // host item's submenu: every other host, one that cannot take it off with why; none at all: the item off.
-export type Places = {
+type Places = {
   tab: () => void
   workspace: () => void
   host: (host: string, project: ProjectId) => void

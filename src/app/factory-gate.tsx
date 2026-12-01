@@ -13,12 +13,12 @@ import { kbd } from './keys.ts'
 import { Link } from './markdown.tsx'
 
 export type GateEntry = { p: FactoryProject; i: FactoryItem; k: string }
-export type GateModel = {
+type GateModel = {
   kinds: Record<string, FactoryKind>
   classes: Record<string, string>
   off: Record<string, number[]>
 }
-export type GateActions = {
+type GateActions = {
   setKinds: Dispatch<SetStateAction<Record<string, FactoryKind>>>
   setClasses: Dispatch<SetStateAction<Record<string, string>>>
   setOff: Dispatch<SetStateAction<Record<string, number[]>>>

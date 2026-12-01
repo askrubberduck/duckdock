@@ -54,7 +54,7 @@ const bytes = (n: number) =>
 export type PanelTab = 'changes' | 'files' | 'artifacts' | 'status' | 'pr' | 'ticket' // pr: the PR tab (details, checks, stack)
 // A row's menu (main.tsx): right-click (on) and the hover ⋯ (dots); file: a path's items, view what View does, f a
 // changed file's (Discard).
-export interface RowMenu {
+interface RowMenu {
   on: (items: () => MenuItems) => object
   dots: (items: () => MenuItems) => ReactNode
   file: (path: string, view: () => void, f?: ChangedFile) => MenuItems

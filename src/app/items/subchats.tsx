@@ -9,9 +9,9 @@ import { canSubchat, type BgTask, type Session } from '../../protocol.ts'
 import { kbd } from '../keys.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 
-export type SubMenuModel = { host: Pick<HostState, 'sessions'>; chat: Session; subagents: boolean }
+type SubMenuModel = { host: Pick<HostState, 'sessions'>; chat: Session; subagents: boolean }
 // show: a subagent's card in the chat, opened (its steps and report, live); cont: a subchat that continues it.
-export type SubMenuActions = {
+type SubMenuActions = {
   open: (s: Session) => void
   create: () => void
   show: (a: BgTask) => void

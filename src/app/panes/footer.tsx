@@ -115,8 +115,8 @@ export const statusBar = (
 
 // The newer duckdock's offer, bottom right (client/update-offer.ts): install now, or once the chats go quiet (the wait
 // lists them); not by brew or a paired device: what to do, by hand. × hides this version; selfUpdate takes it too.
-export type UpdateToastModel = { update?: SelfUpdate | null; current?: string }
-export type UpdateToastActions = Pick<FooterActions, 'selfUpdate'>
+type UpdateToastModel = { update?: SelfUpdate | null; current?: string }
+type UpdateToastActions = Pick<FooterActions, 'selfUpdate'>
 export function updateToast({ update, current }: UpdateToastModel, { selfUpdate }: UpdateToastActions) {
   const run = installOf(SELF)
   if (run) return selfRun(run, current)

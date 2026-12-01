@@ -91,7 +91,7 @@ export function useMoves(box: RefObject<HTMLElement | null>) {
 // The Floor: the stations in a row (two on a tablet, down on a phone), each its chips; the queue a stack of three and
 // "+N"; the release a box a project (its candidate's keys, else its last tag); under it the week's KEPT and FAILED, the
 // failed in their red tray, and the one toast.
-export type FloorUi = { all: boolean } // the queue's stack opened
+type FloorUi = { all: boolean } // the queue's stack opened
 export function floor({
   ui,
   setUi,
@@ -197,7 +197,7 @@ export function floor({
     </>
   )
 }
-export const toastOf = (text: string) => (
+const toastOf = (text: string) => (
   <span
     className={`ff-toast trunc${text ? ' on' : ''}`}
     role="status"
