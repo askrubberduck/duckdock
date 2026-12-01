@@ -17,6 +17,7 @@ export interface Prefs {
   theme: 'system' | 'light' | 'dark' // system: the OS scheme
   chatWidth: 'narrow' | 'medium' | 'full' // the chat column (Settings › Appearance)
   zoom: number // %, the desktop window's (one of ZOOMS); a browser zooms itself
+  lineNumbers: boolean // the file tab's and the diff's (Settings › App, under Open with)
   showCost: boolean // turn cost in chat and the Status panel (an API-equivalent estimate)
   tips?: boolean // a tip under the working line; absent: on (look.ts tipsOn)
   recent: string[] // "host/workspaceId", last picked first (palette)
@@ -69,6 +70,7 @@ const DEFAULTS: Prefs = {
   theme: 'system',
   chatWidth: 'full',
   zoom: 100,
+  lineNumbers: true,
   showCost: false,
   recent: [],
   lastWs: {},

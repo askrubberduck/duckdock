@@ -152,7 +152,13 @@ const TERMS: Record<PageK, () => string[]> = {
     'font',
   ],
   models: () => [t('loadout.title'), 'model loadout slot effort fast', t('models.effort'), t('models.fast')],
-  editor: () => [t('settings.app.openWith'), t('settings.app.customCommand'), 'vs code zed'],
+  editor: () => [
+    t('settings.app.openWith'),
+    t('settings.app.customCommand'),
+    'vs code zed',
+    t('settings.app.lineNumbers'),
+    'line numbers gutter',
+  ],
   account: () => [
     'github gh login linear jira atlassian ticket issue token api key',
     'agents mcp relay sync repo repository project team filter',

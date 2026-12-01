@@ -467,30 +467,44 @@ export function AppearancePage() {
 export function EditorPage() {
   const p = prefs()
   return (
-    <Sec
-      id="editor"
-      title={t('settings.app.openWith')}
-    >
-      <Seg
-        name="editor"
-        value={p.editor}
-        onChange={(editor) => setPrefs({ editor })}
-        options={[
-          { value: 'code', label: 'VS Code' },
-          { value: 'zed', label: 'Zed' },
-          { value: 'custom', label: t('settings.app.customCommand') },
-        ]}
-      />
-      {p.editor === 'custom' && (
-        <Field
-          label={t('common.command')}
-          value={p.editorTemplate}
-          set={(editorTemplate) => setPrefs({ editorTemplate })}
-          name="editorTemplate"
-          className="mono"
-          hint={t('settings.app.commandHint')}
+    <>
+      <Sec
+        id="editor"
+        title={t('settings.app.openWith')}
+      >
+        <Seg
+          name="editor"
+          value={p.editor}
+          onChange={(editor) => setPrefs({ editor })}
+          options={[
+            { value: 'code', label: 'VS Code' },
+            { value: 'zed', label: 'Zed' },
+            { value: 'custom', label: t('settings.app.customCommand') },
+          ]}
         />
-      )}
-    </Sec>
+        {p.editor === 'custom' && (
+          <Field
+            label={t('common.command')}
+            value={p.editorTemplate}
+            set={(editorTemplate) => setPrefs({ editorTemplate })}
+            name="editorTemplate"
+            className="mono"
+            hint={t('settings.app.commandHint')}
+          />
+        )}
+      </Sec>
+      <Row
+        id="lineNumbers"
+        title={t('settings.app.lineNumbers')}
+        desc={t('settings.app.lineNumbersHint')}
+      >
+        <Switch
+          name="lineNumbers"
+          aria-label={t('settings.app.lineNumbers')}
+          checked={p.lineNumbers}
+          onChange={(e) => setPrefs({ lineNumbers: e.target.checked })}
+        />
+      </Row>
+    </>
   )
 }

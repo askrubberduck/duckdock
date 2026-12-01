@@ -969,6 +969,8 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.app.fontFamily': 'Шрифт',
   'settings.app.scrollback': 'буфер прокрутки',
   'settings.app.openWith': 'Открывать в',
+  'settings.app.lineNumbers': 'Номера строк',
+  'settings.app.lineNumbersHint': 'Во вкладке файла и в диффе.',
   'settings.app.customCommand': 'своя команда',
   'settings.app.commandHint':
     'запускается на этой машине без shell; слова делятся по пробелам; {dir}, {file}, {host} подставляются',
@@ -2377,6 +2379,7 @@ export const ru: Record<keyof typeof en, string> = {
   'diff.line': 'Строка {n}',
   'diff.lines': 'Строки {a}–{b}',
   'diff.comment': 'Комментировать',
+  'file.toChat': 'В чат',
   'diff.commentPlaceholder': 'Комментарий к этим строкам…',
   'diff.commentAdded': 'Комментарий добавлен в сообщение',
   'panel.preview': 'Просмотр',

@@ -7,13 +7,14 @@ import { notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import { type Artifact, type SessionId, byteType, type FileContent, type Workspace } from '../protocol.ts'
+import type { LineRange } from './changes.tsx'
 import { OriginalLink } from './markdown.tsx'
 import { ReplyBox, type QuoteActs, SelPop } from './sel-pop.tsx'
 import { isRemote } from './tauri.ts'
 import { type ThreadActs, Threads } from './threads.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
-import { hasSource, Viewer } from './viewer.tsx'
+import { hasSource, type LineComment, Viewer } from './viewer.tsx'
 
 // A file a main-area tab shows (acts/tabs.ts openFile). art: an artifact (the Artifacts list, a transcript card):
 // comments and threads on it.
@@ -40,6 +41,8 @@ export function FileView({
   comment,
   artifact,
   strip,
+  lineComment,
+  pin,
 }: {
   client: Client
   host: string
@@ -54,6 +57,8 @@ export function FileView({
   comment?: QuoteActs & { session: SessionId } // an artifact's chat (artifacts.html steps 4, 5): a selection, Comment and a new thread go there
   artifact?: boolean // its threads (step 5) read and shown under it
   strip?: ReactNode // the workspace's file tabs (panes/chat.tsx), its header row's left
+  lineComment?: (path: string, r: LineRange, text: string) => void // a file's line comment: the chat's draft
+  pin?: () => void // its tab kept, when a preview one (acts/tabs.ts)
 }) {
   const [file, setFile] = useState<FileContent | null>(null)
   const threads = useThreads(client, artifact ? host : undefined, ws, active)?.v ?? undefined
@@ -75,6 +80,14 @@ export function FileView({
         text,
       }),
     )
+  // A line comment (file-view.html, the gutter "+"): an artifact's to its chat (as a selection's Reply) or a thread
+  // on the lines' text, a file's to the chat's draft (as the diff's). Either pins its tab.
+  const lines: LineComment | undefined = comment
+    ? {
+        toChat: (_r, text, quote) => (pin?.(), comment.reply(artQuote(path, quote), text)),
+        toThread: (quote, text) => (pin?.(), newThread(quote, text)),
+      }
+    : lineComment && { toChat: (r, text) => (pin?.(), lineComment(path, r, text)) }
   const tActs: ThreadActs = {
     note: (thread, text) => said(client.call(host, 'artifact.comment', { id: ws.id, path, thread, text })),
     resolve: (thread, open) => said(client.call(host, 'artifact.resolve', { thread, open })),
@@ -161,6 +174,7 @@ export function FileView({
             <Viewer
               file={file}
               source={source === 'source'}
+              lines={lines}
             />
           </div>
           {sel && (

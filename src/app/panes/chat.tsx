@@ -664,6 +664,8 @@ export const changesAndTerms = (
                   artifact={!!x.file.art}
                   active={x === activeTab}
                   strip={x === activeTab && strip}
+                  lineComment={x.file.art ? undefined : comment} // an artifact's goes to its own chat or nowhere
+                  pin={() => x.preview && acts.pinTab(x.id)}
                 />
               )
             ) : x.view ? (
