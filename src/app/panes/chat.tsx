@@ -2,6 +2,7 @@
 // The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
 import { useState, type ComponentProps, type JSX, Suspense, lazy, type ReactNode } from 'react'
 
+import { artName } from '../../client/artifacts.ts'
 import { download } from '../../client/attach.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
 import { usageLimitText } from '../../client/look.ts'
@@ -47,7 +48,7 @@ import { copy, isRemote } from '../tauri.ts'
 import { Term } from '../term.tsx'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
-import { Boundary, Empty } from '../ui/ui.tsx'
+import { Boundary, Empty, Tab, Tabs } from '../ui/ui.tsx'
 import { ViewPane } from '../view.tsx'
 function UsageLimitStrip({
   row,
@@ -182,6 +183,8 @@ export type ChangesAndTermsActions = {
   openEditor: LinkActs['openEditor']
   patchTab: TabActs['patchTab']
   closeTab: TabActs['closeTab']
+  pinTab: TabActs['pinTab']
+  setView: (v: string) => void
   fileMenu: FileMenus['fileMenu']
   dots: (items: () => MenuItems) => JSX.Element
 }
@@ -570,89 +573,134 @@ export const chatBody = (
   </>
 )
 
+// The workspace's file tabs (file-tabs.html A): the row under the bar's one Files tab, in their open order (the preview
+// tab last, openFile's), the shown one's header. A name two files share gets its folder.
+function fileStrip(
+  files: TermTab[],
+  activeTab: TermTab | undefined,
+  { setView, closeTab, pinTab }: Pick<ChangesAndTermsActions, 'setView' | 'closeTab' | 'pinTab'>,
+) {
+  const name = (f: TabFile) => artName(f) ?? f.path
+  const dup = new Set(files.map((x) => name(x.file!)).filter((n, i, ns) => ns.indexOf(n) !== i))
+  return (
+    <Tabs>
+      {files.map((x) => {
+        const f = x.file!,
+          n = name(f),
+          dir = dup.has(n) ? (f.path.split('/').slice(-2, -1)[0] ?? '.') : undefined
+        return (
+          <Tab
+            key={x.id}
+            on={x === activeTab}
+            onClick={() => setView(`t${x.id}`)}
+            onDoubleClick={() => x.preview && pinTab(x.id)}
+            close={() => closeTab(x.id)}
+            className={`file${x.preview ? ' preview' : ''}`}
+            title={f.path}
+          >
+            {n}
+            {dir && <span className="dim"> {dir}</span>}
+          </Tab>
+        )
+      })}
+    </Tabs>
+  )
+}
+
 export const changesAndTerms = (
   { client, view, tabs, phone, wsKey, wsRow, changes, activeTab, composerEl, tick }: ChangesAndTermsModel,
-  { comment, artComment, openEditor, patchTab, closeTab, fileMenu, dots }: ChangesAndTermsActions,
-) => (
-  <>
-    {view === 'changes' && wsRow && (
-      <>
-        <Boundary key={wsKey}>
-          <Suspense fallback={<Empty>{t('panel.loadingDiff')}</Empty>}>
-            <ChangesView
-              c={changes}
-              menu={{ dots, items: (f) => fileMenu(f.path, () => changes.show(f.path), f) }}
-              comment={comment}
-            />
-          </Suspense>
-        </Boundary>
-        {!phone && composerEl /* a phone's screen is the diff's */}
-      </>
-    )}
-    <div
-      className="terms"
-      style={{ display: activeTab ? 'flex' : 'none' }}
-    >
-      {tabs.map((x) => (
-        <Boundary
-          key={x.id}
-          close={() => closeTab(x.id)}
-          hidden={x !== activeTab}
-        >
-          {x.file ? (
-            // its workspace's tabs stay mounted, a hidden one with its scroll and drafts (file-view.tsx active);
-            // another workspace's unmount
-            x.ws === wsKey
-            && wsRow && (
-              <FileView
+  acts: ChangesAndTermsActions,
+) => {
+  const { comment, artComment, openEditor, patchTab, closeTab, fileMenu, dots } = acts
+  const strip =
+    activeTab?.file
+    && fileStrip(
+      tabs.filter((x) => x.file && x.ws === wsKey),
+      activeTab,
+      acts,
+    )
+  return (
+    <>
+      {view === 'changes' && wsRow && (
+        <>
+          <Boundary key={wsKey}>
+            <Suspense fallback={<Empty>{t('panel.loadingDiff')}</Empty>}>
+              <ChangesView
+                c={changes}
+                menu={{ dots, items: (f) => fileMenu(f.path, () => changes.show(f.path), f) }}
+                comment={comment}
+              />
+            </Suspense>
+          </Boundary>
+          {!phone && composerEl /* a phone's screen is the diff's */}
+        </>
+      )}
+      <div
+        className="terms"
+        style={{ display: activeTab ? 'flex' : 'none' }}
+      >
+        {tabs.map((x) => (
+          <Boundary
+            key={x.file ? `${x.id}:${x.file.path}` : x.id} // a preview tab's next file starts clean, its error too
+            close={() => closeTab(x.id)}
+            hidden={x !== activeTab}
+          >
+            {x.file ? (
+              // its workspace's tabs stay mounted, a hidden one with its scroll and drafts (file-view.tsx active);
+              // another workspace's unmount
+              x.ws === wsKey
+              && wsRow && (
+                <FileView
+                  client={client}
+                  host={wsRow.host.name}
+                  ws={wsRow.ws}
+                  path={x.file.path}
+                  tick={tick}
+                  editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)}
+                  close={() => closeTab(x.id)}
+                  note={x.file.art?.note}
+                  url={x.file.art?.url}
+                  comment={x.file.art && artComment(x.file.art)}
+                  artifact={!!x.file.art}
+                  active={x === activeTab}
+                  strip={x === activeTab && strip}
+                />
+              )
+            ) : x.view ? (
+              <ViewPane
                 client={client}
-                host={wsRow.host.name}
-                ws={wsRow.ws}
-                path={x.file.path}
-                tick={tick}
-                editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)}
-                close={() => closeTab(x.id)}
-                note={x.file.art?.note}
-                url={x.file.art?.url}
-                comment={x.file.art && artComment(x.file.art)}
-                artifact={!!x.file.art}
+                v={x.view}
                 active={x === activeTab}
               />
-            )
-          ) : x.view ? (
-            <ViewPane
-              client={client}
-              v={x.view}
-              active={x === activeTab}
-            />
-          ) : (
-            <Term
-              client={client}
-              host={x.host}
-              argv={x.argv}
-              relay={x.relay}
-              active={x === activeTab}
-              onExit={(code) => (patchTab(x.id, { note: x.note ?? ['tab.exited', { code }] }), x.onExit?.(code))}
-            />
-          )}
-        </Boundary>
-      ))}
-      {activeTab?.note && (
-        <div className="banner warn flat">
-          <span className="grow">{t(...activeTab.note)}</span>
-          {activeTab.retry && (
-            <button
-              className="sm"
-              onClick={activeTab.retry}
-            >
-              {t('tab.retry')}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  </>
-)
+            ) : (
+              <Term
+                client={client}
+                host={x.host}
+                argv={x.argv}
+                relay={x.relay}
+                active={x === activeTab}
+                onExit={(code) => (patchTab(x.id, { note: x.note ?? ['tab.exited', { code }] }), x.onExit?.(code))}
+              />
+            )}
+          </Boundary>
+        ))}
+        {activeTab?.note && (
+          <div className="banner warn flat">
+            <span className="grow">{t(...activeTab.note)}</span>
+            {activeTab.retry && (
+              <button
+                className="sm"
+                onClick={activeTab.retry}
+              >
+                {t('tab.retry')}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
 
 const ChangesView = lazy(loadDiff)
 

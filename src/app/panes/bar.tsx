@@ -41,6 +41,7 @@ export type BarModel = {
   changes: ReturnType<typeof useChanges>
   wsTabs: TermTab[]
   activeTab: TermTab | undefined
+  lastFile?: number // the file tab shown last in this workspace: the Files tab's pick
   chatsView: boolean // the project's chats layout (sidebar.ts groupLayout)
   thePr: PullRequest | undefined
 }
@@ -82,6 +83,7 @@ export const mainBar = (
     changes,
     wsTabs,
     activeTab,
+    lastFile,
     chatsView,
     thePr,
   }: BarModel,
@@ -104,225 +106,251 @@ export const mainBar = (
     wsMenu,
     chatMenu,
   }: BarActions,
-) => (
-  <>
-    <div
-      className="bar"
-      data-tauri-drag-region
-    >
-      {nav}
-      {wsRow
-        && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
-          // the crumb names the workspace; its ⋯ (and a right-click on it) is the workspace's menu, the sidebar row's
-          <>
-            <span
-              className="crumb"
-              title={`${wsRow.host.name} · ${wsRow.ws.dir}`}
-              {...menuOn(() => wsMenu(wsRow.host, wsRow.ws))}
-            >
-              {project && (
-                <TrustIcon
-                  p={project}
-                  open={() => projectSettings(wsRow.host.name, project)}
-                />
-              )}
-              <span className="tt trunc">
-                {chatsView
-                  ? `${project?.name ?? '?'} › ${composing || !cur ? t('cmd.newChat') : cur.session.title.trim() || cur.session.id}`
-                  : wsLabel(wsRow.ws) === project?.name
-                    ? project.name
-                    : `${project?.name ?? '?'} / ${wsLabel(wsRow.ws)}`}
-              </span>
-              {wsRow.ws.review
-                && (() => {
-                  const v = wsRow.ws.review,
-                    s = rows().find((r) => r.host.name === wsRow.host.name && r.session.id === v.session)
-                  return (
-                    <button
-                      className={`review-chip ${v.pass === null ? 'dim' : v.pass ? 'ok' : 'err'}`}
-                      title={t('review.tip')}
-                      onClick={() => s && pickChat(s.host.name, s.session)}
-                    >
-                      {t('review.chip', { mark: v.pass === null ? '…' : v.pass ? '✓' : '✕', n: v.round })}
-                    </button>
-                  )
-                })()}
-            </span>
-            <MenuButton
-              className="x ws-menu"
-              label={t('bar.wsActions')}
-              items={() => wsMenu(wsRow.host, wsRow.ws)}
-            >
-              <Icon name="more" />
-            </MenuButton>
-            {chatsView && project?.git && (
-              <span className="bar-git">
-                {wsRow.ws.branch && (
-                  <span
-                    className="branch trunc"
-                    title={wsRow.ws.branch}
-                  >
-                    {wsRow.ws.branch}
-                  </span>
-                )}
-                {thePr && <PrBadge pr={thePr} />}
-                {wsRow.ws.diff && (wsRow.ws.diff.added || wsRow.ws.diff.removed) ? (
-                  <Stat
-                    add={wsRow.ws.diff.added}
-                    del={wsRow.ws.diff.removed}
-                  />
-                ) : null}
-              </span>
-            )}
-          </>
-        )}
-      <div className="tabrow">
-        <Tabs>
-          {/* first, before the chats; an icon and the file count, named by its tooltip */}
-          {allOpen && wsRow && (
-            <Tab
-              on={view === 'changes'}
-              onClick={() => setView('changes')}
-              close={() => (setAllOpen(false), setView((v) => (v === 'changes' ? 'chat' : v)))}
-              aria-label={t('diff.allChanges')}
-              title={t('diff.allChanges')}
-            >
-              <Icon
-                name="diff"
-                size={14}
-              />
-              {changes.count !== null && <span className="count">{changes.count}</span>}
-            </Tab>
-          )}
-          {(chatsView ? [] : chats).map((c) => {
-            const m = chatMark(c.host.name, c.session)
-            const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id // one line, also for titles made before hostd kept only the first
-            const of = checkOf(c.session),
-              ofS = checked(c.session) // a checker: named less its chat's title, the tab before
-            if (renaming === `c${c.key}`)
-              return (
-                <Rename
-                  key={c.key}
-                  value={renameValue(c.session)}
-                  label={t('rename.chat')}
-                  done={() => setRenaming(null)}
-                  save={(v) => renameChat(call, c.host.name, c.session, v)}
-                />
-              )
-            const on = view === 'chat' && !composing && c === cur,
-              pin = pinnedChat(c.key)
-            return (
-              // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead.
-              // close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its menu's.
-              <Tab
-                key={c.key}
-                on={on}
-                // a checker's passing tab (store.ts tabbed) closes back to the chat it checks; it stays, its verdict there
-                close={ofS ? () => pickChat(c.host.name, ofS) : c.host.connected && !pin ? () => remove(c) : undefined}
-                closeLabel={t(ofS ? 'tab.close' : 'cmd.removeChat')}
-                extra={
-                  <MenuButton
-                    className="x more"
-                    label={`${t('menu.more')}: ${title}`}
-                    items={() => chatMenu(c)}
-                  >
-                    <Icon name="more" />
-                  </MenuButton>
-                }
-                onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
-                className={`chat-tab st-${c.session.status}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : ''}`}
-                title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
-                draggable
-                onDragStart={(e) => (
-                  (e.dataTransfer.effectAllowed = 'move'),
-                  e.dataTransfer.setData('text/x-dd-chat', c.key),
-                  setDragChat({ k: c.key })
-                )}
-                onDragOver={(e) => {
-                  if (!dragChat) return
-                  e.preventDefault()
-                  const r = e.currentTarget.getBoundingClientRect(),
-                    after = e.clientX > r.left + r.width / 2
-                  if (dragChat.to !== c.key || dragChat.after !== after) setDragChat({ ...dragChat, to: c.key, after })
-                }}
-                onDrop={(e) => (e.preventDefault(), dropChat())}
-                onDragEnd={() => setDragChat(null)}
-                onClick={() => pickChat(c.host.name, c.session)}
-                {...menuOn(() => chatMenu(c))}
-                onKeyDown={(e) =>
-                  c.host.connected
-                  && !ofS
-                  && !pin
-                  && (e.key === 'Delete' || e.key === 'Backspace')
-                  && (e.preventDefault(), remove(c))
-                }
+) => {
+  const files = wsTabs.filter((x) => x.file)
+  return (
+    <>
+      <div
+        className="bar"
+        data-tauri-drag-region
+      >
+        {nav}
+        {wsRow
+          && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
+            // the crumb names the workspace; its ⋯ (and a right-click on it) is the workspace's menu, the sidebar row's
+            <>
+              <span
+                className="crumb"
+                title={`${wsRow.host.name} · ${wsRow.ws.dir}`}
+                {...menuOn(() => wsMenu(wsRow.host, wsRow.ws))}
               >
-                {pin && (
-                  <Icon
-                    name="pin"
-                    size={12}
+                {project && (
+                  <TrustIcon
+                    p={project}
+                    open={() => projectSettings(wsRow.host.name, project)}
                   />
                 )}
-                {of && (
-                  <Icon
-                    name="eye"
-                    size={12}
-                  />
-                )}
-                {m && m !== 'working' && <MarkGlyph m={m} />}
                 <span className="tt trunc">
-                  <LinkHost.Provider value={wsRow?.host.name}>
-                    <TicketText s={of ? checkTitle(c.session, ofS) : title} />
-                  </LinkHost.Provider>
+                  {chatsView
+                    ? `${project?.name ?? '?'} › ${composing || !cur ? t('cmd.newChat') : cur.session.title.trim() || cur.session.id}`
+                    : wsLabel(wsRow.ws) === project?.name
+                      ? project.name
+                      : `${project?.name ?? '?'} / ${wsLabel(wsRow.ws)}`}
                 </span>
+                {wsRow.ws.review
+                  && (() => {
+                    const v = wsRow.ws.review,
+                      s = rows().find((r) => r.host.name === wsRow.host.name && r.session.id === v.session)
+                    return (
+                      <button
+                        className={`review-chip ${v.pass === null ? 'dim' : v.pass ? 'ok' : 'err'}`}
+                        title={t('review.tip')}
+                        onClick={() => s && pickChat(s.host.name, s.session)}
+                      >
+                        {t('review.chip', { mark: v.pass === null ? '…' : v.pass ? '✓' : '✕', n: v.round })}
+                      </button>
+                    )
+                  })()}
+              </span>
+              <MenuButton
+                className="x ws-menu"
+                label={t('bar.wsActions')}
+                items={() => wsMenu(wsRow.host, wsRow.ws)}
+              >
+                <Icon name="more" />
+              </MenuButton>
+              {chatsView && project?.git && (
+                <span className="bar-git">
+                  {wsRow.ws.branch && (
+                    <span
+                      className="branch trunc"
+                      title={wsRow.ws.branch}
+                    >
+                      {wsRow.ws.branch}
+                    </span>
+                  )}
+                  {thePr && <PrBadge pr={thePr} />}
+                  {wsRow.ws.diff && (wsRow.ws.diff.added || wsRow.ws.diff.removed) ? (
+                    <Stat
+                      add={wsRow.ws.diff.added}
+                      del={wsRow.ws.diff.removed}
+                    />
+                  ) : null}
+                </span>
+              )}
+            </>
+          )}
+        <div className="tabrow">
+          <Tabs>
+            {/* first, before the chats; an icon and the file count, named by its tooltip */}
+            {allOpen && wsRow && (
+              <Tab
+                on={view === 'changes'}
+                onClick={() => setView('changes')}
+                close={() => (setAllOpen(false), setView((v) => (v === 'changes' ? 'chat' : v)))}
+                aria-label={t('diff.allChanges')}
+                title={t('diff.allChanges')}
+              >
+                <Icon
+                  name="diff"
+                  size={14}
+                />
+                {changes.count !== null && <span className="count">{changes.count}</span>}
               </Tab>
-            )
-          })}
-          {wsTabs.map((x) => (
-            <Tab
-              key={x.id}
-              on={view === `t${x.id}`}
-              onClick={() => setView(`t${x.id}`)}
-              close={() => closeTab(x.id)}
+            )}
+            {/* the workspace's files as one tab (file-tabs.html A): the last one shown; × closes them all; the files'
+              own tabs are the row under the bar (panes/chat.tsx fileStrip) */}
+            {files.length > 0 && (
+              <Tab
+                on={!!activeTab?.file}
+                onClick={() => setView(`t${(files.find((x) => x.id === lastFile) ?? files.at(-1)!).id}`)}
+                close={() => files.forEach((x) => closeTab(x.id))}
+                aria-label={`${t('panel.tab.files')} ${files.length}`}
+                closeLabel={t('tab.closeFiles')}
+                title={t('panel.tab.files')}
+              >
+                <Icon
+                  name="file"
+                  size={14}
+                />
+                <span className="count">{files.length}</span>
+              </Tab>
+            )}
+            {(chatsView ? [] : chats).map((c) => {
+              const m = chatMark(c.host.name, c.session)
+              const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id // one line, also for titles made before hostd kept only the first
+              const of = checkOf(c.session),
+                ofS = checked(c.session) // a checker: named less its chat's title, the tab before
+              if (renaming === `c${c.key}`)
+                return (
+                  <Rename
+                    key={c.key}
+                    value={renameValue(c.session)}
+                    label={t('rename.chat')}
+                    done={() => setRenaming(null)}
+                    save={(v) => renameChat(call, c.host.name, c.session, v)}
+                  />
+                )
+              const on = view === 'chat' && !composing && c === cur,
+                pin = pinnedChat(c.key)
+              return (
+                // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead.
+                // close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its menu's.
+                <Tab
+                  key={c.key}
+                  on={on}
+                  // a checker's passing tab (store.ts tabbed) closes back to the chat it checks; it stays, its verdict there
+                  close={
+                    ofS ? () => pickChat(c.host.name, ofS) : c.host.connected && !pin ? () => remove(c) : undefined
+                  }
+                  closeLabel={t(ofS ? 'tab.close' : 'cmd.removeChat')}
+                  extra={
+                    <MenuButton
+                      className="x more"
+                      label={`${t('menu.more')}: ${title}`}
+                      items={() => chatMenu(c)}
+                    >
+                      <Icon name="more" />
+                    </MenuButton>
+                  }
+                  onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
+                  className={`chat-tab st-${c.session.status}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : ''}`}
+                  title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
+                  draggable
+                  onDragStart={(e) => (
+                    (e.dataTransfer.effectAllowed = 'move'),
+                    e.dataTransfer.setData('text/x-dd-chat', c.key),
+                    setDragChat({ k: c.key })
+                  )}
+                  onDragOver={(e) => {
+                    if (!dragChat) return
+                    e.preventDefault()
+                    const r = e.currentTarget.getBoundingClientRect(),
+                      after = e.clientX > r.left + r.width / 2
+                    if (dragChat.to !== c.key || dragChat.after !== after)
+                      setDragChat({ ...dragChat, to: c.key, after })
+                  }}
+                  onDrop={(e) => (e.preventDefault(), dropChat())}
+                  onDragEnd={() => setDragChat(null)}
+                  onClick={() => pickChat(c.host.name, c.session)}
+                  {...menuOn(() => chatMenu(c))}
+                  onKeyDown={(e) =>
+                    c.host.connected
+                    && !ofS
+                    && !pin
+                    && (e.key === 'Delete' || e.key === 'Backspace')
+                    && (e.preventDefault(), remove(c))
+                  }
+                >
+                  {pin && (
+                    <Icon
+                      name="pin"
+                      size={12}
+                    />
+                  )}
+                  {of && (
+                    <Icon
+                      name="eye"
+                      size={12}
+                    />
+                  )}
+                  {m && m !== 'working' && <MarkGlyph m={m} />}
+                  <span className="tt trunc">
+                    <LinkHost.Provider value={wsRow?.host.name}>
+                      <TicketText s={of ? checkTitle(c.session, ofS) : title} />
+                    </LinkHost.Provider>
+                  </span>
+                </Tab>
+              )
+            })}
+            {wsTabs
+              .filter((x) => !x.file)
+              .map((x) => (
+                <Tab
+                  key={x.id}
+                  on={view === `t${x.id}`}
+                  onClick={() => setView(`t${x.id}`)}
+                  close={() => closeTab(x.id)}
+                >
+                  {t(...x.title)}
+                </Tab>
+              ))}
+          </Tabs>
+          {/* the chats layout's new chat: its project's + in the sidebar and ⌘N */}
+          {!chatsView && (
+            <button
+              className={`new-chat${composing && view === 'chat' ? ' on' : ''}`}
+              disabled={!wsRow}
+              aria-label={t('cmd.newChat')}
+              title={`${t('cmd.newChat')} (${kbd('n')})`}
+              onClick={newChat}
             >
-              {t(...x.title)}
-            </Tab>
-          ))}
-        </Tabs>
-        {/* the chats layout's new chat: its project's + in the sidebar and ⌘N */}
-        {!chatsView && (
-          <button
-            className={`new-chat${composing && view === 'chat' ? ' on' : ''}`}
+              <Icon name="plus" />
+            </button>
+          )}
+          {/* the chats layout's: under its project's chats in the sidebar */}
+          {wsRow && !chatsView && (
+            <ChatHistory
+              key={wsKey}
+              call={call}
+              host={wsRow.host.name}
+              ws={wsRow.ws.id}
+              done={(s) => pickChat(wsRow.host.name, s)}
+            />
+          )}
+        </div>
+        <div className="acts">
+          {/* the right column (panel over dock) as one, ⌘D; ⌘J folds the dock. A phone's: its own pane */}
+          <IconButton
+            icon="panelRight"
+            className={rightOpen && !phone ? 'on' : ''}
+            aria-pressed={phone ? undefined : rightOpen}
             disabled={!wsRow}
-            aria-label={t('cmd.newChat')}
-            title={`${t('cmd.newChat')} (${kbd('n')})`}
-            onClick={newChat}
-          >
-            <Icon name="plus" />
-          </button>
-        )}
-        {/* the chats layout's: under its project's chats in the sidebar */}
-        {wsRow && !chatsView && (
-          <ChatHistory
-            key={wsKey}
-            call={call}
-            host={wsRow.host.name}
-            ws={wsRow.ws.id}
-            done={(s) => pickChat(wsRow.host.name, s)}
+            label={t('bar.side')}
+            onClick={toggleSide}
           />
-        )}
+        </div>
       </div>
-      <div className="acts">
-        {/* the right column (panel over dock) as one, ⌘D; ⌘J folds the dock. A phone's: its own pane */}
-        <IconButton
-          icon="panelRight"
-          className={rightOpen && !phone ? 'on' : ''}
-          aria-pressed={phone ? undefined : rightOpen}
-          disabled={!wsRow}
-          label={t('bar.side')}
-          onClick={toggleSide}
-        />
-      </div>
-    </div>
-  </>
-)
+    </>
+  )
+}
