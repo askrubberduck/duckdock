@@ -81,7 +81,6 @@ client.call = ((host, m, p) => {
   return x
 }) as Client['call']
 client.on((u) => u.type === 'hosts' && remotePanel.follow(client.hosts(), logActivity))
-remotePanel.followLabs(logActivity)
 client.on(
   (u) =>
     u.type === 'scriptExit'

@@ -1,13 +1,15 @@
 /** @jsxImportSource react */
-// Settings › Devices (the "remote" lab): the phones that open duckdock over the tailnet (serve --remote, devices.ts), on
-// serve's machine. First where it runs: this Mac or one connected host (panel.ts move; what the host lacks listed, then
-// nothing moved). Then remote access itself, on or off (remote-cli.ts setRemote), and why it serves no phone while on.
-// Add a device: a one-time code (one try, five minutes) with the node's address and a QR of both; the phone types or
-// scans it. Then the paired devices, last seen, each revocable (its sockets close at once). The phone's side: pair.tsx.
+// Settings › Remote access (beta): the phones that open duckdock over the tailnet (serve --remote, devices.ts), on
+// serve's machine. First access itself, on or off (remote-cli.ts setRemote), its state and where it runs in the head,
+// and why it serves no phone while on. Then where it runs: this Mac or one connected host (panel.ts move; what the host
+// lacks listed, then nothing moved). Then the connection: the transport, its address and all that is its own (Tailscale:
+// the node's sign-in link, the tailnet login a phone needs), read-only; another transport would add its fields there. Then the paired devices, last seen, each revocable
+// (its sockets close at once); Add device in their head makes a one-time code (one try, five minutes) with the node's
+// address and a QR of both, and the phone types or scans it. The phone's side: pair.tsx.
 import { useEffect, useState } from 'react'
 
 import { useTick } from '../client/clock.ts'
-import { accessText, deviceWhere } from '../client/look.ts'
+import { accessBadge, deviceWhere } from '../client/look.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { Device } from '../serve/devices.ts'
@@ -17,6 +19,7 @@ import type { Issued } from '../serve/wire.ts'
 import { qr } from './qr.ts'
 import { Err, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { List, ListRow } from './ui/list.tsx'
+import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, Switch } from './ui/ui.tsx'
 
 type DevicesApi = {
@@ -92,33 +95,43 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
         await reload()
       })
       .then((ok) => !ok && setMoving(null))
+  const where = [...new Set(['local', ...hosts, at])]
   return (
     <>
       <p className="dim">{t('devices.intro')}</p>
+      <Sec
+        id="access"
+        title={t('devices.access')}
+        head={
+          <>
+            {st && <span className={`badge${st.on ? ' ok' : ''}`}>{accessBadge(st)}</span>}
+            <span className="grow" />
+            <Switch
+              name="remote-access"
+              aria-label={t('devices.access')}
+              checked={!!st?.on}
+              disabled={!st || acc.busy}
+              onChange={(e) => void acc.go(() => api.setOn(e.target.checked).then(setSt))}
+            />
+          </>
+        }
+      >
+        {st?.on && st.why && <Err e={t('devices.access.why', { why: st.why })} />}
+        <p className="dim small">{t('devices.access.note')}</p>
+        <Err e={acc.err} />
+      </Sec>
       {api.move && (
         <Sec
           id="where"
           title={t('devices.where')}
         >
-          <label className="dim small">
-            {t('devices.where.label')}{' '}
-            <select
-              name="remote-where"
-              aria-label={t('devices.where')}
-              value={at}
-              disabled={!st || mv.busy}
-              onChange={(e) => move(e.target.value)}
-            >
-              {[...new Set(['local', ...hosts, at])].map((h) => (
-                <option
-                  key={h}
-                  value={h}
-                >
-                  {deviceWhere(h)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Seg
+            name="remote-where"
+            label={t('devices.where')}
+            value={at}
+            options={where.map((h) => ({ value: h, label: deviceWhere(h), disabled: !st || mv.busy }))}
+            onChange={(h) => h !== at && move(h)}
+          />
           {mv.busy && moving && (
             <p className="dim small">
               <span className="spin" />
@@ -142,92 +155,80 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
           <Err e={mv.err} />
         </Sec>
       )}
-      <Sec
-        id="access"
-        title={t('devices.access')}
-        head={
-          <>
-            <span className="grow" />
-            <Switch
-              name="remote-access"
-              aria-label={t('devices.access')}
-              checked={!!st?.on}
-              disabled={!st || acc.busy}
-              onChange={(e) => void acc.go(() => api.setOn(e.target.checked).then(setSt))}
-            />
-          </>
-        }
-      >
-        {st && <p className="small">{accessText(st)}</p>}
-        {st?.on && st.why && <Err e={t('devices.access.why', { why: st.why })} />}
-        {st?.on && st.login && (
-          <div className="pair">
-            <Qr text={st.login} />
-            <div className="pair-text">
-              <p className="small">{t('devices.access.login')}</p>
-              <div className="mono pair-addr">{st.login}</div>
-            </div>
-          </div>
-        )}
-        <p className="dim small">{t('devices.access.note')}</p>
-        <Err e={acc.err} />
-      </Sec>
-      {st && !st.on ? (
-        <p className="dim small">{t('devices.access.pairOff')}</p>
-      ) : (
+      {st && (
         <Sec
-          id="pair"
-          title={t('devices.add')}
-          className={code ? 'pair-card on' : 'pair-card'}
+          id="connection"
+          title={t('devices.connection')}
+          head={<span className="badge">{t('devices.connection.tailscale')}</span>}
         >
-          {code ? (
+          <div className="mono pair-addr">{st.origin ?? t('devices.noAddress')}</div>
+          <p className="dim small">{t('devices.connection.note')}</p>
+          {st?.on && st.login && (
             <div className="pair">
-              {code.origin && <Qr text={pairUrl(code.origin, code.code)} />}
+              <Qr text={st.login} />
               <div className="pair-text">
-                <p className="dim small">{t('devices.step')}</p>
-                <div className="dim small mono">{t('devices.address')}</div>
-                <div className="mono pair-addr">{code.origin ?? t('devices.noAddress')}</div>
-                <div className="dim small mono">{t('devices.code')}</div>
-                <div
-                  className="mono pair-code"
-                  aria-label={t('devices.code')}
-                >
-                  {code.code.slice(0, 4)}-{code.code.slice(4)}
-                </div>
-                <span className={`badge ${left > 0 ? 'warn' : 'err'}`}>
-                  {left > 0 ? t('devices.left', { left: mmss(left) }) : t('devices.expired')}
-                </span>
-                {code.login && <div className="dim small">{t('devices.login', { login: code.login })}</div>}
+                <p className="small">{t('devices.access.login')}</p>
+                <div className="mono pair-addr">{st.login}</div>
               </div>
             </div>
-          ) : (
-            <p className="dim small">{t('devices.step')}</p>
           )}
-          <div className="row-actions">
-            <label className="dim small">
-              {t('devices.name')}{' '}
-              <input
-                name="device-name"
-                value={name}
-                maxLength={64}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-            <button
-              className={code ? '' : 'primary'}
-              disabled={s.busy}
-              onClick={() => void issue()}
-            >
-              {t(code ? 'devices.newCode' : 'devices.pair')}
-            </button>
-          </div>
-          <Err e={s.err} />
+          {code?.login && <p className="dim small">{t('devices.login', { login: code.login })}</p>}
         </Sec>
       )}
       <Sec
         id="paired"
         title={t('devices.paired')}
+        className={code ? 'pair-card on' : ''}
+        head={
+          <>
+            <span className="grow" />
+            <button
+              className="sm primary"
+              disabled={!st?.on || s.busy}
+              onClick={() => void issue()}
+            >
+              {t('devices.add')}
+            </button>
+          </>
+        }
       >
+        {st && !st.on && <p className="dim small">{t('devices.access.pairOff')}</p>}
+        {code && (
+          <div className="pair">
+            {code.origin && <Qr text={pairUrl(code.origin, code.code)} />}
+            <div className="pair-text">
+              <p className="dim small">{t('devices.step')}</p>
+              <div className="dim small mono">{t('devices.code')}</div>
+              <div
+                className="mono pair-code"
+                aria-label={t('devices.code')}
+              >
+                {code.code.slice(0, 4)}-{code.code.slice(4)}
+              </div>
+              <span className={`badge ${left > 0 ? 'warn' : 'err'}`}>
+                {left > 0 ? t('devices.left', { left: mmss(left) }) : t('devices.expired')}
+              </span>
+              <div className="row-actions">
+                <label className="dim small">
+                  {t('devices.name')}{' '}
+                  <input
+                    name="device-name"
+                    value={name}
+                    maxLength={64}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </label>
+                <button
+                  disabled={s.busy}
+                  onClick={() => void issue()}
+                >
+                  {t('devices.newCode')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        <Err e={s.err} />
         <Err
           e={err}
           retry={reload}

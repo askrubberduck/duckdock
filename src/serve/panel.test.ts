@@ -49,11 +49,10 @@ async function tests() {
     remoteOrigin: 'https://mac.example.ts.net',
     remoteLogin: 'me@example.com',
     remotePort: 7787,
-    labs: ['remote'],
   })
   writeFileSync(join(conf, 'trackers.json'), '{"jira":{"token":"t"}}')
   const { openDevices } = await import('./devices.ts')
-  const { plist, plistPath, unit, unitPath, setRemote, take, untake, kept } = await import('./remote-cli.ts')
+  const { plistPath, unitPath, setRemote, take, untake, kept } = await import('./remote-cli.ts')
   const { keepVapid, vapidSecret } = await import('./push.ts')
   const { panel, PANEL } = await import('./panel.ts')
   const { runFile } = await import('../hostd/proc.ts')
@@ -162,7 +161,7 @@ async function tests() {
     expect(box.bundle.ssh).toBe(OWN)
     expect(box.bundle.hosts).toEqual(['other'])
     expect(box.bundle.trackers).toContain('"token":"t"')
-    expect(box.bundle.prefs).toMatchObject({ remotePort: 7787, remoteNode: readRemote().name, labs: ['remote'] })
+    expect(box.bundle.prefs).toMatchObject({ remotePort: 7787, remoteNode: readRemote().name })
     expect(box.bundle.prefs.remoteOrigin).toBeUndefined()
     expect(existsSync(service())).toBe(false) // stopped here
     expect(readRemote().at).toBe('box')
@@ -320,102 +319,6 @@ async function tests() {
   // The remote lab, followed where the panel runs (followLabs): off, it stops remote access there, once it is sure and
   // for good; its devices stay, and a config that is not this machine's own touches nothing. Each step watches anew
   // where the old tests did; box's state and prefs.json carry over.
-  test('the remote lab follows prefs.json: off stops remote access where the panel runs, and only there', async () => {
-    const off = async () => {
-      for (const end = Date.now() + 5000; box.on && Date.now() < end;) await Bun.sleep(20)
-      return box.on
-    }
-    const status = () => box.calls.filter((c) => c === `${PANEL} remote status --json`).length
-    let stop = () => {}
-    try {
-      // Off at the start: no change event ever comes; access still stops.
-      writePrefs({ remoteAt: 'box', labs: [] })
-      box.on = true
-      stop = p.followLabs(() => {})
-      expect(await off()).toBe(false)
-      stop()
-      // Turned off at once, before the watch's first look (so its baseline): stopped too.
-      writePrefs({ labs: ['remote'] })
-      box.on = true
-      stop = p.followLabs(() => {})
-      writePrefs({ labs: [] })
-      expect(await off()).toBe(false)
-      stop()
-
-      // Turned off later: access stops, its devices stay; on again, nothing more.
-      writePrefs({ labs: ['remote', 'factory'] })
-      Object.assign(box, { on: true, devices: 'DEVICES' })
-      stop = p.followLabs(() => {})
-      await Bun.sleep(300) // the watch takes its first look at prefs.json: a write before it would be its baseline
-      writePrefs({ labs: ['factory'] })
-      expect(await off()).toBe(false)
-      expect(box.devices).toBe('DEVICES')
-      writePrefs({ labs: ['factory', 'remote'] })
-      box.on = true // the Devices switch on again
-      await Bun.sleep(600) // two of the watch's polls: the lab on stops nothing
-      expect(box.on).toBe(true)
-
-      // A status that answers after the lab and access came back on turns nothing off.
-      const late = Promise.withResolvers<void>()
-      box.hold = late.promise
-      const asked = box.calls.length
-      writePrefs({ labs: [] })
-      for (
-        const end = Date.now() + 5000;
-        !box.calls.slice(asked).includes(`${PANEL} remote status --json`) && Date.now() < end;
-      )
-        await Bun.sleep(20) // the switch-off asks the status, and waits
-      expect(box.calls.slice(asked)).toContain(`${PANEL} remote status --json`)
-      writePrefs({ labs: ['remote'] }) // the lab, then the Devices switch, on again
-      box.on = true
-      late.resolve() // the stale answer
-      await Bun.sleep(600)
-      expect([box.on, box.calls.slice(asked).includes(`${PANEL} remote disable --json`)]).toEqual([true, false])
-      stop()
-      box.hold = undefined
-
-      // A switch-off that fails is tried again until access is off.
-      Object.assign(box, { on: true, fail: 2 })
-      const log: string[] = []
-      stop = p.followLabs((s) => log.push(s), 100)
-      await Bun.sleep(300)
-      writePrefs({ labs: [] })
-      expect(await off()).toBe(false)
-      expect([box.fail, log.length]).toEqual([0, 2])
-      stop()
-
-      // A switch-off that fails after its watch stopped is not tried again.
-      const held = Promise.withResolvers<void>()
-      Object.assign(box, { on: true, fail: 1000, hold: held.promise }) // unreachable for good
-      const was = status()
-      stop = p.followLabs(() => {}, 50)
-      for (const end = Date.now() + 5000; status() === was && Date.now() < end;) await Bun.sleep(20)
-      expect(status()).toBe(was + 1) // asked, and held
-      stop()
-      held.resolve() // it fails now, past the stop
-      await Bun.sleep(100) // two retry periods: none must come
-      expect(status()).toBe(was + 1)
-      Object.assign(box, { fail: 0, on: false, hold: undefined })
-
-      // Off in another config leaves the service of this machine's own config: a test's serve read its temp prefs, saw
-      // the lab off, and booted out the human's own LaunchAgent.
-      const text = (process.platform === 'linux' ? unit : plist)(
-        ['duckdock', 'serve', '--remote'],
-        '/elsewhere/remote.log',
-      )
-      writeFileSync(service(), text)
-      writePrefs({ remoteAt: undefined, labs: [] })
-      stop = p.followLabs(() => {})
-      await Bun.sleep(800) // the start's switch-off and the watch's settle look
-      expect([readFileSync(service(), 'utf8'), (await p.status()).on]).toEqual([text, false])
-    } finally {
-      stop()
-      rmSync(service(), { force: true })
-      Object.assign(box, { fail: 0, on: false, hold: undefined })
-      writePrefs({ remoteAt: undefined, labs: ['remote'] })
-    }
-  }, 30_000)
-
   test('the node as remote status shows it: not signed in, its link; off stops its daemon', async () => {
     // Not the mock: real remote-cli with launchctl, systemctl and a tailscaled stand-in (its CLI under TS_BE_CLI).
     const m = join(home, 'machine'),

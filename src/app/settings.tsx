@@ -53,7 +53,7 @@ const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor']
 const DOCK = ['agents', 'models', 'env', 'permissions', 'factory', 'git'] as const
 const MORE = ['hub', 'board', 'mcp', 'kits', 'archive', 'devices'] as const
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay experimental (a lab), the rest beta.
-const BETA: readonly string[] = ['board', 'kits', 'archive']
+const BETA: readonly string[] = ['board', 'kits', 'archive', 'devices']
 const EXPERIMENTAL: readonly string[] = ['mcp']
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
@@ -63,7 +63,7 @@ const APP_LAYER: readonly Page['k'][] = ['factory']
 // Per-host pages in layout A: no host picker, every host a row (HostRows); APP_ROWS' app-layer form above them.
 const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'mcp', 'git']
 const APP_ROWS: readonly Page['k'][] = ['mcp', 'git']
-// Devices only with the "remote" lab on, Factory with the "factory" one, MCP Relay with the "mcp" one. A paired phone has
+// Factory only with the "factory" lab, MCP Relay with the "mcp" one. A paired phone has
 // every page but the Mac's own (its editor, archive, devices) and the hub's (serve --remote's REMOTE_DENIED); no form of
 // the app layer (dock.json is the Mac's file).
 const REMOTE_OFF: readonly PageK[] = ['editor', 'hub', 'archive', 'devices']
@@ -72,7 +72,6 @@ const shown = (ks: readonly PageK[]) =>
   ks.filter(
     (k) =>
       !(isRemote && REMOTE_OFF.includes(k))
-      && (k !== 'devices' || lab('remote'))
       && (k !== 'factory' || lab('factory'))
       && (k !== 'mcp' || lab('mcp'))
       && (!!state.hosts.length || (k !== 'models' && !PER_HOST.includes(k))),

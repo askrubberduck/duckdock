@@ -463,15 +463,10 @@ export const findingNote = (f: ChatReviewFinding) =>
       : ''
 
 // Remote access as the Devices screen says it: off, on without an address, on here, on another host; a host's name.
-export const accessText = ({ on, origin, at = 'local' }: RemoteStatus) =>
-  !on
-    ? t('devices.access.off')
-    : !origin
-      ? t('devices.access.onNoAddress')
-      : at === 'local'
-        ? t('devices.access.on', { origin })
-        : t('devices.access.onAt', { host: at, origin })
 export const deviceWhere = (h: string) => (h === 'local' ? t('devices.where.mac') : h)
+// Remote access's state in a word, with where the panel runs while on: the page's badge, the TUI's row.
+export const accessBadge = ({ on, at = 'local' }: RemoteStatus) =>
+  on ? t('devices.state.on', { where: deviceWhere(at) }) : t('devices.state.off')
 
 // Where a chat of workspace w on host from can be copied (move.ts copyChat), both frontends' host list. why: none can
 // (a folder outside git: no bundle to take; a project without an origin). Else every other host, with its project of

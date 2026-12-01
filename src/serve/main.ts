@@ -231,7 +231,6 @@ export async function main() {
   }
   const remotePanel = panel() // serve --remote's, wherever it runs
   life.add(client.on((u) => u.type === 'hosts' && remotePanel.follow(client.hosts(), (text) => console.error(text))))
-  life.add(remotePanel.followLabs((text) => console.error(`duckdock serve: ${text}`)))
   const alias = (a: string) => {
     if (!validAlias(a)) throw new Error(`invalid host alias ${JSON.stringify(a)}`)
   }
