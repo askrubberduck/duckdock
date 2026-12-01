@@ -23,17 +23,18 @@ export function watchFile(client: Client, host: string, ws: string, path: string
 }
 
 // A workspace's read in the hosts domain, one copy for both frontends: read as a reader shows it, again when a chat
-// there gives one of the events (at most once a second).
+// there gives one of the events (at most once a second). reading false: the value kept, no reads (a hidden reader).
 function useWsRead<K extends 'artifacts' | 'threads'>(
   client: Pick<Client, 'call' | 'on' | 'hosts'>,
   host: string | undefined,
   ws: Workspace | undefined,
   kind: K,
   on: readonly SessionEvent['type'][],
+  reading = true,
 ) {
   const id = host && ws ? ws.id : undefined
   useEffect(() => {
-    if (!host || !id) return
+    if (!host || !id || !reading) return
     let timer: ReturnType<typeof setTimeout> | undefined
     const read = () => void readHost(client.call, host, kind, { ws: id }).catch(() => {})
     read()
@@ -47,7 +48,7 @@ function useWsRead<K extends 'artifacts' | 'threads'>(
       timer ??= setTimeout(() => ((timer = undefined), read()), 1000)
     })
     return () => (off(), clearTimeout(timer))
-  }, [host, id])
+  }, [host, id, reading])
   return useDomainValue('hosts', (s) => (host && id ? s.by[host]?.reads[readKey(kind, { ws: id })] : undefined))
 }
 
@@ -56,8 +57,12 @@ export const useArtifacts = (client: Pick<Client, 'call' | 'on' | 'hosts'>, host
   useWsRead(client, host, ws, 'artifacts', ['artifact', 'turn_end'])
 // Its comment threads (artifact.threads): again on a message (a note's send), a tool's result (an artifact_reply) or a
 // turn's end there. The human's own note reads them at once (readThreads).
-export const useThreads = (client: Pick<Client, 'call' | 'on' | 'hosts'>, host?: string, ws?: Workspace) =>
-  useWsRead(client, host, ws, 'threads', ['user', 'tool_result', 'turn_end'])
+export const useThreads = (
+  client: Pick<Client, 'call' | 'on' | 'hosts'>,
+  host?: string,
+  ws?: Workspace,
+  reading?: boolean,
+) => useWsRead(client, host, ws, 'threads', ['user', 'tool_result', 'turn_end'], reading)
 export const readThreads = (call: Client['call'], host: string, ws: WorkspaceId) =>
   readHost(call, host, 'threads', { ws }).catch(() => {})
 // A file's threads: the open ones first, oldest first; and how many are open on each file.
