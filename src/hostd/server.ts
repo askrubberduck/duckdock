@@ -1460,6 +1460,7 @@ export async function startServer(
     'pr.ready': prs.ready,
     'pr.merge': prs.merge,
     'pr.checkLog': prs.checkLog,
+    'pr.rerun': prs.rerun,
     'settings.get': settings.get,
     // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
     'settings.setHost': (p) => {

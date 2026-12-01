@@ -267,7 +267,7 @@ test("a link (a check's) asks how to open it; with the prefs' openGitLinks on my
   writeFileSync(stub, `#!/bin/sh\necho "$1" >> "${opened}"\n`, { mode: 0o755 })
   opener.argv = (u) => [stub, String(u)]
   try {
-    const url = 'https://github.com/me/demo/pull/42/checks'
+    const url = 'https://github.com/me/demo/actions/runs/7042/job/8042' // the mock's test check: an Actions job
     let h = await onPr42('c')
     await h.until('the checks list', (s) => s.includes('Checks · #42'))
     await h.type('test')

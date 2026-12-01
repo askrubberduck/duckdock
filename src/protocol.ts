@@ -1061,6 +1061,47 @@ export interface PrCheck {
   startedAt?: string // ISO 8601
   completedAt?: string
   url?: string
+  actions?: true // a GitHub Actions job: it has a failed log (pr.checkLog) and reruns (pr.rerun)
+}
+
+// A GitHub Actions check's run and job, from its url github.com/<owner>/<repo>/actions/runs/<run>[/job/<job>]; an
+// Actions job id is its check run id. null: not an Actions check.
+export function actionsRun(url: string) {
+  const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/actions\/runs\/(\d+)(?:\/job\/(\d+))?/.exec(url)
+  return m ? { repo: m[1]!, run: m[2]!, ...(m[3] && { job: m[3] }) } : null
+}
+
+// A PR's checks in one word, as pr.list's `checks` (hostd) and a pr.view's verdict (the clients) read them: any failed,
+// else any running, else passed (skipped ones pass); none: null.
+export const checksSum = (cs: PrCheck[]): PullRequest['checks'] =>
+  !cs.length
+    ? null
+    : cs.some((c) => c.state === 'fail')
+      ? 'fail'
+      : cs.some((c) => c.state === 'pending')
+        ? 'pending'
+        : 'pass'
+
+// The checks a pr.rerun reruns (hostd's and the mock's): a job url, that job; a run url, that run's failed jobs; no
+// url, every failed Actions check.
+export function rerunPicks(checks: PrCheck[], url?: string): PrCheck[] {
+  if (!url) return checks.filter((c) => c.state === 'fail' && c.actions)
+  const a = actionsRun(url)
+  return !a
+    ? []
+    : checks.filter((c) => {
+        const b = c.url ? actionsRun(c.url) : null
+        return !!b && b.repo === a.repo && b.run === a.run && (a.job ? b.job === a.job : c.state === 'fail')
+      })
+}
+
+// A PR's comment or submitted review, as pr.view lists them (newest first). review: the review's verdict.
+export interface PrNote {
+  kind: 'comment' | 'review'
+  author: string // login
+  at: string // ISO 8601
+  body: string
+  review?: 'approved' | 'changes' | 'commented'
 }
 
 export interface FileContent {
@@ -3050,8 +3091,12 @@ interface Methods {
   // GH_TOKEN in the host env). Cached 60 s per project; refresh skips the cache. A failure (gh missing, not logged
   // in, not a GitHub repo) returns error and no prs.
   'pr.list': [ParamsOf['pr.list'], { prs: PullRequest[]; error?: string; fetchedAt: number }]
-  // One PR's body and its CI checks, from `gh pr view`. Cached as pr.list; a failure returns error.
-  'pr.view': [ParamsOf['pr.view'], { body: string; checks: PrCheck[]; error?: string; fetchedAt: number }]
+  // One PR's body, its CI checks, and its comments and reviews, from `gh pr view`. Cached as pr.list; a failure
+  // returns error. A check rerun (pr.rerun) reads pending until GitHub starts its new attempt.
+  'pr.view': [
+    ParamsOf['pr.view'],
+    { body: string; checks: PrCheck[]; notes: PrNote[]; error?: string; fetchedAt: number },
+  ]
   // `gh pr ready`: a draft PR marked ready for review. Drops the project's cached listing and view.
   'pr.ready': [ParamsOf['pr.ready'], Record<string, never>]
   // `gh pr merge --squash`: an open PR squash-merged (its branch kept). Drops the caches as pr.ready.
@@ -3059,6 +3104,9 @@ interface Methods {
   // A failed GitHub Actions check's log tail: the last lines of `gh run view --log-failed`, by its check url
   // (…/actions/runs/<run>[/job/<job>]). Any other url, or no failed log, throws.
   'pr.checkLog': [ParamsOf['pr.checkLog'], { tail: string }]
+  // `gh run rerun`: a GitHub Actions check run again, by its url (its job, or its whole run's failed jobs); no url:
+  // the failed jobs of every run among the PR's failed checks. Drops the caches as pr.ready.
+  'pr.rerun': [ParamsOf['pr.rerun'], Record<string, never>]
   'settings.get': [ParamsOf['settings.get'], SettingsView]
   // JSON merge patch: null deletes a key. Returns the new host settings.
   'settings.setHost': [ParamsOf['settings.setHost'], HostSettings]

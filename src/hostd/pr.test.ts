@@ -547,7 +547,7 @@ test('autoArchiveOnMerge with no client listing PRs: hostd polls; a gh failure i
   }
 })
 
-test('pr.view: body and checks (runs and statuses: state, times, link), cached as pr.list; pr.ready and pr.merge run gh and drop the caches', async () => {
+test('pr.view: body, checks (runs and statuses: state, times, link, Actions) and notes, cached as pr.list; pr.ready and pr.merge run gh and drop the caches', async () => {
   const src = await mainRepo()
   const log = await gh({
     open: [ghPr(8, 'feat-b', 'main', { isDraft: true })],
@@ -579,6 +579,7 @@ test('pr.view: body and checks (runs and statuses: state, times, link), cached a
             conclusion: 'FAILURE',
             startedAt: '2026-10-01T00:00:00Z',
             completedAt: '2026-10-01T00:00:06Z',
+            detailsUrl: 'https://github.com/o/r/actions/runs/11/job/22',
           },
           { __typename: 'CheckRun', name: 'deploy', status: 'COMPLETED', conclusion: 'SKIPPED' },
           { __typename: 'StatusContext', context: 'ci/legacy', state: 'PENDING', targetUrl: 'https://ci/2' },
@@ -589,6 +590,14 @@ test('pr.view: body and checks (runs and statuses: state, times, link), cached a
             conclusion: 'SUCCESS',
             detailsUrl: 'javascript:alert(1)',
           },
+        ],
+        // listed oldest first, as gh does
+        comments: [{ author: { login: 'ann' }, body: 'Looks close.', createdAt: '2026-10-01T00:05:00Z' }],
+        reviews: [
+          { author: { login: 'bob' }, body: '', state: 'APPROVED', submittedAt: '2026-10-01T00:10:00Z' },
+          { author: { login: 'dan' }, body: 'Moot now.', state: 'DISMISSED', submittedAt: '2026-10-01T00:12:00Z' },
+          { author: { login: 'cat' }, body: '', state: 'COMMENTED', submittedAt: '2026-10-01T00:20:00Z' }, // a thread's
+          { author: { login: 'eve' }, body: 'Draft.', state: 'PENDING', submittedAt: null },
         ],
       },
     },
@@ -607,12 +616,24 @@ test('pr.view: body and checks (runs and statuses: state, times, link), cached a
       url: 'https://ci/1',
     },
     { name: 'lint', state: 'pending', startedAt: '2026-10-01T00:00:00Z' },
-    { name: 'e2e', state: 'fail', startedAt: '2026-10-01T00:00:00Z', completedAt: '2026-10-01T00:00:06Z' },
+    {
+      name: 'e2e',
+      state: 'fail',
+      startedAt: '2026-10-01T00:00:00Z',
+      completedAt: '2026-10-01T00:00:06Z',
+      url: 'https://github.com/o/r/actions/runs/11/job/22',
+      actions: true,
+    },
     { name: 'deploy', state: 'skipped' },
     { name: 'ci/legacy', state: 'pending', url: 'https://ci/2' },
     { name: 'odd', state: 'pass' }, // only http(s) links are kept
   ])
-  expect(log()).toEqual([['pr', 'view', '8', '--json', 'body,statusCheckRollup']])
+  // pending, dismissed and a thread's bodiless review drop; newest first
+  expect(v.notes).toEqual([
+    { kind: 'review', author: 'bob', at: '2026-10-01T00:10:00Z', body: '', review: 'approved' },
+    { kind: 'comment', author: 'ann', at: '2026-10-01T00:05:00Z', body: 'Looks close.' },
+  ])
+  expect(log()).toEqual([['pr', 'view', '8', '--json', 'body,statusCheckRollup,comments,reviews']])
   await call('pr.view', { project: p.id, number: 8 })
   expect(log().length).toBe(1) // cached
   await call('pr.list', { project: p.id })
@@ -632,6 +653,7 @@ test('pr.view: body and checks (runs and statuses: state, times, link), cached a
   expect(await call('pr.view', { project: p.id, number: 99 })).toMatchObject({
     body: '',
     checks: [],
+    notes: [],
     error: 'no pull requests found for 99',
   })
   await expect(call('pr.ready', { project: p.id, number: 99 })).rejects.toThrow('no pull requests found for 99')
@@ -657,6 +679,76 @@ test("pr.checkLog: the last 8 lines of gh run view --log-failed, by the check's 
   await expect(call('pr.checkLog', { project: p.id, url: 'https://ci/1' })).rejects.toThrow(
     'not a GitHub Actions check',
   )
+})
+
+test("pr.rerun: gh run rerun by the check's job or run url, else each failed Actions run once; a rerun check reads pending until GitHub starts it", async () => {
+  const src = await mainRepo()
+  const run = (name: string, conclusion: string, url: string, startedAt = '2026-10-01T00:00:00Z') => ({
+    __typename: 'CheckRun',
+    name,
+    status: 'COMPLETED',
+    conclusion,
+    startedAt,
+    completedAt: '2026-10-01T00:01:00Z',
+    detailsUrl: url,
+  })
+  // two jobs named unit, in runs 11 and 12; rerunFail: gh refuses those runs
+  const checks = (unitStart?: string, rerunFail: string[] = []) => ({
+    rerunFail,
+    view: {
+      8: {
+        body: '',
+        statusCheckRollup: [
+          run('unit', 'FAILURE', 'https://github.com/o/r/actions/runs/11/job/22', unitStart),
+          run('lint', 'FAILURE', 'https://github.com/o/r/actions/runs/11/job/23'),
+          run('e2e', 'FAILURE', 'https://github.com/o/r/actions/runs/12/job/31'),
+          run('unit', 'FAILURE', 'https://github.com/o/r/actions/runs/12/job/32'),
+          run('build', 'SUCCESS', 'https://github.com/o/r/actions/runs/11/job/24'),
+          run('ext', 'FAILURE', 'https://ci/1'),
+        ],
+      },
+    },
+  })
+  const log = await gh(checks())
+  const { call } = await hostd()
+  const p = await call<Project>('project.add', { path: src })
+  const states = async (refresh?: boolean) =>
+    (await call<Result<'pr.view'>>('pr.view', { project: p.id, number: 8, refresh })).checks.map((c) => c.state)
+  const reruns = () => log().filter((a) => a[0] === 'run' && a[1] === 'rerun')
+  const fixture = (o: object) => writeFileSync(process.env.FAKE_GH_PRS!, JSON.stringify(o))
+
+  // a job: only that job, not the other run's unit
+  await call('pr.rerun', { project: p.id, number: 8, url: 'https://github.com/o/r/actions/runs/11/job/22' })
+  expect(reruns()).toEqual([['run', 'rerun', '--job', '22', '-R', 'o/r']])
+  expect(await states()).toEqual(['pending', 'fail', 'fail', 'fail', 'pass', 'fail']) // gh still shows the old attempt
+  // a run: its failed jobs
+  await call('pr.rerun', { project: p.id, number: 8, url: 'https://github.com/o/r/actions/runs/11' })
+  expect(reruns().at(-1)).toEqual(['run', 'rerun', '11', '--failed', '-R', 'o/r'])
+  expect(await states()).toEqual(['pending', 'pending', 'fail', 'fail', 'pass', 'fail'])
+  await expect(call('pr.rerun', { project: p.id, number: 8, url: 'https://ci/1' })).rejects.toThrow(
+    'not a GitHub Actions check',
+  )
+
+  // every failed run once; run 12 refused: run 11's jobs still read pending, run 12's fail
+  fixture(checks(undefined, ['12']))
+  let n = reruns().length
+  await expect(call('pr.rerun', { project: p.id, number: 8 })).rejects.toThrow('run 12 cannot be rerun')
+  expect(reruns().slice(n)).toEqual([
+    ['run', 'rerun', '11', '--failed', '-R', 'o/r'],
+    ['run', 'rerun', '12', '--failed', '-R', 'o/r'],
+  ])
+  expect(await states()).toEqual(['pending', 'pending', 'fail', 'fail', 'pass', 'fail'])
+  fixture(checks())
+  n = reruns().length
+  await call('pr.rerun', { project: p.id, number: 8 })
+  expect(reruns().slice(n)).toEqual([
+    ['run', 'rerun', '11', '--failed', '-R', 'o/r'],
+    ['run', 'rerun', '12', '--failed', '-R', 'o/r'],
+  ])
+  expect(await states()).toEqual(['pending', 'pending', 'pending', 'pending', 'pass', 'fail'])
+  // run 11's unit started its new attempt and failed: its real state
+  fixture(checks('2026-10-01T00:30:00Z'))
+  expect((await states(true))[0]).toBe('fail')
 })
 
 test("workspace.diff base: vs where HEAD left a stack's lower branch or the default branch; uncommitted work counts", async () => {

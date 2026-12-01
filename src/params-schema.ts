@@ -611,6 +611,7 @@ export const PARAMS = {
   'pr.ready': P({ ...project, number: posInt }),
   'pr.merge': P({ ...project, number: posInt }),
   'pr.checkLog': P({ ...project, url: str }),
+  'pr.rerun': P({ ...project, number: posInt, url: str.optional() }),
   'settings.get': P({ project: projectId.optional() }),
   'settings.setHost': P({ patch: z.unknown() }),
   'settings.dock': P({ dock: dockSettings }),

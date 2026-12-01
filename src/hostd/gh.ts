@@ -1,8 +1,17 @@
 // GitHub through the host's `gh`: its own login, or GH_TOKEN in the host env. No token is read or sent here.
 import { homedir } from 'node:os'
 
-import { gh as GH, type GhCheck, type GhPr, type GhReviews } from '../external-schema.ts'
-import { type FactoryReview, HostError, type PrCheck, type PullRequest, type Result } from '../protocol.ts'
+import { gh as GH, type GhCheck, type GhPr, type GhReviews, type GhView } from '../external-schema.ts'
+import {
+  actionsRun,
+  checksSum,
+  type FactoryReview,
+  HostError,
+  type PrCheck,
+  type PrNote,
+  type PullRequest,
+  type Result,
+} from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { unattended } from './checkpoints.ts'
 import { checkBranch, git, hasRef, tryGit } from './git.ts'
@@ -36,12 +45,6 @@ export async function gh(
 
 // statusCheckRollup holds CheckRuns (status, conclusion) and StatusContexts (state).
 const FAILED = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'])
-function checksOf(rollup: GhCheck[] | null | undefined): PullRequest['checks'] {
-  if (!rollup?.length) return null
-  const s = rollup.map((c) => c.state ?? (c.status && c.status !== 'COMPLETED' ? 'PENDING' : (c.conclusion ?? '')))
-  if (s.some((x) => FAILED.has(x))) return 'fail'
-  return s.some((x) => x === 'PENDING' || x === 'EXPECTED') ? 'pending' : 'pass'
-}
 
 // Links from GitHub go to a browser: http(s) only.
 const web = (u: unknown) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : undefined)
@@ -65,8 +68,33 @@ export function checkList(rollup: GhCheck[] | null | undefined): PrCheck[] {
       ...(c.startedAt && { startedAt: c.startedAt }),
       ...(c.completedAt && !c.completedAt.startsWith('0001') && { completedAt: c.completedAt }),
       ...(url && { url }),
+      ...(url && actionsRun(url) && { actions: true as const }),
     }
   })
+}
+
+// A PR's comments and submitted reviews, newest first. Pending and dismissed reviews drop, and so do bodiless
+// COMMENTED reviews: GitHub makes one for each inline thread, and the thread is not a note.
+const NOTE: Record<string, PrNote['review']> = {
+  APPROVED: 'approved',
+  CHANGES_REQUESTED: 'changes',
+  COMMENTED: 'commented',
+}
+function noteList(j: GhView): PrNote[] {
+  return [
+    ...(j.comments ?? []).map((c): PrNote => ({
+      kind: 'comment',
+      author: c.author?.login ?? '',
+      at: c.createdAt ?? '',
+      body: c.body ?? '',
+    })),
+    ...(j.reviews ?? []).flatMap((r): PrNote[] => {
+      const review = NOTE[r.state ?? '']
+      return review && (review !== 'commented' || r.body?.trim())
+        ? [{ kind: 'review', author: r.author?.login ?? '', at: r.submittedAt ?? '', body: r.body ?? '', review }]
+        : []
+    }),
+  ].sort((a, b) => b.at.localeCompare(a.at))
 }
 
 // Repos outside any project: gh runs in the home dir. A clone or a push may take long, and never prompts.
@@ -127,17 +155,17 @@ export async function repoCreate(env: Record<string, string>, repo: string, dir:
 export async function viewPr(cwd: string, n: number, env: Record<string, string>) {
   const j = parse(
     GH.view,
-    JSON.parse(await gh(cwd, ['pr', 'view', String(n), '--json', 'body,statusCheckRollup'], env)),
+    JSON.parse(await gh(cwd, ['pr', 'view', String(n), '--json', 'body,statusCheckRollup,comments,reviews'], env)),
     'gh pr view',
   )
-  return { body: j.body ?? '', checks: checkList(j.statusCheckRollup) }
+  return { body: j.body ?? '', checks: checkList(j.statusCheckRollup), notes: noteList(j) }
 }
 
 // The last 8 lines of a failed Actions check's log; url: its detailsUrl, github.com/<owner>/<repo>/actions/runs/<run>[/job/<job>].
 export async function checkLog(cwd: string, url: string, env: Record<string, string>) {
-  const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/actions\/runs\/(\d+)(?:\/job\/(\d+))?/.exec(url)
-  if (!m) throw new Error('not a GitHub Actions check')
-  const out = await gh(cwd, ['run', 'view', ...(m[3] ? ['--job', m[3]] : [m[2]!]), '-R', m[1]!, '--log-failed'], env)
+  const a = actionsRun(url)
+  if (!a) throw new Error('not a GitHub Actions check')
+  const out = await gh(cwd, ['run', 'view', ...(a.job ? ['--job', a.job] : [a.run]), '-R', a.repo, '--log-failed'], env)
   const tail = out
     .split('\n')
     .filter((l) => l.trim())
@@ -145,6 +173,13 @@ export async function checkLog(cwd: string, url: string, env: Record<string, str
     .join('\n')
   if (!tail) throw new Error('gh printed no failed log')
   return tail
+}
+
+// An Actions check run again: its job, or, by a run url, its run's failed jobs.
+export async function rerunCheck(cwd: string, url: string, env: Record<string, string>) {
+  const a = actionsRun(url)
+  if (!a) throw new Error('not a GitHub Actions check')
+  await gh(cwd, ['run', 'rerun', ...(a.job ? ['--job', a.job] : [a.run, '--failed']), '-R', a.repo], env)
 }
 
 // A PR's reviews and their threads (the first comment's review owns a thread), as factory.reviews' rounds less their
@@ -255,7 +290,7 @@ const toPr = (j: GhPr, state: PullRequest['state']): PullRequest => ({
   draft: !!j.isDraft,
   crossRepo: !!j.isCrossRepository,
   review: REVIEW[j.reviewDecision ?? ''] ?? null,
-  checks: checksOf(j.statusCheckRollup),
+  checks: checksSum(checkList(j.statusCheckRollup)),
   mergeable: MERGE[j.mergeStateStatus ?? ''] ?? 'unknown',
   updatedAt: j.updatedAt ?? '',
   ...(j.mergedAt && { mergedAt: j.mergedAt }),
