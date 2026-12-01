@@ -62,7 +62,7 @@ import { copyIgnored, inside } from './settings.ts'
 import { repoDir } from './views.ts'
 
 const MAX_FILES = 20000
-const MAX_READ = 1 << 20
+export const MAX_READ = 1 << 20
 const MAX_DIRS = 500
 const TCC_DIRS = new Set(['Desktop', 'Documents', 'Downloads', 'Library', 'Movies', 'Music', 'Pictures'])
 

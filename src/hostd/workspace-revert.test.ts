@@ -1,5 +1,5 @@
 // workspace.revert: a path of a workspace's diff put back as its base has it, through git, never over what git
-// ignores or through a link; and the diff's revertable marks that say which.
+// ignores or through a link; and the diff's revertable marks that say which. workspace.blob: a file of a diff's side.
 import { afterEach, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -377,4 +377,37 @@ test('workspace.revert: a rename whose restore fails midway is put back as it wa
   ]).toEqual(['old\n', false])
   expect((await git(w.dir, ['status', '--porcelain'])).trim()).toBe('R  z-old -> a-new')
   expect(String(e)).toContain('smudge filter bad failed; nothing reverted')
+})
+
+// The lines around a change (file-view.html 4): a diff names its two trees, and workspace.blob reads a file of either,
+// whole; a working tree's side is its snapshot. A path into .git or out of the workspace, or a ref, is refused.
+test('workspace.diff names its trees; workspace.blob reads a file of each side, never .git or outside', async () => {
+  const { src } = await prOrigin()
+  await gh(PR_VIEWS)
+  const { call } = await hostd()
+  const p = await call<Project>('project.add', { path: src })
+  const w = await call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', pr: 7 })
+  const blob = (tree: string, path: string) =>
+    call<Result<'workspace.blob'>>('workspace.blob', { id: w.id, tree, path })
+  writeFileSync(join(w.dir, 'README.md'), 'changed\n')
+  writeFileSync(join(w.dir, 'bin.dat'), Buffer.from([0, 1, 2]))
+  renameSync(join(w.dir, 'a.txt'), join(w.dir, 'moved.txt')) // a rename: its old side read at its old path
+  const { sides, stat } = await call<Result<'workspace.diff'>>('workspace.diff', { id: w.id })
+  expect(stat.find((x) => x.path === 'moved.txt')?.from).toBe('a.txt')
+  expect((await blob(sides!.from, 'a.txt')).text).toBe('a.txt\n')
+  expect([(await blob(sides!.from, 'README.md')).text, (await blob(sides!.to, 'README.md')).text]).toEqual([
+    'hi\n',
+    'changed\n',
+  ])
+  expect((await blob(sides!.to, 'bin.dat')).text).toBeNull()
+  // one commit's diff: its parent's tree and its own
+  await git(w.dir, ['add', 'README.md'])
+  await commit(w.dir, 'readme')
+  const sha = (await git(w.dir, ['rev-parse', 'HEAD'])).trim()
+  const one = await call<Result<'workspace.diff'>>('workspace.diff', { id: w.id, commit: sha })
+  expect((await blob(one.sides!.to, 'README.md')).text).toBe('changed\n')
+  await expect(blob(sides!.to, 'nope.txt')).rejects.toThrow('no file nope.txt')
+  for (const path of ['.git/config', '../outside', '/etc/hosts'])
+    await expect(blob(sides!.to, path)).rejects.toThrow('path must be relative to the workspace, outside .git')
+  await expect(blob('HEAD', 'README.md')).rejects.toThrow('a git object id in hex')
 })

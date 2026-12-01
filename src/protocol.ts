@@ -164,6 +164,12 @@ export interface DiffStat {
   revertable?: boolean // workspace.diff's branch view: workspace.revert takes it (a rename: both paths)
   cut?: boolean // too large to send: its part of the patch is the header alone, no hunks (hostd limits.ts diffFileBytes)
 }
+// The two trees a workspace.diff compared (a working tree's: its snapshot): workspace.blob reads a file of either, to
+// show the lines around a change.
+export interface DiffSides {
+  from: string
+  to: string
+}
 // A commit workspace.diff lists and takes (commit); at: its commit time, ms.
 export interface DiffCommit {
   sha: string
@@ -2795,8 +2801,10 @@ interface Methods {
   // newest first, at most 50 (on the base branch itself: its last 20).
   'workspace.diff': [
     ParamsOf['workspace.diff'],
-    { patch: string; stat: DiffStat[]; at?: DiffAt; commits: DiffCommit[] },
+    { patch: string; stat: DiffStat[]; at?: DiffAt; sides?: DiffSides; commits: DiffCommit[] },
   ]
+  // A file of a diff's side (DiffSides: a tree), whole: its text; null when binary or past workspace.read's 1 MB.
+  'workspace.blob': [ParamsOf['workspace.blob'], { text: string | null }]
   // One path of a branch diff back to how it is at the same base, through git restore: written, or removed when
   // the base lacks it; a rename's from goes back with it, in the same restore. Only a path git tracks, or one only
   // the base has with nothing on disk there; never untracked or ignored files, directories or submodules. at: the

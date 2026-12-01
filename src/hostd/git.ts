@@ -169,8 +169,13 @@ export async function checkpoint(
 const empty = { patch: '', stat: [] as DiffStat[] }
 
 export async function diffRange(dir: string, from: string, to: string) {
-  // One run: the numstat, an empty field, then the patch (-z leaves the patch as it is).
-  const out = await git(dir, ['diff', '-M', '--no-ext-diff', '--numstat', '-z', '--patch', from, to])
+  // One run: the numstat, an empty field, then the patch (-z leaves the patch as it is). Beside it, the two trees
+  // (protocol.ts DiffSides): workspace.blob reads the lines around a change from them.
+  const [out, trees] = await Promise.all([
+    git(dir, ['diff', '-M', '--no-ext-diff', '--numstat', '-z', '--patch', from, to]),
+    tryGit(dir, ['rev-parse', `${from}^{tree}`, `${to}^{tree}`]),
+  ])
+  const [tf, tt] = trees?.split('\n') ?? []
   // -z: "added\tremoved\tpath\0", or for a rename "added\tremoved\t\0old\0new\0"; stat names the new path. No path is
   // empty, so the first "\0\0" ends the numstat.
   const at = out.indexOf('\0\0'),
@@ -197,7 +202,7 @@ export async function diffRange(dir: string, from: string, to: string) {
       if (stat[i]) stat[i]!.cut = true
       return p.slice(0, at)
     })
-  return { patch: parts.join(''), stat }
+  return { patch: parts.join(''), stat, ...(tf && tt && { sides: { from: tf, to: tt } }) }
 }
 
 // base vs current state, including untracked files.

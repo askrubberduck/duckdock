@@ -30,6 +30,7 @@ import {
 } from './git.ts'
 import { capRedacted } from './redact.ts'
 import { ref } from './sessions-turns.ts'
+import { MAX_READ } from './sessions-workspaces.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 // Workspace.diff is taken this long after an ask for it; asks meanwhile ride along (a burst of turn ends: one look).
@@ -396,6 +397,21 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
         }
         return {}
       })
+    },
+    // A file of a diff's side, whole (protocol.ts workspace.blob): the lines around a change. The tree is one that
+    // workspace.diff named; the path is checked as workspace.revert's, so no .git and nothing outside.
+    async workspaceBlob(p: Params<'workspace.blob'>): Promise<Result<'workspace.blob'>> {
+      if (!revertPath(p.path)) throw new Error('path must be relative to the workspace, outside .git')
+      const w = mods().mustWs(p.id)
+      mods().holdsHome(w)
+      const dir = mods().dirOf(w),
+        spec = `${p.tree}:${p.path}`
+      if ((await tryGit(dir, ['cat-file', '-t', spec])) !== 'blob')
+        throw new Error(`no file ${p.path} in ${p.tree.slice(0, 7)}`)
+      if (Number(await tryGit(dir, ['cat-file', '-s', spec])) > MAX_READ) return { text: null }
+      // as the patch shows it: a textconv driver's text (a .docx as words), else the bytes
+      const text = await git(dir, ['cat-file', '--textconv', spec])
+      return { text: text.includes('\0') ? null : text }
     },
   }
   return {
