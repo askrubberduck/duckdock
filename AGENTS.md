@@ -144,6 +144,22 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
   Do not revert.
 - Agents that work in parallel get disjoint files. Merge their work one at a time.
 
+## Stacked PRs
+
+- A PR that needs another open PR goes on top of it in a GitHub stack. Do not wait for the merge, and do not put
+  both steps in one branch. Independent PRs never go into a stack.
+- Use `gh stack` (`gh extension install github/gh-stack`). Each layer is one branch `duckdock/<name>`.
+- Start with `gh stack init --base main duckdock/<a>`. Add each next layer with `gh stack add duckdock/<b>`.
+- `gh stack submit` opens the PRs with the right bases. Each PR body follows "Commits and PRs".
+- Each layer is one step: its own review and its zones' tests, as in "Refactors and merges".
+- After you change a lower layer, run `gh stack rebase`, then `gh stack push`. Never rebase a layer by hand.
+- Merge the whole stack at one time, never layer by layer: `gh stack merge --squash --yes <top PR>`. Each layer
+  lands as its own squash commit. First wait for a green CI on every layer.
+- "PR, мёрж" on a stack means this whole-stack merge.
+- GitHub does not let a bypass merge a whole stack. If the ruleset refuses the merge, post to the feed and tell the
+  human. Do not merge the layers one by one.
+- After the merge, run `gh stack sync --prune`. It deletes the merged branches.
+
 ## Commits and PRs
 
 - A subject is an Angular conventional commit, as in the org's other repos: `type(scope): summary`. Write it
