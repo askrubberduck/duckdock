@@ -166,3 +166,31 @@ test('the main area shows the selected file tab only', () => {
   expect(html).toContain('two.md')
   expect(html).not.toContain('one.md')
 })
+
+// A file the human's message tagged (refsIn, as hostd read it) links to its main-area tab (OpenArtifact, acts/tabs.ts
+// openFile); a tag that names nothing stays text.
+test("the human's message links its tagged file to the file's tab", async () => {
+  mockLimits.speed = 50
+  const c = createMockClient()
+  connect(c)
+  const session = asSessionId('a3f9')
+  await c.call('local', 'session.send', { session, text: 'read @src/log.ts and @zz' })
+  const e = await until(
+    async () =>
+      (await c.call('local', 'session.events', { session, since: 0 })).find(
+        (x): x is SessionEvent & { type: 'user' } => x.type === 'user' && x.text.includes('@src/log.ts'),
+      ),
+    10_000,
+    'the message',
+  )
+  const html = renderToStaticMarkup(
+    <OpenArtifact.Provider value={() => {}}>
+      <ItemView
+        i={{ k: 'user', seq: e.seq, e }}
+        running={false}
+      />
+    </OpenArtifact.Provider>,
+  )
+  expect(html).toContain('<a class="tk" href="#">@src/log.ts</a>')
+  expect(html).not.toContain('@zz</a>')
+}, 15_000)

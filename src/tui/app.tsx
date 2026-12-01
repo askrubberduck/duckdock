@@ -5,6 +5,7 @@ import { useSyncExternalStore, useMemo, useEffect } from 'react'
 
 import { archiveRoot, type ArchiveRunner } from '../client/archive-run.ts'
 import { useArtifacts } from '../client/artifacts.ts'
+import { sentRefs } from '../client/complete.ts'
 import { journal } from '../client/decisions.ts'
 import { kitSource } from '../client/kit-look.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
@@ -20,6 +21,7 @@ import {
   dockHub,
   notify,
   notifyAct,
+  key,
   type ChatPlace,
 } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
@@ -163,7 +165,15 @@ export function App({ deps }: { deps: AppDeps }) {
   const links = useLinks({
     cur: nav.cur,
     setPop: nav.setPop,
-    late: { showTicket: (k, origin) => void run(tk.showTicket(k, origin)) },
+    late: {
+      showTicket: (k, origin) => void run(tk.showTicket(k, origin)),
+      openTag: (tag) => {
+        const c = nav.cur,
+          r = c && sentRefs(tag, c.session.id)[0]
+        if (r?.kind === 'chat') nav.pickChat(key(c!.host.name, r.ref))
+        else if (r?.kind === 'file') artView.show(r.ref)
+      },
+    },
   })
   useScriptPorts(notifyAct, (url, host) => links.openLink(url, 'host', host)) // a script began to listen
   usePorts(nav.cur?.host.name, nav.cur?.session.workspace.id) // the open chat's host's: the palette's items render with them
@@ -353,6 +363,7 @@ export function App({ deps }: { deps: AppDeps }) {
     client,
     cur,
     on: loadout.artsLab,
+    focusOn: nav.focusOn,
     pickChat,
     quoteIn: comp.quoteIn,
     openLink: links.openLink,

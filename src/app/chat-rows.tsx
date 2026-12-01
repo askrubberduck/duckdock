@@ -5,6 +5,7 @@ import { createContext, type CSSProperties, type ReactNode, useContext, useMemo,
 
 import { artName } from '../client/artifacts.ts'
 import { type BoardSay, fromOf, quoteOf, who } from '../client/board.ts'
+import { sentRefs } from '../client/complete.ts'
 import {
   ctxSize,
   FINDING_GLYPH,
@@ -48,7 +49,6 @@ import {
   key,
   report,
   sessionOf,
-  state,
   summary,
   taskRuns,
   type Key,
@@ -74,8 +74,6 @@ import {
 } from '../client/transcript.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
-  chatNames,
-  tagWords,
   type AgentKind,
   type FactoryItem,
   type Review,
@@ -1043,34 +1041,30 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
     ),
   )
 
-// The human's text: an @ tag of a chat links to it (tagWords, a name of chatNames over the chats of the message's
-// project on its host, which a Link opens), a ticket key as TicketText.
+// The human's text: the tags hostd read (sentRefs) link, a chat by Link, a file by OpenArtifact (its main-area tab);
+// a ticket key as TicketText.
 function TagText({ s, session, link }: { s: string; session: SessionId; link?: Link }) {
-  const h = s.includes('@') ? state.hosts.find((x) => x.sessions.some((c) => c.id === session)) : undefined,
-    project = h?.sessions.find((c) => c.id === session)!.workspace.projectId
-  if (!h) return <TicketText s={s} />
-  const names = chatNames(h.sessions.filter((c) => c.workspace.projectId === project))
+  const openFile = useContext(OpenArtifact)
   const out: ReactNode[] = []
   let at = 0
-  for (const m of tagWords(s)) {
-    const id = m[1] && names.get(m[1]),
-      open = id && link?.(id).open
+  for (const r of sentRefs(s, session)) {
+    const open = r.kind === 'chat' ? link?.(r.ref).open : openFile && (() => openFile({ path: r.ref }))
     if (!open) continue
     out.push(
       <TicketText
-        key={at}
-        s={s.slice(at, m.index)}
+        key={`t${at}`}
+        s={s.slice(at, r.from)}
       />,
       <a
-        key={m.index}
+        key={r.from}
         className="tk"
         href="#"
         onClick={(e) => (e.preventDefault(), e.stopPropagation(), open())}
       >
-        {m[0]}
+        {s.slice(r.from, r.to)}
       </a>,
     )
-    at = m.index + m[0].length
+    at = r.to
   }
   return at ? (
     <>

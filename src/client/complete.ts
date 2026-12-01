@@ -3,9 +3,19 @@
 import { useEffect } from 'react'
 
 import { t } from '../i18n/index.ts'
-import { chatNames, fileTagsIn, refNames, refsIn, type BoardChat, type Session, type WorkspaceId } from '../protocol.ts'
+import {
+  chatNames,
+  fileTagsIn,
+  refNames,
+  refsIn,
+  type BoardChat,
+  type MessageRef,
+  type Session,
+  type SessionId,
+  type WorkspaceId,
+} from '../protocol.ts'
 import { duckLabel } from './ducks.ts'
-import { peekTickets, readHost, readKey, useDomainValue } from './scope.ts'
+import { peekTickets, readHost, readKey, scope, useDomainValue } from './scope.ts'
 import { state } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -111,4 +121,22 @@ export function useMentions(call: Client['call'], host: string | undefined, s: S
     files: files ?? [],
     tickets: (origin && peekTickets(origin)?.tickets) || [],
   } satisfies MentionSrc
+}
+
+// The links of a message that chat sent: the tags hostd read (refsIn over refNames, the origin's chats on other hosts
+// as last read) that open here, a chat of its host or a file of its workspace (its path without ./). None in a slash
+// command (hostd reads none). A ticket key links as TicketText.
+export function sentRefs(text: string, session: SessionId): MessageRef[] {
+  if (!text.includes('@') || text.startsWith('/')) return []
+  const h = state.hosts.find((x) => x.sessions.some((c) => c.id === session))
+  const project = h?.sessions.find((c) => c.id === session)!.workspace.projectId
+  if (!h || !project) return []
+  const remote = scope.read('hosts').by[h.name]?.reads[readKey('remote', { project })]?.v ?? []
+  return refsIn(text, refNames(h.sessions, remote, session, project)).flatMap((r): MessageRef[] =>
+    r.kind === 'file'
+      ? [{ ...r, ref: r.ref.replace(/^\.\//, '') }]
+      : r.kind === 'chat' && h.sessions.some((c) => c.id === r.ref)
+        ? [r]
+        : [],
+  )
 }
