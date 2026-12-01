@@ -7,12 +7,13 @@
 // what is on screen, keeps the headers sticky and scrolls to a file with its own spring (and keeps it there while
 // files above it are measured).
 import { parsePatchFiles, type FileDiffMetadata } from '@pierre/diffs'
-import { CodeView, type CodeViewDiffItem, type CodeViewHandle, WorkerPoolContextProvider } from '@pierre/diffs/react'
+import { CodeView, type CodeViewDiffItem, type CodeViewHandle, WorkerPoolContext } from '@pierre/diffs/react'
+import { getOrCreateWorkerPoolSingleton } from '@pierre/diffs/worker'
 // shiki in workers: a file coming on screen is highlighted off the main thread, so a scroll does not stall on it (the
 // pool falls back to the main thread if its workers fail to start)
 // @ts-expect-error: a file import is its URL (bun), not the module the package types
 import worker from '@pierre/diffs/worker/worker-portable.js' with { type: 'file' }
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 
 import { type ChangedFile, fileNote as note } from '../client/changes.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -39,7 +40,25 @@ export interface Acts {
 }
 const CHANGE = { A: 'new', D: 'deleted', M: 'change', R: 'rename-pure' } as const
 export const THEME = { dark: 'pierre-dark', light: 'pierre-light' } as const
-export const POOL = { workerFactory: () => new Worker(worker as string), poolSize: 2 }
+// The window's background, not the theme's (the theme sets these on :host in an earlier layer).
+export const CSS = ':host { --diffs-light-bg: var(--bg); --diffs-dark-bg: var(--bg); }'
+
+// The one worker pool, for the app's life. The library's provider ends it with its last user, so each file opened
+// alone started the workers and loaded shiki again: seconds before its highlight. No window (a server render): none.
+export const Pool = ({ children }: { children: ReactNode }) => (
+  <WorkerPoolContext.Provider
+    value={
+      typeof window === 'undefined'
+        ? undefined
+        : getOrCreateWorkerPoolSingleton({
+            poolOptions: { workerFactory: () => new Worker(worker as string), poolSize: 2 },
+            highlighterOptions: { theme: THEME },
+          })
+    }
+  >
+    {children}
+  </WorkerPoolContext.Provider>
+)
 
 // A file's diff as CodeView takes it; one with no hunks (binary, a pure rename, cut) an empty one, its note in the header.
 function toDiff(f: ChangedFile): FileDiffMetadata {
@@ -164,6 +183,7 @@ export default function ChangesView({
         }),
         theme: THEME,
         themeType: prefs().theme,
+        unsafeCSS: CSS,
         diffStyle: style,
         stickyHeaders: true,
         itemMetrics: { diffHeaderHeight: HEAD },
@@ -214,10 +234,7 @@ export default function ChangesView({
         )}
       </div>
       {c.res === null ? <Empty>{t('common.loading')}</Empty> : !files.length && <Empty>{t('diff.noChanges')}</Empty>}
-      <WorkerPoolContextProvider
-        poolOptions={POOL}
-        highlighterOptions={{ theme: THEME }}
-      >
+      <Pool>
         <CodeView
           ref={view}
           className="diff-body"
@@ -271,7 +288,7 @@ export default function ChangesView({
             )
           }
         />
-      </WorkerPoolContextProvider>
+      </Pool>
     </div>
   )
 }

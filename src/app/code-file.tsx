@@ -2,12 +2,12 @@
 // A file's text as the diff shows code (lazy chunk with diff.tsx: @pierre/diffs + shiki): highlighted by its name,
 // line numbers (prefs), and a gutter "+" (or a drag, or picked line numbers then "+") that opens a comment box under
 // the lines. To chat: the comment goes to the chat's draft; Thread (an artifact's): a thread quoting the lines' text.
-import { CodeView, type CodeViewFileItem, WorkerPoolContextProvider } from '@pierre/diffs/react'
+import { CodeView, type CodeViewFileItem } from '@pierre/diffs/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
 import type { LineRange } from './changes.tsx'
-import { type Acts, type Box, CommentBox, POOL, THEME } from './diff.tsx'
+import { type Acts, type Box, CommentBox, CSS, Pool, THEME } from './diff.tsx'
 import { prefs } from './prefs.ts'
 
 // artComment's cap (file-view.tsx): a longer quote keeps its start
@@ -64,6 +64,7 @@ export default function CodeFile({
       ({
         theme: THEME,
         themeType: prefs().theme,
+        unsafeCSS: CSS,
         disableFileHeader: true,
         disableLineNumbers: !prefs().lineNumbers,
         enableGutterUtility: comments,
@@ -73,10 +74,7 @@ export default function CodeFile({
     [prefs().theme, prefs().lineNumbers, comments, path],
   )
   return (
-    <WorkerPoolContextProvider
-      poolOptions={POOL}
-      highlighterOptions={{ theme: THEME }}
-    >
+    <Pool>
       <CodeView
         className="code-file"
         items={[item]}
@@ -92,6 +90,6 @@ export default function CodeFile({
           )
         }
       />
-    </WorkerPoolContextProvider>
+    </Pool>
   )
 }

@@ -38,14 +38,16 @@ export function tabActs(deps: TabDeps) {
   }
   // A workspace's file or artifact (file-view.tsx) in its workspace's row; opened again: its tab, with what the
   // last open knew (an artifact's note, its chat). A file without a tab takes the workspace's one preview tab (pin
-  // keeps a tab), else opens one.
-  function openFile(host: string, ws: WorkspaceId, file: TabFile) {
+  // keeps a tab: a double click on its row), else opens one.
+  function openFile(host: string, ws: WorkspaceId, file: TabFile, pin = false) {
     const k = key(host, ws),
       title: Msg = ['tab.file', { name: artName(file) ?? file.path }]
     const mine = deps.tabsRef.current.filter((x) => x.ws === k && x.file)
     const had = mine.find((x) => x.file?.path === file.path) ?? mine.find((x) => x.preview)
-    if (!had) return void openTab({ k: null, ws: k, host, title, file, preview: true })
-    deps.setTabs((ts) => ts.map((x) => (x.id === had.id && x.file ? { ...x, title, file } : x)))
+    if (!had) return void openTab({ k: null, ws: k, host, title, file, preview: !pin })
+    deps.setTabs((ts) =>
+      ts.map((x) => (x.id === had.id && x.file ? { ...x, title, file, preview: x.preview && !pin } : x)),
+    )
     deps.setView(`t${had.id}`)
   }
   const pinTab = (id: number) => patchTab(id, { preview: false })
@@ -56,9 +58,21 @@ export function tabActs(deps: TabDeps) {
     if (had) return deps.setView(`t${had.id}`)
     openTab({ k: null, ws: k, host, title: ['tab.pr', { n: number }], pr: { project, number } })
   }
-  function closeTab(id: number) {
-    deps.setTabs((ts) => ts.filter((t) => t.id !== id))
-    deps.setView((v) => (v === `t${id}` ? 'chat' : v)) // functional: login's onExit holds an old closure
+  // A shown file's tab gives the view to its workspace's next open file (else the one before), not to the chat. ids:
+  // all at once (the bar's Files ×), as tabsRef lags a render behind.
+  function closeTab(...ids: number[]) {
+    const tabs = deps.tabsRef.current,
+      gone = (t: TermTab) => ids.includes(t.id),
+      x = tabs.find(gone),
+      files = x?.file ? tabs.filter((t) => t.file && t.ws === x.ws) : []
+    deps.setTabs((ts) => ts.filter((t) => !gone(t)))
+    // functional: login's onExit holds an old closure
+    deps.setView((v) => {
+      if (!tabs.some((t) => gone(t) && `t${t.id}` === v)) return v
+      const i = files.findIndex((t) => `t${t.id}` === v),
+        next = i < 0 ? undefined : [...files.slice(i + 1), ...files.slice(0, i).reverse()].find((t) => !gone(t))
+      return next ? `t${next.id}` : 'chat'
+    })
   }
   // Native agent TUI in tmux `dd-<id>-native`. Reclaim only when that tmux session is gone; a detach
   // (or closing the tab) leaves the session released and reopening reattaches.

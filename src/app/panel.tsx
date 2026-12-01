@@ -70,7 +70,7 @@ export function Panel({
   changes: Changes
   open: (path: string) => void
   menu: RowMenu
-  openFile: (f: TabFile) => void
+  openFile: (f: TabFile, pin?: boolean) => void // pin: a double click keeps its tab
 }) {
   const { list, others, acts } = pr
   const arts = useArtifacts(client, lab('artifacts') ? host : undefined, ws)?.v ?? null // Labs' artifacts off: none

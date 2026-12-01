@@ -232,3 +232,47 @@ test("a view opens as a tab of its workspace's row; the same view again selects 
   acts.openView({ ...v, at: { workspace: w2 }, ws: w2 })
   expect(tabs.map((x) => x.id)).toEqual([1, 2, 3])
 })
+
+// Regressions: closing the shown file left the Files area for the chat; a double click on a panel row kept a preview.
+test("a file tab: a pin keeps it, a close shows the workspace's next file", () => {
+  let tabs: TermTab[] = [],
+    view = 'chat'
+  const tabsRef = { current: tabs }
+  const set =
+    <T,>(cur: () => T, put: (x: T) => void) =>
+    (a: T | ((x: T) => T)) =>
+      put(typeof a === 'function' ? (a as (x: T) => T)(cur()) : a)
+  const acts = tabActs({
+    cur: undefined,
+    nextTab: { current: 1 },
+    setView: set(
+      () => view,
+      (x) => (view = x),
+    ),
+    setTabs: set(
+      () => tabs,
+      (x) => (tabsRef.current = tabs = x),
+    ),
+    tabsRef,
+  } as never)
+  const w = asWorkspaceId('w9')
+  acts.openFile('box', w, { path: 'a.ts' })
+  acts.openFile('box', w, { path: 'a.ts' }, true) // the row's double click
+  acts.openFile('box', w, { path: 'b.ts' })
+  acts.openFile('box', w, { path: 'c.ts' }) // takes b's preview tab
+  acts.openFile('box', w, { path: 'c.ts' }, true)
+  acts.openFile('box', w, { path: 'd.ts' })
+  expect(tabs.map((x) => [x.id, x.file?.path, !!x.preview])).toEqual([
+    [1, 'a.ts', false],
+    [2, 'c.ts', false],
+    [3, 'd.ts', true],
+  ])
+  view = 't2'
+  acts.closeTab(2)
+  expect(view).toBe('t3')
+  acts.closeTab(3)
+  expect(view).toBe('t1')
+  acts.openFile('box', w, { path: 'e.ts' })
+  acts.closeTab(...tabs.map((x) => x.id)) // the bar's Files ×
+  expect([tabs.length, view]).toEqual([0, 'chat'])
+})
