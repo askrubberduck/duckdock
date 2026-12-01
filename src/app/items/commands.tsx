@@ -78,7 +78,7 @@ type CommandItemsActions = {
   addHost: () => void
   hostItems: () => MenuItems
   checkUpdate: ToolActs['checkUpdate']
-  statusItems: () => MenuItems
+  hostCard: () => void
   putWs: WorkspaceActs['putWs']
 }
 
@@ -135,7 +135,7 @@ export const commandItems = (
     addHost,
     hostItems,
     checkUpdate,
-    statusItems,
+    hostCard,
     putWs,
   }: CommandItemsActions,
 ): Cmd[] =>
@@ -274,11 +274,8 @@ export const commandItems = (
       id: 'status',
       key: 'S',
       label: t('cmd.status'),
-      run: () => {
-        const b = document.querySelector('.statusbar')
-        b && setCtx({ at: b.getBoundingClientRect(), items: statusItems() })
-      },
-      keywords: 'hosts projects workspaces summary',
+      run: hostCard,
+      keywords: 'host load ports reconnect restart summary',
     },
     { id: 'keys', key: '/', label: t('cmd.keys'), run: () => setOverlay({ k: 'keys' }), keywords: 'shortcuts hotkeys' },
     {

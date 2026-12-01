@@ -1544,7 +1544,7 @@ export const en = {
   'cmd.addHost': 'Add host…',
   'cmd.settings': 'Settings',
   'cmd.keys': 'Keyboard shortcuts',
-  'cmd.status': 'Status of hosts and projects',
+  'cmd.status': 'Host status',
   'cmd.report': 'Usage report: sessions, tokens and cost',
   'cmd.accounts': 'Accounts: plans, limits and billing of every host',
   'cmd.decisions': 'Factory decisions: the journal of every host',
@@ -1563,6 +1563,7 @@ export const en = {
 
   'menu.more': 'More',
   'menu.addProjectHere': 'Add project here…',
+  'hostCard.update': 'Update: {list}',
   'menu.hostSettings': 'Host settings',
   'menu.agents': 'Set up agents…',
   'menu.hostBrowser': 'Open a browser through the host',

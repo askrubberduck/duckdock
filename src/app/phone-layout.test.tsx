@@ -338,8 +338,8 @@ async function render() {
   )
   const status = html(
     statusBar(
-      { curHost: 'local', behind: false },
-      { setCtx() {}, cmd: () => ({ run() {} }) as never, statusItems: () => [], selfUpdate() {} },
+      { curHost: 'local', behind: false, card: null },
+      { setCard() {}, cmd: () => ({ run() {} }) as never, hostCard: {} as never, selfUpdate() {} },
     ),
   )
   asRemote(true)
