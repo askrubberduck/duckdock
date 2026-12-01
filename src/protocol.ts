@@ -1,6 +1,7 @@
 // Wire contract between client and hostd, and between hostd and agent adapters.
 // Change this file first; every user follows in the same change.
 import pkg from '../package.json'
+import type { AgentImport } from './adapters/import.ts'
 import { AGENT_TRAITS } from './agents.ts'
 import { wilson } from './stats.ts'
 
@@ -4187,3 +4188,18 @@ export type ListUsage = (o: {
   cwd: string
   signal?: AbortSignal
 }) => Promise<Omit<AgentUsage, 'fetchedAt'>>
+// An agent's adapter module (src/adapters/<agent>.ts exports it as module, adapters/index.ts loads it lazily): its
+// chats, lists, usage and own stored sessions. fork: its own session forks at a turn; login: hostd runs its sign-in
+// (AGENT_TRAITS.hostLogin); loginPolicy: its config can limit its sign-in ways (AGENT_TRAITS.loginPolicy); providers:
+// it runs other providers' models (AGENT_TRAITS.providers).
+export interface AgentModule {
+  start: (opts: AdapterStart) => Promise<Adapter>
+  fork?: NonNullable<AdapterFactory['fork']>
+  listModels: ListModels
+  listCommands: ListCommands
+  usage: ListUsage
+  login?: AgentLogin
+  loginPolicy?: ReadLoginPolicy
+  providers?: ListProviders
+  importer: AgentImport
+}

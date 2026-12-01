@@ -16,7 +16,7 @@ import { join } from 'node:path'
 
 import type { Socket } from 'bun'
 
-import { adapters, commanders, listers, loginPolicies, logins, providerLists, usages } from '../adapters/index.ts'
+import { adapterOf, loginOf, modules, providersOf } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
@@ -43,6 +43,7 @@ import {
   type ListCommands,
   type ListModels,
   type ListUsage,
+  type ReadLoginPolicy,
   type Method,
   type Notifications,
   type Params,
@@ -367,13 +368,13 @@ async function findTools(s: HostSettings, refresh = false): Promise<HostStatus['
   return Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus['tools']
 }
 
-// An agent's LoginPolicy (adapters' loginPolicies), kept a minute per binary and env, as its chats get them; a failed
+// An agent's LoginPolicy (its module's loginPolicy), kept a minute per binary and env, as its chats get them; a failed
 // read (a missing secret, an old CLI) is none, asked again next time. Not asked in tests (authProbe).
 const policies = ttlCache<Promise<LoginPolicy | null>>(60_000, 100)
 const POLICY_MS = 10_000
 function policyOf(a: AgentKind, binary: string | undefined, env: () => Record<string, string>, refresh: boolean) {
-  const read = loginPolicies[a]
-  if (!read || !binary || authProbe.fixed) return Promise.resolve(null)
+  if (!AGENT_TRAITS[a].loginPolicy || !binary || authProbe.fixed) return Promise.resolve(null)
+  const read: ReadLoginPolicy = async (o) => (await (await modules[a]()).loginPolicy?.(o)) ?? null
   try {
     const e = env()
     const key = createHash('sha256')
@@ -512,13 +513,13 @@ export const prunable = (s: Pick<Session, 'status' | 'pending'>, bg: number, nam
 // onShutdown runs after host.shutdown stopped the server (hostd main exits the process).
 export async function startServer(
   home: string,
-  factory: (a: AgentKind) => AdapterFactory = (a) => adapters[a],
+  factory: (a: AgentKind) => AdapterFactory = adapterOf,
   onShutdown = () => {},
-  lister: (a: AgentKind) => ListModels = (a) => listers[a],
-  usager: (a: AgentKind) => ListUsage = (a) => usages[a],
-  commander: (a: AgentKind) => ListCommands = (a) => commanders[a],
+  lister: (a: AgentKind) => ListModels = (a) => async (o) => (await modules[a]()).listModels(o),
+  usager: (a: AgentKind) => ListUsage = (a) => async (o) => (await modules[a]()).usage(o),
+  commander: (a: AgentKind) => ListCommands = (a) => async (o) => (await modules[a]()).listCommands(o),
   ours: (fd: number) => boolean = startedByUs, // a test whose own process is hostd spawns its clients as children
-  loginer: (a: AgentKind) => AgentLogin | undefined = (a) => logins[a],
+  loginer: (a: AgentKind) => AgentLogin | undefined = loginOf,
 ) {
   ensureHome(home)
   // First, before any side effect: two hostds started at once (two bridges) would each clean tmp and reap scripts.
@@ -995,7 +996,7 @@ export async function startServer(
   const agentProviders = (p: Params<'agent.providers'>) =>
     providerCache.once(p.agent, p.refresh, () => {
       const { env, binary, secrets } = settings.listEnv(p.agent)
-      return timed(p.agent, (signal) => providerLists[p.agent]({ binary, env, cwd: home, signal })).catch((e) => {
+      return timed(p.agent, (signal) => providersOf(p.agent)({ binary, env, cwd: home, signal })).catch((e) => {
         throw new Error(failure(e, secrets))
       })
     })

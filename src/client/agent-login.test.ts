@@ -124,6 +124,8 @@ test("a browser sign-in only on local; the device row where the plain login is n
     false,
     false,
   ])
-  const { logins } = await import('../adapters/index.ts')
-  expect(Object.keys(logins).sort()).toEqual(AGENTS.filter((a) => AGENT_TRAITS[a].hostLogin).sort())
+  const { modules } = await import('../adapters/index.ts')
+  const ms = await Promise.all(AGENTS.map((a) => modules[a]()))
+  expect(ms.map((m) => !!m.login)).toEqual(AGENTS.map((a) => AGENT_TRAITS[a].hostLogin))
+  expect(ms.map((m) => !!m.loginPolicy)).toEqual(AGENTS.map((a) => AGENT_TRAITS[a].loginPolicy))
 })

@@ -1,4 +1,5 @@
 import type { AdapterEvent, AgentEvent, AgentKind } from '../protocol.ts'
+import { modules } from './index.ts'
 
 // What an imported chat keeps: the newest this many events, from a turn's start. ponytail: a count, not bytes (each
 // event is capped as it is stored, as live ones are, which no count bounds).
@@ -12,26 +13,18 @@ export const isStep = (e: AdapterEvent): e is Extract<AdapterEvent, Step> =>
 export type Found = { cwd: string; title?: string; steps: () => Promise<Step[]>; close?: () => void }
 type Opts = { binary?: string; env?: Record<string, string> }
 
-// An agent's own stored sessions, as its adapter module exports them (importer). session null: its conversations
+// An agent's own stored sessions, as its adapter module exports them (AgentModule.importer). session null: its conversations
 // cannot be read; no list: it has none to list; rename null: there is no way to name one.
 export interface AgentImport {
   session: ((id: string, o: Opts) => Promise<Found | null>) | null
   list?: (dir: string, o: Opts, limit: number) => Promise<{ id: string; title: string; at: number }[]>
   rename: ((id: string, title: string, o: Opts) => Promise<unknown>) | null
 }
-// Loaded lazily, as adapters/index.ts's: hostd only pulls in the SDK of the agent it imports from.
-export const importers: Record<AgentKind, () => Promise<AgentImport>> = {
-  claude: async () => (await import('./claude.ts')).importer,
-  codex: async () => (await import('./codex.ts')).importer,
-  opencode: async () => (await import('./opencode.ts')).importer,
-  antigravity: async () => (await import('./antigravity.ts')).importer,
-}
-
 // The agent's own session through its own API: its cwd, its name for it, and (history) its conversation as a chat's
 // events, laid out as a send's: each user message, then a turn that ends before the next one. null: the agent has no
 // such session; an unreadable history is an Error in events. o: the agent's binary and env from the host layers.
 export async function agentSession(agent: AgentKind, id: string, o: Opts, history = true) {
-  const read = (await importers[agent]()).session
+  const read = (await modules[agent]()).importer.session
   if (!read) throw new Error(`${agent} conversations cannot be read`)
   const found = await read(id, o)
   if (!found) return null
@@ -51,12 +44,12 @@ export async function agentSession(agent: AgentKind, id: string, o: Opts, histor
 
 // The agent's stored sessions whose cwd is dir, newest first (at: ms); one without a list has none.
 export async function agentSessions(agent: AgentKind, dir: string, o: Opts, limit = 100) {
-  return (await (await importers[agent]()).list?.(dir, o, limit)) ?? []
+  return (await (await modules[agent]()).importer.list?.(dir, o, limit)) ?? []
 }
 
 // Names the agent's stored session as agentSession reads it; one without a rename stays as it is.
 export async function renameAgentSession(agent: AgentKind, id: string, title: string, o: Opts) {
-  await (await importers[agent]()).rename?.(id, title, o)
+  await (await modules[agent]()).importer.rename?.(id, title, o)
 }
 
 export function layout(steps: Step[]): AgentEvent[] {

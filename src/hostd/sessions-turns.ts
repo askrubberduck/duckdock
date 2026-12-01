@@ -984,7 +984,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   ) {
     const kept = await import('../adapters/import.ts')
       .then(async (m) =>
-        (await m.importers[agent]()).session
+        (await (await import('../adapters/index.ts')).modules[agent]()).importer.session
           ? m.agentSession(agent, agentSessionId, settings.listEnv(agent), false)
           : null,
       )

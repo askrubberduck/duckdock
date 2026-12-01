@@ -39,6 +39,7 @@ import {
   type TokenCounts,
   type TurnUsage,
   type UsageWindow,
+  type AgentModule,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { shownCommand } from '../shell-words.ts'
@@ -1417,4 +1418,16 @@ export const importer: AgentImport = {
   rename: async (id, title, o) => {
     await withAppServer({ ...o, cwd: os.homedir() }, (call) => call('thread/name/set', { threadId: id, name: title }))
   },
+}
+
+// This agent for hostd (adapters/index.ts modules).
+export const module: AgentModule = {
+  start: codex,
+  fork,
+  listModels,
+  listCommands,
+  usage: listUsage,
+  login,
+  loginPolicy,
+  importer,
 }
