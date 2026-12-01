@@ -40,3 +40,7 @@ paths:
 - One line of text cut with «…» is the class `trunc` (`src/app/ui/ui.css`) on its element. Never write
   `overflow: hidden`, `text-overflow: ellipsis` and `white-space: nowrap` into a new block. A cut that depends on
   a condition (`:has`, a state, `html.phone`) keeps its own block.
+- A brand logo (an agent's, a service's) is the real one, not our own drawing. Take its mono SVG from Lobe Icons
+  (MIT): `https://unpkg.com/@lobehub/icons-static-svg@latest/icons/<name>.svg`. If Lobe has no such logo, take
+  it from simple-icons (CC0). Copy only the path's `d` into `src/app/ui/icons.tsx` (agents: `AGENT_MARK`). Add no
+  dependency.
