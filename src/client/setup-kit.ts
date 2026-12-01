@@ -3,6 +3,7 @@
 // installers that are no package (agents, gh, graphify and floorplan from install-cmd.ts, the language managers' own
 // scripts). kit-run.ts runs [tools] first, so a script's curl or unzip is there before install.sh. Ids only: the app
 // maps them to its copy. Zod- and node-free: the app bundles it.
+import { AGENT_TRAITS } from '../agents.ts'
 import { type Manager, npmArgv, pkgArgv } from '../install-argv.ts'
 import { CODEGRAPH_NPM, installable, installCmd, LINUX_MANAGERS, PKG, quiet } from '../install-cmd.ts'
 import type { KitManifest } from '../kit-schema.ts'
@@ -179,25 +180,18 @@ export function installLine(i: SetupId): string {
 }
 // An item's setup after its install, made from the kit's agents ('': none): codegraph's and rtk's hooks for each agent
 // they know.
-const CODEGRAPH_TARGET: Record<AgentKind, string | null> = {
-  claude: 'claude',
-  codex: 'codex',
-  opencode: 'opencode',
-  antigravity: 'antigravity',
-}
-const RTK_INIT: Record<AgentKind, string | null> = {
-  claude: '',
-  codex: ' --codex',
-  opencode: ' --opencode',
-  antigravity: ' --agent antigravity',
-}
 export function setupLine(i: SetupId, agents: readonly AgentKind[]): string {
   if (i === 'codegraph') {
-    const to = agents.flatMap((a) => CODEGRAPH_TARGET[a] ?? [])
+    const to = agents.flatMap((a) => AGENT_TRAITS[a].setup?.codegraph ?? [])
     return to.length ? `codegraph install --yes --target ${to.join(',')}` : ''
   }
   if (i === 'rtk')
-    return agents.flatMap((a) => (RTK_INIT[a] === null ? [] : [`rtk init -g --auto-patch${RTK_INIT[a]}`])).join('\n')
+    return agents
+      .flatMap((a) => {
+        const r = AGENT_TRAITS[a].setup?.rtk
+        return r === undefined ? [] : [`rtk init -g --auto-patch${r}`]
+      })
+      .join('\n')
   return ''
 }
 // A setup's commands, a line each, blank lines out.

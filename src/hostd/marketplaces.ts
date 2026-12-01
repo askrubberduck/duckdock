@@ -22,7 +22,7 @@ import {
   type MarketManifest,
 } from '../external-schema.ts'
 import { partName } from '../kit.ts'
-import { duckFirst, duckSkillsFirst, KNOWN_MARKETS, marketAgent, MARKET_NAME, MARKET_SOURCE } from '../marketplaces.ts'
+import { duckFirst, duckSkillsFirst, knownMarkets, marketAgent, MARKET_NAME, MARKET_SOURCE } from '../marketplaces.ts'
 import type { AgentKind, HostSettings, Marketplace, MarketPlugin, Params } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { runPath, userHome } from './host-ops.ts'
@@ -238,8 +238,7 @@ export function createMarketplaces(o: {
       return dir
     })
   }
-  const knownSource = (a: AgentKind, name: string) =>
-    KNOWN_MARKETS[marketAgent(a)]?.find((m) => m.name === name)?.source
+  const knownSource = (a: AgentKind, name: string) => knownMarkets(a).find((m) => m.name === name)?.source
   // Where a marketplace's copy is: the CLI's, else hostd's clone of source (none: the known one's).
   async function rootOf(a: AgentKind, market: string, source?: string) {
     const c = (await connected(a)).find((m) => m.name === market)
@@ -293,7 +292,7 @@ export function createMarketplaces(o: {
       return {
         marketplaces: duckFirst([
           ...have.map((c) => view(p.agent, c)),
-          ...(KNOWN_MARKETS[marketAgent(p.agent)] ?? [])
+          ...knownMarkets(p.agent)
             .filter((m) => !names.has(m.name))
             .map((m) => ({ name: m.name, source: m.source, connected: false, plugins: null })),
         ]),

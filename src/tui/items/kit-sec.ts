@@ -1,6 +1,6 @@
 // The kit editor's Tools and Skills and plugins as menus (items/kit-edit.ts opens them): the app's sections
 // (kit-editor.tsx) as rows. Their draft and rules are src/client/kit-edit.ts.
-import { KIT_AGENTS } from '../../agents.ts'
+import { AGENT_TRAITS, DUCK_MARKET, KIT_AGENTS } from '../../agents.ts'
 import {
   agentPicks,
   cmdOf,
@@ -23,7 +23,7 @@ import {
   setupLines,
 } from '../../client/setup-kit.ts'
 import { t } from '../../i18n/index.ts'
-import { DUCK_MARKET, duckFirst, duckSkillsFirst, recPlugin, recSkill } from '../../marketplaces.ts'
+import { duckFirst, duckSkillsFirst, recPlugin, recSkill } from '../../marketplaces.ts'
 import type { AgentKind, Marketplace, MarketPlugin } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import type { Item } from './pop.ts'
@@ -119,7 +119,8 @@ export function kitPlugItems(m: PlugModel, a: PlugActs): Item[] {
   const { d, ag } = m
   const keys = { left: () => a.agent(-1), right: () => a.agent(1), h: a.host }
   const row = (x: Item): Item => ({ ...x, keep: true, keys: { ...keys, ...x.keys } })
-  const plug = plugAgent(ag)
+  const plug = plugAgent(ag),
+    tr = AGENT_TRAITS[ag]
   const skRow = (s: string, on: boolean, inPl: boolean, flip: () => void, pad: string) =>
     row({
       left: `${pad}${box(on || inPl)} ${s}`,
@@ -211,12 +212,12 @@ export function kitPlugItems(m: PlugModel, a: PlugActs): Item[] {
     }),
     lbl(t('ke.legend')),
     ...(m.err ? [row({ left: m.err, right: '', fg: C.err })] : []),
-    ...(ag === 'antigravity' ? [lbl(t('ke.agyNote'))] : ag === 'opencode' ? [lbl(t('ke.ocNote'))] : []),
+    ...(tr.kitNote ? [lbl(t(tr.kitNote))] : []),
     ...duck.flatMap(group),
-    ...(ag === 'antigravity'
+    ...(tr.plugins?.add === null
       ? [lbl(t('ke.agyFrom', { host: d.read })), ...rest.filter((x) => x.connected).flatMap(group)]
       : []),
-    ...(plug && ag !== 'antigravity'
+    ...(tr.plugins?.add
       ? [
           lbl(t('ke.conn', { host: d.read })),
           ...rest.filter((x) => x.connected).flatMap(group),
@@ -225,6 +226,6 @@ export function kitPlugItems(m: PlugModel, a: PlugActs): Item[] {
           row({ left: `+ ${t('ke.mp.add')}…`, right: '', fg: C.accent, run: a.addMarket }),
         ]
       : []),
-    ...(ag !== 'antigravity' ? fromHost : []),
+    ...(tr.capture ? fromHost : []),
   ]
 }

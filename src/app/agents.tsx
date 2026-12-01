@@ -60,21 +60,19 @@ import { ConfirmDialog, Tab, Tabs } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
 import { Usage, useUsage } from './usage.tsx'
 
-// An agent's sign-in (one table, no agent branch): two cards, its CLI login first, then an API key (the env the agent
+// An agent's sign-in (its traits, no agent branch): two cards, its CLI login first, then an API key (the env the agent
 // reads and the hostd secret behind it); or, with no cards, providers from the agent's catalog
 // (agent-providers.tsx: a key, each a secret <AGENT>_<VAR> opencode reads from env, or the provider's own sign-in,
 // which is what its CLI login is). codex's key goes through a provider of duckdock's own (adapters/codex.ts
 // codexConfig): its ChatGPT login in ~/.codex/auth.json stays.
 type Second = { key: { env: string; secret: string } } | { providers: true }
-const SIGNIN: Record<AgentKind, Second> = {
-  claude: { key: AGENT_TRAITS.claude.key },
-  codex: { key: AGENT_TRAITS.codex.key },
-  opencode: { providers: true },
-  antigravity: { key: AGENT_TRAITS.antigravity.key },
+const secondOf = (a: AgentKind): Second => {
+  const { providers, key } = AGENT_TRAITS[a]
+  return providers || !key ? { providers: true } : { key }
 }
 // The second card in use on this host: its key, or one of its provider keys, set as the agent's env reference.
 function secondOn(a: AgentKind, hs: HostSettings | null | undefined) {
-  const x = SIGNIN[a],
+  const x = secondOf(a),
     env = hs?.agents?.[a]?.env
   if ('key' in x) return env?.[x.key.env] === secretRef(x.key.secret)
   if ('providers' in x) return providerRefs(a, env).length > 0
@@ -170,16 +168,6 @@ function KeyField({
   )
 }
 
-// Advanced: proxy & paths, typed fields over the agent's own env (the raw editor below lists them too): its home
-// dir, proxy base URL and write-only keys (a hostd secret <AGENT>_<VAR> behind a ${secret:…} reference). opencode
-// reads no single base URL; its provider keys are its sign-in.
-const ADV: Record<AgentKind, { base?: string; keys: string[] }> = {
-  claude: { base: 'ANTHROPIC_BASE_URL', keys: ['ANTHROPIC_AUTH_TOKEN'] },
-  codex: { base: 'OPENAI_BASE_URL', keys: ['OPENAI_API_KEY'] },
-  opencode: { keys: [] },
-  antigravity: { keys: [] },
-}
-
 type AgentTab = AgentKind | 'gh' | 'typesafe'
 const TABS: AgentTab[] = [...AGENTS, 'gh', 'typesafe']
 type Chip = 'unknown' | 'offline' | 'keySet' | 'noKey'
@@ -226,7 +214,7 @@ export function AgentBody({
   const envSave = useSave()
   const { v: secrets, reload: reloadSecrets } = usePageRead(client.call, host, 'secrets')
   const [draft, setDraft] = useState<Rows | null>(null)
-  const second = SIGNIN[a]
+  const second = secondOf(a)
   const used = secondOn(a, hs)
   const [want, setWant] = useState<'cli' | 'second' | null>(null)
   // A providers agent has no choice: its CLI login is one provider's sign-in, listed and added among its providers. The
@@ -283,7 +271,7 @@ export function AgentBody({
   }
   const envRows = draft ?? rowsOf(cur.env)
   const envPatch = patch(cur.env, objOf(envRows))
-  const a2 = ADV[a]
+  const a2 = AGENT_TRAITS[a].adv
   const traits = AGENT_TRAITS[a]
   // The sign-in's state: a key in use, else the CLI's login as the host sees it.
   const badge: [string, MsgKey] | null =

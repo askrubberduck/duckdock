@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
+import { AGENT_TRAITS } from '../agents.ts'
 import { type Call } from '../client/move.ts'
 import type {
   AdapterEvent,
@@ -124,7 +125,7 @@ export async function start(home: string, factory: AdapterFactory = fake, usage?
     usage && (() => usage),
     undefined,
     undefined,
-    login && ((a) => (a === 'codex' ? login : undefined)),
+    login && ((a) => (AGENT_TRAITS[a].hostLogin ? login : undefined)),
   ))!
   const db = openDb(home)
   db.setSettings('labs', { board: true, artifacts: true }) // the Labs' board and artifacts: on in tests

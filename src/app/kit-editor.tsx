@@ -4,7 +4,7 @@
 // Contents. The draft, its rules and its save are src/client/kit-edit.ts; this renders them. KitSide is its preview.
 import { type ReactNode, useEffect, useId, useState } from 'react'
 
-import { KIT_AGENTS } from '../agents.ts'
+import { AGENT_TRAITS, DUCK_MARKET, KIT_AGENTS } from '../agents.ts'
 import {
   addTake,
   agentPicks,
@@ -45,7 +45,7 @@ import {
 } from '../client/setup-kit.ts'
 import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { DUCK_MARKET, duckFirst, duckSkillsFirst, marketOfSource, recPlugin, recSkill } from '../marketplaces.ts'
+import { duckFirst, duckSkillsFirst, marketOfSource, recPlugin, recSkill } from '../marketplaces.ts'
 import type { AgentKind, KitShow, LibraryKit, Marketplace, MarketPlugin } from '../protocol.ts'
 import { FromHost, FromKit, TextDialog, useCapturable, WritePart } from './kit-edit.tsx'
 import type { WsClient } from './settings-kit.tsx'
@@ -520,7 +520,8 @@ function PlugSec({
   const { d, set } = p
   const host = d.read
   const mk = useMarkets(p.client, host, a, true)
-  const what = useCapturable(p.client, a === 'antigravity' ? '' : host, a)
+  const tr = AGENT_TRAITS[a]
+  const what = useCapturable(p.client, tr.capture ? host : '', a)
   const [mp, setMp] = useState('')
   const [mpErr, setMpErr] = useState('')
   const plug = plugAgent(a)
@@ -690,16 +691,15 @@ function PlugSec({
       </div>
       <p className="dim small">{t('ke.legend')}</p>
       {mk.err && <small className="err">{mk.err}</small>}
-      {a === 'antigravity' && <p className="help">{t('ke.agyNote')}</p>}
-      {a === 'opencode' && <p className="help">{t('ke.ocNote')}</p>}
+      {tr.kitNote && <p className="help">{t(tr.kitNote)}</p>}
       {duck.map(mGroup)}
-      {a === 'antigravity' && (
+      {tr.plugins?.add === null && (
         <>
           {lbl(t('ke.agyFrom', { host }))}
           {rest.filter((m) => m.connected).map(mGroup)}
         </>
       )}
-      {plug && a !== 'antigravity' && (
+      {!!tr.plugins?.add && (
         <>
           {lbl(t('ke.conn', { host }))}
           {rest.filter((m) => m.connected).map(mGroup)}
@@ -729,7 +729,7 @@ function PlugSec({
           </div>
         </>
       )}
-      {a !== 'antigravity' && fromHost}
+      {tr.capture && fromHost}
     </>
   )
 }
@@ -756,8 +756,9 @@ function PartsSec({
 } & Fold) {
   const { d, set } = p
   // codegraph, recommended: the reading host's Claude server, when it has one
-  const what = useCapturable(p.client, d.read, 'claude')
-  const same = !d.fromHost || (d.fromHost.host === d.read && d.fromHost.agent === 'claude')
+  const from: AgentKind = 'claude' // codegraph's recommendation reads Claude's MCP servers only
+  const what = useCapturable(p.client, d.read, from)
+  const same = !d.fromHost || (d.fromHost.host === d.read && d.fromHost.agent === from)
   const rec = same && !!what?.mcp.includes('codegraph') && !view.mcp.some((m) => m.n === 'codegraph')
   const canText = (x: DraftPart) =>
     !x.gone && ((!!p.kit && view.have.includes(x.p)) || d.put[textPath(x.p)] !== undefined)

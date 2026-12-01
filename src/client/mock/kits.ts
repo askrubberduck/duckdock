@@ -1,6 +1,6 @@
 // Kits as hostd's (kit-library.ts on each host, kits.ts per host): a library of .ddkit bytes checked by readKit, each
 // host's kits by name. The mock places no file: a kit's files are its parts per agent, a seeded conflict on server-1.
-import { KIT_AGENTS } from '../../agents.ts'
+import { AGENT_TRAITS, KIT_AGENTS } from '../../agents.ts'
 import { SECRET_NAME, vaultFile } from '../../kit-schema.ts'
 import {
   editKit,
@@ -15,9 +15,10 @@ import {
   scanKit,
   showKit,
 } from '../../kit.ts'
-import { KNOWN_MARKETS, marketAgent } from '../../marketplaces.ts'
+import { knownMarkets, marketAgent } from '../../marketplaces.ts'
 import {
   agentOn,
+  AGENTS,
   type AgentKind,
   ASK_MS,
   HostError,
@@ -129,15 +130,11 @@ const pluginsOf = (name: string, source: string | null): MarketPlugin[] | null =
 // name: hostd's, its marketplace.json's (here: a known one's of that source).
 const marketOf = (agent: AgentKind, n: string | undefined, source?: string): Marketplace => {
   const a = marketAgent(agent)
-  const name =
-    n
-    ?? Object.values(KNOWN_MARKETS)
-      .flatMap((l) => l ?? [])
-      .find((m) => m.source === source)?.name
+  const name = n ?? AGENTS.flatMap((x) => AGENT_TRAITS[x].markets ?? []).find((m) => m.source === source)?.name
   if (!name) throw new Error(`could not read the marketplace ${source}`)
   const c = CONNECTED[a]?.find(([n]) => n === name)
   if (c) return { name, source: c[1], connected: true, plugins: pluginsOf(name, c[1]) }
-  const src = source ?? KNOWN_MARKETS[a]?.find((m) => m.name === name)?.source
+  const src = source ?? knownMarkets(a).find((m) => m.name === name)?.source
   const plugins = src ? pluginsOf(name, src) : null
   if (!src || !plugins) throw new Error(`could not read the marketplace ${source ?? name}`)
   return { name, source: src, connected: false, plugins }
@@ -384,7 +381,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'kit.marketplaces': (_, p) => {
       const a = marketAgent(p.agent)
       const on = (CONNECTED[a] ?? []).map(([n]) => marketOf(p.agent, n))
-      const off = (KNOWN_MARKETS[a] ?? [])
+      const off = knownMarkets(a)
         .filter((m) => !on.some((x) => x.name === m.name))
         .map((m) => ({ name: m.name, source: m.source, connected: false, plugins: null }))
       return { marketplaces: [...on, ...off] }

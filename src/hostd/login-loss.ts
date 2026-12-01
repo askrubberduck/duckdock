@@ -1,3 +1,4 @@
+import { AGENT_TRAITS } from '../agents.ts'
 import type { AgentAuth, AgentKind } from '../protocol.ts'
 
 type Login = {
@@ -6,13 +7,6 @@ type Login = {
   info?: AgentAuth['info']
   lostLogin?: AgentAuth['lostLogin']
   seen: boolean
-}
-
-const METHOD_FIELDS: Record<AgentKind, readonly string[]> = {
-  claude: ['login', 'provider'],
-  codex: ['login'],
-  opencode: ['provider'],
-  antigravity: ['login'],
 }
 
 // sample orders an agent's readings: a later one counts, an older one is returned as is. A cached reading comes
@@ -28,7 +22,7 @@ export function watchLoginLoss() {
     const login: Login = { sample, scope, seen: prior?.seen ?? false, info: prior?.info, lostLogin: prior?.lostLogin }
     if (auth.auth === 'ok') {
       login.seen = true
-      login.info = auth.info?.filter(([key]) => METHOD_FIELDS[agent].includes(key))
+      login.info = auth.info?.filter(([key]) => AGENT_TRAITS[agent].loginFields.includes(key))
       login.lostLogin = undefined
     }
     if (auth.auth === 'missing' && login.seen) login.lostLogin ??= { at: now, info: login.info }
