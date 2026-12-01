@@ -79,8 +79,9 @@ export interface AgentTraits {
   loginFields: readonly string[]
   // Its CLI's argv to sign in to an MCP server (client/native.ts); null: it says nothing of its servers.
   mcpLogin: string[] | null
-  // A kit's setup items for it (client/setup-kit.ts): codegraph's --target and rtk init's flags; null: neither knows it.
-  setup: { codegraph: string; rtk: string } | null
+  // A kit's setup items for it (client/setup-kit.ts): codegraph's --target is its name, rtk init takes these flags;
+  // null: neither knows it.
+  setup: { rtk: string } | null
   // The Advanced section's typed env (app/agents.tsx): its proxy base URL variable (null: it reads no single one)
   // and write-only keys.
   adv: { base: string | null; keys: string[] }
@@ -132,7 +133,7 @@ export const AGENT_TRAITS = {
     latest: { npm: '@anthropic-ai/claude-code' },
     loginFields: ['login', 'provider'],
     mcpLogin: ['mcp', 'login'],
-    setup: { codegraph: 'claude', rtk: '' },
+    setup: { rtk: '' },
     adv: { base: 'ANTHROPIC_BASE_URL', keys: ['ANTHROPIC_AUTH_TOKEN'] },
     balance: false,
   },
@@ -176,7 +177,7 @@ export const AGENT_TRAITS = {
     latest: { npm: '@openai/codex' },
     loginFields: ['login'],
     mcpLogin: ['mcp', 'login'],
-    setup: { codegraph: 'codex', rtk: ' --codex' },
+    setup: { rtk: ' --codex' },
     adv: { base: 'OPENAI_BASE_URL', keys: ['OPENAI_API_KEY'] },
     balance: true,
   },
@@ -219,7 +220,7 @@ export const AGENT_TRAITS = {
     latest: null,
     loginFields: ['provider'],
     mcpLogin: ['mcp', 'auth'],
-    setup: { codegraph: 'opencode', rtk: ' --opencode' },
+    setup: { rtk: ' --opencode' },
     adv: { base: null, keys: [] }, // its provider keys are its sign-in
     balance: false,
   },
@@ -264,7 +265,7 @@ export const AGENT_TRAITS = {
     latest: { npm: null },
     loginFields: ['login'],
     mcpLogin: null,
-    setup: { codegraph: 'antigravity', rtk: ' --agent antigravity' },
+    setup: { rtk: ' --agent antigravity' },
     adv: { base: null, keys: [] },
     balance: true,
   },

@@ -182,7 +182,7 @@ export function installLine(i: SetupId): string {
 // they know.
 export function setupLine(i: SetupId, agents: readonly AgentKind[]): string {
   if (i === 'codegraph') {
-    const to = agents.flatMap((a) => AGENT_TRAITS[a].setup?.codegraph ?? [])
+    const to = agents.filter((a) => AGENT_TRAITS[a].setup)
     return to.length ? `codegraph install --yes --target ${to.join(',')}` : ''
   }
   if (i === 'rtk')

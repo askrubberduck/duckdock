@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { applyPatch, capDiff, hunk, lineOf, unified } from '../diff.ts'
 import { cleanup } from '../hostd/hostd-harness.ts'
 import { type AdapterEvent, type AdapterStart, ASK_CAP, askNote, fitAsk } from '../protocol.ts'
-import { agyPrompt, mapAgyUpdate, newAgyState } from './antigravity.ts'
+import { acpPrompt, newAcpState } from './acp.ts'
+import { mapAgyUpdate } from './antigravity.ts'
 import { bashPrefix, claudeCommands, claudeContent, claudeMcp, claudeOptions, mapClaudeMessage } from './claude.ts'
 import { approvalOf, codexConfig, codexInput, codexMcp, decisionReply, mapCodexNotification } from './codex.ts'
 import { IMPORT_EVENTS, layout } from './import.ts'
@@ -153,7 +154,7 @@ test('an agent event not of its shape throws naming the field; one duckdock does
     null,
   ])
     expect(mapOpencodeEvent(ev, newState('s'))).toEqual([])
-  expect(() => mapAgyUpdate({ update: { sessionUpdate: 'usage_update', used: 1 } }, newAgyState())).toThrow(
+  expect(() => mapAgyUpdate({ update: { sessionUpdate: 'usage_update', used: 1 } }, newAcpState())).toThrow(
     'agy session/update.update.size must be a number',
   )
 })
@@ -194,12 +195,12 @@ test('images: claude base64 blocks then the text; codex local files; opencode da
   expect(codexInput('', [img])).toEqual([{ type: 'localImage', path: '/h/images/s1/ab.png' }])
   expect(opencodeFiles([img])).toEqual([{ uri: 'data:image/png;base64,iVBORw0K', name: 'ab.png' }])
   expect(opencodeFiles()).toEqual([])
-  expect(agyPrompt('hi')).toEqual([{ type: 'text', text: 'hi' }])
-  expect(agyPrompt('look', [img])).toEqual([
+  expect(acpPrompt('hi')).toEqual([{ type: 'text', text: 'hi' }])
+  expect(acpPrompt('look', [img])).toEqual([
     { type: 'text', text: 'look' },
     { type: 'image', mimeType: 'image/png', data: 'iVBORw0K' },
   ])
-  expect(agyPrompt('', [img])).toEqual([{ type: 'image', mimeType: 'image/png', data: 'iVBORw0K' }])
+  expect(acpPrompt('', [img])).toEqual([{ type: 'image', mimeType: 'image/png', data: 'iVBORw0K' }])
 })
 
 test("duckdock's MCP server: beside the user's own in each agent's start; its writes are asked, its reads not", async () => {

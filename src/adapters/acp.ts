@@ -165,20 +165,20 @@ export interface AcpPlanNotes {
 
 // An ACP agent's own parts. name: its errors' prefix; label: its CLI in messages; argv: its ACP server; meta:
 // session/new's and session/resume's _meta; toolName: a call's tool as hostd reads it; effort: the
-// session/set_config_option configId of the effort (none: not set); modes: its plan and work modes' ids; planNotes:
+// session/set_config_option configId of the effort; modes: its plan and work modes' ids; planNotes:
 // its plan proposals; quota: its text that ends a turn out of quota; limitReset: when a limit with no reset of its own
 // ends (null: unknown).
 export interface AcpHooks {
   name: string
   label: string
   argv: (o: AdapterStart) => string[]
-  meta?: (o: AdapterStart) => object | undefined
+  meta: (o: AdapterStart) => object | undefined
   toolName: (c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState) => string
-  effort?: string
+  effort: string
   modes: { plan: string; work: string }
-  planNotes?: (st: AcpState) => AcpPlanNotes
-  quota?: RegExp
-  limitReset?: (o: AdapterStart, model: string | undefined) => Promise<number | null>
+  planNotes: (st: AcpState) => AcpPlanNotes
+  quota: RegExp
+  limitReset: (o: AdapterStart, model: string | undefined) => Promise<number | null>
 }
 
 const CANCEL_MS = 10_000
@@ -207,13 +207,13 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
 
   const st = newAcpState(acpServers(opts).map((s) => s.name))
   const nameOf = (c: Omit<AcpToolCall, 'sessionUpdate'>) => h.toolName(c, st)
-  const notes = h.planNotes?.(st)
+  const notes = h.planNotes(st)
   let sessionId = opts.resume ?? ''
   let model = opts.model,
     effort = opts.effort,
     plan = !!opts.plan || !!opts.readOnly // read-only: plan mode, its writes refused
   const setMode = (on: boolean) => call('session/set_mode', { sessionId, modeId: on ? h.modes.plan : h.modes.work })
-  const planOff = () => notes?.reset()
+  const planOff = () => notes.reset()
   let queue = Promise.resolve(),
     turn = Promise.resolve(), // the written prompt's: settles with its response, never rejects
     prompting = false, // a prompt is written and its response has not come
@@ -229,7 +229,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
   const received = () => heard && (heard.resolve(), (heard = null), opts.emit({ type: 'turn_started' }))
   const notePlan = (u: AcpToolCall) => {
     if (!plan || opts.readOnly || (u.kind !== 'edit' && kindOf(nameOf(u)) !== 'edit')) return
-    notes?.note(u)
+    notes.note(u)
   }
   function onUpdate(params: unknown) {
     // The prompt's receipt: its turn's first update (an agent echoes the prompt first), not one a set_* left behind.
@@ -323,7 +323,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     try {
       await call('initialize', { protocolVersion: 1, clientCapabilities: {} })
       if (stopped) return
-      const meta = h.meta?.(opts)
+      const meta = h.meta(opts)
       const params = { cwd: opts.cwd, mcpServers: acpServers(opts), ...(meta && { _meta: meta }) }
       // session/resume, not session/load: it takes the session back without replaying it as updates
       const r = opts.resume
@@ -342,7 +342,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       if (model && model !== r.models?.currentModelId) await call('session/set_model', { sessionId, modelId: model })
       else if (!model) model = r.models?.currentModelId ?? undefined
       if (stopped) return
-      if (effort && h.effort) await call('session/set_config_option', { sessionId, configId: h.effort, value: effort })
+      if (effort) await call('session/set_config_option', { sessionId, configId: h.effort, value: effort })
       if (stopped) return
       if (plan || opts.resume) await setMode(plan)
       if (stopped) return
@@ -362,7 +362,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     const failure = limitOrError(`${h.name}: ${err.message}`, {
       confirmed: err instanceof RpcReplyError && err.code === 429,
     })
-    if (failure.type !== 'usage_limit' || failure.resetAt !== null || !h.limitReset) return failure
+    if (failure.type !== 'usage_limit' || failure.resetAt !== null) return failure
     try {
       const resetAt = await h.limitReset(opts, model)
       return resetAt === null ? failure : { ...failure, resetAt }
@@ -376,7 +376,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     for (const e of [...flushAcp(st), ...es]) opts.emit(e)
     st.tools.clear()
   }
-  const dropProposal = () => notes && (notes.proposal = undefined)
+  const dropProposal = () => (notes.proposal = undefined)
   return {
     get agentSessionId() {
       return sessionId || null
@@ -434,9 +434,9 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
                 cacheRead: u.cachedReadTokens ?? 0,
                 cacheWrite: u.cachedWriteTokens ?? 0,
               }
-              const proposal = stopReason === 'end_turn' && plan && !opts.readOnly ? notes?.proposal : undefined
+              const proposal = stopReason === 'end_turn' && plan && !opts.readOnly ? notes.proposal : undefined
               // an agent may end a turn out of quota with its own text block (agy: "⚠ Individual quota reached. …")
-              const quota = h.quota?.exec(st.text)?.[1]
+              const quota = h.quota.exec(st.text)?.[1]
               const limit = quota && usageLimit(`${h.name}: ${quota}`, { confirmed: true })
               if (limit) st.text = ''
               endPrompt()
@@ -492,7 +492,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       if (!up) throw new Error(ended ?? `${h.name}: stopped`)
       if (c.model && c.model !== model) await call('session/set_model', { sessionId, modelId: c.model })
       if (c.model) model = c.model
-      if (c.effort && c.effort !== effort && h.effort)
+      if (c.effort && c.effort !== effort)
         await call('session/set_config_option', { sessionId, configId: h.effort, value: c.effort })
       effort = c.effort
       const on = !!c.plan || !!opts.readOnly
