@@ -5,7 +5,7 @@
 // (html.tablet): the desktop's columns, its sidebar a drawer below WIDE, the right column a drawer.
 import { useSyncExternalStore } from 'react'
 
-export const PHONE = 600
+const PHONE = 600
 export const WIDE = 1024 // a tablet this wide keeps its sidebar; narrower (html.slim), the sidebar is a drawer
 // narrow, or a touch screen this short: a phone on its side (844×390) is wider than PHONE
 const QUERY = `(max-width: ${PHONE - 1}px), (pointer: coarse) and (max-height: ${PHONE - 1}px)`
@@ -37,7 +37,7 @@ export const usePhone = () => useDevice() === 'phone'
 // until the blur, or the viewport 100 px over the lowest it was while held (Android's Back), whichever comes first and
 // whether the turn's event came before the keyboard's resize or after it. A pinch (zoom) is not the keyboard. Focus
 // alone is not it either: a hardware keyboard, Android's Back keep the focus with the keyboard down.
-export type KbState = { width: number; tallest: number; low: number; kb: boolean; held: boolean }
+type KbState = { width: number; tallest: number; low: number; kb: boolean; held: boolean }
 export type KbEvent = { width: number; height: number; inner: number; zoom: boolean; editable: boolean }
 export const KB0: KbState = { width: 0, tallest: 0, low: 0, kb: false, held: false }
 export function kbNext(s: KbState, e: KbEvent): KbState {

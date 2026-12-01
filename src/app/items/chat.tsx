@@ -13,7 +13,7 @@ import { type Row, run } from '../modals.tsx'
 import { copy, isRemote } from '../tauri.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 
-export type ChatMenuModel = { remoteBusy: Set<string> }
+type ChatMenuModel = { remoteBusy: Set<string> }
 export type ChatMenuActions = {
   setRenaming: Dispatch<SetStateAction<string | null>>
   pinnedChat: (k: string) => boolean

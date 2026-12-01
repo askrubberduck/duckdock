@@ -17,13 +17,13 @@ import { IconButton, Resizer } from '../ui/ui.tsx'
 import { type ChatBodyActions, type ChatBodyModel, chatBody } from './chat.tsx'
 import { agentMissing, type ComposerPaneActions, type ComposerPaneModel, composerOf } from './composer.tsx'
 
-export type SubChatModel = Pick<ComposerPaneModel, 'client' | 'overlay' | 'phone' | 'noted' | 'wsRow' | 'project'> & {
+type SubChatModel = Pick<ComposerPaneModel, 'client' | 'overlay' | 'phone' | 'noted' | 'wsRow' | 'project'> & {
   row: Row
   input: RefObject<TextBox | null>
   state: ChatState // the subchat's useChat
   body: ChatBodyModel // the open chat's, the subchat's in its place
 }
-export type SubChatActions = Pick<ComposerPaneActions, 'setOverlay' | 'setNoted' | 'call'> & {
+type SubChatActions = Pick<ComposerPaneActions, 'setOverlay' | 'setNoted' | 'call'> & {
   acts: ChatActs // the subchat's chatActs
   body: ChatBodyActions
   openEvent: TabActs['openEvent']
@@ -92,8 +92,8 @@ export function subChat(m: SubChatModel, a: SubChatActions) {
   )
 }
 
-export type SubPaneModel = { sub: Row; parent: Session; body: ReactNode; behind: boolean }
-export type SubPaneActions = {
+type SubPaneModel = { sub: Row; parent: Session; body: ReactNode; behind: boolean }
+type SubPaneActions = {
   close: () => void
   focus: (on: boolean) => void
   call: Client['call']

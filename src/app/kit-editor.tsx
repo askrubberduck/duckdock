@@ -192,7 +192,7 @@ type Sec = 'tools' | 'plug' | 'parts'
 type Add = null | 'host' | 'kit' | 'write'
 const EMPTY: KitShow = { version: '', files: [], mcp: [], tools: [], manifest: {} }
 
-export type KitEditorProps = {
+type KitEditorProps = {
   client: Call
   src: string // the kits' source: another kit's parts and this one's texts
   d: KitDraft

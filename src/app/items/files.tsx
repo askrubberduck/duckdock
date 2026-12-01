@@ -11,7 +11,7 @@ import { copy } from '../tauri.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 
 // What fileMenus reads from App.
-export type FileMenuDeps = Pick<WorkspaceState, 'wsRow'>
+type FileMenuDeps = Pick<WorkspaceState, 'wsRow'>
   & Pick<WorkspaceGit, 'changes'> & {
     openEditor: LinkActs['openEditor']
   }

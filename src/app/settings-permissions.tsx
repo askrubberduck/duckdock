@@ -83,7 +83,7 @@ export function usePermSummaries(client: Pick<Client, 'call'>, hosts: HostState[
   return { of: (h: HostState) => sums[h.name] ?? null, saved: (host: string) => void read(host) }
 }
 
-export const DecisionChip = ({ d, off }: { d: PermissionRule['decision']; off?: boolean }) => (
+const DecisionChip = ({ d, off }: { d: PermissionRule['decision']; off?: boolean }) => (
   <span className={`perm-chip ${d}${off ? ' off' : ''}`}>{t(`perm.d.${d}`)}</span>
 )
 

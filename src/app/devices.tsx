@@ -19,7 +19,7 @@ import { Err, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { List, ListRow } from './ui/list.tsx'
 import { ConfirmDialog, Empty, Switch } from './ui/ui.tsx'
 
-export type DevicesApi = {
+type DevicesApi = {
   pair: (name: string) => Promise<Issued>
   list: () => Promise<Device[]>
   revoke: (device: string) => Promise<unknown>

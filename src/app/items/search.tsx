@@ -5,7 +5,7 @@ import { t } from '../../i18n/index.ts'
 import { MarkGlyph } from '../side.tsx'
 import type { PickItem } from '../ui/menu.tsx'
 
-export type SearchActions = { open: (x: MsgRow) => void; all?: () => void }
+type SearchActions = { open: (x: MsgRow) => void; all?: () => void }
 type Item = PickItem & { run: () => void }
 const none = () => {}
 const note = (id: string, label: string, group: string): Item => ({
@@ -18,7 +18,7 @@ const note = (id: string, label: string, group: string): Item => ({
 })
 
 // A message hit: its chat's path, the snippet under it (plain text, the matches marked), host, agent and age.
-export const hitItem = (x: MsgRow, group: string, q: string, open: (x: MsgRow) => void, now = Date.now()): Item => ({
+const hitItem = (x: MsgRow, group: string, q: string, open: (x: MsgRow) => void, now = Date.now()): Item => ({
   id: `m${x.id}`,
   group,
   label: hitPath(x.x),

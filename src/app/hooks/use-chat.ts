@@ -13,7 +13,7 @@ import {
   type PlanPick,
   type Row,
   run,
-  useHostSettings,
+  useHostSettingsValue,
   usePlanDefault,
 } from '../modals.tsx'
 import { loadout, type Slot, useAvailability } from '../models.tsx'
@@ -102,7 +102,7 @@ export function useChat({
   const toChat = () => setView('chat')
   const wsRef = useRef(wsKey)
   wsRef.current = wsKey
-  const hostSettings = useHostSettings(call, wsRow?.host.name, overlay?.k === 'settings')
+  const hostSettings = useHostSettingsValue(call, wsRow?.host.name, overlay?.k === 'settings')
   const why = useAvailability(call, wsRow?.host.name, !!wsRow?.host.connected, project?.id)
   // The composer's model: the pick, else the first loadout slot this host can run, else the host's agent default.
   const pickSel: Slot = sel ?? loadout().find((s) => !why(s)) ?? { agent: 'claude', model: '' }

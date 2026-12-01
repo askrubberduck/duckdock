@@ -51,7 +51,7 @@ export const addable = (g: Group) => g.on.filter(({ h, p }) => h.connected && ca
 // Where a new chat may start (the chats layout): any connected copy.
 export const chatable = (g: Group) => g.on.filter(({ h }) => h.connected)
 // A host with two of the group's projects (two clones of one origin) names each by its path.
-export const onName = (g: Group, h: HostState, p: Project) =>
+const onName = (g: Group, h: HostState, p: Project) =>
   g.on.filter((x) => x.h === h).length > 1 ? `${h.name}:${p.path}` : h.name
 
 // What sidebarMenus reads from App.

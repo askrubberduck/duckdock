@@ -25,7 +25,7 @@ export type NeedEntry = {
   attr: Record<string, string | number>
   body: () => ReactNode
 }
-export type NeedsModel = {
+type NeedsModel = {
   client: Client
   notes: Record<string, string>
   going: string
@@ -34,7 +34,7 @@ export type NeedsModel = {
   lost: FactoryProject[]
   proposed: { p: FactoryProject; l: FactoryLesson }[]
 }
-export type NeedsActions = {
+type NeedsActions = {
   openChat: (host: string, s: Session) => void
   setNotes: Dispatch<SetStateAction<Record<string, string>>>
   act: (p: Promise<unknown>) => Promise<void>
@@ -377,7 +377,7 @@ export const inboxOf = (
 ]
 
 // The watch's answer on a decision, in a line.
-export const watchLine = (d: FactoryDecision) =>
+const watchLine = (d: FactoryDecision) =>
   d.watch
   && t('factory.watchSaid', {
     answer: d.watch.answer,

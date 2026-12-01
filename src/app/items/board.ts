@@ -7,8 +7,8 @@ import { t } from '../../i18n/index.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 
 // url: its ticket's in the tracker; onLine: the factory has an item of it.
-export type LabelMenuModel = { key: string; unread: number; muted: boolean; url?: string; onLine?: boolean }
-export type LabelMenuActions = {
+type LabelMenuModel = { key: string; unread: number; muted: boolean; url?: string; onLine?: boolean }
+type LabelMenuActions = {
   read: (key: string) => void
   mute: (key: string, on: boolean) => void
   openTicket?: (key: string) => void
@@ -31,8 +31,8 @@ export function labelMenu(m: LabelMenuModel, a: LabelMenuActions): MenuItems {
 // The feed's project switch (DD-239): All projects, then each project; on: the shown one's key, null: All projects.
 // Each with its posts for the human (Project.boardYou), All projects their sum; dot: a project's colour; all false: the
 // projects alone (where a post goes).
-export type ScopeMenuModel = { scopes: readonly FeedScope[]; on: string | null; all?: false }
-export type ScopeMenuActions = { pick: (s: FeedScope | null) => void; dot: (n: number) => ReactNode }
+type ScopeMenuModel = { scopes: readonly FeedScope[]; on: string | null; all?: false }
+type ScopeMenuActions = { pick: (s: FeedScope | null) => void; dot: (n: number) => ReactNode }
 export function scopeMenu({ scopes, on, all }: ScopeMenuModel, { pick, dot }: ScopeMenuActions): MenuItems {
   const n = (k: number) => (k ? String(k) : undefined)
   return [

@@ -9,14 +9,14 @@ import type { PickItem } from '../ui/menu.tsx'
 
 export const NEW_DIR = '\0new' // the "+ New folder" row's id: no folder is named so
 
-export type FolderRow = PickItem & { git: boolean }
+type FolderRow = PickItem & { git: boolean }
 // "+ New folder" first while the path names a folder (valid, nothing typed after its last /), then its folders.
 export const folderRows = ({ valid, tail, dirs }: { valid: boolean; tail: string; dirs: FolderRow[] }): FolderRow[] => [
   ...(valid && !tail ? [{ id: NEW_DIR, label: t('add.newFolder'), glyph: '+', kbd: `${MOD}N`, git: false }] : []),
   ...dirs,
 ]
 
-export type SourceModel = {
+type SourceModel = {
   host: string // the dialog's host
   source: string // the source field, trimmed
   url: boolean // source is a URL: one row clones it, the gh list hides

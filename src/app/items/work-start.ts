@@ -9,12 +9,12 @@ import type { Project } from '../../protocol.ts'
 import type { Ticket, Tracker } from '../../tickets-shared.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 
-export type StartModel = {
+type StartModel = {
   card: Card
   all: Group[] // every project group (groups(state.hosts))
   trackerOf: (g: Group) => Tracker | undefined // its repo's mapped tracker (Trackers.repos); undefined: unmapped
 }
-export type StartActions = { start: (host: string, p: Project, x: Ticket) => void }
+type StartActions = { start: (host: string, p: Project, x: Ticket) => void }
 
 export function startItems(
   { card: c, all, trackerOf }: StartModel,

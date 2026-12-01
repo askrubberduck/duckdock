@@ -13,8 +13,8 @@ import { run, type Client } from '../modals.tsx'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { IconButton } from '../ui/ui.tsx'
 
-export type AsideModel = { host: string; asides: Session[]; connected: boolean }
-export type AsideActions = { call: Client['call']; open: (k: Key) => void }
+type AsideModel = { host: string; asides: Session[]; connected: boolean }
+type AsideActions = { call: Client['call']; open: (k: Key) => void }
 
 const busy = (s: Session) => s.status === 'working' || s.status === 'needs-approval'
 

@@ -285,7 +285,7 @@ export interface SideActions {
   // the Factory page: its view, the counts for its rows, a view or its first project's settings to open
   factory: { on: boolean; fv: FactoryView; n: FactoryCounts; open: (fv?: FactoryView | 'settings') => void }
 }
-export type Others = { h: HostState; w: ReturnType<typeof waitingOf> }[]
+type Others = { h: HostState; w: ReturnType<typeof waitingOf> }[]
 
 export function Sidebar({
   behind,

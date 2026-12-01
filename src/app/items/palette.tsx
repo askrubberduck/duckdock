@@ -19,7 +19,7 @@ import type { PickItem } from '../ui/menu.tsx'
 import { loginsOf } from './host.tsx'
 
 // cmds: the keymap's commands; wsRow: the open workspace; curStack: its PR's stack.
-export type PaletteModel = {
+type PaletteModel = {
   curHost: string
   wsRow: WsRow | undefined
   curStack: PullRequest[] | null
