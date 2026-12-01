@@ -112,3 +112,24 @@ test('a step opens in place at its full height and closes; a plain click opens a
     await h.done()
   }
 }, 15000)
+
+// A file the human's message tagged (refsIn, as hostd read it): its tag links, a click shows the file in the main view
+// (the workspace view's, use-art-view.ts show), as the app opens it in a main-area tab.
+test("a click on a file's tag in the human's message shows the file in the main view", async () => {
+  const h = await fresh()
+  try {
+    await h.keys('C-k')
+    await h.type('Fix the login redirect loop')
+    await h.keys('Enter')
+    await h.until('its empty chat', (s) => s.includes('The duck is listening'))
+    await h.keys('Tab')
+    await h.type('read @src/log.ts now')
+    await h.keys('Enter')
+    const rows = (await h.until('the answer', (s) => s.includes('── turn 1 done'))).split('\n')
+    const y = rows.findIndex((l) => l.includes('❯ read @src/log.ts'))
+    await h.mouse.click(rows[y]!.indexOf('@src/log.ts') + 2, y)
+    await h.until('the file in the main view', (s) => s.includes('mock contents of src/log.ts'))
+  } finally {
+    await h.done()
+  }
+}, 15000)

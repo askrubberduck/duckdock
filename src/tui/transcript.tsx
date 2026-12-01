@@ -12,6 +12,7 @@ import { createContext, memo, useContext, useEffect, useRef, type ReactNode } fr
 import { artName } from '../client/artifacts.ts'
 import { boardRuns, fromOf, quoteOf, who } from '../client/board.ts'
 import { useElapsed } from '../client/clock.ts'
+import { sentRefs } from '../client/complete.ts'
 import {
   ctxSize,
   FROM_LOOK,
@@ -179,6 +180,36 @@ export const Md = memo(function Md({ text, syntax }: { text: string; syntax: Syn
     />
   )
 })
+// The human's text: the tags hostd read (sentRefs) link by their tag, openLink opening a chat or a file (app.tsx
+// openTag); the rest as TicketText.
+function RefText({ s, session }: { s: string; session: SessionId }) {
+  let at = 0
+  return [
+    ...sentRefs(s, session).flatMap((r) => {
+      const tag = s.slice(r.from, r.to),
+        head = s.slice(at, r.from)
+      at = r.to
+      return [
+        <TicketText
+          key={`t${r.from}`}
+          s={head}
+        />,
+        <a
+          key={r.from}
+          href={tag}
+        >
+          <span fg={C.link}>
+            <u>{tag}</u>
+          </span>
+        </a>,
+      ]
+    }),
+    <TicketText
+      key="end"
+      s={s.slice(at)}
+    />,
+  ]
+}
 // Plain text in a <text> with its ticket keys that link (ticket-links.ts) underlined in the accent, a click opening
 // the key's popup (openLink, as Md's).
 export function TicketText({ s }: { s: string }) {
@@ -1328,7 +1359,10 @@ export const Entry = memo(
                         fg={C.bright}
                       >
                         {i ? '  ' : '❯ '}
-                        <TicketText s={x} />
+                        <RefText
+                          s={x}
+                          session={e.session}
+                        />
                       </text>
                     ) : 'paste' in x ? (
                       <Click

@@ -12,7 +12,7 @@ import { type Composer } from './use-composer.ts'
 import { type Links } from './use-links.ts'
 import { type Nav } from './use-nav.ts'
 
-type ArtViewModel = Pick<Nav, 'at' | 'cur' | 'pickChat' | 'setFocus' | 'setPop' | 'view'>
+type ArtViewModel = Pick<Nav, 'at' | 'cur' | 'focusOn' | 'pickChat' | 'setFocus' | 'setPop' | 'view'>
   & Pick<Composer, 'quoteIn'>
   & Pick<Links, 'openLink'> & {
     call: Client['call']
@@ -23,12 +23,12 @@ type ArtViewModel = Pick<Nav, 'at' | 'cur' | 'pickChat' | 'setFocus' | 'setPop' 
 // An artifact in the workspace view (artifacts.html, TUI): o lists the workspace's, enter reads one (workspace.read)
 // into the main view, esc goes back to the workspace's info. Another workspace or view closes it.
 export function useArtView(m: ArtViewModel) {
-  const { arts, at, call, client, cur, on, openLink, pickChat, quoteIn, setFocus, setPop, view } = m
+  const { arts, at, call, client, cur, focusOn, on, openLink, pickChat, quoteIn, setFocus, setPop, view } = m
   const [open, setOpen] = useState<{ key: string; file: FileContent } | null>(null)
   const key = at?.w && view === 'ws' ? `${at.h.name}/${at.w.id}` : ''
   const keyRef = useRef(key)
   keyRef.current = key
-  useEffect(() => setOpen(null), [key]) // left: back to the info next time
+  useEffect(() => setOpen((o) => (o?.key === key ? o : null)), [key]) // left: back to the info next time
   const art = open && open.key === key ? open.file : null
   // the open one's threads (artifacts.html step 5), read while it shows
   const all = useThreads(client, art ? at?.h.name : undefined, at?.w ?? undefined)?.v ?? undefined
@@ -52,17 +52,17 @@ export function useArtView(m: ArtViewModel) {
       )
     })
   }, [key, shownPath])
-  const show = (a: Artifact) => {
+  // A file of the open workspace in the main view: the workspace view first (a chat's tag opens it from the chat).
+  const show = (path: string) => {
     if (!at?.w) return
     const host = at.h.name,
-      w = at.w
+      w = at.w,
+      k = `${host}/${w.id}`
+    focusOn('ws')
+    setFocus('main')
     void run(
-      call(host, 'workspace.read', { id: w.id, path: a.path }).then((file) => {
-        const k = `${host}/${w.id}`
-        if (keyRef.current !== k) return // the human moved on while it read
-        setOpen({ key: k, file })
-        setFocus('main')
-      }),
+      // the human moved on while it read: art shows it only on k, and leaving k drops it
+      call(host, 'workspace.read', { id: w.id, path }).then((file) => setOpen({ key: k, file })),
     )
   }
   const openArts = () => {
@@ -75,7 +75,10 @@ export function useArtView(m: ArtViewModel) {
       q: '',
       idx: 0,
       title: t('panel.tab.artifacts'),
-      rows: artsItems({ arts }, { show, note: notify, link: (url) => openLink(url, 'host', at.h.name) }),
+      rows: artsItems(
+        { arts },
+        { show: (a) => show(a.path), note: notify, link: (url) => openLink(url, 'host', at.h.name) },
+      ),
     })
   }
   const closeArt = () => !!art && (setOpen(null), true)
@@ -113,6 +116,6 @@ export function useArtView(m: ArtViewModel) {
       ),
     })
   }
-  return { art, threads: shown, openArts, closeArt, commentArt }
+  return { art, threads: shown, show, openArts, closeArt, commentArt }
 }
 export type ArtView = ReturnType<typeof useArtView>
