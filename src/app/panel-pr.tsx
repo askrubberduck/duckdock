@@ -221,7 +221,7 @@ export function PrView({
               return (
                 <Fragment key={i}>
                   <div
-                    className={`row check${c.url ? '' : ' off'}`}
+                    className={`row${c.url ? '' : ' off'}`}
                     role={c.url ? 'link' : undefined}
                     tabIndex={c.url ? 0 : -1}
                     title={c.url ? t('pr.openCheck') : undefined}
