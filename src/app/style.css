@@ -4787,7 +4787,8 @@ button.setup {
   font-weight: 400;
 }
 .agent-glyph {
-  stroke-width: 2;
+  fill: currentColor;
+  stroke: none;
 }
 .agent-glyph.a-claude {
   color: var(--agent-claude);
