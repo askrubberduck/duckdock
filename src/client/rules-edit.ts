@@ -75,7 +75,7 @@ export const savable = (d: RuleDraft) => {
 // A new rule's name: short and unique enough for one host's table (the human never types it).
 export const newRuleKey = () => `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 // The host patch that puts r under key k (null drops it): one rule, never the table another writer changed meanwhile.
-export const rulePatch = (k: string, r: PermissionRule | null) => ({ permissions: { rules: { [k]: r } } })
+const rulePatch = (k: string, r: PermissionRule | null) => ({ permissions: { rules: { [k]: r } } })
 // "Test a command": the rule that answers it, as a tool would ask (Bash's input.command).
 export const testLine = (rules: Record<string, PermissionRule>, line: string) =>
   line.trim() ? decide(Object.values(rules), 'Bash', { command: line }) : undefined

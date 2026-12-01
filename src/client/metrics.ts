@@ -32,7 +32,7 @@ export interface MetFact {
   w?: number
   meter?: number // 0–1
 }
-export interface MetRow {
+interface MetRow {
   key: string // unique in its section: a project's host/id, all, a kind, a host
   label: string
   pc?: string // its project's colour
@@ -56,7 +56,7 @@ export interface MetProject {
   week: number
   cap: number | false | undefined
 }
-export interface MetHost {
+interface MetHost {
   name: string
   hist: HostLoad[]
   check?: string // the key of a check running on it
@@ -70,7 +70,7 @@ export type MetricsData = {
   loads: Loads
   at: number
 }
-export const NO_METRICS: MetricsData = { metrics: {}, routes: {}, loads: {}, at: 0 }
+const NO_METRICS: MetricsData = { metrics: {}, routes: {}, loads: {}, at: 0 }
 // useHostsLoad's entries as MetricsData's loads.
 const loadsOf = (es: Record<string, HostEntry | undefined>): Loads =>
   Object.fromEntries(Object.entries(es).flatMap(([h, e]) => (e?.load.length ? [[h, e.load]] : [])))
@@ -109,7 +109,7 @@ export function interval(k: number, n: number) {
   return `${Math.round(lo * 100)}–${Math.round(hi * 100)}%`
 }
 // A week's spent against its cap: the text, the bar's share, warn from 90% on; no cap: the spent only.
-export function weekOf(spent: number, cap: number | false) {
+function weekOf(spent: number, cap: number | false) {
   const v = cap ? spent / cap : 0
   return {
     value: cap === false ? trimDollars(spent) : `${trimDollars(spent)} / ${trimDollars(cap)}`,

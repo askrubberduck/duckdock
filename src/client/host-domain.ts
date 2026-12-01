@@ -79,7 +79,7 @@ export type ReadKind = keyof Reads
 // <key>/<run>: a run's review rounds; ready/<project>/<key>: a key's readiness card; artifacts/<workspace>: its list;
 // scripts/<workspace>: its run scripts; files/<workspace>: its files; remote/<project>: the origin's chats on other
 // hosts).
-export type ReadKey = ReadKind | `${ReadKind}/${string}`
+type ReadKey = ReadKind | `${ReadKind}/${string}`
 type KindOf<K extends ReadKey> = K extends `${infer R extends ReadKind}/${string}` ? R : K & ReadKind
 // A read's answer: v, the last one, kept while a later read fails (till FAILS or STALE_MS) and while its host is down;
 // err, the last failure (the down text while its host is down);
@@ -98,7 +98,7 @@ const NONE: Answer<never> = { v: null, err: '', n: 0, asking: 0, at: 0, fails: 0
 
 // An agent's listing: models null till one landed; error: a failure while none did; until: when to ask again;
 // asking: a read went out and its answer has not landed.
-export type Listing = {
+type Listing = {
   models: ModelInfo[] | null
   options?: AgentOption[]
   error?: string

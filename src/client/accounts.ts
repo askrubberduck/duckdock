@@ -43,7 +43,7 @@ const day = (ts: number) =>
   new Date(ts).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
 
 type Billing = NonNullable<NonNullable<AgentUsage['account']>['billing']>
-export interface BillingParts {
+interface BillingParts {
   label: string
   date: string // "≈ 25 Nov 2026" when estimated
 }

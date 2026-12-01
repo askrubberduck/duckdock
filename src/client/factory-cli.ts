@@ -66,7 +66,7 @@ export const routeReport = (name: string, r: FactoryRoute) =>
   ].join('\n')
 
 // A lesson line: its number, state, counts, source and text.
-export const lessonLine = (l: FactoryLesson) =>
+const lessonLine = (l: FactoryLesson) =>
   [`L${l.id}`, l.state, `+${l.helped} -${l.harmed}`, `${l.source.key}#${l.source.run}`, l.text].join('\t')
 
 export async function main(argv: string[]) {

@@ -144,8 +144,7 @@ const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0) // 0: unstamp
 // CLI, or from source, which main.ts stamps too) never take turns replacing one hostd.
 // A hostd before 0.2.68 drops `plan` and starts the chat in bypass with its prompt sent: a plan chat there must fail, not
 // run unrestricted under a plan badge. Unplanned is a plan create (asked for, or by default) or a plan switch-on.
-export const hasPlan = (version: string) =>
-  version.split('+')[0]!.localeCompare('0.2.68', undefined, { numeric: true }) >= 0
+const hasPlan = (version: string) => version.split('+')[0]!.localeCompare('0.2.68', undefined, { numeric: true }) >= 0
 export const unplanned = <M extends Method>(version: string, method: M, p: Params<M>) => {
   if (hasPlan(version)) return false
   if (method === 'session.create')

@@ -71,7 +71,7 @@ export function rowsOf(raws: Raw[], hosts = state.hosts) {
     .flatMap(({ x }) => (seen.has(x.id) ? [] : (seen.add(x.id), [x])))
 }
 // The palette's: by chat, the chat of the newest hit first, archived chats after the others; 3 a chat, 5 in all.
-export function bestRows(raws: Raw[], hosts = state.hosts) {
+function bestRows(raws: Raw[], hosts = state.hosts) {
   const by = new Map<string, MsgRow[]>()
   for (const x of rowsOf(raws, hosts)) by.set(x.x.key, [...(by.get(x.x.key) ?? []), x])
   const gs = [...by.values()]
@@ -92,7 +92,7 @@ export interface Found {
   more: boolean
   loading: boolean
 }
-export const NO_FOUND: Found = {
+const NO_FOUND: Found = {
   q: '',
   rows: [],
   total: 0,
@@ -196,7 +196,6 @@ export function messageSearch(client: Pick<Client, 'call'>, mode: SearchMode, on
     stop: () => (gen++, clearTimeout(timer)),
   }
 }
-export type MessageSearch = ReturnType<typeof messageSearch>
 
 // A row's author: "You", else the chat's agent.
 export const authorOf = (x: MsgRow) => (x.m.role === 'user' ? t('pal.you') : x.x.session.agent)

@@ -11,7 +11,7 @@ export interface LastStore {
 }
 
 // What to reopen: the workspace and chat if its host is up and they are still there (not archived), else null.
-export function reopenLast(l: LastOpen | null | undefined): { ws: string; chat?: Key } | null {
+function reopenLast(l: LastOpen | null | undefined): { ws: string; chat?: Key } | null {
   const h = l && state.hosts.find((x) => x.name === l.host && x.connected)
   if (!l || !h || !h.workspaces.some((w) => w.id === l.ws && !w.archivedAt)) return null
   if (l.chat && !h.sessions.some((s) => s.id === l.chat && s.workspace.id === l.ws)) return null

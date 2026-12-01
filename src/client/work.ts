@@ -36,7 +36,7 @@ export interface Card {
   estimated?: boolean // some turn priced from the table
   unpriced?: boolean // some turn without a price: costUsd is a lower bound
 }
-export type ByBranch = Result<'usage.byBranch'>
+type ByBranch = Result<'usage.byBranch'>
 // The host a card's PR and ticket links go through: its first workspace's, else a connected one of its project's.
 export const cardHost = (c: Card) =>
   c.workspaces[0]?.host.name ?? c.projects.flatMap((g) => g.on).find(({ h }) => h.connected)?.h.name

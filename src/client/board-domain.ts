@@ -32,12 +32,12 @@ declare module '@askrubberduck/eddy' {
 }
 
 // A page with a live update in: a post replaces its earlier copy (woke, hidden) or joins it.
-export const withPost = (posts: readonly Post[], p: Post) =>
+const withPost = (posts: readonly Post[], p: Post) =>
   posts.some((x) => x.id === p.id) ? posts.map((x) => (x.id === p.id ? p : x)) : [...posts, p]
 // A page read while live posts came: the live copies win (they are newer than the read's).
 export const merged = (list: readonly Post[], live: readonly Post[]) => live.reduce(withPost, [...list])
 // A list of channels with one changed (an answer or a live update) in.
-export const withChannel = (cs: readonly Channel[], c: Channel) =>
+const withChannel = (cs: readonly Channel[], c: Channel) =>
   cs.some((x) => x.id === c.id) ? cs.map((x) => (x.id === c.id ? c : x)) : [...cs, c]
 
 const BLANK: Page = { posts: [], channels: [], loaded: false, n: 0, reading: false, live: [] }

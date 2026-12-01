@@ -23,7 +23,7 @@ import { CONFIG } from './hosts.ts'
 import { newId, journal, type Batch, type Journal, type Op } from './journal.ts'
 import type { Shelf, UserGroup } from './sidebar.ts'
 
-export const SCHEMA = 1
+const SCHEMA = 1
 export interface Snapshot {
   dbId: string
   seen: Record<string, number>

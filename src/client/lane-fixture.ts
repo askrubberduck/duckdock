@@ -13,7 +13,7 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView } from '../tickets.ts'
-import { fmt, type Cell, type FmtCtx } from './fmt.ts'
+import { fmt, type FmtCtx } from './fmt.ts'
 import type { HostState } from './types.ts'
 
 const T0 = Date.UTC(2026, 10, 3, 11, 0)
@@ -238,8 +238,6 @@ export const fmtText = (i: FactoryItem, x?: FmtCtx) => {
   const f = fmt(i, x)
   return [f.phase.padEnd(8), f.cond && [f.cond, f.obj].filter(Boolean).join(' '), f.detail].filter(Boolean).join('  ')
 }
-// The board's cells as one line.
-export const boardText = (cells: readonly Cell[]) => cells.map((c) => c.text).join(' · ')
 
 // A host's rows as hostd lists them: a git project, its worktree workspace, a chat in it, and the host with them.
 export const project = (id: string, path: string, o: Partial<Project> = {}): Project => ({

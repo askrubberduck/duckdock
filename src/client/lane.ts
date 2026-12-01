@@ -200,7 +200,7 @@ export const lineProjects = (r: Result<'factory.list'>) => [
 // A halt as the line shows it: who, and when.
 export const haltText = (h: FactoryHalt) => `${byText(h.by, null)} · ${fmtTime(h.at)}`
 
-export const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
+const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
 export type Lane = (typeof LANES)[number]
 // An escaped defect can be told (factory.escape) of a run still held: merged, or a document a role accepted, in its
 // window; a kept one is past it (hostd factory.ts escape).
@@ -243,7 +243,7 @@ export const short = (sha: string) => sha.slice(0, 12)
 const UNFIT: readonly string[] = ['notReady', 'clarify', 'clarifyBy', 'unfit']
 export const refinable = (i: FactoryItem) =>
   (i.state === 'waiting-human' || i.state === 'proposed') && UNFIT.includes(i.why?.code ?? '')
-export const refinePrompt = (i: FactoryItem) =>
+const refinePrompt = (i: FactoryItem) =>
   [
     `The duckdock factory holds ticket ${i.key}: ${i.why ? whyText(i.why) : 'its ticket is not ready'}.`,
     `Read it with ticket_get. Propose a fix of its description to me (its \`Kind:\` line, its \`## Acceptance criteria\` list), ask me what you cannot tell from the ticket and the code, then write it with ticket_edit.`,
@@ -271,7 +271,7 @@ const waits = (i: FactoryItem) =>
     AFTER_MERGE.includes(i.state) && i.releaseWhy && t('factory.lane.releaseWait', { wait: whyLine(i.releaseWhy) }),
   ].filter(Boolean)
 
-export function laneOf(i: FactoryItem): Lane {
+function laneOf(i: FactoryItem): Lane {
   if (needsHuman(i)) return 'needs'
   if (RUNNING.includes(i.state)) return 'running'
   if (i.state === 'queued') return i.blocked ? 'blocked' : 'queued'
@@ -497,7 +497,7 @@ export const needKind = (i: FactoryItem): NeedKind | undefined => {
 
 // A criterion of the ticket (its Acceptance criteria) with the latest review's answer; then the line's own (its
 // kind's and the two fixed ones) as that review put them. evidence: the reviewer's, untrusted.
-export interface Crit {
+interface Crit {
   id?: string
   text: string
   mark: 'pass' | 'fail' | 'none'
@@ -537,7 +537,7 @@ export function checklistOf(body: string): { text: string; done: boolean }[] {
 
 // Its blockers: the tracker's relations and the line's blockedBy. open: not done (nor canceled); a key the tracker
 // did not give: open while the line still waits on it. holds: what an open one holds, the start or (started) the merge.
-export interface Blocker {
+interface Blocker {
   key: string
   ticket?: Ticket
   open: boolean
@@ -566,7 +566,7 @@ export function blockersOf(
 // The rail, oldest first: the item's journal as stations (a run before the current one folded into its run's), then
 // the workspaces and PRs no run holds, then (dashed, mark f) the stations still ahead. reviews: the current run's PR's
 // rounds (factory.reviews), a review station each in place of the PR's one review state; its release: the version.
-export type StationKind =
+type StationKind =
   | 'in'
   | 'gate'
   | 'queue'
@@ -581,7 +581,7 @@ export type StationKind =
   | 'ws'
 // The station it stands at now: c, or w when it waits for you.
 export const isCurrent = (s: Pick<Station, 'mark'>) => s.mark === 'c' || s.mark === 'w'
-export type GateVerdict = 'go' | 'clarify' | 'defer' | 'kill' | 'research'
+type GateVerdict = 'go' | 'clarify' | 'defer' | 'kill' | 'research'
 export interface Station {
   kind: StationKind
   mark: 'd' | 'c' | 'w' | 'x' | 'h' | 'f' // w: current, waiting for you (a pip's w)
@@ -629,7 +629,7 @@ const KIND: Partial<Record<FactoryState, StationKind>> = {
 // A project's classes in order (factoryClasses); the human's class change: an item on the line (hostd refuses the rest);
 // an item's class with its limits, as a tip.
 export const classNames = (c?: FactorySettings) => Object.keys(factoryClasses(c))
-export const classable = (i: FactoryItem) => !OFF_LINE.includes(i.state)
+const classable = (i: FactoryItem) => !OFF_LINE.includes(i.state)
 export const classTip = (i: FactoryItem) =>
   t('factory.classTip', {
     cls: i.class ?? '',

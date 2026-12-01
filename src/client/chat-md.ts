@@ -10,7 +10,7 @@ import { toolArg, toolLabel } from './tools.ts'
 import { callOf, groupTurns, omittedIn, toolName, type Ev, type Item } from './transcript.ts'
 import type { HostState } from './types.ts'
 
-export interface ChatMeta {
+interface ChatMeta {
   title: string
   agent: string
   model?: string
@@ -33,7 +33,7 @@ const output = (out: string) => {
   return ['<details><summary>' + t('export.output') + '</summary>', '', f, out.trimEnd(), f, '', '</details>']
 }
 // The local day, as the human's clock says it.
-export const isoDay = (at: number) => {
+const isoDay = (at: number) => {
   const d = new Date(at)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }

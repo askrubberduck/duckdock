@@ -42,7 +42,7 @@ export const extra = (raw: string, key: string) =>
     .trim() || undefined
 export const aliasOf = (raw: string) => raw.split('\n').map(kv).find(Boolean)?.value ?? ''
 
-export type BlockError = {
+type BlockError = {
   line: number
   code: 'control' | 'syntax' | 'first' | 'second' | 'pattern' | 'alias' | 'match' | 'value' | 'bin'
   key?: string

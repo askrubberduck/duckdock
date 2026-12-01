@@ -25,7 +25,7 @@ import { configLabel, effortLost } from './models.ts'
 type Tail<K> = K extends `factorySettings.key.${infer L}` ? L : never
 export type FacGroup = 'line' | 'classes' | 'queue' | 'decide' | 'watch'
 // agent: an AgentConfig (ModelMenu, the TUI's model picker); gate: a GateConfig, false off.
-export type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text' | 'agent' | 'gate'
+type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text' | 'agent' | 'gate'
 export interface FacKey {
   path: string // under [factory], dotted
   group: FacGroup
@@ -127,7 +127,7 @@ export const patchAt = (path: string, v: unknown) => ({
 
 // A row: each layer's own value (undefined: unset there), the effective one and its layer. struck: the file sets it, but
 // it does not apply (not trusted, or a local value wins).
-export interface FacRow {
+interface FacRow {
   app: unknown
   host: unknown
   repo: unknown

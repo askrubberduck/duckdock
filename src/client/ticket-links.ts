@@ -7,7 +7,7 @@ import { prefixOf, ticketPrefixes, type RepoMap, type Ticket } from '../tickets-
 import { peekLists, scope, useDomainValue } from './scope.ts'
 
 // A key in text: DD-151 or #DD-151, upper case. TICKET_KEY: a whole string that is one.
-export const KEY_IN_TEXT = /#?\b([A-Z][A-Z0-9]*-\d+)\b/g
+const KEY_IN_TEXT = /#?\b([A-Z][A-Z0-9]*-\d+)\b/g
 export const TICKET_KEY = /^[A-Z][A-Z0-9]*-\d+$/
 // No prose: a fenced block (to its fence or the end), an indented block (after a blank line), inline code (within a
 // paragraph), a markdown link, an autolink, a URL with a scheme, www. or a host's path (linear.app/acme/ENG-12).
@@ -51,7 +51,7 @@ export interface TicketRef {
   ticket?: Ticket
 }
 // A key links only with a prefix the connected trackers use (ticketPrefixes): SHA-256 and UTF-8 do not.
-export function ticketRef(key: string): TicketRef | undefined {
+function ticketRef(key: string): TicketRef | undefined {
   const { byKey, prefixes } = indexed(),
     ticket = byKey.get(key)
   return ticket ? { key, ticket } : prefixes.has(prefixOf(key)) ? { key } : undefined
@@ -59,7 +59,7 @@ export function ticketRef(key: string): TicketRef | undefined {
 
 // The text cut at its keys that link (known: ticketRef, or a board's own); raw: as written (#DD-1 keeps its #). Code,
 // links and URLs stay text, each a string of its own (md.ts ticketMd links a URL in inline code).
-export type TicketSpan = string | { raw: string; ref: TicketRef }
+type TicketSpan = string | { raw: string; ref: TicketRef }
 export function ticketSpans(text: string, known: (key: string) => TicketRef | undefined = ticketRef): TicketSpan[] {
   if (!/[A-Z]-\d|`/.test(text)) return [text]
   const out: TicketSpan[] = []

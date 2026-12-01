@@ -175,7 +175,6 @@ export function factoryScreen(lists: Lists, h: ScreenHosts, now: number, o: { pr
     counts: { ...counts, ...(first && { first: { host: first.host, id: first.id } }) },
   }
 }
-export type FactoryScreen = ReturnType<typeof factoryScreen>
 
 // The whole line halted (on) or resumed: each of projects not so already.
 export const haltLine = (

@@ -267,7 +267,7 @@ export function loginLog(line: string) {
 }
 // A URL as logged: scheme, host and path; of the query only redirect_uri's origin (it tells the localhost callback
 // from the manual-code page). No user info, other parameters or fragment.
-export function logUrl(u: string) {
+function logUrl(u: string) {
   try {
     const x = new URL(u)
     let r = ''

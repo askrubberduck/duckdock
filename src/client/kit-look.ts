@@ -59,7 +59,7 @@ export const kitToolsLine = (tools: KitTools | undefined) =>
 // failed; unknown: hostd stopped while install.sh ran; running: a tool waits or runs, or install.sh runs; secrets: n
 // names it lacks;
 // ok: placed.
-export type KitHostLook =
+type KitHostLook =
   | { k: 'none' | 'off' | 'hub' | 'approve' | 'pending' | 'failed' | 'unknown' | 'running' | 'ok' }
   | { k: 'conflicts' | 'secrets'; n: number }
   | { k: 'password' | 'asks'; tool: string }
@@ -145,7 +145,7 @@ export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[])
               : 'text'
   return { state, word, role, host: x?.host }
 }
-export const kitNeeds = (l: KitHostLook) =>
+const kitNeeds = (l: KitHostLook) =>
   ['conflicts', 'secrets', 'approve', 'password', 'asks', 'failed', 'unknown'].includes(l.k)
 
 // What of a kit on a host waits for an answer (kit.answer's tool: kind:name; none: its install.sh), first a tool's.
@@ -274,7 +274,7 @@ export function reviewText(r: KitReview) {
 // there yet; conflict: the host's own is there (take or keep); kept: the human kept the host's own; edited: the vault's
 // changed there by hand (left as it is); ok: as the vault has it.
 // refused: a path this host refuses (a link on its way, a folder there).
-export type VaultLook = { k: 'none' | 'off' | 'hub' | 'pending' | 'conflict' | 'kept' | 'edited' | 'refused' | 'ok' }
+type VaultLook = { k: 'none' | 'off' | 'hub' | 'pending' | 'conflict' | 'kept' | 'edited' | 'refused' | 'ok' }
 export function vaultLook(e: VaultEntry, h: HostState, st: VaultHostState | undefined): VaultLook {
   const on = kitOn(e.hosts, h.name)
   const x = e.kind === 'secret' ? st?.secrets[e.name] : st?.files[e.name]
