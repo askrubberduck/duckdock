@@ -392,6 +392,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       }
     },
     'workspace.revert': (host, p) => (ws(host, p.id), {}),
+    // The mock's diffs name no trees (no git here, as hostd outside one), so no tree has the file.
+    'workspace.blob': (host, p) => {
+      ws(host, p.id)
+      throw new Error(`no file ${p.path} in ${p.tree.slice(0, 7)}`)
+    },
     'workspace.artifacts': (host, p): Artifact[] => {
       ws(host, p.id)
       // The branch's changed documents, as hostd lists them; the mock's files have no mtime: its last commit's.

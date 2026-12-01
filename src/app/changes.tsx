@@ -20,6 +20,7 @@ import { t, tn } from '../i18n/index.ts'
 import {
   type DiffAt,
   type DiffCommit,
+  type DiffSides,
   type DiffStat,
   isKind,
   type PullRequest,
@@ -154,6 +155,8 @@ export function useChanges({
       }
     })
   }
+  // A file of the shown diff's side (DiffSides), for the lines around a change (diff.tsx loadDiffFiles).
+  const blob = (tree: string, path: string) => client.call(host, 'workspace.blob', { id: res!.ws, tree, path })
   const show = (path: string, go = true) => (setSel(path), go && setSeek((n) => n + 1)) // go: the main view scrolls to it
   const sum = (k: 'added' | 'removed') => files.reduce((n, f) => n + f[k], 0)
   return {
@@ -172,6 +175,7 @@ export function useChanges({
     seek,
     revertable,
     revert,
+    blob,
     count,
     sum,
   }
@@ -381,10 +385,12 @@ export function useDiff(
   onCount: ((n: number) => void) | undefined,
   on = true,
 ) {
+  // workspace.diff's result (commits may be absent: an older answer's), and what was asked
   const [res, setRes] = useState<{
     patch: string
     stat: DiffStat[]
     at?: DiffAt
+    sides?: DiffSides
     commits?: DiffCommit[]
     for: string
     host: string

@@ -86,7 +86,24 @@ export default function ChangesView({
   }
   const { files, order } = c
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files])
-  const diffs = useMemo(() => new Map(files.map((f) => [f.path, toDiff(f)])), [files])
+  // A file's diff keeps its object while its patch and the diff's trees stay: CodeView holds an expanded file's whole
+  // text on that object, so a refresh while the agent edits other files leaves it expanded.
+  const sides = c.res?.sides,
+    trees = sides ? `${sides.from}:${sides.to}` : ''
+  const made = useRef(new Map<string, { patch: string; trees: string; d: FileDiffMetadata }>())
+  const diffs = useMemo(() => {
+    const next = new Map(
+      files.map((f) => {
+        const was = made.current.get(f.path)
+        return [
+          f.path,
+          was && was.patch === f.patch && was.trees === trees ? was : { patch: f.patch, trees, d: toDiff(f) },
+        ]
+      }),
+    )
+    made.current = next
+    return new Map([...next].map(([path, x]) => [path, x.d]))
+  }, [files, trees])
   const isOpen = (f: ChangedFile) => !!f.hunks && !(folded.get(f.path) ?? (!f.cut && f.added + f.removed > BIG))
   // A header click picks its file and folds or unfolds it. A file folded while its header is stuck (scrolled inside it)
   // keeps its header where it is, not the next file's code.
@@ -129,9 +146,22 @@ export default function ChangesView({
       version: ver(f.path, [fileDiff, collapsed, b]),
     }
   })
+  // The lines around a change (file-view.html 4): both sides' text, read at a file's first expand. A diff without its
+  // trees (DiffSides: hostd outside git, the mock) or a side that is binary or too large does not expand.
+  const blob = useRef(c.blob)
+  blob.current = c.blob
   const options = useMemo(
     () =>
       ({
+        ...(sides && {
+          expansionLineCount: 20,
+          loadDiffFiles: async (d: FileDiffMetadata) => {
+            const was = d.prevName ?? d.name
+            const [a, b] = await Promise.all([blob.current(sides.from, was), blob.current(sides.to, d.name)])
+            if (a.text === null || b.text === null) throw new Error(`${d.name}: too large or binary to expand`)
+            return { oldFile: { name: was, contents: a.text }, newFile: { name: d.name, contents: b.text } }
+          },
+        }),
         theme: THEME,
         themeType: prefs().theme,
         diffStyle: style,
@@ -143,7 +173,7 @@ export default function ChangesView({
         onGutterUtilityClick: (range: LineRange, ctx: { item: { id: string } }) =>
           acts.current.open({ path: ctx.item.id, range }),
       }) as const,
-    [prefs().theme, prefs().lineNumbers, style],
+    [prefs().theme, prefs().lineNumbers, style, trees],
   )
   // The file picked, once it is listed (and again on every pick of it).
   const ready = items.length > 0

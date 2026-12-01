@@ -77,6 +77,8 @@ const chars = (lo: number, hi: number, what = `${lo} to ${hi} characters`) =>
   )
 const int = rule<number>('an integer', (v) => whole(v))
 const posInt = typed(z.int, 'a positive integer', (v) => v >= 1)
+// A git object's full name (sha1 or sha256), never option-like or a ref
+const gitObject = rule<string>('a git object id in hex', (v) => isStr(v) && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(v))
 const sha256Hex = rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
 const nonNeg = rule<number>('a non-negative integer', (v) => Number.isSafeInteger(v) && (v as number) >= 0)
 const epoch = nonNeg // a hub move's epoch (protocol.ts HubEpoch)
@@ -438,6 +440,7 @@ export const PARAMS = {
   'workspace.review': P({ ...rid, ...ws, session: sessionId.optional(), turn: int.optional() }),
   'workspace.review_dismiss': P({ ...session, finding: str, reason: str }),
   'workspace.read': P({ ...ws, path: str, as: oneOf(['text', 'bytes']).optional() }),
+  'workspace.blob': P({ ...ws, tree: gitObject, path: str }),
   'workspace.artifacts': P(ws),
   'artifact.threads': P({ ...ws, path: str.optional() }),
   'artifact.comment': P({

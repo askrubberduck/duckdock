@@ -1450,6 +1450,7 @@ export async function startServer(
     'workspace.revert': sessions.workspaceRevert,
     'workspace.files': sessions.workspaceFiles,
     'workspace.read': sessions.workspaceRead,
+    'workspace.blob': sessions.workspaceBlob,
     'workspace.artifacts': sessions.workspaceArtifacts,
     'artifact.threads': sessions.artifactThreads,
     'artifact.comment': sessions.artifactComment,
