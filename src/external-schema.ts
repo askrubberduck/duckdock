@@ -506,10 +506,10 @@ export const codexResult = {
 export type CodexThread = z.infer<typeof codexResult.read>['thread']
 export const codexTitleReply = z.strictObject({ title: s, branch: s })
 
-// agy acp's messages (Agent Client Protocol): session/update's updates by sessionUpdate (another is never read), the
-// tool call its updates and session/request_permission carry, and the results the adapter reads.
-const agyText = obj({ type: s.nullish(), text: s.nullish() })
-const agyToolCall = obj({
+// ACP's messages (Agent Client Protocol, adapters/acp.ts): session/update's updates by sessionUpdate (another is never
+// read), the tool call its updates and session/request_permission carry, and the results the adapter reads.
+const acpText = obj({ type: s.nullish(), text: s.nullish() })
+const acpToolCall = obj({
   toolCallId: s,
   name: s.nullish(), // agy's own field: the tool's name (title is a label: "File a.txt", "ls -1")
   title: s.nullish(),
@@ -518,39 +518,30 @@ const agyToolCall = obj({
   rawInput: z.unknown().optional(),
   locations: list(obj({ path: s, line: n.nullish() })).nullish(),
   content: list(
-    obj({ type: s, path: s.nullish(), oldText: s.nullish(), newText: s.nullish(), content: agyText.nullish() }),
+    obj({ type: s, path: s.nullish(), oldText: s.nullish(), newText: s.nullish(), content: acpText.nullish() }),
   ).nullish(),
-})
-export const agyArtifactInput = obj({
-  Path: s.nullish(),
-  Content: s.nullish(),
-  ArtifactMetadata: obj({
-    RequestFeedback: b.nullish(),
-    UserFacing: b.nullish(),
-    Summary: s.nullish(),
-  }).nullish(),
 })
 const update = <U extends string, S extends z.ZodRawShape>(u: U, shape: S) =>
   obj({ sessionUpdate: z.literal(u), ...shape })
-const agyUpdate = z.discriminatedUnion('sessionUpdate', [
-  update('agent_message_chunk', { content: agyText }),
-  update('agent_thought_chunk', { content: agyText }),
+const acpUpdate = z.discriminatedUnion('sessionUpdate', [
+  update('agent_message_chunk', { content: acpText }),
+  update('agent_thought_chunk', { content: acpText }),
   update('user_message_chunk', {}),
-  update('tool_call', agyToolCall.shape),
-  update('tool_call_update', agyToolCall.shape),
+  update('tool_call', acpToolCall.shape),
+  update('tool_call_update', acpToolCall.shape),
   update('plan', { entries: list(obj({ content: s, status: s })) }),
   update('usage_update', { used: n, size: n }),
   update('session_info_update', { title: s.nullish() }),
   update('current_mode_update', { currentModeId: s }),
 ])
-export type AgyUpdate = z.infer<typeof agyUpdate>
-export const agyUpdateParams = obj({ update: agyUpdate })
-export const AGY_UPDATES: ReadonlySet<unknown> = new Set(agyUpdate.options.map((o) => o.shape.sessionUpdate.value))
-export const agyPeek = obj({ update: obj({ sessionUpdate: z.unknown().optional() }).nullish() })
-export const agyResult = {
+export type AcpUpdate = z.infer<typeof acpUpdate>
+export const acpUpdateParams = obj({ update: acpUpdate })
+export const ACP_UPDATES: ReadonlySet<unknown> = new Set(acpUpdate.options.map((o) => o.shape.sessionUpdate.value))
+export const acpPeek = obj({ update: obj({ sessionUpdate: z.unknown().optional() }).nullish() })
+export const acpResult = {
   // session/new's (sessionId) and session/resume's
   session: obj({ sessionId: s.nullish(), models: obj({ currentModelId: s.nullish() }).nullish() }),
-  permission: obj({ toolCall: agyToolCall, options: list(obj({ optionId: s, kind: s })) }),
+  permission: obj({ toolCall: acpToolCall, options: list(obj({ optionId: s, kind: s })) }),
   prompt: obj({
     stopReason: s.nullish(),
     usage: obj({
@@ -560,6 +551,18 @@ export const agyResult = {
       cachedWriteTokens: n.nullish(),
     }).nullish(),
   }),
+}
+// agy's own: a plan artifact's write (its tool input), and its print commands' JSON.
+export const agyArtifactInput = obj({
+  Path: s.nullish(),
+  Content: s.nullish(),
+  ArtifactMetadata: obj({
+    RequestFeedback: b.nullish(),
+    UserFacing: b.nullish(),
+    Summary: s.nullish(),
+  }).nullish(),
+})
+export const agyResult = {
   // `agy -p /usage --output-format json` and `/credits` (no model call, num_turns 0).
   usage: obj({
     status: s.nullish(),
