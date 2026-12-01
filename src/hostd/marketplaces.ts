@@ -63,7 +63,7 @@ export function createMarketplaces(o: {
   }
 
   // By the agent whose CLI has marketplaces (marketAgent): its list, and where a marketplace keeps marketplace.json.
-  const MARKETS: Partial<Record<AgentKind, { manifest: string; list: () => Promise<Conn[]> }>> = {
+  const MARKETS: Record<AgentKind, { manifest: string; list: () => Promise<Conn[]> } | null> = {
     claude: {
       manifest: '.claude-plugin/marketplace.json',
       list: async () =>
@@ -80,6 +80,8 @@ export function createMarketplaces(o: {
           (m) => ({ name: m.name, source: sourceOf(m.marketplaceSource?.source), root: m.root ?? null }),
         ),
     },
+    opencode: null,
+    antigravity: null,
   }
   const conns = ttlCache<Promise<Conn[]>>(READ_MS, 10)
   // A CLI that fails reads as no marketplace: the editor still offers the known ones.
@@ -104,13 +106,15 @@ export function createMarketplaces(o: {
         return new Set<string>() // no file: none
       }
     })
-  const LISTS: Partial<Record<AgentKind, () => Promise<string[]>>> = {
+  const LISTS: Record<AgentKind, (() => Promise<string[]>) | null> = {
+    claude: null,
     codex: async () =>
       ((await json('codex', ['plugin', 'list', '--json'], codexPluginList))?.installed ?? [])
         .filter((p) => p.installed !== false)
         .map((p) => p.pluginId),
     antigravity: async () =>
       ((await json('antigravity', ['plugin', 'list', '--json'], agyPluginList)) ?? []).map((p) => p.name),
+    opencode: null,
   }
   const lists = ttlCache<Promise<Set<string>>>(READ_MS, 10),
     last = ttlCache<Set<string>>(Infinity, 10)
@@ -124,7 +128,7 @@ export function createMarketplaces(o: {
     )
   // The last list read; none yet: a read starts for the next ask.
   const lastList = (a: AgentKind) => last.peek(a) ?? (void listed(a), new Set<string>())
-  const PRESENT: Partial<Record<AgentKind, (plugin: string, market: string) => boolean>> = {
+  const PRESENT: Record<AgentKind, ((plugin: string, market: string) => boolean) | null> = {
     claude: (p, m) => {
       const f = join(agentHome('claude'), 'plugins', 'installed_plugins.json')
       return keysOf(f, (t) => parse(claudePlugins, JSON.parse(t), f).plugins).has(`${p}@${m}`)
@@ -138,6 +142,7 @@ export function createMarketplaces(o: {
     },
     // agy names a plugin without its marketplace
     antigravity: (p) => lastList('antigravity').has(p),
+    opencode: null,
   }
   const present = (a: AgentKind, plugin: string, market: string) => !!PRESENT[a]?.(plugin, market)
 
