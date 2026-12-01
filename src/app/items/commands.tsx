@@ -12,6 +12,7 @@ import { canSubchat, type AgentKind, type ScriptState, type Project } from '../.
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { TabActs } from '../acts/tabs.ts'
+import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import { scriptTitle, type useDock } from '../dock.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
@@ -76,7 +77,7 @@ type CommandItemsActions = {
   newChat: () => void
   addHost: () => void
   hostItems: () => MenuItems
-  checkUpdate: TabActs['checkUpdate']
+  checkUpdate: ToolActs['checkUpdate']
   statusItems: () => MenuItems
   putWs: WorkspaceActs['putWs']
 }

@@ -52,6 +52,7 @@ import {
 import { chatActs } from './acts/chat.ts'
 import { linkActs } from './acts/links.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
+import { toolActs } from './acts/tools.ts'
 import { workspaceActs } from './acts/workspace.ts'
 import { commentBlock, type LineRange } from './changes.tsx'
 import { openTool } from './chat.tsx'
@@ -541,22 +542,7 @@ function App({ client }: { client: Client }) {
   const addHost = () => setOverlay({ k: 'host' })
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
-  const {
-    closeTab,
-    openView,
-    openFile,
-    native,
-    openEvent,
-    login,
-    logout,
-    mcpLogin,
-    install,
-    opSteps,
-    kitTerm,
-    selfUpdate,
-    checkUpdate,
-    patchTab,
-  } = tabActs({
+  const { openTab, closeTab, openView, openFile, native, openEvent, patchTab } = tabActs({
     ...workspace,
     nextTab,
     setView,
@@ -564,9 +550,17 @@ function App({ client }: { client: Client }) {
     client,
     call,
     tabsRef,
+  })
+  const { login, logout, mcpLogin, install, opSteps, kitTerm, selfUpdate, checkUpdate } = toolActs({
+    client,
+    call,
+    tabsRef,
     setOverlay,
     setSignin,
     settings,
+    openTab,
+    closeTab,
+    patchTab,
   })
   // A file or an artifact of the workspace (the panel's lists, a transcript card) in a main-area tab; a phone's drawer
   // hides the main area, so it closes.
