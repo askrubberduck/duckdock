@@ -4,7 +4,7 @@ import type { LastStore } from '../client/last.ts'
 import { changed } from '../client/store.ts'
 import { langOf, setLang } from '../i18n/index.ts'
 import type { AddMode } from './add-project.tsx'
-import { invoke } from './tauri.ts'
+import { invoke, tauri } from './tauri.ts'
 
 export interface Prefs {
   fontSize: number
@@ -109,6 +109,8 @@ function apply(p: Prefs) {
     if (p.theme === 'system') delete el.dataset.theme
     else el.dataset.theme = p.theme
     el.dataset.chatWidth = p.chatWidth
+    // the desktop window's zoom; tokens.css keeps the title bar at screen size (a browser zooms itself)
+    if (tauri) el.style.setProperty('--zoom', String(p.zoom / 100))
   }
   invoke('plugin:webview|set_webview_zoom', { label: 'main', value: p.zoom / 100 })
   return p

@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, MenuItemKind};
@@ -172,10 +173,23 @@ fn main() {
             // a failed start shows its reason instead of a UI waiting forever
             if payload.event() != PageLoadEvent::Finished || webview.label() != "main" { return; }
             notes::loaded(webview);
+            // src/app/main.tsx ddFull: a reload in full screen starts with the window buttons' room
+            if webview.window().is_fullscreen().unwrap_or(false) { let _ = webview.eval("window.ddFull?.(true)"); }
             // with the unsent draft (src/app/drafts.ts KEY) below it, to copy
             if let Some(Err(e)) = webview.try_state::<Endpoint>().map(|s| s.0.lock().unwrap().clone()) {
                 let js = format!("document.body.innerHTML='<pre style=\"padding:2em;white-space:pre-wrap\"></pre><pre style=\"padding:0 2em;white-space:pre-wrap;opacity:.7\"></pre>';document.body.firstChild.textContent={};var d='';try{{d=JSON.parse(localStorage.getItem('duckdock.draft')).text||''}}catch(x){{}}if(d)document.body.lastChild.textContent='Unsent draft:\\n'+d;", serde_json::to_string(&e).unwrap());
                 let _ = webview.eval(js);
+            }
+        })
+        // Full screen hides the window buttons. tao emits Resized after it enters or leaves full screen, even at the
+        // same size, so a window that already filled the screen changes too.
+        .on_window_event(|w, e| {
+            static FULL: AtomicBool = AtomicBool::new(false);
+            if let tauri::WindowEvent::Resized(_) = e {
+                let full = w.is_fullscreen().unwrap_or(false);
+                if FULL.swap(full, Ordering::Relaxed) != full {
+                    if let Some(v) = w.get_webview_window(w.label()) { let _ = v.eval(format!("window.ddFull?.({full})")); }
+                }
             }
         })
         .on_menu_event(|app, e| {
