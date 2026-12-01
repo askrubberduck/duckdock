@@ -591,10 +591,9 @@ test('codex slash commands: /review, then the enabled skills; an untrusted proje
   expect(await names(true)).toEqual(['review', 'fix-it'])
 })
 
-test('codex offers the main thread’s completed plan and switches to default for implementation', async () => {
-  const dir = await temp()
-  const out = join(dir, 'log')
-  const { a, log, done } = await fakeCodex({ plan: true }, { FAKE_CODEX_TURN: 'codex-plan.jsonl', FAKE_CODEX_LOG: out })
+// The switch to default for the work turn: conformance.test.ts, the plan row.
+test('codex offers the main thread’s completed plan, not a sub-agent’s', async () => {
+  const { a, log, done } = await fakeCodex({ plan: true }, { FAKE_CODEX_TURN: 'codex-plan.jsonl' })
   try {
     await a.send('make a plan')
     await done
@@ -602,15 +601,6 @@ test('codex offers the main thread’s completed plan and switches to default fo
       { type: 'turn_started' },
       { type: 'turn_complete', proposal: { id: 'plan-1', text: '1. Check the result.' } },
     ])
-    await a.send('implement it', undefined, true)
-    const finish = await until(() => log.filter((e) => e.type === 'turn_complete').at(1))
-    expect(finish.proposal).toBeUndefined()
-    const starts = (await Bun.file(out).text())
-      .trim()
-      .split('\n')
-      .map((line) => JSON.parse(line))
-      .filter((m) => m.method === 'turn/start')
-    expect(starts.map((m) => m.params.collaborationMode.mode)).toEqual(['plan', 'default'])
   } finally {
     await a.stop()
   }

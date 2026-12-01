@@ -5,7 +5,8 @@
 // asked for); any other id is not found. thread/name/set echoes thread/name/updated. skills/list lists a user, a repo and
 // a disabled skill; review/start replays the turn as turn/start does. Each thread/start makes th-<n>, th-1 first; thread/fork answers th-fork;
 // turn/interrupt ends the turn (turn/completed, interrupted). thread/backgroundTerminals/terminate kills a terminal the
-// turn started: its item/completed, failed with exit code 143.
+// turn started: its item/completed, failed with exit code 143. A turn/start whose text is "hang" starts a turn that only
+// turn/interrupt ends; "die" starts one, then exits with 3; "bad" writes a line that is not JSON before the replay.
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -50,8 +51,13 @@ for await (const line of console) {
     sandbox: { type: "readOnly", networkAccess: false },
   };
   console.log(JSON.stringify({ id: m.id, result: page || started || (results[m.method] ?? {}) }));
-  // {"fakeSleep":ms}: a pause in the replay, as codex's own between messages
-  if (m.method === "turn/start" || m.method === "review/start") {
+  const said = m.method === "turn/start" && m.params.input?.[0]?.text;
+  if (said === "hang" || said === "die") {
+    console.log(JSON.stringify({ method: "turn/started", params: { threadId: m.params.threadId, turn: { id: "tu-1", items: [], status: "inProgress", error: null } } }));
+    if (said === "die") process.exit(3);
+  } else if (m.method === "turn/start" || m.method === "review/start") {
+    if (said === "bad") console.log("this line is not JSON");
+    // {"fakeSleep":ms}: a pause in the replay, as codex's own between messages
     for (const l of turn) {
       if (l.startsWith('{"fakeSleep"')) await Bun.sleep(JSON.parse(l).fakeSleep);
       else if (process.env.FAKE_CODEX_TITLE_END && l.includes('"turn/completed"')) {
