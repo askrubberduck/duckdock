@@ -49,8 +49,19 @@ export function wsView(m: WsViewModel) {
               text={art.text ?? ''}
               syntax={syntax}
             />
+          ) : art.text === null ? (
+            <text fg={C.dim}>{t('tui.artBinary')}</text>
           ) : (
-            <text fg={C.text}>{art.text ?? t('tui.artBinary')}</text>
+            // code as the changes' diff shows it (file-view.html 5): highlighted by its name, its line numbers
+            <line-number fg={C.dim}>
+              <code
+                content={art.text}
+                filetype={art.truncated ? undefined : pathToFiletype(art.path)} // a cut 1 MB file: plain, keys stay quick
+                syntaxStyle={syntax}
+                conceal={false}
+                fg={C.text}
+              />
+            </line-number>
           )}
           {threads.length > 0 && (
             <text
