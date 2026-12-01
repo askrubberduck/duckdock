@@ -25,12 +25,16 @@ const canUse = (id: string, tool_name: string, input: object) => {
   out({ type: "control_request", request_id: id, request: { subtype: "can_use_tool", tool_name, input, tool_use_id: id, permission_suggestions: [] } });
   return new Promise<any>((r) => replies.set(id, r));
 };
-async function special(said: string) {
+async function special(said: string, m: any) {
   if (said === "hang") {
     await new Promise<void>((r) => (interrupted = r));
     return result({ subtype: "error_during_execution", is_error: true, errors: ["[Request interrupted by user]"] });
   }
-  if (said === "die") process.exit(3);
+  if (said === "die") {
+    say({ type: "user", isReplay: true, parent_tool_use_id: null, message: m.message }); // taken, then gone mid-turn
+    await Bun.sleep(50);
+    process.exit(3);
+  }
   if (said === "bad") {
     process.stdout.write("this line is not JSON\n");
     text("hi");
@@ -65,7 +69,7 @@ for await (const line of console) {
   const c = m.message?.content;
   const said = typeof c === "string" ? c : c?.find?.((b: { type: string }) => b.type === "text")?.text;
   if (["hang", "die", "bad", "ask", "plan"].includes(said)) {
-    void special(said);
+    void special(said, m);
     continue;
   }
   for (const l of turns[Math.min(n++, turns.length - 1)]!.trim().split("\n")) {

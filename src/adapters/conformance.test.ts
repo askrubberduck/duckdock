@@ -32,7 +32,7 @@ interface Rig {
   hangSend: string // what an interrupted turn's send settles as: 'took', or its rejection
   resumed: (log: Log, id: string) => boolean
   bad: Turn & { error: string | null } // null: the agent's reader drops the line unseen
-  died: AdapterEvent[] // the events after the CLI's death mid-turn, as the adapter reports it today
+  died: AdapterEvent[] // the events after the CLI's death mid-turn
   diedSend: string // what that turn's send settles as
 }
 
@@ -90,9 +90,9 @@ const RIGS: Record<AgentKind, Rig> = {
     interrupted: (log) => log.some((m) => m.request?.subtype === 'interrupt'),
     hangSend: 'took',
     resumed: (log, id) => log.some((m) => m.argv?.includes(`--resume=${id}`)),
-    bad: { text: 'bad', error: null }, // the Agent SDK skips a stdout line that is not JSON itself
+    bad: { text: 'bad', error: null }, // the Agent SDK owns stdout and logs such a line to its debug file only: kept (the human, 2026-12-01)
     died: [{ type: 'exit', message: 'claude: Claude Code process exited with code 3' }],
-    diedSend: 'claude: exited before the CLI took the text', // it read the text, but never replayed it
+    diedSend: 'took', // replayed: the CLI took it
   },
   codex: {
     logVar: 'FAKE_CODEX_LOG',
@@ -141,7 +141,7 @@ const RIGS: Record<AgentKind, Rig> = {
     resumed: (log, id) => log.some((r) => r.method === 'PATCH' && r.path === `/api/session/${id}`),
     bad: { text: 'bad', error: "opencode: JSON Parse error: Expected '}'" },
     // whichever of the serve's exit and its event stream's end the adapter sees first
-    died: [{ type: 'exit', message: expect.stringMatching(/^opencode (serve exited|event stream ended)$/) }],
+    died: [{ type: 'exit', message: 'opencode serve exited' }],
     diedSend: 'took', // the prompt posted
   },
   antigravity: {
@@ -167,8 +167,8 @@ const RIGS: Record<AgentKind, Rig> = {
     hangSend: 'antigravity: the turn ended before agy took the text',
     resumed: (log, id) => log.some((m) => m.method === 'session/resume' && m.params.sessionId === id),
     bad: { text: 'bad', error: 'antigravity: agy session/update.update.toolCallId must be a string' },
-    died: [{ type: 'exit', message: 'agy exited with 3' }],
-    diedSend: 'antigravity: the turn ended before agy took the text',
+    died: [{ type: 'turn_started' }, { type: 'exit', message: 'agy exited with 3' }],
+    diedSend: 'took', // echoed: agy took it
   },
 }
 
@@ -350,8 +350,10 @@ test.each(AGENTS)('%s: a new adapter resumes the agent session of the one before
   }
 })
 
-// 6. The CLI exits mid-turn: the chat hears it (today: the events of `died`), and nothing waits on it. Catches: a dead
-// agent the chat shows as working forever, a crash of hostd on the closed pipe.
+// 6. The CLI exits mid-turn: the chat hears it (the events of `died`), and nothing waits on it. An exit with no
+// turn_complete is the contract: hostd sets error and keeps the turn open, which the factory reads as a provider
+// outage (factory-providers.test.ts). Catches: a dead agent the chat shows as working forever, a crash of hostd on the
+// closed pipe.
 test.each(AGENTS)('%s: the CLI dying mid-turn is reported', async (agent) => {
   const rig = RIGS[agent]
   const c = await chat(agent)

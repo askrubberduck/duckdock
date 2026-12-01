@@ -948,7 +948,9 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     p.kill()
     opts.emit({ type: 'exit', message })
   }
-  void exitOf(p).then(() => exit('opencode serve exited'))
+  // One cause, one message: serve's death also ends the event stream, so a stream end waits a second for serve's exit.
+  const served = exitOf(p).then(() => 'opencode serve exited')
+  void served.then(exit)
 
   try {
     const url = (srv.url = await listening(p.stdout))
@@ -990,7 +992,9 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       }
     })()
       .catch(() => {})
-      .finally(() => exit('opencode event stream ended'))
+      .finally(async () =>
+        exit(await Promise.race([served, Bun.sleep(1000).then(() => 'opencode event stream ended')])),
+      )
     void mcpNow() // the stream is open: a change after this read comes as its event
     if (opts.resume) {
       // Our rules replace the session's stored ones (and any grants opencode itself saved, e.g. from its own TUI).
