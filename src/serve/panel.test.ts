@@ -179,6 +179,43 @@ async function tests() {
     again.close()
   })
 
+  test("with a hub, the host needs ssh to the hub alone: its members are tried and marked through the hub's key", async () => {
+    const hosts = join(home, 'duckdock', 'hosts')
+    writeFileSync(hosts, 'box\nother\nm1\n')
+    const hop = (m: string) => `ssh -F .duckdock/hub/ssh_config -T -o BatchMode=yes -o ConnectTimeout=10 '\\''${m}'\\''`
+    const tried: string[] = []
+    const refused = panel(
+      async (alias, cmd, stdin) => {
+        tried.push(cmd)
+        return cmd.includes(hop('m1')) ? { ok: false, out: 'Permission denied (publickey).' } : run(alias, cmd, stdin)
+      },
+      async () => {},
+      builds,
+      1500,
+      () => undefined,
+    )
+    const hub = { name: 'other', members: ['box', 'm1'] }
+    expect((await refused.check('box', undefined, false, hub)).missing).toEqual([
+      'm1 through the hub other: Permission denied (publickey).',
+    ])
+    // The link to the hub by ssh as before; the member through the hub's own ssh_config there, never straight.
+    expect(tried).toContain(
+      `t=$(mktemp) && cat > "$t" && ssh -F "$t" -o BatchMode=yes -o ConnectTimeout=10 'other' '/opt/dd/duckdock --version'; r=$?; rm -f "$t"; exit $r`,
+    )
+    expect(tried.some((c) => c.includes(`'other' '${hop('m1')}'`))).toBe(true)
+    expect(tried.some((c) => c.includes(`'m1' '`))).toBe(false)
+
+    // The panel on the hub itself: its own hub ssh_config, marked "local"; a host outside the hub stays on ssh.
+    const there = await p.move('box', undefined, { name: 'box', members: ['m1'] })
+    expect(there.missing).toEqual([])
+    expect(box.calls).toContain(
+      `ssh -F .duckdock/hub/ssh_config -T -o BatchMode=yes -o ConnectTimeout=10 'm1' </dev/null`,
+    )
+    expect(box.bundle.ssh).toBe(OWN.replace('Match all', 'Host m1\n  #duckdock via=local\n\nMatch all'))
+    expect((await p.move('local')).missing).toEqual([])
+    writeFileSync(hosts, 'box\nother\n')
+  })
+
   test('a dead lock owner does not block a move; two live movers take turns', async () => {
     // Another mover: a process holding the move's lock from its "in" for ms, its last line the time it lets go.
     // The move here is to where the panel is: a no-op under the lock.

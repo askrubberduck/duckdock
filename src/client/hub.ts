@@ -45,6 +45,12 @@ async function memberOf(m: string) {
 export const membersOf = (hosts: Pick<HostState, 'name'>[], hub: string) =>
   hosts.map((h) => h.name).filter((n) => n !== hub && n !== 'local')
 
+// The dock's hub and its members, as the hosts' host.info says; none: no hub.
+export const hubIn = (hosts: Pick<HostState, 'name' | 'hub'>[]) => {
+  const h = hosts.find((x) => x.hub?.length)
+  return h?.hub && { name: h.name, members: h.hub }
+}
+
 // Whether each member can be one, before a hub is set (why: what keeps it out).
 export const checkMembers = (members: string[]) =>
   Promise.all(

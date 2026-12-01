@@ -17,7 +17,7 @@ import {
   type Relay,
 } from '../client/hostlogin.ts'
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
-import { checkMembers, membersOf, moveHub } from '../client/hub.ts'
+import { checkMembers, hubIn, membersOf, moveHub } from '../client/hub.ts'
 import { upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
 import { kitSyncClient } from '../client/kit-sync.ts'
@@ -554,7 +554,7 @@ export async function main() {
         return remotePanel.setOn(m.on)
       case 'remote.move':
         if (m.to !== 'local' && !validAlias(m.to)) throw new Error(`invalid host alias ${JSON.stringify(m.to)}`)
-        return remotePanel.move(m.to, log)
+        return remotePanel.move(m.to, log, hubIn(client.hosts()))
       case 'url.open': {
         if (m.url === undefined && m.host !== undefined && m.host !== 'local' && m.pty === undefined) {
           known(client, m.host)
