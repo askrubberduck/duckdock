@@ -40,9 +40,11 @@ export interface AgentTraits {
   console: string
   // Its CLI can log in with a device code (a remote host has no browser).
   deviceLogin: boolean
-  // hostd runs its sign-in (agent.login, adapters' logins): the clients show its page and code; else its CLI's login
+  // hostd runs its sign-in (agent.login, AgentModule.login): the clients show its page and code; else its CLI's login
   // runs in a terminal.
   hostLogin: boolean
+  // Its config can limit its sign-in ways (AgentModule.loginPolicy, AgentAuth.policy); the others' CLIs enforce their own.
+  loginPolicy: boolean
   // Only its v2 works: a v1 is reinstalled.
   needsV2: boolean
   // Its CLI refuses bypass as root unless this env var is "1" (rootBlocked); null: bypass runs as root.
@@ -104,6 +106,7 @@ export const AGENT_TRAITS = {
     console: 'console.anthropic.com',
     deviceLogin: false,
     hostLogin: false,
+    loginPolicy: false,
     needsV2: false,
     rootBypass: 'IS_SANDBOX',
     key: { env: 'ANTHROPIC_API_KEY', secret: 'CLAUDE_API_KEY' },
@@ -150,6 +153,7 @@ export const AGENT_TRAITS = {
     console: 'platform.openai.com',
     deviceLogin: true,
     hostLogin: true,
+    loginPolicy: true,
     needsV2: false,
     rootBypass: null,
     key: { env: 'CODEX_API_KEY', secret: 'CODEX_API_KEY' }, // codex's own: a host's OPENAI_API_KEY for other tools moves no chat
@@ -194,6 +198,7 @@ export const AGENT_TRAITS = {
     console: 'console.anthropic.com',
     deviceLogin: false,
     hostLogin: false,
+    loginPolicy: false,
     needsV2: true,
     rootBypass: null,
     key: null,
@@ -238,6 +243,7 @@ export const AGENT_TRAITS = {
     console: 'aistudio.google.com',
     deviceLogin: false,
     hostLogin: false,
+    loginPolicy: false,
     needsV2: false,
     rootBypass: null,
     key: { env: 'GEMINI_API_KEY', secret: 'GEMINI_API_KEY' },

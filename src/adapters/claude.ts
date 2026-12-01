@@ -51,6 +51,7 @@ import {
   type Question,
   type SlashCommand,
   type UsageWindow,
+  type AgentModule,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { words } from '../shell-words.ts'
@@ -1305,3 +1306,6 @@ export const importer: AgentImport = {
     })),
   rename: (id, title) => renameSession(id, title),
 }
+
+// This agent for hostd (adapters/index.ts modules).
+export const module: AgentModule = { start: claude, fork, listModels, listCommands, usage: listUsage, importer }

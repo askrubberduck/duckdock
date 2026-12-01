@@ -1,59 +1,35 @@
-import type {
-  AdapterFactory,
-  AdapterStart,
-  AgentKind,
-  AgentLogin,
-  ListCommands,
-  ListModels,
-  ListProviders,
-  ListUsage,
-  ReadLoginPolicy,
-} from '../protocol.ts'
+import { AGENT_TRAITS } from '../agents.ts'
+import type { AdapterFactory, AgentKind, AgentLogin, AgentModule, ListProviders } from '../protocol.ts'
 
-type Fork = Parameters<NonNullable<AdapterFactory['fork']>>
-// Loaded lazily so hostd only pulls in the SDK of the agent it runs.
-export const adapters: Record<AgentKind, AdapterFactory> = {
-  claude: Object.assign(async (o: AdapterStart) => (await import('./claude.ts')).claude(o), {
-    fork: async (...a: Fork) => (await import('./claude.ts')).fork(...a),
-  }),
-  codex: Object.assign(async (o: AdapterStart) => (await import('./codex.ts')).codex(o), {
-    fork: async (...a: Fork) => (await import('./codex.ts')).fork(...a),
-  }),
-  opencode: Object.assign(async (o: AdapterStart) => (await import('./opencode.ts')).opencode(o), {
-    fork: async (...a: Fork) => (await import('./opencode.ts')).fork(...a),
-  }),
-  antigravity: async (o) => (await import('./antigravity.ts')).antigravity(o),
+// Each agent's module, loaded lazily so hostd only pulls in the SDK of the agent it runs.
+export const modules: Record<AgentKind, () => Promise<AgentModule>> = {
+  claude: async () => (await import('./claude.ts')).module,
+  codex: async () => (await import('./codex.ts')).module,
+  opencode: async () => (await import('./opencode.ts')).module,
+  antigravity: async () => (await import('./antigravity.ts')).module,
 }
-export const listers: Record<AgentKind, ListModels> = {
-  claude: async (o) => (await import('./claude.ts')).listModels(o),
-  codex: async (o) => (await import('./codex.ts')).listModels(o),
-  opencode: async (o) => (await import('./opencode.ts')).listModels(o),
-  antigravity: async (o) => (await import('./antigravity.ts')).listModels(o),
-}
-export const commanders: Record<AgentKind, ListCommands> = {
-  claude: async (o) => (await import('./claude.ts')).listCommands(o),
-  codex: async (o) => (await import('./codex.ts')).listCommands(o),
-  opencode: async (o) => (await import('./opencode.ts')).listCommands(o),
-  antigravity: async () => [],
-}
-export const usages: Record<AgentKind, ListUsage> = {
-  claude: async (o) => (await import('./claude.ts')).listUsage(o),
-  codex: async (o) => (await import('./codex.ts')).listUsage(o),
-  opencode: async (o) => (await import('./opencode.ts')).listUsage(o),
-  antigravity: async (o) => (await import('./antigravity.ts')).listUsage(o),
-}
-// An agent without providers of its own (AGENT_TRAITS.providers false) lists none.
-export const providerLists: Record<AgentKind, ListProviders> = {
-  claude: async () => [],
-  codex: async () => [],
-  opencode: async (o) => (await import('./opencode.ts')).listProviders(o),
-  antigravity: async () => [],
-}
-// The agents whose sign-in hostd runs itself (agent.login); the others sign in through their CLI in a terminal.
-export const logins: Partial<Record<AgentKind, AgentLogin>> = {
-  codex: async (o, how) => (await import('./codex.ts')).login(o, how),
-}
-// The agents whose config can limit their sign-in ways (AgentAuth.policy); the others' CLIs enforce their own.
-export const loginPolicies: Partial<Record<AgentKind, ReadLoginPolicy>> = {
-  codex: async (o) => (await import('./codex.ts')).loginPolicy(o),
-}
+
+// An agent's chats as hostd starts them. Its fork loads the module first: one without a fork fails, and the chat
+// takes the transcript instead (sessions-turns.ts nativeFork).
+export const adapterOf = (a: AgentKind): AdapterFactory =>
+  Object.assign(async (o: Parameters<AdapterFactory>[0]) => (await modules[a]()).start(o), {
+    fork: async (...f: Parameters<NonNullable<AdapterFactory['fork']>>) => {
+      const fork = (await modules[a]()).fork
+      if (!fork) throw new Error(`${a} has no fork`)
+      return fork(...f)
+    },
+  })
+// The sign-in hostd runs for an agent (AGENT_TRAITS.hostLogin, agent.login); undefined: it signs in through its CLI.
+export const loginOf = (a: AgentKind): AgentLogin | undefined =>
+  AGENT_TRAITS[a].hostLogin
+    ? async (o, how) => {
+        const login = (await modules[a]()).login
+        if (!login) throw new Error(`${a} has no sign-in of hostd's`)
+        return login(o, how)
+      }
+    : undefined
+// An agent's providers (AGENT_TRAITS.providers); one without providers of its own lists none.
+export const providersOf =
+  (a: AgentKind): ListProviders =>
+  async (o) =>
+    AGENT_TRAITS[a].providers ? ((await (await modules[a]()).providers?.(o)) ?? []) : []

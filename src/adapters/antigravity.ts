@@ -24,6 +24,7 @@ import {
   type ListUsage,
   type ModelInfo,
   type UsageWindow,
+  type AgentModule,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { AgentImport } from './import.ts'
@@ -619,3 +620,12 @@ export const antigravity: AdapterFactory = async (opts) => {
 
 // agy's ACP lists and loads sessions, but duckdock imports none from it yet (import.ts): none to read, list or name.
 export const importer: AgentImport = { session: null, rename: null }
+
+// This agent for hostd (adapters/index.ts modules).
+export const module: AgentModule = {
+  start: antigravity,
+  listModels,
+  listCommands: async () => [],
+  usage: listUsage,
+  importer,
+}

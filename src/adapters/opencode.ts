@@ -45,6 +45,7 @@ import {
   type Question,
   type SlashCommand,
   type TokenCounts,
+  type AgentModule,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { shownCommand, words } from '../shell-words.ts'
@@ -1274,4 +1275,15 @@ export const importer: AgentImport = {
     withServe({ ...o, cwd: os.homedir(), untrusted: true }, (s) =>
       s.api('PATCH', `/api/session/${encodeURIComponent(id)}`, { title }),
     ),
+}
+
+// This agent for hostd (adapters/index.ts modules).
+export const module: AgentModule = {
+  start: opencode,
+  fork,
+  listModels,
+  listCommands,
+  usage: listUsage,
+  providers: listProviders,
+  importer,
 }
