@@ -126,6 +126,7 @@ const relayAuthor = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('human') }),
   z.object({ kind: z.literal('factory') }),
 ])
+export type RelayAuthor = z.infer<typeof relayAuthor>
 const relayPost = z.object({
   id: chars(1, 100),
   author: relayAuthor,
