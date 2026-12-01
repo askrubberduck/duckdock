@@ -11,8 +11,6 @@ import { ago, notify, state, wsLabel, msg, notifyError } from '../client/store.t
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import {
-  type Artifact,
-  type SessionId,
   isKind,
   type PrCheck,
   type ProjectId,
@@ -23,12 +21,11 @@ import {
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { type Changes, ChangesList, type Confirm } from './changes.tsx'
-import { FileView } from './file-view.tsx'
+import type { TabFile } from './file-view.tsx'
 import { LinkHost, links, Markdown } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { Artifacts, Files, type RowMenu } from './panel-files.tsx'
 import { prefs } from './prefs.ts'
-import type { QuoteActs } from './sel-pop.tsx'
 import { Err, useLoad } from './settings-kit.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
@@ -778,21 +775,18 @@ export const prAct = (
       })
 
 // st, stErr: main.tsx's workspace.status; branch: the live one (st's once loaded); thePr, stack: the PR by it. changes:
-// the list's model (changes.tsx), shared with the main view; open: a file shown there. artifact: the artifact shown on
-// its tab (a transcript card opens one), null for the list.
+// the list's model (changes.tsx), shared with the main view; open: a file shown there. openFile: a file or an artifact
+// in a main-area tab.
 export function Panel({
   client,
   host,
   ws,
-  artifact,
-  setArtifact,
-  comment,
+  openFile,
   tick,
   tab: want,
   setTab,
   git,
   refresh,
-  editor,
   pr,
   ticket,
   work,
@@ -815,7 +809,6 @@ export function Panel({
   setTab: (t: PanelTab) => void
   git: boolean // Project.git: outside git only the Files and Status tabs
   refresh: () => void
-  editor: (file?: string) => void
   pr: { list?: Result<'pr.list'> } & Pick<
     Parameters<typeof PrView>[0],
     'others' | 'switchTo' | 'jump' | 'archive' | 'fix'
@@ -832,17 +825,14 @@ export function Panel({
   changes: Changes
   open: (path: string) => void
   menu: RowMenu
-  artifact: string | null
-  setArtifact: (path: string | null) => void
-  // its chat's (main.tsx): the quick comment and the thread's chat; none, no Comment
-  comment?: (a: Pick<Artifact, 'session'>) => (QuoteActs & { session: SessionId }) | undefined
+  openFile: (f: TabFile) => void
 }) {
   const { list, ...prActs } = pr
   const arts = useArtifacts(client, lab('artifacts') ? host : undefined, ws)?.v ?? null // Labs' artifacts off: none
-  // read while the Artifacts tab shows: its rows' counts, an open file's threads
+  // read while the Artifacts tab shows: its rows' counts
   const threads = useThreads(client, lab('artifacts') && want === 'artifacts' ? host : undefined, ws)?.v ?? undefined
-  // Its tab is there while it lists one, or shows one a card opened before the list came.
-  const hasArts = lab('artifacts') && (!!arts?.length || !!artifact)
+  // Its tab is there while it lists one.
+  const hasArts = lab('artifacts') && !!arts?.length
   const artsTab = hasArts ? (['artifacts'] as const) : []
   const tab =
     (git || want === 'status' || want === 'artifacts') && (want !== 'artifacts' || hasArts)
@@ -949,25 +939,7 @@ export function Panel({
           <Artifacts
             list={arts}
             threads={threads}
-            open={artifact}
-            setOpen={setArtifact}
-            view={(a) => (
-              <FileView
-                key={a.path}
-                client={client}
-                host={host}
-                ws={ws}
-                path={a.path}
-                tick={tick}
-                editor={editor}
-                back={() => setArtifact(null)}
-                backLabel={t('panel.tab.artifacts')}
-                note={a.note}
-                url={a.url}
-                comment={comment?.(a)}
-                threads={threads}
-              />
-            )}
+            open={openFile}
           />
         )}
         {tab === 'files' && (
@@ -976,7 +948,7 @@ export function Panel({
             host={host}
             ws={ws}
             tick={tick}
-            editor={editor}
+            open={openFile}
             menu={menu}
           />
         )}

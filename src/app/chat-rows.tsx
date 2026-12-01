@@ -88,6 +88,7 @@ import { AttChip, type LoadFile, type LoadImage, MsgText, remember } from './att
 import { AskCard, LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import type { ForkAt } from './chat.tsx'
+import type { TabFile } from './file-view.tsx'
 import type { PendingSend } from './hooks/use-composer.ts'
 import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
@@ -860,10 +861,10 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
   )
 }
 
-// A published document's Open (main.tsx): it on the panel's Artifacts tab; none, no button (a chat of another host).
-export const OpenArtifact = createContext<((path: string) => void) | undefined>(undefined)
+// A published document's Open (main.tsx): it in a main-area tab; none, no button (a chat of another host).
+export const OpenArtifact = createContext<((f: TabFile) => void) | undefined>(undefined)
 
-// A document the agent published: its title, path and note; Open shows it in the panel. Its text is the agent's.
+// A document the agent published: its title, path and note; Open shows it in the main area. Its text is the agent's.
 function ArtifactCard({ e }: { e: Ev<'artifact'> }) {
   const ctx = useContext(OpenArtifact)
   if (!lab('artifacts')) return null // the Labs' artifacts off: no card
@@ -885,7 +886,9 @@ function ArtifactCard({ e }: { e: Ev<'artifact'> }) {
             {open && (
               <button
                 className="sm"
-                onClick={() => open(e.path)}
+                onClick={() =>
+                  open({ path: e.path, title: e.title, art: { note: e.note, url: e.url, session: e.session } })
+                }
               >
                 {t('chat.artifactOpen')}
               </button>

@@ -8,7 +8,7 @@ import { ago, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Artifact, ArtifactThread, Workspace } from '../protocol.ts'
-import { FileView } from './file-view.tsx'
+import type { TabFile } from './file-view.tsx'
 import { Link } from './markdown.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -116,21 +116,16 @@ function TreeView({
   )
 }
 
-// The chat's documents (workspace.artifacts), newest first; open: the one shown, its row's path.
+// The chat's documents (workspace.artifacts), newest first; a row opens in the main area (acts/tabs.ts openFile).
 export function Artifacts({
   list,
   threads,
   open,
-  setOpen,
-  view,
 }: {
   list: Artifact[] | null
   threads?: ArtifactThread[] // the workspace's: a row's open count
-  open: string | null
-  setOpen: (path: string | null) => void
-  view: (a: Pick<Artifact, 'path' | 'note' | 'url' | 'session'>) => ReactNode
+  open: (f: TabFile) => void
 }) {
-  if (open) return view(list?.find((a) => a.path === open) ?? { path: open })
   return (
     <div className="art-list">
       {!list ? (
@@ -164,7 +159,9 @@ export function Artifacts({
               key={a.path}
               className="art-row"
               title={a.note}
-              onClick={() => setOpen(a.path)}
+              onClick={() =>
+                open({ path: a.path, title: a.title, art: { note: a.note, url: a.url, session: a.session } })
+              }
             >
               <Icon
                 name="file"
@@ -191,39 +188,24 @@ export function Artifacts({
   )
 }
 
-// The workspace's file tree; a file opens in FileView.
+// The workspace's file tree; a file opens in the main area (acts/tabs.ts openFile).
 export function Files({
   client,
   host,
   ws,
   tick,
-  editor,
+  open,
   menu,
 }: {
   client: Client
   host: string
   ws: Workspace
   tick: number
-  editor: (file?: string) => void
+  open: (f: TabFile) => void
   menu: RowMenu
 }) {
   const [list, , , failed] = useLoad(() => client.call(host, 'workspace.files', { id: ws.id }), [host, ws.id, tick])
   useEffect(() => void (failed && notifyError(failed)), [failed])
-  const [path, setPath] = useState<string | null>(null)
-  useEffect(() => setPath(null), [ws.id])
-  if (path)
-    return (
-      <FileView
-        client={client}
-        host={host}
-        ws={ws}
-        path={path}
-        tick={tick}
-        editor={editor}
-        back={() => setPath(null)}
-        backLabel={t('panel.tab.files')}
-      />
-    )
   return (
     <div className="files">
       {!list ? (
@@ -234,7 +216,7 @@ export function Files({
         <TreeView
           t={tree(list.files)}
           prefix=""
-          open={setPath}
+          open={(path) => open({ path })}
           menu={menu}
         />
       )}

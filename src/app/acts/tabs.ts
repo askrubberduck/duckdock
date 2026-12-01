@@ -1,8 +1,9 @@
 // App's terminal tabs: open and close, the agent's native TUI, an event's pager, a login, an install, duckdock's own
-// update (hidden first, a tab when asked); and a view's page.
+// update (hidden first, a tab when asked); a view's page and a workspace's file.
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
+import { artName } from '../../client/artifacts.ts'
 import {
   hostLoginArgv,
   hostLogoutArgv,
@@ -19,7 +20,8 @@ import { key, notify, notifyAct, notifyError, type Key } from '../../client/stor
 import { byHand, hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
-import type { Session, ToolStatus } from '../../protocol.ts'
+import type { Session, ToolStatus, WorkspaceId } from '../../protocol.ts'
+import type { TabFile } from '../file-view.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import type { OpenSettings } from '../main.tsx'
 import { run, type Client, type Overlay, type SignInAsk } from '../modals.tsx'
@@ -53,6 +55,16 @@ export function tabActs(deps: TabDeps) {
     const had = deps.tabsRef.current.find((x) => x.view && viewKey(x.view) === viewKey(v))
     if (had) return deps.setView(`t${had.id}`)
     openTab({ k: null, ws: v.ws && key(v.host, v.ws), host: v.host, title: ['view.cmd', { name: v.name }], view: v })
+  }
+  // A workspace's file or artifact (file-view.tsx) in its workspace's row; opened again: its tab, with what the
+  // last open knew (an artifact's note, its chat).
+  function openFile(host: string, ws: WorkspaceId, file: TabFile) {
+    const k = key(host, ws),
+      title: Msg = ['tab.file', { name: artName(file) ?? file.path }]
+    const had = deps.tabsRef.current.find((x) => x.ws === k && x.file?.path === file.path)
+    if (!had) return void openTab({ k: null, ws: k, host, title, file })
+    deps.setTabs((ts) => ts.map((x) => (x.id === had.id && x.file ? { ...x, title, file } : x)))
+    deps.setView(`t${had.id}`)
   }
   function closeTab(id: number) {
     deps.setTabs((ts) => ts.filter((t) => t.id !== id))
@@ -293,6 +305,7 @@ export function tabActs(deps: TabDeps) {
   return {
     closeTab,
     openView,
+    openFile,
     native,
     openEvent,
     login,
@@ -322,7 +335,10 @@ type TabBase = {
   onExit?: (code: number) => void
   retry?: () => void
 }
-// A terminal's command, or a view's page instead.
-type TabBody = { argv: string[]; relay?: boolean; view?: never } | { view: ShownView; argv?: never; relay?: never }
+// A terminal's command, or a view's page or a file instead.
+type TabBody =
+  | { argv: string[]; relay?: boolean; view?: never; file?: never }
+  | { view: ShownView; argv?: never; relay?: never; file?: never }
+  | { file: TabFile; argv?: never; relay?: never; view?: never }
 type NewTab = TabBase & TabBody
 export type TermTab = NewTab & { id: number }

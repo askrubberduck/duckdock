@@ -128,6 +128,7 @@ export const ru: Record<keyof typeof en, string> = {
 
   'tab.shell': 'терминал {id}',
   'tab.native': 'внешний терминал {id}',
+  'tab.file': '{name}',
   'tab.login': 'вход {agent} · {host}',
   'tab.mcpLogin': 'вход в {server} · {host}',
   'mcp.failed': 'MCP-сервер «{name}» не запустился',

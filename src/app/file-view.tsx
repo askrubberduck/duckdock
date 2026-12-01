@@ -1,26 +1,30 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useState } from 'react'
 
-import { readThreads, threadsOn, watchFile } from '../client/artifacts.ts'
+import { readThreads, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
 import { artQuote } from '../client/quotes.ts'
 import { notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
-import { type ArtifactThread, type SessionId, byteType, type FileContent, type Workspace } from '../protocol.ts'
+import { type Artifact, type SessionId, byteType, type FileContent, type Workspace } from '../protocol.ts'
 import { OriginalLink } from './markdown.tsx'
 import { ReplyBox, type QuoteActs, SelPop } from './sel-pop.tsx'
 import { isRemote } from './tauri.ts'
 import { type ThreadActs, Threads } from './threads.tsx'
-import { Icon } from './ui/icons.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Empty } from './ui/ui.tsx'
 import { hasSource, Viewer } from './viewer.tsx'
+
+// A file a main-area tab shows (acts/tabs.ts openFile). art: an artifact (the Artifacts list, a transcript card):
+// comments and threads on it.
+export type TabFile = Pick<Artifact, 'path' | 'title'> & { art?: Pick<Artifact, 'note' | 'url' | 'session'> }
 
 const bytes = (n: number) =>
   new Intl.NumberFormat(locale(), { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(n)
 
 // One file of the workspace by its type (viewer.tsx): md rendered or its source, html in a sandbox, pdf and images
-// from their bytes. back: to the list it came from, labelled so; note: the agent's words on it, above it.
+// from their bytes, in a main-area tab (acts/tabs.ts openFile). close: its tab's, when the first read fails; note: the
+// agent's words on it, above it.
 export function FileView({
   client,
   host,
@@ -28,12 +32,11 @@ export function FileView({
   path,
   tick,
   editor,
-  back,
-  backLabel,
+  close,
   note,
   url,
   comment,
-  threads,
+  artifact,
 }: {
   client: Client
   host: string
@@ -41,14 +44,14 @@ export function FileView({
   path: string
   tick: number
   editor: (file?: string) => void
-  back: () => void
-  backLabel: string
+  close: () => void
   note?: string
   url?: string // an artifact's original: its link beside Open
   comment?: QuoteActs & { session: SessionId } // an artifact's chat (artifacts.html steps 4, 5): a selection, Comment and a new thread go there
-  threads?: ArtifactThread[] // the workspace's (step 5): this file's show under it
+  artifact?: boolean // its threads (step 5) read and shown under it
 }) {
   const [file, setFile] = useState<FileContent | null>(null)
+  const threads = useThreads(client, artifact ? host : undefined, ws)?.v ?? undefined
   const [commenting, setCommenting] = useState(false)
   const view = useRef<HTMLDivElement>(null)
   // a thread's call; the threads read again at once (its own note need not wait for an event)
@@ -87,23 +90,13 @@ export function FileView({
     setFile((f) => (f?.path === path ? f : null))
     client.call(host, 'workspace.read', { id: ws.id, path, ...(whole && { as: 'bytes' as const }) }).then(
       (r) => live && setFile(r),
-      (e) => live && !again && (back(), notifyError(e)), // mid-edit (a rewrite by rename): the shown one stays
+      (e) => live && !again && (close(), notifyError(e)), // mid-edit (a rewrite by rename): the shown one stays
     )
     return () => void (live = false)
   }, [host, ws.id, path, whole ? 0 : tick, again])
   return (
     <div className="fileview">
       <div className="panel-tools">
-        <button
-          className="sm"
-          onClick={back}
-        >
-          <Icon
-            name="arrowLeft"
-            size={12}
-          />{' '}
-          {backLabel}
-        </button>
         <span
           className="name mono trunc"
           title={path}
