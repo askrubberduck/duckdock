@@ -1,5 +1,5 @@
 import { AGENT_TRAITS } from '../agents.ts'
-import type { AdapterFactory, AgentKind, AgentLogin, AgentModule, ListProviders } from '../protocol.ts'
+import type { AdapterFactory, AgentKind, AgentLogin, AgentModule } from '../protocol.ts'
 
 // Each agent's module, loaded lazily so hostd only pulls in the SDK of the agent it runs.
 export const modules: Record<AgentKind, () => Promise<AgentModule>> = {
@@ -28,8 +28,3 @@ export const loginOf = (a: AgentKind): AgentLogin | undefined =>
         return login(o, how)
       }
     : undefined
-// An agent's providers (AGENT_TRAITS.providers); one without providers of its own lists none.
-export const providersOf =
-  (a: AgentKind): ListProviders =>
-  async (o) =>
-    AGENT_TRAITS[a].providers ? ((await (await modules[a]()).providers?.(o)) ?? []) : []

@@ -4,7 +4,8 @@
 import { join } from 'node:path'
 
 import type { AdapterEvent } from '../protocol.ts'
-import { mapAgyUpdate, newAgyState } from './antigravity.ts'
+import { newAcpState } from './acp.ts'
+import { mapAgyUpdate } from './antigravity.ts'
 import { mapClaudeMessage } from './claude.ts'
 import { mapCodexNotification } from './codex.ts'
 import { mapOpencodeEvent, newState } from './opencode.ts'
@@ -22,7 +23,7 @@ export async function recordedEdits(): Promise<
     started = new Set<string>()
   const oc = await lines('opencode-v2-edit.jsonl'),
     st = newState(oc.find((e) => e.type === 'session.execution.started')!.data.sessionID)
-  const agy = newAgyState()
+  const agy = newAcpState()
   return {
     claude: (await lines('claude-edit.jsonl')).flatMap((m) => mapClaudeMessage(m, cost)),
     codex: (await lines('codex-edit.jsonl')).flatMap((m) => mapCodexNotification(m.method, m.params, started)),

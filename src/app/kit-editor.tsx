@@ -755,10 +755,9 @@ function PartsSec({
   setAdding: (a: Add) => void
 } & Fold) {
   const { d, set } = p
-  // codegraph, recommended: the reading host's Claude server, when it has one
-  const from: AgentKind = 'claude' // codegraph's recommendation reads Claude's MCP servers only
-  const what = useCapturable(p.client, d.read, from)
-  const same = !d.fromHost || (d.fromHost.host === d.read && d.fromHost.agent === from)
+  // codegraph, recommended: the reading host's Claude server, when it has one (Claude's MCP servers only)
+  const what = useCapturable(p.client, d.read, 'claude')
+  const same = !d.fromHost || (d.fromHost.host === d.read && d.fromHost.agent === 'claude')
   const rec = same && !!what?.mcp.includes('codegraph') && !view.mcp.some((m) => m.n === 'codegraph')
   const canText = (x: DraftPart) =>
     !x.gone && ((!!p.kit && view.have.includes(x.p)) || d.put[textPath(x.p)] !== undefined)

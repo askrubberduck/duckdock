@@ -9,25 +9,12 @@ import type {
   UsageWindow,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import {
-  acpAdapter,
-  acpPrompt,
-  flushAcp,
-  mapAcpUpdate,
-  newAcpState,
-  type AcpPlanNotes,
-  type AcpState,
-  type AcpToolCall,
-} from './acp.ts'
+import { acpAdapter, mapAcpUpdate, type AcpPlanNotes, type AcpState, type AcpToolCall } from './acp.ts'
 import type { AgentImport } from './import.ts'
 import { limitReset } from './usage-limit.ts'
 
 // Google Antigravity's CLI (agy) over ACP (`agy acp`, adapters/acp.ts): its tool names, plan artifacts, quota text,
 // usage and the project prompt in session/new's and session/resume's _meta.
-
-export const newAgyState = newAcpState
-export const flushAgy = flushAcp
-export const agyPrompt = acpPrompt
 
 // agy names an MCP tool mcp_<server>_<tool>; ours go out as claude's mcp__<server>__<tool>, the name the clients and
 // hostd read. The longest server that fits wins: a project server duckdock_ticket's get is never duckdock's

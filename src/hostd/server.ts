@@ -16,7 +16,7 @@ import { join } from 'node:path'
 
 import type { Socket } from 'bun'
 
-import { adapterOf, loginOf, modules, providersOf } from '../adapters/index.ts'
+import { adapterOf, loginOf, modules } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
@@ -991,12 +991,17 @@ export async function startServer(
   }
 
   // agent.providers: an agent's provider catalog with this host's connections, from the user's home with the env its
-  // chats get; kept as agent.models is, refresh after a key changes.
+  // chats get; kept as agent.models is, refresh after a key changes. One without providers of its own (AGENT_TRAITS)
+  // lists none, its module unloaded.
   const providerCache = ttlCache<Promise<AgentProvider[]>>(limits.modelsTtl, 100)
   const agentProviders = (p: Params<'agent.providers'>) =>
     providerCache.once(p.agent, p.refresh, () => {
       const { env, binary, secrets } = settings.listEnv(p.agent)
-      return timed(p.agent, (signal) => providersOf(p.agent)({ binary, env, cwd: home, signal })).catch((e) => {
+      const list = async (signal: AbortSignal) =>
+        AGENT_TRAITS[p.agent].providers
+          ? ((await (await modules[p.agent]()).providers?.({ binary, env, cwd: home, signal })) ?? [])
+          : []
+      return timed(p.agent, list).catch((e) => {
         throw new Error(failure(e, secrets))
       })
     })

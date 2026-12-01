@@ -9,14 +9,13 @@ import { stepOf } from '../client/steps.ts'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import type { AdapterEvent, AdapterStart, SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
+import { flushAcp, newAcpState } from './acp.ts'
 import {
   antigravity,
-  flushAgy,
   listModels as listAgyModels,
   agyUsage,
   listUsage as listAgyUsage,
   mapAgyUpdate,
-  newAgyState,
 } from './antigravity.ts'
 import { lines, recordedEdits } from './recorded-edits.ts'
 
@@ -85,11 +84,11 @@ const rows = (es: AdapterEvent[]) => {
 const edit = { oldStart: 1, newStart: 1, lines: [' one', ' two', '-three', '+THREE', ' four', ' five'] }
 
 test('antigravity ACP updates -> events: streamed text whole, an MCP call under its claude name, title, context, todos', async () => {
-  const st = newAgyState(['duckdock'])
+  const st = newAcpState(['duckdock'])
   const all = (await lines('antigravity-mcp.jsonl'))
     .filter((m) => m.method === 'session/update')
     .flatMap((m) => mapAgyUpdate(m.params, st))
-  const es = [...all.filter((e) => e.type !== 'delta'), ...flushAgy(st)]
+  const es = [...all.filter((e) => e.type !== 'delta'), ...flushAcp(st)]
   // each chunk as it came too: the last block's deltas make the answer's whole text
   const last = all.findLast((e) => e.type === 'delta' && e.kind === 'text'),
     text = es.findLast((e) => e.type === 'assistant_text')
@@ -158,7 +157,7 @@ test('antigravity ACP updates -> events: streamed text whole, an MCP call under 
 
 // ACP's tool_call_update: its content replaces the call's content whole.
 test("antigravity: a running call's content is its output as it grows; its end is its result", () => {
-  const st = newAgyState()
+  const st = newAcpState()
   const up = (status: string, text?: string) =>
     mapAgyUpdate(
       {
@@ -188,7 +187,7 @@ test("antigravity: a running call's content is its output as it grows; its end i
 test("antigravity MCP names: the longest server that fits is the tool's", () => {
   const name = (servers: string[], n: string) =>
     (
-      mapAgyUpdate({ update: { sessionUpdate: 'tool_call', toolCallId: n, name: n } }, newAgyState(servers))[0] as {
+      mapAgyUpdate({ update: { sessionUpdate: 'tool_call', toolCallId: n, name: n } }, newAcpState(servers))[0] as {
         name: string
       }
     ).name
