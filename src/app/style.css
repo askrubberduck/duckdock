@@ -176,7 +176,7 @@
 }
 /* desktop app: these heads are the title bar; room for the window buttons (tauri.conf.json trafficLightPosition), one row height */
 [data-tauri] .side-head {
-  padding-left: 80px;
+  padding-left: var(--titlebar-left);
   min-height: var(--titlebar-h);
 }
 [data-tauri] .main > .bar {
@@ -190,7 +190,7 @@
   display: none;
 }
 [data-tauri] .app.left-off > :is(.main, .work) > .bar {
-  padding-left: 80px;
+  padding-left: var(--titlebar-left);
 }
 .side-list {
   flex: 1;
