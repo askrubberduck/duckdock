@@ -13,7 +13,7 @@ import type { TabFile } from './file-view.tsx'
 import { LinkHost } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { Artifacts, Files, type RowMenu } from './panel-files.tsx'
-import { PrHead, PrView, prAct } from './panel-pr.tsx'
+import { PrHead, PrView, type PrActs } from './panel-pr.tsx'
 import { Status } from './panel-status.tsx'
 import { TicketView } from './panel-ticket.tsx'
 import { Err } from './settings-kit.tsx'
@@ -57,10 +57,7 @@ export function Panel({
   setTab: (t: PanelTab) => void
   git: boolean // Project.git: outside git only the Files and Status tabs
   refresh: () => void
-  pr: { list?: Result<'pr.list'> } & Pick<
-    Parameters<typeof PrView>[0],
-    'others' | 'switchTo' | 'jump' | 'archive' | 'fix'
-  >
+  pr: { list?: Result<'pr.list'>; others: Workspace[]; acts: PrActs }
   ticket?: Parameters<typeof TicketView>[0]['ticket'] // the branch names a ticket and a tracker is set up
   work?: { key: string; open: () => void } // the branch names a ticket: its Work item, linked atop the PR and Ticket tabs
   lane?: ReactNode // the chat's ticket lane (lane.tsx LaneSide), atop the Ticket tab
@@ -75,7 +72,7 @@ export function Panel({
   menu: RowMenu
   openFile: (f: TabFile) => void
 }) {
-  const { list, ...prActs } = pr
+  const { list, others, acts } = pr
   const arts = useArtifacts(client, lab('artifacts') ? host : undefined, ws)?.v ?? null // Labs' artifacts off: none
   // read while the Artifacts tab shows: its rows' counts
   const threads = useThreads(client, lab('artifacts') && want === 'artifacts' ? host : undefined, ws)?.v ?? undefined
@@ -89,8 +86,6 @@ export function Panel({
         ? 'changes'
         : 'files'
   const count = changes.count
-  const ready = () => thePr && prAct('ready', client.call, confirm, host, ws.projectId, thePr, refresh)
-  const merge = () => thePr && prAct('merge', client.call, confirm, host, ws.projectId, thePr, refresh)
   const workLink = work && (
     <button
       className="ghost work-link"
@@ -143,8 +138,8 @@ export function Panel({
           host={host}
           pr={thePr}
           stack={stack}
-          ready={ready}
           branch={branch}
+          openPr={acts.openPr}
         />
         <div className="bar">
           <Tabs>
@@ -234,9 +229,8 @@ export function Panel({
               tick={tick}
               pr={thePr}
               stack={stack}
-              ready={ready}
-              merge={merge}
-              {...prActs}
+              others={others}
+              acts={acts}
             />
           ))}
         {tab === 'ticket' && lane}

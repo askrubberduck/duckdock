@@ -190,18 +190,20 @@ export function Resizer({
 
 // Asks before an irreversible or destructive act (a reversible one asks in place: Confirm): Cancel first with the
 // focus, the act last (danger unless told it is not). y or ⌘Enter does it; n, Esc, Enter (on Cancel) or the backdrop
-// cancels. preventDefault: the key must not land in the field that takes the focus next.
+// cancels. preventDefault: the key must not land in the field that takes the focus next. alt: a second act between them.
 export function ConfirmDialog({
   text,
   label = t('common.remove'),
   danger = true,
   act,
+  alt,
   close,
 }: {
   text: ReactNode
   label?: string
   danger?: boolean
   act: () => unknown
+  alt?: { label: string; act: () => unknown }
   close: () => void
 }) {
   const ok = () => (close(), act())
@@ -225,6 +227,14 @@ export function ConfirmDialog({
         >
           {t('common.cancel')} <kbd>n</kbd>
         </button>
+        {alt && (
+          <button
+            type="button"
+            onClick={() => (close(), alt.act())}
+          >
+            {alt.label}
+          </button>
+        )}
         <button
           type="button"
           className={danger ? 'danger' : 'primary'}

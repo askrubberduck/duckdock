@@ -1,0 +1,50 @@
+// What the selected workspace's PR views do (panel-pr.tsx PrActs): the panel's PR tab and the PR tabs of the main
+// area get the same. refresh is the panel's: tick + 1 and the PR list again, which both read; hard + 1, so pr.view skips
+// hostd's cache once (a turn's tick does not).
+import { loadPrs } from '../../client/store.ts'
+import type { Project } from '../../protocol.ts'
+import type { Confirm } from '../changes.tsx'
+import type { WsRow } from '../hooks/use-workspace.ts'
+import { run, type Client, type Row } from '../modals.tsx'
+import { prAct, type PrActs } from '../panel-pr.tsx'
+import type { TabActs } from './tabs.ts'
+import type { WorkspaceActs } from './workspace.ts'
+
+type PrDeps = Pick<WorkspaceActs, 'pickWs' | 'switchPr' | 'createWs' | 'archiveWs'>
+  & Pick<TabActs, 'openPr'> & {
+    client: Client
+    call: Client['call']
+    confirm: Confirm
+    setTick: (f: (n: number) => number) => void
+    hard: number
+    setHard: (f: (n: number) => number) => void
+    wsRow: WsRow | undefined
+    project: Project | undefined
+    cur: Row | undefined
+  }
+
+export function prActs(d: PrDeps): PrActs | undefined {
+  const { wsRow, project, cur } = d
+  if (!wsRow || !project) return undefined
+  const host = wsRow.host.name
+  const refresh = () => (
+    d.setHard((n) => n + 1),
+    d.setTick((n) => n + 1),
+    project.git && void loadPrs(d.client, host, project.id, true)
+  )
+  return {
+    refresh,
+    hard: d.hard,
+    ready: (pr) => prAct('ready', d.call, d.confirm, host, project.id, pr, refresh),
+    merge: (pr) => prAct('merge', d.call, d.confirm, host, project.id, pr, refresh),
+    archive: () => d.archiveWs(wsRow.host, wsRow.ws),
+    jump: (w) => d.pickWs(host, w.id),
+    switchTo: (pr) => run(d.switchPr(wsRow.host, wsRow.ws, pr)),
+    newWs: (pr) => run(d.createWs(host, project, { mode: 'worktree', pr: pr.number })),
+    openPr: (n) => d.openPr(host, wsRow.ws.id, project.id, n),
+    fix:
+      cur && wsRow.host.connected
+        ? (text) => d.call(cur.host.name, 'session.send', { session: cur.session.id, text })
+        : undefined,
+  }
+}

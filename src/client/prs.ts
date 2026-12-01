@@ -73,7 +73,3 @@ export function diffBases(pr: PullRequest | undefined, stack: PullRequest[] | nu
 // The changes view's default pick (client/changes.ts diffParams): a merged PR's own changes, else the whole branch
 // (after a merge, often empty: HEAD is on or past the base).
 export const defaultPick = (pr: PullRequest | undefined) => (pr?.state === 'merged' ? `p:${pr.number}` : '')
-
-// Whether a hostd of this VERSION squash-merges (pr.merge, since 0.2.51); an older one answers "unknown method".
-export const canSquash = (hostd: string | undefined) =>
-  !!hostd && hostd.split('+')[0]!.localeCompare('0.2.51', undefined, { numeric: true }) >= 0

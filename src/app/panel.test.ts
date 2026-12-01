@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import { canSquash, checkTiming, diffBases as withHints } from '../client/prs.ts'
+import { checkTiming, diffBases as withHints } from '../client/prs.ts'
 import type { PullRequest } from '../protocol.ts'
-import { checkMsg } from './panel-pr.tsx'
+import { checkMsg, prMain } from './panel-pr.tsx'
 
 const diffBases = (...a: Parameters<typeof withHints>) => withHints(...a).map(({ hint: _, ...b }) => b)
 
@@ -50,19 +50,31 @@ test('check timing uses the reported start and end and ticks only while pending'
   expect(checkTiming({ name: 't', state: 'skipped', startedAt, completedAt })).toBeUndefined()
 })
 
-test('squash and merge only on a hostd that has pr.merge (0.2.51 on)', () => {
-  expect([
-    canSquash('0.2.51+abc'),
-    canSquash('0.3.0+x'),
-    canSquash('0.2.50+abc'),
-    canSquash('0.2.9+x'),
-    canSquash(undefined),
-  ]).toEqual([true, true, false, false, false])
-})
-
 test('Send to agent under a failed check: the message says the log tail is attached and fences it; no log, no fence', () => {
   const m = checkMsg('test (macos-14)', 7, 'a\nb')
   expect(m).toStartWith('Check "test (macos-14)" fails on PR #7. The tail of its failed log')
   expect(m).toEndWith('\n\n```\na\nb\n```')
   expect(checkMsg('lint', 7, '')).toBe('Check "lint" fails on PR #7; fix the cause.')
+})
+
+// Catches: a wrong main action, an Archive of the current workspace from another branch's merged PR in a tab.
+test("the PR's main action and what blocks it", () => {
+  const ws = (o: { archivedAt?: number } = {}): Parameters<typeof prMain>[1] => ({
+    branch: 'a',
+    mode: 'worktree',
+    ...o,
+  })
+  const merged = { state: 'merged', mergedAt: '2026-11-30T00:00:00Z' } as const
+  const cases = [
+    ['draft', pr(1, 'a', 'main', { draft: true }), ws(), { act: 'ready' }],
+    ['open, conflict', pr(1, 'a', 'main', { mergeable: 'conflict' }), ws(), { act: 'merge', why: 'conflict' }],
+    ['open, a check failed', pr(1, 'a', 'main', { checks: 'fail' }), ws(), { act: 'merge', why: 'failed' }],
+    ['open, review required', pr(1, 'a', 'main', { review: 'required' }), ws(), { act: 'merge', why: 'review' }],
+    ['open, blocked or behind', pr(1, 'a', 'main', { mergeable: 'blocked' }), ws(), { act: 'merge', why: 'blocked' }],
+    ['open, clean', pr(1, 'a', 'main'), ws(), { act: 'merge' }],
+    ['merged, own worktree', pr(1, 'a', 'main', merged), ws(), { act: 'archive' }],
+    ["merged, another branch's PR", pr(2, 'b', 'main', merged), ws(), { act: null }],
+    ['merged, archived workspace', pr(1, 'a', 'main', merged), ws({ archivedAt: 1 }), { act: null }],
+  ] as const
+  for (const [name, p, w, want] of cases) expect([name, prMain(p, w)]).toEqual([name, want])
 })
