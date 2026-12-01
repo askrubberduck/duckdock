@@ -1,0 +1,158 @@
+/** @jsxImportSource react */
+// The panel's Ticket tab: the branch's ticket with its details, and a ticket's badge.
+import { locale, t } from '../i18n/index.ts'
+import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
+import { links, Markdown } from './markdown.tsx'
+import { Err, useLoad } from './settings-kit.tsx'
+import { Icon } from './ui/icons.tsx'
+import { Empty } from './ui/ui.tsx'
+
+// Dot + key; the dot is the status category (to do hollow, started amber, done green). A ticket not listed (store.ts
+// ticketOf): its key only.
+const TICKET_DOT: Record<Category, string> = { todo: 'hollow', started: 'warn', done: 'ok', canceled: '' }
+export function TicketBadge({ x }: { x: Ticket | { key: string } }) {
+  const label = 'state' in x ? t('ticket.chip', { key: x.key, state: x.state }) : x.key
+  return (
+    <span
+      className="badge pr-badge"
+      role="img"
+      aria-label={label}
+      title={'title' in x ? `${label} · ${x.title}` : label}
+    >
+      {'category' in x && <span className={`dot ${TICKET_DOT[x.category]}`} />}
+      {x.key}
+    </span>
+  )
+}
+
+// The branch's ticket: status, assignee, then TicketDetails, and a link to it.
+export function TicketView({
+  host,
+  ticket,
+  tick,
+}: {
+  host: string
+  ticket: { key: string; view: () => Promise<TicketData> }
+  tick: number
+}) {
+  const [v, err, reload] = useLoad(ticket.view, [ticket.key, tick])
+  if (err)
+    return (
+      <div className="pad">
+        <Err
+          e={err}
+          retry={reload}
+        />
+      </div>
+    )
+  if (!v) return <Empty>{t('common.loading')}</Empty>
+  const x = v.ticket
+  return (
+    <div className="pr-view pad">
+      <div className="pr-title">
+        <b>{x.title}</b>
+      </div>
+      <div className="pr-line">
+        <TicketBadge x={x} />
+        <span className="grow dim small">
+          {x.state} · {x.assignee ?? t('ticket.unassigned')}
+        </span>
+        <button
+          className="sm"
+          onClick={() => links.git(x.url, host)}
+        >
+          {t('ticket.open')}{' '}
+          <Icon
+            name="arrowUpRight"
+            size={12}
+          />
+        </button>
+      </div>
+      <TicketDetails
+        v={v}
+        host={host}
+      />
+    </div>
+  )
+}
+
+// A ticket's priority, labels, reporter and dates, its epic, children and relations, description and comments
+// (markdown): the Ticket tab's, inside a .pr-view.
+const day = (iso: string) => new Date(iso).toLocaleDateString(locale())
+function TicketDetails({ v, host }: { v: TicketData; host: string }) {
+  const meta = [
+    v.priority && `${t('ticket.priority')} ${v.priority}`,
+    v.reporter && `${t('ticket.reporter')} ${v.reporter}`,
+    v.createdAt && `${t('ticket.created')} ${day(v.createdAt)}`,
+    v.ticket.updatedAt && `${t('ticket.updated')} ${day(v.ticket.updatedAt)}`,
+  ].filter(Boolean)
+  const rels = [
+    ['parent', v.parent ? [{ key: v.parent }] : undefined],
+    ['children', v.children],
+    ['blockedBy', v.blockedBy],
+    ['blocks', v.blocks],
+    ['related', v.related],
+  ] as const
+  return (
+    <>
+      {(meta.length > 0 || v.labels) && (
+        <div className="pr-line small chips">
+          <span className="dim">{meta.join(' · ')}</span>
+          {v.labels?.map((l) => (
+            <span
+              key={l}
+              className="badge"
+            >
+              {l}
+            </span>
+          ))}
+        </div>
+      )}
+      {rels.map(([k, rs]) =>
+        rs?.length ? (
+          <div
+            key={k}
+            className="pr-line small chips"
+          >
+            <span className="dim">{t(`ticket.${k}`)}</span>
+            {rs.map((r) =>
+              'url' in r ? (
+                <button
+                  key={r.key}
+                  className="link"
+                  onClick={() => links.git(r.url, host)}
+                >
+                  <TicketBadge x={r} /> {r.title}
+                </button>
+              ) : (
+                <TicketBadge
+                  key={r.key}
+                  x={r}
+                />
+              ),
+            )}
+          </div>
+        ) : null,
+      )}
+      {v.body ? (
+        <div className="pr-body">
+          <Markdown text={v.body} />
+        </div>
+      ) : (
+        <div className="dim small">{t('ticket.noBody')}</div>
+      )}
+      <section>
+        <h4>{t('ticket.comments')}</h4>
+        {!v.comments.length && <div className="dim small">{t('ticket.noComments')}</div>}
+        {v.comments.map((c, i) => (
+          <div key={i}>
+            <div className="dim small">
+              {c.author} · {new Date(c.createdAt).toLocaleString(locale())}
+            </div>
+            <Markdown text={c.body} />
+          </div>
+        ))}
+      </section>
+    </>
+  )
+}
