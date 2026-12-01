@@ -54,7 +54,11 @@ async function prompt(id: number, text: string) {
     await new Promise<void>((r) => (cancel = r));
     return out({ id, result: { stopReason: "cancelled" } });
   }
-  if (text === "die") process.exit(3);
+  if (text === "die") {
+    update({ sessionUpdate: "user_message_chunk", content: { type: "text", text } }); // taken, then gone mid-turn
+    await Bun.sleep(50);
+    process.exit(3);
+  }
   if (text === "edit") {
     cancelled = false;
     cancel = () => {
