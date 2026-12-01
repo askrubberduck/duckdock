@@ -127,6 +127,7 @@
   --h-tab: 36px; /* 2xs: badges; tab: chat tabs */
   --h-bar: 40px; /* the main, panel and dock bars, the PR head */
   --titlebar-h: 44px; /* the desktop app's title bar (tauri.conf.json trafficLightPosition) */
+  --titlebar-left: 80px; /* room for its window buttons */
   --label-w: 130px; /* a label column: dialogs, keymap, status, settings, meters */
   --z-raise: 1;
   --z-sticky: 2;

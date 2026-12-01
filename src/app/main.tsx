@@ -122,17 +122,10 @@ import { Icon } from './ui/icons.tsx'
 import type { Anchor, MenuItems } from './ui/menu.tsx'
 import { Boundary, IconButton } from './ui/ui.tsx'
 
-// The desktop app draws in its title bar (tauri.conf.json titleBarStyle Overlay): style.css makes room for the window buttons
-if (tauri) {
-  // full screen hides the window buttons, and their room goes: the window covers the whole screen only then
-  const room = () =>
-    document.documentElement.toggleAttribute(
-      'data-tauri',
-      !(innerWidth >= screen.width && innerHeight >= screen.height),
-    )
-  room()
-  addEventListener('resize', room)
-}
+// The macOS desktop app draws in its title bar (tauri.conf.json titleBarStyle Overlay; Linux keeps native decorations):
+// style.css makes room for the window buttons. The room stays in full screen, where they slide back in. A guess of full
+// screen from the window's size dropped the room from a window that fills a screen with no menu bar.
+if (tauri && /Mac/.test(navigator.userAgent)) document.documentElement.setAttribute('data-tauri', '')
 
 // Desktop notification for live approval requests / turn ends / errors the user isn't looking at, as
 // enabled in app prefs (no-op in a browser).
