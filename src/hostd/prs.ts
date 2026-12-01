@@ -1,9 +1,9 @@
-// A host's PRs: pr.list and pr.view, cached by project, pr.ready, pr.merge and pr.checkLog, and the PR poll for
-// autoArchiveOnMerge. gh runs with the host env (GH_TOKEN may be a secret).
+// A host's PRs: pr.list and pr.view, cached by project, pr.ready, pr.merge, pr.rerun and pr.checkLog, and the PR
+// poll for autoArchiveOnMerge. gh runs with the host env (GH_TOKEN may be a secret).
 import { ttlCache } from '../cache.ts'
-import { isKind, type Params, type ProjectId, type Result } from '../protocol.ts'
+import { actionsRun, isKind, type Params, type PrCheck, type ProjectId, rerunPicks, type Result } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { checkLog, gh, listPrs, viewPr } from './gh.ts'
+import { checkLog, gh, listPrs, rerunCheck, viewPr } from './gh.ts'
 import { limits } from './limits.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
@@ -63,12 +63,24 @@ export function createPrs(o: {
   type View = Result<'pr.view'>
   const viewCache = ttlCache<View>(Infinity, 500) // by project#number
   const viewRuns = new Map<string, Promise<View>>()
+  // pr.rerun's checks, by project#number#url (an Actions check has one): the check's startedAt before the rerun. Until GitHub starts the new
+  // attempt, gh shows the check failed with that startedAt; pr.view reads it pending meanwhile.
+  const reran = ttlCache<string>(10 * 60_000, Infinity, () => performance.now(), true)
+  const rerunMark = (k: string, c: PrCheck) => reran.set(`${k}#${c.url}`, c.startedAt ?? '')
+  const rerunning = (k: string, v: View): View => ({
+    ...v,
+    checks: v.checks.map((c) => {
+      if (c.state !== 'fail' || !c.url || reran.get(`${k}#${c.url}`) !== (c.startedAt ?? '')) return c
+      const { completedAt: _, ...was } = c
+      return { ...was, state: 'pending' as const }
+    }),
+  })
   function prView(p: Params<'pr.view'>): View | Promise<View> {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
     const k = `${proj.id}#${p.number}`
     const hit = viewCache.peek(k) // live by fetchedAt, against today's limits
-    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return rerunning(k, hit)
     let run = viewRuns.get(k)
     if (!run) {
       const h = settings.hostEnv()
@@ -76,13 +88,21 @@ export function createPrs(o: {
       run = viewPr(proj.path, p.number, { ...h.env, ...settings.ghEnv(proj.id) })
         .then(
           (v) => ({ ...v, fetchedAt: Date.now() }),
-          (e) => ({ body: '', checks: [], error: failure(e, h.secrets), fetchedAt: Date.now() }),
+          (e) => ({ body: '', checks: [], notes: [], error: failure(e, h.secrets), fetchedAt: Date.now() }),
         )
         .then((r) => (g === gen(proj.id) && viewCache.set(k, r), r))
         .finally(() => viewRuns.get(k) === run && viewRuns.delete(k))
       viewRuns.set(k, run)
     }
-    return run
+    return run.then((v) => rerunning(k, v))
+  }
+  // A PR's cached listing and view dropped, after gh changed it.
+  function dropPr(id: ProjectId, n: number) {
+    prGen.set(id, gen(id) + 1)
+    prCache.delete(id)
+    prRuns.delete(id)
+    viewCache.delete(`${id}#${n}`)
+    viewRuns.delete(`${id}#${n}`)
   }
   // pr.ready, pr.merge: gh pr <sub> <n> ...extra, then the project's PRs are fetched fresh.
   const prAct =
@@ -95,13 +115,43 @@ export function createPrs(o: {
       await gh(proj.path, ['pr', sub, String(n), ...extra], { ...h.env, ...settings.ghEnv(proj.id) }).catch((e) =>
         Promise.reject(new Error(failure(e, h.secrets))),
       )
-      prGen.set(proj.id, gen(proj.id) + 1)
-      prCache.delete(proj.id)
-      prRuns.delete(proj.id)
-      viewCache.delete(`${proj.id}#${n}`)
-      viewRuns.delete(`${proj.id}#${n}`)
+      dropPr(proj.id, n)
       return {}
     }
+  // pr.rerun: one check by its url (its startedAt from the view the client saw), else each run among the PR's failed
+  // Actions checks, read fresh, once with --failed.
+  async function prRerun(p: Params<'pr.rerun'>) {
+    const proj = db.project(p.project)
+    if (!proj) throw new Error(`no project ${p.project}`)
+    const n = p.number,
+      k = `${proj.id}#${n}`
+    const h = settings.hostEnv(),
+      env = { ...h.env, ...settings.ghEnv(proj.id) }
+    // The checks it reruns (rerunPicks), from a fresh view: their startedAt marks them pending. Each rerun's checks are
+    // marked once it succeeds, and the caches drop after any of them (a later run's rerun may fail).
+    try {
+      const picked = rerunPicks((await viewPr(proj.path, n, env)).checks, p.url)
+      if (p.url) {
+        await rerunCheck(proj.path, p.url, env)
+        picked.forEach((c) => rerunMark(k, c))
+      } else {
+        const jobs = picked.flatMap((c) => {
+          const a = c.url ? actionsRun(c.url) : null
+          return a ? [{ a, c }] : []
+        })
+        for (const run of Map.groupBy(jobs, ({ a }) => `${a.repo}#${a.run}`).values()) {
+          const { a } = run[0]!
+          await gh(proj.path, ['run', 'rerun', a.run, '--failed', '-R', a.repo], env)
+          run.forEach(({ c }) => rerunMark(k, c))
+        }
+      }
+    } catch (e) {
+      throw new Error(failure(e, h.secrets))
+    } finally {
+      dropPr(proj.id, n)
+    }
+    return {}
+  }
   async function prCheckLog(p: Params<'pr.checkLog'>) {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
@@ -148,6 +198,7 @@ export function createPrs(o: {
     view: prView,
     ready: prAct('ready'),
     merge: prAct('merge', '--squash'),
+    rerun: prRerun,
     checkLog: prCheckLog,
     poll,
   }

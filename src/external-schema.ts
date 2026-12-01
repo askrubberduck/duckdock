@@ -163,6 +163,7 @@ const ghCheck = obj({
 })
 export type GhCheck = z.infer<typeof ghCheck>
 const rollup = list(ghCheck).nullish()
+const author = obj({ login: s.nullish() }).nullish()
 const ghPullRequest = <S extends z.ZodRawShape>(shape: S) =>
   obj({ data: obj({ repository: obj({ pullRequest: obj(shape).nullish() }).nullish() }).nullish() })
 const ghReviews = ghPullRequest({
@@ -172,7 +173,7 @@ const ghReviews = ghPullRequest({
       url: z.unknown().optional(),
       state: s.nullish(),
       submittedAt: s.nullish(),
-      author: obj({ login: s.nullish() }).nullish(),
+      author,
       commit: obj({ oid: z.unknown().optional() }).nullish(),
     }),
   ).nullish(),
@@ -194,7 +195,7 @@ const ghPr = obj({
   number: n,
   title: s.nullish(),
   url: z.unknown().optional(),
-  author: obj({ login: s.nullish() }).nullish(),
+  author,
   headRefName: s,
   baseRefName: s,
   isDraft: b.nullish(),
@@ -207,7 +208,12 @@ const ghPr = obj({
 })
 export type GhPr = z.infer<typeof ghPr>
 export const gh = {
-  view: obj({ body: s.nullish(), statusCheckRollup: rollup }),
+  view: obj({
+    body: s.nullish(),
+    statusCheckRollup: rollup,
+    comments: list(obj({ author, body: s.nullish(), createdAt: s.nullish() })).nullish(),
+    reviews: list(obj({ author, body: s.nullish(), state: s.nullish(), submittedAt: s.nullish() })).nullish(),
+  }),
   reviews: ghReviews,
   openReview: ghPullRequest({
     reviews: nodes(obj({ commit: obj({ oid: s.nullish() }).nullish() })).nullish(),
@@ -248,6 +254,7 @@ export const gh = {
   user: obj({ login: s }),
   orgs: list(obj({ login: s })),
 }
+export type GhView = z.infer<typeof gh.view>
 export type GhMerged = z.infer<typeof gh.merged>
 export type GhLanded = z.infer<typeof gh.landed>[number]
 

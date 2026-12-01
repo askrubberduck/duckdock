@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { asSessionId } from './ids.ts'
 import {
+  checksSum,
   dirName,
   FACTORY_WHY,
   ghShorthand,
@@ -13,6 +14,7 @@ import {
   repoKey,
   whyText,
   type FactoryWhyCode,
+  type PrCheck,
 } from './protocol.ts'
 
 // whyText says every code (FACTORY_WHY), each arg in its text: hostd's reason, log and status read it.
@@ -140,4 +142,18 @@ test('refsIn: chats and tickets first, files on the slots left, each occurrence 
     ...Array.from({ length: REFS_MAX }, (_, i) => `ticket:#K-${i}`),
     'ticket:#K-0', // a repeat takes no slot
   ]) // the 21st key and the file past REFS_MAX stay text
+})
+
+// Catches: a verdict that says "failed" after a rerun the rows show running (the summary must agree with hostd's).
+test("checksSum: pr.view's checks in one word, as hostd sums pr.list's", () => {
+  const c = (...states: PrCheck['state'][]) => states.map((state, i) => ({ name: `c${i}`, state }))
+  const cases = [
+    [c(), null],
+    [c('pass', 'skipped'), 'pass'],
+    [c('skipped'), 'pass'],
+    [c('pass', 'pending'), 'pending'],
+    [c('pending', 'fail', 'pass'), 'fail'],
+  ] as const
+  for (const [cs, want] of cases)
+    expect([cs.map((x) => x.state), checksSum(cs)]).toEqual([cs.map((x) => x.state), want])
 })

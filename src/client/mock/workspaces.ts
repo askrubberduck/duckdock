@@ -20,6 +20,8 @@ import {
   midTurn,
   originKey,
   otherAgent,
+  actionsRun,
+  rerunPicks,
   secretNames,
 } from '../../protocol.ts'
 import type {
@@ -29,6 +31,7 @@ import type {
   BlobInfo,
   MovedChat,
   PrCheck,
+  PrNote,
   Project,
   Review,
   Session,
@@ -91,6 +94,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   const projRow = (host: string, x: Project) => emit({ type: 'hosts', host, change: { project: x } })
   const blob = (token: string) => join(tmpdir(), `dd-mock-blob-${token.replace(/[^\w-]/g, '')}`) // a file: the TUI's ticket edit opens it in $VISUAL
   const reviews = new Map<string, Review>() // by the reviewed chat
+  const reran = new Set<string>() // pr.rerun's checks, by host#project#number#url: pending from then on (no GitHub starts them)
   const threads = new Map<string, ArtifactThread>() // artifact.comment's, by id, as hostd keeps them
   const gitName = (path: string) => path.replace(/^(\.\/)+/, '') // as hostd names a file (./a.md is a.md)
   // Scripts: one "dev" run script per workspace that prints a line a second while running.
@@ -589,9 +593,18 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'pr.view': (host, p) => {
       proj(host, p.project)
       const x = DEMO_PRS.find((x) => x.number === p.number)
-      if (!x) return { body: '', checks: [], error: `no pull requests found for ${p.number}`, fetchedAt: Date.now() }
+      if (!x)
+        return {
+          body: '',
+          checks: [],
+          notes: [],
+          error: `no pull requests found for ${p.number}`,
+          fetchedAt: Date.now(),
+        }
       const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
-      const checks: PrCheck[] =
+      // the PR's Actions run, as GitHub links its jobs
+      const job = (id: number) => x.url.replace(/pull\/\d+$/, `actions/runs/${7000 + x.number}/job/${id}`)
+      const shown: PrCheck[] =
         x.checks === null
           ? []
           : [
@@ -600,17 +613,51 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
                 state: x.checks === 'pending' ? 'pending' : x.checks,
                 startedAt: at(3),
                 ...(x.checks !== 'pending' && { completedAt: at(1) }),
-                url: `${x.url}/checks`,
+                url: job(8000 + x.number),
+                actions: true,
               },
               { name: 'Validate PR title', state: 'pass', startedAt: at(5), completedAt: at(4.9) },
-              { name: 'lint', state: 'pass', startedAt: at(5), completedAt: at(4) },
+              {
+                name: 'lint',
+                state: x.checks === 'fail' ? 'fail' : 'pass', // a failing PR fails two jobs: the list's shared ↻ and ↑
+                startedAt: at(5),
+                completedAt: at(4),
+                url: job(9000 + x.number),
+                actions: true,
+              },
               { name: 'deploy preview', state: 'skipped' },
             ]
+      const checks = shown.map((c): PrCheck => {
+        if (!reran.has(`${host}#${p.project}#${x.number}#${c.url}`)) return c
+        const { completedAt: _, ...was } = c
+        return { ...was, state: 'pending' }
+      })
+      // newest first, as hostd sorts them
+      const notes: PrNote[] = [
+        { kind: 'comment', author: 'someone', at: at(2), body: 'Does this log the request body too?' },
+        {
+          kind: 'review',
+          author: 'reviewer',
+          at: at(20),
+          body: 'Redact the `authorization` header before you log it.',
+          review: 'changes',
+        },
+        { kind: 'review', author: 'lead', at: at(45), body: '', review: 'approved' },
+      ]
       return {
         body: `${x.title}.\n\n- **Why:** the logs had no request ids.\n- **How:** a \`requestId\` field on every line.\n\nRefs #${x.number - 1}.`,
         checks,
+        notes,
         fetchedAt: Date.now(),
       }
+    },
+    // as hostd: the checks rerunPicks takes; a url must be an Actions check's
+    'pr.rerun': (host, p) => {
+      const v = cx.call(host, 'pr.view', { project: p.project, number: p.number })
+      if (v.error) throw new Error(v.error)
+      if (p.url && !actionsRun(p.url)) throw new Error('not a GitHub Actions check')
+      for (const c of rerunPicks(v.checks, p.url)) reran.add(`${host}#${p.project}#${p.number}#${c.url}`)
+      return {}
     },
     'pr.ready': (host, p) => {
       proj(host, p.project)
