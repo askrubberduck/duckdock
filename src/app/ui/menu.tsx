@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { fuzzy } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { imeKey } from '../keys.ts'
-import { Icon } from './icons.tsx'
+import { Icon, type IconName } from './icons.tsx'
 import { Empty } from './ui.tsx'
 
 // checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
@@ -309,12 +309,14 @@ export function MenuButton({
   )
 }
 
+// icon: Seg shows it in place of the label, which becomes the button's name and tooltip.
 interface Choice<V extends string> {
   value: V
   label: string
   hint?: string
   disabled?: boolean
   title?: string
+  icon?: IconName
 }
 
 // Current value + ▾, picks from a radio menu. name: also a hidden form field.
@@ -398,10 +400,18 @@ export function Seg<V extends string>({
           aria-checked={o.value === value}
           className={o.value === value ? 'on' : ''}
           disabled={o.disabled}
-          title={o.title}
+          title={o.title ?? (o.icon && o.label)}
+          aria-label={o.icon && o.label}
           onClick={() => onChange(o.value)}
         >
-          {o.label}
+          {o.icon ? (
+            <Icon
+              name={o.icon}
+              size={14}
+            />
+          ) : (
+            o.label
+          )}
         </button>
       ))}
     </span>

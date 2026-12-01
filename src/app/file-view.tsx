@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { readThreads, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
 import { artQuote } from '../client/quotes.ts'
@@ -12,7 +12,7 @@ import { ReplyBox, type QuoteActs, SelPop } from './sel-pop.tsx'
 import { isRemote } from './tauri.ts'
 import { type ThreadActs, Threads } from './threads.tsx'
 import { Seg } from './ui/menu.tsx'
-import { Empty } from './ui/ui.tsx'
+import { Empty, IconButton } from './ui/ui.tsx'
 import { hasSource, Viewer } from './viewer.tsx'
 
 // A file a main-area tab shows (acts/tabs.ts openFile). art: an artifact (the Artifacts list, a transcript card):
@@ -39,6 +39,7 @@ export function FileView({
   url,
   comment,
   artifact,
+  strip,
 }: {
   client: Client
   host: string
@@ -52,6 +53,7 @@ export function FileView({
   url?: string // an artifact's original: its link beside Open
   comment?: QuoteActs & { session: SessionId } // an artifact's chat (artifacts.html steps 4, 5): a selection, Comment and a new thread go there
   artifact?: boolean // its threads (step 5) read and shown under it
+  strip?: ReactNode // the workspace's file tabs (panes/chat.tsx), its header row's left
 }) {
   const [file, setFile] = useState<FileContent | null>(null)
   const threads = useThreads(client, artifact ? host : undefined, ws, active)?.v ?? undefined
@@ -105,43 +107,36 @@ export function FileView({
   return (
     <div
       className="fileview"
+      data-path={path}
       style={active ? undefined : { display: 'none' }}
     >
-      <div className="panel-tools">
-        <span
-          className="name mono trunc"
-          title={path}
-        >
-          {path}
-        </span>
+      <div className="panel-tools file-row">
+        {strip}
         {hasSource(path) && (
           <Seg
             value={source}
             onChange={setSource}
             options={[
-              { value: 'preview', label: t('panel.preview') },
-              { value: 'source', label: t('panel.source') },
+              { value: 'preview', label: t('panel.preview'), icon: 'eye' },
+              { value: 'source', label: t('panel.source'), icon: 'braces' },
             ]}
           />
         )}
-        {!isRemote && ( // the Mac's editor
-          <button
-            className="sm"
-            title={t('panel.openTip')}
-            onClick={() => editor(path)}
-          >
-            {t('panel.open')}
-          </button>
-        )}
         {comment && (
-          <button
-            className="sm"
+          <IconButton
+            icon="quote"
+            label={t('panel.comment')}
             onClick={() => setCommenting(true)}
-          >
-            {t('panel.comment')}
-          </button>
+          />
         )}
         {url && <OriginalLink url={url} />}
+        {!isRemote && ( // the Mac's editor
+          <IconButton
+            icon="arrowUpRight"
+            label={t('panel.openTip')}
+            onClick={() => editor(path)}
+          />
+        )}
       </div>
       {commenting && comment && (
         <ReplyBox

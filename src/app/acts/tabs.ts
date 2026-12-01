@@ -37,15 +37,18 @@ export function tabActs(deps: TabDeps) {
     openTab({ k: null, ws: v.ws && key(v.host, v.ws), host: v.host, title: ['view.cmd', { name: v.name }], view: v })
   }
   // A workspace's file or artifact (file-view.tsx) in its workspace's row; opened again: its tab, with what the
-  // last open knew (an artifact's note, its chat).
+  // last open knew (an artifact's note, its chat). A file without a tab takes the workspace's one preview tab (pin
+  // keeps a tab), else opens one.
   function openFile(host: string, ws: WorkspaceId, file: TabFile) {
     const k = key(host, ws),
       title: Msg = ['tab.file', { name: artName(file) ?? file.path }]
-    const had = deps.tabsRef.current.find((x) => x.ws === k && x.file?.path === file.path)
-    if (!had) return void openTab({ k: null, ws: k, host, title, file })
+    const mine = deps.tabsRef.current.filter((x) => x.ws === k && x.file)
+    const had = mine.find((x) => x.file?.path === file.path) ?? mine.find((x) => x.preview)
+    if (!had) return void openTab({ k: null, ws: k, host, title, file, preview: true })
     deps.setTabs((ts) => ts.map((x) => (x.id === had.id && x.file ? { ...x, title, file } : x)))
     deps.setView(`t${had.id}`)
   }
+  const pinTab = (id: number) => patchTab(id, { preview: false })
   function closeTab(id: number) {
     deps.setTabs((ts) => ts.filter((t) => t.id !== id))
     deps.setView((v) => (v === `t${id}` ? 'chat' : v)) // functional: login's onExit holds an old closure
@@ -108,6 +111,7 @@ export function tabActs(deps: TabDeps) {
     closeTab,
     openView,
     openFile,
+    pinTab,
     native,
     openEvent,
     patchTab,
@@ -119,13 +123,15 @@ export type TabActs = ReturnType<typeof tabActs>
 // title/note as t() arguments, rendered with the current language
 type Msg = Parameters<typeof t>
 
-// retry: offered next to the exit note (a failed login or install).
+// retry: offered next to the exit note (a failed login or install). preview: a file's tab that the next file without a
+// tab takes (openFile); a double click pins it.
 type TabBase = {
   k: Key | null
   ws?: Key | null
   host: string
   title: Msg
   note?: Msg
+  preview?: boolean
   onExit?: (code: number) => void
   retry?: () => void
 }

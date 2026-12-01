@@ -253,6 +253,7 @@ function App({ client }: { client: Client }) {
   )
   useEffect(() => void document.querySelector('.side .flash')?.scrollIntoView({ block: 'nearest' }), [flash])
   const nextTab = useRef(1)
+  const lastFile = useRef(new Map<string, number>()) // by workspace key: the file tab shown last (the bar's Files tab)
   const input = useRef<TextBox>(null)
 
   const call: Client['call'] = (h, m, p) => client.call(h, m, p)
@@ -535,7 +536,7 @@ function App({ client }: { client: Client }) {
   const addHost = () => setOverlay({ k: 'host' })
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
-  const { openTab, closeTab, openView, openFile, native, openEvent, patchTab } = tabActs({
+  const { openTab, closeTab, openView, openFile, pinTab, native, openEvent, patchTab } = tabActs({
     ...workspace,
     nextTab,
     setView,
@@ -766,6 +767,8 @@ function App({ client }: { client: Client }) {
   const chatKeys = new Set(chats.map((c) => c.key))
   const wsTabs = tabs.filter((t) => (t.ws ? t.ws === wsKey : !t.k || chatKeys.has(t.k)))
   const activeTab = wsTabs.find((t) => view === `t${t.id}`)
+  const shownFile = activeTab?.file && wsKey ? activeTab.id : undefined
+  useEffect(() => void (shownFile !== undefined && wsKey && lastFile.current.set(wsKey, shownFile)), [shownFile, wsKey])
   const noProjects = state.hosts.every((h) => !h.projects.length)
   const noHosts = !state.hosts.length && offHosts().length > 0 // "local" is one unless off: every host off
   const connecting = !noHosts && (!curH || (!curH.connected && !curH.error && !curH.projects.length)) // nothing to list until it answers
@@ -1027,6 +1030,7 @@ function App({ client }: { client: Client }) {
     changes,
     wsTabs,
     activeTab,
+    lastFile: wsKey ? lastFile.current.get(wsKey) : undefined,
     chatsView: hereChats,
     thePr,
   }
@@ -1171,6 +1175,8 @@ function App({ client }: { client: Client }) {
     openEditor,
     patchTab,
     closeTab,
+    pinTab,
+    setView,
     fileMenu,
     dots,
   }

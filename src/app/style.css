@@ -3056,6 +3056,28 @@ html.phone .qm-hint:not(.important) {
   flex: 1;
   font-size: var(--text-xs);
 }
+/* A file tab's header (file-tabs.html A + E): the workspace's file tabs, then its icons */
+.file-row {
+  padding-block: 0;
+  background: var(--surface-1);
+}
+.file-row > .tabs {
+  flex: 1;
+  align-self: stretch;
+}
+.file-row .tab.file > button[role="tab"] {
+  min-height: var(--h-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.file-row .tab.file:not(.on, :hover) > .x {
+  visibility: hidden;
+}
+.file-row .seg button {
+  display: grid;
+  place-items: center;
+  padding: 0 var(--sp-1-5);
+}
 .panel .tabs .count {
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
@@ -3969,6 +3991,9 @@ fieldset.host-page {
 }
 .tab.off {
   opacity: 0.55;
+}
+.tab.preview > button {
+  font-style: italic;
 }
 .agent-host-list {
   --agent-login-width: 76px;
