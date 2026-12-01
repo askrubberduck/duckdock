@@ -1,4 +1,4 @@
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { Slot } from '../client-schema.ts'
 import { liveEvents } from '../hostd/handoff.ts'
 // Loadout and usage display shared by the web app (app/models.tsx, app/agents.tsx) and the TUI.
@@ -183,7 +183,7 @@ const money = (x: number, currency = 'USD') =>
   new Intl.NumberFormat(locale(), { style: 'currency', currency }).format(x)
 export function creditsText(c: NonNullable<AgentUsage['credits']>) {
   if (c.unlimited) return t('usage.unlimited')
-  if (c.source === 'codex' || c.source === 'antigravity') return t('usage.balance', { n: c.balance ?? '0' })
+  if (isAgent(c.source) && AGENT_TRAITS[c.source].balance) return t('usage.balance', { n: c.balance ?? '0' })
   if (c.source === 'openrouter')
     return c.limit != null
       ? t('usage.remaining', { left: money(Number(c.balance ?? 0)), limit: money(c.limit) })
@@ -223,7 +223,7 @@ export const gateHead = <R>(
   },
 ]
 export const gateClaude = (cur: GateConfig | false | null | undefined): AgentConfig | null =>
-  cur && cur.agent === 'claude' ? { ...cur, agent: 'claude' } : null
+  cur && cur.agent !== 'typesafe' ? { ...cur, agent: cur.agent } : null
 // The factory line menu's watch and decide choices: off (null), typesafe, the loadout's claude models (none there: the
 // aliases), and cur when it is none of those.
 export function gateChoices(slots: Slot[], cur?: GateConfig | false, typesafe?: string) {

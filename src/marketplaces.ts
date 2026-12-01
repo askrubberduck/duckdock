@@ -1,6 +1,6 @@
 // Plugin marketplaces as the kit editor offers them (hostd/marketplaces.ts reads them on a host): the ones duckdock
 // knows, what it recommends, and their order. Zod- and node-free: the app bundles it.
-import { AGENT_TRAITS } from './agents.ts'
+import { AGENT_TRAITS, DUCK_MARKET } from './agents.ts'
 import type { AgentKind } from './protocol.ts'
 
 // A marketplace's source: GitHub owner/repo, or an https git URL. No path: a kit goes to other hosts.
@@ -16,31 +16,11 @@ export function marketOfSource(v: string) {
 // A marketplace's or a plugin's name, as their CLIs take it in plugin@marketplace.
 export const MARKET_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
-export const DUCK_MARKET = 'askrubberduck'
-// Known marketplaces by the agent whose CLI adds them (antigravity and opencode take Claude's). The editor shows the
-// ones a host has not connected as not connected.
-export const KNOWN_MARKETS: Record<AgentKind, { name: string; source: string }[] | null> = {
-  claude: [
-    { name: DUCK_MARKET, source: 'askrubberduck/skills' },
-    { name: 'claude-plugins-official', source: 'anthropics/claude-plugins-official' },
-    { name: 'anthropic-agent-skills', source: 'anthropics/skills' },
-    { name: 'caveman', source: 'JuliusBrussee/caveman' },
-    { name: 'omc', source: 'Yeachan-Heo/oh-my-claudecode' },
-    { name: 'ponytail', source: 'DietrichGebert/ponytail' },
-    { name: 'diagram-design', source: 'cathrynlavery/diagram-design' },
-    { name: 'floorplan', source: 'haydenschmitty/floorplan' },
-  ],
-  codex: [
-    { name: DUCK_MARKET, source: 'askrubberduck/skills' },
-    { name: 'caveman', source: 'JuliusBrussee/caveman' },
-    { name: 'ponytail', source: 'DietrichGebert/ponytail' },
-    { name: 'floorplan', source: 'haydenschmitty/floorplan' },
-  ],
-  opencode: null,
-  antigravity: null,
-}
 // The marketplace whose CLI an agent's plugins come through: its own if it adds marketplaces, else Claude's.
 export const marketAgent = (a: AgentKind): AgentKind => (AGENT_TRAITS[a].plugins?.add ? a : 'claude')
+// Known marketplaces of the agent whose CLI adds them (AgentTraits.markets). The editor shows the ones a host has not
+// connected as not connected.
+export const knownMarkets = (a: AgentKind) => AGENT_TRAITS[marketAgent(a)].markets ?? []
 
 // Recommended: plugins by agent:plugin, skills by name.
 export const REC_PLUGINS = new Set([

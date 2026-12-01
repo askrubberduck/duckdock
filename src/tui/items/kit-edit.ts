@@ -1,4 +1,4 @@
-import { KIT_AGENTS } from '../../agents.ts'
+import { AGENT_TRAITS, KIT_AGENTS } from '../../agents.ts'
 import {
   addTake,
   agentPicks,
@@ -166,7 +166,7 @@ export function openKitEdit(m: KitEditModel, x: KitEditDeps, up?: Pop) {
         (e: unknown) => ((box.markets[k] = e instanceof Error ? e.message : String(e)), soft()),
       )
     }
-    if (!(k in box.skills) && ag !== 'antigravity') {
+    if (!(k in box.skills) && AGENT_TRAITS[ag].capture) {
       box.skills[k] = { dir: '', skills: [] }
       void x.capturable(box.d.read, ag).then(
         (w) => ((box.skills[k] = { dir: w.dir ?? '', skills: w.skills ?? [] }), soft()),

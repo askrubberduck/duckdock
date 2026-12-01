@@ -152,7 +152,7 @@ export const gateEnv = (
 })
 // claude only: free text (word) is not typesafe's.
 export function backendOf(c: GateConfig, o: BackendEnv): Backend {
-  if (c.agent !== 'claude') throw new Error(`model ${gateSpec(c)}: not claude`)
+  if (c.agent === 'typesafe') throw new Error(`model ${gateSpec(c)}: not claude`)
   const model = c.model ?? 'default'
   return {
     model,
@@ -282,7 +282,7 @@ export async function typesafeModels(t: HostSettings['typesafe'], key: string | 
   return check(systemoneModels, await r.json(), 'models').models.map((m) => m.name)
 }
 export function askerOf(c: GateConfig, o: BackendEnv, votes: number, opt: Parameters<typeof decide>[5] = {}): Asker {
-  if (c.agent === 'claude') return loopAsker(backendOf(c, o), votes, opt)
+  if (c.agent !== 'typesafe') return loopAsker(backendOf(c, o), votes, opt)
   const [model, base] = [c.model ?? o.typesafe?.model ?? TYPESAFE_MODEL, typesafeBase(o.typesafe)]
   return {
     model,

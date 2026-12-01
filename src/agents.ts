@@ -1,7 +1,11 @@
 // What shared code knows of each agent, as data: hostd and the clients ask these, never `agent === '…'`. Behaviour
 // that needs node lives in the agent's adapter (src/adapters/). Free of zod and node imports, as protocol.ts: the app
 // bundles it.
+import type { MsgKey } from './i18n/index.ts'
 import { midTurn, type AgentKind, type Session } from './protocol.ts'
+
+// askrubberduck's own marketplace (src/marketplaces.ts orders it first).
+export const DUCK_MARKET = 'askrubberduck'
 
 export interface AgentTraits {
   // The executable a PATH lookup finds it by.
@@ -53,6 +57,33 @@ export interface AgentTraits {
   // takes Claude's) and to install plugin@marketplace; dir: install takes the plugin's folder, not plugin@marketplace.
   // null: no plugins (its kit parts still go as files).
   plugins: { add: string[] | null; install: string[]; dir?: true } | null
+  // The marketplaces duckdock knows for its CLI (src/marketplaces.ts); null: it adds none of its own.
+  markets: { name: string; source: string }[] | null
+  // Its kit editor reads the host's own skills of it (kit.capturable).
+  capture: boolean
+  // The kit editor's note on its plugins; null: none.
+  kitNote: MsgKey | null
+  // How install-cmd.ts installs it: cask, its Homebrew cask, tried first on macOS; script, the vendor's installer
+  // (url, vendor, the shell it needs, then env assignments); page, else where the human gets it. update: 'script'
+  // runs the installer again, a string its own update (sh -c); null: only brew's or npm's.
+  install: { cask: string | null; update: 'script' | { sh: string } | null } & (
+    | { script: string[] }
+    | { script: null; page: { what: string; url: string } }
+  )
+  // Its newest version (hostd/updates.ts): brew's or npm's when they installed it, else its npm package's (npm null:
+  // none); null: not checked (opencode's v2 npm versions, 0.0.0-beta-N, don't compare).
+  latest: { npm: string | null } | null
+  // The fields of its login (AgentAuth.info) that name the login a lost-login notice keeps (hostd/login-loss.ts).
+  loginFields: readonly string[]
+  // Its CLI's argv to sign in to an MCP server (client/native.ts); null: it says nothing of its servers.
+  mcpLogin: string[] | null
+  // A kit's setup items for it (client/setup-kit.ts): codegraph's --target and rtk init's flags; null: neither knows it.
+  setup: { codegraph: string; rtk: string } | null
+  // The Advanced section's typed env (app/agents.tsx): its proxy base URL variable (null: it reads no single one)
+  // and write-only keys.
+  adv: { base: string | null; keys: string[] }
+  // Its credits are a balance (AgentUsage.credits), not used of a limit.
+  balance: boolean
 }
 
 export const AGENT_TRAITS = {
@@ -78,6 +109,29 @@ export const AGENT_TRAITS = {
     key: { env: 'ANTHROPIC_API_KEY', secret: 'CLAUDE_API_KEY' },
     kit: { env: 'CLAUDE_CONFIG_DIR', dir: '.claude', skills: 'skills', agents: 'agents', commands: 'commands' },
     plugins: { add: ['claude', 'plugin', 'marketplace', 'add'], install: ['claude', 'plugin', 'install'] },
+    markets: [
+      { name: DUCK_MARKET, source: 'askrubberduck/skills' },
+      { name: 'claude-plugins-official', source: 'anthropics/claude-plugins-official' },
+      { name: 'anthropic-agent-skills', source: 'anthropics/skills' },
+      { name: 'caveman', source: 'JuliusBrussee/caveman' },
+      { name: 'omc', source: 'Yeachan-Heo/oh-my-claudecode' },
+      { name: 'ponytail', source: 'DietrichGebert/ponytail' },
+      { name: 'diagram-design', source: 'cathrynlavery/diagram-design' },
+      { name: 'floorplan', source: 'haydenschmitty/floorplan' },
+    ],
+    capture: true,
+    kitNote: null,
+    install: {
+      cask: 'claude-code',
+      script: ['https://claude.ai/install.sh', 'Anthropic', 'bash'],
+      update: { sh: 'PATH=$HOME/.local/bin:$PATH; exec claude update' },
+    },
+    latest: { npm: '@anthropic-ai/claude-code' },
+    loginFields: ['login', 'provider'],
+    mcpLogin: ['mcp', 'login'],
+    setup: { codegraph: 'claude', rtk: '' },
+    adv: { base: 'ANTHROPIC_BASE_URL', keys: ['ANTHROPIC_AUTH_TOKEN'] },
+    balance: false,
   },
   codex: {
     exe: 'codex',
@@ -102,6 +156,25 @@ export const AGENT_TRAITS = {
     // Its user skills are $HOME/.agents/skills, whatever CODEX_HOME says (learn.chatgpt.com/docs/build-skills).
     kit: { env: null, dir: '.agents', skills: 'skills' },
     plugins: { add: ['codex', 'plugin', 'marketplace', 'add'], install: ['codex', 'plugin', 'add'] },
+    markets: [
+      { name: DUCK_MARKET, source: 'askrubberduck/skills' },
+      { name: 'caveman', source: 'JuliusBrussee/caveman' },
+      { name: 'ponytail', source: 'DietrichGebert/ponytail' },
+      { name: 'floorplan', source: 'haydenschmitty/floorplan' },
+    ],
+    capture: true,
+    kitNote: null,
+    install: {
+      cask: 'codex',
+      script: ['https://chatgpt.com/codex/install.sh', 'OpenAI', 'sh', 'CODEX_NON_INTERACTIVE=1'],
+      update: 'script',
+    },
+    latest: { npm: '@openai/codex' },
+    loginFields: ['login'],
+    mcpLogin: ['mcp', 'login'],
+    setup: { codegraph: 'codex', rtk: ' --codex' },
+    adv: { base: 'OPENAI_BASE_URL', keys: ['OPENAI_API_KEY'] },
+    balance: true,
   },
   // homeEnv is its config dir; its history is under $XDG_DATA_HOME/opencode (usage-scan.ts vendorData).
   opencode: {
@@ -133,6 +206,17 @@ export const AGENT_TRAITS = {
       commands: 'commands',
     },
     plugins: null, // its plugins are npm modules in opencode.json, no marketplace
+    markets: null,
+    capture: true,
+    kitNote: 'ke.ocNote',
+    // ponytail: no brew for opencode, Homebrew has no v2 yet (beta); add the cask when a v2 formula ships.
+    install: { cask: null, script: ['https://opencode.ai/v2/install', 'opencode', 'bash'], update: null },
+    latest: null,
+    loginFields: ['provider'],
+    mcpLogin: ['mcp', 'auth'],
+    setup: { codegraph: 'opencode', rtk: ' --opencode' },
+    adv: { base: null, keys: [] }, // its provider keys are its sign-in
+    balance: false,
   },
   // homeEnv is read off the agy binary's strings: no Antigravity doc names a home variable, and agy 1.5.2 keeps its
   // login and conversations in ~/.gemini/antigravity-cli whatever ANTIGRAVITY_APP_DATA_DIR says (tried), so for agy
@@ -161,6 +245,22 @@ export const AGENT_TRAITS = {
     kit: { env: null, dir: '.gemini/config', skills: 'skills' },
     // agy plugin install takes a folder (a Claude plugin's too); it has no marketplace of its own
     plugins: { add: null, install: ['agy', 'plugin', 'install'], dir: true },
+    markets: null,
+    capture: false,
+    kitNote: 'ke.agyNote',
+    // ponytail: no vendor script for agy, only the cask; elsewhere it points to its page.
+    install: {
+      cask: 'antigravity-cli',
+      script: null,
+      page: { what: 'the Antigravity CLI (agy)', url: 'https://antigravity.google/product/antigravity-cli' },
+      update: null,
+    },
+    latest: { npm: null },
+    loginFields: ['login'],
+    mcpLogin: null,
+    setup: { codegraph: 'antigravity', rtk: ' --agent antigravity' },
+    adv: { base: null, keys: [] },
+    balance: true,
   },
 } satisfies Record<AgentKind, AgentTraits>
 

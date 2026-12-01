@@ -58,14 +58,8 @@ export function logoutArgv(a: LoginKind, s: HostSettings | null | undefined, exe
   return [...(a === 'gh' ? [] : homeEnv(a, s)), ...logoutCmd(a, exe, target)]
 }
 export const canLogout = (a: LoginKind) => !!LOGOUT_ARGS[a]
-// An MCP server's sign-in (Session.mcp's auth) by the agent's CLI, in the chat's home dir and workspace (a project's
-// own servers are its config's). antigravity says nothing of its servers.
-const MCP_LOGIN_ARGS: Record<AgentKind, string[] | null> = {
-  claude: ['mcp', 'login'],
-  codex: ['mcp', 'login'],
-  opencode: ['mcp', 'auth'],
-  antigravity: null,
-}
+// An MCP server's sign-in (Session.mcp's auth) by the agent's CLI (AgentTraits.mcpLogin), in the chat's home dir and
+// workspace (a project's own servers are its config's).
 export function mcpLoginArgv(
   a: AgentKind,
   s: HostSettings | null | undefined,
@@ -73,7 +67,7 @@ export function mcpLoginArgv(
   server: string,
   exe: string = AGENT_TRAITS[a].exe,
 ): string[] {
-  const cmd = [...homeEnv(a, s), ...withDir([exe, ...MCP_LOGIN_ARGS[a]!, '--', server])] // a name never reads as a flag
+  const cmd = [...homeEnv(a, s), ...withDir([exe, ...AGENT_TRAITS[a].mcpLogin!, '--', server])] // a name never reads as a flag
   return ['sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', dir, ...cmd]
 }
 // `env VAR=home`, the agent's home-dir override from the host's settings, or nothing.

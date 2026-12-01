@@ -4,7 +4,7 @@
 // told what to ask an admin for. Each script is one line with no "!": a csh login shell rejects newlines and expands
 // "!". hostd runs the hidden ones (hostd/host-ops.ts), a client the terminal ones (client/install.ts). Zod- and
 // node-free: the app bundles it.
-import { isAgent } from './agents.ts'
+import { AGENT_TRAITS, isAgent } from './agents.ts'
 import type { Manager } from './install-argv.ts'
 import type { AgentKind, Tool, ToolStatus } from './protocol.ts'
 
@@ -118,71 +118,27 @@ export const INSTALLABLE = [
 ] as const satisfies readonly Installable[]
 export const installable = (t: string): t is Installable => (INSTALLABLE as readonly string[]).includes(t)
 
-// Each agent's install and, where its installer was not brew's or npm's, its update (null: none).
-const AGENT_INSTALL: Record<AgentKind, { install: () => string[]; update: string[] | null }> = {
-  claude: {
-    install: () => [
-      'sh',
-      '-c',
-      `${viaBrew('--cask claude-code', true)}; ${RUN_URL}`,
-      'sh',
-      'https://claude.ai/install.sh',
-      'Anthropic',
-      'bash',
-    ],
-    update: ['sh', '-c', 'PATH=$HOME/.local/bin:$PATH; exec claude update'],
-  },
-  codex: {
-    install: () => [
-      'sh',
-      '-c',
-      `${viaBrew('--cask codex', true)}; ${RUN_URL}`,
-      'sh',
-      'https://chatgpt.com/codex/install.sh',
-      'OpenAI',
-      'sh',
-      'CODEX_NON_INTERACTIVE=1',
-    ],
-    update: [
-      'sh',
-      '-c',
-      RUN_URL,
-      'sh',
-      'https://chatgpt.com/codex/install.sh',
-      'OpenAI',
-      'sh',
-      'CODEX_NON_INTERACTIVE=1',
-    ],
-  },
-  // ponytail: no brew for opencode, Homebrew has no v2 yet (beta); add viaBrew when a v2 formula ships.
-  opencode: {
-    install: () => [
-      'sh',
-      '-c',
-      `${OPENCODE_V1}; ${RUN_URL}`,
-      'sh',
-      'https://opencode.ai/v2/install',
-      'opencode',
-      'bash',
-    ],
-    update: null,
-  },
-  // ponytail: no vendor script for agy, only the cask; elsewhere it points to its page.
-  antigravity: {
-    install: () => [
-      'sh',
-      '-c',
-      `${viaBrew('--cask antigravity-cli', true)}; echo "duckdock: install the Antigravity CLI (agy) from https://antigravity.google/product/antigravity-cli, then check again"; exit 1`,
-    ],
-    update: null,
-  },
+// An agent's install (AgentTraits.install): its cask with Homebrew there, then its vendor's script, else its page.
+// One that must be v2 (needsV2) warns over a v1 first.
+function agentInstall(a: AgentKind): string[] {
+  const { install: x, needsV2 } = AGENT_TRAITS[a]
+  const pre = [...(x.cask ? [viaBrew(`--cask ${x.cask}`, true)] : []), ...(needsV2 ? [OPENCODE_V1] : [])]
+  if (x.script) return ['sh', '-c', [...pre, RUN_URL].join('; '), 'sh', ...x.script]
+  const page = `echo "duckdock: install ${x.page.what} from ${x.page.url}, then check again"; exit 1`
+  return ['sh', '-c', [...pre, page].join('; ')]
+}
+// An agent's own update, where its installer was not brew's or npm's; null: none.
+function agentUpdate(a: AgentKind): string[] | null {
+  const { update, script } = AGENT_TRAITS[a].install
+  if (update === 'script') return script && ['sh', '-c', RUN_URL, 'sh', ...script]
+  return update && ['sh', '-c', update.sh]
 }
 
 // The argv the host runs, hidden or in a terminal tab.
 export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
   return quiet(
     isAgent(t)
-      ? AGENT_INSTALL[t].install()
+      ? agentInstall(t)
       : t === 'gh'
         ? ['sh', '-c', `${viaBrew('gh')}; ${GH}`]
         : t === 'codegraph'
@@ -205,7 +161,7 @@ export function updateCmd(t: Installable, via?: ToolStatus['via'], { hidden }: H
       : via?.by === 'npm'
         ? ['sh', '-c', `${BREW_PATH}; exec npm i -g "$1@latest"`, 'sh', via.pkg] // npm may be brew's node
         : isAgent(t)
-          ? AGENT_INSTALL[t].update && [...AGENT_INSTALL[t].update]
+          ? agentUpdate(t)
           : t === 'gh'
             ? ['sh', '-c', GH]
             : null

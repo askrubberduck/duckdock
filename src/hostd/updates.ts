@@ -2,23 +2,14 @@
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { isAgent } from '../agents.ts'
-import { type AgentKind, type Result, type Tool, type ToolStatus, VERSION } from '../protocol.ts'
+import { AGENT_TRAITS, isAgent } from '../agents.ts'
+import { type Result, type Tool, type ToolStatus, VERSION } from '../protocol.ts'
 import { runFile } from './proc.ts'
 
 // Each update check's own name to the registries, the site and GitHub, in place of the runtime's.
 export const UA = { 'user-agent': `duckdock/${VERSION}` }
 
 const BREW = /^(.*)\/(Cellar|Caskroom)\/([^/]+)\//
-// An agent's newest version when neither brew nor npm installed it: its npm package's. null: not checked (opencode's v2
-// npm versions, 0.0.0-beta-N, don't compare).
-const AGENT_LATEST: Record<AgentKind, { npm?: string } | null> = {
-  claude: { npm: '@anthropic-ai/claude-code' },
-  codex: { npm: '@openai/codex' },
-  opencode: null,
-  antigravity: {},
-}
-
 // From where the path really lives: <prefix>/Cellar/<formula>/… or <prefix>/Caskroom/<cask>/… is Homebrew's, the
 // first …/node_modules/<pkg>/… a global npm package's. Anything else (the vendors' installers): none.
 export function viaOf(path: string): ToolStatus['via'] {
@@ -83,9 +74,9 @@ export async function toolUpdates(
   const brews = new Map<string, [Tool, { pkg: string; cask: boolean }][]>() // brew binary → its tools
   const asks: Promise<void>[] = []
   for (const [t, s] of Object.entries(tools) as [Tool, ToolStatus | null][]) {
-    // ponytail: an agent without a source (AGENT_LATEST), git and tmux (the distro's) are not checked; add a source per
+    // ponytail: an agent without a source (AgentTraits.latest), git and tmux (the distro's) are not checked; add a source per
     // tool when one compares.
-    const source = isAgent(t) ? AGENT_LATEST[t] : undefined
+    const source = isAgent(t) ? AGENT_TRAITS[t].latest : undefined
     if (!s || source === null || t === 'git' || t === 'tmux') continue
     if (s.via?.by === 'brew') {
       let real = ''

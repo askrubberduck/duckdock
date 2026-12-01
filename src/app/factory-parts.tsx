@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 // The Factory screen's small pieces: a matter's stages, an item's verdict and view buttons.
+import { AGENT_TRAITS } from '../agents.ts'
 import type { ScreenProject } from '../client/factory-screen.ts'
 import { answerWord, byText, decidingOf, fp, type stagesOf } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
@@ -169,6 +170,9 @@ export const ViewButtons = ({ host, i, names }: { host: string; i: FactoryItem; 
 )
 
 // The watch of the same family as the product (claude, its only agent): no independent check.
-export const sameFamily = (c?: FactorySettings) => !!c?.product && !!c.watch?.model && c.watch.model.agent === 'claude'
+export const sameFamily = (c?: FactorySettings) => {
+  const m = c?.product && c.watch?.model
+  return !!m && m.agent !== 'typesafe' && AGENT_TRAITS[m.agent].anthropic
+}
 // A project on the screen (client/factory-screen.ts).
 export type FactoryProject = ScreenProject
