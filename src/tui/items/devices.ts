@@ -1,4 +1,4 @@
-import { accessText, deviceWhere } from '../../client/look.ts'
+import { accessBadge, deviceWhere } from '../../client/look.ts'
 import { ago, msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Device } from '../../serve/devices.ts'
@@ -33,7 +33,7 @@ export function devicesItems(
   const list = devList ?? []
   const pair = (name: string) =>
     remotePanel.pair(name).then(
-      ({ code, origin, login }) =>
+      ({ code, origin }) =>
         setPop({
           k: 'choose',
           at: clock(),
@@ -42,7 +42,7 @@ export function devicesItems(
           opts: {},
           text: [
             t('tui.pairCode', { code: `${code.slice(0, 4)}-${code.slice(4)}` }),
-            origin ? t('tui.pairAt', { origin, login: login ?? '' }) : t('devices.noAddress'),
+            origin ? t('tui.pairAt', { origin }) : t('devices.noAddress'),
           ].join('\n'),
         }),
       (e) => setAccess(msg(e)),
@@ -61,25 +61,23 @@ export function devicesItems(
       )
   }
   const head: Item[] = [
-    { left: t('devices.access'), right: t(st?.on ? 'tui.on' : 'tui.off'), keep: true, run: toggle },
+    { left: t('devices.access'), right: st ? accessBadge(st) : t('tui.off'), keep: true, run: toggle },
     ...(typeof access === 'string' ? [{ left: access, right: '', fg: C.err }] : []),
-    ...(st
-      ? [
-          {
-            left: accessText(st),
-            right: '',
-            fg: C.dim,
-          },
-        ]
-      : []),
     ...(st?.on && st.why ? [{ left: t('devices.access.why', { why: st.why }), right: '', fg: C.err }] : []),
-    ...(st?.on && st.login
-      ? [
-          { left: t('devices.access.login'), right: '', fg: C.warn },
-          { left: `  ${st.login}`, right: '', fg: C.text },
-        ]
-      : []),
   ]
+  // The transport's own group: Tailscale, its address, its node's sign-in link.
+  const connection: Item[] = st
+    ? [
+        { left: `── ${t('devices.connection')} · ${t('devices.connection.tailscale')} ──`, right: '', fg: C.dim },
+        { left: st.origin ?? t('devices.noAddress'), right: '', fg: C.text },
+        ...(st.on && st.login
+          ? [
+              { left: t('devices.access.login'), right: '', fg: C.warn },
+              { left: `  ${st.login}`, right: '', fg: C.text },
+            ]
+          : []),
+      ]
+    : []
   const machines: Item[] = [
     { left: `── ${t('devices.where')} ──`, right: '', fg: C.dim },
     ...[...new Set(['local', ...connectedHosts().filter((h) => h !== 'local'), at])].map((h): Item => ({
@@ -146,5 +144,6 @@ export function devicesItems(
         }))
       : [{ left: t('devices.none'), right: '', fg: C.dim }]),
     ...machines,
+    ...connection,
   ]
 }

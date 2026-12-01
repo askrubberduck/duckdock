@@ -194,23 +194,25 @@ test('the ticket page comments, moves, links and creates', async () => {
 })
 
 // /devices: serve --remote's devices, from remote.db beside this TUI's prefs (PREFS_DIR).
-test("/devices (remote lab): access off, then on; pair shows the code and the address as text; a device's row revokes it after y", async () => {
+test("/devices: access off, then on; pair shows the code and the address as text; a device's row revokes it after y", async () => {
   const { openDevices } = await import('../serve/devices.ts') // after app-harness.tsx set the mock's dirs
   const db = openDevices(PREFS_DIR)
   db.pair(db.issue('Old phone'), 'me@example.com')
   const h = await appHarness({
-    prefs: { remoteOrigin: 'https://mac.example.ts.net', remoteLogin: 'me@example.com', labs: ['remote'] },
+    prefs: { remoteOrigin: 'https://mac.example.ts.net', remoteLogin: 'me@example.com' },
   })
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.keys('C-k')
   await h.type('devices')
-  await h.until('the devices row', (s) => /│› Devices: pair a phone, revoke one\s+\/devices│/.test(s))
+  await h.until('the devices row', (s) => /│› Remote access: pair a phone, revoke one\s+\/devices│/.test(s))
   await h.keys('Enter')
   await h.until(
     'access off',
     (s) =>
-      /Remote access\s+off/.test(s)
-      && s.includes('Turn remote access on to pair a phone.')
+      /Access\s+off/.test(s)
+      && s.includes('Turn access on to pair a phone.')
+      && s.includes('── Connection · Tailscale ──')
+      && s.includes('https://mac.example.ts.net')
       && /Old phone {2}me@example\.com\s+never seen/.test(s),
   )
   await h.until(
@@ -231,17 +233,16 @@ test("/devices (remote lab): access off, then on; pair shows the code and the ad
       && /This Mac\s+✓/.test(s),
   )
   await h.keys('Enter') // the access row: on (mock: the plist beside the prefs only)
-  await h.until('access on', (s) => /Remote access\s+on/.test(s) && s.includes('+ Add a device'))
+  await h.until('access on', (s) => /Access\s+on · This Mac/.test(s) && s.includes('+ Add a device'))
   expect(existsSync(join(PREFS_DIR, 'dev.askrubberduck.duckdock.remote.plist'))).toBe(true)
 
-  await h.keys('Down', 'Down', 'Enter') // past the status line, + Add a device: its name first
+  await h.keys('Down', 'Enter') // + Add a device: its name first
   await h.until('the name', (s) => s.includes('Device name') && s.includes('iPhone'))
   await h.keys('Enter')
   const s = await h.until('the code', (s) =>
     /Code [A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}: one try, for 5 minutes\./.test(s),
   )
-  expect(s).toContain('On the device open https://mac.example.ts.net/, signed in to the') // wrapped
-  expect(s).toContain('tailnet as me@example.com.')
+  expect(s).toContain('On the phone, open https://mac.example.ts.net/.')
   const code = /Code (\w{4})-(\w{4})/.exec(s)!.slice(1).join('')
   expect(db.pair(code, 'me@example.com')!.name).toBe('iPhone') // the one the TUI just issued
 
@@ -250,7 +251,7 @@ test("/devices (remote lab): access off, then on; pair shows the code and the ad
   await h.type('devices')
   await h.keys('Enter')
   await h.until('both', (s) => s.includes('Old phone') && /iPhone {2}me@example\.com/.test(s))
-  await h.keys('Down', 'Down', 'Down', 'Enter') // Old phone
+  await h.keys('Down', 'Down', 'Enter') // Old phone
   await h.until('the question', (s) => s.includes('Revoke Old phone?'))
   h.later(400) // CONFIRM_DELAY
   await h.keys('y')

@@ -54,7 +54,7 @@ test('installed builds: a client leaves a newer hostd alone and replaces an olde
   // `serve` is the app's client; build ids as --define would bake them.
   const serve = (build: string) =>
     Bun.spawn(['bun', join(import.meta.dir, '../main.ts'), 'serve'], {
-      // HOME too: its prefs have no remote lab, and serve's followLabs would boot out the real LaunchAgent.
+      // HOME too: serve reads no prefs of the human's.
       env: { ...process.env, HOME: home, DUCKDOCK_HOME: home, DUCKDOCK_BUILD: build },
       stdin: 'pipe',
       stdout: 'ignore',

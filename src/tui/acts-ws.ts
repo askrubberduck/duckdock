@@ -126,7 +126,6 @@ export function wsActs(m: WsActsModel) {
     labs: () => setPop({ k: 'menu', kind: 'labs', q: '', idx: 1 }),
     accounts: () => setPop({ k: 'menu', kind: 'accounts', q: '', idx: 0 }),
     devices: () => {
-      if (!readLabs().includes('remote')) return
       void refreshDevices()
       setPop({ k: 'menu', kind: 'devices', q: '', idx: 0 })
     },

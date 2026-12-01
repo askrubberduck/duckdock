@@ -10,6 +10,7 @@ import { DevicesPage, pairUrl, Qr } from './devices.tsx'
 import { Pair, remoteBoot, stillPairs, TOKEN, type Who } from './pair.tsx'
 import { qr } from './qr.ts'
 import { ListRow } from './ui/list.tsx'
+import { Seg } from './ui/menu.tsx'
 
 // As settings-form.test: the pages' hooks in OpenTUI's test renderer, their trees read without a DOM.
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
@@ -52,7 +53,10 @@ async function host(render: () => ReactNode) {
     })
   await settle()
   return {
-    find: (f: (e: ReactElement<any>) => boolean) => all(el).filter(f),
+    find: (f: (e: ReactElement<any>) => boolean) =>
+      all(el)
+        .flatMap((e) => [e, ...(e.props.head ? all(e.props.head) : [])])
+        .filter(f),
     settle,
     done: () => r.renderer.destroy(),
   }
@@ -61,7 +65,7 @@ const by = (cls: string) => (e: ReactElement<any>) => e.props.className === cls
 const button = (label: string) => (e: ReactElement<any>) =>
   e.type === 'button' && text(e.props.children).includes(label)
 
-test('Settings › Devices: a code with its address, countdown and QR; the paired list; revoke asks first', async () => {
+test('Settings › Remote access: a code with its address, countdown and QR; the paired list; revoke asks first', async () => {
   const ORIGIN = 'https://mac.example.ts.net'
   let devs: Device[] = [
     { id: 'd1', name: 'iPhone 15', login: 'me@x', created: 1, seen: Date.now() - 120_000, push: true },
@@ -88,7 +92,7 @@ test('Settings › Devices: a code with its address, countdown and QR; the paire
   ])
   expect(p.find(by('mono pair-code'))).toEqual([]) // no code until asked
 
-  await act(async () => p.find(button(t('devices.pair')))[0]!.props.onClick())
+  await act(async () => p.find(button(t('devices.add')))[0]!.props.onClick())
   await p.settle()
   expect(pairs).toEqual(['iPhone'])
   expect(text(p.find(by('mono pair-code'))[0]!.props.children)).toBe('KX7P-M3QD')
@@ -136,7 +140,7 @@ test('Settings › Devices: a code with its address, countdown and QR; the paire
   p.done()
 }, 10_000)
 
-test('Settings › Devices: remote access off hides pairing; on shows it; on but not serving says why', async () => {
+test('Settings › Remote access: remote access off hides pairing; on shows it; on but not serving says why', async () => {
   const ORIGIN = 'https://mac.example.ts.net'
   let st = { on: false, running: false, port: 7787, origin: ORIGIN } as {
     on: boolean
@@ -161,24 +165,25 @@ test('Settings › Devices: remote access off hides pairing; on shows it; on but
     all(p.find((e) => e.props.id === 'access')[0]!.props.head).find((e) => e.props.name === 'remote-access')! // in its Sec's head
   const banner = () => p.find((e) => typeof e.props.e === 'string' && !!e.props.e).map((e) => e.props.e) // <Err e>
   expect(sw().props.checked).toBe(false)
-  expect(p.find(button(t('devices.pair')))).toEqual([])
-  expect(p.find((e) => text(e.props.children) === t('devices.access.off')).length).toBeGreaterThan(0)
+  expect(p.find(button(t('devices.add')))[0]!.props.disabled).toBe(true)
+  expect(text(p.find(by('badge'))[0]!.props.children)).toBe(t('devices.state.off'))
 
   await act(async () => sw().props.onChange({ target: { checked: true } }))
   await p.settle()
   expect(sets).toEqual([true])
   expect(sw().props.checked).toBe(true)
-  expect(p.find(button(t('devices.pair'))).length).toBe(1)
+  expect(p.find(button(t('devices.add')))[0]!.props.disabled).toBe(false)
   expect(banner()).toEqual([t('devices.access.why', { why: 'not running: see remote.log' })])
   // Asked again while it is not serving: once it does, the reason goes.
   st = { ...st, why: undefined }
   await until(async () => (await p.settle(), banner().length === 0), 5000)
-  expect(p.find((e) => text(e.props.children) === t('devices.access.on', { origin: ORIGIN })).length).toBeGreaterThan(0)
+  expect(text(p.find(by('badge ok'))[0]!.props.children)).toBe(t('devices.state.on', { where: t('devices.where.mac') }))
+  expect(text(p.find((e) => e.props.id === 'connection')[0]!.props.children)).toContain(ORIGIN)
 
   await act(async () => sw().props.onChange({ target: { checked: false } }))
   await p.settle()
   expect(sets).toEqual([true, false])
-  expect(p.find(button(t('devices.pair')))).toEqual([])
+  expect(p.find(button(t('devices.add')))[0]!.props.disabled).toBe(true)
   p.done()
 }, 10_000)
 
@@ -343,14 +348,10 @@ test('Settings › Devices › Runs on: a host that lacks something lists it and
     },
   }
   const p = await host(() => DevicesPage({ api, hosts: ['box', 'bare'] }))
-  const pick = () => p.find((e) => e.type === 'select' && e.props.name === 'remote-where')[0]!
+  const pick = () => p.find((e) => e.type === Seg && e.props.name === 'remote-where')[0]!
   expect(pick().props.value).toBe('local')
-  expect(p.find((e) => e.type === 'option').map((e) => text(e.props.children))).toEqual([
-    t('devices.where.mac'),
-    'box',
-    'bare',
-  ])
-  await act(async () => pick().props.onChange({ target: { value: 'bare' } }))
+  expect(pick().props.options.map((o: { label: string }) => o.label)).toEqual([t('devices.where.mac'), 'box', 'bare'])
+  await act(async () => pick().props.onChange('bare'))
   await p.settle()
   expect(p.find((e) => e.type === 'li').map((e) => text(e.props.children))).toEqual([
     'HTTPS certificates are not enabled in the tailnet',
@@ -358,15 +359,12 @@ test('Settings › Devices › Runs on: a host that lacks something lists it and
   expect(p.find((e) => text(e.props.children) === t('devices.where.missing', { host: 'bare' })).length).toBe(1)
   expect(pick().props.value).toBe('local') // nothing moved
 
-  await act(async () => pick().props.onChange({ target: { value: 'box' } }))
+  await act(async () => pick().props.onChange('box'))
   await p.settle()
   expect(moves).toEqual(['bare', 'box'])
   expect(pick().props.value).toBe('box')
   expect(p.find((e) => e.type === 'li')).toEqual([])
-  expect(
-    p.find(
-      (e) => text(e.props.children) === t('devices.access.onAt', { host: 'box', origin: 'https://box.example.ts.net' }),
-    ).length,
-  ).toBeGreaterThan(0)
+  expect(text(p.find(by('badge ok'))[0]!.props.children)).toBe(t('devices.state.on', { where: 'box' }))
+  expect(text(p.find((e) => e.props.id === 'connection')[0]!.props.children)).toContain('https://box.example.ts.net')
   p.done()
 }, 10_000)

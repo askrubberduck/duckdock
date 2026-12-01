@@ -425,7 +425,7 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
   expect((await c.rpc({ op: 'links.set', openLinks: 'nope' })).error).toBe(
     'openLinks must be "ask", "system" or "host"',
   )
-  await refused({ op: 'links.set', labs: ['remote'] })
+  await refused({ op: 'links.set', labs: ['factory'] })
   await refused({ op: 'url.open', url: 'https://example.com', host: 'server-1' })
 })
 
