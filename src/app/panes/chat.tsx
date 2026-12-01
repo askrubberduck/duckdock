@@ -600,8 +600,9 @@ export const changesAndTerms = (
           hidden={x !== activeTab}
         >
           {x.file ? (
-            // shown only while its tab is: one file at a time, read again when its tab shows
-            x === activeTab
+            // its workspace's tabs stay mounted, a hidden one with its scroll and drafts (file-view.tsx active);
+            // another workspace's unmount
+            x.ws === wsKey
             && wsRow && (
               <FileView
                 client={client}
@@ -615,6 +616,7 @@ export const changesAndTerms = (
                 url={x.file.art?.url}
                 comment={x.file.art && artComment(x.file.art)}
                 artifact={!!x.file.art}
+                active={x === activeTab}
               />
             )
           ) : x.view ? (

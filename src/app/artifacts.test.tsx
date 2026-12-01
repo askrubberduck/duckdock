@@ -94,6 +94,7 @@ test("the panel's Artifacts tab lists the published document; its transcript car
           tick={0}
           editor={() => {}}
           close={() => {}}
+          active
           note={e.note}
           url={e.url}
           comment={comment}
@@ -121,8 +122,9 @@ test("the panel's Artifacts tab lists the published document; its transcript car
   ).toBe('')
 }, 15_000)
 
-// Regression (gate main-area-files r1): every file tab of the workspace rendered its FileView at once, so a second
-// open file showed under the first. Only the selected tab's file shows.
+// Regression (gate main-area-files r1): every file tab of the workspace showed its FileView at once, so a second
+// open file showed under the first. The workspace's file tabs stay mounted (their scroll and drafts kept); only the
+// selected one shows.
 test('the main area shows the selected file tab only', () => {
   const c = createMockClient()
   connect(c)
@@ -162,9 +164,14 @@ test('the main area shows the selected file tab only', () => {
       },
     ),
   )
-  expect(html.match(/class="fileview"/g)?.length).toBe(1)
-  expect(html).toContain('two.md')
-  expect(html).not.toContain('one.md')
+  const views = [...html.matchAll(/<div class="fileview"( style="display:none")?>.*?title="([^"]+)"/g)].map((m) => [
+    m[2],
+    m[1] ? 'hidden' : 'shown',
+  ])
+  expect(views).toEqual([
+    ['one.md', 'hidden'],
+    ['two.md', 'shown'],
+  ])
 })
 
 // A file the human's message tagged (refsIn, as hostd read it) links to its main-area tab (OpenArtifact, acts/tabs.ts

@@ -24,7 +24,8 @@ const bytes = (n: number) =>
 
 // One file of the workspace by its type (viewer.tsx): md rendered or its source, html in a sandbox, pdf and images
 // from their bytes, in a main-area tab (acts/tabs.ts openFile). close: its tab's, when the first read fails; note: the
-// agent's words on it, above it.
+// agent's words on it, above it. active: its tab shown; a hidden one stays mounted with its scroll and drafts, reads
+// nothing and takes no keys, and reads once on showing if the file changed meanwhile.
 export function FileView({
   client,
   host,
@@ -33,6 +34,7 @@ export function FileView({
   tick,
   editor,
   close,
+  active,
   note,
   url,
   comment,
@@ -45,13 +47,14 @@ export function FileView({
   tick: number
   editor: (file?: string) => void
   close: () => void
+  active: boolean
   note?: string
   url?: string // an artifact's original: its link beside Open
   comment?: QuoteActs & { session: SessionId } // an artifact's chat (artifacts.html steps 4, 5): a selection, Comment and a new thread go there
   artifact?: boolean // its threads (step 5) read and shown under it
 }) {
   const [file, setFile] = useState<FileContent | null>(null)
-  const threads = useThreads(client, artifact ? host : undefined, ws)?.v ?? undefined
+  const threads = useThreads(client, artifact ? host : undefined, ws, active)?.v ?? undefined
   const [commenting, setCommenting] = useState(false)
   const view = useRef<HTMLDivElement>(null)
   // a thread's call; the threads read again at once (its own note need not wait for an event)
@@ -85,17 +88,25 @@ export function FileView({
   const whole = !!byteType(path)
   const [again, setAgain] = useState(0) // the agent changed it (watchFile)
   useEffect(() => watchFile(client, host, ws.id, path, () => setAgain((n) => n + 1)), [host, ws.id, path])
+  // what to read; set once read, so a read that hiding cut off runs again on showing
+  const want = `${host}/${ws.id}/${path}/${whole ? 0 : tick}/${again}`,
+    read = useRef('')
   useEffect(() => {
+    if (!active || read.current === want) return
     let live = true
     setFile((f) => (f?.path === path ? f : null))
     client.call(host, 'workspace.read', { id: ws.id, path, ...(whole && { as: 'bytes' as const }) }).then(
-      (r) => live && setFile(r),
-      (e) => live && !again && (close(), notifyError(e)), // mid-edit (a rewrite by rename): the shown one stays
+      (r) => live && ((read.current = want), setFile(r)),
+      // none read yet: the tab closes; else mid-edit (a rewrite by rename), the shown one stays
+      (e) => live && !read.current && (close(), notifyError(e)),
     )
     return () => void (live = false)
-  }, [host, ws.id, path, whole ? 0 : tick, again])
+  }, [want, active])
   return (
-    <div className="fileview">
+    <div
+      className="fileview"
+      style={active ? undefined : { display: 'none' }}
+    >
       <div className="panel-tools">
         <span
           className="name mono trunc"
@@ -161,6 +172,7 @@ export function FileView({
             <SelPop
               root={view}
               acts={sel}
+              off={!active}
             />
           )}
           <Threads

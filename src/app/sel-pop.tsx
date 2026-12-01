@@ -27,7 +27,8 @@ function picked(root: HTMLElement | null) {
 // Over a selection in the transcript, once the mouse is up: Add to chat (⌘L) and Reply. It goes with the selection,
 // a scroll or Esc. ⌘C copies as before. Reply turns it into a field under the quote: Enter sends, Esc drops it; while
 // it is open, a scroll or a click in the transcript leaves it.
-export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; acts: QuoteActs }) {
+// off: its view hidden (a background file tab): the selection and a draft stay, the keys go to what shows.
+export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null>; acts: QuoteActs; off?: boolean }) {
   const [sel, setSel] = useState<ReturnType<typeof picked>>(null)
   const [replying, setReplying] = useState<'reply' | 'thread' | null>(null)
   const typing = useRef(false)
@@ -55,7 +56,7 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
     setSel(null)
   }
   useEffect(() => {
-    if (!sel) return
+    if (!sel || off) return
     const key = (e: KeyboardEvent) => {
       if (typing.current) return // the field takes its own keys
       if (e.key === 'Escape') return setSel(null)
@@ -64,7 +65,7 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
-  }, [sel, acts])
+  }, [sel, acts, off])
   if (!sel) return null
   const up = sel.at.top > 48
   const style = {
