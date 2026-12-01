@@ -3,16 +3,7 @@
 import { useEffect } from 'react'
 
 import { t } from '../i18n/index.ts'
-import {
-  chatNames,
-  fileTagsIn,
-  fileTagWords,
-  liveIn,
-  tagWords,
-  type BoardChat,
-  type Session,
-  type WorkspaceId,
-} from '../protocol.ts'
+import { chatNames, fileTagsIn, refNames, refsIn, type BoardChat, type Session, type WorkspaceId } from '../protocol.ts'
 import { duckLabel } from './ducks.ts'
 import { peekTickets, readHost, readKey, useDomainValue } from './scope.ts'
 import { state } from './store.ts'
@@ -84,22 +75,15 @@ export function pickMention(text: string, w: { from: number; to: number }, m: Me
   return { text: head + text.slice(w.to).replace(/^ /, ''), at: head.length }
 }
 
-// The spans [from, to) of text's tags that hostd reads at send (sessions-refs.ts), for the composers to highlight: a chat
-// of src or of another host (by id or handle; a local name wins), a ticket's key, a listed file of the workspace (./ or
-// not). None in a slash command (hostd sends it alone); a shell line (session.shell) the composer knows, and marks
-// nothing. Not mirrored: hostd's cut at SNAPSHOT_MAX tags, and a file past the workspace's listing (left unmarked).
+// The spans [from, to) of text's tags that hostd reads at send (refsIn), for the composers to highlight: src's chats
+// are refNames' set. A file tag is marked when the workspace lists it (./ or not). None in a slash command (hostd sends
+// it alone); a shell line (session.shell) the composer knows, and marks nothing.
 export function tagSpans(text: string, src: MentionSrc) {
   if (text.startsWith('/')) return []
-  const names = chatNames([...(src.remote ?? []), ...src.chats])
-  const span = (m: RegExpExecArray): [number, number] => [m.index, m.index + m[0].length]
-  const paths = Array.from(fileTagWords(text)).filter((m) => /[/.]/.test(m[1]!) && !names.has(m[1]!)), // fileTagsIn's rule
-    files = paths.length ? new Set((src.files ?? []).map(fileTag)) : null
-  return [
-    ...Array.from(tagWords(text))
-      .filter((m) => m[2] || names.has(m[1]!))
-      .map(span),
-    ...paths.filter((m) => files!.has(m[1]!) || files!.has(m[1]!.replace(/^\.\//, ''))).map(span),
-  ].sort((a, b) => a[0] - b[0])
+  const files = new Set((src.files ?? []).map(fileTag))
+  return refsIn(text, chatNames([...(src.remote ?? []), ...src.chats]))
+    .filter((r) => r.kind !== 'file' || files.has(r.ref) || files.has(r.ref.replace(/^\.\//, '')))
+    .map((r): [number, number] => [r.from, r.to])
 }
 
 // What a chat's message may name, as hostd reads it at send: its project's other live chats, the origin's on other
@@ -118,9 +102,10 @@ export function useMentions(call: Client['call'], host: string | undefined, s: S
   )
   if (!s || !project) return null
   const h = state.hosts.find((x) => x.name === host),
-    origin = h?.projects.find((p) => p.id === project)?.approvedOrigin
+    origin = h?.projects.find((p) => p.id === project)?.approvedOrigin,
+    names = refNames(h?.sessions ?? [], remote ?? [], s.id, project)
   return {
-    chats: h?.sessions.filter((x) => liveIn(x, project) && x.id !== s.id) ?? [],
+    chats: h?.sessions.filter((x) => names.get(x.id) === x.id) ?? [],
     ws,
     remote: remote ?? [],
     files: files ?? [],

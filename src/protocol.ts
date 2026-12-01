@@ -1300,6 +1300,39 @@ export const fileTagWords = (text: string) => text.matchAll(/(?<![\w@#])@([\w./-
 // not a name of chats. Each once, in text order.
 export const fileTagsIn = (text: string, chats: ReadonlyMap<string, SessionId>) =>
   [...new Set(Array.from(fileTagWords(text), (m) => m[1]!))].filter((p) => /[/.]/.test(p) && !chats.has(p))
+// The snapshots a chat's message gets (hostd sessions-refs.ts); the tags after them stay plain text.
+export const REFS_MAX = 20
+// The names a chat's message tags a chat by: the origin's chats on other hosts, then the live ones of its project but
+// itself (a local name wins). hostd, the composers and the sent message read the same set.
+export const refNames = (
+  chats: readonly Session[],
+  remote: readonly Pick<Session, 'id' | 'handle' | 'aliases'>[],
+  self: SessionId,
+  project: ProjectId,
+) => chatNames([...remote, ...chats.filter((c) => liveIn(c, project) && c.id !== self)])
+export type MessageRef = { from: number; to: number } & (
+  | { kind: 'chat'; ref: SessionId }
+  | { kind: 'ticket' | 'file'; ref: string }
+)
+// Each place [from, to) in a chat's message of a tag hostd snapshots, in text order: @<name> of names, #KEY
+// (upper-cased), @<relative path> (fileTagsIn; @foo.ts is a file, not the chat foo). The first REFS_MAX distinct chats
+// and tickets, then files on the slots left; a tag past them is plain text.
+export function refsIn(text: string, names: ReadonlyMap<string, SessionId>): MessageRef[] {
+  const at = (m: RegExpExecArray) => ({ from: m.index, to: m.index + m[0].length })
+  const files = Array.from(fileTagWords(text))
+    .filter((m) => /[/.]/.test(m[1]!) && !names.has(m[1]!))
+    .map((m): MessageRef => ({ kind: 'file', ref: m[1]!, ...at(m) }))
+  const tags = Array.from(tagWords(text)).flatMap((m): MessageRef[] => {
+    const id = m[1] && names.get(m[1])
+    if (files.some((f) => f.from === m.index)) return []
+    if (m[2]) return [{ kind: 'ticket', ref: m[2].toUpperCase(), ...at(m) }]
+    return id ? [{ kind: 'chat', ref: id, ...at(m) }] : []
+  })
+  const key = (r: MessageRef) => `${r.kind}:${r.ref}`,
+    keep = new Set<string>()
+  for (const r of [...tags, ...files]) if (keep.size < REFS_MAX) keep.add(key(r))
+  return [...tags, ...files].filter((r) => keep.has(key(r))).sort((a, b) => a.from - b.from)
+}
 // A post's tags as hostd reads them (sessions-board.ts), and the clients of a chat's feed_post (tools.ts): @<name> of
 // one of chats (chatNames: an id, a handle, a former one), @human, #KEY (upper-cased); each once, in text order.
 export function tagsIn(text: string, chats: ReadonlyMap<string, SessionId>): PostTag[] {

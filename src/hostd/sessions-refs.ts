@@ -1,36 +1,32 @@
 import { statSync } from 'node:fs'
 
-import { chatNames, fileTagsIn, liveIn, refsBlock, taggable, tagsIn, type Session } from '../protocol.ts'
+import { liveIn, refNames, refsBlock, refsIn, taggable, type Session } from '../protocol.ts'
 import { unfence } from './handoff.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 const SNAPSHOT_TEXT = 1_000
-const SNAPSHOT_MAX = 20 // snapshots a message gets; the tags after them stay plain text
 
-// A message's tags as the feed reads them (tagsIn, chatNames), and @<path> of a file of the sender's workspace: each
-// one's snapshot, fenced as untrusted input. A tag that names nothing stays plain text.
+// A message's tags as refsIn reads them over refNames: each distinct one's snapshot, chats and tickets first, fenced
+// as untrusted input. A tag that names nothing stays plain text.
 export function createReferences({ db, redact, mcp }: Deps, mods: () => Ctx) {
   const snapshot = async (s: Session, text: string) => {
     const project = s.workspace.projectId
-    const local = db.list().filter((x) => liveIn(x, project) && x.id !== s.id)
+    const all = db.list()
     const remote = mods().boardRemote(project)
-    const names = chatNames([...remote, ...local]) // a local chat's name wins
-    const out: Promise<string | null>[] = []
-    for (const t of tagsIn(text, names).slice(0, SNAPSHOT_MAX)) {
-      if (t.kind === 'ticket') out.push(ticket(project, t.ref))
-      else if (t.kind === 'chat') {
-        const c = local.find((x) => x.id === t.ref)
-        if (c) out.push(chat(s, c))
-        else {
-          const r = remote.find((x) => x.id === t.ref)!
-          const tag = `@${r.handle ?? r.id}`
-          out.push(Promise.resolve(`Chat ${tag} ${r.title} [${r.id}] on host ${r.host}\nAsk it with feed_post ${tag}.`))
-        }
-      }
-    }
-    for (const path of fileTagsIn(text, names).slice(0, SNAPSHOT_MAX - out.length))
-      out.push(Promise.resolve(file(s, path)))
+    const refs = refsIn(text, refNames(all, remote, s.id, project))
+    const ordered = [...refs.filter((r) => r.kind !== 'file'), ...refs.filter((r) => r.kind === 'file')]
+    const out = [...new Map(ordered.map((r) => [`${r.kind}:${r.ref}`, r])).values()].map(
+      async (r): Promise<string | null> => {
+        if (r.kind === 'ticket') return ticket(project, r.ref)
+        if (r.kind === 'file') return file(s, r.ref)
+        const c = all.find((x) => x.id === r.ref && liveIn(x, project))
+        if (c) return chat(s, c)
+        const x = remote.find((x) => x.id === r.ref)!
+        const tag = `@${x.handle ?? x.id}`
+        return `Chat ${tag} ${x.title} [${x.id}] on host ${x.host}\nAsk it with feed_post ${tag}.`
+      },
+    )
     return (await Promise.all(out)).filter((x) => x !== null)
   }
   const ticket = async (project: Session['workspace']['projectId'], key: string) => {
