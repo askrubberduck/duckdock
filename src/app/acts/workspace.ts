@@ -91,7 +91,8 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.setProjSel(null)
     deps.resetComposer()
   }
-  // In place: a dirty tree asks first, then saves it to a checkpoint (force). A PR another workspace has opens that one.
+  // In place, always asked first (or a new workspace on the PR instead); a dirty tree is saved to a checkpoint (force).
+  // A PR another workspace has opens that one.
   async function switchPr(h: HostState, w: Workspace, pr: PullRequest) {
     const other = h.workspaces.find(
       (x) => x.id !== w.id && x.projectId === w.projectId && !x.archivedAt && prOf([pr], x.branch, x.createdAt),
@@ -105,16 +106,29 @@ export function workspaceActs(deps: WorkspaceDeps) {
         ok(t('pr.switched', { name: wsLabel(w), branch: r.branch ?? branch }))
         deps.setTick((n) => n + 1)
       })
+    const p = h.projects.find((x) => x.id === w.projectId)
+    const alt = p && {
+      label: t('pr.newWs', { n: pr.number }),
+      act: () => createWs(h.name, p, { mode: 'worktree', pr: pr.number }),
+    }
     const ask = () =>
       deps.setOverlay({
         k: 'confirm',
         text: t('pr.dirty', { name: wsLabel(w), n: pr.number, branch }),
         label: t('pr.switchForce'),
         act: () => go(true),
+        alt,
       })
     if ((await deps.call(h.name, 'workspace.status', { id: w.id })).dirty) return ask()
-    // the tree changed since: hostd's refusal asks the same question
-    await go(false).catch((e: Error) => (isKind(e, 'dirty') ? ask() : Promise.reject(e)))
+    deps.setOverlay({
+      k: 'confirm',
+      text: t('pr.switchConfirm', { name: wsLabel(w), n: pr.number, branch }),
+      label: t('pr.switch'),
+      danger: false,
+      // the tree changed since: hostd's refusal asks the dirty question
+      act: () => go(false).catch((e: Error) => (isKind(e, 'dirty') ? ask() : Promise.reject(e))),
+      alt,
+    })
   }
   async function createWs(host: string, p: Project, v: WsParams) {
     const w = await deps.call(host, 'workspace.create', { project: p.id, ...v })

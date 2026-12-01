@@ -51,6 +51,7 @@ import {
 } from '../protocol.ts'
 import { chatActs } from './acts/chat.ts'
 import { linkActs } from './acts/links.ts'
+import { prActs } from './acts/pr.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
 import { toolActs } from './acts/tools.ts'
 import { workspaceActs } from './acts/workspace.ts'
@@ -220,6 +221,7 @@ function App({ client }: { client: Client }) {
       ? drawers.toggleRight
       : () => (narrow ? (setUnfold(!rightOpen), setPrefs({ sideOpen: true })) : setPrefs({ sideOpen: !rightOpen }))
   const [tick, setTick] = useState(0)
+  const [prHard, setPrHard] = useState(0) // the PR views' explicit refreshes (acts/pr.ts): pr.view past hostd's cache
   // The selected workspace's status and diff asked again: the window back (an editor or shell elsewhere), a dock
   // terminal's command done. Not tick: that reloads PRs, tickets and scripts too.
   const [seen, setSeen] = useState(0)
@@ -536,7 +538,7 @@ function App({ client }: { client: Client }) {
   const addHost = () => setOverlay({ k: 'host' })
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
-  const { openTab, closeTab, openView, openFile, pinTab, native, openEvent, patchTab } = tabActs({
+  const { openTab, closeTab, openView, openFile, pinTab, openPr, native, openEvent, patchTab } = tabActs({
     ...workspace,
     nextTab,
     setView,
@@ -1143,6 +1145,22 @@ function App({ client }: { client: Client }) {
           },
         )
       : []
+  const thePrActs = prActs({
+    client,
+    call,
+    confirm,
+    setTick,
+    hard: prHard,
+    setHard: setPrHard,
+    wsRow,
+    project,
+    cur,
+    pickWs,
+    switchPr,
+    createWs,
+    archiveWs,
+    openPr,
+  })
   const changesAndTermsModel: ChangesAndTermsModel = {
     client,
     view,
@@ -1154,6 +1172,7 @@ function App({ client }: { client: Client }) {
     activeTab,
     composerEl,
     tick,
+    prActs: thePrActs,
   }
   // An artifact's comment (artifacts.html step 4) goes to the chat that published it, else the open chat of its
   // workspace; Add to chat only when that chat is the open one.
@@ -1190,7 +1209,6 @@ function App({ client }: { client: Client }) {
     wsKey,
     wsRow,
     project,
-    cur,
     tl,
     curTicket,
     lane,
@@ -1204,17 +1222,13 @@ function App({ client }: { client: Client }) {
     dock,
     defScript,
     behind,
+    prActs: thePrActs,
   }
   const sidePaneActs: SidePaneActions = {
     setOverlay,
     setPanel,
     openFile: openWsFile,
     closeSide: drawers.close,
-    setTick,
-    call,
-    pickWs,
-    switchPr,
-    archiveWs,
     confirm,
     showChanges,
     fileMenu,

@@ -68,7 +68,14 @@ export type Overlay =
   | { k: 'decisions'; q: string } // the factory's decisions journal (palette.tsx Decisions)
   | { k: 'keys' }
   | { k: 'notices' } // recent notices, newest first
-  | { k: 'confirm'; text: string; act: () => Promise<unknown>; label?: string; danger?: false }
+  | {
+      k: 'confirm'
+      text: string
+      act: () => Promise<unknown>
+      label?: string
+      danger?: false
+      alt?: { label: string; act: () => Promise<unknown> } // a second act, beside the first
+    }
   | { k: 'host' }
   | { k: 'project'; host: string; q: string; mode: AddMode } // q: the Folder tab's path
   | { k: 'workspace'; host: string; project: Project; ticket?: Ticket } // ticket: Start work's, picked in the Ticket source

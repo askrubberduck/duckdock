@@ -54,7 +54,7 @@ test("the panel's Artifacts tab lists the published document; its transcript car
         open={() => {}}
         menu={{ on: () => ({}), dots: () => null, file: () => [] }}
         changes={{ count: null, res: null, files: [], order: [] } as never}
-        pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }}
+        pr={{ others: [], acts: {} as never }}
         confirm={() => {}}
         openFile={() => {}}
       />,
@@ -154,6 +154,7 @@ test('the main area shows the selected file tab only', () => {
         activeTab: tabs[1],
         composerEl: null,
         tick: 0,
+        prActs: undefined,
       },
       {
         comment: () => {},

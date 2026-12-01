@@ -228,7 +228,7 @@ test('outside git the right panel shows only Files and Status; a git tab left se
       git={false}
       refresh={() => {}}
       {...panelData}
-      pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }}
+      pr={{ others: [], acts: {} as never }}
       confirm={() => {}}
     />,
   )

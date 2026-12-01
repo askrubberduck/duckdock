@@ -41,7 +41,9 @@ import { KindPin, laneFeed, LanePin, type Lane } from '../lane.tsx'
 import type { AddProject, OpenSettings, ShowChanges } from '../main.tsx'
 import { LinkHost, TicketScope } from '../markdown.tsx'
 import { run, tilde, type Client, type Overlay, type Row } from '../modals.tsx'
+import type { PrActs } from '../panel-pr.tsx'
 import type { PanelTab } from '../panel.tsx'
+import { PrPage } from '../pr-page.tsx'
 import type { QuoteActs } from '../sel-pop.tsx'
 import { dismissLost, lostOf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
@@ -176,6 +178,7 @@ export type ChangesAndTermsModel = {
   activeTab: TermTab | undefined
   composerEl: ReactNode
   tick: number
+  prActs: PrActs | undefined
 }
 export type ChangesAndTermsActions = {
   comment: (path: string, r: LineRange, text: string) => void
@@ -608,7 +611,7 @@ function fileStrip(
 }
 
 export const changesAndTerms = (
-  { client, view, tabs, phone, wsKey, wsRow, changes, activeTab, composerEl, tick }: ChangesAndTermsModel,
+  { client, view, tabs, phone, wsKey, wsRow, changes, activeTab, composerEl, tick, prActs }: ChangesAndTermsModel,
   acts: ChangesAndTermsActions,
 ) => {
   const { comment, artComment, openEditor, patchTab, closeTab, fileMenu, dots } = acts
@@ -666,6 +669,23 @@ export const changesAndTerms = (
                   strip={x === activeTab && strip}
                   lineComment={x.file.art ? undefined : comment} // an artifact's goes to its own chat or nowhere
                   pin={() => x.preview && acts.pinTab(x.id)}
+                />
+              )
+            ) : x.pr ? (
+              // its workspace's tabs stay mounted, as a file's: a hidden one keeps its scroll and reads nothing
+              x.ws === wsKey
+              && wsRow
+              && prActs && (
+                <PrPage
+                  active={x === activeTab}
+                  client={client}
+                  host={wsRow.host.name}
+                  ws={wsRow.ws}
+                  others={wsRow.host.workspaces}
+                  tick={tick}
+                  project={x.pr.project}
+                  number={x.pr.number}
+                  acts={prActs}
                 />
               )
             ) : x.view ? (

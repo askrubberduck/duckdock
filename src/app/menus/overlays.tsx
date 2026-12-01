@@ -383,6 +383,7 @@ export const dialogs = (
         label={overlay.label}
         danger={overlay.danger}
         act={() => run(overlay.act())}
+        alt={overlay.alt && { label: overlay.alt.label, act: () => run(overlay.alt!.act()) }}
         close={() => setOverlay(null)}
       />
     )}

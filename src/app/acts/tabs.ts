@@ -7,7 +7,7 @@ import { nativeCmd } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, notify, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { WorkspaceId } from '../../protocol.ts'
+import type { ProjectId, WorkspaceId } from '../../protocol.ts'
 import type { TabFile } from '../file-view.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { run, type Client } from '../modals.tsx'
@@ -49,6 +49,13 @@ export function tabActs(deps: TabDeps) {
     deps.setView(`t${had.id}`)
   }
   const pinTab = (id: number) => patchTab(id, { preview: false })
+  // A PR of the workspace's project (pr-page.tsx) in its workspace's row; opened again: its tab.
+  function openPr(host: string, ws: WorkspaceId, project: ProjectId, number: number) {
+    const k = key(host, ws)
+    const had = deps.tabsRef.current.find((x) => x.ws === k && x.pr?.number === number)
+    if (had) return deps.setView(`t${had.id}`)
+    openTab({ k: null, ws: k, host, title: ['tab.pr', { n: number }], pr: { project, number } })
+  }
   function closeTab(id: number) {
     deps.setTabs((ts) => ts.filter((t) => t.id !== id))
     deps.setView((v) => (v === `t${id}` ? 'chat' : v)) // functional: login's onExit holds an old closure
@@ -112,6 +119,7 @@ export function tabActs(deps: TabDeps) {
     openView,
     openFile,
     pinTab,
+    openPr,
     native,
     openEvent,
     patchTab,
@@ -135,10 +143,11 @@ type TabBase = {
   onExit?: (code: number) => void
   retry?: () => void
 }
-// A terminal's command, or a view's page or a file instead.
+// A terminal's command, or a view's page, a file or a PR instead.
 type TabBody =
-  | { argv: string[]; relay?: boolean; view?: never; file?: never }
-  | { view: ShownView; argv?: never; relay?: never; file?: never }
-  | { file: TabFile; argv?: never; relay?: never; view?: never }
+  | { argv: string[]; relay?: boolean; view?: never; file?: never; pr?: never }
+  | { view: ShownView; argv?: never; relay?: never; file?: never; pr?: never }
+  | { file: TabFile; argv?: never; relay?: never; view?: never; pr?: never }
+  | { pr: { project: ProjectId; number: number }; argv?: never; relay?: never; view?: never; file?: never }
 type NewTab = TabBase & TabBody
 export type TermTab = NewTab & { id: number }
