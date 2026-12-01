@@ -128,6 +128,7 @@ export const en = {
 
   'tab.shell': 'shell {id}',
   'tab.native': 'native {id}',
+  'tab.file': '{name}',
   'tab.login': '{agent} login · {host}',
   'tab.mcpLogin': '{server} sign-in · {host}',
   'mcp.failed': 'MCP server "{name}" did not start',

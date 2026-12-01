@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
-import { useState, type JSX, Suspense, lazy, type ReactNode } from 'react'
+import { useState, type ComponentProps, type JSX, Suspense, lazy, type ReactNode } from 'react'
 
 import { download } from '../../client/attach.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
@@ -11,8 +11,17 @@ import { wsLabel } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { AGENTS, settled, type Project, type Session, type SessionEvent, type HostStatus } from '../../protocol.ts'
+import {
+  AGENTS,
+  settled,
+  type Project,
+  type Session,
+  type SessionEvent,
+  type SessionId,
+  type HostStatus,
+} from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
+import type { LinkActs } from '../acts/links.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import { loadDiff, type useChanges, type LineRange } from '../changes.tsx'
@@ -20,6 +29,7 @@ import { HostDown, SaveRule } from '../chat-cards.tsx'
 import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
 import { Deliver, LineItem, OpenArtifact, OpenEvent, PendingBubble, ReviewAct } from '../chat-rows.tsx'
 import { Chat } from '../chat.tsx'
+import { FileView, type TabFile } from '../file-view.tsx'
 import type { PendingSend } from '../hooks/use-composer.ts'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
@@ -140,7 +150,7 @@ export type ChatBodyActions = {
   call: Client['call']
   retry: (() => void) | undefined
   showChanges: ShowChanges
-  openArtifact: (path: string) => void // a published document on the panel's Artifacts tab
+  openArtifact: (f: TabFile) => void // a published document in a main-area tab
   chatLink: ChatActs['chatLink']
   nextWaiting: ChatActs['nextWaiting']
   answer: ChatActs['answer']
@@ -164,9 +174,12 @@ export type ChangesAndTermsModel = {
   changes: ReturnType<typeof useChanges>
   activeTab: TermTab | undefined
   composerEl: ReactNode
+  tick: number
 }
 export type ChangesAndTermsActions = {
   comment: (path: string, r: LineRange, text: string) => void
+  artComment: (a: { session?: SessionId }) => ComponentProps<typeof FileView>['comment']
+  openEditor: LinkActs['openEditor']
   patchTab: TabActs['patchTab']
   closeTab: TabActs['closeTab']
   fileMenu: FileMenus['fileMenu']
@@ -558,8 +571,8 @@ export const chatBody = (
 )
 
 export const changesAndTerms = (
-  { client, view, tabs, phone, wsKey, wsRow, changes, activeTab, composerEl }: ChangesAndTermsModel,
-  { comment, patchTab, closeTab, fileMenu, dots }: ChangesAndTermsActions,
+  { client, view, tabs, phone, wsKey, wsRow, changes, activeTab, composerEl, tick }: ChangesAndTermsModel,
+  { comment, artComment, openEditor, patchTab, closeTab, fileMenu, dots }: ChangesAndTermsActions,
 ) => (
   <>
     {view === 'changes' && wsRow && (
@@ -586,7 +599,25 @@ export const changesAndTerms = (
           close={() => closeTab(x.id)}
           hidden={x !== activeTab}
         >
-          {x.view ? (
+          {x.file ? (
+            // shown only while its tab is: one file at a time, read again when its tab shows
+            x === activeTab
+            && wsRow && (
+              <FileView
+                client={client}
+                host={wsRow.host.name}
+                ws={wsRow.ws}
+                path={x.file.path}
+                tick={tick}
+                editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)}
+                close={() => closeTab(x.id)}
+                note={x.file.art?.note}
+                url={x.file.art?.url}
+                comment={x.file.art && artComment(x.file.art)}
+                artifact={!!x.file.art}
+              />
+            )
+          ) : x.view ? (
             <ViewPane
               client={client}
               v={x.view}

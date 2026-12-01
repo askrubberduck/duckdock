@@ -6,7 +6,6 @@ import { loadPrs, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, WorkspaceStatus, PullRequest, ScriptState, WorkspacePort } from '../../protocol.ts'
 import type { TicketList } from '../../tickets-shared.ts'
-import type { LinkActs } from '../acts/links.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { useChanges, Confirm } from '../changes.tsx'
 import { Side, scriptTitle, type useDock } from '../dock.tsx'
@@ -24,7 +23,6 @@ import { Boundary, IconButton } from '../ui/ui.tsx'
 export type SidePaneModel = {
   client: Client
   panel: PanelTab
-  artifact: string | null
   rightOpen: boolean
   phone: boolean
   tick: number
@@ -50,8 +48,7 @@ export type SidePaneModel = {
 export type SidePaneActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   setPanel: Dispatch<SetStateAction<PanelTab>>
-  setArtifact: (path: string | null) => void
-  artComment: NonNullable<ComponentProps<typeof Panel>['comment']>
+  openFile: ComponentProps<typeof Panel>['openFile']
   closeSide: () => void
   setTick: Dispatch<SetStateAction<number>>
   call: Client['call']
@@ -60,7 +57,6 @@ export type SidePaneActions = {
   archiveWs: WorkspaceActs['archiveWs']
   confirm: Confirm
   showChanges: ShowChanges
-  openEditor: LinkActs['openEditor']
   fileMenu: FileMenus['fileMenu']
   cmd: (id: string) => Cmd
   menuOn: MenuOn
@@ -71,7 +67,6 @@ export const sidePane = (
   {
     client,
     panel,
-    artifact,
     rightOpen,
     phone,
     tick,
@@ -97,8 +92,7 @@ export const sidePane = (
   {
     setOverlay,
     setPanel,
-    setArtifact,
-    artComment,
+    openFile,
     closeSide,
     setTick,
     call,
@@ -107,7 +101,6 @@ export const sidePane = (
     archiveWs,
     confirm,
     showChanges,
-    openEditor,
     fileMenu,
     cmd,
     menuOn,
@@ -175,11 +168,8 @@ export const sidePane = (
               tick={tick}
               tab={panel}
               setTab={setPanel}
-              artifact={artifact}
-              setArtifact={setArtifact}
-              comment={artComment}
+              openFile={openFile}
               git={!!project?.git}
-              editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)}
               confirm={confirm}
               st={wst}
               stErr={wstErr}
