@@ -560,7 +560,8 @@ function App({ client }: { client: Client }) {
   })
   // A file or an artifact of the workspace (the panel's lists, a transcript card) in a main-area tab; a phone's drawer
   // hides the main area, so it closes.
-  const openWsFile = (f: TabFile) => wsRow && (openFile(wsRow.host.name, wsRow.ws.id, f), phone && drawers.close())
+  const openWsFile = (f: TabFile, pin?: boolean) =>
+    wsRow && (openFile(wsRow.host.name, wsRow.ws.id, f, pin), phone && drawers.close())
   useEffect(() => followOps(client, opSteps), [client]) // its steps hold refs and setters only: the first render's do
   // The update waited for (the offer's When they go quiet): installed once no chat works.
   const update = hostBrowsing().update

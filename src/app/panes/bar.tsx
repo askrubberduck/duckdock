@@ -204,7 +204,7 @@ export const mainBar = (
               <Tab
                 on={!!activeTab?.file}
                 onClick={() => setView(`t${(files.find((x) => x.id === lastFile) ?? files.at(-1)!).id}`)}
-                close={() => files.forEach((x) => closeTab(x.id))}
+                close={() => closeTab(...files.map((x) => x.id))}
                 aria-label={`${t('panel.tab.files')} ${files.length}`}
                 closeLabel={t('tab.closeFiles')}
                 title={t('panel.tab.files')}

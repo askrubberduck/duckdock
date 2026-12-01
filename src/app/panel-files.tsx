@@ -47,7 +47,7 @@ function TreeView({
 }: {
   t: Tree
   prefix: string
-  open: (path: string) => void
+  open: (path: string, pin?: boolean) => void
   menu: RowMenu
 }) {
   const [shown, setShown] = useState<Set<string>>(new Set())
@@ -98,6 +98,7 @@ function TreeView({
                 role="button"
                 tabIndex={0}
                 onClick={() => open(path)}
+                onDoubleClick={() => open(path, true)}
                 onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && open(path)}
                 {...menu.on(items)}
               >
@@ -116,6 +117,12 @@ function TreeView({
   )
 }
 
+const artFile = (a: Artifact): TabFile => ({
+  path: a.path,
+  title: a.title,
+  art: { note: a.note, url: a.url, session: a.session },
+})
+
 // The chat's documents (workspace.artifacts), newest first; a row opens in the main area (acts/tabs.ts openFile).
 export function Artifacts({
   list,
@@ -124,7 +131,7 @@ export function Artifacts({
 }: {
   list: Artifact[] | null
   threads?: ArtifactThread[] // the workspace's: a row's open count
-  open: (f: TabFile) => void
+  open: (f: TabFile, pin?: boolean) => void
 }) {
   return (
     <div className="art-list">
@@ -159,9 +166,8 @@ export function Artifacts({
               key={a.path}
               className="art-row"
               title={a.note}
-              onClick={() =>
-                open({ path: a.path, title: a.title, art: { note: a.note, url: a.url, session: a.session } })
-              }
+              onClick={() => open(artFile(a))}
+              onDoubleClick={() => open(artFile(a), true)}
             >
               <Icon
                 name="file"
@@ -201,7 +207,7 @@ export function Files({
   host: string
   ws: Workspace
   tick: number
-  open: (f: TabFile) => void
+  open: (f: TabFile, pin?: boolean) => void
   menu: RowMenu
 }) {
   const [list, , , failed] = useLoad(() => client.call(host, 'workspace.files', { id: ws.id }), [host, ws.id, tick])
@@ -216,7 +222,7 @@ export function Files({
         <TreeView
           t={tree(list.files)}
           prefix=""
-          open={(path) => open({ path })}
+          open={(path, pin) => open({ path }, pin)}
           menu={menu}
         />
       )}
