@@ -62,6 +62,9 @@ switch (cmd) {
   case 'mcp': // an agent's duckdock MCP server, started by hostd (src/mcp.ts)
     await (await import('./mcp.ts')).main()
     break
+  case 'browse-keeper': // a browser's proxy port through a host, started by a client (client/browse-keeper.ts)
+    await (await import('./client/browse-keeper.ts')).main(rest)
+    break
   case undefined:
     await import('./tui/main.tsx')
     break

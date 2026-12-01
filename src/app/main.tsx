@@ -75,7 +75,7 @@ import { useWorkspace } from './hooks/use-workspace.ts'
 import { chatMenu, type ChatMenuActions } from './items/chat.tsx'
 import { commandItems } from './items/commands.tsx'
 import { fileMenus } from './items/files.tsx'
-import { switcherItems } from './items/host.tsx'
+import { hostActs as hostActsOf, switcherItems } from './items/host.tsx'
 import { canAddWs } from './items/palette.tsx'
 import { addable, sidebarMenus, type SidebarMenuDeps } from './items/sidebar.tsx'
 import { subchatMenu } from './items/subchats.tsx'
@@ -904,6 +904,7 @@ function App({ client }: { client: Client }) {
   const sideActions: SideActions = {
     call,
     hostItems,
+    hostBrowser: (h) => hostActsOf(h, hostActs).browser,
     settings: () => settings(),
     palette: (q) => setOverlay({ k: 'palette', q }),
     addProject: () => addProject(),
