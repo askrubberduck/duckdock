@@ -161,7 +161,7 @@ const LIVE_MS = 100,
 type LiveBlock = Out & { kind: LiveKind; parent?: string; end: number; sent: number; fullAt: number; send: () => void }
 const FORK_MS = 30_000 // a native fork that hangs (an app-server that never answers) takes the transcript
 // What Notifications.output carries of a command's output: its last lines, a line redrawn by \r as it shows last.
-export function outputTail(text: string) {
+function outputTail(text: string) {
   const s = text
     .replace(/\r*\n$/, '')
     .split('\n')

@@ -60,6 +60,9 @@ export function killGroup(pid: number, sig: NodeJS.Signals = 'SIGTERM', orElse?:
   }
 }
 
+// A send's promise, marked handled: its failure is reported as events too; the caller may still observe it.
+export const quiet = <T>(p: Promise<T>) => (p.catch(() => {}), p)
+
 // A stream's lines as they come, without their newline; an unterminated last one is dropped.
 export async function* lines(stream: ReadableStream<Uint8Array>) {
   let buf = ''

@@ -142,7 +142,7 @@ export function planSoFar(json: string): string | null | undefined {
 // tool's answer (frame.artifactUrl). The title: the doc's name in the call.
 const CLAUDE_DOC_TOOL = /^mcp__claude_ai_Claude_Docs__(batch|create)$/
 // A batch that edits a doc (container.id, no create) makes none.
-export function claudeDocOf(name: string, input: unknown, output: string): { url: string; title?: string } | null {
+function claudeDocOf(name: string, input: unknown, output: string): { url: string; title?: string } | null {
   const i = input as { container?: { create?: { name?: unknown } }; name?: unknown; title?: unknown } | null
   if (name.endsWith('__batch') && !i?.container?.create) return null
   let url: unknown

@@ -7,7 +7,7 @@ import { join, relative } from 'node:path'
 import { type FileInput, type FileRef, fileNameOk, MAX_FILE_BYTES } from '../protocol.ts'
 import { bytesOf, type TakeBlob } from './images.ts'
 
-export const ATTACHMENTS = '.duckdock/attachments'
+const ATTACHMENTS = '.duckdock/attachments'
 // Decoded and checked, before anything is stored; throws naming the first bad one (1-based).
 export const checkFiles = (v: FileInput[] | undefined, take: TakeBlob): { name: string; buf: Buffer; n?: number }[] =>
   (v ?? []).map((x, i) => ({

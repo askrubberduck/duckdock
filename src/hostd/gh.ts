@@ -36,7 +36,7 @@ export async function gh(
 
 // statusCheckRollup holds CheckRuns (status, conclusion) and StatusContexts (state).
 const FAILED = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'])
-export function checksOf(rollup: GhCheck[] | null | undefined): PullRequest['checks'] {
+function checksOf(rollup: GhCheck[] | null | undefined): PullRequest['checks'] {
   if (!rollup?.length) return null
   const s = rollup.map((c) => c.state ?? (c.status && c.status !== 'COMPLETED' ? 'PENDING' : (c.conclusion ?? '')))
   if (s.some((x) => FAILED.has(x))) return 'fail'

@@ -115,4 +115,3 @@ export function createHubFeed(o: {
     },
   }
 }
-export type HubFeed = ReturnType<typeof createHubFeed>

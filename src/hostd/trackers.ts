@@ -30,7 +30,7 @@ import type { Once } from './once.ts'
 import type { Settings } from './settings.ts'
 
 // The task-list comment: a count, then a line per item (Unicode marks: Jira's plain ADF would show "- [x]" as is).
-export function todosText(items: TodoItem[]): string {
+function todosText(items: TodoItem[]): string {
   const done = items.filter((x) => x.status === 'done').length
   const marks = { done: '☑', active: '◐', pending: '☐' }
   return [
