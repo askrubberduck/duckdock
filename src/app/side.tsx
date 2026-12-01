@@ -238,6 +238,7 @@ type Placed = { h: HostState; p: Project; w: Workspace }
 export interface SideActions {
   call: Client['call']
   hostItems: () => MenuItems
+  hostBrowser: (h: HostState) => (() => unknown) | undefined // the host's Open a browser (items/host.tsx hostActs)
   settings: () => void
   palette: (q: string) => void
   addProject: () => void
@@ -334,6 +335,7 @@ export function Sidebar({
   const {
     call,
     hostItems,
+    hostBrowser,
     settings,
     palette,
     addProject,
@@ -378,6 +380,7 @@ export function Sidebar({
     factory,
     board,
   } = a
+  const browse = curH && hostBrowser(curH) // none: local, or a paired device (as the host menu)
   const [over, setOver] = useState<string | null>(null) // a workspace is dragged; the drop target under it ("" none)
   // HTML5 drag and drop: a workspace row or pin onto pinned, a group, + new group or a project (back to its own).
   const DND = 'application/x-duckdock-ws'
@@ -686,6 +689,14 @@ export function Sidebar({
         </MenuButton>
         <span className="grow" />
         {curH && <ProcsButton h={curH} />}
+        {browse && (
+          <IconButton
+            icon="globe"
+            label={t('menu.hostBrowser')}
+            disabled={!curH?.connected}
+            onClick={browse}
+          />
+        )}
         <IconButton
           icon="settings"
           label={`${t('cmd.settings')} (${kbd(',')})`}

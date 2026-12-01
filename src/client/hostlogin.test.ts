@@ -467,13 +467,26 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
       for (const f of ['browser.args', 'browser.pid', 'tunnels']) rmSync(join(dir, f), { force: true })
       await hostBrowse('box', 'http://127.0.0.1:1/page', browser)
       const ta = lines('tunnel.args'),
-        port = ta[ta.indexOf('-D') + 1]!.slice(10)
-      expect(ta.slice(-6)).toEqual(['-N', '-D', `127.0.0.1:${port}`, '-o', 'ExitOnForwardFailure=yes', 'box'])
+        inner = ta[ta.indexOf('-D') + 1]!.slice(10)
+      expect(ta.slice(-10)).toEqual([
+        '-N',
+        '-D',
+        `127.0.0.1:${inner}`,
+        '-o',
+        'ExitOnForwardFailure=yes',
+        '-o',
+        'ServerAliveInterval=15',
+        '-o',
+        'ServerAliveCountMax=2',
+        'box',
+      ])
       await until(() => has('browser.pid'), 5000, 'the browser')
       const ba = lines('browser.args'),
-        profile = ba[0]!.replace('--user-data-dir=', '')
-      expect(ba).toContain(`--proxy-server=socks5://127.0.0.1:${port}`)
-      expect(ba.at(-1)).toBe('http://127.0.0.1:1/page')
+        profile = ba[0]!.replace('--user-data-dir=', ''),
+        port = portOf(ba.find((a) => a.startsWith('--proxy-server='))!)
+      expect(port).not.toBe(inner) // the keeper's own port, the tunnel behind it
+      expect(await via(port)).toBe('box')
+      expect(ba.slice(-2)).toEqual(['--window-name=box', 'http://127.0.0.1:1/page'])
       const first = Number(lines('browser.pid')[0])
       await hostBrowse('box', 'http://127.0.0.1:1/second', browser) // the same tunnel and profile, a tab (no --new-window)
       await until(() => lines('browser.args').at(-1) === 'http://127.0.0.1:1/second', 5000, 'the second link')
@@ -1105,8 +1118,19 @@ const tunnel = sh(
   `printf '%s\\n' "$@" > "${dir}/tunnel.args"\necho $$ > "${dir}/tunnel.pid"
 while [ $# -gt 0 ]; do [ "$1" = -D ] && p=\${2#*:}; h=$1; shift; done
 echo "$h $p" >> "${dir}/tunnels"
-exec "${process.execPath}" -e "Bun.listen({ hostname: '127.0.0.1', port: $p, socket: { data() {} } }); setTimeout(() => process.exit(), 60e3)"`,
+exec "${process.execPath}" -e "Bun.listen({ hostname: '127.0.0.1', port: $p, socket: { open(s) { s.write('$h') }, data() {} } }); console.error('debug1: Local forwarding listening on 127.0.0.1 port $p.'); setTimeout(() => process.exit(), 60e3)"`,
 )
+// The host a browser's proxy port reaches now (the tunnel stand-in writes it), '' when the port closes the connection.
+const via = (port: number | string) =>
+  new Promise<string>((res) => {
+    let got = ''
+    void Bun.connect({
+      hostname: '127.0.0.1',
+      port: Number(port),
+      socket: { data: (s, b) => void ((got += b.toString()), s.end()), close: () => res(got), error: () => res(got) },
+    }).catch(() => res('refused'))
+  })
+const portOf = (proxy: string) => proxy.slice(proxy.lastIndexOf(':') + 1)
 // Browser stand-in that takes a second to die on SIGTERM.
 const slow = chromish('slow-browser', 'sleep 1;')
 const OPEN = (u: string) => `\x1b]1337;DuckdockOpen=${u}\x07`
@@ -1183,10 +1207,9 @@ test('browser profiles: the one prefs.json picks; per host, shared and once prof
         5000,
         'the last start',
       )
-      // two's may be replaced before it shows (three's restart); whatever shows is on its own host's tunnel.
-      for (const h of ['one', 'two', 'three'])
-        if (h !== 'two' || proxyFor('http://127.0.0.1:1/two'))
-          expect([h, proxyFor(`http://127.0.0.1:1/${h}`)]).toEqual([h, tunnelOf(h)])
+      // the one left (three's) reaches its own host; the ones before it are gone with their keepers.
+      expect(await via(portOf(proxyFor('http://127.0.0.1:1/three')!))).toBe('three')
+      expect(await via(portOf(proxyFor('http://127.0.0.1:1/one')!))).toBe('refused')
       const starts = launches().filter((l) => l[0] === 'start')
       expect(starts.map((l) => l.slice(4).join(' '))).toEqual(
         Array(starts.length).fill('{"net":{"network_prediction_options":2}}'),
@@ -1225,7 +1248,7 @@ test('browser profiles: the one prefs.json picks; per host, shared and once prof
       symlinkSync(`${hostname()}-${stale.pid}`, join(profile, 'SingletonLock'))
       await hostBrowse('box', 'http://127.0.0.1:1/new', b)
       await until(() => proxyFor('http://127.0.0.1:1/new') !== undefined, 5000, 'the link')
-      expect(proxyFor('http://127.0.0.1:1/new')).toBe(tunnelOf('box'))
+      expect(await via(portOf(proxyFor('http://127.0.0.1:1/new')!))).toBe('box')
       expect(alive(stale.pid)).toBe(false)
       await endLogins()
       resetLoginsForTests()
@@ -1270,6 +1293,61 @@ test('browser profiles: the one prefs.json picks; per host, shared and once prof
     })
   }
 }, 125000)
+test('fail closed: a tunnel that drops leaves the port owned and closing connections, comes back on its own; a client after adopts the browser', async () => {
+  await kept(async (home) => {
+    const b = fake(browser.exe, 'host')
+    await hostBrowse('box', 'http://127.0.0.1:1/a', b)
+    await until(() => !!started('http://127.0.0.1:1/a'), 5000, 'browser')
+    const pid = Number(started('http://127.0.0.1:1/a')![1]),
+      port = portOf(proxyFor('http://127.0.0.1:1/a')!)
+    expect(await via(port)).toBe('box')
+    process.kill(Number(lines('tunnel.pid')[0])) // the network drops
+    await until(async () => (await via(port)) === '', 3000, 'connections closed')
+    // the port stays the keeper's: nothing else can take it while the browser names it
+    expect(() => Bun.listen({ hostname: '127.0.0.1', port: Number(port), socket: { data() {} } })).toThrow()
+    await until(async () => (await via(port)) === 'box', 5000, 'the tunnel back')
+    expect(alive(pid)).toBe(true)
+    // a keeper that exits (but by SIGKILL) takes its browser with it first: no browser outlives its port's owner
+    const boxKeeper = Number(
+      readFileSync(join(home, '.duckdock', 'browser', 'fake', 'h-box', 'duckdock-keeper'), 'utf8').split(' ')[0],
+    )
+    process.kill(boxKeeper)
+    await until(() => !alive(pid), 5000, 'the browser stopped by its keeper')
+
+    // a client that exited (an update, a TUI quit) left a kept browser and its keeper; the next one adopts them
+    // As a real browser shows in ps: its executable, then its flags (the fake itself is "/bin/sh <exe> ...").
+    const prof = browserProfile(b, 'two'),
+      keeper = Bun.spawn(
+        [process.execPath, join(import.meta.dir, '../main.ts'), 'browse-keeper', 'two', join(prof, 'duckdock-keeper')],
+        { stdio: ['ignore', 'ignore', 'ignore'], env: process.env },
+      )
+    await until(() => existsSync(join(prof, 'duckdock-keeper')), 20000, 'the keeper')
+    const said = readFileSync(join(prof, 'duckdock-keeper'), 'utf8').split(' ')
+    const held = Bun.spawn(
+      ['/bin/sh', '-c', 'sleep 30 & wait', `--user-data-dir=${prof}`, `--proxy-server=socks5://127.0.0.1:${said[1]}`],
+      { argv0: browser.exe, stdio: ['ignore', 'ignore', 'ignore'] },
+    )
+    symlinkSync(`${hostname()}-${held.pid}`, join(prof, 'SingletonLock'))
+    const tunnels = lines('tunnels').length
+    await hostBrowse('two', 'http://127.0.0.1:1/c', b)
+    await until(() => launches().some((l) => l[2] === 'http://127.0.0.1:1/c'), 5000, 'the link')
+    expect(
+      launches()
+        .find((l) => l[2] === 'http://127.0.0.1:1/c')
+        ?.slice(0, 2),
+    ).toEqual(['fwd', String(held.pid)])
+    expect(lines('tunnels').length).toBe(tunnels) // no second keeper
+    expect(await via(said[1]!)).toBe('two')
+
+    // its keeper gone: the next link stops that browser and starts one on a keeper of its own
+    keeper.kill('SIGKILL')
+    await exitOf(keeper)
+    await hostBrowse('two', 'http://127.0.0.1:1/d', b)
+    await until(() => !!started('http://127.0.0.1:1/d'), 5000, 'a fresh browser')
+    expect(alive(held.pid)).toBe(false)
+    expect(await via(portOf(proxyFor('http://127.0.0.1:1/d')!))).toBe('two')
+  })
+}, 60000)
 // Kept-profile tests: a temp HOME, the tunnel stand-in for ssh, launches and tunnels from scratch; everything ended after.
 async function kept(fn: (home: string) => Promise<void>) {
   const was = { HOME: process.env.HOME, ssh: process.env.DUCKDOCK_SSH },
@@ -1282,6 +1360,12 @@ async function kept(fn: (home: string) => Promise<void>) {
   } finally {
     await endLogins()
     resetLoginsForTests()
+    // a kept profile's browser and keeper outlive the client: this test's, by its temp HOME in their command lines
+    for (const l of Bun.spawnSync(['ps', '-Ao', 'pid=,args=']).stdout.toString().split('\n'))
+      if (l.includes(home))
+        try {
+          process.kill(Number(l.trim().split(' ')[0]))
+        } catch {}
     process.env.HOME = was.HOME
     process.env.DUCKDOCK_SSH = was.ssh
   }
@@ -1294,9 +1378,3 @@ const proxyFor = (url: string) => {
   const l = launches().find((x) => x[3] === url || (x[0] === 'fwd' && x[2] === url))
   return !l ? undefined : l[0] === 'start' ? l[2] : proxyOf(l[1]!)
 }
-const tunnelOf = (host: string) =>
-  `socks5://127.0.0.1:${
-    lines('tunnels')
-      .findLast((l) => l.startsWith(`${host} `))!
-      .split(' ')[1]
-  }`
