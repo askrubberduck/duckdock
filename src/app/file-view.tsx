@@ -1,0 +1,181 @@
+/** @jsxImportSource react */
+import { useEffect, useRef, useState } from 'react'
+
+import { readThreads, threadsOn, watchFile } from '../client/artifacts.ts'
+import { artQuote } from '../client/quotes.ts'
+import { notifyError } from '../client/store.ts'
+import type { Client } from '../client/types.ts'
+import { locale, t } from '../i18n/index.ts'
+import { type ArtifactThread, type SessionId, byteType, type FileContent, type Workspace } from '../protocol.ts'
+import { OriginalLink } from './markdown.tsx'
+import { ReplyBox, type QuoteActs, SelPop } from './sel-pop.tsx'
+import { isRemote } from './tauri.ts'
+import { type ThreadActs, Threads } from './threads.tsx'
+import { Icon } from './ui/icons.tsx'
+import { Seg } from './ui/menu.tsx'
+import { Empty } from './ui/ui.tsx'
+import { hasSource, Viewer } from './viewer.tsx'
+
+const bytes = (n: number) =>
+  new Intl.NumberFormat(locale(), { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(n)
+
+// One file of the workspace by its type (viewer.tsx): md rendered or its source, html in a sandbox, pdf and images
+// from their bytes. back: to the list it came from, labelled so; note: the agent's words on it, above it.
+export function FileView({
+  client,
+  host,
+  ws,
+  path,
+  tick,
+  editor,
+  back,
+  backLabel,
+  note,
+  url,
+  comment,
+  threads,
+}: {
+  client: Client
+  host: string
+  ws: Workspace
+  path: string
+  tick: number
+  editor: (file?: string) => void
+  back: () => void
+  backLabel: string
+  note?: string
+  url?: string // an artifact's original: its link beside Open
+  comment?: QuoteActs & { session: SessionId } // an artifact's chat (artifacts.html steps 4, 5): a selection, Comment and a new thread go there
+  threads?: ArtifactThread[] // the workspace's (step 5): this file's show under it
+}) {
+  const [file, setFile] = useState<FileContent | null>(null)
+  const [commenting, setCommenting] = useState(false)
+  const view = useRef<HTMLDivElement>(null)
+  // a thread's call; the threads read again at once (its own note need not wait for an event)
+  const said = (r: Promise<unknown>) =>
+    r.then(
+      () => (void readThreads(client.call, host, ws.id), true),
+      (e) => (notifyError(e), false),
+    )
+  const newThread = (quote: string | undefined, text: string) =>
+    said(
+      client.call(host, 'artifact.comment', {
+        id: ws.id,
+        path,
+        session: comment!.session,
+        ...(quote && { quote: quote.slice(0, 2000) }), // hostd's cap: a longer selection keeps its start
+        text,
+      }),
+    )
+  const tActs: ThreadActs = {
+    note: (thread, text) => said(client.call(host, 'artifact.comment', { id: ws.id, path, thread, text })),
+    resolve: (thread, open) => said(client.call(host, 'artifact.resolve', { thread, open })),
+  }
+  const sel: QuoteActs | undefined = comment && {
+    ...(comment.add && { add: (s: string) => comment.add!(artQuote(path, s)) }),
+    reply: (s, text) => comment.reply(artQuote(path, s), text),
+    thread: newThread,
+  }
+  const [source, setSource] = useState<'preview' | 'source'>('preview')
+  // A file read whole (a pdf, an image) is not read again on each tick: up to 13 MB of base64 a turn end. Its re-read
+  // keeps the shown file until the new one comes.
+  const whole = !!byteType(path)
+  const [again, setAgain] = useState(0) // the agent changed it (watchFile)
+  useEffect(() => watchFile(client, host, ws.id, path, () => setAgain((n) => n + 1)), [host, ws.id, path])
+  useEffect(() => {
+    let live = true
+    setFile((f) => (f?.path === path ? f : null))
+    client.call(host, 'workspace.read', { id: ws.id, path, ...(whole && { as: 'bytes' as const }) }).then(
+      (r) => live && setFile(r),
+      (e) => live && !again && (back(), notifyError(e)), // mid-edit (a rewrite by rename): the shown one stays
+    )
+    return () => void (live = false)
+  }, [host, ws.id, path, whole ? 0 : tick, again])
+  return (
+    <div className="fileview">
+      <div className="panel-tools">
+        <button
+          className="sm"
+          onClick={back}
+        >
+          <Icon
+            name="arrowLeft"
+            size={12}
+          />{' '}
+          {backLabel}
+        </button>
+        <span
+          className="name mono trunc"
+          title={path}
+        >
+          {path}
+        </span>
+        {hasSource(path) && (
+          <Seg
+            value={source}
+            onChange={setSource}
+            options={[
+              { value: 'preview', label: t('panel.preview') },
+              { value: 'source', label: t('panel.source') },
+            ]}
+          />
+        )}
+        {!isRemote && ( // the Mac's editor
+          <button
+            className="sm"
+            title={t('panel.openTip')}
+            onClick={() => editor(path)}
+          >
+            {t('panel.open')}
+          </button>
+        )}
+        {comment && (
+          <button
+            className="sm"
+            onClick={() => setCommenting(true)}
+          >
+            {t('panel.comment')}
+          </button>
+        )}
+        {url && <OriginalLink url={url} />}
+      </div>
+      {commenting && comment && (
+        <ReplyBox
+          quote={path}
+          send={(text) => newThread(undefined, text)} // step 5: a thread on the whole file
+          close={() => setCommenting(false)}
+          style={{ position: 'relative', width: 'auto', margin: 'var(--sp-2)' }}
+        />
+      )}
+      {note && <div className="art-note">{note}</div>}
+      {!file ? (
+        <Empty>{t('common.loading')}</Empty>
+      ) : file.binary && file.data === undefined ? (
+        <Empty>{t('panel.binary', { size: bytes(file.size) })}</Empty>
+      ) : (
+        <>
+          {file.truncated && <div className="banner warn flat">{t('panel.truncated', { size: bytes(file.size) })}</div>}
+          <div
+            ref={view}
+            className="viewer-wrap"
+          >
+            <Viewer
+              file={file}
+              source={source === 'source'}
+            />
+          </div>
+          {sel && (
+            <SelPop
+              root={view}
+              acts={sel}
+            />
+          )}
+          <Threads
+            list={threadsOn(threads, path)}
+            acts={tActs}
+          />
+        </>
+      )}
+    </div>
+  )
+}
