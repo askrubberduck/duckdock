@@ -29,7 +29,7 @@ import { C } from '../views.tsx'
 import { kitPlugItems, kitToolsItems } from './kit-sec.ts'
 import type { Item, Pop, Run, SetPop } from './pop.ts'
 
-export type KitEditModel = { kit: LibraryKit; show: KitShow; d: KitDraft; lib: LibraryKit[] }
+type KitEditModel = { kit: LibraryKit; show: KitShow; d: KitDraft; lib: LibraryKit[] }
 export type KitEditDeps = {
   hosts: () => string[] // the hosts a capture may come from (captureHosts)
   capturable: (host: string, agent: AgentKind) => Promise<Partial<Picks> & { dir?: string }>
@@ -393,11 +393,7 @@ export function kitPartsItems({ kit, show, d, lib }: KitEditModel, a: Omit<Acts,
 }
 
 // A check per name, a check per group (all or none); the last row adds what is checked. esc: back, nothing added.
-export function openKitPick(
-  names: Partial<Picks>,
-  sel: Picks,
-  x: { setPop: SetPop; title: string; add: (p: Picks) => void },
-) {
+function openKitPick(names: Partial<Picks>, sel: Picks, x: { setPop: SetPop; title: string; add: (p: Picks) => void }) {
   const again = (s: Picks) =>
     x.setPop((p) => {
       const rows = kitPickItems(names, s, { again, add: x.add })

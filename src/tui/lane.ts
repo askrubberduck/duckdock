@@ -64,7 +64,7 @@ export const writesDoc = (ws: FactoryWrite[], off: number[]) =>
 export const optionLine = (o: AskOption, k: number) =>
   `${k + 1}. ${o.label}${o.description ? ` — ${o.description}` : ''}`
 
-export type Tone = 'text' | Role
+type Tone = 'text' | Role
 export type Seg = [string, Tone?]
 export type Line = Seg[]
 // c: the key's card (work.ts), a bare one off the board; i, log: its factory item and its host's journal; kids: a
@@ -116,7 +116,7 @@ const when = (ms?: number) =>
     : ''
 
 // The needs-you bar's keys, by need (main.tsx binds them): the key, its word.
-export const NEED_KEYS: Record<NeedKind, [string, string][]> = {
+const NEED_KEYS: Record<NeedKind, [string, string][]> = {
   asking: [['a', 'factory.answer']],
   dispute: [
     ['k', 'factory.keep'],

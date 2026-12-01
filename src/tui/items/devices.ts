@@ -16,7 +16,7 @@ export type DevicesModel = {
   remotePanel: ReturnType<typeof panel>
   now: number // the time the rows are built
 }
-export type DevicesActions = {
+type DevicesActions = {
   clock: () => number // the time a popup opens once a pairing is made
   setPop: SetPop
   setAccess: (s: RemoteStatus | string) => void

@@ -6,7 +6,7 @@ import { ticketSpans } from '../client/ticket-links.ts'
 // MarkdownRenderable's own table rules every row and has no cell padding; ```diff has no grammar. Both are drawn
 // here as one text block: a table Claude Code style (padded cells, a rule under the bold header only), a diff
 // fence with +/- lines coloured.
-export interface MdColors {
+interface MdColors {
   text: string
   dim: string
   ok: string
@@ -43,7 +43,7 @@ const width = (cs: TextChunk[]) => Bun.stringWidth(cs.map((c) => c.text).join(''
 
 const lines = (ls: TextChunk[][], c: MdColors) => ls.flatMap((l, i) => (i ? [chunk('\n', c.text), ...l] : l))
 
-export function tableText(cells: TextChunk[][][], align: (string | null)[], c: MdColors): TextChunk[] {
+function tableText(cells: TextChunk[][][], align: (string | null)[], c: MdColors): TextChunk[] {
   // A ragged row pads to the widest row's column count.
   const n = Math.max(...cells.map((r) => r.length))
   cells = cells.map((r) => Array.from({ length: n }, (_, j) => r[j] ?? []))
@@ -68,7 +68,7 @@ export function tableText(cells: TextChunk[][][], align: (string | null)[], c: M
   )
 }
 
-export function diffText(code: string, c: MdColors): TextChunk[] {
+function diffText(code: string, c: MdColors): TextChunk[] {
   return lines(
     code
       .split('\n')

@@ -8,7 +8,7 @@ import type { Cell } from './pop.ts'
 
 // What the TUI's panel adds to the inspector's sections: the project's goal, where it runs (project · host), when it
 // came in, where it stands (doing) and whether that waits for the human (the ` ! ` footer).
-export type InspectHead = { goal?: string; where?: string; came?: number; doing?: string; needs?: boolean }
+type InspectHead = { goal?: string; where?: string; came?: number; doing?: string; needs?: boolean }
 // The inspector (client/inspect.ts) as coloured lines w wide: a section's label in its column, its rows beside it,
 // one a line; a scale of facts and the criteria as many on a line as fit; its builder → its inspector (read-only); the
 // path's matter under its steps: ◆ its subject · verdict «its text», then its rungs, numbered (1 decide, 2 product,

@@ -33,7 +33,7 @@ export const FACT_FG = { ok: C.ok, accent: C.accentText, err: C.err, dim: C.fain
 // watchPass) between the cells it falls between; a shadow answer (not admitted) a ghost, ▓ ░ and ┆. Its colour: ok at
 // its pass and up, else warn; a shadow faint. at: it fills from then (FILL_MS), the cells past the mark after it.
 const EIGHTH = '▏▎▍▌▋▊▉█'
-export function decisionBar(p: number, admitted: boolean, pass: number, at?: number): Cell[] {
+function decisionBar(p: number, admitted: boolean, pass: number, at?: number): Cell[] {
   const v = Math.max(0, (p - 0.5) / 0.1),
     fg = !admitted ? C.faint : p >= pass ? C.ok : C.warn,
     mark = Math.max(0, Math.min(5, Math.round((pass - 0.5) / 0.1)))
@@ -79,7 +79,7 @@ const answerMark = (q: string, v: string | null): Cell => {
 // product's «verdict» and reason, or … while it decides; the watch, its answer, bar and p → its outcome; the human's,
 // … while it waits for them, or their answer. typeAt: when a decision came (motion.ts decide), the bars fill one
 // after another, 150 ms apart.
-export type Rung = { kind: 'decide' | 'product' | 'watch' | 'human'; cells: Cell[] }
+type Rung = { kind: 'decide' | 'product' | 'watch' | 'human'; cells: Cell[] }
 export function stageRungs(
   s: ReturnType<typeof stagesOf>,
   c: FactorySettings | undefined,

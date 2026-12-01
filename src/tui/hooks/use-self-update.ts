@@ -24,4 +24,3 @@ export function useSelfUpdate({ selfUpdate: install, away }: Pick<Away, 'selfUpd
     })
   return { update, check }
 }
-export type SelfUpdates = ReturnType<typeof useSelfUpdate>

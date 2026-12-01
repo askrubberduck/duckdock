@@ -439,7 +439,7 @@ export interface Extra {
   noteFg?: string
   click: () => void
 }
-export const extraText = (x: Extra) => ` ${x.label}${x.note ? ` ${x.note}` : ''} `
+const extraText = (x: Extra) => ` ${x.label}${x.note ? ` ${x.note}` : ''} `
 export function Tabs({
   h,
   keys,

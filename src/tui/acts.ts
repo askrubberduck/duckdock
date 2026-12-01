@@ -10,7 +10,7 @@ import { type NavActs } from './acts-nav.ts'
 import { type WsActs } from './acts-ws.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Changes } from './hooks/use-changes.ts'
-import { type FactorySettings } from './hooks/use-factory-settings.ts'
+import { type FactorySettingsHook } from './hooks/use-factory-settings.ts'
 import { type HostInfo } from './hooks/use-host-info.ts'
 import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
@@ -49,7 +49,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'setProcs'
   >
   & Pick<Away, 'install' | 'login' | 'logout' | 'selfUpdate' | 'signing'>
-  & Pick<FactorySettings, 'openFacSettings'>
+  & Pick<FactorySettingsHook, 'openFacSettings'>
   & Pick<Ver, 'update'>
   & Pick<VerActs, 'check'> & {
     call: Client['call']

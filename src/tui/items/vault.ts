@@ -5,7 +5,7 @@ import type { Result, VaultEntry, VaultHostState } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
 
-export type VaultModel = {
+type VaultModel = {
   source: string
   v: Result<'vault.list'> | undefined
   st: Record<string, VaultHostState>
@@ -13,7 +13,7 @@ export type VaultModel = {
   env: Record<string, Record<string, string>> // each connected host's variables (its layer's env)
   lab: boolean // the "vault" lab: off, no vault rows
 }
-export type VaultActions = {
+type VaultActions = {
   setEnv: (host: string, key: string, value: string | null) => Promise<unknown> // null: removed
   addSecret: (line: string) => Promise<unknown>
   addFile: (line: string) => Promise<unknown>

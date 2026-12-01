@@ -16,13 +16,13 @@ import type { HostKit, KitConflict, KitReview, LibraryKit, Result } from '../../
 import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
 
-export type KitsModel = {
+type KitsModel = {
   source: string // the kits' source (kitSource)
   lib: Result<'kit.list'> | undefined
   have: Record<string, HostKit[]>
   hosts: HostState[]
 }
-export type KitsActions = {
+type KitsActions = {
   assign: (name: string, hosts: 'all' | string[] | null) => Promise<unknown>
   remove: (name: string) => Promise<unknown>
   resolve: (host: string, name: string, c: KitConflict, take: 'take' | 'keep') => Promise<unknown>
