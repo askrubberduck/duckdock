@@ -15,7 +15,7 @@ import {
   type CodexUsage,
 } from '../external-schema.ts'
 import { longContext } from '../hostd/prices.ts'
-import { exitOf, killGroup } from '../hostd/proc.ts'
+import { exitOf, killGroup, quiet } from '../hostd/proc.ts'
 import {
   type AdapterEvent,
   type AdapterFactory,
@@ -516,8 +516,6 @@ export const codexModels = (ms: CodexModel[]): ModelInfo[] =>
     ...(fastTier(m) && { fast: fastTier(m)! }),
   }))
 // Fast mode is a service tier other than the model's default one ("priority").
-// A send's promise, marked handled: its failure is reported as events too; the caller may still observe it.
-const quiet = <T>(p: Promise<T>) => (p.catch(() => {}), p)
 const fastTier = (m: CodexModel) => m.serviceTiers?.find((t) => t.id !== m.defaultServiceTier)?.id
 // configure's turn/start overrides. turn/start has no "back to default": a default model, effort or tier is
 // looked up in the catalog; fast off sends the model's default tier (null when it has none, which clears it).

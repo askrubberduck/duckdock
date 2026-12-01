@@ -35,7 +35,6 @@ import {
 import { isDoc, notReady, unready } from './factory-policy.ts'
 import { sqlIn, table } from './schema.ts'
 
-// A constant list (states, outcomes) as SQL's IN list: never input.
 // A journal row's matter: its item's run, subject, ask and criterion (journalSince's decision).
 const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' || criterion"
 
@@ -1955,4 +1954,3 @@ export function createFactoryStore(conn: Database) {
         .run(n, agree, at, row),
   }
 }
-export type FactoryStore = ReturnType<typeof createFactoryStore>

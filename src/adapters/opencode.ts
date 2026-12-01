@@ -17,7 +17,7 @@ import {
   type OpenrouterKey,
 } from '../external-schema.ts'
 // One `opencode serve` (v2) per session, bound to loopback with a random Basic-auth password; JSON under /api + SSE.
-import { exitOf, runFile } from '../hostd/proc.ts'
+import { exitOf, quiet, runFile } from '../hostd/proc.ts'
 import {
   isV1,
   MCP_READ_TOOLS,
@@ -99,8 +99,8 @@ const fieldsOf = (f: { fields: OcFormField[] }) =>
             : (x.options?.find((o) => o.label === s)?.value ?? s),
     }
   })
-export const formQuestions = (f: { fields: OcFormField[] }): Question[] => fieldsOf(f).map(fieldQuestion)
-export const formAnswer = (f: { fields: OcFormField[] }, answers: string[][]) => fieldContent(fieldsOf(f), answers)
+const formQuestions = (f: { fields: OcFormField[] }): Question[] => fieldsOf(f).map(fieldQuestion)
+const formAnswer = (f: { fields: OcFormField[] }, answers: string[][]) => fieldContent(fieldsOf(f), answers)
 // duckdock's MCP server as a config layer (OPENCODE_CONFIG_CONTENT, merged over the user's config files), added to
 // one the env already has; one that is not a JSON object is left alone, without it.
 export function opencodeEnv(
@@ -1172,8 +1172,6 @@ async function start(opts: AdapterStart): Promise<Adapter> {
 
 // opencode's serve, as the adapter runs it: the session (404: none) and its messages, oldest first, a page at a time.
 // Shell runs, synthetic and system messages are skipped.
-// A send's promise, marked handled: its failure is reported as events too; the caller may still observe it.
-const quiet = <T>(p: Promise<T>) => (p.catch(() => {}), p)
 const CANCELLED = Symbol('cancelled') // prompt's: an interrupt came first, nothing was sent
 const PAGE = 200 // the most the endpoint gives at once
 async function opencodeSession(

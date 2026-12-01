@@ -105,7 +105,7 @@ export async function word(
 
 // env: the host layers' env and binary of an agent (never a repo's); secret: a host secret;
 // typesafe: the host's (HostSettings.typesafe); used: each typesafe call's model, tokens and dollars (its usage row).
-export type BackendEnv = {
+type BackendEnv = {
   env: (a: 'claude') => { env: Record<string, string>; binary?: string }
   secret: (name: string) => string | undefined
   cwd: string

@@ -56,7 +56,7 @@ export function chatSearchTables(db: Database) {
 // The typed words, each quoted (FTS5's own syntax never reaches it), all of them needed, the last a prefix too (a word
 // still being typed). null: no word.
 const wordsOf = (q: string) => q.toLowerCase().match(/[\p{L}\p{N}]+/gu)
-export function matchOf(q: string) {
+function matchOf(q: string) {
   const ws = wordsOf(q)
   if (!ws) return null
   return ws.map((w, i) => (i === ws.length - 1 ? `("${w}" OR "${w}"*)` : `"${w}"`)).join(' AND ')

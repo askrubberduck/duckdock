@@ -31,7 +31,7 @@ export const kill = (pid: number) => {
 // say: the op's log; lines: what to redact from it; group: the run's process groups, for a stop to kill. pty: run it
 // in a pseudo-terminal, an installer's question to ask (a KitAsk and write, its answer's way in; null: it goes on);
 // password: sudo asked for one, and the run was killed.
-export type ExecOpts = {
+type ExecOpts = {
   cwd: string
   env: Record<string, string>
   ms: number

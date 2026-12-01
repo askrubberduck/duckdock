@@ -82,4 +82,3 @@ export function createThreadStore(raw: Database) {
     },
   }
 }
-export type ThreadStore = ReturnType<typeof createThreadStore>

@@ -99,7 +99,7 @@ export function reviewState(events: SessionEvent[], dir: string, tool: string, i
 // The reviewer's answer, or why it gave none: a call too long, an unclear answer, a failed call, or none within ms.
 // asker: given stopped, true once the deadline passed, so a question not yet asked is not, and signal, aborted then, so
 // a call under way stops and pays no more.
-export type Reviewed = Extract<AskReview, { risk: Risk }> & { asked: boolean }
+type Reviewed = Extract<AskReview, { risk: Risk }> & { asked: boolean }
 export async function review(
   state: () => string | null,
   asker: (stopped: () => boolean, signal: AbortSignal) => Asker,

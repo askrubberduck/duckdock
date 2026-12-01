@@ -27,7 +27,7 @@ const MAGIC: Record<ImageMime, (b: Buffer) => boolean> = {
 }
 // The image type its bytes say, if it is one we take.
 export const sniff = (b: Buffer) => IMAGE_MIMES.find((m) => MAGIC[m](b))
-export const B64 = /^[A-Za-z0-9+/]*={0,2}$/
+const B64 = /^[A-Za-z0-9+/]*={0,2}$/
 
 // size bytes of a blob from at, null when size is over max (the blob is removed once the message's attachments are
 // checked, either way); throws when the blob is gone or shorter.

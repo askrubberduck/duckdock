@@ -12,7 +12,7 @@ import { secretRef, type Question } from '../protocol.ts'
 // sets: several may hold the same name (a chat's value, rotated since, and the store's): every value counts. A set of
 // pairs may hold one name many times (a broken secrets.json's strings, settings.ts).
 // ponytail: a 4-character line that is also an ordinary word ("true") is hidden there too; raise the floor if it bites.
-export type SecretSet = Record<string, string> | readonly (readonly [string, string])[]
+type SecretSet = Record<string, string> | readonly (readonly [string, string])[]
 const pairsOf = (s: SecretSet): readonly (readonly [string, string])[] => (Array.isArray(s) ? s : Object.entries(s))
 export function secretLines(...sets: SecretSet[]): [string, string][] {
   return sets.flatMap((secrets) =>

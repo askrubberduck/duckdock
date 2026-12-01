@@ -408,7 +408,6 @@ export function createBoardStore(raw: Database) {
         .run(humanKey(project), Math.max(Date.now(), nextTs(project) - 1)),
   }
 }
-export type BoardStore = ReturnType<typeof createBoardStore>
 
 // A member's posts for its hub (hub.post, DD-236), oldest first, kept till sent on the hub's connection: a post written
 // while the hub is away goes at its next join.

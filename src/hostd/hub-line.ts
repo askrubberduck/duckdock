@@ -38,7 +38,7 @@ import {
 import { table } from './schema.ts'
 
 export type HubCall = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
-export type HubDeps = {
+type HubDeps = {
   raw: Database
   self: () => string // the hub's name, as its members keep it (hub.join)
   call: HubCall
