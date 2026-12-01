@@ -855,12 +855,13 @@ html:has(.settings-screen) :not(.settings-screen, .settings-screen *) {
   justify-content: flex-end;
 }
 
-/* top right, under the bar: at the bottom they covered the dock's terminal input (errors stay until dismissed) */
+/* top right, under the bar: at the bottom they covered the dock's terminal input (errors stay until dismissed); a zoom
+   above 100 % makes the bar taller than the title bar */
 .toasts {
   position: fixed;
   z-index: var(--z-toast);
   right: var(--sp-4);
-  top: calc(var(--titlebar-h) + var(--sp-1));
+  top: calc(max(var(--titlebar-h), var(--h-bar) + var(--sp-2)) + var(--sp-1));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
