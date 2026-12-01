@@ -332,7 +332,7 @@ export function recall(n: number, i: number, up: boolean, row: number, rows: num
 // counts up instead of stacking, unless alone (one with an action of its own: Undo). level omitted: a "✕ " text is an
 // error, anything else info (the TUI's callers and conn.ts's notices still mark errors so). The "✕ " is not part of a
 // notice's text. notify("") does nothing.
-export type NoticeLevel = 'error' | 'info' | 'ok'
+type NoticeLevel = 'error' | 'info' | 'ok'
 export interface Notice {
   id: number
   text: string

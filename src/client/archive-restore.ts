@@ -23,7 +23,7 @@ function files(dir: string, root = dir): string[] {
 }
 
 // The archive's home, refused unless it is the target's.
-export async function archiveCheck(dir: string, call: HostCall) {
+async function archiveCheck(dir: string, call: HostCall) {
   const meta = JSON.parse(readFileSync(join(dir, 'archive.json'), 'utf8')) as ArchiveMeta
   const { home } = await call('host.info', {})
   if (meta.home !== home)

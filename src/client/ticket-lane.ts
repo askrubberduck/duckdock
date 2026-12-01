@@ -55,7 +55,7 @@ export interface Task {
   left: string[]
 }
 // "KEY: title" (tickets.ts draftOf's first line) off a prompt; the rest is the body.
-export function splitPrompt(key: string, prompt: string): { title: string; body: string } {
+function splitPrompt(key: string, prompt: string): { title: string; body: string } {
   const [first = '', ...rest] = prompt.split('\n')
   return {
     title: first.startsWith(`${key}: `) ? first.slice(key.length + 2).trim() : first.trim(),
@@ -150,7 +150,7 @@ export interface Pin {
   blockers: string[]
   need: Need | null
 }
-export function pinOf(
+function pinOf(
   key: string,
   title: string,
   i: FactoryItem | undefined,

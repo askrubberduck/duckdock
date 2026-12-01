@@ -159,7 +159,7 @@ export function applyShelf(s: Shelf, op: Op): Shelf {
 
 // serve → app: state: 1 first on every connection (the advert), then the snapshot once, then deltas against what was
 // sent on that socket. drafts: null for one gone.
-export interface Delta {
+interface Delta {
   seen?: Record<string, number>
   drafts?: Record<string, { text: string; rev: number } | null>
   lost?: Snapshot['lost']

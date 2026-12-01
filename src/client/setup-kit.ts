@@ -141,7 +141,7 @@ export type SetupSelection = {
   plugins?: readonly KitPlugin[]
   commands?: SetupCmds
 }
-export type SetupKit = {
+type SetupKit = {
   items: SetupId[] // what the kit installs, picks and what they pull in
   why: Partial<Record<SetupId, SetupId[]>> // an item not picked: the items that pulled it in
   manifest: KitManifest

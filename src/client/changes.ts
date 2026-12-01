@@ -5,7 +5,7 @@ import type { DiffCommit, DiffStat, Session, SessionId } from '../protocol.ts'
 import { state } from './store.ts'
 import type { Client } from './types.ts'
 
-export type FileStatus = 'A' | 'M' | 'D' | 'R'
+type FileStatus = 'A' | 'M' | 'D' | 'R'
 export interface ChangedFile {
   path: string
   name: string // the last part of path
@@ -104,9 +104,7 @@ export function changedFiles(patch: string, stat: DiffStat[]): ChangedFile[] {
 
 // The files as a folder tree: a folder's subfolders, then its files, by name; a folder holding only one folder is
 // shown with it as one row ("src/app"). i: the file's index in files; path: the folder's whole path.
-export type TreeRow =
-  | { kind: 'dir'; name: string; path: string; depth: number }
-  | { kind: 'file'; i: number; depth: number }
+type TreeRow = { kind: 'dir'; name: string; path: string; depth: number } | { kind: 'file'; i: number; depth: number }
 interface Node {
   dirs: Map<string, Node>
   files: number[]

@@ -42,7 +42,7 @@ export const sshAliases = (config: string) =>
       config.split('\n').flatMap((l) => /^\s*host(?:\s*=\s*|\s+)(.+)$/i.exec(l)?.[1]!.trim().split(/\s+/) ?? []),
     ),
   ].filter((a) => !/[*?!]/.test(a) && validAlias(a))
-export const USER_CONFIG = join(homedir(), '.ssh', 'config')
+const USER_CONFIG = join(homedir(), '.ssh', 'config')
 export const readUser = () => {
   try {
     return readFileSync(USER_CONFIG, 'utf8')

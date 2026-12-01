@@ -43,9 +43,9 @@ export const PHASES = [
   'DONE',
   'FAILED',
 ] as const
-export type Phase = (typeof PHASES)[number]
+type Phase = (typeof PHASES)[number]
 export const CONDS = ['FAIL', 'YOU', 'STOP', 'WAIT'] as const
-export type Cond = (typeof CONDS)[number]
+type Cond = (typeof CONDS)[number]
 export interface Fmt {
   phase: Phase
   cond?: Cond

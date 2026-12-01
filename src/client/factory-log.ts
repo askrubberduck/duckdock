@@ -10,7 +10,7 @@ import { CRITERION_LOOK, FACTORY_LOOK, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH, ty
 type Seg = [string, Role | 'text']
 const word = (s: FactoryState) => t(`factory.state.${s}`)
 
-export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
+function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] } {
   const by = byText(l.by, l.p),
     r = l.reason === 'by the human' && by ? '' : (l.reason ?? '') // the human's move: its by says it
   const tail = (why = r): Seg[] => [
@@ -96,7 +96,7 @@ export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] }
 }
 
 type Line = ReturnType<typeof logLine>
-export function eventLine(e: FactoryEvent): Line {
+function eventLine(e: FactoryEvent): Line {
   const x = e.text ?? '',
     by = byText(e.by, null)
   const segs = ((): Seg[] => {

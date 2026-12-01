@@ -28,7 +28,7 @@ export const PICK_GROUPS: PartGroup[] = ['skills', 'agents', 'commands', 'mcp']
 
 // A kit path's part: a skill is its dir, the rest their files.
 export const partOf = (path: string) => (path.startsWith('skills/') ? path.split('/').slice(0, 2).join('/') : path)
-export const partGroup = (p: string) =>
+const partGroup = (p: string) =>
   p.startsWith('skills/')
     ? 'skills'
     : p.startsWith('agents/')
@@ -62,7 +62,7 @@ export function kitPicks(show: KitShow): Picks {
 export const enc = (s: string) => new TextEncoder().encode(s).toBase64()
 export const dec = (b: string) => new TextDecoder().decode(Uint8Array.fromBase64(b))
 
-export type KitTake = { kit: string; paths: string[]; mcp: string[] }
+type KitTake = { kit: string; paths: string[]; mcp: string[] }
 // A marketplace plugin's skills the kit copies as files (kit.capture's market), by the agent whose marketplaces show it.
 type MarketPick = { agent: AgentKind; marketplace: string; source?: string; plugin: string; skills: string[] }
 export type KitDraft = {

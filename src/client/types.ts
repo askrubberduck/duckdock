@@ -53,7 +53,7 @@ export type RowChange =
 
 // hostd's notifications that a client passes on as they are: conn.ts emits each as a ClientUpdate of its name, serve
 // sends it on (wire.ts FromServe), ws.ts emits it again. A name missing here never reaches a frontend.
-export const PASSTHROUGH = [
+const PASSTHROUGH = [
   'script',
   'scriptExit',
   'output',

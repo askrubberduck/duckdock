@@ -326,7 +326,7 @@ export const verdictCall = (i: Item) =>
 
 // When an item happened: a group's first item, a thread's last (it shows there), a tool row's earliest event (its
 // approval may precede its call).
-export const tsOf = (i: Item | Group | Thread): number =>
+const tsOf = (i: Item | Group | Thread): number =>
   i.k === 'thread'
     ? tsOf(i.items.at(-1)!)
     : i.k === 'group'
@@ -336,7 +336,7 @@ export const tsOf = (i: Item | Group | Thread): number =>
         : i.e.ts
 
 // Where a turn's lane cards begin: its earliest item, as the user message that opens it precedes its turn_start.
-export const turnFrom = (turn: Turn) => Math.min(turn.start, ...turn.items.map(tsOf))
+const turnFrom = (turn: Turn) => Math.min(turn.start, ...turn.items.map(tsOf))
 
 export function foldPreview(g: Group) {
   if (!g.tail) return undefined

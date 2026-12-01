@@ -291,7 +291,7 @@ export const cpWord = (c: { on?: boolean; every?: number } | undefined) =>
 // A host's archive by its last run, both frontends' row status: off, restoring, running, failed (since its last try),
 // no copy for long (stale: connected and its status read), never, else fresh (when). read: its status is known (a
 // hub's member reads it from the hub).
-export type ArchiveState = 'off' | 'restoring' | 'running' | 'failed' | 'stale' | 'never' | 'fresh'
+type ArchiveState = 'off' | 'restoring' | 'running' | 'failed' | 'stale' | 'never' | 'fresh'
 export function archiveLook(
   s: ArchiveSettings | undefined,
   host: string,

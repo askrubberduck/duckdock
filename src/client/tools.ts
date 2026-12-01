@@ -360,7 +360,7 @@ export const lineReplyOf = (o: UserOrigin | undefined) =>
   o?.kind === 'factory' && o.reply ? { ...o.reply, text: o.body } : undefined
 
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
-export interface DiffLine {
+interface DiffLine {
   k: '+' | '-' | ' '
   n: number
   s: string
@@ -615,7 +615,7 @@ export function askWhat(input: unknown) {
 
 export { implementPlan, planComment, planOf } from '../protocol.ts'
 // A plan's steps: its top-level numbered items, else its top-level bullets.
-export const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.match(/^[-*+]\s/gm)?.length ?? 0
+const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.match(/^[-*+]\s/gm)?.length ?? 0
 // A plan block's head: "Plan · 3 steps", once answered with its outcome: "· approved" (this chat runs it), "· handed
 // off" (the chat of the approval_resolved's to runs it) or "· denied".
 export function planHead(plan: string, ans?: { decision: ApprovalDecision; to?: SessionId; by?: string }) {

@@ -25,7 +25,7 @@ export const withReply = (reply: string | undefined, text: string) =>
 
 // The text cut into plain parts and quotes: a run of lines that start with ">" is one quote, its markers gone.
 // The blank line after a quote stays out of the next part.
-export type QuoteSeg = string | { quote: string }
+type QuoteSeg = string | { quote: string }
 export function quoteSegs(text: string): QuoteSeg[] {
   const out: QuoteSeg[] = [],
     plain: string[] = [],

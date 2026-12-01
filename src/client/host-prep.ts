@@ -5,7 +5,7 @@ import { quote } from '../shell-words.ts'
 import script from './host-prep.sh' with { type: 'text' }
 
 export const PREP_STEPS = ['pkg', 'user', 'sudo', 'tailscale'] as const
-export type PrepStep = (typeof PREP_STEPS)[number]
+type PrepStep = (typeof PREP_STEPS)[number]
 export type PrepOpts = {
   steps: PrepStep[]
   // This host's package names: the caller maps them to its manager.

@@ -3,7 +3,7 @@
 // with the file's name, the TUI as a coloured label; both send the text with its tags, the agent reads them as such.
 import type { FileRef, ImageRef } from '../protocol.ts'
 
-export type Tagged = { n: number; mime?: string }
+type Tagged = { n: number; mime?: string }
 export const tag = (p: Tagged) => (p.mime ? `[Image #${p.n}]` : `[File #${p.n}]`)
 const ATTACHMENT_TAG = /\[(Image|File) #(\d+)\]/g
 

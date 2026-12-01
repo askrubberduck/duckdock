@@ -66,7 +66,7 @@ export function splitBody(body: string): { kind: string; crits: string[]; rest: 
 
 // A new description: the Kind line first, the rest, the criteria as a closing list (items: its lines, else one per
 // criterion).
-export const joinBody = (kind: string, crits: string[], rest: string, items = crits.map((c) => `- ${c}`).join('\n')) =>
+const joinBody = (kind: string, crits: string[], rest: string, items = crits.map((c) => `- ${c}`).join('\n')) =>
   [kind && `Kind: ${kind}`, blankEdges(rest), crits.length && `## Acceptance criteria\n${items}`]
     .filter(Boolean)
     .join('\n\n')

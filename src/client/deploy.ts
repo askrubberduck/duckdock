@@ -67,7 +67,7 @@ export async function payload(bin: string, zstd: boolean): Promise<{ bytes: Uint
   return { bytes: new Uint8Array(Bun.gzipSync(plain)), unpack: 'gunzip -c' }
 }
 // Whether the host can unpack zstd; asked only for a .zst.
-export const hasZstd = async (alias: string, bin: string) =>
+const hasZstd = async (alias: string, bin: string) =>
   bin.endsWith('.zst') && (await runFile([...ssh(), alias, 'command -v zstd'], { timeoutMs: 30_000 })).code === 0
 // Streamed over ssh (not scp) so DUCKDOCK_SSH covers every hop; `then` runs after it is in place.
 export async function upload(alias: string, bin: string, to: string, then = '') {
@@ -460,7 +460,7 @@ async function sh(argv: string[], timeoutMs: number, missing = false, signal?: A
 export type SshKey = { path: string; agent: boolean }
 // An OpenSSH private key's public half, as base64 (a .pub line's second field): the file keeps it unencrypted, after
 // the magic, cipher, kdf and kdf options, and the key count. null: no such file (PEM, damaged).
-export function opensshPublic(text: string) {
+function opensshPublic(text: string) {
   const b = Buffer.from(text.replace(/-----[^-]+-----/g, '').replace(/\s+/g, ''), 'base64'),
     magic = 'openssh-key-v1\0'
   if (b.subarray(0, magic.length).toString('latin1') !== magic) return null
