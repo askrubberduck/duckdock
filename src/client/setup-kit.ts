@@ -179,13 +179,13 @@ export function installLine(i: SetupId): string {
 }
 // An item's setup after its install, made from the kit's agents ('': none): codegraph's and rtk's hooks for each agent
 // they know.
-const CODEGRAPH_TARGET: Partial<Record<AgentKind, string>> = {
+const CODEGRAPH_TARGET: Record<AgentKind, string | null> = {
   claude: 'claude',
   codex: 'codex',
   opencode: 'opencode',
   antigravity: 'antigravity',
 }
-const RTK_INIT: Partial<Record<AgentKind, string>> = {
+const RTK_INIT: Record<AgentKind, string | null> = {
   claude: '',
   codex: ' --codex',
   opencode: ' --opencode',
@@ -197,9 +197,7 @@ export function setupLine(i: SetupId, agents: readonly AgentKind[]): string {
     return to.length ? `codegraph install --yes --target ${to.join(',')}` : ''
   }
   if (i === 'rtk')
-    return agents
-      .flatMap((a) => (RTK_INIT[a] === undefined ? [] : [`rtk init -g --auto-patch${RTK_INIT[a]}`]))
-      .join('\n')
+    return agents.flatMap((a) => (RTK_INIT[a] === null ? [] : [`rtk init -g --auto-patch${RTK_INIT[a]}`])).join('\n')
   return ''
 }
 // A setup's commands, a line each, blank lines out.

@@ -60,10 +60,11 @@ export function logoutArgv(a: LoginKind, s: HostSettings | null | undefined, exe
 export const canLogout = (a: LoginKind) => !!LOGOUT_ARGS[a]
 // An MCP server's sign-in (Session.mcp's auth) by the agent's CLI, in the chat's home dir and workspace (a project's
 // own servers are its config's). antigravity says nothing of its servers.
-const MCP_LOGIN_ARGS: Partial<Record<AgentKind, string[]>> = {
+const MCP_LOGIN_ARGS: Record<AgentKind, string[] | null> = {
   claude: ['mcp', 'login'],
   codex: ['mcp', 'login'],
   opencode: ['mcp', 'auth'],
+  antigravity: null,
 }
 export function mcpLoginArgv(
   a: AgentKind,

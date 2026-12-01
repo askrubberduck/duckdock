@@ -19,7 +19,7 @@ export const MARKET_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 export const DUCK_MARKET = 'askrubberduck'
 // Known marketplaces by the agent whose CLI adds them (antigravity and opencode take Claude's). The editor shows the
 // ones a host has not connected as not connected.
-export const KNOWN_MARKETS: Partial<Record<AgentKind, { name: string; source: string }[]>> = {
+export const KNOWN_MARKETS: Record<AgentKind, { name: string; source: string }[] | null> = {
   claude: [
     { name: DUCK_MARKET, source: 'askrubberduck/skills' },
     { name: 'claude-plugins-official', source: 'anthropics/claude-plugins-official' },
@@ -36,6 +36,8 @@ export const KNOWN_MARKETS: Partial<Record<AgentKind, { name: string; source: st
     { name: 'ponytail', source: 'DietrichGebert/ponytail' },
     { name: 'floorplan', source: 'haydenschmitty/floorplan' },
   ],
+  opencode: null,
+  antigravity: null,
 }
 // The marketplace whose CLI an agent's plugins come through: its own if it adds marketplaces, else Claude's.
 export const marketAgent = (a: AgentKind): AgentKind => (AGENT_TRAITS[a].plugins?.add ? a : 'claude')
