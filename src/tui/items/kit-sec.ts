@@ -38,7 +38,7 @@ const head = (left: string, right: string, fold?: () => void): Item => ({
   ...(fold && { run: fold }),
 })
 
-export type SecActs = {
+type SecActs = {
   set: (f: (d: KitDraft) => KitDraft) => void
   fold: (key: string) => void // a group shut or open
 }
@@ -97,7 +97,7 @@ export function kitToolsItems(
   ]
 }
 
-export type PlugModel = {
+type PlugModel = {
   d: KitDraft
   ag: AgentKind
   open: Set<string>
@@ -106,7 +106,7 @@ export type PlugModel = {
   skills: string[] | null // the reading host's own (kit.capturable)
   dir: string
 }
-export type PlugActs = SecActs & {
+type PlugActs = SecActs & {
   agent: (d: -1 | 1) => void // ←→: the next agent of the kit
   host: () => void // h: the next host to read on (none: Prepare server's)
   read: (m: Marketplace) => void // a marketplace not read yet, read

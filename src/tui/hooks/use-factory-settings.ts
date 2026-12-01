@@ -80,4 +80,4 @@ export function useFactorySettings({ call, client, pop, setPop }: FactorySetting
   }
   return { fs, load, dock, projectsOf, openFacSettings }
 }
-export type FactorySettings = ReturnType<typeof useFactorySettings>
+export type FactorySettingsHook = ReturnType<typeof useFactorySettings>

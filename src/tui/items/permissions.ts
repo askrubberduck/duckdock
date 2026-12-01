@@ -18,7 +18,7 @@ import type { PermissionRule } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
 import { gatePick, type Cell, type Item, type Run, type SetPop } from './pop.ts'
 
-export type PermissionsModel = {
+type PermissionsModel = {
   hosts: { name: string; connected: boolean }[]
   rules: Record<string, HostRules | undefined> // each connected host's, once read
 }

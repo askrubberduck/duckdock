@@ -44,4 +44,3 @@ export function useNewWs(m: NewWsModel) {
   const open = (host: string, w: Workspace) => (setWsPick(wsId(host, w.id)), focusOn('ws'))
   return { branchesOf, create, open }
 }
-export type NewWsOps = ReturnType<typeof useNewWs>

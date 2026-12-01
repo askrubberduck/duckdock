@@ -53,7 +53,7 @@ import type { Cell, Item, Pop, Run, SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
 export type FactoryView = 'floor' | 'board'
-export const FLOOR_WIDE = 140
+const FLOOR_WIDE = 140
 const KEY_W = 10
 
 // A ticket on the screen (client/factory-screen.ts).
@@ -79,12 +79,12 @@ export const screenOf = (fac: Lists, { connectedHosts, sessionsOf }: Hosts, now:
 // COND (its object) and DETAIL in their colours: FAIL and STOP red, YOU the accent (the only one), WAIT warn.
 const condFg = (f: Fmt) =>
   f.cond === 'FAIL' || f.cond === 'STOP' ? C.err : f.cond === 'YOU' ? C.accentText : f.cond === 'WAIT' ? C.warn : C.dim
-export const condCells = (f: Fmt, gap = '  '): Cell[] => [
+const condCells = (f: Fmt, gap = '  '): Cell[] => [
   ...(f.cond ? [[`${[f.cond, f.obj].filter(Boolean).join(' ')}${gap}`, condFg(f), 'b'] satisfies Cell] : []),
   [f.detail, f.cond ? C.text : C.dim],
 ]
 const keyFg = (f: Fmt) => (f.cond === 'YOU' ? C.accentText : f.cond === 'FAIL' ? C.err : C.text)
-export const boardCells = (cells: ReturnType<typeof board>): Cell[] =>
+const boardCells = (cells: ReturnType<typeof board>): Cell[] =>
   cells.flatMap((c, n): Cell[] => [
     ...(n ? [[' · ', C.faint] satisfies Cell] : []),
     [
@@ -324,7 +324,7 @@ const reload = (a: Pick<FactoryActions, 'call'>, host: string) => () => readFact
 const whoOf = (s: Station, i: FactoryItem) =>
   s.agent ?? s.by ?? (s.kind === 'run' && s.run === i.run ? i.agent : null) ?? t('factory.card.line')
 // Its history, a step a line: time, who, what (a rework ↺), its verdict; its reason or link under it.
-export function historyLines({ i, p }: Tok): Cell[][] {
+function historyLines({ i, p }: Tok): Cell[][] {
   return stepsOf(i, p.log).flatMap((s): Cell[][] => {
     const verdict = s.gate ?? (s.verdict ? (s.verdict.pass ? 'pass' : 'fail') : s.mark === 'x' ? 'fail' : null),
       bad = verdict === 'fail' || verdict === 'kill'

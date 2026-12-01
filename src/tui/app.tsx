@@ -131,7 +131,7 @@ const CODE = {
 
 // What App reads from its boot (main.tsx; app-harness.tsx in tests): the client, the trackers, the shared seen marks and
 // drafts, the last-open store, the /log activity and its logger, the /devices panel, the clipboard, /archive's runner.
-export type AppDeps = {
+type AppDeps = {
   client: Client
   tickets: Tickets
   shared: ReturnType<typeof synced>

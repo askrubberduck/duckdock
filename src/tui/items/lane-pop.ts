@@ -18,7 +18,7 @@ import { type SetPop, type Run, type Pop } from './pop.ts'
 
 export type Lists = { h: string; r: Result<'factory.list'> }[]
 export type Line = { host: string; project: ProjectId }
-export type LaneActions = Pick<TicketOps, 'showTicket' | 'toLine' | 'editTicket' | 'saveLinks' | 'roundsOf'> & {
+type LaneActions = Pick<TicketOps, 'showTicket' | 'toLine' | 'editTicket' | 'saveLinks' | 'roundsOf'> & {
   openLink: (u: string, kind: LinkKind, at?: string) => void
   tabTo: Nav['tabTo']
   setPop: SetPop

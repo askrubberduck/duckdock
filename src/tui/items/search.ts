@@ -7,7 +7,7 @@ import type { Cell, Item } from './pop.ts'
 
 // A message hit, one line cut on the right: its chat, the author and the snippet (plain text, the matches lit), then
 // agent and age. sticky: the host matched it, the menu's filter does not.
-export function hitRow(x: MsgRow, open: (x: MsgRow) => void, now: number): Item {
+function hitRow(x: MsgRow, open: (x: MsgRow) => void, now: number): Item {
   const mk = x.x.mark && MARK_LOOK[x.x.mark]
   const right = `${x.x.session.agent} ${ago(now - x.m.ts)}${x.archived ? ` ${t('tui.archived')}` : ''}`
   const cells: Cell[] = [

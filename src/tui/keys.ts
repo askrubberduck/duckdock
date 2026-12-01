@@ -290,7 +290,7 @@ const SHOW: Record<string, string> = {
   pageup: 'pgup',
   'shift+tab': 'S-tab',
 }
-export const showKey = (k: string) =>
+const showKey = (k: string) =>
   SHOW[k] ?? (k.startsWith('ctrl+') ? `^${k.slice(5)}` : k.startsWith('meta+') ? `M-${k.slice(5)}` : k)
 // What the footer shows for a binding.
 export const keyText = (b: Binding) => b.show ?? showKey(b.keys[0]!)
@@ -627,18 +627,18 @@ export function attention(
 // down to TAB_MIN columns; past that only a window of tabs around the open one shows, with how
 // many are hidden on each side (` ‹ N m `, ` m N › `) and their most urgent mark, so a chat waiting off the bar
 // still shows. Too narrow even for the open tab alone: its title is cut further.
-export const TAB_MIN = 8,
+const TAB_MIN = 8,
   TAB_MAX = 28
-export const tabW = (title: string) => width(title) + 7
-export const moreW = (n: number, m?: Mark) => (n ? String(n).length + 4 + (m ? 2 : 0) : 0)
-export interface TabBar {
+const tabW = (title: string) => width(title) + 7
+const moreW = (n: number, m?: Mark) => (n ? String(n).length + 4 + (m ? 2 : 0) : 0)
+interface TabBar {
   shown: { i: number; title: string }[]
   left: number
   right: number
   leftMark?: Mark
   rightMark?: Mark
 }
-export function tabBar(tabs: { title: string; mark?: Mark }[], open: number, w: number): TabBar {
+function tabBar(tabs: { title: string; mark?: Mark }[], open: number, w: number): TabBar {
   const n = tabs.length
   const top = (xs: typeof tabs) => MARKS.find((m) => xs.some((x) => x.mark === m))
   const bar = (cap: number, from: number, to: number): TabBar => ({
@@ -684,7 +684,7 @@ export function choiceLine(choices: string[], sel: string | undefined, w: number
   return cut(line(from, to), w)
 }
 
-export const barW = (b: TabBar) =>
+const barW = (b: TabBar) =>
   b.shown.reduce((s, x) => s + tabW(x.title), 3) + moreW(b.left, b.leftMark) + moreW(b.right, b.rightMark) // 3: ` + `
 
 // The chat view's top border: `┌─`, head, the tab bar, `─` to fill, ` info ` (dim), `─┐`, w columns in all. The

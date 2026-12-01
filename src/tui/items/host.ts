@@ -16,7 +16,7 @@ import { t } from '../../i18n/index.ts'
 import { type Installable } from '../../install-cmd.ts'
 import { AGENTS, RETENTION_DAYS, VERSION, STYLES, secretRef, type HostSettings } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
-import { type FactorySettings } from '../hooks/use-factory-settings.ts'
+import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'
 import { type HostInfo, type Procs } from '../hooks/use-host-info.ts'
 import { width } from '../keys.ts'
 import { run } from '../nav.ts'
@@ -421,7 +421,7 @@ export function hostItems(
     setHub: (hub: string | null) => Promise<unknown>
   } & Pick<Away, 'login' | 'logout' | 'install' | 'signing'>
     & VerActs
-    & Pick<FactorySettings, 'openFacSettings'>
+    & Pick<FactorySettingsHook, 'openFacSettings'>
     & Pick<HostInfo, 'setHubArm' | 'setMcpOpen'>,
 ): Item[] {
   const facts: [string, string][] =

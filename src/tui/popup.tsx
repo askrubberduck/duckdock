@@ -311,7 +311,7 @@ export const segsText = (l: Cell[], pre = '', key?: number) => (
 
 // The rows of items shown in height with the selection in view. An item with lines takes as many rows: the window
 // counts rows, and shows whole items from the one its start falls in. from, to: their rows (1-based), of: all.
-export function menuWindow(items: { lines?: Cell[][] }[], idx: number, height: number) {
+function menuWindow(items: { lines?: Cell[][] }[], idx: number, height: number) {
   const tall = (n: number) => items[n]?.lines?.length ?? 1
   let total = 0
   const tops = items.map((_, n) => ((total += tall(n)), total - tall(n)))
