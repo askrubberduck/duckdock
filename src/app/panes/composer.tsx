@@ -12,7 +12,7 @@ import { t } from '../../i18n/index.ts'
 import { installable } from '../../install-cmd.ts'
 import { midTurn, type AgentKind, type PermissionMode, type Project } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
-import type { TabActs } from '../acts/tabs.ts'
+import type { ToolActs } from '../acts/tools.ts'
 import type { useAttachments } from '../attach.tsx'
 import { QueueStrip } from '../chat-queue.tsx'
 import { Composer } from '../composer.tsx'
@@ -35,7 +35,7 @@ type AgentMissingModel = {
 }
 type AgentMissingActions = {
   settings: OpenSettings
-  install: TabActs['install']
+  install: ToolActs['install']
 }
 export type ComposerPaneModel = {
   client: Client
@@ -92,7 +92,7 @@ export type ComposerPaneActions = {
   histKey: ChatActs['histKey']
   queueAct: ChatActs['queueAct']
   settings: OpenSettings
-  mcpLogin: TabActs['mcpLogin']
+  mcpLogin: ToolActs['mcpLogin']
 }
 
 export const agentMissing = (

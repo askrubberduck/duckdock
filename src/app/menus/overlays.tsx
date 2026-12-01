@@ -10,7 +10,7 @@ import { t } from '../../i18n/index.ts'
 import type { Workspace, Project, ProjectId, PullRequest } from '../../protocol.ts'
 import { Accounts } from '../accounts.tsx'
 import type { LinkActs } from '../acts/links.ts'
-import type { TabActs } from '../acts/tabs.ts'
+import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import { AddProject } from '../add-project.tsx'
 import { BoardAll } from '../board-all.tsx'
@@ -100,10 +100,10 @@ export type DialogsActions = {
   setSignin: (s: SignInAsk | null) => void
   settings: OpenSettings
   projectSettings: (host: string, p: Project) => void
-  login: TabActs['login']
-  logout: TabActs['logout']
-  install: TabActs['install']
-  kitTerm: TabActs['kitTerm']
+  login: ToolActs['login']
+  logout: ToolActs['logout']
+  install: ToolActs['install']
+  kitTerm: ToolActs['kitTerm']
   addProject: AddProjectAct
   addProjectAt: WorkspaceActs['addProjectAt']
   openProject: WorkspaceActs['openProject']

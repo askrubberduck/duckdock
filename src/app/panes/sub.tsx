@@ -7,6 +7,7 @@ import { t, tn } from '../../i18n/index.ts'
 import type { Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
+import type { ToolActs } from '../acts/tools.ts'
 import type { TextBox } from '../chip-text.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { OpenSettings } from '../main.tsx'
@@ -28,8 +29,8 @@ type SubChatActions = Pick<ComposerPaneActions, 'setOverlay' | 'setNoted' | 'cal
   body: ChatBodyActions
   openEvent: TabActs['openEvent']
   settings: OpenSettings
-  install: TabActs['install']
-  mcpLogin: TabActs['mcpLogin']
+  install: ToolActs['install']
+  mcpLogin: ToolActs['mcpLogin']
 }
 
 // The subchat's chat in the panel: the open chat's body and composer, of the subchat. No selection asks a subchat of
