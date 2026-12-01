@@ -34,6 +34,7 @@ import { applyRow } from './host-rows.ts'
 import { interactiveLogin, loginLog } from './hostlogin.ts'
 import { blocks, remoteBin } from './hosts.ts'
 import { readLabs, readOff } from './prefs.ts'
+import { routeOf } from './route.ts'
 import { DEFAULT_BIN, extra } from './sshconfig.ts'
 import { downText, passes, type Client, type ClientUpdate, type HostState, type RowChange } from './types.ts'
 
@@ -58,8 +59,8 @@ export type Via = {
     call(server: string, method: string, params: unknown, origin: string): Promise<unknown>
   }
 }
-const binOf = (host: string, via?: Via) =>
-  via ? (extra(blocks(readFileSync(via.config, 'utf8')).get(host) ?? '', 'bin') ?? DEFAULT_BIN) : remoteBin(host)
+const binOf = (host: string, via: Via) =>
+  extra(blocks(readFileSync(via.config, 'utf8')).get(host) ?? '', 'bin') ?? DEFAULT_BIN
 
 // Remote: onClose gets ssh's last stderr line, if any.
 async function open(
@@ -82,18 +83,11 @@ async function open(
     s.on('close', () => onClose()) // not its hadError flag as a reason
     return { write: (l) => void s.write(l), close: () => s.destroy() }
   }
+  const alive = ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2']
   const p = Bun.spawn(
-    [
-      ...ssh(via?.config),
-      '-o',
-      'ServerAliveInterval=15',
-      '-o',
-      'ServerAliveCountMax=2',
-      host,
-      binOf(host, via),
-      'hostd',
-      '--bridge',
-    ],
+    via
+      ? [...ssh(via.config), ...alive, host, binOf(host, via), 'hostd', '--bridge']
+      : routeOf(host).bridge(host, remoteBin(host), alive),
     { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' }, // stderr: kept as a tail, never printed (it would garble the TUI)
   )
   let closed = false,
@@ -201,6 +195,8 @@ export function createClient(
   const host = (name: string) => {
     let removed = false,
       stale = false // stale: restart() asked while a connect was opening
+    // No deploy here: a hub's member (via), or one reached through a route that cannot (route.ts).
+    const noDeploy = !!via || (name !== 'local' && !routeOf(name).deploys)
     // Replaced on each change, never changed in place: a reader's snapshot stays as it was (hosts()).
     let state: HostState = { name, connected: false, projects: [], workspaces: [], sessions: [] }
     const set = (p: Partial<HostState>) => void (state = { ...state, ...p })
@@ -468,7 +464,7 @@ export function createClient(
     const quiet = () => !state.sessions.some(atWork)
     let replacing = false
     const tryReplace = (say: boolean) => {
-      if (replacing || replaced || via || !state.connected || state.outdated !== 'hostd') return
+      if (replacing || replaced || noDeploy || !state.connected || state.outdated !== 'hostd') return
       if (name !== 'local' && !Bun.main.includes('$bunfs')) return // from source: dist would be pushed every launch
       replacing = true
       void replace(false)
@@ -497,7 +493,7 @@ export function createClient(
       if (why === said) return
       said = why
       let hint = ''
-      if (name !== 'local' && !via && Bun.main.includes('$bunfs')) {
+      if (name !== 'local' && !noDeploy && Bun.main.includes('$bunfs')) {
         const r = await runFile([...ssh(), name, remoteBin(name), '--version'], { timeoutMs: 15_000 })
         const remote = r.code === 0 ? r.stdout.trim() : ''
         if (remote && verdict(remote) === 'restart' && !forwarded.has(remote)) {

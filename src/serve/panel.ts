@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path'
 import { buildFor, payload, ssh, TARGETS, upload } from '../client/deploy.ts'
 import { readHosts, remoteBin, SSH_CONFIG } from '../client/hosts.ts'
 import { PREFS, readPrefs, readRemote, TRACKERS, writePrefs } from '../client/prefs.ts'
+import { direct, marked, viaHub } from '../client/route.ts'
 import type { HostState } from '../client/types.ts'
 import { withLock } from '../hostd/flock.ts'
 import { runFile } from '../hostd/proc.ts'
@@ -60,6 +61,16 @@ const readTrackersText = () => {
     return undefined
   }
 }
+// The dock's hub and its members (the client's hosts say): a panel on a host reaches them through it (DD-246).
+type Hub = { name: string; members: string[] }
+// How the panel on `to` reaches each of hosts: a member through the hub (the hub itself when it runs there), else ssh.
+const routes = (to: string, hosts: string[], hub?: Hub) =>
+  new Map(
+    hosts.map((h) => [
+      h,
+      hub && h !== to && hub.members.includes(h) ? viaHub(hub.name === to ? 'local' : hub.name) : direct,
+    ]),
+  )
 const ownSsh = () => (existsSync(SSH_CONFIG) ? readFileSync(SSH_CONFIG, 'utf8') : undefined)
 let queue: Promise<unknown> = Promise.resolve()
 // flock(2): a dead mover's lock is the kernel's to drop; a live one's move is waited for, up to a slow move's time.
@@ -128,6 +139,7 @@ export function panel(
     to: string,
     log: (s: string) => void = () => {},
     keep = false,
+    hub?: Hub,
   ): Promise<{ missing: string[]; target?: string }> {
     const no = https()
     if (to === 'local')
@@ -141,11 +153,9 @@ export function panel(
       }
     if (!readHosts().includes(to)) return { missing: [`${to} is not one of the hosts`] }
     const others = readHosts().filter((h) => h !== to),
-      config = ownSsh()
-    const reachCmd = (h: string) =>
-      config === undefined
-        ? `ssh -o BatchMode=yes -o ConnectTimeout=10 ${q(h)} ${q(`${remoteBin(h)} --version`)}`
-        : `t=$(mktemp) && cat > "$t" && ssh -F "$t" -o BatchMode=yes -o ConnectTimeout=10 ${q(h)} ${q(`${remoteBin(h)} --version`)}; r=$?; rm -f "$t"; exit $r`
+      config = ownSsh(),
+      way = routes(to, others, hub)
+    const reachCmd = (h: string) => way.get(h)!.probe(h, remoteBin(h), config !== undefined)
     const [uname, coord, svc, ...reach] = await Promise.all([
       run(to, 'uname -sm'),
       run(
@@ -175,7 +185,7 @@ export function panel(
       missing.push(
         `no GUI login on ${to}: launchd has no gui/<uid> domain for the panel's LaunchAgent (log in at its screen, or turn on automatic login): ${svc.out || 'launchctl print failed'}`,
       )
-    reach.forEach((r, i) => !r.ok && missing.push(`ssh to ${others[i]} and its hostd: ${r.out}`))
+    reach.forEach((r, i) => !r.ok && missing.push(`${way.get(others[i]!)!.why(others[i]!)}: ${r.out}`))
     if (missing.length) return { missing, target }
     // The trackers tried by the panel binary from a temporary directory in one ssh session, the credentials ahead of
     // it on stdin; its trap removes the directory however the session ends (a dropped ssh hangs it up). With keep (a
@@ -209,11 +219,11 @@ export function panel(
   }
 
   // One move at a time: in this process a queue, across processes (the app's serve and a TUI) a lock file.
-  async function moveOnce(to: string, log: (s: string) => void): Promise<Moved> {
+  async function moveOnce(to: string, log: (s: string) => void, hub?: Hub): Promise<Moved> {
     const from = at()
     if (to === from) return { missing: [], status: { ...(await side(to).status()), at: to } }
     log(`checking ${to}`)
-    const c = await check(to, log, true)
+    const c = await check(to, log, true, hub)
     if (c.missing.length) return { missing: c.missing }
     const was = await side(from).status()
     let st: RemoteStatus,
@@ -235,7 +245,7 @@ export function panel(
                 remoteNode: readRemote().name,
               },
               hosts: readHosts().filter((h) => h !== to),
-              ssh: ownSsh(),
+              ssh: hub ? marked(ownSsh() ?? '', routes(to, readHosts(), hub)) : ownSsh(),
               trackers: readTrackersText(),
             }
       log(`starting it on ${to}`)
@@ -336,8 +346,8 @@ export function panel(
         d.close()
       }
     },
-    move(to: string, log: (s: string) => void = () => {}): Promise<Moved> {
-      const next = queue.then(() => locked(() => moveOnce(to, log)))
+    move(to: string, log: (s: string) => void = () => {}, hub?: Hub): Promise<Moved> {
+      const next = queue.then(() => locked(() => moveOnce(to, log, hub)))
       queue = next.catch(() => {})
       return next
     },
