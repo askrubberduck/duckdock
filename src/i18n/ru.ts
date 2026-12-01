@@ -1553,7 +1553,7 @@ export const ru: Record<keyof typeof en, string> = {
   'cmd.addHost': 'Добавить хост…',
   'cmd.settings': 'Настройки',
   'cmd.keys': 'Горячие клавиши',
-  'cmd.status': 'Статусы хостов и проектов',
+  'cmd.status': 'Статус хоста',
   'cmd.report': 'Отчёт: сессии, токены и стоимость',
   'cmd.accounts': 'Аккаунты: планы, лимиты и оплата на всех хостах',
   'cmd.decisions': 'Решения фабрики: журнал всех хостов',
@@ -1572,6 +1572,7 @@ export const ru: Record<keyof typeof en, string> = {
 
   'menu.more': 'Ещё',
   'menu.addProjectHere': 'Добавить проект сюда…',
+  'hostCard.update': 'Обновить: {list}',
   'menu.hostSettings': 'Настройки хоста',
   'menu.agents': 'Настроить агентов…',
   'menu.hostBrowser': 'Открыть браузер через хост',

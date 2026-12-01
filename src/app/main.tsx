@@ -75,7 +75,7 @@ import { useWorkspace } from './hooks/use-workspace.ts'
 import { chatMenu, type ChatMenuActions } from './items/chat.tsx'
 import { commandItems } from './items/commands.tsx'
 import { fileMenus } from './items/files.tsx'
-import { summaryItems, switcherItems } from './items/host.tsx'
+import { switcherItems } from './items/host.tsx'
 import { canAddWs } from './items/palette.tsx'
 import { addable, sidebarMenus, type SidebarMenuDeps } from './items/sidebar.tsx'
 import { subchatMenu } from './items/subchats.tsx'
@@ -197,6 +197,7 @@ function App({ client }: { client: Client }) {
   const [facN, setFacN] = useState<FactoryCounts>({ needs: 0, gate: 0 }) // the open Factory's, for its sidebar rows
   const [renaming, setRenaming] = useState<string | null>(null) // "w", "c", "g" or "p" + its key
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null)
+  const [hostOpen, setHostOpen] = useState<{ host: string; at: Anchor } | null>(null) // the status bar's host card
   const [tabs, setTabs] = useState<TermTab[]>([])
   const tabsRef = useRef(tabs)
   tabsRef.current = tabs
@@ -744,7 +745,11 @@ function App({ client }: { client: Client }) {
   )
   const hostActs = { client, setOverlay, addProject, settings }
   const hostItems = () => switcherItems({ curHost, curH }, { ...hostActs, switchHost, addHost })
-  const statusItems = () => summaryItems(curHost, { client, switchHost, pickProject, pickChat, pickWs })
+  // the palette's: the current host's card, at its chip
+  const hostCard = () => {
+    const b = document.querySelector(`.statusbar [data-host="${CSS.escape(curHost)}"]`)
+    if (b) setHostOpen({ host: curHost, at: b.getBoundingClientRect() })
+  }
   // One line per other host with chats waiting: a click switches there and opens the first (an asking one first).
   const waitingLine = ({ h, w }: (typeof others)[number], cls: string) => {
     const failed = w.every((x) => x.m === 'error')
@@ -1006,7 +1011,7 @@ function App({ client }: { client: Client }) {
       addHost,
       hostItems,
       checkUpdate,
-      statusItems,
+      hostCard,
       putWs,
     },
   )
@@ -1241,8 +1246,13 @@ function App({ client }: { client: Client }) {
     menuOn,
     dots,
   }
-  const footerModel: FooterModel = { curHost, behind, update }
-  const footerActs: FooterActions = { setCtx, cmd, statusItems, selfUpdate }
+  const footerModel: FooterModel = { curHost, behind, update, card: hostOpen }
+  const footerActs: FooterActions = {
+    setCard: setHostOpen,
+    cmd,
+    hostCard: { client, setOverlay, settings, pickChat, install },
+    selfUpdate,
+  }
   const boardsModel: BoardsModel = { client, overlay, nav: drawers.drawer ? sideToggle : undefined }
   const boardsActs: BoardsActions = {
     setOverlay,

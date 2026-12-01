@@ -93,14 +93,89 @@
   align-items: center;
   gap: var(--sp-0-5);
 }
-.mi-ind {
-  padding-left: var(--sp-3);
-  display: inline-flex;
-  color: var(--fg-muted);
+.statusbar .sbtn.open {
+  background: var(--surface-3);
 }
-.mi-ind2 {
-  padding-left: var(--sp-6);
+/* the status bar's host card (panes/host-card.tsx): a header as .procs's, its acts as icons; a lit icon is the act the
+   host needs (an update, an outdated hostd, a reconnect), a pip marks newer tools */
+.host-card {
+  width: 400px;
+  max-width: calc(100vw - 16px);
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  font-size: var(--text-xs);
+}
+.host-card header {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+}
+.host-card .name {
+  min-width: 0;
+  font: 500 var(--text-xs) var(--font-mono);
+  color: var(--fg);
+}
+.host-card .ver {
+  font-family: var(--font-mono);
+  color: var(--fg-faint);
+}
+.host-card .ver.warn {
+  color: var(--warn);
+}
+.host-card .acts {
+  margin-left: auto;
+  display: flex;
+  flex: none;
+}
+.host-card button.x.accent {
+  color: var(--accent-text);
+}
+.host-card button.x.pip {
+  position: relative;
+}
+.host-card button.x.pip::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.host-card .line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--h-xs);
+}
+.host-card .line > button {
   display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+}
+.host-card .ports {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  font-family: var(--font-mono);
+}
+.host-card .ports a {
+  color: var(--accent-text);
+  text-decoration: none;
+}
+.host-card .err-line {
+  font-family: var(--font-mono);
+  color: var(--err);
+  overflow-wrap: anywhere;
 }
 .banner.flat {
   border-radius: 0;

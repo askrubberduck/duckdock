@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The status bar (hosts), the toasts and the update's offer.
+// The status bar (hosts, each opens its card), the toasts and the update's offer.
 import type { Dispatch, SetStateAction } from 'react'
 
 import { dropInstall, installing, installOf, SELF, type Install } from '../../client/installs.ts'
@@ -16,23 +16,26 @@ import { notices, shown as shownNotices } from '../notices.ts'
 import { hostSt, MarkGlyph } from '../side.tsx'
 import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
-import type { Anchor, MenuItems } from '../ui/menu.tsx'
+import type { Anchor } from '../ui/menu.tsx'
 import { IconButton } from '../ui/ui.tsx'
+import { HostCard, type HostCardActions } from './host-card.tsx'
+// card: the host card open, its host and the chip it opened from
 export type FooterModel = {
   curHost: string
   behind: boolean
   update?: SelfUpdate | null
+  card: { host: string; at: Anchor } | null
 }
 export type FooterActions = {
-  setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
+  setCard: Dispatch<SetStateAction<{ host: string; at: Anchor } | null>>
   cmd: (id: string) => Cmd
-  statusItems: () => MenuItems
+  hostCard: HostCardActions
   selfUpdate: (latest: string, brew: 'cask' | 'formula') => void
 }
 
 export const statusBar = (
-  { curHost, behind, update }: FooterModel,
-  { setCtx, cmd, statusItems, selfUpdate }: FooterActions,
+  { curHost, behind, update, card }: FooterModel,
+  { setCard, cmd, hostCard, selfUpdate }: FooterActions,
 ) => (
   <>
     <footer
@@ -44,9 +47,15 @@ export const statusBar = (
         return (
           <button
             key={h.name}
-            className={`ghost sbtn${h.name === curHost ? ' cur' : ''}`}
+            className={`ghost sbtn${h.name === curHost ? ' cur' : ''}${h.name === card?.host ? ' open' : ''}`}
             title={[word, h.error].filter(Boolean).join(' · ')}
-            onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: statusItems() })}
+            aria-haspopup="dialog"
+            aria-expanded={h.name === card?.host}
+            data-host={h.name}
+            onClick={(e) => {
+              const at = e.currentTarget.getBoundingClientRect()
+              setCard((c) => (c?.host === h.name ? null : { host: h.name, at }))
+            }}
           >
             <span className={`dot ${dot}`} />
             <span className="mono">{h.name}</span>
@@ -110,6 +119,14 @@ export const statusBar = (
         </button>
       </span>
     </footer>
+    {card && state.hosts.some((h) => h.name === card.host) && (
+      <HostCard
+        h={state.hosts.find((h) => h.name === card.host)!}
+        at={card.at}
+        close={() => setCard(null)}
+        acts={hostCard}
+      />
+    )}
   </>
 )
 
