@@ -45,6 +45,7 @@ import {
   entry,
   expand,
   FILES,
+  OUTSIDE,
   HOME,
   isGit,
   newPort,
@@ -527,10 +528,17 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'workspace.files': (host, p) => (ws(host, p.id), { files: FILES, truncated: false }),
     'workspace.read': (host, p) => {
       ws(host, p.id)
-      if (!FILES.includes(p.path)) throw new Error(`no such file: ${p.path}`)
+      const abs = expand(host, p.path),
+        real = abs.startsWith('/') ? abs : undefined
+      if (real ? !OUTSIDE.some((f) => expand(host, f) === real) : !FILES.includes(p.path))
+        throw new Error(`no such file: ${p.path}`)
       if (p.as === 'bytes' && !byteType(p.path)) throw new Error(`not a type read as bytes: ${p.path}`)
       // The mock's one bytes file is logo.png: PIXEL's own type.
       if (p.as === 'bytes') return { path: p.path, size: 68, binary: true, truncated: false, text: null, data: PIXEL }
+      if (real) {
+        const text = `# ${p.path}\n\nmock contents\n`
+        return { path: p.path, real, size: text.length, binary: false, truncated: false, text }
+      }
       if (p.path.endsWith('.png')) return { path: p.path, size: 4096, binary: true, truncated: false, text: null }
       const big = p.path.endsWith('.log')
       const text = big ? 'line\n'.repeat(2000) : `// mock contents of ${p.path}\nexport const x = 1;\n`

@@ -1157,6 +1157,7 @@ export interface FileContent {
   binary: boolean
   truncated: boolean // only the first 1 MB is returned
   text: string | null // null when binary
+  real?: string // its real path on the host, when the path asked for was absolute or under ~
   data?: string // as 'bytes' alone: the whole file, base64; none past MAX_READ_BYTES (truncated)
 }
 // workspace.read as 'bytes': the types a client shows from a file's bytes, by extension, with their mime. The cap keeps
@@ -2910,6 +2911,8 @@ interface Methods {
   'workspace.review': [ParamsOf['workspace.review'], Session]
   // The user dismisses an open finding of a chat's review, with a reason.
   'workspace.review_dismiss': [ParamsOf['workspace.review_dismiss'], Review]
+  // A file of the workspace, or of the host when the path is absolute or under ~ (a link in a chat). Never one of
+  // duckdock's own.
   'workspace.read': [ParamsOf['workspace.read'], FileContent]
   // The workspace's artifacts, newest first, one a path: those its chats published (artifact.publish) and the
   // document files its branch changed (isDoc; vs its own base, with uncommitted and untracked ones). A published

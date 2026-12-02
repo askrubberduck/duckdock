@@ -6,6 +6,7 @@
 import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked'
 import { Component, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
+import { fileRef, linkRef } from '../client/file-links.ts'
 import type { LinkKind } from '../client/links.ts'
 import { type TicketRef, TicketsSeen, ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
@@ -131,7 +132,7 @@ export function Link({
   const url = href.trim(),
     via = useContext(LinkHost)
   if (/^mailto:/i.test(url)) return <span title={url}>{children}</span>
-  if (!WEB.test(url)) return <>{children}</>
+  if (!WEB.test(url)) return <FileLink path={linkRef(url)}>{children}</FileLink>
   return (
     <a
       className={className}
@@ -171,6 +172,21 @@ export const ActLink = ({
     {children}
   </a>
 )
+
+// A path (fileRef, linkRef) that opens its file; as it is where none opens (OpenFile).
+function FileLink({ path, children }: { path: string | undefined; children: ReactNode }) {
+  const open = useContext(OpenFile)
+  return open && path ? (
+    <ActLink
+      title={path}
+      act={() => open({ path })}
+    >
+      {children}
+    </ActLink>
+  ) : (
+    children
+  )
+}
 
 // An artifact's original (a Claude Doc it is a copy of): a link the chat gave, opened as any (openLinks, its host).
 export const OriginalLink = ({ url }: { url: string }) => (
@@ -234,6 +250,13 @@ function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
           >
             <code>{x.text}</code>
           </Link>
+        ) : refs ? (
+          <FileLink
+            key={i}
+            path={fileRef(x.text)}
+          >
+            <code>{x.text}</code>
+          </FileLink>
         ) : (
           <code key={i}>{x.text}</code>
         )

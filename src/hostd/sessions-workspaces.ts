@@ -16,6 +16,8 @@ import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
+import { archiveRoot } from '../client/archive-run.ts'
+import { CONFIG } from '../client/hosts.ts'
 import { DUCK_NAMES } from '../ducks.ts'
 import {
   byteType,
@@ -194,6 +196,18 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   // duckdock's own files (secrets.json, the db) never leave through a workspace; its worktrees are workspaces.
   const homeReal = realpathSync(home)
   const ownFile = (real: string) => inside(homeReal, real) && !inside(join(homeReal, 'wt'), real)
+  // A host-wide read (hostFile) also leaves out this machine's client config and its archive of the hosts' databases.
+  // ponytail: an archive that settings.dock puts elsewhere is not known here.
+  const ownDirs = [CONFIG, archiveRoot()]
+  const ownAnywhere = (real: string) =>
+    ownFile(real)
+    || ownDirs.some((d) => {
+      try {
+        return inside(realpathSync(d), real)
+      } catch {
+        return false // none on this host
+      }
+    })
   // A diff snapshots untracked files too: a dir holding the home would show them. Export takes worktrees only.
   const holdsHome = (w: Workspace) => {
     if (inside(realpathSync(dirOf(w)), homeReal))
@@ -1140,7 +1154,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     },
 
     async workspaceRead(p: Params<'workspace.read'>) {
-      const { root, real } = fileIn(mustWs(p.id), p.path)
+      const w = mustWs(p.id),
+        abs = expandHome(p.path),
+        outside = isAbsolute(abs) // the human's alone: an agent may not call this (AGENT_METHODS)
+      const { root, real } = outside ? { root: '/', real: hostFile(abs, p.path) } : fileIn(w, p.path)
       // One fd for check and read: the path can't be swapped for a link, and a FIFO can't block us.
       let fd: number
       try {
@@ -1154,29 +1171,33 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         // realpath check would escape. Re-resolve and require the same, still-contained inode.
         let again: string, st2
         try {
-          again = realpathSync(resolve(root, p.path))
+          again = realpathSync(resolve(root, abs))
           st2 = statSync(again)
         } catch {
           throw new Error(`no such file: ${p.path}`)
         }
-        if (!inside(root, again) || ownFile(again) || st2.dev !== st.dev || st2.ino !== st.ino) {
-          throw new Error(`path escapes the workspace: ${p.path}`)
+        if (
+          (outside ? ownAnywhere(again) : !inside(root, again) || ownFile(again))
+          || st2.dev !== st.dev
+          || st2.ino !== st.ino
+        ) {
+          throw new Error(outside ? `file changed or not readable: ${p.path}` : `path escapes the workspace: ${p.path}`)
         }
         if (!st.isFile()) throw new Error(`not a file: ${p.path}`)
-        const bytes = p.as === 'bytes'
+        const bytes = p.as === 'bytes',
+          at = { path: p.path, ...(outside && { real }) }
         if (bytes && !byteType(p.path)) throw new Error(`not a type read as bytes: ${p.path}`)
         // Past the cap: none of it, so a client shows the binary stub with its size.
         if (bytes && st.size > MAX_READ_BYTES)
-          return { path: p.path, size: st.size, binary: true, truncated: true, text: null }
+          return { ...at, size: st.size, binary: true, truncated: true, text: null }
         const buf = Buffer.alloc(bytes ? st.size : Math.min(st.size, MAX_READ))
         let n = 0
         for (let r; n < buf.length && (r = readSync(fd, buf, n, buf.length - n, n));) n += r
         const data = buf.subarray(0, n)
         const binary = data.subarray(0, 8000).includes(0)
-        if (bytes)
-          return { path: p.path, size: st.size, binary, truncated: false, text: null, data: data.toString('base64') }
+        if (bytes) return { ...at, size: st.size, binary, truncated: false, text: null, data: data.toString('base64') }
         return {
-          path: p.path,
+          ...at,
           size: st.size,
           binary,
           truncated: st.size > MAX_READ,
@@ -1247,6 +1268,17 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         changes,
       )
     },
+  }
+  // The real path of a host's file, refused when it is duckdock's own.
+  function hostFile(abs: string, path: string) {
+    let real: string
+    try {
+      real = realpathSync(abs)
+    } catch {
+      throw new Error(`no such file: ${path}`)
+    }
+    if (ownAnywhere(real)) throw new Error(`duckdock's own files are not readable: ${path}`)
+    return real
   }
   // A path of w's tree as a client or an agent names it: its real path, refused when it leaves the tree or is
   // duckdock's own. A reader opens it with its own checks against a swap (workspaceRead).

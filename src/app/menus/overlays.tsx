@@ -37,7 +37,7 @@ import {
   type Client,
   type Overlay,
   type SignInAsk,
-  parent,
+  split,
 } from '../modals.tsx'
 import { lab } from '../models.tsx'
 import { NewChat } from '../new-chat.tsx'
@@ -485,8 +485,6 @@ export const dialogs = (
   </>
 )
 
-// A path as the editor items take it: its folder and its name.
-const split = (path: string) => [parent(path), path.slice(path.lastIndexOf('/') + 1)] as const
 // Tauri ignores target=_blank: serve opens links in the system browser. host: the link's; a remote one's loopback link
 // opens through a forward of its port (client/loopback.ts).
 export function sysOpen(client: Client, url: string, host?: string) {

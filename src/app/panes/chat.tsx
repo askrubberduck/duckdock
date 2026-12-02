@@ -42,7 +42,7 @@ import { kbd } from '../keys.ts'
 import { KindPin, laneFeed, LanePin, type Lane } from '../lane.tsx'
 import type { AddProject, OpenSettings, ShowChanges } from '../main.tsx'
 import { LinkHost, OpenFile, TicketScope } from '../markdown.tsx'
-import { run, tilde, type Client, type Overlay, type Row } from '../modals.tsx'
+import { run, split, tilde, type Client, type Overlay, type Row } from '../modals.tsx'
 import type { PanelTab } from '../panel.tsx'
 import { PrPage } from '../pr-page.tsx'
 import type { PrActs } from '../pr-parts.tsx'
@@ -682,7 +682,9 @@ export const changesAndTerms = (
                   ws={wsRow.ws}
                   path={x.file.path}
                   tick={tick}
-                  editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)}
+                  editor={(file, real) =>
+                    openEditor(wsRow.host.name, ...(real ? split(real) : ([wsRow.ws.dir, file] as const)))
+                  }
                   close={() => closeTab(x.id)}
                   note={x.file.art?.note}
                   url={x.file.art?.url}

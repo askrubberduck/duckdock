@@ -108,6 +108,8 @@ export const tilde = (host: string, p: string) => {
   return h && (p === h || p.startsWith(`${h}/`)) ? `~${p.slice(h.length)}` : p
 }
 export const parent = (p: string) => p.slice(0, p.lastIndexOf('/')) || '/'
+// A path as the editor takes it: its folder and its name.
+export const split = (path: string) => [parent(path), path.slice(path.lastIndexOf('/') + 1)] as const
 
 // Modal form; FormData values arrive trimmed. On success shows the overlay submit returns (or none);
 // on failure toasts and stays open.

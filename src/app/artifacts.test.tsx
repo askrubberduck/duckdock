@@ -13,7 +13,7 @@ import { until } from '../test-hostd.ts'
 import type { TermTab } from './acts/tabs.ts'
 import { ItemView } from './chat-rows.tsx'
 import { FileView, type TabFile } from './file-view.tsx'
-import { OpenFile } from './markdown.tsx'
+import { Markdown, OpenFile } from './markdown.tsx'
 import { setLinks } from './models.tsx'
 import { Panel } from './panel.tsx'
 import { changesAndTerms } from './panes/chat.tsx'
@@ -209,4 +209,19 @@ test("the human's message links its tagged file to the file's tab", async () => 
   )
   expect(html).toContain('<a class="tk" href="#">@src/log.ts</a>')
   expect(html).not.toContain('@zz</a>')
+  // a path the agent wrote as code or as a link's target opens the same way; where nothing opens files it is text
+  const md = <Markdown text={'`~/docs/design.md` `/compact` [log](src/log.ts) [x](javascript:a/b.ts)'} />
+  const linked = renderToStaticMarkup(<OpenFile.Provider value={() => {}}>{md}</OpenFile.Provider>)
+  expect([...linked.matchAll(/<a href="#" title="([^"]+)"/g)].map((m) => m[1])).toEqual([
+    '~/docs/design.md',
+    'src/log.ts',
+  ])
+  expect(renderToStaticMarkup(md)).not.toContain('<a')
+  const ws = c
+    .hosts()
+    .find((h) => h.name === 'local')!
+    .sessions.find((s) => s.id === session)!.workspace.id
+  const read = (path: string) => c.call('local', 'workspace.read', { id: ws, path })
+  expect(await read('~/docs/design.md')).toMatchObject({ real: '/Users/me/docs/design.md' })
+  expect((await read('src/log.ts')).real).toBeUndefined()
 }, 15_000)
