@@ -3113,6 +3113,9 @@ interface Methods {
   'host.procs': [ParamsOf['host.procs'], HostProcs]
   'host.ports': [ParamsOf['host.ports'], { ports: WorkspacePort[] }]
   'host.terms': [ParamsOf['host.terms'], { terms: WorkspaceTerm[] }]
+  // After its answer this connection is tmux's control mode (term-control.ts) on that terminal, both ways, byte for byte,
+  // and no RPC: a host that no ssh command reaches (behind a hub). open: started if it is not there; else no such one.
+  'term.attach': [ParamsOf['term.attach'], {}]
   // Ends a terminal for every client; one already gone is no error, a busy one is (kind busy) unless force.
   'term.kill': [ParamsOf['term.kill'], {}]
   // on: this connection gets the load notification; hostd samples its load while one connection has it on.
@@ -3943,6 +3946,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'archive.read',
   // No terminal on a device: a shell, nor a tool's install held for one (its queue would wait for no terminal).
   'session.shell',
+  'term.attach',
   'term.kill',
   'tool.terminal',
   'tool.terminalDone',

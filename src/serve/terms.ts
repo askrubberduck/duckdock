@@ -3,13 +3,103 @@
 // screen anew.
 import { terminalArgv } from '../client/conn.ts'
 import { exitOf } from '../hostd/proc.ts'
+import type { WorkspaceTerm } from '../protocol.ts'
 import { termControl, typed } from '../term-control.ts'
-import { tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
+import { termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
 
 export type ServeTerm = ReturnType<typeof openTerm>
 
+// tmux's control mode, whatever carries it.
+type Wire = {
+  write: (s: string) => void
+  read: AsyncIterable<Uint8Array>
+  err: Promise<string> // what it said as it failed
+  kill: () => void
+  ends: () => Promise<boolean> // whether the terminal itself is gone; a rejection: not known
+}
+const spawnWire = (argv: string[], env?: Record<string, string | undefined>) => {
+  const p = Bun.spawn(argv, { ...(env && { env }), stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
+  return {
+    write(s: string) {
+      try {
+        void p.stdin.write(s)
+        void Promise.resolve(p.stdin.flush()).catch(() => {})
+      } catch {} // gone: its stdout ends too
+    },
+    read: p.stdout as AsyncIterable<Uint8Array>,
+    err: new Response(p.stderr).text(),
+    kill: () => p.kill(),
+  }
+}
+
+// tmux itself, over ssh or here.
+function sshWire(host: string, argv: string[], env: Record<string, string | undefined>): Wire {
+  return {
+    ...spawnWire(terminalArgv(host, tmuxControl(argv), false), env),
+    async ends() {
+      const has = terminalArgv(host, tmuxHas(tmuxName(argv)), false)
+      const code = await exitOf(Bun.spawn(has, { env, stdout: 'ignore', stderr: 'ignore' }))
+      if (code !== 0 && code !== 1) throw new Error('not known')
+      return code === 1
+    },
+  }
+}
+
+// A host that only its hostd answers for (behind a hub): a connection of its own, term.attach on it, then tmux. bridge:
+// the argv of a hostd connection (route.ts). terms: the host's list, on the client's own connection.
+export function hostdWire(
+  bridge: string[],
+  argv: string[],
+  terms: () => Promise<WorkspaceTerm[]>,
+  env?: Record<string, string | undefined>,
+): Wire {
+  const x = termOf(tmuxName(argv))
+  if (!x) throw new Error('only a workspace terminal opens on a host behind a hub')
+  const w = spawnWire(bridge, env)
+  let refused = '',
+    open = false
+  const queued: string[] = [] // for tmux, which gets nothing before hostd answered
+  async function* read() {
+    let head = new Uint8Array(0)
+    for await (const b of w.read) {
+      if (open) {
+        yield b
+        continue
+      }
+      const all = new Uint8Array(head.length + b.length)
+      ;(all.set(head), all.set(b, head.length))
+      head = all
+      // other lines (a notification, a ping) may come before the answer
+      for (let i = head.indexOf(10); i >= 0 && !open; i = head.indexOf(10)) {
+        const m = JSON.parse(new TextDecoder().decode(head.subarray(0, i))) as {
+          id?: number
+          error?: { message: string }
+        }
+        head = head.slice(i + 1)
+        if (m.id !== 1) continue
+        if (m.error) {
+          refused = m.error.message
+          return w.kill()
+        }
+        open = true
+        queued.splice(0).forEach((s) => w.write(s))
+        if (head.length) yield head
+      }
+    }
+  }
+  w.write(`${JSON.stringify({ id: 1, method: 'term.attach', params: { ...x, open: tmuxVerb(argv) === 'new' } })}\n`)
+  return {
+    kill: w.kill,
+    err: w.err.then((e) => refused || e),
+    write: (x) => void (open ? w.write(x) : queued.push(x)),
+    read: read(),
+    ends: async () => !(await terms()).some((t) => t.workspace === x.workspace && t.n === x.n),
+  }
+}
+
 export function openTerm(o: {
   host: string
+  wire?: Wire // else ssh's
   argv: string[] // tmuxNew's or tmuxAttach's
   cols: number
   rows: number
@@ -20,37 +110,27 @@ export function openTerm(o: {
   exit: (code: number, why?: string) => void // -1: the connection ended (why), not the terminal
   room: () => boolean // the page takes more
 }) {
-  const env = { ...process.env, ...o.env, TERM: 'xterm-256color', TMUX: undefined }
-  const p = Bun.spawn(terminalArgv(o.host, tmuxControl(o.argv), false), {
-    env,
-    stdin: 'pipe',
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
+  const w = o.wire ?? sshWire(o.host, o.argv, { ...process.env, ...o.env, TERM: 'xterm-256color', TMUX: undefined })
   let want = { cols: o.cols, rows: o.rows },
     is = { ...want, by: o.by },
     ended = false
   const exit = (code: number, why?: string) => {
     if (ended) return
     ended = true
-    p.kill()
+    w.kill()
     o.exit(code, why)
   }
   const gone = (why: string) =>
     /can't find session|no sessions|no server running|\((No such file|Connection refused)/.test(why)
   // tmux let this client go: the terminal ended, or a detach left it running.
   const ask = () =>
-    void exitOf(
-      Bun.spawn(terminalArgv(o.host, tmuxHas(tmuxName(o.argv)), false), { env, stdout: 'ignore', stderr: 'ignore' }),
-    ).then((code) => (code === 1 ? exit(0) : exit(-1)))
+    void w.ends().then(
+      (ends) => exit(ends ? 0 : -1),
+      () => exit(-1),
+    )
   const c = termControl(
     o.argv,
-    (s) => {
-      try {
-        void p.stdin.write(s)
-        void Promise.resolve(p.stdin.flush()).catch(() => {})
-      } catch {} // gone: its stdout ends too
-    },
+    w.write,
     {
       data: o.data,
       size: (cols, rows, by) => ((is = { cols, rows, by }), o.size(cols, rows, by)),
@@ -61,13 +141,12 @@ export function openTerm(o: {
   )
   const claim = () => ((is = { ...want, by: o.by }), c.resize(want.cols, want.rows, o.by))
   void (async () => {
-    const err = new Response(p.stderr).text()
-    for await (const b of p.stdout) {
+    for await (const b of w.read) {
       c.feed(b)
       while (!ended && !o.room()) await Bun.sleep(20)
     }
     // ssh's shared connection may hold stderr open after it
-    const why = (await Promise.race([err, Bun.sleep(500).then(() => '')])).trim()
+    const why = (await Promise.race([w.err, Bun.sleep(500).then(() => '')])).trim()
     if (gone(why)) return exit(0)
     if (why) exit(-1, why)
     else if (!ended) ask()

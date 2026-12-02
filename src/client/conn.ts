@@ -65,6 +65,8 @@ export type Via = {
 const binOf = (host: string, via: Via) =>
   extra(blocks(readFileSync(via.config, 'utf8')).get(host) ?? '', 'bin') ?? DEFAULT_BIN
 
+// A bridge dead after a sleep ends in 30 s.
+export const BRIDGE_ALIVE = ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2']
 // Remote: onClose gets ssh's last stderr line, if any.
 async function open(
   host: string,
@@ -86,11 +88,10 @@ async function open(
     s.on('close', () => onClose()) // not its hadError flag as a reason
     return { write: (l) => void s.write(l), close: () => s.destroy() }
   }
-  const alive = ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2']
   const p = Bun.spawn(
     via
-      ? [...ssh(via.config), ...alive, host, binOf(host, via), 'hostd', '--bridge']
-      : routeOf(host).bridge(host, remoteBin(host), alive),
+      ? [...ssh(via.config), ...BRIDGE_ALIVE, host, binOf(host, via), 'hostd', '--bridge']
+      : routeOf(host).bridge(host, remoteBin(host), BRIDGE_ALIVE),
     { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' }, // stderr: kept as a tail, never printed (it would garble the TUI)
   )
   let closed = false,

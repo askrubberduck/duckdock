@@ -107,7 +107,7 @@ import { listDirs } from './sessions-workspaces.ts'
 import { createSessions } from './sessions.ts'
 import { type Broadcast, createSettings, usesSecret } from './settings.ts'
 import { hostProcs, hostSystem, sampleHist } from './system.ts'
-import { termKill, workspaceTerms } from './terms.ts'
+import { termKill, termProcess, termWrite, workspaceTerms } from './terms.ts'
 import { createTrackers } from './trackers.ts'
 import { toolUpdates, viaOf } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
@@ -124,7 +124,9 @@ interface Conn {
   silence: Timer // ALIVE.deadMs without a byte from it: closed (a hung client); each chunk restarts it
   ours?: boolean // the client is a process this hostd started (peer.ts); asked on its first method past AGENT_METHODS
   load?: boolean // it asked for the load notification (host.load)
+  term?: ReturnType<typeof termProcess> // term.attach: its bytes are this process's, and no RPC
 }
+const TERM_OUT = 1 << 20 // a term.attach connection's queue past which its terminal waits
 export { limits }
 type Sock = Socket<Conn>
 
@@ -577,6 +579,23 @@ export async function startServer(
     member.closed(s)
   }
   const drop = (s: Sock) => (gone(s), s.terminate())
+  // Once the answer is written: s is term's, and takes no RPC, ping or broadcast. A client that does not keep up is not
+  // read for, so tmux pauses the terminal.
+  const termPipe = (s: Sock, term: ReturnType<typeof termProcess>) => {
+    s.data.term = term
+    queueMicrotask(async () => {
+      gone(s)
+      for await (const b of term.stdout) {
+        s.data.out.push(b)
+        s.data.outBytes += b.length
+        flush(s)
+        while (s.data.outBytes > TERM_OUT && s.readyState > 0) await Bun.sleep(20)
+        if (s.readyState <= 0) break
+      }
+      while (s.data.outBytes && s.readyState > 0) await Bun.sleep(20)
+      s.end()
+    })
+  }
 
   const restored = takeRestore(home) // before the DB opens: a restore's state.db in place
   let trees: Promise<void> | undefined // a restored start's restoreTrees, while it runs
@@ -1442,6 +1461,12 @@ export async function startServer(
         ),
       ),
     }),
+    'term.attach': (p, s) => {
+      const w = db.workspaces().find((x) => x.id === p.workspace && !x.archivedAt)
+      if (!w) throw new Error(`no workspace ${p.workspace}`)
+      termPipe(s, termProcess(w.dir, p))
+      return {}
+    },
     'term.kill': (p) => {
       if (!db.workspaces().some((w) => w.id === p.workspace)) throw new Error(`no workspace ${p.workspace}`)
       return termKill(p)
@@ -1784,6 +1809,7 @@ export async function startServer(
         conns.add(s)
       },
       data(s, chunk) {
+        if (s.data.term) return termWrite(s.data.term, chunk)
         s.data.silence.refresh()
         const str = s.data.dec.decode(chunk, { stream: true })
         if (s.data.buf.length + str.length > limits.inBytes && !str.includes('\n')) {
@@ -1798,7 +1824,7 @@ export async function startServer(
         for (const l of lines) if (l.trim()) handle(s, l)
       },
       drain: flush,
-      close: gone,
+      close: (s) => (gone(s), s.data.term?.kill()),
     },
   })
 
