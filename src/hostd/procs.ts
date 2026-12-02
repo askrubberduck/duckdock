@@ -1,7 +1,8 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 
 import type { HostProc } from '../protocol.ts'
+import { tmuxVerb } from '../tmux.ts'
 import { runFile } from './proc.ts'
 
 export type ProcRow = { pid: number; ppid: number; name: string; cpu: number; rss: number }
@@ -22,10 +23,11 @@ async function linux(): Promise<ProcRow[]> {
         if (!/^\d+$/.test(d)) return []
         const s = await readFile(`/proc/${d}/stat`, 'utf8').catch(() => null)
         if (!s) return []
-        const f = s.split(') ').at(-1)!.split(' '), // the fields after the command, from the state on
+        const end = s.lastIndexOf(') '),
+          f = s.slice(end + 2).split(' '), // the fields after the command, from the state on
           pid = Number(d)
         ticks.set(pid, Number(f[11]) + Number(f[12])) // utime + stime
-        return [{ pid, ppid: Number(f[1]), name: '', cpu: 0, rss: Number(f[21]) * PAGE }]
+        return [{ pid, ppid: Number(f[1]), name: s.slice(s.indexOf('(') + 1, end), cpu: 0, rss: Number(f[21]) * PAGE }]
       }),
     )
   ).flat()
@@ -72,21 +74,63 @@ async function rootOf(rows: ProcRow[], name: (r: ProcRow) => string | Promise<st
   return root
 }
 
+// duckdock's tmux servers leave the tree: tmux detaches each, and its parent is launchd or init. Each hangs under root
+// with the terminals in it, except one that root itself runs in. Known by their command line, not their socket: a test
+// run's server may have a socket dir of its own. A client outside the tree (a host's, under sshd) counts too.
+async function withTmux(rows: ProcRow[], root: number): Promise<ProcRow[]> {
+  const mine = new Set(treeOf(rows, root).map((r) => r.pid)),
+    by = new Map(rows.map((r) => [r.pid, r]))
+  for (let r = by.get(root); r && !mine.has(r.ppid); r = by.get(r.ppid)) mine.add(r.ppid) // root's ancestors
+  const tmux = rows.filter((r) => r.name.startsWith('tmux') && !mine.has(r.pid))
+  if (!tmux.length) return rows
+  const args = await argsOf(tmux.map((r) => r.pid))
+  const ours = new Set(tmux.filter((r) => tmuxVerb(args.get(r.pid) ?? [])).map((r) => r.pid))
+  // a pane just forked, its program not yet run, looks like its server: it stays under it
+  return rows.map((r) => (ours.has(r.pid) && !ours.has(r.ppid) ? { ...r, ppid: root } : r))
+}
+
+// Each pid's command line, for this user's processes alone; a pid gone meanwhile has none. macOS: split at each space, so
+// only its plain first words count.
+async function argsOf(pids: number[]): Promise<Map<number, string[]>> {
+  const me = process.getuid!()
+  if (process.platform !== 'darwin') {
+    const read = async (p: number): Promise<[number, string[]]> => {
+      const uid = await stat(`/proc/${p}`).then(
+        (x) => x.uid,
+        () => -1,
+      )
+      const line = uid === me ? await readFile(`/proc/${p}/cmdline`, 'utf8').catch(() => '') : ''
+      return [p, line.split('\0')]
+    }
+    return new Map(await Promise.all(pids.map(read)))
+  }
+  const r = await runFile(['ps', '-ww', '-o', 'pid=,uid=,args=', '-p', pids.join(',')], { timeoutMs: 10_000 })
+  if (r.code === null) throw new Error('ps timed out') // any other failure: every pid is gone
+  return new Map(
+    r.stdout.split('\n').flatMap((l): [number, string[]][] => {
+      const [pid, uid, ...args] = l.trim().split(/\s+/)
+      return Number(uid) === me ? [[Number(pid), args]] : []
+    }),
+  )
+}
+
 // comm is cut at 15 chars: the name is argv[0]'s basename
 const cmdName = async (r: ProcRow) =>
   basename((await readFile(`/proc/${r.pid}/cmdline`, 'utf8').catch(() => '')).split('\0')[0] || '?')
 
 export async function sampleProcs(): Promise<ProcRow[]> {
   if (process.platform === 'darwin') {
-    const rows = await darwin()
-    return treeOf(rows, await rootOf(rows, (r) => r.name))
+    const rows = await darwin(),
+      root = await rootOf(rows, (r) => r.name)
+    return treeOf(await withTmux(rows, root), root)
   }
   if (performance.now() - prev.at > 5000) {
     await linux() // no recent sample: the cpu takes a short one first
     await Bun.sleep(250)
   }
   const all = await linux(),
-    rows = treeOf(all, await rootOf(all, cmdName))
+    root = await rootOf(all, cmdName),
+    rows = treeOf(await withTmux(all, root), root)
   for (const r of rows) r.name = await cmdName(r)
   return rows
 }
