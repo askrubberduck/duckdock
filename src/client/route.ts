@@ -17,6 +17,7 @@ export type Route = {
   probe(alias: string, bin: string, config: boolean): string
   why(alias: string): string // the probe's failure, before ssh's own words
   deploys: boolean // a client may replace the hostd there
+  shell: boolean // ssh runs a command there: a terminal's tmux, else its hostd opens it (term.attach)
   mark?: string // the marker line that selects this route on the machine that reads the ssh_config
 }
 
@@ -31,6 +32,7 @@ export const direct: Route = {
   probe: (alias, bin, config) => sshCmd(config, alias, `${bin} --version`),
   why: (alias) => `ssh to ${alias} and its hostd`,
   deploys: true,
+  shell: true,
 }
 
 // From the hub: its member's hostd, with the hub's ssh_config, key and known_hosts.
@@ -38,7 +40,8 @@ export const direct: Route = {
 const hop = (alias: string) =>
   `ssh -F .duckdock/hub/ssh_config -T -o BatchMode=yes -o ConnectTimeout=10 ${quote(alias)}`
 // Through the hub's own key on the member ('local': this machine is the hub). Its authorized_keys line runs only
-// `hostd --bridge` (hub.ts setHub): a hostd connection and nothing else, so no deploy and no terminal.
+// `hostd --bridge` (hub.ts setHub): a hostd connection and nothing else, so no deploy. hostd opens its
+// terminals (term.attach; the human, 2026-12-02: the hub may).
 export const viaHub = (hub: string): Route => ({
   bridge: (alias, _, opts) =>
     hub === 'local'
@@ -48,6 +51,7 @@ export const viaHub = (hub: string): Route => ({
     hub === 'local' ? `${hop(alias)} </dev/null` : `${sshCmd(config, hub, hop(alias))}${config ? '' : ' </dev/null'}`,
   why: (alias) => `${alias} through the hub ${hub === 'local' ? 'here' : hub}`,
   deploys: false,
+  shell: false,
   mark: `#duckdock via=${hub}`,
 })
 

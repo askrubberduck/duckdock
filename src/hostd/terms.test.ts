@@ -1,9 +1,13 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
+import { fake } from '../adapters/fake.ts'
 import type { Project, Workspace, WorkspaceTerm } from '../protocol.ts'
-import { termName, tmuxHas, tmuxNew } from '../tmux.ts'
+import { hostdWire, openTerm } from '../serve/terms.ts'
+import { termName, tmuxAttach, tmuxHas, tmuxNew } from '../tmux.ts'
 import { cleanup, client, repo, start, until } from './hostd-harness.ts'
+import { startServer } from './server.ts'
 
 const was = process.env.TMUX_TMPDIR
 afterEach(async () => {
@@ -51,4 +55,98 @@ test.skipIf(!Bun.which('tmux'))(
       rmSync(tmp, { recursive: true, force: true })
     }
   },
+)
+
+// A host that no ssh command reaches (behind a hub): hostd opens the terminal on a connection of its own, which is tmux's
+// from then on. The bridge is the real one, its hostd this test's.
+test.skipIf(!Bun.which('tmux'))(
+  'term.attach: a terminal over a hostd connection alone; a flood leaves the RPC one; gone and refused are told apart',
+  async () => {
+    const tmp = mkdtempSync('/tmp/dd-terms-')
+    process.env.TMUX_TMPDIR = tmp
+    try {
+      const dir = await repo()
+      // the bridge is this process's child, as an agent would be: not to this hostd
+      const u = undefined
+      const hostd = (await startServer(
+        join(tmp, 'home'),
+        () => fake,
+        u,
+        u,
+        u,
+        u,
+        () => false,
+      ))!
+      const { path } = hostd
+      const { call } = await client(path)
+      const p = await call<Project>('project.add', { path: dir })
+      const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
+      const terms = async () => (await call<{ terms: WorkspaceTerm[] }>('host.terms', {})).terms
+      const argv = tmuxNew(termName(ws.id, 1), '/nowhere') // the dir is hostd's to say
+      const open = (a: string[], slow = false, bridge = [process.execPath, 'src/main.ts', 'hostd', '--bridge']) => {
+        const s = { text: '', code: undefined as number | undefined, why: '', slow }
+        const term = openTerm({
+          host: 'member',
+          wire: hostdWire(bridge, a, terms, {
+            ...process.env,
+            DUCKDOCK_HOME: dirname(path),
+          }),
+          argv: a,
+          cols: 80,
+          rows: 24,
+          by: 'mac',
+          env: {},
+          data: (b) => (s.text = (s.text + new TextDecoder().decode(b)).slice(-200_000)),
+          size: () => {},
+          exit: (c, why = '') => ((s.code = c), (s.why = why)),
+          room: () => !s.slow,
+        })
+        return Object.assign(s, { term })
+      }
+      const none = open(tmuxAttach(argv)!)
+      await until(() => none.code !== undefined, 10_000, 'no such terminal')
+      expect([none.code, none.why]).toEqual([0, ''])
+      const a = open(argv)
+      a.term.input('pwd; echo HOME_IS_$DUCKDOCK_HOME.\r')
+      await until(() => a.text.includes('HOME_IS_.'), 10_000, "a shell without hostd's own env")
+      expect(a.text).toContain(dir)
+      expect(await terms()).toMatchObject([{ workspace: ws.id, n: 1 }])
+      const b = open(argv)
+      await until(() => b.text.includes('HOME_IS_.'), 10_000, 'the second client')
+      b.slow = true
+      a.term.input('yes 0123456789012345678901234567890123456789 | head -c 30000000; echo; echo FI""N\r')
+      await until(() => /FIN\r?\n/.test(a.text.slice(-4000)), 30_000, 'the flood')
+      expect(await terms()).toHaveLength(1)
+      b.slow = false
+      await until(() => /FIN\r?\n/.test(b.text.slice(-4000)), 20_000, 'the slow one')
+      a.term.close()
+      expect([a.code, (await terms()).length]).toEqual([-1, 1])
+      b.term.input('exit 3\r')
+      await until(() => b.code !== undefined, 10_000, 'its exit')
+      expect(b.code).toBe(3)
+      // a hub that prints a banner: refused with its reason, not a crash
+      const noisy = open(argv, false, ['sh', '-c', 'echo; echo Welcome to the hub; sleep 5'])
+      await until(() => noisy.code !== undefined, 5000, 'the banner')
+      expect([noisy.code, noisy.why]).toEqual([-1, 'unreadable answer from the host'])
+      // the folder gone, its terminal runs on and is attached
+      const argv2 = tmuxNew(termName(ws.id, 2), '/nowhere') // 1 is still ending
+      const c = open(argv2)
+      c.term.input('echo re""ady\r')
+      await until(() => c.text.includes('ready'), 10_000, 'a new one')
+      c.term.close()
+      renameSync(dir, `${dir}-moved`)
+      const d = open(tmuxAttach(argv2)!)
+      await until(() => d.text.includes('ready'), 10_000, 'attached without its folder')
+      d.term.close()
+      renameSync(`${dir}-moved`, dir)
+      const bad = open(tmuxNew('dd-nows-1', '/'))
+      await until(() => bad.code !== undefined, 10_000, 'refused')
+      expect([bad.code, bad.why]).toEqual([-1, 'no workspace nows'])
+      await hostd.stop()
+    } finally {
+      Bun.spawnSync(['tmux', '-L', 'duckdock', 'kill-server'], { env: process.env })
+      rmSync(tmp, { recursive: true, force: true })
+    }
+  },
+  120_000,
 )

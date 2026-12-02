@@ -1,9 +1,10 @@
 import { afterAll, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { openTerm } from './serve/terms.ts'
 import { until } from './test-hostd.ts'
-import { tmuxAttach, tmuxNew } from './tmux.ts'
+import { GONE, noTerms, tmuxAttach, tmuxHas, tmuxKill, tmuxNew } from './tmux.ts'
 
 // Real tmux in a socket dir of its own.
 const tmp = mkdtempSync('/tmp/dd-ctl-') // a socket path is short
@@ -116,4 +117,43 @@ test.skipIf(!Bun.which('tmux'))(
     run('kill-session', '-t', '=dd-w-3')
   },
   30_000,
+)
+
+// One rule for "the terminal is gone" (tmux.ts GONE), read here and by a host's shell: three copies once disagreed.
+test.skipIf(!Bun.which('tmux'))(
+  'what tmux says of a terminal that is not there reads as gone in both forms; any other failure as neither',
+  () => {
+    const dir = mkdtempSync('/tmp/dd-gone-')
+    const run = (argv: string[], env: Record<string, string | undefined> = {}) => {
+      const r = Bun.spawnSync(argv, { env: { ...process.env, TMUX: undefined, TMUX_TMPDIR: dir, ...env } })
+      return { code: r.exitCode, said: r.stdout.toString() + r.stderr.toString() }
+    }
+    const both = (env = {}) => {
+      const r = run(tmuxKill('dd-a-1'), env)
+      return [r.code !== 0 && noTerms(r.code, r.said), run(tmuxHas('dd-a-1'), env).code]
+    }
+    try {
+      const real: unknown[] = [both()] // no server was ever there
+      run(['tmux', '-L', 'duckdock', 'new', '-d', '-s', 'dd-a-10', 'sleep', '60'])
+      real.push(both()) // another session, whose name it begins
+      expect(run(tmuxHas('dd-a-10')).code).toBe(0)
+      run(['tmux', '-L', 'duckdock', 'kill-server'])
+      real.push(both()) // the server ended
+      expect(real).toEqual([
+        [true, 1],
+        [true, 1],
+        [true, 1],
+      ])
+      // a tmux that says each in turn
+      writeFileSync(join(dir, 'tmux'), '#!/bin/sh\necho "$SAYS" >&2\nexit ${RC:-1}\n', { mode: 0o755 })
+      const fake = (SAYS: string, RC = '1') => both({ PATH: `${dir}:${process.env.PATH}`, SAYS, RC })
+      for (const x of [...GONE.map((y) => `tmux: ${y.join('/tmp/x ')} x`), ''])
+        expect([x, ...fake(x)]).toEqual([x, !!x, x ? 1 : 2])
+      expect(fake('sh: tmux: not found', '127')).toEqual([true, 1])
+      for (const x of ['Permission denied', 'No such file or directory'])
+        expect(fake(`couldn't create directory /tmp/x (${x})`)).toEqual([false, 2])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  },
 )

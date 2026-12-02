@@ -204,5 +204,6 @@ export function termControl(
     },
     input: (s: string) => ready(() => keys(at, s).forEach((k) => send(k))),
     resize,
+    said: () => refused, // what tmux refused, or said as it died
   }
 }

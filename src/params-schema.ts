@@ -596,6 +596,7 @@ export const PARAMS = {
   'host.procs': P({}),
   'host.ports': P({}),
   'host.terms': P({}),
+  'term.attach': P({ ...workspace, n: nonNeg, open: bool }),
   'term.kill': P({ ...workspace, n: nonNeg, force: bool.optional() }),
   'host.load': P({ on: bool }),
   'git.signing': P({}),

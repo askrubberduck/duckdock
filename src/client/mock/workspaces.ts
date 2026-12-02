@@ -852,6 +852,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     }),
     // serve's mock runs a terminal as a plain shell: no tmux on its hosts, so no list
     'host.terms': () => ({ terms: [] }),
+    'term.attach': () => {
+      throw new Error('no terminal on a mock host')
+    },
     'term.kill': () => ({}),
     'script.run': (host, p) => {
       const w = ws(host, p.workspace)
