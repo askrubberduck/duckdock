@@ -1138,7 +1138,7 @@ function App({ client }: { client: Client }) {
       add: quotes.add,
       reply: (quote, text, at) => quotes.reply({ quote, text, ...(at !== undefined && { at }) }),
       pending: quotes.replies,
-      editing: replyEdit?.k === draftFor ? replyEdit : null,
+      editing: replyEdit && replyEdit.k === draftFor && quotes.replies.includes(replyEdit.c) ? replyEdit : null, // a sent one: none
       edit: (c, text) => (quotes.retext(c, text), setReplyEdit(null)),
       ...(cur && canSubchat(cur.session) && { sub: (q: string) => subAt(cur, undefined, q) }),
     },
@@ -1151,7 +1151,10 @@ function App({ client }: { client: Client }) {
         row: sub.row,
         input: sub.input,
         state: subState,
-        replyEdit: replyEdit?.k === subState.draftFor ? replyEdit : null,
+        replyEdit:
+          replyEdit && replyEdit.k === subState.draftFor && subState.quotes.replies.includes(replyEdit.c)
+            ? replyEdit
+            : null,
         body: chatBodyModel,
         client,
         overlay,

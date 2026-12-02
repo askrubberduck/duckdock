@@ -263,10 +263,10 @@ function CommentChip({ c }: { c: Commented | (Commented & Chip) }) {
 }
 
 // A reply as a chip: its quote's first line dim, then its text's; the whole on hover. In the composer a click opens it
-// to edit over its mark in the transcript.
+// to edit over its mark in the transcript; a reply to an artifact has no mark and no click.
 function ReplyChip({ c }: { c: Replied | (Replied & Chip) }) {
   const go = useContext(ChipGo)
-  const act = go && 'n' in c ? () => go(c) : undefined
+  const act = go && 'n' in c && c.at ? () => go(c) : undefined // none: picked outside a row (an artifact's)
   const first = (s: string) => s.split('\n').find((l) => l.trim()) ?? s
   return (
     <span
