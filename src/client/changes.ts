@@ -46,7 +46,8 @@ export const liveTurn = (s?: Session) => (s?.turnStat?.stat.length ? s.turnStat.
 // The picks a changes view offers, in order: a merged PR's own changes (def, client/prs.ts defaultPick), the branch
 // (branch: "" or one per base), what is not committed, the commits as hostd lists them, then the chat's turns: 1 to
 // the last one ended, then the running one once Session.turnStat names it (hostd diffs it against its start
-// checkpoint). A picked turn stays offered while its end is on its way (hostd drops turnStat before its turn_end).
+// checkpoint). A picked turn stays offered while its end is on its way (hostd drops turnStat before its turn_end). A
+// picked commit that hostd does not list (past its 50, or none of base..HEAD: the PR tab's) stays offered too.
 export function diffPicks(o: {
   def: string
   branch: string[]
@@ -56,11 +57,13 @@ export function diffPicks(o: {
   pick: string
 }) {
   const running = o.running ?? (o.pick.startsWith('t:') ? Number(o.pick.slice(2)) : undefined)
+  const commits = o.commits.map((c) => `c:${c.sha}`)
+  if (o.pick.startsWith('c:') && !commits.includes(o.pick)) commits.push(o.pick)
   return [
     ...(o.def ? [o.def] : []),
     ...o.branch,
     'u',
-    ...o.commits.map((c) => `c:${c.sha}`),
+    ...commits,
     ...Array.from({ length: o.lastEnded }, (_, i) => `t:${i + 1}`),
     ...(running !== undefined && running > o.lastEnded ? [`t:${running}`] : []),
   ]

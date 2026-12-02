@@ -129,7 +129,7 @@ export function useChanges({
     if (v.startsWith('p:')) return { value: v, label: `#${rest}`, hint: t('diff.hintMerged') }
     if (v === 'u') return { value: v, label: t('diff.uncommitted') }
     if (v.startsWith('c:'))
-      return { value: v, label: `${rest.slice(0, 7)} ${commits.find((c) => c.sha === rest)!.subject}` }
+      return { value: v, label: `${rest.slice(0, 7)} ${commits.find((c) => c.sha === rest)?.subject ?? ''}`.trim() }
     if (v.startsWith('t:'))
       return {
         value: v,

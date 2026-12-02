@@ -134,6 +134,8 @@ test('diffPicks: order, and which turn stays offered as turns start and end', ()
       { lastEnded: 2, pick: 't:3' },
       ['', 'u', 't:1', 't:2', 't:3'],
     ],
+    ['a commit picked that hostd does not list', { commits, pick: 'c:ccc' }, ['', 'u', 'c:bbb', 'c:aaa', 'c:ccc']],
+    ['a listed commit picked: nothing added', { commits, pick: 'c:aaa' }, ['', 'u', 'c:bbb', 'c:aaa']],
     ['an ended turn picked: nothing added', { lastEnded: 2, pick: 't:2' }, ['', 'u', 't:1', 't:2']],
     ['the picked turn ended', { lastEnded: 3, pick: 't:3' }, ['', 'u', 't:1', 't:2', 't:3']],
     [

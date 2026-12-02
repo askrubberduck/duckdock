@@ -2388,6 +2388,7 @@ export const ru: Record<keyof typeof en, string> = {
   'pr.sub.files': 'Файлы',
   'pr.filesN': 'в {n} файле|в {n} файлах|в {n} файлах',
   'pr.openFiles': 'Открыть изменённые файлы на GitHub',
+  'pr.openDiff': 'Показать во «Всех изменениях»',
   'pr.editTitle': 'Изменить название',
   'pr.editBody': 'Изменить описание',
   'pr.saveBody': 'Сохранить описание',

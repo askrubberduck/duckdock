@@ -3260,6 +3260,18 @@ button.go {
 .pr-commit {
   padding-left: var(--sp-6);
 }
+button.pr-commit {
+  justify-content: flex-start;
+  height: auto;
+  padding-block: 0;
+  border: 0;
+  background: none;
+  font-weight: inherit;
+  text-align: left;
+}
+button.pr-commit:hover {
+  background: var(--hover);
+}
 .pr-log {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);

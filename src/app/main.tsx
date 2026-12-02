@@ -183,7 +183,7 @@ export type OpenSettings = (
   extra?: { host?: string; project?: string; agent?: AgentKind; sec?: string },
 ) => void
 export type AddProject = (host?: string, q?: string) => void
-export type ShowChanges = (path?: string, turn?: number) => void // turn: the open chat's turn n picked
+export type ShowChanges = (path?: string, pick?: string) => void // pick: client/changes.ts diffParams
 export type MenuOn = (items: () => MenuItems) => {
   onMouseDown: (e: React.MouseEvent) => false | void
   onContextMenu: (e: React.MouseEvent) => void
@@ -467,8 +467,8 @@ function App({ client }: { client: Client }) {
     changes,
   } = git
   // All changes in the main area (a file: scrolled to), and the panel's Changes beside it.
-  const showChanges: ShowChanges = (path, turn) => (
-    turn !== undefined && changes.choose(`t:${turn}`),
+  const showChanges: ShowChanges = (path, pick) => (
+    pick !== undefined && changes.choose(pick),
     path && changes.show(path),
     phone
       ? (setPanel('changes'), drawers.close())
@@ -1206,6 +1206,7 @@ function App({ client }: { client: Client }) {
     createWs,
     archiveWs,
     openPr,
+    showChanges,
   })
   const prThreads = usePrThreads(
     client,

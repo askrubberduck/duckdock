@@ -434,7 +434,7 @@ export const chatBody = (
                                   ws={wsLabel(wsRow!.ws)}
                                   dir={tilde(cur.host.name, cur.session.workspace.dir)}
                                   approve={answer}
-                                  changes={(n) => showChanges(undefined, beside ? undefined : n)} // Changes lists the open chat's turns, not a subchat's
+                                  changes={(n) => showChanges(undefined, beside ? undefined : `t:${n}`)} // Changes lists the open chat's turns, not a subchat's
                                   link={chatLink}
                                   from={cur.session.handoffFrom}
                                   turnStat={cur.session.turnStat}
