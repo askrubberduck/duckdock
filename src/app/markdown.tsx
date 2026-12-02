@@ -6,7 +6,7 @@
 import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked'
 import { Component, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
-import { fileRef, linkRef } from '../client/file-links.ts'
+import { fileRef, fileSpans, linkRef } from '../client/file-links.ts'
 import type { LinkKind } from '../client/links.ts'
 import { type TicketRef, TicketsSeen, ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
@@ -174,10 +174,11 @@ export const ActLink = ({
 )
 
 // A path (fileRef, linkRef) that opens its file; as it is where none opens (OpenFile).
-function FileLink({ path, children }: { path: string | undefined; children: ReactNode }) {
+export function FileLink({ path, children }: { path: string | undefined; children: ReactNode }) {
   const open = useContext(OpenFile)
   return open && path ? (
     <ActLink
+      className="file-ref"
       title={path}
       act={() => open({ path })}
     >
@@ -187,6 +188,21 @@ function FileLink({ path, children }: { path: string | undefined; children: Reac
     children
   )
 }
+
+// Plain text with its paths as links (a card's question, command, reason).
+export const PathText = ({ s }: { s: string }) =>
+  fileSpans(s).map((x, i) =>
+    typeof x === 'string' ? (
+      x
+    ) : (
+      <FileLink
+        key={i}
+        path={x.path}
+      >
+        {x.raw}
+      </FileLink>
+    ),
+  )
 
 // An artifact's original (a Claude Doc it is a copy of): a link the chat gave, opened as any (openLinks, its host).
 export const OriginalLink = ({ url }: { url: string }) => (

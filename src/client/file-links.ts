@@ -25,3 +25,18 @@ export function inWorkspace(dir: string, path: string, home?: string) {
   const abs = home && path.startsWith('~/') ? home + path.slice(1) : path
   return abs.startsWith(`${dir}/`) && !abs.includes('/../') ? abs.slice(dir.length + 1) : path.replace(/^(?:\.\/)+/, '')
 }
+// Plain text cut at the paths it names (fileRef): its text runs, and each path as typed with the file it opens.
+export function fileSpans(text: string): (string | { raw: string; path: string })[] {
+  const out: (string | { raw: string; path: string })[] = []
+  let at = 0
+  for (const m of text.matchAll(/[^\s`'"()[\]{},;«»<>|]+/g)) {
+    const raw = m[0].replace(/[.:!?…]+$/, ''),
+      path = fileRef(raw)
+    if (!path) continue
+    if (m.index > at) out.push(text.slice(at, m.index))
+    out.push({ raw, path })
+    at = m.index + raw.length
+  }
+  if (at < text.length) out.push(text.slice(at))
+  return out
+}

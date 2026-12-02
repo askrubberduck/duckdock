@@ -381,11 +381,11 @@ export const chatBody = (
         <Boundary key={cur.key}>
           <HostDown.Provider value={hostDown}>
             <SaveRule.Provider value={(r) => addHostRule(call, cur.host.name, r)}>
-              <LinkHost.Provider value={cur.host.name}>
-                <TicketScope items={lane?.items}>
-                  <LineItem.Provider value={lane?.item}>
-                    <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
-                      <OpenFile.Provider value={openFile}>
+              <OpenFile.Provider value={openFile}>
+                <LinkHost.Provider value={cur.host.name}>
+                  <TicketScope items={lane?.items}>
+                    <LineItem.Provider value={lane?.item}>
+                      <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
                         <ReviewAct.Provider
                           value={{
                             open: (path) => showChanges(path),
@@ -470,31 +470,31 @@ export const chatBody = (
                             )}
                           </ChatLive>
                         </ReviewAct.Provider>
-                      </OpenFile.Provider>
-                    </OpenEvent.Provider>
-                  </LineItem.Provider>
-                </TicketScope>
-              </LinkHost.Provider>
-              {pending && (
-                <ApprovalStrip
-                  key={pending.id}
-                  ask={pending}
-                  approve={answer}
-                  plan={{ act: planAct, hosts: forkAt(cur).hosts }}
-                  waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
-                  stopped={cur?.session.autoStop}
-                />
-              )}
-              {quest && (
-                <QuestionCard
-                  key={`${cur.key}/${quest.id}`}
-                  q={quest}
-                  answer={(answers) =>
-                    cur.host.connected
-                    && run(call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }))
-                  }
-                />
-              )}
+                      </OpenEvent.Provider>
+                    </LineItem.Provider>
+                  </TicketScope>
+                </LinkHost.Provider>
+                {pending && (
+                  <ApprovalStrip
+                    key={pending.id}
+                    ask={pending}
+                    approve={answer}
+                    plan={{ act: planAct, hosts: forkAt(cur).hosts }}
+                    waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
+                    stopped={cur?.session.autoStop}
+                  />
+                )}
+                {quest && (
+                  <QuestionCard
+                    key={`${cur.key}/${quest.id}`}
+                    q={quest}
+                    answer={(answers) =>
+                      cur.host.connected
+                      && run(call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }))
+                    }
+                  />
+                )}
+              </OpenFile.Provider>
             </SaveRule.Provider>
           </HostDown.Provider>
           <TodosLive row={cur} />

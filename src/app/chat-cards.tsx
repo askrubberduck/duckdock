@@ -9,7 +9,7 @@ import { t } from '../i18n/index.ts'
 import type { AskOption, FactoryState } from '../protocol.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { imeKey } from './keys.ts'
-import { Markdown } from './markdown.tsx'
+import { Markdown, PathText } from './markdown.tsx'
 
 export const DiffLines = ({ ch }: { ch: Change }) => {
   const w = String(Math.max(0, ...ch.lines.map((l) => l.n))).length
@@ -285,7 +285,9 @@ export function LineQuestion({
     >
       <div>
         <span className="fac-untrusted">{t('factory.question')}</span>
-        <div className="q-text">{question}</div>
+        <div className="q-text">
+          <PathText s={question} />
+        </div>
       </div>
       {(answer || options.length > 0) && (
         <div

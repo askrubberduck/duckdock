@@ -11,6 +11,7 @@ import { asSessionId } from '../ids.ts'
 import type { SessionEvent, SessionId } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import type { TermTab } from './acts/tabs.ts'
+import { ApprovalStrip, QuestionCard } from './chat-composer.tsx'
 import { ItemView } from './chat-rows.tsx'
 import { FileView, type TabFile } from './file-view.tsx'
 import { Markdown, OpenFile } from './markdown.tsx'
@@ -212,11 +213,37 @@ test("the human's message links its tagged file to the file's tab", async () => 
   // a path the agent wrote as code or as a link's target opens the same way; where nothing opens files it is text
   const md = <Markdown text={'`~/docs/design.md` `/compact` [log](src/log.ts) [x](javascript:a/b.ts)'} />
   const linked = renderToStaticMarkup(<OpenFile.Provider value={() => {}}>{md}</OpenFile.Provider>)
-  expect([...linked.matchAll(/<a href="#" title="([^"]+)"/g)].map((m) => m[1])).toEqual([
+  expect([...linked.matchAll(/<a class="file-ref" href="#" title="([^"]+)"/g)].map((m) => m[1])).toEqual([
     '~/docs/design.md',
     'src/log.ts',
   ])
   expect(renderToStaticMarkup(md)).not.toContain('<a')
+  // the cards over the composer: a question's text and options, an approval's command
+  const at = { session, seq: 1, ts: 0 }
+  const cards = renderToStaticMarkup(
+    <OpenFile.Provider value={() => {}}>
+      <QuestionCard
+        q={{
+          type: 'question',
+          id: 'q',
+          ...at,
+          questions: [
+            { header: 'h', text: 'Keep src/log.ts?', options: [{ label: 'a', description: 'see ~/d/x.md' }] },
+          ],
+        }}
+        answer={() => {}}
+      />
+      <ApprovalStrip
+        ask={{ type: 'approval_request', id: 'a', tool: 'Bash', input: { command: 'cat /etc/a.conf' }, ...at }}
+        approve={() => {}}
+      />
+    </OpenFile.Provider>,
+  )
+  expect([...cards.matchAll(/class="file-ref" href="#" title="([^"]+)"/g)].map((m) => m[1])).toEqual([
+    'src/log.ts',
+    '~/d/x.md',
+    '/etc/a.conf',
+  ])
   const ws = c
     .hosts()
     .find((h) => h.name === 'local')!

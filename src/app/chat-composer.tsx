@@ -27,6 +27,7 @@ import { DiffLines, AskCard, HostDown, SaveRule } from './chat-cards.tsx'
 import type { ForkAt } from './chat.tsx'
 import { handoffMenu } from './items/turn.tsx'
 import { imeKey } from './keys.ts'
+import { FileLink, PathText } from './markdown.tsx'
 import { touch } from './phone.tsx'
 import { useSave } from './settings-kit.tsx'
 import { RuleEditor } from './settings-permissions.tsx'
@@ -70,16 +71,26 @@ function AskPreview({ ask }: { ask: Ask }) {
         {chs.length ? (
           chs.map((ch, i) => (
             <Fragment key={i}>
-              {ch.path && <div className="ask-path mono small">{ch.path}</div>}
+              {ch.path && (
+                <div className="ask-path mono small">
+                  <FileLink path={ch.path}>{ch.path}</FileLink>
+                </div>
+              )}
               {ch.lines.length ? <DiffLines ch={ch} /> : <div className="ask-grant small">{t('ap.noDiff')}</div>}
             </Fragment>
           ))
         ) : (
-          <pre className="log ask-what">{what}</pre>
+          <pre className="log ask-what">
+            <PathText s={what} />
+          </pre>
         )}
       </Fold>
       {str(o.cwd) && !chs.length && <div className="dim small mono">{t('ap.cwd', { dir: str(o.cwd)! })}</div>}
-      {str(o.reason) && <div className="dim small">{str(o.reason)}</div>}
+      {str(o.reason) && (
+        <div className="dim small">
+          <PathText s={str(o.reason)!} />
+        </div>
+      )}
       {str(o.grantRoot) && <div className="ask-grant small">{t('ap.grantRoot', { dir: str(o.grantRoot)! })}</div>}
       {askNetwork(ask.input) && (
         <div className="ask-grant small">{t('ap.network', { url: askNetwork(ask.input)! })}</div>
@@ -460,7 +471,9 @@ export function QuestionCard({ q, answer }: { q: Ev<'question'>; answer: (answer
           </span>
         )}
       </div>
-      <div className="q-text">{x.text}</div>
+      <div className="q-text">
+        <PathText s={x.text} />
+      </div>
       <div
         className="q-opts"
         role={x.multi ? 'group' : 'radiogroup'}
@@ -487,8 +500,14 @@ export function QuestionCard({ q, answer }: { q: Ev<'question'>; answer: (answer
                 )}
               </span>
               <span className="q-body">
-                <b>{o.label}</b>
-                {o.description && <span>{o.description}</span>}
+                <b>
+                  <PathText s={o.label} />
+                </b>
+                {o.description && (
+                  <span>
+                    <PathText s={o.description} />
+                  </span>
+                )}
               </span>
               {k < 9 && <kbd>{k + 1}</kbd>}
             </button>
