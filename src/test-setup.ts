@@ -16,7 +16,8 @@ process.env.SHELL = '/bin/sh'
 // The claude SDK's transcript reader (session.import, a chat's title) never looks in the user's own config dir; a
 // test that wants transcripts points it at its own.
 process.env.CLAUDE_CONFIG_DIR = `${(await import('node:os')).tmpdir()}/dd-test-no-claude-config`
-// Nor does hostd's usage scan read the user's own transcripts (it reads both agents' homes).
+// Nor does hostd's usage scan read the user's own transcripts (it reads these agents' homes).
+process.env.GROK_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-grok-home`
 process.env.CODEX_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-codex-home`
 // Nor the user's client config: its prefs' "off" would keep every test's local client from starting hostd (conn.ts open).
 process.env.XDG_CONFIG_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-config`

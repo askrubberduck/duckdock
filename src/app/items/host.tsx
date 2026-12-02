@@ -22,7 +22,7 @@ export type HostActions = {
   settings: (tab: SettingsTab, extra: { host: string }) => void
 }
 
-// A host's logins: each LOGINS kind, and on a remote host codex's device code; none its agent's config forbids (st:
+// A host's logins: each LOGINS kind, and on a remote host a device code; none its agent's config forbids (st:
 // the host's status, once known).
 export const loginsOf = (h: HostState, st?: HostStatus | null) => [
   ...LOGINS.filter((a) => allows(loginAuth(st, a), 'login')).map((a) => ({ a, device: false })),

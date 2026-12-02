@@ -187,6 +187,23 @@ test('a turn that ends on an error pauses the queue; one the agent got past does
   expect(paused.queue?.map((x) => x.text)).toEqual(['C'])
 })
 
+// Catches: the next message sent after an edit without approval, when its error comes as the turn ends or text follows it.
+for (const last of ['after the turn', 'before more text'])
+  test(`an error that holds pauses the queue at once: ${last}`, async () => {
+    const { a, c, s } = await working()
+    const hold = { type: 'error', message: 'edited', hold: true } as const
+    a.scripts.set('A', (emit) => {
+      if (last === 'after the turn') (emit({ type: 'turn_complete' }), emit(hold))
+      else (emit(hold), emit({ type: 'assistant_text', text: 'went on' }), emit({ type: 'turn_complete' }))
+    })
+    for (const text of ['A', 'B']) await c.call('session.send', { session: s.id, text })
+    a.end()
+    const paused = await until(async () => ((x) => (x.queuePaused ? x : null))(await rowOf(c, s.id)), 5000, 'paused')
+    await waitStatus(c, s.id, 'idle')
+    expect(a.sends).toEqual(['T1', 'A'])
+    expect(paused.queue?.map((x) => x.text)).toEqual(['B'])
+  })
+
 test('Stop pauses the queue; the next message resumes it, behind the rest', async () => {
   const { a, c, s } = await working()
   await c.call('session.send', { session: s.id, text: 'A' })

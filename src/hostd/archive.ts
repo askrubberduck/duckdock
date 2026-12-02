@@ -18,7 +18,7 @@ import { join } from 'node:path'
 
 import { fileShaAsync } from '../archive.ts'
 import { ARCHIVE_BLOCK, type ArchiveFile, type Params, type Result } from '../protocol.ts'
-import { openVendor, vendorData } from './usage-scan.ts'
+import { openVendor, vendorData, type TranscriptRoots } from './usage-scan.ts'
 
 // A walk stops there: a path set on a whole disk by mistake.
 // ponytail: a sync walk and serialize, ~0.1 s on 6 GB of transcripts; async if it ever stalls hostd.
@@ -41,12 +41,13 @@ const KEPT = `
   WHERE s.chat_archived_at IS NULL AND w.archived_at IS NULL`
 
 // The set's roots, as a list walks them and a restore writes into them: dirs (whole trees) and the SQLite files.
-export function archiveRoots(home: string, roots: { claude: string[]; codex: string[] }) {
+export function archiveRoots(home: string, roots: TranscriptRoots) {
   return {
     dirs: [
       ...new Set([
         ...roots.claude,
         ...roots.codex,
+        ...roots.grok,
         vendorData.antigravity(),
         join(home, 'files'),
         join(home, 'images'),
@@ -59,7 +60,7 @@ export function archiveRoots(home: string, roots: { claude: string[]; codex: str
 export function createArchive(o: {
   home: string // hostd's (~/.duckdock)
   db: Database
-  roots: () => { claude: string[]; codex: string[] } // the transcripts' dirs (server.ts agentHomes)
+  roots: () => TranscriptRoots // the transcripts' dirs (server.ts agentHomes)
   // never in the set: the secrets, the vault and its files (vault.ts), by device and inode, built once per walk
   hidden?: () => (st: { dev: number | bigint; ino: number | bigint }) => boolean
 }) {

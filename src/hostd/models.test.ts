@@ -445,6 +445,7 @@ test('configFiles: no path built from a ${secret:…} value', () => {
     codex: '/c/config.toml',
     opencode: '/x/opencode/opencode.json',
     antigravity: undefined,
+    grok: '/h/.grok/config.toml',
   })
   const s = configFiles({ HOME: '/h', CODEX_HOME: '${secret:dir}', XDG_CONFIG_HOME: '/${secret:x}' })
   expect([s.codex, s.opencode]).toEqual([undefined, undefined])

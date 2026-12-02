@@ -563,10 +563,22 @@ const acpToolCall = obj({
   kind: s.nullish(),
   status: s.nullish(),
   rawInput: z.unknown().optional(),
+  rawOutput: z.unknown().optional(), // grok's own shape (grokResult.output)
   locations: list(obj({ path: s, line: n.nullish() })).nullish(),
   content: list(
-    obj({ type: s, path: s.nullish(), oldText: s.nullish(), newText: s.nullish(), content: acpText.nullish() }),
+    obj({
+      type: s,
+      path: s.nullish(),
+      oldText: s.nullish(),
+      newText: s.nullish(),
+      content: acpText.nullish(),
+      // grok's own: an edit's texts are only the part it replaced, each place by its line
+      _meta: obj({
+        details: list(obj({ old_string: s, new_string: s, old_line: n.nullish() })).nullish(),
+      }).nullish(),
+    }),
   ).nullish(),
+  _meta: obj({ 'x.ai/tool': obj({ name: s.nullish(), namespace: s.nullish() }).nullish() }).nullish(), // grok's own: the tool's name
 })
 const update = <U extends string, S extends z.ZodRawShape>(u: U, shape: S) =>
   obj({ sessionUpdate: z.literal(u), ...shape })
@@ -585,6 +597,9 @@ export type AcpUpdate = z.infer<typeof acpUpdate>
 export const acpUpdateParams = obj({ update: acpUpdate })
 export const ACP_UPDATES: ReadonlySet<unknown> = new Set(acpUpdate.options.map((o) => o.shape.sessionUpdate.value))
 export const acpPeek = obj({ update: obj({ sessionUpdate: z.unknown().optional() }).nullish() })
+// grok's usage of a turn, by model; the input counts the cached
+const grokModels = z.record(s, obj({ inputTokens: n, outputTokens: n, cachedReadTokens: n.nullish() }))
+export type GrokModels = z.infer<typeof grokModels>
 export const acpResult = {
   // session/new's (sessionId) and session/resume's
   session: obj({ sessionId: s.nullish(), models: obj({ currentModelId: s.nullish() }).nullish() }),
@@ -597,8 +612,68 @@ export const acpResult = {
       cachedReadTokens: n.nullish(),
       cachedWriteTokens: n.nullish(),
     }).nullish(),
+    _meta: obj({
+      // grok's own: the context's fill, and the turn's usage
+      modelId: s.nullish(),
+      totalTokens: n.nullish(),
+      usage: obj({ modelUsage: grokModels }).nullish(),
+    }).nullish(),
   }),
 }
+export type AcpPromptResult = z.infer<typeof acpResult.prompt>
+// grok's own: what its requests beyond ACP carry (x.ai/exit_plan_mode, x.ai/ask_user_question), what initialize lists (its
+// models) and its files.
+export const grokResult = {
+  editInput: obj({ file_path: s }), // an edit's input
+  useTool: obj({ tool_name: s, tool_input: z.unknown().optional() }), // its use_tool's input: an MCP tool's call
+  // a result that comes with no content: an MCP tool's, a listing
+  output: obj({
+    output: obj({ OkayOutput: z.unknown().optional() }).nullish(),
+    Content: obj({ content: s }).nullish(),
+  }),
+  exitPlan: obj({ planContent: s.nullish() }),
+  questions: obj({
+    questions: list(
+      obj({
+        question: s,
+        options: list(obj({ label: s, description: s.nullish() })),
+        multiSelect: b.nullish(),
+      }),
+    ),
+  }),
+  initialize: obj({
+    _meta: obj({
+      modelState: obj({
+        currentModelId: s.nullish(),
+        availableModels: list(
+          obj({
+            modelId: s,
+            name: s,
+            _meta: obj({
+              totalContextTokens: n.nullish(),
+              reasoningEfforts: list(obj({ id: s, default: b.nullish() })).nullish(),
+            }).nullish(),
+          }),
+        ),
+      }).nullish(),
+    }).nullish(),
+  }),
+  auth: z.record(s, obj({ email: s.nullish(), user_id: s.nullish() }).nullable().catch(null)), // its auth.json: a login each
+  // a session's summary.json, and its updates.jsonl's lines that end a turn (usage-scan.ts)
+  summary: obj({ info: obj({ id: s, cwd: s }) }),
+  turnEnd: obj({
+    timestamp_us: n,
+    params: obj({
+      update: obj({
+        sessionUpdate: z.literal('turn_completed'),
+        prompt_id: s.nullish(),
+        elapsed_ms: n.nullish(),
+        usage: obj({ modelUsage: grokModels }).nullish(),
+      }),
+    }),
+  }),
+}
+export type GrokInitialize = z.infer<typeof grokResult.initialize>
 // agy's own: a plan artifact's write (its tool input), and its print commands' JSON.
 export const agyArtifactInput = obj({
   Path: s.nullish(),

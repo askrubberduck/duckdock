@@ -7,7 +7,7 @@ export const withDir = (argv: string[]): string[] =>
   argv[0]!.includes('/') ? ['sh', '-c', 'PATH="${1%/*}:$PATH" exec "$@"', 'sh', ...argv] : argv
 
 // exe: host.status's path for the agent (its settings path, else hostd's PATH lookup); the bare name when unknown.
-// A remote login's browser runs here but goes through the host (hostlogin.ts); device: codex's device code instead
+// A remote login's browser runs here but goes through the host (hostlogin.ts); device: a device code instead
 // (remote hosts offer it), its page opens wherever the user likes.
 // gh asks itself whether git should use the login (its credential helper); the user's answer stands.
 const LOGIN_ARGS: Record<LoginKind, string[]> = {
@@ -17,6 +17,7 @@ const LOGIN_ARGS: Record<LoginKind, string[]> = {
   codex: ['login'],
   opencode: ['auth', 'login', '--standalone'],
   antigravity: [],
+  grok: ['login'],
   gh: ['auth', 'login', '--web', '--git-protocol', 'https', '--hostname', 'github.com'],
 }
 // target: one of the agent's providers (opencode's integration id), its own sign-in.
@@ -43,10 +44,12 @@ export function loginArgv(
   return [...(a === 'gh' ? [] : homeEnv(a, s)), ...loginCmd(a, exe, device, target)]
 }
 // Its CLI's logout, in the same home dir. opencode and gh pick the account in the terminal; antigravity has none.
-const LOGOUT_ARGS: Partial<Record<LoginKind, string[]>> = {
+const LOGOUT_ARGS: Record<LoginKind, string[] | null> = {
   claude: ['auth', 'logout'],
   codex: ['logout'],
   opencode: ['auth', 'logout', '--standalone'],
+  antigravity: null,
+  grok: ['logout'],
   gh: ['auth', 'logout', '--hostname', 'github.com'],
 }
 export const logoutCmd = (a: LoginKind, exe: string = a === 'gh' ? a : AGENT_TRAITS[a].exe, target?: string) => [
@@ -92,5 +95,6 @@ export const nativeCmd = (agent: AgentKind, id: string, exe: string = AGENT_TRAI
       codex: [exe, 'resume', '--no-daemon', id],
       opencode: [exe, '--standalone', '--session', id],
       antigravity: [exe, '--conversation', id],
+      grok: [exe, '--resume', id],
     }[agent],
   )

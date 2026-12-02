@@ -180,7 +180,7 @@ function scanner(home: string) {
     db: db.raw,
     dbApi: db,
     home,
-    roots: () => ({ claude: [join(home, 'claude')], codex: [join(home, 'codex')] }),
+    roots: () => ({ claude: [join(home, 'claude')], codex: [join(home, 'codex')], grok: [] }),
     account: async (agent) => ({ id: 'acc', agent, kind: 'other' }),
   })
   const rows = () =>
@@ -807,6 +807,74 @@ test('opencode and agy sessions outside duckdock are external, under their folde
     expect((await report(c)).rows).toEqual(r.rows)
     c.close()
   })
+})
+
+// Catches: a grok turn's cached input counted twice, a cancelled turn or a fork's copy of a turn counted wrongly. The
+// lines are 1.0.97's own, trimmed.
+test('grok sessions outside duckdock are external; a fork copies no turn', async () => {
+  const home = await temp()
+  const was = process.env.GROK_HOME
+  process.env.GROK_HOME = join(home, 'grok') // the settings' home is read beside it
+  try {
+    const end = (prompt_id: string, at: number, stop_reason: string, u: object) =>
+      JSON.stringify({
+        timestamp_us: at * 1000,
+        method: '_x.ai/session/update',
+        params: {
+          update: {
+            sessionUpdate: 'turn_completed',
+            prompt_id,
+            stop_reason,
+            elapsed_ms: 100,
+            usage: { modelUsage: u },
+          },
+        },
+      })
+    const u = (i: number, o: number, c: number) => ({
+      'grok-4.7': { inputTokens: i, outputTokens: o, cachedReadTokens: c },
+    })
+    const one = end('p1', 1e12, 'end_turn', u(112517, 509, 86272)),
+      two = end('p2', 1e12 + 9000, 'cancelled', u(29393, 634, 29184))
+    const put = async (id: string, ...ls: string[]) => {
+      const dir = join(home, 'grok/sessions/enc', id)
+      await Bun.write(join(dir, 'summary.json'), JSON.stringify({ info: { id, cwd: join(home, 'g-dir') } }))
+      await Bun.write(join(dir, 'updates.jsonl'), [...ls, ''].join('\n'))
+    }
+    await put('a', one, two)
+    await put('b', one, '{"half')
+    const c = await client((await start(home)).path)
+    const r = await report(c)
+    expect(r.rows.map((x) => [x.agent, x.state, x.project.name, x.model, x.tokens])).toEqual([
+      [
+        'grok',
+        'external',
+        'g-dir',
+        'grok-4.7',
+        { in: 112517 - 86272 + 29393 - 29184, out: 509 + 634, cacheRead: 86272 + 29184, cacheWrite: 0 },
+      ],
+    ])
+    expect((await report(c)).rows).toEqual(r.rows)
+    const msgs = async () => (await report(c)).rows.reduce((n, x) => n + x.messages, 0)
+    // a turn that grows the file adds its own alone
+    appendFileSync(
+      join(home, 'grok/sessions/enc/a/updates.jsonl'),
+      end('p3', 1e12 + 20000, 'end_turn', u(10, 1, 4)) + '\n',
+    )
+    expect(await msgs()).toBe(3)
+    expect((await report(c)).rows[0]!.tokens.in).toBe(r.rows[0]!.tokens.in + 6)
+    // a home that the host settings name, beside a folder that cannot be read
+    mkdirSync(join(home, 'alt/sessions/bad'), { recursive: true })
+    fs.chmodSync(join(home, 'alt/sessions/bad'), 0)
+    await put('c', end('p4', 1e12 + 30000, 'end_turn', u(5, 1, 0)))
+    mkdirSync(join(home, 'alt/sessions/enc'), { recursive: true })
+    fs.renameSync(join(home, 'grok/sessions/enc/c'), join(home, 'alt/sessions/enc/c'))
+    await c.call('settings.setHost', { patch: { agents: { grok: { env: { GROK_HOME: join(home, 'alt') } } } } })
+    expect(await msgs()).toBe(4)
+    fs.chmodSync(join(home, 'alt/sessions/bad'), 0o755)
+    c.close()
+  } finally {
+    process.env.GROK_HOME = was
+  }
 })
 
 test("a subagent's file growing alone is read again", async () => {

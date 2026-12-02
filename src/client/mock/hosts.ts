@@ -220,6 +220,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         codex: '0.1',
         opencode: 'opencode v2.0.32',
         antigravity: '1.4.8',
+        grok: '1.0.97',
       },
     }),
     // hold: hostd's next start halts every factory line (server.ts); the mock keeps its state over a stop, so at once.
@@ -377,12 +378,14 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
             : null,
         opencode: host === 'local' ? { path: '/opt/homebrew/bin/opencode', version: 'opencode v2.0.32' } : null,
         antigravity: host === 'local' ? { path: '/opt/homebrew/bin/agy', version: '1.4.8' } : null,
+        grok: host === 'local' ? { path: '/opt/homebrew/bin/grok', version: 'grok 1.0.97' } : null,
       }
       const home = HOME(host)
       const files = {
         claude: `${home}/.claude/settings.json`,
         codex: `${home}/.codex/config.toml`,
         opencode: `${home}/.config/opencode/opencode.json`,
+        grok: `${home}/.grok/config.toml`,
       }
       const v = (a: AgentKind): [string, string][] => (tools[a] ? [['version', tools[a]!.version!]] : [])
       const st: HostStatus =
@@ -420,6 +423,12 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
                   configFile: files.opencode,
                 },
                 antigravity: { auth: 'ok', detail: 'signed in', info: v('antigravity') },
+                grok: {
+                  auth: 'ok',
+                  detail: 'signed in',
+                  info: [...v('grok'), ['login', 'grok.com']],
+                  configFile: files.grok,
+                },
               },
               gh: {
                 auth: 'ok',
@@ -443,6 +452,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
                 codex: { auth: 'unknown', detail: 'codex not found' },
                 opencode: { auth: 'unknown', detail: 'opencode not found' },
                 antigravity: { auth: 'unknown', detail: 'agy not found' },
+                grok: { auth: 'unknown', detail: 'grok not found' },
               },
               gh: { auth: 'unknown', detail: 'gh not found' },
             }

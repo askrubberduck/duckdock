@@ -1,11 +1,11 @@
 // History from the agents' own transcripts: duckdock's chats' turns it did not record live (from before usage was, or
 // run in the agent's own TUI: backfill), and every session run outside duckdock (transcript): claude's and codex's
-// JSONL, opencode's SQLite DB, agy's SQLite DB per conversation. Live rows
+// JSONL, opencode's SQLite DB, agy's SQLite DB per conversation, grok's JSONL. Live rows
 // key on duckdock's turn numbers and these on the transcript's, so the PK cannot dedupe across sources: a transcript
 // turn inside a live row's span (its start to its end, 5 s either side) is that row's, and a chat gives none from
 // before its last move here.
 import { Database, type SQLQueryBindings } from 'bun:sqlite'
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,10 +13,19 @@ import { fileURLToPath } from 'node:url'
 import type { z } from 'zod'
 
 import { ocModelId } from '../adapters/opencode.ts'
-import { addRequest, addTokens, claudeAcc, ocTokens, zeroTokens, type ClaudeSeen } from '../adapters/turn-usage.ts'
+import {
+  addRequest,
+  addTokens,
+  claudeAcc,
+  grokUsage,
+  ocTokens,
+  zeroTokens,
+  type ClaudeSeen,
+} from '../adapters/turn-usage.ts'
 import {
   claudeLine,
   codexLine,
+  grokResult,
   opencodeRow,
   type CodexMeta,
   type CodexTokens,
@@ -31,6 +40,7 @@ import {
   type TurnUsage,
   type SessionId,
 } from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
 import type { openDb } from './db.ts'
 import { recordUsage, type UsageInsert } from './usage.ts'
 import { repoDir } from './views.ts'
@@ -350,6 +360,38 @@ export function parseAgy(id: string, r: AgyRows): Parsed {
   }
 }
 
+// A grok session's turns: its updates.jsonl says each one's usage as it ends; its id and cwd are in summary.json beside.
+// ponytail: a forked session's copy of a turn is taken to keep the prompt's id, as claude's does; no live fork seen yet.
+type GrokState = { n: number; last?: ParsedTurn }
+function grokFold(path: string, st: GrokState = { n: 0 }): Fold {
+  const turns = st.last ? [st.last] : []
+  let n = st.n
+  return {
+    line(l) {
+      const m = l.includes('"turn_completed"') ? json(grokResult.turnEnd)(l) : undefined
+      const u = m?.params.update
+      const usage = grokUsage(u?.usage?.modelUsage ?? {})
+      if (!m || !u || !usage.length) return
+      turns.push({
+        turn: ++n,
+        ts: Math.round(m.timestamp_us / 1000) - (u.elapsed_ms ?? 0), // its start
+        ...(u.prompt_id && { prompt: u.prompt_id }),
+        usage,
+      })
+    },
+    sub: () => true,
+    state: (): GrokState => ({ n, last: turns.at(-1) }),
+    parsed() {
+      const { info } = parse(
+        grokResult.summary,
+        JSON.parse(readFileSync(join(dirname(path), 'summary.json'), 'utf8')),
+        'grok summary.json',
+      )
+      return { agentSession: info.id, cwd: info.cwd, turns }
+    },
+  }
+}
+
 // Where opencode and agy keep their history: hostd's env decides, as for the scan's other roots. Tests point them away.
 export const vendorData = {
   // xdg-basedir's data dir, ~/.local/share on macOS too. OPENCODE_CONFIG_DIR (AGENT_TRAITS homeEnv) is its config, not this.
@@ -468,8 +510,23 @@ async function readLines(fd: number, from: number, size: number, each: (l: strin
   return pos
 }
 
+const allNames = (dir: string) => readdirSync(dir, { recursive: true, encoding: 'utf8' })
+// A dir's files, by their path in it; a folder in it that cannot be read gives none.
+function namesIn(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    if (!e.isDirectory()) return [e.name]
+    try {
+      return namesIn(join(dir, e.name)).map((f) => join(e.name, f))
+    } catch {
+      return []
+    }
+  })
+}
+
 const under = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith('/') ? dir : dir + '/')
 
+// The agents' transcript dirs (server.ts agentHomes).
+export type TranscriptRoots = Record<'claude' | 'codex' | 'grok', string[]>
 type Bind = SQLQueryBindings[]
 // A transcript's chat here (own): its session, workspace and project.
 type OwnRow = {
@@ -488,7 +545,7 @@ export function createScanner(o: {
   db: Database
   dbApi: ReturnType<typeof openDb>
   home: string
-  roots: () => { claude: string[]; codex: string[] }
+  roots: () => TranscriptRoots
   account: (agent: AgentKind, configDir?: string) => Promise<Account>
   running?: (sessionId: SessionId) => number | undefined // a chat's running turn's start (sessions.turnStarted)
 }) {
@@ -741,24 +798,34 @@ export function createScanner(o: {
   }
 
   // The JSONL transcripts under roots: claude's <dir>/<project>/<session>.jsonl (its subagents beside, in
-  // <session>/subagents); codex's YYYY/MM/DD/rollout-*.jsonl.
+  // <session>/subagents); codex's YYYY/MM/DD/rollout-*.jsonl; grok's <cwd>/<session>/updates.jsonl.
   const JSONL: {
-    agent: 'claude' | 'codex'
+    agent: keyof TranscriptRoots
+    names: (dir: string) => string[]
     file: (f: string) => boolean
     subagents: boolean
-    fold: (state?: string | null) => Fold
+    fold: (state: string | null | undefined, path: string) => Fold
   }[] = [
     {
       agent: 'claude',
+      names: allNames,
       file: (f) => f.split('/').length === 2,
       subagents: true,
       fold: (st) => claudeFold(decode<ClaudeState>(st)),
     },
     {
       agent: 'codex',
+      names: allNames,
       file: (f) => basename(f).startsWith('rollout-'),
       subagents: false,
       fold: (st) => codexFold(decode<CodexState>(st)),
+    },
+    {
+      agent: 'grok',
+      names: namesIn,
+      file: (f) => f.split('/').length === 3 && basename(f) === 'updates.jsonl',
+      subagents: false,
+      fold: (st, path) => grokFold(path, decode<GrokState>(st)),
     },
   ]
 
@@ -769,7 +836,7 @@ export function createScanner(o: {
   async function readJsonl(j: (typeof JSONL)[number], main: Opened, subs: Opened[]) {
     const pace = pacer()
     const go = async (whole: boolean) => {
-      const f = j.fold(whole ? null : main.cur?.state)
+      const f = j.fold(whole ? null : main.cur?.state, main.path)
       const held = (!whole && decode<{ held?: ParsedTurn[] }>(main.cur?.state)?.held) || []
       const offset = await readLines(main.fd, whole ? 0 : main.from, main.size, f.line, pace)
       const read = [{ ...main, offset }]
@@ -804,7 +871,7 @@ export function createScanner(o: {
       for (const dir of new Set(roots[agent])) {
         let names: string[]
         try {
-          names = readdirSync(dir, { recursive: true, encoding: 'utf8' })
+          names = j.names(dir)
         } catch {
           continue // no such dir
         }

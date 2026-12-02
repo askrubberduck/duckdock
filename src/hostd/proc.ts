@@ -8,6 +8,8 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 
+import { AGENT_TRAITS } from '../agents.ts'
+
 // pollMs: settle's first look at rc; it backs off to 8 × pollMs.
 export const procLimits = { pollMs: 1000, capMs: 10 * 60_000, watchMs: 3000 }
 // Completions noticed by the poll rather than the exit event: each is a lost (or late) event.
@@ -292,3 +294,7 @@ export const reloadPath = async (log: (m: string) => void = () => {}) =>
 // Set in hostd's env by a start whose login shell gave no PATH: hostd reads it again itself.
 export const PATH_STALE = 'DUCKDOCK_PATH_STALE'
 export const which = (cmd: string, PATH = process.env.PATH ?? '') => Bun.which(cmd, { PATH })
+
+// An agent's home dir in env, its homeEnv's or its default (AGENT_TRAITS; only an agent with a default has one here).
+export const agentHome = (a: 'claude' | 'codex' | 'grok', env: Record<string, string | undefined>) =>
+  env[AGENT_TRAITS[a].homeEnv] || join(env.HOME || homedir(), AGENT_TRAITS[a].homeDir)

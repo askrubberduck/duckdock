@@ -5,10 +5,17 @@ import { join, resolve as absolute } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
-import { claudeAuthStatus, claudeConfig, codexAuthFile, jwtClaims, type ClaudeAuthStatus } from '../external-schema.ts'
+import {
+  claudeAuthStatus,
+  claudeConfig,
+  codexAuthFile,
+  grokResult,
+  jwtClaims,
+  type ClaudeAuthStatus,
+} from '../external-schema.ts'
 import { nextMonthly, type Account, type AccountPlan, type AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { runFile, which } from './proc.ts'
+import { agentHome, runFile, which } from './proc.ts'
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 // The only form a key ever takes outside the env: a hash prefix, enough to tell keys apart.
@@ -157,6 +164,22 @@ const RESOLVE: Record<
     cached: false,
     resolve: async (agent, env, _o, unknown) =>
       env.GEMINI_API_KEY ? apiKey(agent, env.GEMINI_API_KEY, 'gemini') : unknown,
+  },
+  grok: {
+    cached: false,
+    async resolve(agent, env, o, unknown) {
+      if (env.XAI_API_KEY) return apiKey(agent, env.XAI_API_KEY, 'xai')
+      const text = (o.readFile ?? readText)(join(agentHome('grok', env), 'auth.json'))
+      try {
+        // its own data, not parse's value as it came: a bad login is null there
+        const j = (text && grokResult.auth.safeParse(JSON.parse(text)).data) || {}
+        const login = Object.values(j).find((x) => x?.user_id)
+        if (!login?.user_id) return unknown
+        return { id: login.user_id, agent, kind: 'subscription', ...(login.email && { email: login.email }) }
+      } catch {
+        return unknown
+      }
+    },
   },
 }
 const resolve = (agent: AgentKind, env: Env, o: Opts) =>

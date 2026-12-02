@@ -109,6 +109,7 @@ export const INSTALLABLE = [
   'codex',
   'opencode',
   'antigravity',
+  'grok',
   'gh',
   'git',
   'tmux',

@@ -102,6 +102,7 @@ test("the host popup's writing style: as on every host by default, enter pins as
     ['log out claude', 'me@example.com'],
     ['log out codex', st.agents.codex!.detail],
     ['log in opencode', ''],
+    ['log out grok', 'signed in'],
     ['log out GitHub', 'octocat'],
   ])
   // a sign-in hostd runs, its popup hidden (esc): its row shows it again, its code beside it

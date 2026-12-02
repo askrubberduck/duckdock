@@ -10,7 +10,7 @@ import { wilson } from './stats.ts'
 declare const DUCKDOCK_BUILD: string
 export const VERSION = `${pkg.version}+${typeof DUCKDOCK_BUILD === 'string' ? DUCKDOCK_BUILD : globalThis.process?.env.DUCKDOCK_BUILD || 'dev'}`
 
-export const AGENTS = ['claude', 'codex', 'opencode', 'antigravity'] as const
+export const AGENTS = ['claude', 'codex', 'opencode', 'antigravity', 'grok'] as const
 export type AgentKind = (typeof AGENTS)[number]
 export type Tool = 'git' | 'tmux' | 'gh' | 'codegraph' | 'graphify' | 'floorplan' | AgentKind
 export type WorkspaceMode = 'worktree' | 'folder'
@@ -459,6 +459,7 @@ export type AgentEvent =
       prefix?: string[]
       hidden?: number
       before?: TicketBefore
+      human?: true // only the human answers it: no permission rule, no reviewer
       review?: AskReview // hostd's: the reviewer of an auto chat left it to the human
     }
   // A plan's answer (session.approve of an ExitPlanMode ask): to, the chat it was handed off to, which runs it (host: on
@@ -497,7 +498,7 @@ export type AgentEvent =
       native?: NativeAt
     } // model: as the agent reported it; native: the adapter's
   | { type: 'status'; status: SessionStatus }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; hold?: true } // hold: the chat's queue waits for the human
   | { type: 'usage_limit'; message: string; resetAt: number | null }
   // What the agent says on the side, the chat going on: a request it sends again (n of `of`; text: why), a warning (its
   // config's, a deprecation), a turn it moved to another model (model; text: why), a compaction of its context it

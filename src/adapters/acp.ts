@@ -1,5 +1,12 @@
 import { capDiff, content, hunk } from '../diff.ts'
-import { ACP_UPDATES, acpPeek, acpResult, acpUpdateParams, type AcpUpdate } from '../external-schema.ts'
+import {
+  ACP_UPDATES,
+  acpPeek,
+  acpResult,
+  acpUpdateParams,
+  type AcpPromptResult,
+  type AcpUpdate,
+} from '../external-schema.ts'
 import { exitOf, killGroup } from '../hostd/proc.ts'
 import {
   kindOf,
@@ -9,9 +16,13 @@ import {
   type AdapterImage,
   type AdapterStart,
   type ApprovalDecision,
+  type ContextUsage,
   type FileDiff,
+  type Question,
+  type TurnUsage,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { editGuard, type EditRules } from './edit-guard.ts'
 import { rpcLines, RpcReplyError } from './rpc.ts'
 import { todosOf } from './todos.ts'
 import { limitOrError, usageLimit } from './usage-limit.ts'
@@ -41,6 +52,15 @@ const TURN: ReadonlySet<unknown> = new Set([
   'plan',
 ])
 
+// A call's name as hostd reads it, with its input where that is not its rawInput.
+export type AcpTool = string | { name: string; input: unknown }
+const toolOf = (t: AcpTool, c: Omit<AcpToolCall, 'sessionUpdate'>) =>
+  typeof t === 'string' ? { name: t, input: c.rawInput ?? {} } : t
+
+// A call that changes files, by ACP's kind or its name.
+const editCall = (c: Omit<AcpToolCall, 'sessionUpdate'>, name: string | undefined) =>
+  c.kind === 'edit' || c.kind === 'delete' || c.kind === 'move' || (!!name && kindOf(name) === 'edit')
+
 // The streamed message and thought, whole, once something else comes (a tool call, the turn's end).
 export function flushAcp(st: AcpState): AdapterEvent[] {
   const out: AdapterEvent[] = []
@@ -59,9 +79,14 @@ const diffOf = (c: Omit<AcpToolCall, 'sessionUpdate'>): FileDiff[] =>
   (c.content ?? []).flatMap((x) =>
     x.type === 'diff' && x.path && x.newText != null
       ? [
-          x.oldText == null
+          x.oldText == null || (x.oldText === '' && x._meta?.details?.length) // grok's new file
             ? { path: x.path, write: true, hunks: content(x.newText, '+') }
-            : { path: x.path, hunks: [hunk(...eol(x.oldText, x.newText), 1)] },
+            : {
+                path: x.path,
+                hunks: x._meta?.details?.length
+                  ? x._meta.details.map((d) => hunk(...eol(d.old_string, d.new_string), d.old_line ?? 0))
+                  : [hunk(...eol(x.oldText, x.newText), 1)],
+              },
         ]
       : [],
   )
@@ -72,8 +97,11 @@ export function mapAcpUpdate(
   params: unknown,
   st: AcpState,
   label: string,
-  name: (c: Omit<AcpToolCall, 'sessionUpdate'>) => string,
+  name: (c: Omit<AcpToolCall, 'sessionUpdate'>) => AcpTool,
   onDone?: (u: AcpToolCall) => void,
+  own: Pick<AcpHooks, 'toolOutput'> & {
+    onCall?: (u: AcpToolCall, first?: { name: string; input: unknown }) => void
+  } = {}, // first: at a call's first update
 ): AdapterEvent[] {
   if (!ACP_UPDATES.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) return []
   const u = parse(acpUpdateParams, params, `${label} session/update`).update
@@ -108,16 +136,18 @@ export function mapAcpUpdate(
       return [...flushAcp(st), ...todosOf(u.entries)]
   }
   const out = flushAcp(st),
-    id = u.toolCallId,
-    tool = name(u)
-  if (!st.tools.has(id)) {
+    id = u.toolCallId
+  const first = st.tools.has(id) ? undefined : toolOf(name(u), u)
+  own.onCall?.(u, first)
+  if (first) {
+    const { name: tool, input } = first
     st.tools.set(id, '')
     const locations = u.locations?.map((l) => ({ path: l.path, ...(l.line != null && { line: l.line }) })) ?? []
     out.push({
       type: 'tool_call',
       id,
       name: tool,
-      input: u.rawInput ?? {},
+      input,
       kind: kindOf(tool),
       ...(locations.length && { locations }),
     })
@@ -128,6 +158,7 @@ export function mapAcpUpdate(
   // A running call's content so far (ACP's update replaces it whole) goes as its output: what it gained. Content that
   // does not extend what went (a rewrite) sends nothing, as output only appends; later gains follow it.
   if (u.status !== 'completed' && u.status !== 'failed') {
+    if (u.status == null && u._meta?.['x.ai/tool']) return out // grok's title for the call, not its output
     const was = st.tools.get(id)!
     if (output.length > was.length && output.startsWith(was))
       out.push({ type: 'output', id, chunk: output.slice(was.length) })
@@ -137,7 +168,8 @@ export function mapAcpUpdate(
   st.tools.delete(id)
   const isError = u.status === 'failed'
   if (!isError) onDone?.(u)
-  return [...out, { type: 'tool_result', id, output, isError, ...(!isError && capDiff(diffOf(u))) }]
+  const text = output || own.toolOutput?.(u) || ''
+  return [...out, { type: 'tool_result', id, output: text, isError, ...(!isError && capDiff(diffOf(u))) }]
 }
 
 // A turn's prompt blocks: text (if non-empty, or when there are no images), then ACP image blocks (base64).
@@ -163,24 +195,42 @@ export interface AcpPlanNotes {
   reset(): void
 }
 
+// What an agent's request beyond ACP may ask of the human. done is called once, at once on the answer (a stop's
+// session/close must not overtake it): null once the turn is interrupted or the chat stops.
+export interface AcpAsk {
+  questions(qs: Question[], done: (answers: string[][] | null) => void): void
+  // The plan's approval (ExitPlanMode): allowed, the chat is in work mode. message: the human's words with a refusal.
+  plan(plan: string, done: (a: { allow: boolean; message?: string } | null) => void): void
+}
+
 // An ACP agent's own parts. name: its errors' prefix; label: its CLI in messages; argv: its ACP server; meta:
 // session/new's and session/resume's _meta; toolName: a call's tool as hostd reads it; effort: the
 // session/set_config_option configId of the effort; modes: its plan and work modes' ids; planNotes:
 // its plan proposals; quota: its text that ends a turn out of quota; broken: its text that ends a turn because the
 // process cannot run another (the turn is an exit, not a turn_complete); limitReset: when a limit with no reset of its own
-// ends (null: unknown).
+// ends (null: unknown); env: over the chat's own; edits: it
+// asks before each edit (edit-guard.ts): plan mode asks the human for each, bypass or not (else it refuses them), one that
+// ran unasked stops the turn; request: answers its request beyond ACP (true: one of its); initialized: reads initialize's
+// result; toolOutput: a call's, where it is not ACP's; usage: a prompt result's model, usage and context, where they are
+// not ACP's.
 export interface AcpHooks {
   name: string
   label: string
   argv: (o: AdapterStart) => string[]
   meta: (o: AdapterStart) => object | undefined
-  toolName: (c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState) => string
+  toolName: (c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState) => AcpTool
   effort: string
   modes: { plan: string; work: string }
-  planNotes: (st: AcpState) => AcpPlanNotes
-  quota: RegExp
-  broken: RegExp
+  planNotes?: (st: AcpState) => AcpPlanNotes
+  quota?: RegExp
+  broken?: RegExp
   limitReset: (o: AdapterStart, model: string | undefined) => Promise<number | null>
+  env?: Record<string, string>
+  request?: (method: string, params: unknown, ask: AcpAsk, reply: (result: object) => void) => true | void
+  initialized?: (result: unknown) => void
+  edits?: EditRules
+  toolOutput?: (c: Omit<AcpToolCall, 'sessionUpdate'>) => string | undefined
+  usage?: (result: AcpPromptResult) => { model?: string; usage?: TurnUsage[]; context?: ContextUsage }
 }
 
 const CANCEL_MS = 10_000
@@ -188,7 +238,7 @@ const CANCEL_MS = 10_000
 export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapter> {
   const p = Bun.spawn(h.argv(opts), {
     cwd: opts.cwd,
-    env: { ...process.env, ...opts.env },
+    env: { ...process.env, ...opts.env, ...h.env },
     stdin: 'pipe',
     stdout: 'pipe',
     stderr: 'pipe',
@@ -208,13 +258,22 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     ended ? Promise.reject(new Error(ended)) : rpc.call(method, params)
 
   const st = newAcpState(acpServers(opts).map((s) => s.name))
-  const nameOf = (c: Omit<AcpToolCall, 'sessionUpdate'>) => h.toolName(c, st)
-  const notes = h.planNotes(st)
+  const nameOf = (c: Omit<AcpToolCall, 'sessionUpdate'>) => toolOf(h.toolName(c, st), c).name
+  const notes: AcpPlanNotes = h.planNotes?.(st) ?? { note() {}, proposal: undefined, reset() {} }
   let sessionId = opts.resume ?? ''
   let model = opts.model,
     effort = opts.effort,
     plan = !!opts.plan || !!opts.readOnly // read-only: plan mode, its writes refused
-  const setMode = (on: boolean) => call('session/set_mode', { sessionId, modeId: on ? h.modes.plan : h.modes.work })
+  let wanted = plan // the mode the human is in or asked for; the agent's own word ends no plan of one that asks (h.edits)
+  let modes = 0
+  const setMode = (on: boolean) => {
+    wanted = on
+    const n = ++modes
+    return call('session/set_mode', { sessionId, modeId: on ? h.modes.plan : h.modes.work }).catch((e: Error) => {
+      if (n === modes) wanted = plan // no later switch
+      throw e
+    })
+  }
   const planOff = () => notes.reset()
   let queue = Promise.resolve(),
     turn = Promise.resolve(), // the written prompt's: settles with its response, never rejects
@@ -224,64 +283,119 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     epoch = 0 // sends queued before an interrupt or stop are dropped
   // The written prompt's send, settled by the agent's first event of its turn: a turn that ends first rejects it.
   let heard: PromiseWithResolvers<void> | null = null
-  // Permission asks open in the chat, by approval id (the call's and the request's: a call may ask twice, and a new
-  // agent process numbers its requests from 1 again): null answers cancelled (an interrupt, a stop).
-  const asks = new Map<string, (d: ApprovalDecision | null) => void>()
+  // Permission asks open in the chat, by approval id (the call's and the request's: a call may ask twice): null answers cancelled (an interrupt, a stop).
+  const asks = new Map<string, (d: ApprovalDecision | null, message?: string) => void>()
+  // A request's id in the chat: the agent numbers its requests from the start in each process, 1 and "1" are two ids.
+  const run = crypto.randomUUID(),
+    askId = (id: number | string) => `${run}:${JSON.stringify(id)}`
+  const asked = new Map<string, (a: string[][] | null) => void>() // its questions open in the chat
 
   const received = () => heard && (heard.resolve(), (heard = null), opts.emit({ type: 'turn_started' }))
   const notePlan = (u: AcpToolCall) => {
-    if (!plan || opts.readOnly || (u.kind !== 'edit' && kindOf(nameOf(u)) !== 'edit')) return
+    if (!h.planNotes || !plan || opts.readOnly || (u.kind !== 'edit' && kindOf(nameOf(u)) !== 'edit')) return
     notes.note(u)
+  }
+  const guard = h.edits && editGuard(h.edits)
+  const now = () => ({ asks: opts.permission !== 'bypass' || plan, plan })
+  const ownFile = (f: string) => h.edits!.own(f, sessionId, opts)
+  // The last word of a turn with unasked edits; hostd holds the chat's queue for the human on it.
+  const told = () => {
+    const files = guard?.tell(ownFile) ?? []
+    if (!files.length) return []
+    return [
+      { ...fail(`edited ${files.join(', ')} without your approval, so duckdock stopped it`), hold: true as const },
+    ]
+  }
+  const checkEdit = (e: AdapterEvent) => {
+    if (e.type !== 'tool_result' || !guard?.ended(e, ownFile)) return
+    if (!prompting) for (const x of told()) opts.emit(x) // after its turn: no turn's end tells it
+    if (!cancelling) void adapter.interrupt()
   }
   function onUpdate(params: unknown) {
     // The prompt's receipt: its turn's first update (an agent echoes the prompt first), not one a set_* left behind.
     if (TURN.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) received()
     let es: AdapterEvent[]
     try {
-      es = mapAcpUpdate(params, st, h.label, nameOf, notePlan)
+      es = mapAcpUpdate(params, st, h.label, (c) => h.toolName(c, st), notePlan, {
+        toolOutput: h.toolOutput,
+        onCall: (u, first) => guard?.call(u, first?.input ?? u.rawInput, editCall(u, first?.name), now()),
+      })
     } catch (e) {
       return opts.emit(fail((e as Error).message))
     }
     for (const e of es) {
-      if (e.type === 'plan' && !e.on && opts.readOnly) {
-        // read-only: plan mode stays, whatever the agent switched
+      if (e.type === 'plan' && !e.on && (opts.readOnly || (h.edits && wanted))) {
+        // plan mode stays, whatever the agent switched
         void setMode(true).catch((x: Error) => opts.emit(fail(x.message)))
         continue
       }
       if (e.type === 'plan') {
-        plan = e.on
+        plan = wanted = e.on
         if (!plan) planOff()
       }
       opts.emit(e)
+      checkEdit(e)
     }
   }
   function onPermission(id: number | string, params: unknown) {
     const r = parse(acpResult.permission, params, `${h.label} session/request_permission`),
-      aid = `${r.toolCall.toolCallId}:${id}`,
-      tool = nameOf(r.toolCall)
+      aid = `${r.toolCall.toolCallId}:${askId(id)}`,
+      { name: tool, input } = toolOf(h.toolName(r.toolCall, st), r.toolCall)
     // "always" and "never" go as once where the agent offers only allow_once and reject_once (it remembers nothing).
     // Written at once: a stop's session/close must not overtake it.
     const reply = (d: ApprovalDecision | null) => {
       const allow = d === 'allow' || d === 'always'
+      guard?.answer(r.toolCall.toolCallId, allow)
       const o =
         d
         && (r.options.find((x) => x.kind === (allow ? 'allow_once' : 'reject_once'))
           ?? r.options.find((x) => x.kind.startsWith(allow ? 'allow' : 'reject')))
       write({ id, result: { outcome: o ? { outcome: 'selected', optionId: o.optionId } : { outcome: 'cancelled' } } })
     }
-    if (cancelling) return reply(null) // the interrupted prompt's last asks
-    // a read-only chat allows duckdock's reads alone; plan mode refuses edits; bypass allows the rest.
-    const editTool =
-      r.toolCall.kind === 'edit'
-      || r.toolCall.kind === 'delete'
-      || r.toolCall.kind === 'move'
-      || kindOf(tool) === 'edit'
+    guard?.ask(r.toolCall.toolCallId)
+    guard?.call(r.toolCall, input, editCall(r.toolCall, tool), now()) // it may ask with no update before
+    if (cancelling || stopped) return reply(null) // the interrupted prompt's last asks
+    // a read-only chat allows duckdock's reads alone; plan mode refuses edits, or asks the human for
+    // each (h.edits); bypass allows the rest.
+    const editTool = editCall(r.toolCall, tool)
     const read = !!opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)
     if (read) return reply('allow')
-    if (opts.readOnly || (plan && editTool)) return reply('deny')
-    if (opts.permission === 'bypass') return reply('allow')
+    if (opts.readOnly || (plan && editTool && !h.edits)) return reply('deny')
+    const hidden = editTool && guard?.hidden(r.toolCall, input, opts.cwd)
+    if (hidden) {
+      opts.emit(fail(`refused an edit that ${hidden}`))
+      return reply('deny')
+    }
+    const human = plan && editTool
+    if (opts.permission === 'bypass' && !human) return reply('allow')
     asks.set(aid, reply)
-    opts.emit({ type: 'approval_request', id: aid, tool, input: r.toolCall.rawInput ?? {} })
+    opts.emit({ type: 'approval_request', id: aid, tool, input, ...(human && { human }) })
+  }
+
+  // The asks of one request beyond ACP. A read-only chat's human is not asked for a plan: it is never approved.
+  const askOf = (aid: string): AcpAsk => ({
+    questions(questions, done) {
+      if (cancelling || stopped) return done(null)
+      asked.set(aid, done)
+      opts.emit({ type: 'question', id: aid, questions })
+    },
+    plan(text, done) {
+      if (cancelling || stopped || opts.readOnly) return done(null)
+      asks.set(aid, (d, message) => {
+        if (!d) return done(null)
+        const allow = d === 'allow' || d === 'always'
+        if (allow) {
+          plan = wanted = false
+          planOff()
+        }
+        done({ allow, ...(message && { message }) }) // the agent says its new mode
+      })
+      opts.emit({ type: 'approval_request', id: aid, tool: 'ExitPlanMode', input: { plan: text } })
+    },
+  })
+  const closeAsks = (emit: boolean) => {
+    for (const m of [asks, asked])
+      for (const [id, res] of m) (m.delete(id), res(null), emit && opts.emit({ type: 'ask_closed', id }))
   }
 
   const rpc = rpcLines(p, {
@@ -291,7 +405,15 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     chatter: true, // not a message: the agent's own chatter
     error: (method, m) => new Error(`${h.label} ${method}: ${m ?? 'failed'}`),
     request: (id, method, params) => {
-      if (method !== 'session/request_permission') return false
+      if (method !== 'session/request_permission') {
+        try {
+          if (!h.request?.(method, params, askOf(`ask:${askId(id)}`), (result) => write({ id, result }))) return false
+          return
+        } catch (e) {
+          opts.emit(fail((e as Error).message))
+          return write({ id, error: { code: -32603, message: (e as Error).message } })
+        }
+      }
       try {
         onPermission(id, params)
       } catch (e) {
@@ -313,8 +435,9 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     const why = errTail.trim().split('\n').at(-1)
     ended = `${h.label} exited${code === null ? '' : ` with ${code}`}${why ? `: ${why}` : ''}`
     rpc.fail(ended)
+    for (const m of [asks, asked]) m.clear() // none to answer
     if (!up || stopped) return
-    for (const e of flushAcp(st)) opts.emit(e) // what it said before it went
+    for (const e of [...flushAcp(st), ...told()]) opts.emit(e) // what it said before it went
     opts.emit({ type: 'exit', message: ended })
   })
   const kill = () => killGroup(p.pid, 'SIGTERM', () => p.kill())
@@ -323,7 +446,8 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
   // agent and its MCP servers; a startup or resume failure arrives as an exit event.
   const ready = (async () => {
     try {
-      await call('initialize', { protocolVersion: 1, clientCapabilities: {} })
+      const init = await call('initialize', { protocolVersion: 1, clientCapabilities: {} })
+      h.initialized?.(init)
       if (stopped) return
       const meta = h.meta(opts)
       const params = { cwd: opts.cwd, mcpServers: acpServers(opts), ...(meta && { _meta: meta }) }
@@ -379,7 +503,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     st.tools.clear()
   }
   const dropProposal = () => (notes.proposal = undefined)
-  return {
+  const adapter: Adapter = {
     get agentSessionId() {
       return sessionId || null
     },
@@ -427,17 +551,22 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
           }
           turn = call('session/prompt', { sessionId, prompt: acpPrompt(text, images) })
             .then(async (r) => {
-              const { stopReason, usage: u } = parse(acpResult.prompt, r, `${h.label} session/prompt`)
+              const result = parse(acpResult.prompt, r, `${h.label} session/prompt`),
+                { stopReason, usage: u } = result
               // answered before any update: taken all the same, unless cancelled before the agent echoed it
               if (stopReason !== 'cancelled') received()
+              const own = h.usage?.(result)
+              if (own?.context) opts.emit({ type: 'context', ...own.context })
+              model ??= own?.model // a resumed session may not say its model
               const tokens = u && {
                 in: u.inputTokens,
                 out: u.outputTokens,
                 cacheRead: u.cachedReadTokens ?? 0,
                 cacheWrite: u.cachedWriteTokens ?? 0,
               }
+              const usage = own?.usage ?? (model && tokens && [{ model, tokens }])
               const proposal = stopReason === 'end_turn' && plan && !opts.readOnly ? notes.proposal : undefined
-              const broken = stopped ? undefined : h.broken.exec(st.text)?.[1]
+              const broken = stopped ? undefined : h.broken?.exec(st.text)?.[1]
               if (broken) {
                 // stopped: no queued send writes to this process, and its exit is not a second exit event. The exit
                 // goes out after the process is dead, so hostd's next start does not resume a session it still holds.
@@ -451,17 +580,17 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
                   killGroup(p.pid, 'SIGKILL', () => p.kill('SIGKILL'))
                   await exitOf(p)
                 }
-                return done({ type: 'exit', message: `${h.name}: ${broken}` })
+                return done(...told(), { type: 'exit', message: `${h.name}: ${broken}` })
               }
               // an agent may end a turn out of quota with its own text block (agy: "⚠ Individual quota reached. …")
-              const quota = h.quota.exec(st.text)?.[1]
+              const quota = h.quota?.exec(st.text)?.[1]
               const limit = quota && usageLimit(`${h.name}: ${quota}`, { confirmed: true })
               if (limit) st.text = ''
               endPrompt()
-              done(...(limit ? [limit] : []), {
+              done(...(limit ? [limit] : []), ...told(), {
                 type: 'turn_complete',
                 ...(model && { model }),
-                ...(model && tokens && { usage: [{ model, tokens }] }),
+                ...(usage && { usage }),
                 ...(proposal && { proposal }),
               })
             })
@@ -470,7 +599,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
               const failure = ended ? undefined : await failedPrompt(err)
               endPrompt()
               if (ended || !failure) done()
-              else done(failure, { type: 'turn_complete', ...(model && { model }) })
+              else done(failure, ...told(), { type: 'turn_complete', ...(model && { model }) })
             })
         })
         .catch((err) => {
@@ -490,7 +619,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       const w = waiting
       waiting = 0
       dropProposal()
-      for (const [id, res] of asks) (asks.delete(id), res(null), opts.emit({ type: 'ask_closed', id }))
+      closeAsks(true)
       if (prompting) {
         cancelling = true
         write({ method: 'session/cancel', params: { sessionId } })
@@ -501,9 +630,15 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
         }
       } else if (w) opts.emit({ type: 'turn_complete', ...(model && { model }) })
     },
-    approve(id, decision) {
-      asks.get(id)?.(decision)
+    approve(id, decision, message) {
+      const res = asks.get(id)
       asks.delete(id)
+      res?.(decision, message)
+    },
+    answer(id, answers) {
+      const res = asked.get(id)
+      asked.delete(id)
+      res?.(answers)
     },
     async configure(c) {
       await ready
@@ -520,10 +655,11 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     },
     async stop() {
       stopped = true
-      for (const [id, res] of asks) (asks.delete(id), res(null))
+      closeAsks(false)
       if (up && !ended) await Promise.race([call('session/close', { sessionId }).catch(() => {}), Bun.sleep(1000)])
       kill()
       await exitOf(p)
     },
   }
+  return adapter
 }

@@ -1,4 +1,4 @@
-import type { ClaudeUsage, OpencodeRow } from '../external-schema.ts'
+import type { ClaudeUsage, GrokModels, OpencodeRow } from '../external-schema.ts'
 import { longContext } from '../hostd/prices.ts'
 import type { TokenCounts, TurnUsage } from '../protocol.ts'
 
@@ -77,3 +77,12 @@ export function claudeAcc(from: ClaudeSeen = []) {
     },
   }
 }
+// grok's usage of a turn, by model: its input counts the cached tokens.
+export const grokUsage = (by: GrokModels): TurnUsage[] =>
+  Object.entries(by).map(([model, t]) => {
+    const cacheRead = t.cachedReadTokens ?? 0
+    return {
+      model,
+      tokens: { in: Math.max(0, t.inputTokens - cacheRead), out: t.outputTokens, cacheRead, cacheWrite: 0 },
+    }
+  })

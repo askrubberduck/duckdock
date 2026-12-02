@@ -559,7 +559,11 @@ function HostLogin({
   )
   const more = [
     id !== 'gh' && deviceRow(h.name, id)
-      ? { label: t('menu.loginDevice'), hint: loginCmd(id, tool?.path, true).join(' '), act: () => login(true) }
+      ? {
+          label: t('menu.loginDevice', { agent: id }),
+          hint: loginCmd(id, tool?.path, true).join(' '),
+          act: () => login(true),
+        }
       : null,
     auth?.auth === 'ok' && canLogout(id)
       ? { label: t('agents.logout'), hint: logoutCmd(id, tool?.path).join(' '), danger: true, act: logout }

@@ -651,13 +651,13 @@ export const answerParams = (a: Answer) =>
 // Each answer's key, in the app's strip and the TUI's prompt (N: never, where the agent names always's scope).
 export const ANSWER_KEY: Record<Answer, string> = { allow: 'y', always: 'a', deny: 'n', stop: 's', never: 'N' }
 // What its one "Always" offers: session, what the agent grants until its session ends (hostd names it); rule, a rule
-// for the host (any request but a plan or a ticket_edit, which are always the human's).
-export const alwaysOf = (ask: { tool: string; input: unknown; always?: string }) => ({
+// for the host (any request but a plan, a ticket_edit or a human ask, which are always the human's).
+export const alwaysOf = (ask: { tool: string; input: unknown; always?: string; human?: true }) => ({
   session: !!ask.always,
-  rule: planOf(ask) === undefined && bareToolName(ask.tool) !== 'ticket_edit',
+  rule: !ask.human && planOf(ask) === undefined && bareToolName(ask.tool) !== 'ticket_edit',
 })
 // An approval's answers in order (the TUI's digits): always where it offers one, never only with the agent's scope.
-export const answersOf = (ask?: { tool: string; input: unknown; always?: string }): Answer[] => {
+export const answersOf = (ask?: { tool: string; input: unknown; always?: string; human?: true }): Answer[] => {
   const a = ask && alwaysOf(ask)
   return [
     'allow',

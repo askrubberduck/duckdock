@@ -694,6 +694,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // still logs the allow when it comes up, a stop between or not
       if (e.allowed && l.edits?.has(e.id)) mcp?.decided?.(id, e.id, true)
     }
+    if (e.type === 'error' && e.hold && db.has(id)) msgQueue.pause(id) // at once, though a turn's end is on its way
     if (l.ending && !atOnce) track(l, id, l.ending.then(run))
     else {
       const r = run()
@@ -886,9 +887,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         })
       }
       if (q?.closed) return closedEarly(id, l, e, q.closed.allowed)
-      // The project's permission rules answer it before the human (a plan and a ticket_edit are always the human's):
+      // The project's permission rules answer it before the human (a plan, a ticket_edit and a human ask are always the human's):
       // the call and the rule's answer stay in the log; ask goes on to the human.
-      const ours = planOf(e) === undefined && bareToolName(e.tool) !== 'ticket_edit'
+      const ours = !e.human && planOf(e) === undefined && bareToolName(e.tool) !== 'ticket_edit'
       const v = ours
         ? decide(
             Object.values(settings.effective(must(id).workspace.projectId).permissions?.rules ?? {}),

@@ -120,6 +120,15 @@ export const MODELS: Record<AgentKind, ModelInfo[]> = {
     { id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)', efforts: [] },
     { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)', efforts: [] },
   ],
+  grok: [
+    {
+      id: 'grok-4.7',
+      name: 'Grok 4.7',
+      efforts: ['low', 'medium', 'high', 'xhigh'],
+      defaultEffort: 'high',
+      isDefault: true,
+    },
+  ],
 }
 // local: opencode without a login sees only its free models (then one provider: its default is known).
 export const modelsOf = (host: string, agent: AgentKind): Result<'agent.models'> => {
@@ -133,7 +142,7 @@ export const modelsOf = (host: string, agent: AgentKind): Result<'agent.models'>
       : MODELS[agent]
   return { models, ...(OPTIONS[agent] && { options: OPTIONS[agent] }), fetchedAt: Date.now() }
 }
-const OPTIONS: Partial<Record<AgentKind, AgentOption[]>> = {
+const OPTIONS: Record<AgentKind, AgentOption[] | null> = {
   claude: [
     {
       id: 'agent',
@@ -161,6 +170,9 @@ const OPTIONS: Partial<Record<AgentKind, AgentOption[]>> = {
       default: 'build',
     },
   ],
+  codex: null,
+  antigravity: null,
+  grok: null,
 }
 
 // Plan limits as the adapters map them (fixtures: claude-usage.json, codex-rate-limits.json).
@@ -238,6 +250,7 @@ export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
       ],
       fetchedAt: Date.now(),
     }
+  if (agent === 'grok') return { windows: [], fetchedAt: Date.now() }
   return { windows: [], error: 'no usage API for opencode', fetchedAt: Date.now() }
 }
 
