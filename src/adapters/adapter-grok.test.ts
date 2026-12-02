@@ -108,8 +108,11 @@ for (const [o, name, stops] of [
       await c.find('turn_complete')
       expect((await c.log()).some((m) => m.method === 'session/cancel')).toBe(stops)
       const last = c.got.findLast((e) => e.type === 'error' || e.type === 'assistant_text')
-      if (stops) expect(last).toMatchObject({ type: 'error', message: expect.stringContaining(file) })
-      else expect(last?.type).not.toBe('error')
+      if (!stops) expect(last?.type).not.toBe('error')
+      else {
+        const told = last?.type === 'error' ? last.message : ''
+        for (const f of name === 'a.ts' ? [file, '/open.ts'] : [file]) expect(told).toContain(f)
+      }
     } finally {
       await c.stop()
     }

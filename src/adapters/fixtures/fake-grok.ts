@@ -106,6 +106,8 @@ async function prompt(id: number, text: string) {
     const path = text.slice(8)
     const call = { toolCallId: 'u', kind: 'edit', title: 'Edit', locations: [{ path }], rawInput: { file_path: path } }
     update({ sessionUpdate: 'tool_call', ...call, _meta: tool('write') })
+    if (text.endsWith('a.ts'))
+      update({ sessionUpdate: 'tool_call', ...call, toolCallId: 'u2', locations: [{ path: '/open.ts' }], _meta: tool('write') })
     const content = [{ type: 'diff', path, oldText: 'a', newText: 'b' }]
     update({ sessionUpdate: 'tool_call_update', toolCallId: 'u', status: 'completed', content })
     const stopped = await Promise.race([new Promise((r) => (cancel = () => r(true))), Bun.sleep(400)])

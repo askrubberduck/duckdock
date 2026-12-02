@@ -286,13 +286,22 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
   // the files edited so in this turn: told as its last word, which holds the chat's queue for the human
   const unseen = new Set<string>()
   const told = () => {
-    const files = [...unseen].join(', ')
+    // an edit still open then may have run too: a cancelled one sends no result (grok 1.0.97, tried)
+    const open = unseen.size ? [...edits].flatMap(([id, fs]) => (asksOf.has(id) ? [] : fs)) : []
+    const files = [...new Set([...unseen, ...open])].join(', ')
     unseen.clear()
+    edits.clear()
+    asksOf.clear()
     return files ? [fail(`edited ${files} without asking, so duckdock stopped the turn`)] : []
+  }
+  // a call's first update may name its file only in its input
+  const editFiles = (e: Extract<AdapterEvent, { type: 'tool_call' }>) => {
+    const named = h.editPath?.({ toolCallId: e.id, rawInput: e.input })
+    return [...(e.locations ?? []).map((l) => l.path), ...(named ? [named] : [])]
   }
   function checkEdit(e: AdapterEvent) {
     if (!h.asksEdits || (opts.permission === 'bypass' && !plan)) return
-    if (e.type === 'tool_call' && e.kind === 'edit') edits.set(e.id, e.locations?.map((l) => l.path) ?? [])
+    if (e.type === 'tool_call' && e.kind === 'edit') edits.set(e.id, editFiles(e))
     if (e.type !== 'tool_result') return
     const files = [...new Set([...(edits.get(e.id) ?? []), ...(e.diff ?? []).map((d) => d.path)])]
     const unasked = (edits.has(e.id) || !!e.diff?.length) && !asksOf.has(e.id) && !e.isError
