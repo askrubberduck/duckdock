@@ -28,7 +28,8 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
 }
 
 // As factory.test: the form's hooks in OpenTUI's test renderer, its tree read without a DOM.
-// Regression: a save of one field dropped the run scripts' titles and the layer's permission rules, deny included.
+// Regression: a save of one field dropped the run scripts' titles, the layer's permission rules, deny included, and its
+// false and [] over a lower layer's values; a stored key order other than the form's kept it dirty.
 test("a save on the project page leaves what it has no field for alone: [factory], [roles], [permissions], a run script's title", async () => {
   setLinks({ labs: ['factory'] })
   let el: ReactNode,
@@ -45,7 +46,15 @@ test("a save on the project page leaves what it has no field for alone: [factory
         factory: { on: false, maxUsd: 5 },
         roles: { qa: { agent: 'claude', brief: 'b' } },
         permissions: { rules: { push: { prefix: [['git'], ['push']], decision: 'deny' } } },
-        scripts: { run: { dev: { command: 'bun dev', title: 'Dev server' }, lint: { command: 'bun lint' } } },
+        scripts: {
+          run: {
+            dev: { title: 'Dev server', default: false, command: 'bun dev' },
+            lint: { default: false, command: 'bun lint' },
+          },
+          setup: 'make',
+        },
+        files: [],
+        views: { map: { serve: 'serve $PORT', prompt: 'p', at: [] } },
       },
       save: (p) => void (saved = p),
       discard() {},
@@ -59,6 +68,7 @@ test("a save on the project page leaves what it has no field for alone: [factory
   const r = await testRender(<Host />, { width: 20, height: 2 })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
   await settle(r)
+  expect(find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.on).toBe(false)
   await act(async () => ((sub = 'scripts'), redraw())) // another sub-page of the same draft
   await settle(r)
   await act(async () =>
@@ -73,8 +83,16 @@ test("a save on the project page leaves what it has no field for alone: [factory
   await settle(r)
   find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
   expect(saved).toEqual({
-    scripts: { setup: 'make dev', run: { dev: null, serve: { command: 'bun dev', title: 'Dev server' } } },
+    scripts: {
+      setup: 'make dev',
+      run: { dev: null, serve: { command: 'bun dev', title: 'Dev server', default: false } },
+    },
   })
+  // its command cleared: the script goes, no title or false without one
+  await act(async () => find((e) => e.props.value === 'bun dev').props.onChange({ target: { value: '' } }))
+  await settle(r)
+  find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
+  expect(saved).toEqual({ scripts: { setup: 'make dev', run: { dev: null } } })
   setLinks({ labs: [] })
 })
 

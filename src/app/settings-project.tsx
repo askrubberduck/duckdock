@@ -190,10 +190,10 @@ export function LocalForm({
   const chatsLayout = (layout || eff.layout || layoutOf(git)) === 'chats' // subchats nest only in the chats layout
   const [run, setRun] = useState(
     Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({
-      ...r, // its title too; the saved key order, which patch compares
+      ...r, // its title too
       name,
       cwd: r.cwd ?? '',
-      default: !!r.default,
+      default: r.default, // a saved false stays, over a lower layer's true
     })),
   )
   const [views, setViews] = useState(() => Object.entries(cur.views ?? {}).map(([n, v]) => viewDraft(n, v)))
@@ -216,13 +216,18 @@ export function LocalForm({
       run: Object.fromEntries(
         run
           .filter((r) => r.name.trim())
-          .map(({ name, ...r }) => [name.trim(), { ...r, default: r.default || undefined }]),
+          // without a command a title or a false is no script: a cleared command removes it
+          .map(({ name, ...r }) => [
+            name.trim(),
+            r.command ? r : { command: '', cwd: r.cwd, default: r.default || undefined },
+          ]),
       ),
     },
     branchPrefix: f.branchPrefix,
     ...(f.baseBranch.trim() && { baseBranch: f.baseBranch.trim() }),
     prompt: f.prompt,
-    ...(files.length && { files }),
+    // untouched: as saved, [] over a lower layer's list too
+    files: f.files === (cur.files ?? []).join('\n') ? cur.files : files.length ? files : undefined,
     ...(auto && { autoArchiveOnMerge: auto === 'on' }),
     ...(delBranch && { deleteBranchOnArchive: delBranch === 'on' }),
     ...(upstream && { pushUpstream: upstream === 'on' }),
@@ -436,8 +441,10 @@ export function LocalForm({
                   <label title={t('settings.project.defaultTip')}>
                     <input
                       type="radio"
-                      checked={r.default}
-                      onChange={() => setRun(run.map((x, n) => ({ ...x, default: n === i })))}
+                      checked={!!r.default}
+                      onChange={() =>
+                        setRun(run.map((x, n) => ({ ...x, default: n === i || (x.default ? undefined : x.default) })))
+                      }
                     />{' '}
                     {t('common.default')}
                   </label>
@@ -453,7 +460,7 @@ export function LocalForm({
                 className="sm"
                 onClick={() => (
                   (addedRun.current = true),
-                  setRun([...run, { name: '', command: '', cwd: '', default: !run.length }])
+                  setRun([...run, { name: '', command: '', cwd: '', default: !run.length || undefined }])
                 )}
               >
                 <Icon
