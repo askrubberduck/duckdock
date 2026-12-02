@@ -118,6 +118,40 @@ for (const [o, name, stops] of [
     }
   })
 
+// Catches: an allowed edit that ends after its turn, taken for an unasked one, so it stops the next turn.
+test('an allowed edit may end in the next turn', async () => {
+  const c = await chat()
+  try {
+    void Promise.resolve(c.a.send('late')).catch(() => {})
+    c.a.approve((await c.find('approval_request')).id, 'allow')
+    await c.answer('l1')
+    await c.a.interrupt()
+    const from = c.got.length
+    void c.a.send('results')
+    await until(() => c.got.slice(from).some((e) => e.type === 'turn_complete'))
+    expect(c.got.some((e) => e.type === 'error')).toBe(false)
+  } finally {
+    await c.stop()
+  }
+})
+
+// Catches: grok's write of its own plan file that ends after the plan's approval, so it stops the approved work.
+test('the plan file may be written out after the approval', async () => {
+  const home = await realpath(await temp()),
+    file = join(home, 'sessions/p/g-1/plan.md')
+  await mkdir(dirname(file), { recursive: true })
+  await Bun.write(file, 'x')
+  const c = await chat({ plan: true, env: { GROK_HOME: home } })
+  try {
+    void c.a.send(`plan-late ${file}`)
+    c.a.approve((await c.find('approval_request')).id, 'allow')
+    await c.find('turn_complete')
+    expect(c.got.some((e) => e.type === 'error')).toBe(false)
+  } finally {
+    await c.stop()
+  }
+})
+
 // Catches: duckdock's tools shown as use_tool, their input wrapped, their result lost.
 test("duckdock's tool through use_tool has its own name, input and result", async () => {
   const c = await chat({ mcp: { command: 'x', args: [], env: {} } })

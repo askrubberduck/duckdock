@@ -264,15 +264,16 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     epoch = 0 // sends queued before an interrupt or stop are dropped
   // The written prompt's send, settled by the agent's first event of its turn: a turn that ends first rejects it.
   let heard: PromiseWithResolvers<void> | null = null
-  // Permission asks open in the chat, by approval id (the call's and the request's: a call may ask twice, and a new
-  // agent process numbers its requests from 1 again): null answers cancelled (an interrupt, a stop).
+  // Permission asks open in the chat, by approval id (the call's and the request's: a call may ask twice): null answers cancelled (an interrupt, a stop).
   const asks = new Map<string, (d: ApprovalDecision | null, message?: string) => void>()
-  const run = crypto.randomUUID()
+  // A request's id in the chat: the agent numbers its requests from the start in each process, 1 and "1" are two ids.
+  const run = crypto.randomUUID(),
+    askId = (id: number | string) => `${run}:${JSON.stringify(id)}`
   const asked = new Map<string, (a: string[][] | null) => void>() // its questions open in the chat
 
   const received = () => heard && (heard.resolve(), (heard = null), opts.emit({ type: 'turn_started' }))
   const notePlan = (u: AcpToolCall) => {
-    if (!plan || opts.readOnly || (u.kind !== 'edit' && kindOf(nameOf(u)) !== 'edit')) return
+    if (!h.planNotes || !plan || opts.readOnly || (u.kind !== 'edit' && kindOf(nameOf(u)) !== 'edit')) return
     notes.note(u)
   }
   const guard = h.edits && editGuard(h.edits)
@@ -282,8 +283,8 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     return files.length ? [fail(`edited ${files.join(', ')} without asking, so duckdock stopped the turn`)] : []
   }
   const checkEdit = (e: AdapterEvent) => {
-    if (!guard || (opts.permission === 'bypass' && !plan)) return
-    if (guard.saw(e, (f) => plan && h.edits!.own(f, sessionId, opts)) && !cancelling) void adapter.interrupt()
+    const now = { asks: opts.permission !== 'bypass' || plan, plan }
+    if (guard?.saw(e, now, (f) => h.edits!.own(f, sessionId, opts)) && !cancelling) void adapter.interrupt()
   }
   function onUpdate(params: unknown) {
     // The prompt's receipt: its turn's first update (an agent echoes the prompt first), not one a set_* left behind.
@@ -310,9 +311,8 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
   }
   function onPermission(id: number | string, params: unknown) {
     const r = parse(acpResult.permission, params, `${h.label} session/request_permission`),
+      aid = `${r.toolCall.toolCallId}:${askId(id)}`,
       { name: tool, input } = toolOf(h.toolName(r.toolCall, st), r.toolCall)
-    let aid = `${r.toolCall.toolCallId}:${id}`
-    while (asks.has(aid)) aid += '+' // two open requests whose ids read the same (1, "1")
     // "always" and "never" go as once where the agent offers only allow_once and reject_once (it remembers nothing).
     // Written at once: a stop's session/close must not overtake it.
     const reply = (d: ApprovalDecision | null) => {
@@ -325,7 +325,8 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     }
     guard?.ask(r.toolCall.toolCallId)
     if (cancelling || stopped) return reply(null) // the interrupted prompt's last asks
-    // a read-only chat allows duckdock's reads alone; plan mode refuses edits; bypass allows the rest.
+    // a read-only chat allows duckdock's reads alone; plan mode refuses edits, or asks the human for
+    // each (h.edits); bypass allows the rest.
     const editTool =
       r.toolCall.kind === 'edit'
       || r.toolCall.kind === 'delete'
@@ -345,8 +346,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     opts.emit({ type: 'approval_request', id: aid, tool, input, ...(human && { human }) })
   }
 
-  // The asks of one request beyond ACP. Its id alone names it: a tool call may ask twice, and a new agent process
-  // numbers its requests from the start again. A read-only chat's human is not asked for a plan: it is never approved.
+  // The asks of one request beyond ACP. A read-only chat's human is not asked for a plan: it is never approved.
   const askOf = (aid: string): AcpAsk => ({
     questions(questions, done) {
       if (cancelling || stopped) return done(null)
@@ -381,10 +381,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     request: (id, method, params) => {
       if (method !== 'session/request_permission') {
         try {
-          if (
-            !h.request?.(method, params, askOf(`ask:${run}:${JSON.stringify(id)}`), (result) => write({ id, result }))
-          )
-            return false
+          if (!h.request?.(method, params, askOf(`ask:${askId(id)}`), (result) => write({ id, result }))) return false
           return
         } catch (e) {
           opts.emit(fail((e as Error).message))

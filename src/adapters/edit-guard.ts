@@ -10,9 +10,12 @@ export interface EditRules {
   own: (file: string, sessionId: string, o: AdapterStart) => boolean
 }
 
-// A chat's edits against its asks: an agent's own settings may let it edit unasked. It grants nothing.
+// A chat's edits against its asks: catches an agent that stops asking (its own settings, a new version), not one that lies
+// about the file it was allowed to edit. It grants nothing. A call keeps what held as it began: a turn or plan mode may end
+// before its result.
 export function editGuard(rules: EditRules) {
-  const open = new Map<string, string[]>(), // the edit calls shown and not ended: the files each names
+  type Call = { files: string[]; plan: boolean; told?: true } // told: named in a turn's error
+  const open = new Map<string, Call | null>(), // the edit calls shown and not ended; null: one that need not ask
     asked = new Set<string>(), // the calls it asked for
     unasked = new Set<string>() // the files edited unasked in this turn
   return {
@@ -26,28 +29,37 @@ export function editGuard(rules: EditRules) {
       )
       return other === undefined ? undefined : `names ${shown ?? 'no file'} and changes ${other}`
     },
-    // Reads an event; true: an edit ran unasked, so the turn must stop.
-    saw(e: AdapterEvent, own: (file: string) => boolean): boolean {
+    // Reads an event; true: an edit ran unasked, so the turn must stop. now: whether an edit that begins must ask, in plan
+    // mode or not; own: whether a file is the agent's own.
+    saw(e: AdapterEvent, now: { asks: boolean; plan: boolean }, own: (file: string) => boolean): boolean {
       if (e.type === 'tool_call' && e.kind === 'edit') {
         const named = rules.path(e.input) // its first update may name the file only in its input
-        open.set(e.id, [...(e.locations ?? []).map((l) => l.path), ...(named ? [named] : [])])
+        const files = [...(e.locations ?? []).map((l) => l.path), ...(named ? [named] : [])]
+        open.set(e.id, now.asks ? { files, plan: now.plan } : null)
       }
       if (e.type !== 'tool_result') return false
-      const files = [...new Set([...(open.get(e.id) ?? []), ...(e.diff ?? []).map((d) => d.path)])]
-      const ran = (open.has(e.id) || !!e.diff?.length) && !asked.has(e.id) && !e.isError
+      const began = open.get(e.id)
+      const c = began !== undefined ? began : e.diff?.length && now.asks ? { files: [], plan: now.plan } : null
+      const wasAsked = asked.delete(e.id)
       open.delete(e.id)
-      asked.delete(e.id)
-      if (!ran || (files.length && files.every(own))) return false
+      if (!c || c.told || wasAsked || e.isError) return false
+      const files = [...new Set([...c.files, ...(e.diff ?? []).map((d) => d.path)])]
+      if (c.plan && files.length && files.every(own)) return false
       for (const f of files.length ? files : ['a file']) unasked.add(f)
       return true
     },
     // The turn's end: the files edited unasked in it, with those of the edits still open then, as a cancelled one sends
     // no result but may have run (grok 1.0.97, tried).
     end(): string[] {
-      const rest = unasked.size ? [...open].flatMap(([id, fs]) => (asked.has(id) ? [] : fs)) : []
-      const files = [...new Set([...unasked, ...rest])]
-      for (const x of [open, asked, unasked]) x.clear()
-      return files
+      const files = new Set(unasked)
+      if (unasked.size)
+        for (const [id, c] of open)
+          if (c && !asked.has(id)) {
+            c.told = true
+            for (const f of c.files) files.add(f)
+          }
+      unasked.clear()
+      return [...files]
     },
   }
 }

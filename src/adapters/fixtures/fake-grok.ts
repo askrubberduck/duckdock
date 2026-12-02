@@ -115,6 +115,31 @@ async function prompt(id: number, text: string) {
     if (stopped) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'late words' } })
     return end(id, stopped ? 'cancelled' : 'end_turn')
   }
+  if (text === 'late') {
+    // an edit that asked, still open as the turn is cancelled; its result comes in the next turn
+    const call = { kind: 'edit', rawInput: { file_path: '/repo/l.ts' }, _meta: tool('write') }
+    update({ sessionUpdate: 'tool_call', toolCallId: 'l1', ...call })
+    void ask('l1', 'session/request_permission', permission({ toolCallId: 'l1', ...call }))
+    await new Promise<void>((r) => (cancel = r))
+    return end(id, 'cancelled')
+  }
+  if (text === 'results') {
+    const content = [{ type: 'diff', path: '/repo/l.ts', oldText: 'a', newText: 'b' }]
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'l1', status: 'completed', content })
+    await Bun.sleep(100)
+    return end(id)
+  }
+  if (text.startsWith('plan-late ')) {
+    const path = text.slice(10)
+    const call = { toolCallId: 'p', kind: 'edit', rawInput: { file_path: path }, _meta: tool('write') }
+    update({ sessionUpdate: 'tool_call', ...call })
+    await ask('exit', '_x.ai/exit_plan_mode', { planContent: '# Plan' })
+    update({ sessionUpdate: 'current_mode_update', currentModeId: 'default' })
+    const content = [{ type: 'diff', path, oldText: '', newText: 'b' }]
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'p', status: 'completed', content })
+    await Bun.sleep(100)
+    return end(id)
+  }
   if (text === 'mcp') {
     const call = { toolCallId: 'x', title: 'use_tool', rawInput: { tool_name: 'duckdock__feed_read', tool_input: { since: 1 } } }
     update({ sessionUpdate: 'tool_call', ...call, _meta: tool('use_tool') })
