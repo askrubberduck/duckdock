@@ -8,6 +8,7 @@ import { usageLimit } from '../adapters/usage-limit.ts'
 import { AGENT_TRAITS, canSteerQueued } from '../agents.ts'
 import { HANDLE_HELD_MS, handleFor, heldHandles, renamed } from '../ducks.ts'
 import type { Lifetime } from '../lifetime.ts'
+import { nativeCmd } from '../native-cmd.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
   cleanName,
@@ -609,6 +610,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     )
       throw new HostError('stale', `chat ${s.title} has no plan waiting to hand off`)
     return s
+  }
+  // What its agent's own TUI resumes, where and by what
+  const nativeAt = (s: Session) => {
+    const exe = settings.exe(s.agent)
+    return { agentSessionId: s.agentSessionId, dir: s.workspace.dir, ...(exe && { exe }) }
   }
   const notReleased = (s: Session) => {
     if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
@@ -2454,15 +2460,23 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     async release(p: Params<'session.release'>) {
       await stopAdapter(must(p.session).id, 'released')
       setStatus(p.session, 'released')
-      const s = must(p.session)
-      const exe = settings.exe(s.agent)
-      return { agentSessionId: s.agentSessionId, dir: s.workspace.dir, ...(exe && { exe }) }
+      return nativeAt(must(p.session))
+    },
+    // Its agent's own TUI, for term.attach to start: a released chat's alone.
+    native(id: SessionId) {
+      const s = liveSession(id)
+      mods().liveWs(s.workspace.id)
+      if (s.status !== 'released') throw new Error(`session ${id} is not released`)
+      const { agentSessionId, dir, exe } = nativeAt(s)
+      if (!agentSessionId) throw new Error(`session ${id} has no agent session`)
+      return { dir, cmd: nativeCmd(s.agent, agentSessionId, exe) }
     },
 
     async reclaim(p: Params<'session.reclaim'>) {
       const s = liveSession(p.session)
-      await stopAdapter(s.id, 'released')
-      setStatus(s.id, 'idle')
+      const stopped = stopAdapter(s.id, 'released')
+      setStatus(s.id, 'idle') // before the await: native() starts no agent from here on
+      await stopped
       await adapterFor(s)
       return {}
     },

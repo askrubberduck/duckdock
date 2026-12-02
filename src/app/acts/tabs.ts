@@ -109,14 +109,7 @@ export function tabActs(deps: TabDeps) {
       argv: await nativeArgv(deps.call, host, s),
       onExit: (exited) =>
         run(
-          nativeEnded(
-            deps.call,
-            host,
-            s.id,
-            exited,
-            (argv) =>
-              new Promise<number>((res, rej) => deps.client.openPty(host, argv, 80, 24, () => {}, res).catch(rej)),
-          ).then((gone) => {
+          nativeEnded(deps.call, host, s.id, exited).then((gone) => {
             patchTab(id, { note: [gone ? 'tab.nativeExited' : 'tab.nativeDetached'] })
             if (!gone) notify(t('toast.nativeDetached', { id: s.id }))
           }),

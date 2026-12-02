@@ -15,7 +15,7 @@ import { setLang, t } from '../i18n/index.ts'
 import { asWorkspaceId } from '../ids.ts'
 import type { Result } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
-import { termName, tmuxKill, tmuxNew } from '../tmux.ts'
+import { nativeName, termName, tmuxAttach, tmuxKill, tmuxNew } from '../tmux.ts'
 import { CODE_MS, openDevices, whyNotServed } from './devices.ts'
 import { needsNow } from './push.ts'
 import { MAIN, spawnServe } from './serve-fixture.ts'
@@ -287,6 +287,7 @@ test('terminals: refused until allowed; only a workspace terminal, its argv rebu
   c.ws.onmessage = (e) => (typeof e.data === 'string' ? json(e) : bytes.push(Buffer.from(e.data as ArrayBuffer)))
   const hosts = (await until(() => c.frames.find((f) => f.type === 'hosts'))).hosts as HostState[]
   const w = hosts[0]!.workspaces[0]!
+  const chat = hosts[0]!.sessions[0]!
   const loadouts = () => c.frames.filter((f) => f.type === 'loadout').map((f) => f.term)
   const open = (x: typeof c, argv: string[], extra: object = {}) =>
     x.rpc({ op: 'pty.open', host: hosts[0]!.name, argv, cols: 40, rows: 20, ...extra })
@@ -305,12 +306,17 @@ test('terminals: refused until allowed; only a workspace terminal, its argv rebu
     tmuxKill(termName(w.id, 1)),
     tmuxNew(termName(asWorkspaceId('nope'), 1), w.dir),
     tmuxNew(`dd-${w.id}-native`, w.dir),
+    tmuxNew(nativeName(chat.id), w.dir),
+    tmuxAttach(tmuxNew(nativeName(chat.id), w.dir))!,
+    tmuxNew(`${nativeName(chat.id)}-1`, w.dir),
     ['tmux', '-L', 'duckdock', 'start'],
   ])
     expect((await open(c, argv)).error).toStartWith('refused:')
   for (const extra of [{ relay: true }, { hidden: true }])
     expect((await open(c, good, extra)).error).toStartWith('refused:')
   expect((await c.rpc({ ...kill, method: 'session.shell' })).error).toStartWith('refused:')
+  for (const params of [kill.params, { session: chat.id, open: true }])
+    expect((await c.rpc({ ...kill, method: 'term.attach', params })).error).toStartWith('refused:')
   expect((await open(other, good)).error).toStartWith('refused:') // its own permission
   expect((await c.rpc(kill)).error ?? '').not.toStartWith('refused:')
   const input = (x: typeof c, data: string) => x.ws.send(JSON.stringify({ op: 'pty.input', pty, data }))

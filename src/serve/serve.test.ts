@@ -16,7 +16,7 @@ import { createWsClient, wsLimits } from '../client/ws.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
 import { type Session, type SessionEvent, VERSION } from '../protocol.ts'
 import { alive, sh, until } from '../test-hostd.ts'
-import { tmuxHas, tmuxNew } from '../tmux.ts'
+import { tmuxNew } from '../tmux.ts'
 import { CODE_MS, openDevices } from './devices.ts'
 import { sendFrame } from './handlers.ts'
 import { spawnServe } from './serve-fixture.ts'
@@ -629,8 +629,6 @@ test('pty and login relay (mock): a local shell for tmux, logins as asks, a drop
   pty.write('exit 4\n')
   await until(() => code !== undefined)
   expect(code).toBe(4)
-  const has = await new Promise<number>((res) => void c.openPty('local', tmuxHas('dd-mocktest'), 80, 24, () => {}, res))
-  expect(has).toBe(1)
 
   // Logins never run, the GitHub one included: the mock's echo, not the command.
   for (const kind of ['claude', 'gh'] as const) {

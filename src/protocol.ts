@@ -3120,9 +3120,11 @@ interface Methods {
   'host.system': [ParamsOf['host.system'], HostSystem]
   'host.procs': [ParamsOf['host.procs'], HostProcs]
   'host.ports': [ParamsOf['host.ports'], { ports: WorkspacePort[] }]
-  'host.terms': [ParamsOf['host.terms'], { terms: WorkspaceTerm[] }]
+  // sessions: the chats whose agent's own TUI (native-cmd.ts) runs in a terminal.
+  'host.terms': [ParamsOf['host.terms'], { terms: WorkspaceTerm[]; sessions: SessionId[] }]
   // After its answer this connection is tmux's control mode (term-control.ts) on that terminal, both ways, byte for byte,
   // and no RPC: a host that no ssh command reaches (behind a hub). open: started if it is not there; else no such one.
+  // session: that chat's agent in its own TUI. hostd builds its command, and starts it only for a released chat.
   'term.attach': [ParamsOf['term.attach'], {}]
   // Ends a terminal for every client; one already gone is no error, a busy one is (kind busy) unless force.
   'term.kill': [ParamsOf['term.kill'], {}]

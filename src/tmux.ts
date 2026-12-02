@@ -1,8 +1,8 @@
 // duckdock's terminals (dock, native agent, TUI shell) live in its own tmux server on the host, apart from the human's:
 // its options over theirs (no status bar inside the app's tab), its sessions out of their `tmux ls`. Options go in the
 // command itself, after the server reads the human's ~/.tmux.conf, so the host needs no file of ours.
-import { asWorkspaceId } from './ids.ts'
-import type { WorkspaceId } from './protocol.ts'
+import { asSessionId, asWorkspaceId } from './ids.ts'
+import type { SessionId, WorkspaceId } from './protocol.ts'
 
 const TMUX = ['tmux', '-L', 'duckdock']
 // What tmux says when a terminal is not there: no such session, or no server of ours (none started, or it ended with its
@@ -67,15 +67,9 @@ export const tmuxNew = (name: string, dir: string, cmd: string[] = []) => [
   ...cmd,
   ...LATEST,
 ]
-// What a duckdock tmux argv does (the mocks fake it): new, has-session or kill-session; undefined for any other argv.
+// What a duckdock tmux argv does (the mocks fake it): new, attach or kill-session; undefined for any other argv.
 export const tmuxVerb = (argv: string[]) =>
-  argv[2] === ALIVE
-    ? 'has-session'
-    : argv[0] === TMUX[0] && argv[2] === TMUX[2]
-      ? argv[3] === 'start'
-        ? 'new'
-        : argv[3]
-      : undefined
+  argv[0] === TMUX[0] && argv[2] === TMUX[2] ? (argv[3] === 'start' ? 'new' : argv[3]) : undefined
 const NAME_AT = tmuxNew('\0', '').indexOf('\0')
 // A tmuxNew terminal's way back after serve's socket dropped: attach to its session. It fails (exit 1) once the session
 // ended meanwhile; new -A would start its command again (a native agent that hostd took back).
@@ -102,11 +96,17 @@ export const tmuxList = [
   '-F',
   '#{session_name} #{pane_pid} #{pane_dead} #{window_activity} #{pane_current_command}',
 ]
-// A workspace's terminal n: its session's name, and back (a chat's native one, dd-<session>-native, is none).
+// A workspace's terminal n: its session's name, and back (a chat's, nativeName's, is none).
 export const termName = (workspace: WorkspaceId, n: number) => `dd-${workspace}-${n}`
 export const termOf = (name: string) => {
   const m = /^dd-(.+)-(\d+)$/.exec(name)
   return m ? { workspace: asWorkspaceId(m[1]!), n: Number(m[2]) } : undefined
+}
+// The terminal of a chat's agent, its own TUI: its session's name, and back.
+export const nativeName = (session: SessionId) => `dd-${session}-native`
+export const nativeOf = (name: string) => {
+  const m = /^dd-(.+)-native$/.exec(name)
+  return m ? asSessionId(m[1]!) : undefined
 }
 // A shell at its prompt: nothing to lose as the terminal ends.
 export const SHELL = /^-?(sh|bash|zsh|fish|dash|ksh|csh|tcsh|nu|elvish|xonsh)$/

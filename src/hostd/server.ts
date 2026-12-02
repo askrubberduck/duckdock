@@ -108,7 +108,7 @@ import { listDirs } from './sessions-workspaces.ts'
 import { createSessions } from './sessions.ts'
 import { type Broadcast, createSettings, usesSecret } from './settings.ts'
 import { hostProcs, hostSystem, sampleHist } from './system.ts'
-import { termKill, termProcess, termWrite, workspaceTerms } from './terms.ts'
+import { hostTerms, termKill, termProcess, termWrite } from './terms.ts'
 import { createTrackers } from './trackers.ts'
 import { toolUpdates, viaOf } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
@@ -1489,8 +1489,8 @@ export async function startServer(
         scripts: scripts.pids(),
       }),
     }),
-    'host.terms': async () => ({
-      terms: await workspaceTerms(
+    'host.terms': () =>
+      hostTerms(
         new Set(
           db
             .workspaces()
@@ -1498,12 +1498,16 @@ export async function startServer(
             .map((w) => w.id),
         ),
       ),
-    }),
     'term.attach': (p, s) => {
+      if (p.session !== undefined) {
+        // no await up to the spawn: a chat taken back meanwhile starts no agent here
+        termPipe(s, termProcess(p, p.open ? sessions.native(p.session) : undefined))
+        return {}
+      }
       const w = db.workspaces().find((x) => x.id === p.workspace && !x.archivedAt)
       // one that runs is attached whatever became of its workspace, and tmux says if it is gone
       if (p.open && !w) throw new Error(`no workspace ${p.workspace}`)
-      termPipe(s, termProcess(p, w?.dir))
+      termPipe(s, termProcess(p, w))
       return {}
     },
     'term.kill': (p) => {
