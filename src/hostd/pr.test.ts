@@ -547,13 +547,41 @@ test('autoArchiveOnMerge with no client listing PRs: hostd polls; a gh failure i
   }
 })
 
-test('pr.view: body, checks (runs and statuses: state, times, link, Actions) and notes, cached as pr.list; pr.ready and pr.merge run gh and drop the caches', async () => {
+test('pr.view: the PR in full (checks: runs and statuses: state, times, link, Actions; notes; threads), cached as pr.list; pr.ready, pr.merge and pr.edit run gh and drop the caches', async () => {
   const src = await mainRepo()
   const log = await gh({
     open: [ghPr(8, 'feat-b', 'main', { isDraft: true })],
     view: {
       8: {
+        title: 'Fix it',
+        author: { login: 'me', name: 'Me' },
+        createdAt: '2026-10-01T00:00:00Z',
         body: 'Fixes **it**.',
+        labels: [{ id: 'LA_1', name: 'bug', description: '', color: 'd73a4a' }],
+        reviewRequests: [
+          { __typename: 'User', login: 'cat' },
+          { __typename: 'Team', name: 'core', slug: 'core' },
+        ],
+        latestReviews: [
+          { author: { login: 'bob' }, state: 'APPROVED' },
+          { author: { login: 'cat' }, state: 'COMMENTED' }, // asked again since
+          { author: { login: 'dan' }, state: 'DISMISSED' },
+        ],
+        commits: [
+          {
+            oid: 'a'.repeat(40),
+            messageHeadline: 'Start it',
+            committedDate: '2026-09-30T00:00:00Z',
+            authors: [{ email: 'me@x', id: 'U_1', login: 'me', name: 'Me' }],
+          },
+          {
+            oid: 'b'.repeat(40),
+            messageHeadline: 'Fix it',
+            committedDate: '2026-09-30T01:00:00Z',
+            authors: [{ email: 'g@x', id: '', login: '', name: 'Git Only' }],
+          },
+        ],
+        files: [{ path: 'src/a.ts', additions: 3, deletions: 1 }],
         statusCheckRollup: [
           {
             __typename: 'CheckRun',
@@ -592,13 +620,45 @@ test('pr.view: body, checks (runs and statuses: state, times, link, Actions) and
           },
         ],
         // listed oldest first, as gh does
-        comments: [{ author: { login: 'ann' }, body: 'Looks close.', createdAt: '2026-10-01T00:05:00Z' }],
+        comments: [{ id: 'IC_1', author: { login: 'ann' }, body: 'Looks close.', createdAt: '2026-10-01T00:05:00Z' }],
         reviews: [
-          { author: { login: 'bob' }, body: '', state: 'APPROVED', submittedAt: '2026-10-01T00:10:00Z' },
+          { id: 'PRR_1', author: { login: 'bob' }, body: '', state: 'APPROVED', submittedAt: '2026-10-01T00:10:00Z' },
           { author: { login: 'dan' }, body: 'Moot now.', state: 'DISMISSED', submittedAt: '2026-10-01T00:12:00Z' },
           { author: { login: 'cat' }, body: '', state: 'COMMENTED', submittedAt: '2026-10-01T00:20:00Z' }, // a thread's
           { author: { login: 'eve' }, body: 'Draft.', state: 'PENDING', submittedAt: null },
         ],
+      },
+    },
+    graphql: {
+      data: {
+        viewer: { login: 'me' },
+        repository: {
+          pullRequest: {
+            reviewThreads: {
+              nodes: [
+                {
+                  id: 'PRRT_1',
+                  isResolved: false,
+                  isOutdated: true,
+                  path: 'src/a.ts',
+                  line: null,
+                  comments: {
+                    nodes: [
+                      {
+                        id: 'PRRC_1',
+                        author: { login: 'cat' },
+                        createdAt: '2026-10-01T00:20:00Z',
+                        body: 'Why?',
+                        diffHunk: '@@ -1 +1 @@\n-a\n+b',
+                      },
+                      { id: 'PRRC_2', author: { login: 'me' }, createdAt: '2026-10-01T00:21:00Z', body: 'See #7.' },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        },
       },
     },
   })
@@ -606,7 +666,40 @@ test('pr.view: body, checks (runs and statuses: state, times, link, Actions) and
   const p = await call<Project>('project.add', { path: src })
   const v = await call<Result<'pr.view'>>('pr.view', { project: p.id, number: 8 })
   expect(v.error).toBeUndefined()
-  expect(v.body).toBe('Fixes **it**.')
+  expect(v).toMatchObject({
+    title: 'Fix it',
+    author: 'me',
+    createdAt: '2026-10-01T00:00:00Z',
+    body: 'Fixes **it**.',
+    labels: [{ name: 'bug', color: 'd73a4a' }],
+    // the latest review of each login; a request reads requested; a dismissed review drops
+    reviewers: [
+      { login: 'bob', state: 'approved' },
+      { login: 'cat', state: 'requested' },
+      { login: 'core', state: 'requested' },
+    ],
+    // oldest first; a commit by no GitHub login: its git author's name
+    commits: [
+      { sha: 'a'.repeat(40), headline: 'Start it', author: 'me', at: '2026-09-30T00:00:00Z' },
+      { sha: 'b'.repeat(40), headline: 'Fix it', author: 'Git Only', at: '2026-09-30T01:00:00Z' },
+    ],
+    files: [{ path: 'src/a.ts', added: 3, removed: 1 }],
+    threads: [
+      {
+        id: 'PRRT_1',
+        path: 'src/a.ts',
+        hunk: '@@ -1 +1 @@\n-a\n+b',
+        resolved: false,
+        outdated: true,
+        comments: [
+          { id: 'PRRC_1', author: 'cat', at: '2026-10-01T00:20:00Z', body: 'Why?' },
+          { id: 'PRRC_2', author: 'me', at: '2026-10-01T00:21:00Z', body: 'See #7.' },
+        ],
+      },
+    ],
+    viewer: 'me',
+  })
+  expect(v.threads[0]).not.toHaveProperty('line') // an outdated thread has no line
   expect(v.checks).toEqual([
     {
       name: 'test',
@@ -630,12 +723,24 @@ test('pr.view: body, checks (runs and statuses: state, times, link, Actions) and
   ])
   // pending, dismissed and a thread's bodiless review drop; newest first
   expect(v.notes).toEqual([
-    { kind: 'review', author: 'bob', at: '2026-10-01T00:10:00Z', body: '', review: 'approved' },
-    { kind: 'comment', author: 'ann', at: '2026-10-01T00:05:00Z', body: 'Looks close.' },
+    { kind: 'review', id: 'PRR_1', author: 'bob', at: '2026-10-01T00:10:00Z', body: '', review: 'approved' },
+    { kind: 'comment', id: 'IC_1', author: 'ann', at: '2026-10-01T00:05:00Z', body: 'Looks close.' },
   ])
-  expect(log()).toEqual([['pr', 'view', '8', '--json', 'body,statusCheckRollup,comments,reviews']])
+  expect(log().length).toBe(2)
+  expect(log()).toContainEqual([
+    'pr',
+    'view',
+    '8',
+    '--json',
+    'title,author,createdAt,body,labels,reviewRequests,latestReviews,statusCheckRollup,comments,reviews,commits,files',
+  ])
+  expect(
+    log()
+      .find((a) => a[0] === 'api')
+      ?.slice(0, 8),
+  ).toEqual(['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-F', 'n=8'])
   await call('pr.view', { project: p.id, number: 8 })
-  expect(log().length).toBe(1) // cached
+  expect(log().length).toBe(2) // cached
   await call('pr.list', { project: p.id })
   const n = log().length
 
@@ -643,21 +748,43 @@ test('pr.view: body, checks (runs and statuses: state, times, link, Actions) and
   expect(log().at(-1)).toEqual(['pr', 'ready', '8'])
   await call('pr.view', { project: p.id, number: 8 })
   await call('pr.list', { project: p.id })
-  expect(log().length).toBe(n + 1 + 3) // ready, then a fresh view and listing (open + merged)
+  expect(log().length).toBe(n + 1 + 4) // ready, then a fresh view (pr view + threads) and listing (open + merged)
 
   expect(await call('pr.merge', { project: p.id, number: 8 })).toEqual({})
   expect(log().at(-1)).toEqual(['pr', 'merge', '8', '--squash'])
   await call('pr.list', { project: p.id })
-  expect(log().length).toBe(n + 4 + 1 + 2) // merge, then a fresh listing
+  expect(log().length).toBe(n + 5 + 1 + 2) // merge, then a fresh listing
+
+  // the body goes on stdin, not in an argument
+  await call('pr.view', { project: p.id, number: 8 })
+  expect(await call('pr.edit', { project: p.id, number: 8, title: 'Fix it all', body: '-x\nmore' })).toEqual({})
+  expect(log().at(-1)).toEqual(['pr', 'edit', '8', '--title', 'Fix it all', '--body-file', '-'])
+  expect(readFileSync(`${process.env.FAKE_GH_LOG}.in`, 'utf8')).toBe('-x\nmore')
+  const m = log().length
+  await call('pr.view', { project: p.id, number: 8 })
+  expect(log().length).toBe(m + 2) // fetched fresh
+  expect(await call('pr.comment', { project: p.id, number: 8, body: '--admin $(x)' })).toEqual({})
+  expect(log().at(-1)).toEqual(['pr', 'comment', '8', '--body-file', '-'])
+  expect(readFileSync(`${process.env.FAKE_GH_LOG}.in`, 'utf8')).toBe('--admin $(x)')
+  await expect(call('pr.edit', { project: p.id, number: 8 })).rejects.toThrow('title or body must be given')
 
   expect(await call('pr.view', { project: p.id, number: 99 })).toMatchObject({
+    title: '',
     body: '',
+    reviewers: [],
     checks: [],
     notes: [],
+    threads: [],
+    commits: [],
+    files: [],
+    viewer: '',
     error: 'no pull requests found for 99',
   })
   await expect(call('pr.ready', { project: p.id, number: 99 })).rejects.toThrow('no pull requests found for 99')
   await expect(call('pr.merge', { project: p.id, number: 99 })).rejects.toThrow('no pull requests found for 99')
+  await expect(call('pr.edit', { project: p.id, number: 99, title: 'x' })).rejects.toThrow(
+    'no pull requests found for 99',
+  )
   await expect(call('pr.view', { project: p.id, number: -1 })).rejects.toThrow('number must be a positive integer')
 })
 

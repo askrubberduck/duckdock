@@ -31,7 +31,7 @@ import type {
   BlobInfo,
   MovedChat,
   PrCheck,
-  PrNote,
+  PrDetail,
   Project,
   Review,
   Session,
@@ -94,6 +94,73 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   const projRow = (host: string, x: Project) => emit({ type: 'hosts', host, change: { project: x } })
   const blob = (token: string) => join(tmpdir(), `dd-mock-blob-${token.replace(/[^\w-]/g, '')}`) // a file: the TUI's ticket edit opens it in $VISUAL
   const reviews = new Map<string, Review>() // by the reviewed chat
+  // pr.view's body, notes and threads by PR number, as GitHub keeps them: the PR edits change them. Times are fixed
+  // when first read.
+  const prData = new Map<number, Pick<PrDetail, 'body' | 'notes' | 'threads'>>()
+  const VIEWER = 'you'
+  const prOf = (n: number) => {
+    const x = DEMO_PRS.find((x) => x.number === n)
+    if (!x) throw new Error(`no pull requests found for ${n}`)
+    let d = prData.get(n)
+    if (!d) {
+      const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+      prData.set(
+        n,
+        (d = {
+          body: `${x.title}.\n\n- **Why:** the logs had no request ids.\n- **How:** a \`requestId\` field on every line.\n\nRefs #${x.number - 1}.`,
+          // newest first, as hostd sorts them
+          notes: [
+            { kind: 'comment', id: `IC_${n}_3`, author: VIEWER, at: at(1), body: 'Pushed a fix for the header.' },
+            {
+              kind: 'comment',
+              id: `IC_${n}_2`,
+              author: 'someone',
+              at: at(2),
+              body: 'Does this log the request body too?',
+            },
+            {
+              kind: 'review',
+              id: `PRR_${n}_1`,
+              author: 'reviewer',
+              at: at(20),
+              body: 'Redact the `authorization` header before you log it.',
+              review: 'changes',
+            },
+            { kind: 'review', id: `PRR_${n}_0`, author: 'lead', at: at(45), body: '', review: 'approved' },
+          ],
+          threads: [
+            {
+              id: `PRRT_${n}_1`,
+              path: 'src/log.ts',
+              line: 14,
+              hunk: '@@ -10,4 +10,6 @@ export function log(req: Request) {\n   const line = {\n     at: Date.now(),\n+    requestId: req.id,\n+    headers: req.headers,\n   }',
+              resolved: false,
+              outdated: false,
+              comments: [
+                { id: `PRRC_${n}_1`, author: 'reviewer', at: at(20), body: 'This logs the `authorization` header.' },
+                { id: `PRRC_${n}_2`, author: x.author, at: at(15), body: 'Right, I will drop it.' },
+              ],
+            },
+          ],
+        }),
+      )
+    }
+    return { x, d }
+  }
+  const threadOf = (n: number, id: string) => {
+    const t = prOf(n).d.threads.find((t) => t.id === id)
+    if (!t) throw new Error(`Could not resolve to a node with the global id of '${id}'`)
+    return t
+  }
+  // only the viewer's own comments, as GitHub allows
+  const myNote = (n: number, id: string) => {
+    const { d } = prOf(n)
+    const i = d.notes.findIndex((m) => m.id === id && m.kind === 'comment')
+    if (i < 0) throw new Error(`Could not resolve to a node with the global id of '${id}'`)
+    if (d.notes[i]!.author !== VIEWER)
+      throw new Error(`${VIEWER} does not have the correct permissions to execute \`UpdateIssueComment\``)
+    return i
+  }
   const reran = new Set<string>() // pr.rerun's checks, by host#project#number#url: pending from then on (no GitHub starts them)
   const threads = new Map<string, ArtifactThread>() // artifact.comment's, by id, as hostd keeps them
   const gitName = (path: string) => path.replace(/^(\.\/)+/, '') // as hostd names a file (./a.md is a.md)
@@ -592,15 +659,24 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     },
     'pr.view': (host, p) => {
       proj(host, p.project)
-      const x = DEMO_PRS.find((x) => x.number === p.number)
-      if (!x)
+      if (!DEMO_PRS.some((x) => x.number === p.number))
         return {
+          title: '',
+          author: '',
+          createdAt: '',
           body: '',
+          labels: [],
+          reviewers: [],
           checks: [],
           notes: [],
+          threads: [],
+          commits: [],
+          files: [],
+          viewer: '',
           error: `no pull requests found for ${p.number}`,
           fetchedAt: Date.now(),
         }
+      const { x, d } = prOf(p.number)
       const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
       // the PR's Actions run, as GitHub links its jobs
       const job = (id: number) => x.url.replace(/pull\/\d+$/, `actions/runs/${7000 + x.number}/job/${id}`)
@@ -632,22 +708,36 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         const { completedAt: _, ...was } = c
         return { ...was, state: 'pending' }
       })
-      // newest first, as hostd sorts them
-      const notes: PrNote[] = [
-        { kind: 'comment', author: 'someone', at: at(2), body: 'Does this log the request body too?' },
-        {
-          kind: 'review',
-          author: 'reviewer',
-          at: at(20),
-          body: 'Redact the `authorization` header before you log it.',
-          review: 'changes',
-        },
-        { kind: 'review', author: 'lead', at: at(45), body: '', review: 'approved' },
-      ]
+      const sha = (k: number) => `${x.number}${k}`.padEnd(40, 'a3f9')
       return {
-        body: `${x.title}.\n\n- **Why:** the logs had no request ids.\n- **How:** a \`requestId\` field on every line.\n\nRefs #${x.number - 1}.`,
+        title: x.title,
+        author: x.author,
+        createdAt: at(24 * 60),
+        body: d.body,
+        labels: [
+          { name: 'enhancement', color: 'a2eeef' },
+          { name: 'logging', color: 'fbca04' },
+        ],
+        reviewers: [
+          { login: 'lead', state: 'approved' },
+          { login: 'reviewer', state: 'changes' },
+          { login: 'someone', state: 'requested' },
+        ],
         checks,
-        notes,
+        notes: structuredClone(d.notes),
+        threads: structuredClone(d.threads),
+        // oldest first, as gh lists them
+        commits: [
+          { sha: sha(1), headline: `Start ${x.title.toLowerCase()}`, author: x.author, at: at(24 * 60) },
+          { sha: sha(2), headline: 'Add a requestId field', author: x.author, at: at(60) },
+          { sha: sha(3), headline: 'Drop the authorization header', author: x.author, at: at(10) },
+        ],
+        files: [
+          { path: 'src/log.ts', added: 24, removed: 3 },
+          { path: 'src/log.test.ts', added: 41, removed: 0 },
+          { path: 'README.md', added: 2, removed: 1 },
+        ],
+        viewer: VIEWER,
         fetchedAt: Date.now(),
       }
     },
@@ -671,6 +761,63 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       const x = DEMO_PRS.find((x) => x.number === p.number)
       if (x?.state !== 'open' || x.draft) throw new Error(`PR #${p.number} is not open and ready`)
       Object.assign(x, { state: 'merged', mergedAt: new Date().toISOString() })
+      return {}
+    },
+    // as hostd: GitHub refuses an unknown PR or id; noteEdit and noteDelete only the viewer's own comments
+    'pr.edit': (host, p) => {
+      proj(host, p.project)
+      if (p.title === undefined && p.body === undefined) throw new Error('title or body must be given')
+      const { x, d } = prOf(p.number)
+      if (p.title !== undefined) x.title = p.title
+      if (p.body !== undefined) d.body = p.body
+      return {}
+    },
+    'pr.comment': (host, p) => {
+      proj(host, p.project)
+      const { d } = prOf(p.number)
+      d.notes.unshift({
+        kind: 'comment',
+        id: `IC_${rid()}`,
+        author: VIEWER,
+        at: new Date().toISOString(),
+        body: p.body,
+      })
+      return {}
+    },
+    'pr.noteEdit': (host, p) => {
+      proj(host, p.project)
+      prOf(p.number).d.notes[myNote(p.number, p.id)]!.body = p.body
+      return {}
+    },
+    'pr.noteDelete': (host, p) => {
+      proj(host, p.project)
+      prOf(p.number).d.notes.splice(myNote(p.number, p.id), 1)
+      return {}
+    },
+    'pr.reply': (host, p) => {
+      proj(host, p.project)
+      threadOf(p.number, p.thread).comments.push({
+        id: `PRRC_${rid()}`,
+        author: VIEWER,
+        at: new Date().toISOString(),
+        body: p.body,
+      })
+      return {}
+    },
+    'pr.resolve': (host, p) => {
+      proj(host, p.project)
+      threadOf(p.number, p.thread).resolved = p.resolved
+      return {}
+    },
+    'pr.updateBranch': (host, p) => {
+      proj(host, p.project)
+      if (prOf(p.number).x.state !== 'open') throw new Error(`PR #${p.number} is not open`)
+      return {}
+    },
+    'pr.close': (host, p) => {
+      proj(host, p.project)
+      const { x } = prOf(p.number)
+      if (x.state === 'open') x.state = 'closed' // gh only warns on a closed one
       return {}
     },
     'pr.checkLog': (host, p) => (

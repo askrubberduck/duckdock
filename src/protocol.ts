@@ -1050,6 +1050,7 @@ export interface PullRequest {
   review: 'approved' | 'changes' | 'required' | null
   checks: 'pass' | 'fail' | 'pending' | null // null: no checks
   mergeable: 'clean' | 'blocked' | 'conflict' | 'unknown'
+  behind?: true // its base moved on: Update branch (pr.updateBranch) applies
   updatedAt: string // ISO 8601, as gh prints it
   mergedAt?: string
 }
@@ -1095,13 +1096,59 @@ export function rerunPicks(checks: PrCheck[], url?: string): PrCheck[] {
       })
 }
 
-// A PR's comment or submitted review, as pr.view lists them (newest first). review: the review's verdict.
+// A PR's comment or submitted review, as pr.view lists them (newest first). review: the review's verdict. id: its
+// GraphQL node id (a comment's: pr.noteEdit, pr.noteDelete).
 export interface PrNote {
   kind: 'comment' | 'review'
+  id: string
   author: string // login
   at: string // ISO 8601
   body: string
   review?: 'approved' | 'changes' | 'commented'
+}
+// A PR's commit, oldest first; headline: its message's first line.
+export interface PrCommit {
+  sha: string
+  headline: string
+  author: string // login, else the git author's name
+  at: string // ISO 8601
+}
+export interface PrFile {
+  path: string
+  added: number
+  removed: number
+}
+// A review thread on a line of the diff (pr.reply, pr.resolve by id). hunk: the diff around its line, as GitHub gives it.
+export interface PrThread {
+  id: string
+  path: string
+  line?: number
+  hunk: string
+  resolved: boolean
+  outdated: boolean
+  comments: { id: string; author: string; at: string; body: string }[]
+}
+// A reviewer and the state of their latest review; requested: asked, not reviewed yet.
+export interface PrReviewer {
+  login: string
+  state: 'approved' | 'changes' | 'commented' | 'requested'
+}
+// pr.view's answer. viewer: gh's own login (whose notes are "mine"). A failure: error, the rest empty.
+export interface PrDetail {
+  title: string
+  author: string
+  createdAt: string
+  body: string
+  labels: { name: string; color: string }[] // color: hex without #
+  reviewers: PrReviewer[]
+  checks: PrCheck[]
+  notes: PrNote[]
+  threads: PrThread[]
+  commits: PrCommit[]
+  files: PrFile[]
+  viewer: string
+  error?: string
+  fetchedAt: number
 }
 
 export interface FileContent {
@@ -3091,18 +3138,28 @@ interface Methods {
   // GH_TOKEN in the host env). Cached 60 s per project; refresh skips the cache. A failure (gh missing, not logged
   // in, not a GitHub repo) returns error and no prs.
   'pr.list': [ParamsOf['pr.list'], { prs: PullRequest[]; error?: string; fetchedAt: number }]
-  // One PR's body, its CI checks, and its comments and reviews, from `gh pr view`. Cached as pr.list; a failure
-  // returns error. A check rerun (pr.rerun) reads pending until GitHub starts its new attempt.
-  'pr.view': [
-    ParamsOf['pr.view'],
-    { body: string; checks: PrCheck[]; notes: PrNote[]; error?: string; fetchedAt: number },
-  ]
+  // One PR in full (PrDetail), from `gh pr view` and its review threads from `gh api graphql`. Cached as pr.list; a
+  // failure returns error. A check rerun (pr.rerun) reads pending until GitHub starts its new attempt.
+  'pr.view': [ParamsOf['pr.view'], PrDetail]
+  // `gh pr edit`: the PR's title or body. The PR edits below drop the caches as pr.ready.
+  'pr.edit': [ParamsOf['pr.edit'], Record<string, never>]
+  // `gh pr comment`: a new comment on the PR.
+  'pr.comment': [ParamsOf['pr.comment'], Record<string, never>]
+  // A comment (PrNote id) edited or deleted, through `gh api graphql`.
+  'pr.noteEdit': [ParamsOf['pr.noteEdit'], Record<string, never>]
+  'pr.noteDelete': [ParamsOf['pr.noteDelete'], Record<string, never>]
+  // A reply in a review thread (PrThread id); a thread resolved or opened again.
+  'pr.reply': [ParamsOf['pr.reply'], Record<string, never>]
+  'pr.resolve': [ParamsOf['pr.resolve'], Record<string, never>]
+  // `gh pr update-branch`: the base merged into a PR behind it. `gh pr close`.
+  'pr.updateBranch': [ParamsOf['pr.updateBranch'], Record<string, never>]
+  'pr.close': [ParamsOf['pr.close'], Record<string, never>]
   // `gh pr ready`: a draft PR marked ready for review. Drops the project's cached listing and view.
   'pr.ready': [ParamsOf['pr.ready'], Record<string, never>]
   // `gh pr merge --squash`: an open PR squash-merged (its branch kept). Drops the caches as pr.ready.
   'pr.merge': [ParamsOf['pr.merge'], Record<string, never>]
-  // A failed GitHub Actions check's log tail: the last lines of `gh run view --log-failed`, by its check url
-  // (…/actions/runs/<run>[/job/<job>]). Any other url, or no failed log, throws.
+  // A GitHub Actions check's log tail, by its check url (…/actions/runs/<run>[/job/<job>]): the last lines of `gh run
+  // view --log-failed`; all: of its whole log (`--log`), more lines. Any other url, or no log, throws.
   'pr.checkLog': [ParamsOf['pr.checkLog'], { tail: string }]
   // `gh run rerun`: a GitHub Actions check run again, by its url (its job, or its whole run's failed jobs); no url:
   // the failed jobs of every run among the PR's failed checks. Drops the caches as pr.ready.

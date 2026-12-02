@@ -1,9 +1,10 @@
-// A host's PRs: pr.list and pr.view, cached by project, pr.ready, pr.merge, pr.rerun and pr.checkLog, and the PR
+// A host's PRs: pr.list and pr.view, cached by project, the PR edits (pr.ready, pr.merge, pr.edit…), pr.rerun and
+// pr.checkLog, and the PR
 // poll for autoArchiveOnMerge. gh runs with the host env (GH_TOKEN may be a secret).
 import { ttlCache } from '../cache.ts'
 import { actionsRun, isKind, type Params, type PrCheck, type ProjectId, rerunPicks, type Result } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { checkLog, gh, listPrs, rerunCheck, viewPr } from './gh.ts'
+import { checkLog, gh, listPrs, prChecks, rerunCheck, viewPr } from './gh.ts'
 import { limits } from './limits.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
@@ -88,7 +89,22 @@ export function createPrs(o: {
       run = viewPr(proj.path, p.number, { ...h.env, ...settings.ghEnv(proj.id) })
         .then(
           (v) => ({ ...v, fetchedAt: Date.now() }),
-          (e) => ({ body: '', checks: [], notes: [], error: failure(e, h.secrets), fetchedAt: Date.now() }),
+          (e): View => ({
+            title: '',
+            author: '',
+            createdAt: '',
+            body: '',
+            labels: [],
+            reviewers: [],
+            checks: [],
+            notes: [],
+            threads: [],
+            commits: [],
+            files: [],
+            viewer: '',
+            error: failure(e, h.secrets),
+            fetchedAt: Date.now(),
+          }),
         )
         .then((r) => (g === gen(proj.id) && viewCache.set(k, r), r))
         .finally(() => viewRuns.get(k) === run && viewRuns.delete(k))
@@ -104,20 +120,38 @@ export function createPrs(o: {
     viewCache.delete(`${id}#${n}`)
     viewRuns.delete(`${id}#${n}`)
   }
-  // pr.ready, pr.merge: gh pr <sub> <n> ...extra, then the project's PRs are fetched fresh.
+  // A PR edit: gh with args (stdin: what it reads), then the project's PRs are fetched fresh.
+  async function prRun(p: Params<'pr.ready'>, args: string[], stdin?: string) {
+    const proj = db.project(p.project)
+    if (!proj) throw new Error(`no project ${p.project}`)
+    const h = settings.hostEnv()
+    await gh(proj.path, args, { ...h.env, ...settings.ghEnv(proj.id) }, undefined, stdin).catch((e) =>
+      Promise.reject(new Error(failure(e, h.secrets))),
+    )
+    dropPr(proj.id, p.number)
+    return {}
+  }
+  // pr.ready, pr.merge, pr.updateBranch, pr.close: gh pr <sub> <n> ...extra.
   const prAct =
     (sub: string, ...extra: string[]) =>
-    async (p: Params<'pr.ready'>) => {
-      const proj = db.project(p.project)
-      if (!proj) throw new Error(`no project ${p.project}`)
-      const n = p.number
-      const h = settings.hostEnv()
-      await gh(proj.path, ['pr', sub, String(n), ...extra], { ...h.env, ...settings.ghEnv(proj.id) }).catch((e) =>
-        Promise.reject(new Error(failure(e, h.secrets))),
-      )
-      dropPr(proj.id, n)
-      return {}
-    }
+    (p: Params<'pr.ready'>) =>
+      prRun(p, ['pr', sub, String(p.number), ...extra])
+  // A GraphQL mutation; its variables go on stdin, as a body may be too long for an argument.
+  const gql = (p: Params<'pr.ready'>, query: string, variables: Record<string, string>) =>
+    prRun(p, ['api', 'graphql', '--input', '-'], JSON.stringify({ query, variables }))
+  function prEdit(p: Params<'pr.edit'>) {
+    return prRun(
+      p,
+      [
+        'pr',
+        'edit',
+        String(p.number),
+        ...(p.title !== undefined ? ['--title', p.title] : []),
+        ...(p.body !== undefined ? ['--body-file', '-'] : []),
+      ],
+      p.body,
+    )
+  }
   // pr.rerun: one check by its url (its startedAt from the view the client saw), else each run among the PR's failed
   // Actions checks, read fresh, once with --failed.
   async function prRerun(p: Params<'pr.rerun'>) {
@@ -130,7 +164,7 @@ export function createPrs(o: {
     // The checks it reruns (rerunPicks), from a fresh view: their startedAt marks them pending. Each rerun's checks are
     // marked once it succeeds, and the caches drop after any of them (a later run's rerun may fail).
     try {
-      const picked = rerunPicks((await viewPr(proj.path, n, env)).checks, p.url)
+      const picked = rerunPicks(await prChecks(proj.path, n, env), p.url)
       if (p.url) {
         await rerunCheck(proj.path, p.url, env)
         picked.forEach((c) => rerunMark(k, c))
@@ -156,7 +190,9 @@ export function createPrs(o: {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
     const h = settings.hostEnv()
-    const tail = await checkLog(proj.path, p.url, h.env).catch((e) => Promise.reject(new Error(failure(e, h.secrets))))
+    const tail = await checkLog(proj.path, p.url, h.env, p.all).catch((e) =>
+      Promise.reject(new Error(failure(e, h.secrets))),
+    )
     return { tail: settings.redact(tail, h.secrets) }
   }
 
@@ -198,6 +234,29 @@ export function createPrs(o: {
     view: prView,
     ready: prAct('ready'),
     merge: prAct('merge', '--squash'),
+    updateBranch: prAct('update-branch'),
+    close: prAct('close'),
+    edit: prEdit,
+    comment: (p: Params<'pr.comment'>) => prRun(p, ['pr', 'comment', String(p.number), '--body-file', '-'], p.body),
+    noteEdit: (p: Params<'pr.noteEdit'>) =>
+      gql(p, 'mutation($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id}}}', {
+        id: p.id,
+        body: p.body,
+      }),
+    noteDelete: (p: Params<'pr.noteDelete'>) =>
+      gql(p, 'mutation($id:ID!){deleteIssueComment(input:{id:$id}){clientMutationId}}', { id: p.id }),
+    reply: (p: Params<'pr.reply'>) =>
+      gql(
+        p,
+        'mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{id}}}',
+        { thread: p.thread, body: p.body },
+      ),
+    resolve: (p: Params<'pr.resolve'>) =>
+      gql(
+        p,
+        `mutation($thread:ID!){${p.resolved ? 'resolveReviewThread' : 'unresolveReviewThread'}(input:{threadId:$thread}){thread{id}}}`,
+        { thread: p.thread },
+      ),
     rerun: prRerun,
     checkLog: prCheckLog,
     poll,
