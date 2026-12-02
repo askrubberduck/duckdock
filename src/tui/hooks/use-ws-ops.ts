@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 
 import { restartText } from '../../client/look.ts'
 import { moveWorkspace } from '../../client/move.ts'
-import { prOf } from '../../client/prs.ts'
+import { holderOf } from '../../client/prs.ts'
 import { removeProjectText, removeWsText, msg, wsLabel, notify, state, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -236,7 +236,7 @@ export function useWsOps(m: WsOpsModel) {
     )
   }
   // [ ]: the PR below or above in the stack, checked out here after a y (force, with a checkpoint, when dirty).
-  // One that another workspace has opens that workspace instead.
+  // One that another workspace has opens that workspace instead; one that this one has too: nothing.
   function stackStep(d: number) {
     if (!at || !w || !onWs()) return false
     const { pr, stack } = wsStack(at.h, w, st)
@@ -246,10 +246,15 @@ export function useWsOps(m: WsOpsModel) {
     if (!to) return void notify(t('tui.stackEnd'))
     const host = at.h.name,
       ws = w
-    const other = at.h.workspaces.find(
-      (x) => x.id !== ws.id && x.projectId === ws.projectId && !x.archivedAt && prOf([to], x.branch, x.createdAt),
-    )
-    if (other) return pickWs(wsId(host, other.id))
+    const holder = holderOf(to, ws.projectId, at.h.workspaces, ws.id)
+    // the status shown is behind the workspace's branch (an agent switched it): read again, so the next step goes on
+    if (holder?.id === ws.id) {
+      notify(`#${to.number} · ${t('pr.here')}`)
+      return void run(
+        call(host, 'workspace.status', { id: ws.id }).then((s) => setWsStatus({ for: `${host}/${ws.id}`, st: s })),
+      )
+    }
+    if (holder) return pickWs(wsId(host, holder.id))
     void run(
       call(host, 'workspace.status', { id: ws.id }).then((s) =>
         setPop({

@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction } from 'react'
 
 import type { Op } from '../../client/journal.ts'
 import { reopen } from '../../client/last.ts'
-import { prOf } from '../../client/prs.ts'
+import { holderOf } from '../../client/prs.ts'
 import { addToHost, landing, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
 import {
   chatMark,
@@ -94,10 +94,9 @@ export function workspaceActs(deps: WorkspaceDeps) {
   // In place, always asked first (or a new workspace on the PR instead); a dirty tree is saved to a checkpoint (force).
   // A PR another workspace has opens that one.
   async function switchPr(h: HostState, w: Workspace, pr: PullRequest) {
-    const other = h.workspaces.find(
-      (x) => x.id !== w.id && x.projectId === w.projectId && !x.archivedAt && prOf([pr], x.branch, x.createdAt),
-    )
-    if (other) return pickWs(h.name, other.id)
+    const holder = holderOf(pr, w.projectId, h.workspaces, w.id)
+    if (holder?.id === w.id) return notify(`#${pr.number} · ${t('pr.here')}`)
+    if (holder) return pickWs(h.name, holder.id)
     if (pr.state !== 'open') return notify(t('pr.mergedRow', { n: pr.number }), 'error')
     const branch = pr.crossRepo ? `pr/${pr.number}` : pr.head
     const go = (force: boolean) =>

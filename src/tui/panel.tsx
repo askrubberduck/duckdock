@@ -2,7 +2,7 @@ import { artName } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
 import { hostLook, prState, syncState, TRUST_LOOK, usd } from '../client/look.ts'
 import { portWho } from '../client/ports.ts'
-import { prOf, stackOf } from '../client/prs.ts'
+import { holderOf, prOf, stackOf } from '../client/prs.ts'
 import { peekPrs, usePorts } from '../client/scope.ts'
 import { archivedRows, hostProjects } from '../client/sidebar.ts'
 import {
@@ -777,10 +777,10 @@ export function WsInfo({
     </text>
   )
   const { list, pr, stack } = wsStack(h, w, st)
-  const holder = (p: PullRequest) =>
-    h.workspaces.find(
-      (x) => x.id !== w.id && x.projectId === w.projectId && !x.archivedAt && prOf([p], x.branch, x.createdAt),
-    )
+  const holder = (p: PullRequest) => {
+    const x = holderOf(p, w.projectId, h.workspaces, w.id)
+    return x?.id === w.id ? undefined : x
+  }
   return (
     <box flexDirection="column">
       {line(t('common.host'), h.name)}

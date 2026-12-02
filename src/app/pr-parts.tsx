@@ -178,7 +178,7 @@ export function StackMap({
     <section className="pr-stack">
       <h4>{t('pr.stackOf', { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length })}</h4>
       {stack.toReversed().map((p) => {
-        const w = holderOf(p, ws.projectId, others),
+        const w = holderOf(p, ws.projectId, others, ws.id),
           other = w && w.id !== ws.id ? w : undefined
         return (
           <div

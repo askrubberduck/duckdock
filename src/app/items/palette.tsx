@@ -2,7 +2,7 @@
 import { labsTyped } from '../../client/labs.ts'
 import { prRole } from '../../client/look.ts'
 import { loginName, type LoginKind } from '../../client/native.ts'
-import { prOf } from '../../client/prs.ts'
+import { holderOf } from '../../client/prs.ts'
 import { peekStatus } from '../../client/scope.ts'
 import { ago, find, hitPath, key, marksOf, state, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
@@ -163,9 +163,7 @@ export function paletteItems(
         prsOf(h.name, p.id)
           .filter((x) => x.state === 'open')
           .map((x) => {
-            const w = h.workspaces.find(
-              (w) => w.projectId === p.id && !w.archivedAt && prOf([x], w.branch, w.createdAt),
-            )
+            const w = holderOf(x, p.id, h.workspaces)
             const sw = !w && wsRow?.host.name === h.name && curStack?.includes(x)
             return {
               id: `pr${h.name}/${p.id}#${x.number}`,
