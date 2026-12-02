@@ -7,7 +7,7 @@ import { createMockClient, mockTickets } from '../client/mock.ts'
 import { scope } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
-import { merge } from '../hostd/settings.ts'
+import { merge, underOf } from '../hostd/settings.ts'
 import { t } from '../i18n/index.ts'
 import type { DockSettings } from '../protocol.ts'
 import { settle } from './factory-harness.tsx'
@@ -16,7 +16,7 @@ import { host, noDock, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage, EnvTab, HostDefaults, OverviewTab } from './settings-host.tsx'
-import { Ctx, HostRows, Over } from './settings-kit.tsx'
+import { Ctx, Dirty, HostRows, Over } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { Settings } from './settings.tsx'
 import { Switch, Tab } from './ui/ui.tsx'
@@ -25,6 +25,20 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out))
   else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out))
   return out
+}
+
+// LocalForm's props for a copy without an origin: nothing set under it but app's.
+const copyForm = (app: DockSettings = {}) => ({
+  under: underOf({}, null, app, undefined),
+  layer: 'local' as const,
+  origin: false,
+})
+// A setting's Over in a form's tree, its control's props, and what it picks: a value, '' to inherit.
+const overIn = (els: ReactElement<any>[], name: string) => {
+  const o = els.find((e) => e.type === Over && e.props.children.props.name === name)?.props
+  if (!o) return
+  const seg = o.children.props
+  return { ...o, seg, value: o.own ? seg.value : '', pick: (v: string) => (v ? seg.onChange(v) : o.onInherit()) }
 }
 
 // As factory.test: the form's hooks in OpenTUI's test renderer, its tree read without a DOM.
@@ -41,6 +55,7 @@ test("a save on the project page leaves what it has no field for alone: [factory
     redraw = () => bump((n) => n + 1)
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
+      ...copyForm(),
       sub,
       cur: {
         factory: { on: false, maxUsd: 5 },
@@ -163,6 +178,7 @@ test("Views: the section only with its lab on; the file's read only, a preset ad
     redraw = () => bump((n) => n + 1)
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
+      ...copyForm(),
       sub: 'chats',
       cur: { views: { mine } },
       save: (p) => void (saved = p),
@@ -210,6 +226,7 @@ test("the project's writing style: the host's by default; a pick saves it, the h
   function Host() {
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
+      ...copyForm(),
       sub: 'chats',
       cur: {},
       save(p: unknown) {
@@ -225,17 +242,20 @@ test("the project's writing style: the host's by default; a pick saves it, the h
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
-  const seg = () => find((e) => e.props.name === 'style').props
+  const seg = () => overIn(all(el), 'style')!
   const dirty = () => find((e) => e.props.discard !== undefined && e.props.save !== undefined).props
   await settle(r)
   expect(seg().value).toBe('')
-  expect(seg().options.map((o: { value: string }) => o.value)).toEqual(['', 'askrubberduck', 'none'])
-  await act(async () => seg().onChange('none'))
+  expect(seg().inherited).toBe(t('settings.style.askrubberduck'))
+  await act(async () => seg().onOwn())
+  await settle(r)
+  expect(seg().value).toBe('askrubberduck')
+  await act(async () => seg().pick('none'))
   await settle(r)
   expect(dirty().on).toBe(true)
   dirty().save()
   expect(saved).toMatchObject({ style: 'none' })
-  await act(async () => seg().onChange(''))
+  await act(async () => seg().pick(''))
   await settle(r)
   expect(dirty().on).toBe(false)
 })
@@ -245,6 +265,7 @@ test("the project's writing style: a saved one, set back to the host's, saves it
   function Host() {
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
+      ...copyForm(),
       sub: 'chats',
       cur: { style: 'none' },
       save(p: unknown) {
@@ -261,8 +282,8 @@ test("the project's writing style: a saved one, set back to the host's, saves it
   const r = await testRender(<Host />, { width: 20, height: 2 })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
   await settle(r)
-  expect(find((e) => e.props.name === 'style').props.value).toBe('none')
-  await act(async () => find((e) => e.props.name === 'style').props.onChange(''))
+  expect(overIn(all(el), 'style')!.value).toBe('none')
+  await act(async () => overIn(all(el), 'style')!.pick(''))
   await settle(r)
   find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
   expect(saved).toMatchObject({ style: null })
@@ -276,6 +297,7 @@ test("the project's auto-archive: off saves false over the app layer's on; a sav
   function Host() {
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
+      ...copyForm(),
       sub: 'git',
       cur,
       save: (p) => void (saved = p),
@@ -291,16 +313,16 @@ test("the project's auto-archive: off saves false over the app layer's on; a sav
     const r = await testRender(<Host />, { width: 20, height: 2 })
     const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
     await settle(r)
-    expect(find((e) => e.props.name === 'autoArchiveOnMerge').props.value).toBe(from)
-    await act(async () => find((e) => e.props.name === 'autoArchiveOnMerge').props.onChange(to))
+    expect(overIn(all(el), 'autoArchiveOnMerge')!.value).toBe(from)
+    await act(async () => overIn(all(el), 'autoArchiveOnMerge')!.pick(to))
     await settle(r)
     find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
     r.renderer.destroy()
   }
-  await pick('', 'off')
+  await pick('', 'false')
   expect(saved).toEqual({ autoArchiveOnMerge: false })
   cur = merge(cur, saved) as typeof cur // the layer as saved
-  await pick('off', '')
+  await pick('false', '')
   expect(saved).toEqual({ autoArchiveOnMerge: null })
 })
 
@@ -624,6 +646,108 @@ test("a repo's tab saves to its repository's layer (dock.set's repos); \"on this
     expect(b.form().note).toBe(t('settings.repo.layerNote'))
   } finally {
     b.r.renderer.destroy()
+    state.hosts = was
+  }
+})
+
+// What each layer inherits and what is over it, as settings.get has it stored: no draft changes the note.
+test("a repo's setting: own on the repository, over it on the copy, named there; both reset to what they inherit", async () => {
+  let d: DockSettings = { plan: false }
+  const mock = createMockClient(() => d),
+    was = state.hosts
+  state.hosts = mock.hosts()
+  const p = state.hosts.find((h) => h.name === 'local')!.projects.find((x) => x.name === 'demo')!
+  await mock.call('local', 'project.setTrust', { project: p.id, mode: 'trusted' })
+  await mock.dockChanged!()
+  const sent: unknown[] = []
+  let page: ReactNode, form: ReactNode
+  function Form(props: Parameters<typeof LocalForm>[0]) {
+    form = LocalForm(props)
+    return <text>form</text>
+  }
+  function Host() {
+    page = ProjectPage({
+      sub: 'chats',
+      client: { call: mock.call } as never,
+      host: 'local',
+      p,
+      workspaces: 0,
+      removed() {},
+      toEnv() {},
+      toChats() {},
+      dock: async (patch) => (sent.push(patch), (d = merge(d, patch) as DockSettings), await mock.dockChanged!(), d),
+      layer: d,
+    })
+    const f = all(page).find((e) => e.type === LocalForm)
+    return f ? (
+      <Form
+        {...(f.props as Parameters<typeof LocalForm>[0])}
+        key={f.key}
+      />
+    ) : null
+  }
+  const r = await testRender(
+    <Ctx.Provider value={{ guard: (go: () => void) => go(), dirty: false } as never}>
+      <Host />
+    </Ctx.Provider>,
+    { width: 20, height: 2 },
+  )
+  const plan = () => overIn(all(form), 'plan')!
+  const does = async (f: () => unknown) => {
+    await act(async () => void f())
+    await settle(r, 40)
+  }
+  const save = () =>
+    does(() =>
+      all(form)
+        .find((e) => e.type === Dirty)!
+        .props.save(),
+    )
+  const layer = (x: string) =>
+    does(() =>
+      all(page)
+        .find((e) => e.props.name === 'layer')!
+        .props.onChange(x),
+    )
+  const note = () =>
+    all(all(form).find((e) => e.props.id === 'plan')!.props.desc).find((e) => e.props.className === 'warn')?.props
+      .children
+  const [on, off] = [t('settings.switchOn'), t('settings.switchOff')]
+  try {
+    await settle(r, 40)
+    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, off, t('settings.project.own')])
+    await does(() => plan().onOwn())
+    expect(plan().value).toBe('false') // the inherited value, now its own
+    await does(() => plan().pick('true'))
+    expect(sent).toEqual([]) // a draft till the save
+    await save()
+    expect([sent.at(-1), plan().words.inherit, note()]).toEqual([
+      { repos: { 'github.com/me/demo': { plan: true } } },
+      t('settings.project.planHost'),
+      undefined,
+    ])
+    // The copy inherits the repository's, and takes its own over it.
+    await layer('here')
+    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, on, t('settings.project.ownCopy')])
+    await does(() => plan().onOwn())
+    await does(() => plan().pick('false'))
+    await save()
+    expect([plan().words.inherit, note()]).toEqual([t('settings.project.asRepo'), undefined])
+    await layer('')
+    expect([plan().value, note()]).toEqual(['true', t('settings.project.overLocal', { copy: 'local', value: off })])
+    // Reset, one layer after the other.
+    await does(() => plan().onInherit())
+    await save()
+    expect([sent.at(-1), plan().inherited]).toEqual([{ repos: { 'github.com/me/demo': { plan: null } } }, off])
+    await layer('here')
+    await does(() => plan().onInherit())
+    await save()
+    expect([plan().own, plan().inherited]).toEqual([false, off])
+    expect((await mock.call('local', 'settings.get', { project: p.id })).local?.plan).toBeUndefined()
+    await layer('')
+    expect(note()).toBeUndefined()
+  } finally {
+    r.renderer.destroy()
     state.hosts = was
   }
 })
@@ -974,6 +1098,7 @@ test("Chats: the Claude Doc copy and its folder with the artifacts lab on; they 
     redraw = () => bump((n) => n + 1)
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
+      ...copyForm(),
       sub: 'chats',
       cur: {},
       save: (p: unknown) => void (saved = p),
@@ -987,7 +1112,7 @@ test("Chats: the Claude Doc copy and its folder with the artifacts lab on; they 
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
-  const seg = () => find((e) => e.props.name === 'artifactCopy')?.props
+  const seg = () => overIn(all(el), 'artifactCopy')
   const dir = () =>
     find((e) => e.type === 'input' && e.props['aria-label'] === t('settings.project.artifactDir'))!.props
   const dirty = () => find((e) => e.props.discard !== undefined && e.props.save !== undefined)!.props
@@ -998,11 +1123,11 @@ test("Chats: the Claude Doc copy and its folder with the artifacts lab on; they 
   await settle(r)
   expect(seg()!.value).toBe('')
   expect(dir().placeholder).toBe('.duckdock/artifacts')
-  await act(async () => (seg()!.onChange('off'), dir().onChange({ target: { value: ' docs/copies ' } })))
+  await act(async () => (seg()!.pick('false'), dir().onChange({ target: { value: ' docs/copies ' } })))
   await settle(r)
   dirty().save()
   expect(saved).toMatchObject({ artifactCopy: false, artifactDir: 'docs/copies' })
-  await act(async () => (seg()!.onChange(''), dir().onChange({ target: { value: '' } })))
+  await act(async () => (seg()!.pick(''), dir().onChange({ target: { value: '' } })))
   await settle(r)
   expect(dirty().on).toBe(false)
   setLinks({ labs: [] })

@@ -2637,6 +2637,12 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.role.none': 'Ролей пока нет.',
   'settings.page.factory': 'Фабрика',
   'settings.project.planHost': 'Как на хосте',
+  'settings.project.byDefault': 'По умолчанию',
+  'settings.project.asRepo': 'Как в репозитории',
+  'settings.project.own': 'Своё для проекта',
+  'settings.project.ownCopy': 'Своё для копии',
+  'settings.project.overFile': 'Файл проекта: «{value}».',
+  'settings.project.overLocal': 'Своё на {copy}: «{value}».',
   'settings.project.layout': 'Вид',
   'settings.project.layoutHint':
     'Чаты: строки сайдбара — чаты, по умолчанию в папке проекта. Воркспейсы: строки — ветки, чаты внутри.',

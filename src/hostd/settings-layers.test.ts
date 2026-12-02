@@ -2,7 +2,7 @@
 // chat's agent starts with.
 import { afterEach, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -57,6 +57,19 @@ async function hostd(adapter: AdapterFactory = fake, home?: string) {
     return c.call<Trust>('settings.trust', { project, hash: v.trust!.hash })
   }
   return { ...c, home, starts, trust }
+}
+
+// SettingsView.under with no layer setting a key.
+const UNSET = {
+  autoArchiveOnMerge: false,
+  deleteBranchOnArchive: false,
+  pushUpstream: true,
+  plan: true,
+  style: 'askrubberduck' as const,
+  subchats: false,
+  feed: true,
+  artifactCopy: true,
+  commentWake: 'always' as const,
 }
 
 // Two hosts with a copy of one repository, its origin in two forms.
@@ -670,12 +683,17 @@ test("settings.dock: the client's app layer, kept apart from the host's, under i
 test("settings.dock's repos: one origin's layer on every host's trusted copy, an untrusted one's or a folder's none", async () => {
   const { a, b, pa, pb } = await repoHosts()
   const folder = await a.call<Project>('project.add', { path: await temp() })
-  const x = { branchPrefix: 'x/', env: { FOO: 'bar' }, scripts: { setup: 'make' }, factory: { on: true } }
-  const dock = { branchPrefix: 'app/', repos: { 'github.com/me/x': x } }
+  const x = { branchPrefix: 'x/', env: { FOO: 'bar' }, scripts: { setup: 'make' }, factory: { on: true }, plan: true }
+  const dock = { branchPrefix: 'app/', plan: false, repos: { 'github.com/me/x': x } }
   for (const h of [a, b]) await h.call('settings.dock', { dock })
   // Untrusted: defaults < app < host < local, the repo layer held.
   const held = await a.call<SettingsView>('settings.get', { project: pa.id })
-  expect(held).toMatchObject({ repo: x, repoHeld: true, effective: { branchPrefix: 'app/' } })
+  expect(held).toMatchObject({
+    repo: x,
+    repoHeld: true,
+    effective: { branchPrefix: 'app/' },
+    under: { repo: { plan: false }, local: { plan: false } },
+  })
   expect([held.effective.env, held.effective.scripts, held.effective.factory, held.from?.branchPrefix]).toEqual([
     undefined,
     undefined,
@@ -694,7 +712,28 @@ test("settings.dock's repos: one origin's layer on every host's trusted copy, an
       from: { branchPrefix: 'repo' },
     })
     expect(v.repoHeld).toBeUndefined()
+    // under: the nine inherited settings alone (no env), each layer's without itself and those over it
+    const local = { ...UNSET, plan: true }
+    expect(v.under).toEqual({ repo: { ...UNSET, plan: false }, local })
+    await h.call('settings.setLocal', { project: p.id, patch: { plan: false, subchats: true } })
+    const own = await h.call<SettingsView>('settings.get', { project: p.id })
+    expect([own.under, own.from?.subchats]).toEqual([{ repo: { ...UNSET, plan: false }, local }, 'local'])
   }
+  // A file that applies is under the copy's own, over the repository's; an untrusted one under neither.
+  await mkdir(join(pa.path, '.duckdock'), { recursive: true })
+  await Bun.write(join(pa.path, '.duckdock/settings.toml'), 'plan = false\nfeed = false\n')
+  for (const [mode, want] of [
+    ['trusted', { ...UNSET, plan: false, feed: false }],
+    ['ask', { ...UNSET, plan: false }],
+  ] as const) {
+    await a.call('project.setTrust', { project: pa.id, mode })
+    expect((await a.call<SettingsView>('settings.get', { project: pa.id })).under).toEqual({
+      repo: { ...UNSET, plan: false },
+      local: want,
+    })
+  }
+  await rm(join(pa.path, '.duckdock'), { recursive: true })
+  await a.call('project.setTrust', { project: pa.id, mode: 'trusted' })
   const w = await a.call<Workspace>('workspace.create', { project: pa.id, mode: 'worktree', name: 'a' })
   expect(w.branch).toBe('x/a')
   const f = await a.call<SettingsView>('settings.get', { project: folder.id })

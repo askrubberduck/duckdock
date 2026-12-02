@@ -384,18 +384,20 @@ export const Row = ({
 )
 
 // A host's value over every host's (the human, 2026-11-28): none of its own, the inherited value as text and
-// «Own for this host»; its own, the control and «As on all hosts».
+// «Own for this host»; its own, the control and «As on all hosts». words: another layer's two links.
 export function Over({
   own,
   inherited,
   onOwn,
   onInherit,
+  words = { own: t('archive.own'), inherit: t('archive.inherit') },
   children,
 }: {
   own: boolean
   inherited: string
   onOwn: () => void
   onInherit: () => void
+  words?: { own: string; inherit: string }
   children: ReactNode
 }) {
   return (
@@ -406,7 +408,7 @@ export function Over({
         className="link"
         onClick={own ? onInherit : onOwn}
       >
-        {t(own ? 'archive.inherit' : 'archive.own')}
+        {own ? words.inherit : words.own}
       </button>
     </span>
   )
