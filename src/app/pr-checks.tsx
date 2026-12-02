@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
-// A PR's checks, the panel's and the PR tab's: one list, two shapes. ↻ reruns an Actions check, ↑ sends a failed one's
+// A PR's checks, the panel's Checks tab and the PR tab's: one list. ↻ reruns an Actions check, ↑ sends a failed one's
 // log to the agent; two or more failed: both for all, above the list.
-import { type ReactNode, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
+import { ttlCache } from '../cache.ts'
 import { checkTiming } from '../client/prs.ts'
 import { msg, notify, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -55,9 +56,13 @@ function useSendChecks(
 
 const ORDER: Record<PrCheck['state'], number> = { fail: 0, pending: 1, pass: 2, skipped: 3 }
 
-// all false (the panel): failed first, then running, the passed ones on one row; the list opens by itself while one
-// fails or runs, a row opens its page. all true (the tab): every check by state; a row opens its log tail (an Actions
-// check), a failed one by itself; ↗ its page.
+// The job's timestamp on each log line (after gh's job and step columns): hidden in the list, sent as it is.
+const STAMP = /^((?:[^\t\n]*\t){0,2})\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/gm
+
+// The finished checks' logs, by attempt: the panel's Checks tab opens again without a gh run for each failed one.
+const LOGS = ttlCache<Promise<{ tail: string }>>(10 * 60_000, 50)
+
+// Every check by state, failed first. A row opens its log tail (an Actions check), a failed one by itself; ↗ its page.
 export function Checks({
   client,
   host,
@@ -65,7 +70,6 @@ export function Checks({
   n,
   checks,
   acts,
-  all,
 }: {
   client: Client
   host: string
@@ -73,7 +77,6 @@ export function Checks({
   n: number
   checks: PrCheck[]
   acts: Pick<PrActs, 'refresh' | 'fix'>
-  all?: boolean
 }) {
   const send = useSendChecks(client, host, project, n, acts.fix)
   // ↻: hostd reports it running until GitHub starts it; the panel's refresh reads it in the panel and the tab.
@@ -125,127 +128,20 @@ export function Checks({
       </>
     )
   }
-  return all ? (
-    <Logs
-      client={client}
-      host={host}
-      project={project}
-      checks={checks}
-      bulk={bulk}
-      tools={tools}
-    />
-  ) : (
-    <Brief
-      host={host}
-      checks={checks}
-      fail={fail}
-      bulk={bulk}
-      tools={tools}
-    />
-  )
-}
-
-function Brief({
-  host,
-  checks,
-  fail,
-  bulk,
-  tools,
-}: {
-  host: string
-  checks: PrCheck[]
-  fail: PrCheck[]
-  bulk: ReactNode
-  tools: (c: PrCheck) => ReactNode
-}) {
-  const pending = checks.filter((c) => c.state === 'pending'),
-    pass = checks.filter((c) => c.state === 'pass')
-  const [open, setOpen] = useState<boolean>()
-  const shown = open ?? fail.length + pending.length > 0
-  const go = (c: PrCheck) => c.url && links.git(c.url, host)
-  const counts = [
-    fail.length && tn('pr.failedN', fail.length),
-    pending.length && tn('pr.pendingN', pending.length),
-    pass.length && tn('pr.passedN', pass.length),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-  return (
-    <div className="checks">
-      <div
-        className="row"
-        role="button"
-        tabIndex={0}
-        aria-expanded={shown}
-        onClick={() => setOpen(!shown)}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpen(!shown))}
-      >
-        <Icon
-          name={shown ? 'chevronDown' : 'chevronRight'}
-          size={12}
-        />
-        <b>{t('pr.checks')}</b>
-        <span className="dim small grow trunc">{checks.length ? counts : t('pr.noChecks')}</span>
-      </div>
-      {shown && fail.length > 1 && (
-        <div className="row off">
-          <b className="err grow small">{tn('pr.failedN', fail.length)}</b>
-          {bulk}
-        </div>
-      )}
-      {shown
-        && [...fail, ...pending].map((c) => (
-          <div
-            key={c.name}
-            className={`row${c.url ? '' : ' off'}`}
-            role={c.url ? 'link' : undefined}
-            tabIndex={c.url ? 0 : -1}
-            title={c.url ? t('pr.openCheck') : undefined}
-            onClick={() => go(c)}
-            onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && go(c)}
-          >
-            <StateIcon s={c.state} />
-            <span className="name grow trunc">{c.name}</span>
-            {tools(c)}
-          </div>
-        ))}
-      {shown && pass.length > 0 && (
-        <div className="row off dim">
-          <StateIcon s="pass" />
-          <span className="grow trunc">{pass.map((c) => c.name).join(', ')}</span>
-          <span className="small">{t('pr.passed')}</span>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Logs({
-  client,
-  host,
-  project,
-  checks,
-  bulk,
-  tools,
-}: {
-  client: Client
-  host: string
-  project: ProjectId
-  checks: PrCheck[]
-  bulk: ReactNode
-  tools: (c: PrCheck) => ReactNode
-}) {
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [logs, setLogs] = useState<Record<string, string>>({}) // by attempt: a rerun's is read again
   const at = (c: PrCheck) => `${c.name}#${c.startedAt ?? ''}`
   const sorted = checks.toSorted((a, b) => ORDER[a.state] - ORDER[b.state])
-  const load = (c: PrCheck) =>
-    c.url
-    && logs[at(c)] === undefined
-    && void client.call(host, 'pr.checkLog', { project, url: c.url, all: c.state !== 'fail' }).then(
+  const load = (c: PrCheck) => {
+    const url = c.url
+    if (!url || logs[at(c)] !== undefined) return
+    const read = () => client.call(host, 'pr.checkLog', { project, url, all: c.state !== 'fail' })
+    const log = c.state === 'pending' ? read() : LOGS.once(`${host}\0${project}\0${url}\0${at(c)}`, false, read)
+    void log.then(
       (r) => setLogs((l) => ({ ...l, [at(c)]: r.tail })),
       (e) => setLogs((l) => ({ ...l, [at(c)]: msg(e) })),
     )
+  }
   const isOpen = (c: PrCheck) => open[c.name] ?? (c.state === 'fail' && !!c.actions)
   // a failed Actions check opens with its log: read once
   const autoOpen = sorted
@@ -275,7 +171,11 @@ function Logs({
                     ? (setOpen((x) => ({ ...x, [c.name]: !o })), !o && load(c))
                     : c.url && links.git(c.url, host)
                 }
-                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.click()}
+                onKeyDown={(e) =>
+                  e.target === e.currentTarget
+                  && (e.key === 'Enter' || e.key === ' ')
+                  && (e.preventDefault(), e.currentTarget.click())
+                }
               >
                 <span className="pr-chev">
                   {c.actions && (
@@ -296,7 +196,7 @@ function Logs({
                   />
                 )}
               </div>
-              {o && <pre className="pr-log">{logs[at(c)] ?? t('common.loading')}</pre>}
+              {o && <pre className="pr-log">{logs[at(c)]?.replace(STAMP, '$1') ?? t('common.loading')}</pre>}
             </div>
           )
         })}

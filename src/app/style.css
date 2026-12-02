@@ -2998,21 +2998,6 @@ html.phone .qm-hint:not(.important) {
   gap: var(--sp-1-5);
   align-items: center;
 }
-.checks .row {
-  min-height: var(--h-xs);
-  gap: var(--sp-1-5);
-}
-.checks .row.off {
-  cursor: default;
-}
-.checks .state {
-  display: inline-flex;
-  width: 14px;
-  justify-content: center;
-}
-.checks .state .spin {
-  color: inherit;
-}
 .pr-stack {
   display: flex;
   flex-direction: column;
@@ -3032,45 +3017,8 @@ html.phone .qm-hint:not(.important) {
 .stack-row button .trunc {
   max-width: 10em;
 }
-/* the panel's verdict card: the state in one line and the one main action, the met conditions under it */
-.pr-verdict {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-1-5) var(--sp-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface-1);
-}
 .pr-line > button {
   flex: none;
-}
-.pr-met {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-3);
-}
-.pr-met > span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
-/* the description's start, last in the panel; the PR tab shows it whole */
-.pr-peek {
-  position: relative;
-  max-height: 132px;
-  overflow: hidden;
-}
-.pr-peek::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 44px;
-  background: linear-gradient(transparent, var(--bg));
-}
-.pr-more {
-  display: flex;
-  justify-content: flex-end;
 }
 /* the PR in the main area's tab (pr-full.tsx), as GitHub's PR page */
 .pr-page {
@@ -3472,21 +3420,54 @@ button.pr-commit:hover {
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
-.panel-head .badge {
-  gap: var(--sp-1);
-}
 .panel-head .name {
   flex: 1;
 }
 .panel-head button {
   gap: var(--sp-1);
 }
-/* GitHub's solid label for the PR's state (look.ts prRole), like PrBadge: the plain colours fail text contrast in dark */
-.pr-link {
-  font-variant-numeric: tabular-nums;
-  background-color: var(--gh-fill);
-  color: var(--gh-on-emphasis);
-  border-color: transparent;
+.panel-head > :not(.name) {
+  flex: none;
+}
+/* the verdict's role (pr-parts.tsx prVerdict); a draft or a closed PR has none */
+.panel-head[data-tone] {
+  --tone: transparent;
+  gap: var(--sp-1);
+  padding-inline: var(--sp-1-5);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+.panel-head[data-tone="ok"] {
+  --tone: var(--ok);
+}
+.panel-head[data-tone="warn"] {
+  --tone: var(--warn);
+}
+.panel-head[data-tone="err"] {
+  --tone: var(--err);
+}
+.panel-head[data-tone="gh-done"] {
+  --tone: var(--gh-done);
+}
+.panel-head .pr-num {
+  padding: 0 var(--sp-1);
+  border-color: var(--border);
+  background-color: transparent;
+  font-family: var(--font-mono);
+}
+.panel-head .pr-ic {
+  display: inline-flex;
+}
+/* the Checks tab: the PR tab's list without its box */
+.panel .pr-pane > .pr-box {
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.panel :is(.pr-check, .pr-box-head) {
+  gap: var(--sp-1-5);
+  padding: 0 var(--sp-2);
+}
+.panel .pr-check > :not(.grow) {
+  flex: none;
 }
 /* changes: the panel's list (changes.tsx) and All changes in the main area (diff.tsx) */
 .changes-tools {
@@ -3499,8 +3480,25 @@ button.pr-commit:hover {
   color: var(--fg);
   background-color: var(--selected);
 }
+/* the panel's row: the turn's note under it; a wide base chip has its own line */
+.changes > .changes-tools {
+  flex-wrap: wrap;
+}
+.changes > .changes-tools > .chip + .small {
+  order: 1;
+  flex-basis: 100%;
+}
 .diff-sum {
-  padding: 0 var(--sp-2) var(--sp-1);
+  display: flex;
+  flex: 1 1 130px;
+  gap: var(--sp-1-5);
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  white-space: nowrap;
+}
+.diff-sum > :not(.grow) {
+  flex: none;
 }
 .changes {
   flex: 1;

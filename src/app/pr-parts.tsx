@@ -1,14 +1,22 @@
 /** @jsxImportSource react */
-// What the PR's views share: the panel's PR tab (panel-pr.tsx) and the main area's PR tab (pr-full.tsx). One rule picks
-// the main action (prMain); the view's load, the verdict, the badge and StackMap serve both.
+// What the PR's views share: the panel's head and Checks (panel-pr.tsx, panel.tsx) and the main area's PR tab
+// (pr-full.tsx). One rule picks the main action (prMain), one button does it (PrAction); the view's load, the verdict and
+// the badge serve both. StackMap is the PR tab's.
 import { useRef, useState } from 'react'
 
 import { CHECK_ROLE, prRole, prState } from '../client/look.ts'
-import { prOf } from '../client/prs.ts'
+import { holderOf, prOf } from '../client/prs.ts'
 import { notify, wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { PrCheck, PrDetail, ProjectId, PullRequest, Workspace } from '../protocol.ts'
+import {
+  checksSum,
+  type PrCheck,
+  type PrDetail,
+  type ProjectId,
+  type PullRequest,
+  type Workspace,
+} from '../protocol.ts'
 import { type Confirm } from './changes.tsx'
 import { stackRowItems } from './items/pr.ts'
 import { links } from './markdown.tsx'
@@ -71,6 +79,43 @@ export function prMain(pr: PullRequest, ws: Pick<Workspace, 'branch' | 'createdA
   }
 }
 
+// prMain's button. brief: the panel head's (a short label, no icon, the full action as its title).
+export function PrAction({
+  pr,
+  m,
+  sum,
+  acts,
+  brief,
+}: {
+  pr: PullRequest
+  m: PrMain
+  sum: PullRequest['checks']
+  acts: Pick<PrActs, 'ready' | 'merge' | 'archive'>
+  brief?: boolean
+}) {
+  if (!m.act) return null
+  const label = t(
+    m.act === 'archive' ? 'pr.archive' : m.act === 'ready' ? 'pr.ready' : brief ? 'pr.mergeBtn' : 'pr.squash',
+  )
+  const full = brief && m.act !== 'ready' ? t(m.act === 'archive' ? 'pr.merged' : 'pr.squash') : undefined
+  return (
+    <button
+      className={`sm${m.act === 'merge' && !m.why && sum !== 'pending' ? (brief ? ' primary' : ' go') : ''}`}
+      disabled={!!m.why}
+      title={m.why ? t(`pr.why.${m.why}`) : full}
+      onClick={() => (m.act === 'ready' ? acts.ready(pr) : m.act === 'merge' ? acts.merge(pr) : acts.archive())}
+    >
+      {!brief && (
+        <Icon
+          name={m.act === 'archive' ? 'archive' : m.act === 'merge' ? 'gitMerge' : 'pullRequest'}
+          size={12}
+        />
+      )}
+      {label}
+    </button>
+  )
+}
+
 const STATE_ICON: Record<PrCheck['state'], IconName | 'spin'> = {
   pass: 'check',
   fail: 'x',
@@ -128,13 +173,11 @@ export function StackMap({
   others: Workspace[]
   acts: PrActs
 }) {
-  const holder = (p: PullRequest) =>
-    others.find((w) => !w.archivedAt && w.projectId === ws.projectId && prOf([p], w.branch, w.createdAt))
   return (
     <section className="pr-stack">
       <h4>{t('pr.stackOf', { i: stack.findIndex((p) => p.number === pr.number) + 1, n: stack.length })}</h4>
       {stack.toReversed().map((p) => {
-        const w = holder(p),
+        const w = holderOf(p, ws.projectId, others),
           other = w && w.id !== ws.id ? w : undefined
         return (
           <div
@@ -174,7 +217,7 @@ export function StackMap({
                 label={t('menu.more')}
                 items={() =>
                   stackRowItems(
-                    { n: p.number, held: w ? (other ? 'other' : 'self') : undefined },
+                    { n: p.number, merged: p.state === 'merged', held: w ? (other ? 'other' : 'self') : undefined },
                     {
                       openTab: () => acts.openPr(p.number),
                       newWs: () => acts.newWs(p),
@@ -195,7 +238,7 @@ export function StackMap({
   )
 }
 
-// The PR's state in one line (the panel's verdict card, the PR tab's merge box): an icon (spin: a spinner), its role
+// The PR's state in one line (the panel's head, the PR tab's merge box): an icon (spin: a spinner), its role
 // class, the words.
 export function prVerdict(pr: PullRequest, m: PrMain, sum: PullRequest['checks'], failed: number) {
   const st = prState(pr)
@@ -218,6 +261,9 @@ export function prVerdict(pr: PullRequest, m: PrMain, sum: PullRequest['checks']
                   : (['check', 'ok', t('pr.verdict.ready')] as const)
 }
 
+// The checks in one word: once read, the view's own decide (a rerun's running one), not the list's older summary.
+export const viewSum = (pr: PullRequest, v: PrDetail | null) => (v && !v.error ? checksSum(v.checks) : pr.checks)
+
 // The PR's view, read again on a tick, a retry (again), a refresh (past hostd's cache) or a list row that moved (its
 // checks, its update). The shown view stays while it reads again: the tab keeps its scroll.
 export function usePrView(
@@ -229,11 +275,13 @@ export function usePrView(
   acts: Pick<PrActs, 'hard'>,
 ) {
   const [fresh, setFresh] = useState(0)
-  const hard = useRef(acts.hard)
+  const hard = useRef(acts.hard),
+    retried = useRef(fresh)
   const [v, err] = useLoad<PrDetail | null>(
     () => {
-      const force = !!fresh || hard.current !== acts.hard
+      const force = retried.current !== fresh || hard.current !== acts.hard
       hard.current = acts.hard
+      retried.current = fresh
       return pr && project
         ? client.call(host, 'pr.view', { project, number: pr.number, ...(force && { refresh: true }) })
         : Promise.resolve(null)

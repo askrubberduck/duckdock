@@ -741,7 +741,7 @@ export function Panel({
   )
 }
 
-// The workspace's PR (by its live branch) and the open stack around it, bottom to top; [ and ] step through it.
+// The workspace's PR (by its live branch) and the stack around it (stackOf), bottom to top; [ and ] step through an open one.
 export function wsStack(h: HostState, w: Workspace, st: WorkspaceStatus | null) {
   const list = peekPrs(h.name, w.projectId)
   const pr = prOf(list?.prs ?? [], st?.branch ?? w.branch, w.createdAt)
@@ -890,7 +890,8 @@ export function WsInfo({
           marginTop={1}
           flexShrink={0}
         >
-          {t('pr.stack')} · [ ] · {stack[0]!.base}
+          {t('pr.stack')} · {pr?.state === 'merged' ? '' : '[ ] · '}
+          {stack[0]!.base}
         </text>
       ) : null}
       {stack?.map((p) => {

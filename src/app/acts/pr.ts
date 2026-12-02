@@ -1,4 +1,4 @@
-// What the selected workspace's PR views do (pr-parts.tsx PrActs): the panel's PR tab and the PR tabs of the main
+// What the selected workspace's PR views do (pr-parts.tsx PrActs): the panel's head and Checks tab and the PR tabs of the main
 // area get the same. refresh is the panel's: tick + 1 and the PR list again, which both read; hard + 1, so pr.view skips
 // hostd's cache once (a turn's tick does not).
 import { defaultPick } from '../../client/prs.ts'

@@ -44,6 +44,7 @@ test("the panel's Artifacts tab lists the published document; its transcript car
         client={c}
         host="local"
         ws={ws}
+        shown
         tick={0}
         tab="artifacts"
         setTab={() => {}}

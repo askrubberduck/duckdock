@@ -208,6 +208,7 @@ test('the dock folds down to its tab row and back; folded, its terminals stay mo
 
 // What main.tsx hands the Panel (its status, PR and changes).
 const panelData = {
+  shown: true,
   st: null,
   stErr: '',
   branch: null,
