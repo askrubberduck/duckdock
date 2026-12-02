@@ -59,9 +59,9 @@ export const ru: Record<keyof typeof en, string> = {
 
   'notify.approval': 'ждёт подтверждения: {tool}',
   'notify.question': 'задал вопрос',
-  'notify.message': 'сообщение от «{from}» ждёт доставки',
+  'notify.message': 'сообщение ждёт доставки',
   'notify.turn': 'закончил ход, ждёт вас',
-  'notify.error': 'ошибка: {message}',
+  'notify.error': 'ошибка',
 
   'step.thinking': 'Размышлял',
   'step.thinkingLive': 'Размышляю…',
@@ -3570,7 +3570,7 @@ export const ru: Record<keyof typeof en, string> = {
   'push.needs': 'duckdock: {n} ждёт вас|duckdock: {n} ждут вас|duckdock: {n} ждут вас',
   'settings.app.push': 'Пуш на это устройство',
   'settings.app.pushNote':
-    'Когда появилось новое, что ждёт вас. Пуш говорит только сколько ("duckdock: 2 ждут вас"): он идёт через push-сервис браузера (на iPhone — Apple), вне tailnet, поэтому ни задачи, ни вопроса, ни имени хоста. Не чаще раза в минуту.',
+    'Чат просит подтверждение, задаёт вопрос, заканчивает ход или падает с ошибкой. Также когда в фабрике больше ждёт вас, не чаще раза в минуту. Пуш показывает чат, его воркспейс и хост, событие и последнюю строку хода. Он идёт через push-сервис браузера (на iPhone — Apple) и зашифрован до этого устройства. Текст может быть виден на экране блокировки.',
   'settings.app.pushInstall': 'На iPhone или iPad сначала добавьте duckdock на экран «Домой» и откройте его оттуда.',
   'settings.app.pushDenied': 'Уведомления для duckdock запрещены в настройках браузера.',
   'devices.never': 'ещё не заходил',

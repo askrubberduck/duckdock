@@ -7,6 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { type Attention, noteOf, watchAttention } from '../client/attention.ts'
 import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
 import { useLastOpen } from '../client/last.ts'
@@ -58,7 +59,7 @@ import {
   type ProjectId,
   type WorkspaceId,
   type ProjectLayout,
-  type SessionEvent,
+  type Session,
   type SessionId,
   type TrustMode,
 } from '../protocol.ts'
@@ -127,7 +128,7 @@ import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } 
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
 import { subButton, subChat, subPane } from './panes/sub.tsx'
 import { focusComposer, phoneDoc, useDevice } from './phone.tsx'
-import { lastPref, prefs, setPrefs, type Prefs } from './prefs.ts'
+import { lastPref, prefs, setPrefs } from './prefs.ts'
 import { ChipGo } from './quote.tsx'
 import type { QuoteActs } from './sel-pop.tsx'
 import { pushLang } from './settings-app.tsx'
@@ -148,34 +149,16 @@ if (tauri && /Mac/.test(navigator.userAgent)) {
   ;(globalThis as { ddFull?: (full: boolean) => void }).ddFull = (full) => el.toggleAttribute('data-tauri', !full)
 }
 
-// Desktop notification for live approval requests / turn ends / errors the user isn't looking at, as
-// enabled in app prefs (no-op in a browser).
-type Attention = 'approval_request' | 'question' | 'turn_end' | 'error' | 'message'
-// message: another chat's waits for the user's Deliver, as an approval does
-const NOTIFY: Record<Attention, Exclude<keyof Prefs['notify'], 'script' | 'board'>> = {
-  approval_request: 'approval',
-  question: 'approval',
-  turn_end: 'turn',
-  error: 'error',
-  message: 'approval',
-}
 let clicked: Key | null = null // the chat of a clicked notification, until App opens it
-const notifyBody = (row: Row, e: Extract<SessionEvent, { type: Attention }>) =>
-  e.type === 'turn_end'
-    ? [t('notify.turn'), row.session.said].filter(Boolean).join('\n')
-    : e.type === 'approval_request'
-      ? t('notify.approval', { tool: e.tool })
-      : e.type === 'question'
-        ? t('notify.question')
-        : e.type === 'message'
-          ? t('notify.message', { from: e.fromTitle })
-          : t('notify.error', { message: e.message.split('\n')[0]! })
-function onAttention(row: Row, e: Extract<SessionEvent, { type: Attention }>) {
-  if (!prefs().notify[NOTIFY[e.type]]) return
-  const s = row.session,
-    where = [wsLabel(s.workspace), row.host.name !== 'local' && row.host.name].filter(Boolean).join(' · ')
-  // key: the chat a click opens, also after an app restart (desktop notes.rs, App's ddNotify)
-  invoke('notify', { title: `${s.title.trim() || s.id} · ${where}`, body: notifyBody(row, e), key: row.key })
+;(globalThis as { ddNotify?: (k: Key) => void }).ddNotify = (k) => void (clicked = k) // until App's own
+// Desktop notification for what a chat tells (attention.ts) the human isn't looking at, as
+// enabled in app prefs (no-op in a browser).
+function onAttention(host: string, s: Session, kind: Attention) {
+  // a question and another chat's message (it waits for Deliver) go by the approvals' switch
+  if (!prefs().notify[kind === 'question' || kind === 'message' ? 'approval' : kind]) return
+  if (key(host, s.id) === state.selected && document.hasFocus()) return
+  // its key: the chat a click opens, also after an app restart (desktop notes.rs, App's ddNotify)
+  invoke('notify', noteOf(host, s, kind))
 }
 
 // A run script ending (dock.tsx scriptDone) while the window is in the background: its title where known (the selected
@@ -407,19 +390,14 @@ function App({ client }: { client: Client }) {
       if (u.type !== 'event') return
       const k = key(u.host, u.event.session)
       if (u.event.type === 'turn_start') return setNoted((x) => (x === k ? null : x)) // the turn that runs the new model
-      if (
-        u.event.type !== 'approval_request'
-        && u.event.type !== 'question'
-        && u.event.type !== 'turn_end'
-        && u.event.type !== 'error'
-        && u.event.type !== 'message'
-      )
-        return
+      if (u.event.type !== 'turn_end') return
       const row = rows().find((r) => r.key === k)
-      if (u.event.type === 'turn_end' && row && key(u.host, row.session.workspace.id) === wsRef.current)
-        setTick((n) => n + 1)
-      if (row && (k !== state.selected || !document.hasFocus())) onAttention(row, u.event)
+      if (row && key(u.host, row.session.workspace.id) === wsRef.current) setTick((n) => n + 1)
     })
+    return () => void off()
+  }, [])
+  useEffect(() => {
+    const off = watchAttention(client, onAttention)
     return () => void off()
   }, [])
   // tick also moves on a script exit here, after run/stop, and as the project's trust changes (its file's scripts appear or go)

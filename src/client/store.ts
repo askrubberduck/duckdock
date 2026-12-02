@@ -29,12 +29,9 @@ import { shownCommand } from '../shell-words.ts'
 import { keyOf, prefixOf, ticketPrefixes, type Ticket, type TicketList } from '../tickets-shared.ts'
 import { bindHosts } from './host-domain.ts'
 import { peekPrs, peekTickets, scope } from './scope.ts'
-import { msg, type Client, type ClientUpdate, type HostState } from './types.ts'
+import { key, msg, wsLabel, type Client, type ClientUpdate, type HostState, type Key } from './types.ts'
 
-export { msg }
-
-export type Key = string // "host/sessionId"
-export const key = (host: string, id: string): Key => `${host}/${id}`
+export { key, msg, wsLabel, type Key }
 
 export const state = {
   // The hosts as the hosts domain keeps them (host-domain.ts), in the client's order: frozen snapshots that a change
@@ -480,7 +477,6 @@ export function movesTree(host: string, was: Session | undefined, now: Session |
 
 // The ⚙ of a factory chat's row: its kind (Session.kind), on a workspace's row its first factory chat's; null: none.
 export const factoryKind = (ss: Session[]) => ss.find((s) => s.kind !== 'chat')?.kind ?? null
-export const wsLabel = (w: Workspace) => w.label || w.name // label: absent from older hostds
 // The confirm before project.remove (n: its workspaces) and workspace.remove (n: its chats; a worktree's dir goes too).
 export const removeProjectText = (name: string, n: number) =>
   n ? tn('confirm.removeProjectWs', n, { name }) : t('confirm.removeProject', { name })
