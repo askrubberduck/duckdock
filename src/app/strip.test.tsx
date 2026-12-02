@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
 import { fakeDocument } from './fake-dom.ts'
 import { RunningStrip } from './running.tsx'
+import { LogView } from './term.tsx'
 
 // The strip's hooks run in OpenTUI's test renderer (as dock.test's); its tree is read, and its lines pressed, without
 // a DOM. document: the popover's outside-press listener only.
@@ -84,8 +85,9 @@ test('the running line counts what runs in the chat, no run scripts; it opens th
   await frame()
   expect(calls).toContain('session.taskOutput')
   expect(html()).toMatch(
-    /dev server.*<div class="task-detail"><div class="task-cmd mono dim trunc".*\$ bun run dev.*listening on :3000/,
+    /dev server.*<div class="task-detail"><div class="task-cmd mono dim trunc".*\$ bun run dev.*class="log term-log"/,
   ) // under its row
+  expect(all(el).find((e) => e.type === LogView)!.props.text).toContain('listening on :3000')
   expect(html()).toContain('Copy output')
   expect(html()).not.toContain('accent')
   s.renderer.destroy()

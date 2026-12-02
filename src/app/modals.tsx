@@ -2,7 +2,7 @@
 // The app's dialogs (main.tsx's overlays) and what they share with it.
 import { Fragment, useEffect, useState } from 'react'
 
-import { installOf, logText } from '../client/installs.ts'
+import { installOf } from '../client/installs.ts'
 import { LABS } from '../client/labs.ts'
 import { fixRoot, type RootFix } from '../client/rules-edit.ts'
 import { readSettings } from '../client/scope.ts'
@@ -54,6 +54,7 @@ import { useExpert } from './settings-host.tsx'
 import { useLoad } from './settings-kit.tsx'
 import type { SettingsTab } from './settings.tsx'
 import { isRemote } from './tauri.ts'
+import { LogView } from './term.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Chip, PickList, Seg } from './ui/menu.tsx'
 import { Confirm, Dialog, Empty, IconButton, Switch } from './ui/ui.tsx'
@@ -767,7 +768,7 @@ export function MoveModal({
           </div>
         </div>
       )}
-      {log && <pre className="log">{log}</pre>}
+      {log && <LogView text={log} />}
       {err && <div className="banner err">{err}</div>}
       <div className="actions">
         <button
@@ -1265,10 +1266,7 @@ function AddHostForm({
               <Chev />
               {t('modal.details')}
             </summary>
-            <pre className="log">
-              {log}
-              {err && <span className="err">{err}</span>}
-            </pre>
+            <LogView text={log + (err ? `${log ? '\n' : ''}\x1b[31m${err}\x1b[0m` : '')} />
           </details>
         )}
       </div>
@@ -1437,7 +1435,7 @@ export function InstallLog({ id, close }: { id: string; close: () => void }) {
     >
       <h3>{t(x.up ? 'update.logTitle' : 'install.logTitle', { tool, host })}</h3>
       <p className="dim small">{t('install.exit', { code: x.code })}</p>
-      <pre className="log">{logText(x.log)}</pre>
+      {x.log ? <LogView text={x.log} /> : <p className="dim small">{t('panel.noOutput')}</p>}
       {x.sudo && (
         <div
           className="banner warn"
@@ -1482,7 +1480,7 @@ export function ViewLog({ title, log, close }: { title: string; log: string; clo
       onClose={close}
     >
       <h3>{title}</h3>
-      <pre className="log">{log}</pre>
+      <LogView text={log} />
       <div className="actions">
         <button
           type="button"

@@ -3938,6 +3938,20 @@ button.go {
 .term .xterm-viewport {
   background-color: transparent;
 } /* xterm.css paints it black, under the padding too; .term has --bg */
+.log.term-log {
+  width: 100%;
+  min-width: 0;
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  white-space: normal;
+}
+.term-log .xterm {
+  padding: var(--sp-1) var(--sp-2);
+} /* on xterm's own element: FitAddon subtracts its padding */
+.term-log .xterm-viewport {
+  background-color: transparent;
+}
 /* the dock: setup, run and terminal tabs (dock.tsx); under the panel it keeps its dragged height and leaves the panel
    200px */
 .dock {
@@ -4926,11 +4940,6 @@ button.task-fold {
   min-height: 0;
   padding: var(--sp-1) var(--sp-2);
   font-size: var(--text-xs);
-}
-.task-out {
-  margin: 0;
-  max-height: 11em;
-  word-break: break-all;
 }
 .box-row .chip-val {
   max-width: 22ch;

@@ -234,10 +234,10 @@ export function summary(input: unknown): string {
   return ''
 }
 
-// Script output is shown as plain text: escape sequences and CRs dropped, the last 200 KB kept.
+// Script output: the last 200 KB, cut at a line's start (a cut escape sequence would show as text).
 export const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-_]|\r/g
 const CAP = 200_000
-export const tail = (s: string) => (s.length > CAP ? s.slice(-CAP) : s)
+export const tail = (s: string) => (s.length > CAP ? s.slice(s.indexOf('\n', s.length - CAP) + 1) : s)
 export const setupText = (s?: SetupState | null) =>
   !s
     ? t('script.notRun')
