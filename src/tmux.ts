@@ -36,6 +36,8 @@ const OPTS = [
   ['set-hook', '-g', 'pane-died', 'run-shell -b "sleep 3; tmux -S #{socket_path} kill-pane -t #{hook_pane}"'],
 ]
 
+// A plain attach's size again, after a control client's own (term-control.ts).
+const LATEST = [';', 'set', '-w', 'window-size', 'latest']
 // Attaches to session `name`, else starts it in dir running cmd (the login shell without one).
 export const tmuxNew = (name: string, dir: string, cmd: string[] = []) => [
   ...TMUX,
@@ -49,12 +51,7 @@ export const tmuxNew = (name: string, dir: string, cmd: string[] = []) => [
   '-c',
   dir,
   ...cmd,
-  // a plain attach's size again, after a control client's own (term-control.ts)
-  ';',
-  'set',
-  '-w',
-  'window-size',
-  'latest',
+  ...LATEST,
 ]
 // What a duckdock tmux argv does (the mocks fake it): new, has-session or kill-session; undefined for any other argv.
 export const tmuxVerb = (argv: string[]) =>
@@ -70,8 +67,13 @@ const NAME_AT = tmuxNew('\0', '').indexOf('\0')
 // ended meanwhile; new -A would start its command again (a native agent that hostd took back).
 export const tmuxAttach = (argv: string[]) =>
   tmuxVerb(argv) === 'new' ? [...TMUX, 'attach', '-t', `=${argv[NAME_AT]!}`] : undefined
-// The same in control mode (term-control.ts), for a tmuxNew or tmuxAttach argv.
-export const tmuxControl = (argv: string[]) => [...TMUX, '-u', '-C', ...argv.slice(TMUX.length)]
+// The same in control mode (term-control.ts), for a tmuxNew or tmuxAttach argv: it leaves whose size it is.
+export const tmuxControl = (argv: string[]) => [
+  ...TMUX,
+  '-u',
+  '-C',
+  ...argv.slice(TMUX.length, argv.at(-1) === 'latest' ? -LATEST.length : undefined),
+]
 // The session a tmuxNew or tmuxAttach argv is on.
 export const tmuxName = (argv: string[]) =>
   tmuxVerb(argv) === 'attach' ? argv[argv.length - 1]!.slice(1) : argv[NAME_AT]!

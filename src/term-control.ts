@@ -58,6 +58,8 @@ export const typed = (s: string) => !/^\x1b\[(?:[IOM<])/.test(s)
 
 const STATE =
   '#{history_size} #{scroll_region_upper} #{scroll_region_lower} #{pane_height} #{alternate_on} #{cursor_x} #{cursor_y} #{cursor_flag} #{keypad_cursor_flag} #{keypad_flag} #{mouse_standard_flag} #{mouse_button_flag} #{mouse_all_flag} #{mouse_sgr_flag} #{bracket_paste_flag} #{insert_flag} #{wrap_flag}'
+// every pane's: tmux tells nothing of one pane alone once it ended
+const WATCH = `refresh-client -B ${arg('dd:%*:#{pane_dead},#{pane_dead_status},#{pane_dead_signal},#{window_width},#{window_height},#{@dd_by}')}`
 // The escapes that bring a blank terminal to the pane's state.
 function snapshot(state: string, history: string[], normal: string[], alt: string[]) {
   const [size, top, bottom, height, on, x, y, cursor, app, pad, std, btn, all, sgr, paste, insert, wrap] =
@@ -85,16 +87,16 @@ function snapshot(state: string, history: string[], normal: string[], alt: strin
   )
 }
 
-// argv: the tmuxNew or tmuxAttach it runs. write: to tmux's stdin. cols, rows, by: the size this client opens it at.
+// argv: the tmuxNew or tmuxAttach it runs. write: to tmux's stdin. size: what it opens the terminal at, unless another
+// client's (by) is on it: that one stays till this client asks (resize), or something is typed here first.
 export function termControl(
   argv: string[],
   write: (s: string) => void,
   on: ControlEvents,
   size: { cols: number; rows: number; by: string },
-  claim: boolean, // its size, as it opens; a client that comes back leaves it
 ) {
   let at = '' // its pane: a program in it may split the window, and the rest is not ours to draw
-  const early: (() => void)[] = [] // typed or resized before the pane is known
+  const early: string[] = [] // sent before the pane is known
   let refused = '' // what tmux said as it refused the command it was started with
   let rest = new Uint8Array(0)
   let block: { tag: string; mine: boolean; lines: string[] } | null = null
@@ -103,6 +105,10 @@ export function termControl(
   let live = false // the snapshot went out: what comes after it is new
   let over = false
   let last = ''
+  const told = (cols: number, rows: number, by: string) => {
+    const x = `${cols},${rows},${by}`
+    if (x !== last) ((last = x), on.size(cols, rows, by))
+  }
   const exit = (code: number | null, error?: string) => {
     if (over) return
     over = true
@@ -167,14 +173,18 @@ export function termControl(
       if (!s.slice(0, s.indexOf(' : ')).endsWith(` ${at}`)) return
       const [dead, code, signal, w, h, ...by] = s.slice(s.indexOf(' : ') + 3).split(',')
       if (dead === '1') return exit(code ? Number(code) : 128 + (Number(signal) || 0))
-      const size = `${w},${h},${by.join(',')}`
-      if (size !== last) ((last = size), on.size(Number(w), Number(h), by.join(',')))
+      told(Number(w), Number(h), by.join(','))
     } else if (s === '%exit' || s.startsWith('%exit ')) exit(live ? null : -1, refused || undefined)
     else if (s && !s.startsWith('%')) refused = s // an error before any block: its command line did not parse
   }
-  const ready = (f: () => void) => void (at ? f() : early.push(f))
-  const resize = (cols: number, rows: number, by: string) =>
-    ready(() => send(`set-option -t ${at} @dd_by ${arg(by)} ; resize-window -t ${at} -x ${cols} -y ${rows}`, 2))
+  const resize = (cols: number, rows: number, by: string) => {
+    size = { cols, rows, by }
+    if (!at) return
+    last = `${cols},${rows},${by}`
+    // watched anew: another client may take the size back before tmux's next report, and tmux tells only a change
+    send(`set-option -t ${at} @dd_by ${arg(by)} ; resize-window -t ${at} -x ${cols} -y ${rows} ; ${WATCH}`, 3)
+  }
+  const input = (s: string) => keys(at, s).forEach((k) => send(k))
   return {
     // tmux's stdout
     feed(b: Uint8Array) {
@@ -188,21 +198,28 @@ export function termControl(
       rest = all.slice(from)
     },
     start() {
-      send(`list-panes -s -t ${arg(`=${tmuxName(argv)}:`)} -F '#{pane_id}'`, 1, (r) => {
+      const what = '#{pane_id} #{window_width} #{window_height} #{@dd_by}'
+      send(`list-panes -s -t ${arg(`=${tmuxName(argv)}:`)} -F ${arg(what)}`, 1, (r) => {
         // the first one made: a program may have split the window, before it too
-        at = (r?.[0] ?? []).toSorted((a, b) => Number(a.slice(1)) - Number(b.slice(1)))[0] ?? ''
+        const panes = (r?.[0] ?? []).map((l) => l.split(' '))
+        const [id = '', w, h, ...who] =
+          panes.toSorted((a, b) => Number(a[0]!.slice(1)) - Number(b[0]!.slice(1)))[0] ?? []
+        const by = who.join(' ')
+        at = id
         if (!at) return exit(-1, refused || 'tmux: no terminal')
-        send(`set-option -w -t ${at} window-size manual`)
         send('refresh-client -f pause-after=3')
-        const what = '#{pane_dead},#{pane_dead_status},#{pane_dead_signal},#{window_width},#{window_height},#{@dd_by}'
-        // every pane's: tmux tells nothing of one pane alone once it ended
-        send(`refresh-client -B ${arg(`dd:%*:${what}`)}`)
-        if (claim) resize(size.cols, size.rows, size.by)
+        if (!by || by === size.by || early.some(typed)) {
+          resize(size.cols, size.rows, size.by)
+          on.size(size.cols, size.rows, size.by)
+        } else {
+          send(WATCH)
+          told(Number(w), Number(h), by)
+        }
         snap()
-        early.splice(0).forEach((f) => f())
+        early.splice(0).forEach(input)
       })
     },
-    input: (s: string) => ready(() => keys(at, s).forEach((k) => send(k))),
+    input: (s: string) => void (at ? input(s) : early.push(s)),
     resize,
     said: () => refused, // what tmux refused, or said as it died
   }

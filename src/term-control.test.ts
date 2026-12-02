@@ -18,7 +18,14 @@ afterAll(() => {
 })
 const argv = tmuxNew('dd-w-1', '/tmp', ['sh'])
 function open(a: string[], by: string, cols = 80, rows = 24) {
-  const s = { why: '', text: '', sizes: [] as string[], code: undefined as number | undefined, held: false }
+  const s = {
+    why: '',
+    text: '',
+    sizes: [] as string[],
+    unsized: '',
+    code: undefined as number | undefined,
+    held: false,
+  }
   const term = openTerm({
     host: 'local',
     argv: a,
@@ -26,7 +33,10 @@ function open(a: string[], by: string, cols = 80, rows = 24) {
     rows,
     by,
     env: { LC_ALL: 'en_US.UTF-8', PS1: '$ ' },
-    data: (b) => (s.text += new TextDecoder().decode(b)),
+    data(b) {
+      s.text += new TextDecoder().decode(b)
+      if (!s.sizes.length) s.unsized = s.text // drawn before its size
+    },
     size: (c, r, who) => s.sizes.push(`${c}x${r} ${who}`),
     exit: (c, why = '') => ((s.code = c), (s.why = why)),
     room: () => !s.held,
@@ -52,7 +62,8 @@ test.skipIf(!Bun.which('tmux'))(
       Array.from({ length: 300 }, (_, i) => i + 1),
     )
     expect(phone.text).not.toContain('\x1b[?1049h')
-    await until(() => mac.sizes.at(-1) === '40x20 phone', 5000, 'the size of the one that opened')
+    phone.term.input('echo phone\r') // typed there: its size
+    await until(() => mac.sizes.at(-1) === '40x20 phone', 5000, 'the size of the one that typed')
     mac.term.input('echo mi""ne\r') // typed there: its size
     await until(() => phone.sizes.at(-1) === '80x24 mac', 5000, 'the size of the one that typed')
     phone.held = true
@@ -90,6 +101,94 @@ test.skipIf(!Bun.which('tmux'))(
     await until(() => b.text.slice(at).includes('$'), 8000, 'the prompt') // a Ctrl+C drops what is typed right after it
     b.term.input('exit\r')
     await until(() => b.code !== undefined, 8000, 'its exit')
+  },
+  30_000,
+)
+
+// Opening a terminal elsewhere once took its size from the one that types in it.
+test.skipIf(!Bun.which('tmux'))(
+  'the size is of the one that types: who opens draws at it, who resizes as it opens too; its own window back takes a new one',
+  async () => {
+    const argv4 = tmuxNew('dd-w-4', '/tmp', ['sh'])
+    const MAC = 'the mac, "Ann\'s"'
+    const real = () =>
+      Bun.spawnSync(
+        [
+          'tmux',
+          '-L',
+          'duckdock',
+          'display-message',
+          '-p',
+          '-t',
+          '=dd-w-4:',
+          '#{window_width}x#{window_height} #{@dd_by}',
+        ],
+        { env: { ...process.env, TMUX: undefined } },
+      )
+        .stdout.toString()
+        .trim()
+    const mac = open(argv4, MAC)
+    await has(mac, '$')
+    expect(real()).toBe(`80x24 ${MAC}`) // a new one: nobody's
+    for (const a of [argv4, tmuxAttach(argv4)!]) {
+      const phone = open(a, 'phone', 40, 20)
+      phone.term.resize(44, 22) // its window's first layout
+      await has(phone, '$')
+      expect([phone.sizes, phone.unsized, real()]).toEqual([[`80x24 ${MAC}`], '', `80x24 ${MAC}`])
+      phone.term.close()
+    }
+    const phone = open(argv4, 'phone', 40, 20)
+    await has(phone, '$')
+    phone.term.input('echo phone\r')
+    await until(() => mac.sizes.at(-1) === '40x20 phone', 5000, 'the size of the one that typed')
+    // there and back before tmux tells of it: the one it was taken from knows
+    mac.term.resize(80, 24)
+    await until(() => phone.sizes.length === 2, 5000, 'the mac has it')
+    const told = phone.sizes.length
+    phone.term.resize(41, 21)
+    await until(() => real() === '41x21 phone', 5000, 'the phone has it')
+    mac.term.resize(80, 24)
+    await until(() => phone.sizes.slice(told).at(-1) === `80x24 ${MAC}`, 5000, 'taken back')
+    phone.term.resize(40, 20)
+    await until(() => mac.sizes.at(-1) === '40x20 phone', 5000, 'the phone has it')
+    // a plain attach in a full screen has it now: a control client that opens moves nothing
+    const plain = Bun.spawn(argv4, {
+      env: { ...process.env, TMUX: undefined, TERM: 'xterm-256color' },
+      terminal: { cols: 120, rows: 35, data: () => {} },
+    })
+    await until(() => real() === '120x35 phone', 8000, 'the plain attach')
+    for (const a of [argv4, tmuxAttach(argv4)!]) {
+      const late = open(a, 'late', 50, 20)
+      await has(late, '$')
+      await Bun.sleep(300) // a resize tmux would make after the snapshot
+      expect([late.sizes, real()]).toEqual([['120x35 phone'], '120x35 phone'])
+      late.term.close()
+    }
+    mac.term.resize(80, 24) // held again, the plain one still on it
+    await until(() => real() === `80x24 ${MAC}`, 5000, 'the mac has it')
+    const late = open(argv4, 'late', 50, 20)
+    await has(late, '$')
+    await Bun.sleep(300)
+    expect([late.sizes, real()]).toEqual([[`80x24 ${MAC}`], `80x24 ${MAC}`])
+    late.term.close()
+    phone.term.resize(40, 20)
+    await until(() => real() === '40x20 phone', 5000, 'the phone has it again')
+    phone.term.close()
+    plain.kill()
+    await plain.exited
+    const back = open(tmuxAttach(argv4)!, 'phone', 60, 30)
+    await has(back, '$')
+    expect(real()).toBe('60x30 phone')
+    // two windows of one name: the last to open has it, the other leaves it
+    const twin = open(tmuxAttach(argv4)!, 'phone', 70, 35)
+    await until(() => back.sizes.at(-1) === '70x35 phone', 5000, 'the other window')
+    await Bun.sleep(2500) // two of tmux's reports: none answers the other
+    expect([real(), back.sizes, twin.sizes]).toEqual(['70x35 phone', ['60x30 phone', '70x35 phone'], ['70x35 phone']])
+    const early = open(tmuxAttach(argv4)!, 'early', 50, 20)
+    early.term.input('echo \r') // typed before it opened
+    await until(() => early.sizes.at(-1) === '50x20 early', 5000, 'typed as it opened')
+    early.term.input('exit\r')
+    await until(() => mac.code !== undefined, 8000, 'its exit')
   },
   30_000,
 )

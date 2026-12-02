@@ -142,7 +142,6 @@ export function openTerm(o: TerminalOpts & { wire?: Wire }): Terminal {
       exit: (code, error) => (code === null ? ask() : error && termGone(error) ? exit(0) : exit(code, error)),
     },
     { ...want, by: o.by },
-    tmuxVerb(o.argv) === 'new',
   )
   const claim = () => ((is = { ...want, by: o.by }), c.resize(want.cols, want.rows, o.by))
   void (async () => {
