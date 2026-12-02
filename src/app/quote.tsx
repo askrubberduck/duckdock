@@ -42,7 +42,14 @@ function chipOk(x: unknown): x is Chip {
         && (x.file === undefined || x.file === true)
       )
     case 'reply':
-      return typeof x.quote === 'string' && (x.at === undefined || typeof x.at === 'number')
+      return (
+        typeof x.quote === 'string'
+        && (x.at === undefined
+          || (isObj(x.at)
+            && typeof x.at.seq === 'number'
+            && typeof x.at.from === 'number'
+            && typeof x.at.to === 'number'))
+      )
     default:
       return false
   }
@@ -112,13 +119,15 @@ export function useQuotes(
     const c = put(body, to)
     if (to && c) edit(to, (was) => `${was.trimEnd()}${was.trim() ? ' ' : ''}${chipTag(c)} `)
   }
-  // c's entry in the composer's chat replaced by f's
+  // c's entry in the composer's chat (its kind and number: an edit may hold an older copy) replaced by f's
   const swap = (c: Chip, f: (c: Chip) => Chip) => {
     const to = now.current.k
     if (!to) return
     setChips((m) => {
       const q = m.get(to)
-      return q ? new Map(m).set(to, { ...q, chips: q.chips.map((x) => (x === c ? f(x) : x)) }) : m
+      return q
+        ? new Map(m).set(to, { ...q, chips: q.chips.map((x) => (x.kind === c.kind && x.n === c.n ? f(x) : x)) })
+        : m
     })
   }
   return {

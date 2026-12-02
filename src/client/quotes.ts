@@ -96,8 +96,9 @@ const COMMENT_HEAD = /^`([^`\n]+):(\d+)(?:-(\d+))?`( \(old\))?$/
 // goes out as a markdown quote, a paste as a fenced block. A new kind is a case in each switch below and a stem.
 // A comment on a file's lines (the diff's or the file view's gutter "+"); file: the file view's, else the diff's.
 export type Commented = { kind: 'comment'; path: string; range: LineRange; text: string; file?: true }
-// A reply to a part of the transcript: its quote, then its text. at: the seq of the row it was picked in (its mark).
-export type Replied = { kind: 'reply'; quote: string; text: string; at?: number }
+// A reply to a part of the transcript: its quote, then its text. at: where the quote stands, for its mark: the row's
+// seq and the quote's start and end in the row's text (sel-pop.tsx).
+export type Replied = { kind: 'reply'; quote: string; text: string; at?: { seq: number; from: number; to: number } }
 export type ChipBody = { kind: 'quote'; text: string } | { kind: 'paste'; text: string } | Commented | Replied
 export type Chip = ChipBody & { n: number }
 type Kind = ChipBody['kind']

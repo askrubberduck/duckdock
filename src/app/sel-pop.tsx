@@ -1,18 +1,18 @@
 /** @jsxImportSource react */
 import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react'
 
-import type { Chip } from '../client/quotes.ts'
+import type { Chip, Replied } from '../client/quotes.ts'
 import { t } from '../i18n/index.ts'
 import { imeKey, MAC, MOD } from './keys.ts'
 import { Icon } from './ui/icons.tsx'
 
-// reply: the quote and the text typed under it as a chip in the chat's draft (at: the row's seq, where its mark goes).
+// reply: the quote and the text typed under it as a chip in the chat's draft (at: where it stands, for its mark).
 // sub: a subchat of the chat, the quote in its draft (absent: none here, a subchat's own transcript). pending: the
 // draft's replies, marked in the transcript; editing: the one a chip's click opens (n: each click's own); edit saves it.
 type Replying = Extract<Chip, { kind: 'reply' }>
 export type QuoteActs = {
   add?: (s: string) => void // none: no Add to chat (an artifact's chat that is not the open one)
-  reply: (quote: string, text: string, at?: number) => void
+  reply: (quote: string, text: string, at?: Replied['at']) => void
   thread?: (quote: string, text: string) => Promise<boolean> // an artifact's: a new comment thread on the selection
   sub?: (s: string) => void
   pending?: Replying[]
@@ -20,62 +20,94 @@ export type QuoteActs = {
   edit?: (c: Replying, text: string) => void
 }
 
-// The seq of the transcript row a node is in: the last row marker (chat.tsx .ev-at) before it.
-function seqAt(root: HTMLElement, node: Node) {
-  let at: number | undefined
-  for (const m of root.querySelectorAll<HTMLElement>('.ev-at')) {
-    if (!(m.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) break
-    at = Number(m.dataset.seq)
+// A transcript row's text nodes: after its marker (chat.tsx .ev-at), before the next marker.
+function rowTexts(root: HTMLElement, seq: number) {
+  const start = root.querySelector(`#ev-${seq}`)
+  if (!start) return []
+  const next = [...root.querySelectorAll('.ev-at')].find(
+    (m) => start.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING,
+  )
+  const out: Text[] = [],
+    walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  walk.currentNode = start
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (next && next.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) break
+    if (n instanceof Text) out.push(n)
   }
-  return at
+  return out
+}
+// A point (a text node and an offset in it) as an offset in its row's text; null: not in the row's text nodes.
+function offsetIn(texts: Text[], node: Node, offset: number) {
+  let sum = 0
+  for (const t of texts) {
+    if (t === node) return sum + offset
+    sum += t.length
+  }
+  return null
+}
+// Where a selection stands, for its mark: its row (the last marker before it) and its ends in the row's text. None:
+// it ends outside its row, or at an element, not in a text.
+function whereOf(root: HTMLElement, r: Range): Replied['at'] {
+  let seq: number | undefined
+  for (const m of root.querySelectorAll<HTMLElement>('.ev-at')) {
+    if (!(m.compareDocumentPosition(r.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING)) break
+    seq = Number(m.dataset.seq)
+  }
+  if (seq === undefined) return
+  const texts = rowTexts(root, seq),
+    from = offsetIn(texts, r.startContainer, r.startOffset),
+    to = offsetIn(texts, r.endContainer, r.endOffset)
+  return from === null || to === null ? undefined : { seq, from, to }
 }
 
-// The text selected inside root, where it stands and its row; null: none there.
+// The text selected inside root, where it stands on screen and in its row; null: none there.
 function picked(root: HTMLElement | null) {
   const sel = globalThis.getSelection?.()
   if (!root || !sel || sel.isCollapsed || !sel.rangeCount) return null
   const r = sel.getRangeAt(0)
   const text = sel.toString().trim()
   if (!text || !root.contains(r.commonAncestorContainer)) return null
-  return { text, at: r.getBoundingClientRect(), seq: seqAt(root, r.startContainer) }
+  return { text, at: r.getBoundingClientRect(), where: whereOf(root, r) }
 }
 
-// A reply's quote in its row: the first line of it inside one text node, after the row's marker and before the next.
-// ponytail: a first line that spans formatting (bold, a link) finds no mark; the chip still goes.
+// A reply's quote in its row again; null: the row is gone, or its text moved (the range no longer holds the quote).
 function rangeOf(root: HTMLElement, c: Replying) {
-  const start = c.at === undefined ? null : root.querySelector(`#ev-${c.at}`)
-  const want = c.quote
-    .split('\n')
-    .find((l) => l.trim())
-    ?.trim()
-  if (!start || !want) return null
-  const next = [...root.querySelectorAll('.ev-at')].find(
-    (m) => start.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING,
-  )
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-  walk.currentNode = start
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    if (next && next.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) break
-    const i = n.textContent?.indexOf(want) ?? -1
-    if (i < 0) continue
-    const r = new Range()
-    r.setStart(n, i)
-    r.setEnd(n, i + want.length)
-    return r
+  if (!c.at) return null
+  const { seq, from, to } = c.at
+  const r = new Range()
+  let sum = 0,
+    started = false
+  for (const t of rowTexts(root, seq)) {
+    if (!started && from <= sum + t.length) (r.setStart(t, from - sum), (started = true))
+    if (started && to <= sum + t.length) {
+      r.setEnd(t, to - sum)
+      return r.toString().trim() === c.quote ? r : null
+    }
+    sum += t.length
   }
   return null
 }
 
-// The draft's replies marked in the transcript (::highlight(reply-pending)), again on each render: rows draw anew.
+// The pending replies' marks of each transcript (the chat's, a subchat's): one highlight of them all.
+const marks = new Map<object, Range[]>()
+function paint() {
+  const all = [...marks.values()].flat()
+  if (all.length) CSS.highlights.set('reply-pending', new Highlight(...all))
+  else CSS.highlights.delete('reply-pending')
+}
+// This transcript's replies marked (::highlight(reply-pending)), again on each render: rows draw anew.
 function useReplyMarks(root: RefObject<HTMLElement | null>, pending: Replying[] | undefined) {
+  const me = useRef({}).current
   useEffect(() => {
     const el = root.current
     if (!el || typeof Highlight === 'undefined') return
-    const rs = (pending ?? []).map((c) => rangeOf(el, c)).filter((r) => r !== null)
-    if (rs.length) CSS.highlights.set('reply-pending', new Highlight(...rs))
-    else CSS.highlights.delete('reply-pending')
+    marks.set(
+      me,
+      (pending ?? []).map((c) => rangeOf(el, c)).filter((r) => r !== null),
+    )
+    paint()
   })
-  useEffect(() => () => void (typeof Highlight !== 'undefined' && CSS.highlights.delete('reply-pending')), [])
+  useEffect(() => () => void (typeof Highlight !== 'undefined' && (marks.delete(me), paint())), [])
 }
 
 // Over a selection in the transcript, once the mouse is up: Add to chat (⌘L) and Reply. It goes with the selection,
@@ -101,7 +133,7 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
     setSel({
       text: editing.c.quote,
       at: r?.getBoundingClientRect() ?? new DOMRect(box.left + 16, box.bottom - 16, 0, 0),
-      seq: editing.c.at,
+      where: editing.c.at,
     })
     setReplying('edit')
   }, [editing?.n])
@@ -153,7 +185,7 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
       replying === 'thread' && thread
         ? (text: string) => thread(sel.text, text)
         : async (text: string) => (
-            replying === 'edit' && c && edit ? edit(c, text) : acts.reply(sel.text, text, sel.seq),
+            replying === 'edit' && c && edit ? edit(c, text) : acts.reply(sel.text, text, sel.where),
             true
           )
     return (
