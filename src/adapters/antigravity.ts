@@ -174,6 +174,8 @@ export const antigravity: AdapterFactory = (opts) =>
     planNotes,
     // agy ends a turn out of quota with its own text block: "⚠ Individual quota reached. … Resets in 18m4s."
     quota: /^\s*⚠\s*(.*\bquota reached\b[^]*?)\s*$/i,
+    // agy loses a model's internal key and fails every later prompt: "⚠ failed to construct executor: unknown model key …"
+    broken: /^\s*⚠\s*(failed to construct executor: unknown model key [^\n]*?)\s*$/i,
     limitReset: agyLimitReset,
   })
 
