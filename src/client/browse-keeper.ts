@@ -1,13 +1,16 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
+import { join } from 'node:path'
 
 import type { Subprocess } from 'bun'
 
+import { self } from '../hostd/bridge.ts'
 import { lines } from '../hostd/proc.ts'
+import { proxyFlag } from './browser.ts'
 import { ssh } from './deploy.ts'
-import { freePort, loginLog, proxyFlag } from './hostlogin.ts'
+import { alive, commandOf, freePort, loginLog } from './held.ts'
 
-// `duckdock browse-keeper <host> <file>`: the proxy port of one browser through a host (hostlogin.ts startBrowse).
+// `duckdock browse-keeper <host> <file>`: the proxy port of one browser through a host (browse.ts startBrowse).
 // Fail closed: the port the browser's --proxy-server names is bound here from before the browser starts until no
 // browser names it, so nothing else can take it. Each connection goes on to ssh -D on a private port; while that ssh is
 // down, connections close at once and the ssh starts again. Detached: a client exiting or updating leaves it. Any exit
@@ -137,4 +140,37 @@ export async function main([host = '', file = '']: string[]) {
     if ((await browsers()).length) ((seen = true), (misses = 0))
     else if (seen ? ++misses >= 2 : Date.now() - start > limits.graceMs) await stop()
   }
+}
+
+// The client's side: its argv, its one stdout line, its file. Changed here alone, the two sides cannot drift.
+const MODE = 'browse-keeper'
+const argvOf = (host: string, file: string) => [...self(), MODE, host, file]
+// A keeper started for host (file: none for a one-time profile), and its word: its port once ssh is up, else why not
+// ('' when it exited without one: killed, or crashed). detached: a terminal's ^C to the TUI leaves it.
+export function startKeeper(host: string, file: string) {
+  const proc = Bun.spawn(argvOf(host, file), { stdio: ['ignore', 'pipe', 'ignore'], env: process.env, detached: true })
+  const word = (async () => {
+    let said = ''
+    for await (const l of lines(proc.stdout)) {
+      said = l
+      break
+    }
+    return { port: Number(/^ready (\d+)$/.exec(said)?.[1]), why: said.replace(/^fail /, '') }
+  })()
+  return { proc, word }
+}
+// A kept profile's keeper, as its file names it: alive, and that very keeper (a reused pid, or another profile's
+// keeper on it, is not).
+export const keeperFile = (dir: string) => join(dir, 'duckdock-keeper')
+export function keeperOf(dir: string) {
+  let pid: number, port: number, host: string
+  try {
+    const [a = '', b = '', ...h] = readFileSync(keeperFile(dir), 'utf8').split(' ')
+    ;[pid, port, host] = [Number(a), Number(b), h.join(' ')]
+  } catch {
+    return null
+  }
+  return pid > 0 && alive(pid) && commandOf(pid).endsWith(` ${argvOf(host, keeperFile(dir)).slice(-3).join(' ')}`)
+    ? { pid, port, host }
+    : null
 }

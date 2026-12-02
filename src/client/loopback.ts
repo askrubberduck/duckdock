@@ -1,5 +1,5 @@
 // A link to a remote host's own server (http://localhost:5173 in a chat, a workspace's port) opens in this machine's
-// browser through a forward: its port, the host's, goes to a local one (hostlogin.ts hostForward, serve's
+// browser through a forward: its port, the host's, goes to a local one (forward.ts hostForward, serve's
 // url.forward), and the link opens there. Other links open as they are.
 import { report, scope } from './scope.ts'
 

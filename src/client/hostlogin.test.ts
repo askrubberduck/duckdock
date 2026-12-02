@@ -16,20 +16,10 @@ import { join } from 'node:path'
 import { exitOf } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
 import { alive, sh, until } from '../test-hostd.ts'
-import {
-  browserArgv,
-  browserProfile,
-  endLogins,
-  loginLog,
-  findBrowser,
-  findBrowsers,
-  hostBrowse,
-  hostLogin,
-  interactiveLogin,
-  loginLimits,
-  resetLoginsForTests,
-  type HostBrowser,
-} from './hostlogin.ts'
+import { hostBrowse } from './browse.ts'
+import { browserArgv, browserProfile, findBrowser, findBrowsers, type HostBrowser } from './browser.ts'
+import { endLogins, loginLog, resetLoginsForTests } from './held.ts'
+import { hostLogin, interactiveLogin, loginLimits } from './hostlogin.ts'
 import { loginCmd } from './native.ts'
 import { readHostBrowser, writeLinks, type BrowserProfile } from './prefs.ts'
 

@@ -6,8 +6,8 @@ import { join } from 'node:path'
 
 import type { ServerWebSocket } from 'bun'
 
+import { findBrowsers } from '../client/browser.ts'
 import { takeFrom } from '../client/dock-take.ts'
-import { findBrowsers } from '../client/hostlogin.ts'
 import type { Slot } from '../client/models.ts'
 import { loginCmd } from '../client/native.ts'
 import { readDock, readHostBrowser, readLabs, readLoadout, readOpenLinks, writeLoadout } from '../client/prefs.ts'
