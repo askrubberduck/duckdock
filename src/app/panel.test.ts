@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { checkTiming, diffBases as withHints } from '../client/prs.ts'
 import type { PullRequest } from '../protocol.ts'
-import { checkMsg, prMain } from './panel-pr.tsx'
+import { checkMsg } from './pr-checks.tsx'
+import { prMain } from './pr-parts.tsx'
 
 const diffBases = (...a: Parameters<typeof withHints>) => withHints(...a).map(({ hint: _, ...b }) => b)
 

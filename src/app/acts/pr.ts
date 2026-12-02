@@ -1,4 +1,4 @@
-// What the selected workspace's PR views do (panel-pr.tsx PrActs): the panel's PR tab and the PR tabs of the main
+// What the selected workspace's PR views do (pr-parts.tsx PrActs): the panel's PR tab and the PR tabs of the main
 // area get the same. refresh is the panel's: tick + 1 and the PR list again, which both read; hard + 1, so pr.view skips
 // hostd's cache once (a turn's tick does not).
 import { loadPrs } from '../../client/store.ts'
@@ -6,7 +6,7 @@ import type { Project } from '../../protocol.ts'
 import type { Confirm } from '../changes.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { run, type Client, type Row } from '../modals.tsx'
-import { prAct, type PrActs } from '../panel-pr.tsx'
+import { prAct, type PrActs } from '../pr-parts.tsx'
 import type { TabActs } from './tabs.ts'
 import type { WorkspaceActs } from './workspace.ts'
 

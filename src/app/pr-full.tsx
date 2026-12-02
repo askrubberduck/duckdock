@@ -2,11 +2,10 @@
 // A PR in full, in the main area's PR tab (pr-page.tsx), as GitHub's PR page: the head (title edited in place, state,
 // branches), Overview (the merge box, the description, the activity with its comment box; reviewers, labels and the
 // stack beside), Commits, Checks (each one's log), Files.
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 
 import { prRole, prState } from '../client/look.ts'
-import { checkTiming } from '../client/prs.ts'
-import { ago, msg, notify, notifyError } from '../client/store.ts'
+import { ago, notify, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
@@ -15,33 +14,18 @@ import {
   type PrCheck,
   type PrCommit,
   type PrDetail,
-  type PrNote,
-  type PrThread,
   type PullRequest,
   type Workspace,
 } from '../protocol.ts'
-import { prNoteItems } from './items/pr.ts'
 import { links, Markdown } from './markdown.tsx'
-import { prMain, prVerdict, PR_ICON, Spin, StackMap, StateIcon, type PrActs, useSendChecks } from './panel-pr.tsx'
-import { prefs, setPrefs } from './prefs.ts'
-import { Err, useLoad } from './settings-kit.tsx'
-import { Elapsed } from './ui/elapsed.tsx'
+import { Activity, type Do, Write } from './pr-activity.tsx'
+import { Checks } from './pr-checks.tsx'
+import { prMain, prVerdict, PR_ICON, Spin, StackMap, type PrActs, usePrView } from './pr-parts.tsx'
+import { Err } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
-import { MenuButton, Seg } from './ui/menu.tsx'
 import { IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
 
 type Sub = 'overview' | 'commits' | 'checks' | 'files'
-// The PR edits: each a gh call on hostd, then the view and the list read again.
-type Op =
-  | 'pr.edit'
-  | 'pr.comment'
-  | 'pr.noteEdit'
-  | 'pr.noteDelete'
-  | 'pr.reply'
-  | 'pr.resolve'
-  | 'pr.updateBranch'
-  | 'pr.close'
-type Do = <M extends Op>(m: M, p: Omit<Params<M>, 'project' | 'number'>) => Promise<boolean>
 
 export function PrFull({
   client,
@@ -64,20 +48,10 @@ export function PrFull({
 }) {
   const [sub, setSub] = useState<Sub>('overview')
   const activity = useRef<HTMLElement>(null)
-  const [fresh, setFresh] = useState(0)
-  const [hard, setHard] = useState(acts.hard)
-  const [v, err] = useLoad<PrDetail>(
-    () => {
-      const force = !!fresh || hard !== acts.hard
-      if (hard !== acts.hard) setHard(acts.hard)
-      return client.call(host, 'pr.view', { project: ws.projectId, number: pr.number, ...(force && { refresh: true }) })
-    },
-    [host, ws.projectId, pr.number, tick, fresh, acts.hard, pr.checks, pr.updatedAt],
-    [host, ws.projectId, pr.number],
-  ) // the shown view stays while it reads again: the tab keeps its scroll
+  const [v, err, again] = usePrView(client, host, ws.projectId, pr, tick, acts)
   const act: Do = (m, p) =>
     client.call(host, m, { project: ws.projectId, number: pr.number, ...p } as Params<typeof m>).then(
-      () => (setFresh((n) => n + 1), acts.refresh(), true),
+      () => (again(), acts.refresh(), true),
       (e: unknown) => (notifyError(e), false),
     )
   const checks = v?.checks ?? []
@@ -91,7 +65,7 @@ export function PrFull({
         v={v}
         host={host}
         act={act}
-        refresh={() => (setFresh((n) => n + 1), acts.refresh())}
+        refresh={() => (again(), acts.refresh())}
       />
       <div className="pr-subtabs">
         <Tabs>
@@ -109,7 +83,7 @@ export function PrFull({
       </div>
       <Err
         e={err || v?.error || ''}
-        retry={() => setFresh((n) => n + 1)}
+        retry={() => again()}
       />
       {!v && !err && <div className="dim small pad">{t('common.loading')}</div>}
       {v && !v.error && sub === 'overview' && (
@@ -149,13 +123,14 @@ export function PrFull({
         </div>
       )}
       {v && !v.error && sub === 'checks' && (
-        <CheckList
+        <Checks
           client={client}
           host={host}
-          ws={ws}
-          pr={pr}
+          project={ws.projectId}
+          n={pr.number}
           checks={checks}
           acts={acts}
+          all
         />
       )}
       {v && !v.error && sub === 'commits' && (
@@ -434,343 +409,6 @@ function Body({ v, act }: { v: PrDetail; act: Do }) {
   )
 }
 
-// A Markdown box: Write and Preview, ⌘Enter sends, Escape cancels.
-function Write({
-  text,
-  set,
-  send,
-  cancel,
-  label,
-  extra,
-  placeholder,
-  empty,
-}: {
-  text: string
-  set: (s: string) => void
-  send: () => unknown
-  cancel?: () => void
-  label: string
-  extra?: ReactNode
-  placeholder?: string
-  empty?: boolean // sends an empty text too (the description)
-}) {
-  const [mode, setMode] = useState<'write' | 'preview'>('write')
-  return (
-    <div className="pr-write">
-      <Seg
-        value={mode}
-        onChange={setMode}
-        options={[
-          { value: 'write', label: t('pr.write') },
-          { value: 'preview', label: t('pr.preview') },
-        ]}
-      />
-      {mode === 'write' ? (
-        <textarea
-          value={text}
-          placeholder={placeholder}
-          onChange={(e) => set(e.target.value)}
-          onKeyDown={(e) =>
-            e.key === 'Enter' && (e.metaKey || e.ctrlKey)
-              ? (e.preventDefault(), (empty || text.trim()) && send())
-              : e.key === 'Escape' && cancel?.()
-          }
-        />
-      ) : (
-        <div className="pr-box-body">
-          {text.trim() ? <Markdown text={text} /> : <span className="dim">{t('pr.nothing')}</span>}
-        </div>
-      )}
-      <div className="pr-line">
-        <span className="dim small grow">{t('pr.markdown')}</span>
-        {extra}
-        {cancel && (
-          <button
-            className="sm"
-            onClick={cancel}
-          >
-            {t('common.cancel')}
-          </button>
-        )}
-        <button
-          className="sm primary"
-          disabled={!empty && !text.trim()}
-          onClick={send}
-        >
-          {label}
-        </button>
-      </div>
-    </div>
-  )
-}
-
-// The activity: comments, reviews, review threads and pushed commits, newest first unless the human chose oldest;
-// All, Unresolved (open threads) or Mine; the comment box over it.
-type Ev =
-  | { k: 'note'; at: string; n: PrNote }
-  | { k: 'thread'; at: string; x: PrThread }
-  | { k: 'commits'; at: string; cs: PrCommit[] }
-function events(v: PrDetail): Ev[] {
-  const xs: Ev[] = [
-    ...v.notes.filter((n) => n.body || n.review !== 'commented').map((n): Ev => ({ k: 'note', at: n.at, n })),
-    ...v.threads.map((x): Ev => ({ k: 'thread', at: x.comments[0]?.at ?? '', x })),
-    ...v.commits.map((c): Ev => ({ k: 'commits', at: c.at, cs: [c] })),
-  ].sort((a, b) => a.at.localeCompare(b.at))
-  // commits in a row: one entry, as GitHub shows a push
-  return xs.reduce<Ev[]>((out, e) => {
-    const last = out.at(-1)
-    if (e.k === 'commits' && last?.k === 'commits') last.cs.push(...e.cs)
-    else out.push(e.k === 'commits' ? { ...e, cs: [...e.cs] } : e)
-    return out
-  }, [])
-}
-function Activity({
-  pr,
-  v,
-  act,
-  fix,
-  at,
-}: {
-  pr: PullRequest
-  v: PrDetail
-  act: Do
-  fix?: (text: string) => Promise<unknown>
-  at: RefObject<HTMLElement | null>
-}) {
-  const [filter, setFilter] = useState<'all' | 'open' | 'mine'>('all')
-  const [oldest, setOldest] = useState(!!prefs().prOldest)
-  const [text, setText] = useState('')
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
-  const mine = (who: string) => who === v.viewer
-  const shown = events(v).filter((e) =>
-    filter === 'open'
-      ? e.k === 'thread' && !e.x.resolved
-      : filter === 'mine'
-        ? (e.k === 'note' && mine(e.n.author)) || (e.k === 'thread' && e.x.comments.some((c) => mine(c.author)))
-        : true,
-  )
-  if (!oldest) shown.reverse()
-  const toAgent = fix && ((s: string) => void fix(s).then(() => notify(t('pr.sentToAgent'), 'ok'), notifyError))
-  const open = v.threads.filter((x) => !x.resolved).length
-  const st = prState(pr)
-  return (
-    <section
-      className="pr-activity"
-      ref={at}
-    >
-      <div className="pr-line">
-        <h4 className="grow">{t('pr.activity')}</h4>
-        <Seg
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: 'all', label: t('pr.filter.all') },
-            { value: 'open', label: open ? `${t('pr.filter.open')} ${open}` : t('pr.filter.open') },
-            { value: 'mine', label: t('pr.filter.mine') },
-          ]}
-        />
-        <MenuButton
-          className="x"
-          label={t('pr.order')}
-          items={() => [
-            { label: t('pr.newest'), act: () => (setOldest(false), setPrefs({ prOldest: false })), checked: !oldest },
-            { label: t('pr.oldest'), act: () => (setOldest(true), setPrefs({ prOldest: true })), checked: oldest },
-          ]}
-        >
-          <Icon name={oldest ? 'arrowUp' : 'arrowDown'} />
-        </MenuButton>
-      </div>
-      <Write
-        text={text}
-        set={setText}
-        placeholder={t('pr.commentHint')}
-        label={t('pr.comment')}
-        send={() => act('pr.comment', { body: text }).then((ok) => ok && setText(''))}
-        extra={
-          (st === 'open' || st === 'draft') && (
-            <button
-              className="sm"
-              onClick={() =>
-                void (text.trim() ? act('pr.comment', { body: text }) : Promise.resolve(true)).then(
-                  (ok) => ok && (setText(''), act('pr.close', {})),
-                )
-              }
-            >
-              {t('pr.close')}
-            </button>
-          )
-        }
-      />
-      {shown.length === 0 && <div className="dim small">{t('pr.noActivity')}</div>}
-      <div className="pr-events">
-        {shown.map((e) =>
-          e.k === 'commits' ? (
-            <div
-              key={`c${e.cs[0]!.sha}`}
-              className="pr-ev"
-            >
-              <div className="pr-line dim small">
-                <Icon
-                  name="circle"
-                  size={14}
-                />
-                <b>{e.cs[0]!.author}</b>
-                <span className="grow">{tn('pr.pushed', e.cs.length)}</span>
-                <span title={e.at}>{ago(Date.now() - Date.parse(e.at))}</span>
-              </div>
-              {e.cs.map((c) => (
-                <div
-                  key={c.sha}
-                  className="pr-line pr-commit"
-                >
-                  <span className="grow trunc">{c.headline}</span>
-                  <span className="mono dim small">{c.sha.slice(0, 7)}</span>
-                </div>
-              ))}
-            </div>
-          ) : e.k === 'thread' ? (
-            <Thread
-              key={e.x.id}
-              x={e.x}
-              pr={pr}
-              act={act}
-              toAgent={toAgent}
-            />
-          ) : (
-            <div
-              key={e.n.id}
-              className="pr-ev"
-            >
-              <div className="pr-line dim small">
-                <span className={NOTE_ROLE[e.n.review ?? 'commented']}>
-                  <Icon
-                    name={NOTE_ICON[e.n.review ?? 'commented']}
-                    size={14}
-                  />
-                </span>
-                <b>{e.n.author}</b>
-                <span className="grow">
-                  {t(`pr.note.${e.n.kind === 'comment' ? 'commented' : (e.n.review ?? 'commented')}`)}
-                </span>
-                <span title={e.at}>{ago(Date.now() - Date.parse(e.at))}</span>
-                {toAgent && e.n.review === 'changes' && (
-                  <IconButton
-                    icon="arrowUp"
-                    label={t('pr.toAgent')}
-                    onClick={() => toAgent(t('pr.noteMsg', { n: pr.number, who: e.n.author, body: e.n.body }))}
-                  />
-                )}
-                {e.n.kind === 'comment' && (
-                  <MenuButton
-                    className="x"
-                    label={t('menu.more')}
-                    items={() =>
-                      prNoteItems(mine(e.n.author), {
-                        quote: () => setText(`${e.n.body.replace(/^/gm, '> ')}\n\n${text}`),
-                        edit: () => setEditing({ id: e.n.id, text: e.n.body }),
-                        remove: () => void act('pr.noteDelete', { id: e.n.id }),
-                      })
-                    }
-                  >
-                    <Icon name="more" />
-                  </MenuButton>
-                )}
-              </div>
-              {editing?.id === e.n.id ? (
-                <Write
-                  text={editing.text}
-                  set={(s) => setEditing({ id: e.n.id, text: s })}
-                  label={t('common.save')}
-                  send={() =>
-                    act('pr.noteEdit', { id: e.n.id, body: editing.text }).then((ok) => ok && setEditing(null))
-                  }
-                  cancel={() => setEditing(null)}
-                />
-              ) : (
-                e.n.body && (
-                  <div className="pr-box pr-box-body">
-                    <Markdown text={e.n.body} />
-                  </div>
-                )
-              )}
-            </div>
-          ),
-        )}
-      </div>
-    </section>
-  )
-}
-const NOTE_ICON = { approved: 'check', changes: 'circleX', commented: 'reply' } as const
-const NOTE_ROLE = { approved: 'ok', changes: 'warn', commented: 'dim' } as const
-
-// A review thread on a line: its file, the diff's last lines, the comments, a reply, Resolve.
-function Thread({ x, pr, act, toAgent }: { x: PrThread; pr: PullRequest; act: Do; toAgent?: (s: string) => void }) {
-  const [reply, setReply] = useState<string | null>(null)
-  const at = x.line ? `${x.path}:${x.line}` : x.path
-  return (
-    <div className={`pr-ev pr-thread${x.resolved ? ' done' : ''}`}>
-      <div className="pr-line pr-thread-head mono small">
-        <Icon
-          name="file"
-          size={12}
-        />
-        <span className="grow trunc">{at}</span>
-        {x.outdated && <span className="dim">{t('pr.outdated')}</span>}
-        <span className={x.resolved ? 'dim' : 'warn'}>{t(x.resolved ? 'pr.resolved' : 'pr.unresolved')}</span>
-      </div>
-      {x.hunk && <pre className="pr-hunk">{x.hunk.split('\n').slice(-4).join('\n')}</pre>}
-      {x.comments.map((c, i) => (
-        <div
-          key={c.id}
-          className="pr-thread-msg"
-        >
-          <div className="pr-line dim small">
-            <b>{c.author}</b>
-            <span
-              className="grow"
-              title={c.at}
-            >
-              {ago(Date.now() - Date.parse(c.at))}
-            </span>
-            {toAgent && i === 0 && !x.resolved && (
-              <IconButton
-                icon="arrowUp"
-                label={t('pr.toAgent')}
-                onClick={() => toAgent(t('pr.threadMsg', { n: pr.number, at, who: c.author, body: c.body }))}
-              />
-            )}
-          </div>
-          <Markdown text={c.body} />
-        </div>
-      ))}
-      {reply === null ? (
-        <div className="pr-line pr-thread-foot">
-          <button
-            className="sm grow pr-reply"
-            onClick={() => setReply('')}
-          >
-            {t('pr.reply')}
-          </button>
-          <button
-            className="sm"
-            onClick={() => void act('pr.resolve', { thread: x.id, resolved: !x.resolved })}
-          >
-            {t(x.resolved ? 'pr.reopen' : 'pr.resolve')}
-          </button>
-        </div>
-      ) : (
-        <Write
-          text={reply}
-          set={setReply}
-          label={t('pr.reply')}
-          send={() => act('pr.reply', { thread: x.id, body: reply }).then((ok) => ok && setReply(null))}
-          cancel={() => setReply(null)}
-        />
-      )}
-    </div>
-  )
-}
-
 // Reviewers, labels (their settings on GitHub) and the stack.
 function Side({
   v,
@@ -842,129 +480,6 @@ function Side({
         />
       )}
     </aside>
-  )
-}
-
-// Every check, failed first, then running, passed and skipped. A row opens its log tail (an Actions check), a failed
-// one by itself; ↻ and ↑ on a failed one, ↗ its page.
-const ORDER: Record<PrCheck['state'], number> = { fail: 0, pending: 1, pass: 2, skipped: 3 }
-function CheckList({
-  client,
-  host,
-  ws,
-  pr,
-  checks,
-  acts,
-}: {
-  client: Client
-  host: string
-  ws: Workspace
-  pr: PullRequest
-  checks: PrCheck[]
-  acts: PrActs
-}) {
-  const [open, setOpen] = useState<Record<string, boolean>>({})
-  const [logs, setLogs] = useState<Record<string, string>>({}) // by attempt: a rerun's is read again
-  const at = (c: PrCheck) => `${c.name}#${c.startedAt ?? ''}`
-  const sorted = checks.toSorted((a, b) => ORDER[a.state] - ORDER[b.state])
-  const load = (c: PrCheck) =>
-    c.url
-    && logs[at(c)] === undefined
-    && void client.call(host, 'pr.checkLog', { project: ws.projectId, url: c.url, all: c.state !== 'fail' }).then(
-      (r) => setLogs((l) => ({ ...l, [at(c)]: r.tail })),
-      (e) => setLogs((l) => ({ ...l, [at(c)]: msg(e) })),
-    )
-  const isOpen = (c: PrCheck) => open[c.name] ?? (c.state === 'fail' && !!c.actions)
-  // a failed Actions check opens with its log: read once
-  const autoOpen = sorted
-    .filter((c) => isOpen(c) && c.actions && logs[at(c)] === undefined)
-    .map(at)
-    .join('\n')
-  useEffect(() => sorted.filter((c) => autoOpen.split('\n').includes(at(c))).forEach(load), [autoOpen])
-  const rerun = (url?: string) =>
-    void client
-      .call(host, 'pr.rerun', { project: ws.projectId, number: pr.number, ...(url && { url }) })
-      .then(() => notify(t('pr.reran'), 'ok'), notifyError)
-      .finally(() => acts.refresh())
-  const failed = checks.filter((c) => c.state === 'fail')
-  const send = useSendChecks(client, host, ws.projectId, pr.number, acts.fix)
-  return (
-    <div className="pr-pane">
-      <div className="pr-box">
-        <div className="pr-box-head small">
-          <b className="grow">{tn('pr.checksN', checks.length)}</b>
-          {failed.some((c) => c.actions) && (
-            <IconButton
-              icon="refresh"
-              label={t('pr.rerunAll')}
-              onClick={() => rerun()}
-            />
-          )}
-          {send && failed.length > 1 && (
-            <IconButton
-              icon="arrowUp"
-              label={t('pr.sendAll')}
-              onClick={() => send(failed)}
-            />
-          )}
-        </div>
-        {sorted.length === 0 && <div className="pr-box-body dim">{t('pr.noChecks')}</div>}
-        {sorted.map((c) => {
-          const timing = checkTiming(c),
-            o = isOpen(c) && !!c.actions
-          return (
-            <div key={c.name}>
-              <div
-                className="row pr-check"
-                role="button"
-                tabIndex={0}
-                aria-expanded={c.actions ? o : undefined}
-                onClick={() =>
-                  c.actions
-                    ? (setOpen((x) => ({ ...x, [c.name]: !o })), !o && load(c))
-                    : c.url && links.git(c.url, host)
-                }
-                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.click()}
-              >
-                <span className="pr-chev">
-                  {c.actions && (
-                    <Icon
-                      name={o ? 'chevronDown' : 'chevronRight'}
-                      size={12}
-                    />
-                  )}
-                </span>
-                <StateIcon s={c.state} />
-                <span className="grow trunc">{c.name}</span>
-                {c.state === 'fail' && c.actions && c.url && (
-                  <IconButton
-                    icon="refresh"
-                    label={t('pr.rerun')}
-                    onClick={(e) => (e.stopPropagation(), rerun(c.url))}
-                  />
-                )}
-                {c.state === 'fail' && send && (
-                  <IconButton
-                    icon="arrowUp"
-                    label={t('pr.sendToAgent')}
-                    onClick={(e) => (e.stopPropagation(), send([c]))}
-                  />
-                )}
-                <span className="dim small">{timing && <Elapsed {...timing} />}</span>
-                {c.url && (
-                  <IconButton
-                    icon="arrowUpRight"
-                    label={t('pr.openCheck')}
-                    onClick={(e) => (e.stopPropagation(), links.git(c.url!, host))}
-                  />
-                )}
-              </div>
-              {o && <pre className="pr-log">{logs[at(c)] ?? t('common.loading')}</pre>}
-            </div>
-          )
-        })}
-      </div>
-    </div>
   )
 }
 
