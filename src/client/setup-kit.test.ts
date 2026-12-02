@@ -34,6 +34,7 @@ test('the whole catalog makes a kit that kitOf and sh accept', () => {
   expect(kit.manifest.tools?.npm).toEqual([
     { name: '@colbymchenry/codegraph', cmd: 'codegraph' },
     { name: 'agent-browser' },
+    { name: 'typescript', cmd: 'tsc' },
     { name: 'typescript-language-server' },
     { name: 'pyright' },
   ])
@@ -181,4 +182,51 @@ test('a present tool runs no part of its changed install', () => {
   writeFileSync(join(bin, 'install.sh'), install)
   const r = Bun.spawnSync(['sh', join(bin, 'install.sh')], { cwd: bin, env: { PATH: bin, HOME: bin } })
   expect([r.exitCode, existsSync(join(bin, 'a')), existsSync(join(bin, 'b'))]).toEqual([0, false, false])
+})
+
+// Catches go's tools in ~/go/bin (no chat's PATH), the graphify skill that a kit carries written over, and a docker
+// setup that a second install.sh run repeats or that fails for root or on macOS.
+test("install.sh on a host: go's tools in ~/.local/bin, graphify's skill kept, the user in group docker once", () => {
+  const commands = { docker: { setup: setupLine('docker', []) } }
+  const install = setupKit({ items: ['gopls', 'graphify', 'docker'], lib: true, commands }, 'x').install!
+  const bin = join(dir, 'fresh')
+  mkdirSync(bin)
+  const stub = (n: string, body: string) => writeFileSync(join(bin, n), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+  for (const t of ['sh', 'true']) symlinkSync(Bun.which(t)!, join(bin, t))
+  stub('uname', 'echo $OS')
+  stub('id', 'case $1 in -u) echo $U ;; -un) echo duck ;; -nG) echo "$GROUPS_OF" ;; esac')
+  stub('curl', 'exit 0')
+  stub('docker', '[ -n "$REACH" ]')
+  for (const t of ['sudo', 'uv', 'graphify']) stub(t, `echo "${t} $*" >> "$LOG"`)
+  stub('go', 'echo "go $* GOBIN=$GOBIN" >> "$LOG"')
+  // graphify is there only once uv "installed" it
+  const text = install.replace('command -v graphify >/dev/null || ', '')
+  expect(text).not.toBe(install)
+  writeFileSync(join(bin, 'install.sh'), text)
+  const run = (o: { os?: string; uid?: number; groups?: string; reach?: true }) => {
+    const LOG = join(bin, 'log')
+    rmSync(LOG, { force: true })
+    const r = Bun.spawnSync(['sh', join(bin, 'install.sh')], {
+      env: {
+        PATH: bin,
+        HOME: bin,
+        LOG,
+        OS: o.os ?? 'Linux',
+        U: `${o.uid ?? 1000}`,
+        GROUPS_OF: o.groups ?? 'duck sudo',
+        REACH: o.reach ? '1' : '',
+      },
+    })
+    return { code: r.exitCode, log: readFileSync(LOG, 'utf8').trim().split('\n').sort() }
+  }
+  const go = `go install golang.org/x/tools/gopls@latest GOBIN=${bin}/.local/bin`
+  const uv = 'uv tool install --upgrade graphifyy',
+    gf = 'graphify install'
+  expect(run({})).toEqual({ code: 0, log: [go, gf, 'sudo -n usermod -aG docker duck', uv] })
+  expect(run({ reach: true })).toEqual({ code: 0, log: [go, gf, uv] })
+  expect(run({ uid: 0 })).toEqual({ code: 0, log: [go, gf, uv] })
+  expect(run({ os: 'Darwin' })).toEqual({ code: 0, log: [go, gf, uv] })
+  mkdirSync(join(bin, '.claude/skills/graphify'), { recursive: true })
+  writeFileSync(join(bin, '.claude/skills/graphify/SKILL.md'), '')
+  expect(run({ groups: 'duck docker' })).toEqual({ code: 0, log: [go, uv] })
 })
