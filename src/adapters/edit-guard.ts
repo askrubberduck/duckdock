@@ -34,12 +34,12 @@ export function editGuard(rules: EditRules) {
       return other === undefined ? undefined : `names ${shown ?? 'no file'} and changes ${other}`
     },
     // An update of a call. edit: it says that it is one. now: whether an edit that begins must ask, in plan mode or not.
-    call(u: AcpToolCall, edit: boolean, now: { asks: boolean; plan: boolean }) {
+    call(u: Omit<AcpToolCall, 'sessionUpdate'>, input: unknown, edit: boolean, now: { asks: boolean; plan: boolean }) {
       const c = open.get(u.toolCallId) ?? { files: new Set(), ...now, edit: false }
       open.set(u.toolCallId, c)
       const diffs = (u.content ?? []).filter((x) => x.type === 'diff')
       c.edit ||= edit || diffs.length > 0
-      const named = [rules.path(u.rawInput), ...(u.locations ?? []).map((l) => l.path), ...diffs.map((d) => d.path)]
+      const named = [rules.path(input), ...(u.locations ?? []).map((l) => l.path), ...diffs.map((d) => d.path)]
       for (const f of named) if (f) c.files.add(f)
     },
     // A call's result; true: an edit ran unasked, or though it was refused, so the turn must stop.
@@ -58,7 +58,7 @@ export function editGuard(rules: EditRules) {
       const files = new Set(unasked)
       if (unasked.size)
         for (const [id, c] of open)
-          if (c.asks && c.edit && !c.told && !asked.has(id) && !own(c, c.files, isOwn)) {
+          if (c.asks && c.edit && c.files.size && !c.told && !asked.has(id) && !own(c, c.files, isOwn)) {
             c.told = true
             for (const f of c.files) files.add(f)
           }

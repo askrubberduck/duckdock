@@ -694,6 +694,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // still logs the allow when it comes up, a stop between or not
       if (e.allowed && l.edits?.has(e.id)) mcp?.decided?.(id, e.id, true)
     }
+    if (e.type === 'error' && e.hold && db.has(id)) msgQueue.pause(id) // at once, though a turn's end is on its way
     if (l.ending && !atOnce) track(l, id, l.ending.then(run))
     else {
       const r = run()
@@ -862,7 +863,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       l.suggestion = redact(e, l.secrets).text
       return broadcast('session', must(id))
     }
-    if (e.type === 'error' && e.hold) msgQueue.pause(id) // at once: its turn may have ended
     if (e.type === 'plan') return setPlan(id, e.on)
     if (e.type === 'exit') {
       const limit = usageLimit(e.message)

@@ -197,6 +197,7 @@ test('a late update changes nothing of how an edit began', async () => {
 for (const [text, file] of [
   ['after', '/repo/a.ts'],
   ['after-use', '/repo/a.ts'],
+  ['denied-unseen', '/repo/del.ts'],
   ['denied', '/repo/a.ts'],
   ['early', '/repo/a.ts'],
   ['delete', '/repo/del.ts'],
@@ -205,7 +206,7 @@ for (const [text, file] of [
     const c = await chat()
     try {
       void Promise.resolve(c.a.send(text!)).catch(() => {})
-      if (text === 'denied') c.a.approve((await c.find('approval_request')).id, 'deny')
+      if (text!.startsWith('denied')) c.a.approve((await c.find('approval_request')).id, 'deny')
       const e = await c.find('error')
       expect(e.hold).toBe(true)
       expect(e.message).toContain(file!)

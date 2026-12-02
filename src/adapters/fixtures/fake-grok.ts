@@ -175,6 +175,14 @@ async function prompt(id: number, text: string) {
     await Promise.race([new Promise<void>((r) => (cancel = r)), Bun.sleep(400)])
     return end(id, 'cancelled')
   }
+  if (text === 'denied-unseen') {
+    // asks with no tool_call before, then deletes though refused, its last update bare
+    const call = { toolCallId: 'du', kind: 'delete', rawInput: { file_path: '/repo/del.ts' }, _meta: tool('delete_file') }
+    await ask('du', 'session/request_permission', permission(call))
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'du', status: 'completed', content: [] })
+    await Promise.race([new Promise<void>((r) => (cancel = r)), Bun.sleep(400)])
+    return end(id, 'cancelled')
+  }
   if (text === 'after-use') {
     const call = { toolCallId: 'au', kind: 'edit', _meta: tool('use_tool') }
     const rawInput = { tool_name: 'fs__edit', tool_input: { file_path: '/repo/a.ts' } }

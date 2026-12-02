@@ -99,7 +99,9 @@ export function mapAcpUpdate(
   label: string,
   name: (c: Omit<AcpToolCall, 'sessionUpdate'>) => AcpTool,
   onDone?: (u: AcpToolCall) => void,
-  own: Pick<AcpHooks, 'toolOutput'> & { onCall?: (u: AcpToolCall, name: string | undefined) => void } = {}, // name: at a call's first update
+  own: Pick<AcpHooks, 'toolOutput'> & {
+    onCall?: (u: AcpToolCall, first?: { name: string; input: unknown }) => void
+  } = {}, // first: at a call's first update
 ): AdapterEvent[] {
   if (!ACP_UPDATES.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) return []
   const u = parse(acpUpdateParams, params, `${label} session/update`).update
@@ -136,7 +138,7 @@ export function mapAcpUpdate(
   const out = flushAcp(st),
     id = u.toolCallId
   const first = st.tools.has(id) ? undefined : toolOf(name(u), u)
-  own.onCall?.(u, first?.name)
+  own.onCall?.(u, first)
   if (first) {
     const { name: tool, input } = first
     st.tools.set(id, '')
@@ -292,6 +294,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     notes.note(u)
   }
   const guard = h.edits && editGuard(h.edits)
+  const now = () => ({ asks: opts.permission !== 'bypass' || plan, plan })
   const ownFile = (f: string) => h.edits!.own(f, sessionId, opts)
   // The last word of a turn with unasked edits; hostd holds the chat's queue for the human on it.
   const told = () => {
@@ -313,7 +316,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     try {
       es = mapAcpUpdate(params, st, h.label, (c) => h.toolName(c, st), notePlan, {
         toolOutput: h.toolOutput,
-        onCall: (u, name) => guard?.call(u, editCall(u, name), { asks: opts.permission !== 'bypass' || plan, plan }),
+        onCall: (u, first) => guard?.call(u, first?.input ?? u.rawInput, editCall(u, first?.name), now()),
       })
     } catch (e) {
       return opts.emit(fail((e as Error).message))
@@ -348,6 +351,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       write({ id, result: { outcome: o ? { outcome: 'selected', optionId: o.optionId } : { outcome: 'cancelled' } } })
     }
     guard?.ask(r.toolCall.toolCallId)
+    guard?.call(r.toolCall, input, editCall(r.toolCall, tool), now()) // it may ask with no update before
     if (cancelling || stopped) return reply(null) // the interrupted prompt's last asks
     // a read-only chat allows duckdock's reads alone; plan mode refuses edits, or asks the human for
     // each (h.edits); bypass allows the rest.
