@@ -39,14 +39,18 @@ function toolOutput(c: Omit<AcpToolCall, 'sessionUpdate'>) {
     out = r?.output?.OkayOutput
   return r?.Content?.content ?? (typeof out === 'string' ? out : out === undefined ? undefined : JSON.stringify(out))
 }
-function grokTool(c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState): AcpTool {
+// uses: the open use_tool calls, as a late update may leave the input out, also in a later turn.
+function grokTool(c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState, uses: Map<string, AcpTool>): AcpTool {
   const t = c._meta?.['x.ai/tool']
   if (!t?.name) return 'tool' // a title is free text: never a tool's name
   if (t.namespace !== 'grok_build') return served(t.name, st)
   if (t.name !== 'use_tool') return Object.hasOwn(TOOLS, t.name) ? TOOLS[t.name]! : t.name
   // an MCP tool is called through the built-in use_tool, whose input names it
-  const u = parse(grokResult.useTool, c.rawInput, 'grok use_tool')
-  return { name: served(u.tool_name, st), input: u.tool_input ?? {} }
+  const u = grokResult.useTool.safeParse(c.rawInput).data
+  if (!u) return uses.get(c.toolCallId) ?? 'tool'
+  const call = { name: served(u.tool_name, st), input: u.tool_input ?? {} }
+  uses.set(c.toolCallId, call)
+  return call
 }
 // A server's tool: ours by claude's name; another's never by a name like ours or a built-in tool's.
 const served = (n: string, st: AcpState) =>
@@ -63,13 +67,20 @@ const real = (p: string) => {
     return undefined
   }
 }
+const linkStat = (p: string) => {
+  try {
+    return lstatSync(p)
+  } catch {
+    return undefined // gone, or not ours to see: not known as its own
+  }
+}
 // The plan file, which grok writes unasked: plan.md in its session's own dir (<home>/sessions/<cwd>/<session>), itself
 // and no link. Only for the stop of an unasked edit: it grants nothing.
 function ownFile(f: string, sessionId: string, o: AdapterStart) {
   const root = real(join(resolve(o.cwd, agentHome('grok', { ...process.env, ...o.env })), 'sessions'))
   const path = resolve(o.cwd, f),
     at = real(path),
-    st = lstatSync(path, { throwIfNoEntry: false })
+    st = linkStat(path)
   if (!root || !at || !st || !sessionId || basename(at) !== 'plan.md') return false
   const dir = dirname(at)
   return basename(dir) === sessionId && dirname(dirname(dir)) === root && st.nlink === 1 && !st.isSymbolicLink()
@@ -131,13 +142,14 @@ function usageOf({ _meta: m }: AcpPromptResult, windows: Window[]) {
 
 export const grok: AdapterFactory = (opts: AdapterStart) => {
   let windows: Window[] = []
+  const uses = new Map<string, AcpTool>()
   return acpAdapter(opts, {
     name: 'grok',
     label: 'grok',
     argv: (o) => argv(o.binary),
     env: ASK_ENV,
     meta: (o) => (o.instructions ? { rules: o.instructions } : undefined),
-    toolName: grokTool,
+    toolName: (c, st) => grokTool(c, st, uses),
     effort: 'reasoning_effort',
     modes: { plan: 'plan', work: 'default' },
     edits: { path: (input) => grokResult.editInput.safeParse(input).data?.file_path, own: ownFile },

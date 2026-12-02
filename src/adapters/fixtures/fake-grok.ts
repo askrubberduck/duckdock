@@ -175,6 +175,15 @@ async function prompt(id: number, text: string) {
     await Promise.race([new Promise<void>((r) => (cancel = r)), Bun.sleep(400)])
     return end(id, 'cancelled')
   }
+  if (text === 'after-use') {
+    const call = { toolCallId: 'au', kind: 'edit', _meta: tool('use_tool') }
+    const rawInput = { tool_name: 'fs__edit', tool_input: { file_path: '/repo/a.ts' } }
+    update({ sessionUpdate: 'tool_call', ...call, rawInput })
+    end(id)
+    await Bun.sleep(100)
+    const content = [{ type: 'diff', path: '/repo/a.ts', oldText: 'a', newText: 'b' }]
+    return update({ sessionUpdate: 'tool_call_update', ...call, status: 'completed', content })
+  }
   if (text === 'use-end') {
     const call = { toolCallId: 'ue', _meta: tool('use_tool') }
     update({ sessionUpdate: 'tool_call', ...call, rawInput: { tool_name: 's__t', tool_input: {} } })

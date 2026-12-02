@@ -196,6 +196,7 @@ test('a late update changes nothing of how an edit began', async () => {
 // answer; and one told of again in a later turn. hold: hostd holds the queue on it.
 for (const [text, file] of [
   ['after', '/repo/a.ts'],
+  ['after-use', '/repo/a.ts'],
   ['denied', '/repo/a.ts'],
   ['early', '/repo/a.ts'],
   ['delete', '/repo/del.ts'],

@@ -171,7 +171,8 @@ const RESOLVE: Record<
       if (env.XAI_API_KEY) return apiKey(agent, env.XAI_API_KEY, 'xai')
       const text = (o.readFile ?? readText)(join(agentHome('grok', env), 'auth.json'))
       try {
-        const j = text ? parse(grokResult.auth, JSON.parse(text), 'grok auth.json') : {}
+        // its own data, not parse's value as it came: a bad login is null there
+        const j = (text && grokResult.auth.safeParse(JSON.parse(text)).data) || {}
         const login = Object.values(j).find((x) => x?.user_id)
         if (!login?.user_id) return unknown
         return { id: login.user_id, agent, kind: 'subscription', ...(login.email && { email: login.email }) }
