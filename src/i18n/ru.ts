@@ -354,6 +354,7 @@ export const ru: Record<keyof typeof en, string> = {
   'queue.tuiKeys': '↑↓ выбор  s отправить сейчас  e править  d удалить  esc закрыть',
   'queue.tuiKeysNoSteer': '↑↓ выбор  e править  d удалить  esc закрыть',
   'chat.addToChat': 'Добавить в чат',
+  'chat.replyAdded': 'Ответ добавлен в сообщение того чата',
   'chat.reply': 'Ответить',
   'chat.replyPh': 'Ваш ответ на цитату',
   'chat.listening': 'Утка слушает. Скажите, что сделать.',

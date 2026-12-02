@@ -187,23 +187,6 @@ test('a failed send does not overwrite a new draft typed meanwhile', async () =>
   expect(h.draft).toBe('new message')
 })
 
-// A reply typed in the selection's popup goes at once, the quote first; the composer's draft is not touched.
-test('replyQuote sends the quote and its answer and leaves the draft', async () => {
-  const calls: [string, unknown][] = []
-  let drafts = 0
-  const h = sendHarness('a draft')
-  const deps = {
-    ...h.deps,
-    cur: { key: 'h/s1', host: { name: 'h', connected: true }, session: { id: 's1' } },
-    setDraft: () => drafts++,
-    call: async (_h: string, m: string, p: unknown) => (calls.push([m, p]), {}),
-  } as unknown as ChatDeps
-  expect(await chatActs(deps).replyQuote('the line', '  ')).toBe(false)
-  expect(await chatActs(deps).replyQuote('the line', 'why?')).toBe(true)
-  expect(calls).toEqual([['session.send', { session: 's1', text: '> the line\n\nwhy?' }]])
-  expect(drafts).toBe(0)
-})
-
 test('batched rollback restores original quote even when a deleted quote lingers in state', async () => {
   const k = 'h/s-quote-rollback'
   const drafts = new Map([[k, '']])

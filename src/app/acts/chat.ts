@@ -452,22 +452,6 @@ export function chatActs(deps: ChatDeps) {
   // A reply typed in the selection's popup (sel-pop.tsx): the quote first, then the text; the composer's draft stays.
   // true once hostd took it.
   // to: another chat than the open one (an artifact's, artifacts.html step 4).
-  function replyQuote(quote: string, text: string, to?: { host: string; session: SessionId }): Promise<boolean> {
-    const r = to ?? (deps.cur && { host: deps.cur.host.name, session: deps.cur.session.id })
-    // the open chat's own state; another chat's: its host connected
-    const down = to
-      ? !state.hosts.find((h) => h.name === to.host)?.connected
-      : deps.missing || deps.offline || deps.hostDown
-    if (down && !to && deps.sendTip) notify(deps.sendTip, 'error')
-    if (down && to) notify(t('chat.hostDown', { host: to.host }), 'error')
-    const k = r && key(r.host, r.session)
-    if (!r || !k || deps.isSending(k) || down || !text.trim()) return Promise.resolve(false)
-    deps.setSending(k, true)
-    return run(deps.call(r.host, 'session.send', { session: r.session, text: withReply(quote, text) }).then(() => true))
-      .then((ok) => ok === true)
-      .finally(() => deps.setSending(k, false))
-  }
-
   // The text (and images) go once hostd took them; refused, they stay. One send at a time; text typed meanwhile stays.
   // still: the draft may clear (its text unchanged is not enough when its chips changed)
   function sent(p: Promise<unknown>, still = () => true) {
@@ -532,7 +516,6 @@ export function chatActs(deps: ChatDeps) {
     histKey,
     send,
     queueAct,
-    replyQuote,
     chatSel,
     busy,
     nextWaiting,

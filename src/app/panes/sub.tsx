@@ -87,7 +87,11 @@ export function subChat(m: SubChatModel, a: SubChatActions) {
       planAct: acts.planAct,
       forkAt: acts.forkAt,
       openEvent: a.openEvent,
-      quote: { add: s.quotes.add, reply: acts.replyQuote },
+      quote: {
+        add: s.quotes.add,
+        reply: (quote, text, at) => s.quotes.reply({ quote, text, ...(at !== undefined && { at }) }),
+        pending: s.quotes.replies,
+      },
       setText: s.setText,
     },
   )

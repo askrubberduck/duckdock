@@ -11,6 +11,7 @@ import {
   commentAt,
   type Commented,
   nextChip,
+  type Replied,
   type Quotes,
   quotesOut,
 } from '../client/quotes.ts'
@@ -40,6 +41,8 @@ function chipOk(x: unknown): x is Chip {
         && isSide(x.range.endSide)
         && (x.file === undefined || x.file === true)
       )
+    case 'reply':
+      return typeof x.quote === 'string' && (x.at === undefined || typeof x.at === 'number')
     default:
       return false
   }
@@ -91,10 +94,10 @@ export function useQuotes(
   const live = ((k && all.get(k)?.chips) || []).filter((c) => text.includes(chipTag(c)))
   const now = useRef({ k, text })
   now.current = { k, text }
-  // body as a chip of the composer's chat, its tag at the cursor
-  const put = (body: ChipBody) => {
-    const { k: to, text: was } = now.current
+  // body as a chip of to's draft (the composer's chat by default)
+  const put = (body: ChipBody, to = now.current.k) => {
     if (!to) return
+    const was = to === now.current.k ? now.current.text : readDraft(to)
     const c: Chip = { ...body, n: nextChip(body.kind, chipMap().get(to)?.chips ?? [], was) }
     setChips((x) => {
       const q = x.get(to) ?? { chips: [] }
@@ -104,6 +107,11 @@ export function useQuotes(
   }
   const insert = (to: string, c: Chip) =>
     input.current ? input.current.insert(`${chipTag(c)} `) : edit(to, (was) => `${was}${chipTag(c)} `)
+  // body as a chip after what is typed in to's draft
+  const after = (body: ChipBody, to = now.current.k) => {
+    const c = put(body, to)
+    if (to && c) edit(to, (was) => `${was.trimEnd()}${was.trim() ? ' ' : ''}${chipTag(c)} `)
+  }
   // c's entry in the composer's chat replaced by f's
   const swap = (c: Chip, f: (c: Chip) => Chip) => {
     const to = now.current.k
@@ -128,12 +136,10 @@ export function useQuotes(
       if (to && c) insert(to, c)
     },
     // a line comment, after what is typed
-    comment(body: Omit<Commented, 'kind'>) {
-      const to = now.current.k,
-        c = put({ kind: 'comment', ...body })
-      if (!to || !c) return
-      edit(to, (was) => `${was.trimEnd()}${was.trim() ? ' ' : ''}${chipTag(c)} `)
-    },
+    comment: (body: Omit<Commented, 'kind'>) => after({ kind: 'comment', ...body }),
+    // a reply to the transcript, after what is typed; to: another chat's draft (an artifact's chat)
+    reply: (body: Omit<Replied, 'kind'>, to?: string) => after({ kind: 'reply', ...body }, to),
+    replies: live.filter((c): c is Extract<Chip, { kind: 'reply' }> => c.kind === 'reply'),
     // the live comment chips, each the same object while it stays
     comments: live.filter((c): c is Extract<Chip, { kind: 'comment' }> => c.kind === 'comment'),
     retext: (c: Chip, text: string) => swap(c, (x) => ({ ...x, text })),
@@ -176,6 +182,8 @@ export const ChipView = ({ chip, on, flip }: { chip: ChipBody | Chip; on?: boole
   switch (chip.kind) {
     case 'comment':
       return <CommentChip c={chip} />
+    case 'reply':
+      return <ReplyChip c={chip} />
     case 'quote':
       return <QuoteChip text={chip.text} />
     case 'paste':
@@ -240,6 +248,31 @@ function CommentChip({ c }: { c: Commented | (Commented & Chip) }) {
       <span className="nm trunc">
         <span className="dim">{commentAt(c)} </span>
         {c.text.split('\n').find((l) => l.trim()) ?? c.text}
+      </span>
+    </span>
+  )
+}
+
+// A reply as a chip: its quote's first line dim, then its text's; the whole on hover. In the composer a click opens it
+// to edit over its mark in the transcript.
+function ReplyChip({ c }: { c: Replied | (Replied & Chip) }) {
+  const go = useContext(ChipGo)
+  const act = go && 'n' in c ? () => go(c) : undefined
+  const first = (s: string) => s.split('\n').find((l) => l.trim()) ?? s
+  return (
+    <span
+      className={`att-chip comment${act ? ' act' : ''}`}
+      title={`${c.quote}\n\n${c.text}`}
+      onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
+      onClick={act}
+    >
+      <Icon
+        name="reply"
+        size={13}
+      />
+      <span className="nm trunc">
+        <span className="dim">«{first(c.quote)}» </span>
+        {first(c.text)}
       </span>
     </span>
   )

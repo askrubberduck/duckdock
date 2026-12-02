@@ -485,7 +485,11 @@ function App({ client }: { client: Client }) {
   const drafts = useDraftThreads(quotes, draftFor, t('thread.you'))
   // A comment chip's click: its diff or file, scrolled to its card, the card open to edit (n: each click's own).
   const [focus, setFocus] = useState<Focus>(null)
+  // A reply chip's click: the chat, its mark, the field over it to edit (the open chat's composer only).
+  const [replyEdit, setReplyEdit] = useState<QuoteActs['editing']>(null)
   const goChip = (c: Chip) => {
+    if (c.kind === 'reply')
+      return void (quotes.replies.includes(c) && (setView('chat'), setReplyEdit((e) => ({ c, n: (e?.n ?? 0) + 1 }))))
     if (c.kind !== 'comment') return
     if (c.file) openWsFile({ path: c.path }, true)
     else showChanges(c.path)
@@ -666,7 +670,6 @@ function App({ client }: { client: Client }) {
     histKey,
     send,
     queueAct,
-    replyQuote,
     chatSel,
     busy,
     nextWaiting,
@@ -1124,7 +1127,10 @@ function App({ client }: { client: Client }) {
     addHost,
     quote: {
       add: quotes.add,
-      reply: replyQuote,
+      reply: (quote, text, at) => quotes.reply({ quote, text, ...(at !== undefined && { at }) }),
+      pending: quotes.replies,
+      editing: replyEdit,
+      edit: quotes.retext,
       ...(cur && canSubchat(cur.session) && { sub: (q: string) => subAt(cur, undefined, q) }),
     },
     setText,
@@ -1211,7 +1217,7 @@ function App({ client }: { client: Client }) {
     return {
       session: to,
       ...(open && { add: quotes.add }),
-      reply: (q, text) => replyQuote(q, text, { host, session: to }),
+      reply: (quote, text) => (quotes.reply({ quote, text }, key(host, to)), open || ok(t('chat.replyAdded'))),
     }
   }
   const changesAndTermsActs: ChangesAndTermsActions = {
