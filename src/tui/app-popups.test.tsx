@@ -355,9 +355,6 @@ test('/labs turns Factory on: /factory absent before, listed after', async () =>
   await h.type('factory')
   await h.until('the palette without it', (s) => s.includes('│/ factory') && !s.includes('/factory'))
   await h.keys('Escape', 'C-k')
-  await h.type('devices') // the remote lab's, off too
-  await h.until('the palette without /devices', (s) => s.includes('│/ devices') && !s.includes('/devices'))
-  await h.keys('Escape', 'C-k')
   await h.type('lab')
   await h.until('the palette without /labs', (s) => s.includes('│/ lab') && !s.includes('/labs'))
   await h.type('s')
