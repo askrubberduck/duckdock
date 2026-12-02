@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // One xterm per terminal tab, wired to a serve PTY. Stays mounted (hidden) while another tab shows.
 import { FitAddon } from '@xterm/addon-fit'
+import { SearchAddon } from '@xterm/addon-search'
 import { type ITerminalInitOnlyOptions, type ITerminalOptions, Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
 
@@ -8,6 +9,7 @@ import { notify } from '../client/store.ts'
 import type { createWsClient, Pty } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { isKind } from '../protocol.ts'
+import { typed } from '../term-control.ts'
 import { tmuxAttach } from '../tmux.ts'
 import { MAC } from './keys.ts'
 import { usePhone } from './phone.tsx'
@@ -16,6 +18,7 @@ import { prefs } from './prefs.ts'
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
 // ponytail: no backpressure; a flood past 16 MB in xterm's queue just logs. Add pty.pause in wire.ts if it bites.
 const CEILING = 16 << 20
+const RETRY_MAX_MS = 15_000
 const RETRY_MS = 1000 // a reattaching terminal's try while serve's socket is down
 
 // xterm wants color values: the tokens are plain hex per scheme, so read the current ones. An opaque selection
@@ -62,8 +65,15 @@ export const ctrled = (d: string) =>
 // xterm's selection. It never reaches the PTY (Ctrl+C stays ^C). Paste stays native: ⌘V / Ctrl+Shift+V fire a paste
 // event xterm takes.
 // readOnly: keys other than copy pass by xterm (Esc, Tab, ⌘Enter keep working in a dialog); xterm would cancel them.
-function mount(box: HTMLElement, o: ITerminalOptions & ITerminalInitOnlyOptions, bg?: string, readOnly = false) {
-  const term = new Terminal({ ...o, theme: theme(bg) })
+// find: ⌘F (Ctrl+Shift+F off Mac).
+function mount(
+  box: HTMLElement,
+  o: ITerminalOptions & ITerminalInitOnlyOptions,
+  bg?: string,
+  readOnly = false,
+  find?: () => void,
+) {
+  const term = new Terminal({ ...o, theme: theme(bg), allowProposedApi: !!find }) // the search's marks need it
   const fit = new FitAddon()
   term.loadAddon(fit)
   term.open(box)
@@ -78,6 +88,11 @@ function mount(box: HTMLElement, o: ITerminalOptions & ITerminalInitOnlyOptions,
   box.addEventListener('mousedown', onDown)
   window.addEventListener('mouseup', onUp)
   term.attachCustomKeyEventHandler((e) => {
+    if (find && e.code === 'KeyF' && !e.altKey && (MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && e.shiftKey)) {
+      if (e.type === 'keydown') find()
+      e.preventDefault()
+      return false
+    }
     if (
       !(e.code === 'KeyC' || e.key.toLowerCase() === 'c')
       || e.altKey
@@ -96,6 +111,70 @@ function mount(box: HTMLElement, o: ITerminalOptions & ITerminalInitOnlyOptions,
     term.dispose()
   }
   return { term, fit, unmount }
+}
+
+// A program's questions to its terminal (what are you, where is the cursor, which colours) reach this window too, and
+// tmux has answered them: a second answer from here would be typed into the program.
+function tmuxAnswers(term: Terminal) {
+  const p = term.parser,
+    done = () => true
+  const asks = (params: (number | number[])[]) => params[0] === 5 || params[0] === 6
+  return [
+    p.registerCsiHandler({ final: 'c' }, done),
+    p.registerCsiHandler({ prefix: '>', final: 'c' }, done),
+    p.registerCsiHandler({ prefix: '=', final: 'c' }, done),
+    p.registerCsiHandler({ prefix: '>', final: 'q' }, done),
+    p.registerCsiHandler({ final: 'n' }, asks),
+    p.registerCsiHandler({ prefix: '?', final: 'n' }, done),
+    p.registerCsiHandler({ intermediates: '$', final: 'p' }, done),
+    p.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, done),
+    p.registerCsiHandler({ final: 't' }, done),
+    p.registerDcsHandler({ intermediates: '$', final: 'q' }, done),
+    ...[4, 10, 11, 12].map((n) => p.registerOscHandler(n, (d) => d.includes('?'))),
+  ]
+}
+
+// The search line over a terminal: Enter the next match up, Shift+Enter down, Esc back to the terminal.
+function Find({ search, close }: { search: SearchAddon; close: () => void }) {
+  const [at, setAt] = useState({ i: -1, n: 0 })
+  useEffect(() => {
+    const s = search.onDidChangeResults((r) => setAt({ i: r.resultIndex, n: r.resultCount }))
+    return () => (s.dispose(), search.clearDecorations())
+  }, [])
+  const go = (q: string, down: boolean, incremental = false) => {
+    const c = getComputedStyle(document.documentElement)
+    const v = (n: string) => c.getPropertyValue(n).trim()
+    const o = {
+      incremental,
+      decorations: {
+        matchBackground: v('--ansi-8'),
+        matchOverviewRuler: v('--ansi-8'),
+        activeMatchBackground: v('--ansi-3'),
+        activeMatchColorOverviewRuler: v('--ansi-3'),
+      },
+    }
+    if (down) search.findNext(q, o)
+    else search.findPrevious(q, o)
+  }
+  return (
+    <div className="term-find">
+      <input
+        autoFocus
+        className="mono"
+        aria-label={t('term.find')}
+        placeholder={t('term.find')}
+        onChange={(e) => go(e.target.value, false, true)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') go(e.currentTarget.value, e.shiftKey)
+          else if (e.key === 'Escape') close()
+          else return
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+      />
+      {at.i >= 0 && <span className="dim small">{t('term.found', { i: at.i + 1, n: at.n })}</span>}
+    </div>
+  )
 }
 
 // http(s) URLs in a line, without the punctuation that ends a sentence.
@@ -223,7 +302,11 @@ export function Term({
 }) {
   const el = useRef<HTMLDivElement>(null)
   const back = tmuxAttach(argv)
-  const ref = useRef<{ term: Terminal; fit: FitAddon } | null>(null)
+  const kept = (n: number) => (back ? Math.max(n, SCROLLBACK) : n)
+  const ref = useRef<{ term: Terminal; search: SearchAddon; fit: () => void; claim: () => void } | null>(null)
+  const [find, setFind] = useState(false)
+  const [other, setOther] = useState<{ by: string; cols: number; rows: number } | null>(null)
+  const theirs = useRef(other) // the size another client set, while it holds
   const pty = useRef<Pty | null>(null)
   const exit = useRef(onExit)
   exit.current = onExit
@@ -238,9 +321,31 @@ export function Term({
   ctrlOn.current = ctrl
 
   useEffect(() => {
-    const { term, fit, unmount } = mount(el.current!, { fontFamily, fontSize, scrollback, cursorBlink: true })
+    const { term, fit, unmount } = mount(
+      el.current!,
+      { fontFamily, fontSize, scrollback: kept(scrollback), cursorBlink: true },
+      undefined,
+      false,
+      back && (() => setFind(true)),
+    )
+    const search = new SearchAddon()
+    term.loadAddon(search)
     fit.fit()
-    ref.current = { term, fit }
+    let sent = `${term.cols}x${term.rows}`
+    // A duckdock terminal's size is asked for, not taken: another client may hold it (theirs), till typing here claims it.
+    const claim = () => {
+      const d = fit.proposeDimensions()
+      if (!d?.cols || !d.rows) return
+      ;((theirs.current = null), setOther(null), term.resize(d.cols, d.rows))
+      sent = `${d.cols}x${d.rows}`
+      pty.current?.resize(d.cols, d.rows)
+    }
+    const fitNow = () => {
+      if (!back) return fit.fit()
+      const d = fit.proposeDimensions()
+      if (d && !theirs.current && `${d.cols}x${d.rows}` !== sent) claim()
+    }
+    ref.current = { term, search, fit: fitNow, claim }
     let disposed = false
     let pending = 0
     let warned = false
@@ -250,55 +355,76 @@ export function Term({
     const dec = new TextDecoder()
     const onData = (b: Uint8Array) => {
       if (armed) wait()
+      ;((opened = true), (waiting = false), (tries = 0))
       text.current?.(dec.decode(b, { stream: true }))
       pending += b.length
       if (pending > CEILING && !warned)
         ((warned = true), console.warn(`terminal ${argv.join(' ')}: ${pending} bytes pending`))
       term.write(b, () => (pending -= b.length))
     }
-    // A duckdock tmux terminal cut off with serve's socket attaches again once it is back: tmux kept its session.
-    let waiting = false
+    // A duckdock terminal cut off from serve or its host attaches again: tmux kept it. One that never opened does not.
+    let waiting = false,
+      opened = false,
+      tries = 0
     const again = () => {
-      if (disposed || !back) return false
+      if (disposed || !back || !opened) return false
       if (!waiting) ((waiting = true), term.write(`\r\n\x1b[2m[${t('tab.reconnecting')}]\x1b[0m\r\n`))
-      setTimeout(() => open(back), RETRY_MS)
+      setTimeout(() => open(back), Math.min(RETRY_MS * 2 ** tries++, RETRY_MAX_MS))
       return true
     }
-    const onPtyExit = (code: number, reason?: 'overflow' | 'offline') => {
+    const onPtyExit = (code: number, reason?: 'overflow' | 'offline', why?: string) => {
       pty.current = null
       if (keys) keys.current = null
-      if (reason === 'offline' && again()) return
+      if ((reason === 'offline' || code === -1) && reason !== 'overflow' && again()) return
+      if (!disposed && why) term.write(`\r\n\x1b[31m${why.replaceAll('\n', '\r\n')}\x1b[0m\r\n`)
       if (!disposed && reason === 'overflow') term.write(`\r\n\x1b[31m[${t('tab.overflow')}]\x1b[0m\r\n`)
       else if (!disposed) term.write(`\r\n\x1b[2m[${t('tab.exited', { code })}]\x1b[0m\r\n`)
       exit.current(code)
     }
-    const open = (a: string[]) =>
-      !disposed
-      && void client.openPty(host, a, term.cols, term.rows, onData, onPtyExit, relay).then(
-        (p) =>
-          disposed ? p.close() : ((waiting = false), (pty.current = p), keys && (keys.current = (d) => p.write(d))),
+    const onSize = (cols: number, rows: number, by?: string) => {
+      if (disposed) return
+      term.resize(cols, rows)
+      const x = by === undefined ? null : { by, cols, rows }
+      ;((theirs.current = x), setOther(x))
+    }
+    const open = (a: string[]) => {
+      if (disposed) return
+      const asked = `${term.cols}x${term.rows}`
+      void client.openPty(host, a, term.cols, term.rows, onData, onPtyExit, relay, back && onSize).then(
+        (p) => {
+          if (disposed) return p.close()
+          pty.current = p
+          if (keys) keys.current = (d) => p.write(d)
+          // resized while it opened
+          if (back && `${term.cols}x${term.rows}` !== asked) p.resize(term.cols, term.rows)
+        },
         (e) =>
           (isKind(e, 'disconnected') && again())
           || onPtyExit((disposed || term.write(`\x1b[31m${e?.message ?? e}\x1b[0m\r\n`), -1)), // a closed tab's exit too
       )
+    }
     open(argv)
     const subs = [
       term.onData(
         (d) => (
+          theirs.current
+            && typed(d)
+            && ref.current?.claim(), // typed here: the terminal takes this size
           ctrlOn.current && !d.startsWith('\x1b') && ((d = ctrled(d)), setCtrl(false)),
           pty.current?.write(d),
           settle.current && d.includes('\r') && ((armed = true), wait())
         ),
       ),
-      term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows)),
+      ...(back ? tmuxAnswers(term) : [term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows))]),
     ]
-    const ro = new ResizeObserver(() => el.current?.offsetWidth && fit.fit())
+    const ro = new ResizeObserver(() => el.current?.offsetWidth && ref.current?.fit())
     ro.observe(el.current!)
     return () => {
       disposed = true
       clearTimeout(quiet)
       ro.disconnect()
       subs.forEach((s) => s.dispose())
+      if (waiting && !pty.current) exit.current(-1) // closed between two tries: no PTY says it
       pty.current?.close()
       if (keys) keys.current = null
       unmount()
@@ -307,8 +433,8 @@ export function Term({
 
   useEffect(() => {
     if (!ref.current) return
-    Object.assign(ref.current.term.options, { fontSize, fontFamily, scrollback })
-    if (active) ref.current.fit.fit()
+    Object.assign(ref.current.term.options, { fontSize, fontFamily, scrollback: kept(scrollback) })
+    if (active) ref.current.fit()
   }, [fontSize, fontFamily, scrollback])
 
   useEffect(() => {
@@ -320,7 +446,7 @@ export function Term({
 
   useEffect(() => {
     if (!active || !ref.current) return
-    ref.current.fit.fit()
+    ref.current.fit()
     ref.current.term.focus()
   }, [active])
 
@@ -338,6 +464,23 @@ export function Term({
         ref={el}
         style={{ display: active ? 'block' : 'none' }}
       />
+      {find && active && ref.current && (
+        <Find
+          search={ref.current.search}
+          close={() => (setFind(false), ref.current?.term.focus())}
+        />
+      )}
+      {other && active && (
+        <div className="term-size">
+          <span>{t('term.theirs', { by: other.by, size: `${other.cols} × ${other.rows}` })}</span>
+          <button
+            className="ghost small"
+            onClick={() => (ref.current?.claim(), ref.current?.term.focus())}
+          >
+            {t('term.claim')}
+          </button>
+        </div>
+      )}
       {/* mousedown kept: the terminal keeps the focus, the keyboard stays up */}
       {phone && active && (
         <div

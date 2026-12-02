@@ -1,4 +1,4 @@
-import { tmpdir } from 'node:os'
+import { hostname, tmpdir } from 'node:os'
 import { posix } from 'node:path'
 
 import type { ServerWebSocket, Subprocess } from 'bun'
@@ -58,6 +58,7 @@ import {
 } from './handlers.ts'
 import { panel } from './panel.ts'
 import { prepArgv, setupKitFiles, tailnetName } from './prep.ts'
+import { openTerm, type ServeTerm } from './terms.ts'
 import { errorFrame, type FromServe, ptyFrame, type ToServe } from './wire.ts'
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
@@ -217,8 +218,11 @@ export async function main() {
     } catch {}
   }
   const PTY_MAX = BACKPRESSURE / 4 // a page's queue past which a PTY's output ends that PTY (pty.open's out)
+  const terms = new Map<number, ServeTerm>() // the pages' duckdock terminals, by pty id
+  const TERM_MAX = BACKPRESSURE / 64 // a page's queue past which its terminals wait (terms.ts room)
   const closePtys = (ws: Sock) => {
     for (const id of ws.data.ptys) {
+      terms.get(id)?.close()
       const p = ptys.get(id)
       if (p) kill(p)
       ptys.delete(id)
@@ -397,6 +401,28 @@ export async function main() {
             .hidden(m.host, m.argv, data)
             .catch((e: unknown) => (data(`\n${e instanceof Error ? e.message : String(e)}\n`), -1))
             .then((code) => to(by, { type: 'pty.exit', pty: id, code }))
+          return { pty: id }
+        }
+        const verb = tmuxVerb(m.argv)
+        if ((verb === 'new' || verb === 'attach') && !process.env.DUCKDOCK_MOCK) {
+          const me = hostname().replace(/\..*/, '')
+          const end = (code: number, why?: string) => {
+            by.data.ptys.delete(id)
+            if (terms.delete(id)) to(by, { type: 'pty.exit', pty: id, code, ...(why && { why }) })
+          }
+          const term = openTerm({
+            ...m,
+            by: me,
+            env: localeOf(m.host),
+            data: (b) => sendFrame(by, ptyFrame(id, b)),
+            size: (cols, rows, who) =>
+              to(by, { type: 'pty.size', pty: id, cols, rows, ...(who && who !== me && { by: who }) }),
+            exit: end,
+            room: () => by.getBufferedAmount() <= TERM_MAX,
+          })
+          terms.set(id, term)
+          by.data.ptys.add(id)
+          if (!pages.has(by)) closePtys(by) // its page went while it opened
           return { pty: id }
         }
         const eof = Promise.withResolvers<void>()
@@ -615,6 +641,13 @@ export async function main() {
       // Only a pong answers a ping: a page whose other frames still go out (a timer) may hang otherwise.
       if (m.op === 'pong') return void ws.data.silence?.refresh()
       if (m.op === 'ssh.host.check.cancel') return void ws.data.checks.get(m.check)?.abort()
+      const term = ws.data.ptys.has(m.pty) ? terms.get(m.pty) : undefined
+      if (term)
+        return m.op === 'pty.input'
+          ? term.input(m.data)
+          : m.op === 'pty.resize'
+            ? term.resize(m.cols, m.rows)
+            : term.close()
       const t = ws.data.ptys.has(m.pty) ? ptys.get(m.pty) : undefined
       if (m.op === 'pty.input') t?.terminal?.write(m.data)
       else if (m.op === 'pty.resize') t?.terminal?.resize(m.cols, m.rows)

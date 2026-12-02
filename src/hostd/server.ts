@@ -1442,7 +1442,10 @@ export async function startServer(
         ),
       ),
     }),
-    'term.kill': termKill,
+    'term.kill': (p) => {
+      if (!db.workspaces().some((w) => w.id === p.workspace)) throw new Error(`no workspace ${p.workspace}`)
+      return termKill(p)
+    },
     'host.load': (p, s) => ((s.data.load = p.on), {}),
     'git.signing': () => gitSigning(),
     'agent.models': agentModels,

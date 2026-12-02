@@ -116,13 +116,16 @@ export function tabActs(deps: TabDeps) {
       host,
       title: ['tab.native', { id: s.id }],
       argv: tmuxNew(name, rel.dir, cmd),
-      onExit: () =>
+      // -1: the connection ended (the tab closed, ssh dropped), so tmux is asked; any other code is the agent's own end
+      onExit: (exited) =>
         run(
           (async () => {
-            const code = await new Promise<number>((res, rej) =>
-              deps.client.openPty(host, tmuxHas(name), 80, 24, () => {}, res).catch(rej),
-            )
-            if (code === 1) {
+            const gone =
+              exited !== -1
+              || (await new Promise<number>((res, rej) =>
+                deps.client.openPty(host, tmuxHas(name), 80, 24, () => {}, res).catch(rej),
+              )) === 1
+            if (gone) {
               await deps.call(host, 'session.reclaim', { session: s.id })
               patchTab(id, { note: ['tab.nativeExited'] })
             } else {
