@@ -1157,11 +1157,20 @@ test("browser profiles: per host (the default): a login and chat links on one ho
     expect(alive(pid)).toBe(true) // the chat's tabs stay
     expect(lines('browser.args')[0]).toBe(`--user-data-dir=${profile}`)
     process.kill(pid) // the user quits it: kept, and the next link starts on it again
-    await until(() => !alive(Number(lines('tunnel.pid')[0])), 5000, 'tunnel closed')
+    await until(() => !alive(Number(lines('tunnel.pid')[0])), 10000, 'tunnel closed') // its keeper's own poll
     expect(existsSync(join(profile, 'Local State'))).toBe(true)
     await hostBrowse('box', 'http://127.0.0.1:1/again', b)
     await until(() => !!started('http://127.0.0.1:1/again'), 5000, 'browser again')
     expect(lines('browser.args')[0]).toBe(`--user-data-dir=${profile}`)
+  })
+}, 40000)
+test('browser profiles: two links back to back on a kept profile, the second before the browser takes its lock: one keeper, both on its port', async () => {
+  await kept(async () => {
+    const b = fake(browser.exe, 'host')
+    await Promise.all([hostBrowse('box', 'http://127.0.0.1:1/a', b), hostBrowse('box', 'http://127.0.0.1:1/b', b)])
+    await until(() => proxyFor('http://127.0.0.1:1/a') && proxyFor('http://127.0.0.1:1/b'), 5000, 'both links')
+    expect(proxyFor('http://127.0.0.1:1/b')).toBe(proxyFor('http://127.0.0.1:1/a'))
+    expect(lines('tunnels').length).toBe(1)
   })
 }, 40000)
 test("browser profiles: shared: opens of one profile take turns: each host's link lands in a browser on that host's tunnel, prediction off at each start", async () => {
@@ -1204,8 +1213,9 @@ test('browser profiles: a client exiting while a shared browser restarts: nothin
     const b = fake(slow.exe, 'shared')
     await hostBrowse('one', 'http://127.0.0.1:1/one', b)
     await until(() => !!started('http://127.0.0.1:1/one'), 5000, 'browser')
+    const one = Number(lines('tunnel.pid')[0]) // read now: the next tunnel writes its own
     const two = hostBrowse('two', 'http://127.0.0.1:1/two', b).catch((e: Error) => e)
-    await until(() => !alive(Number(lines('tunnel.pid')[0])), 5000, "one's tunnel killed") // one's browser is dying (a second)
+    await until(() => !alive(one), 5000, "one's tunnel killed")
     await endLogins()
     expect(String(await two)).toContain(t('login.ending'))
     await until(() => !launches().some((l) => l[0] === 'start' && alive(Number(l[1]))), 5000)
