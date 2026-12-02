@@ -87,7 +87,7 @@ test("a project group's menu on one host is its project's, with add-to-host and 
     deleteGroup: rec('deleteGroup'),
     archiveWs: run('archiveWs'),
     restoreWs: run('restoreWs'),
-    dock: { add: rec('add') },
+    dock: { add: run('add') },
     setCompose: rec('setCompose'),
     pickWs: rec('pickWs'),
     showChanges: rec('showChanges'),

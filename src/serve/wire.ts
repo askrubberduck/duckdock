@@ -135,7 +135,7 @@ export type FromServe =
   | ({ type: 'check'; check: number } & CheckStep)
   // a duckdock terminal's size, set by another client (by) or this one
   | { type: 'pty.size'; pty: number; cols: number; rows: number; by?: string }
-  | { type: 'pty.exit'; pty: number; code: number; reason?: 'overflow' } // overflow: serve ended it, the page fell behind
+  | { type: 'pty.exit'; pty: number; code: number; reason?: 'overflow'; why?: string } // overflow: serve ended it, the page fell behind
   // serve's and serve --remote's, to each page every ALIVE.pingMs: answer pong. A page with no pong for ALIVE.deadMs is
   // closed (with its PTYs and checks). Other frames don't count.
   | { type: 'ping' }

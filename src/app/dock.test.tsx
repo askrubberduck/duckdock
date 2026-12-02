@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { scope } from '../client/scope.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
-import type { Workspace, WorkspaceTerm } from '../protocol.ts'
+import { HostError, type Workspace, type WorkspaceTerm } from '../protocol.ts'
 import { tmuxNew } from '../tmux.ts'
 import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, Side, useDock, useScripts } from './dock.tsx'
 import { Panel } from './panel.tsx'
@@ -19,8 +19,19 @@ import { Tab } from './ui/ui.tsx'
 // that state, so its tree is read, and its buttons pressed, without a DOM.
 const calls: [string, unknown][] = []
 const ptys: string[][] = []
+const fails = new Set<string>()
+let there: WorkspaceTerm[] = [] // host.terms
 const client = {
-  call: async (_h: string, m: string, p: unknown) => (calls.push([m, p]), m === 'script.list' ? { run: [] } : {}),
+  call: async (_h: string, m: string, p: unknown) => (
+    calls.push([m, p]),
+    fails.has(m) && !(p as { force?: true }).force
+      ? Promise.reject(new HostError('busy', 'bun'))
+      : m === 'script.list'
+        ? { run: [] }
+        : m === 'host.terms'
+          ? { terms: there }
+          : {}
+  ),
   on: () => () => {},
   openPty: async (_h: string, argv: string[]) => (ptys.push(argv), { write() {}, resize() {}, close() {} }),
 } as never
@@ -151,7 +162,7 @@ test('the dock shows a Ports tab while its workspace listens, and goes back to R
 const ended = () => calls.filter(([m]) => m === 'term.kill').map(([, p]) => (p as { n: number }).n)
 test('closing a terminal tab ends its terminal; one whose shell exited just goes; numbers are reused', async () => {
   const m = await mount(w1)
-  await act(async () => (m.d.add(), m.d.add()))
+  await act(async () => (await m.d.add(), await m.d.add()))
   await m.frame()
   const [a, b] = m.d.mine
   calls.length = 0
@@ -162,7 +173,7 @@ test('closing a terminal tab ends its terminal; one whose shell exited just goes
   await m.frame()
   expect(ended()).toEqual([1])
   expect(m.d.tab).toBe('run')
-  await act(async () => m.d.add())
+  await act(async () => await m.d.add())
   await m.frame()
   expect(labels(m.tree())).toEqual(['Run', 'shell 1'])
   m.done()
@@ -180,21 +191,40 @@ test("the host's terminals are tabs; one attaches when shown, asks before it end
   await m.frame()
   expect(shown()).toEqual([tmuxNew('dd-w1-2', '/src/w1')])
   calls.length = 0
+  fails.add('term.kill') // busy, as hostd sees it now
   await act(async () => m.d.close(m.d.mine[1]!))
-  expect([ended(), m.asked[0]![0]]).toEqual([[], 'bun'])
+  await m.frame()
+  expect(m.asked[0]![0]).toBe('bun')
+  expect(labels(m.tree())).toContain('bun') // not ended yet
   await act(async () => void (await m.asked[0]![1]()))
   await m.frame()
-  expect(ended()).toEqual([2])
+  fails.clear()
+  expect(calls.filter(([x]) => x === 'term.kill').map(([, p]) => (p as { force?: true }).force)).toEqual([
+    undefined,
+    true,
+  ])
   await m.list([term(1, 'zsh'), term(2, 'bun', true), term(4, 'zsh')]) // read before it ended: no tab again
   expect(labels(m.tree())).toEqual(['Run', 'zsh 1', 'zsh 4'])
   await m.list([term(4, 'vim', true)]) // ended on another device
   expect(labels(m.tree())).toEqual(['Run', 'vim'])
+  // a new one's number is free on the host, though this client has not read its list; an ended one's × ends nothing
+  there = [term(1, 'zsh'), term(2, 'zsh'), term(4, 'vim', true)]
+  await act(async () => await m.d.add())
+  await m.frame()
+  const made = m.d.mine.at(-1)!
+  expect(made.n).toBe(3)
+  await act(async () => m.d.end(made))
+  await m.frame()
+  calls.length = 0
+  await act(async () => m.d.close(m.d.mine.at(-1)!))
+  expect(ended()).toEqual([])
+  there = []
   m.done()
 })
 
 test("another workspace shows its own tabs; the first one's terminals stay mounted, hidden", async () => {
   const m = await mount(w1)
-  await act(async () => m.d.add())
+  await act(async () => await m.d.add())
   await m.frame()
   const w2 = { host: 'local', id: asWorkspaceId('w2'), dir: '/src/w2' }
   await m.move(w2)
@@ -231,7 +261,7 @@ test("⌘R's run and stop show the Run tab in an opened dock, then refresh", asy
 test('the dock folds down to its tab row and back; folded, its terminals stay mounted', async () => {
   const m = await mount(w1)
   setPrefs({ dockMin: false })
-  await act(async () => m.d.add())
+  await act(async () => await m.d.add())
   setPrefs({ dockMin: true })
   expect(m.tree().props.className).toBe('dock min')
   expect(all(m.tree()).filter((e) => e.props.argv)).toHaveLength(1)

@@ -9,6 +9,7 @@ import { notify } from '../client/store.ts'
 import type { createWsClient, Pty } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { isKind } from '../protocol.ts'
+import { typed } from '../term-control.ts'
 import { tmuxAttach } from '../tmux.ts'
 import { MAC } from './keys.ts'
 import { usePhone } from './phone.tsx'
@@ -171,7 +172,7 @@ function Find({ search, close }: { search: SearchAddon; close: () => void }) {
           e.stopPropagation()
         }}
       />
-      <span className="dim small">{t('term.found', { i: at.i + 1, n: at.n })}</span>
+      {at.i >= 0 && <span className="dim small">{t('term.found', { i: at.i + 1, n: at.n })}</span>}
     </div>
   )
 }
@@ -301,6 +302,7 @@ export function Term({
 }) {
   const el = useRef<HTMLDivElement>(null)
   const back = tmuxAttach(argv)
+  const kept = (n: number) => (back ? Math.max(n, SCROLLBACK) : n)
   const ref = useRef<{ term: Terminal; search: SearchAddon; fit: () => void; claim: () => void } | null>(null)
   const [find, setFind] = useState(false)
   const [other, setOther] = useState<{ by: string; cols: number; rows: number } | null>(null)
@@ -321,7 +323,7 @@ export function Term({
   useEffect(() => {
     const { term, fit, unmount } = mount(
       el.current!,
-      { fontFamily, fontSize, scrollback: back ? Math.max(scrollback, SCROLLBACK) : scrollback, cursorBlink: true },
+      { fontFamily, fontSize, scrollback: kept(scrollback), cursorBlink: true },
       undefined,
       false,
       back && (() => setFind(true)),
@@ -370,10 +372,11 @@ export function Term({
       setTimeout(() => open(back), Math.min(RETRY_MS * 2 ** tries++, RETRY_MAX_MS))
       return true
     }
-    const onPtyExit = (code: number, reason?: 'overflow' | 'offline') => {
+    const onPtyExit = (code: number, reason?: 'overflow' | 'offline', why?: string) => {
       pty.current = null
       if (keys) keys.current = null
       if ((reason === 'offline' || code === -1) && reason !== 'overflow' && again()) return
+      if (!disposed && why) term.write(`\r\n\x1b[31m${why.replaceAll('\n', '\r\n')}\x1b[0m\r\n`)
       if (!disposed && reason === 'overflow') term.write(`\r\n\x1b[31m[${t('tab.overflow')}]\x1b[0m\r\n`)
       else if (!disposed) term.write(`\r\n\x1b[2m[${t('tab.exited', { code })}]\x1b[0m\r\n`)
       exit.current(code)
@@ -384,19 +387,28 @@ export function Term({
       const x = by === undefined ? null : { by, cols, rows }
       ;((theirs.current = x), setOther(x))
     }
-    const open = (a: string[]) =>
-      !disposed
-      && void client.openPty(host, a, term.cols, term.rows, onData, onPtyExit, relay, back && onSize).then(
-        (p) => (disposed ? p.close() : ((pty.current = p), keys && (keys.current = (d) => p.write(d)))),
+    const open = (a: string[]) => {
+      if (disposed) return
+      const asked = `${term.cols}x${term.rows}`
+      void client.openPty(host, a, term.cols, term.rows, onData, onPtyExit, relay, back && onSize).then(
+        (p) => {
+          if (disposed) return p.close()
+          pty.current = p
+          if (keys) keys.current = (d) => p.write(d)
+          // resized while it opened
+          if (back && `${term.cols}x${term.rows}` !== asked) p.resize(term.cols, term.rows)
+        },
         (e) =>
           (isKind(e, 'disconnected') && again())
           || onPtyExit((disposed || term.write(`\x1b[31m${e?.message ?? e}\x1b[0m\r\n`), -1)), // a closed tab's exit too
       )
+    }
     open(argv)
     const subs = [
       term.onData(
         (d) => (
           theirs.current
+            && typed(d)
             && ref.current?.claim(), // typed here: the terminal takes this size
           ctrlOn.current && !d.startsWith('\x1b') && ((d = ctrled(d)), setCtrl(false)),
           pty.current?.write(d),
@@ -412,6 +424,7 @@ export function Term({
       clearTimeout(quiet)
       ro.disconnect()
       subs.forEach((s) => s.dispose())
+      if (waiting && !pty.current) exit.current(-1) // closed between two tries: no PTY says it
       pty.current?.close()
       if (keys) keys.current = null
       unmount()
@@ -420,7 +433,7 @@ export function Term({
 
   useEffect(() => {
     if (!ref.current) return
-    Object.assign(ref.current.term.options, { fontSize, fontFamily, scrollback })
+    Object.assign(ref.current.term.options, { fontSize, fontFamily, scrollback: kept(scrollback) })
     if (active) ref.current.fit()
   }, [fontSize, fontFamily, scrollback])
 

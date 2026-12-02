@@ -13,7 +13,9 @@ export type ControlEvents = {
   data: (b: Uint8Array, reset: boolean) => void
   // the terminal's size and who set it (by, as resize was given it)
   size: (cols: number, rows: number, by: string) => void
-  exit: (code: number) => void // once; 0 too when another client ended it
+  // Once. null: tmux let this client go, and did not say why (the terminal ended elsewhere, or only a detach): ask it.
+  // error: it never opened.
+  exit: (code: number | null, error?: string) => void
 }
 export type Control = ReturnType<typeof termControl>
 
@@ -50,16 +52,25 @@ export function keys(name: string, s: string): string[] {
   return out
 }
 
+// What the human typed, not a report of the mouse or the focus.
+// oxlint-disable-next-line no-control-regex -- the reports' own escapes
+export const typed = (s: string) => !/^\x1b\[(?:[IOM<])/.test(s)
+
 const STATE =
-  '#{alternate_on} #{cursor_x} #{cursor_y} #{cursor_flag} #{keypad_cursor_flag} #{keypad_flag} #{mouse_standard_flag} #{mouse_button_flag} #{mouse_all_flag} #{mouse_sgr_flag} #{bracket_paste_flag} #{insert_flag} #{wrap_flag}'
+  '#{history_size} #{scroll_region_upper} #{scroll_region_lower} #{pane_height} #{alternate_on} #{cursor_x} #{cursor_y} #{cursor_flag} #{keypad_cursor_flag} #{keypad_flag} #{mouse_standard_flag} #{mouse_button_flag} #{mouse_all_flag} #{mouse_sgr_flag} #{bracket_paste_flag} #{insert_flag} #{wrap_flag}'
 // The escapes that bring a blank terminal to the pane's state.
 function snapshot(state: string, history: string[], normal: string[], alt: string[]) {
-  const [on, x, y, cursor, app, pad, std, btn, all, sgr, paste, insert, wrap] = state.split(' ')
+  const [size, top, bottom, height, on, x, y, cursor, app, pad, std, btn, all, sgr, paste, insert, wrap] =
+    state.split(' ')
   const mode = (set: string | undefined, n: string) => (set === '1' ? `\x1b[?${n}h` : '')
-  const body = [...history, ...normal].join('\r\n')
+  // with no history tmux gives the screen's first line for it
+  const body = [...(size === '0' ? [] : history), ...normal].join('\r\n')
+  const region =
+    top === '0' && Number(bottom) === Number(height) - 1 ? '' : `\x1b[${Number(top) + 1};${Number(bottom) + 1}r`
   return enc.encode(
     `\x1bc${body}`
       + (on === '1' ? `\x1b[?1049h\x1b[H${alt.join('\r\n')}` : '')
+      + region
       + `\x1b[0m\x1b[${Number(y) + 1};${Number(x) + 1}H`
       + mode(app, '1')
       + (pad === '1' ? '\x1b=' : '')
@@ -80,8 +91,10 @@ export function termControl(
   write: (s: string) => void,
   on: ControlEvents,
   size: { cols: number; rows: number; by: string },
+  claim: boolean, // its size, as it opens; a client that comes back leaves it
 ) {
-  const at = `=${tmuxName(argv)}:`
+  let at = '' // its pane: a program in it may split the window, and the rest is not ours to draw
+  let refused = '' // what tmux said as it refused the command it was started with
   let rest = new Uint8Array(0)
   let block: { tag: string; mine: boolean; lines: string[] } | null = null
   // the command lines sent: how many answers each still has coming; a refused command ends its line
@@ -89,11 +102,11 @@ export function termControl(
   let live = false // the snapshot went out: what comes after it is new
   let over = false
   let last = ''
-  const exit = (code: number) => {
+  const exit = (code: number | null, error?: string) => {
     if (over) return
     over = true
     wait = []
-    on.exit(code)
+    on.exit(code, error)
   }
   const send = (line: string, left = 1, done: (r: string[][] | null) => void = () => {}) => {
     if (over) return
@@ -109,9 +122,9 @@ export function termControl(
       `display-message -p -t ${at} ${arg(STATE)} ; ${cap(`-J -S -${HISTORY} -E -1`)} ; ${cap('-q -a')} ; ${cap('')}`,
       4,
       (r) => {
-        if (!r) return
+        if (!r) return exit(-1, 'tmux: the terminal cannot be read')
         const [state, history, saved, shown] = r as [string[], string[], string[], string[]]
-        const alt = !!state[0]?.startsWith('1')
+        const alt = state[0]?.split(' ')[4] === '1'
         live = true
         on.data(snapshot(state[0] ?? '', history, alt ? saved : shown, alt ? shown : []), true)
       },
@@ -133,30 +146,33 @@ export function termControl(
       const b = block
       block = null
       if (b.mine) answered(ok, b.lines)
+      else if (!ok) refused = b.lines.join('\n')
       return
     }
     const head = dec.decode(l.subarray(0, 64))
     if (head.startsWith('%output ') || head.startsWith('%extended-output ')) {
-      if (!live) return // in the snapshot that comes
+      if (!live || head.split(' ', 2)[1] !== at) return // in the snapshot that comes; another pane's
       return on.data(unescape(l.subarray(head.startsWith('%o') ? l.indexOf(32, 8) + 1 : l.indexOf(58) + 2)), false)
     }
     const s = dec.decode(l)
     if (s.startsWith('%begin ')) {
       const tag = s.slice(7)
       block = { tag, mine: tag.endsWith(' 1'), lines: [] }
-    } else if (s.startsWith('%pause ')) {
+    } else if (s === `%pause ${at}`) {
       // it fell behind: tmux dropped the rest, so the screen is read again
       live = false
-      send(`refresh-client -A '${s.slice(7)}:continue'`, 1, snap)
+      send(`refresh-client -A '${at}:continue'`, 1, snap)
     } else if (s.startsWith('%subscription-changed dd ')) {
+      if (!s.slice(0, s.indexOf(' : ')).endsWith(` ${at}`)) return
       const [dead, code, signal, w, h, ...by] = s.slice(s.indexOf(' : ') + 3).split(',')
       if (dead === '1') return exit(code ? Number(code) : 128 + (Number(signal) || 0))
       const size = `${w},${h},${by.join(',')}`
       if (size !== last) ((last = size), on.size(Number(w), Number(h), by.join(',')))
-    } else if (s === '%exit' || s.startsWith('%exit ')) exit(0)
+    } else if (s === '%exit' || s.startsWith('%exit ')) exit(live ? null : -1, refused || undefined)
+    else if (s && !s.startsWith('%')) refused = s // an error before any block: its command line did not parse
   }
   const resize = (cols: number, rows: number, by: string) =>
-    send(`set-option -t ${at} @dd_by ${arg(by)} ; resize-window -t ${at} -x ${cols} -y ${rows}`, 2)
+    void (at && send(`set-option -t ${at} @dd_by ${arg(by)} ; resize-window -t ${at} -x ${cols} -y ${rows}`, 2))
   return {
     // tmux's stdout
     feed(b: Uint8Array) {
@@ -170,14 +186,19 @@ export function termControl(
       rest = all.slice(from)
     },
     start() {
-      send(`set-option -w -t ${at} window-size manual`)
-      send('refresh-client -f pause-after=3')
-      const what = '#{pane_dead},#{pane_dead_status},#{pane_dead_signal},#{window_width},#{window_height},#{@dd_by}'
-      send(`refresh-client -B ${arg(`dd:%*:${what}`)}`)
-      resize(size.cols, size.rows, size.by)
-      snap()
+      send(`list-panes -s -t ${arg(`=${tmuxName(argv)}:`)} -F '#{pane_id}'`, 1, (r) => {
+        at = r?.[0]?.[0] ?? ''
+        if (!at) return exit(-1, refused || 'tmux: no terminal')
+        send(`set-option -w -t ${at} window-size manual`)
+        send('refresh-client -f pause-after=3')
+        const what = '#{pane_dead},#{pane_dead_status},#{pane_dead_signal},#{window_width},#{window_height},#{@dd_by}'
+        // every pane's: tmux tells nothing of one pane alone once it ended
+        send(`refresh-client -B ${arg(`dd:%*:${what}`)}`)
+        if (claim) resize(size.cols, size.rows, size.by)
+        snap()
+      })
     },
-    input: (s: string) => keys(at, s).forEach((k) => send(k)),
+    input: (s: string) => void (at && keys(at, s).forEach((k) => send(k))),
     resize,
   }
 }

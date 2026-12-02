@@ -70,7 +70,7 @@ export function createWsClient(
     number,
     {
       onData: (b: Uint8Array) => void
-      onExit: (code: number, reason?: 'overflow' | 'offline') => void
+      onExit: (code: number, reason?: 'overflow' | 'offline', why?: string) => void
       onSize?: (cols: number, rows: number, by?: string) => void
     }
   >()
@@ -142,7 +142,7 @@ export function createWsClient(
     else if (m.type === 'check') checks.get(m.check)?.(m)
     else if (m.type === 'pty.size') ptys.get(m.pty)?.onSize?.(m.cols, m.rows, m.by)
     else if (m.type === 'pty.exit') {
-      ptys.get(m.pty)?.onExit(m.code, m.reason)
+      ptys.get(m.pty)?.onExit(m.code, m.reason, m.why)
       ptys.delete(m.pty)
       emit({ type: 'ptyExit', pty: m.pty })
     }
@@ -279,7 +279,7 @@ export function createWsClient(
       cols: number,
       rows: number,
       onData: (b: Uint8Array) => void,
-      onExit: (code: number, reason?: 'overflow' | 'offline') => void,
+      onExit: (code: number, reason?: 'overflow' | 'offline', why?: string) => void,
       relay?: boolean,
       onSize?: (cols: number, rows: number, by?: string) => void,
     ): Promise<Pty> {

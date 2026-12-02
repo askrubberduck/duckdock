@@ -406,9 +406,9 @@ export async function main() {
         const verb = tmuxVerb(m.argv)
         if ((verb === 'new' || verb === 'attach') && !process.env.DUCKDOCK_MOCK) {
           const me = hostname().replace(/\..*/, '')
-          const end = (code: number) => {
+          const end = (code: number, why?: string) => {
             by.data.ptys.delete(id)
-            if (terms.delete(id)) to(by, { type: 'pty.exit', pty: id, code })
+            if (terms.delete(id)) to(by, { type: 'pty.exit', pty: id, code, ...(why && { why }) })
           }
           const term = openTerm({
             ...m,

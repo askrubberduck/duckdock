@@ -14,6 +14,7 @@ import type { Client } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import type { ScriptState, SetupState, Workspace, WorkspaceId, WorkspacePort, WorkspaceTerm } from '../protocol.ts'
+import { isKind } from '../protocol.ts'
 import { termName, tmuxNew } from '../tmux.ts'
 import { links } from './markdown.tsx'
 import { linkVia } from './modals.tsx'
@@ -33,6 +34,7 @@ export interface DockWs {
 interface DockTerm extends DockWs {
   tid: number
   n: number // its number in the workspace, the session name's
+  ended?: boolean // its program ended with an error: the tab stays to be read, the terminal is gone
   opened: boolean // shown here once: mounted and attached; another of the host's list is its tab alone
 }
 
@@ -60,6 +62,11 @@ export function useDock(
   const [terms, setTerms] = useState<DockTerm[]>([])
   const next = useRef(1)
   const gone = useRef(new Map<string, number>()) // ended here, till when its name in a list is stale; Infinity: ending
+  const [again, setAgain] = useState(0) // the list is looked at again: a name it was stale for is not any more
+  const stale = (k: string) => {
+    gone.current.set(k, Date.now() + GONE_MS)
+    setTimeout(() => setAgain((n) => n + 1), GONE_MS + 100)
+  }
   const dying = useRef(new Map<string, number>()) // ended by itself: tmux keeps its session a moment (tmux.ts), its number is not free
   const id = (x: DockWs & { n: number }) => `${key(x.host, x.id)}/${x.n}`
   useEffect(() => {
@@ -74,7 +81,12 @@ export function useDock(
       if (!add.length && kept.length === ts.length) return ts
       return [...kept, ...add.map((l) => ({ ...ws, tid: next.current++, n: l.n, opened: false }))]
     })
-  }, [list, ws && key(ws.host, ws.id)])
+  }, [list, ws && key(ws.host, ws.id), again])
+  const nameOf = (x: DockTerm) => {
+    const l = list?.find((y) => y.workspace === x.id && y.n === x.n)
+    if (!l) return t('tab.shell', { id: x.n })
+    return list!.filter((y) => y.name === l.name).length > 1 ? `${l.name} ${l.n}` : l.name
+  }
   const show = (x: DockTab) => {
     setPrefs({ sideOpen: true, dockMin: false })
     if (typeof x === 'number') setTerms((ts) => ts.map((y) => (y.tid === x && !y.opened ? { ...y, opened: true } : y)))
@@ -88,47 +100,55 @@ export function useDock(
     terms,
     show,
     seen,
-    add(at = ws) {
+    // Its number is free on the host, whoever started the others: tmux would attach to a taken one.
+    async add(at = ws) {
       if (!at) return
+      const r = await client.call(at.host, 'host.terms', {}).catch((e) => void notifyError(e))
+      if (!r) return
+      const there = new Set(r.terms.filter((x) => x.workspace === at.id).map((x) => x.n))
       const tid = next.current++
       setTerms((ts) => {
         const used = new Set(ts.filter((x) => x.host === at.host && x.id === at.id).map((x) => x.n))
-        let n = 1
         const taken = (k: string) => gone.current.get(k) === Infinity || Date.now() < (dying.current.get(k) ?? 0)
-        while (used.has(n) || taken(id({ ...at, n }))) n++
+        let n = 1
+        while (used.has(n) || there.has(n) || taken(id({ ...at, n }))) n++
         gone.current.delete(id({ ...at, n }))
         return [...ts, { ...at, tid, n, opened: true }]
       })
       show(tid)
     },
-    nameOf: (x: DockTerm) => {
-      const l = list?.find((y) => y.workspace === x.id && y.n === x.n)
-      if (!l) return t('tab.shell', { id: x.n })
-      return list!.filter((y) => y.name === l.name).length > 1 ? `${l.name} ${l.n}` : l.name
+    // its terminal ended with an error
+    end: (x: DockTerm) => {
+      dying.current.set(id(x), Date.now() + DYING_MS)
+      setTerms((ts) => ts.map((y) => (y.tid === x.tid ? { ...y, ended: true } : y)))
     },
+    nameOf,
     // exited: the shell ended its tmux session; else closing the tab ends the terminal, for every client
     close(x: DockTerm, exited = false) {
       const drop = () => {
         setTerms((ts) => ts.filter((y) => y.tid !== x.tid))
         setTab((v) => (v === x.tid ? 'run' : v))
       }
+      if (x.ended) return drop() // its number may be another terminal's by now
       if (exited) {
-        gone.current.set(id(x), Date.now() + GONE_MS)
+        stale(id(x))
         dying.current.set(id(x), Date.now() + DYING_MS)
         return drop()
       }
-      const end = () => {
+      const end = (force: boolean): Promise<unknown> => {
         gone.current.set(id(x), Infinity)
         drop()
-        return client.call(x.host, 'term.kill', { workspace: x.id, n: x.n }).then(
-          () => void gone.current.set(id(x), Date.now() + GONE_MS),
-          // still there: the host's next list brings its tab back
-          (e) => (gone.current.delete(id(x)), notifyError(e)),
+        return client.call(x.host, 'term.kill', { workspace: x.id, n: x.n, ...(force && { force }) }).then(
+          () => stale(id(x)),
+          (e) => {
+            gone.current.delete(id(x))
+            setTerms((ts) => [...ts, x]) // still there
+            if (isKind(e, 'busy')) ask(nameOf(x), () => end(true))
+            else notifyError(e)
+          },
         )
       }
-      const l = ws && key(ws.host, ws.id) === key(x.host, x.id) ? list?.find((y) => y.n === x.n) : undefined
-      if (l?.busy) ask(l.name, end)
-      else void end()
+      void end(false)
     },
     run: (name: string) =>
       ws
@@ -256,7 +276,7 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts }: DockProps)
             <IconButton
               icon="plus"
               label={t('dock.newTerm')}
-              onClick={() => (setPrefs({ dockMin: false }), d.add())}
+              onClick={() => (setPrefs({ dockMin: false }), void d.add())}
             />
           )}
         </Tabs>
@@ -294,7 +314,7 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts }: DockProps)
               host={x.host}
               argv={tmuxNew(tmuxName(x), x.dir)}
               active={on}
-              onExit={(code) => code === 0 && d.close(x, true)}
+              onExit={(code) => (code === 0 ? d.close(x, true) : d.end(x))}
               onSettle={d.seen}
             />
           </Boundary>

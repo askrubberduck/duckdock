@@ -41,6 +41,7 @@ test.skipIf(!Bun.which('tmux'))(
       ]
       await until(async () => (await list()).length === 2, 5000, 'both listed')
       expect(await list()).toMatchObject(want)
+      await expect(call('term.kill', { workspace: ws.id, n: 10 })).rejects.toMatchObject({ kind: 'busy' })
       await call('term.kill', { workspace: ws.id, n: 1 })
       await call('term.kill', { workspace: ws.id, n: 1 })
       expect(await list()).toMatchObject(want.slice(1))

@@ -3113,7 +3113,7 @@ interface Methods {
   'host.procs': [ParamsOf['host.procs'], HostProcs]
   'host.ports': [ParamsOf['host.ports'], { ports: WorkspacePort[] }]
   'host.terms': [ParamsOf['host.terms'], { terms: WorkspaceTerm[] }]
-  // Ends a terminal for every client; one already gone is no error.
+  // Ends a terminal for every client; one already gone is no error, a busy one is (kind busy) unless force.
   'term.kill': [ParamsOf['term.kill'], {}]
   // on: this connection gets the load notification; hostd samples its load while one connection has it on.
   'host.load': [ParamsOf['host.load'], {}]
