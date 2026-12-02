@@ -8,8 +8,8 @@ import { join } from 'node:path'
 // test file (a factory: without --parallel the files share one module registry), so --parallel spreads the files.
 export function tuiHarness() {
   const home = mkdtempSync(join(tmpdir(), 'dd-tw-'))
-  const sock = `dd-tw-test-${process.pid}-${Math.random().toString(36).slice(2, 8)}`
-  const tmux = (...a: string[]) => Bun.spawnSync(['tmux', '-L', sock, ...a], { stdout: 'pipe', stderr: 'pipe' })
+  const sock = join(home, 's') // in home, not in the shared /tmp/tmux-UID: a dead server leaves its socket file there
+  const tmux = (...a: string[]) => Bun.spawnSync(['tmux', '-S', sock, ...a], { stdout: 'pipe', stderr: 'pipe' })
   const screen = () => tmux('capture-pane', '-p', '-t', 'tui').stdout.toString()
   afterAll(() => (tmux('kill-server'), rmSync(home, { recursive: true, force: true })))
   // A killed run skips afterAll, and the tmux server (a daemon) and its TUI would outlive it.
