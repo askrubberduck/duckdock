@@ -7,7 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { sh } from '../test-hostd.ts'
+import { sh, until } from '../test-hostd.ts'
 
 // PREFS is fixed when prefs.ts loads: run with other files in one process (no --parallel), this file goes to its own.
 if (Object.keys(require.cache).some((k) => k.endsWith('/client/prefs.ts'))) {
@@ -121,6 +121,18 @@ async function tests() {
     if (sub === 'kept') return ((box.before = undefined), ok(''))
     if (sub === 'disable --json') return ((box.on = false), st())
     if (sub === 'enable --json') return ((box.on = true), st())
+    if (/^(revoke|terminal|devices)/.test(sub)) {
+      if (box.fail > 0) return (box.fail--, { ok: false, out: 'ssh: box: timed out' })
+      const [op, id = '', v] = sub.split(' ')
+      const dir = await mkdtemp(join(home, 'box-'))
+      writeFileSync(join(dir, 'remote.db'), Buffer.from(box.devices, 'base64'))
+      const d = openDevices(dir)
+      const done = op === 'devices' || (op === 'revoke' ? d.revoke(id) : d.setTerm(id, v === 'on'))
+      const out = JSON.stringify(d.list())
+      d.close()
+      if (op !== 'devices') box.devices = readFileSync(join(dir, 'remote.db')).toString('base64')
+      return done ? ok(out) : { ok: false, out: `no device ${id}` }
+    }
     if (cmd.includes('"$t/p" remote trackers <')) return ok(JSON.stringify(box.trackers)) // check's trial
     return { ok: false, out: `unexpected: ${cmd}` }
   }
@@ -663,5 +675,59 @@ async function tests() {
       false,
     ])
     writePrefs({ remoteAt: null })
+  })
+
+  test('access taken away during a move ends at once where the panel was, and where it ends up', async () => {
+    const d = openDevices(conf)
+    const [a, b, c] = ['a', 'b', 'c'].map((n) => d.pair(d.issue(n), 'me@example.com')!.device) as [
+      string,
+      string,
+      string,
+    ]
+    d.setTerm(a, true)
+    d.close()
+    const terms = async () =>
+      (await p.list()).filter((x) => [a, b, c].includes(x.id)).map((x) => [x.id, !!x.term] as const)
+    const rows = (...r: [string, boolean][]) => expect.arrayContaining(r)
+    // A move stopped at box's status: a move to box has copied the devices by then.
+    const held = async (to: string) => {
+      const gate = Promise.withResolvers<void>(),
+        n = box.calls.length
+      Object.assign(box, { starts: false, hold: gate.promise })
+      const move = p.move(to)
+      await until(() => box.calls.slice(n).includes(`${PANEL} remote status --json`))
+      return { move, go: () => ((box.starts = true), (box.hold = undefined), gate.resolve()) }
+    }
+
+    const there = await held('box')
+    const changes = [p.setTerm(a, false), p.revoke(b), p.setTerm(c, true), p.setTerm(c, false)]
+    await until(async () => (await terms()).length === 2 && (await terms()).every(([, on]) => !on))
+    expect(readRemote().at).toBeUndefined() // still moving
+    there.go()
+    await Promise.all([there.move, ...changes])
+    expect(readRemote().at).toBe('box')
+    expect(await terms()).toEqual(rows([a, false], [c, false]))
+    expect(await terms()).toHaveLength(2)
+
+    // The old place unreachable: the new one still gets it.
+    await p.setTerm(a, true)
+    const back = await held('local')
+    box.fail = 1
+    const off = p.setTerm(a, false)
+    await until(() => box.fail === 0)
+    back.go()
+    await Promise.all([back.move, off])
+    expect(readRemote().at).toBeUndefined()
+    expect(await terms()).toEqual(rows([a, false]))
+
+    // There and back before the write's turn: the panel is where it was, with the devices from before the write.
+    await p.setTerm(a, true)
+    const round = await held('box')
+    const again = p.move('local')
+    const late = [p.setTerm(a, false), p.revoke(c)]
+    round.go()
+    await Promise.all([round.move, again, ...late])
+    expect(readRemote().at).toBeUndefined()
+    expect(await terms()).toEqual([[a, false]])
   })
 }
