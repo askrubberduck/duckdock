@@ -4,16 +4,12 @@
 // as a fenced block.
 import { type RefObject, useRef, useState } from 'react'
 
-import { freePaste, freeQuote, pasteTag, type Quotes, quotesOut, quoteTag } from '../client/quotes.ts'
+import { type Chip, type ChipBody, chipTag, nextChip, type Quotes, quotesOut } from '../client/quotes.ts'
 import { tn } from '../i18n/index.ts'
 import type { TextBox } from './chip-text.tsx'
 import { Icon } from './ui/icons.tsx'
 
-const hasLiveQuotes = (s: string, q?: Quotes) =>
-  !!q
-  && (q.added.some((x) => s.includes(quoteTag(x.n)))
-    || (q.pasted ?? []).some((x) => s.includes(pasteTag(x)))
-    || !!q.reply)
+const hasLiveQuotes = (s: string, q?: Quotes) => !!q && (q.chips.some((c) => s.includes(chipTag(c))) || !!q.reply)
 
 // Per chat key, as attachments are: a quote only ever goes with the chat it was added in.
 export function useQuotes(
@@ -24,45 +20,48 @@ export function useQuotes(
   readDraft: (key: string) => string = () => '',
 ) {
   const [all, setAll] = useState(new Map<string, Quotes>())
-  const mine = (k && all.get(k)) || { added: [] }
-  const live = mine.added.filter((q) => text.includes(quoteTag(q.n)))
-  const pasted = (mine.pasted ?? []).filter((p) => text.includes(pasteTag(p)))
+  const live = ((k && all.get(k)?.chips) || []).filter((c) => text.includes(chipTag(c)))
   const now = useRef({ k, text, all })
   now.current = { k, text, all }
-  const put = (to: string, f: (q: Quotes) => Quotes) => setAll((m) => new Map(m).set(to, f(m.get(to) ?? { added: [] })))
-  const focus = () => input.current?.focus()
+  // body as a chip of the composer's chat, its tag at the cursor
+  const put = (body: ChipBody) => {
+    const { k: to, text: was, all: m } = now.current
+    if (!to) return
+    const c: Chip = { ...body, n: nextChip(body.kind, m.get(to)?.chips ?? [], was) }
+    setAll((x) => {
+      const q = x.get(to) ?? { chips: [] }
+      return new Map(x).set(to, { ...q, chips: [...q.chips, c] })
+    })
+    return c
+  }
+  const insert = (to: string, c: Chip) =>
+    input.current ? input.current.insert(`${chipTag(c)} `) : append(to, `${chipTag(c)} `)
   return {
     add(s: string) {
-      const { k: to, text: was, all: m } = now.current
-      if (!to) return
-      const n = freeQuote(Math.max(0, ...(m.get(to)?.added ?? []).map((q) => q.n)) + 1, was)
-      put(to, (q) => ({ ...q, added: [...q.added, { n, text: s }] }))
-      focus()
-      if (input.current) input.current.insert(`${quoteTag(n)} `)
-      else append(to, `${quoteTag(n)} `)
+      const to = now.current.k,
+        c = put({ kind: 'quote', text: s })
+      if (!to || !c) return
+      input.current?.focus()
+      insert(to, c)
     },
     // a long paste (bigPaste) as its tag at the cursor
     paste(s: string) {
-      const { k: to, text: was, all: m } = now.current
-      if (!to) return
-      const p = { n: freePaste(Math.max(0, ...(m.get(to)?.pasted ?? []).map((x) => x.n)) + 1, was), text: s }
-      put(to, (q) => ({ ...q, pasted: [...(q.pasted ?? []), p] }))
-      if (input.current) input.current.insert(`${pasteTag(p)} `)
-      else append(to, `${pasteTag(p)} `)
+      const to = now.current.k,
+        c = put({ kind: 'paste', text: s })
+      if (to && c) insert(to, c)
     },
-    tags: [...live.map((q) => quoteTag(q.n)), ...pasted.map(pasteTag)],
-    byTag: (s: string) => live.find((q) => quoteTag(q.n) === s),
-    pasteByTag: (s: string) => pasted.find((p) => pasteTag(p) === s),
+    tags: live.map(chipTag),
+    byTag: (s: string) => live.find((c) => chipTag(c) === s),
     // the text that goes: each chip in place
-    out: (s: string) => quotesOut({ added: live, pasted }, s),
-    save: (): Quotes => ({ added: [...live], ...(pasted.length && { pasted: [...pasted] }) }),
+    out: (s: string) => quotesOut({ chips: live }, s),
+    save: (): Quotes => ({ chips: [...live] }),
     clear: (to = k) => to && setAll((m) => new Map([...m].filter(([x]) => x !== to))),
     restore: (q: Quotes, to = k) => {
       if (!to) return
       const draft = readDraft(to)
       setAll((m) => {
         if (hasLiveQuotes(draft, m.get(to))) return m
-        if (q.added.length || q.pasted?.length || q.reply) return new Map(m).set(to, q)
+        if (q.chips.length || q.reply) return new Map(m).set(to, q)
         if (!m.has(to)) return m
         const n = new Map(m)
         n.delete(to)
@@ -72,8 +71,24 @@ export function useQuotes(
   }
 }
 
+// A chip by its kind. on, flip: a sent paste's, shown open below it.
+export const ChipView = ({ chip, on, flip }: { chip: ChipBody; on?: boolean; flip?: () => void }) => {
+  switch (chip.kind) {
+    case 'quote':
+      return <QuoteChip text={chip.text} />
+    case 'paste':
+      return (
+        <PasteChip
+          text={chip.text}
+          on={on}
+          flip={flip}
+        />
+      )
+  }
+}
+
 // A quote as a chip: its first line; the whole on hover.
-export const QuoteChip = ({ text }: { text: string }) => (
+const QuoteChip = ({ text }: { text: string }) => (
   <span
     className="att-chip quote"
     title={text}
@@ -88,7 +103,7 @@ export const QuoteChip = ({ text }: { text: string }) => (
 )
 
 // A long paste as a chip: its line count; its first lines on hover. on: a sent one shown open below it.
-export const PasteChip = ({ text, on, flip }: { text: string; on?: boolean; flip?: () => void }) => (
+const PasteChip = ({ text, on, flip }: { text: string; on?: boolean; flip?: () => void }) => (
   <span
     className={`att-chip code${flip ? ' act' : ''}${on ? ' on' : ''}`}
     title={text.split('\n').slice(0, 5).join('\n')}

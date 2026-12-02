@@ -21,7 +21,7 @@ import {
 } from '../protocol.ts'
 import type { TextBox } from './chip-text.tsx'
 import type { PlanToggle } from './modals.tsx'
-import { PasteChip, QuoteChip } from './quote.tsx'
+import { ChipView } from './quote.tsx'
 import { macClipboard } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
@@ -600,24 +600,17 @@ export function MsgText({
             {segs.map((x, i) =>
               typeof x === 'string' ? (
                 <span key={i}>{x}</span>
-              ) : 'quote' in x ? (
+              ) : 'kind' in x ? (
                 <span
                   key={i}
                   className="quote-line"
                 >
-                  <QuoteChip text={x.quote} />
-                </span>
-              ) : 'paste' in x ? (
-                <span
-                  key={i}
-                  className="quote-line"
-                >
-                  <PasteChip
-                    text={x.paste}
+                  <ChipView
+                    chip={x}
                     on={open.has(i)}
                     flip={() => flip(i)}
                   />
-                  {open.has(i) && <pre className="log paste-body">{x.paste}</pre>}
+                  {x.kind === 'paste' && open.has(i) && <pre className="log paste-body">{x.text}</pre>}
                 </span>
               ) : (
                 sentChip(k, x, f, file, i)

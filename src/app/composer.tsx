@@ -4,7 +4,7 @@ import { AddMenu, AttChip, type useAttachments } from './attach.tsx'
 import { ChipText, type TextBox } from './chip-text.tsx'
 import { imeKey } from './keys.ts'
 import { PlanBadge, type PlanToggle } from './modals.tsx'
-import { PasteChip, QuoteChip, type useQuotes } from './quote.tsx'
+import { ChipView, type useQuotes } from './quote.tsx'
 import type { useSlash } from './slash.tsx'
 import { Icon } from './ui/icons.tsx'
 
@@ -76,10 +76,8 @@ export function Composer({
           marks={mode === 'shell' ? undefined : slash.marks} // a paired device's "!" line is a message: marked
           chip={(s) => {
             const a = att.byTag(s),
-              q = quotes.byTag(s),
-              p = quotes.pasteByTag(s)
-            if (q) return <QuoteChip text={q.text} />
-            if (p) return <PasteChip text={p.text} />
+              c = quotes.byTag(s)
+            if (c) return <ChipView chip={c} />
             return (
               a && (
                 <AttChip
