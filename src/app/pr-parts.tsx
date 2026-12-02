@@ -135,6 +135,7 @@ export type PrActs = {
   switchTo: (pr: PullRequest) => void
   newWs: (pr: PullRequest) => void
   openPr: (n: number) => void
+  confirm: Confirm
   diff: (o: { pr: PullRequest; path?: string; commit?: string }) => void // All changes: a file of the PR, or a commit
   fix?: (text: string) => Promise<unknown>
 }

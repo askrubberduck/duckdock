@@ -1,28 +1,23 @@
 /** @jsxImportSource react */
 // A PR in full, in the main area's PR tab (pr-page.tsx), as GitHub's PR page: the head (title edited in place, state,
-// branches), Overview (the merge box, the description, the activity with its comment box; reviewers, labels and the
+// branches, ⋯), Overview (the verdict, the description, the activity with its comment box; reviewers, labels and the
 // stack beside), Commits, Checks (each one's log), Files.
-import { useRef, useState, type ReactNode } from 'react'
+import { useState } from 'react'
 
 import { prRole, prState } from '../client/look.ts'
 import { prOf } from '../client/prs.ts'
 import { ago, notify, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import {
-  type Params,
-  type PrCheck,
-  type PrCommit,
-  type PrDetail,
-  type PullRequest,
-  type Workspace,
-} from '../protocol.ts'
+import { type Params, type PrCommit, type PrDetail, type PullRequest, type Workspace } from '../protocol.ts'
+import { prPageItems } from './items/pr.ts'
 import { links, Markdown } from './markdown.tsx'
 import { Activity, type Do, Write } from './pr-activity.tsx'
 import { Checks } from './pr-checks.tsx'
 import { PrAction, prMain, prVerdict, PR_ICON, Spin, StackMap, type PrActs, usePrView, viewSum } from './pr-parts.tsx'
 import { Err } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
+import { MenuButton } from './ui/menu.tsx'
 import { IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
 
 type Sub = 'overview' | 'commits' | 'checks' | 'files'
@@ -47,7 +42,7 @@ export function PrFull({
   acts: PrActs
 }) {
   const [sub, setSub] = useState<Sub>('overview')
-  const activity = useRef<HTMLElement>(null)
+  const [draft, setDraft] = useState('') // the comment box's text: Close sends it first
   const [v, err, again] = usePrView(client, host, ws.projectId, pr, tick, acts)
   // this workspace's PR: a file or a commit opens in All changes; another's on GitHub
   const held = !!prOf([pr], ws.branch, ws.createdAt)
@@ -57,6 +52,10 @@ export function PrFull({
     client.call(host, m, { project: ws.projectId, number: pr.number, ...p } as Params<typeof m>).then(
       () => (again(), acts.refresh(), true),
       (e: unknown) => (notifyError(e), false),
+    )
+  const closePr = () =>
+    (draft.trim() ? act('pr.comment', { body: draft }) : Promise.resolve(true)).then(
+      (ok) => ok && (setDraft(''), act('pr.close', {})),
     )
   const checks = v?.checks ?? []
   const sum = viewSum(pr, v)
@@ -70,6 +69,15 @@ export function PrFull({
         host={host}
         act={act}
         refresh={() => (again(), acts.refresh())}
+        close={() =>
+          acts.confirm(
+            [t('pr.closeConfirm', { n: pr.number, title: pr.title }), draft.trim() && t('pr.closeSends')]
+              .filter(Boolean)
+              .join(' '),
+            t('pr.close'),
+            closePr,
+          )
+        }
       />
       <div className="pr-subtabs">
         <Tabs>
@@ -100,8 +108,6 @@ export function PrFull({
               sum={sum}
               acts={acts}
               act={act}
-              go={setSub}
-              toActivity={() => activity.current?.scrollIntoView({ behavior: 'smooth' })}
             />
             <Body
               v={v}
@@ -113,7 +119,8 @@ export function PrFull({
               act={act}
               fix={acts.fix}
               openCommit={held ? openCommit : undefined}
-              at={activity}
+              text={draft}
+              setText={setDraft}
             />
           </div>
           <Side
@@ -179,19 +186,21 @@ export function PrFull({
   )
 }
 
-// The title (✎ edits it in place) and #N; the state, who merges what into what; GitHub and refresh.
+// The title (✎ edits it in place) and #N, ⋯ (prPageItems); the state, who merges what into what.
 function Head({
   pr,
   v,
   host,
   act,
   refresh,
+  close,
 }: {
   pr: PullRequest
   v: PrDetail | null
   host: string
   act: Do
   refresh: () => void
+  close: () => void
 }) {
   const [title, setTitle] = useState<string | null>(null)
   const shown = v?.title || pr.title // the view's: an edit shows before the list reads again
@@ -212,16 +221,14 @@ function Head({
             label={t('pr.editTitle')}
             onClick={() => setTitle(shown)}
           />
-          <IconButton
-            icon="arrowUpRight"
-            label={t('pr.openOnGh')}
-            onClick={() => links.git(pr.url, host)}
-          />
-          <IconButton
-            icon="refresh"
-            label={t('pr.refresh')}
-            onClick={refresh}
-          />
+          <MenuButton
+            className="x"
+            label={t('menu.more')}
+            items={() => prPageItems(st, { openGh: () => links.git(pr.url, host), refresh, close })}
+            first
+          >
+            <Icon name="more" />
+          </MenuButton>
         </div>
       ) : (
         <div className="pr-line">
@@ -263,8 +270,7 @@ function Head({
   )
 }
 
-// GitHub's merge box: the verdict and the main action (Update branch when the base moved on), then three cells: the
-// checks as a bar by state (opens Checks), the comments and the approvals.
+// The verdict and the main action (Update branch when the base moved on), in one row.
 function MergeBox({
   pr,
   ws,
@@ -272,8 +278,6 @@ function MergeBox({
   sum,
   acts,
   act,
-  go,
-  toActivity,
 }: {
   pr: PullRequest
   ws: Workspace
@@ -281,49 +285,9 @@ function MergeBox({
   sum: PullRequest['checks']
   acts: PrActs
   act: Do
-  go: (s: Sub) => void
-  toActivity: () => void
 }) {
-  const by = (s: PrCheck['state']) => v.checks.filter((c) => c.state === s).length
   const m = prMain({ ...pr, checks: sum }, ws),
-    [icon, role, words] = prVerdict(pr, m, sum, by('fail'))
-  const comments =
-      v.notes.filter((n) => n.kind === 'comment').length + v.threads.reduce((a, x) => a + x.comments.length, 0),
-    approvals = v.reviewers.filter((r) => r.state === 'approved').length
-  const meter = (parts: [string, number][]) => (
-    <div className="pr-meter">
-      {parts.some(([, n]) => n) ? (
-        parts.map(
-          ([k, n]) =>
-            n > 0 && (
-              <i
-                key={k}
-                className={k}
-                style={{ flex: n }}
-              />
-            ),
-        )
-      ) : (
-        <i className="none" />
-      )}
-    </div>
-  )
-  const cell = (label: string, n: number, bar: ReactNode, onClick: () => void) => (
-    <button
-      className="pr-cell"
-      onClick={onClick}
-    >
-      <span className="pr-line">
-        <b className="grow">{label}</b>
-        {n > 0 && <span className="dim small">{n}</span>}
-        <Icon
-          name="chevronRight"
-          size={12}
-        />
-      </span>
-      {bar}
-    </button>
-  )
+    [icon, role, words] = prVerdict(pr, m, sum, v.checks.filter((c) => c.state === 'fail').length)
   return (
     <div className="pr-merge">
       <div className="pr-line">
@@ -352,20 +316,6 @@ function MergeBox({
           sum={sum}
           acts={acts}
         />
-      </div>
-      <div className="pr-cells">
-        {cell(
-          t('pr.checks'),
-          v.checks.length,
-          meter([
-            ['ok', by('pass') + by('skipped')],
-            ['run', by('pending')],
-            ['err', by('fail')],
-          ]),
-          () => go('checks'),
-        )}
-        {cell(t('pr.comments'), comments, meter([['dim', comments]]), toActivity)}
-        {cell(t('pr.approvals'), approvals, meter([['ok', approvals]]), toActivity)}
       </div>
     </div>
   )
@@ -398,6 +348,7 @@ function Body({ v, act }: { v: PrDetail; act: Do }) {
           send={() => act('pr.edit', { body: text }).then((ok) => ok && setText(null))}
           cancel={() => setText(null)}
           label={t('pr.saveBody')}
+          name={t('pr.editBody')}
           empty
         />
       )}
@@ -450,21 +401,22 @@ function Side({
           </div>
         ))}
       </section>
-      <section>
-        <h4 className="dim">{t('pr.labels')}</h4>
-        {v.labels.length === 0 && <span className="dim">{t('pr.noLabels')}</span>}
-        <div className="pr-labels">
-          {v.labels.map((l) => (
-            <span
-              key={l.name}
-              className="pr-label"
-              style={{ color: `#${l.color}` }}
-            >
-              {l.name}
-            </span>
-          ))}
-        </div>
-      </section>
+      {v.labels.length > 0 && (
+        <section>
+          <h4 className="dim">{t('pr.labels')}</h4>
+          <div className="pr-labels">
+            {v.labels.map((l) => (
+              <span
+                key={l.name}
+                className="pr-label"
+                style={{ color: `#${l.color}` }}
+              >
+                {l.name}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
       {stack && (
         <StackMap
           host={host}

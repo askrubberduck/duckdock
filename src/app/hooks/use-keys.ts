@@ -121,7 +121,11 @@ export function useAppKeys(
         if (o) return (e.preventDefault(), o.click())
       }
       if (e.key === 'F2' && !editable && !cmd('rename').off) return (e.preventDefault(), cmd('rename').run())
-      if (e.key === 'Escape' && view !== 'chat' && !(view === 'changes' && editable)) return toChat() // a comment box's Esc is its own
+      // a comment box's Esc is its own; so is a field's and an open comment box's in the PR tab
+      const own =
+        (view === 'changes' && editable)
+        || t.closest?.('.pr-page :is(input, textarea:not(.folded *), .pr-write:not(.folded))')
+      if (e.key === 'Escape' && view !== 'chat') return own ? undefined : toChat()
       if (e.key === 'Escape' && compose && cur) return setCompose(false)
       if (mod && e.altKey && e.key === 'ArrowDown') return (nextWaiting(), e.preventDefault())
       if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {

@@ -1,6 +1,7 @@
 // A PR stack row's ⋯ menu (pr-parts.tsx StackMap): open it in a tab, a new workspace on it, this workspace switched
 // to it (switchPr asks first), GitHub. held: a workspace has it (this one, or another, which the row's button opens).
 // Held or merged: no new workspace and no switch.
+import type { prState } from '../../client/look.ts'
 import { holderOf } from '../../client/prs.ts'
 import { wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -51,6 +52,30 @@ export const stackItems = ({ pr, stack, ws, others }: StackModel, a: StackAction
   }),
   null,
   { label: stack[0]!.base, disabled: true },
+]
+
+// The PR tab's ⋯ (pr-full.tsx Head): GitHub, refresh; an open PR or a draft: close it.
+type PageActions = { openGh: () => void; refresh: () => void; close: () => void }
+export const prPageItems = (state: ReturnType<typeof prState>, a: PageActions): MenuItems => [
+  { label: t('pr.openOnGh'), act: a.openGh },
+  { label: t('pr.refresh'), act: a.refresh },
+  ...(state === 'open' || state === 'draft' ? [null, { label: t('pr.close'), danger: true, act: a.close }] : []),
+]
+
+// The activity's filter menu (pr-activity.tsx Activity): what it shows (open: the unresolved threads' count) and its order.
+export type ActivityFilter = 'all' | 'open' | 'mine'
+type ActivityModel = { filter: ActivityFilter; open: number; oldest: boolean }
+type ActivityActions = { show: (f: ActivityFilter) => void; order: (oldest: boolean) => void }
+export const activityItems = ({ filter, open, oldest }: ActivityModel, a: ActivityActions): MenuItems => [
+  ...(['all', 'open', 'mine'] as const).map((f) => ({
+    label: t(`pr.filter.${f}`),
+    aside: f === 'open' && open ? `${open}` : undefined,
+    checked: f === filter,
+    act: () => a.show(f),
+  })),
+  null,
+  { label: t('pr.newest'), checked: !oldest, act: () => a.order(false) },
+  { label: t('pr.oldest'), checked: oldest, act: () => a.order(true) },
 ]
 
 // A PR comment's ⋯ (pr-activity.tsx Activity): quote it in a reply; one of the viewer's own: edit and delete it.

@@ -1,14 +1,15 @@
 /** @jsxImportSource react */
 // The PR tab's activity (pr-full.tsx): comments, reviews, review threads and pushed commits, with the comment box; Write,
 // the Markdown box of each PR edit.
-import { useState, type ReactNode, type RefObject } from 'react'
+import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
-import { prState } from '../client/look.ts'
 import { prLineThread } from '../client/pr-threads.ts'
 import { ago, notify, notifyError } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Params, PrCommit, PrDetail, PrNote, PrThread, PullRequest } from '../protocol.ts'
-import { prNoteItems } from './items/pr.ts'
+import { activityItems, type ActivityFilter, prNoteItems } from './items/pr.ts'
+import { imeKey } from './keys.ts'
 import { Markdown } from './markdown.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { LineThreadCard } from './threads.tsx'
@@ -35,39 +36,76 @@ export function Write({
   send,
   cancel,
   label,
-  extra,
   placeholder,
+  name,
   empty,
+  fold,
 }: {
   text: string
   set: (s: string) => void
   send: () => unknown
   cancel?: () => void
   label: string
-  extra?: ReactNode
   placeholder?: string
+  name?: string // the text box's, for a screen reader; none: the placeholder
   empty?: boolean // sends an empty text too (the description)
+  fold?: boolean // one line until it has the focus or text
 }) {
   const [mode, setMode] = useState<'write' | 'preview'>('write')
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const area = useRef<HTMLTextAreaElement>(null)
+  const folded = fold && !open && !text
+  const shut = () => setOpen(false)
+  const submit = async () => {
+    await send()
+    shut()
+  }
   return (
-    <div className="pr-write">
-      <Seg
-        value={mode}
-        onChange={setMode}
-        options={[
-          { value: 'write', label: t('pr.write') },
-          { value: 'preview', label: t('pr.preview') },
-        ]}
-      />
-      {mode === 'write' ? (
+    <div
+      ref={box}
+      className={folded ? 'pr-write folded' : 'pr-write'}
+      tabIndex={fold ? -1 : undefined} // WebKit gives a pressed button no focus: the box takes it, and stays open
+      onFocus={() => (setOpen(true), folded && setMode('write'))}
+      onBlur={(e) => {
+        if (!fold || box.current?.contains(e.relatedTarget)) return
+        const left = () => setTimeout(() => !box.current?.contains(document.activeElement) && shut())
+        // a press elsewhere: fold after its click, else the content moves from under the pointer
+        if (document.querySelector(':active')) window.addEventListener('mouseup', left, { once: true })
+        else left()
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || imeKey(e.nativeEvent)) return
+        if (cancel) return cancel()
+        if (!fold || folded || text) return
+        flushSync(() => setMode('write'))
+        area.current?.focus()
+        shut()
+      }}
+    >
+      {!folded && (
+        <Seg
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'write', label: t('pr.write') },
+            { value: 'preview', label: t('pr.preview') },
+          ]}
+        />
+      )}
+      {folded || mode === 'write' ? (
         <textarea
+          ref={area}
           value={text}
           placeholder={placeholder}
-          onChange={(e) => set(e.target.value)}
+          aria-label={name ?? placeholder}
+          rows={folded ? 1 : undefined}
+          onClick={() => setOpen(true)} // folded by Esc, it keeps the focus
+          onChange={(e) => (setOpen(true), set(e.target.value))}
           onKeyDown={(e) =>
-            e.key === 'Enter' && (e.metaKey || e.ctrlKey)
-              ? (e.preventDefault(), (empty || text.trim()) && send())
-              : e.key === 'Escape' && cancel?.()
+            e.key === 'Enter'
+            && (e.metaKey || e.ctrlKey)
+            && (e.preventDefault(), (empty || text.trim()) && void submit())
           }
         />
       ) : (
@@ -75,31 +113,32 @@ export function Write({
           {text.trim() ? <Markdown text={text} /> : <span className="dim">{t('pr.nothing')}</span>}
         </div>
       )}
-      <div className="pr-line">
-        <span className="dim small grow">{t('pr.markdown')}</span>
-        {extra}
-        {cancel && (
+      {!folded && (
+        <div className="pr-line">
+          <span className="dim small grow">{t('pr.markdown')}</span>
+          {cancel && (
+            <button
+              className="sm"
+              onClick={cancel}
+            >
+              {t('common.cancel')}
+            </button>
+          )}
           <button
-            className="sm"
-            onClick={cancel}
+            className="sm primary"
+            disabled={!empty && !text.trim()}
+            onClick={() => void submit()}
           >
-            {t('common.cancel')}
+            {label}
           </button>
-        )}
-        <button
-          className="sm primary"
-          disabled={!empty && !text.trim()}
-          onClick={send}
-        >
-          {label}
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   )
 }
 
 // The activity: comments, reviews, review threads and pushed commits, newest first unless the human chose oldest;
-// All, Unresolved (open threads) or Mine; the comment box over it.
+// All, Unresolved (open threads) or Mine (activityItems); the comment box over it.
 type Ev =
   | { k: 'note'; at: string; n: PrNote }
   | { k: 'thread'; at: string; x: PrThread }
@@ -124,18 +163,19 @@ export function Activity({
   act,
   fix,
   openCommit,
-  at,
+  text,
+  setText,
 }: {
   pr: PullRequest
   v: PrDetail
   act: Do
   fix?: (text: string) => Promise<unknown>
   openCommit?: (sha: string) => void // this workspace's PR: a commit row opens its diff
-  at: RefObject<HTMLElement | null>
+  text: string // the comment box's
+  setText: (s: string) => void
 }) {
-  const [filter, setFilter] = useState<'all' | 'open' | 'mine'>('all')
+  const [filter, setFilter] = useState<ActivityFilter>('all')
   const [oldest, setOldest] = useState(!!prefs().prOldest)
-  const [text, setText] = useState('')
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const mine = (who: string) => who === v.viewer
   const shown = events(v).filter((e) =>
@@ -148,32 +188,26 @@ export function Activity({
   if (!oldest) shown.reverse()
   const toAgent = fix && ((s: string) => void fix(s).then(() => notify(t('pr.sentToAgent'), 'ok'), notifyError))
   const open = v.threads.filter((x) => !x.resolved).length
-  const st = prState(pr)
   return (
-    <section
-      className="pr-activity"
-      ref={at}
-    >
+    <section className="pr-activity">
       <div className="pr-line">
-        <h4 className="grow">{t('pr.activity')}</h4>
-        <Seg
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: 'all', label: t('pr.filter.all') },
-            { value: 'open', label: open ? `${t('pr.filter.open')} ${open}` : t('pr.filter.open') },
-            { value: 'mine', label: t('pr.filter.mine') },
-          ]}
-        />
+        <h4 className="grow">
+          {t('pr.activity')}
+          {open > 0 && <span className="dim small"> · {t('pr.unresolved', { n: open })}</span>}
+        </h4>
         <MenuButton
-          className="x"
-          label={t('pr.order')}
-          items={() => [
-            { label: t('pr.newest'), act: () => (setOldest(false), setPrefs({ prOldest: false })), checked: !oldest },
-            { label: t('pr.oldest'), act: () => (setOldest(true), setPrefs({ prOldest: true })), checked: oldest },
-          ]}
+          className={filter === 'all' ? 'x' : 'x on'}
+          label={filter === 'all' ? t('pr.filter') : `${t('pr.filter')}: ${t(`pr.filter.${filter}`)}`}
+          items={() =>
+            activityItems(
+              { filter, open, oldest },
+              { show: setFilter, order: (o) => (setOldest(o), setPrefs({ prOldest: o })) },
+            )
+          }
+          first
         >
-          <Icon name={oldest ? 'arrowUp' : 'arrowDown'} />
+          <Icon name="listFilter" />
+          {filter !== 'all' && <span className="small">{t(`pr.filter.${filter}`)}</span>}
         </MenuButton>
       </div>
       <Write
@@ -182,20 +216,7 @@ export function Activity({
         placeholder={t('pr.commentHint')}
         label={t('pr.comment')}
         send={() => act('pr.comment', { body: text }).then((ok) => ok && setText(''))}
-        extra={
-          (st === 'open' || st === 'draft') && (
-            <button
-              className="sm"
-              onClick={() =>
-                void (text.trim() ? act('pr.comment', { body: text }) : Promise.resolve(true)).then(
-                  (ok) => ok && (setText(''), act('pr.close', {})),
-                )
-              }
-            >
-              {t('pr.close')}
-            </button>
-          )
-        }
+        fold
       />
       {shown.length === 0 && <div className="dim small">{t('pr.noActivity')}</div>}
       <div className="pr-events">
@@ -293,6 +314,7 @@ export function Activity({
                   text={editing.text}
                   set={(s) => setEditing({ id: e.n.id, text: s })}
                   label={t('common.save')}
+                  name={t('pr.editNote')}
                   send={() =>
                     act('pr.noteEdit', { id: e.n.id, body: editing.text }).then((ok) => ok && setEditing(null))
                   }
