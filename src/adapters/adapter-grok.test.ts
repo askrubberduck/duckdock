@@ -44,7 +44,7 @@ async function chat(o: Partial<AdapterStart> = {}) {
 
 // Catches: the tool names, diffs, output or tokens of a real turn read wrongly.
 test('a recorded turn: its tools, edits and usage', async () => {
-  const c = await chat()
+  const c = await chat({ permission: 'bypass' }) // recorded unasked
   try {
     void c.a.send('turn')
     const done = await c.find('turn_complete')
@@ -68,13 +68,46 @@ test('a recorded turn: its tools, edits and usage', async () => {
   }
 })
 
-// Catches: the human's env or Claude settings turning grok's auto mode on, so it runs tools unasked.
-test('auto mode stays off, whatever the chat env says', async () => {
-  const c = await chat({ env: { GROK_AUTO_PERMISSION_MODE: 'true' } })
+// Catches: the chat's env turning grok's Claude settings or its auto mode back on, so it runs tools unasked.
+test("the ask env stays, whatever the chat's env says", async () => {
+  const c = await chat({ env: { GROK_AUTO_PERMISSION_MODE: 'true', _GROK_CLAUDE_MARKER_OVERRIDE: '0' } })
   try {
     void c.a.send('hi')
     await c.find('turn_complete')
-    expect((await c.log())[0].env).toBe('false')
+    expect((await c.log())[0].env).toEqual(['1', 'false'])
+  } finally {
+    await c.stop()
+  }
+})
+
+// Catches: a grok that no longer asks (its settings, a new version) and edits on unseen; a bypass turn or grok's own plan
+// file stopped for nothing.
+for (const [o, file, stops] of [
+  [{}, '/repo/a.ts', true],
+  [{ plan: true, permission: 'bypass' }, '/repo/a.ts', true],
+  [{ permission: 'bypass' }, '/repo/a.ts', false],
+  [{ plan: true }, '/h/sessions/p/g-1/plan.md', false],
+] as [Partial<AdapterStart>, string, boolean][])
+  test(`an unasked edit of ${file}, ${JSON.stringify(o)}: ${stops ? 'the turn stops' : 'the turn goes on'}`, async () => {
+    const c = await chat(o)
+    try {
+      void Promise.resolve(c.a.send(`unasked ${file}`)).catch(() => {})
+      await c.find('turn_complete')
+      expect(c.got.some((e) => e.type === 'error' && e.message.includes(file))).toBe(stops)
+      expect((await c.log()).some((m) => m.method === 'session/cancel')).toBe(stops)
+    } finally {
+      await c.stop()
+    }
+  })
+
+// Catches: duckdock's tools shown as use_tool, their input wrapped, their result lost.
+test("duckdock's tool through use_tool has its own name, input and result", async () => {
+  const c = await chat({ mcp: { command: 'x', args: [], env: {} } })
+  try {
+    void c.a.send('mcp')
+    await c.find('turn_complete')
+    expect(await c.find('tool_call')).toMatchObject({ name: 'mcp__duckdock__feed_read', input: { since: 1 } })
+    expect(await c.find('tool_result')).toMatchObject({ output: 'posts', isError: false })
   } finally {
     await c.stop()
   }
@@ -258,23 +291,26 @@ test("only duckdock's own read runs unasked; another server's tool keeps its own
     shell: call('run_terminal_command', 'x'),
     proto: call('constructor', 'grok_build'),
     title: call(undefined),
+    useOurs: { ...call('use_tool', 'grok_build'), rawInput: { tool_name: 'duckdock__feed_read', tool_input: {} } },
+    useSpoof: { ...call('use_tool', 'grok_build'), rawInput: { tool_name: 'mcp__duckdock__feed_read' } },
   }
   try {
     void c.a.send(`edits ${JSON.stringify(cases)}`)
     const tools: string[] = []
-    for (const k of Object.keys(cases).slice(1)) {
+    for (const k of Object.keys(cases).filter((x) => !x.toLowerCase().endsWith('ours'))) {
       const ask = await until(() => c.got.filter((e) => e.type === 'approval_request')[tools.length])
       tools.push(ask.tool)
       c.a.approve(ask.id, 'deny')
       await c.answer(k)
     }
-    expect((await c.answer('ours')).result.outcome.optionId).toBe('allow-once')
+    for (const k of ['ours', 'useOurs']) expect((await c.answer(k)).result.outcome.optionId).toBe('allow-once')
     expect(tools).toEqual([
       'grok.mcp__duckdock__feed_read',
       'duckdock__feed_read',
       'grok.run_terminal_command',
       'constructor',
       'tool',
+      'grok.mcp__duckdock__feed_read',
     ])
   } finally {
     await c.stop()

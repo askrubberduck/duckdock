@@ -563,6 +563,7 @@ const acpToolCall = obj({
   kind: s.nullish(),
   status: s.nullish(),
   rawInput: z.unknown().optional(),
+  rawOutput: z.unknown().optional(), // grok's own shape (grokResult.output)
   locations: list(obj({ path: s, line: n.nullish() })).nullish(),
   content: list(
     obj({
@@ -623,6 +624,12 @@ export type AcpPromptResult = z.infer<typeof acpResult.prompt>
 // grok's own: what its requests beyond ACP carry (x.ai/exit_plan_mode, x.ai/ask_user_question), what initialize lists (its
 // models) and its files.
 export const grokResult = {
+  useTool: obj({ tool_name: s, tool_input: z.unknown().optional() }), // its use_tool's input: an MCP tool's call
+  // a result that comes with no content: an MCP tool's, a listing
+  output: obj({
+    output: obj({ OkayOutput: z.unknown().optional() }).nullish(),
+    Content: obj({ content: s }).nullish(),
+  }),
   exitPlan: obj({ toolCallId: s, planContent: s.nullish() }),
   questions: obj({
     toolCallId: s,

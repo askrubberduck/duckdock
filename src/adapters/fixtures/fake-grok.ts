@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 const log = (m: unknown) =>
   process.env.FAKE_GROK_LOG && appendFileSync(process.env.FAKE_GROK_LOG, JSON.stringify(m) + '\n')
-log({ env: process.env.GROK_AUTO_PERMISSION_MODE, argv: process.argv.slice(2) })
+log({ env: [process.env._GROK_CLAUDE_MARKER_OVERRIDE, process.env.GROK_AUTO_PERMISSION_MODE], argv: process.argv.slice(2) })
 const out = (m: object) => console.log(JSON.stringify({ jsonrpc: '2.0', ...m }))
 const update = (u: object) => out({ method: 'session/update', params: { sessionId: 'g-1', update: u } })
 const answers = new Map<number | string, (r: any) => void>()
@@ -93,11 +93,29 @@ async function prompt(id: number, text: string) {
   if (text === 'plan' || text === 'plan-only' || text === 'plan-empty') {
     if (text === 'plan') await edit('write', { locations: [{ path: PLAN }], rawInput: { file_path: PLAN } })
     const planContent = text === 'plan-empty' ? '' : '# Plan'
-    await ask('exit', '_x.ai/exit_plan_mode', { toolCallId: 'c-exit', planContent })
+    await ask('exit', '_x.ai/exit_plan_mode', { toolCallId: 'c-exit', planContent }).then(
+      (r) => r.outcome === 'approved' && update({ sessionUpdate: 'current_mode_update', currentModeId: 'default' }),
+    )
     return end(id)
   }
   if (text.startsWith('edits ')) {
     for (const [k, c] of Object.entries(JSON.parse(text.slice(6)))) await edit(k, c as object)
+    return end(id)
+  }
+  if (text.startsWith('unasked ')) {
+    const path = text.slice(8)
+    const call = { toolCallId: 'u', kind: 'edit', title: 'Edit', locations: [{ path }], rawInput: { file_path: path } }
+    update({ sessionUpdate: 'tool_call', ...call, _meta: tool('write') })
+    const content = [{ type: 'diff', path, oldText: 'a', newText: 'b' }]
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'u', status: 'completed', content })
+    const stopped = await Promise.race([new Promise((r) => (cancel = () => r(true))), Bun.sleep(400)])
+    return end(id, stopped ? 'cancelled' : 'end_turn')
+  }
+  if (text === 'mcp') {
+    const call = { toolCallId: 'x', title: 'use_tool', rawInput: { tool_name: 'duckdock__feed_read', tool_input: { since: 1 } } }
+    update({ sessionUpdate: 'tool_call', ...call, _meta: tool('use_tool') })
+    const rawOutput = { type: 'MCP', tool_name: 'feed_read', server_name: 'duckdock', output: { OkayOutput: 'posts' } }
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'x', status: 'completed', rawOutput })
     return end(id)
   }
   if (text === 'twice') {

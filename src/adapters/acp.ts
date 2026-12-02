@@ -89,6 +89,7 @@ export function mapAcpUpdate(
   label: string,
   name: (c: Omit<AcpToolCall, 'sessionUpdate'>) => string,
   onDone?: (u: AcpToolCall) => void,
+  own: Pick<AcpHooks, 'toolInput' | 'toolOutput'> = {},
 ): AdapterEvent[] {
   if (!ACP_UPDATES.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) return []
   const u = parse(acpUpdateParams, params, `${label} session/update`).update
@@ -132,7 +133,7 @@ export function mapAcpUpdate(
       type: 'tool_call',
       id,
       name: tool,
-      input: u.rawInput ?? {},
+      input: own.toolInput?.(u) ?? u.rawInput ?? {},
       kind: kindOf(tool),
       ...(locations.length && { locations }),
     })
@@ -153,7 +154,8 @@ export function mapAcpUpdate(
   st.tools.delete(id)
   const isError = u.status === 'failed'
   if (!isError) onDone?.(u)
-  return [...out, { type: 'tool_result', id, output, isError, ...(!isError && capDiff(diffOf(u))) }]
+  const text = output || own.toolOutput?.(u) || ''
+  return [...out, { type: 'tool_result', id, output: text, isError, ...(!isError && capDiff(diffOf(u))) }]
 }
 
 // A turn's prompt blocks: text (if non-empty, or when there are no images), then ACP image blocks (base64).
@@ -193,7 +195,9 @@ export interface AcpAsk {
 // its plan proposals; quota: its text that ends a turn out of quota; limitReset: when a limit with no reset of its own
 // ends (null: unknown); env: over the chat's own; planEdits: its plan is a file that it edits, so plan mode asks the human for each edit, bypass or not (else it refuses
 // them); request:
-// answers its request beyond ACP (true: one of its); initialized: reads initialize's result; usage: a prompt result's model, usage and context, where they
+// answers its request beyond ACP (true: one of its); initialized: reads initialize's result;
+// asksEdits: an edit that ran unasked in a chat that asks stops the turn (ownFile: but of its own file in plan mode);
+// toolInput, toolOutput: a call's, where they are not ACP's; usage: a prompt result's model, usage and context, where they
 // are not ACP's.
 export interface AcpHooks {
   name: string
@@ -210,6 +214,10 @@ export interface AcpHooks {
   planEdits?: true
   request?: (method: string, params: unknown, ask: AcpAsk, reply: (result: object) => void) => true | void
   initialized?: (result: unknown) => void
+  asksEdits?: true
+  toolInput?: (c: Omit<AcpToolCall, 'sessionUpdate'>) => unknown
+  toolOutput?: (c: Omit<AcpToolCall, 'sessionUpdate'>) => string | undefined
+  ownFile?: (path: string, sessionId: string) => boolean
   usage?: (result: AcpPromptResult) => { model?: string; usage?: TurnUsage[]; context?: ContextUsage }
 }
 
@@ -265,12 +273,27 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     if (!plan || opts.readOnly || (u.kind !== 'edit' && kindOf(nameOf(u)) !== 'edit')) return
     notes.note(u)
   }
+  // The agent's own settings may let it edit unasked: the first such edit is done, the turn stops there.
+  const edits = new Map<string, string[]>(), // the edit calls shown: the files each names
+    asksOf = new Set<string>() // the calls it asked for
+  function checkEdit(e: AdapterEvent) {
+    if (!h.asksEdits || (opts.permission === 'bypass' && !plan)) return
+    if (e.type === 'tool_call' && e.kind === 'edit') edits.set(e.id, e.locations?.map((l) => l.path) ?? [])
+    if (e.type !== 'tool_result') return
+    const files = [...new Set([...(edits.get(e.id) ?? []), ...(e.diff ?? []).map((d) => d.path)])]
+    const unasked = (edits.has(e.id) || !!e.diff?.length) && !asksOf.has(e.id) && !e.isError
+    edits.delete(e.id)
+    asksOf.delete(e.id)
+    if (!unasked || (plan && files.length && files.every((f) => h.ownFile?.(f, sessionId)))) return
+    opts.emit(fail(`edited ${files.join(', ') || 'a file'} without asking, so duckdock stopped the turn`))
+    void adapter.interrupt()
+  }
   function onUpdate(params: unknown) {
     // The prompt's receipt: its turn's first update (an agent echoes the prompt first), not one a set_* left behind.
     if (TURN.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) received()
     let es: AdapterEvent[]
     try {
-      es = mapAcpUpdate(params, st, h.label, nameOf, notePlan)
+      es = mapAcpUpdate(params, st, h.label, nameOf, notePlan, h)
     } catch (e) {
       return opts.emit(fail((e as Error).message))
     }
@@ -285,6 +308,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
         if (!plan) planOff()
       }
       opts.emit(e)
+      checkEdit(e)
     }
   }
   function onPermission(id: number | string, params: unknown) {
@@ -301,6 +325,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
           ?? r.options.find((x) => x.kind.startsWith(allow ? 'allow' : 'reject')))
       write({ id, result: { outcome: o ? { outcome: 'selected', optionId: o.optionId } : { outcome: 'cancelled' } } })
     }
+    asksOf.add(r.toolCall.toolCallId)
     if (cancelling || stopped) return reply(null) // the interrupted prompt's last asks
     // a read-only chat allows duckdock's reads alone; plan mode refuses edits; bypass allows the rest.
     const editTool =
@@ -314,7 +339,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     const human = plan && editTool
     if (opts.permission === 'bypass' && !human) return reply('allow')
     asks.set(aid, reply)
-    const input = r.toolCall.rawInput ?? {}
+    const input = h.toolInput?.(r.toolCall) ?? r.toolCall.rawInput ?? {}
     if (!human) return opts.emit({ type: 'approval_request', id: aid, tool, input })
     // every file the call names, as the agent words it: its input may name one, its diff another
     const diffs = (r.toolCall.content ?? []).flatMap((x) => (x.type === 'diff' && x.path ? [x.path] : []))
@@ -340,8 +365,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
           plan = false
           planOff()
         }
-        done({ allow, ...(message && { message }) })
-        if (allow) opts.emit({ type: 'plan', on: false })
+        done({ allow, ...(message && { message }) }) // the agent says its new mode
       })
       opts.emit({ type: 'approval_request', id: aid, tool: 'ExitPlanMode', input: { plan: text } })
     },
@@ -459,7 +483,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     st.tools.clear()
   }
   const dropProposal = () => (notes.proposal = undefined)
-  return {
+  const adapter: Adapter = {
     get agentSessionId() {
       return sessionId || null
     },
@@ -601,4 +625,5 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       await exitOf(p)
     },
   }
+  return adapter
 }

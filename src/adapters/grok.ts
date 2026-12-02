@@ -12,9 +12,11 @@ import { grokUsage } from './turn-usage.ts'
 // --no-leader: its own process per chat, whatever the human's config says.
 const argv = (binary?: string) => [binary ?? 'grok', 'agent', '--no-leader', 'stdio']
 
-// Auto mode has a model of grok's own allow calls unasked, and the human's ~/.claude/settings.json can turn it on: an ask
-// chat's asks go to the human.
-const ASK_ENV = { GROK_AUTO_PERMISSION_MODE: 'false' }
+// An ask chat's asks go to the human. grok also reads ~/.claude/settings.json, and its defaultMode auto there has a model
+// of grok's own allow calls unasked; _meta, its CLI flags and GROK_CONFIG undo none of it (tried, 1.0.97). The marker says
+// those settings were imported, so grok reads none of them, their deny rules included. It is grok's own test switch: a
+// version without it edits unasked again, which asksEdits stops. GROK_AUTO_PERMISSION_MODE: auto mode by its own config.
+const ASK_ENV = { _GROK_CLAUDE_MARKER_OVERRIDE: '1', GROK_AUTO_PERMISSION_MODE: 'false' }
 
 // Its tools by the names the clients and hostd know. An MCP tool is <server>__<tool>: a server of ours goes out as
 // claude's mcp__<server>__<tool>; another server's keeps grok's name.
@@ -28,12 +30,25 @@ const TOOLS: Record<string, string> = {
   todo_write: 'TodoWrite',
   spawn_subagent: 'Task',
 }
+// An MCP tool is called through the built-in use_tool, whose input names it.
+const useTool = (c: Omit<AcpToolCall, 'sessionUpdate'>) => {
+  const t = c._meta?.['x.ai/tool']
+  return t?.namespace === 'grok_build' && t.name === 'use_tool'
+    ? parse(grokResult.useTool, c.rawInput, 'grok use_tool')
+    : undefined
+}
+function toolOutput(c: Omit<AcpToolCall, 'sessionUpdate'>) {
+  const r = grokResult.output.safeParse(c.rawOutput).data,
+    out = r?.output?.OkayOutput
+  return r?.Content?.content ?? (typeof out === 'string' ? out : out === undefined ? undefined : JSON.stringify(out))
+}
 function grokTool(c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState) {
   const t = c._meta?.['x.ai/tool'],
-    n = t?.name
-  if (!n) return 'tool' // a title is free text: never a tool's name
-  if (t.namespace !== 'grok_build' && st.servers.some((x) => n.startsWith(`${x}__`))) return `mcp__${n}`
-  if (t.namespace === 'grok_build') return Object.hasOwn(TOOLS, n) ? TOOLS[n]! : n
+    mcp = useTool(c),
+    n = mcp?.tool_name ?? t?.name
+  if (!n || !t) return 'tool' // a title is free text: never a tool's name
+  if ((mcp || t.namespace !== 'grok_build') && st.servers.some((x) => n.startsWith(`${x}__`))) return `mcp__${n}`
+  if (!mcp && t.namespace === 'grok_build') return Object.hasOwn(TOOLS, n) ? TOOLS[n]! : n
   // another server's: never a name like ours or a built-in tool's
   return n.startsWith('mcp__') || !n.includes('__') ? `grok.${n}` : n
 }
@@ -104,6 +119,11 @@ export const grok: AdapterFactory = (opts: AdapterStart) => {
     effort: 'reasoning_effort',
     modes: { plan: 'plan', work: 'default' },
     planEdits: true,
+    asksEdits: true,
+    // grok writes its plan file unasked: plan.md in its session's dir
+    ownFile: (f, id) => !!id && f.endsWith(`/${id}/plan.md`),
+    toolInput: (c) => useTool(c)?.tool_input,
+    toolOutput,
     request,
     initialized: (r) => {
       windows = windowsOf(parse(grokResult.initialize, r, 'grok initialize'))
