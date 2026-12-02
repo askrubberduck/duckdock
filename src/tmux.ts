@@ -5,9 +5,27 @@ import { asWorkspaceId } from './ids.ts'
 import type { WorkspaceId } from './protocol.ts'
 
 const TMUX = ['tmux', '-L', 'duckdock']
+// What tmux says when a terminal is not there: no such session, or no server of ours (none started, or it ended with its
+// last session). The one rule: hostd's list and kill, serve's clients and tmuxHas below all read it. Anything else it
+// says is a failure, and tells nothing of the terminal. Each: its parts in order, a path between them.
+export const GONE = [
+  ["can't find session"],
+  ['no sessions'],
+  ['no server running'],
+  ['error connecting to ', '(No such file or directory)'],
+  ['error connecting to ', '(Connection refused)'],
+]
+export const termGone = (said: string) =>
+  GONE.some(([a, b = '']) => said.includes(b, said.indexOf(a!)) && said.includes(a!))
+const NO_TMUX = 127 // the shell's: no such command
+// A host without tmux has no terminals; a start there fails and says so.
+export const noTerms = (code: number | null, said: string) => code === NO_TMUX || termGone(said)
 // Exit 0: it runs. 1: gone, or its program ended and tmux keeps it for the exit code. 2: tmux could not say.
-const ALIVE = `o=$(${TMUX.join(' ')} list-panes -t "=$1:" -F "#{pane_dead}" 2>&1) && case "$o" in *0*) exit 0;; *) exit 1;; esac
-case "$o" in *"find session"*|*"no server"*|*"no sessions"*|*"No such file"*|*refused*|*"not found"*) exit 1;; esac
+const ALIVE = `o=$(${TMUX.join(' ')} list-panes -t "=$1:" -F "#{pane_dead}" 2>&1)
+r=$?
+[ $r = ${NO_TMUX} ] && exit 1
+[ $r = 0 ] && case "$o" in *0*) exit 0;; *) exit 1;; esac
+case "$o" in ${GONE.map((x) => `*${x.map((y) => `"${y}"*`).join('')}`).join('|')}) exit 1;; esac
 exit 2`
 const OPTS = [
   ['set', '-g', 'status', 'off'],

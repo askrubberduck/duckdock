@@ -1,17 +1,11 @@
 // host.terms, term.kill: the terminals of the host's workspaces. duckdock's own tmux server (src/tmux.ts) is their
 // record: a session is named after its workspace and number, so the list outlives hostd and every client.
 import { HostError, type Params, type WorkspaceId, type WorkspaceTerm } from '../protocol.ts'
-import { SHELL, termName, termOf, tmuxAttach, tmuxControl, tmuxKill, tmuxList, tmuxNew } from '../tmux.ts'
+import { noTerms, SHELL, termName, termOf, tmuxAttach, tmuxControl, tmuxKill, tmuxList, tmuxNew } from '../tmux.ts'
 import { runFile } from './proc.ts'
 
 const run = (argv: string[]) => runFile(argv, { timeoutMs: 5000 })
-// No tmux on the host (127), no server of ours, or no such session: nothing there. Any other failure is one: a list
-// read as empty would close every client's tabs.
-const none = (r: { code: number | null; stderr: string }) =>
-  r.code === 127
-  || /no server running|error connecting to .*\(No such file|error connecting to .*\(Connection refused|can't find session/.test(
-    r.stderr,
-  )
+// Any other failure of tmux is one: a list read as empty would close every client's tabs.
 const failed = (r: { code: number | null; stderr: string }) =>
   new Error(`tmux: ${r.stderr.trim() || `exit ${r.code ?? 'timeout'}`}`)
 
@@ -30,7 +24,7 @@ async function inFront(pids: string[]): Promise<Set<string>> {
 export async function workspaceTerms(workspaces: ReadonlySet<WorkspaceId>): Promise<WorkspaceTerm[]> {
   const r = await run(tmuxList)
   if (r.code !== 0) {
-    if (none(r)) return []
+    if (noTerms(r.code, r.stderr)) return []
     throw failed(r)
   }
   const rows = r.stdout.split('\n').flatMap((l) => {
@@ -47,7 +41,7 @@ export async function termKill(p: Params<'term.kill'>) {
   const x = p.force ? undefined : (await workspaceTerms(new Set([p.workspace]))).find((y) => y.n === p.n)
   if (x?.busy) throw new HostError('busy', `${x.name} runs in the terminal`)
   const r = await run(tmuxKill(termName(p.workspace, p.n)))
-  if (r.code !== 0 && !none(r)) throw failed(r)
+  if (r.code !== 0 && !noTerms(r.code, r.stderr)) throw failed(r)
   return {}
 }
 

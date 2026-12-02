@@ -5,7 +5,7 @@ import { terminalArgv } from '../client/conn.ts'
 import { exitOf } from '../hostd/proc.ts'
 import type { WorkspaceTerm } from '../protocol.ts'
 import { termControl, typed } from '../term-control.ts'
-import { termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
+import { termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
 
 export type ServeTerm = ReturnType<typeof openTerm>
 
@@ -120,8 +120,6 @@ export function openTerm(o: {
     w.kill()
     o.exit(code, why)
   }
-  const gone = (why: string) =>
-    /can't find session|no sessions|no server running|\((No such file|Connection refused)/.test(why)
   // tmux let this client go: the terminal ended, or a detach left it running.
   const ask = () =>
     void w.ends().then(
@@ -134,7 +132,7 @@ export function openTerm(o: {
     {
       data: o.data,
       size: (cols, rows, by) => ((is = { cols, rows, by }), o.size(cols, rows, by)),
-      exit: (code, error) => (code === null ? ask() : error && gone(error) ? exit(0) : exit(code, error)),
+      exit: (code, error) => (code === null ? ask() : error && termGone(error) ? exit(0) : exit(code, error)),
     },
     { ...want, by: o.by },
     tmuxVerb(o.argv) === 'new',
@@ -147,7 +145,7 @@ export function openTerm(o: {
     }
     // ssh's shared connection may hold stderr open after it
     const why = (await Promise.race([w.err, Bun.sleep(500).then(() => '')])).trim()
-    if (gone(why)) return exit(0)
+    if (termGone(why)) return exit(0)
     if (why) exit(-1, why)
     else if (!ended) ask()
   })()
