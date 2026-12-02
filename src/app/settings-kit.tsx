@@ -22,7 +22,11 @@ export function diffPatch(a: unknown, b: unknown): unknown {
   if (!isObj(a) || !isObj(b)) return b
   const out: Record<string, unknown> = {}
   for (const k of Object.keys(a)) if (!(k in b)) out[k] = null
-  for (const [k, v] of Object.entries(b)) if (JSON.stringify(a[k]) !== JSON.stringify(v)) out[k] = diffPatch(a[k], v)
+  for (const [k, v] of Object.entries(b)) {
+    const p = diffPatch(a[k], v)
+    // two objects compare by their patch, whatever their key order
+    if (isObj(a[k]) && isObj(v) ? !empty(p) : JSON.stringify(a[k]) !== JSON.stringify(v)) out[k] = p
+  }
   return out
 }
 

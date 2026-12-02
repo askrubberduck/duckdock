@@ -13,6 +13,7 @@ import { MenuButton, Seg } from './ui/menu.tsx'
 type ViewDraft = {
   name: string
   at: ('gate' | 'accept')[]
+  atEmpty?: boolean // saved as [], over a lower layer's: kept while no stage is picked
   agent: string
   model: string
   keep: string
@@ -23,6 +24,7 @@ type ViewDraft = {
 export const viewDraft = (name: string, v: ViewSettings): ViewDraft => ({
   name,
   at: v.at ?? [],
+  atEmpty: v.at?.length === 0,
   agent: v.agent ?? '',
   model: v.model ?? '',
   keep: v.keep ?? '',
@@ -67,7 +69,7 @@ export const viewsNext = (vs: ViewDraft[]): Record<string, ViewSettings> | undef
           .map((v) => [
             v.name.trim(),
             {
-              ...(v.at.length && { at: v.at }),
+              ...((v.at.length || v.atEmpty) && { at: v.at }),
               ...(v.agent && { agent: v.agent as AgentKind }),
               model: v.model,
               keep: v.keep,

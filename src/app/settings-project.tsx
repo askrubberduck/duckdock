@@ -162,9 +162,9 @@ export function LocalForm({
     artifactDir: cur.artifactDir ?? '',
     files: (cur.files ?? []).join('\n'),
   })
-  const [auto, setAuto] = useState(!!cur.autoArchiveOnMerge)
   // '': this layer leaves it to the layers under it, as plan does.
   const tri = (v: boolean | undefined) => (v === undefined ? '' : v ? 'on' : 'off')
+  const [auto, setAuto] = useState(tri(cur.autoArchiveOnMerge))
   const [delBranch, setDelBranch] = useState(tri(cur.deleteBranchOnArchive))
   const [upstream, setUpstream] = useState(tri(cur.pushUpstream))
   const eff = effective as EffectiveSettings
@@ -190,10 +190,10 @@ export function LocalForm({
   const chatsLayout = (layout || eff.layout || layoutOf(git)) === 'chats' // subchats nest only in the chats layout
   const [run, setRun] = useState(
     Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({
+      ...r, // its title too
       name,
-      command: r.command,
       cwd: r.cwd ?? '',
-      default: !!r.default,
+      default: r.default, // a saved false stays, over a lower layer's true
     })),
   )
   const [views, setViews] = useState(() => Object.entries(cur.views ?? {}).map(([n, v]) => viewDraft(n, v)))
@@ -216,14 +216,19 @@ export function LocalForm({
       run: Object.fromEntries(
         run
           .filter((r) => r.name.trim())
-          .map((r) => [r.name.trim(), { command: r.command, cwd: r.cwd, ...(r.default && { default: true }) }]),
+          // without a command a title or a false is no script: a cleared command removes it
+          .map(({ name, ...r }) => [
+            name.trim(),
+            r.command ? r : { command: '', cwd: r.cwd, default: r.default || undefined },
+          ]),
       ),
     },
     branchPrefix: f.branchPrefix,
     ...(f.baseBranch.trim() && { baseBranch: f.baseBranch.trim() }),
     prompt: f.prompt,
-    ...(files.length && { files }),
-    ...(auto && { autoArchiveOnMerge: true }),
+    // untouched: as saved, [] over a lower layer's list too
+    files: f.files === (cur.files ?? []).join('\n') ? cur.files : files.length ? files : undefined,
+    ...(auto && { autoArchiveOnMerge: auto === 'on' }),
     ...(delBranch && { deleteBranchOnArchive: delBranch === 'on' }),
     ...(upstream && { pushUpstream: upstream === 'on' }),
     ...(plan && { plan: plan === 'on' }),
@@ -235,9 +240,10 @@ export function LocalForm({
     ...(wake && { commentWake: wake }),
     ...(f.artifactDir.trim() && { artifactDir: f.artifactDir.trim() }),
     views: viewsNext(views),
-    // the host's Factory page writes these: kept as they are
+    // not edited in this form: kept as they are
     factory: cur.factory,
     roles: cur.roles,
+    permissions: cur.permissions,
   }
   const p = patch(cur, next),
     viewErr = lab('views') ? viewsBad(views) : undefined
@@ -299,12 +305,7 @@ export function LocalForm({
             desc={t('settings.project.autoArchiveHint')}
             mark={src('autoArchiveOnMerge')}
           >
-            <Switch
-              name="autoArchiveOnMerge"
-              aria-label={t('settings.project.autoArchive')}
-              checked={auto}
-              onChange={(e) => setAuto(e.target.checked)}
-            />
+            {triSeg('autoArchiveOnMerge', auto, setAuto)}
           </Row>
           {git && (
             <>
@@ -440,8 +441,10 @@ export function LocalForm({
                   <label title={t('settings.project.defaultTip')}>
                     <input
                       type="radio"
-                      checked={r.default}
-                      onChange={() => setRun(run.map((x, n) => ({ ...x, default: n === i })))}
+                      checked={!!r.default}
+                      onChange={() =>
+                        setRun(run.map((x, n) => ({ ...x, default: n === i || (x.default ? undefined : x.default) })))
+                      }
                     />{' '}
                     {t('common.default')}
                   </label>
@@ -457,7 +460,7 @@ export function LocalForm({
                 className="sm"
                 onClick={() => (
                   (addedRun.current = true),
-                  setRun([...run, { name: '', command: '', cwd: '', default: !run.length }])
+                  setRun([...run, { name: '', command: '', cwd: '', default: !run.length || undefined }])
                 )}
               >
                 <Icon
