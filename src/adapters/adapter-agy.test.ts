@@ -376,6 +376,50 @@ test("antigravity: a turn that ends on agy's quota text is a usage limit with it
     await a.stop()
   }))
 
+test("antigravity: a turn that ends on agy's unknown-model text is one exit after the process dies, and a resume works", () =>
+  withAgy(async (sent) => {
+    let pid = 0,
+      alive = false // the process, at its exit event
+    const es: AdapterEvent[] = [],
+      gone = Promise.withResolvers<void>(),
+      exited = Promise.withResolvers<void>()
+    const a = await antigravity({
+      cwd: tmpdir(),
+      permission: 'ask',
+      spawned: (p) => ((pid = p), () => gone.resolve()),
+      emit: (e) => {
+        es.push(e)
+        if (e.type !== 'exit') return
+        try {
+          process.kill(pid, 0)
+          alive = true
+        } catch {}
+        exited.resolve()
+      },
+      beforeTool: async () => {},
+    })
+    const first = a.send('stale model'),
+      next = a.send('next')
+    void Promise.resolve(first).catch(() => {})
+    await expect(Promise.resolve(next)).rejects.toThrow()
+    await Promise.all([gone.promise, exited.promise])
+    await a.stop()
+    expect(es.filter((e) => e.type === 'exit')).toEqual([
+      {
+        type: 'exit',
+        message: 'antigravity: failed to construct executor: unknown model key MODEL_PLACEHOLDER_M533: model not found',
+      },
+    ])
+    expect(es.some((e) => e.type === 'assistant_text' || e.type === 'turn_complete')).toBe(false)
+    expect((await sent()).filter((m) => m.method === 'session/prompt')).toHaveLength(1)
+    const c = agyChat({ resume: 's-1' })
+    const b = await c.start
+    expect((await c.turn(b, 'hi')).some((e) => e.type === 'assistant_text' && e.text === 'hi there')).toBe(true)
+    await b.stop()
+    expect(alive).toBe(false)
+    expect((await sent()).some((m) => m.method === 'session/resume')).toBe(true)
+  }))
+
 test('antigravity: a send while the interrupt waits runs after its turn_complete', () =>
   withAgy(async (sent) => {
     const seq: string[] = [],
