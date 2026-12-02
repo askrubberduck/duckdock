@@ -58,7 +58,7 @@ import {
 } from './handlers.ts'
 import { panel } from './panel.ts'
 import { prepArgv, setupKitFiles, tailnetName } from './prep.ts'
-import { errorFrame, type FromServe, type ToServe } from './wire.ts'
+import { errorFrame, type FromServe, ptyFrame, type ToServe } from './wire.ts'
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
 // path with spaces stays one argument and nothing is ever parsed by a shell.
@@ -392,7 +392,7 @@ export async function main() {
         // hidden (duckdock's own update, client/installs.ts): no terminal at all, so nothing can wait on one; the mock's says what
         // it would run. Its page gone, it runs to its end: a brew or apt cut midway is worse than a retry's lock.
         if (m.hidden) {
-          const data = (s: string) => to(by, { type: 'pty.data', pty: id, data: Buffer.from(s).toString('base64') })
+          const data = (s: string) => sendFrame(by, ptyFrame(id, Buffer.from(s)))
           void client
             .hidden(m.host, m.argv, data)
             .catch((e: unknown) => (data(`\n${e instanceof Error ? e.message : String(e)}\n`), -1))
@@ -408,8 +408,7 @@ export async function main() {
         // queue reaches the limit and sendFrame cuts the socket with all its PTYs.
         const out = (b: Uint8Array) => {
           if (!ptys.has(id)) return
-          if (by.getBufferedAmount() <= PTY_MAX)
-            return to(by, { type: 'pty.data', pty: id, data: Buffer.from(b).toString('base64') })
+          if (by.getBufferedAmount() <= PTY_MAX) return sendFrame(by, ptyFrame(id, b))
           ptys.delete(id) // its exit below sends no second pty.exit
           by.data.ptys.delete(id)
           void relay?.close() // its fallback asks no more

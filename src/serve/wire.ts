@@ -38,6 +38,17 @@ export const errorFrame = (id: number, e: unknown): Extract<FromServe, { id: num
   ...(e instanceof Refused && { what: e.what }),
 })
 export const REVOKED = { code: 4003, reason: 'this device was revoked' }
+// A PTY's output is the one binary frame: its pty id (u32, big-endian), then the raw bytes. No base64, no JSON.
+export function ptyFrame(pty: number, b: Uint8Array) {
+  const f = new Uint8Array(4 + b.length)
+  new DataView(f.buffer).setUint32(0, pty)
+  f.set(b, 4)
+  return f
+}
+export const readPtyFrame = (f: Uint8Array) => ({
+  pty: new DataView(f.buffer, f.byteOffset).getUint32(0),
+  data: f.subarray(4),
+})
 // devices.pair's answer: the code (shown once), when it expires, and this node's tailnet origin and owner (devices.ts node).
 export type Issued = { code: string; expires: number; origin?: string; login?: string }
 
@@ -122,7 +133,6 @@ export type FromServe =
   | StateMsg
   | { type: 'log'; text: string }
   | ({ type: 'check'; check: number } & CheckStep)
-  | { type: 'pty.data'; pty: number; data: string } // base64
   | { type: 'pty.exit'; pty: number; code: number; reason?: 'overflow' } // overflow: serve ended it, the page fell behind
   // serve's and serve --remote's, to each page every ALIVE.pingMs: answer pong. A page with no pong for ALIVE.deadMs is
   // closed (with its PTYs and checks). Other frames don't count.

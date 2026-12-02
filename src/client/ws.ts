@@ -13,6 +13,7 @@ import {
   type FromServe,
   type Issued,
   PROTOCOL,
+  readPtyFrame,
   REVOKED,
   type SshAlias,
   type SshHost,
@@ -81,6 +82,10 @@ export function createWsClient(
   let seq = 0 // the last host-state frame's (wire.ts)
   const passed = (m: FromServe): m is Extract<FromServe, { type: Passthrough }> => 'type' in m && passes(m.type)
   const onMessage = (ws: WebSocket, e: MessageEvent) => {
+    if (e.data instanceof ArrayBuffer) {
+      const { pty, data } = readPtyFrame(new Uint8Array(e.data))
+      return void ptys.get(pty)?.onData(data)
+    }
     const m = JSON.parse(e.data) as FromServe
     if (!('type' in m)) {
       // a reply (an output update has an id too)
@@ -131,7 +136,6 @@ export function createWsClient(
     else if (m.type === 'ping') send({ op: 'pong' })
     else if (m.type === 'log') log(m.text)
     else if (m.type === 'check') checks.get(m.check)?.(m)
-    else if (m.type === 'pty.data') ptys.get(m.pty)?.onData(Uint8Array.fromBase64(m.data))
     else if (m.type === 'pty.exit') {
       ptys.get(m.pty)?.onExit(m.code, m.reason)
       ptys.delete(m.pty)
@@ -142,6 +146,7 @@ export function createWsClient(
   const open = () =>
     new Promise<void>((res, rej) => {
       const ws = new WebSocket(url, remote && [PROTOCOL, remote.token])
+      ws.binaryType = 'arraybuffer'
       ws.onmessage = (e) => onMessage(ws, e)
       ws.onopen = () => ((sock = ws), (upAt = Date.now()), res(), remote?.up?.())
       ws.onclose = (e) => {
@@ -280,7 +285,7 @@ export function createWsClient(
         close: () => send({ op: 'pty.close', pty }),
       }
     },
-    // serve's Client.hidden (pty.open hidden): no terminal there, its output as pty.data, decoded.
+    // serve's Client.hidden (pty.open hidden): no terminal there, its output as pty frames, decoded.
     async hidden(host: string, argv: string[], onData: (s: string) => void) {
       const dec = new TextDecoder()
       const done = Promise.withResolvers<number>()

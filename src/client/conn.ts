@@ -1,6 +1,8 @@
 // Real Client: one NDJSON connection per host (local socket, or ssh running `hostd --bridge`).
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
@@ -128,10 +130,23 @@ async function open(
   }
 }
 
+// A host's terminals share one ssh connection: the first opens it, it outlives that tab (its own process) and stays
+// 10 min after the last. A new tab or tmux probe skips the handshake (3.3 s to 0.6 s). Keepalive as the bridge's: a
+// connection dead after a sleep ends in 30 s, not hangs the next tab. The socket in ~/.ssh: a macOS socket path is at
+// most 104 bytes, and a tmpdir or config dir with ssh's 40-char %C and its temp suffix passes that. None under
+// DUCKDOCK_SSH: another ssh command (tests).
+const SSH_DIR = join(homedir(), '.ssh')
+const mux = () =>
+  process.env.DUCKDOCK_SSH || !existsSync(SSH_DIR)
+    ? []
+    : [
+        ...['-o', 'ControlMaster=auto', '-o', `ControlPath=${join(SSH_DIR, 'dd-%C')}`, '-o', 'ControlPersist=600'],
+        ...['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2'],
+      ]
 // argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs); tty false: without one (a
 // hidden run, duckdock's own update).
 export const terminalArgv = (host: string, argv: string[], tty = true) =>
-  host === 'local' ? argv : [...ssh(), ...(tty ? ['-t'] : []), host, argv.map(quote).join(' ')]
+  host === 'local' ? argv : [...ssh(), ...mux(), ...(tty ? ['-t'] : []), host, argv.map(quote).join(' ')]
 
 const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0) // 0: unstamped ("+dev"), or predates build times
 // What a client at `self` does about a hostd at `version` (unless it's busy): nothing, replace it,
