@@ -9,6 +9,9 @@ const OPTS = [
   ['set', '-g', 'status', 'off'],
   ['set', '-s', 'escape-time', '0'],
   ['set', '-g', 'history-limit', '50000'],
+  // A terminal whose program ended stays for a moment: its clients, told once a second, learn the exit code.
+  ['set', '-g', 'remain-on-exit', 'on'],
+  ['set-hook', '-g', 'pane-died', 'run-shell -b "sleep 3; tmux -S #{socket_path} kill-pane -t #{hook_pane}"'],
 ]
 
 // Attaches to session `name`, else starts it in dir running cmd (the login shell without one).
@@ -34,6 +37,11 @@ const NAME_AT = tmuxNew('\0', '').indexOf('\0')
 // ended meanwhile; new -A would start its command again (a native agent that hostd took back).
 export const tmuxAttach = (argv: string[]) =>
   tmuxVerb(argv) === 'new' ? [...TMUX, 'attach', '-t', `=${argv[NAME_AT]!}`] : undefined
+// The same in control mode (term-control.ts), for a tmuxNew or tmuxAttach argv.
+export const tmuxControl = (argv: string[]) => [...TMUX, '-u', '-C', ...argv.slice(TMUX.length)]
+// The session a tmuxNew or tmuxAttach argv is on.
+export const tmuxName = (argv: string[]) =>
+  tmuxVerb(argv) === 'attach' ? argv[argv.length - 1]!.slice(1) : argv[NAME_AT]!
 export const tmuxHas = (name: string) => [...TMUX, 'has-session', '-t', `=${name}`]
 export const tmuxKill = (name: string) => [...TMUX, 'kill-session', '-t', `=${name}`]
 // Its sessions, a line each: the name, a space (tmux prints a tab as _), the command that runs in it.

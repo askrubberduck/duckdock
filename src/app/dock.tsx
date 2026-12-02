@@ -37,6 +37,7 @@ interface DockTerm extends DockWs {
 }
 
 const tmuxName = (x: DockTerm) => termName(x.id, x.n)
+const DYING_MS = 5000
 const GONE_MS = 10_000 // a terminal that ended here: a list read before that may still name it
 
 // The dock's state. Terminals of every workspace stay open (and mounted) while another is shown; run and stop show the
@@ -59,6 +60,7 @@ export function useDock(
   const [terms, setTerms] = useState<DockTerm[]>([])
   const next = useRef(1)
   const gone = useRef(new Map<string, number>()) // ended here, till when its name in a list is stale; Infinity: ending
+  const dying = useRef(new Map<string, number>()) // ended by itself: tmux keeps its session a moment (tmux.ts), its number is not free
   const id = (x: DockWs & { n: number }) => `${key(x.host, x.id)}/${x.n}`
   useEffect(() => {
     if (!ws || !list) return
@@ -92,7 +94,8 @@ export function useDock(
       setTerms((ts) => {
         const used = new Set(ts.filter((x) => x.host === at.host && x.id === at.id).map((x) => x.n))
         let n = 1
-        while (used.has(n) || gone.current.get(id({ ...at, n })) === Infinity) n++
+        const taken = (k: string) => gone.current.get(k) === Infinity || Date.now() < (dying.current.get(k) ?? 0)
+        while (used.has(n) || taken(id({ ...at, n }))) n++
         gone.current.delete(id({ ...at, n }))
         return [...ts, { ...at, tid, n, opened: true }]
       })
@@ -109,7 +112,11 @@ export function useDock(
         setTerms((ts) => ts.filter((y) => y.tid !== x.tid))
         setTab((v) => (v === x.tid ? 'run' : v))
       }
-      if (exited) return (gone.current.set(id(x), Date.now() + GONE_MS), drop())
+      if (exited) {
+        gone.current.set(id(x), Date.now() + GONE_MS)
+        dying.current.set(id(x), Date.now() + DYING_MS)
+        return drop()
+      }
       const end = () => {
         gone.current.set(id(x), Infinity)
         drop()

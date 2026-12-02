@@ -68,7 +68,11 @@ export function createWsClient(
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u))
   const ptys = new Map<
     number,
-    { onData: (b: Uint8Array) => void; onExit: (code: number, reason?: 'overflow' | 'offline') => void }
+    {
+      onData: (b: Uint8Array) => void
+      onExit: (code: number, reason?: 'overflow' | 'offline') => void
+      onSize?: (cols: number, rows: number, by?: string) => void
+    }
   >()
   const send = (m: ToServe) => sock?.send(JSON.stringify(m))
   // R: the op's result, as its caller declares it (wire.ts says each op's).
@@ -136,6 +140,7 @@ export function createWsClient(
     else if (m.type === 'ping') send({ op: 'pong' })
     else if (m.type === 'log') log(m.text)
     else if (m.type === 'check') checks.get(m.check)?.(m)
+    else if (m.type === 'pty.size') ptys.get(m.pty)?.onSize?.(m.cols, m.rows, m.by)
     else if (m.type === 'pty.exit') {
       ptys.get(m.pty)?.onExit(m.code, m.reason)
       ptys.delete(m.pty)
@@ -276,9 +281,10 @@ export function createWsClient(
       onData: (b: Uint8Array) => void,
       onExit: (code: number, reason?: 'overflow' | 'offline') => void,
       relay?: boolean,
+      onSize?: (cols: number, rows: number, by?: string) => void,
     ): Promise<Pty> {
       const { pty } = await rpc<{ pty: number }>({ op: 'pty.open', host, argv, cols, rows, relay })
-      ptys.set(pty, { onData, onExit })
+      ptys.set(pty, { onData, onExit, onSize })
       return {
         write: (data) => send({ op: 'pty.input', pty, data }),
         resize: (cols, rows) => send({ op: 'pty.resize', pty, cols, rows }),

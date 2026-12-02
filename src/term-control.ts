@@ -1,0 +1,183 @@
+// A client of tmux's control mode (tmux -C): the terminal's raw output, its history and size, without tmux's own screen
+// around it. The transport is the caller's: serve's ssh or local tmux, hostd's. No node and no zod here.
+//
+// tmux answers each command line with %begin … %end blocks and tells the rest as % lines. A block's arguments (time,
+// number, flags) close it, so a screen's own text that reads "%end" does not; flags 1 are this client's commands.
+import { tmuxName } from './tmux.ts'
+
+const enc = new TextEncoder(),
+  dec = new TextDecoder()
+
+export type ControlEvents = {
+  // reset: the whole terminal anew (the open's snapshot, one after a pause); else what follows
+  data: (b: Uint8Array, reset: boolean) => void
+  // the terminal's size and who set it (by, as resize was given it)
+  size: (cols: number, rows: number, by: string) => void
+  exit: (code: number) => void // once; 0 too when another client ended it
+}
+export type Control = ReturnType<typeof termControl>
+
+const HISTORY = 10_000
+const CHUNK = 800 // characters of one send-keys: tmux reads a command line whole
+const arg = (s: string) => `'${s.replaceAll("'", `'"'"'`)}'`
+// %output's data: octal for a control byte and a backslash, the rest as it is
+function unescape(l: Uint8Array) {
+  const o = new Uint8Array(l.length)
+  let n = 0
+  for (let i = 0; i < l.length; i++)
+    if (l[i] === 92 && i + 3 < l.length) {
+      o[n++] = (l[i + 1]! - 48) * 64 + (l[i + 2]! - 48) * 8 + l[i + 3]! - 48
+      i += 3
+    } else o[n++] = l[i]!
+  return o.subarray(0, n)
+}
+// What a key press or a paste is as commands: text literally, control bytes by their codes (a newline would end the line).
+export function keys(name: string, s: string): string[] {
+  const out: string[] = []
+  // oxlint-disable-next-line no-control-regex -- the split is by control characters
+  for (const m of s.matchAll(/[\x00-\x1f\x7f]+|[^\x00-\x1f\x7f]+/g)) {
+    const cs = Array.from(m[0])
+    const ctl = cs[0]! < ' ' || cs[0] === '\x7f'
+    for (let i = 0; i < cs.length; i += CHUNK) {
+      const part = cs.slice(i, i + CHUNK)
+      out.push(
+        ctl
+          ? `send-keys -t ${name} -H ${part.map((c) => c.charCodeAt(0).toString(16)).join(' ')}`
+          : `send-keys -t ${name} -l -- ${arg(part.join(''))}`,
+      )
+    }
+  }
+  return out
+}
+
+const STATE =
+  '#{alternate_on} #{cursor_x} #{cursor_y} #{cursor_flag} #{keypad_cursor_flag} #{keypad_flag} #{mouse_standard_flag} #{mouse_button_flag} #{mouse_all_flag} #{mouse_sgr_flag} #{bracket_paste_flag} #{insert_flag} #{wrap_flag}'
+// The escapes that bring a blank terminal to the pane's state.
+function snapshot(state: string, history: string[], normal: string[], alt: string[]) {
+  const [on, x, y, cursor, app, pad, std, btn, all, sgr, paste, insert, wrap] = state.split(' ')
+  const mode = (set: string | undefined, n: string) => (set === '1' ? `\x1b[?${n}h` : '')
+  const body = [...history, ...normal].join('\r\n')
+  return enc.encode(
+    `\x1bc${body}`
+      + (on === '1' ? `\x1b[?1049h\x1b[H${alt.join('\r\n')}` : '')
+      + `\x1b[0m\x1b[${Number(y) + 1};${Number(x) + 1}H`
+      + mode(app, '1')
+      + (pad === '1' ? '\x1b=' : '')
+      + mode(std, '1000')
+      + mode(btn, '1002')
+      + mode(all, '1003')
+      + mode(sgr, '1006')
+      + mode(paste, '2004')
+      + (insert === '1' ? '\x1b[4h' : '')
+      + (wrap === '0' ? '\x1b[?7l' : '')
+      + (cursor === '0' ? '\x1b[?25l' : ''),
+  )
+}
+
+// argv: the tmuxNew or tmuxAttach it runs. write: to tmux's stdin. cols, rows, by: the size this client opens it at.
+export function termControl(
+  argv: string[],
+  write: (s: string) => void,
+  on: ControlEvents,
+  size: { cols: number; rows: number; by: string },
+) {
+  const at = `=${tmuxName(argv)}:`
+  let rest = new Uint8Array(0)
+  let block: { tag: string; mine: boolean; lines: string[] } | null = null
+  // the command lines sent: how many answers each still has coming; a refused command ends its line
+  let wait: { left: number; got: string[][]; done: (r: string[][] | null) => void }[] = []
+  let live = false // the snapshot went out: what comes after it is new
+  let over = false
+  let last = ''
+  const exit = (code: number) => {
+    if (over) return
+    over = true
+    wait = []
+    on.exit(code)
+  }
+  const send = (line: string, left = 1, done: (r: string[][] | null) => void = () => {}) => {
+    if (over) return
+    wait.push({ left, got: [], done })
+    write(`${line}\n`)
+  }
+  // One line, so nothing the pane prints comes between its parts; done runs as its last answer ends, before the output
+  // that follows is read.
+  function snap() {
+    live = false
+    const cap = (o: string) => `capture-pane -p -e -t ${at} ${o}`
+    send(
+      `display-message -p -t ${at} ${arg(STATE)} ; ${cap(`-J -S -${HISTORY} -E -1`)} ; ${cap('-q -a')} ; ${cap('')}`,
+      4,
+      (r) => {
+        if (!r) return
+        const [state, history, saved, shown] = r as [string[], string[], string[], string[]]
+        const alt = !!state[0]?.startsWith('1')
+        live = true
+        on.data(snapshot(state[0] ?? '', history, alt ? saved : shown, alt ? shown : []), true)
+      },
+    )
+  }
+  function answered(ok: boolean, lines: string[]) {
+    const w = wait[0]
+    if (!w) return
+    w.got.push(lines)
+    if (ok && --w.left) return
+    wait.shift()
+    w.done(ok ? w.got : null)
+  }
+  function line(l: Uint8Array) {
+    if (block) {
+      const s = dec.decode(l),
+        ok = s === `%end ${block.tag}`
+      if (!ok && s !== `%error ${block.tag}`) return void block.lines.push(s)
+      const b = block
+      block = null
+      if (b.mine) answered(ok, b.lines)
+      return
+    }
+    const head = dec.decode(l.subarray(0, 64))
+    if (head.startsWith('%output ') || head.startsWith('%extended-output ')) {
+      if (!live) return // in the snapshot that comes
+      return on.data(unescape(l.subarray(head.startsWith('%o') ? l.indexOf(32, 8) + 1 : l.indexOf(58) + 2)), false)
+    }
+    const s = dec.decode(l)
+    if (s.startsWith('%begin ')) {
+      const tag = s.slice(7)
+      block = { tag, mine: tag.endsWith(' 1'), lines: [] }
+    } else if (s.startsWith('%pause ')) {
+      // it fell behind: tmux dropped the rest, so the screen is read again
+      live = false
+      send(`refresh-client -A '${s.slice(7)}:continue'`, 1, snap)
+    } else if (s.startsWith('%subscription-changed dd ')) {
+      const [dead, code, signal, w, h, ...by] = s.slice(s.indexOf(' : ') + 3).split(',')
+      if (dead === '1') return exit(code ? Number(code) : 128 + (Number(signal) || 0))
+      const size = `${w},${h},${by.join(',')}`
+      if (size !== last) ((last = size), on.size(Number(w), Number(h), by.join(',')))
+    } else if (s === '%exit' || s.startsWith('%exit ')) exit(0)
+  }
+  const resize = (cols: number, rows: number, by: string) =>
+    send(`set-option -t ${at} @dd_by ${arg(by)} ; resize-window -t ${at} -x ${cols} -y ${rows}`, 2)
+  return {
+    // tmux's stdout
+    feed(b: Uint8Array) {
+      const all = rest.length ? new Uint8Array(rest.length + b.length) : b
+      if (rest.length) (all.set(rest), all.set(b, rest.length))
+      let from = 0
+      for (let i = all.indexOf(10); i >= 0; i = all.indexOf(10, from)) {
+        line(all.subarray(from, all[i - 1] === 13 ? i - 1 : i))
+        from = i + 1
+      }
+      rest = all.slice(from)
+    },
+    start() {
+      send(`set-option -w -t ${at} window-size manual`)
+      send('refresh-client -f pause-after=3')
+      const what = '#{pane_dead},#{pane_dead_status},#{pane_dead_signal},#{window_width},#{window_height},#{@dd_by}'
+      send(`refresh-client -B ${arg(`dd:%*:${what}`)}`)
+      resize(size.cols, size.rows, size.by)
+      snap()
+    },
+    input: (s: string) => keys(at, s).forEach((k) => send(k)),
+    resize,
+  }
+}

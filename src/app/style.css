@@ -3887,6 +3887,32 @@ button.pr-commit-row {
 .term .xterm-viewport {
   background-color: transparent;
 } /* xterm.css paints it black, under the padding too; .term has --bg */
+.term-find {
+  position: absolute;
+  right: var(--sp-3);
+  top: 48px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.term-find input {
+  width: 140px;
+}
+.term-size {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
 .log.term-log {
   width: 100%;
   min-width: 0;
