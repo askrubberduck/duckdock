@@ -6,11 +6,13 @@
 import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked'
 import { Component, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
+import { fileRef, fileSpans, linkRef } from '../client/file-links.ts'
 import type { LinkKind } from '../client/links.ts'
 import { type TicketRef, TicketsSeen, ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryItem } from '../protocol.ts'
 import { TRACKER_NAME } from '../tickets-shared.ts'
+import type { TabFile } from './file-view.tsx'
 import { copy } from './tauri.ts'
 import { IconButton } from './ui/ui.tsx'
 import type { ShownView } from './view.tsx'
@@ -28,6 +30,8 @@ export const links = {
   ticket: (_key: string): void => {},
 }
 export const LinkHost = createContext<string | undefined>(undefined)
+// Opens a file or a published document in a main-area tab (main.tsx); none: no link (a chat of another host).
+export const OpenFile = createContext<((f: TabFile) => void) | undefined>(undefined)
 // A ticket key in text (DD-151, #DD-151) as its chip, where a provider knows the key (the board); null: as text.
 export const TicketRefs = createContext<((key: string) => ReactNode) | undefined>(undefined)
 // The factory items a ticket link's card may name the state of: the open chat's project's line (useLane's listing).
@@ -128,7 +132,7 @@ export function Link({
   const url = href.trim(),
     via = useContext(LinkHost)
   if (/^mailto:/i.test(url)) return <span title={url}>{children}</span>
-  if (!WEB.test(url)) return <>{children}</>
+  if (!WEB.test(url)) return <FileLink path={linkRef(url)}>{children}</FileLink>
   return (
     <a
       className={className}
@@ -146,6 +150,59 @@ export function Link({
     </a>
   )
 }
+
+// A link that acts inside duckdock; the row around it does not take the click.
+export const ActLink = ({
+  act,
+  className,
+  title,
+  children,
+}: {
+  act: () => void
+  className?: string
+  title?: string
+  children: ReactNode
+}) => (
+  <a
+    className={className}
+    href="#"
+    title={title}
+    onClick={(e) => (e.preventDefault(), e.stopPropagation(), act())}
+  >
+    {children}
+  </a>
+)
+
+// A path (fileRef, linkRef) that opens its file; as it is where none opens (OpenFile).
+export function FileLink({ path, children }: { path: string | undefined; children: ReactNode }) {
+  const open = useContext(OpenFile)
+  return open && path ? (
+    <ActLink
+      className="file-ref"
+      title={path}
+      act={() => open({ path })}
+    >
+      {children}
+    </ActLink>
+  ) : (
+    children
+  )
+}
+
+// Plain text with its paths as links (a card's question, command, reason).
+export const PathText = ({ s }: { s: string }) =>
+  fileSpans(s).map((x, i) =>
+    typeof x === 'string' ? (
+      x
+    ) : (
+      <FileLink
+        key={i}
+        path={x.path}
+      >
+        {x.raw}
+      </FileLink>
+    ),
+  )
 
 // An artifact's original (a Claude Doc it is a copy of): a link the chat gave, opened as any (openLinks, its host).
 export const OriginalLink = ({ url }: { url: string }) => (
@@ -209,6 +266,13 @@ function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
           >
             <code>{x.text}</code>
           </Link>
+        ) : refs ? (
+          <FileLink
+            key={i}
+            path={fileRef(x.text)}
+          >
+            <code>{x.text}</code>
+          </FileLink>
         ) : (
           <code key={i}>{x.text}</code>
         )

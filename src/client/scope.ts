@@ -2,10 +2,11 @@
 // domain (AGENTS.md).
 import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
 import { t } from '../i18n/index.ts'
 import type { AgentKind, AgentOption, AgentUsage, ModelInfo, ProjectId, WorkspaceId } from '../protocol.ts'
+import { answers, type AnswerDraft } from './answers-domain.ts'
 import { board } from './board-domain.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
 import { lists } from './lists-domain.ts'
@@ -14,11 +15,19 @@ import { portUrl, wsPorts } from './ports.ts'
 import { scriptPorts } from './script-ports.ts'
 import { msg, type Client } from './types.ts'
 
-export const scope = createScope({ name: 'client', domains: [hosts, lists, board, scriptPorts, portForwards] })
+export const scope = createScope({ name: 'client', domains: [hosts, lists, board, scriptPorts, portForwards, answers] })
 export const { useDomainValue } = createScopeHooks(scope)
 
 // An emit fails only on a reducer's bug; the TUI must not write to the terminal, so it is dropped.
 export const report = () => {}
+
+// A question card's unsent answer: the one kept under k as the card mounts; keep: this render's, kept as it unmounts.
+export const keptAnswer = (k: string): AnswerDraft | undefined => scope.read('answers').by[k]
+export function useKeepAnswer(k: string, draft: () => AnswerDraft | null) {
+  const last = useRef(draft)
+  last.current = draft
+  useEffect(() => () => void scope.emit('answers.keep', { k, draft: last.current() }).catch(report), [k])
+}
 
 // Each of names' entries while on, watching their kind's load for as long as it renders; off: none.
 export function useHostsLoad(names: string[], kind: LoadKind, on = true) {

@@ -5,7 +5,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, useState, type ReactNode } from 'react'
 
 import { t } from '../i18n/index.ts'
-import { asProjectId, asWorkspaceId } from '../ids.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import { until } from '../test-hostd.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
 import { all } from './factory-harness.tsx'
@@ -288,4 +288,18 @@ test("a file tab: a pin keeps it, a close shows the workspace's next file", () =
   ])
   acts.openPr('box', w, p, 962)
   expect(view).toBe('t5')
+  acts.closeTab(...tabs.map((x) => x.id))
+  // Regression: a path's link to an open artifact took its comments away.
+  const art = { note: 'n', session: asSessionId('s1') }
+  acts.openFile('box', w, { path: 'doc.md', title: 'Doc', art })
+  acts.openFile('box', w, { path: 'doc.md' })
+  expect(tabs.map((x) => [x.file, x.title])).toEqual([
+    [{ path: 'doc.md', title: 'Doc', art }, ['tab.file', { name: 'Doc' }]],
+  ])
+  acts.openFile('box', w, { path: 'doc.md', art: undefined }, true) // a draft comment's chip: as a file, with its drafts
+  expect(tabs[0]!.file!.art).toBeUndefined()
+  acts.openFile('box', w, { path: 'doc.md', title: 'Doc', art })
+  tabs[0]!.preview = true
+  acts.openFile('box', w, { path: 'other.md' }) // its preview tab taken: nothing of the artifact stays
+  expect(tabs.map((x) => x.file)).toEqual([{ path: 'other.md' }])
 })

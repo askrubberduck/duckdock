@@ -325,6 +325,8 @@ export const entry = (t: Record<string, string[]>, p: string) =>
 export const isGit = (t: Record<string, string[]>, p: string) => !!entry(t, p)?.endsWith('*')
 let nextPort = 41000
 export const newPort = () => (nextPort += 10)
+// Files outside any workspace that a chat may link.
+export const OUTSIDE = ['~/docs/design.md']
 export const FILES = [
   'README.md',
   'package.json',

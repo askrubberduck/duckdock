@@ -123,18 +123,30 @@ test("workspace.read: text, binary, size cap; rejects escaping paths incl. symli
   const big = await read('big')
   expect(big).toMatchObject({ truncated: true, size: (1 << 20) + 5 })
   expect(big.text!.length).toBe(1 << 20)
-  for (const bad of [
-    '../' + outside.split('/').pop() + '/secret',
-    join(outside, 'secret'),
-    'link',
-    'dirlink/secret',
-    'sub/../../x',
-  ]) {
+  for (const bad of ['../' + outside.split('/').pop() + '/secret', 'link', 'dirlink/secret', 'sub/../../x']) {
     await expect(read(bad)).rejects.toThrow(/escapes|relative|no such file/)
   }
   await expect(read('link')).rejects.toThrow(/escapes/)
   await expect(read('dirlink/secret')).rejects.toThrow(/escapes/)
-  await expect(read(join(outside, 'secret'))).rejects.toThrow(/relative/)
+  // an absolute path or one under ~ (a link in a chat): any file of the host, but duckdock's own
+  const abs = join(outside, 'secret')
+  expect(await read(abs)).toEqual({
+    path: abs,
+    real: realpathSync(abs),
+    size: 2,
+    binary: false,
+    truncated: false,
+    text: 's\n',
+  })
+  const was = process.env.HOME
+  setEnv('HOME', outside)
+  try {
+    expect(await read('~/secret')).toMatchObject({ path: '~/secret', real: realpathSync(abs), text: 's\n' })
+  } finally {
+    setEnv('HOME', was)
+  }
+  await expect(read(join(outside, 'gone'))).rejects.toThrow(/no such file/)
+  await expect(read(outside)).rejects.toThrow(/not a file/)
   await expect(read('fifo')).rejects.toThrow(/not a file/) // opened non-blocking: no hang
   // as 'bytes': the whole file of a known type, through the same guard; an unknown type or one past the cap refused.
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0]), Buffer.alloc((1 << 20) + 5, 1)])
@@ -166,6 +178,9 @@ test("workspace.read: text, binary, size cap; rejects escaping paths incl. symli
     mode: 'folder',
   })
   await expect(c.call('workspace.read', { id: own.id, path: 'secrets.json' })).rejects.toThrow(/own files/)
+  await expect(read(join(home, 'secrets.json'))).rejects.toThrow(/own files/)
+  symlinkSync(join(home, 'secrets.json'), join(outside, 'own'))
+  await expect(read(join(outside, 'own'))).rejects.toThrow(/own files/)
   await expect(c.call('workspace.diff', { id: own.id })).rejects.toThrow(/own files/)
   c.close()
 })

@@ -41,10 +41,13 @@ export function tabActs(deps: TabDeps) {
   // last open knew (an artifact's note, its chat). A file without a tab takes the workspace's one preview tab (pin
   // keeps a tab: a double click on its row), else opens one.
   function openFile(host: string, ws: WorkspaceId, file: TabFile, pin = false) {
-    const k = key(host, ws),
-      title: Msg = ['tab.file', { name: artName(file) ?? file.path }]
+    const k = key(host, ws)
     const mine = deps.tabsRef.current.filter((x) => x.ws === k && x.file)
-    const had = mine.find((x) => x.file?.path === file.path) ?? mine.find((x) => x.preview)
+    const same = mine.find((x) => x.file?.path === file.path),
+      had = same ?? mine.find((x) => x.preview)
+    // a path's link or the file tree knows no artifact: the tab keeps its own, with its comments
+    if (same?.file) file = { ...same.file, ...file }
+    const title: Msg = ['tab.file', { name: artName(file) ?? file.path }]
     if (!had) return void openTab({ k: null, ws: k, host, title, file, preview: !pin })
     deps.setTabs((ts) =>
       ts.map((x) => (x.id === had.id && x.file ? { ...x, title, file, preview: x.preview && !pin } : x)),

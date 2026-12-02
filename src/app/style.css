@@ -2592,11 +2592,13 @@ html.phone .qm-hint:not(.important) {
   margin: 0 var(--sp-1-5) 0 0;
   vertical-align: -1px;
 }
-.prose a {
+.prose a,
+.file-ref {
   color: var(--accent-text);
   text-decoration: none;
 }
-.prose a:hover {
+.prose a:hover,
+.file-ref:hover {
   text-decoration: underline;
 }
 .prose :not(pre) > code {

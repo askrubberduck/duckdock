@@ -4,6 +4,7 @@
 import { Fragment, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react'
 
 import { alwaysDraft, alwaysWords, firstCut, reviewText, ruleOf, type RuleDraft } from '../client/rules-edit.ts'
+import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { currentTodo, TODO_GLYPH, todoCount } from '../client/steps.ts'
 import {
   approvalQuestion,
@@ -27,6 +28,7 @@ import { DiffLines, AskCard, HostDown, SaveRule } from './chat-cards.tsx'
 import type { ForkAt } from './chat.tsx'
 import { handoffMenu } from './items/turn.tsx'
 import { imeKey } from './keys.ts'
+import { FileLink, PathText } from './markdown.tsx'
 import { touch } from './phone.tsx'
 import { useSave } from './settings-kit.tsx'
 import { RuleEditor } from './settings-permissions.tsx'
@@ -70,16 +72,26 @@ function AskPreview({ ask }: { ask: Ask }) {
         {chs.length ? (
           chs.map((ch, i) => (
             <Fragment key={i}>
-              {ch.path && <div className="ask-path mono small">{ch.path}</div>}
+              {ch.path && (
+                <div className="ask-path mono small">
+                  <FileLink path={ch.path}>{ch.path}</FileLink>
+                </div>
+              )}
               {ch.lines.length ? <DiffLines ch={ch} /> : <div className="ask-grant small">{t('ap.noDiff')}</div>}
             </Fragment>
           ))
         ) : (
-          <pre className="log ask-what">{what}</pre>
+          <pre className="log ask-what">
+            <PathText s={what} />
+          </pre>
         )}
       </Fold>
       {str(o.cwd) && !chs.length && <div className="dim small mono">{t('ap.cwd', { dir: str(o.cwd)! })}</div>}
-      {str(o.reason) && <div className="dim small">{str(o.reason)}</div>}
+      {str(o.reason) && (
+        <div className="dim small">
+          <PathText s={str(o.reason)!} />
+        </div>
+      )}
       {str(o.grantRoot) && <div className="ask-grant small">{t('ap.grantRoot', { dir: str(o.grantRoot)! })}</div>}
       {askNetwork(ask.input) && (
         <div className="ask-grant small">{t('ap.network', { url: askNetwork(ask.input)! })}</div>
@@ -389,9 +401,18 @@ export function ApprovalStrip({
 // The open chat's pending question, above its composer as an approval's strip: one question at a time under its
 // header steps, its options as rows (a radio, or a checkbox when multi) and, when custom, a typed answer (masked when
 // secret) that stands in for a single pick. 1–9 picks, Enter goes on (the last sends them all), Esc declines.
-export function QuestionCard({ q, answer }: { q: Ev<'question'>; answer: (answers: string[][] | null) => void }) {
+export function QuestionCard({
+  q,
+  answer: reply,
+}: {
+  q: Ev<'question'>
+  answer: (answers: string[][] | null) => void
+}) {
   const off = useContext(HostDown)
-  const [i, setI] = useState(0)
+  const k = `${q.session}/${q.id}`,
+    kept = useRef(keptAnswer(k)).current,
+    sent = useRef(false)
+  const [i, setI] = useState(kept?.i ?? 0)
   // a step's change unmounts the focused option: its first option takes the focus so the keys go on (not on mount: the
   // composer keeps it)
   const card = useRef<HTMLDivElement>(null),
@@ -401,14 +422,16 @@ export function QuestionCard({ q, answer }: { q: Ev<'question'>; answer: (answer
       card.current?.querySelector<HTMLElement>(touch() ? 'button.q-opt' : 'button.q-opt, .q-other input')?.focus()
     shown.current = i
   }, [i])
-  const [picked, setPicked] = useState<number[][]>(() => q.questions.map(() => []))
-  const [typed, setTyped] = useState<string[]>(() => q.questions.map(() => ''))
+  const [picked, setPicked] = useState<number[][]>(() => kept?.picked ?? q.questions.map(() => []))
+  const [typed, setTyped] = useState<string[]>(() => kept?.typed ?? q.questions.map(() => ''))
+  useKeepAnswer(k, () => (sent.current ? null : { i, picked, typed }))
   const set = <T,>(xs: T[], j: number, v: T) => xs.map((x, k) => (k === j ? v : x))
   const own = (j: number) => typed[j]!.trim()
   const answers = q.questions.map((x, j) => {
     const ticks = picked[j]!.map((k) => x.options[k]!.label)
     return x.multi ? [...ticks, ...(own(j) ? [own(j)] : [])] : own(j) ? [own(j)] : ticks
   })
+  const answer = (a: string[][] | null) => ((sent.current = true), reply(a))
   const x = q.questions[i]!,
     last = i === q.questions.length - 1,
     ready = answers[i]!.length > 0
@@ -460,7 +483,9 @@ export function QuestionCard({ q, answer }: { q: Ev<'question'>; answer: (answer
           </span>
         )}
       </div>
-      <div className="q-text">{x.text}</div>
+      <div className="q-text">
+        <PathText s={x.text} />
+      </div>
       <div
         className="q-opts"
         role={x.multi ? 'group' : 'radiogroup'}
@@ -487,8 +512,14 @@ export function QuestionCard({ q, answer }: { q: Ev<'question'>; answer: (answer
                 )}
               </span>
               <span className="q-body">
-                <b>{o.label}</b>
-                {o.description && <span>{o.description}</span>}
+                <b>
+                  <PathText s={o.label} />
+                </b>
+                {o.description && (
+                  <span>
+                    <PathText s={o.description} />
+                  </span>
+                )}
               </span>
               {k < 9 && <kbd>{k + 1}</kbd>}
             </button>

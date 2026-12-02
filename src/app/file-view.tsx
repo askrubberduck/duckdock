@@ -52,7 +52,7 @@ export function FileView({
   ws: Workspace
   path: string
   tick: number
-  editor: (file?: string) => void
+  editor: (file: string, real?: string) => void // real: a file outside the workspace
   close: () => void
   active: boolean
   note?: string
@@ -156,7 +156,8 @@ export function FileView({
           <IconButton
             icon="arrowUpRight"
             label={t('panel.openTip')}
-            onClick={() => editor(path)}
+            disabled={!file} // its real path comes with the read
+            onClick={() => editor(path, file?.real)}
           />
         )}
       </div>

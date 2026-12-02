@@ -7,6 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
 import { useLastOpen } from '../client/last.ts'
 import type { LineRange } from '../client/line-threads.ts'
@@ -502,7 +503,7 @@ function App({ client }: { client: Client }) {
       return void (k && setReplyEdit((e) => ({ c, n: (e?.n ?? 0) + 1, k })))
     }
     if (c.kind !== 'comment') return
-    if (c.file) openWsFile({ path: c.path }, true)
+    if (c.file) openWsFile({ path: c.path, art: undefined }, true) // as a file: an artifact's tab shows no drafts
     else showChanges(c.path)
     setFocus((f) => ({ id: draftId(draftFor ?? '', c), n: (f?.n ?? 0) + 1 }))
   }
@@ -594,7 +595,9 @@ function App({ client }: { client: Client }) {
   // A file or an artifact of the workspace (the panel's lists, a transcript card) in a main-area tab; a phone's drawer
   // hides the main area, so it closes.
   const openWsFile = (f: TabFile, pin?: boolean) =>
-    wsRow && (openFile(wsRow.host.name, wsRow.ws.id, f, pin), phone && drawers.close())
+    wsRow
+    && (openFile(wsRow.host.name, wsRow.ws.id, { ...f, path: inWorkspace(wsRow.ws.dir, f.path, wsRow.host.home) }, pin),
+    phone && drawers.close())
   useEffect(() => followOps(client, opSteps), [client]) // its steps hold refs and setters only: the first render's do
   // The update waited for (the offer's When they go quiet): installed once no chat works.
   const update = hostBrowsing().update
@@ -1125,7 +1128,7 @@ function App({ client }: { client: Client }) {
     call,
     retry,
     showChanges,
-    openArtifact: openWsFile,
+    openFile: openWsFile,
     chatLink,
     nextWaiting,
     answer,

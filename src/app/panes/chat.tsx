@@ -29,7 +29,7 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import { loadDiff, type useChanges } from '../changes.tsx'
 import { HostDown, SaveRule } from '../chat-cards.tsx'
 import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
-import { Deliver, LineItem, OpenArtifact, OpenEvent, PendingBubble, ReviewAct } from '../chat-rows.tsx'
+import { Deliver, LineItem, OpenEvent, PendingBubble, ReviewAct } from '../chat-rows.tsx'
 import { Chat } from '../chat.tsx'
 import type { Focus } from '../diff.tsx'
 import { FileView, type TabFile } from '../file-view.tsx'
@@ -41,8 +41,8 @@ import { canAddWs } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
 import { KindPin, laneFeed, LanePin, type Lane } from '../lane.tsx'
 import type { AddProject, OpenSettings, ShowChanges } from '../main.tsx'
-import { LinkHost, TicketScope } from '../markdown.tsx'
-import { run, tilde, type Client, type Overlay, type Row } from '../modals.tsx'
+import { LinkHost, OpenFile, TicketScope } from '../markdown.tsx'
+import { run, split, tilde, type Client, type Overlay, type Row } from '../modals.tsx'
 import type { PanelTab } from '../panel.tsx'
 import { PrPage } from '../pr-page.tsx'
 import type { PrActs } from '../pr-parts.tsx'
@@ -155,7 +155,7 @@ export type ChatBodyActions = {
   call: Client['call']
   retry: (() => void) | undefined
   showChanges: ShowChanges
-  openArtifact: (f: TabFile) => void // a published document in a main-area tab
+  openFile: (f: TabFile) => void // a file or a published document in a main-area tab
   chatLink: ChatActs['chatLink']
   nextWaiting: ChatActs['nextWaiting']
   answer: ChatActs['answer']
@@ -338,7 +338,7 @@ export const chatBody = (
     call,
     retry,
     showChanges,
-    openArtifact,
+    openFile,
     chatLink,
     nextWaiting,
     answer,
@@ -381,11 +381,11 @@ export const chatBody = (
         <Boundary key={cur.key}>
           <HostDown.Provider value={hostDown}>
             <SaveRule.Provider value={(r) => addHostRule(call, cur.host.name, r)}>
-              <LinkHost.Provider value={cur.host.name}>
-                <TicketScope items={lane?.items}>
-                  <LineItem.Provider value={lane?.item}>
-                    <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
-                      <OpenArtifact.Provider value={openArtifact}>
+              <OpenFile.Provider value={openFile}>
+                <LinkHost.Provider value={cur.host.name}>
+                  <TicketScope items={lane?.items}>
+                    <LineItem.Provider value={lane?.item}>
+                      <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
                         <ReviewAct.Provider
                           value={{
                             open: (path) => showChanges(path),
@@ -470,31 +470,31 @@ export const chatBody = (
                             )}
                           </ChatLive>
                         </ReviewAct.Provider>
-                      </OpenArtifact.Provider>
-                    </OpenEvent.Provider>
-                  </LineItem.Provider>
-                </TicketScope>
-              </LinkHost.Provider>
-              {pending && (
-                <ApprovalStrip
-                  key={pending.id}
-                  ask={pending}
-                  approve={answer}
-                  plan={{ act: planAct, hosts: forkAt(cur).hosts }}
-                  waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
-                  stopped={cur?.session.autoStop}
-                />
-              )}
-              {quest && (
-                <QuestionCard
-                  key={`${cur.key}/${quest.id}`}
-                  q={quest}
-                  answer={(answers) =>
-                    cur.host.connected
-                    && run(call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }))
-                  }
-                />
-              )}
+                      </OpenEvent.Provider>
+                    </LineItem.Provider>
+                  </TicketScope>
+                </LinkHost.Provider>
+                {pending && (
+                  <ApprovalStrip
+                    key={pending.id}
+                    ask={pending}
+                    approve={answer}
+                    plan={{ act: planAct, hosts: forkAt(cur).hosts }}
+                    waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
+                    stopped={cur?.session.autoStop}
+                  />
+                )}
+                {quest && (
+                  <QuestionCard
+                    key={`${cur.key}/${quest.id}`}
+                    q={quest}
+                    answer={(answers) =>
+                      cur.host.connected
+                      && run(call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }))
+                    }
+                  />
+                )}
+              </OpenFile.Provider>
             </SaveRule.Provider>
           </HostDown.Provider>
           <TodosLive row={cur} />
@@ -682,7 +682,9 @@ export const changesAndTerms = (
                   ws={wsRow.ws}
                   path={x.file.path}
                   tick={tick}
-                  editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)}
+                  editor={(file, real) =>
+                    openEditor(wsRow.host.name, ...(real ? split(real) : ([wsRow.ws.dir, file] as const)))
+                  }
                   close={() => closeTab(x.id)}
                   note={x.file.art?.note}
                   url={x.file.art?.url}
