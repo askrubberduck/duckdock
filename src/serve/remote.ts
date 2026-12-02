@@ -20,6 +20,7 @@ import type { ServerWebSocket } from 'bun'
 import icon180 from '../../assets/icon-180.png' with { type: 'file' }
 import icon192 from '../../assets/icon-192.png' with { type: 'file' }
 import icon512 from '../../assets/icon-512.png' with { type: 'file' }
+import { pushes, watchAttention } from '../client/attention.ts'
 import { delta } from '../client/journal.ts'
 import { copyChat, moveWorkspace } from '../client/move.ts'
 import { PREFS, readRemote, readTrackers, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
@@ -41,7 +42,7 @@ import {
   sendFrame,
   ticketOp,
 } from './handlers.ts'
-import { needsNow, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
+import { chatPush, deliver, needsNow, needsPush, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT, nodeWhy } from './remote-cli.ts'
 import { cliAsync, sock, startNode, stateOf, tailscaledFor } from './tsnode.ts'
 import {
@@ -230,10 +231,18 @@ export async function main() {
     if (now - (seenAt.get(device) ?? 0) > 60_000) (seenAt.set(device, now), devices.seen(device, now))
   }
 
-  // Web Push (push.ts): every 10 s while a device is subscribed, each connected host's Needs you count.
+  // Web Push (push.ts): what a chat tells, at once; every 10 s while a device is subscribed, each connected host's Needs
+  // you count.
   let vapidKeys_: { pub: string; priv: string } | undefined
   const vapid = () => (vapidKeys_ ??= vapidKeys())
-  const tick = pusher(devices.subs, (sub, n) => sendPush(sub, n, vapid()), devices.unsubscribe)
+  const tick = pusher(devices.subs, (sub, n) => sendPush(sub, needsPush(n, sub.lang), vapid()), devices.unsubscribe)
+  life.add(
+    watchAttention(client, (host, s, kind) => {
+      if (!pushes(s, kind)) return
+      for (const sub of devices.subs())
+        void deliver(sub, () => sendPush(sub, chatPush(host, s, kind, sub.lang), vapid()), devices.unsubscribe)
+    }),
+  )
   let polling = false
   life.every(
     10_000,

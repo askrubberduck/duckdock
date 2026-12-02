@@ -5,10 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { needsYou } from '../client/lane.ts'
+import { createMockClient } from '../client/mock.ts'
+import { key as chatKey } from '../client/types.ts'
 import { secretStore } from '../hostd/settings.ts'
 import type { Result } from '../protocol.ts'
 import { openDevices, type PushSub } from './devices.ts'
-import { encrypt, newVapid, PUSH_MS, pusher, sendPush, VAPID_SECRET, vapidKeys } from './push.ts'
+import { chatPush, needsPush, newVapid, PUSH_MS, pusher, sendPush, VAPID_SECRET, vapidKeys } from './push.ts'
 
 const dir = await mkdtemp(join(tmpdir(), 'dd-push-'))
 afterAll(() => rm(dir, { recursive: true, force: true }))
@@ -42,7 +44,7 @@ function browser() {
 }
 const ok = () => Promise.resolve(new Response(null, { status: 201 }))
 
-test('the push holds the count and the phrase, nothing of the task, question or host', async () => {
+test('a push holds its title, body, tag and what a tap opens; a long text fits its record', async () => {
   const b = browser(),
     v = newVapid()
   const list = {
@@ -66,14 +68,18 @@ test('the push holds the count and the phrase, nothing of the task, question or 
     paused: [],
     configured: {},
   } as unknown as Result<'factory.list'>
-  const n = needsYou(list, [{ status: 'needs-approval' }, { status: 'working' }] as never)
-  expect(n).toBe(4)
+  const n = needsYou(list)
+  expect(n).toBe(3)
   let req: { url: string; init: RequestInit } | undefined
   const sub: PushSub = { device: 'd', endpoint: 'https://web.push.apple.com/QGx', ...b, lang: 'en' }
-  await sendPush(sub, n, v, ((url: string, init: RequestInit) => ((req = { url, init }), ok())) as never)
+  await sendPush(
+    sub,
+    needsPush(n, sub.lang),
+    v,
+    ((url: string, init: RequestInit) => ((req = { url, init }), ok())) as never,
+  )
   const text = b.decrypt(Buffer.from(req!.init.body as Uint8Array))
-  expect(JSON.parse(text)).toEqual({ n: 4, text: 'duckdock: 4 need you' })
-  for (const x of ['DD-7', 'Secret', 'prod', 'vendor', 'mac-studio', 'p1']) expect(text).not.toContain(x)
+  expect(JSON.parse(text)).toEqual({ title: 'duckdock: 3 need you', body: '', tag: 'needs', open: '/?needs' })
   // The VAPID token: the push service's origin and the project's contact, signed by the panel's key.
   const [, jwt, k] = /^vapid t=(\S+), k=(\S+)$/.exec((req!.init.headers as Record<string, string>).Authorization!)!
   const [head, claims, sig] = jwt!.split('.')
@@ -99,18 +105,20 @@ test('the push holds the count and the phrase, nothing of the task, question or 
       Buffer.from(sig!, 'base64url'),
     ),
   ).toBe(true)
-  // ru, and one
-  expect(JSON.parse(b.decrypt(encrypt(JSON.stringify({ n: 1 }), b.p256dh, b.auth)))).toEqual({ n: 1 })
+  // A chat's, in the device's language, with every text at its longest.
+  const h = createMockClient().hosts()[0]!
+  const chat = { ...h.sessions[0]!, title: 'Ы'.repeat(5000), said: '🦆'.repeat(5000) }
   await sendPush(
-    { ...sub, lang: 'ru' },
-    2,
+    sub,
+    chatPush(h.name, chat, 'turn', 'ru'),
     v,
-    ((_: string, init: RequestInit) => ((req = { url: _, init }), ok())) as never,
+    ((url: string, init: RequestInit) => ((req = { url, init }), ok())) as never,
   )
-  expect(JSON.parse(b.decrypt(Buffer.from(req!.init.body as Uint8Array)))).toEqual({
-    n: 2,
-    text: 'duckdock: 2 ждут вас',
-  })
+  const sent = Buffer.from(req!.init.body as Uint8Array)
+  expect(sent.length).toBeLessThanOrEqual(4096)
+  const push = JSON.parse(b.decrypt(sent))
+  expect(push).toMatchObject({ tag: chatKey(h.name, chat.id), body: `закончил ход, ждёт вас\n${'🦆'.repeat(200)}` })
+  expect(new URL(push.open, 'https://x').searchParams.get('chat')).toBe(push.tag)
 })
 
 test("on a rise only, at most one a minute per device; a host's first count is no rise", async () => {

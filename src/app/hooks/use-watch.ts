@@ -1,11 +1,11 @@
 // The view builds' ends as toasts and the Factory's sidebar counts while it is closed, by every host's line as it
-// changes; a board post tagging the human while its board is closed; a push tapped on a paired device opens Needs you.
+// changes; a board post tagging the human while its board is closed; a push tapped on a paired device opens its chat or Needs you.
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
 import { mutedPost, toastable, who as whoOf } from '../../client/board.ts'
 import { factoryCounts } from '../../client/lane.ts'
 import { readHost, useDomainValue } from '../../client/scope.ts'
-import { notifyAct, state } from '../../client/store.ts'
+import { type Key, notifyAct, state } from '../../client/store.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../../client/ticket-lane.ts'
 import { useViewEnds } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
@@ -93,12 +93,22 @@ export function useWatch({
     needs = ns.reduce((s, n) => s + n.needs, 0),
     gate = ns.reduce((s, n) => s + n.gate, 0)
   useEffect(() => void (facClosed && setFacN((f) => ({ ...f, needs, gate }))), [facClosed, needs, gate])
-  // A push tapped (serve --remote's sw.js): Factory, by /?needs on a page it opened, else its message to this one.
+  // A push tapped (serve --remote's sw.js): its open, /?needs or /?chat=<key>, as the page's URL if the tap opened it, else
+  // as a message to it.
   useEffect(() => {
     if (!isRemote) return
-    const needs = () => setOverlay({ k: 'factory' })
-    if (new URLSearchParams(location.search).has('needs')) (history.replaceState(null, '', '/'), needs())
-    const on = (e: MessageEvent) => e.data === 'needs' && needs()
+    const open = (at: string) => {
+      const q = new URL(at, location.origin).searchParams,
+        chat = q.get('chat')
+      if (q.has('needs')) setOverlay({ k: 'factory' })
+      else if (chat) {
+        setOverlay(null)
+        ;(globalThis as { ddNotify?: (k: Key) => void }).ddNotify?.(chat)
+      } else return false
+      return true
+    }
+    if (open(location.href)) history.replaceState(null, '', '/')
+    const on = (e: MessageEvent) => void (typeof e.data === 'string' && open(e.data))
     navigator.serviceWorker?.addEventListener('message', on)
     return () => navigator.serviceWorker?.removeEventListener('message', on)
   }, [])

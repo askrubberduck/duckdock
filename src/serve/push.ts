@@ -7,17 +7,20 @@ import {
   randomBytes,
   sign,
 } from 'node:crypto'
-// Web Push from serve --remote (DD-53) to the paired devices that subscribed: a contentless push when the Needs you
-// count rises. It goes through the browser's push service (Apple's for an iOS Home Screen app), outside the tailnet,
-// so it carries the count and a fixed phrase only. Payload encryption RFC 8291 (aes128gcm), sender identity RFC 8292
+// Web Push from serve --remote (DD-53) to the paired devices that subscribed: what a chat tells the human
+// (client/attention.ts), and the Factory's Needs you count when it rises. It goes through the browser's push service
+// (Apple's for an iOS Home Screen app), outside the tailnet, so its text is encrypted up to the device. The device may
+// show it on its lock screen (the human, 2026-12-02). Payload encryption RFC 8291 (aes128gcm), sender identity RFC 8292
 // (VAPID, its key pair the duckdock secret VAPID_SECRET: hostd's secrets.json on the panel's machine, moved with it).
 import { mkdirSync } from 'node:fs'
 
+import { type Attention, noteOf } from '../client/attention.ts'
 import { needsYou } from '../client/lane.ts'
 import type { Client } from '../client/types.ts'
 import { duckdockHome } from '../hostd/db.ts'
 import { secretStore } from '../hostd/settings.ts'
 import { langOf, tn } from '../i18n/index.ts'
+import type { Session } from '../protocol.ts'
 import type { PushSub } from './devices.ts'
 
 export const PUSH_MS = 60_000 // at most one push a minute per device
@@ -52,12 +55,22 @@ export function vapidKeys(home = duckdockHome()): { pub: string; priv: string } 
   return v
 }
 
-// All a push says: the count and the phrase for it.
-export const payload = (n: number, lang: string) =>
-  JSON.stringify({ n, text: tn('push.needs', n, undefined, langOf(lang)) })
+// tag: a later push of the same tag replaces this one on the device; open: what a tap opens (use-watch.ts).
+export type Push = { title: string; body: string; tag: string; open: string }
+const cut = (s: string, n: number) => [...s].slice(0, n).join('') // a record holds 4096 bytes
+export function chatPush(host: string, s: Session, kind: Attention, lang: string): Push {
+  const { title, body, key } = noteOf(host, s.said ? { ...s, said: cut(s.said, 200) } : s, kind, langOf(lang))
+  return { title, body, tag: key, open: `/?chat=${encodeURIComponent(key)}` }
+}
+export const needsPush = (n: number, lang: string): Push => ({
+  title: tn('push.needs', n, undefined, langOf(lang)),
+  body: '',
+  tag: 'needs',
+  open: '/?needs',
+})
 
 // One aes128gcm record for the subscription's keys (p256dh, auth: base64url).
-export function encrypt(plain: string, p256dh: string, auth: string) {
+function encrypt(plain: string, p256dh: string, auth: string) {
   const ecdh = createECDH('prime256v1'),
     as = ecdh.generateKeys(),
     ua = Buffer.from(p256dh, 'base64url'),
@@ -95,7 +108,7 @@ export function vapidAuth(endpoint: string, v: { pub: string; priv: string }, no
   return `vapid t=${data}.${b64u(sig)}, k=${v.pub}`
 }
 
-export const sendPush = (s: PushSub, n: number, v: { pub: string; priv: string }, post: typeof fetch = fetch) =>
+export const sendPush = (s: PushSub, p: Push, v: { pub: string; priv: string }, post: typeof fetch = fetch) =>
   post(s.endpoint, {
     method: 'POST',
     headers: {
@@ -105,11 +118,11 @@ export const sendPush = (s: PushSub, n: number, v: { pub: string; priv: string }
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
     },
-    body: encrypt(payload(n, s.lang), s.p256dh, s.auth),
+    body: encrypt(JSON.stringify({ ...p, title: cut(p.title, 200), body: cut(p.body, 300) }), s.p256dh, s.auth),
     signal: AbortSignal.timeout(10_000),
   })
 
-// Each connected host's needsYou (client/lane.ts), of those that answer factory.counts within waitMs: one that hangs is left out this time,
+// Each connected host's needsYou (client/lane.ts) but its chats (they push for themselves), of those that answer factory.counts within waitMs: one that hangs is left out this time,
 // not waited for (it would hold every other host's push).
 export async function needsNow(client: Pick<Client, 'hosts' | 'call'>, waitMs = 30_000) {
   const answered = new Map<string, number>()
@@ -121,7 +134,7 @@ export async function needsNow(client: Pick<Client, 'hosts' | 'call'>, waitMs = 
       .map((h) =>
         Promise.race([
           client.call(h.name, 'factory.counts', {}).then(
-            (r) => void answered.set(h.name, needsYou(r, h.sessions)),
+            (r) => void answered.set(h.name, needsYou(r)),
             () => {},
           ),
           cap,
@@ -131,10 +144,28 @@ export async function needsNow(client: Pick<Client, 'hosts' | 'call'>, waitMs = 
   return new Map(answered) // a late answer lands in the old map, not in this tick's
 }
 
+// One push. A subscription the push service says is gone (404, 410) is dropped; any other failure is a log note.
+export async function deliver(
+  s: PushSub,
+  send: () => Promise<Response>,
+  drop: (device: string) => void,
+  log: (s: string) => void = console.error,
+) {
+  try {
+    const r = await send()
+    if (r.status === 404 || r.status === 410)
+      (drop(s.device),
+        log(`serve --remote: push to device ${s.device}: its subscription is gone (${r.status}), dropped`))
+    else if (!r.ok)
+      log(`serve --remote: push to device ${s.device}: ${r.status} ${(await r.text().catch(() => '')).slice(0, 200)}`)
+  } catch (e) {
+    log(`serve --remote: push to device ${s.device}: ${String((e as Error)?.message ?? e)}`)
+  }
+}
+
 // tick: each host's count that answered this time (one that did not keeps its last). A rise of the total makes every
 // subscribed device due; a due device gets the count as it is then, once its minute since the last is up; none while
 // it is 0. A host's first count is where it starts, no rise: a panel starting or a host coming back pushes nothing.
-// A subscription the push service says is gone (404, 410) is dropped; any other failure is a log note.
 export function pusher(
   subs: () => PushSub[],
   send: (s: PushSub, n: number) => Promise<Response>,
@@ -159,35 +190,23 @@ export function pusher(
           due.delete(s.device)
           if (!n) return
           last.set(s.device, now)
-          try {
-            const r = await send(s, n)
-            if (r.status === 404 || r.status === 410)
-              (drop(s.device),
-                log(`serve --remote: push to device ${s.device}: its subscription is gone (${r.status}), dropped`))
-            else if (!r.ok)
-              log(
-                `serve --remote: push to device ${s.device}: ${r.status} ${(await r.text().catch(() => '')).slice(0, 200)}`,
-              )
-          } catch (e) {
-            log(`serve --remote: push to device ${s.device}: ${String((e as Error)?.message ?? e)}`)
-          }
+          await deliver(s, () => send(s, n), drop, log)
         }),
     )
   }
 }
 
-// The service worker (/sw.js): shows the push's phrase, nothing it could not; a tap opens Factory (use-watch.ts: the
-// "needs" message to an open page, else /?needs).
+// The service worker (/sw.js): shows the push; a tap hands its open to an open page, else opens it (use-watch.ts).
 export const SW = `self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch {}
-  e.waitUntil(self.registration.showNotification(typeof d.text === "string" ? d.text : "duckdock", { tag: "needs", renotify: true, icon: "/icon-192.png" }));
+  e.waitUntil(self.registration.showNotification(d.title || "duckdock", { body: d.body || "", tag: d.tag || "duckdock", data: d.open || "/", renotify: true, icon: "/icon-192.png" }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
     const c = cs[0];
-    return c ? c.focus().then(() => c.postMessage("needs")) : self.clients.openWindow("/?needs");
+    return c ? c.focus().then(() => c.postMessage(e.notification.data)) : self.clients.openWindow(e.notification.data);
   }));
 });
 `

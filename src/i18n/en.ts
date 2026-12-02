@@ -3552,7 +3552,7 @@ export const en = {
   'push.needs': 'duckdock: {n} needs you|duckdock: {n} need you',
   'settings.app.push': 'Push to this device',
   'settings.app.pushNote':
-    'When something new needs you. A push says only how many ("duckdock: 2 need you"): it goes through the browser\'s push service (Apple\'s on an iPhone), outside the tailnet, so never a task, a question or a host name. At most one a minute.',
+    "A chat asks for approval, asks a question, ends its turn or fails. Also when more in the Factory needs you, at most one a minute. A push shows the chat, its workspace and host, the event, and the last line of a turn. It goes through the browser's push service (Apple's on an iPhone), encrypted up to this device. The text can show on the lock screen.",
   'settings.app.pushInstall': 'On an iPhone or iPad, add duckdock to the Home Screen first and open it from there.',
   'settings.app.pushDenied': "Notifications for duckdock are blocked in the browser's settings.",
   'devices.never': 'never seen',
