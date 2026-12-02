@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// A PR of the workspace's project in a main-area tab (acts/tabs.ts openPr): the PR view in full, its stack around it.
+// A PR of the workspace's project in the main area's PR tab (acts/tabs.ts openPr): the PR in full (pr-full.tsx).
 // active: its tab shown. A hidden one stays mounted with its scroll and reads nothing: it reads once when shown if
 // `tick`, a refresh or its list row moved meanwhile.
 import { useRef } from 'react'
@@ -10,7 +10,8 @@ import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { ProjectId, Workspace } from '../protocol.ts'
 import { LinkHost } from './markdown.tsx'
-import { PrView, type PrActs } from './panel-pr.tsx'
+import type { PrActs } from './panel-pr.tsx'
+import { PrFull } from './pr-full.tsx'
 import { Err } from './settings-kit.tsx'
 import { Empty } from './ui/ui.tsx'
 
@@ -60,7 +61,7 @@ export function PrPage({
         )
       ) : (
         <LinkHost.Provider value={host}>
-          <PrView
+          <PrFull
             client={client}
             host={host}
             ws={ws}
@@ -69,7 +70,6 @@ export function PrPage({
             stack={ok ? stackOf(prs, pr) : null}
             others={others}
             acts={{ ...acts, hard }}
-            full
           />
         </LinkHost.Provider>
       )}

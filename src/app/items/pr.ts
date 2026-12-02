@@ -18,3 +18,10 @@ export const stackRowItems = ({ n, held }: StackRowModel, a: StackRowActions): M
   null,
   { label: t('pr.openOnGh'), act: a.openGh },
 ]
+
+// A PR comment's ⋯ (pr-full.tsx Activity): quote it in a reply; one of the viewer's own: edit and delete it.
+type NoteActions = { quote: () => void; edit: () => void; remove: () => void }
+export const prNoteItems = (mine: boolean, a: NoteActions): MenuItems => [
+  { label: t('pr.quote'), act: a.quote },
+  ...(mine ? [{ label: t('pr.editNote'), act: a.edit }, null, { label: t('pr.deleteNote'), act: a.remove }] : []),
+]

@@ -1,34 +1,26 @@
 /** @jsxImportSource react */
-// The PR's views: the panel's PR tab and head, and the PR tab of the main area (pr-page.tsx, full). One rule picks the
-// main action (prMain); Checks and StackMap are shared by both.
+// The PR's views: the panel's PR tab and head; the main area's PR tab (pr-full.tsx) takes its parts. One rule picks the
+// main action (prMain); StackMap, the verdict and the checks' send to the agent are shared by both.
 import { useRef, useState } from 'react'
 
 import { CHECK_ROLE, prRole, prState } from '../client/look.ts'
 import { checkTiming, prOf } from '../client/prs.ts'
-import { ago, notify, wsLabel, msg, notifyError } from '../client/store.ts'
+import { notify, wsLabel, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import {
-  checksSum,
-  type PrCheck,
-  type PrNote,
-  type ProjectId,
-  type PullRequest,
-  type Result,
-  type Workspace,
-} from '../protocol.ts'
+import { checksSum, type PrCheck, type ProjectId, type PullRequest, type Result, type Workspace } from '../protocol.ts'
 import { type Confirm } from './changes.tsx'
 import { stackRowItems } from './items/pr.ts'
 import { links, Markdown } from './markdown.tsx'
 import { Err, useLoad } from './settings-kit.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
-import { MenuButton, Popover } from './ui/menu.tsx'
+import { MenuButton } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
 // Glyph + #N on GitHub's solid label; the state is its glyph and colour (look.ts prRole), in words only in the title
 // and label.
-const PR_ICON = { open: 'pullRequest', draft: 'pullRequest', merged: 'gitMerge', closed: 'prClosed' } as const
+export const PR_ICON = { open: 'pullRequest', draft: 'pullRequest', merged: 'gitMerge', closed: 'prClosed' } as const
 export function PrBadge({ pr }: { pr: PullRequest }) {
   const st = prState(pr),
     label = t('pr.chip', { n: pr.number, state: t(`pr.state.${st}`) })
@@ -110,8 +102,8 @@ export type PrActs = {
   fix?: (text: string) => Promise<unknown>
 }
 
-const Spin = () => <span className="spin" />
-function StateIcon({ s }: { s: PrCheck['state'] }) {
+export const Spin = () => <span className="spin" />
+export function StateIcon({ s }: { s: PrCheck['state'] }) {
   const i = STATE_ICON[s]
   return (
     <span className={`state ${CHECK_ROLE[s]}`}>
@@ -127,18 +119,16 @@ function StateIcon({ s }: { s: PrCheck['state'] }) {
   )
 }
 
-// Failed first, then running; the passed ones on one row (not in full: the met line counts them). The list opens by
+// Failed first, then running; the passed ones on one row. The list opens by
 // itself while one fails or runs. ↻ reruns an Actions check, ↑ sends its log to the agent; two or more failed: both
 // for all, above the list.
 function Checks({
   checks,
-  full,
   rerun,
   send,
   host,
 }: {
   checks: PrCheck[]
-  full?: boolean
   rerun: (url?: string) => void
   send?: (cs: PrCheck[]) => void
   host: string
@@ -147,7 +137,7 @@ function Checks({
     pending = checks.filter((c) => c.state === 'pending'),
     pass = checks.filter((c) => c.state === 'pass')
   const [open, setOpen] = useState<boolean>()
-  const shown = full || (open ?? fail.length + pending.length > 0)
+  const shown = open ?? fail.length + pending.length > 0
   const go = (c: PrCheck) => c.url && links.git(c.url, host)
   const counts = [
     fail.length && tn('pr.failedN', fail.length),
@@ -158,23 +148,21 @@ function Checks({
     .join(' · ')
   return (
     <div className="checks">
-      {!full && (
-        <div
-          className="row"
-          role="button"
-          tabIndex={0}
-          aria-expanded={shown}
-          onClick={() => setOpen(!shown)}
-          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpen(!shown))}
-        >
-          <Icon
-            name={shown ? 'chevronDown' : 'chevronRight'}
-            size={12}
-          />
-          <b>{t('pr.checks')}</b>
-          <span className="dim small grow trunc">{checks.length ? counts : t('pr.noChecks')}</span>
-        </div>
-      )}
+      <div
+        className="row"
+        role="button"
+        tabIndex={0}
+        aria-expanded={shown}
+        onClick={() => setOpen(!shown)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpen(!shown))}
+      >
+        <Icon
+          name={shown ? 'chevronDown' : 'chevronRight'}
+          size={12}
+        />
+        <b>{t('pr.checks')}</b>
+        <span className="dim small grow trunc">{checks.length ? counts : t('pr.noChecks')}</span>
+      </div>
       {shown && fail.length > 1 && (
         <div className="row off">
           <b className="err grow small">{tn('pr.failedN', fail.length)}</b>
@@ -227,7 +215,7 @@ function Checks({
             </div>
           )
         })}
-      {shown && !full && pass.length > 0 && (
+      {shown && pass.length > 0 && (
         <div className="row off dim">
           <StateIcon s="pass" />
           <span className="grow trunc">{pass.map((c) => c.name).join(', ')}</span>
@@ -240,7 +228,7 @@ function Checks({
 
 // The stack, top layer first and the trunk last. A row opens its PR in a tab; the workspace that has it: a button to
 // it; ⋯: stackRowItems.
-function StackMap({
+export function StackMap({
   host,
   ws,
   pr,
@@ -350,45 +338,62 @@ function Met({ pr, passed }: { pr: PullRequest; passed: number }) {
   )
 }
 
-const NOTE_ICON = { approved: 'check', changes: 'circleX', commented: 'reply' } as const
-const NOTE_ROLE = { approved: 'ok', changes: 'warn', commented: 'dim' } as const
-function Notes({ notes }: { notes: PrNote[] }) {
-  return (
-    <div className="pr-notes">
-      {notes.map((x, i) => {
-        const k = x.review ?? 'commented'
-        return (
-          <div
-            key={i}
-            className="pr-note"
-          >
-            <span className={NOTE_ROLE[k]}>
-              <Icon
-                name={NOTE_ICON[k]}
-                size={14}
-              />
-            </span>
-            <div className="pr-line dim small">
-              <b>{x.author}</b>
-              {k !== 'commented' && <span>{t(`pr.note.${k}`)}</span>}
-              <span className="grow" />
-              <span title={x.at}>{ago(Date.now() - Date.parse(x.at))}</span>
-            </div>
-            {x.body && (
-              <div className="pr-note-body">
-                <Markdown text={x.body} />
-              </div>
-            )}
-          </div>
-        )
-      })}
-    </div>
-  )
+// The PR's state in one line (the panel's verdict card, the PR tab's merge box): an icon (spin: a spinner), its role
+// class, the words.
+export function prVerdict(pr: PullRequest, m: PrMain, sum: PullRequest['checks'], failed: number) {
+  const st = prState(pr)
+  return st === 'draft'
+    ? (['pullRequest', 'gh-neutral', t('pr.verdict.draft')] as const)
+    : st === 'merged'
+      ? (['gitMerge', 'gh-done', t('pr.verdict.merged', { base: pr.base })] as const)
+      : st === 'closed'
+        ? (['prClosed', 'gh-danger', t('pr.verdict.closed')] as const)
+        : m.why === 'conflict'
+          ? (['x', 'err', t('pr.verdict.conflict', { base: pr.base })] as const)
+          : m.why === 'failed'
+            ? (['x', 'err', failed ? tn('pr.verdict.failed', failed) : t('pr.verdict.failing')] as const)
+            : m.why === 'changes'
+              ? (['circleX', 'warn', t('pr.verdict.changes')] as const)
+              : sum === 'pending'
+                ? (['spin', '', t('pr.verdict.pending')] as const)
+                : m.why
+                  ? (['minus', 'warn', t(`pr.verdict.${m.why}`)] as const)
+                  : (['check', 'ok', t('pr.verdict.ready')] as const)
 }
 
-// The PR: in the panel (verdict and action, met conditions, checks, stack, the description's start) or full, in a
-// main-area tab (a sticky head with the action, what blocks the merge, met conditions, description, reviews and
-// comments newest first).
+// ↑: each failed check's log tail (none: why), all in one message to the open chat; none while one is sent, or with no
+// chat (fix). The panel's and the PR tab's.
+export function useSendChecks(
+  client: Client,
+  host: string,
+  project: ProjectId,
+  n: number,
+  fix: PrActs['fix'],
+): ((cs: PrCheck[]) => void) | undefined {
+  const [busy, setBusy] = useState(false)
+  if (!fix || busy) return undefined
+  return (cs) => {
+    setBusy(true)
+    void Promise.all(
+      cs.map((c) =>
+        client.call(host, 'pr.checkLog', { project, url: c.url ?? '' }).then(
+          (r) => ({ name: c.name, tail: r.tail, why: '' }),
+          (e) => ({ name: c.name, tail: '', why: msg(e) }),
+        ),
+      ),
+    )
+      .then((xs) =>
+        fix(checksMsg(n, xs)).then(() => {
+          const why = xs.find((x) => !x.tail)?.why
+          notify(why === undefined ? t('pr.fixSent') : t('pr.fixSentNoLog', { why }), 'ok')
+        }),
+      )
+      .catch((e) => notifyError(e))
+      .finally(() => setBusy(false))
+  }
+}
+
+// The PR in the panel: verdict and action, met conditions, checks, stack, the description's start.
 export function PrView({
   client,
   host,
@@ -398,7 +403,6 @@ export function PrView({
   stack,
   others,
   acts,
-  full,
 }: {
   client: Client
   host: string
@@ -408,11 +412,8 @@ export function PrView({
   stack: PullRequest[] | null
   others: Workspace[]
   acts: PrActs
-  full?: boolean
 }) {
   const [fresh, setFresh] = useState(0)
-  const [busy, setBusy] = useState(false)
-  const [map, setMap] = useState<DOMRect | null>(null)
   // read again on a tick, a retry, a refresh (past hostd's cache) or a list row that moved (its checks, its update)
   const hard = useRef(acts.hard)
   const [v, err] = useLoad<Result<'pr.view'>>(
@@ -424,29 +425,7 @@ export function PrView({
     [host, ws.projectId, pr.number, tick, fresh, acts.hard, pr.checks, pr.updatedAt],
     [host, ws.projectId, pr.number],
   ) // the shown view stays while it reads again: the tab keeps its scroll
-  const { fix } = acts
-  // ↑: each failed check's log tail (none: why), all in one message to the open chat.
-  const send = fix
-    ? (cs: PrCheck[]) => {
-        setBusy(true)
-        void Promise.all(
-          cs.map((c) =>
-            client.call(host, 'pr.checkLog', { project: ws.projectId, url: c.url ?? '' }).then(
-              (r) => ({ name: c.name, tail: r.tail, why: '' }),
-              (e) => ({ name: c.name, tail: '', why: msg(e) }),
-            ),
-          ),
-        )
-          .then((xs) =>
-            fix(checksMsg(pr.number, xs)).then(() => {
-              const why = xs.find((x) => !x.tail)?.why
-              notify(why === undefined ? t('pr.fixSent') : t('pr.fixSentNoLog', { why }), 'ok')
-            }),
-          )
-          .catch((e) => notifyError(e))
-          .finally(() => setBusy(false))
-      }
-    : undefined
+  const send = useSendChecks(client, host, ws.projectId, pr.number, acts.fix)
   // ↻: hostd reports it running until GitHub starts it; the panel's refresh reads it in the panel and the tab.
   const rerun = (url?: string) =>
     void client
@@ -486,9 +465,8 @@ export function PrView({
   const checksEl = v && (
     <Checks
       checks={checks}
-      full={full}
       rerun={rerun}
-      send={busy ? undefined : send}
+      send={send}
       host={host}
     />
   )
@@ -509,111 +487,7 @@ export function PrView({
     />
   )
   const open = st === 'open' || st === 'draft'
-  if (full)
-    return (
-      <div className="pr-page">
-        <div className="pr-page-head">
-          <div className="pr-line">
-            <span className={prRole(pr)}>
-              <Icon
-                name={PR_ICON[st]}
-                size={16}
-              />
-            </span>
-            <h3 className="grow trunc">{pr.title}</h3>
-            {stack && (
-              <button
-                className="sm"
-                title={t('pr.stackPos')}
-                onClick={(e) => setMap(e.currentTarget.getBoundingClientRect())}
-              >
-                <Icon
-                  name="layers"
-                  size={12}
-                />
-                {stack.findIndex((p) => p.number === pr.number) + 1}/{stack.length}
-              </button>
-            )}
-            <IconButton
-              icon="arrowUpRight"
-              label={t('pr.openOnGh')}
-              onClick={() => links.git(pr.url, host)}
-            />
-            {action}
-          </div>
-          <div className="pr-line dim small">
-            <span>#{pr.number}</span>
-            <Icon
-              name="gitBranch"
-              size={12}
-            />
-            <span className="trunc">
-              {pr.head} → {pr.base}
-            </span>
-          </div>
-        </div>
-        {map && (
-          <Popover
-            anchor={map}
-            close={() => setMap(null)}
-            className="pr-map"
-          >
-            {stackMap}
-          </Popover>
-        )}
-        {error}
-        {open && (
-          <div className="pr-need">
-            {checksEl}
-            {pr.mergeable === 'conflict' && (
-              <div className="row off">
-                <StateIcon s="fail" />
-                <span className="grow">{t('pr.verdict.conflict', { base: pr.base })}</span>
-              </div>
-            )}
-            {pr.review === 'changes' && (
-              <div className="row off">
-                <span className="state warn">
-                  <Icon
-                    name="circleX"
-                    size={14}
-                  />
-                </span>
-                <span className="grow">{t('pr.verdict.changes')}</span>
-              </div>
-            )}
-            <Met
-              pr={pr}
-              passed={passed}
-            />
-          </div>
-        )}
-        {v?.body && (
-          <div className="pr-desc">
-            <Markdown text={v.body} />
-          </div>
-        )}
-        {v && v.notes.length > 0 && <Notes notes={v.notes} />}
-      </div>
-    )
-  const verdict =
-    st === 'draft'
-      ? (['pullRequest', 'gh-neutral', t('pr.verdict.draft')] as const)
-      : st === 'merged'
-        ? (['gitMerge', 'gh-done', t('pr.verdict.merged', { base: pr.base })] as const)
-        : st === 'closed'
-          ? (['prClosed', 'gh-danger', t('pr.verdict.closed')] as const)
-          : m.why === 'conflict'
-            ? (['x', 'err', t('pr.verdict.conflict', { base: pr.base })] as const)
-            : m.why === 'failed'
-              ? (['x', 'err', failed ? tn('pr.verdict.failed', failed) : t('pr.verdict.failing')] as const)
-              : m.why === 'changes'
-                ? (['circleX', 'warn', t('pr.verdict.changes')] as const)
-                : sum === 'pending'
-                  ? (['spin', '', t('pr.verdict.pending')] as const)
-                  : m.why
-                    ? (['minus', 'warn', t(`pr.verdict.${m.why}`)] as const)
-                    : (['check', 'ok', t('pr.verdict.ready')] as const)
+  const verdict = prVerdict(pr, m, sum, failed)
   return (
     <div className="pr-view pad">
       <div className="pr-verdict">
