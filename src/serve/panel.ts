@@ -306,6 +306,52 @@ export function panel(
     if ((await side(m).status()).on) await side(m).setOn(true)
   }
 
+  const list = (): Promise<Device[]> => {
+    if (at() !== 'local') return json<Device[]>(at(), 'devices --json')
+    const d = openDevices()
+    try {
+      return Promise.resolve(d.list())
+    } finally {
+      d.close()
+    }
+  }
+  // Ending access is written at once to the place at() names then. Every change is written (again) once its turn after
+  // any move comes: a move may have copied the devices before, or be about to put back its own copy. A panel a move
+  // started already keeps the access till that turn; quitting before it loses the change. Turns keep call order in this
+  // process only: two processes changing one device at once race.
+  async function access(id: string, op: 'revoke' | 'on' | 'off') {
+    if (!/^[0-9a-f]{1,64}$/.test(id)) throw new Error(`no device ${id}`)
+    const put = async () => {
+      if (at() !== 'local') return void (await on(at(), op === 'revoke' ? `revoke ${id}` : `terminal ${id} ${op}`))
+      const d = openDevices()
+      try {
+        if (!(op === 'revoke' ? d.revoke(id) : d.setTerm(id, op === 'on'))) throw new Error(`no device ${id}`)
+      } finally {
+        d.close()
+      }
+    }
+    const first =
+      op !== 'on'
+        ? put().then(
+            () => true,
+            () => false,
+          )
+        : Promise.resolve(false)
+    // Its turn waits for the early write too: a slow "off" must not land after a newer "on".
+    const next = queue
+      .then(() => first)
+      .then((early) =>
+        locked(() =>
+          put().catch(async (e: Error) => {
+            // A revoke's own early write took the device: gone is what was asked.
+            if (op !== 'revoke' || !early || (await list()).some((x) => x.id === id)) throw e
+          }),
+        ),
+      )
+    queue = next.catch(() => {})
+    return next
+  }
+
   return {
     at,
     check,
@@ -327,35 +373,9 @@ export function panel(
     setOn: async (v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).setOn(v)), at: at() }),
     pair: (name: string): Promise<Issued> =>
       at() === 'local' ? Promise.resolve(issue(name)) : json<Issued>(at(), `pair ${q(name.slice(0, 64))} --json`),
-    list: (): Promise<Device[]> => {
-      if (at() !== 'local') return json<Device[]>(at(), 'devices --json')
-      const d = openDevices()
-      try {
-        return Promise.resolve(d.list())
-      } finally {
-        d.close()
-      }
-    },
-    revoke: async (id: string) => {
-      if (!/^[0-9a-f]{1,64}$/.test(id)) throw new Error(`no device ${id}`)
-      if (at() !== 'local') return void (await on(at(), `revoke ${id}`))
-      const d = openDevices()
-      try {
-        if (!d.revoke(id)) throw new Error(`no device ${id}`)
-      } finally {
-        d.close()
-      }
-    },
-    setTerm: async (id: string, v: boolean) => {
-      if (!/^[0-9a-f]{1,64}$/.test(id)) throw new Error(`no device ${id}`)
-      if (at() !== 'local') return void (await on(at(), `terminal ${id} ${v ? 'on' : 'off'}`))
-      const d = openDevices()
-      try {
-        if (!d.setTerm(id, v)) throw new Error(`no device ${id}`)
-      } finally {
-        d.close()
-      }
-    },
+    list,
+    revoke: (id: string) => access(id, 'revoke'),
+    setTerm: (id: string, v: boolean) => access(id, v ? 'on' : 'off'),
     move(to: string, log: (s: string) => void = () => {}, hub?: Hub): Promise<Moved> {
       const next = queue.then(() => locked(() => moveOnce(to, log, hub)))
       queue = next.catch(() => {})
