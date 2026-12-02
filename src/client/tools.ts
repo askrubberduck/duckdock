@@ -3,11 +3,11 @@ import { t, tn, type MsgKey } from '../i18n/index.ts'
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
 import {
   bareToolName,
+  canAutoAnswerApproval,
   CODEX_PLAN,
   createdKeys,
   proposedKey,
   implementPlan,
-  planOf,
   type ApprovalDecision,
   type Disputed,
   type FactoryItem,
@@ -655,7 +655,7 @@ export const ANSWER_KEY: Record<Answer, string> = { allow: 'y', always: 'a', den
 // for the host (any request but a plan, a ticket_edit or a human ask, which are always the human's).
 export const alwaysOf = (ask: { tool: string; input: unknown; always?: string; human?: true }) => ({
   session: !!ask.always,
-  rule: !ask.human && planOf(ask) === undefined && bareToolName(ask.tool) !== 'ticket_edit',
+  rule: canAutoAnswerApproval(ask),
 })
 // An approval's answers in order (the TUI's digits): always where it offers one, never only with the agent's scope.
 export const answersOf = (ask?: { tool: string; input: unknown; always?: string; human?: true }): Answer[] => {

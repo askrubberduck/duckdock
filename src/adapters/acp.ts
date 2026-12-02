@@ -37,6 +37,7 @@ export const newAcpState = (servers: string[] = []) => ({
   thought: '',
   block: 0, // the streamed blocks' number: a flush ends them, the next chunk starts the next
   tools: new Map<string, string>(),
+  calls: new Map<string, AcpNamedTool>(), // a call's name and input, from its first update until it ends
   servers,
 })
 export type AcpState = ReturnType<typeof newAcpState>
@@ -54,8 +55,9 @@ const TURN: ReadonlySet<unknown> = new Set([
 
 // A call's name as hostd reads it, with its input where that is not its rawInput.
 export type AcpTool = string | { name: string; input: unknown }
-const toolOf = (t: AcpTool, c: Omit<AcpToolCall, 'sessionUpdate'>) =>
-  typeof t === 'string' ? { name: t, input: c.rawInput ?? {} } : t
+export type AcpNamedTool = Exclude<AcpTool, string> & { unwrapped?: true }
+const toolOf = (t: AcpTool, c: Omit<AcpToolCall, 'sessionUpdate'>): AcpNamedTool =>
+  typeof t === 'string' ? { name: t, input: c.rawInput ?? {} } : { ...t, unwrapped: true }
 
 // A call that changes files, by ACP's kind or its name.
 const editCall = (c: Omit<AcpToolCall, 'sessionUpdate'>, name: string | undefined) =>
@@ -99,8 +101,8 @@ export function mapAcpUpdate(
   label: string,
   name: (c: Omit<AcpToolCall, 'sessionUpdate'>) => AcpTool,
   onDone?: (u: AcpToolCall) => void,
-  own: Pick<AcpHooks, 'toolOutput'> & {
-    onCall?: (u: AcpToolCall, first?: { name: string; input: unknown }) => void
+  own: Pick<AcpHooks, 'toolOutput' | 'tasks'> & {
+    onCall?: (u: AcpToolCall, first?: AcpNamedTool) => void
   } = {}, // first: at a call's first update
 ): AdapterEvent[] {
   if (!ACP_UPDATES.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) return []
@@ -139,6 +141,11 @@ export function mapAcpUpdate(
     id = u.toolCallId
   const first = st.tools.has(id) ? undefined : toolOf(name(u), u)
   own.onCall?.(u, first)
+  if (first) st.calls.set(id, first)
+  else if (todoInput(u.rawInput)) {
+    const c = st.calls.get(id)
+    if (c) st.calls.set(id, { ...c, input: u.rawInput })
+  }
   if (first) {
     const { name: tool, input } = first
     st.tools.set(id, '')
@@ -166,11 +173,22 @@ export function mapAcpUpdate(
     return out
   }
   st.tools.delete(id)
+  const named = st.calls.get(id)
+  st.calls.delete(id)
   const isError = u.status === 'failed'
   if (!isError) onDone?.(u)
   const text = output || own.toolOutput?.(u) || ''
-  return [...out, { type: 'tool_result', id, output: text, isError, ...(!isError && capDiff(diffOf(u))) }]
+  const list = !isError && named ? own.tasks?.(named.name, named.input) : undefined
+  return [
+    ...out,
+    { type: 'tool_result', id, output: text, isError, ...(!isError && capDiff(diffOf(u))) },
+    ...(list ? todosOf(list) : []),
+  ]
 }
+
+// grok's todo_write input. A later update that is not one must not replace the input kept from the first.
+const todoInput = (v: unknown): v is { todos: unknown[] } =>
+  !!v && typeof v === 'object' && Array.isArray((v as { todos?: unknown }).todos)
 
 // A turn's prompt blocks: text (if non-empty, or when there are no images), then ACP image blocks (base64).
 export const acpPrompt = (text: string, images?: AdapterImage[]) => [
@@ -218,7 +236,7 @@ export interface AcpHooks {
   label: string
   argv: (o: AdapterStart) => string[]
   meta: (o: AdapterStart) => object | undefined
-  toolName: (c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState) => AcpTool
+  toolName: (c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState, unwrapped?: AcpNamedTool) => AcpTool
   effort: string
   modes: { plan: string; work: string }
   planNotes?: (st: AcpState) => AcpPlanNotes
@@ -230,7 +248,12 @@ export interface AcpHooks {
   initialized?: (result: unknown) => void
   edits?: EditRules
   toolOutput?: (c: Omit<AcpToolCall, 'sessionUpdate'>) => string | undefined
-  usage?: (result: AcpPromptResult) => { model?: string; usage?: TurnUsage[]; context?: ContextUsage }
+  // A finished call's task list, the whole of it (grok's todo_write). Absent: this call is not one.
+  tasks?: (name: string, input: unknown) => unknown[] | undefined
+  usage?: (
+    result: AcpPromptResult,
+    model: string | undefined,
+  ) => { model?: string; usage?: TurnUsage[]; context?: ContextUsage; costUsd?: number }
 }
 
 const CANCEL_MS = 10_000
@@ -258,7 +281,8 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     ended ? Promise.reject(new Error(ended)) : rpc.call(method, params)
 
   const st = newAcpState(acpServers(opts).map((s) => s.name))
-  const nameOf = (c: Omit<AcpToolCall, 'sessionUpdate'>) => toolOf(h.toolName(c, st), c).name
+  const guard = h.edits && editGuard(h.edits)
+  const toolName = (c: Omit<AcpToolCall, 'sessionUpdate'>) => h.toolName(c, st, guard?.unwrapped(c.toolCallId))
   const notes: AcpPlanNotes = h.planNotes?.(st) ?? { note() {}, proposal: undefined, reset() {} }
   let sessionId = opts.resume ?? ''
   let model = opts.model,
@@ -292,10 +316,10 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
 
   const received = () => heard && (heard.resolve(), (heard = null), opts.emit({ type: 'turn_started' }))
   const notePlan = (u: AcpToolCall) => {
-    if (!h.planNotes || !plan || opts.readOnly || (u.kind !== 'edit' && kindOf(nameOf(u)) !== 'edit')) return
+    if (!h.planNotes || !plan || opts.readOnly || (u.kind !== 'edit' && kindOf(toolOf(toolName(u), u).name) !== 'edit'))
+      return
     notes.note(u)
   }
-  const guard = h.edits && editGuard(h.edits)
   const now = () => ({ asks: opts.permission !== 'bypass' || plan, plan })
   const ownFile = (f: string) => h.edits!.own(f, sessionId, opts)
   // The last word of a turn with unasked edits; hostd holds the chat's queue for the human on it.
@@ -316,9 +340,10 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     if (TURN.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) received()
     let es: AdapterEvent[]
     try {
-      es = mapAcpUpdate(params, st, h.label, (c) => h.toolName(c, st), notePlan, {
+      es = mapAcpUpdate(params, st, h.label, toolName, notePlan, {
         toolOutput: h.toolOutput,
-        onCall: (u, first) => guard?.call(u, first?.input ?? u.rawInput, editCall(u, first?.name), now()),
+        tasks: h.tasks,
+        onCall: (u, first) => guard?.call(u, first, editCall(u, first?.name), now()),
       })
     } catch (e) {
       return opts.emit(fail((e as Error).message))
@@ -340,24 +365,25 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
   function onPermission(id: number | string, params: unknown) {
     const r = parse(acpResult.permission, params, `${h.label} session/request_permission`),
       aid = `${r.toolCall.toolCallId}:${askId(id)}`,
-      { name: tool, input } = toolOf(h.toolName(r.toolCall, st), r.toolCall)
+      named = toolOf(toolName(r.toolCall), r.toolCall),
+      { name: tool, input } = named,
+      editTool = editCall(r.toolCall, tool)
     // "always" and "never" go as once where the agent offers only allow_once and reject_once (it remembers nothing).
     // Written at once: a stop's session/close must not overtake it.
     const reply = (d: ApprovalDecision | null) => {
       const allow = d === 'allow' || d === 'always'
-      guard?.answer(r.toolCall.toolCallId, allow)
+      guard?.approval(r.toolCall.toolCallId, allow ? 'allowed' : 'refused')
       const o =
         d
         && (r.options.find((x) => x.kind === (allow ? 'allow_once' : 'reject_once'))
           ?? r.options.find((x) => x.kind.startsWith(allow ? 'allow' : 'reject')))
       write({ id, result: { outcome: o ? { outcome: 'selected', optionId: o.optionId } : { outcome: 'cancelled' } } })
     }
-    guard?.ask(r.toolCall.toolCallId)
-    guard?.call(r.toolCall, input, editCall(r.toolCall, tool), now()) // it may ask with no update before
+    guard?.call(r.toolCall, named, editTool, now()) // it may ask before the first update
+    guard?.approval(r.toolCall.toolCallId, 'pending')
     if (cancelling || stopped) return reply(null) // the interrupted prompt's last asks
     // a read-only chat allows duckdock's reads alone; plan mode refuses edits, or asks the human for
     // each (h.edits); bypass allows the rest.
-    const editTool = editCall(r.toolCall, tool)
     const read = !!opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)
     if (read) return reply('allow')
     if (opts.readOnly || (plan && editTool && !h.edits)) return reply('deny')
@@ -436,9 +462,11 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     ended = `${h.label} exited${code === null ? '' : ` with ${code}`}${why ? `: ${why}` : ''}`
     rpc.fail(ended)
     for (const m of [asks, asked]) m.clear() // none to answer
-    if (!up || stopped) return
-    for (const e of [...flushAcp(st), ...told()]) opts.emit(e) // what it said before it went
-    opts.emit({ type: 'exit', message: ended })
+    if (up && !stopped) {
+      for (const e of [...flushAcp(st), ...told()]) opts.emit(e) // what it said before it went
+      opts.emit({ type: 'exit', message: ended })
+    }
+    guard?.clear()
   })
   const kill = () => killGroup(p.pid, 'SIGTERM', () => p.kill())
 
@@ -501,6 +529,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
   const done = (...es: AdapterEvent[]) => {
     for (const e of [...flushAcp(st), ...es]) opts.emit(e)
     st.tools.clear()
+    st.calls.clear()
   }
   const dropProposal = () => (notes.proposal = undefined)
   const adapter: Adapter = {
@@ -555,7 +584,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
                 { stopReason, usage: u } = result
               // answered before any update: taken all the same, unless cancelled before the agent echoed it
               if (stopReason !== 'cancelled') received()
-              const own = h.usage?.(result)
+              const own = h.usage?.(result, model)
               if (own?.context) opts.emit({ type: 'context', ...own.context })
               model ??= own?.model // a resumed session may not say its model
               const tokens = u && {
@@ -590,6 +619,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
               done(...(limit ? [limit] : []), ...told(), {
                 type: 'turn_complete',
                 ...(model && { model }),
+                ...(own?.costUsd !== undefined && { costUsd: own.costUsd }),
                 ...(usage && { usage }),
                 ...(proposal && { proposal }),
               })

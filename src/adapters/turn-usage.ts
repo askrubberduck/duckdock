@@ -77,12 +77,13 @@ export function claudeAcc(from: ClaudeSeen = []) {
     },
   }
 }
-// grok's usage of a turn, by model: its input counts the cached tokens.
+// grok's usage of a turn, by model: its input counts the cached tokens, cost is in 1e-10 USD ticks.
 export const grokUsage = (by: GrokModels): TurnUsage[] =>
   Object.entries(by).map(([model, t]) => {
     const cacheRead = t.cachedReadTokens ?? 0
     return {
       model,
       tokens: { in: Math.max(0, t.inputTokens - cacheRead), out: t.outputTokens, cacheRead, cacheWrite: 0 },
+      ...(t.costUsdTicks != null && { costUsd: t.costUsdTicks / 1e10 }),
     }
   })

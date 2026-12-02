@@ -1329,6 +1329,8 @@ export interface TicketBefore {
 // A duckdock MCP tool's own name (ticket_edit) as each agent names it: claude mcp__duckdock__x, codex duckdock.x,
 // opencode duckdock_x; undefined: no duckdock tool.
 export const bareToolName = (name: string) => /^(?:mcp__duckdock__|duckdock[._])(\w+)$/.exec(name)?.[1]
+export const canAutoAnswerApproval = (ask: { tool: string; input: unknown; human?: true; hidden?: number }) =>
+  !ask.human && planOf(ask) === undefined && bareToolName(ask.tool) !== 'ticket_edit'
 // A ticket_create's result, a line a ticket made (mcp.ts writes it, the clients read its key back).
 export const createdLine = (x: { ref: string; key: string; url: string }) => `${x.ref}: ${x.key} ${x.url}`
 // A factory_propose's result (mcp.ts writes it, the clients read its key back).

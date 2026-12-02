@@ -597,8 +597,11 @@ export type AcpUpdate = z.infer<typeof acpUpdate>
 export const acpUpdateParams = obj({ update: acpUpdate })
 export const ACP_UPDATES: ReadonlySet<unknown> = new Set(acpUpdate.options.map((o) => o.shape.sessionUpdate.value))
 export const acpPeek = obj({ update: obj({ sessionUpdate: z.unknown().optional() }).nullish() })
-// grok's usage of a turn, by model; the input counts the cached
-const grokModels = z.record(s, obj({ inputTokens: n, outputTokens: n, cachedReadTokens: n.nullish() }))
+// grok's usage of a turn, by model; the input counts the cached, cost is in 1e-10 USD ticks
+const grokModels = z.record(
+  s,
+  obj({ inputTokens: n, outputTokens: n, cachedReadTokens: n.nullish(), costUsdTicks: n.nullish() }),
+)
 export type GrokModels = z.infer<typeof grokModels>
 export const acpResult = {
   // session/new's (sessionId) and session/resume's
@@ -616,7 +619,7 @@ export const acpResult = {
       // grok's own: the context's fill, and the turn's usage
       modelId: s.nullish(),
       totalTokens: n.nullish(),
-      usage: obj({ modelUsage: grokModels }).nullish(),
+      usage: obj({ modelUsage: grokModels, costUsdTicks: n.nullish() }).nullish(),
     }).nullish(),
   }),
 }
@@ -625,6 +628,11 @@ export type AcpPromptResult = z.infer<typeof acpResult.prompt>
 // models) and its files.
 export const grokResult = {
   editInput: obj({ file_path: s }), // an edit's input
+  // todo_write: merge true patches by id; false replaces the list. A status update omits content.
+  todos: obj({
+    merge: b.nullish(),
+    todos: list(obj({ id: s, content: s.nullish(), status: s.nullish() })),
+  }),
   useTool: obj({ tool_name: s, tool_input: z.unknown().optional() }), // its use_tool's input: an MCP tool's call
   // a result that comes with no content: an MCP tool's, a listing
   output: obj({
@@ -668,12 +676,25 @@ export const grokResult = {
         sessionUpdate: z.literal('turn_completed'),
         prompt_id: s.nullish(),
         elapsed_ms: n.nullish(),
-        usage: obj({ modelUsage: grokModels }).nullish(),
+        usage: obj({ modelUsage: grokModels, costUsdTicks: n.nullish() }).nullish(),
       }),
     }),
   }),
+  billing: obj({
+    config: obj({
+      creditUsagePercent: n.nullish(),
+      currentPeriod: obj({
+        type: s.nullish(),
+        start: s.nullish(),
+        end: s.nullish(),
+      }).nullish(),
+      billingPeriodEnd: s.nullish(),
+    }).nullish(),
+    subscription_tier: s.nullish(),
+  }),
 }
 export type GrokInitialize = z.infer<typeof grokResult.initialize>
+export type GrokBilling = z.infer<typeof grokResult.billing>
 // agy's own: a plan artifact's write (its tool input), and its print commands' JSON.
 export const agyArtifactInput = obj({
   Path: s.nullish(),

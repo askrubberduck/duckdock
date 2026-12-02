@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import type { AdapterEvent, AdapterStart } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
-import { grok, listModels } from './grok.ts'
+import { grok, listModels, listUsage } from './grok.ts'
 
 afterEach(cleanup)
 
@@ -60,8 +60,13 @@ test('a recorded turn: its tools, edits and usage', async () => {
     expect(JSON.stringify(results)).toContain('/tmp/proj/b.txt')
     expect(results.at(-1)).toMatchObject({ output: ' M a.txt\n?? b.txt', isError: false })
     expect(c.got.flatMap((e) => (e.type === 'output' ? [e.chunk] : []))).toEqual([' M a.txt\n?? b.txt']) // no call title in it
+    expect(done.costUsd).toBe(0.09868)
     expect(done.usage).toEqual([
-      { model: 'grok-4.7', tokens: { in: 112517 - 86272, out: 509, cacheRead: 86272, cacheWrite: 0 } },
+      {
+        model: 'grok-4.7',
+        tokens: { in: 112517 - 86272, out: 509, cacheRead: 86272, cacheWrite: 0 },
+        costUsd: 0.09868,
+      },
     ])
     expect(await c.find('context')).toEqual({ type: 'context', used: 28647, window: 256000 })
   } finally {
@@ -212,6 +217,11 @@ for (const [text, file] of [
       expect(e.message).toContain(file!)
       await c.find('turn_complete')
       const from = c.got.length
+      if (text === 'after-use') {
+        const calls = c.got.filter((x) => x.type === 'tool_call')
+        expect(calls).toHaveLength(2)
+        expect(calls[1]).toMatchObject({ name: 'fs__edit', input: { file_path: file } })
+      }
       void Promise.resolve(c.a.send('hi')).catch(() => {})
       await until(() => c.got.slice(from).some((x) => x.type === 'turn_complete'))
       expect(c.got.filter((x) => x.type === 'error').length).toBe(1)
@@ -479,6 +489,32 @@ test("only duckdock's own read runs unasked; another server's tool keeps its own
   }
 })
 
+// Catches: a todo_write that never becomes the chat's list, a failed one that does, a status patch that drops the rest.
+test('a finished todo_write is the chat list; a failed one is not; a later one merges by id', async () => {
+  const c = await chat()
+  try {
+    void c.a.send('todos')
+    expect((await c.find('todos')).items).toEqual([
+      { text: 'One', status: 'done' },
+      { text: 'Two', status: 'active' },
+      { text: 'Three', status: 'pending' },
+    ])
+    await c.find('turn_complete')
+    void c.a.send('todos-fail')
+    await until(() => c.got.filter((e) => e.type === 'turn_complete')[1])
+    expect(c.got.filter((e) => e.type === 'todos')).toHaveLength(1)
+    void c.a.send('todos-merge')
+    const next = await until(() => c.got.filter((e) => e.type === 'todos')[1])
+    expect(next.items).toEqual([
+      { text: 'One', status: 'done' },
+      { text: 'Two', status: 'done' },
+      { text: 'Three', status: 'pending' },
+    ])
+  } finally {
+    await c.stop()
+  }
+})
+
 test('models come from initialize, with their efforts', async () => {
   const spy = fake()
   try {
@@ -486,6 +522,39 @@ test('models come from initialize, with their efforts', async () => {
       { id: 'grok-4.7', name: 'Grok 4.7', efforts: ['low', 'high'], defaultEffort: 'high', isDefault: true },
     ])
   } finally {
+    spy.mockRestore()
+  }
+})
+
+// Catches: context lost when prompt returns a suffixed modelId (-build) or omits modelId.
+for (const prompt of ['build-model', 'no-model'])
+  test(`context window resolves for ${prompt}`, async () => {
+    const c = await chat()
+    try {
+      void c.a.send(prompt)
+      const done = await c.find('turn_complete')
+      expect(done.costUsd).toBe(0.09868)
+      expect(await c.find('context')).toEqual({ type: 'context', used: 28647, window: 256000 })
+    } finally {
+      await c.stop()
+    }
+  })
+
+test('usage comes from _x.ai/billing, or apiKey when XAI_API_KEY is set', async () => {
+  const spy = fake()
+  const was = process.env.XAI_API_KEY
+  delete process.env.XAI_API_KEY
+  try {
+    expect(await listUsage({ cwd: tmpdir() })).toEqual({
+      account: { kind: 'subscription', plan: 'SuperGrok' },
+      windows: [{ label: 'week', usedPercent: 4, resetsAt: Date.parse('2026-12-09T07:18:40.288+00:00') }],
+    })
+    expect(await listUsage({ cwd: tmpdir(), env: { XAI_API_KEY: 'xai-test' } })).toEqual({
+      account: { kind: 'apiKey' },
+      windows: [],
+    })
+  } finally {
+    if (was !== undefined) process.env.XAI_API_KEY = was
     spy.mockRestore()
   }
 })

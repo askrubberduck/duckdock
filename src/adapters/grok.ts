@@ -1,14 +1,24 @@
 import { lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
-import { grokResult, type AcpPromptResult, type GrokInitialize } from '../external-schema.ts'
+import { grokResult, type AcpPromptResult, type GrokBilling, type GrokInitialize } from '../external-schema.ts'
 import { agentHome } from '../hostd/proc.ts'
-import type { AdapterFactory, AdapterStart, AgentModule, ListModels, ModelInfo } from '../protocol.ts'
+import type {
+  AdapterFactory,
+  AdapterStart,
+  AgentModule,
+  AgentUsage,
+  ListModels,
+  ListUsage,
+  ModelInfo,
+  UsageWindow,
+} from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { acpAdapter, type AcpAsk, type AcpState, type AcpTool, type AcpToolCall } from './acp.ts'
+import { acpAdapter, type AcpAsk, type AcpNamedTool, type AcpState, type AcpTool, type AcpToolCall } from './acp.ts'
 import type { AgentImport } from './import.ts'
 import { rpcLines } from './rpc.ts'
 import { grokUsage } from './turn-usage.ts'
+import { limitReset } from './usage-limit.ts'
 
 // xAI's Grok Build CLI (grok) over ACP (`grok agent stdio`, adapters/acp.ts): its tool names, its plan approval and
 // questions (requests beyond ACP), its usage and the project prompt in session/new's _meta.
@@ -39,18 +49,14 @@ function toolOutput(c: Omit<AcpToolCall, 'sessionUpdate'>) {
     out = r?.output?.OkayOutput
   return r?.Content?.content ?? (typeof out === 'string' ? out : out === undefined ? undefined : JSON.stringify(out))
 }
-// uses: the open use_tool calls, as a late update may leave the input out, also in a later turn.
-function grokTool(c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState, uses: Map<string, AcpTool>): AcpTool {
+function grokTool(c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState, unwrapped?: AcpNamedTool): AcpTool {
   const t = c._meta?.['x.ai/tool']
   if (!t?.name) return 'tool' // a title is free text: never a tool's name
   if (t.namespace !== 'grok_build') return served(t.name, st)
   if (t.name !== 'use_tool') return Object.hasOwn(TOOLS, t.name) ? TOOLS[t.name]! : t.name
-  // an MCP tool is called through the built-in use_tool, whose input names it
+  // A late use_tool update can omit the input, even in a later turn.
   const u = grokResult.useTool.safeParse(c.rawInput).data
-  if (!u) return uses.get(c.toolCallId) ?? 'tool'
-  const call = { name: served(u.tool_name, st), input: u.tool_input ?? {} }
-  uses.set(c.toolCallId, call)
-  return call
+  return u ? { name: served(u.tool_name, st), input: u.tool_input ?? {} } : (unwrapped ?? 'tool')
 }
 // A server's tool: ours by claude's name; another's never by a name like ours or a built-in tool's.
 const served = (n: string, st: AcpState) =>
@@ -131,40 +137,86 @@ const windowsOf = (r: GrokInitialize): Window[] =>
     m._meta?.totalContextTokens ? [{ model: m.modelId, tokens: m._meta.totalContextTokens }] : [],
   )
 
-function usageOf({ _meta: m }: AcpPromptResult, windows: Window[]) {
-  const window = windows.find((w) => w.model === m?.modelId)?.tokens
+const windowOf = (windows: Window[], id?: string | null) => {
+  if (!id) return undefined
+  const exact = windows.find((w) => w.model === id)
+  if (exact) return exact.tokens
+  return windows
+    .filter((w) => id.startsWith(`${w.model}-`))
+    .reduce<Window | undefined>((a, w) => (a && a.model.length >= w.model.length ? a : w), undefined)?.tokens
+}
+
+function usageOf({ _meta: m }: AcpPromptResult, windows: Window[], currentModel?: string) {
+  const window = windowOf(windows, m?.modelId) ?? windowOf(windows, currentModel)
+  const usage = m?.usage ? grokUsage(m.usage.modelUsage) : undefined
+  const costUsd =
+    m?.usage?.costUsdTicks != null
+      ? m.usage.costUsdTicks / 1e10
+      : usage?.some((u) => u.costUsd !== undefined)
+        ? usage.reduce((sum, u) => sum + (u.costUsd ?? 0), 0)
+        : undefined
   return {
     ...(m?.modelId && { model: m.modelId }),
-    ...(m?.usage && { usage: grokUsage(m.usage.modelUsage) }),
+    ...(usage && { usage }),
+    ...(costUsd !== undefined && { costUsd }),
     ...(m?.totalTokens && window && { context: { used: m.totalTokens, window } }),
   }
 }
 
+type GrokTodo = { id: string; content?: string; status?: string }
+const kept = (t: { id: string; content?: string | null; status?: string | null }): GrokTodo => ({
+  id: t.id,
+  ...(t.content != null && { content: t.content }),
+  ...(t.status != null && { status: t.status }),
+})
+// merge is grok's default: a later call patches by id and keeps a text it omits. false replaces the list.
+const mergeTodos = (prev: GrokTodo[], next: GrokTodo[]) => {
+  const out = [...prev]
+  for (const t of next) {
+    const i = out.findIndex((x) => x.id === t.id)
+    const was = out[i]
+    if (!was) out.push(t)
+    else out[i] = { id: t.id, content: t.content ?? was.content, status: t.status ?? was.status }
+  }
+  return out
+}
+
 export const grok: AdapterFactory = (opts: AdapterStart) => {
   let windows: Window[] = []
-  const uses = new Map<string, AcpTool>()
+  let tasks: GrokTodo[] = []
+  const taskList = (name: string, input: unknown) => {
+    if (name !== 'TodoWrite') return
+    const p = grokResult.todos.safeParse(input).data
+    if (!p) return
+    const next = p.todos.map(kept)
+    tasks = p.merge === false ? next : mergeTodos(tasks, next)
+    return tasks
+  }
   return acpAdapter(opts, {
     name: 'grok',
     label: 'grok',
     argv: (o) => argv(o.binary),
     env: ASK_ENV,
     meta: (o) => (o.instructions ? { rules: o.instructions } : undefined),
-    toolName: (c, st) => grokTool(c, st, uses),
+    toolName: grokTool,
     effort: 'reasoning_effort',
     modes: { plan: 'plan', work: 'default' },
     edits: { path: (input) => grokResult.editInput.safeParse(input).data?.file_path, own: ownFile },
     toolOutput,
+    tasks: taskList,
     request,
     initialized: (r) => {
       windows = windowsOf(parse(grokResult.initialize, r, 'grok initialize'))
     },
-    usage: (r) => usageOf(r, windows),
-    limitReset: async () => null, // grok has no usage to ask
+    usage: (r, model) => usageOf(r, windows, model),
+    limitReset: grokLimitReset,
   })
 }
 
-// initialize lists the models: no session, no model call.
-export const listModels: ListModels = async (o) => {
+async function withGrokRpc<T>(
+  o: { cwd: string; binary?: string; env?: Record<string, string>; signal?: AbortSignal },
+  run: (call: (method: string, params: unknown) => Promise<unknown>) => Promise<T>,
+): Promise<T> {
   const p = Bun.spawn(argv(o.binary), {
     cwd: o.cwd,
     env: { ...process.env, ...o.env },
@@ -180,28 +232,75 @@ export const listModels: ListModels = async (o) => {
     const gone = p.exited.then(async (code) => {
       throw new Error((await err).trim().split('\n').at(-1) || `grok agent exited with ${code}`)
     })
-    const r = await Promise.race([
-      rpc.call('initialize', { protocolVersion: 1, clientCapabilities: {} }),
-      gone,
-      broken.promise,
-    ])
-    const modelState = parse(grokResult.initialize, r, 'grok initialize')._meta?.modelState
-    if (!modelState) throw new Error('grok listed no models')
-    const models = modelState.availableModels.map((m): ModelInfo => {
-      const efforts = m._meta?.reasoningEfforts ?? []
-      const def = efforts.find((e) => e.default)?.id
-      return {
-        id: m.modelId,
-        name: m.name,
-        efforts: efforts.map((e) => e.id).reverse(), // grok lists the highest first
-        ...(def && { defaultEffort: def }),
-        ...(m.modelId === modelState.currentModelId && { isDefault: true }),
-      }
-    })
-    return { models }
+    const call = (method: string, params: unknown) => Promise.race([rpc.call(method, params), gone, broken.promise])
+    return await run(call)
   } finally {
     p.kill()
   }
+}
+
+// initialize lists the models: no session, no model call.
+export const listModels: ListModels = async (o) => {
+  const r = await withGrokRpc(o, (call) => call('initialize', { protocolVersion: 1, clientCapabilities: {} }))
+  const modelState = parse(grokResult.initialize, r, 'grok initialize')._meta?.modelState
+  if (!modelState) throw new Error('grok listed no models')
+  const models = modelState.availableModels.map((m): ModelInfo => {
+    const efforts = m._meta?.reasoningEfforts ?? []
+    const def = efforts.find((e) => e.default)?.id
+    return {
+      id: m.modelId,
+      name: m.name,
+      efforts: efforts.map((e) => e.id).reverse(), // grok lists the highest first
+      ...(def && { defaultEffort: def }),
+      ...(m.modelId === modelState.currentModelId && { isDefault: true }),
+    }
+  })
+  return { models }
+}
+
+const PERIOD_LABELS: Record<string, string> = {
+  USAGE_PERIOD_TYPE_WEEKLY: 'week',
+  USAGE_PERIOD_TYPE_DAILY: '1d',
+  USAGE_PERIOD_TYPE_MONTHLY: '30d',
+}
+
+function billingUsage(r: GrokBilling): Omit<AgentUsage, 'fetchedAt'> {
+  const c = r.config
+  const windows: UsageWindow[] = []
+  if (c?.creditUsagePercent != null) {
+    const usedPercent = Math.round(c.creditUsagePercent)
+    const end = c.currentPeriod?.end ?? c.billingPeriodEnd
+    const at = end ? Date.parse(end) : Number.NaN
+    const period = c.currentPeriod?.type
+    windows.push({
+      label: (period && Object.hasOwn(PERIOD_LABELS, period) ? PERIOD_LABELS[period] : undefined) ?? 'week',
+      usedPercent,
+      resetsAt: Number.isFinite(at) ? at : null,
+      ...(usedPercent >= 100 && { status: 'rejected' as const }),
+    })
+  }
+  return {
+    account: { kind: 'subscription', ...(r.subscription_tier && { plan: r.subscription_tier }) },
+    windows,
+  }
+}
+
+// _x.ai/billing reports the plan's window and tier: no session, no model call.
+export const listUsage: ListUsage = async (o) => {
+  const env = { ...process.env, ...o.env }
+  if (env.XAI_API_KEY) return { account: { kind: 'apiKey' }, windows: [] }
+  const raw = await withGrokRpc(o, async (call) => {
+    await call('initialize', { protocolVersion: 1, clientCapabilities: {} })
+    return call('_x.ai/billing', {})
+  })
+  return billingUsage(parse(grokResult.billing, raw, 'grok _x.ai/billing'))
+}
+
+async function grokLimitReset(o: AdapterStart) {
+  const env = { ...process.env, ...o.env }
+  if (env.XAI_API_KEY) return null
+  const u = await listUsage({ ...o, signal: AbortSignal.timeout(5000) })
+  return limitReset(u.windows)
 }
 
 // grok's ACP lists and loads sessions, but duckdock imports none from it yet (import.ts): none to read, list or name.
@@ -212,6 +311,6 @@ export const module: AgentModule = {
   start: grok,
   listModels,
   listCommands: async () => [],
-  usage: async () => ({ windows: [] }), // it names no limits (AGENT_TRAITS.grok.usage)
+  usage: listUsage,
   importer,
 }

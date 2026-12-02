@@ -830,11 +830,11 @@ test('grok sessions outside duckdock are external; a fork copies no turn', async
           },
         },
       })
-    const u = (i: number, o: number, c: number) => ({
-      'grok-4.7': { inputTokens: i, outputTokens: o, cachedReadTokens: c },
+    const u = (i: number, o: number, c: number, costUsdTicks = 0) => ({
+      'grok-4.7': { inputTokens: i, outputTokens: o, cachedReadTokens: c, costUsdTicks },
     })
-    const one = end('p1', 1e12, 'end_turn', u(112517, 509, 86272)),
-      two = end('p2', 1e12 + 9000, 'cancelled', u(29393, 634, 29184))
+    const one = end('p1', 1e12, 'end_turn', u(112517, 509, 86272, 986800000)),
+      two = end('p2', 1e12 + 9000, 'cancelled', u(29393, 634, 29184, 123400000))
     const put = async (id: string, ...ls: string[]) => {
       const dir = join(home, 'grok/sessions/enc', id)
       await Bun.write(join(dir, 'summary.json'), JSON.stringify({ info: { id, cwd: join(home, 'g-dir') } }))
@@ -844,15 +844,18 @@ test('grok sessions outside duckdock are external; a fork copies no turn', async
     await put('b', one, '{"half')
     const c = await client((await start(home)).path)
     const r = await report(c)
-    expect(r.rows.map((x) => [x.agent, x.state, x.project.name, x.model, x.tokens])).toEqual([
+    expect(r.rows.map((x) => [x.agent, x.state, x.project.name, x.model, x.tokens, x.estimated, x.unpriced])).toEqual([
       [
         'grok',
         'external',
         'g-dir',
         'grok-4.7',
         { in: 112517 - 86272 + 29393 - 29184, out: 509 + 634, cacheRead: 86272 + 29184, cacheWrite: 0 },
+        false,
+        false,
       ],
     ])
+    expect(r.rows[0]!.costUsd).toBeCloseTo(0.09868 + 0.01234, 10)
     expect((await report(c)).rows).toEqual(r.rows)
     const msgs = async () => (await report(c)).rows.reduce((n, x) => n + x.messages, 0)
     // a turn that grows the file adds its own alone

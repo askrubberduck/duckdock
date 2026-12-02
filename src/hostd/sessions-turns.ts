@@ -11,6 +11,7 @@ import type { Lifetime } from '../lifetime.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
   cleanName,
+  canAutoAnswerApproval,
   handOffOk,
   HostError,
   isKind,
@@ -887,9 +888,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         })
       }
       if (q?.closed) return closedEarly(id, l, e, q.closed.allowed)
-      // The project's permission rules answer it before the human (a plan, a ticket_edit and a human ask are always the human's):
-      // the call and the rule's answer stay in the log; ask goes on to the human.
-      const ours = !e.human && planOf(e) === undefined && bareToolName(e.tool) !== 'ticket_edit'
+      const ours = canAutoAnswerApproval(e)
       const v = ours
         ? decide(
             Object.values(settings.effective(must(id).workspace.projectId).permissions?.rules ?? {}),

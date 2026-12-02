@@ -250,7 +250,12 @@ export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
       ],
       fetchedAt: Date.now(),
     }
-  if (agent === 'grok') return { windows: [], fetchedAt: Date.now() }
+  if (agent === 'grok')
+    return {
+      account: { kind: 'subscription', plan: 'SuperGrok' },
+      windows: [{ label: 'week', usedPercent: 14, resetsAt: at(120) }],
+      fetchedAt: Date.now(),
+    }
   return { windows: [], error: 'no usage API for opencode', fetchedAt: Date.now() }
 }
 

@@ -283,7 +283,7 @@ export const AGENT_TRAITS = {
     steersMidTurn: false,
     autoTitle: false,
     providers: false,
-    usage: null, // it names no limits outside its own TUI
+    usage: 'plan',
     console: 'console.x.ai',
     deviceLogin: true,
     hostLogin: false,

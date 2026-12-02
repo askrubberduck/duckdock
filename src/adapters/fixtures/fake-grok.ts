@@ -34,15 +34,20 @@ const models = {
     },
   ],
 }
-const end = (id: number, stopReason = 'end_turn') =>
+const end = (id: number, stopReason = 'end_turn', meta: { modelId?: string | null } = { modelId: 'grok-4.7' }) =>
   out({
     id,
     result: {
       stopReason,
       _meta: {
-        modelId: 'grok-4.7',
+        ...(meta.modelId && { modelId: meta.modelId }),
         totalTokens: 28647,
-        usage: { modelUsage: { 'grok-4.7': { inputTokens: 112517, outputTokens: 509, cachedReadTokens: 86272 } } },
+        usage: {
+          costUsdTicks: 986800000,
+          modelUsage: {
+            'grok-4.7': { inputTokens: 112517, outputTokens: 509, cachedReadTokens: 86272, costUsdTicks: 986800000 },
+          },
+        },
       },
     },
   })
@@ -231,6 +236,33 @@ async function prompt(id: number, text: string) {
     })
     return end(id)
   }
+  if (text === 'todos' || text === 'todos-fail' || text === 'todos-merge') {
+    const list =
+      text === 'todos'
+        ? [
+            { id: 'a', content: 'One', status: 'completed' },
+            { id: 'b', content: 'Two', status: 'in_progress' },
+            { id: 'c', content: 'Three', status: 'pending' },
+          ]
+        : text === 'todos-fail'
+          ? [{ id: 'a', content: 'Nope', status: 'pending' }]
+          : [{ id: 'b', status: 'completed' }]
+    const call = {
+      toolCallId: text,
+      _meta: tool('todo_write'),
+      rawInput: { ...(text === 'todos' && { merge: false }), todos: list },
+    }
+    update({ sessionUpdate: 'tool_call', ...call })
+    update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: text,
+      status: text === 'todos-fail' ? 'failed' : 'completed',
+      content: [{ type: 'content', content: { type: 'text', text: 'ok' } }],
+    })
+    return end(id)
+  }
+  if (text === 'build-model') return end(id, 'end_turn', { modelId: 'grok-4.7-build' })
+  if (text === 'no-model') return end(id, 'end_turn', { modelId: null })
   if (text === 'bad') update({ sessionUpdate: 'tool_call', title: 'no id' })
   update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'hi there' } })
   end(id)
@@ -245,6 +277,25 @@ for await (const line of console) {
   else if (m.method === 'session/prompt') void prompt(m.id, m.params.prompt[0]?.text ?? '')
   else if (m.method === 'initialize')
     out({ id: m.id, result: { protocolVersion: 1, _meta: { modelState: models } } })
+  else if (m.method === '_x.ai/billing')
+    out({
+      id: m.id,
+      result: {
+        config: {
+          creditUsagePercent: 4.0,
+          currentPeriod: {
+            type: 'USAGE_PERIOD_TYPE_WEEKLY',
+            start: '2026-12-02T07:18:40.288+00:00',
+            end: '2026-12-09T07:18:40.288+00:00',
+          },
+          prepaidBalance: { val: 0 },
+          isUnifiedBillingUser: true,
+          billingPeriodStart: '2026-12-02T07:18:40.288+00:00',
+          billingPeriodEnd: '2026-12-09T07:18:40.288+00:00',
+        },
+        subscription_tier: 'SuperGrok',
+      },
+    })
   else if (m.method === 'session/new') out({ id: m.id, result: { sessionId: 'g-1', models } })
   else if (m.method === 'session/resume' && m.params.sessionId === 'gone')
     out({ id: m.id, error: { code: -32603, message: 'Path not found.', data: { code: 'FS_NOT_FOUND' } } })
