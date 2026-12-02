@@ -3,8 +3,8 @@
 // promise pending with the child long gone. Revert to plain Bun.spawn pipes once that is fixed.
 // Output goes to files and sh writes the exit code to one; that file is what says "done".
 import { dlopen, FFIType, ptr } from 'bun:ffi'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 
@@ -78,6 +78,16 @@ export async function* lines(stream: ReadableStream<Uint8Array>) {
   }
 }
 
+// The temp dirs of runFile calls in flight: a process that exits never reaches their finally, and macOS's cleaner takes
+// the old files but leaves the dirs. A signal that nothing handles skips this, and so can a command still writing there.
+const temps = new Set<string>()
+process.on('exit', () => {
+  for (const d of temps)
+    try {
+      rmSync(d, { recursive: true, force: true })
+    } catch {} // the exit goes on
+})
+
 // code: the command's exit status (a signalled command is 128+N, as sh reports it); null when sh itself
 // died (the cap, or an outside kill). Detached, so a stopping hostd doesn't take these with it; they're
 // short local calls. env: layered over hostd's, undefined unsets. timeoutMs: the cap for this call. signal: kills it
@@ -92,7 +102,8 @@ export async function runFile(
     signal?: AbortSignal
   },
 ) {
-  const tmp = await mkdtemp(join(tmpdir(), 'duckdock-run-'))
+  const tmp = mkdtempSync(join(tmpdir(), 'duckdock-run-')) // sync: no exit between it and temps
+  temps.add(tmp)
   const [out, err, rc, input] = ['out', 'err', 'rc', 'in'].map((f) => join(tmp, f)) as [string, string, string, string]
   try {
     if (typeof o.stdin === 'string') await writeFile(input, o.stdin)
@@ -116,6 +127,7 @@ export async function runFile(
     return { code, stdout, stderr }
   } finally {
     await rm(tmp, { recursive: true, force: true })
+    temps.delete(tmp)
   }
 }
 
