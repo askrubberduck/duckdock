@@ -164,6 +164,11 @@ export const vaultSecrets = z.record(
 // kits.json, a kit, its ready version, and the vault's files (hostd/vault.ts): secrets.json, vault.json, files/<id>.
 export const LIBRARY_FILE =
   /^(kits\.json|(\.approved\/)?[a-z0-9][a-z0-9-]{0,40}\.ddkit|vault\/(secrets\.json|vault\.json|files\/[0-9a-f-]{36}))$/
+const hashes = z.record(
+  kitName,
+  z.array(rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))),
+  TABLE,
+)
 // The library's kits.json (hostd/kit-library.ts): each kit's hosts, all or a list.
 export const kitsJson = z.strictObject(
   {
@@ -179,9 +184,9 @@ export const kitsJson = z.strictObject(
     // the kits that are one host's own (Prepare server's setup kit, not saved for others): no picker offers them
     own: z.array(kitName).optional(),
     // each kit's approved execs (the human's kit.approve): a version with one of them goes to the hosts
-    approved: z
-      .record(kitName, z.array(rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))), TABLE)
-      .optional(),
+    approved: hashes.optional(),
+    // each kit's versions that an agent made (kit.agent_save): one goes to the hosts only once kit.approve names it
+    held: hashes.optional(),
   },
   TABLE,
 )

@@ -3,7 +3,7 @@
 // of the kit, the offline and future ones too. And a host's kit log (kit.log).
 import { useEffect, useState } from 'react'
 
-import { kitSource, lineDiff } from '../client/kit-look.ts'
+import { kitSource, lineDiff, reviewFiles } from '../client/kit-look.ts'
 import { t } from '../i18n/index.ts'
 import type { KitExec, KitReview, LibraryKit, Result } from '../protocol.ts'
 import { Err, useSave, type WsClient } from './settings-kit.tsx'
@@ -77,7 +77,11 @@ export function KitApprove({
       onClose={close}
     >
       <h3>
-        {t('kits.approve.title', { name: kit.name, from: from ? short(from.version) : '—', to: short(kit.version) })}
+        {t('kits.approve.title', {
+          name: kit.name,
+          from: from ? short(from.version) : '—',
+          to: short(r?.to.version ?? kit.version),
+        })}
       </h3>
       <p className="dim">{t('kits.approve.scope', { n: hosts })}</p>
       <Err e={s.err} />
@@ -111,7 +115,10 @@ export function KitApprove({
             </>
           )}
           <p className="dim small">{t('kits.approve.hint')}</p>
-          <details className="card adv">
+          <details
+            className="card adv"
+            open={![r.to, from].some((x) => x && (execLines(x).length || x.install || mcpLines(x).length))}
+          >
             <summary>
               <b>
                 {t('kits.approve.files', {
@@ -121,13 +128,7 @@ export function KitApprove({
                 })}
               </b>
             </summary>
-            <pre className="kit-diff">
-              {[
-                ...r.files.added.map((f) => `+ ${f}`),
-                ...r.files.changed.map((f) => `~ ${f}`),
-                ...r.files.removed.map((f) => `- ${f}`),
-              ].join('\n')}
-            </pre>
+            <pre className="kit-diff">{reviewFiles(r).join('\n')}</pre>
           </details>
           <p className="dim small">
             {from ? t('kits.approve.holds', { v: short(from.version) }) : t('kits.approve.holdsNone')}
@@ -152,7 +153,7 @@ export function KitApprove({
             )
           }
         >
-          {t('kits.approve.go', { v: short(kit.version) })}
+          {t('kits.approve.go', { v: short(r?.to.version ?? kit.version) })}
         </button>
       </div>
     </Dialog>

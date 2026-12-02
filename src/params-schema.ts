@@ -3,10 +3,11 @@
 import { z } from 'zod'
 
 import { KIT_AGENTS } from './agents.ts'
+import { SETUP_ITEMS, type SetupId } from './client/setup-kit.ts'
 import { blockError } from './client/sshconfig.ts'
 import { HANDLE } from './ducks.ts'
 import { INSTALLABLE } from './install-cmd.ts'
-import { isVaultFile, kitManifest, kitName, marketSource } from './kit-schema.ts'
+import { isVaultFile, KIT_NAME, kitManifest, kitName, marketSource } from './kit-schema.ts'
 import {
   AGENTS,
   ARCHIVE_CLEAN_MAX,
@@ -201,6 +202,11 @@ const images = z.array(image, { error: 'an array' })
 const file = z.object({ name: fileName, ...bytes }).refine(either, one)
 export type FileInput = z.infer<typeof file>
 const files = z.array(file, { error: 'an array' })
+const agentKit = typed(
+  (e) => z.string(e),
+  'lower case letters, digits and - (up to 41), starting with a letter or digit',
+  (v) => KIT_NAME.test(v),
+).describe("The kit's name, as in its kit.toml")
 const hex64 = rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
 const kitHosts = z.union([z.literal('all'), z.array(str, { error: 'a list of hosts' }).max(1000)], {
   error: '"all" or a list of hosts',
@@ -1003,6 +1009,43 @@ export const PARAMS = {
     put: z
       .array(P({ path: str, data: rule<string>('base64', isStr), x: bool.optional() }))
       .max(200)
+      .optional(),
+  }),
+  // The MCP server's kit tools (hostd/kit-agent.ts).
+  'kit.agent_list': P(token),
+  'kit.agent_read': P({
+    ...token,
+    name: agentKit,
+    path: chars(1, 500).describe("One file's text; the kit's file list if unset").optional(),
+  }),
+  'kit.agent_save': P({
+    ...token,
+    name: agentKit,
+    folder: chars(1, 1000).describe(
+      "A folder relative to your workspace's root: kit.toml, skills/<name>/SKILL.md, agents/<name>.md, commands/<name>.md, instructions.md, install.sh",
+    ),
+    base: typed(
+      (e) => z.string(e),
+      'a sha256 in hex',
+      (v) => /^[0-9a-f]{64}$/.test(v),
+    )
+      .describe(
+        "To change a kit: the version kit_read gave. The folder's files go over that version's; the rest stay. Unset: a new kit",
+      )
+      .optional(),
+    drop: z
+      .array(str, { error: 'a list of paths' })
+      .max(2000)
+      .describe('With base: paths to remove from the kit; a skill by its folder, skills/<name>')
+      .optional(),
+    items: z
+      .array(z.enum(Object.keys(SETUP_ITEMS) as SetupId[], { error: "a setup item's id (kit_list names them)" }), {
+        error: 'a list of setup items',
+      })
+      .max(100)
+      .describe(
+        'All setup items the kit installs: duckdock makes [tools] and install.sh from them, so the folder has no install.sh. Unset: as the files say',
+      )
       .optional(),
   }),
   'kit.assign': P({ name: kitName, hosts: kitHosts.nullable() }),

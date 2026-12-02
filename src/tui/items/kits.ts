@@ -257,10 +257,10 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
                 title: t('kits.approve.title', {
                   name: k.name,
                   from: r.from ? r.from.version.slice(0, 4) : '—',
-                  to: k.version.slice(0, 4),
+                  to: r.to.version.slice(0, 4),
                 }),
                 text: `${t('kits.approve.scope', { n: per.filter((x) => x.l.k !== 'none').length })}\n\n${reviewText(r)}`,
-                hint: t('tui.kits.approveKeys', { v: k.version.slice(0, 4) }),
+                hint: t('tui.kits.approveKeys', { v: r.to.version.slice(0, 4) }),
                 up: m ?? undefined,
                 opts: { y: () => void a.run(a.approve(k.name, r.to.exec)) },
               })),

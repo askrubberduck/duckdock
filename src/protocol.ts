@@ -1342,7 +1342,7 @@ export const createdKeys = (text: string) =>
 // feed_post counts as one: the human chose an ungated board (2026-11-15); its post reaches another agent only framed as
 // untrusted input. artifact_publish too: it marks a file of the chat's own workspace on its own chat; artifact_threads
 // and artifact_reply read and answer its own chat's threads. session_start,
-// factory_enqueue and review_request are not: the chat's user approves each.
+// factory_enqueue, review_request and kit_save are not: the chat's user approves each.
 export const MCP_READ_TOOLS = [
   'ticket_get',
   'ticket_search',
@@ -1357,6 +1357,8 @@ export const MCP_READ_TOOLS = [
   'artifact_publish',
   'artifact_threads',
   'artifact_reply',
+  'kit_list',
+  'kit_read',
 ] as const
 // session.peers: another chat of this host, as an agent sees it.
 export interface Peer {
@@ -3544,7 +3546,8 @@ interface Methods {
   'kit.list': [ParamsOf['kit.list'], { dir: string; kits: LibraryKit[]; pending?: string }]
   // get: the ready version (current: the folder's, to edit it; export: the folder's to give away, refused when
   // something in it looks like a key). review: what the folder's version may run, against
-  // the ready one. approve: the folder's version's exec, for every host of the kit (stale when it changed since).
+  // the ready one; to.exec: what approve takes, the whole version for one an agent made. approve: the folder's version's
+  // exec, for every host of the kit (stale when it changed since).
   'kit.get': [ParamsOf['kit.get'], BlobInfo]
   'kit.review': [ParamsOf['kit.review'], KitReview]
   'kit.approve': [ParamsOf['kit.approve'], LibraryKit]
@@ -3569,6 +3572,12 @@ interface Methods {
   'kit.file': [ParamsOf['kit.file'], { data: string }]
   // edit: one new version, all its merges (each capture's token) in it.
   'kit.edit': [ParamsOf['kit.edit'], LibraryKit]
+  // The MCP server's kit tools (hostd/kit-agent.ts), token as session.peers': refused to a line's or a reviewer's chat,
+  // and off the library's host. They never approve, assign or remove. agent_save: a new kit from a folder of the
+  // caller's workspace, or (base) a version over the one read; it waits for kit.approve, whatever it runs.
+  'kit.agent_list': [ParamsOf['kit.agent_list'], { dir: string; kits: LibraryKit[]; pending?: string; items: string[] }]
+  'kit.agent_read': [ParamsOf['kit.agent_read'], { kit: KitShow } | { version: string; text: string }]
+  'kit.agent_save': [ParamsOf['kit.agent_save'], LibraryKit]
   'kit.assign': [ParamsOf['kit.assign'], {}]
   'kit.remove': [ParamsOf['kit.remove'], {}]
   // A hub's move (client/hub.ts moveHub): pending marks this library as waiting for from's (null: none, the human's
@@ -3759,7 +3768,7 @@ export type LibraryKit = {
   hosts: KitHosts | null
   missing?: true
   ready?: { version: string; exec: string } // the version hosts get: approved, or one that runs nothing
-  approve?: true // the folder's version runs something not approved yet
+  approve?: true // the folder's version runs something not approved yet, or an agent made it
   own?: true // one host's own (its hosts): no picker offers it to another host
 }
 // A path the kit would write and did not. reason: edited (its file, changed since), foreign (a file not the kit's),
@@ -3844,6 +3853,9 @@ export const AGENT_METHODS: readonly Method[] = [
   'artifact.publish',
   'artifact.threads_of',
   'artifact.reply',
+  'kit.agent_list',
+  'kit.agent_read',
+  'kit.agent_save',
   'factory.submit',
   'tracker.call',
   'factory.verdict',

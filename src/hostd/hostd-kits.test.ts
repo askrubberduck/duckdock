@@ -1,11 +1,12 @@
 import { afterEach, expect, spyOn, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 
 import { fake } from '../adapters/fake.ts'
 import { encodeKit, type KitFiles, packTar } from '../kit.ts'
 import type { AdapterStart, HostOp, KitTool, Session, Workspace } from '../protocol.ts'
+import { openDb } from './db.ts'
 import { cleanup, client, repo, sha256, start, temp, waitStatus } from './hostd-harness.ts'
 
 const HOME = process.env.HOME
@@ -879,4 +880,142 @@ test('kit.edit makes a version from the one shown; a stale base, a key or a mixe
   await expect(
     c.call('kit.edit', { name: 'vk-base', base: k.version, put: [{ path: 'agents/k.md', data: key }] }),
   ).rejects.toThrow('looks like a key')
+})
+
+// An agent in bypass asks nobody, so what it saves waits for the human: even a version that runs nothing, or only what
+// is approved already.
+test("a chat's agent reads, makes and edits a kit; its version goes to no host till the human approves that one", async () => {
+  const { c, starts, home } = await rig()
+  const p = await c.call<{ id: string }>('project.add', { path: await repo() })
+  const ws = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
+  const chat = await c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
+  await c.call('session.send', { session: chat.id, text: 'hi' })
+  await waitStatus(c, chat.id, 'idle')
+  const token = starts.at(-1)!.mcp!.env.DUCKDOCK_MCP_TOKEN!
+  const call = <T = any>(m: 'list' | 'read' | 'save', x: object = {}) => c.call<T>(`kit.agent_${m}`, { token, ...x })
+  const dirOf = (d: string, files: Record<string, string>) => {
+    for (const [f, t] of Object.entries(files)) {
+      mkdirSync(join(ws.dir, d, f, '..'), { recursive: true })
+      writeFileSync(join(ws.dir, d, f), t)
+    }
+    return d
+  }
+  // no client ever listed a library on this host: it is another's
+  await expect(call('list')).rejects.toMatchObject({ kind: 'hub' })
+  await c.call('kit.list')
+
+  // create
+  const TOML = 'name = "py"\n'
+  const first = dirOf('kit', { 'kit.toml': TOML, 'skills/x/SKILL.md': '---\nname: x\n---\nhi\n' })
+  const a = await call('save', { name: 'py', folder: first })
+  expect(a).toMatchObject({ name: 'py', exec: '', hosts: null, approve: true })
+  expect(a.ready).toBeUndefined()
+  await expect(call('save', { name: 'py', folder: first })).rejects.toThrow('is there already')
+  await c.call('kit.assign', { name: 'py', hosts: ['vps'] })
+  await expect(c.call('kit.get', { name: 'py' })).rejects.toThrow('no approved version')
+  const approve = async () =>
+    c.call<Lib>('kit.approve', {
+      name: 'py',
+      exec: (await c.call<any>('kit.review', { name: 'py' })).to.exec,
+    })
+  expect((await approve()).ready?.version).toBe(a.version)
+
+  // read
+  const l = await call('list')
+  expect(l.items).toContain('uv')
+  expect(l.kits).toEqual([expect.objectContaining({ name: 'py', hosts: ['vps'] })])
+  const { kit: shown } = await call('read', { name: 'py' })
+  expect(shown.files.map((f: any) => f.path)).toEqual(['kit.toml', 'skills/x/SKILL.md'])
+  expect((await call('read', { name: 'py', path: 'kit.toml' })).text).toBe(TOML)
+  await expect(call('read', { name: 'py', path: '../kits.json' })).rejects.toThrow('no ../kits.json')
+
+  // edit: the folder goes over the version read; it runs nothing, and still waits
+  const next = dirOf('next', { 'skills/y/SKILL.md': '---\nname: y\n---\nyo\n' })
+  const b = await call('save', { name: 'py', base: shown.version, folder: next, drop: ['skills/x'] })
+  expect(b).toMatchObject({ exec: '', approve: true, hosts: ['vps'], parts: { skills: 1 } })
+  expect((await c.call<any>('kit.list')).kits[0]).toMatchObject({ approve: true, ready: { version: a.version } })
+  await expect(call('save', { name: 'py', base: shown.version, folder: next })).rejects.toMatchObject({ kind: 'stale' })
+  // an edit by the human does not release it, nor does an approval of another version
+  const e = await c.call<any>('kit.edit', { name: 'py', base: b.version, title: 'Py' })
+  expect(e).toMatchObject({ approve: true, ready: { version: a.version } })
+  await expect(c.call('kit.approve', { name: 'py', exec: b.version })).rejects.toMatchObject({ kind: 'stale' })
+  const snap = await c.call<{ token: string }>('library.export')
+  const bytes = await c.call<{ data: string }>('blob.read', { token: snap.token, offset: 0 })
+  await c.call('library.import', { token: await put(c, Buffer.from(bytes.data, 'base64')) })
+  expect((await c.call<any>('kit.list')).kits[0]).toMatchObject({ approve: true, ready: { version: a.version } })
+  expect((await approve()).ready?.version).toBe(e.version)
+
+  // the approved first version again by the agent (V1, V2, V1): it waits again
+  const v1 = await call('save', { name: 'py', base: e.version, folder: first, drop: ['skills/y'] })
+  expect(v1).toMatchObject({ version: a.version, approve: true, ready: { version: e.version } })
+  // a pack over it, or a copy of it under a new name, waits too
+  const cur = await c.call<{ token: string }>('kit.get', { name: 'py', current: true })
+  const held = Buffer.from((await c.call<any>('blob.read', { token: cur.token, offset: 0 })).data, 'base64')
+  const copy = await c.call<any>('kit.put', { token: await put(c, held), from: 'import', as: 'copy' })
+  expect(copy).toMatchObject({ name: 'copy', approve: true })
+  expect(copy.ready).toBeUndefined()
+  const packed = kit({ 'skills/z/SKILL.md': '---\nname: z\n---\n' }, TOML)
+  const pk = await lib(c, packed)
+  expect(pk).toMatchObject({ approve: true, ready: { version: e.version } })
+  expect((await approve()).ready?.version).toBe(pk.version)
+  // the hosts' own version saved again needs no approval
+  const same = await call('save', { name: 'py', base: pk.version, folder: dirOf('empty', { '.keep': '' }) })
+  expect(same).toMatchObject({ version: pk.version, ready: { version: pk.version } })
+  expect(same.approve).toBeUndefined()
+  await c.call('kit.remove', { name: 'copy' })
+
+  // items: [tools] and install.sh as the editor makes them; the same exec again later still waits
+  const d = await call('save', { name: 'py', base: pk.version, folder: next, items: ['jq', 'uv'] })
+  expect(d).toMatchObject({ approve: true, ready: { version: pk.version } })
+  expect((await call('read', { name: 'py', path: 'install.sh' })).text).toContain('# installs: uv')
+  const t = await call('save', { name: 'py', base: d.version, folder: next, items: ['jq'] })
+  await approve()
+  const t2 = await call('save', {
+    name: 'py',
+    base: t.version,
+    folder: dirOf('more', { 'agents/r.md': 'r' }),
+  })
+  expect(t2.exec).toBe(t.exec)
+  expect(t2).toMatchObject({ approve: true, ready: { version: t.version } })
+  await expect(c.call('kit.approve', { name: 'py', exec: t2.exec })).rejects.toMatchObject({ kind: 'stale' })
+  const sh = dirOf('sh', { 'kit.toml': 'name = "sh"\n', 'install.sh': 'true' })
+  await expect(call('save', { name: 'sh', folder: sh, items: ['jq'] })).rejects.toThrow('not both')
+  const own = await call('save', { name: 'sh', folder: sh })
+  expect(own).toMatchObject({ approve: true, exec: own.version })
+  await expect(
+    call('save', {
+      name: 'sh',
+      base: own.version,
+      folder: dirOf('none', { 'kit.toml': 'name = "sh"\n' }),
+      items: ['jq'],
+    }),
+  ).rejects.toThrow('its own install.sh')
+
+  // refusals
+  const key = dirOf('key', { 'kit.toml': 'name = "key"\n', 'agents/a.md': `ghp_${'x'.repeat(36)}` })
+  await expect(call('save', { name: 'key', folder: key })).rejects.toThrow('looks like a key')
+  const link = dirOf('link', { 'kit.toml': 'name = "link"\n', 'agents/a.md': 'a' })
+  symlinkSync('/etc/hosts', join(ws.dir, 'link/agents/b.md'))
+  await expect(call('save', { name: 'link', folder: link })).rejects.toThrow('is a link')
+  const hard = dirOf('hard', { 'kit.toml': 'name = "hard"\n', 'agents/a.md': 'a' })
+  linkSync(join(ws.dir, 'hard/agents/a.md'), join(ws.dir, 'hard/agents/b.md'))
+  await expect(call('save', { name: 'hard', folder: hard })).rejects.toThrow('is a hard link')
+  symlinkSync(home, join(ws.dir, 'away'))
+  for (const folder of ['..', 'away'])
+    await expect(call('save', { name: 'out', folder })).rejects.toThrow('escapes the workspace')
+  const fresh = dirOf('fresh', { 'kit.toml': 'name = "fresh"\n' })
+  const pend = { name: 'fresh', folder: fresh }
+  const db = openDb(home)
+  const was = db.sessionOpts(chat.id)
+  db.setSessionOpts(chat.id, { ...was, readOnly: true })
+  await expect(call('save', pend)).rejects.toThrow('read-only')
+  db.setSessionOpts(chat.id, { ...was, reviewOf: chat.id })
+  for (const m of ['list', 'read', 'save'] as const)
+    await expect(call(m, pend)).rejects.toThrow('a reviewer chat has no kit tools')
+  db.setSessionOpts(chat.id, was)
+  db.close()
+  await c.call('kit.pending', { from: 'old-hub' })
+  await expect(call('save', pend)).rejects.toThrow('waits for its copy')
+  await c.call('settings.setHost', { patch: { hub: { name: 'build-box', epoch: 1 } } })
+  for (const m of ['list', 'read', 'save'] as const) await expect(call(m, pend)).rejects.toMatchObject({ kind: 'hub' })
 })

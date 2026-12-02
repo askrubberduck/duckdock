@@ -84,6 +84,7 @@ import { createHostOps } from './host-ops.ts'
 import { createHubMember } from './hub-member.ts'
 import { createHub } from './hub.ts'
 import { createImages } from './images.ts'
+import { createKitAgent } from './kit-agent.ts'
 import { createKitLibrary } from './kit-library.ts'
 import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
@@ -1179,6 +1180,13 @@ export async function startServer(
     (m, p) => Promise.resolve(handlers[m](p, null as never)),
     (p) => sessions.boardRelay(p),
   )
+  const kitAgent = createKitAgent({
+    library,
+    chat: (t) => db.get(sessions.chatCaller(t))!,
+    opts: (s) => db.sessionOpts(s.id),
+    at: (s, path) => sessions.fileIn(s.workspace, path).real,
+    hubbed: () => member.hubbed(),
+  })
   // This host's feed posts: to its members if it is a hub, else to its hub (hub-member.ts outbox), else nowhere.
   sessions.boardRelayTo((p) => void (hub.post(p) || member.post(p)))
   // Its chats' handles: from its line if it is a hub, else from its hub (DD-237), else this host's alone.
@@ -1634,6 +1642,9 @@ export async function startServer(
     'artifact.publish': sessions.artifactPublish,
     'artifact.threads_of': sessions.artifactThreadsOf,
     'artifact.reply': sessions.artifactReply,
+    'kit.agent_list': kitAgent.list,
+    'kit.agent_read': kitAgent.read,
+    'kit.agent_save': kitAgent.save,
     'factory.submit': line.submit,
     'factory.enqueue': line.enqueue,
     'factory.list': line.list,

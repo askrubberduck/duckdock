@@ -257,6 +257,12 @@ test("session_read: status, the last result, the diffstat, turns and $; an unkno
   await expect(c.call('session.read', { token: lineToken, session: other.id })).rejects.toThrow(
     "a factory line's chat has no chat tools",
   )
+  for (const [m, x] of [
+    ['kit.agent_list', {}],
+    ['kit.agent_read', { name: 'a' }],
+    ['kit.agent_save', { name: 'a', folder: 'a' }],
+  ] as const)
+    await expect(c.call(m, { token: lineToken, ...x })).rejects.toThrow("a factory line's chat has no chat tools")
   await c.call('workspace.archive', { id: ws.id, force: true })
   await expect(c.call('session.read', { token, session: other.id })).rejects.toThrow(`no session ${other.id}`)
   const elsewhere = await c.call<Project>('project.add', { path: await repo() })

@@ -53,7 +53,7 @@ export const kitToolsLine = (tools: KitTools | undefined) =>
     .join(' · ')
 
 // none: not on this host; off: the host is not connected; hub: its hub places it; approve: no version of it may go yet
-// (it runs programs the human has not approved); pending: not placed yet; conflicts: n paths left as they were;
+// (it runs programs the human has not approved, or an agent made it); pending: not placed yet; conflicts: n paths left as they were;
 // asks: a tool's run or install.sh waits for an answer (tool: its name, install.sh's step); password: a tool's install
 // wants an admin's password (tool: its name); failed: a tool's install or install.sh
 // failed; unknown: hostd stopped while install.sh ran; running: a tool waits or runs, or install.sh runs; secrets: n
@@ -253,6 +253,11 @@ const execText = (x: KitExec | null) => [
     ([n, m]) => `mcp ${n}: ${[m.command, ...(m.args ?? [])].join(' ')} repos ${m.repos.join(', ')}`,
   ),
 ]
+export const reviewFiles = (r: KitReview) => [
+  ...r.files.added.map((f) => `+ ${f}`),
+  ...r.files.changed.map((f) => `~ ${f}`),
+  ...r.files.removed.map((f) => `- ${f}`),
+]
 // The approval as text (the TUI's popup, the CLI's kit approve): what it runs, + new, - gone.
 export function reviewText(r: KitReview) {
   const was = new Set(execText(r.from)),
@@ -267,6 +272,7 @@ export function reviewText(r: KitReview) {
       changed: r.files.changed.length,
       removed: r.files.removed.length,
     }),
+    ...reviewFiles(r),
   ].join('\n')
 }
 

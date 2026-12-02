@@ -889,6 +889,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
 
   const api = {
     wsChanged,
+    fileIn, // kit.agent_save's
     projectAdd: (p: Params<'project.add'>) => addProject(p.path),
     async projectMatch(p: Params<'project.match'>) {
       const want = originKey(p.origin)

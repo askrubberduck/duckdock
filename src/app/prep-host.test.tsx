@@ -36,79 +36,82 @@ const check: Checks = {
 // Tailscale step), the host is added as it is, and the setup kit goes to the library assigned to this host only,
 // approved with the exec its review showed. A skill ticked in the kit editor is captured where it was read (here: the
 // host is not added yet) and goes into the kit by one edit before the approval.
-test('Prepare server, installation only: packages, add, then the kit put for this host and approved', async () => {
-  state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
-  const sent: unknown[][] = [],
-    added: (string | undefined)[] = []
-  const client = {
-    call: async (host: string, m: string, p: unknown) => {
-      sent.push([host, m, p])
-      if (m === 'kit.list') return { dir: '/k', kits: [] }
-      if (m === 'blob.write') return { token: 'tk' }
-      if (m === 'blob.read') return { data: '', eof: true }
-      if (m === 'kit.put') return { name: 'staging-setup', version: 'v1' }
-      if (m === 'kit.capture') return { token: 'cap' }
-      if (m === 'kit.review') return { name: 'staging-setup', from: null, to: { exec: 'e'.repeat(64) } }
-      return {}
-    },
-    prepArgv: async (...a: unknown[]) => (sent.push(['prep', ...a]), { argv: ['ssh', '-tt', 'staging', 'cmd'] }),
-    sshHost: async () => ({ raw: 'Host staging', own: false }),
-    setupKit: async () => ({ toml: 'name = "staging-setup"', install: null, data: 'AAAA' }),
-    sshKeys: async () => [],
-    on: () => () => {},
-  } as never
-  let el: ReactNode
-  function Host() {
-    el = PrepHost({
-      client,
-      alias: 'staging',
-      target: { alias: 'staging' },
-      base: async () => 'Host staging',
-      check,
-      login: 'deploy',
-      identity: '~/.ssh/deploy_ed25519',
-      add: async (o) => void added.push(o.user),
-      close: () => {},
-      toHost: () => {},
-      toAgents: () => {},
-    })
-    return <text>prep</text>
-  }
-  const r = await testRender(<Host />, { width: 20, height: 2 })
-  await settle(r)
-  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
-  await act(async () =>
-    find((e) => e.type === KitEditor)!.props.set((d: KitDraft) => toggleHostSkill(d, 'claude', 'review')),
-  )
-  await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
-  await settle(r)
-  expect(sent.find((x) => x[0] === 'prep')).toEqual([
-    'prep',
-    { alias: 'staging' },
-    { steps: [], kit: { items: ['claude', 'gh', 'tmux'], sudo: false } },
-  ])
-  const term = find((e) => e.type === Term)!
-  expect(term.props.argv).toEqual(['ssh', '-tt', 'staging', 'cmd'])
-  await act(async () => term.props.onExit(0))
-  await settle(r, 50)
-  expect(added).toEqual([undefined])
-  const kitCalls = sent.filter(
-    (x) =>
-      typeof x[1] === 'string' && (x[1] as string).startsWith('kit.') && !['kit.list', 'kit.status'].includes(x[1]),
-  )
-  expect(kitCalls).toEqual([
-    ['local', 'kit.put', { token: 'tk', from: 'pack', hosts: ['staging'], own: true }],
-    [
-      'local',
-      'kit.capture',
-      { agent: 'claude', name: 'staging-setup', skills: ['review'], subagents: [], commands: [], mcp: [] },
-    ],
-    ['local', 'kit.edit', { name: 'staging-setup', base: 'v1', merge: ['tk'] }],
-    ['local', 'kit.review', { name: 'staging-setup' }],
-    ['local', 'kit.approve', { name: 'staging-setup', exec: 'e'.repeat(64) }],
-  ])
-  await act(async () => r.renderer.destroy())
-})
+for (const meanwhile of [false, true])
+  test(`Prepare server, installation only: packages, add, then the kit put for this host and ${meanwhile ? 'refused: another version came meanwhile' : 'approved'}`, async () => {
+    state.hosts = [{ name: 'local', connected: true, projects: [], workspaces: [], sessions: [] }]
+    const sent: unknown[][] = [],
+      added: (string | undefined)[] = []
+    const client = {
+      call: async (host: string, m: string, p: unknown) => {
+        sent.push([host, m, p])
+        if (m === 'kit.list') return { dir: '/k', kits: [] }
+        if (m === 'blob.write') return { token: 'tk' }
+        if (m === 'blob.read') return { data: '', eof: true }
+        if (m === 'kit.put') return { name: 'staging-setup', version: 'v1' }
+        if (m === 'kit.capture') return { token: 'cap' }
+        if (m === 'kit.edit') return { name: 'staging-setup', version: 'v2' }
+        if (m === 'kit.review')
+          return { name: 'staging-setup', from: null, to: { version: meanwhile ? 'v3' : 'v2', exec: 'e'.repeat(64) } }
+        return {}
+      },
+      prepArgv: async (...a: unknown[]) => (sent.push(['prep', ...a]), { argv: ['ssh', '-tt', 'staging', 'cmd'] }),
+      sshHost: async () => ({ raw: 'Host staging', own: false }),
+      setupKit: async () => ({ toml: 'name = "staging-setup"', install: null, data: 'AAAA' }),
+      sshKeys: async () => [],
+      on: () => () => {},
+    } as never
+    let el: ReactNode
+    function Host() {
+      el = PrepHost({
+        client,
+        alias: 'staging',
+        target: { alias: 'staging' },
+        base: async () => 'Host staging',
+        check,
+        login: 'deploy',
+        identity: '~/.ssh/deploy_ed25519',
+        add: async (o) => void added.push(o.user),
+        close: () => {},
+        toHost: () => {},
+        toAgents: () => {},
+      })
+      return <text>prep</text>
+    }
+    const r = await testRender(<Host />, { width: 20, height: 2 })
+    await settle(r)
+    const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
+    await act(async () =>
+      find((e) => e.type === KitEditor)!.props.set((d: KitDraft) => toggleHostSkill(d, 'claude', 'review')),
+    )
+    await act(async () => find((e) => e.type === 'button' && e.props.className === 'primary')!.props.onClick())
+    await settle(r)
+    expect(sent.find((x) => x[0] === 'prep')).toEqual([
+      'prep',
+      { alias: 'staging' },
+      { steps: [], kit: { items: ['claude', 'gh', 'tmux'], sudo: false } },
+    ])
+    const term = find((e) => e.type === Term)!
+    expect(term.props.argv).toEqual(['ssh', '-tt', 'staging', 'cmd'])
+    await act(async () => term.props.onExit(0))
+    await settle(r, 50)
+    expect(added).toEqual([undefined])
+    const kitCalls = sent.filter(
+      (x) =>
+        typeof x[1] === 'string' && (x[1] as string).startsWith('kit.') && !['kit.list', 'kit.status'].includes(x[1]),
+    )
+    expect(kitCalls).toEqual([
+      ['local', 'kit.put', { token: 'tk', from: 'pack', hosts: ['staging'], own: true }],
+      [
+        'local',
+        'kit.capture',
+        { agent: 'claude', name: 'staging-setup', skills: ['review'], subagents: [], commands: [], mcp: [] },
+      ],
+      ['local', 'kit.edit', { name: 'staging-setup', base: 'v1', merge: ['tk'] }],
+      ['local', 'kit.review', { name: 'staging-setup' }],
+      ...(meanwhile ? [] : [['local', 'kit.approve', { name: 'staging-setup', exec: 'e'.repeat(64) }]]),
+    ])
+    await act(async () => r.renderer.destroy())
+  })
 
 // "Tailscale and installation from Settings": Stop cuts the session with ^C and runs nothing after it; Retry opens a new
 // session and goes on; a tailnet route that fails keeps the HostName, and Check again moves it once the route passes.
@@ -132,7 +135,7 @@ test('Prepare server, Tailscale: Stop, Retry, then a route that fails and passes
       sent.push([host, m, p])
       if (m === 'kit.list') return { dir: '/k', kits: [] }
       if (m === 'blob.write') return { token: 'tk' }
-      if (m === 'kit.put') return { name: 'staging-setup' }
+      if (m === 'kit.put') return { name: 'staging-setup', version: 'v1' }
       if (m === 'kit.review') return { name: 'staging-setup', from: null, to: { version: 'v1', exec: 'e'.repeat(64) } }
       // the kit step waits for the host's install of the version approved
       if (m === 'kit.status' && host === 'staging' && kitPuts())
@@ -311,7 +314,7 @@ test('Prepare server on the mock: the kit rows go in order to done, then the kit
   const client = {
     // the setup kit's library side as the first test's; kit-sync's placement on the host as the mock's kit.apply
     call: async (host: string, m: string, p: never) => {
-      if (m === 'kit.put') return { name: 'server-1-setup' }
+      if (m === 'kit.put') return { name: 'server-1-setup', version: kit.version }
       if (m === 'kit.review')
         return { name: 'server-1-setup', from: null, to: { version: kit.version, exec: kit.exec } }
       if (m === 'kit.approve') {
@@ -453,7 +456,7 @@ test('Prepare server: Stop during the kit step ends the run stopped, never done'
       if (m === 'kit.list') return { dir: '/k', kits: [] }
       if (m === 'kit.status') return { kits: [] }
       if (m === 'blob.write') return { token: 'tk' }
-      if (m === 'kit.put') return { name: 'staging-setup' }
+      if (m === 'kit.put') return { name: 'staging-setup', version: 'v1' }
       if (m === 'kit.review') return { name: 'staging-setup', from: null, to: { version: 'v1', exec: 'e' } }
       if (m === 'kit.approve') return new Promise<object>((res) => (approved = () => res({})))
       return {}

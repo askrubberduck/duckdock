@@ -3,7 +3,7 @@
 // most. Its version is the sha256 of its canonical tar (paths sorted, mtime 0, owner 0, mode 0644 or 0755), so the
 // same files make the same version whoever packs them.
 import { createHash } from 'node:crypto'
-import { lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, type Stats } from 'node:fs'
 import { join } from 'node:path'
 import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 
@@ -201,9 +201,11 @@ export function readKit(bytes: Uint8Array): Kit {
   return kitOf(unpackTar(tar))
 }
 
-// A folder's kit files (kit pack, kit capture): what has a place in a kit, nothing else; a link is refused.
-export function filesOf(dir: string): KitFiles {
+// A folder's kit files (kit pack, kit.agent_save): what has a place in a kit, nothing else; a link is refused. check: the
+// caller's own, of each file as opened, before it is read.
+export function filesOf(dir: string, check?: (path: string, st: Stats) => void): KitFiles {
   const files: KitFiles = new Map()
+  let bytes = 0
   const walk = (rel: string) => {
     for (const n of readdirSync(join(dir, rel)).toSorted()) {
       if (n.startsWith('.')) continue // .DS_Store, .git: an editor's, not the kit's
@@ -212,8 +214,24 @@ export function filesOf(dir: string): KitFiles {
       if (st.isSymbolicLink()) throw new Error(`${p} is a link: a kit holds regular files only`)
       if (st.isDirectory()) {
         if (dirOk(p)) walk(p)
-      } else if (st.isFile() && kitPathError(p) === null)
-        files.set(p, { data: readFileSync(join(dir, p)), x: (st.mode & 0o111) !== 0 })
+      } else if (st.isFile() && kitPathError(p) === null) {
+        // One fd for check and read: the path can't be swapped for a link, and a FIFO can't block us.
+        const fd = openSync(join(dir, p), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+        try {
+          const now = fstatSync(fd)
+          if (!now.isFile()) throw new Error(`${p}: a kit holds regular files only`)
+          check?.(p, now)
+          bytes += now.size // before the read: a folder of any size stops here
+          if (bytes > KIT_LIMITS.bytes || files.size >= KIT_LIMITS.entries)
+            throw new Error(`a kit holds at most ${KIT_LIMITS.bytes >> 20} MB in ${KIT_LIMITS.entries} files`)
+          const data = Buffer.alloc(now.size) // at most the size checked, if it grows meanwhile
+          let at = 0
+          for (let n = 1; n && at < data.length; at += n) n = readSync(fd, data, at, data.length - at, null)
+          files.set(p, { data: data.subarray(0, at), x: (now.mode & 0o111) !== 0 })
+        } finally {
+          closeSync(fd)
+        }
+      }
     }
   }
   walk('')

@@ -44,6 +44,7 @@ export const duckdockAsk = byBare({
   session_start: 'ap.sessionStart',
   factory_enqueue: 'ap.factoryEnqueue',
   ticket_edit: 'ap.ticketEdit',
+  kit_save: 'ap.kitSave',
 } as const)
 // An approval's question, its head in every place it shows (DD-55): the app's card and strip, the TUI's transcript block.
 const QUESTION: Record<string, 'ap.bash' | 'ap.edit' | 'ap.web' | 'ap.plan'> = {
