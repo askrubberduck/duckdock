@@ -275,4 +275,17 @@ test("a file tab: a pin keeps it, a close shows the workspace's next file", () =
   acts.openFile('box', w, { path: 'e.ts' })
   acts.closeTab(...tabs.map((x) => x.id)) // the bar's Files ×
   expect([tabs.length, view]).toEqual([0, 'chat'])
+  // Regression: each PR opened its own tab. A workspace has one PR tab; the next PR takes it.
+  const p = asProjectId('p1')
+  acts.openPr('box', w, p, 961)
+  acts.openFile('box', w, { path: 'a.ts' })
+  acts.openPr('box', w, p, 962)
+  acts.openPr('box', asWorkspaceId('w2'), p, 962)
+  expect(tabs.map((x) => [x.id, x.ws, x.pr?.number, x.title])).toEqual([
+    [5, 'box/w9', 962, ['tab.pr', { n: 962 }]],
+    [6, 'box/w9', undefined, ['tab.file', { name: 'a.ts' }]],
+    [7, 'box/w2', 962, ['tab.pr', { n: 962 }]],
+  ])
+  acts.openPr('box', w, p, 962)
+  expect(view).toBe('t5')
 })

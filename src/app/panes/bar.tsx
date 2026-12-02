@@ -116,7 +116,7 @@ export const mainBar = (
       >
         {nav}
         {wsRow
-          && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
+          && !(activeTab && !activeTab.k && !activeTab.ws) && ( // a host's tab (login, install) is no workspace's
             // the crumb names the workspace; its ⋯ (and a right-click on it) is the workspace's menu, the sidebar row's
             <>
               <span
@@ -312,6 +312,12 @@ export const mainBar = (
                   onClick={() => setView(`t${x.id}`)}
                   close={() => closeTab(x.id)}
                 >
+                  {x.pr && (
+                    <Icon
+                      name="pullRequest"
+                      size={14}
+                    />
+                  )}
                   {t(...x.title)}
                 </Tab>
               ))}

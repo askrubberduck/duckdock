@@ -51,12 +51,14 @@ export function tabActs(deps: TabDeps) {
     deps.setView(`t${had.id}`)
   }
   const pinTab = (id: number) => patchTab(id, { preview: false })
-  // A PR of the workspace's project (pr-page.tsx) in its workspace's row; opened again: its tab.
+  // A PR of the workspace's project (pr-page.tsx) in its workspace's one PR tab: another PR takes that tab.
   function openPr(host: string, ws: WorkspaceId, project: ProjectId, number: number) {
-    const k = key(host, ws)
-    const had = deps.tabsRef.current.find((x) => x.ws === k && x.pr?.number === number)
-    if (had) return deps.setView(`t${had.id}`)
-    openTab({ k: null, ws: k, host, title: ['tab.pr', { n: number }], pr: { project, number } })
+    const k = key(host, ws),
+      title: Msg = ['tab.pr', { n: number }]
+    const had = deps.tabsRef.current.find((x) => x.ws === k && x.pr)
+    if (!had) return void openTab({ k: null, ws: k, host, title, pr: { project, number } })
+    deps.setTabs((ts) => ts.map((x) => (x.id === had.id && x.pr ? { ...x, title, pr: { project, number } } : x)))
+    deps.setView(`t${had.id}`)
   }
   // A shown file's tab gives the view to its workspace's next open file (else the one before), not to the chat. ids:
   // all at once (the bar's Files ×), as tabsRef lags a render behind.
