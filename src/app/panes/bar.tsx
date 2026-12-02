@@ -26,7 +26,6 @@ import { MenuButton, type MenuItems } from '../ui/menu.tsx'
 import { IconButton, Stat, Tab, Tabs } from '../ui/ui.tsx'
 export type BarModel = {
   view: string
-  allOpen: boolean
   renaming: string | null
   phone: boolean
   nav: ReactNode // the sidebar's toggle (main.tsx), the full-screen pages' too
@@ -47,7 +46,6 @@ export type BarModel = {
 }
 export type BarActions = {
   setView: Dispatch<SetStateAction<string>>
-  setAllOpen: Dispatch<SetStateAction<boolean>>
   setRenaming: Dispatch<SetStateAction<string | null>>
   toggleSide: () => void
   pinnedChat: (k: string) => boolean
@@ -68,7 +66,6 @@ export type BarActions = {
 export const mainBar = (
   {
     view,
-    allOpen,
     renaming,
     phone,
     nav,
@@ -89,7 +86,6 @@ export const mainBar = (
   }: BarModel,
   {
     setView,
-    setAllOpen,
     setRenaming,
     toggleSide,
     pinnedChat,
@@ -107,7 +103,8 @@ export const mainBar = (
     chatMenu,
   }: BarActions,
 ) => {
-  const files = wsTabs.filter((x) => x.file)
+  const files = wsTabs.filter((x) => x.file),
+    all = wsTabs.find((x) => x.changes)
   return (
     <>
       <div
@@ -183,11 +180,11 @@ export const mainBar = (
         <div className="tabrow">
           <Tabs>
             {/* first, before the chats; an icon and the file count, named by its tooltip */}
-            {allOpen && wsRow && (
+            {all && (
               <Tab
-                on={view === 'changes'}
-                onClick={() => setView('changes')}
-                close={() => (setAllOpen(false), setView((v) => (v === 'changes' ? 'chat' : v)))}
+                on={all === activeTab}
+                onClick={() => setView(`t${all.id}`)}
+                close={() => closeTab(all.id)}
                 aria-label={t('diff.allChanges')}
                 title={t('diff.allChanges')}
               >
@@ -304,11 +301,11 @@ export const mainBar = (
               )
             })}
             {wsTabs
-              .filter((x) => !x.file)
+              .filter((x) => !x.file && !x.changes)
               .map((x) => (
                 <Tab
                   key={x.id}
-                  on={view === `t${x.id}`}
+                  on={x === activeTab}
                   onClick={() => setView(`t${x.id}`)}
                   close={() => closeTab(x.id)}
                 >

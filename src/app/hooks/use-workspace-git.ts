@@ -15,8 +15,7 @@ import type { WsRow } from './use-workspace.ts'
 
 export function useWorkspaceGit({
   client,
-  view,
-  setView,
+  onChanges,
   setOverlay,
   rightOpen,
   tick,
@@ -28,8 +27,7 @@ export function useWorkspaceGit({
   cur,
 }: {
   client: Client
-  view: string
-  setView: Dispatch<SetStateAction<string>>
+  onChanges: boolean // All changes is the shown tab
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   rightOpen: boolean
   tick: number
@@ -54,7 +52,7 @@ export function useWorkspaceGit({
   const curStack = curPr ? stackOf(prsOf(wsRow!.host.name, project!.id), curPr) : null
   // The panel's and All changes': workspace.status while either shows; the PR by the live branch once loaded, else
   // Workspace.branch; one diff for the panel's list and the main view (changes.tsx).
-  const shownWs = !!wsRow && (rightOpen || view === 'changes')
+  const shownWs = !!wsRow && (rightOpen || onChanges)
   // Kept on screen while a refresh is asked (reset only by another workspace): a null between would blink the panel.
   const [wst, , , wstErr] = useLoad<WorkspaceStatus | null>(
     () => (wsRow && shownWs ? call(wsRow.host.name, 'workspace.status', { id: wsRow.ws.id }) : Promise.resolve(null)),
@@ -102,7 +100,6 @@ export function useWorkspaceGit({
     canRevert: wsRow?.ws.mode === 'worktree',
     pr: thePr,
   })
-  useEffect(() => void (!wsRow && view === 'changes' && setView('chat')), [!!wsRow, view])
   useEffect(() => void (shownWs && loadDiff()), [shownWs])
   return {
     tl,

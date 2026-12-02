@@ -289,6 +289,17 @@ test("a file tab: a pin keeps it, a close shows the workspace's next file", () =
   acts.openPr('box', w, p, 962)
   expect(view).toBe('t5')
   acts.closeTab(...tabs.map((x) => x.id))
+  // Regression: All changes opened in one workspace showed its tab in all of them. Each workspace has its own one.
+  acts.openChanges('box', w)
+  acts.openChanges('box', asWorkspaceId('w2'))
+  acts.openChanges('box', w)
+  expect(tabs.map((x) => [`t${x.id}`, x.ws, x.changes])).toEqual([
+    [view, 'box/w9', true],
+    [expect.any(String), 'box/w2', true],
+  ])
+  acts.closeTab(tabs[0]!.id)
+  expect([tabs.map((x) => x.ws), view]).toEqual([['box/w2'], 'chat'])
+  acts.closeTab(tabs[0]!.id)
   // Regression: a path's link to an open artifact took its comments away.
   const art = { note: 'n', session: asSessionId('s1') }
   acts.openFile('box', w, { path: 'doc.md', title: 'Doc', art })

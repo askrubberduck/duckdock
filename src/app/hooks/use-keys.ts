@@ -16,6 +16,7 @@ import { boardDialogEsc, run, type Overlay, type Row, type Client } from '../mod
 import { focusComposer } from '../phone.tsx'
 export type KeysModel = {
   view: string
+  onChanges: boolean
   overlay: Overlay | null
   compose: boolean
   input: RefObject<TextBox | null>
@@ -46,7 +47,22 @@ export type KeysActions = {
 }
 
 export function useAppKeys(
-  { view, overlay, compose, input, cur, composing, text, pending, held, hostDown, thePlan, wsOrder, cmds }: KeysModel,
+  {
+    view,
+    onChanges,
+    overlay,
+    compose,
+    input,
+    cur,
+    composing,
+    text,
+    pending,
+    held,
+    hostDown,
+    thePlan,
+    wsOrder,
+    cmds,
+  }: KeysModel,
   {
     setOverlay,
     setCompose,
@@ -123,8 +139,7 @@ export function useAppKeys(
       if (e.key === 'F2' && !editable && !cmd('rename').off) return (e.preventDefault(), cmd('rename').run())
       // a comment box's Esc is its own; so is a field's and an open comment box's in the PR tab
       const own =
-        (view === 'changes' && editable)
-        || t.closest?.('.pr-page :is(input, textarea:not(.folded *), .pr-write:not(.folded))')
+        (onChanges && editable) || t.closest?.('.pr-page :is(input, textarea:not(.folded *), .pr-write:not(.folded))')
       if (e.key === 'Escape' && view !== 'chat') return own ? undefined : toChat()
       if (e.key === 'Escape' && compose && cur) return setCompose(false)
       if (mod && e.altKey && e.key === 'ArrowDown') return (nextWaiting(), e.preventDefault())

@@ -171,7 +171,6 @@ export type ChatBodyActions = {
 }
 export type ChangesAndTermsModel = {
   client: Client
-  view: string
   tabs: TermTab[]
   phone: boolean
   wsKey: string | null
@@ -618,7 +617,6 @@ function fileStrip(
 export const changesAndTerms = (
   {
     client,
-    view,
     tabs,
     phone,
     wsKey,
@@ -644,7 +642,7 @@ export const changesAndTerms = (
     )
   return (
     <>
-      {view === 'changes' && wsRow && (
+      {activeTab?.changes && wsRow && (
         <>
           <Boundary key={wsKey}>
             <Suspense fallback={<Empty>{t('panel.loadingDiff')}</Empty>}>
@@ -662,78 +660,81 @@ export const changesAndTerms = (
       )}
       <div
         className="terms"
-        style={{ display: activeTab ? 'flex' : 'none' }}
+        style={{ display: activeTab && !activeTab.changes ? 'flex' : 'none' }}
       >
-        {tabs.map((x) => (
-          <Boundary
-            // a preview tab's next file, the PR tab's next PR, starts clean, its error too
-            key={x.file ? `${x.id}:${x.file.path}` : x.pr ? `${x.id}:${x.pr.number}` : x.id}
-            close={() => closeTab(x.id)}
-            hidden={x !== activeTab}
-          >
-            {x.file ? (
-              // its workspace's tabs stay mounted, a hidden one with its scroll and drafts (file-view.tsx active);
-              // another workspace's unmount
-              x.ws === wsKey
-              && wsRow && (
-                <FileView
-                  client={client}
-                  host={wsRow.host.name}
-                  ws={wsRow.ws}
-                  path={x.file.path}
-                  tick={tick}
-                  editor={(file, real) =>
-                    openEditor(wsRow.host.name, ...(real ? split(real) : ([wsRow.ws.dir, file] as const)))
-                  }
-                  close={() => closeTab(x.id)}
-                  note={x.file.art?.note}
-                  url={x.file.art?.url}
-                  comment={x.file.art && artComment(x.file.art)}
-                  artifact={!!x.file.art}
-                  active={x === activeTab}
-                  strip={x === activeTab && strip}
-                  // an artifact's goes to its own chat or nowhere
-                  lineComment={x.file.art ? undefined : (path, r, text) => comment(path, r, text, true)}
-                  drafts={x.file.art ? undefined : drafts.file}
-                  focus={focus}
-                  pin={() => x.preview && acts.pinTab(x.id)}
-                />
-              )
-            ) : x.pr ? (
-              // its workspace's tabs stay mounted, as a file's: a hidden one keeps its scroll and reads nothing
-              x.ws === wsKey
-              && wsRow
-              && prActs && (
-                <PrPage
-                  active={x === activeTab}
-                  client={client}
-                  host={wsRow.host.name}
-                  ws={wsRow.ws}
-                  others={wsRow.host.workspaces}
-                  tick={tick}
-                  project={x.pr.project}
-                  number={x.pr.number}
-                  acts={prActs}
-                />
-              )
-            ) : x.view ? (
-              <ViewPane
-                client={client}
-                v={x.view}
-                active={x === activeTab}
-              />
-            ) : (
-              <Term
-                client={client}
-                host={x.host}
-                argv={x.argv}
-                relay={x.relay}
-                active={x === activeTab}
-                onExit={(code) => (patchTab(x.id, { note: x.note ?? ['tab.exited', { code }] }), x.onExit?.(code))}
-              />
-            )}
-          </Boundary>
-        ))}
+        {tabs.map((x) => {
+          const here = x.ws === wsKey ? wsRow : undefined
+          return (
+            <Boundary
+              // a preview tab's next file, the PR tab's next PR, starts clean, its error too
+              key={x.file ? `${x.id}:${x.file.path}` : x.pr ? `${x.id}:${x.pr.number}` : x.id}
+              close={() => closeTab(x.id)}
+              hidden={x !== activeTab}
+            >
+              {
+                x.file ? (
+                  // its workspace's tabs stay mounted, a hidden one with its scroll and drafts (file-view.tsx active);
+                  // another workspace's unmount
+                  here && (
+                    <FileView
+                      client={client}
+                      host={here.host.name}
+                      ws={here.ws}
+                      path={x.file.path}
+                      tick={tick}
+                      editor={(file, real) =>
+                        openEditor(here.host.name, ...(real ? split(real) : ([here.ws.dir, file] as const)))
+                      }
+                      close={() => closeTab(x.id)}
+                      note={x.file.art?.note}
+                      url={x.file.art?.url}
+                      comment={x.file.art && artComment(x.file.art)}
+                      artifact={!!x.file.art}
+                      active={x === activeTab}
+                      strip={x === activeTab && strip}
+                      // an artifact's goes to its own chat or nowhere
+                      lineComment={x.file.art ? undefined : (path, r, text) => comment(path, r, text, true)}
+                      drafts={x.file.art ? undefined : drafts.file}
+                      focus={focus}
+                      pin={() => x.preview && acts.pinTab(x.id)}
+                    />
+                  )
+                ) : x.pr ? (
+                  // its workspace's tabs stay mounted, as a file's: a hidden one keeps its scroll and reads nothing
+                  here
+                  && prActs && (
+                    <PrPage
+                      active={x === activeTab}
+                      client={client}
+                      host={here.host.name}
+                      ws={here.ws}
+                      others={here.host.workspaces}
+                      tick={tick}
+                      project={x.pr.project}
+                      number={x.pr.number}
+                      acts={prActs}
+                    />
+                  )
+                ) : x.view ? (
+                  <ViewPane
+                    client={client}
+                    v={x.view}
+                    active={x === activeTab}
+                  />
+                ) : x.argv ? (
+                  <Term
+                    client={client}
+                    host={x.host}
+                    argv={x.argv}
+                    relay={x.relay}
+                    active={x === activeTab}
+                    onExit={(code) => (patchTab(x.id, { note: x.note ?? ['tab.exited', { code }] }), x.onExit?.(code))}
+                  />
+                ) : null /* All changes: above */
+              }
+            </Boundary>
+          )
+        })}
         {activeTab?.note && (
           <div className="banner warn flat">
             <span className="grow">{t(...activeTab.note)}</span>

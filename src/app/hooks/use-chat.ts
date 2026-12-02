@@ -26,7 +26,6 @@ import type { WsRow } from './use-workspace.ts'
 
 export function useChat({
   client,
-  view,
   setView,
   overlay,
   compose,
@@ -42,10 +41,9 @@ export function useChat({
   project,
   cur,
   input,
-  attach = true,
+  attach,
 }: {
   client: Client
-  view: string
   setView: Dispatch<SetStateAction<string>>
   overlay: Overlay | null
   compose: boolean
@@ -61,7 +59,7 @@ export function useChat({
   project: Project | undefined
   cur: Row | undefined
   input: RefObject<TextBox | null>
-  attach?: boolean // dropped and pasted files come here (false: another composer has the focus)
+  attach: boolean // dropped and pasted files come here (false: hidden, or another composer has the focus)
 }) {
   const composing = !!wsRow && (compose || !cur)
   const draftFor = !wsRow ? undefined : composing ? `new:${wsKey}` : cur?.key
@@ -83,7 +81,7 @@ export function useChat({
   } = useComposer({
     client,
     draftFor,
-    attachTo: attach && (view === 'chat' || view === 'changes') ? draftFor : undefined, // the composer is under All changes too
+    attachTo: attach ? draftFor : undefined,
     input,
   })
   const pending = cur && pendingApproval(cur.key)
