@@ -11,6 +11,7 @@ import { followOps } from '../client/installs.ts'
 import { useLastOpen } from '../client/last.ts'
 import type { LineRange } from '../client/line-threads.ts'
 import { bindForwards } from '../client/port-forwards.ts'
+import type { Chip } from '../client/quotes.ts'
 import { peekPorts, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { currentHost } from '../client/sidebar.ts'
 import {
@@ -56,13 +57,14 @@ import { prActs } from './acts/pr.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
 import { toolActs } from './acts/tools.ts'
 import { workspaceActs } from './acts/workspace.ts'
-import { commentBlock } from './changes.tsx'
 import { openTool } from './chat.tsx'
 import type { TextBox } from './chip-text.tsx'
+import type { Focus } from './diff.tsx'
 import { scriptDone, useDock, useScripts } from './dock.tsx'
 import type { Enqueue, FactoryCounts, FactoryView } from './factory.tsx'
 import type { TabFile } from './file-view.tsx'
 import { useChat } from './hooks/use-chat.ts'
+import { draftId, useDraftThreads } from './hooks/use-draft-threads.ts'
 import { onResize, useDrawers } from './hooks/use-drawers.ts'
 import { useHostSync } from './hooks/use-host-sync.ts'
 import { type KeysActions, type KeysModel, useAppKeys } from './hooks/use-keys.ts'
@@ -114,6 +116,7 @@ import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side
 import { subButton, subChat, subPane } from './panes/sub.tsx'
 import { focusComposer, phoneDoc, useDevice } from './phone.tsx'
 import { lastPref, prefs, setPrefs, type Prefs } from './prefs.ts'
+import { ChipGo } from './quote.tsx'
 import type { QuoteActs } from './sel-pop.tsx'
 import { pushLang } from './settings-app.tsx'
 import type { SettingsTab } from './settings.tsx'
@@ -473,11 +476,20 @@ function App({ client }: { client: Client }) {
     setAllOpen(true),
     setView('changes')
   )
-  // A line comment: into the chat's draft (a new chat's when composing), after what is typed there.
-  const comment = (path: string, r: LineRange, text: string) => {
-    const block = commentBlock(path, r, text)
-    setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${block}` : block))
+  // A line comment: a chip in the chat's draft (a new chat's when composing), after what is typed there; its card stays
+  // on its lines until it goes (file: the file view's, else the diff's).
+  const comment = (path: string, range: LineRange, text: string, file?: true) => {
+    quotes.comment({ path, range, text, ...(file && { file }) })
     ok(t('diff.commentAdded'))
+  }
+  const drafts = useDraftThreads(quotes, draftFor, t('thread.you'))
+  // A comment chip's click: its diff or file, scrolled to its card, the card open to edit (n: each click's own).
+  const [focus, setFocus] = useState<Focus>(null)
+  const goChip = (c: Chip) => {
+    if (c.kind !== 'comment') return
+    if (c.file) openWsFile({ path: c.path }, true)
+    else showChanges(c.path)
+    setFocus((f) => ({ id: draftId(draftFor ?? '', c), n: (f?.n ?? 0) + 1 }))
   }
 
   // Other chats waiting for an approval; nextWaiting opens the next one after this chat.
@@ -1185,6 +1197,8 @@ function App({ client }: { client: Client }) {
     composerEl,
     tick,
     prActs: thePrActs,
+    drafts,
+    focus,
   }
   // An artifact's comment (artifacts.html step 4) goes to the chat that published it, else the open chat of its
   // workspace; Add to chat only when that chat is the open one.
@@ -1372,69 +1386,71 @@ function App({ client }: { client: Client }) {
     || overlay?.k === 'factory'
     || (overlay?.k === 'board' && lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
   return (
-    <div
-      className={`app${page ? ' on-work' : ''}${phone ? ` phone${drawers.scrim ? ' l-open' : ''}${rightOpen && wsRow ? ' pane-side' : ''}` : tablet ? ` tablet${drawers.scrim ? ' l-open' : ''}` : leftOpen ? '' : ' left-off'}`}
-    >
-      {drawers.scrim && (
-        <div
-          className="drawer-scrim"
-          onClick={drawers.close}
-        />
-      )}
-      <Sidebar
-        behind={behind}
-        curH={curH}
-        curHost={curHost}
-        otherN={otherN}
-        here={here}
-        needs={needs}
-        others={others}
-        connecting={connecting}
-        pinned={pinned}
-        ugs={ugs}
-        isLive={isLive}
-        side={side}
-        wsKey={page ? null : wsKey}
-        chatKey={page || composing ? null : (cur?.key ?? null)}
-        draft={page || !composing ? null : wsKey}
-        projSel={page ? null : projSel}
-        flash={flash}
-        renaming={renaming}
-        card={card}
-        a={sideActions}
-      />
-
-      <main
-        className="main"
-        inert={behind}
-        onFocusCapture={() => sub.setFocus(false)}
-        onPointerDownCapture={() => sub.setFocus(false)}
+    <ChipGo.Provider value={goChip}>
+      <div
+        className={`app${page ? ' on-work' : ''}${phone ? ` phone${drawers.scrim ? ' l-open' : ''}${rightOpen && wsRow ? ' pane-side' : ''}` : tablet ? ` tablet${drawers.scrim ? ' l-open' : ''}` : leftOpen ? '' : ' left-off'}`}
       >
-        {mainBar(barModel, barActs)}
-        {chatBanners(chatBannersModel, chatBannersActs)}
-        {view === 'chat' && !composing && subButton(subsHere, subMenu)}
-        {chatBody(chatBodyModel, chatBodyActs)}
-        {changesAndTerms(changesAndTermsModel, changesAndTermsActs)}
-      </main>
-
-      {view === 'chat'
-        && !composing
-        && sub.row
-        && cur
-        && subPane(
-          { sub: sub.row, parent: cur.session, body: subBody, behind },
-          { close: sub.close, focus: sub.setFocus, call, setOverlay },
+        {drawers.scrim && (
+          <div
+            className="drawer-scrim"
+            onClick={drawers.close}
+          />
         )}
+        <Sidebar
+          behind={behind}
+          curH={curH}
+          curHost={curHost}
+          otherN={otherN}
+          here={here}
+          needs={needs}
+          others={others}
+          connecting={connecting}
+          pinned={pinned}
+          ugs={ugs}
+          isLive={isLive}
+          side={side}
+          wsKey={page ? null : wsKey}
+          chatKey={page || composing ? null : (cur?.key ?? null)}
+          draft={page || !composing ? null : wsKey}
+          projSel={page ? null : projSel}
+          flash={flash}
+          renaming={renaming}
+          card={card}
+          a={sideActions}
+        />
 
-      {sidePane(sidePaneModel, sidePaneActs)}
+        <main
+          className="main"
+          inert={behind}
+          onFocusCapture={() => sub.setFocus(false)}
+          onPointerDownCapture={() => sub.setFocus(false)}
+        >
+          {mainBar(barModel, barActs)}
+          {chatBanners(chatBannersModel, chatBannersActs)}
+          {view === 'chat' && !composing && subButton(subsHere, subMenu)}
+          {chatBody(chatBodyModel, chatBodyActs)}
+          {changesAndTerms(changesAndTermsModel, changesAndTermsActs)}
+        </main>
 
-      {boards(boardsModel, boardsActs)}
+        {view === 'chat'
+          && !composing
+          && sub.row
+          && cur
+          && subPane(
+            { sub: sub.row, parent: cur.session, body: subBody, behind },
+            { close: sub.close, focus: sub.setFocus, call, setOverlay },
+          )}
 
-      {statusBar(footerModel, footerActs)}
-      {dialogs(dialogsModel, dialogsActs)}
-      {toasts()}
-      {updateToast({ update, current: hostBrowsing().version }, { selfUpdate })}
-    </div>
+        {sidePane(sidePaneModel, sidePaneActs)}
+
+        {boards(boardsModel, boardsActs)}
+
+        {statusBar(footerModel, footerActs)}
+        {dialogs(dialogsModel, dialogsActs)}
+        {toasts()}
+        {updateToast({ update, current: hostBrowsing().version }, { selfUpdate })}
+      </div>
+    </ChipGo.Provider>
   )
 }
 

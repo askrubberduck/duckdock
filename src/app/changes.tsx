@@ -351,18 +351,6 @@ export const rangeLabel = (r: LineRange) => {
     b = Math.max(r.start, r.end)
   return a === b ? t('diff.line', { n: a }) : t('diff.lines', { a, b })
 }
-// A line comment as it goes into the chat's draft: the file and lines (a deletion's are the old file's), then the text
-// quoted.
-export function commentBlock(path: string, r: LineRange, text: string) {
-  const a = Math.min(r.start, r.end),
-    b = Math.max(r.start, r.end)
-  const old = (r.endSide ?? r.side) === 'deletions' ? ' (old)' : ''
-  return `\`${path}:${a === b ? a : `${a}-${b}`}\`${old}\n${text
-    .trim()
-    .split('\n')
-    .map((l) => `> ${l}`)
-    .join('\n')}`
-}
 
 // The diff picked, fetched again whenever anything in asked changes (a refresh tick or a branch switch counts). for:
 // what the shown diff was asked for; a revert goes to that workspace and base with the diff's own at (hostd refuses

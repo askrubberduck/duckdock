@@ -1,6 +1,7 @@
 // A part of the chat quoted in a message is a markdown quote: its lines start with "> ". The app and the TUI add
 // one from a transcript selection and show a run of quoted lines in a sent message as one chip; the agent reads
 // plain markdown. A long paste goes the same way as a fenced block: a chip in the composer and in the transcript.
+import type { LineRange } from './line-threads.ts'
 
 export const quote = (s: string) =>
   s
@@ -29,11 +30,24 @@ export function quoteSegs(text: string): MsgSeg[] {
   const out: MsgSeg[] = [],
     plain: string[] = [],
     q: string[] = []
+  let head: Commented | null = null // the comment the quote being read is the text of
   const flush = () => {
-    if (q.length) out.push({ kind: 'quote', text: q.splice(0).join('\n') })
+    if (!q.length) return
+    const text = q.splice(0).join('\n')
+    out.push(head ? { ...head, text } : { kind: 'quote', text })
+    head = null
   }
-  for (const l of text.split('\n')) {
-    if (/^>( |$)/.test(l)) {
+  const isQuote = (l: string | undefined) => l !== undefined && /^>( |$)/.test(l)
+  const ls = text.split('\n')
+  for (const [i, l] of ls.entries()) {
+    const h = isQuote(ls[i + 1]) ? COMMENT_HEAD.exec(l) : null
+    if (h) {
+      flush()
+      if (plain.length) out.push(plain.splice(0).join('\n'))
+      const start = Number(h[2]),
+        end = Number(h[3] ?? h[2])
+      head = { kind: 'comment', path: h[1]!, range: { start, end, ...(h[4] && { side: 'deletions' }) }, text: '' }
+    } else if (isQuote(l)) {
       if (plain.length) out.push(plain.splice(0).join('\n'))
       q.push(l.replace(/^> ?/, ''))
     } else {
@@ -68,15 +82,28 @@ const fenced = (s: string) => {
   return `${f}\n${s}\n${f}`
 }
 
+// A comment's file and lines, as it goes to the agent: "src/a.ts:3-5". A deletion's lines are the old file's.
+export function commentAt(c: Pick<Commented, 'path' | 'range'>) {
+  const a = Math.min(c.range.start, c.range.end),
+    b = Math.max(c.range.start, c.range.end)
+  return `${c.path}:${a === b ? a : `${a}-${b}`}`
+}
+const old = (r: LineRange) => (r.endSide ?? r.side) === 'deletions'
+// A sent comment's head line; the quote right under it is its text.
+const COMMENT_HEAD = /^`([^`\n]+):(\d+)(?:-(\d+))?`( \(old\))?$/
+
 // A chip in the composer stands in its text as its tag, as an attachment does (tags.ts), numbered per kind. A quote
 // goes out as a markdown quote, a paste as a fenced block. A new kind is a case in each switch below and a stem.
-export type ChipBody = { kind: 'quote'; text: string } | { kind: 'paste'; text: string }
+// A comment on a file's lines (the diff's or the file view's gutter "+"); file: the file view's, else the diff's.
+export type Commented = { kind: 'comment'; path: string; range: LineRange; text: string; file?: true }
+export type ChipBody = { kind: 'quote'; text: string } | { kind: 'paste'; text: string } | Commented
 export type Chip = ChipBody & { n: number }
 type Kind = ChipBody['kind']
 // what each tag of its kind starts with: a free number is one no tag in the text has
 const STEM: Record<Kind, (n: number) => string> = {
   quote: (n) => `[Quote #${n}]`,
   paste: (n) => `[Pasted text #${n} `,
+  comment: (n) => `[Comment #${n}]`,
 }
 export function chipTag(c: Chip) {
   switch (c.kind) {
@@ -84,6 +111,8 @@ export function chipTag(c: Chip) {
       return STEM.quote(c.n)
     case 'paste':
       return `${STEM.paste(c.n)}+${lineCount(c.text)} lines]`
+    case 'comment':
+      return STEM.comment(c.n)
   }
 }
 function chipOut(c: Chip) {
@@ -92,6 +121,12 @@ function chipOut(c: Chip) {
       return quote(c.text)
     case 'paste':
       return fenced(c.text)
+    case 'comment':
+      return `\`${commentAt(c)}\`${old(c.range) ? ' (old)' : ''}\n${c.text
+        .trim()
+        .split('\n')
+        .map((l) => `> ${l}`)
+        .join('\n')}`
   }
 }
 // The next number of kind after those in chips that no tag in text has.
@@ -100,17 +135,18 @@ export function nextChip(kind: Kind, chips: Chip[], text: string) {
   while (text.includes(STEM[kind](n))) n++
   return n
 }
-// Pastes go after quotes: a paste's own text may hold anything, a quote tag too.
-const ORDER: Kind[] = ['quote', 'paste']
-// The text to send: each live tag replaced by its chip's text on lines of its own.
+// The text to send: each live tag replaced by its chip's text on lines of its own. The tags are found in the draft
+// once, and replaced from the last: a chip's own text may hold another's tag, and it stays as typed.
 export function expandChips(text: string, chips: Chip[]) {
-  for (const k of ORDER)
-    for (const c of chips) {
-      if (c.kind !== k) continue
-      const tag = chipTag(c),
-        at = text.indexOf(tag)
-      if (at >= 0) text = onLines(text, chipOut(c), at, at + tag.length)
-    }
+  const at = chips
+    .flatMap((c) => {
+      const tag = chipTag(c)
+      const out: { c: Chip; tag: string; i: number }[] = []
+      for (let i = text.indexOf(tag); i >= 0; i = text.indexOf(tag, i + tag.length)) out.push({ c, tag, i })
+      return out
+    }) // each copy of a tag (a pasted one too) goes as its chip
+    .sort((a, b) => b.i - a.i)
+  for (const { c, tag, i } of at) text = onLines(text, chipOut(c), i, i + tag.length)
   return text
 }
 

@@ -1,13 +1,81 @@
 /** @jsxImportSource react */
 // Parts of the transcript quoted in the composer (sel-pop.tsx picks them): Add to chat puts a chip at the cursor, its
 // tag in the text (client/quotes.ts). It goes out as a markdown quote. A long paste is a chip the same way and goes out
-// as a fenced block.
-import { type RefObject, useRef, useState } from 'react'
+// as a fenced block. A line comment is a chip at the draft's end, its card on its lines until it goes (main.tsx).
+import { createContext, type RefObject, useContext, useRef, useSyncExternalStore } from 'react'
 
-import { type Chip, type ChipBody, chipTag, nextChip, type Quotes, quotesOut } from '../client/quotes.ts'
+import {
+  type Chip,
+  type ChipBody,
+  chipTag,
+  commentAt,
+  type Commented,
+  nextChip,
+  type Quotes,
+  quotesOut,
+} from '../client/quotes.ts'
 import { tn } from '../i18n/index.ts'
 import type { TextBox } from './chip-text.tsx'
 import { Icon } from './ui/icons.tsx'
+
+// The chips outlive a reload as their drafts do (shared.ts): this page's localStorage, by chat key. A draft whose tag
+// lost its chip sends the tag as text.
+// ponytail: a chip whose tag was typed away stays stored until its chat sends (clear); prune by the drafts if it grows.
+const STORE = 'duckdock.chips'
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
+const isSide = (x: unknown) => x === undefined || x === 'additions' || x === 'deletions'
+function chipOk(x: unknown): x is Chip {
+  if (!isObj(x) || typeof x.n !== 'number' || typeof x.text !== 'string') return false
+  switch (x.kind) {
+    case 'quote':
+    case 'paste':
+      return true
+    case 'comment':
+      return (
+        typeof x.path === 'string'
+        && isObj(x.range)
+        && typeof x.range.start === 'number'
+        && typeof x.range.end === 'number'
+        && isSide(x.range.side)
+        && isSide(x.range.endSide)
+        && (x.file === undefined || x.file === true)
+      )
+    default:
+      return false
+  }
+}
+function loadChips() {
+  const m = new Map<string, Quotes>()
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(STORE) ?? '{}')
+    if (isObj(v))
+      for (const [k, q] of Object.entries(v)) {
+        const chips = isObj(q) && Array.isArray(q.chips) ? q.chips.filter(chipOk) : []
+        if (chips.length) m.set(k, { chips })
+      }
+  } catch {} // none, or not this shape: no chips
+  return m
+}
+const saveChips = (m: Map<string, Quotes>) => {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(Object.fromEntries([...m].map(([k, q]) => [k, { chips: q.chips }]))))
+  } catch {} // no storage (a test, a full quota): the chips live until a reload
+}
+
+// The page's one chip map, every composer's (a chat's, a subchat's): each reads it and writes through setChips, so
+// none saves an old copy over another's chips.
+let chips: Map<string, Quotes> | null = null
+const subs = new Set<() => void>()
+const chipMap = () => (chips ??= loadChips())
+function setChips(f: (m: Map<string, Quotes>) => Map<string, Quotes>) {
+  const was = chipMap(),
+    next = f(was)
+  if (next === was) return
+  chips = next
+  saveChips(next)
+  for (const s of subs) s()
+}
+const watch = (s: () => void) => (subs.add(s), () => void subs.delete(s))
 
 const hasLiveQuotes = (s: string, q?: Quotes) => !!q && (q.chips.some((c) => s.includes(chipTag(c))) || !!q.reply)
 
@@ -16,26 +84,35 @@ export function useQuotes(
   k: string | undefined,
   text: string,
   input: RefObject<TextBox | null>,
-  append: (k: string, s: string) => void,
+  edit: (k: string, f: (was: string) => string) => void, // k's draft
   readDraft: (key: string) => string = () => '',
 ) {
-  const [all, setAll] = useState(new Map<string, Quotes>())
+  const all = useSyncExternalStore(watch, chipMap)
   const live = ((k && all.get(k)?.chips) || []).filter((c) => text.includes(chipTag(c)))
-  const now = useRef({ k, text, all })
-  now.current = { k, text, all }
+  const now = useRef({ k, text })
+  now.current = { k, text }
   // body as a chip of the composer's chat, its tag at the cursor
   const put = (body: ChipBody) => {
-    const { k: to, text: was, all: m } = now.current
+    const { k: to, text: was } = now.current
     if (!to) return
-    const c: Chip = { ...body, n: nextChip(body.kind, m.get(to)?.chips ?? [], was) }
-    setAll((x) => {
+    const c: Chip = { ...body, n: nextChip(body.kind, chipMap().get(to)?.chips ?? [], was) }
+    setChips((x) => {
       const q = x.get(to) ?? { chips: [] }
       return new Map(x).set(to, { ...q, chips: [...q.chips, c] })
     })
     return c
   }
   const insert = (to: string, c: Chip) =>
-    input.current ? input.current.insert(`${chipTag(c)} `) : append(to, `${chipTag(c)} `)
+    input.current ? input.current.insert(`${chipTag(c)} `) : edit(to, (was) => `${was}${chipTag(c)} `)
+  // c's entry in the composer's chat replaced by f's
+  const swap = (c: Chip, f: (c: Chip) => Chip) => {
+    const to = now.current.k
+    if (!to) return
+    setChips((m) => {
+      const q = m.get(to)
+      return q ? new Map(m).set(to, { ...q, chips: q.chips.map((x) => (x === c ? f(x) : x)) }) : m
+    })
+  }
   return {
     add(s: string) {
       const to = now.current.k,
@@ -50,16 +127,36 @@ export function useQuotes(
         c = put({ kind: 'paste', text: s })
       if (to && c) insert(to, c)
     },
+    // a line comment, after what is typed
+    comment(body: Omit<Commented, 'kind'>) {
+      const to = now.current.k,
+        c = put({ kind: 'comment', ...body })
+      if (!to || !c) return
+      edit(to, (was) => `${was.trimEnd()}${was.trim() ? ' ' : ''}${chipTag(c)} `)
+    },
+    // the live comment chips, each the same object while it stays
+    comments: live.filter((c): c is Extract<Chip, { kind: 'comment' }> => c.kind === 'comment'),
+    retext: (c: Chip, text: string) => swap(c, (x) => ({ ...x, text })),
+    drop: (c: Chip) => k && edit(k, (was) => was.replace(`${chipTag(c)} `, '').replace(chipTag(c), '')),
     tags: live.map(chipTag),
     byTag: (s: string) => live.find((c) => chipTag(c) === s),
     // the text that goes: each chip in place
     out: (s: string) => quotesOut({ chips: live }, s),
     save: (): Quotes => ({ chips: [...live] }),
-    clear: (to = k) => to && setAll((m) => new Map([...m].filter(([x]) => x !== to))),
+    // each chip of a snapshot still as it was (an edit replaces its object)
+    kept: (q: Quotes, to = k) => !!to && q.chips.every((c) => chipMap().get(to)?.chips.includes(c)),
+    // to's chips gone (sent); only: those of a snapshot (save), the ones added since stay
+    clear: (to = k, only?: Quotes) =>
+      to
+      && setChips((m) => {
+        const q = m.get(to)
+        if (only && q) return new Map(m).set(to, { ...q, chips: q.chips.filter((c) => !only.chips.includes(c)) })
+        return new Map([...m].filter(([x]) => x !== to))
+      }),
     restore: (q: Quotes, to = k) => {
       if (!to) return
       const draft = readDraft(to)
-      setAll((m) => {
+      setChips((m) => {
         if (hasLiveQuotes(draft, m.get(to))) return m
         if (q.chips.length || q.reply) return new Map(m).set(to, q)
         if (!m.has(to)) return m
@@ -71,9 +168,14 @@ export function useQuotes(
   }
 }
 
-// A chip by its kind. on, flip: a sent paste's, shown open below it.
-export const ChipView = ({ chip, on, flip }: { chip: ChipBody; on?: boolean; flip?: () => void }) => {
+// A comment chip's click in the composer: its lines with its card open to edit (main.tsx).
+export const ChipGo = createContext<((c: Chip) => void) | null>(null)
+
+// A chip by its kind. on, flip: a sent paste's, shown open below it. A composer's chip (not sent) goes to its place.
+export const ChipView = ({ chip, on, flip }: { chip: ChipBody | Chip; on?: boolean; flip?: () => void }) => {
   switch (chip.kind) {
+    case 'comment':
+      return <CommentChip c={chip} />
     case 'quote':
       return <QuoteChip text={chip.text} />
     case 'paste':
@@ -118,3 +220,27 @@ const PasteChip = ({ text, on, flip }: { text: string; on?: boolean; flip?: () =
     <span className="nm trunc">{tn('count.pasted', text.split('\n').length)}</span>
   </span>
 )
+
+// A line comment as a chip: its file and lines, then its text's first line; the whole on hover. In the composer a click
+// opens its card on its lines.
+function CommentChip({ c }: { c: Commented | (Commented & Chip) }) {
+  const go = useContext(ChipGo)
+  const act = go && 'n' in c ? () => go(c) : undefined
+  return (
+    <span
+      className={`att-chip comment${act ? ' act' : ''}`}
+      title={`${commentAt(c)}\n${c.text}`}
+      onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
+      onClick={act}
+    >
+      <Icon
+        name="pencil"
+        size={13}
+      />
+      <span className="nm trunc">
+        <span className="dim">{commentAt(c)} </span>
+        {c.text.split('\n').find((l) => l.trim()) ?? c.text}
+      </span>
+    </span>
+  )
+}

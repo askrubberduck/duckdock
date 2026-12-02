@@ -4,16 +4,20 @@
 // svg goes through <img> (no script there), never inline.
 import { lazy, Suspense, useEffect, useState } from 'react'
 
-import type { LineRange } from '../client/line-threads.ts'
+import type { LineRange, LineThread } from '../client/line-threads.ts'
 import { byteType, type FileContent, isHtml, isMd } from '../protocol.ts'
+import type { Focus } from './diff.tsx'
 import { Markdown } from './markdown.tsx'
 
 // the diff's chunk (@pierre/diffs + shiki); until it loads, the plain text
 const CodeFile = lazy(() => import('./code-file.tsx'))
-// A line comment's sends (code-file.tsx): to the chat's draft, to a thread on the artifact.
+// A line comment's sends (code-file.tsx): to the chat's draft, to a thread on the artifact; the cards on the lines and
+// the one to open (focus).
 export type LineComment = {
   toChat?: (r: LineRange, text: string, quote: string) => Promise<boolean> | void
   toThread?: (quote: string, text: string) => Promise<boolean> | void
+  threads?: LineThread[]
+  focus?: Focus
 }
 
 // A type with a rendered view and its source.

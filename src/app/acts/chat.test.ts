@@ -219,8 +219,8 @@ test('batched rollback restores original quote even when a deleted quote lingers
       k,
       text,
       { current: null },
-      (to, s) => {
-        const next = (drafts.get(to) ?? '') + s
+      (to, f) => {
+        const next = f(drafts.get(to) ?? '')
         drafts.set(to, next)
         setText(next)
       },
@@ -233,7 +233,10 @@ test('batched rollback restores original quote even when a deleted quote lingers
     await act(() => {
       quotes.add('A, original quote')
     })
-    expect(drafts.get(k)).toBe('[Quote #1] ')
+    await act(() => {
+      quotes.comment({ path: 'f.ts', range: { start: 2, end: 2 }, text: 'A, a comment' })
+    })
+    expect(drafts.get(k)).toBe('[Quote #1] [Comment #1] ')
     const gate = Promise.withResolvers<unknown>()
     const h = sendHarness(drafts.get(k)!)
     const deps = {
@@ -264,6 +267,7 @@ test('batched rollback restores original quote even when a deleted quote lingers
       await h.settled
     })
     expect(quotes.out(drafts.get(k)!)).toContain('A, original quote')
+    expect(quotes.out(drafts.get(k)!)).toContain('`f.ts:2`\n> A, a comment')
     expect(quotes.out(drafts.get(k)!)).not.toContain('B, deleted quote')
   } finally {
     await act(() => view.renderer.destroy())

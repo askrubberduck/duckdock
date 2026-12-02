@@ -162,8 +162,10 @@ export function chatActs(deps: ChatDeps) {
     const r = deps.cur,
       seq = deps.pending.seq,
       host = r.host.name,
-      unquote = deps.quotes.clear,
+      shot = deps.quotes.save?.(),
+      unquote = () => deps.quotes.clear(undefined, shot),
       clear = deps.att.clear
+    let same = true // its chips as sent: a chip edited meanwhile keeps the draft
     sent(
       answerPlan(
         deps.call,
@@ -175,7 +177,15 @@ export function chatActs(deps: ChatDeps) {
         deps.quotes.out(deps.text).trim(),
         a === 'deny' ? sendable(deps.att.atts) : {},
         (to, project) => copyAt(r, seq, to, project),
-      ).then((x) => (unquote(), a === 'deny' && clear(), x && deps.pickChat(x.host, x.s))),
+      ).then(
+        (x) => (
+          (same = !shot || !!deps.quotes.kept?.(shot)),
+          unquote(),
+          a === 'deny' && clear(),
+          x && deps.pickChat(x.host, x.s)
+        ),
+      ),
+      () => same,
     )
   }
   function remove(r = deps.cur) {
@@ -399,7 +409,7 @@ export function chatActs(deps: ChatDeps) {
           .then((s) => (setPrefs({ bypassNoted: true }), deps.pickChat(host, s))),
       )
     } else if (deps.cur && !deps.bang && btwOf(deps.text) !== null) {
-      const q = btwOf(deps.text)
+      const q = btwOf(deps.quotes.out(deps.text)) // its chips' text with it
       if (q && canSubchat(deps.cur.session)) btw(deps.cur, deps.cur.key, q)
     } else if (deps.cur && deps.thePlan !== undefined && !deps.bang && !deps.text.trim().startsWith('/')) {
       // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.
@@ -459,12 +469,15 @@ export function chatActs(deps: ChatDeps) {
   }
 
   // The text (and images) go once hostd took them; refused, they stay. One send at a time; text typed meanwhile stays.
-  function sent(p: Promise<unknown>) {
+  // still: the draft may clear (its text unchanged is not enough when its chips changed)
+  function sent(p: Promise<unknown>, still = () => true) {
     const was = deps.text,
       k = deps.draftFor // that chat's, even if another is open by the time it resolves
     deps.setSending(k, true)
     deps.pulseSend(k)
-    void run(p.then(() => deps.setDraft(k, (x) => (x === was ? '' : x)))).finally(() => deps.setSending(k, false))
+    void run(p.then(() => deps.setDraft(k, (x) => (x === was && still() ? '' : x)))).finally(() =>
+      deps.setSending(k, false),
+    )
   }
   // A running chat's model as a slot; configure changes it from the next turn.
   const chatSel = (r: Row): Slot => ({
