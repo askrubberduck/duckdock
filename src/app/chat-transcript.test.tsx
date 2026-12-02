@@ -9,11 +9,13 @@ import { act, type ContextType, createElement, type ReactNode, useMemo, useState
 import { renderToString } from 'react-dom/server'
 
 import { createMockClient } from '../client/mock.ts'
+import { keptAnswer } from '../client/scope.ts'
 import { rowKey } from '../client/transcript.ts'
 import { t } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { AgentEvent, BgTask, FactoryItem, SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
+import { QuestionCard } from './chat-composer.tsx'
 import { ChatHistory } from './chat-history.tsx'
 import { LineItem, Opens } from './chat-rows.tsx'
 import { retryOf, retrySend } from './chat-turns.ts'
@@ -434,4 +436,48 @@ test("a line chat's factory rows and the lane's cards in its transcript", () => 
     { cards: [[7000, 'MERGED-CARD']] },
   )
   expect(compact).toContain('MERGED-CARD')
+})
+
+// Regression: a path's link in the card opened a file over the chat, and the answer in progress was gone.
+test('a question card off screen keeps its unsent answer; a sent one leaves nothing', async () => {
+  let el: ReactNode = null
+  const kept = () => !!keptAnswer('s/q-kept')
+  const show = async () => {
+    function Host() {
+      el = QuestionCard({ q, answer: () => {} })
+      return <text>card</text>
+    }
+    const r = await testRender(<Host />, { width: 20, height: 2 })
+    return () => act(() => r.renderer.destroy())
+  }
+  const q = {
+    ...evs([
+      {
+        type: 'question',
+        id: 'q-kept',
+        questions: [{ header: 'h', text: 'Which?', options: [{ label: 'a' }, { label: 'b' }] }],
+      },
+    ])[0]!,
+  } as Extract<SessionEvent, { type: 'question' }>
+  const opts = () => all(el).filter((e) => e.props.className === 'q-opt')
+  const checked = () => opts().map((e) => e.props['aria-checked'])
+  let gone = await show()
+  await act(() => opts()[1]!.props.onClick())
+  expect(checked()).toEqual([false, true])
+  gone()
+  await until(() => kept() === true, 5_000, 'the kept answer')
+  gone = await show()
+  expect(checked()).toEqual([false, true])
+  const key = (k: string) => ({
+    key: k,
+    nativeEvent: {},
+    target: { tagName: 'DIV', classList: { contains: () => false } },
+    preventDefault() {},
+  })
+  await act(() => (el as { props: { onKeyDown: (e: unknown) => void } }).props.onKeyDown(key('Escape')))
+  gone()
+  await until(() => !kept(), 5_000, 'nothing kept')
+  gone = await show()
+  expect(checked()).toEqual([false, false])
+  gone()
 })

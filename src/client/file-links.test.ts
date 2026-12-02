@@ -47,5 +47,17 @@ test('fileSpans: the paths in plain text, the rest kept as typed', () => {
     { raw: 'README.md', path: 'README.md' },
     '.',
   ])
+  for (const s of [
+    'app/[id]/page.tsx',
+    'src/{app,tui}/x.ts',
+    'cat "$DIR"/a.sh',
+    '${HOME}/etc/x.conf',
+    'https://e.com/a,b/c.html',
+  ])
+    expect(fileSpans(s).filter((x) => typeof x !== 'string')).toEqual([])
+  expect(fileSpans('x "/a/b.ts" --file=src/a.ts').flatMap((x) => (typeof x === 'string' ? [] : [x.path]))).toEqual([
+    '/a/b.ts',
+    'src/a.ts',
+  ])
   expect(fileSpans('Merge origin/main?')).toEqual(['Merge origin/main?'])
 })

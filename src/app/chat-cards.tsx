@@ -4,6 +4,7 @@
 import { Fragment, type ReactNode, useContext, useRef, useState, createContext } from 'react'
 
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, type Role, spent } from '../client/look.ts'
+import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { type Change, changeAt } from '../client/tools.ts'
 import { t } from '../i18n/index.ts'
 import type { AskOption, FactoryState } from '../protocol.ts'
@@ -240,9 +241,16 @@ export function LineQuestion({
   prim?: (send: () => unknown) => unknown
 }) {
   const off = useContext(HostDown)
-  const [text, setText] = useState(''),
-    [picked, setPicked] = useState<number | null>(null),
+  const k = `${to}/${question}`,
+    kept = useRef(keptAnswer(k)).current
+  const [text, setText] = useState(kept?.typed[0] ?? ''),
+    [picked, setPicked] = useState<number | null>(kept?.picked[0]?.[0] ?? null),
     [busy, setBusy] = useState(false)
+  useKeepAnswer(k, () =>
+    answer && !busy && (text || picked != null)
+      ? { i: 0, picked: [picked == null ? [] : [picked]], typed: [text] }
+      : null,
+  )
   const shut = off || busy,
     value = picked != null ? options[picked]!.label : text.trim()
   const send = () => {
@@ -311,8 +319,14 @@ export function LineQuestion({
             >
               <span className="q-mark" />
               <span className="q-body">
-                <b>{o.label}</b>
-                {o.description && <span>{o.description}</span>}
+                <b>
+                  <PathText s={o.label} />
+                </b>
+                {o.description && (
+                  <span>
+                    <PathText s={o.description} />
+                  </span>
+                )}
               </span>
               {answer && k < 9 && <kbd>{k + 1}</kbd>}
             </button>

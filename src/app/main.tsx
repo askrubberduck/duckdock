@@ -503,7 +503,7 @@ function App({ client }: { client: Client }) {
       return void (k && setReplyEdit((e) => ({ c, n: (e?.n ?? 0) + 1, k })))
     }
     if (c.kind !== 'comment') return
-    if (c.file) openWsFile({ path: c.path }, true)
+    if (c.file) openWsFile({ path: c.path, art: undefined }, true) // as a file: an artifact's tab shows no drafts
     else showChanges(c.path)
     setFocus((f) => ({ id: draftId(draftFor ?? '', c), n: (f?.n ?? 0) + 1 }))
   }

@@ -296,6 +296,10 @@ test("a file tab: a pin keeps it, a close shows the workspace's next file", () =
   expect(tabs.map((x) => [x.file, x.title])).toEqual([
     [{ path: 'doc.md', title: 'Doc', art }, ['tab.file', { name: 'Doc' }]],
   ])
+  acts.openFile('box', w, { path: 'doc.md', art: undefined }, true) // a draft comment's chip: as a file, with its drafts
+  expect(tabs[0]!.file!.art).toBeUndefined()
+  acts.openFile('box', w, { path: 'doc.md', title: 'Doc', art })
+  tabs[0]!.preview = true
   acts.openFile('box', w, { path: 'other.md' }) // its preview tab taken: nothing of the artifact stays
   expect(tabs.map((x) => x.file)).toEqual([{ path: 'other.md' }])
 })
