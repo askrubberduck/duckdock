@@ -236,6 +236,29 @@ test('fold: steps and their texts between fold from two; the answer, a waiting a
   expect(g?.k === 'group' && [g.items.length, foldCaption(g.steps)]).toEqual([4, 'read 1 file, 1 command'])
 })
 
+test('groupSteps off: no group, the same rows in the same order', () => {
+  const [turn] = groupTurns(
+    evs(
+      { type: 'turn_start', turn: 1 },
+      { type: 'user', text: 'go' },
+      { type: 'thinking', text: 'hm' },
+      call('1', 'Read'),
+      res('1'),
+      { type: 'assistant_text', text: 'between' },
+      call('2'),
+      res('2'),
+      { type: 'approval_request', id: 'q', tool: 'Bash', input: {} },
+      call('3'),
+      call('4'),
+    ),
+  )
+  const grouped = collapse(turn!, [], true),
+    flat = collapse(turn!, [], true, false)
+  expect(kinds(grouped).filter((k) => k === 'group')).toHaveLength(2)
+  expect(kinds(flat)).not.toContain('group')
+  expect(flat).toEqual(grouped.flatMap((i) => (i.k === 'group' ? i.items : [i])))
+})
+
 test('an answer after the steps stays below the fold when the turn ends or is cut; only the last entry previews closed', () => {
   const head: AgentEvent[] = [{ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), res('2')]
   const answer = { type: 'assistant_text', text: 'said' } as const

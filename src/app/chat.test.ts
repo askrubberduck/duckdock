@@ -14,6 +14,7 @@ import { CODEX_PLAN, REFS_HEAD, type AgentEvent, type BgTask, type SessionEvent 
 import { ApprovalStrip } from './chat-composer.tsx'
 import { OpenEvent, Deliver, ItemView, Omitted, Opens, PendingBubble } from './chat-rows.tsx'
 import { Chat } from './chat.tsx'
+import { syncLoadout } from './models.tsx'
 
 afterEach(() => setLang('en'))
 
@@ -141,6 +142,40 @@ test('a late result whose call is not loaded is a done line from its own text', 
   expect(cut).not.toContain('<b>?</b>')
   const full = html({ type: 'turn_start', turn: 1 }, call('b'), res('b'), late, { type: 'turn_end', turn: 1 })
   expect(full).toContain('<b class="trunc">Bash</b>')
+})
+
+test("a chat's step groups follow serve's loadout (groupSteps)", () => {
+  let emit: Parameters<Parameters<typeof syncLoadout>[0]['on']>[0] = () => {}
+  const stop = syncLoadout({ on: (fn) => ((emit = fn), () => true), setLoadout: async () => {} })
+  const html = () =>
+    renderToString(
+      createElement(Chat, {
+        k: 'h/s',
+        agent: 'claude',
+        status: 'idle',
+        ws: 'w',
+        dir: '/w',
+        approve: () => {},
+        changes: () => {},
+        link: () => ({ title: '' }),
+        image: () => new Promise<never>(() => {}),
+        events: evs({ type: 'turn_start', turn: 1 }, call('a'), res('a'), call('b'), res('b'), {
+          type: 'turn_end',
+          turn: 1,
+        }),
+      }),
+    )
+  try {
+    expect(html()).toContain('2 tool uses')
+    emit({ type: 'loadout', groupSteps: false })
+    expect(html()).not.toContain('2 tool uses')
+    expect(html().match(/<b class="trunc">Bash<\/b>/g)).toHaveLength(2)
+    emit({ type: 'loadout' }) // absent: on
+    expect(html()).toContain('2 tool uses')
+  } finally {
+    emit({ type: 'loadout' })
+    stop()
+  }
 })
 
 test("approval diffs: each codex change, input.diff as a fallback, claude's Edit input", () => {

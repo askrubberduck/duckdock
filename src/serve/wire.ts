@@ -131,6 +131,7 @@ export type FromServe =
       browserProfile?: BrowserProfile
       labs?: Lab[]
       off?: string[] // the hosts turned off
+      groupSteps?: boolean // dock.json's; absent: on
       browsers?: { id: string; name: string }[]
       version?: string
       prefsFile?: string

@@ -2629,6 +2629,8 @@ export const en = {
   'settings.styleAll': 'An instruction for short technical text in chats.',
   'settings.stream': 'Show the text while the agent writes it',
   'settings.streamAll': "Off: an answer, a plan and a sub-agent's text come whole.",
+  'settings.groupSteps': 'Group steps in a chat',
+  'settings.groupStepsAll': 'Off: each command, read and edit has its own row.',
   'settings.asAllHosts': 'As on every host',
   'settings.hostOver': 'This host only, over the value for every host in Agents.',
   'settings.newChats': 'New chats by default',

@@ -2640,6 +2640,8 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.styleAll': 'Инструкция лаконичного технического текста для чатов.',
   'settings.stream': 'Показывать текст, пока агент пишет',
   'settings.streamAll': 'Выключено: ответ, план и текст под-агента приходят целиком.',
+  'settings.groupSteps': 'Группировать шаги в чате',
+  'settings.groupStepsAll': 'Выключено: каждая команда, чтение и правка стоит своей строкой.',
   'settings.asAllHosts': 'Как на всех хостах',
   'settings.hostOver': 'Только этот хост, поверх значения для всех хостов в «Агентах».',
   'settings.newChats': 'Новые чаты по умолчанию',

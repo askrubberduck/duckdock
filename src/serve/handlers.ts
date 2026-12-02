@@ -13,6 +13,7 @@ import {
   readLabs,
   readLoadout,
   readDock,
+  readGroupSteps,
   readOff,
   readOpenGitLinks,
   readOpenLinks,
@@ -106,6 +107,7 @@ export function loadoutMsg() {
     browserProfile,
     labs: readLabs(),
     off: readOff(),
+    groupSteps: readGroupSteps(),
     browsers: findBrowsers().map(({ id, name }) => ({ id, name })),
     version: VERSION,
   } satisfies FromServe

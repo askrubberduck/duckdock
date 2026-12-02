@@ -73,6 +73,7 @@ import {
 } from './chat-rows.tsx'
 import type { PendingSend } from './hooks/use-composer.ts'
 import { turnMenu } from './items/turn.tsx'
+import { groupSteps } from './models.tsx'
 import { prefs } from './prefs.ts'
 import { type QuoteActs, SelPop } from './sel-pop.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -325,15 +326,16 @@ export function Chat({
   // after it; the needs-you card (ts Infinity) after them all.
   const cuts = (lane?.cards ?? []).map((c) => c.ts).filter(Number.isFinite),
     cutKey = cuts.join()
+  const grouped = groupSteps()
   const turns = useMemo(() => {
     const ts = groupTurns(cleared.events),
       shown = foldThreads(
-        ts.map((turn, n) => collapse(turn, cuts, n === ts.length - 1)),
+        ts.map((turn, n) => collapse(turn, cuts, n === ts.length - 1, grouped)),
         boardRuns(cleared.events),
       ),
       prev = prevModels(cleared.events)
     return ts.map((turn, n) => ({ turn, shown: shown[n]!, prev: turn.end && prev.get(turn.end.seq) }))
-  }, [cleared.events, cleared.events.length, cutKey])
+  }, [cleared.events, cleared.events.length, cutKey, grouped])
   const placed = (lane?.cards ?? []).map((c) => ({
     c,
     at: cardAt(

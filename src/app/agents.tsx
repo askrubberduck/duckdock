@@ -927,6 +927,7 @@ export function AgentsPage({
   const host = h.name
   const planS = useSave(),
     streamS = useSave(),
+    groupS = useSave(),
     styleS = useSave(),
     steerS = useSave(),
     limitS = useSave()
@@ -1109,6 +1110,24 @@ export function AgentsPage({
             />
           </Row>
           <Err e={streamS.err} />
+          <Row
+            id="group-steps"
+            title={t('settings.groupSteps')}
+            desc={t('settings.groupStepsAll')}
+            mark={<Mark s={groupS} />}
+          >
+            <Seg
+              name="group-steps"
+              label={t('settings.groupSteps')}
+              value={dock?.groupSteps === false ? 'off' : 'on'}
+              onChange={(v) => groupS.go(() => saveDock({ groupSteps: v === 'on' ? null : false }))}
+              options={[
+                { value: 'off', label: t('settings.switchOff') },
+                { value: 'on', label: t('settings.switchOn') },
+              ]}
+            />
+          </Row>
+          <Err e={groupS.err} />
         </fieldset>
       </Sec>
       <Tabs>

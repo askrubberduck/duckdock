@@ -685,6 +685,7 @@ export const dockSettings = table({
   ...artifactKeys,
   stream: bool, // live text on every host (under each host's own stream); default false
   steer: bool, // steer mid-turn on every host (under each host's own steer); default false
+  groupSteps: bool, // a chat folds back-to-back steps into one line, in every client; default true (prefs.ts readGroupSteps)
   style, // the writing style on every host (under each host's own); default "askrubberduck"
   checkpoints, // every host's, under each host's own whole (hostd/settings.ts checkpoints)
   retentionDays, // every host's, under each host's own (hostd/settings.ts retentionDays)

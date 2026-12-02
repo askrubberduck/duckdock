@@ -59,6 +59,7 @@ type LinksState = {
   browserProfile: BrowserProfile
   labs: Lab[]
   off: string[] // the hosts turned off (Settings › Hosts lists them)
+  groupSteps: boolean
   browsers: { id: string; name: string }[]
   version?: string
   prefsFile?: string
@@ -71,6 +72,7 @@ let links: LinksState = {
   browserProfile: 'host',
   labs: [],
   off: [],
+  groupSteps: true,
   browsers: [],
 }
 let saveLinks = (_: Links) => {}
@@ -80,6 +82,8 @@ export const hostBrowsing = () => links
 export const lab = (id: Lab) => links.labs.includes(id)
 // Terminals are offered: always but on a paired device, there with its permission (serve refuses it anyway).
 export const terminals = () => !isRemote || !!links.term
+// Settings › Agents: a chat folds back-to-back steps (dock.json's).
+export const groupSteps = () => links.groupSteps
 export const offHosts = () => links.off
 export function setLinks(v: Links) {
   links = { ...links, ...v }
@@ -103,6 +107,7 @@ export function syncLoadout(
       browserProfile: u.browserProfile ?? 'host',
       labs: u.labs ?? [],
       off: u.off ?? [],
+      groupSteps: u.groupSteps ?? true,
       browsers: u.browsers ?? [],
       version: u.version,
       prefsFile: u.prefsFile,
