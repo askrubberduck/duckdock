@@ -28,7 +28,7 @@ export const stackRowItems = ({ n, merged, held }: StackRowModel, a: StackRowAct
           { label: t('pr.switchTo', { n }), act: a.switchTo },
         ]
   return [
-    { label: t('pr.openTab'), act: a.openTab },
+    { label: t('pr.openPr'), act: a.openTab },
     { label: t('pr.openOnGh'), act: a.openGh },
     ...(place.length ? [null, ...place] : []),
   ]

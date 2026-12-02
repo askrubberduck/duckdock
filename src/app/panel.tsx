@@ -127,7 +127,14 @@ export function Panel({
       !{conflicts}
     </span>
   ) : s && (s.ahead || s.behind) ? (
-    <span className="count">{[s.behind && `↓${s.behind}`, s.ahead && `↑${s.ahead}`].filter(Boolean).join(' ')}</span>
+    <span
+      className="count"
+      title={[s.behind && tn('panel.commitsToPull', s.behind), s.ahead && tn('panel.commitsToPush', s.ahead)]
+        .filter(Boolean)
+        .join(', ')}
+    >
+      {[s.behind && `↓${s.behind}`, s.ahead && `↑${s.ahead}`].filter(Boolean).join(' ')}
+    </span>
   ) : null
   const label = (x: PanelTab) =>
     x === 'changes' && count !== null ? (

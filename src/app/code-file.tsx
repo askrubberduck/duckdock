@@ -6,7 +6,6 @@ import { CodeView, type CodeViewFileItem, type CodeViewHandle } from '@pierre/di
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type { LineRange, LineThread } from '../client/line-threads.ts'
-import { t } from '../i18n/index.ts'
 import { type Acts, type Box, CSS, type Focus, lineThreads, type Mark, NO_THREADS, Pool, THEME, VIEW } from './diff.tsx'
 import { prefs } from './prefs.ts'
 
@@ -51,7 +50,7 @@ export default function CodeFile({
   // the agent rewrote the file under an open box: its lines may be gone
   useEffect(() => setBox(null), [text])
   const comments = !!(toChat || toThread)
-  const lines = lineThreads(threads, box, acts, t('file.toChat'), focus)
+  const lines = lineThreads(threads, box, acts, focus)
   const focused = lines.focused(path)
   const at = box && Math.max(box.range.start, box.range.end)
   const versions = useRef(0)

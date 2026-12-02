@@ -453,7 +453,7 @@ test("a card's right-click menu by what it has; a drop is its column's action: m
     'To the line',
     'Open ticket',
     'Open #46 on GitHub',
-    'Squash and merge #46…',
+    'Merge #46…',
     '—',
     'Copy key',
   ]) // a PR, no workspace
@@ -472,7 +472,7 @@ test("a card's right-click menu by what it has; a drop is its column's action: m
   expect(renderToStaticMarkup(el as ReactElement)).toContain('Release to merge #46')
   await act(async () => colOf('merged').props.onDrop({ preventDefault() {}, clientX: 0, clientY: 0 }))
   await frame()
-  const dialog = all(el).find((e) => e.props.label === 'Squash and merge')!
+  const dialog = all(el).find((e) => e.props.label === 'Merge')!
   expect(calls.some(([m]) => m === 'pr.merge')).toBe(false) // asked first
   await act(async () => dialog.props.act())
   await frame()
@@ -582,21 +582,21 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
   // merge from the menu: confirmed, then pending (hatched, spinner, words) until it settles
   await act(async () =>
     (cardOf('ENG-151').props.onContextMenu() as { label: string; act: () => void }[])
-      .find((x) => x?.label === 'Squash and merge #46…')!
+      .find((x) => x?.label === 'Merge #46…')!
       .act(),
   )
   await frame()
   await act(
     async () =>
       void all(el)
-        .find((e) => e.props.label === 'Squash and merge')!
+        .find((e) => e.props.label === 'Merge')!
         .props.act(),
   ) // the merge hangs till merged()
   await frame()
   expect(cardOf('ENG-151').props.className).toContain('pending')
   expect(html()).toContain('Merging #46…')
   const busy = (cardOf('ENG-151').props.onContextMenu() as { label: string; disabled?: boolean }[]).find(
-    (x) => x?.label === 'Squash and merge #46…',
+    (x) => x?.label === 'Merge #46…',
   )!
   expect(busy.disabled).toBe(true) // under way: no second merge
   await act(async () => merged())

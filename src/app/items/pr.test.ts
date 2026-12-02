@@ -24,7 +24,7 @@ test('a stack row offers a new workspace and a switch only for an open PR that n
     switchTo: () => void did.push('switch'),
     openGh: () => void did.push('gh'),
   }
-  const tab = t('pr.openTab'),
+  const tab = t('pr.openPr'),
     gh = t('pr.openOnGh'),
     free = [tab, gh, null, t('pr.newWs', { n: 7 }), t('pr.switchTo', { n: 7 })],
     jump = { name: 'w', act: () => void did.push('jump') }
