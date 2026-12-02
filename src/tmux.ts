@@ -80,12 +80,13 @@ export const tmuxName = (argv: string[]) =>
 export const tmuxHas = (name: string) => ['sh', '-c', ALIVE, 'sh', name]
 // `=`: tmux takes a name's prefix too, and dd-w-1's is dd-w-10's.
 export const tmuxKill = (name: string) => [...TMUX, 'kill-session', '-t', `=${name}`]
-// Its sessions, a line each, by spaces (tmux prints a tab as _): the name, its pid, whether it ended, the command in it.
+// Its sessions, a line each, by spaces (tmux prints a tab as _): the name, its pid, whether it ended,
+// its last output (epoch seconds), the command in it.
 export const tmuxList = [
   ...TMUX,
   'list-sessions',
   '-F',
-  '#{session_name} #{pane_pid} #{pane_dead} #{pane_current_command}',
+  '#{session_name} #{pane_pid} #{pane_dead} #{window_activity} #{pane_current_command}',
 ]
 // A workspace's terminal n: its session's name, and back (a chat's native one, dd-<session>-native, is none).
 export const termName = (workspace: WorkspaceId, n: number) => `dd-${workspace}-${n}`

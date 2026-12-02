@@ -236,7 +236,7 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
     terminal({ host, argv, data, exit }) {
       const x = termOf(tmuxName(argv))
       const at = x && cx.terms.find((y) => y.host === host && y.workspace === x.workspace && y.n === x.n)
-      if (x && !at) cx.terms.push({ ...x, host, name: 'sh', busy: false })
+      if (x && !at) cx.terms.push({ ...x, host, name: 'sh', busy: false, at: Date.now() })
       let line = '',
         done = false
       const end = (code: number) => {
