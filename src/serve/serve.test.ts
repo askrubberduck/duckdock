@@ -11,6 +11,7 @@ import { takeFrom } from '../client/dock-take.ts'
 import type { Slot } from '../client/models.ts'
 import { loginCmd } from '../client/native.ts'
 import { readDock, readHostBrowser, readLabs, readLoadout, readOpenLinks, writeLoadout } from '../client/prefs.ts'
+import { tmuxHas, tmuxNew } from '../client/tmux.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { createWsClient, wsLimits } from '../client/ws.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
@@ -606,13 +607,13 @@ test('pty and login relay (mock): a local shell for tmux, logins as asks, a drop
   let code: number | undefined
   const pty = await c.openPty(
     'server-1',
-    ['tmux', 'new', '-A', '-s', 'dd-mocktest', '-c', '/Users/me/code/demo'],
+    tmuxNew('dd-mocktest', '/Users/me/code/demo'),
     80,
     24,
     (b) => (out += dec.decode(b, { stream: true })),
     (n) => (code = n),
   )
-  await until(() => out.includes('[mock] tmux new'))
+  await until(() => out.includes('[mock] tmux'))
   const kids = (await Bun.$`pgrep -P ${s.p.pid}`.nothrow().text()).split('\n').filter(Boolean)
   const argvs = await Promise.all(kids.map((k) => Bun.$`ps -o command= -p ${k}`.nothrow().text()))
   expect(argvs.some((a) => /^sh\b/.test(a))).toBe(true)
@@ -620,9 +621,7 @@ test('pty and login relay (mock): a local shell for tmux, logins as asks, a drop
   pty.write('exit 4\n')
   await until(() => code !== undefined)
   expect(code).toBe(4)
-  const has = await new Promise<number>(
-    (res) => void c.openPty('local', ['tmux', 'has-session', '-t', 'dd-mocktest'], 80, 24, () => {}, res),
-  )
+  const has = await new Promise<number>((res) => void c.openPty('local', tmuxHas('dd-mocktest'), 80, 24, () => {}, res))
   expect(has).toBe(1)
 
   // Logins never run, the GitHub one included: the mock's echo, not the command.

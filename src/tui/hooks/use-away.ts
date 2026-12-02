@@ -20,6 +20,7 @@ import { nativeCmd, type LoginKind, loginName } from '../../client/native.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
 import { loadUpdates } from '../../client/scope.ts'
 import { flushSeen, notify } from '../../client/store.ts'
+import { tmuxHas, tmuxNew } from '../../client/tmux.ts'
 import { type Client } from '../../client/types.ts'
 import { hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
@@ -76,8 +77,8 @@ export function useAway(m: AwayModel) {
       const cmd = nativeCmd(s.agent, rel.agentSessionId, rel.exe)
       const name = `dd-${s.id}-native`
       await suspended(async () => {
-        await client.interactive(host, ['tmux', 'new', '-A', '-s', name, '-c', rel.dir, ...cmd])
-        gone = (await client.interactive(host, ['tmux', 'has-session', '-t', name])) === 1
+        await client.interactive(host, tmuxNew(name, rel.dir, cmd))
+        gone = (await client.interactive(host, tmuxHas(name))) === 1
       })
     } finally {
       if (gone) await call(host, 'session.reclaim', { session: s.id })

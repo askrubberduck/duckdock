@@ -16,6 +16,7 @@ import type {
 } from '../../protocol.ts'
 import { HostError, needsHuman, ONCE, ONCE_MS } from '../../protocol.ts'
 import { applyRow } from '../host-rows.ts'
+import { tmuxVerb } from '../tmux.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createFactory } from './factory.ts'
 import { createHosts } from './hosts.ts'
@@ -219,7 +220,7 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
       return r
     },
     async interactive(host, argv) {
-      if (argv[1] === 'has-session') return 1 // tmux gone: native reclaims
+      if (tmuxVerb(argv) === 'has-session') return 1 // tmux gone: native reclaims
       if (argv[0] === 'sh' && argv[2]?.includes('VISUAL'))
         return Bun.spawn(argv, { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit', env: process.env }).exited // $VISUAL here, as on a host: Bun's spawn has the env as at start, not as set since
       return Bun.spawn(['sh', '-c', 'echo "[mock $0] \\$ $*"; sleep 1', host, ...argv], {

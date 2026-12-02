@@ -34,6 +34,7 @@ import {
 } from '../client/prefs.ts'
 import { pollSelfUpdate } from '../client/self-update.ts'
 import { openState, type Snapshot } from '../client/state.ts'
+import { tmuxVerb } from '../client/tmux.ts'
 import type { SelfUpdate } from '../client/types.ts'
 import { exitOf } from '../hostd/proc.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../install-cmd.ts'
@@ -447,8 +448,8 @@ export async function main() {
                 `echo "[mock] $0 $*"; ${relay ? "sleep 1; printf '\\033]1337;DuckdockOpen=https://example.com/login/mock\\007'; " : ''}sleep 3; exit ${m.argv[0] === 'codex' ? 1 : 0}`,
                 ...m.argv,
               ]
-            : m.argv[0] === 'tmux'
-              ? m.argv[1] === 'new'
+            : tmuxVerb(m.argv)
+              ? tmuxVerb(m.argv) === 'new'
                 ? ['sh', '-c', 'echo "[mock] $0 $*"; exec sh', ...m.argv]
                 : ['sh', '-c', 'exit 1']
               : m.argv

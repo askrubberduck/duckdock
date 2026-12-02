@@ -5,6 +5,7 @@ import { act, isValidElement, type ReactElement, type ReactNode, useState } from
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { scope } from '../client/scope.ts'
+import { tmuxKill, tmuxNew } from '../client/tmux.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import type { Workspace } from '../protocol.ts'
@@ -112,10 +113,10 @@ test("the dock shows a workspace's Run tab (setup and run scripts in one); + ope
   expect(
     all(m.tree())
       .filter((e) => e.props.argv)
-      .map((e) => [e.props.argv.join(' '), e.props.active]),
+      .map((e) => [e.props.argv, e.props.active]),
   ).toEqual([
-    ['tmux new -A -s dd-w1-1 -c /src/w1', false],
-    ['tmux new -A -s dd-w1-2 -c /src/w1', true],
+    [tmuxNew('dd-w1-1', '/src/w1'), false],
+    [tmuxNew('dd-w1-2', '/src/w1'), true],
   ])
   m.done()
 })
@@ -145,10 +146,10 @@ test('closing a terminal tab ends its tmux session; one whose shell exited just 
   ptys.length = 0
   await act(async () => m.d.close(a!))
   await m.frame()
-  expect(ptys).toEqual([['tmux', 'kill-session', '-t', 'dd-w1-1']])
+  expect(ptys).toEqual([tmuxKill('dd-w1-1')])
   await act(async () => m.d.close(b!, true))
   await m.frame()
-  expect(ptys).toEqual([['tmux', 'kill-session', '-t', 'dd-w1-1']])
+  expect(ptys).toEqual([tmuxKill('dd-w1-1')])
   expect(m.d.tab).toBe('run')
   await act(async () => m.d.add())
   await m.frame()

@@ -16,6 +16,7 @@ import {
   key,
   msg,
 } from '../client/store.ts'
+import { tmuxNew } from '../client/tmux.ts'
 import { type Client } from '../client/types.ts'
 import { liveEvents } from '../hostd/handoff.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -345,17 +346,7 @@ export function chatActs(m: ChatActsModel) {
     shell: () =>
       cur
       && void run(
-        suspended(() =>
-          client.interactive(cur.host.name, [
-            'tmux',
-            'new',
-            '-A',
-            '-s',
-            `dd-${cur.session.id}`,
-            '-c',
-            cur.session.workspace.dir,
-          ]),
-        ),
+        suspended(() => client.interactive(cur.host.name, tmuxNew(`dd-${cur.session.id}`, cur.session.workspace.dir))),
       ),
     // None waiting: a list's ! is the composer's shell mode, as any letter no verb takes.
     approvals: (id) => {
