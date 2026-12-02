@@ -4,8 +4,8 @@
 // svg goes through <img> (no script there), never inline.
 import { lazy, Suspense, useEffect, useState } from 'react'
 
+import type { LineRange } from '../client/line-threads.ts'
 import { byteType, type FileContent, isHtml, isMd } from '../protocol.ts'
-import type { LineRange } from './changes.tsx'
 import { Markdown } from './markdown.tsx'
 
 // the diff's chunk (@pierre/diffs + shiki); until it loads, the plain text

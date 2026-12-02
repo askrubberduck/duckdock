@@ -2,12 +2,12 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { readThreads, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
+import type { LineRange } from '../client/line-threads.ts'
 import { artQuote } from '../client/quotes.ts'
 import { notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import { type Artifact, type SessionId, byteType, type FileContent, type Workspace } from '../protocol.ts'
-import type { LineRange } from './changes.tsx'
 import { OriginalLink } from './markdown.tsx'
 import { ReplyBox, type QuoteActs, SelPop } from './sel-pop.tsx'
 import { isRemote } from './tauri.ts'

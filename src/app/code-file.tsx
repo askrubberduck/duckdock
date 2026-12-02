@@ -5,9 +5,9 @@
 import { CodeView, type CodeViewFileItem } from '@pierre/diffs/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import type { LineRange, LineThread } from '../client/line-threads.ts'
 import { t } from '../i18n/index.ts'
-import type { LineRange } from './changes.tsx'
-import { type Acts, type Box, CommentBox, CSS, Pool, THEME } from './diff.tsx'
+import { type Acts, type Box, CSS, lineThreads, type Mark, NO_THREADS, Pool, THEME } from './diff.tsx'
 import { prefs } from './prefs.ts'
 
 // artComment's cap (file-view.tsx): a longer quote keeps its start
@@ -28,11 +28,13 @@ export default function CodeFile({
   text,
   toChat,
   toThread,
+  threads = NO_THREADS,
 }: {
   path: string
   text: string
   toChat?: (r: LineRange, text: string, quote: string) => Sent
   toThread?: (quote: string, text: string) => Sent
+  threads?: LineThread[] // cards on their lines: keep the array while it stays the same
 }) {
   const [box, setBox] = useState<Box | null>(null)
   const acts = useRef<Acts>(null!)
@@ -47,17 +49,20 @@ export default function CodeFile({
   // the agent rewrote the file under an open box: its lines may be gone
   useEffect(() => setBox(null), [text])
   const comments = !!(toChat || toThread)
+  const lines = lineThreads(threads, box, acts, t('file.toChat'))
   const at = box && Math.max(box.range.start, box.range.end)
   const versions = useRef(0)
-  const item: CodeViewFileItem<undefined> = useMemo(
+  const item: CodeViewFileItem<Mark> = useMemo(
     () => ({
       id: path,
       type: 'file',
       file: { name: path, contents: text },
-      annotations: at ? [{ lineNumber: at }] : [],
+      annotations: lines
+        .marks(path)
+        .map(({ range: r, metadata }) => ({ lineNumber: Math.max(r.start, r.end), metadata })),
       version: ++versions.current,
     }),
-    [path, text, at],
+    [path, text, at, threads],
   )
   const options = useMemo(
     () =>
@@ -79,16 +84,7 @@ export default function CodeFile({
         className="code-file"
         items={[item]}
         options={options}
-        renderAnnotation={() =>
-          box && (
-            <CommentBox
-              path={path}
-              range={box.range}
-              acts={acts}
-              send={t('file.toChat')}
-            />
-          )
-        }
+        renderAnnotation={(a, _f, it) => lines.render(a.metadata, it.id)}
       />
     </Pool>
   )
