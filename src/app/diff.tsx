@@ -71,6 +71,7 @@ export function lineThreads(threads: LineThread[], box: Box | null, acts: RefObj
       return (
         th && (
           <LineThreadCard
+            key={th.id} // the renderer keys annotations by index: a card's state stays with its thread
             th={th}
             head={<span className="trunc">{rangeLabel(th.range)}</span>}
             aside={
