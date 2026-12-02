@@ -148,7 +148,6 @@ test('the main area shows the selected file tab only', () => {
     changesAndTerms(
       {
         client: c as never,
-        view: 't2',
         tabs,
         phone: false,
         wsKey: `local/${ws.id}`,

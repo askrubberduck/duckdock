@@ -31,11 +31,18 @@ export function tabActs(deps: TabDeps) {
     deps.setView(`t${id}`)
     return id
   }
+  // The tab that is already open, else a new one.
+  const showTab = (had: TermTab | undefined, t: NewTab) => void (had ? deps.setView(`t${had.id}`) : openTab(t))
   // A view's page (view.tsx) in its workspace's row; opened again: its tab.
   function openView(v: ShownView) {
     const had = deps.tabsRef.current.find((x) => x.view && viewKey(x.view) === viewKey(v))
-    if (had) return deps.setView(`t${had.id}`)
-    openTab({ k: null, ws: v.ws && key(v.host, v.ws), host: v.host, title: ['view.cmd', { name: v.name }], view: v })
+    showTab(had, {
+      k: null,
+      ws: v.ws && key(v.host, v.ws),
+      host: v.host,
+      title: ['view.cmd', { name: v.name }],
+      view: v,
+    })
   }
   // A workspace's file or artifact (file-view.tsx) in its workspace's row; opened again: its tab, with what the
   // last open knew (an artifact's note, its chat). A file without a tab takes the workspace's one preview tab (pin
@@ -60,9 +67,17 @@ export function tabActs(deps: TabDeps) {
     const k = key(host, ws),
       title: Msg = ['tab.pr', { n: number }]
     const had = deps.tabsRef.current.find((x) => x.ws === k && x.pr)
-    if (!had) return void openTab({ k: null, ws: k, host, title, pr: { project, number } })
-    deps.setTabs((ts) => ts.map((x) => (x.id === had.id && x.pr ? { ...x, title, pr: { project, number } } : x)))
-    deps.setView(`t${had.id}`)
+    if (had)
+      deps.setTabs((ts) => ts.map((x) => (x.id === had.id && x.pr ? { ...x, title, pr: { project, number } } : x)))
+    showTab(had, { k: null, ws: k, host, title, pr: { project, number } })
+  }
+  // A workspace's one All changes tab.
+  function openChanges(host: string, ws: WorkspaceId) {
+    const k = key(host, ws)
+    showTab(
+      deps.tabsRef.current.find((x) => x.ws === k && x.changes),
+      { k: null, ws: k, host, title: ['diff.allChanges'], changes: true },
+    )
   }
   // A shown file's tab gives the view to its workspace's next open file (else the one before), not to the chat. ids:
   // all at once (the bar's Files ×), as tabsRef lags a render behind.
@@ -140,6 +155,7 @@ export function tabActs(deps: TabDeps) {
     openFile,
     pinTab,
     openPr,
+    openChanges,
     native,
     openEvent,
     patchTab,
@@ -160,14 +176,20 @@ type TabBase = {
   title: Msg
   note?: Msg
   preview?: boolean
+  relay?: boolean // a terminal's
   onExit?: (code: number) => void
   retry?: () => void
 }
-// A terminal's command, or a view's page, a file or a PR instead.
-type TabBody =
-  | { argv: string[]; relay?: boolean; view?: never; file?: never; pr?: never }
-  | { view: ShownView; argv?: never; relay?: never; file?: never; pr?: never }
-  | { file: TabFile; argv?: never; relay?: never; view?: never; pr?: never }
-  | { pr: { project: ProjectId; number: number }; argv?: never; relay?: never; view?: never; file?: never }
+// A tab has exactly one body: a terminal's command, a view's page, a file, a PR or All changes.
+type Bodies = {
+  argv: string[]
+  view: ShownView
+  file: TabFile
+  pr: { project: ProjectId; number: number }
+  changes: true
+}
+type TabBody = {
+  [K in keyof Bodies]: Pick<Bodies, K> & { [O in Exclude<keyof Bodies, K>]?: never }
+}[keyof Bodies]
 type NewTab = TabBase & TabBody
 export type TermTab = NewTab & { id: number }

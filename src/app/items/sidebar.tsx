@@ -319,7 +319,10 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
         disabled: !h.connected,
         act: () => deps.wsViewOpen(h.name, w, name),
       })),
-      { label: t('menu.showChanges'), act: () => (deps.pickWs(h.name, w.id), deps.showChanges()) },
+      {
+        label: t('menu.showChanges'),
+        act: () => (deps.pickWs(h.name, w.id), deps.showChanges(undefined, undefined, { host: h.name, ws: w.id })),
+      },
       {
         label: t('review.action'),
         title: t('review.tip'),

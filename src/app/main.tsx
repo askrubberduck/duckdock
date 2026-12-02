@@ -48,6 +48,7 @@ import {
   type PermissionMode,
   type Project,
   type ProjectId,
+  type WorkspaceId,
   type ProjectLayout,
   type SessionEvent,
   type SessionId,
@@ -184,7 +185,8 @@ export type OpenSettings = (
   extra?: { host?: string; project?: string; agent?: AgentKind; sec?: string },
 ) => void
 export type AddProject = (host?: string, q?: string) => void
-export type ShowChanges = (path?: string, pick?: string) => void // pick: client/changes.ts diffParams
+// pick: client/changes.ts diffParams; at: a workspace not shown yet, else the shown one
+export type ShowChanges = (path?: string, pick?: string, at?: { host: string; ws: WorkspaceId }) => void
 export type MenuOn = (items: () => MenuItems) => {
   onMouseDown: (e: React.MouseEvent) => false | void
   onContextMenu: (e: React.MouseEvent) => void
@@ -197,8 +199,7 @@ function App({ client }: { client: Client }) {
   useSlice(COLD)
   useHostReads()
   useListReads()
-  const [view, setView] = useState<string>('chat') // chat | changes (All changes, its tab open: allOpen) | t<id>
-  const [allOpen, setAllOpen] = useState(false)
+  const [view, setView] = useState<string>('chat') // chat | t<id> (a tab's)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [signin, setSignin] = useState<SignInAsk | null>(null) // over the overlay, not instead of it
   const [facN, setFacN] = useState<FactoryCounts>({ needs: 0, gate: 0 }) // the open Factory's, for its sidebar rows
@@ -287,11 +288,16 @@ function App({ client }: { client: Client }) {
     dropChat,
     cur,
   } = workspace
+  const chatKeys = new Set(chats.map((c) => c.key))
+  const wsTabs = tabs.filter((x) => (x.ws ? !!wsRow && x.ws === wsKey : !x.k || chatKeys.has(x.k)))
+  const activeTab = wsTabs.find((x) => view === `t${x.id}`)
+  const onChanges = !!activeTab?.changes
+  // The shown tab is not here (its workspace or chat is gone, or another is picked): the chat.
+  useEffect(() => void (view !== 'chat' && !activeTab && setView((v) => (v === view ? 'chat' : v))), [view, activeTab])
   const sub = useSub(cur)
   const chatState = useChat({
     input,
     client,
-    view,
     setView,
     overlay,
     compose,
@@ -306,14 +312,13 @@ function App({ client }: { client: Client }) {
     wsRow,
     project,
     cur,
-    attach: !sub.focus,
+    attach: !sub.focus && (view === 'chat' || onChanges), // the composer is under All changes too
   })
   const none = () => {}
   // The subchat panel's chat, as the open chat's: its composer, what waits in it, its send.
   const subState = useChat({
     input: sub.input,
     client,
-    view: 'chat',
     setView,
     overlay,
     compose: false,
@@ -439,8 +444,7 @@ function App({ client }: { client: Client }) {
   )
   const git = useWorkspaceGit({
     client,
-    view,
-    setView,
+    onChanges,
     setOverlay,
     rightOpen,
     tick,
@@ -468,7 +472,7 @@ function App({ client }: { client: Client }) {
     changes,
   } = git
   // All changes in the main area (a file: scrolled to), and the panel's Changes beside it.
-  const showChanges: ShowChanges = (path, pick) => (
+  const showChanges: ShowChanges = (path, pick, at = wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }) => (
     pick !== undefined && changes.choose(pick),
     path && changes.show(path),
     phone
@@ -476,8 +480,7 @@ function App({ client }: { client: Client }) {
       : showPanel(
           'changes',
         ), // a phone's right pane hides the main area
-    setAllOpen(true),
-    setView('changes')
+    at && openChanges(at.host, at.ws)
   )
   // A line comment: a chip in the chat's draft (a new chat's when composing), after what is typed there; its card stays
   // on its lines until it goes (file: the file view's, else the diff's).
@@ -572,7 +575,7 @@ function App({ client }: { client: Client }) {
   const addHost = () => setOverlay({ k: 'host' })
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
-  const { openTab, closeTab, openView, openFile, pinTab, openPr, native, openEvent, patchTab } = tabActs({
+  const { openTab, closeTab, openView, openFile, pinTab, openPr, openChanges, native, openEvent, patchTab } = tabActs({
     ...workspace,
     nextTab,
     setView,
@@ -806,9 +809,6 @@ function App({ client }: { client: Client }) {
     call(h, 'settings.setLocal', { project: p.id, patch: { layout } })
   const setFeed = (...[h, at, off]: Parameters<SidebarMenuDeps['setFeed']>) =>
     'session' in at ? call(h, 'board.off', { ...at, off }) : call(h, 'board.workspaceOff', { ...at, off })
-  const chatKeys = new Set(chats.map((c) => c.key))
-  const wsTabs = tabs.filter((t) => (t.ws ? t.ws === wsKey : !t.k || chatKeys.has(t.k)))
-  const activeTab = wsTabs.find((t) => view === `t${t.id}`)
   const shownFile = activeTab?.file && wsKey ? activeTab.id : undefined
   useEffect(() => void (shownFile !== undefined && wsKey && lastFile.current.set(wsKey, shownFile)), [shownFile, wsKey])
   const noProjects = state.hosts.every((h) => !h.projects.length)
@@ -1058,7 +1058,6 @@ function App({ client }: { client: Client }) {
   )
   const barModel: BarModel = {
     view,
-    allOpen,
     renaming,
     phone,
     nav: sideToggle,
@@ -1079,7 +1078,6 @@ function App({ client }: { client: Client }) {
   }
   const barActs: BarActions = {
     setView,
-    setAllOpen,
     setRenaming,
     toggleSide,
     pinnedChat,
@@ -1218,11 +1216,10 @@ function App({ client }: { client: Client }) {
     thePr,
     tick,
     thePrActs,
-    view === 'changes' && changes.pick === defaultPick(thePr),
+    onChanges && changes.pick === defaultPick(thePr),
   )
   const changesAndTermsModel: ChangesAndTermsModel = {
     client,
-    view,
     tabs,
     phone,
     wsKey,
@@ -1362,6 +1359,7 @@ function App({ client }: { client: Client }) {
   }
   const keysModel: KeysModel = {
     view,
+    onChanges,
     overlay,
     compose,
     input,

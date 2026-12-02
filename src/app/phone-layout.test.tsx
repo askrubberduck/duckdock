@@ -284,7 +284,6 @@ async function render() {
       mainBar(
         {
           view: 'chat',
-          allOpen: false,
           renaming: null,
           phone,
           nav: null,
