@@ -1,3 +1,4 @@
+import { dlopen, FFIType } from 'bun:ffi'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 
@@ -62,7 +63,6 @@ function treeOf<R extends { pid: number; ppid: number }>(rows: R[], root: number
 
 // The topmost duckdock process above hostd: on a local host serve and the app, so the own load counts them too; a
 // remote hostd's parent (sshd, systemd) is not one, and the tree stays hostd's.
-// ponytail: the app window's WebKit processes (launchd's children) stay out; only a private API ties them to the app.
 async function rootOf(rows: ProcRow[], name: (r: ProcRow) => string | Promise<string>): Promise<number> {
   const by = new Map(rows.map((r) => [r.pid, r]))
   let root = process.pid
@@ -88,6 +88,24 @@ async function withTmux(rows: ProcRow[], root: number): Promise<ProcRow[]> {
   // a pane just forked, its program not yet run, looks like its server: it stays under it
   return rows.map((r) => (ours.has(r.pid) && !ours.has(r.ppid) ? { ...r, ppid: root } : r))
 }
+
+// macOS: launchd's children that root answers for: the app window's WebKit processes, and a daemon that a chat started.
+// Each hangs under root. The call is private (Activity Monitor's): without it they stay out of the tree. They stay out too
+// when a terminal started the app (the terminal answers for all), and a daemon that outlives the app does.
+const responsible = (() => {
+  if (process.platform !== 'darwin') return undefined
+  try {
+    return dlopen('/usr/lib/libSystem.B.dylib', {
+      responsibility_get_pid_responsible_for_pid: { args: [FFIType.i32], returns: FFIType.i32 },
+    }).symbols.responsibility_get_pid_responsible_for_pid
+  } catch {
+    return undefined
+  }
+})()
+const withApp = (rows: ProcRow[], root: number): ProcRow[] =>
+  responsible
+    ? rows.map((r) => (r.ppid === 1 && r.pid !== root && responsible(r.pid) === root ? { ...r, ppid: root } : r))
+    : rows
 
 // Each pid's command line, for this user's processes alone; a pid gone meanwhile has none. macOS: split at each space, so
 // only its plain first words count.
@@ -122,7 +140,7 @@ export async function sampleProcs(): Promise<ProcRow[]> {
   if (process.platform === 'darwin') {
     const rows = await darwin(),
       root = await rootOf(rows, (r) => r.name)
-    return treeOf(await withTmux(rows, root), root)
+    return treeOf(withApp(await withTmux(rows, root), root), root)
   }
   if (performance.now() - prev.at > 5000) {
     await linux() // no recent sample: the cpu takes a short one first
