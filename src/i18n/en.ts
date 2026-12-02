@@ -193,6 +193,8 @@ export const en = {
   'tab.exited': 'exited {code}',
   'tab.overflow': 'The page could not keep up. duckdock stopped this terminal.',
   'tab.reconnecting': 'Connection lost. duckdock reconnects this terminal.',
+  'term.endAsk': 'End “{name}”? The program stops, and the terminal closes on every device.',
+  'term.end': 'End',
   'tab.retry': 'Retry',
   'tab.nativeExited': 'native exited; session reclaimed',
   'tab.nativeDetached': 'detached — reopen native (⌘O) to attach',

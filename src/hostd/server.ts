@@ -107,6 +107,7 @@ import { listDirs } from './sessions-workspaces.ts'
 import { createSessions } from './sessions.ts'
 import { type Broadcast, createSettings, usesSecret } from './settings.ts'
 import { hostProcs, hostSystem, sampleHist } from './system.ts'
+import { termKill, workspaceTerms } from './terms.ts'
 import { createTrackers } from './trackers.ts'
 import { toolUpdates, viaOf } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
@@ -1431,6 +1432,17 @@ export async function startServer(
         scripts: scripts.pids(),
       }),
     }),
+    'host.terms': async () => ({
+      terms: await workspaceTerms(
+        new Set(
+          db
+            .workspaces()
+            .filter((w) => !w.archivedAt)
+            .map((w) => w.id),
+        ),
+      ),
+    }),
+    'term.kill': termKill,
     'host.load': (p, s) => ((s.data.load = p.on), {}),
     'git.signing': () => gitSigning(),
     'agent.models': agentModels,

@@ -5,10 +5,10 @@ import { act, isValidElement, type ReactElement, type ReactNode, useState } from
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { scope } from '../client/scope.ts'
-import { tmuxKill, tmuxNew } from '../client/tmux.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
-import type { Workspace } from '../protocol.ts'
+import type { Workspace, WorkspaceTerm } from '../protocol.ts'
+import { tmuxNew } from '../tmux.ts'
 import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, Side, useDock, useScripts } from './dock.tsx'
 import { Panel } from './panel.tsx'
 import { Activity } from './pr-activity.tsx'
@@ -42,15 +42,22 @@ const ws = (x: DockWs): Workspace => ({
 async function mount(at: DockWs) {
   let d!: Docked,
     refreshed = 0,
-    setAt = (_: DockWs) => {}
+    setAt = (_: DockWs) => {},
+    setList = (_: WorkspaceTerm[] | null) => {}
+  const asked: [string, () => Promise<unknown>][] = []
   function Host() {
     const [cur, set] = useState(at)
     setAt = set
+    const [list, put] = useState<WorkspaceTerm[] | null>(null)
+    setList = put
     d = useDock(
       client,
       cur,
       () => refreshed++,
       () => {},
+      0,
+      list,
+      (name, end) => asked.push([name, end]),
     )
     return <text>dock</text>
   }
@@ -69,6 +76,8 @@ async function mount(at: DockWs) {
       return refreshed
     },
     frame,
+    asked,
+    list: async (x: WorkspaceTerm[]) => (await act(async () => setList(x)), await frame()),
     move: async (x: DockWs) => (setAt(x), await frame()),
     tree: (x = w1) => Dock({ client, d, host: x.host, ws: ws(x), tick: 0 }),
     side: (panel: ReactNode) =>
@@ -140,22 +149,47 @@ test('the dock shows a Ports tab while its workspace listens, and goes back to R
   m.done()
 })
 
-test('closing a terminal tab ends its tmux session; one whose shell exited just goes; numbers are reused', async () => {
+const ended = () => calls.filter(([m]) => m === 'term.kill').map(([, p]) => (p as { n: number }).n)
+test('closing a terminal tab ends its terminal; one whose shell exited just goes; numbers are reused', async () => {
   const m = await mount(w1)
   await act(async () => (m.d.add(), m.d.add()))
   await m.frame()
   const [a, b] = m.d.mine
-  ptys.length = 0
+  calls.length = 0
   await act(async () => m.d.close(a!))
   await m.frame()
-  expect(ptys).toEqual([tmuxKill('dd-w1-1')])
+  expect(ended()).toEqual([1])
   await act(async () => m.d.close(b!, true))
   await m.frame()
-  expect(ptys).toEqual([tmuxKill('dd-w1-1')])
+  expect(ended()).toEqual([1])
   expect(m.d.tab).toBe('run')
   await act(async () => m.d.add())
   await m.frame()
   expect(labels(m.tree())).toEqual(['Run', 'shell 1'])
+  m.done()
+})
+
+// After a restart the host's list is all the dock has: its terminals come back as tabs, attached once shown.
+test("the host's terminals are tabs; one attaches when shown, asks before it ends while its program runs, and goes with the list", async () => {
+  const m = await mount(w1)
+  const term = (n: number, name: string, busy = false) => ({ workspace: w1.id, n, name, busy })
+  const shown = () => all(m.tree()).flatMap((e) => (e.props.argv ? [e.props.argv] : []))
+  await m.list([term(1, 'zsh'), term(2, 'bun', true), term(4, 'zsh')])
+  expect(labels(m.tree())).toEqual(['Run', 'zsh 1', 'bun', 'zsh 4'])
+  expect(shown()).toEqual([])
+  await act(async () => m.d.show(m.d.mine[1]!.tid))
+  await m.frame()
+  expect(shown()).toEqual([tmuxNew('dd-w1-2', '/src/w1')])
+  calls.length = 0
+  await act(async () => m.d.close(m.d.mine[1]!))
+  expect([ended(), m.asked[0]![0]]).toEqual([[], 'bun'])
+  await act(async () => void (await m.asked[0]![1]()))
+  await m.frame()
+  expect(ended()).toEqual([2])
+  await m.list([term(1, 'zsh'), term(2, 'bun', true), term(4, 'zsh')]) // read before it ended: no tab again
+  expect(labels(m.tree())).toEqual(['Run', 'zsh 1', 'zsh 4'])
+  await m.list([term(4, 'vim', true)]) // ended on another device
+  expect(labels(m.tree())).toEqual(['Run', 'vim'])
   m.done()
 })
 

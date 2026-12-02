@@ -16,11 +16,11 @@ import {
   key,
   msg,
 } from '../client/store.ts'
-import { tmuxNew } from '../client/tmux.ts'
 import { type Client } from '../client/types.ts'
 import { liveEvents } from '../hostd/handoff.ts'
 import { t, tn } from '../i18n/index.ts'
 import { canSubchat, midTurn, settled, type BgTask, type QueueAction } from '../protocol.ts'
+import { tmuxNew } from '../tmux.ts'
 import { editText } from './editor.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Changes } from './hooks/use-changes.ts'

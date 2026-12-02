@@ -850,6 +850,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
           : [{ workspace: w.id, port: w.port, name: 'node', pid: 6000 + i, script: name }]
       }),
     }),
+    // serve's mock runs a terminal as a plain shell: no tmux on its hosts, so no list
+    'host.terms': () => ({ terms: [] }),
+    'term.kill': () => ({}),
     'script.run': (host, p) => {
       const w = ws(host, p.workspace)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)

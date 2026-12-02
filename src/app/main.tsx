@@ -14,7 +14,15 @@ import type { LineRange } from '../client/line-threads.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
 import type { Chip } from '../client/quotes.ts'
-import { peekPorts, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
+import {
+  peekPorts,
+  peekStatus,
+  useHostReads,
+  useListReads,
+  usePorts,
+  useScriptPorts,
+  useTerms,
+} from '../client/scope.ts'
 import { currentHost } from '../client/sidebar.ts'
 import {
   connect,
@@ -553,6 +561,8 @@ function App({ client }: { client: Client }) {
     () => setTick((n) => n + 1),
     () => setSeen((n) => n + 1),
     ports.length,
+    useTerms(wsRow?.host.name, wsRow?.ws.id, !isRemote),
+    (name, end) => setOverlay({ k: 'confirm', text: t('term.endAsk', { name }), label: t('term.end'), act: end }),
   )
   const shown = useRef(false)
   useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [panel, dock.tab])

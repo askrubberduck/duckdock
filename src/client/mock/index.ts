@@ -15,8 +15,8 @@ import type {
   Workspace,
 } from '../../protocol.ts'
 import { HostError, needsHuman, ONCE, ONCE_MS } from '../../protocol.ts'
+import { tmuxVerb } from '../../tmux.ts'
 import { applyRow } from '../host-rows.ts'
-import { tmuxVerb } from '../tmux.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createFactory } from './factory.ts'
 import { createHosts } from './hosts.ts'
