@@ -11,6 +11,7 @@ import { type TicketRef, TicketsSeen, ticketSpans, useTicketsSeen } from '../cli
 import { t } from '../i18n/index.ts'
 import type { FactoryItem } from '../protocol.ts'
 import { TRACKER_NAME } from '../tickets-shared.ts'
+import type { TabFile } from './file-view.tsx'
 import { copy } from './tauri.ts'
 import { IconButton } from './ui/ui.tsx'
 import type { ShownView } from './view.tsx'
@@ -28,6 +29,8 @@ export const links = {
   ticket: (_key: string): void => {},
 }
 export const LinkHost = createContext<string | undefined>(undefined)
+// Opens a file or a published document in a main-area tab (main.tsx); none: no link (a chat of another host).
+export const OpenFile = createContext<((f: TabFile) => void) | undefined>(undefined)
 // A ticket key in text (DD-151, #DD-151) as its chip, where a provider knows the key (the board); null: as text.
 export const TicketRefs = createContext<((key: string) => ReactNode) | undefined>(undefined)
 // The factory items a ticket link's card may name the state of: the open chat's project's line (useLane's listing).
@@ -146,6 +149,28 @@ export function Link({
     </a>
   )
 }
+
+// A link that acts inside duckdock; the row around it does not take the click.
+export const ActLink = ({
+  act,
+  className,
+  title,
+  children,
+}: {
+  act: () => void
+  className?: string
+  title?: string
+  children: ReactNode
+}) => (
+  <a
+    className={className}
+    href="#"
+    title={title}
+    onClick={(e) => (e.preventDefault(), e.stopPropagation(), act())}
+  >
+    {children}
+  </a>
+)
 
 // An artifact's original (a Claude Doc it is a copy of): a link the chat gave, opened as any (openLinks, its host).
 export const OriginalLink = ({ url }: { url: string }) => (

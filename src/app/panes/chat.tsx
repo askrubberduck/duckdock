@@ -29,7 +29,7 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import { loadDiff, type useChanges } from '../changes.tsx'
 import { HostDown, SaveRule } from '../chat-cards.tsx'
 import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
-import { Deliver, LineItem, OpenArtifact, OpenEvent, PendingBubble, ReviewAct } from '../chat-rows.tsx'
+import { Deliver, LineItem, OpenEvent, PendingBubble, ReviewAct } from '../chat-rows.tsx'
 import { Chat } from '../chat.tsx'
 import type { Focus } from '../diff.tsx'
 import { FileView, type TabFile } from '../file-view.tsx'
@@ -41,7 +41,7 @@ import { canAddWs } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
 import { KindPin, laneFeed, LanePin, type Lane } from '../lane.tsx'
 import type { AddProject, OpenSettings, ShowChanges } from '../main.tsx'
-import { LinkHost, TicketScope } from '../markdown.tsx'
+import { LinkHost, OpenFile, TicketScope } from '../markdown.tsx'
 import { run, tilde, type Client, type Overlay, type Row } from '../modals.tsx'
 import type { PanelTab } from '../panel.tsx'
 import { PrPage } from '../pr-page.tsx'
@@ -155,7 +155,7 @@ export type ChatBodyActions = {
   call: Client['call']
   retry: (() => void) | undefined
   showChanges: ShowChanges
-  openArtifact: (f: TabFile) => void // a published document in a main-area tab
+  openFile: (f: TabFile) => void // a file or a published document in a main-area tab
   chatLink: ChatActs['chatLink']
   nextWaiting: ChatActs['nextWaiting']
   answer: ChatActs['answer']
@@ -338,7 +338,7 @@ export const chatBody = (
     call,
     retry,
     showChanges,
-    openArtifact,
+    openFile,
     chatLink,
     nextWaiting,
     answer,
@@ -385,7 +385,7 @@ export const chatBody = (
                 <TicketScope items={lane?.items}>
                   <LineItem.Provider value={lane?.item}>
                     <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
-                      <OpenArtifact.Provider value={openArtifact}>
+                      <OpenFile.Provider value={openFile}>
                         <ReviewAct.Provider
                           value={{
                             open: (path) => showChanges(path),
@@ -470,7 +470,7 @@ export const chatBody = (
                             )}
                           </ChatLive>
                         </ReviewAct.Provider>
-                      </OpenArtifact.Provider>
+                      </OpenFile.Provider>
                     </OpenEvent.Provider>
                   </LineItem.Provider>
                 </TicketScope>

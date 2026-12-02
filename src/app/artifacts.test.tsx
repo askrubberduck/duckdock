@@ -11,8 +11,9 @@ import { asSessionId } from '../ids.ts'
 import type { SessionEvent, SessionId } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import type { TermTab } from './acts/tabs.ts'
-import { ItemView, OpenArtifact } from './chat-rows.tsx'
+import { ItemView } from './chat-rows.tsx'
 import { FileView, type TabFile } from './file-view.tsx'
+import { OpenFile } from './markdown.tsx'
 import { setLinks } from './models.tsx'
 import { Panel } from './panel.tsx'
 import { changesAndTerms } from './panes/chat.tsx'
@@ -73,12 +74,12 @@ test("the panel's Artifacts tab lists the published document; its transcript car
 
   const asked: TabFile[] = []
   const card = renderToStaticMarkup(
-    <OpenArtifact.Provider value={(f) => asked.push(f)}>
+    <OpenFile.Provider value={(f) => asked.push(f)}>
       <ItemView
         i={{ k: 'artifact', seq: e.seq, e }}
         running={false}
       />
-    </OpenArtifact.Provider>,
+    </OpenFile.Provider>,
   )
   expect(text(card)).toContain(
     'The agent published a document: Logging notes README.md How the logger works and where to call it. Open Original',
@@ -182,7 +183,7 @@ test('the main area shows the selected file tab only', () => {
   ])
 })
 
-// A file the human's message tagged (refsIn, as hostd read it) links to its main-area tab (OpenArtifact, acts/tabs.ts
+// A file the human's message tagged (refsIn, as hostd read it) links to its main-area tab (OpenFile, acts/tabs.ts
 // openFile); a tag that names nothing stays text.
 test("the human's message links its tagged file to the file's tab", async () => {
   mockLimits.speed = 50
@@ -199,12 +200,12 @@ test("the human's message links its tagged file to the file's tab", async () => 
     'the message',
   )
   const html = renderToStaticMarkup(
-    <OpenArtifact.Provider value={() => {}}>
+    <OpenFile.Provider value={() => {}}>
       <ItemView
         i={{ k: 'user', seq: e.seq, e }}
         running={false}
       />
-    </OpenArtifact.Provider>,
+    </OpenFile.Provider>,
   )
   expect(html).toContain('<a class="tk" href="#">@src/log.ts</a>')
   expect(html).not.toContain('@zz</a>')

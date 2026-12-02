@@ -1125,7 +1125,7 @@ function App({ client }: { client: Client }) {
     call,
     retry,
     showChanges,
-    openArtifact: openWsFile,
+    openFile: openWsFile,
     chatLink,
     nextWaiting,
     answer,

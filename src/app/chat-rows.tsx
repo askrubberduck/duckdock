@@ -86,11 +86,10 @@ import { AttChip, type LoadFile, type LoadImage, MsgText, remember } from './att
 import { AskCard, LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import type { ForkAt } from './chat.tsx'
-import type { TabFile } from './file-view.tsx'
 import type { PendingSend } from './hooks/use-composer.ts'
 import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
-import { Link, Markdown, OriginalLink, TicketText } from './markdown.tsx'
+import { ActLink, Link, Markdown, OpenFile, OriginalLink, TicketText } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { copy } from './tauri.ts'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -859,12 +858,9 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
   )
 }
 
-// A published document's Open (main.tsx): it in a main-area tab; none, no button (a chat of another host).
-export const OpenArtifact = createContext<((f: TabFile) => void) | undefined>(undefined)
-
 // A document the agent published: its title, path and note; Open shows it in the main area. Its text is the agent's.
 function ArtifactCard({ e }: { e: Ev<'artifact'> }) {
-  const ctx = useContext(OpenArtifact)
+  const ctx = useContext(OpenFile)
   if (!lab('artifacts')) return null // the Labs' artifacts off: no card
   const open = e.doc ? undefined : ctx // a Claude Doc (artifacts.html 2b) has no file: its Original alone
   const said = t(e.doc ? 'chat.artifactDoc' : 'chat.artifact')
@@ -1041,10 +1037,10 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
     ),
   )
 
-// The human's text: the tags hostd read (sentRefs) link, a chat by Link, a file by OpenArtifact (its main-area tab);
+// The human's text: the tags hostd read (sentRefs) link, a chat by Link, a file by OpenFile (its main-area tab);
 // a ticket key as TicketText.
 function TagText({ s, session, link }: { s: string; session: SessionId; link?: Link }) {
-  const openFile = useContext(OpenArtifact)
+  const openFile = useContext(OpenFile)
   const out: ReactNode[] = []
   let at = 0
   for (const r of sentRefs(s, session)) {
@@ -1055,14 +1051,13 @@ function TagText({ s, session, link }: { s: string; session: SessionId; link?: L
         key={`t${at}`}
         s={s.slice(at, r.from)}
       />,
-      <a
+      <ActLink
         key={r.from}
         className="tk"
-        href="#"
-        onClick={(e) => (e.preventDefault(), e.stopPropagation(), open())}
+        act={open}
       >
         {s.slice(r.from, r.to)}
-      </a>,
+      </ActLink>,
     )
     at = r.to
   }
