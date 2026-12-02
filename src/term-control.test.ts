@@ -38,7 +38,8 @@ test.skipIf(!Bun.which('tmux'))(
   'a terminal on two clients: what is typed arrives whole, history and size reach both, the slow one catches up, each learns the exit code',
   async () => {
     const mac = open(argv, 'mac')
-    await has(mac, '$')
+    mac.term.input('echo ear""ly\r') // before tmux answered anything
+    await has(mac, 'early')
     mac.term.input(`printf '%s|' 'цвет 日本 it'"'"'s $HOME; -x;' 'a\\b' ';'\r`)
     await has(mac, "цвет 日本 it's $HOME; -x;|a\\b|;|")
     mac.term.input('seq 1 300; echo EN""D\r')
@@ -98,7 +99,7 @@ test.skipIf(!Bun.which('tmux'))(
     const a = open(tmuxNew('dd-w-3', '/tmp', ['sh']), 'mac')
     await has(a, '$')
     expect(a.text.split('$').length).toBe(2) // no history: its first line is not there twice
-    run('split-window', '-t', '=dd-w-3:', 'echo INTRUDER; sleep 1')
+    run('split-window', '-b', '-t', '=dd-w-3:', 'echo INTRUDER; sleep 1')
     await Bun.sleep(2500) // the pane's whole life, and tmux's telling of it
     expect([a.text.includes('INTRUDER'), a.code]).toEqual([false, undefined])
     a.term.input('echo st""ill\r')

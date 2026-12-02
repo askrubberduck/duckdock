@@ -129,22 +129,22 @@ export function useDock(
         setTerms((ts) => ts.filter((y) => y.tid !== x.tid))
         setTab((v) => (v === x.tid ? 'run' : v))
       }
-      if (x.ended) return drop() // its number may be another terminal's by now
+      if (x.ended) return (setAgain((n) => n + 1), drop()) // its number may be another terminal's by now
       if (exited) {
         stale(id(x))
         dying.current.set(id(x), Date.now() + DYING_MS)
         return drop()
       }
+      if (gone.current.get(id(x)) === Infinity) return // ending
       const end = (force: boolean): Promise<unknown> => {
         gone.current.set(id(x), Infinity)
-        drop()
         return client.call(x.host, 'term.kill', { workspace: x.id, n: x.n, ...(force && { force }) }).then(
-          () => stale(id(x)),
+          () => (stale(id(x)), drop()),
           (e) => {
             gone.current.delete(id(x))
-            setTerms((ts) => [...ts, x]) // still there
-            if (isKind(e, 'busy')) ask(nameOf(x), () => end(true))
-            else notifyError(e)
+            if (isKind(e, 'busy')) return ask(nameOf(x), () => end(true))
+            notifyError(e)
+            if (isKind(e, 'disconnected')) drop() // the host is away: the tab goes here, and comes back with its list
           },
         )
       }
@@ -314,7 +314,7 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts }: DockProps)
               host={x.host}
               argv={tmuxNew(tmuxName(x), x.dir)}
               active={on}
-              onExit={(code) => (code === 0 ? d.close(x, true) : d.end(x))}
+              onExit={(code) => (code === 0 ? d.close(x, true) : code !== -1 && d.end(x))}
               onSettle={d.seen}
             />
           </Boundary>

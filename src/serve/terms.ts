@@ -70,7 +70,7 @@ export function openTerm(o: {
     const why = (await Promise.race([err, Bun.sleep(500).then(() => '')])).trim()
     if (gone(why)) return exit(0)
     if (why) exit(-1, why)
-    else ask()
+    else if (!ended) ask()
   })()
   c.start()
   return {

@@ -5,8 +5,10 @@ import { asWorkspaceId } from './ids.ts'
 import type { WorkspaceId } from './protocol.ts'
 
 const TMUX = ['tmux', '-L', 'duckdock']
-// Exit 0: it runs. A terminal whose program ended, kept for its exit code, does not (1).
-const ALIVE = `${TMUX.join(' ')} list-panes -t "=$1:" -F "#{pane_dead}" 2>/dev/null | grep -q 0`
+// Exit 0: it runs. 1: gone, or its program ended and tmux keeps it for the exit code. 2: tmux could not say.
+const ALIVE = `o=$(${TMUX.join(' ')} list-panes -t "=$1:" -F "#{pane_dead}" 2>&1) && case "$o" in *0*) exit 0;; *) exit 1;; esac
+case "$o" in *"find session"*|*"no server"*|*"no sessions"*|*"No such file"*|*refused*|*"not found"*) exit 1;; esac
+exit 2`
 const OPTS = [
   ['set', '-g', 'status', 'off'],
   ['set', '-s', 'escape-time', '0'],

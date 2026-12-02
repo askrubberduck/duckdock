@@ -94,6 +94,7 @@ export function termControl(
   claim: boolean, // its size, as it opens; a client that comes back leaves it
 ) {
   let at = '' // its pane: a program in it may split the window, and the rest is not ours to draw
+  const early: (() => void)[] = [] // typed or resized before the pane is known
   let refused = '' // what tmux said as it refused the command it was started with
   let rest = new Uint8Array(0)
   let block: { tag: string; mine: boolean; lines: string[] } | null = null
@@ -171,8 +172,9 @@ export function termControl(
     } else if (s === '%exit' || s.startsWith('%exit ')) exit(live ? null : -1, refused || undefined)
     else if (s && !s.startsWith('%')) refused = s // an error before any block: its command line did not parse
   }
+  const ready = (f: () => void) => void (at ? f() : early.push(f))
   const resize = (cols: number, rows: number, by: string) =>
-    void (at && send(`set-option -t ${at} @dd_by ${arg(by)} ; resize-window -t ${at} -x ${cols} -y ${rows}`, 2))
+    ready(() => send(`set-option -t ${at} @dd_by ${arg(by)} ; resize-window -t ${at} -x ${cols} -y ${rows}`, 2))
   return {
     // tmux's stdout
     feed(b: Uint8Array) {
@@ -187,7 +189,8 @@ export function termControl(
     },
     start() {
       send(`list-panes -s -t ${arg(`=${tmuxName(argv)}:`)} -F '#{pane_id}'`, 1, (r) => {
-        at = r?.[0]?.[0] ?? ''
+        // the first one made: a program may have split the window, before it too
+        at = (r?.[0] ?? []).toSorted((a, b) => Number(a.slice(1)) - Number(b.slice(1)))[0] ?? ''
         if (!at) return exit(-1, refused || 'tmux: no terminal')
         send(`set-option -w -t ${at} window-size manual`)
         send('refresh-client -f pause-after=3')
@@ -196,9 +199,10 @@ export function termControl(
         send(`refresh-client -B ${arg(`dd:%*:${what}`)}`)
         if (claim) resize(size.cols, size.rows, size.by)
         snap()
+        early.splice(0).forEach((f) => f())
       })
     },
-    input: (s: string) => void (at && keys(at, s).forEach((k) => send(k))),
+    input: (s: string) => ready(() => keys(at, s).forEach((k) => send(k))),
     resize,
   }
 }
