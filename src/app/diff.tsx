@@ -272,12 +272,23 @@ export default function ChangesView({
     const t = setTimeout(() => setLit(null), 1600)
     return () => clearTimeout(t)
   }, [c.seek, ready])
-  // A chip's click: its card's lines, after the file's own jump above.
+  // A chip's click: its file unfolded, then its card's lines, after the file's own jump above.
+  const target = focus ? threads.find((x) => x.id === focus.id) : undefined,
+    targetFile = target && byPath.get(target.path),
+    targetOpen = !!targetFile && isOpen(targetFile)
   useEffect(() => {
-    const th = focus && ready ? threads.find((x) => x.id === focus.id) : undefined
-    if (th)
-      view.current?.scrollTo({ type: 'line', id: th.path, ...endOf(th.range), align: 'center', behavior: 'instant' })
-  }, [focus?.n, ready])
+    if (targetFile?.hunks && !targetOpen) setFolded((m) => new Map(m).set(targetFile.path, false))
+  }, [focus?.n])
+  useEffect(() => {
+    if (target && ready && targetOpen)
+      view.current?.scrollTo({
+        type: 'line',
+        id: target.path,
+        ...endOf(target.range),
+        align: 'center',
+        behavior: 'instant',
+      })
+  }, [focus?.n, ready, targetOpen])
   return (
     <div className="all-changes">
       <div className="changes-tools">

@@ -2,7 +2,7 @@
 // Parts of the transcript quoted in the composer (sel-pop.tsx picks them): Add to chat puts a chip at the cursor, its
 // tag in the text (client/quotes.ts). It goes out as a markdown quote. A long paste is a chip the same way and goes out
 // as a fenced block. A line comment is a chip at the draft's end, its card on its lines until it goes (main.tsx).
-import { createContext, type RefObject, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, type RefObject, useContext, useRef, useSyncExternalStore } from 'react'
 
 import {
   type Chip,
@@ -62,6 +62,21 @@ const saveChips = (m: Map<string, Quotes>) => {
   } catch {} // no storage (a test, a full quota): the chips live until a reload
 }
 
+// The page's one chip map, every composer's (a chat's, a subchat's): each reads it and writes through setChips, so
+// none saves an old copy over another's chips.
+let chips: Map<string, Quotes> | null = null
+const subs = new Set<() => void>()
+const chipMap = () => (chips ??= loadChips())
+function setChips(f: (m: Map<string, Quotes>) => Map<string, Quotes>) {
+  const was = chipMap(),
+    next = f(was)
+  if (next === was) return
+  chips = next
+  saveChips(next)
+  for (const s of subs) s()
+}
+const watch = (s: () => void) => (subs.add(s), () => void subs.delete(s))
+
 const hasLiveQuotes = (s: string, q?: Quotes) => !!q && (q.chips.some((c) => s.includes(chipTag(c))) || !!q.reply)
 
 // Per chat key, as attachments are: a quote only ever goes with the chat it was added in.
@@ -72,17 +87,16 @@ export function useQuotes(
   edit: (k: string, f: (was: string) => string) => void, // k's draft
   readDraft: (key: string) => string = () => '',
 ) {
-  const [all, setAll] = useState(loadChips)
-  useEffect(() => saveChips(all), [all])
+  const all = useSyncExternalStore(watch, chipMap)
   const live = ((k && all.get(k)?.chips) || []).filter((c) => text.includes(chipTag(c)))
-  const now = useRef({ k, text, all })
-  now.current = { k, text, all }
+  const now = useRef({ k, text })
+  now.current = { k, text }
   // body as a chip of the composer's chat, its tag at the cursor
   const put = (body: ChipBody) => {
-    const { k: to, text: was, all: m } = now.current
+    const { k: to, text: was } = now.current
     if (!to) return
-    const c: Chip = { ...body, n: nextChip(body.kind, m.get(to)?.chips ?? [], was) }
-    setAll((x) => {
+    const c: Chip = { ...body, n: nextChip(body.kind, chipMap().get(to)?.chips ?? [], was) }
+    setChips((x) => {
       const q = x.get(to) ?? { chips: [] }
       return new Map(x).set(to, { ...q, chips: [...q.chips, c] })
     })
@@ -94,7 +108,7 @@ export function useQuotes(
   const swap = (c: Chip, f: (c: Chip) => Chip) => {
     const to = now.current.k
     if (!to) return
-    setAll((m) => {
+    setChips((m) => {
       const q = m.get(to)
       return q ? new Map(m).set(to, { ...q, chips: q.chips.map((x) => (x === c ? f(x) : x)) }) : m
     })
@@ -129,11 +143,11 @@ export function useQuotes(
     // the text that goes: each chip in place
     out: (s: string) => quotesOut({ chips: live }, s),
     save: (): Quotes => ({ chips: [...live] }),
-    clear: (to = k) => to && setAll((m) => new Map([...m].filter(([x]) => x !== to))),
+    clear: (to = k) => to && setChips((m) => new Map([...m].filter(([x]) => x !== to))),
     restore: (q: Quotes, to = k) => {
       if (!to) return
       const draft = readDraft(to)
-      setAll((m) => {
+      setChips((m) => {
         if (hasLiveQuotes(draft, m.get(to))) return m
         if (q.chips.length || q.reply) return new Map(m).set(to, q)
         if (!m.has(to)) return m
