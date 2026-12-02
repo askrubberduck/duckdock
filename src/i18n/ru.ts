@@ -192,6 +192,7 @@ export const ru: Record<keyof typeof en, string> = {
   'tab.closeFiles': 'Закрыть все файлы',
   'tab.exited': 'завершён с кодом {code}',
   'tab.overflow': 'Страница не успевала читать вывод. duckdock остановил этот терминал.',
+  'tab.reconnecting': 'Связь потеряна. duckdock переподключает этот терминал.',
   'tab.retry': 'Повторить',
   'tab.nativeExited': 'внешний терминал закрыт; сессия возвращена',
   'tab.nativeDetached': 'отключено — откройте внешний терминал снова (⌘O), чтобы подключиться',

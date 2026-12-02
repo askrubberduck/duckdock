@@ -25,5 +25,10 @@ export const tmuxNew = (name: string, dir: string, cmd: string[] = []) => [
 // What a duckdock tmux argv does (the mocks fake it): new, has-session or kill-session; undefined for any other argv.
 export const tmuxVerb = (argv: string[]) =>
   argv[0] === TMUX[0] && argv[2] === TMUX[2] ? (argv[3] === 'start' ? 'new' : argv[3]) : undefined
+const NAME_AT = tmuxNew('\0', '').indexOf('\0')
+// A tmuxNew terminal's way back after serve's socket dropped: attach to its session. It fails (exit 1) once the session
+// ended meanwhile; new -A would start its command again (a native agent that hostd took back).
+export const tmuxAttach = (argv: string[]) =>
+  tmuxVerb(argv) === 'new' ? [...TMUX, 'attach', '-t', argv[NAME_AT]!] : undefined
 export const tmuxHas = (name: string) => [...TMUX, 'has-session', '-t', name]
 export const tmuxKill = (name: string) => [...TMUX, 'kill-session', '-t', name]
