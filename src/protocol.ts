@@ -2780,6 +2780,14 @@ export interface WorkspacePort {
   script?: string
   session?: SessionId
 }
+// A terminal of a workspace (host.terms): it runs in duckdock's tmux server on the host, whichever client shows it. n: its
+// number in the workspace. name: the command that runs in it; busy: not a shell at its prompt.
+export interface WorkspaceTerm {
+  workspace: WorkspaceId
+  n: number
+  name: string
+  busy: boolean
+}
 // Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),
 // user.signingkey (null: git picks the key itself).
 export interface GitSigning {
@@ -3104,6 +3112,9 @@ interface Methods {
   'host.system': [ParamsOf['host.system'], HostSystem]
   'host.procs': [ParamsOf['host.procs'], HostProcs]
   'host.ports': [ParamsOf['host.ports'], { ports: WorkspacePort[] }]
+  'host.terms': [ParamsOf['host.terms'], { terms: WorkspaceTerm[] }]
+  // Ends a terminal for every client; one already gone is no error.
+  'term.kill': [ParamsOf['term.kill'], {}]
   // on: this connection gets the load notification; hostd samples its load while one connection has it on.
   'host.load': [ParamsOf['host.load'], {}]
   'git.signing': [ParamsOf['git.signing'], GitSigning]
@@ -3932,6 +3943,7 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'archive.read',
   // No terminal on a device: a shell, nor a tool's install held for one (its queue would wait for no terminal).
   'session.shell',
+  'term.kill',
   'tool.terminal',
   'tool.terminalDone',
 ])

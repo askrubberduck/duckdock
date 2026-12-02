@@ -1,5 +1,5 @@
 // The hosts domain (eddy): each host's rows and fields (HostState), the one copy the store shows (state.hosts), its
-// link, and its reads (host.system once, host.procs every 2 s, a hub's host.info every 5 s, host.ports every 5 s) read
+// link, and its reads (host.system once, host.procs every 2 s, a hub's host.info every 5 s, host.ports and host.terms every 5 s) read
 // once for every reader while one watches and the host is up; a kind's answer goes when its last reader leaves or the
 // host drops. Its load history comes from hostd (hist, then each load notification) and goes when the host drops. The
 // answers of readHost's reads stay when it drops, marked down (the human, 2026-11-30).
@@ -26,12 +26,13 @@ import type {
   ScriptState,
   SettingsView,
   WorkspacePort,
+  WorkspaceTerm,
 } from '../protocol.ts'
 import { LOAD_EVERY_MS, LOAD_HISTORY } from '../protocol.ts'
 import { applyRow } from './host-rows.ts'
 import { downText, msg, type Client, type HostState, type RowChange } from './types.ts'
 
-export type LoadKind = 'system' | 'procs' | 'hub' | 'ports'
+export type LoadKind = 'system' | 'procs' | 'hub' | 'ports' | 'terms'
 export type HostEntry = {
   host: HostState | null // its rows and fields as the client last said; null: none said yet
   up: boolean // host.connected
@@ -46,6 +47,8 @@ export type HostEntry = {
   hubErr: string
   ports: WorkspacePort[] | null // host.ports' last answer, the ports workspaces listen on
   portsErr: string
+  terms: WorkspaceTerm[] | null // host.terms' last answer
+  termsErr: string
   reads: { [K in ReadKey]?: Answer<Reads[KindOf<K>]> } // its answers to the reads of scope.ts readHost
   updates: Result<'tool.updates'> | null // the last tool.updates answer (its error inside)
   usage: Partial<Record<AgentKind, AgentUsage>> // each agent's reading as shown (keepUsage)
@@ -118,6 +121,7 @@ type HostsActions = {
   load: Reduce<{ host: string; load: HostLoad }>
   hub: Reduce<{ host: string; i?: HostInfo; err?: string }>
   ports: Reduce<{ host: string; ports?: WorkspacePort[]; err?: string }>
+  terms: Reduce<{ host: string; terms?: WorkspaceTerm[]; err?: string }>
   ask: Reduce<{ host: string; kind: ReadKey }> // a read went out
   answer: Reduce<{ host: string; kind: ReadKey; n: number; v?: Reads[ReadKind]; err?: string; at: number }>
   updates: Reduce<{ host: string; v: Result<'tool.updates'> }>
@@ -140,12 +144,12 @@ declare module '@askrubberduck/eddy' {
 }
 
 // system: till one read lands, its load then comes as hostd's load notification
-const EVERY: Record<LoadKind, number> = { system: 5000, procs: LOAD_EVERY_MS, hub: 5000, ports: 5000 }
+const EVERY: Record<LoadKind, number> = { system: 5000, procs: LOAD_EVERY_MS, hub: 5000, ports: 5000, terms: 5000 }
 const BLANK: HostEntry = {
   host: null,
   up: false,
   downSince: 0,
-  want: { system: 0, procs: 0, hub: 0, ports: 0 },
+  want: { system: 0, procs: 0, hub: 0, ports: 0, terms: 0 },
   system: null,
   systemErr: '',
   procs: null,
@@ -155,6 +159,8 @@ const BLANK: HostEntry = {
   hubErr: '',
   ports: null,
   portsErr: '',
+  terms: null,
+  termsErr: '',
   reads: {},
   updates: null,
   usage: {},
@@ -183,6 +189,7 @@ const NO_LOAD: Record<LoadKind, Partial<HostEntry>> = {
   procs: { procs: null, procsErr: '' },
   hub: { hub: null, hubErr: '' },
   ports: { ports: null, portsErr: '' },
+  terms: { terms: null, termsErr: '' },
 }
 
 let call: Client['call'] | undefined // store.connect()'s client
@@ -206,6 +213,7 @@ const link = (e: HostEntry, name: string, up: boolean, at: number): Partial<Host
           ...NO_LOAD.procs,
           ...NO_LOAD.hub,
           ...NO_LOAD.ports,
+          ...NO_LOAD.terms,
           load: [],
           ...NO_ANSWERS,
           // the reads under way stay counted, an older read still lands nowhere
@@ -314,6 +322,19 @@ export const hosts = defineDomain('hosts', [], {
               : { portsErr: err ?? '' },
       ),
     ),
+    terms: reduce((s, { input: { host, terms, err } }) =>
+      put(s, host, (e) =>
+        !live(e, 'terms')
+          ? undefined
+          : terms
+            ? !e.termsErr && same(terms, e.terms)
+              ? undefined
+              : { terms, termsErr: '' }
+            : err === e.termsErr
+              ? undefined
+              : { termsErr: err ?? '' },
+      ),
+    ),
     ask: reduce((s, { input: { host, kind } }) =>
       put(s, host, (e) => {
         const a = e.reads[kind] ?? NONE
@@ -391,7 +412,7 @@ export const hosts = defineDomain('hosts', [], {
       (s) =>
         Object.entries(s.by)
           .flatMap(([h, e]) =>
-            (['system', 'procs', 'hub', 'ports'] as const).filter((k) => live(e, k)).map((k) => `${h}/${k}`),
+            (['system', 'procs', 'hub', 'ports', 'terms'] as const).filter((k) => live(e, k)).map((k) => `${h}/${k}`),
           )
           .sort(),
       (keys, _prev, ctx) => {
@@ -402,7 +423,14 @@ export const hosts = defineDomain('hosts', [], {
             kind = k.slice(k.lastIndexOf('/') + 1) as LoadKind
           const read = async () => {
             if (!call) return
-            let x: { s?: HostSystem; p?: HostProcs; i?: HostInfo; ports?: WorkspacePort[]; err?: string }
+            let x: {
+              s?: HostSystem
+              p?: HostProcs
+              i?: HostInfo
+              ports?: WorkspacePort[]
+              terms?: WorkspaceTerm[]
+              err?: string
+            }
             try {
               x =
                 kind === 'system'
@@ -411,7 +439,9 @@ export const hosts = defineDomain('hosts', [], {
                     ? { p: await call(host, 'host.procs', {}) }
                     : kind === 'hub'
                       ? { i: await call(host, 'host.info', {}) }
-                      : { ports: (await call(host, 'host.ports', {})).ports }
+                      : kind === 'ports'
+                        ? { ports: (await call(host, 'host.ports', {})).ports }
+                        : { terms: (await call(host, 'host.terms', {})).terms }
             } catch (e) {
               x = { err: msg(e) }
             }

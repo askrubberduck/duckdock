@@ -2,10 +2,18 @@
 // domain (AGENTS.md).
 import { createScope } from '@askrubberduck/eddy'
 import { createScopeHooks } from '@askrubberduck/eddy/react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 
 import { t } from '../i18n/index.ts'
-import type { AgentKind, AgentOption, AgentUsage, ModelInfo, ProjectId, WorkspaceId } from '../protocol.ts'
+import type {
+  AgentKind,
+  AgentOption,
+  AgentUsage,
+  ModelInfo,
+  ProjectId,
+  WorkspaceId,
+  WorkspaceTerm,
+} from '../protocol.ts'
 import { answers, type AnswerDraft } from './answers-domain.ts'
 import { board } from './board-domain.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
@@ -54,6 +62,18 @@ export function usePorts(host: string | undefined, ws: WorkspaceId | undefined, 
     useDomainValue('hosts', (s) => (h ? s.by[h]?.ports : null)),
     ws,
   )
+}
+
+// A workspace's terminals as its host lists them (hostd's host.terms), watched while on; null till a list lands.
+export function useTerms(host: string | undefined, ws: WorkspaceId | undefined, on = true): WorkspaceTerm[] | null {
+  const h = on && host ? host : ''
+  useEffect(() => {
+    if (!h) return
+    scope.emit('hosts.watch', { host: h, kind: 'terms' }).catch(report)
+    return () => void scope.emit('hosts.unwatch', { host: h, kind: 'terms' }).catch(report)
+  }, [h])
+  const all = useDomainValue('hosts', (s) => (h ? s.by[h]?.terms : null))
+  return useMemo(() => all?.filter((x) => x.workspace === ws) ?? null, [all, ws])
 }
 
 // Whether host is up, for an effect that reads its answers again once it is back (a drop marked them down).
