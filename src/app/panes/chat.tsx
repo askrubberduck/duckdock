@@ -182,6 +182,7 @@ export type ChangesAndTermsModel = {
   tick: number
   prActs: PrActs | undefined
   drafts: { diff: LineThread[]; file: LineThread[] } // the composer's line comments, as cards on their lines
+  prThreads: LineThread[] // the held PR's review threads on their lines (hooks/use-pr-threads.ts)
   focus: Focus // a card to scroll to and open to edit (a chip's click)
 }
 export type ChangesAndTermsActions = {
@@ -628,6 +629,7 @@ export const changesAndTerms = (
     tick,
     prActs,
     drafts,
+    prThreads,
     focus,
   }: ChangesAndTermsModel,
   acts: ChangesAndTermsActions,
@@ -650,7 +652,7 @@ export const changesAndTerms = (
                 c={changes}
                 menu={{ dots, items: (f) => fileMenu(f.path, () => changes.show(f.path), f) }}
                 comment={comment}
-                threads={drafts.diff}
+                threads={prThreads.length ? [...drafts.diff, ...prThreads] : drafts.diff}
                 focus={focus}
               />
             </Suspense>

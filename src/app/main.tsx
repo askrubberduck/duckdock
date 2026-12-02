@@ -11,6 +11,7 @@ import { followOps } from '../client/installs.ts'
 import { useLastOpen } from '../client/last.ts'
 import type { LineRange } from '../client/line-threads.ts'
 import { bindForwards } from '../client/port-forwards.ts'
+import { defaultPick } from '../client/prs.ts'
 import type { Chip } from '../client/quotes.ts'
 import { peekPorts, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import { currentHost } from '../client/sidebar.ts'
@@ -69,6 +70,7 @@ import { onResize, useDrawers } from './hooks/use-drawers.ts'
 import { useHostSync } from './hooks/use-host-sync.ts'
 import { type KeysActions, type KeysModel, useAppKeys } from './hooks/use-keys.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
+import { usePrThreads } from './hooks/use-pr-threads.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
 import { useSub } from './hooks/use-sub.ts'
@@ -1205,6 +1207,15 @@ function App({ client }: { client: Client }) {
     archiveWs,
     openPr,
   })
+  const prThreads = usePrThreads(
+    client,
+    wsRow?.host.name ?? '',
+    project?.id,
+    thePr,
+    tick,
+    thePrActs,
+    view === 'changes' && changes.pick === defaultPick(thePr),
+  )
   const changesAndTermsModel: ChangesAndTermsModel = {
     client,
     view,
@@ -1218,6 +1229,7 @@ function App({ client }: { client: Client }) {
     tick,
     prActs: thePrActs,
     drafts,
+    prThreads,
     focus,
   }
   // An artifact's comment (artifacts.html step 4) goes to the chat that published it, else the open chat of its

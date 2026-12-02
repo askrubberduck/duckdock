@@ -132,8 +132,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
             {
               id: `PRRT_${n}_1`,
               path: 'src/log.ts',
-              line: 14,
-              hunk: '@@ -10,4 +10,6 @@ export function log(req: Request) {\n   const line = {\n     at: Date.now(),\n+    requestId: req.id,\n+    headers: req.headers,\n   }',
+              line: 2, // the mock's own diff has it: the card shows in All changes
+              hunk: '@@ -0,0 +1,3 @@\n+export function log(msg: string) {\n+  console.log(new Date().toISOString(), msg);',
               resolved: false,
               outdated: false,
               comments: [
