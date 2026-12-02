@@ -55,6 +55,6 @@ test("by chats: a chat's and a script's subtrees, then duckdock's own", () => {
     '    bun 0.6 90',
     "duckdock's own 0.4 90",
     '  git 0.3 10',
-    '  hostd 0.1 80',
+    '  duckdock 0.1 80',
   ])
 })
