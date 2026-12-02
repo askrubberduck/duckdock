@@ -186,7 +186,7 @@ test('closing a terminal tab ends its terminal; one whose shell exited just goes
 // After a restart the host's list is all the dock has: its terminals come back as tabs, attached once shown.
 test("the host's terminals are tabs; one attaches when shown, asks before it ends while its program runs, and goes with the list", async () => {
   const m = await mount(w1)
-  const term = (n: number, name: string, busy = false) => ({ workspace: w1.id, n, name, busy })
+  const term = (n: number, name: string, busy = false) => ({ workspace: w1.id, n, name, busy, at: 0 })
   const shown = () => all(m.tree()).flatMap((e) => (e.props.argv ? [e.props.argv] : []))
   await m.list([term(1, 'zsh'), term(2, 'bun', true), term(4, 'zsh')])
   expect(labels(m.tree())).toEqual(['Run', 'zsh 1', 'bun', 'zsh 4'])
@@ -497,7 +497,7 @@ test('a paired phone: no terminal until the Mac allows it; then a list, one over
   const term = () => phone().some((e) => e.type === Term)
   const listed = () => phone().some((e) => e.type === Tab && String(e.props.children).includes(t('dock.terms')))
   try {
-    await m.list([{ workspace: w1.id, n: 1, name: 'zsh', busy: false }])
+    await m.list([{ workspace: w1.id, n: 1, name: 'zsh', busy: false, at: 0 }])
     const tid = m.d.mine[0]!.tid
     await act(async () => m.d.show(tid))
     await m.frame()

@@ -1,11 +1,11 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { hostdWire, openTerm } from '../client/terms.ts'
 import type { Project, Workspace, WorkspaceTerm } from '../protocol.ts'
-import { termName, tmuxAttach, tmuxHas, tmuxNew } from '../tmux.ts'
+import { SHELL, termName, tmuxAttach, tmuxHas, tmuxNew } from '../tmux.ts'
 import { cleanup, client, repo, start, until } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 
@@ -41,20 +41,41 @@ test.skipIf(!Bun.which('tmux'))(
       open('dd-gone-1', ['sh'])
       const want = [
         { workspace: ws.id, n: 1, busy: false },
-        { workspace: ws.id, n: 10, name: 'sleep', busy: true },
+        { workspace: ws.id, n: 10, name: 'sleep 60', busy: true },
       ]
       await until(async () => (await list()).length === 2, 5000, 'both listed')
       expect(await list()).toMatchObject(want)
+      for (const x of await list()) expect(Math.abs(Date.now() - x.at)).toBeLessThan(2 * 60_000)
       await expect(call('term.kill', { workspace: ws.id, n: 10 })).rejects.toMatchObject({ kind: 'busy' })
       await call('term.kill', { workspace: ws.id, n: 1 })
       await call('term.kill', { workspace: ws.id, n: 1 })
       expect(await list()).toMatchObject(want.slice(1))
       expect(run(tmuxHas(termName(ws.id, 1))).exitCode).toBe(1)
+      // Only the first argument shows, as a plain word. cat waits on a FIFO of any name, so its name is the argument.
+      const shows: [args: string, name: string][] = [
+        ['key=hunter2', 'cat'],
+        ['-u hunter2', 'cat'],
+        ['https://x/hunter2', 'cat'],
+      ]
+      mkdirSync(join(tmp, 'https:/x'), { recursive: true })
+      const fifos = ['key=hunter2', 'hunter2', 'https:/x/hunter2'].map((f) => join(tmp, f))
+      expect(run(['mkfifo', ...fifos]).exitCode).toBe(0)
+      shows.forEach(([args], i) => open(termName(ws.id, 20 + i), ['sh', '-c', `cd ${tmp}; exec cat ${args}`]))
+      // in a shell: a group whose leader is gone keeps tmux's own name, the shell's
+      open(termName(ws.id, 40), ['sh'])
+      const keys = ['send-keys', '-t', `=${termName(ws.id, 40)}:`, 'true | sleep 60', 'Enter']
+      expect(run(['tmux', '-L', 'duckdock', ...keys]).exitCode).toBe(0)
+      const named = [...shows.map(([, name]) => name), expect.stringMatching(SHELL)]
+      const names = async () => (await list()).filter((x) => x.n >= 20 && x.busy).map((x) => x.name)
+      await until(async () => (await names()).length === named.length, 10_000, 'all run')
+      expect(await names()).toEqual(named)
+      expect(JSON.stringify(await list())).not.toContain('hunter2')
     } finally {
       run(['tmux', '-L', 'duckdock', 'kill-server'])
       rmSync(tmp, { recursive: true, force: true })
     }
   },
+  60_000,
 )
 
 // A host that no ssh command reaches (behind a hub): hostd opens the terminal on a connection of its own, which is tmux's

@@ -4,6 +4,7 @@
 // (⌘J toggles).
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
+import { useTick } from '../client/clock.ts'
 import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
 import { macUrl } from '../client/loopback.ts'
 import { portUrl, portWho } from '../client/ports.ts'
@@ -84,12 +85,12 @@ export function useDock(
       return [...kept, ...add.map((l) => ({ ...ws, tid: next.current++, n: l.n, opened: false }))]
     })
   }, [list, ws && key(ws.host, ws.id), again])
+  const rowOf = (x: DockTerm) => list?.find((y) => y.workspace === x.id && y.n === x.n)
   const nameOf = (x: DockTerm) => {
-    const l = list?.find((y) => y.workspace === x.id && y.n === x.n)
+    const l = rowOf(x)
     if (!l) return t('tab.shell', { id: x.n })
     return list!.filter((y) => y.name === l.name).length > 1 ? `${l.name} ${l.n}` : l.name
   }
-  const busy = (x: DockTerm) => !!list?.find((y) => y.workspace === x.id && y.n === x.n)?.busy
   const show = (x: DockTab) => {
     setPrefs({ sideOpen: true, dockMin: false })
     if (typeof x === 'number') setTerms((ts) => ts.map((y) => (y.tid === x && !y.opened ? { ...y, opened: true } : y)))
@@ -126,7 +127,7 @@ export function useDock(
       setTerms((ts) => ts.map((y) => (y.tid === x.tid ? { ...y, ended: true } : y)))
     },
     nameOf,
-    busy,
+    rowOf,
     // exited: the shell ended its tmux session; else closing the tab ends the terminal, for every client
     close(x: DockTerm, exited = false) {
       const drop = () => {
@@ -332,7 +333,8 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts, phone }: Doc
               >
                 <span className="title trunc">{d.nameOf(x)}</span>
                 <span className="dim small last trunc">
-                  {[x.host, wsLabel(ws), ...(d.busy(x) ? [t('dock.busy')] : [])].join(' · ')}
+                  {[x.host, wsLabel(ws)].join(' · ')}
+                  <TermState row={d.rowOf(x)} />
                 </span>
                 <span
                   className="acts"
@@ -480,6 +482,12 @@ export function scriptDone(
   )
     return null
   return u.code === 0 ? t('script.done', { title }) : t('script.doneFailed', { title, code: u.code })
+}
+
+// The end of a listed terminal's line: its program runs, else its last output.
+function TermState({ row }: { row?: WorkspaceTerm }) {
+  useTick(!!row && !row.busy, true)
+  return row && ` · ${row.busy ? t('dock.busy') : t('dock.ago', { ago: ago(Date.now() - row.at) })}`
 }
 
 // A run script's row: its title, status, and time (running: for how long; ended: how long ago, and how long it ran).

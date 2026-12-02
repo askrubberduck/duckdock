@@ -2074,6 +2074,7 @@ export const en = {
   'dock.terms': 'Terminals',
   'dock.noTerms': 'No terminal runs in this workspace.',
   'dock.busy': 'running',
+  'dock.ago': '{ago} ago',
   'dock.newTerm': 'New terminal',
   'dock.fold': 'Fold the dock down',
   'dock.unfold': 'Unfold the dock',

@@ -1,6 +1,7 @@
 // host.terms, term.kill: the terminals of the host's workspaces. duckdock's own tmux server (src/tmux.ts) is their
 // record: a session is named after its workspace and number, so the list outlives hostd and every client.
 import { homedir } from 'node:os'
+import { basename } from 'node:path'
 
 import { HostError, type Params, type WorkspaceId, type WorkspaceTerm } from '../protocol.ts'
 import { noTerms, SHELL, termName, termOf, tmuxAttach, tmuxControl, tmuxKill, tmuxList, tmuxNew } from '../tmux.ts'
@@ -11,16 +12,44 @@ const run = (argv: string[]) => runFile(argv, { timeoutMs: 5000 })
 const failed = (r: { code: number | null; stderr: string }) =>
   new Error(`tmux: ${r.stderr.trim() || `exit ${r.code ?? 'timeout'}`}`)
 
-// The shells with a program of theirs in front (their terminal's foreground group is another's), a script too.
-async function inFront(pids: string[]): Promise<Set<string>> {
-  if (!pids.length) return new Set()
+// Each terminal's foreground group, by its own process (its shell): own: that group is its process's, so a shell is at
+// its prompt; else a program of the shell's is in front, a script too.
+async function inFront(pids: string[]): Promise<Map<string, { own: boolean; leader: string }>> {
+  if (!pids.length) return new Map()
   const r = await run(['ps', '-o', 'pid=,pgid=,tpgid=', '-p', pids.join(',')])
-  return new Set(
+  return new Map(
     r.stdout.split('\n').flatMap((l) => {
-      const [pid = '', pgid, tpgid] = l.trim().split(/\s+/)
-      return pgid !== tpgid ? [pid] : []
+      const [pid = '', pgid, leader = ''] = l.trim().split(/\s+/)
+      return pid ? [[pid, { own: pgid === leader, leader }] as const] : []
     }),
   )
+}
+
+// Processes' commands by pid. One that is gone (a pipeline's first) has none.
+async function argsOf(pids: string[]): Promise<Map<string, string>> {
+  if (!pids.length) return new Map()
+  const r = await run(['ps', '-ww', '-o', 'pid=,args=', '-p', pids.join(',')])
+  return new Map(
+    r.stdout.split('\n').flatMap((l) => {
+      const [, pid, args] = /^\s*(\d+) (.*)$/.exec(l) ?? []
+      return pid && args ? [[pid, args] as const] : []
+    }),
+  )
+}
+
+const WORD = /^(?!-)[\w.:-]+$/
+// A path, its last part shown, unless it has a ':' (a URL), a leading '//' or a first part with a dot inside (a host
+// name): the last part of those may be a token. Any other path's shows, localhost/TOKEN's too.
+const PATH = /^(?!-|\/\/|.*\/-|[^/]+\.[^/]+\/)[\w./-]+$/
+const NAME_MAX = 24
+// What a terminal is called by its program's `ps` args. An argument may be a secret: only the first shows, as one plain
+// word. After a flag none does: it may be the flag's value. Split on one space: an empty argument is the first.
+function shownName(args: string, name: string) {
+  const [path = '', arg = ''] = args.split(' ')
+  const program = basename(path)
+  if (!WORD.test(program)) return name.slice(0, NAME_MAX)
+  const word = WORD.test(arg) ? arg : PATH.test(arg) ? basename(arg) : ''
+  return `${program} ${word}`.slice(0, NAME_MAX).trimEnd()
 }
 
 export async function workspaceTerms(workspaces: ReadonlySet<WorkspaceId>): Promise<WorkspaceTerm[]> {
@@ -30,12 +59,19 @@ export async function workspaceTerms(workspaces: ReadonlySet<WorkspaceId>): Prom
     throw failed(r)
   }
   const rows = r.stdout.split('\n').flatMap((l) => {
-    const [, session = '', pid = '', dead, name = ''] = /^(\S+) (\d+) (\d) (.*)$/.exec(l) ?? []
+    const [, session = '', pid = '', dead, at, name = ''] = /^(\S+) (\d+) (\d) (\d+) (.*)$/.exec(l) ?? []
     const x = termOf(session)
-    return x && dead === '0' && workspaces.has(x.workspace) ? [{ ...x, name, pid }] : []
+    return x && dead === '0' && workspaces.has(x.workspace)
+      ? [{ ...x, name, pid, at: Math.floor(Number(at) / 60) * 60_000 }]
+      : []
   })
   const front = await inFront(rows.map((x) => x.pid))
-  return rows.map(({ pid, ...x }) => ({ ...x, busy: !SHELL.test(x.name) || front.has(pid) })).sort((a, b) => a.n - b.n)
+  const busy = rows.map((x) => !SHELL.test(x.name) || front.get(x.pid)?.own === false)
+  const leaders = rows.map((x, i) => (busy[i] && front.get(x.pid)?.leader) || '')
+  const args = await argsOf(leaders.filter((x) => Number(x) > 0))
+  return rows
+    .map(({ pid: _, ...x }, i) => ({ ...x, name: shownName(args.get(leaders[i]!) ?? '', x.name), busy: busy[i]! }))
+    .sort((a, b) => a.n - b.n)
 }
 
 // force: the human said to end what runs in it.

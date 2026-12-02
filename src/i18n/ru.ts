@@ -2084,6 +2084,7 @@ export const ru: Record<keyof typeof en, string> = {
   'dock.terms': 'Терминалы',
   'dock.noTerms': 'В этом воркспейсе нет терминалов.',
   'dock.busy': 'работает',
+  'dock.ago': '{ago} назад',
   'dock.newTerm': 'Новый терминал',
   'dock.fold': 'Свернуть док',
   'dock.unfold': 'Развернуть док',
