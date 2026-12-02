@@ -9,13 +9,13 @@ import { ago, notify, notifyError } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Params, PrCommit, PrDetail, PrNote, PrThread, PullRequest } from '../protocol.ts'
 import { activityItems, type ActivityFilter, prNoteItems } from './items/pr.ts'
-import { imeKey } from './keys.ts'
+import { imeKey, MOD } from './keys.ts'
 import { Markdown } from './markdown.tsx'
+import type { PrActs } from './pr-parts.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { LineThreadCard } from './threads.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton, Seg } from './ui/menu.tsx'
-import { IconButton } from './ui/ui.tsx'
 
 // The PR edits: each a gh call on hostd, then the view and the list read again.
 type Op =
@@ -57,15 +57,22 @@ export function Write({
   const area = useRef<HTMLTextAreaElement>(null)
   const folded = fold && !open && !text
   const shut = () => setOpen(false)
+  const sending = useRef(false)
   const submit = async () => {
-    await send()
+    if (sending.current) return
+    sending.current = true
+    try {
+      await send()
+    } finally {
+      sending.current = false
+    }
     shut()
   }
   return (
     <div
       ref={box}
       className={folded ? 'pr-write folded' : 'pr-write'}
-      tabIndex={fold ? -1 : undefined} // WebKit gives a pressed button no focus: the box takes it, and stays open
+      tabIndex={-1} // WebKit gives a pressed button no focus: the box takes it, with its keys, and stays open
       onFocus={() => (setOpen(true), folded && setMode('write'))}
       onBlur={(e) => {
         if (!fold || box.current?.contains(e.relatedTarget)) return
@@ -75,7 +82,13 @@ export function Write({
         else left()
       }}
       onKeyDown={(e) => {
-        if (e.key !== 'Escape' || imeKey(e.nativeEvent)) return
+        if (imeKey(e.nativeEvent)) return
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault()
+          if (!folded && !e.repeat && (empty || text.trim())) void submit()
+          return
+        }
+        if (e.key !== 'Escape') return
         if (cancel) return cancel()
         if (!fold || folded || text) return
         flushSync(() => setMode('write'))
@@ -88,8 +101,8 @@ export function Write({
           value={mode}
           onChange={setMode}
           options={[
-            { value: 'write', label: t('pr.write') },
-            { value: 'preview', label: t('pr.preview') },
+            { value: 'write', label: t('pr.write'), icon: 'pencil' },
+            { value: 'preview', label: t('pr.preview'), icon: 'eye' },
           ]}
         />
       )}
@@ -102,11 +115,6 @@ export function Write({
           rows={folded ? 1 : undefined}
           onClick={() => setOpen(true)} // folded by Esc, it keeps the focus
           onChange={(e) => (setOpen(true), set(e.target.value))}
-          onKeyDown={(e) =>
-            e.key === 'Enter'
-            && (e.metaKey || e.ctrlKey)
-            && (e.preventDefault(), (empty || text.trim()) && void submit())
-          }
         />
       ) : (
         <div className="pr-box-body">
@@ -129,7 +137,7 @@ export function Write({
             disabled={!empty && !text.trim()}
             onClick={() => void submit()}
           >
-            {label}
+            {label} <kbd>{MOD}↵</kbd>
           </button>
         </div>
       )}
@@ -162,6 +170,7 @@ export function Activity({
   v,
   act,
   fix,
+  confirm,
   openCommit,
   text,
   setText,
@@ -169,7 +178,8 @@ export function Activity({
   pr: PullRequest
   v: PrDetail
   act: Do
-  fix?: (text: string) => Promise<unknown>
+  fix: PrActs['fix']
+  confirm: PrActs['confirm']
   openCommit?: (sha: string) => void // this workspace's PR: a commit row opens its diff
   text: string // the comment box's
   setText: (s: string) => void
@@ -287,11 +297,12 @@ export function Activity({
                 </span>
                 <span title={e.at}>{ago(Date.now() - Date.parse(e.at))}</span>
                 {toAgent && e.n.review === 'changes' && (
-                  <IconButton
-                    icon="arrowUp"
-                    label={t('pr.toAgent')}
+                  <button
+                    className="sm"
                     onClick={() => toAgent(t('pr.noteMsg', { n: pr.number, who: e.n.author, body: e.n.body }))}
-                  />
+                  >
+                    {t('file.toChat')}
+                  </button>
                 )}
                 {e.n.kind === 'comment' && (
                   <MenuButton
@@ -301,9 +312,13 @@ export function Activity({
                       prNoteItems(mine(e.n.author), {
                         quote: () => setText(`${e.n.body.replace(/^/gm, '> ')}\n\n${text}`),
                         edit: () => setEditing({ id: e.n.id, text: e.n.body }),
-                        remove: () => void act('pr.noteDelete', { id: e.n.id }),
+                        remove: () =>
+                          confirm(t('pr.deleteNoteConfirm'), t('pr.deleteNote'), () =>
+                            act('pr.noteDelete', { id: e.n.id }),
+                          ),
                       })
                     }
+                    first
                   >
                     <Icon name="more" />
                   </MenuButton>
@@ -337,8 +352,8 @@ export function Activity({
 const NOTE_ICON = { approved: 'check', changes: 'circleX', commented: 'reply' } as const
 const NOTE_ROLE = { approved: 'ok', changes: 'warn', commented: 'dim' } as const
 
-// A review thread as a line thread's card (threads.tsx): path:line, outdated, its state; ↑ sends an open one to the
-// agent. Reply and Resolve go to GitHub.
+// A review thread as a line thread's card (threads.tsx): path:line, outdated, its state; a button sends an open one
+// to the agent. Reply and Resolve go to GitHub.
 function Thread({ x, pr, act, toAgent }: { x: PrThread; pr: PullRequest; act: Do; toAgent?: (s: string) => void }) {
   const at = x.line ? `${x.path}:${x.line}` : x.path
   const first = x.comments[0]
@@ -353,11 +368,12 @@ function Thread({ x, pr, act, toAgent }: { x: PrThread; pr: PullRequest; act: Do
         <>
           {x.outdated && <span className="dim small">{t('pr.outdated')}</span>}
           {toAgent && first && !x.resolved && (
-            <IconButton
-              icon="arrowUp"
-              label={t('pr.toAgent')}
+            <button
+              className="sm"
               onClick={() => toAgent(t('pr.threadMsg', { n: pr.number, at, who: first.author, body: first.body }))}
-            />
+            >
+              {t('file.toChat')}
+            </button>
           )}
           <span className="dim small">{t(x.resolved ? 'thread.resolved' : 'thread.open')}</span>
         </>

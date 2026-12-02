@@ -11,6 +11,7 @@ import { asProjectId, asWorkspaceId } from '../ids.ts'
 import type { Workspace } from '../protocol.ts'
 import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, Side, useDock, useScripts } from './dock.tsx'
 import { Panel } from './panel.tsx'
+import { Activity } from './pr-activity.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { LogView } from './term.tsx'
 import { Tab } from './ui/ui.tsx'
@@ -242,6 +243,82 @@ test('outside git the right panel shows only Files and Status; a git tab left se
     ['Files', 'true'],
     ['Status', 'false'],
   ])
+})
+
+// What a component that only reads hooks returns, before its children render.
+function treeOf(draw: () => ReactNode) {
+  let tree: ReactNode
+  function Host() {
+    tree = draw()
+    return null
+  }
+  renderToStaticMarkup(<Host />)
+  return all(tree)
+}
+
+// Catches: a Work item that nothing in the panel links, or a ⋯ where the Ticket tab links it.
+test("the panel's ⋯ holds the work link only when no Ticket tab has it; else a Refresh button", () => {
+  const work = { key: 'DD-1', open: () => {} },
+    ticket = { key: 'DD-1', view: async () => ({}) as never }
+  const acts = (o: Partial<Parameters<typeof Panel>[0]>) =>
+    treeOf(() =>
+      Panel({
+        client,
+        host: 'local',
+        ws: ws(w1),
+        tick: 0,
+        tab: 'files',
+        setTab() {},
+        git: true,
+        refresh() {},
+        ...panelData,
+        pr: { others: [], acts: {} as never },
+        confirm() {},
+        ...o,
+      }),
+    ).flatMap((e) =>
+      e.props.label === t('menu.more')
+        ? e.props.items().map((x: { label: string }) => x.label)
+        : e.props.label === t('common.refresh')
+          ? ['button']
+          : [],
+    )
+  const menu = [t('common.refresh'), t('work.link', { key: 'DD-1' })]
+  for (const [o, want] of [
+    [{}, ['button']],
+    [{ git: false }, ['button']],
+    [{ work, ticket }, ['button']],
+    [{ work, lane: <i /> }, ['button']],
+    [{ work }, menu],
+    [{ work, ticket, lane: <i />, git: false }, menu],
+  ] as const)
+    expect([Object.keys(o), acts(o)]).toEqual([Object.keys(o), [...want]])
+})
+
+// Catches: a PR comment deleted on GitHub without the question.
+test("a PR comment's Delete asks first; only the confirm deletes it", async () => {
+  const did: unknown[] = []
+  let yes: () => unknown = () => {}
+  const note = { id: 'n1', kind: 'comment', author: 'me', body: 'x', at: '2026-01-01T00:00:00Z' }
+  const tree = treeOf(() =>
+    Activity({
+      pr: { number: 7 } as never,
+      v: { viewer: 'me', notes: [note], threads: [], commits: [] } as never,
+      act: async (m, p) => (did.push([m, p]), true),
+      fix: undefined,
+      confirm: (text, _label, act) => (did.push(text), (yes = act)),
+      text: '',
+      setText() {},
+    }),
+  )
+  const del = tree.flatMap((e) =>
+    e.props.label === t('menu.more') ? e.props.items().filter((x: { danger?: boolean } | null) => x?.danger) : [],
+  )
+  expect(del).toHaveLength(1)
+  del[0].act()
+  expect(did).toEqual([t('pr.deleteNoteConfirm')])
+  await yes()
+  expect(did.slice(1)).toEqual([['pr.noteDelete', { id: 'n1' }]])
 })
 
 // Another client started a script: only hostd's count on the workspace changes, and the list (the header's Run, the

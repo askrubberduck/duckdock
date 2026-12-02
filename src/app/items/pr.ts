@@ -1,6 +1,6 @@
-// A PR stack row's ⋯ menu (pr-parts.tsx StackMap): open it in a tab, a new workspace on it, this workspace switched
-// to it (switchPr asks first), GitHub. held: a workspace has it (this one, or another, which the row's button opens).
-// Held or merged: no new workspace and no switch.
+// A PR stack row's ⋯ menu (pr-parts.tsx StackMap): open it in a tab or on GitHub, then a new workspace on it or this
+// workspace switched to it (switchPr asks first). held: a workspace has it. Held or merged: no new workspace and no
+// switch. jump: to the other workspace that has it (the panel's; the StackMap row has a button for it).
 import type { prState } from '../../client/look.ts'
 import { holderOf } from '../../client/prs.ts'
 import { wsLabel } from '../../client/store.ts'
@@ -9,23 +9,33 @@ import type { PullRequest, Workspace } from '../../protocol.ts'
 import type { PrActs } from '../pr-parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 
-type StackRowModel = { n: number; merged: boolean; held: 'self' | 'other' | undefined }
-type StackRowActions = { openTab: () => void; newWs: () => void; switchTo: () => void; openGh: () => void }
+type StackRowModel = { n: number; merged: boolean; held: boolean }
+type StackRowActions = {
+  openTab: () => void
+  newWs: () => void
+  switchTo: () => void
+  openGh: () => void
+  jump?: { name: string; act: () => void }
+}
 
-export const stackRowItems = ({ n, merged, held }: StackRowModel, a: StackRowActions): MenuItems => [
-  { label: t('pr.openTab'), act: a.openTab },
-  ...(held || merged
-    ? []
-    : [
-        { label: t('pr.newWs', { n }), act: a.newWs },
-        { label: t('pr.switchTo', { n }), act: a.switchTo },
-      ]),
-  null,
-  { label: t('pr.openOnGh'), act: a.openGh },
-]
+export const stackRowItems = ({ n, merged, held }: StackRowModel, a: StackRowActions): MenuItems => {
+  const place = a.jump
+    ? [{ label: t('pr.toWs', { name: a.jump.name }), act: a.jump.act }]
+    : held || merged
+      ? []
+      : [
+          { label: t('pr.newWs', { n }), act: a.newWs },
+          { label: t('pr.switchTo', { n }), act: a.switchTo },
+        ]
+  return [
+    { label: t('pr.openTab'), act: a.openTab },
+    { label: t('pr.openOnGh'), act: a.openGh },
+    ...(place.length ? [null, ...place] : []),
+  ]
+}
 
-// The panel head's stack menu (panel-pr.tsx): top layer first, each a submenu (stackRowItems, and the other workspace
-// that has it), the current one checked; the trunk last.
+// The panel head's stack menu (panel-pr.tsx): top layer first, each a submenu (stackRowItems, with the jump to
+// the other workspace that has it); the current one checked, a pick opens its tab; the trunk last.
 type StackModel = { pr: PullRequest; stack: PullRequest[]; ws: Workspace; others: Workspace[] }
 type StackActions = Pick<PrActs, 'openPr' | 'newWs' | 'switchTo' | 'jump'> & { openGh: (p: PullRequest) => void }
 export const stackItems = ({ pr, stack, ws, others }: StackModel, a: StackActions): MenuItems => [
@@ -36,18 +46,20 @@ export const stackItems = ({ pr, stack, ws, others }: StackModel, a: StackAction
       label: p.title,
       aside: `#${p.number}`,
       checked: p.number === pr.number,
-      sub: [
-        ...(other ? [{ label: t('pr.toWs', { name: wsLabel(other) }), act: () => a.jump(other) }] : []),
-        ...stackRowItems(
-          { n: p.number, merged: p.state === 'merged', held: w ? (other ? 'other' : 'self') : undefined },
-          {
-            openTab: () => a.openPr(p.number),
-            newWs: () => a.newWs(p),
-            switchTo: () => a.switchTo(p),
-            openGh: () => a.openGh(p),
-          },
-        ),
-      ],
+      ...(p.number === pr.number
+        ? { act: () => a.openPr(p.number) }
+        : {
+            sub: stackRowItems(
+              { n: p.number, merged: p.state === 'merged', held: !!w },
+              {
+                openTab: () => a.openPr(p.number),
+                newWs: () => a.newWs(p),
+                switchTo: () => a.switchTo(p),
+                openGh: () => a.openGh(p),
+                ...(other && { jump: { name: wsLabel(other), act: () => a.jump(other) } }),
+              },
+            ),
+          }),
     }
   }),
   null,
@@ -59,7 +71,7 @@ type PageActions = { openGh: () => void; refresh: () => void; close: () => void 
 export const prPageItems = (state: ReturnType<typeof prState>, a: PageActions): MenuItems => [
   { label: t('pr.openOnGh'), act: a.openGh },
   { label: t('pr.refresh'), act: a.refresh },
-  ...(state === 'open' || state === 'draft' ? [null, { label: t('pr.close'), danger: true, act: a.close }] : []),
+  ...(state === 'open' || state === 'draft' ? [null, { label: `${t('pr.close')}…`, danger: true, act: a.close }] : []),
 ]
 
 // The activity's filter menu (pr-activity.tsx Activity): what it shows (open: the unresolved threads' count) and its order.
@@ -82,5 +94,7 @@ export const activityItems = ({ filter, open, oldest }: ActivityModel, a: Activi
 type NoteActions = { quote: () => void; edit: () => void; remove: () => void }
 export const prNoteItems = (mine: boolean, a: NoteActions): MenuItems => [
   { label: t('pr.quote'), act: a.quote },
-  ...(mine ? [{ label: t('pr.editNote'), act: a.edit }, null, { label: t('pr.deleteNote'), act: a.remove }] : []),
+  ...(mine
+    ? [{ label: t('pr.editNote'), act: a.edit }, null, { label: `${t('pr.deleteNote')}…`, danger: true, act: a.remove }]
+    : []),
 ]

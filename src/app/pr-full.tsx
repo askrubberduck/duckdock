@@ -118,6 +118,7 @@ export function PrFull({
               v={v}
               act={act}
               fix={acts.fix}
+              confirm={acts.confirm}
               openCommit={held ? openCommit : undefined}
               text={draft}
               setText={setDraft}
@@ -347,7 +348,7 @@ function Body({ v, act }: { v: PrDetail; act: Do }) {
           set={setText}
           send={() => act('pr.edit', { body: text }).then((ok) => ok && setText(null))}
           cancel={() => setText(null)}
-          label={t('pr.saveBody')}
+          label={t('common.save')}
           name={t('pr.editBody')}
           empty
         />

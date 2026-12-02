@@ -117,23 +117,32 @@ export function useChanges({
     ? bases.map((b) => ({ value: b.value === undefined ? '' : `b:${b.value}`, label: b.label, hint: b.hint }))
     : [{ value: '', label: t('diff.wholeBranch') }]
   const commits = res?.commits ?? []
-  const options = diffPicks({
+  const picks = diffPicks({
     def,
     branch: branchOpts.map((o) => o.value),
     commits,
     lastEnded: n,
     running,
     pick,
-  }).map((v): { value: string; label: string; hint?: string } => {
-    const rest = v.slice(2)
+  })
+  // a pick's kind (the bases, uncommitted, the commits, the turns): the menu separates them
+  const kind = (v: string) => /^(u$|c:|t:)/.exec(v)?.[0] ?? ''
+  const options = picks.map((v, i): { value: string; label: string; hint?: string; sep?: boolean } => {
+    const rest = v.slice(2),
+      sep = i > 0 && kind(v) !== kind(picks[i - 1]!)
     if (v.startsWith('p:')) return { value: v, label: `#${rest}`, hint: t('diff.hintMerged') }
-    if (v === 'u') return { value: v, label: t('diff.uncommitted') }
+    if (v === 'u') return { value: v, label: t('diff.uncommitted'), sep }
     if (v.startsWith('c:'))
-      return { value: v, label: `${rest.slice(0, 7)} ${commits.find((c) => c.sha === rest)?.subject ?? ''}`.trim() }
+      return {
+        value: v,
+        label: `${rest.slice(0, 7)} ${commits.find((c) => c.sha === rest)?.subject ?? ''}`.trim(),
+        sep,
+      }
     if (v.startsWith('t:'))
       return {
         value: v,
         label: t(Number(rest) === running ? 'diff.turnRunning' : 'diff.turn', { id: chat!.id, n: rest }),
+        sep,
       }
     return branchOpts.find((o) => o.value === v)!
   })
@@ -327,28 +336,25 @@ export const FileName = ({ f, dir }: { f: ChangedFile; dir: boolean }) => (
   </>
 )
 
-// A file's menu (the changes list's, the main view's headers, the Files tab's). discard: a changed file's, on where
-// revertable. editors: items/files.tsx editorMenuItems' choices.
+// A file's menu (the changes list's, the main view's headers, the Files tab's). discard: a changed file's revert, on
+// where revertable. editors: items/files.tsx editorMenuItems' choices.
 export const fileItems = ({
   path,
   abs,
-  view,
   editors,
   deleted,
   discard,
 }: {
   path: string
   abs: string
-  view: () => void
   editors: MenuItems
   deleted?: boolean
   discard?: { on: boolean; run: () => void }
 }): MenuItems => [
-  { label: t('diff.view'), act: view },
-  ...(isRemote ? [] : [{ label: t('diff.openIn'), disabled: deleted, sub: editors }]), // the Mac's editor
+  ...(isRemote ? [] : [{ label: t('diff.openIn'), disabled: deleted, sub: editors }, null]), // the Mac's editor
   { label: t('menu.copyPath'), act: () => copy(abs) },
   { label: t('diff.copyRelPath'), act: () => copy(path) },
-  ...(discard ? [null, { label: t('diff.discard'), danger: true, disabled: !discard.on, act: discard.run }] : []),
+  ...(discard ? [null, { label: `${t('diff.revert')}…`, danger: true, disabled: !discard.on, act: discard.run }] : []),
 ]
 
 export const rangeLabel = (r: LineRange) => {

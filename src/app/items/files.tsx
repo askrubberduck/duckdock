@@ -26,14 +26,13 @@ export function fileMenus(deps: FileMenuDeps) {
     null,
     { label: t('menu.copyPath'), act: () => copy(file ? `${dir}/${file}` : dir) },
   ]
-  // A workspace file's menu (changes.tsx fileItems): f, a changed file's (its Discard).
-  const fileMenu = (path: string, view: () => void, f?: ChangedFile): MenuItems =>
+  // A workspace file's menu (changes.tsx fileItems): f, a changed file's (its revert).
+  const fileMenu = (path: string, f?: ChangedFile): MenuItems =>
     !deps.wsRow
       ? []
       : fileItems({
           path,
           abs: `${deps.wsRow.ws.dir}/${path}`,
-          view,
           editors: editorItems(deps.wsRow.host.name, deps.wsRow.ws.dir, path).slice(0, 3),
           deleted: f?.status === 'D',
           ...(f && { discard: { on: deps.changes.revertable(f), run: () => deps.changes.revert(f) } }),

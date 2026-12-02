@@ -630,6 +630,34 @@ const P = {
       />
     </>
   ),
+  messageSquare: (
+    <path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" />
+  ),
+  squareEqual: (
+    <>
+      <rect
+        width="18"
+        height="18"
+        x="3"
+        y="3"
+        rx="2"
+      />
+      <path d="M7 10h10" />
+      <path d="M7 14h10" />
+    </>
+  ),
+  columns2: (
+    <>
+      <rect
+        width="18"
+        height="18"
+        x="3"
+        y="3"
+        rx="2"
+      />
+      <path d="M12 3v18" />
+    </>
+  ),
 }
 export type IconName = keyof typeof P
 

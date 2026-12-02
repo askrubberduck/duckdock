@@ -102,7 +102,6 @@ export function PrHead({
         m={m}
         sum={sum}
         acts={acts}
-        brief
       />
     </div>
   )

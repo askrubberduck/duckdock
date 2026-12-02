@@ -79,25 +79,20 @@ export function prMain(pr: PullRequest, ws: Pick<Workspace, 'branch' | 'createdA
   }
 }
 
-// prMain's button. brief: the panel head's (a short label, no icon, the full action as its title).
+// prMain's button: a short label, the full action as its title.
 export function PrAction({
   pr,
   m,
   sum,
   acts,
-  brief,
 }: {
   pr: PullRequest
   m: PrMain
   sum: PullRequest['checks']
   acts: Pick<PrActs, 'ready' | 'merge' | 'archive'>
-  brief?: boolean
 }) {
   if (!m.act) return null
-  const label = t(
-    m.act === 'archive' ? 'pr.archive' : m.act === 'ready' ? 'pr.ready' : brief ? 'pr.mergeBtn' : 'pr.squash',
-  )
-  const full = brief && m.act !== 'ready' ? t(m.act === 'archive' ? 'pr.merged' : 'pr.squash') : undefined
+  const full = m.act === 'ready' ? undefined : t(m.act === 'archive' ? 'pr.merged' : 'pr.squash')
   return (
     <button
       className={`sm${m.act === 'merge' && !m.why && sum !== 'pending' ? ' go' : ''}`}
@@ -105,13 +100,7 @@ export function PrAction({
       title={m.why ? t(`pr.why.${m.why}`) : full}
       onClick={() => (m.act === 'ready' ? acts.ready(pr) : m.act === 'merge' ? acts.merge(pr) : acts.archive())}
     >
-      {!brief && (
-        <Icon
-          name={m.act === 'archive' ? 'archive' : m.act === 'merge' ? 'gitMerge' : 'pullRequest'}
-          size={12}
-        />
-      )}
-      {label}
+      {t(m.act === 'archive' ? 'pr.archive' : m.act === 'ready' ? 'pr.ready' : 'pr.mergeBtn')}
     </button>
   )
 }
@@ -124,7 +113,7 @@ const STATE_ICON: Record<PrCheck['state'], IconName | 'spin'> = {
 } // coloured by look.ts CHECK_ROLE
 
 // What the PR views do; the panel and the PR tab get the same (main.tsx prActs). refresh: the panel's (tick + 1),
-// which both read. openPr: the PR's tab in this workspace. fix: sends to the open chat (none: no ↑).
+// which both read. openPr: the PR's tab in this workspace. fix: sends to the open chat (none: no send buttons).
 export type PrActs = {
   refresh: () => void
   hard: number // refresh's count: a change reads pr.view with refresh (past hostd's cache)
@@ -216,9 +205,10 @@ export function StackMap({
               <MenuButton
                 className="x"
                 label={t('menu.more')}
+                first
                 items={() =>
                   stackRowItems(
-                    { n: p.number, merged: p.state === 'merged', held: w ? (other ? 'other' : 'self') : undefined },
+                    { n: p.number, merged: p.state === 'merged', held: !!w },
                     {
                       openTab: () => acts.openPr(p.number),
                       newWs: () => acts.newWs(p),

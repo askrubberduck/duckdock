@@ -326,15 +326,14 @@ test("a paired device: an event's part not shown says so, with no open (session.
   const items = fileItems({
     path: 'a.ts',
     abs: '/w/a.ts',
-    view() {},
     editors: [{ label: 'VS Code', act() {} }],
     discard: { on: true, run() {} },
   })
-  expect(items.flatMap((x) => (x ? [x.label] : []))).toEqual([
-    t('diff.view'),
+  expect(items.map((x) => x && x.label)).toEqual([
     t('menu.copyPath'),
     t('diff.copyRelPath'),
-    t('diff.discard'),
+    null,
+    `${t('diff.revert')}…`,
   ])
 })
 
