@@ -6,6 +6,7 @@ import { artName } from '../../client/artifacts.ts'
 import { nativeCmd } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, notify, type Key } from '../../client/store.ts'
+import { tmuxHas, tmuxNew } from '../../client/tmux.ts'
 import { t } from '../../i18n/index.ts'
 import type { ProjectId, WorkspaceId } from '../../protocol.ts'
 import type { TabFile } from '../file-view.tsx'
@@ -96,12 +97,12 @@ export function tabActs(deps: TabDeps) {
       k,
       host,
       title: ['tab.native', { id: s.id }],
-      argv: ['tmux', 'new', '-A', '-s', name, '-c', rel.dir, ...cmd],
+      argv: tmuxNew(name, rel.dir, cmd),
       onExit: () =>
         run(
           (async () => {
             const code = await new Promise<number>((res, rej) =>
-              deps.client.openPty(host, ['tmux', 'has-session', '-t', name], 80, 24, () => {}, res).catch(rej),
+              deps.client.openPty(host, tmuxHas(name), 80, 24, () => {}, res).catch(rej),
             )
             if (code === 1) {
               await deps.call(host, 'session.reclaim', { session: s.id })

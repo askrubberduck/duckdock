@@ -10,6 +10,7 @@ import { portUrl, portWho } from '../client/ports.ts'
 import { waitPort } from '../client/scope.ts'
 import { readScripts, useScriptList } from '../client/scripts.ts'
 import { ago, ANSI, key, timer, setupText, tail, notifyError } from '../client/store.ts'
+import { tmuxKill, tmuxNew } from '../client/tmux.ts'
 import type { Client } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
@@ -73,7 +74,7 @@ export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void
         client
           .openPty(
             x.host,
-            ['tmux', 'kill-session', '-t', tmuxName(x)],
+            tmuxKill(tmuxName(x)),
             80,
             24,
             () => {},
@@ -242,7 +243,7 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts }: DockProps)
             <Term
               client={client}
               host={x.host}
-              argv={['tmux', 'new', '-A', '-s', tmuxName(x), '-c', x.dir]}
+              argv={tmuxNew(tmuxName(x), x.dir)}
               active={on}
               onExit={(code) => code === 0 && d.close(x, true)}
               onSettle={d.seen}
