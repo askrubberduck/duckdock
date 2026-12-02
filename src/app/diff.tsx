@@ -105,6 +105,10 @@ const CHANGE = { A: 'new', D: 'deleted', M: 'change', R: 'rename-pure' } as cons
 export const THEME = { dark: 'pierre-dark', light: 'pierre-light' } as const
 // The window's background, not the theme's (the theme sets these on :host in an earlier layer).
 export const CSS = ':host { --diffs-light-bg: var(--bg); --diffs-dark-bg: var(--bg); }'
+// Whole lines (0: no cut, no highlight limit); the pool's value wins over a view's, so both take it.
+const tokenizeMaxLineLength = 0
+// Cmd/Ctrl+F stays the browser's: the library's find panel is not ours.
+export const VIEW = { tokenizeMaxLineLength, searchOptions: { disableShortcuts: true } } as const
 
 // The one worker pool, for the app's life. The library's provider ends it with its last user, so each file opened
 // alone started the workers and loaded shiki again: seconds before its highlight. No window (a server render): none.
@@ -115,7 +119,7 @@ export const Pool = ({ children }: { children: ReactNode }) => (
         ? undefined
         : getOrCreateWorkerPoolSingleton({
             poolOptions: { workerFactory: () => new Worker(worker as string), poolSize: 2 },
-            highlighterOptions: { theme: THEME },
+            highlighterOptions: { theme: THEME, tokenizeMaxLineLength },
           })
     }
   >
@@ -243,6 +247,7 @@ export default function ChangesView({
             return { oldFile: { name: was, contents: a.text }, newFile: { name: d.name, contents: b.text } }
           },
         }),
+        ...VIEW,
         theme: THEME,
         themeType: prefs().theme,
         unsafeCSS: CSS,

@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import { builds } from '../client/deploy.ts'
 import { PREFS } from '../client/prefs.ts'
 
-export const TAILSCALED = '1.104.5' // scripts/tailscaled.sh builds this
+export const TAILSCALED = '1.104.7' // scripts/tailscaled.sh builds this
 export const NODE_BIN = 'duckdock-tailscaled' // its name beside a host's panel binary
 export const nodeDir = (dir = dirname(PREFS)) => join(dir, 'tsnode')
 export const sock = () => join(nodeDir(), 'ts.sock')

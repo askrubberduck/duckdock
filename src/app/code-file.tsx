@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type { LineRange, LineThread } from '../client/line-threads.ts'
 import { t } from '../i18n/index.ts'
-import { type Acts, type Box, CSS, type Focus, lineThreads, type Mark, NO_THREADS, Pool, THEME } from './diff.tsx'
+import { type Acts, type Box, CSS, type Focus, lineThreads, type Mark, NO_THREADS, Pool, THEME, VIEW } from './diff.tsx'
 import { prefs } from './prefs.ts'
 
 // artComment's cap (file-view.tsx): a longer quote keeps its start
@@ -70,6 +70,7 @@ export default function CodeFile({
   const options = useMemo(
     () =>
       ({
+        ...VIEW,
         theme: THEME,
         themeType: prefs().theme,
         unsafeCSS: CSS,
