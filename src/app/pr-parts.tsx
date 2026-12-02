@@ -100,7 +100,7 @@ export function PrAction({
   const full = brief && m.act !== 'ready' ? t(m.act === 'archive' ? 'pr.merged' : 'pr.squash') : undefined
   return (
     <button
-      className={`sm${m.act === 'merge' && !m.why && sum !== 'pending' ? (brief ? ' primary' : ' go') : ''}`}
+      className={`sm${m.act === 'merge' && !m.why && sum !== 'pending' ? ' go' : ''}`}
       disabled={!!m.why}
       title={m.why ? t(`pr.why.${m.why}`) : full}
       onClick={() => (m.act === 'ready' ? acts.ready(pr) : m.act === 'merge' ? acts.merge(pr) : acts.archive())}
