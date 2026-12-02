@@ -3,6 +3,7 @@
 import { t, tn } from '../i18n/index.ts'
 import {
   type HostKit,
+  KIT_BUSY,
   type KitAsk,
   type KitExec,
   kitOn,
@@ -56,14 +57,19 @@ export const kitToolsLine = (tools: KitTools | undefined) =>
 // (it runs programs the human has not approved, or an agent made it); pending: not placed yet; conflicts: n paths left as they were;
 // asks: a tool's run or install.sh waits for an answer (tool: its name, install.sh's step); password: a tool's install
 // wants an admin's password (tool: its name); failed: a tool's install or install.sh
-// failed; unknown: hostd stopped while install.sh ran; running: a tool waits or runs, or install.sh runs; secrets: n
-// names it lacks;
+// failed (tool: their names); unknown: hostd stopped while install.sh ran; running: a tool waits or runs, or install.sh
+// runs (step: install.sh's item, else the running tool, from: its start; n of of: install.sh's items); secrets: n names
+// it lacks;
 // ok: placed.
 type KitHostLook =
-  | { k: 'none' | 'off' | 'hub' | 'approve' | 'pending' | 'failed' | 'unknown' | 'running' | 'ok' }
+  | { k: 'none' | 'off' | 'hub' | 'approve' | 'pending' | 'unknown' | 'ok' }
+  | { k: 'running'; step?: string; n?: number; of?: number; from?: number }
   | { k: 'conflicts' | 'secrets'; n: number }
-  | { k: 'password' | 'asks'; tool: string }
+  | { k: 'password' | 'asks' | 'failed'; tool: string }
 
+// A tool waits, runs or asks, or install.sh does.
+export const kitRuns = (have: HostKit | undefined) =>
+  !!have && [...have.tools, ...(have.script ? [have.script] : [])].some((x) => KIT_BUSY.has(x.state))
 export function kitHostLook(k: LibraryKit, h: HostState, have: HostKit | undefined): KitHostLook {
   const on = kitOn(k.hosts, h.name)
   if (!on && !have) return { k: 'none' }
@@ -76,31 +82,46 @@ export function kitHostLook(k: LibraryKit, h: HostState, have: HostKit | undefin
   if (q) return { k: 'asks', tool: q.name }
   const pw = have?.tools.find((t) => t.state === 'password')
   if (pw) return { k: 'password', tool: pw.name }
+  if (have && kitRuns(have)) return runLook(have)
   if (have?.script?.state === 'unknown') return { k: 'unknown' }
-  if (have?.tools.some((t) => t.state === 'failed' || t.state === 'conflict') || have?.script?.state === 'failed')
-    return { k: 'failed' }
-  if (have?.tools.some((t) => t.state === 'queued' || t.state === 'running') || have?.script?.state === 'running')
-    return { k: 'running' }
+  const broken = [
+    ...(have?.tools ?? []).filter((x) => x.state === 'failed' || x.state === 'conflict').map((x) => x.name),
+    ...(have?.script?.state === 'failed' ? ['install.sh'] : []),
+  ]
+  if (broken.length) return { k: 'failed', tool: broken.join(', ') }
   if (have?.missingSecrets.length) return { k: 'secrets', n: have.missingSecrets.length }
   return { k: 'ok' }
+}
+// Its installs run one at a time: install.sh's if that runs, else the tool's; none yet (all queued), no step.
+function runLook({ tools, script: s }: HostKit): KitHostLook {
+  if (s?.state === 'running')
+    return { k: 'running', step: s.step ?? 'install.sh', ...(s.n && { n: s.n, of: s.of }), from: s.at }
+  const x = tools.find((y) => y.state === 'running')
+  return { k: 'running', ...(x && { step: x.name, from: x.at }) }
 }
 // What waits for the human: a conflict, a missing secret, a version to approve (the nav's count).
 // Its word, the app's and the TUI's.
 export const kitWord = (l: KitHostLook) =>
   l.k === 'conflicts' || l.k === 'secrets'
     ? t(`kits.state.${l.k}`, { n: l.n })
-    : l.k === 'password' || l.k === 'asks'
+    : l.k === 'password' || l.k === 'asks' || l.k === 'failed'
       ? t(`kits.state.${l.k}`, { tool: l.tool })
-      : t(`kits.state.${l.k}`)
-// Its colour role: placed ok; waiting on the human warn; broken err; the rest dim.
+      : l.k === 'running' && l.step
+        ? l.n && l.of
+          ? t('kits.state.stepOf', { step: l.step, n: l.n, of: l.of })
+          : t('kits.state.step', { step: l.step })
+        : t(`kits.state.${l.k}`)
+// Its colour role: placed ok; running accent; waiting on the human warn; broken err; the rest dim.
 export const kitRole = (l: KitHostLook): Role =>
   l.k === 'ok'
     ? 'ok'
-    : ['conflicts', 'approve', 'password', 'asks', 'unknown'].includes(l.k)
-      ? 'warn'
-      : l.k === 'secrets' || l.k === 'failed'
-        ? 'err'
-        : 'dim'
+    : l.k === 'running'
+      ? 'accent'
+      : ['conflicts', 'approve', 'password', 'asks', 'unknown'].includes(l.k)
+        ? 'warn'
+        : l.k === 'secrets' || l.k === 'failed'
+          ? 'err'
+          : 'dim'
 // A library kit's row, by what needs the human first: its file gone, a version to approve, a host's conflict, a
 // host's other trouble, then where it is (on n of its hosts, or nowhere). host: the host the word names.
 export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[]) {
@@ -220,6 +241,19 @@ export function kitToolLook(x: {
   const word = t(`kits.tool.${x.state}`)
   if (x.ms !== undefined) return { role, word, time: timer(x.ms, false) }
   return x.state === 'running' && x.at ? { role, word, from: x.at } : { role, word }
+}
+
+// Its install.sh's row among the tools (the app's host row, the TUI's kits): none while nothing of it ran, or unknown
+// (the host's word says it).
+export function kitScriptLook(s: KitScript | undefined) {
+  if (!s || s.state === 'unknown') return null
+  const l = kitToolLook(s)
+  return {
+    ...l,
+    name: s.step ? `install.sh · ${s.step}` : 'install.sh',
+    word: s.state === 'ok' || s.state === 'failed' ? t(`kits.script.${s.state}`) : l.word,
+    why: s.why,
+  }
 }
 
 // A line diff of two texts (install.sh in the approval): ' ' kept, '-' gone, '+' new. LCS: the scripts are short.

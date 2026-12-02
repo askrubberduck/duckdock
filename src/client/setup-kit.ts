@@ -165,7 +165,11 @@ const present = (i: SetupId) => {
 
 const MADE = '# duckdock setup kit'
 // install.sh's line that sets KitScript.step (hostd/kit-run.ts reads it and keeps it out of the log).
-const step = (i: SetupId) => `echo "@@duckdock step ${i}"`
+const step = (i: SetupId | 'packages') => `echo "@@duckdock step ${i}"`
+// An item that failed: its id once in the list that install.sh ends with, and a mark that hostd/kit-run.ts reads (the
+// line before it is the cause) and keeps out of the log. The empty echo ends a line that the item left open.
+const BAD =
+  'bad() { fail=1; echo; echo "@@duckdock failed $1"; case ", $failed," in *", $1,"*) ;; *) failed="${failed:+$failed, }$1" ;; esac; }'
 
 // An item's install as install.sh or [tools] runs it, the editor's default line: a package by apt's name (the host's
 // manager runs it otherwise, until the human changes it), npm's install, go's, a vendor's (get, install.sh's own), or
@@ -202,7 +206,7 @@ export function setupLine(i: SetupId, agents: readonly AgentKind[]): string {
     return agents
       .flatMap((a) => {
         const r = AGENT_TRAITS[a].setup?.rtk
-        return r === undefined ? [] : [`rtk init -g --auto-patch${r}`]
+        return r === undefined ? [] : [`rtk init -g ${r} </dev/null`] // on a terminal it asks for telemetry's consent
       })
       .join('\n')
   if (i === 'docker')
@@ -300,34 +304,39 @@ export function setupKit(sel: SetupSelection, name: string): SetupKit {
     const by = Map.groupBy(Object.entries(item(i).pm!), ([, n]) => n)
     const arms = [...by].map(([n, ms]) => `${ms.map(([m]) => m).join('|')}) p=${quoted(n)} ;;`)
     return [
-      step(i),
       `case $m in ${arms.join(' ')} *) p= ;; esac`,
-      `${present(i)}if [ -n "$p" ]; then ps="$ps $p"; else echo "duckdock: no ${i} package for \${m:-this host}"; fail=1; fi`,
+      `${present(i)}if [ -n "$p" ]; then ps="$ps $p"; else echo "duckdock: no ${i} package for \${m:-this host}"; bad ${i}; fi`,
     ]
   })
   const scriptLines = scripts.flatMap((i) => [
     step(i),
-    `${present(i)}{ ${commands[i]?.install ?? installLine(i)}\n} || fail=1`, // grouped: a present tool runs no part
+    `${present(i)}{ ${commands[i]?.install ?? installLine(i)}\n} || bad ${i}`, // grouped: a present tool runs no part
   ])
-  const setupSh = setups.flatMap((i) => [step(i), ...setupLines(commands[i]!.setup).map((l) => `${l} || fail=1`)])
+  const setupSh = setups.flatMap((i) => [step(i), ...setupLines(commands[i]!.setup).map((l) => `${l} || bad ${i}`)])
   const install = [
     `${MADE}: what [tools] cannot install by one name on each host`,
     `# installs: ${[...pms, ...scripts].join(' ')}`, // setupIn reads them back
     'PATH=$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$HOME/.opencode/bin:$PATH',
-    'fail=0',
+    'fail=0 failed=',
+    BAD,
     ...(pms.length
       ? [
+          step('packages'), // one run of the manager: one step
           MANAGER,
           'ps=',
           ...pkgLines,
           `pkg() { ${line(quiet(['sh', '-c', PKG(true), 'sh'], true))} "$1"; }`,
           // brew takes PKG's $p as one formula name: one call a name there
-          '[ -z "$ps" ] || if [ "$m" = brew ]; then for x in $ps; do pkg "$x" || fail=1; done; else pkg "${ps# }" || fail=1; fi',
+          'ok=1',
+          '[ -z "$ps" ] || if [ "$m" = brew ]; then for x in $ps; do pkg "$x" || ok=0; done; else pkg "${ps# }" || ok=0; fi',
+          // a failed run says no name: the items not there
+          `[ $ok = 1 ] || { fail=1; ${pms.map((i) => `${present(i)}bad ${i}`).join('; ')}; [ -n "$failed" ] || bad packages; }`,
         ]
       : []),
     ...(scripts.some((i) => item(i).url) ? [GET] : []),
     ...scriptLines,
     ...setupSh,
+    '[ -z "$failed" ] || echo "duckdock: failed: $failed"',
     'exit $fail',
     '',
   ].join('\n')

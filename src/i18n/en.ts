@@ -4177,7 +4177,7 @@ export const en = {
   'kits.execHint':
     'The kit installs programs, runs a script or has hooks: each new version of that part waits for your approval.',
   'kits.rerun': 'Run again',
-  'kits.log': 'Log',
+  'kits.log': 'Full log',
   'kits.logTitle': '{name} on {host}: log',
   'kits.logNone': 'No output yet.',
   'kits.approve.title': '{name}: {from} → {to}',
@@ -4192,9 +4192,13 @@ export const en = {
   'kits.approve.later': 'Not now',
   'kits.approve.go': 'Approve {v}',
   'kits.state.password': '{tool} needs an admin password',
-  'kits.state.failed': 'install failed',
+  'kits.state.failed': 'failed · {tool}',
   'kits.state.unknown': 'install.sh: result unknown',
   'kits.state.running': 'installing…',
+  'kits.state.step': 'installing · {step}',
+  'kits.state.stepOf': 'installing · {step} · {n} of {of}',
+  'kits.script.ok': 'done',
+  'kits.script.failed': 'failed',
   'kits.sourceHub': 'Source: hub {host}',
   'kits.sourceHubHint':
     'The hub keeps the kits and gives them to its members while this computer sleeps. Change the hub on the Hub page.',
