@@ -10,7 +10,7 @@ import { proxyFlag } from './browser.ts'
 import { alive, commandOf, freePort, loginLog } from './held.ts'
 import { tunnel } from './tunnel.ts'
 
-// `duckdock browse-keeper <host> <file>`: the proxy port of one browser through a host (browse.ts startBrowse).
+// `duckdock browse-keeper <host> <file>`: the proxy port of one browser through a host (browse.ts launch).
 // Fail closed: the port the browser's --proxy-server names is bound here from before the browser starts until no
 // browser names it, so nothing else can take it. Each connection goes on to ssh -D on a private port; while that ssh is
 // down, connections close at once and the ssh starts again. Detached: a client exiting or updating leaves it. Any exit
@@ -59,17 +59,24 @@ export async function main([host = '', file = '']: string[]) {
   const shutdown = async () => {
     if (stopping) return
     stopping = true
-    up = false
-    server.close()
-    for (const pid of await browsers().catch(() => []))
-      try {
-        process.kill(pid)
-      } catch {}
-    sshd?.kill()
-    if (sshd) await Promise.race([sshd.exited, Bun.sleep(3000)]) // its exit means its tunnel is gone too
     try {
+      // first: no client takes it for live and hands a link to its closing port
       if (file && readFileSync(file, 'utf8').startsWith(`${process.pid} `)) rmSync(file, { force: true })
     } catch {}
+    up = false // connections close at once
+    // The port stays bound until no browser names it, two reads in a row (one spawned between them shows): TERM, KILL
+    // after 3 s.
+    for (let end = Date.now() + 3000, empty = 0; empty < 2 && Date.now() < end + 2000; await Bun.sleep(100)) {
+      const pids = await browsers().catch(() => [])
+      empty = pids.length ? 0 : empty + 1
+      for (const pid of pids)
+        try {
+          process.kill(pid, Date.now() < end ? 'SIGTERM' : 'SIGKILL')
+        } catch {}
+    }
+    server.close()
+    sshd?.kill()
+    if (sshd) await Promise.race([sshd.exited, Bun.sleep(3000)]) // its exit means its tunnel is gone too
     loginLog(`${host}: keeper port=${port} closed`)
     process.exit(0)
   }
