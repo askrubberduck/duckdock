@@ -929,6 +929,7 @@ export const en = {
   'settings.repo.scripts': 'Scripts',
   'settings.repo.chats': 'Chats',
   'settings.repo.factory': 'Factory',
+  'settings.repo.tabs': 'Project tabs',
   'settings.repo.copy': 'Copy',
   'settings.repo.noOrigin': 'no origin',
   'settings.repo.sidebar': 'Sidebar and feed',

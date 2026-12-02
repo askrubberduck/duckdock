@@ -426,24 +426,28 @@ export function LocalForm({
                     className="mono"
                     value={r.name}
                     placeholder={t('common.name')}
+                    aria-label={t('common.name')}
                     autoFocus={addedRun.current && i === run.length - 1}
                     onChange={(e) => editRun(i, { name: e.target.value })}
                   />
                   <input
                     value={r.title}
                     placeholder={t('settings.project.runTitle')}
+                    aria-label={t('settings.project.runTitle')}
                     onChange={(e) => editRun(i, { title: e.target.value })}
                   />
                   <input
                     className="mono"
                     value={r.command}
                     placeholder={t('common.command')}
+                    aria-label={t('common.command')}
                     onChange={(e) => editRun(i, { command: e.target.value })}
                   />
                   <input
                     className="mono"
                     value={r.cwd}
                     placeholder={t('settings.project.cwd')}
+                    aria-label={t('settings.project.cwd')}
                     onChange={(e) => editRun(i, { cwd: e.target.value })}
                   />
                   <label title={t('settings.project.defaultTip')}>
@@ -763,6 +767,7 @@ export function ProjectPage({
   sub,
   client,
   host,
+  copy = host,
   p,
   workspaces,
   removed,
@@ -774,6 +779,7 @@ export function ProjectPage({
 }: {
   client: Client
   host: string
+  copy?: string // its name among its project's copies (two on one host: with the path)
   p: Project
   workspaces: number
   removed: () => void
@@ -1018,7 +1024,7 @@ export function ProjectPage({
             onChange={(x) => pick(x === 'here')}
             options={[
               { value: '', label: t('settings.repo.layerAll') },
-              { value: 'here', label: t('settings.repo.layerHere', { host }) },
+              { value: 'here', label: t('settings.repo.layerHere', { host: copy }) },
             ]}
           />
         </Row>

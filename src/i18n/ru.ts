@@ -939,6 +939,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.repo.scripts': 'Скрипты',
   'settings.repo.chats': 'Чаты',
   'settings.repo.factory': 'Фабрика',
+  'settings.repo.tabs': 'Вкладки проекта',
   'settings.repo.copy': 'Копия',
   'settings.repo.noOrigin': 'без origin',
   'settings.repo.sidebar': 'Сайдбар и лента',

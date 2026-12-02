@@ -318,7 +318,14 @@ const SUB_TERMS: Record<Sub, () => string[]> = {
     t('settings.project.layout'),
     t('settings.project.subchats'),
     t('settings.feed'),
-    ...(lab('artifacts') ? [t('labs.artifacts'), t('settings.project.artifactCopy')] : []),
+    ...(lab('artifacts')
+      ? [
+          t('labs.artifacts'),
+          t('settings.project.artifactCopy'),
+          t('settings.project.artifactDir'),
+          t('settings.project.commentWake'),
+        ]
+      : []),
     t('settings.sec.views'),
     t('settings.project.effective'),
     'prompt instructions views plan style layout feed',
@@ -464,7 +471,7 @@ export function Settings({
   const sub = page.k === 'repo' && subs.includes(page.sub) ? page.sub : 'overview'
   // Every page, a per-host one of every host, for search; a pick switches the host.
   // only: matched on its terms alone, not its path (a project's tab: its repo's name and its title match the copy's
-  // own entry, once).
+  // own entry, its Overview, once).
   const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string; only?: boolean }[] = [
     ...shown([...PERSONAL, ...DOCK, ...MORE])
       .filter((k) => !PER_HOST.includes(k))
@@ -500,9 +507,9 @@ export function Settings({
             page: { k: 'repo', key: g.key, id: o.p.id, sub: 'overview' } as Page,
             host: o.h.name,
             path: `${repoName(g)}${copy}`,
-            terms: '',
+            terms: SUB_TERMS.overview().join(' '),
           },
-          ...subs.map((sub) => ({
+          ...subs.slice(1).map((sub) => ({
             page: { k: 'repo', key: g.key, id: o.p.id, sub } as Page,
             host: o.h.name,
             path: `${repoName(g)} › ${t(`settings.repo.${sub}`)}${copy}`,
@@ -782,6 +789,7 @@ export function Settings({
                     value={copyKey}
                     onChange={(e) => toCopy(e.target.value)}
                   >
+                    {!proj && <option value="" />}
                     {copies.map((o) => (
                       <option
                         key={o.value}
@@ -800,12 +808,12 @@ export function Settings({
                     options={copies}
                   />
                 ) : (
-                  <span className="dim small mono">{host}</span>
+                  <span className="dim small mono">{copyName(repo, repo.on[0]!)}</span>
                 )}
               </div>
             )}
             {page.k === 'repo' && proj && (
-              <Tabs>
+              <Tabs label={t('settings.repo.tabs')}>
                 {subs.map((x) => (
                   <Tab
                     key={`s/${x}`}
@@ -1088,6 +1096,7 @@ export function Settings({
                       sub={sub}
                       client={client}
                       host={host}
+                      copy={copies.find((o) => o.value === copyKey)?.label}
                       p={proj}
                       workspaces={h!.workspaces.filter((w) => w.projectId === proj.id).length}
                       removed={() => setPage({ k: 'general' })}
