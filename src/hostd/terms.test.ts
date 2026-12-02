@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import type { Project, Workspace, WorkspaceTerm } from '../protocol.ts'
@@ -69,7 +69,7 @@ test.skipIf(!Bun.which('tmux'))(
       // the bridge is this process's child, as an agent would be: not to this hostd
       const u = undefined
       const hostd = (await startServer(
-        dir,
+        join(tmp, 'home'),
         () => fake,
         u,
         u,
@@ -83,11 +83,11 @@ test.skipIf(!Bun.which('tmux'))(
       const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
       const terms = async () => (await call<{ terms: WorkspaceTerm[] }>('host.terms', {})).terms
       const argv = tmuxNew(termName(ws.id, 1), '/nowhere') // the dir is hostd's to say
-      const open = (a: string[], slow = false) => {
+      const open = (a: string[], slow = false, bridge = [process.execPath, 'src/main.ts', 'hostd', '--bridge']) => {
         const s = { text: '', code: undefined as number | undefined, why: '', slow }
         const term = openTerm({
           host: 'member',
-          wire: hostdWire([process.execPath, 'src/main.ts', 'hostd', '--bridge'], a, terms, {
+          wire: hostdWire(bridge, a, terms, {
             ...process.env,
             DUCKDOCK_HOME: dirname(path),
           }),
@@ -124,6 +124,21 @@ test.skipIf(!Bun.which('tmux'))(
       b.term.input('exit 3\r')
       await until(() => b.code !== undefined, 10_000, 'its exit')
       expect(b.code).toBe(3)
+      // a hub that prints a banner: refused with its reason, not a crash
+      const noisy = open(argv, false, ['sh', '-c', 'echo; echo Welcome to the hub; sleep 5'])
+      await until(() => noisy.code !== undefined, 5000, 'the banner')
+      expect([noisy.code, noisy.why]).toEqual([-1, 'unreadable answer from the host'])
+      // the folder gone, its terminal runs on and is attached
+      const argv2 = tmuxNew(termName(ws.id, 2), '/nowhere') // 1 is still ending
+      const c = open(argv2)
+      c.term.input('echo re""ady\r')
+      await until(() => c.text.includes('ready'), 10_000, 'a new one')
+      c.term.close()
+      renameSync(dir, `${dir}-moved`)
+      const d = open(tmuxAttach(argv2)!)
+      await until(() => d.text.includes('ready'), 10_000, 'attached without its folder')
+      d.term.close()
+      renameSync(`${dir}-moved`, dir)
       const bad = open(tmuxNew('dd-nows-1', '/'))
       await until(() => bad.code !== undefined, 10_000, 'refused')
       expect([bad.code, bad.why]).toEqual([-1, 'no workspace nows'])

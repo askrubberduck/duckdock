@@ -45,6 +45,16 @@ function sshWire(host: string, argv: string[], env: Record<string, string | unde
   }
 }
 
+// hostd's line before term.attach's answer; null: not one (a login's banner).
+function answer(l: string): { id?: number; error?: { message: string } } | null {
+  try {
+    const m = JSON.parse(l) as ReturnType<typeof answer>
+    return typeof m === 'object' ? m : null
+  } catch {
+    return null
+  }
+}
+
 // A host that only its hostd answers for (behind a hub): a connection of its own, term.attach on it, then tmux. bridge:
 // the argv of a hostd connection (route.ts). terms: the host's list, on the client's own connection.
 export function hostdWire(
@@ -56,8 +66,8 @@ export function hostdWire(
   const x = termOf(tmuxName(argv))
   if (!x) throw new Error('only a workspace terminal opens on a host behind a hub')
   const w = spawnWire(bridge, env)
-  let refused = '',
-    open = false
+  const refused = Promise.withResolvers<string>()
+  let open = false
   const queued: string[] = [] // for tmux, which gets nothing before hostd answered
   async function* read() {
     let head = new Uint8Array(0)
@@ -71,14 +81,13 @@ export function hostdWire(
       head = all
       // other lines (a notification, a ping) may come before the answer
       for (let i = head.indexOf(10); i >= 0 && !open; i = head.indexOf(10)) {
-        const m = JSON.parse(new TextDecoder().decode(head.subarray(0, i))) as {
-          id?: number
-          error?: { message: string }
-        }
+        const l = new TextDecoder().decode(head.subarray(0, i)).trim()
         head = head.slice(i + 1)
-        if (m.id !== 1) continue
-        if (m.error) {
-          refused = m.error.message
+        if (!l) continue
+        const m = answer(l)
+        if (m && m.id !== 1) continue
+        if (!m || m.error) {
+          refused.resolve(m?.error?.message ?? 'unreadable answer from the host')
           return w.kill()
         }
         open = true
@@ -90,7 +99,7 @@ export function hostdWire(
   w.write(`${JSON.stringify({ id: 1, method: 'term.attach', params: { ...x, open: tmuxVerb(argv) === 'new' } })}\n`)
   return {
     kill: w.kill,
-    err: w.err.then((e) => refused || e),
+    err: Promise.race([refused.promise, w.err]),
     write: (x) => void (open ? w.write(x) : queued.push(x)),
     read: read(),
     ends: async () => !(await terms()).some((t) => t.workspace === x.workspace && t.n === x.n),
@@ -145,10 +154,11 @@ export function openTerm(o: {
     }
     // ssh's shared connection may hold stderr open after it
     const why = (await Promise.race([w.err, Bun.sleep(500).then(() => '')])).trim()
-    if (termGone(why)) return exit(0)
-    if (why) exit(-1, why)
+    // tmux says what it refused on either; hostd has no stderr of it to give
+    const said = why || c.said()
+    if (said) exit(termGone(said) ? 0 : -1, said)
     else if (!ended) ask()
-  })()
+  })().catch((e: Error) => exit(-1, e.message))
   c.start()
   return {
     // typed here: the terminal takes this client's size

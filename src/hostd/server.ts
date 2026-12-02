@@ -585,13 +585,20 @@ export async function startServer(
     s.data.term = term
     queueMicrotask(async () => {
       gone(s)
-      for await (const b of term.stdout) {
+      const err = new Response(term.stderr).text()
+      const put = (b: Uint8Array) => {
         s.data.out.push(b)
         s.data.outBytes += b.length
         flush(s)
+      }
+      for await (const b of term.stdout) {
+        put(b)
         while (s.data.outBytes > TERM_OUT && s.readyState > 0) await Bun.sleep(20)
         if (s.readyState <= 0) break
       }
+      // why it died: a line of no block, which term-control.ts keeps
+      const why = (await Promise.race([err, Bun.sleep(500).then(() => '')])).trim()
+      if (why) put(new TextEncoder().encode(`\n${why.split('\n').at(-1)}\n`))
       while (s.data.outBytes && s.readyState > 0) await Bun.sleep(20)
       s.end()
     })
@@ -1463,8 +1470,9 @@ export async function startServer(
     }),
     'term.attach': (p, s) => {
       const w = db.workspaces().find((x) => x.id === p.workspace && !x.archivedAt)
-      if (!w) throw new Error(`no workspace ${p.workspace}`)
-      termPipe(s, termProcess(w.dir, p))
+      // one that runs is attached whatever became of its workspace, and tmux says if it is gone
+      if (p.open && !w) throw new Error(`no workspace ${p.workspace}`)
+      termPipe(s, termProcess(p, w?.dir))
       return {}
     },
     'term.kill': (p) => {
@@ -1821,7 +1829,11 @@ export async function startServer(
         if (!str.includes('\n')) return void (s.data.buf += str) // a big line (images) comes in many chunks: split once
         const lines = (s.data.buf + str).split('\n')
         s.data.buf = lines.pop()!
-        for (const l of lines) if (l.trim()) handle(s, l)
+        for (const [i, l] of lines.entries()) {
+          if (l.trim()) handle(s, l)
+          // a terminal's connection now: nothing may follow its request before the answer
+          if (s.data.term) return void ((i < lines.length - 1 || s.data.buf) && drop(s))
+        }
       },
       drain: flush,
       close: (s) => (gone(s), s.data.term?.kill()),

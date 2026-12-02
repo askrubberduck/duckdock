@@ -1,5 +1,7 @@
 // host.terms, term.kill: the terminals of the host's workspaces. duckdock's own tmux server (src/tmux.ts) is their
 // record: a session is named after its workspace and number, so the list outlives hostd and every client.
+import { homedir } from 'node:os'
+
 import { HostError, type Params, type WorkspaceId, type WorkspaceTerm } from '../protocol.ts'
 import { noTerms, SHELL, termName, termOf, tmuxAttach, tmuxControl, tmuxKill, tmuxList, tmuxNew } from '../tmux.ts'
 import { runFile } from './proc.ts'
@@ -47,14 +49,15 @@ export async function termKill(p: Params<'term.kill'>) {
 
 // The first terminal's start makes tmux's server, with its environment for all later ones: the login's, not hostd's own.
 const KEEP = /^(HOME|USER|LOGNAME|SHELL|PATH|LANG|LC_\w+|TMPDIR|TMUX_TMPDIR|XDG_\w+|SSH_AUTH_SOCK)$/
-export function termProcess(dir: string, p: Params<'term.attach'>) {
+// dir: the workspace's, for one it starts. Attached alone it needs none: its terminal outlives the folder.
+export function termProcess(p: Params<'term.attach'>, dir = '') {
   const argv = tmuxNew(termName(p.workspace, p.n), dir)
   return Bun.spawn(tmuxControl(p.open ? argv : tmuxAttach(argv)!), {
-    cwd: dir,
+    cwd: homedir(),
     env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => KEEP.test(k))), TERM: 'xterm-256color' },
     stdin: 'pipe',
     stdout: 'pipe',
-    stderr: 'ignore',
+    stderr: 'pipe',
   })
 }
 export function termWrite(p: ReturnType<typeof termProcess>, b: Uint8Array) {
