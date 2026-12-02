@@ -2,7 +2,7 @@
 // else <home>/kits), its kits.json (the hosts each kit is on, the execs the human approved) and .approved/<name>.ddkit,
 // the version hosts get. A version whose exec is '' or approved goes there at once; another waits for kit.approve.
 // A file is read once per change (mtime, size); one that does not read as a kit is listed by none. Only kit.approve
-// approves: put (an import, a pack) never does.
+// approves: put (an import, a pack) never does. A version an agent made (save) waits for it even if it runs nothing.
 import {
   closeSync,
   existsSync,
@@ -26,6 +26,7 @@ import {
   showKit,
   execView,
   type Kit,
+  type KitFiles,
   kitOf,
   kitParts,
   kitTools,
@@ -45,7 +46,13 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 
-type Assign = { hosts: Record<string, KitHosts>; approved?: Record<string, string[]>; pending?: string; own?: string[] }
+type Assign = {
+  hosts: Record<string, KitHosts>
+  approved?: Record<string, string[]>
+  held?: Record<string, string[]>
+  pending?: string
+  own?: string[]
+}
 
 export function createKitLibrary(o: {
   dir: () => string
@@ -96,7 +103,7 @@ export function createKitLibrary(o: {
     try {
       j = JSON.parse(text)
     } catch {
-      throw new Error(`${f} is not valid JSON; fix or remove it`)
+      throw new Error(`${f} is not valid JSON; fix it`)
     }
     return parse(kitsJson, j, f)
   }
@@ -129,7 +136,17 @@ export function createKitLibrary(o: {
     if (from) throw new Error(`the kit library waits for its copy from ${from}; wait for it, or start again here`)
   }
   const readyAt = (name: string) => readAt(name, ready(name))
-  const ok = (a: Assign, k: Kit) => !k.exec || !!a.approved?.[k.manifest.name]?.includes(k.exec)
+  // A version an agent made, or one made from it: held till the human approves that very version (approve takes it out).
+  const held = (a: Assign, k: Kit | null) => !!k && !!a.held?.[k.manifest.name]?.includes(k.version)
+  const key = (a: Assign, k: Kit) => (held(a, k) ? k.version : k.exec) // what kit.approve takes
+  const ok = (a: Assign, k: Kit) => !held(a, k) && (!k.exec || !!a.approved?.[k.manifest.name]?.includes(k.exec))
+  // Before its file is written: a cut save leaves a hold, never a version that goes by itself. The ready one needs none.
+  const hold = (k: Kit) => {
+    const a = readAssign(),
+      n = k.manifest.name
+    if (readyAt(n)?.version === k.version) return
+    writeAssign({ ...a, held: { ...a.held, [n]: [...new Set([...(a.held?.[n] ?? []), k.version])] } })
+  }
   // The folder's version into .approved when it may go.
   // One read: the bytes checked are the bytes copied (a sync tool may replace the file between two).
   const promote = (name: string, a: Assign) => {
@@ -184,6 +201,30 @@ export function createKitLibrary(o: {
 
   return {
     notPending,
+    // A client lists the library on the kits' source alone, so a host without the folder is not one (kit-agent.ts).
+    here: () => existsSync(o.dir()),
+    kit: kitAt,
+    // An agent's version (kit.agent_save): base null makes a kit, else it replaces that version. Held, never promoted.
+    save: (files: KitFiles, name: string, base: string | null) => {
+      notPending()
+      const a = readAssign(),
+        k = kitAt(name)
+      if (base === null) {
+        if (existsSync(file(name)) || existsSync(ready(name)) || a.hosts[name] !== undefined)
+          throw new Error(`a kit ${name} is there already: read it, and save with its version as base`)
+      } else if (!k) throw new Error(`no kit ${name} in ${dir()}`)
+      else if (k.version !== base) throw new HostError('stale', `${name} changed since you read it; read it again`)
+      const bytes = encodeKit(files),
+        kit = readKit(bytes) // the whole contract: its limits and letter case too
+      if (kit.manifest.name !== name) throw new Error(`kit.toml names ${kit.manifest.name}, not ${name}`)
+      const found = scanKit(kit.files, o.secrets())
+      if (found.length)
+        throw new Error(`what looks like a key is in the kit: ${found.slice(0, 5).join(', ')}; take it out`)
+      hold(kit)
+      writeAtomic(file(name), bytes)
+      o.changed()
+      return view(name, kitAt(name), readAssign())
+    },
     list: () => {
       const a = readAssign()
       const all = new Set([...names(), ...Object.keys(a.hosts)])
@@ -272,7 +313,7 @@ export function createKitLibrary(o: {
       return {
         name: p.name,
         from: r && execView(r),
-        to: execView(k),
+        to: { ...execView(k), exec: key(readAssign(), k) },
         files: {
           added: [...now.keys()].filter((f) => !was.has(f)),
           removed: [...was.keys()].filter((f) => !now.has(f)),
@@ -284,9 +325,10 @@ export function createKitLibrary(o: {
       notPending()
       const k = kitAt(p.name)
       if (!k) throw new Error(`no kit ${p.name} in ${dir()}`)
-      if (k.exec !== p.exec) throw new HostError('stale', `${p.name} changed since it was shown; look again`)
       const a = readAssign()
-      a.approved = { ...a.approved, [p.name]: [...new Set([...(a.approved?.[p.name] ?? []), p.exec])] }
+      if (key(a, k) !== p.exec) throw new HostError('stale', `${p.name} changed since it was shown; look again`)
+      if (k.exec) a.approved = { ...a.approved, [p.name]: [...new Set([...(a.approved?.[p.name] ?? []), k.exec])] }
+      if (held(a, k)) a.held = { ...a.held, [p.name]: a.held![p.name]!.filter((v) => v !== k.version) }
       writeAssign(a)
       promote(p.name, a)
       o.changed()
@@ -297,6 +339,8 @@ export function createKitLibrary(o: {
       notPending()
       let bytes: Uint8Array = p.dry ? readFileSync(o.path(p.token)) : o.take(p.token)
       let kit = readKit(bytes)
+      const b4 = readAssign(),
+        agents = held(b4, kit) || !!b4.held?.[p.as ?? kit.manifest.name]?.length // from an agent's version, or a kit with one not approved
       if (p.as && p.as !== kit.manifest.name) kit = kitOf(renamed(kit.files, p.as))
       if (p.as && kit.manifest.name !== p.as) throw new Error(`kit.toml's name could not be changed to ${p.as}`)
       // as: beside the kit of the same name, never over another
@@ -315,9 +359,11 @@ export function createKitLibrary(o: {
           ...view(name, kit, readAssign()),
           version: kit.version,
           exec: kit.exec,
+          ...(agents && readyAt(name)?.version !== kit.version && { approve: true as const }),
           ...(found.length && { warnings: found }),
           ...(was && { replaces: was }),
         }
+      if (agents) hold(kit)
       writeAtomic(file(name), bytes)
       const a = readAssign()
       if (p.own !== undefined) a.own = mine(a, name, p.own)
@@ -354,6 +400,8 @@ export function createKitLibrary(o: {
       const found = scanKit(kit.files, o.secrets())
       if (found.length)
         throw new Error(`what looks like a key is in the kit: ${found.slice(0, 5).join(', ')}; take it out`)
+      const was = readAssign()
+      if ([k, ...(p.take ?? []).map((t) => kitAt(t.kit))].some((x) => held(was, x))) hold(kit)
       writeAtomic(file(p.name), encodeKit(kit.files))
       for (const t of merge) o.take(t)
       const a = readAssign()
@@ -377,6 +425,7 @@ export function createKitLibrary(o: {
       const a = readAssign()
       delete a.hosts[p.name]
       delete a.approved?.[p.name]
+      delete a.held?.[p.name]
       a.own = mine(a, p.name, false)
       writeAssign(a)
       rmSync(file(p.name), { force: true })

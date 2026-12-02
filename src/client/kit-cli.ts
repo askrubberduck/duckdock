@@ -78,7 +78,7 @@ export async function main(argv: string[]) {
       `for every host of the kit: ${hostsOf === 'all' ? 'all hosts, new ones too' : (hostsOf ?? []).join(', ') || 'none yet'}`,
     )
     console.log(reviewText(r))
-    if (!r.to.exec) fail(`${arg} runs nothing: no approval needed`)
+    if (!r.to.exec) fail(`${arg} needs no approval`)
     process.stdout.write(`approve ${shortVersion(r.to.version)}? [y/N] `)
     const answer = (
       await new Promise<string>(

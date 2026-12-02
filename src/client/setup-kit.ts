@@ -163,6 +163,7 @@ const present = (i: SetupId) => {
   return c ? `command -v ${c} >/dev/null || ` : ''
 }
 
+const MADE = '# duckdock setup kit'
 // install.sh's line that sets KitScript.step (hostd/kit-run.ts reads it and keeps it out of the log).
 const step = (i: SetupId) => `echo "@@duckdock step ${i}"`
 
@@ -310,7 +311,7 @@ export function setupKit(sel: SetupSelection, name: string): SetupKit {
   ])
   const setupSh = setups.flatMap((i) => [step(i), ...setupLines(commands[i]!.setup).map((l) => `${l} || fail=1`)])
   const install = [
-    '# duckdock setup kit: what [tools] cannot install by one name on each host',
+    `${MADE}: what [tools] cannot install by one name on each host`,
     `# installs: ${[...pms, ...scripts].join(' ')}`, // setupIn reads them back
     'PATH=$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$HOME/.opencode/bin:$PATH',
     'fail=0',
@@ -332,3 +333,33 @@ export function setupKit(sel: SetupSelection, name: string): SetupKit {
   ].join('\n')
   return { items, why, manifest, install }
 }
+
+type Tool = { name: string }
+// The kit's [tools] with the draft's items: an entry of no setup item stays, one whose items are all picked stays, the
+// rest go; the picks no entry covers come as setupKit makes them.
+// An item with its own install leaves [tools].
+export function toolsWith(was: KitManifest['tools'], items: SetupId[], name: string, commands: SetupCmds) {
+  const picked = new Set(items),
+    covered = new Set<SetupId>()
+  const keep = <E extends Tool>(k: 'pkg' | 'npm' | 'bin', l: E[] = []) =>
+    l.filter((e) => {
+      const ids = setupIn({ [k]: [e.name] })
+      if (ids.some((i) => !picked.has(i) || commands[i]?.install)) return false
+      ids.forEach((i) => covered.add(i))
+      return true
+    })
+  const pkg = keep('pkg', was?.pkg),
+    npm = keep('npm', was?.npm),
+    bin = keep('bin', was?.bin)
+  const sk = setupKit({ items, lib: true, commands }, name)
+  const add = <E extends Tool>(k: 'pkg' | 'npm', l: E[], more: E[] = []) => [
+    ...l,
+    ...more.filter((e) => !setupIn({ [k]: [e.name] }).every((i) => covered.has(i))),
+  ]
+  const p = add('pkg', pkg, sk.manifest.tools?.pkg),
+    n = add('npm', npm, sk.manifest.tools?.npm)
+  const tools = { ...(p.length && { pkg: p }), ...(n.length && { npm: n }), ...(bin.length && { bin }) }
+  return { tools, install: sk.install, commands: sk.manifest.commands ?? {} }
+}
+// An install.sh as setupKit writes it, not one written by hand.
+export const madeInstall = (sh: string) => sh.startsWith(MADE)

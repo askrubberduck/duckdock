@@ -360,7 +360,7 @@ function usePrepRun(
           })
           halt()
           // the editor's skills and parts: captured where they were read, then one edit of the kit just put
-          await saveDraft(
+          const saved = await saveDraft(
             call,
             src,
             { name: k.name, agents: d.agents, ...(d.desc.trim() && { description: d.desc.trim() }) },
@@ -370,6 +370,8 @@ function usePrepRun(
           halt()
           const r = await call(src, 'kit.review', { name: k.name })
           halt()
+          // what this saved, never another's version that came meanwhile
+          if (r.to.version !== (saved ?? k).version) throw new Error(t('prep.kit.changed'))
           await call(src, 'kit.approve', { name: k.name, exec: r.to.exec })
           // kit-sync places it, then hostd installs its tools and runs install.sh
           const want = { version: r.to.version, script: f.install !== null }

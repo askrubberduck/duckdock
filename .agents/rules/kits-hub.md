@@ -24,6 +24,8 @@ paths:
   wrote. Never remove it.
 - What a version can run is its `exec` (`execOf`). For install.sh, MCP or frontmatter hooks it is the whole version.
   For tools alone it is their hash. Only `kit.approve` approves one, never a pack, capture, import or edit.
+- An agent's version (`kit.agent_save`, `src/hostd/kit-agent.ts`) waits for `kit.approve` of that very version, even
+  if it runs nothing (`held` in kits.json). An edit of it, a put over it or of its copy, or one that takes from it, waits too.
 - `kit.edit` builds a version from the one that the editor showed (`editKit`, `src/kit.ts`). Refuse it when a
   newer version is there.
 - `src/client/kit-edit.ts` owns the editor's draft, its parts as listed and its save. The app's and the TUI's editors

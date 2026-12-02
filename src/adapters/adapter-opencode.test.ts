@@ -432,6 +432,8 @@ test('opencode rules and replies', () => {
     'duckdock_artifact_publish:allow',
     'duckdock_artifact_threads:allow',
     'duckdock_artifact_reply:allow',
+    'duckdock_kit_list:allow',
+    'duckdock_kit_read:allow',
     'subagent:deny',
   ])
   // read-only (a subchat): what ask would ask is denied, bypass too

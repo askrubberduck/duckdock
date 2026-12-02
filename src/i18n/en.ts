@@ -419,6 +419,7 @@ export const en = {
   'ap.denyStopTip': 'Denies this request and stops the turn: the agent does not go on',
   'ap.tool': 'Allow {tool}?',
   'ap.sessionStart': 'Start a chat on this ticket?',
+  'ap.kitSave': 'Save this kit to your library? It goes to a host only after you approve it on the Kits page.',
   'ap.factoryEnqueue': 'Put this ticket on the factory line? It waits at the gate for your go.',
   'ap.ticketEdit': 'Edit this ticket? Nothing is written if it changed in the tracker since this question.',
   'ap.ticketBody': '{key} description',
@@ -588,6 +589,7 @@ export const en = {
   'prep.kit.for': 'needed for: {list}',
   'prep.kit.from': 'from {kit}',
   'prep.kit.needsClaude': 'Needs claude. Tick claude to install floorplan.',
+  'prep.kit.changed': 'The kit changed meanwhile. Look again on the Kits page.',
   'prep.kit.approveNote': '"Prepare and add" approves this kit. Its script runs only after the approval.',
   'prep.grp.req': 'Required',
   'prep.grp.agents': 'Agents',
@@ -4171,7 +4173,7 @@ export const en = {
   'kits.takeGone': 'Remove it',
   'kits.hostsHint':
     'All: new hosts too. Chosen: Place on and Remove from pick them. A host off line catches up when it connects.',
-  'kits.waits': '{name} {v} waits for approval: it installs programs or runs a script.',
+  'kits.waits': '{name} {v} waits for approval: it installs programs, runs a script, or an agent made it.',
   'kits.execHint':
     'The kit installs programs, runs a script or has hooks: each new version of that part waits for your approval.',
   'kits.rerun': 'Run again',

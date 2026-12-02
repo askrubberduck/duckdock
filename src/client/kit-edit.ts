@@ -9,13 +9,14 @@ import { download, uploaded } from './attach.ts'
 import {
   installLine,
   type KitPlugin,
+  madeInstall,
   SETUP_ITEMS,
   type SetupCmd,
   type SetupCmds,
   type SetupId,
   setupIn,
-  setupKit,
   setupLine,
+  toolsWith,
 } from './setup-kit.ts'
 
 // The hosts a capture may come from: connected, no hub's member (its hub is the source).
@@ -335,35 +336,8 @@ async function relay(call: Call, src: string, name: string, c: Capture, head: He
   return (await uploaded(call, src, { files: [{ name: 'kit', data }] })).files![0]!.token
 }
 
-type Tool = { name: string }
-// The kit's [tools] with the draft's items: an entry of no setup item stays, one whose items are all picked stays, the
-// rest go; the picks no entry covers come as setupKit makes them.
-// An item with its own install leaves [tools].
-function toolsWith(was: KitShow['manifest']['tools'], items: SetupId[], name: string, commands: SetupCmds) {
-  const picked = new Set(items),
-    covered = new Set<SetupId>()
-  const keep = <E extends Tool>(k: 'pkg' | 'npm' | 'bin', l: E[] = []) =>
-    l.filter((e) => {
-      const ids = setupIn({ [k]: [e.name] })
-      if (ids.some((i) => !picked.has(i) || commands[i]?.install)) return false
-      ids.forEach((i) => covered.add(i))
-      return true
-    })
-  const pkg = keep('pkg', was?.pkg),
-    npm = keep('npm', was?.npm),
-    bin = keep('bin', was?.bin)
-  const sk = setupKit({ items, lib: true, commands }, name)
-  const add = <E extends Tool>(k: 'pkg' | 'npm', l: E[], more: E[] = []) => [
-    ...l,
-    ...more.filter((e) => !setupIn({ [k]: [e.name] }).every((i) => covered.has(i))),
-  ]
-  const p = add('pkg', pkg, sk.manifest.tools?.pkg),
-    n = add('npm', npm, sk.manifest.tools?.npm)
-  const tools = { ...(p.length && { pkg: p }), ...(n.length && { npm: n }), ...(bin.length && { bin }) }
-  return { tools, install: sk.install, commands: sk.manifest.commands ?? {} }
-}
 // install.sh written by hand (not setupKit's): a save keeps it, so a tool that needs it cannot be picked.
-export const ownInstall = (d: KitDraft) => !!d.was.install && !d.was.install.startsWith('# duckdock setup kit')
+export const ownInstall = (d: KitDraft) => !!d.was.install && !madeInstall(d.was.install)
 const sameSet = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x) => b.includes(x))
 const sameCmds = (a: KitShow['manifest']['commands'] = {}, b: KitShow['manifest']['commands'] = {}) =>
   sameSet(Object.keys(a), Object.keys(b))

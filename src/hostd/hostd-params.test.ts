@@ -23,6 +23,8 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'artifact.publish': [{ token, path: 'a.md', url: 'https://' }, 'url must be an https URL of up to 2000 characters'],
   'artifact.threads_of': [{ token, path: 1 }, 'path must be a string'],
   'artifact.reply': [{ token, thread: '' }, 'thread must be 1 to 64 characters'],
+  'kit.agent_read': [{ token, name: '../x' }, 'name must be lower case letters'],
+  'kit.agent_save': [{ token, name: 'a', folder: 'a', base: 'x' }, 'base must be a sha256 in hex'],
   'factory.submit': [{ token, key: '../x' }, 'key must be a ticket key, like ENG-123'],
   'tracker.call': [{ token, op: 'get', args: 1 }, 'args must be a table'],
   'mcp.relay': [
@@ -48,7 +50,7 @@ test('every agent method refuses malformed params by path, before its handler', 
   const c = await client((await start(await temp())).path)
   for (const m of AGENT_METHODS) {
     await expect(c.call(m, { token: 5 })).rejects.toThrow(/^token must be a string$/)
-    if (m === 'session.peers' || m === 'session.review_read') continue // a token alone
+    if (m === 'session.peers' || m === 'session.review_read' || m === 'kit.agent_list') continue // a token alone
     const [params, message] = bad[m] ?? [{}, `no case for ${m}`]
     await expect(c.call(m, params)).rejects.toThrow(message)
   }

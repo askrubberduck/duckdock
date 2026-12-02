@@ -371,6 +371,15 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       changed(host, true)
       return view(l, p.name)
     },
+    'kit.agent_list': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'kit.agent_read': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'kit.agent_save': () => {
+      throw new Error('no agents in mock mode')
+    },
     'kit.capturable': () => ({
       dir: '/home/me/.claude',
       skills: ['review'],
