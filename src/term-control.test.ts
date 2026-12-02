@@ -84,7 +84,10 @@ test.skipIf(!Bun.which('tmux'))(
     const b = open(tmuxAttach(argv2)!, 'mac')
     await has(b, 'FULL')
     expect(b.text).toContain('\x1b[?1049h')
-    b.term.input('\x03exit\r')
+    const at = b.text.length
+    b.term.input('\x03')
+    await until(() => b.text.slice(at).includes('$'), 8000, 'the prompt') // a Ctrl+C drops what is typed right after it
+    b.term.input('exit\r')
     await until(() => b.code !== undefined, 8000, 'its exit')
   },
   30_000,
