@@ -68,7 +68,7 @@ export function PrHead({
       )}
       <button
         className="sm pr-num"
-        title={pr.title}
+        title={`${pr.title} · ${t('pr.openPr')}`}
         onClick={() => acts.openPr(pr.number)}
       >
         #{pr.number}

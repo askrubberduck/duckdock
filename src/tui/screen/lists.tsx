@@ -176,7 +176,7 @@ export function changesView(m: ChangesViewModel) {
     tabbed = false
   const sum = (k: 'added' | 'removed') => files?.reduce((n, f) => n + f[k], 0) ?? 0
   const changesNote =
-    (files?.length ? `${tn('diff.files', files.length)} +${sum('added')} −${sum('removed')} · ` : '')
+    (files?.length ? `${tn('count.files', files.length)} +${sum('added')} −${sum('removed')} · ` : '')
     + (diffPick === ''
       ? t('tui.diffBranch') + vs
       : diffPick === 'u'

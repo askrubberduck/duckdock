@@ -110,7 +110,7 @@ test("the panel's Artifacts tab lists the published document; its transcript car
     )
   const open = file()
   expect(open).toContain('How the logger works and where to call it.')
-  expect(open).toContain('Original [Open file in editor]')
+  expect(open).toContain('Original [Open in VS Code]')
   // step 4: Comment with a chat to send it to (main.tsx artComment), none without one
   expect(open).not.toContain('Comment')
   expect(file({ session: asSessionId('a3f9'), reply: async () => true })).toContain('Comment')

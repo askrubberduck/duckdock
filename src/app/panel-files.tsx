@@ -95,6 +95,7 @@ function TreeView({
               <div
                 key={name}
                 className="row file"
+                title={path}
                 role="button"
                 tabIndex={0}
                 onClick={() => open(path)}

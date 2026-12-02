@@ -46,7 +46,7 @@ export function PrBadge({ pr }: { pr: PullRequest }) {
   )
 }
 
-// The one main action on a PR, and what blocks it: Ready for review (a draft of this repo), Squash and merge (open;
+// The one main action on a PR, and what blocks it: Ready for review (a draft of this repo), Merge (open;
 // why: it is disabled; blocked: GitHub's BLOCKED or BEHIND, gh.ts), Archive (merged, and the PR is this worktree's own,
 // never another branch's shown in a tab).
 type PrMain = {
@@ -92,7 +92,7 @@ export function PrAction({
   acts: Pick<PrActs, 'ready' | 'merge' | 'archive'>
 }) {
   if (!m.act) return null
-  const full = m.act === 'ready' ? undefined : t(m.act === 'archive' ? 'pr.merged' : 'pr.squash')
+  const full = m.act === 'ready' ? undefined : m.act === 'archive' ? t('pr.merged') : t('pr.squash', { base: pr.base })
   return (
     <button
       className={`sm${m.act === 'merge' && !m.why && sum !== 'pending' ? ' go' : ''}`}
@@ -176,7 +176,7 @@ export function StackMap({
             tabIndex={0}
             aria-current={p.number === pr.number || undefined}
             className={`row stack-row${p.number === pr.number ? ' sel' : ''}`}
-            title={t('pr.openTab')}
+            title={t('pr.openPr')}
             onClick={() => acts.openPr(p.number)}
             onKeyDown={(e) =>
               e.target === e.currentTarget
@@ -284,7 +284,7 @@ export function usePrView(
   return [v, err, () => setFresh((n) => n + 1)] as const
 }
 
-// Ready for review, Squash and merge (the panel's and the Work board's): asked first, then a toast and done().
+// Ready for review, Merge (the panel's and the Work board's): asked first, then a toast and done().
 export const prAct = (
   op: 'ready' | 'merge',
   call: Client['call'],
@@ -305,7 +305,7 @@ export const prAct = (
         },
         false,
       )
-    : confirm(t('pr.squashConfirm', { n: pr.number, title: pr.title, base: pr.base }), t('pr.squash'), async () => {
+    : confirm(t('pr.squashConfirm', { n: pr.number, title: pr.title, base: pr.base }), t('pr.mergeBtn'), async () => {
         await call(host, 'pr.merge', { project, number: pr.number })
         notify(t('pr.squashDone', { n: pr.number }), 'ok')
         await done()

@@ -9,7 +9,9 @@ import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import { type Artifact, type SessionId, byteType, type FileContent, type Workspace } from '../protocol.ts'
 import type { Focus } from './diff.tsx'
+import { EDITORS } from './items/files.tsx'
 import { OriginalLink } from './markdown.tsx'
+import { prefs } from './prefs.ts'
 import { ReplyBox, type QuoteActs, SelPop } from './sel-pop.tsx'
 import { isRemote } from './tauri.ts'
 import { type ThreadActs, Threads } from './threads.tsx'
@@ -155,7 +157,11 @@ export function FileView({
         {!isRemote && ( // the Mac's editor
           <IconButton
             icon="arrowUpRight"
-            label={t('panel.openTip')}
+            label={
+              prefs().editor === 'custom'
+                ? t('menu.openEditor')
+                : t('bar.openIn', { editor: EDITORS[prefs().editor]() })
+            }
             disabled={!file} // its real path comes with the read
             onClick={() => editor(path, file?.real)}
           />

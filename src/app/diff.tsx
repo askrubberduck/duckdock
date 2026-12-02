@@ -49,15 +49,9 @@ export const NO_THREADS: LineThread[] = []
 
 // The line threads of one CodeView: each thread a card on its lines, and the open comment box under its lines. on: a
 // file's threads. marks: a file's annotations by range (each view puts a range on its line). render: an annotation's
-// card or box. send: the box's button name. focus: a card that opens to edit, once for each n.
+// card or box. focus: a card that opens to edit, once for each n.
 export type Focus = { id: string; n: number } | null
-export function lineThreads(
-  threads: LineThread[],
-  box: Box | null,
-  acts: RefObject<Acts>,
-  send?: string,
-  focus?: Focus,
-) {
+export function lineThreads(threads: LineThread[], box: Box | null, acts: RefObject<Acts>, focus?: Focus) {
   const on = (path: string) => threads.filter((th) => th.path === path)
   return {
     on,
@@ -75,7 +69,6 @@ export function lineThreads(
               path={path}
               range={box.range}
               acts={acts}
-              send={send}
             />
           )
         )
@@ -175,7 +168,7 @@ export default function ChangesView({
     close: () => setBox(null),
     submit: (b, text) => (comment?.(b.path, b.range, text), setBox(null)),
   }
-  const lines = lineThreads(threads, box, acts, undefined, focus)
+  const lines = lineThreads(threads, box, acts, focus)
   const { files, order } = c
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files])
   // A file's diff keeps its object while its patch and the diff's trees stay: CodeView holds an expanded file's whole
@@ -300,7 +293,7 @@ export default function ChangesView({
         <BaseChip c={c} />
         {c.res && files.length > 0 && (
           <span className="dim small">
-            {tn('diff.files', files.length)} <span className="add">+{c.sum('added')}</span>{' '}
+            {tn('count.files', files.length)} <span className="add">+{c.sum('added')}</span>{' '}
             <span className="del">−{c.sum('removed')}</span>
           </span>
         )}
@@ -361,18 +354,8 @@ export default function ChangesView({
   )
 }
 
-// The comment box under the lines: Esc cancels, ⌘/Ctrl+Enter comments (send: the button's name, the diff's Comment).
-function CommentBox({
-  path,
-  range,
-  acts,
-  send,
-}: {
-  path: string
-  range: LineRange
-  acts: RefObject<Acts>
-  send?: string
-}) {
+// The comment box under the lines: Esc cancels, ⌘/Ctrl+Enter comments.
+function CommentBox({ path, range, acts }: { path: string; range: LineRange; acts: RefObject<Acts> }) {
   const [text, setText] = useState('')
   const ref = useRef<HTMLTextAreaElement>(null)
   // after the gutter click is done with the focus (autoFocus loses it to the diff)
@@ -413,7 +396,7 @@ function CommentBox({
           disabled={!text.trim()}
           onClick={submit}
         >
-          {send ?? t('diff.comment')} <kbd>{MOD}↵</kbd>
+          {t('file.toChat')} <kbd>{MOD}↵</kbd>
         </button>
       </div>
     </div>

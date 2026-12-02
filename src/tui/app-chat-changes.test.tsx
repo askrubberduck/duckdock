@@ -6,16 +6,16 @@ import { fresh, onPr42 } from './app-harness.tsx'
 
 test("b in changes switches the diff's base among the app's, asking hostd for that diff; ] steps to what is not committed, then each of the branch's commits, newest first", async () => {
   const h = await onPr42('C-d') // the changes tab
-  await h.until('the branch diff', (s) => s.includes('2 files changed +8 −1 · diff · branch · ↑1'))
+  await h.until('the branch diff', (s) => s.includes('2 files +8 −1 · diff · branch · ↑1'))
   await h.keys('b')
-  await h.until('the diff against the trunk', (s) => s.includes('2 files changed +8 −1 · diff · branch · vs main'))
+  await h.until('the diff against the trunk', (s) => s.includes('2 files +8 −1 · diff · branch · vs main'))
   await h.keys('b') // this PR's own branch: only what is not pushed, another diff asked
   await h.until(
     "the diff against the PR's head",
-    (s) => s.includes('1 file changed +2 −1 · diff · branch · vs #42') && /M README\.md\s+\+2 −1 │/.test(s),
+    (s) => s.includes('1 file +2 −1 · diff · branch · vs #42') && /M README\.md\s+\+2 −1 │/.test(s),
   )
   await h.keys('b')
-  await h.until("the workspace's own base again", (s) => s.includes('2 files changed +8 −1 · diff · branch · ↑1'))
+  await h.until("the workspace's own base again", (s) => s.includes('2 files +8 −1 · diff · branch · ↑1'))
   await h.keys(']')
   await h.until('the uncommitted diff', (s) => s.includes('· diff · uncommitted'))
   await h.keys(']')
@@ -56,7 +56,7 @@ test('changes: a main-view tab with the file list and the stacked diff; t tree, 
   await h.keys('j') // log.ts, before the turn writes
   s = await h.until(
     'the file the turn wrote, while it still runs',
-    (s) => /│ A notes\.md\s+\+1 −0 │/.test(s) && s.includes('3 files changed +9 −1'),
+    (s) => /│ A notes\.md\s+\+1 −0 │/.test(s) && s.includes('3 files +9 −1'),
   )
   expect(s).not.toContain('echo: write notes.md') // the turn has not ended (nor is its chat on screen)
   expect(s.indexOf('A notes.md')).toBeLessThan(s.indexOf('M app.ts')) // listed before the file picked
