@@ -1164,6 +1164,46 @@ test("browser profiles: per host (the default): a login and chat links on one ho
     expect(lines('browser.args')[0]).toBe(`--user-data-dir=${profile}`)
   })
 }, 60000)
+test('browser profiles: a bare browser asked for again shows its window, a blank tab when it cannot, never one more window', async () => {
+  const bin = join(dir, 'show')
+  mkdirSync(bin, { recursive: true })
+  const stub = (rc: number, also = '') =>
+    sh(bin, 'osascript', `for p; do :; done; echo "$p" >> "${dir}/shown"; ${also} exit ${rc}`)
+  const was = process.env.PATH
+  process.env.PATH = `${bin}:${was}`
+  try {
+    for (const profile of ['host', 'once'] as const)
+      await kept(async () => {
+        rmSync(join(dir, 'shown'), { force: true })
+        const b = fake(browser.exe, profile)
+        stub(0)
+        await hostBrowse('box', 'http://127.0.0.1:1/first', b)
+        await until(() => !!started('http://127.0.0.1:1/first'), 5000, 'browser')
+        const pid = started('http://127.0.0.1:1/first')![1]!
+        await hostBrowse('box', undefined, b)
+        expect(lines('shown')).toEqual([pid])
+        stub(1) // the human refused the Apple events
+        await hostBrowse('box', undefined, b)
+        await until(() => launches().length === 2, 5000, 'the tab') // the shown one started nothing
+        expect(launches()[1]).toEqual(['fwd', pid, 'about:blank'])
+        expect(lines('browser.args')).not.toContain('--new-window')
+        expect(lines('shown')).toEqual([pid, pid])
+        // the keeper and its browser go while its window is to show: a new keeper, never a start on the old port
+        stub(
+          1,
+          `k=$(ps -o ppid= -p $(cat "${dir}/tunnel.pid")); kill $k; while kill -0 $k 2>/dev/null; do sleep 0.1; done;`,
+        )
+        const old = proxyOf(pid)!
+        await hostBrowse('box', undefined, b)
+        await until(() => launches().length === 3, 5000, 'the new browser')
+        expect(launches()[2]![0]).toBe('start')
+        expect(launches()[2]![2]).not.toBe(old)
+        expect(lines('tunnels').length).toBe(2)
+      })
+  } finally {
+    process.env.PATH = was
+  }
+}, 60000)
 test('browser profiles: two links back to back on a kept profile, the second before the browser takes its lock: one keeper, both on its port', async () => {
   await kept(async () => {
     const b = fake(browser.exe, 'host')

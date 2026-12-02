@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { z } from 'zod'
 
 import { browserPrefs } from '../client-schema.ts'
+import { exitOf } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
 import { alive, commandOf } from './held.ts'
 import { readHostBrowser, type BrowserProfile } from './prefs.ts'
@@ -95,6 +96,30 @@ export const browserArgv = (exe: string, profile: string, port: number, url?: st
 // detached: a kept profile's browser outlives a closed terminal (SIGHUP), as its keeper does
 export const spawnBrowser = (argv: string[]) =>
   Bun.spawn(argv, { stdio: ['ignore', 'ignore', 'ignore'], env: process.env, detached: true })
+
+// A running browser's window brought forward (true), one made when all are closed: macOS alone (osascript). By pid:
+// another Chrome of the same app stays as it is. JXA's Application(pid) can't: it knows no reopen, and its activate
+// reaches another instance. reopen does not raise an open window, so NSRunningApplication does. false: no osascript,
+// the human refused the Apple events, or their prompt waits (killed: it must not hold the profile's queue).
+const SHOW = `ObjC.import('AppKit')
+function run([pid]) {
+  const to = $.NSAppleEventDescriptor.descriptorWithProcessIdentifier(Number(pid))
+  const [aevt, rapp] = [0x61657674, 0x72617070] // the reopen event's codes
+  const reopen = $.NSAppleEventDescriptor.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(aevt, rapp, to, -1, 0)
+  if (reopen.sendEventWithOptionsTimeoutError(3, 4, null).isNil()) throw new Error('reopen refused')
+  const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(pid))
+  if (!app.activateWithOptions(2)) throw new Error('not activated')
+}`
+export async function showBrowser(pid: number) {
+  const exe = Bun.which('osascript', { PATH: process.env.PATH ?? '' })
+  if (!exe) return false
+  const p = Bun.spawn([exe, '-l', 'JavaScript', '-e', SHOW, String(pid)], {
+    stdio: ['ignore', 'ignore', 'ignore'],
+    timeout: 5000,
+    killSignal: 'SIGKILL',
+  })
+  return (await exitOf(p)) === 0
+}
 
 // A browser still holding a kept profile (another client's, or one a client left on exit) gets a start on that
 // profile: Chromium hands it to the holder, onto the holder's proxy. Its SingletonLock (hostname-pid) names it; one

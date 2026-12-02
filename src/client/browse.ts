@@ -5,7 +5,15 @@ import type { Subprocess } from 'bun'
 import { exitOf } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
 import { keeperFile, keeperOf, startKeeper } from './browse-keeper.ts'
-import { browserArgv, browserProfile, findBrowser, holder, spawnBrowser, type HostBrowser } from './browser.ts'
+import {
+  browserArgv,
+  browserProfile,
+  findBrowser,
+  holder,
+  showBrowser,
+  spawnBrowser,
+  type HostBrowser,
+} from './browser.ts'
 import { alive, ending, logins, logUrl, stop } from './held.ts'
 
 // The holder stopped, then its keeper (true: either was there, tabs to restore): never the keeper first, a browser
@@ -70,11 +78,16 @@ export async function hostBrowse(
   await turn(dir, async () => {
     if (ending()) throw new Error(t('login.ending'))
     if (own && !own.wanted()) return // its login ended while it waited its turn
-    const h = holder(dir),
-      k = keeperOf(dir)
     // Its keeper for this host, and its browser on that port or still starting (no lock yet), or none in the keeper's
     // grace: a start there is handed to the holder, or becomes it. Either way through that keeper.
-    if (k?.host === host && (!h || h.port === k.port)) return hand(host, dir, k.port, browser.exe, url, log)
+    const running = () => {
+      const h = holder(dir),
+        k = keeperOf(dir)
+      return k?.host === host && (!h || h.port === k.port) ? { pid: h?.pid, port: k.port } : null
+    }
+    if (!url && (await show(host, running()?.pid, log))) return
+    const r = running() // read after the show: the browser and its keeper can go meanwhile
+    if (r) return hand(host, dir, r.port, browser.exe, url, log)
     const restore = await freeProfile(dir)
     if (ending()) throw new Error(t('login.ending')) // the client exited while the last browser closed
     await launch(host, keeperFile(dir), url, browser, restore, log, { procs: [] }, ending)
@@ -116,7 +129,15 @@ const onceKey = (host: string, browser: HostBrowser, own?: Own) =>
 export async function endBrowse(host: string, browser: HostBrowser, own: Own) {
   await browsing.get(onceKey(host, browser, own))?.close()
 }
-// A link to a running browser: a start on its profile, which Chromium hands to it.
+// A bare browser asked for again: the running one's window, none started.
+async function show(host: string, pid: number | undefined, log: (line: string) => void) {
+  const shown = !!pid && (await showBrowser(pid))
+  if (shown) log(`${host}: browse (no url) (shown)`)
+  else if (ending()) throw new Error(t('login.ending')) // the client exited meanwhile: no browser starts
+  return shown
+}
+// A link to a running browser: a start on its profile, which Chromium hands to it. No url: a blank tab, as a start with
+// none opens one more window. Sync: no await between the check that its keeper lives and the spawn.
 function hand(
   host: string,
   dir: string,
@@ -126,7 +147,7 @@ function hand(
   log: (line: string) => void,
 ) {
   log(`${host}: browse ${url ? logUrl(url) : '(no url)'} (open browser)`)
-  return spawnBrowser(browserArgv(exe, dir, port, url, host).filter((a) => a !== '--new-window'))
+  return spawnBrowser(browserArgv(exe, dir, port, url ?? 'about:blank', host).filter((a) => a !== '--new-window'))
 }
 // What a start holds: its keeper, its browsers, the profile and port they use.
 type Run = { keeper?: Subprocess; procs: Subprocess[]; profile: string; port: number }
@@ -174,7 +195,9 @@ function onceBrowse(
   return turn(key, async () => {
     if (ending()) throw new Error(t('login.ending'))
     if (own && !own.wanted()) return // its login ended while it waited its turn
-    const b = browsing.get(key)
+    const was = browsing.get(key)
+    if (!url && was?.live() && (await show(host, was.procs[0]?.pid, log))) return
+    const b = browsing.get(key) // read after the show: the browser and its keeper can go meanwhile
     if (b?.live()) return void b.procs.push(hand(host, b.profile, b.port, browser.exe, url, log))
     if (b) await b.close()
     await startBrowse(key, host, url, browser, log)
