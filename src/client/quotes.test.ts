@@ -52,3 +52,10 @@ test("a chip's own text that holds another chip's tag goes as typed", () => {
     b = { kind: 'quote' as const, n: 2, text: 'b' }
   expect(quotesOut({ chips: [b, a] }, '[Quote #1] [Quote #2]')).toBe('> see [Quote #2]\n\n> b\n\n')
 })
+
+test('a reply chip goes out as the old reply: its quote, then its text, read back as a quote and the text', () => {
+  const r = { kind: 'reply' as const, n: 1, quote: 'the line', text: 'why?', at: { seq: 7, from: 0, to: 8 } }
+  const sent = quotesOut({ chips: [r] }, `${chipTag(r)} and more`)
+  expect(sent).toBe('> the line\n\nwhy?\n\nand more')
+  expect(msgSegs(sent)).toEqual([{ kind: 'quote', text: 'the line' }, 'why?\n\nand more'])
+})

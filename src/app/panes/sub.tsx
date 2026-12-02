@@ -13,6 +13,7 @@ import type { ChatState } from '../hooks/use-chat.ts'
 import type { OpenSettings } from '../main.tsx'
 import { run, type Client, type Overlay, type Row } from '../modals.tsx'
 import { prefs, setPrefs } from '../prefs.ts'
+import type { QuoteActs } from '../sel-pop.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
 import { IconButton, Resizer } from '../ui/ui.tsx'
 import { type ChatBodyActions, type ChatBodyModel, chatBody } from './chat.tsx'
@@ -23,6 +24,7 @@ type SubChatModel = Pick<ComposerPaneModel, 'client' | 'overlay' | 'phone' | 'no
   input: RefObject<TextBox | null>
   state: ChatState // the subchat's useChat
   body: ChatBodyModel // the open chat's, the subchat's in its place
+  replyEdit: QuoteActs['editing'] // a reply chip of its composer, clicked: open to edit over its mark
 }
 type SubChatActions = Pick<ComposerPaneActions, 'setOverlay' | 'setNoted' | 'call'> & {
   acts: ChatActs // the subchat's chatActs
@@ -31,6 +33,7 @@ type SubChatActions = Pick<ComposerPaneActions, 'setOverlay' | 'setNoted' | 'cal
   settings: OpenSettings
   install: ToolActs['install']
   mcpLogin: ToolActs['mcpLogin']
+  endEdit: () => void // the edit saved
 }
 
 // The subchat's chat in the panel: the open chat's body and composer, of the subchat. No selection asks a subchat of
@@ -87,7 +90,13 @@ export function subChat(m: SubChatModel, a: SubChatActions) {
       planAct: acts.planAct,
       forkAt: acts.forkAt,
       openEvent: a.openEvent,
-      quote: { add: s.quotes.add, reply: acts.replyQuote },
+      quote: {
+        add: s.quotes.add,
+        reply: (quote, text, at) => s.quotes.reply({ quote, text, ...(at !== undefined && { at }) }),
+        pending: s.quotes.replies,
+        editing: m.replyEdit,
+        edit: (c, text) => (s.quotes.retext(c, text), a.endEdit()),
+      },
       setText: s.setText,
     },
   )

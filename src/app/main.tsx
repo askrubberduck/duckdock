@@ -485,7 +485,20 @@ function App({ client }: { client: Client }) {
   const drafts = useDraftThreads(quotes, draftFor, t('thread.you'))
   // A comment chip's click: its diff or file, scrolled to its card, the card open to edit (n: each click's own).
   const [focus, setFocus] = useState<Focus>(null)
+  // A reply chip's click: the chat, its mark, the field over it to edit (the open chat's composer only).
+  // k: the composer the chip is in, the chat's or the subchat's; a chat switch drops it.
+  const [replyEdit, setReplyEdit] = useState<(NonNullable<QuoteActs['editing']> & { k: string }) | null>(null)
+  useEffect(() => setReplyEdit(null), [draftFor])
   const goChip = (c: Chip) => {
+    if (c.kind === 'reply') {
+      const k = quotes.replies.includes(c)
+        ? draftFor
+        : subState.quotes.replies.includes(c)
+          ? subState.draftFor
+          : undefined
+      if (k === draftFor) setView('chat')
+      return void (k && setReplyEdit((e) => ({ c, n: (e?.n ?? 0) + 1, k })))
+    }
     if (c.kind !== 'comment') return
     if (c.file) openWsFile({ path: c.path }, true)
     else showChanges(c.path)
@@ -666,7 +679,6 @@ function App({ client }: { client: Client }) {
     histKey,
     send,
     queueAct,
-    replyQuote,
     chatSel,
     busy,
     nextWaiting,
@@ -1124,7 +1136,10 @@ function App({ client }: { client: Client }) {
     addHost,
     quote: {
       add: quotes.add,
-      reply: replyQuote,
+      reply: (quote, text, at) => quotes.reply({ quote, text, ...(at !== undefined && { at }) }),
+      pending: quotes.replies,
+      editing: replyEdit && replyEdit.k === draftFor && quotes.replies.includes(replyEdit.c) ? replyEdit : null, // a sent one: none
+      edit: (c, text) => (quotes.retext(c, text), setReplyEdit(null)),
       ...(cur && canSubchat(cur.session) && { sub: (q: string) => subAt(cur, undefined, q) }),
     },
     setText,
@@ -1136,6 +1151,10 @@ function App({ client }: { client: Client }) {
         row: sub.row,
         input: sub.input,
         state: subState,
+        replyEdit:
+          replyEdit && replyEdit.k === subState.draftFor && subState.quotes.replies.includes(replyEdit.c)
+            ? replyEdit
+            : null,
         body: chatBodyModel,
         client,
         overlay,
@@ -1148,6 +1167,7 @@ function App({ client }: { client: Client }) {
         acts: subActs,
         body: chatBodyActs,
         openEvent: (seq) => openEvent(seq, sub.row),
+        endEdit: () => setReplyEdit(null),
         setOverlay,
         setNoted,
         call,
@@ -1211,7 +1231,7 @@ function App({ client }: { client: Client }) {
     return {
       session: to,
       ...(open && { add: quotes.add }),
-      reply: (q, text) => replyQuote(q, text, { host, session: to }),
+      reply: (quote, text) => (quotes.reply({ quote, text }, key(host, to)), open || ok(t('chat.replyAdded'))),
     }
   }
   const changesAndTermsActs: ChangesAndTermsActions = {

@@ -350,6 +350,7 @@ export const en = {
   'queue.tuiKeys': '↑↓ pick  s send now  e edit  d delete  esc close',
   'queue.tuiKeysNoSteer': '↑↓ pick  e edit  d delete  esc close',
   'chat.addToChat': 'Add to chat',
+  'chat.replyAdded': "Reply added to that chat's message",
   'chat.reply': 'Reply',
   'chat.replyPh': 'Your answer to the quote',
   'chat.listening': 'The duck is listening. Say what to do.',

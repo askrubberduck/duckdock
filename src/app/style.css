@@ -2414,6 +2414,10 @@ html.phone .qm-hint:not(.important) {
   color: var(--fg);
 }
 /* A tag hostd reads (chip-text.tsx tagMarks): .tk's colour and underline, the text kept as typed */
+/* a reply waiting in the draft, its quote in the transcript (sel-pop.tsx) */
+::highlight(reply-pending) {
+  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
 .composer .chip-text::highlight(tag) {
   color: var(--accent-text);
   text-decoration: underline dotted color-mix(in srgb, var(--accent-text) 50%, transparent);
