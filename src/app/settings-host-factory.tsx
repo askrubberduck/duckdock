@@ -69,9 +69,9 @@ export const chip = (f: From, struck = false) => (
 )
 const rowId = (k: FacKey) => (k.scope ? `${k.path}@${k.scope}` : k.path)
 
-// init: the project picked when the page opens (a repository's Factory sub-page, the Factory screen's set-up). app: writes
+// init: the project picked when the page opens (a project's Factory tab, the Factory screen's set-up). app: writes
 // a patch to the app layer, which the top column then edits (h: the host read for the effective values). copy: a
-// repository's Factory sub-page, its copy init alone (no picker); with repo the project column writes the repository's
+// project's Factory tab, its copy init alone (no picker); with repo the project column writes the repository's
 // layer through it. dock: dock.json, the app layer and the repository's entry shown over the host's copy (a host a push
 // missed has the old one).
 export function FactoryPage({

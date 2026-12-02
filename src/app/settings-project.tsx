@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
-// Settings › a repository's copy on a host: its sub-pages (SUBS) over its trust, its layer's settings (LocalForm, one
-// draft for every sub-page: it stays mounted while they switch) and its removal; the trust icon the sidebar shows. A
-// copy with an origin edits its repository's layer (dock.json's repos, every host's) unless "on this host only" picks
-// its local layer; one without edits the local layer alone. Its Factory sub-page is the host's Factory page on this copy,
-// its project column that layer.
+// Settings › a project's copy on a host, in tabs (SUBS): Overview holds its trust and its removal, Git, Scripts and Chats
+// its layer's settings (LocalForm, one draft for every tab: it stays mounted while they switch); the trust icon the
+// sidebar shows. A copy with an origin edits its repository's layer (dock.json's repos, every host's) unless "on this
+// host only" picks its local layer; one without edits the local layer alone. Its Factory tab is the host's Factory page
+// on this copy, its project column that layer.
 import { useContext, useEffect, useRef, useState } from 'react'
 
 import { FACTORY_SETTINGS } from '../client/factory-keys.ts'
@@ -86,37 +86,55 @@ export function TrustIcon({ p, open }: { p: Project; open?: () => void }) {
   )
 }
 
-// A repo's sub-pages in the nav's order, each with its sections' ids: a deep link's sec opens the page that holds it.
+// A project page's tabs in their order, each with its sections' ids: a deep link's sec opens the tab that holds it.
 export const SUBS = {
-  git: ['remote', 'branchPrefix', 'baseBranch', 'autoArchive', 'deleteBranch', 'pushUpstream'],
-  env: ['variables'],
-  scripts: ['scripts', 'teardown', 'runMode', 'runScripts'],
-  actions: ['prompt'],
+  overview: ['trust', 'workspaces', 'danger'],
+  git: ['remote', 'baseBranch', 'branchPrefix', 'autoArchive', 'deleteBranch', 'pushUpstream', 'files'],
+  scripts: ['scripts', 'teardown', 'runMode', 'runScripts', 'variables'],
+  chats: [
+    'prompt',
+    'plan',
+    'style',
+    'layout',
+    'subchats',
+    'feed',
+    'artifactCopy',
+    'artifactDir',
+    'commentWake',
+    'views',
+  ],
   factory: ['factory-line', 'factory-classes', 'factory-queue', 'factory-decide', 'factory-pool', 'factory-roles'],
-  hosts: ['trust', 'workspaces', 'danger'],
-  misc: ['layout', 'subchats', 'feed', 'artifactCopy', 'artifactDir', 'commentWake', 'files', 'plan', 'style', 'views'],
 } as const
 export type Sub = keyof typeof SUBS
 // Factory only with its lab on.
 export const subOf = (sec?: string): Sub =>
   (Object.keys(SUBS) as Sub[]).find(
     (k) => (k !== 'factory' || lab('factory')) && (SUBS[k] as readonly string[]).includes(sec ?? ''),
-  ) ?? 'git'
+  ) ?? 'overview'
 
-// The keys each sub-page edits: the copy's local layer setting one opens that sub-page on "On <host> only".
+// The keys each tab edits: the copy's local layer setting one opens that tab on "On <host> only".
 const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
-  git: ['branchPrefix', 'baseBranch', 'autoArchiveOnMerge', 'deleteBranchOnArchive', 'pushUpstream'],
-  env: ['env'],
-  scripts: ['scripts'],
-  actions: ['prompt'],
+  git: ['branchPrefix', 'baseBranch', 'autoArchiveOnMerge', 'deleteBranchOnArchive', 'pushUpstream', 'files'],
+  scripts: ['scripts', 'env'],
+  chats: [
+    'prompt',
+    'plan',
+    'style',
+    'layout',
+    'subchats',
+    'feed',
+    'artifactCopy',
+    'artifactDir',
+    'commentWake',
+    'views',
+  ],
   factory: [...FACTORY_SETTINGS],
-  misc: ['layout', 'subchats', 'feed', 'artifactCopy', 'artifactDir', 'commentWake', 'files', 'plan', 'style', 'views'],
 }
 
 const TRUST = { none: '', trusted: 'ok', changed: 'err', untrusted: 'warn' } as const
 
-// A layer's settings (cur: the repo's or the local one), the sections of the open sub-page (one draft for all); Misc ends
-// with the effective result; Factory (FactoryPage saves at once) and Hosts have none: the Dirty footer stays. from:
+// A layer's settings (cur: the repo's or the local one), the sections of the open tab (one draft for all); Chats ends
+// with the effective result; Factory (FactoryPage saves at once) and Overview have none: the Dirty footer stays. from:
 // settings.get's, each row's source chip; note: where the layer is kept.
 export function LocalForm({
   sub,
@@ -127,7 +145,7 @@ export function LocalForm({
   host,
   toEnv,
   effective,
-  toMisc,
+  toChats,
   build,
   from,
   note = t('settings.project.localNote'),
@@ -143,7 +161,7 @@ export function LocalForm({
   host: string
   toEnv: () => void
   effective: unknown
-  toMisc?: () => void // the sub-page with the views, whose error blocks the save
+  toChats?: () => void // the tab with the views, whose error blocks the save
   build?: (name: string) => void
   from?: Record<string, SettingsLayer>
   note?: string
@@ -190,8 +208,9 @@ export function LocalForm({
   const chatsLayout = (layout || eff.layout || layoutOf(git)) === 'chats' // subchats nest only in the chats layout
   const [run, setRun] = useState(
     Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({
-      ...r, // its title too
+      ...r,
       name,
+      title: r.title ?? '',
       cwd: r.cwd ?? '',
       default: r.default, // a saved false stays, over a lower layer's true
     })),
@@ -259,20 +278,6 @@ export function LocalForm({
     <>
       {sub === 'git' && (
         <>
-          <Row
-            id="branchPrefix"
-            title={t('settings.project.branchPrefix')}
-            desc={t('settings.project.branchPrefixHint')}
-            mark={src('branchPrefix', true)}
-          >
-            <input
-              className="mono"
-              aria-label={t('settings.project.branchPrefix')}
-              value={f.branchPrefix}
-              onChange={(e) => s('branchPrefix')(e.target.value)}
-              placeholder="duckdock/"
-            />
-          </Row>
           {git && (
             <Row
               id="baseBranch"
@@ -299,6 +304,20 @@ export function LocalForm({
               </datalist>
             </Row>
           )}
+          <Row
+            id="branchPrefix"
+            title={t('settings.project.branchPrefix')}
+            desc={t('settings.project.branchPrefixHint')}
+            mark={src('branchPrefix', true)}
+          >
+            <input
+              className="mono"
+              aria-label={t('settings.project.branchPrefix')}
+              value={f.branchPrefix}
+              onChange={(e) => s('branchPrefix')(e.target.value)}
+              placeholder="duckdock/"
+            />
+          </Row>
           <Row
             id="autoArchive"
             title={t('settings.project.autoArchive')}
@@ -327,37 +346,21 @@ export function LocalForm({
               </Row>
             </>
           )}
+          <Row
+            id="files"
+            title={t('settings.project.files')}
+            desc={t('settings.project.filesHint')}
+            mark={src('files', true)}
+          >
+            <textarea
+              rows={3}
+              aria-label={t('settings.project.files')}
+              value={f.files}
+              onChange={(e) => s('files')(e.target.value)}
+              placeholder={'.env\nconfig/*.local.json'}
+            />
+          </Row>
         </>
-      )}
-      {sub === 'env' && (
-        <Sec
-          id="variables"
-          title={t('settings.sec.variables')}
-          note={note}
-          head={
-            <>
-              <span className="grow" />
-              {src('env', true)}
-            </>
-          }
-        >
-          <KV
-            rows={env}
-            set={setEnv}
-            err={sv.err}
-            at="local.env"
-          />
-          <small className="dim">
-            {t('settings.project.envOverrides')}{' '}
-            <button
-              type="button"
-              className="link"
-              onClick={toEnv}
-            >
-              {t('settings.project.envLink', { host })}
-            </button>
-          </small>
-        </Sec>
       )}
       {sub === 'scripts' && (
         <>
@@ -427,6 +430,11 @@ export function LocalForm({
                     onChange={(e) => editRun(i, { name: e.target.value })}
                   />
                   <input
+                    value={r.title}
+                    placeholder={t('settings.project.runTitle')}
+                    onChange={(e) => editRun(i, { title: e.target.value })}
+                  />
+                  <input
                     className="mono"
                     value={r.command}
                     placeholder={t('common.command')}
@@ -460,7 +468,7 @@ export function LocalForm({
                 className="sm"
                 onClick={() => (
                   (addedRun.current = true),
-                  setRun([...run, { name: '', command: '', cwd: '', default: !run.length || undefined }])
+                  setRun([...run, { name: '', title: '', command: '', cwd: '', default: !run.length || undefined }])
                 )}
               >
                 <Icon
@@ -471,134 +479,50 @@ export function LocalForm({
               </button>
             </div>
           </Sec>
-          <small className="dim">{t('settings.project.scriptsShare', { page: t('settings.repo.hosts') })}</small>
+          <small className="dim">{t('settings.project.scriptsShare', { page: t('settings.repo.overview') })}</small>
+          <Sec
+            id="variables"
+            title={t('settings.sec.variables')}
+            note={note}
+            head={
+              <>
+                <span className="grow" />
+                {src('env', true)}
+              </>
+            }
+          >
+            <KV
+              rows={env}
+              set={setEnv}
+              err={sv.err}
+              at="local.env"
+            />
+            <small className="dim">
+              {t('settings.project.envOverrides')}{' '}
+              <button
+                type="button"
+                className="link"
+                onClick={toEnv}
+              >
+                {t('settings.project.envLink', { host })}
+              </button>
+            </small>
+          </Sec>
         </>
       )}
-      {sub === 'actions' && (
-        <Row
-          id="prompt"
-          title={t('settings.project.prompt')}
-          desc={t('settings.project.promptPlaceholder')}
-          mark={src('prompt', true)}
-        >
-          <textarea
-            rows={3}
-            aria-label={t('settings.project.prompt')}
-            value={f.prompt}
-            onChange={(e) => s('prompt')(e.target.value)}
-          />
-        </Row>
-      )}
-      {sub === 'misc' && (
+      {sub === 'chats' && (
         <>
           <Row
-            id="layout"
-            title={t('settings.project.layout')}
-            desc={t('settings.project.layoutHint')}
-            mark={src('layout')}
-          >
-            <Seg
-              name="layout"
-              value={layout}
-              onChange={setLayout}
-              options={[
-                {
-                  value: '',
-                  label: t('settings.project.layoutDefault', { layout: t(`layout.${layoutOf(git)}`) }),
-                },
-                ...LAYOUTS.map((v) => ({ value: v, label: t(`layout.${v}`) })),
-              ]}
-            />
-          </Row>
-          <Row
-            id="subchats"
-            title={t('settings.project.subchats')}
-            desc={t(chatsLayout ? 'settings.project.subchatsHint' : 'settings.project.subchatsOff')}
-            mark={src('subchats')}
-          >
-            <Seg
-              name="subchats"
-              value={subchats}
-              onChange={setSubchats}
-              options={[
-                { value: '', label: t('settings.project.inherit') },
-                { value: 'on', label: t('tui.on'), disabled: !chatsLayout },
-                { value: 'off', label: t('tui.off'), disabled: !chatsLayout },
-              ]}
-            />
-          </Row>
-          <Row
-            id="feed"
-            title={t('settings.feed')}
-            desc={t(hostFeedOff ? 'settings.project.feedHostOff' : 'settings.project.feedHint')}
-            mark={src('feed')}
-          >
-            <Seg
-              name="feed"
-              value={feed}
-              onChange={setFeed}
-              options={[
-                { value: '', label: t('settings.project.inherit'), disabled: hostFeedOff },
-                { value: 'on', label: t('tui.on'), disabled: hostFeedOff },
-                { value: 'off', label: t('tui.off'), disabled: hostFeedOff },
-              ]}
-            />
-          </Row>
-          {lab('artifacts') && (
-            <>
-              <Row
-                id="artifactCopy"
-                title={t('settings.project.artifactCopy')}
-                desc={t('settings.project.artifactCopyHint')}
-                mark={src('artifactCopy')}
-              >
-                {triSeg('artifactCopy', artCopy, setArtCopy)}
-              </Row>
-              <Row
-                id="artifactDir"
-                title={t('settings.project.artifactDir')}
-                desc={t('settings.project.artifactDirHint')}
-                mark={src('artifactDir', true)}
-              >
-                <input
-                  className="mono"
-                  aria-label={t('settings.project.artifactDir')}
-                  value={f.artifactDir}
-                  onChange={(e) => s('artifactDir')(e.target.value)}
-                  placeholder={eff.artifactDir ?? ARTIFACT_DIR}
-                />
-              </Row>
-              <Row
-                id="commentWake"
-                title={t('settings.project.commentWake')}
-                desc={t('settings.project.commentWakeHint')}
-                mark={src('commentWake')}
-              >
-                <Seg
-                  name="commentWake"
-                  value={wake}
-                  onChange={setWake}
-                  options={[
-                    { value: '', label: t('settings.project.inherit') },
-                    { value: 'always', label: t('settings.project.wakeAlways') },
-                    { value: 'idle', label: t('settings.project.wakeIdle') },
-                  ]}
-                />
-              </Row>
-            </>
-          )}
-          <Row
-            id="files"
-            title={t('settings.project.files')}
-            desc={t('settings.project.filesHint')}
-            mark={src('files', true)}
+            id="prompt"
+            title={t('settings.project.prompt')}
+            desc={t('settings.project.promptPlaceholder')}
+            mark={src('prompt', true)}
           >
             <textarea
               rows={3}
-              aria-label={t('settings.project.files')}
-              value={f.files}
-              onChange={(e) => s('files')(e.target.value)}
-              placeholder={'.env\nconfig/*.local.json'}
+              aria-label={t('settings.project.prompt')}
+              value={f.prompt}
+              onChange={(e) => s('prompt')(e.target.value)}
             />
           </Row>
           <Row
@@ -636,6 +560,115 @@ export function LocalForm({
               ]}
             />
           </Row>
+          <Sec
+            id="sidebar"
+            title={t('settings.repo.sidebar')}
+          >
+            <fieldset className="host-page">
+              <Row
+                id="layout"
+                title={t('settings.project.layout')}
+                desc={t('settings.project.layoutHint')}
+                mark={src('layout')}
+              >
+                <Seg
+                  name="layout"
+                  value={layout}
+                  onChange={setLayout}
+                  options={[
+                    {
+                      value: '',
+                      label: t('settings.project.layoutDefault', { layout: t(`layout.${layoutOf(git)}`) }),
+                    },
+                    ...LAYOUTS.map((v) => ({ value: v, label: t(`layout.${v}`) })),
+                  ]}
+                />
+              </Row>
+              <Row
+                id="subchats"
+                title={t('settings.project.subchats')}
+                desc={t(chatsLayout ? 'settings.project.subchatsHint' : 'settings.project.subchatsOff')}
+                mark={src('subchats')}
+              >
+                <Seg
+                  name="subchats"
+                  value={subchats}
+                  onChange={setSubchats}
+                  options={[
+                    { value: '', label: t('settings.project.inherit') },
+                    { value: 'on', label: t('tui.on'), disabled: !chatsLayout },
+                    { value: 'off', label: t('tui.off'), disabled: !chatsLayout },
+                  ]}
+                />
+              </Row>
+              <Row
+                id="feed"
+                title={t('settings.feed')}
+                desc={t(hostFeedOff ? 'settings.project.feedHostOff' : 'settings.project.feedHint')}
+                mark={src('feed')}
+              >
+                <Seg
+                  name="feed"
+                  value={feed}
+                  onChange={setFeed}
+                  options={[
+                    { value: '', label: t('settings.project.inherit'), disabled: hostFeedOff },
+                    { value: 'on', label: t('tui.on'), disabled: hostFeedOff },
+                    { value: 'off', label: t('tui.off'), disabled: hostFeedOff },
+                  ]}
+                />
+              </Row>
+            </fieldset>
+          </Sec>
+          {lab('artifacts') && (
+            <Sec
+              id="artifacts"
+              title={t('labs.artifacts')}
+              head={<span className="badge">{t('settings.experimental')}</span>}
+            >
+              <fieldset className="host-page">
+                <Row
+                  id="artifactCopy"
+                  title={t('settings.project.artifactCopy')}
+                  desc={t('settings.project.artifactCopyHint')}
+                  mark={src('artifactCopy')}
+                >
+                  {triSeg('artifactCopy', artCopy, setArtCopy)}
+                </Row>
+                <Row
+                  id="artifactDir"
+                  title={t('settings.project.artifactDir')}
+                  desc={t('settings.project.artifactDirHint')}
+                  mark={src('artifactDir', true)}
+                >
+                  <input
+                    className="mono"
+                    aria-label={t('settings.project.artifactDir')}
+                    value={f.artifactDir}
+                    onChange={(e) => s('artifactDir')(e.target.value)}
+                    placeholder={eff.artifactDir ?? ARTIFACT_DIR}
+                  />
+                </Row>
+                <Row
+                  id="commentWake"
+                  title={t('settings.project.commentWake')}
+                  desc={t('settings.project.commentWakeHint')}
+                  mark={src('commentWake')}
+                >
+                  <Seg
+                    name="commentWake"
+                    value={wake}
+                    onChange={setWake}
+                    options={[
+                      { value: '', label: t('settings.project.inherit') },
+                      { value: 'always', label: t('settings.project.wakeAlways') },
+                      { value: 'idle', label: t('settings.project.wakeIdle') },
+                    ]}
+                  />
+                </Row>
+              </fieldset>
+            </Sec>
+          )}
           {lab('views') && !isRemote && (
             <ViewsSec
               views={views}
@@ -661,14 +694,14 @@ export function LocalForm({
         save={() => save(p)}
         blocked={viewErr}
         at={
-          sub !== 'misc'
-          && toMisc && (
+          sub !== 'chats'
+          && toChats && (
             <button
               type="button"
               className="link"
-              onClick={toMisc}
+              onClick={toChats}
             >
-              {t('settings.repo.misc')}
+              {t('settings.repo.chats')}
             </button>
           )
         }
@@ -734,7 +767,7 @@ export function ProjectPage({
   workspaces,
   removed,
   toEnv,
-  toMisc,
+  toChats,
   dock,
   layer,
   locked,
@@ -745,7 +778,7 @@ export function ProjectPage({
   workspaces: number
   removed: () => void
   toEnv: () => void
-  toMisc: () => void
+  toChats: () => void
   sub: Sub
   dock?: (patch: unknown) => Promise<unknown> // a merge patch into the app layer (Settings' saveDock)
   layer?: DockSettings // dock.json, whose repos entry the repository's layer shows (not the host's copy)
@@ -767,7 +800,7 @@ export function ProjectPage({
   const [ask, setAsk] = useState<'trusted' | 'remove' | null>(null)
   const [gen, setGen] = useState(0) // bumped by Discard: the local form starts over
   // The repository's layer, when the copy has a network origin; here: "on this host only", its local layer, by default
-  // where that layer sets a key of the open sub-page, till the human picks (chose).
+  // where that layer sets a key of the open tab, till the human picks (chose).
   const repo = dock ? repoKey(p.approvedOrigin) : null // the approved repository's layer, not an agent's set-url
   const [here, setHere] = useState<boolean>(),
     chose = useRef(false)
@@ -794,12 +827,13 @@ export function ProjectPage({
       ).then(reload),
     )
   ctx.current = c
-  // A sub-page opened before the human picks follows its own default; a draft is asked about first.
+  // A tab opened before the human picks follows its own default. Not Overview (it edits no layer), and not over a draft,
+  // which keeps its layer on every tab.
   useEffect(() => {
-    if (v && !chose.current && here !== auto) ctx.current.guard(() => setHere(auto))
+    if (v && SUB_KEYS[sub] && !chose.current && !ctx.current.dirty) setHere(auto)
   }, [sub, !!v])
   const pick = (h: boolean) => ctx.current.guard(() => ((chose.current = true), setHere(h)))
-  // The copy's opt-in to its repository's layer (settings.useRepo), on the Hosts sub-page and in the held banner.
+  // The copy's opt-in to its repository's layer (settings.useRepo), on the Overview tab and in the held banner.
   const opt = useSave()
   const useRepo = repo && v && p.trustMode !== 'unsafe' && (
     <label className="row-actions">
@@ -866,7 +900,7 @@ export function ProjectPage({
   const removeText = removeProjectText(p.name, workspaces)
   return (
     <>
-      {sub === 'hosts' && (
+      {sub === 'overview' && (
         <Sec
           id="trust"
           title={t('settings.sec.trust')}
@@ -973,7 +1007,7 @@ export function ProjectPage({
           reload={reload}
         />
       )}
-      {repo && sub !== 'hosts' && (
+      {repo && sub !== 'overview' && (
         <Row
           id="layer"
           title={t('settings.repo.layer')}
@@ -989,8 +1023,8 @@ export function ProjectPage({
           />
         </Row>
       )}
-      {repo && !onHost && sub !== 'hosts' && held}
-      {repo && sub === 'env' && !!lackVars.length && (
+      {repo && !onHost && sub !== 'overview' && held}
+      {repo && sub === 'scripts' && !!lackVars.length && (
         <div className="banner warn">
           {t('settings.repo.secretMissing', { names: lack!.join(', '), vars: lackVars.join(', '), host })}
         </div>
@@ -1012,7 +1046,7 @@ export function ProjectPage({
             discard={() => setGen(gen + 1)}
             effective={v.effective}
             hostFeedOff={!lab('board') || v.host.feed === false}
-            toMisc={toMisc}
+            toChats={toChats}
             git={p.git}
             branches={br?.remote}
             build={buildIn && ((name) => buildView(name))}
@@ -1030,7 +1064,7 @@ export function ProjectPage({
           />
         )}
       </fieldset>
-      {sub === 'hosts' && (
+      {sub === 'overview' && (
         <>
           <Row
             id="workspaces"

@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // Settings screen (⌘,): full screen. On the left search and pages in groups: personal (this browser, every host),
 // agents & environment (per host till their app layer lands: a host picker in the head, whose All hosts edits the app
-// layer on MCP, Factory and Git; picking one never switches the app's current host), repositories (one row per repo across hosts, sidebar.ts's groups; the open one's row lists
-// its sub-pages, SUBS, under it), hosts (one page each, in tabs: overview, ssh, behaviour) and more. Atomic values (segments,
+// layer on MCP, Factory and Git; picking one never switches the app's current host), repositories (one row per repo across hosts, sidebar.ts's groups; a page in tabs,
+// SUBS, a copy picked in its head), hosts (one page each, in tabs: overview, ssh, behaviour) and more. Atomic values (segments,
 // radios, one-line fields on blur/Enter) save at once with a small saved/failed mark; composite edits (env tables,
 // scripts, local overrides) collect in a draft with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from
 // the loaded copy to the edited one; hostd validates and its error shows inline. App prefs live in this browser only,
@@ -46,7 +46,7 @@ import { VaultPage } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { StatusDot } from './ui/list.tsx'
-import type { MenuItems } from './ui/menu.tsx'
+import { Seg, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
@@ -80,7 +80,7 @@ const shown = (ks: readonly PageK[]) =>
 const tabsOf = (host: string): HostTab[] =>
   host === 'local' || isRemote ? ['overview', 'env'] : ['overview', 'ssh', 'env']
 // The deep-link vocabulary main.tsx uses: a page, a host's, or a project's ("host/projectId", its repo's page on that
-// host; sec: the sub-page holding that section, else Git).
+// host; sec: the tab holding that section, else Overview).
 export type SettingsTab = PageK | 'host' | 'project'
 // The repositories: the sidebar's project groups, in its order; a project without an origin is its host's own.
 const repoRows = () => groups(state.hosts)
@@ -284,8 +284,15 @@ const HOST_TERMS: Record<HostTab, () => string[]> = {
     'checkpoint checkpoints interval minutes origin',
   ],
 }
-// A repo's sub-pages' search terms beyond their titles.
+// A project's tabs' search terms beyond their titles.
 const SUB_TERMS: Record<Sub, () => string[]> = {
+  overview: () => [
+    t('settings.sec.trust'),
+    t('settings.project.file'),
+    t('settings.project.workspaces'),
+    t('side.removeProject'),
+    'trust path settings.toml remove',
+  ],
   git: () => [
     t('settings.project.remote'),
     t('settings.project.branchPrefix'),
@@ -293,34 +300,30 @@ const SUB_TERMS: Record<Sub, () => string[]> = {
     t('settings.project.autoArchive'),
     t('settings.project.deleteBranch'),
     t('settings.project.pushUpstream'),
-    'remote branch prefix base origin archive merge delete upstream push',
+    t('settings.project.files'),
+    'remote branch prefix base origin archive merge delete upstream push files copy gitignored',
   ],
-  env: () => [t('settings.sec.variables'), 'variables env secret'],
   scripts: () => [
     t('settings.project.setup'),
     t('settings.project.teardown'),
     t('settings.project.runMode'),
     t('settings.project.runScripts'),
-    'settings.toml conductor setup teardown run',
+    t('settings.sec.variables'),
+    'settings.toml conductor setup teardown run variables env secret',
   ],
-  actions: () => [t('settings.project.prompt'), 'prompt instructions'],
-  factory: () => ['line wip limits classes roles'],
-  hosts: () => [
-    t('settings.sec.trust'),
-    t('settings.project.file'),
-    t('settings.project.workspaces'),
-    t('side.removeProject'),
-    'trust path settings.toml remove',
-  ],
-  misc: () => [
-    t('settings.project.files'),
+  chats: () => [
+    t('settings.project.prompt'),
     t('settings.plan'),
     t('settings.style'),
-    t('settings.sec.views'),
+    t('settings.project.layout'),
+    t('settings.project.subchats'),
     t('settings.feed'),
+    ...(lab('artifacts') ? [t('labs.artifacts'), t('settings.project.artifactCopy')] : []),
+    t('settings.sec.views'),
     t('settings.project.effective'),
-    'files copy gitignored views plan style',
+    'prompt instructions views plan style layout feed',
   ],
+  factory: () => ['line wip limits classes roles'],
 }
 type Page = { k: PageK } | { k: 'repo'; key: string; id: Project['id']; sub: Sub } | { k: 'host'; tab: HostTab }
 
@@ -387,7 +390,7 @@ export function Settings({
   const go = (to: Page, toHost = host, a?: AgentKind | 'gh', row?: string) => {
     if (JSON.stringify(to) === JSON.stringify(page) && toHost === host)
       return HOST_ROWS.includes(to.k) && row && openHost !== row ? guard(() => setOpenHost(row)) : a && pickAgent(a)
-    // another sub-page of the same copy: its draft is one for all of them, kept
+    // another tab of the same copy: its draft is one for all of them, kept
     if (to.k === 'repo' && page.k === 'repo' && to.key === page.key && to.id === page.id && toHost === host)
       return (setLeaving(null), setPage(to))
     guard(() => {
@@ -452,14 +455,15 @@ export function Settings({
   // HOST_ROWS' app-layer form reads a connected host's settings: the screen's, else any up
   const appH = h?.connected ? h : (state.hosts.find((x) => x.connected) ?? h)
   useEffect(() => void (gone && dirty && notify(t('settings.lost'), 'error')), [gone]) // its page unmounted with the draft
-  // A repo's page opens on its copy on the screen's host, else on its first host's, on its Git sub-page.
+  // A repo's page opens on its copy on the screen's host, else on its first host's, on its Overview tab.
   const toRepo = (g: Group) => {
     const o = g.on.find((x) => x.h.name === host) ?? g.on[0]!
-    return [{ k: 'repo', key: g.key, id: o.p.id, sub: 'git' } as Page, o.h.name] as const
+    return [{ k: 'repo', key: g.key, id: o.p.id, sub: 'overview' } as Page, o.h.name] as const
   }
   const subs = (Object.keys(SUBS) as Sub[]).filter((x) => x !== 'factory' || lab('factory'))
+  const sub = page.k === 'repo' && subs.includes(page.sub) ? page.sub : 'overview'
   // Every page, a per-host one of every host, for search; a pick switches the host.
-  // only: matched on its terms alone, not its path (a repo's sub-page: its repo's name and its title match the copy's
+  // only: matched on its terms alone, not its path (a project's tab: its repo's name and its title match the copy's
   // own entry, once).
   const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string; only?: boolean }[] = [
     ...shown([...PERSONAL, ...DOCK, ...MORE])
@@ -493,7 +497,7 @@ export function Settings({
         const copy = originOf(g) ? ` · ${copyName(g, o)}` : ''
         return [
           {
-            page: { k: 'repo', key: g.key, id: o.p.id, sub: 'git' } as Page,
+            page: { k: 'repo', key: g.key, id: o.p.id, sub: 'overview' } as Page,
             host: o.h.name,
             path: `${repoName(g)}${copy}`,
             terms: '',
@@ -587,20 +591,19 @@ export function Settings({
   )
   const title =
     page.k === 'repo' ? (
-      repo
-      && proj && (
-        <>
-          <span className="mono">{repoName(repo)}</span> › {t(`settings.repo.${page.sub}`)}{' '}
-          <span className="scope">
-            · {proj.path} · {t('settings.on', { host })}
-          </span>
-        </>
-      )
+      repo && <span className="mono">{repoName(repo)}</span>
     ) : page.k === 'host' ? (
       <span className="mono">{host}</span>
     ) : (
       pageTitle(page.k)
     )
+  // A project's copies, the open one, and the switch to another (the draft asked about first), on the open tab.
+  const copies = repo?.on.map((o) => ({ value: key(o.h.name, o.p.id), label: copyName(repo, o) })) ?? []
+  const copyKey = proj ? key(host, proj.id) : ''
+  const toCopy = (k: string) => {
+    const o = repo?.on.find((x) => key(x.h.name, x.p.id) === k)
+    if (repo && o) go({ k: 'repo', key: repo.key, id: o.p.id, sub }, o.h.name)
+  }
   // A host's open tab; ssh: the Mac's ssh config, none for local or on a phone.
   const hostTabs = tabsOf(host)
   const hostTab = page.k === 'host' && hostTabs.includes(page.tab) ? page.tab : 'overview'
@@ -644,8 +647,10 @@ export function Settings({
             {group(t('settings.group.personal'), PERSONAL)}
             {group(t('settings.group.dock'), DOCK)}
             {!!repos.length && <div className="nav-group">{t('settings.group.repos')}</div>}
-            {repos.flatMap((g) => [
-              navBtn(
+            {repos.map((g) => {
+              const on = [...new Set(originOf(g) ? g.on.map((o) => o.h.name) : [])],
+                more = on.length > 2 ? on.slice(1) : []
+              return navBtn(
                 `r/${g.key}`,
                 page.k === 'repo' && page.key === g.key,
                 ...toRepo(g),
@@ -653,7 +658,7 @@ export function Settings({
                 <>
                   <span className="mono">{repoName(g)}</span>
                   <span className="grow" />
-                  {[...new Set(originOf(g) ? g.on.map((o) => o.h.name) : [])].map((x) => (
+                  {(more.length ? on.slice(0, 1) : on).map((x) => (
                     <span
                       key={x}
                       className="badge"
@@ -661,22 +666,17 @@ export function Settings({
                       {x}
                     </span>
                   ))}
+                  {!!more.length && (
+                    <span
+                      className="badge"
+                      title={more.join(', ')}
+                    >
+                      +{more.length}
+                    </span>
+                  )}
                 </>,
-              ),
-              ...(page.k === 'repo' && page.key === g.key
-                ? subs.map((x) =>
-                    navBtn(
-                      `s/${x}`,
-                      page.sub === x,
-                      { ...page, sub: x },
-                      host,
-                      null,
-                      t(`settings.repo.${x}`),
-                      ' nav-sub',
-                    ),
-                  )
-                : []),
-            ])}
+              )
+            })}
             <div className="nav-group">{t('settings.group.hosts')}</div>
             {state.hosts.map((x) => {
               const l = hostLook(x)
@@ -765,20 +765,54 @@ export function Settings({
           />
         </div>
         <Ctx.Provider
-          value={{ foot, setDirty, save, leaving: !!leaving, stay: () => setLeaving(null), leave, sec, guard }}
+          value={{ foot, dirty, setDirty, save, leaving: !!leaving, stay: () => setLeaving(null), leave, sec, guard }}
         >
           <div className="settings-body">
-            {repo && repo.on.length > 1 && (
-              <Tabs>
-                {repo.on.map((o) => (
-                  <Tab
-                    key={key(o.h.name, o.p.id)}
-                    on={o.h.name === host && o.p.id === proj?.id}
-                    onClick={() =>
-                      go({ k: 'repo', key: repo.key, id: o.p.id, sub: page.k === 'repo' ? page.sub : 'git' }, o.h.name)
-                    }
+            {repo && page.k === 'repo' && (
+              <div className="layer-bar">
+                <span className="mono small">
+                  <b>{originOf(repo) ?? proj?.path}</b>
+                  {originOf(repo) ? proj && ` · ${proj.path}` : ` · ${t('settings.repo.noOrigin')}`}
+                </span>
+                <span className="grow" />
+                {repo.on.length > 1 && <span className="dim small">{t('settings.repo.copy')}</span>}
+                {repo.on.length > 3 ? (
+                  <select
+                    aria-label={t('settings.repo.copy')}
+                    value={copyKey}
+                    onChange={(e) => toCopy(e.target.value)}
                   >
-                    {copyName(repo, o)}
+                    {copies.map((o) => (
+                      <option
+                        key={o.value}
+                        value={o.value}
+                      >
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : repo.on.length > 1 ? (
+                  <Seg
+                    name="copy"
+                    label={t('settings.repo.copy')}
+                    value={copyKey}
+                    onChange={toCopy}
+                    options={copies}
+                  />
+                ) : (
+                  <span className="dim small mono">{host}</span>
+                )}
+              </div>
+            )}
+            {page.k === 'repo' && proj && (
+              <Tabs>
+                {subs.map((x) => (
+                  <Tab
+                    key={`s/${x}`}
+                    on={x === sub}
+                    onClick={() => go({ ...page, sub: x })}
+                  >
+                    {t(`settings.repo.${x}`)}
                   </Tab>
                 ))}
               </Tabs>
@@ -1051,14 +1085,14 @@ export function Settings({
                   {page.k === 'repo' && proj && (
                     <ProjectPage
                       key={`${host}/${proj.id}`}
-                      sub={page.sub}
+                      sub={sub}
                       client={client}
                       host={host}
                       p={proj}
                       workspaces={h!.workspaces.filter((w) => w.projectId === proj.id).length}
                       removed={() => setPage({ k: 'general' })}
                       toEnv={() => go({ k: 'env' })}
-                      toMisc={() => go({ ...page, sub: 'misc' })}
+                      toChats={() => go({ ...page, sub: 'chats' })}
                       dock={isRemote ? undefined : saveDock}
                       layer={layer}
                       locked={bad}
