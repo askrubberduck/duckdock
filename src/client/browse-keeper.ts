@@ -7,8 +7,8 @@ import type { Subprocess } from 'bun'
 import { self } from '../hostd/bridge.ts'
 import { lines } from '../hostd/proc.ts'
 import { proxyFlag } from './browser.ts'
-import { ssh } from './deploy.ts'
 import { alive, commandOf, freePort, loginLog } from './held.ts'
+import { tunnel } from './tunnel.ts'
 
 // `duckdock browse-keeper <host> <file>`: the proxy port of one browser through a host (browse.ts startBrowse).
 // Fail closed: the port the browser's --proxy-server names is bound here from before the browser starts until no
@@ -24,7 +24,7 @@ export async function main([host = '', file = '']: string[]) {
   let inner = 0,
     up = false,
     stopping = false,
-    tunnel: Subprocess | undefined
+    sshd: Subprocess | undefined
   const server = createServer((c) => {
     if (!up) return void c.destroy()
     const u = connect(inner, '127.0.0.1')
@@ -47,45 +47,16 @@ export async function main([host = '', file = '']: string[]) {
       .map((l) => Number(l.trim().split(' ')[0]))
   }
 
-  // null once ssh -D listens; else why not. Up by ssh's own word (-v: "Local forwarding listening on … port N"), not
-  // by a connect: a program that took the inner port first would pass a connect, and the browser would go through it.
+  // null once ssh -D listens on a new inner port; else why not (tunnel.ts)
   const dig = async () => {
     inner = freePort()
-    const p = (tunnel = Bun.spawn(
-      [
-        ...ssh(),
-        '-v',
-        '-N',
-        '-D',
-        `127.0.0.1:${inner}`,
-        '-o',
-        'ExitOnForwardFailure=yes',
-        '-o',
-        'ServerAliveInterval=15',
-        '-o',
-        'ServerAliveCountMax=2',
-        host,
-      ],
-      { stdio: ['ignore', 'ignore', 'pipe'] },
-    ))
-    const listening = `Local forwarding listening on 127.0.0.1 port ${inner}.`
-    const said = Promise.withResolvers<string | null>()
-    void (async () => {
-      let last = ''
-      for await (const l of lines(p.stderr)) {
-        if (l.includes(listening)) said.resolve(null)
-        else if (l.trim() && !l.startsWith('debug')) last = l.trim()
-      }
-      up = false // its stderr ends with it: no connection goes to a port it has left
-      said.resolve(last || 'ssh exited')
-    })()
-    const timer = setTimeout(() => (p.kill(), said.resolve('timeout')), limits.upMs)
-    const why = await said.promise
-    clearTimeout(timer)
-    if (why !== null) p.kill()
+    const t = tunnel(host, ['-D', `127.0.0.1:${inner}`], inner, limits.upMs)
+    sshd = t.proc
+    void t.ended.then(() => sshd === t.proc && (up = false)) // no connection goes to a port it has left (an old one's late end: not)
+    const why = await t.up
     return stopping ? 'stopped' : why
   }
-  const stop = async () => {
+  const shutdown = async () => {
     if (stopping) return
     stopping = true
     up = false
@@ -94,7 +65,8 @@ export async function main([host = '', file = '']: string[]) {
       try {
         process.kill(pid)
       } catch {}
-    tunnel?.kill()
+    sshd?.kill()
+    if (sshd) await Promise.race([sshd.exited, Bun.sleep(3000)]) // its exit means its tunnel is gone too
     try {
       if (file && readFileSync(file, 'utf8').startsWith(`${process.pid} `)) rmSync(file, { force: true })
     } catch {}
@@ -102,12 +74,12 @@ export async function main([host = '', file = '']: string[]) {
     process.exit(0)
   }
   process
-    .on('SIGTERM', stop)
-    .on('SIGINT', stop)
+    .on('SIGTERM', shutdown)
+    .on('SIGINT', shutdown)
     .on('SIGHUP', () => {})
-    .on('uncaughtException', stop)
-    .on('unhandledRejection', stop)
-  server.on('error', stop)
+    .on('uncaughtException', shutdown)
+    .on('unhandledRejection', shutdown)
+  server.on('error', shutdown)
 
   const why = await dig()
   if (why !== null) {
@@ -121,7 +93,7 @@ export async function main([host = '', file = '']: string[]) {
 
   void (async () => {
     for (let delay = 1000; !stopping;) {
-      await tunnel!.exited
+      await sshd!.exited
       up = false
       if (stopping) return
       loginLog(`${host}: keeper tunnel down`)
@@ -138,7 +110,7 @@ export async function main([host = '', file = '']: string[]) {
     misses = 0
   for (const start = Date.now(); !stopping; await Bun.sleep(limits.pollMs)) {
     if ((await browsers()).length) ((seen = true), (misses = 0))
-    else if (seen ? ++misses >= 2 : Date.now() - start > limits.graceMs) await stop()
+    else if (seen ? ++misses >= 2 : Date.now() - start > limits.graceMs) await shutdown()
   }
 }
 
