@@ -13,6 +13,7 @@ import {
   watchEdits,
   type ChangedFile,
 } from '../client/changes.ts'
+import type { LineRange } from '../client/line-threads.ts'
 import { defaultPick, type DiffBase } from '../client/prs.ts'
 import { notify, sessionOf, state, type Key } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -345,19 +346,13 @@ export const fileItems = ({
   ...(discard ? [null, { label: t('diff.discard'), danger: true, disabled: !discard.on, act: discard.run }] : []),
 ]
 
-// A line comment as it goes into the chat's draft: the file and lines (a deletion's are the old file's), then the text
-// quoted. A range from one side to the other takes its end's side.
-export type LineRange = {
-  start: number
-  end: number
-  side?: 'additions' | 'deletions'
-  endSide?: 'additions' | 'deletions'
-}
 export const rangeLabel = (r: LineRange) => {
   const a = Math.min(r.start, r.end),
     b = Math.max(r.start, r.end)
   return a === b ? t('diff.line', { n: a }) : t('diff.lines', { a, b })
 }
+// A line comment as it goes into the chat's draft: the file and lines (a deletion's are the old file's), then the text
+// quoted.
 export function commentBlock(path: string, r: LineRange, text: string) {
   const a = Math.min(r.start, r.end),
     b = Math.max(r.start, r.end)

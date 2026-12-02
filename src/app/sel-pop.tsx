@@ -128,19 +128,22 @@ export function SelPop({ root, acts, off }: { root: RefObject<HTMLElement | null
 }
 
 // A reply under its quote (the quote's first line shown, the whole on hover): Enter sends, Esc drops it. send: true once
-// hostd took it, then it closes. SelPop's over a selection; an artifact's Comment under its file (panel.tsx).
+// hostd took it, then it closes. SelPop's over a selection; an artifact's Comment under its file (panel.tsx). init: the
+// text to start with (an edit's).
 export function ReplyBox({
   quote,
   send,
   close,
   style,
+  init = '',
 }: {
   quote: string
   send: (text: string) => Promise<boolean>
   close: () => void
   style?: CSSProperties
+  init?: string
 }) {
-  const [reply, setReply] = useState('')
+  const [reply, setReply] = useState(init)
   const [sending, setSending] = useState(false)
   const go = () => {
     if (!reply.trim() || sending) return
