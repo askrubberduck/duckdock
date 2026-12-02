@@ -3894,6 +3894,21 @@ button.pr-commit-row {
 .term .xterm {
   padding-left: var(--sp-2);
 } /* on xterm's own element: FitAddon subtracts its padding */
+/* Its input, at the cursor: see-through, not opacity 0. WebKit tells macOS to show no input source hint (fn, Caps Lock) at
+   an input of opacity 0. */
+.term .xterm .xterm-helper-textarea,
+.term .xterm .xterm-helper-textarea:focus {
+  opacity: 1;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+}
+.term .xterm .xterm-helper-textarea::selection {
+  background: transparent;
+}
 .term-preview {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
