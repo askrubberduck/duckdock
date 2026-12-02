@@ -12,6 +12,7 @@ import type { Workspace } from '../protocol.ts'
 import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, Side, useDock, useScripts } from './dock.tsx'
 import { Panel } from './panel.tsx'
 import { prefs, setPrefs } from './prefs.ts'
+import { LogView } from './term.tsx'
 import { Tab } from './ui/ui.tsx'
 
 // The dock's state runs in OpenTUI's test renderer (its hook is renderer-agnostic); Dock itself is a plain function of
@@ -314,14 +315,15 @@ test("a run script's row shows its title and last line, collapsed; a click expan
   expect(html).toContain('Dev server')
   expect(html).toContain('title="ready on http://localhost:3000/a."') // the last non-empty line
   expect(html).not.toContain('bun run dev')
-  expect(html).not.toContain('<pre')
+  expect(html).not.toContain('term-log')
   click()
   expect(changed).toBe(1)
   html = renderToStaticMarkup(row())
   expect(html).toContain('<code class="mono">bun run dev</code>')
-  expect(html).toContain('<a href="http://localhost:3000/a" rel="noreferrer">http://localhost:3000/a</a>.')
+  expect(html).toContain('class="log term-log"') // the log in the terminal's look (term.tsx LogView), its URLs linked
+  expect(all(ScriptRow(props)).find((e) => e.type === LogView)!.props.text).toBe(props.log)
   click() // collapses again
-  expect(renderToStaticMarkup(row())).not.toContain('<pre')
+  expect(renderToStaticMarkup(row())).not.toContain('term-log')
 })
 
 test('a run script that ran 10 s or more notifies as it ends, unless stopped, setup or teardown, or turned off', () => {

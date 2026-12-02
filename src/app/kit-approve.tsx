@@ -7,6 +7,7 @@ import { kitSource, lineDiff } from '../client/kit-look.ts'
 import { t } from '../i18n/index.ts'
 import type { KitExec, KitReview, LibraryKit, Result } from '../protocol.ts'
 import { Err, useSave, type WsClient } from './settings-kit.tsx'
+import { LogView } from './term.tsx'
 import { Dialog } from './ui/ui.tsx'
 
 // The kits' source; '' while it is not known: its calls fail, saying so.
@@ -181,7 +182,7 @@ export function KitLog({
     >
       <h3>{t('kits.logTitle', { name, host })}</h3>
       <Err e={s.err} />
-      <pre className="log">{log?.text || t('kits.logNone')}</pre>
+      {log?.text ? <LogView text={log.text} /> : <p className="dim small">{t('kits.logNone')}</p>}
       <div className="actions">
         <span className="grow" />
         <button

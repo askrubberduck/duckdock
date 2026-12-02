@@ -3,12 +3,13 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { GROUP, pollTask, runningOf, summary, tasksOf, type Detail, type RunLine } from '../client/running.ts'
-import { ANSI, key, lastLines, notify, notifyError, state } from '../client/store.ts'
+import { key, notify, notifyError, state } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
 import { openTool } from './chat.tsx'
 import { copy } from './tauri.ts'
+import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
@@ -57,7 +58,7 @@ export function RunningStrip({
   const close = () => (setOpen(false), setSel(undefined))
   const stop = (id: string) =>
     client.call(host, 'session.stopTask', { session: session.id, task: id }).catch((e: Error) => notifyError(e))
-  const text = out && task && out.for === task.id ? out.text.replace(ANSI, '') : undefined
+  const text = out && task && out.for === task.id ? out.text : undefined
   const row = (x: Detail) => {
     const tk = x.task,
       status = tk?.status ?? 'running',
@@ -125,9 +126,14 @@ export function RunningStrip({
               </div>
             )}
             {tk ? (
-              <pre className="log task-out">
-                {text === undefined ? t('common.loading') : lastLines(text, 10) || t('panel.noOutput')}
-              </pre>
+              text?.trim() ? (
+                <LogView
+                  text={text}
+                  rows={10}
+                />
+              ) : (
+                <p className="dim small">{text === undefined ? t('common.loading') : t('panel.noOutput')}</p>
+              )
             ) : (
               x.line?.step && <span className="dim">{x.line.step}</span>
             )}

@@ -2,7 +2,7 @@
 // The dock at the bottom of the right column, for the selected workspace: Run (setup and teardown, then the run
 // scripts) and terminal tabs, each a tmux session in the workspace dir. Its height and shown state are prefs
 // (⌘J toggles).
-import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
 import { macUrl } from '../client/loopback.ts'
@@ -19,7 +19,7 @@ import { links } from './markdown.tsx'
 import { linkVia } from './modals.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { copy, isRemote } from './tauri.ts'
-import { Term } from './term.tsx'
+import { LogView, Term } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Boundary, Empty, IconButton, Resizer, Tab, Tabs } from './ui/ui.tsx'
 
@@ -257,45 +257,8 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts }: DockProps)
 
 // A script's dot: its phase's role, pulsing while it runs.
 const dotOf = (p?: SetupState['state']) => (p ? `${SCRIPT_ROLE[p]}${p === 'running' ? ' pulse' : ''}` : '')
-const LINK = /https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}]/g
-// The log's http(s) URLs as links, opened as a chat's are (markdown.tsx); host: a remote dev server's goes through it.
-function linked(text: string, host: string) {
-  const out: ReactNode[] = []
-  let at = 0
-  for (const m of text.matchAll(LINK)) {
-    const url = m[0]
-    out.push(
-      text.slice(at, m.index),
-      <a
-        key={m.index}
-        href={url}
-        rel="noreferrer"
-        onClick={(e) => (e.preventDefault(), links.host(url, host))}
-      >
-        {url}
-      </a>,
-    )
-    at = m.index + url.length
-  }
-  return [...out, text.slice(at)]
-}
-
-// memo: the row's ticking clock neither re-links the log nor scrolls it back down.
-const Log = memo(function Log({ text, host }: { text?: string; host: string }) {
-  return text ? (
-    <pre
-      className="log"
-      ref={(el) => void (el && (el.scrollTop = el.scrollHeight))}
-    >
-      {linked(text, host)}
-    </pre>
-  ) : (
-    <div className="dim small">{t('panel.noOutput')}</div>
-  )
-})
-
-// The last non-empty line of a log (already ANSI-stripped).
-const lastLine = (s = '') => ((s = s.trimEnd()), s.slice(s.lastIndexOf('\n') + 1).trim())
+// The last non-empty line of a log, as plain text.
+const lastLine = (s = '') => ((s = s.replace(ANSI, '').trimEnd()), s.slice(s.lastIndexOf('\n') + 1).trim())
 
 // Rows expanded this session, by host/workspace/script; collapsed by default.
 const opened = new Set<string>()
@@ -367,10 +330,15 @@ export function ScriptRow({ id, name, dot, state, host, changed, note, time, cod
               />
             </div>
           )}
-          <Log
-            text={log}
-            host={host}
-          />
+          {/* its URLs open as a chat's do (markdown.tsx), a remote dev server's through its host */}
+          {log ? (
+            <LogView
+              text={log}
+              onLink={(url) => links.host(url, host)}
+            />
+          ) : (
+            <div className="dim small">{t('panel.noOutput')}</div>
+          )}
         </>
       )}
     </section>
@@ -439,7 +407,7 @@ function Scripts({
     setLogs({})
     return client.on((u) => {
       if (u.type === 'script' && u.host === host && u.workspace === ws.id)
-        setLogs((l) => ({ ...l, [u.name]: tail((l[u.name] ?? '') + u.chunk.replace(ANSI, '')) }))
+        setLogs((l) => ({ ...l, [u.name]: tail((l[u.name] ?? '') + u.chunk) }))
     })
   }, [host, ws.id])
   useEffect(() => {
@@ -450,7 +418,7 @@ function Scripts({
     let live = true
     for (const name of names) {
       client.call(host, 'script.log', { workspace: ws.id, name }).then(
-        (r) => live && setLogs((l) => ({ ...l, [name]: tail(r.text.replace(ANSI, '')) })),
+        (r) => live && setLogs((l) => ({ ...l, [name]: tail(r.text) })),
         () => {},
       )
     }
