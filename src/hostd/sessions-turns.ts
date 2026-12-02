@@ -862,6 +862,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       l.suggestion = redact(e, l.secrets).text
       return broadcast('session', must(id))
     }
+    if (e.type === 'error' && e.hold) msgQueue.pause(id) // at once: its turn may have ended
     if (e.type === 'plan') return setPlan(id, e.on)
     if (e.type === 'exit') {
       const limit = usageLimit(e.message)

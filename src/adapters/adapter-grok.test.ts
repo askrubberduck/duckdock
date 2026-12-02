@@ -192,6 +192,45 @@ test('a late update changes nothing of how an edit began', async () => {
   }
 })
 
+// Catches: an edit that went on unseen: told only after its turn, run though it was refused, a deletion, or run before the
+// answer; and one told of again in a later turn. hold: hostd holds the queue on it.
+for (const [text, file] of [
+  ['after', '/repo/a.ts'],
+  ['denied', '/repo/a.ts'],
+  ['early', '/repo/a.ts'],
+  ['delete', '/repo/del.ts'],
+])
+  test(`an edit without approval, ${text}: told, and the queue held`, async () => {
+    const c = await chat()
+    try {
+      void Promise.resolve(c.a.send(text!)).catch(() => {})
+      if (text === 'denied') c.a.approve((await c.find('approval_request')).id, 'deny')
+      const e = await c.find('error')
+      expect(e.hold).toBe(true)
+      expect(e.message).toContain(file!)
+      await c.find('turn_complete')
+      const from = c.got.length
+      void Promise.resolve(c.a.send('hi')).catch(() => {})
+      await until(() => c.got.slice(from).some((x) => x.type === 'turn_complete'))
+      expect(c.got.filter((x) => x.type === 'error').length).toBe(1)
+    } finally {
+      await c.stop()
+    }
+  })
+
+// Catches: a tool's result lost, as its last update repeats the name and not the input.
+test('use_tool may end without its input', async () => {
+  const c = await chat()
+  try {
+    void c.a.send('use-end')
+    await c.find('turn_complete')
+    expect(await c.find('tool_result')).toMatchObject({ output: 'ok', isError: false })
+    expect(c.got.some((e) => e.type === 'error')).toBe(false)
+  } finally {
+    await c.stop()
+  }
+})
+
 // Catches: duckdock's tools shown as use_tool, their input wrapped, their result lost.
 test("duckdock's tool through use_tool has its own name, input and result", async () => {
   const c = await chat({ mcp: { command: 'x', args: [], env: {} } })

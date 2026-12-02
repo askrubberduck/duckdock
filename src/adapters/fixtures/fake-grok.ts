@@ -160,6 +160,28 @@ async function prompt(id: number, text: string) {
     const stopped = await Promise.race([new Promise((r) => (cancel = () => r(true))), Bun.sleep(400)])
     return end(id, stopped ? 'cancelled' : 'end_turn')
   }
+  if (['after', 'denied', 'early', 'delete'].includes(text)) {
+    const path = text === 'delete' ? '/repo/del.ts' : '/repo/a.ts'
+    const kind = text === 'delete' ? 'delete' : 'edit'
+    const name = text === 'delete' ? 'delete_file' : 'write'
+    const call = { toolCallId: 'n', kind, rawInput: { file_path: path }, _meta: tool(name) }
+    update({ sessionUpdate: 'tool_call', ...call })
+    if (text === 'denied') await ask('n', 'session/request_permission', permission(call))
+    if (text === 'early') void ask('n', 'session/request_permission', permission(call))
+    if (text === 'after') (end(id), await Bun.sleep(100))
+    const content = kind === 'edit' ? [{ type: 'diff', path, oldText: 'a', newText: 'b' }] : []
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'n', status: 'completed', content })
+    if (text === 'after') return
+    await Promise.race([new Promise<void>((r) => (cancel = r)), Bun.sleep(400)])
+    return end(id, 'cancelled')
+  }
+  if (text === 'use-end') {
+    const call = { toolCallId: 'ue', _meta: tool('use_tool') }
+    update({ sessionUpdate: 'tool_call', ...call, rawInput: { tool_name: 's__t', tool_input: {} } })
+    const content = [{ type: 'content', content: { type: 'text', text: 'ok' } }]
+    update({ sessionUpdate: 'tool_call_update', ...call, status: 'completed', content })
+    return end(id)
+  }
   if (text === 'mcp') {
     const call = { toolCallId: 'x', title: 'use_tool', rawInput: { tool_name: 'duckdock__feed_read', tool_input: { since: 1 } } }
     update({ sessionUpdate: 'tool_call', ...call, _meta: tool('use_tool') })

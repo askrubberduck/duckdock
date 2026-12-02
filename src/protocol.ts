@@ -498,7 +498,7 @@ export type AgentEvent =
       native?: NativeAt
     } // model: as the agent reported it; native: the adapter's
   | { type: 'status'; status: SessionStatus }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; hold?: true } // hold: the chat's queue waits for the human
   | { type: 'usage_limit'; message: string; resetAt: number | null }
   // What the agent says on the side, the chat going on: a request it sends again (n of `of`; text: why), a warning (its
   // config's, a deprecation), a turn it moved to another model (model; text: why), a compaction of its context it

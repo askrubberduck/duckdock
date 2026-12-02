@@ -67,10 +67,12 @@ const real = (p: string) => {
 // and no link. Only for the stop of an unasked edit: it grants nothing.
 function ownFile(f: string, sessionId: string, o: AdapterStart) {
   const root = real(join(resolve(o.cwd, agentHome('grok', { ...process.env, ...o.env })), 'sessions'))
-  const at = real(f)
-  if (!root || !at || !sessionId || basename(at) !== 'plan.md' || lstatSync(f).nlink !== 1) return false
+  const path = resolve(o.cwd, f),
+    at = real(path),
+    st = lstatSync(path, { throwIfNoEntry: false })
+  if (!root || !at || !st || !sessionId || basename(at) !== 'plan.md') return false
   const dir = dirname(at)
-  return basename(dir) === sessionId && dirname(dirname(dir)) === root && !lstatSync(f).isSymbolicLink()
+  return basename(dir) === sessionId && dirname(dirname(dir)) === root && st.nlink === 1 && !st.isSymbolicLink()
 }
 
 // The methods come with an underscore on the wire (ACP's mark of an extension).

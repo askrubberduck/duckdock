@@ -57,6 +57,10 @@ export type AcpTool = string | { name: string; input: unknown }
 const toolOf = (t: AcpTool, c: Omit<AcpToolCall, 'sessionUpdate'>) =>
   typeof t === 'string' ? { name: t, input: c.rawInput ?? {} } : t
 
+// A call that changes files, by ACP's kind or its name.
+const editCall = (c: Omit<AcpToolCall, 'sessionUpdate'>, name: string | undefined) =>
+  c.kind === 'edit' || c.kind === 'delete' || c.kind === 'move' || (!!name && kindOf(name) === 'edit')
+
 // The streamed message and thought, whole, once something else comes (a tool call, the turn's end).
 export function flushAcp(st: AcpState): AdapterEvent[] {
   const out: AdapterEvent[] = []
@@ -95,7 +99,7 @@ export function mapAcpUpdate(
   label: string,
   name: (c: Omit<AcpToolCall, 'sessionUpdate'>) => AcpTool,
   onDone?: (u: AcpToolCall) => void,
-  own: Pick<AcpHooks, 'toolOutput'> = {},
+  own: Pick<AcpHooks, 'toolOutput'> & { onCall?: (u: AcpToolCall, name: string | undefined) => void } = {}, // name: at a call's first update
 ): AdapterEvent[] {
   if (!ACP_UPDATES.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) return []
   const u = parse(acpUpdateParams, params, `${label} session/update`).update
@@ -130,9 +134,11 @@ export function mapAcpUpdate(
       return [...flushAcp(st), ...todosOf(u.entries)]
   }
   const out = flushAcp(st),
-    id = u.toolCallId,
-    { name: tool, input } = toolOf(name(u), u)
-  if (!st.tools.has(id)) {
+    id = u.toolCallId
+  const first = st.tools.has(id) ? undefined : toolOf(name(u), u)
+  own.onCall?.(u, first?.name)
+  if (first) {
+    const { name: tool, input } = first
     st.tools.set(id, '')
     const locations = u.locations?.map((l) => ({ path: l.path, ...(l.line != null && { line: l.line }) })) ?? []
     out.push({
@@ -255,10 +261,12 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     effort = opts.effort,
     plan = !!opts.plan || !!opts.readOnly // read-only: plan mode, its writes refused
   let wanted = plan // the mode the human is in or asked for; the agent's own word ends no plan of one that asks (h.edits)
+  let modes = 0
   const setMode = (on: boolean) => {
     wanted = on
+    const n = ++modes
     return call('session/set_mode', { sessionId, modeId: on ? h.modes.plan : h.modes.work }).catch((e: Error) => {
-      wanted = plan
+      if (n === modes) wanted = plan // no later switch
       throw e
     })
   }
@@ -284,21 +292,29 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     notes.note(u)
   }
   const guard = h.edits && editGuard(h.edits)
-  // The last word of a turn with unasked edits: it holds the chat's queue for the human.
+  const ownFile = (f: string) => h.edits!.own(f, sessionId, opts)
+  // The last word of a turn with unasked edits; hostd holds the chat's queue for the human on it.
   const told = () => {
-    const files = guard?.end() ?? []
-    return files.length ? [fail(`edited ${files.join(', ')} without asking, so duckdock stopped the turn`)] : []
+    const files = guard?.tell(ownFile) ?? []
+    if (!files.length) return []
+    return [
+      { ...fail(`edited ${files.join(', ')} without your approval, so duckdock stopped it`), hold: true as const },
+    ]
   }
   const checkEdit = (e: AdapterEvent) => {
-    const now = { asks: opts.permission !== 'bypass' || plan, plan }
-    if (guard?.saw(e, now, (f) => h.edits!.own(f, sessionId, opts)) && !cancelling) void adapter.interrupt()
+    if (e.type !== 'tool_result' || !guard?.ended(e, ownFile)) return
+    if (!prompting) for (const x of told()) opts.emit(x) // after its turn: no turn's end tells it
+    if (!cancelling) void adapter.interrupt()
   }
   function onUpdate(params: unknown) {
     // The prompt's receipt: its turn's first update (an agent echoes the prompt first), not one a set_* left behind.
     if (TURN.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) received()
     let es: AdapterEvent[]
     try {
-      es = mapAcpUpdate(params, st, h.label, (c) => h.toolName(c, st), notePlan, h)
+      es = mapAcpUpdate(params, st, h.label, (c) => h.toolName(c, st), notePlan, {
+        toolOutput: h.toolOutput,
+        onCall: (u, name) => guard?.call(u, editCall(u, name), { asks: opts.permission !== 'bypass' || plan, plan }),
+      })
     } catch (e) {
       return opts.emit(fail((e as Error).message))
     }
@@ -324,6 +340,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     // Written at once: a stop's session/close must not overtake it.
     const reply = (d: ApprovalDecision | null) => {
       const allow = d === 'allow' || d === 'always'
+      guard?.answer(r.toolCall.toolCallId, allow)
       const o =
         d
         && (r.options.find((x) => x.kind === (allow ? 'allow_once' : 'reject_once'))
@@ -334,15 +351,11 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     if (cancelling || stopped) return reply(null) // the interrupted prompt's last asks
     // a read-only chat allows duckdock's reads alone; plan mode refuses edits, or asks the human for
     // each (h.edits); bypass allows the rest.
-    const editTool =
-      r.toolCall.kind === 'edit'
-      || r.toolCall.kind === 'delete'
-      || r.toolCall.kind === 'move'
-      || kindOf(tool) === 'edit'
+    const editTool = editCall(r.toolCall, tool)
     const read = !!opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)
     if (read) return reply('allow')
     if (opts.readOnly || (plan && editTool && !h.edits)) return reply('deny')
-    const hidden = editTool && guard?.hidden(r.toolCall, opts.cwd)
+    const hidden = editTool && guard?.hidden(r.toolCall, input, opts.cwd)
     if (hidden) {
       opts.emit(fail(`refused an edit that ${hidden}`))
       return reply('deny')
