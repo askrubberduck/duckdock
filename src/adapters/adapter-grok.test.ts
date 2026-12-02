@@ -152,6 +152,46 @@ test('the plan file may be written out after the approval', async () => {
   }
 })
 
+// Catches: a plan chat on bypass whose edits run unasked, as grok said by itself that plan mode is over.
+test("grok's own word ends no plan mode; the human's switch does", async () => {
+  const c = await chat({ plan: true, permission: 'bypass' })
+  const modes = async () => (await c.log()).flatMap((m) => (m.method === 'session/set_mode' ? [m.params.modeId] : []))
+  try {
+    void c.a.send('leave')
+    const ask = await c.find('approval_request')
+    expect(ask.human).toBe(true)
+    c.a.approve(ask.id, 'deny')
+    await c.find('turn_complete')
+    expect(c.got.some((e) => e.type === 'plan' && !e.on)).toBe(false)
+    expect(await modes()).toEqual(['plan', 'plan']) // put back
+    await c.a.configure!({ plan: false })
+    void c.a.send('leave')
+    expect((await until(async () => (await c.log()).filter((m) => m.answer === 'e')[1])).result.outcome.optionId).toBe(
+      'allow-once',
+    )
+    expect(await modes()).toEqual(['plan', 'plan', 'default'])
+  } finally {
+    await c.stop()
+  }
+})
+
+// Catches: an unasked edit of a plan chat on bypass let through, as a late update shows it again after the plan's approval.
+test('a late update changes nothing of how an edit began', async () => {
+  const c = await chat({ plan: true, permission: 'bypass' })
+  try {
+    void c.a.send('open')
+    c.a.approve((await c.find('approval_request')).id, 'allow')
+    await c.find('turn_complete')
+    const from = c.got.length
+    void Promise.resolve(c.a.send('again')).catch(() => {})
+    await until(() => c.got.slice(from).some((e) => e.type === 'turn_complete'))
+    const err = c.got.slice(from).find((e) => e.type === 'error')
+    expect(err?.type === 'error' && err.message).toContain('/repo/o.ts')
+  } finally {
+    await c.stop()
+  }
+})
+
 // Catches: duckdock's tools shown as use_tool, their input wrapped, their result lost.
 test("duckdock's tool through use_tool has its own name, input and result", async () => {
   const c = await chat({ mcp: { command: 'x', args: [], env: {} } })

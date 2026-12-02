@@ -254,7 +254,14 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
   let model = opts.model,
     effort = opts.effort,
     plan = !!opts.plan || !!opts.readOnly // read-only: plan mode, its writes refused
-  const setMode = (on: boolean) => call('session/set_mode', { sessionId, modeId: on ? h.modes.plan : h.modes.work })
+  let wanted = plan // the mode the human is in or asked for; the agent's own word ends no plan of one that asks (h.edits)
+  const setMode = (on: boolean) => {
+    wanted = on
+    return call('session/set_mode', { sessionId, modeId: on ? h.modes.plan : h.modes.work }).catch((e: Error) => {
+      wanted = plan
+      throw e
+    })
+  }
   const planOff = () => notes.reset()
   let queue = Promise.resolve(),
     turn = Promise.resolve(), // the written prompt's: settles with its response, never rejects
@@ -296,13 +303,13 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       return opts.emit(fail((e as Error).message))
     }
     for (const e of es) {
-      if (e.type === 'plan' && !e.on && opts.readOnly) {
-        // read-only: plan mode stays, whatever the agent switched
+      if (e.type === 'plan' && !e.on && (opts.readOnly || (h.edits && wanted))) {
+        // plan mode stays, whatever the agent switched
         void setMode(true).catch((x: Error) => opts.emit(fail(x.message)))
         continue
       }
       if (e.type === 'plan') {
-        plan = e.on
+        plan = wanted = e.on
         if (!plan) planOff()
       }
       opts.emit(e)
@@ -359,7 +366,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
         if (!d) return done(null)
         const allow = d === 'allow' || d === 'always'
         if (allow) {
-          plan = false
+          plan = wanted = false
           planOff()
         }
         done({ allow, ...(message && { message }) }) // the agent says its new mode

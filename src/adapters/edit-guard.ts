@@ -35,7 +35,9 @@ export function editGuard(rules: EditRules) {
       if (e.type === 'tool_call' && e.kind === 'edit') {
         const named = rules.path(e.input) // its first update may name the file only in its input
         const files = [...(e.locations ?? []).map((l) => l.path), ...(named ? [named] : [])]
-        open.set(e.id, now.asks ? { files, plan: now.plan } : null)
+        const was = open.get(e.id) // shown before: a late update may show it again
+        if (was) was.files.push(...files)
+        else if (was === undefined) open.set(e.id, now.asks ? { files, plan: now.plan } : null)
       }
       if (e.type !== 'tool_result') return false
       const began = open.get(e.id)

@@ -140,6 +140,26 @@ async function prompt(id: number, text: string) {
     await Bun.sleep(100)
     return end(id)
   }
+  if (text === 'leave') {
+    // grok leaves plan mode on its own word, then edits
+    update({ sessionUpdate: 'current_mode_update', currentModeId: 'default' })
+    const call = { kind: 'edit', rawInput: { file_path: '/repo/a.ts' }, _meta: tool('write') }
+    await ask('e', 'session/request_permission', permission({ toolCallId: 'e', ...call }))
+    return end(id)
+  }
+  if (text === 'open') {
+    update({ sessionUpdate: 'tool_call', toolCallId: 'o', kind: 'edit', rawInput: { file_path: '/repo/o.ts' }, _meta: tool('write') })
+    await ask('exit', '_x.ai/exit_plan_mode', { planContent: '# Plan' })
+    return end(id)
+  }
+  if (text === 'again') {
+    const call = { toolCallId: 'o', kind: 'edit', rawInput: { file_path: '/repo/o.ts' }, _meta: tool('write') }
+    update({ sessionUpdate: 'tool_call_update', ...call })
+    const content = [{ type: 'diff', path: '/repo/o.ts', oldText: 'a', newText: 'b' }]
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'o', status: 'completed', content })
+    const stopped = await Promise.race([new Promise((r) => (cancel = () => r(true))), Bun.sleep(400)])
+    return end(id, stopped ? 'cancelled' : 'end_turn')
+  }
   if (text === 'mcp') {
     const call = { toolCallId: 'x', title: 'use_tool', rawInput: { tool_name: 'duckdock__feed_read', tool_input: { since: 1 } } }
     update({ sessionUpdate: 'tool_call', ...call, _meta: tool('use_tool') })
