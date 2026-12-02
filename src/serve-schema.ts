@@ -102,7 +102,7 @@ const request = z.discriminatedUnion(
     req('chat.copy', { from: str, to: str, ...copyOpts.shape }),
     // result {pty}
     // relay: an agent login whose URLs are asked about (openAsk; client/hostlogin.ts), a remote one going through the
-    // host; argv is the bare login command. hidden: an install with no terminal (Client.hidden), its output as pty.data.
+    // host; argv is the bare login command. hidden: an install with no terminal (Client.hidden), its output as binary pty frames (wire.ts ptyFrame).
     req('pty.open', {
       host: str,
       argv: z.array(str),

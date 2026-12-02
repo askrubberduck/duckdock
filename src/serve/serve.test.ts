@@ -20,6 +20,7 @@ import { alive, sh, until } from '../test-hostd.ts'
 import { CODE_MS, openDevices } from './devices.ts'
 import { sendFrame } from './handlers.ts'
 import { spawnServe } from './serve-fixture.ts'
+import { readPtyFrame } from './wire.ts'
 
 const home = await mkdtemp(join(tmpdir(), 'dd-serve-'))
 // Any ssh the mock runs leaves this mark (deploy, info and logins all go through DUCKDOCK_SSH).
@@ -180,6 +181,13 @@ test('a seq gap closes the page: it reconnects and folds rows onto the new snaps
   }
 })
 
+// A page's frame: JSON text, or a PTY's output (binary, wire.ts ptyFrame) as its text.
+function frame(d: unknown) {
+  if (typeof d === 'string') return JSON.parse(d)
+  const { pty, data } = readPtyFrame(new Uint8Array(d as ArrayBuffer))
+  return { type: 'pty.data', pty, data: Buffer.from(data).toString() }
+}
+
 test('a PTY flood to a page that stops reading ends that PTY with the reason: the socket and the other PTY live', async () => {
   const { p, url } = await serve({ DUCKDOCK_TEST_BACKPRESSURE: String(1 << 20) })
   const ws = new WebSocket(url)
@@ -189,11 +197,11 @@ test('a PTY flood to a page that stops reading ends that PTY with the reason: th
     closed = false
   const exits = new Map<number, { code: number; reason?: string }>()
   ws.onmessage = (e) => {
-    const m = JSON.parse(String(e.data))
+    const m = frame(e.data)
     if (m.result?.pty) ids[m.id] = m.result.pty
     if (m.type === 'pty.exit') exits.set(m.pty, { code: m.code, reason: m.reason })
     if (m.type !== 'pty.data') return
-    out += Buffer.from(m.data, 'base64').toString()
+    out += m.data
     if (!stalled && out.includes('x')) ((stalled = true), Bun.sleepSync(3000)) // the page reads nothing meanwhile
   }
   ws.onclose = () => (closed = true)
@@ -257,8 +265,8 @@ test('a page that stops answering pings is closed with its own PTYs; the other p
   hung.onclose = () => void (gone = true)
   let hungOut = ''
   hung.onmessage = (e) => {
-    const m = JSON.parse(String(e.data))
-    if (m.type === 'pty.data') hungOut += atob(m.data)
+    const m = frame(e.data)
+    if (m.type === 'pty.data') hungOut += m.data
   }
   await new Promise((r) => (hung.onopen = r))
   hung.send(JSON.stringify({ id: 1, op: 'pty.open', host: 'local', argv, cols: 80, rows: 24 }))
@@ -322,7 +330,7 @@ test('serve ignores non-object frames and bad pty input', async () => {
   const ws = new WebSocket(s.url)
   await new Promise((r) => (ws.onopen = r))
   const got: any[] = []
-  ws.onmessage = (e) => got.push(JSON.parse(e.data))
+  ws.onmessage = (e) => got.push(frame(e.data))
   const reply = async (id: number) => (await until(() => got.some((m) => m.id === id)), got.find((m) => m.id === id))
   ws.send(
     JSON.stringify({
@@ -345,7 +353,7 @@ test('serve ignores non-object frames and bad pty input', async () => {
   ])
     ws.send(f)
   ws.send(JSON.stringify({ op: 'pty.input', pty, data: 'hi\n' }))
-  await until(() => got.some((m) => m.type === 'pty.data' && atob(m.data).includes('got-hi')))
+  await until(() => got.some((m) => m.type === 'pty.data' && m.data.includes('got-hi')))
   ws.send(JSON.stringify({ id: 2, op: 'call', host: 'local', method: 'session.list', params: {} }))
   expect((await reply(2)).result).toEqual(expect.any(Array))
   // A request that fails the schema gets its error, as any request gets one reply.
