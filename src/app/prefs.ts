@@ -37,7 +37,7 @@ export interface Prefs {
   projOpen?: Record<string, boolean> // a sidebar project (Group key) opened or folded by the human; absent: open unless quiet
   archOpen?: boolean // the sidebar's Archived section, unfolded
   diffStyle?: 'unified' | 'split' // All changes (diff.tsx); absent: unified
-  prOldest?: boolean // the PR tab's activity, oldest first (pr-full.tsx); absent: newest first
+  prOldest?: boolean // the PR tab's activity, oldest first (pr-activity.tsx); absent: newest first
   hostExpert?: boolean // the host form's Expert switch (hostform.tsx), Add host's and Settings › Connection's
   board?: Record<string, BoardMarks> // "host/projectId" -> what the human read of its board and the labels muted
 }

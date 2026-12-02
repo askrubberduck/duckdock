@@ -1,4 +1,4 @@
-// A PR stack row's ⋯ menu (panel-pr.tsx StackMap): open it in a tab, a new workspace on it, this workspace switched
+// A PR stack row's ⋯ menu (pr-parts.tsx StackMap): open it in a tab, a new workspace on it, this workspace switched
 // to it (switchPr asks first), GitHub. held: a workspace has it (this one, or another, which the row's button opens):
 // no new workspace and no switch.
 import { t } from '../../i18n/index.ts'
@@ -19,7 +19,7 @@ export const stackRowItems = ({ n, held }: StackRowModel, a: StackRowActions): M
   { label: t('pr.openOnGh'), act: a.openGh },
 ]
 
-// A PR comment's ⋯ (pr-full.tsx Activity): quote it in a reply; one of the viewer's own: edit and delete it.
+// A PR comment's ⋯ (pr-activity.tsx Activity): quote it in a reply; one of the viewer's own: edit and delete it.
 type NoteActions = { quote: () => void; edit: () => void; remove: () => void }
 export const prNoteItems = (mine: boolean, a: NoteActions): MenuItems => [
   { label: t('pr.quote'), act: a.quote },
