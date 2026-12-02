@@ -32,7 +32,7 @@ import { useSelect } from './hooks/use-slice.ts'
 import { copy, isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Chip, type MenuItems } from './ui/menu.tsx'
-import { Empty, IconButton } from './ui/ui.tsx'
+import { Empty, IconButton, Stat } from './ui/ui.tsx'
 
 export type Confirm = (text: string, label: string, act: () => Promise<unknown>, danger?: false) => void
 const CT: Record<ChangedFile['status'], string> = { A: 'ok', D: 'err', M: 'warn', R: 'fg' }
@@ -260,21 +260,26 @@ export function ChangesList({
     >
       <div className="changes-tools">
         <BaseChip c={c} />
-        <span className="grow" />
-        <IconButton
-          icon="folder"
-          className={c.asTree ? 'on' : ''}
-          aria-pressed={c.asTree}
-          label={t('diff.tree')}
-          onClick={() => c.setAsTree((x) => !x)}
-        />
-      </div>
-      {c.res && files.length > 0 && (
-        <div className="diff-sum dim small">
-          {tn('diff.files', files.length)} <span className="add">+{c.sum('added')}</span>{' '}
-          <span className="del">−{c.sum('removed')}</span>
+        <div className="diff-sum">
+          {c.res && files.length > 0 && (
+            <>
+              <span className="dim small grow trunc">{tn('count.files', files.length)}</span>
+              <Stat
+                className="small"
+                add={c.sum('added')}
+                del={c.sum('removed')}
+              />
+            </>
+          )}
+          <IconButton
+            icon="folder"
+            className={c.asTree ? 'on' : ''}
+            aria-pressed={c.asTree}
+            label={t('diff.tree')}
+            onClick={() => c.setAsTree((x) => !x)}
+          />
         </div>
-      )}
+      </div>
       <div className="diff-files">
         {c.res === null ? (
           <Empty>{t('common.loading')}</Empty>

@@ -145,6 +145,7 @@ export const sidePane = (
               client={client}
               host={wsRow.host.name}
               ws={wsRow.ws}
+              shown={rightOpen}
               tick={tick}
               tab={panel}
               setTab={setPanel}

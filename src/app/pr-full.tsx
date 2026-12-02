@@ -10,7 +10,6 @@ import { ago, notify, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
-  checksSum,
   type Params,
   type PrCheck,
   type PrCommit,
@@ -21,7 +20,7 @@ import {
 import { links, Markdown } from './markdown.tsx'
 import { Activity, type Do, Write } from './pr-activity.tsx'
 import { Checks } from './pr-checks.tsx'
-import { prMain, prVerdict, PR_ICON, Spin, StackMap, type PrActs, usePrView } from './pr-parts.tsx'
+import { PrAction, prMain, prVerdict, PR_ICON, Spin, StackMap, type PrActs, usePrView, viewSum } from './pr-parts.tsx'
 import { Err } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
@@ -60,7 +59,7 @@ export function PrFull({
       (e: unknown) => (notifyError(e), false),
     )
   const checks = v?.checks ?? []
-  const sum = v && !v.error ? checksSum(checks) : pr.checks
+  const sum = viewSum(pr, v)
   const count = (s: Sub) =>
     v && !v.error ? { commits: v.commits.length, checks: checks.length, files: v.files.length, overview: 0 }[s] : 0
   return (
@@ -136,7 +135,6 @@ export function PrFull({
           n={pr.number}
           checks={checks}
           acts={acts}
-          all
         />
       )}
       {v && !v.error && sub === 'commits' && (
@@ -348,20 +346,12 @@ function MergeBox({
             {t('pr.updateBranch')}
           </button>
         )}
-        {m.act && (
-          <button
-            className={`sm${m.act === 'merge' && !m.why && sum !== 'pending' ? ' go' : ''}`}
-            disabled={!!m.why}
-            title={m.why ? t(`pr.why.${m.why}`) : undefined}
-            onClick={() => (m.act === 'ready' ? acts.ready(pr) : m.act === 'merge' ? acts.merge(pr) : acts.archive())}
-          >
-            <Icon
-              name={m.act === 'archive' ? 'archive' : m.act === 'merge' ? 'gitMerge' : 'pullRequest'}
-              size={12}
-            />
-            {t(m.act === 'archive' ? 'pr.archive' : m.act === 'merge' ? 'pr.squash' : 'pr.ready')}
-          </button>
-        )}
+        <PrAction
+          pr={pr}
+          m={m}
+          sum={sum}
+          acts={acts}
+        />
       </div>
       <div className="pr-cells">
         {cell(

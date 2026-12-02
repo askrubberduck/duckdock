@@ -32,6 +32,43 @@ test('stackOf: siblings on one head are listed; a cycle ends; a merged middle PR
   expect(stackOf([pr(1, 'a', 'main'), pr(2, 'b', 'a', { crossRepo: true })], pr(1, 'a', 'main'))).toBeNull()
 })
 
+// gh stack merge lands a whole stack within seconds and keeps each PR's base.
+test('stackOf of a merged PR: the merged layers; a reused branch name takes the latest layer merged before', () => {
+  const m = (number: number, head: string, base: string, at: string) =>
+    pr(number, head, base, { state: 'merged', mergedAt: `2026-12-02T04:34:${at}Z` })
+  const stack = [m(3, 'c', 'b', '05'), m(2, 'b', 'a', '04'), m(1, 'a', 'main', '02')]
+  for (const p of stack) expect([p.number, nums(stackOf(stack, p))]).toEqual([p.number, [1, 2, 3]])
+  expect(stackOf([...stack, pr(4, 'd', 'c')], pr(4, 'd', 'c'))).toBeNull() // open ones do not mix in
+  expect(stackOf([m(1, 'a', 'main', '02'), { ...m(2, 'b', 'a', '04'), crossRepo: true }], stack[2]!)).toBeNull()
+  // 'a' was used before (8, its layer 9) and again after the stack (10)
+  const all = [m(10, 'a', 'main', '30'), ...stack, m(9, 'old', 'a', '01'), m(8, 'a', 'main', '00')]
+  const cases: [number, number[] | null][] = [
+    [1, [1, 2, 3]],
+    [2, [1, 2, 3]],
+    [3, [1, 2, 3]],
+    [8, [8, 9]],
+    [9, [8, 9]],
+    [10, null],
+  ]
+  for (const [n, want] of cases)
+    expect([
+      n,
+      nums(
+        stackOf(
+          all,
+          all.find((p) => p.number === n)!,
+        ),
+      ),
+    ]).toEqual([n, want])
+})
+
+test('stackOf of a merged PR: PRs merged into a long-lived branch after its release are no stack', () => {
+  const m = (number: number, head: string, base: string, at: string) =>
+    pr(number, head, base, { state: 'merged', mergedAt: `2026-12-02T04:34:${at}Z` })
+  const all = [m(1, 'develop', 'main', '01'), m(2, 'x', 'develop', '02'), m(3, 'y', 'develop', '03')]
+  for (const p of all) expect([p.number, stackOf(all, p)]).toEqual([p.number, null])
+})
+
 test('prOf: open before the latest merged; fork PRs only by pr/<n>; no branch, no PR', () => {
   const prs = [
     pr(1, 'feat', 'main', { state: 'merged', mergedAt: '2026-01-01T00:00:00Z' }),

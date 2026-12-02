@@ -240,6 +240,7 @@ export function useWsOps(m: WsOpsModel) {
   function stackStep(d: number) {
     if (!at || !w || !onWs()) return false
     const { pr, stack } = wsStack(at.h, w, st)
+    if (pr?.state === 'merged') return void notify(t('pr.mergedRow', { n: pr.number }))
     if (!pr || !stack) return void notify(t('tui.notStacked'))
     const to = stack[stack.indexOf(pr) + d]
     if (!to) return void notify(t('tui.stackEnd'))
