@@ -61,15 +61,17 @@ export async function hostBrowse(
   url: string | undefined,
   browser: HostBrowser | null = findBrowser(),
   log: (line: string) => void = () => {},
+  own?: Own,
 ) {
   if (ending()) throw new Error(t('login.ending'))
   if (url !== undefined && !/^https?:\/\//.test(url)) throw new Error(`refusing to open ${url}`)
   if (!browser) throw new Error(t('open.noBrowser', { host }))
-  const key = browser.profile === 'once' ? `once ${browser.id} ${host}` : browserProfile(browser, host)
+  const key = browser.profile === 'once' ? onceKey(host, browser, own) : browserProfile(browser, host)
   const run = (queue.get(key) ?? Promise.resolve())
     .catch(() => {})
     .then(async () => {
       if (ending()) throw new Error(t('login.ending'))
+      if (own && !own.wanted()) return // its login ended while it waited its turn
       const b = browsing.get(key)
       if (b?.host === host && b.live() && onPort(b)) return hand(b, browser.exe, url, log)
       if (b) await b.close()
@@ -89,6 +91,15 @@ function onPort(b: Browse) {
   } catch {
     return false
   }
+}
+// A login's own one-time browser: tag tells it from another login's and from the host's (its pages never share a
+// throwaway profile); wanted: the login still runs. A kept profile is the host's, whoever opens it.
+type Own = { tag: string; wanted: () => boolean }
+const onceKey = (host: string, browser: HostBrowser, own?: Own) =>
+  `once ${browser.id} ${host}${own ? ` ${own.tag}` : ''}`
+// A login's one-time browser closed with it.
+export async function endBrowse(host: string, browser: HostBrowser, own: Own) {
+  await browsing.get(onceKey(host, browser, own))?.close()
 }
 // A link to a running browser: a start on its profile, which Chromium hands to it.
 function hand(b: Browse, exe: string, url: string | undefined, log: (line: string) => void) {
@@ -158,7 +169,9 @@ async function startBrowse(
     void exitOf(k.proc).then(close)
     const { port, why } = await k.word
     if (!port)
-      throw new Error(ending() ? t('login.ending') : t('open.tunnelFailed', { host, error: why || 'no keeper' }))
+      throw new Error(
+        ending() || closing ? t('login.ending') : t('open.tunnelFailed', { host, error: why || 'no keeper' }),
+      )
     me.port = port
     log(`${host}: browse ${url ? logUrl(url) : '(no url)'} port=${port} profile=${browser.profile}`)
     if (closing) throw new Error(t('login.ending'))

@@ -494,9 +494,9 @@ export const ru: Record<keyof typeof en, string> = {
   'open.tunnelFailed': 'Не удалось открыть туннель к {host}: {error}',
   'login.ending': 'duckdock завершается: новый вход не начат',
   'login.browserFailed':
-    'Не удалось запустить {browser}: {error}. Вход должен идти через {host}: откройте этот адрес в браузере с SOCKS-прокси socks5://127.0.0.1:{port} (работает, пока идёт вход), а не в обычном браузере: {url}',
+    'Не удалось открыть этот вход в {browser} через {host}: {error}. Устраните причину или запустите вход из duckdock, где это получится: {url}',
   'login.noBrowser':
-    'Chrome, Chromium, Edge или Brave здесь не найдены. Вход должен идти через {host}: откройте этот адрес в браузере с SOCKS-прокси socks5://127.0.0.1:{port} (работает, пока идёт вход), а не в обычном браузере: {url}',
+    'Chrome, Chromium, Edge или Brave здесь не найдены. Этот вход открывается только через {host}. Запустите его из duckdock, где есть один из них: {url}',
 
   'modal.addProject': 'Добавить проект',
   'modal.newWs': 'Новый воркспейс в {name}',

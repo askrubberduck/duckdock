@@ -98,23 +98,25 @@ window opens on your machine.
 
 How it works:
 
-- The login runs in a terminal over `ssh -t`, with a SOCKS tunnel on the same connection (`ssh -D`). The tunnel
-  lasts as long as the login.
+- The login runs in a terminal over `ssh -t`.
+- The browser goes through a keeper of its own: a `duckdock browse-keeper` process holds the browser's proxy port
+  while the browser runs, with an `ssh -D` tunnel to the host behind it. With the tunnel down, pages fail; they never
+  go out from your machine. The tunnel starts again by itself.
 - On the host, the login runs with `BROWSER` and `GH_BROWSER` and PATH shims (`open`, `xdg-open`,
   `sensible-browser`, `x-www-browser`, `www-browser`) that hand the URL back to your client over the terminal.
   Nothing is installed on the host; the shims live in a temp dir for the login only.
 - Your client opens the URL in a **separate** Chromium-family browser with a throwaway profile, proxied through
   the tunnel: host names are resolved by the host, `localhost` goes to the host, and WebRTC sends nothing outside
-  the proxy. When the login ends, that browser is closed and its profile deleted.
+  the proxy. When the login ends, that browser is closed and its profile deleted. With a kept profile (Settings ›
+  General), the login opens in the host's browser, which stays.
 
 Requirements and fallbacks:
 
 - **A Chromium-family browser on your machine:** Google Chrome, Chromium, Microsoft Edge or Brave (macOS:
   in `/Applications` or `~/Applications`; Linux: on PATH, with a display). Other browsers can't be pointed at a
   SOCKS proxy and a fresh profile from the command line.
-- **None found** (or it fails to start): the terminal shows the URL and the proxy address
-  (`socks5://127.0.0.1:<port>`, open while the login runs). Open it in a browser that uses that proxy, not your
-  usual one: the point is to log in from the host's IP.
+- **None found** (or it fails to start): the login can't open through the host here. The error shows the URL. Run
+  the login from a duckdock that has one of these browsers.
 - **A CLI that opens no browser itself:** duckdock watches what the login prints. 3 s after the last new
   authorization-looking URL (`auth`, `login`, `device` or `redirect_uri=` in its path or query), if the CLI hasn't
   opened one, that URL opens. Printed links that don't look like a login (docs, pricing) are only listed.

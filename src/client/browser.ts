@@ -19,7 +19,7 @@ const BROWSERS = [
 ] as const
 type Browser = { id: string; name: string; exe: string }
 // The Chromium-family browsers on this machine: only those take a SOCKS proxy and a profile dir from flags.
-// A Linux client with no display has none that can show: the URL and the proxy are shown instead.
+// A Linux client with no display has none that can show: a login through the host is refused, with its URL.
 export function findBrowsers(platform = process.platform, home = homedir(), env = process.env): Browser[] {
   if (platform !== 'darwin' && !env.DISPLAY && !env.WAYLAND_DISPLAY) return []
   return BROWSERS.flatMap(([id, name, cmds]) => {

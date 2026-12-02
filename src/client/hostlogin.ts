@@ -1,19 +1,14 @@
-import { rmSync } from 'node:fs'
-
-// A remote agent login goes out through the host's network, though nobody sits at the host: the ssh that runs it
-// also opens a SOCKS tunnel (-D), the login's browser opener is replaced by shims handing the URL back over the
-// terminal as an OSC, and the client asks how to open it: through the host is a Chromium-family browser (which, and
-// its profile: Settings › General) proxied through the tunnel, so the OAuth pages and the CLI's http://localhost
-// callback both see the host. Used by serve (the app's login tab, local logins too: no tunnel) and the TUI
+// A remote agent login goes out through the host's network, though nobody sits at the host: the login's browser
+// opener is replaced by shims handing the URL back over the terminal as an OSC, and the client asks how to open it:
+// through the host is a Chromium-family browser (which, and its profile: Settings › General) on a browse keeper's
+// tunnel (browse.ts), so the OAuth pages and the CLI's http://localhost callback both see the host. Used by serve (the app's login tab, local logins too: no tunnel) and the TUI
 // (interactive with stdout piped).
-import type { Subprocess } from 'bun'
-
 import { exitOf } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
-import { hostBrowse } from './browse.ts'
-import { browserArgv, browserProfile, findBrowser, spawnBrowser, type HostBrowser } from './browser.ts'
+import { endBrowse, hostBrowse } from './browse.ts'
+import { findBrowser, type HostBrowser } from './browser.ts'
 import { terminalArgv } from './conn.ts'
-import { ending, freePort, logins, logUrl, stop } from './held.ts'
+import { ending, logins, logUrl } from './held.ts'
 
 const OSC = '\x1b]1337;Duckdock'
 const OPENERS = ['open', 'xdg-open', 'sensible-browser', 'x-www-browser', 'www-browser']
@@ -43,7 +38,7 @@ const SHIM = SHIM_SH.replaceAll('\\', '\\\\')
   .replace('@TTY@', '%s')
 // $1 the shim, then the login argv (maybe behind `env VAR=value`). Nothing is installed on the host: the shims live in a temp dir for the login's
 // lifetime. An agent given by path gets its dir in PATH (withDir's job), after the shims: /usr/bin has xdg-open.
-// Done on exit lets the client close the browser, whose open connections would keep ssh -D from exiting.
+// Done on exit lets the client close the login, and a one-time profile's browser with it.
 const PRELUDE = [
   's=$1; shift',
   // past an `env VAR=value` wrapper (an agent's home-dir override) to the executable
@@ -73,13 +68,6 @@ const PRELUDE = [
 ].join('; ')
 
 const relayArgv = (argv: string[]) => ['sh', '-c', PRELUDE, 'sh', SHIM, ...argv]
-// terminalArgv plus the tunnel, before its -t. ExitOnForwardFailure: a port taken since freePort fails the login
-// rather than proxying the browser through whatever holds it.
-export function loginArgv(host: string, argv: string[], port: number) {
-  const a = terminalArgv(host, relayArgv(argv))
-  a.splice(-3, 0, '-D', `127.0.0.1:${port}`, '-o', 'ExitOnForwardFailure=yes')
-  return a
-}
 
 // A CLI that ignores both $BROWSER and the PATH shims (or opens nothing on a headless host) still prints its URL.
 // This long after the last new one that looks like an authorization, with no OSC, it is asked about; a docs link
@@ -98,11 +86,12 @@ function authUrl(urls: string[]) {
   })
 }
 
+let loginId = 0
 export interface Relay {
   argv: string[]
   data(b: Uint8Array): void // the terminal's bytes; written on without the OSCs
   open(url: string): Promise<void> // through the host, in the chosen browser; rejects with why none started. Nothing after close
-  close(): Promise<void> // the login ended: the browser is killed, a one-time profile removed. Final: nothing opens after
+  close(): Promise<void> // the login ended: its one-time browser is killed, its profile removed. Final: nothing opens after
   kill?: () => void // ends the login itself (its ssh)
   attach(kill: () => void): void // by whoever spawned argv; a login closed meanwhile is killed at once
 }
@@ -122,12 +111,9 @@ export function hostLogin(
   ask?: Ask,
 ): Relay {
   if (ending()) throw new Error(t('login.ending'))
-  const port = freePort()
-  log(
-    `${host}: start ${argv[0]} port=${port} browser=${browser ? `${browser.exe} profile=${browser.profile}` : 'none'}`,
-  )
-  const procs: Subprocess[] = []
-  let profile = '',
+  log(`${host}: start ${argv[0]} browser=${browser ? `${browser.exe} profile=${browser.profile}` : 'none'}`)
+  const own = { tag: `login ${++loginId}`, wanted: () => !closing }
+  let opened = false,
     held = '',
     seen = '',
     got = false,
@@ -159,25 +145,22 @@ export function hostLogin(
     (closing ??= (async () => {
       log(`${host}: close${got ? '' : ' (no OSC came)'}`)
       clearTimeout(timer)
-      const ps = procs.splice(0)
-      await Promise.all(ps.map(stop))
-      if (profile) rmSync(profile, { recursive: true, force: true })
+      if (opened && browser?.profile === 'once') await endBrowse(host, browser, own)
     })().finally(() => logins.delete(r)))
   const r: Relay = {
-    argv: host === 'local' ? relayArgv(argv) : loginArgv(host, argv, port),
+    argv: host === 'local' ? relayArgv(argv) : terminalArgv(host, relayArgv(argv)),
     close,
     async open(url) {
       if (closing) return
       if (host === 'local') throw new Error('no tunnel to the local host')
-      if (!browser) throw new Error(t('login.noBrowser', { host, url, port }))
+      if (!browser) throw new Error(t('login.noBrowser', { host, url }))
       try {
-        // A kept profile's browser is the host's, on its link tunnel (hostBrowse): a login and chat links on one host
-        // share it, and the login's end leaves it. A one-time one is the login's own, on its tunnel.
-        if (browser.profile !== 'once') return await hostBrowse(host, url, browser, log)
-        // A second URL goes to the same profile: Chromium hands it to the running instance.
-        profile ||= browserProfile(browser, host)
-        procs.push(spawnBrowser(browserArgv(browser.exe, profile, port, url)))
+        // A browser on a keeper (hostBrowse): a kept profile's is the host's, shared with chat links, and stays; a
+        // one-time one is this login's own, and goes with it.
+        opened = true
+        await hostBrowse(host, url, browser, log, own)
       } catch (e) {
+        if (closing) return // ended meanwhile: nothing to report
         log(`${host}: browser failed: ${(e as Error)?.message ?? e}`)
         throw new Error(
           t('login.browserFailed', {
@@ -185,7 +168,6 @@ export function hostLogin(
             error: String((e as Error)?.message ?? e),
             host,
             url,
-            port,
           }),
         )
       }
