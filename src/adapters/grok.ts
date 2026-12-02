@@ -1,7 +1,11 @@
+import { lstatSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
+
 import { grokResult, type AcpPromptResult, type GrokInitialize } from '../external-schema.ts'
 import type { AdapterFactory, AdapterStart, AgentModule, ListModels, ModelInfo } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { acpAdapter, type AcpAsk, type AcpState, type AcpToolCall } from './acp.ts'
+import { acpAdapter, type AcpAsk, type AcpState, type AcpTool, type AcpToolCall } from './acp.ts'
 import type { AgentImport } from './import.ts'
 import { rpcLines } from './rpc.ts'
 import { grokUsage } from './turn-usage.ts'
@@ -30,27 +34,44 @@ const TOOLS: Record<string, string> = {
   todo_write: 'TodoWrite',
   spawn_subagent: 'Task',
 }
-// An MCP tool is called through the built-in use_tool, whose input names it.
-const useTool = (c: Omit<AcpToolCall, 'sessionUpdate'>) => {
-  const t = c._meta?.['x.ai/tool']
-  return t?.namespace === 'grok_build' && t.name === 'use_tool'
-    ? parse(grokResult.useTool, c.rawInput, 'grok use_tool')
-    : undefined
-}
 function toolOutput(c: Omit<AcpToolCall, 'sessionUpdate'>) {
   const r = grokResult.output.safeParse(c.rawOutput).data,
     out = r?.output?.OkayOutput
   return r?.Content?.content ?? (typeof out === 'string' ? out : out === undefined ? undefined : JSON.stringify(out))
 }
-function grokTool(c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState) {
-  const t = c._meta?.['x.ai/tool'],
-    mcp = useTool(c),
-    n = mcp?.tool_name ?? t?.name
-  if (!n || !t) return 'tool' // a title is free text: never a tool's name
-  if ((mcp || t.namespace !== 'grok_build') && st.servers.some((x) => n.startsWith(`${x}__`))) return `mcp__${n}`
-  if (!mcp && t.namespace === 'grok_build') return Object.hasOwn(TOOLS, n) ? TOOLS[n]! : n
-  // another server's: never a name like ours or a built-in tool's
-  return n.startsWith('mcp__') || !n.includes('__') ? `grok.${n}` : n
+function grokTool(c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState): AcpTool {
+  const t = c._meta?.['x.ai/tool']
+  if (!t?.name) return 'tool' // a title is free text: never a tool's name
+  if (t.namespace !== 'grok_build') return served(t.name, st)
+  if (t.name !== 'use_tool') return Object.hasOwn(TOOLS, t.name) ? TOOLS[t.name]! : t.name
+  // an MCP tool is called through the built-in use_tool, whose input names it
+  const u = parse(grokResult.useTool, c.rawInput, 'grok use_tool')
+  return { name: served(u.tool_name, st), input: u.tool_input ?? {} }
+}
+// A server's tool: ours by claude's name; another's never by a name like ours or a built-in tool's.
+const served = (n: string, st: AcpState) =>
+  st.servers.some((x) => n.startsWith(`${x}__`))
+    ? `mcp__${n}`
+    : n.startsWith('mcp__') || !n.includes('__')
+      ? `grok.${n}`
+      : n
+
+const real = (p: string) => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return undefined
+  }
+}
+// The plan file, which grok writes unasked: plan.md in its session's own dir (<home>/sessions/<cwd>/<session>), itself
+// and no link. Only for the stop of an unasked edit: it grants nothing.
+function ownFile(f: string, sessionId: string, o: AdapterStart) {
+  const env: Record<string, string | undefined> = { ...process.env, ...o.env }
+  const root = real(join(resolve(o.cwd, env.GROK_HOME || join(env.HOME || homedir(), '.grok')), 'sessions'))
+  const at = real(f)
+  if (!root || !at || !sessionId || basename(at) !== 'plan.md' || lstatSync(f).nlink !== 1) return false
+  const dir = dirname(at)
+  return basename(dir) === sessionId && dirname(dirname(dir)) === root && !lstatSync(f).isSymbolicLink()
 }
 
 // The methods come with an underscore on the wire (ACP's mark of an extension).
@@ -120,9 +141,8 @@ export const grok: AdapterFactory = (opts: AdapterStart) => {
     modes: { plan: 'plan', work: 'default' },
     planEdits: true,
     asksEdits: true,
-    // grok writes its plan file unasked: plan.md in its session's dir
-    ownFile: (f, id) => !!id && f.endsWith(`/${id}/plan.md`),
-    toolInput: (c) => useTool(c)?.tool_input,
+    ownFile,
+    editPath: (c) => grokResult.editInput.safeParse(c.rawInput).data?.file_path,
     toolOutput,
     request,
     initialized: (r) => {

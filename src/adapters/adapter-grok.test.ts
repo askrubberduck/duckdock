@@ -1,7 +1,8 @@
 // The grok adapter on its fake CLI (fixtures/fake-grok.ts): what is grok's own beside conformance.test.ts's cases.
 import { afterEach, expect, spyOn, test } from 'bun:test'
+import { link, mkdir, realpath, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { cleanup, temp } from '../hostd/hostd-harness.ts'
 import type { AdapterEvent, AdapterStart } from '../protocol.ts'
@@ -80,21 +81,35 @@ test("the ask env stays, whatever the chat's env says", async () => {
   }
 })
 
-// Catches: a grok that no longer asks (its settings, a new version) and edits on unseen; a bypass turn or grok's own plan
-// file stopped for nothing.
-for (const [o, file, stops] of [
-  [{}, '/repo/a.ts', true],
-  [{ plan: true, permission: 'bypass' }, '/repo/a.ts', true],
-  [{ permission: 'bypass' }, '/repo/a.ts', false],
-  [{ plan: true }, '/h/sessions/p/g-1/plan.md', false],
+// Catches: a grok that no longer asks (its settings, a new version) and edits on unseen; late text after the stop, which
+// would let hostd send the queue on; a bypass turn or grok's own plan file stopped for nothing; a file or link by the
+// plan file's name let through.
+for (const [o, name, stops] of [
+  [{}, 'a.ts', true],
+  [{ plan: true, permission: 'bypass' }, 'a.ts', true],
+  [{ permission: 'bypass' }, 'a.ts', false],
+  [{ plan: true }, 'sessions/p/g-1/plan.md', false],
+  [{}, 'sessions/p/g-1/plan.md', true],
+  [{ plan: true }, 'repo/g-1/plan.md', true],
+  [{ plan: true }, 'sessions/p/g-2/plan.md', true],
+  [{ plan: true }, 'sessions/link/g-1/plan.md', true],
+  [{ plan: true }, 'sessions/hard/g-1/plan.md', true],
 ] as [Partial<AdapterStart>, string, boolean][])
-  test(`an unasked edit of ${file}, ${JSON.stringify(o)}: ${stops ? 'the turn stops' : 'the turn goes on'}`, async () => {
-    const c = await chat(o)
+  test(`an unasked edit of ${name}, ${JSON.stringify(o)}: ${stops ? 'the turn stops' : 'the turn goes on'}`, async () => {
+    const home = await realpath(await temp()),
+      file = join(home, name)
+    await mkdir(dirname(file), { recursive: true })
+    if (name.includes('/link/')) await symlink(join(home, 'target'), file)
+    await Bun.write(name.includes('/link/') ? join(home, 'target') : file, 'x')
+    if (name.includes('/hard/')) await link(file, join(home, 'other'))
+    const c = await chat({ ...o, env: { GROK_HOME: home } })
     try {
       void Promise.resolve(c.a.send(`unasked ${file}`)).catch(() => {})
       await c.find('turn_complete')
-      expect(c.got.some((e) => e.type === 'error' && e.message.includes(file))).toBe(stops)
       expect((await c.log()).some((m) => m.method === 'session/cancel')).toBe(stops)
+      const last = c.got.findLast((e) => e.type === 'error' || e.type === 'assistant_text')
+      if (stops) expect(last).toMatchObject({ type: 'error', message: expect.stringContaining(file) })
+      else expect(last?.type).not.toBe('error')
     } finally {
       await c.stop()
     }
@@ -114,28 +129,31 @@ test("duckdock's tool through use_tool has its own name, input and result", asyn
 })
 
 // Catches: an edit in plan mode that runs unasked, also in a bypass chat or under an allow rule (human: no rule answers);
-// a file the human is not shown, as the input names another.
+// a file the human is not shown, as the input names another: refused, not asked.
 for (const permission of ['ask', 'bypass'] as const)
   test(`plan mode in a chat on ${permission}: each edit is the human's`, async () => {
     const c = await chat({ plan: true, permission })
     const cases = {
       own: { locations: [{ path: '/h/plan.md' }], rawInput: { file_path: '/h/plan.md' } },
-      other: {
-        locations: [{ path: '/h/plan.md' }],
+      dot: { locations: [{ path: '/repo/x/../a.ts' }], rawInput: { file_path: '/repo/a.ts' } },
+    }
+    const refused = {
+      location: { locations: [{ path: '/repo/b.ts' }], rawInput: { file_path: '/repo/a.ts' } },
+      diff: {
         rawInput: { file_path: '/repo/a.ts' },
         content: [{ type: 'diff', path: '/repo/b.ts', oldText: '', newText: 'x' }],
       },
-      del: { kind: 'delete', locations: [{ path: '/repo/a.ts' }] },
+      noInput: { locations: [{ path: '/repo/a.ts' }] },
     }
     try {
-      void c.a.send(`edits ${JSON.stringify(cases)}`)
+      void c.a.send(`edits ${JSON.stringify({ ...refused, ...cases })}`)
       for (const [i, k] of Object.keys(cases).entries()) {
         const ask = await until(() => c.got.filter((e) => e.type === 'approval_request')[i])
         expect(ask.human).toBe(true)
-        if (k === 'other') expect(ask.input).toEqual({ file_path: '/repo/a.ts', files: ['/h/plan.md', '/repo/b.ts'] })
         c.a.approve(ask.id, k === 'own' ? 'allow' : 'deny')
         expect((await c.answer(k)).result.outcome.optionId).toBe(k === 'own' ? 'allow-once' : 'reject-once')
       }
+      for (const k of Object.keys(refused)) expect((await c.answer(k)).result.outcome.optionId).toBe('reject-once')
     } finally {
       await c.stop()
     }
@@ -151,6 +169,32 @@ test('a refused plan carries the words; plan mode stays', async () => {
     c.a.approve(ask.id, 'deny', 'add tests')
     expect((await c.answer('exit')).result).toEqual({ outcome: 'cancelled', feedback: 'add tests' })
     expect(c.got.some((e) => e.type === 'plan' && !e.on)).toBe(false)
+  } finally {
+    await c.stop()
+  }
+})
+
+// Catches: the answer to one request given to another whose id reads the same.
+test('two requests of one call, ids 1 and "1", each get their own answer', async () => {
+  const c = await chat()
+  try {
+    void c.a.send('same-id')
+    const asks = await until(() => {
+      const x = c.got.filter((e) => e.type === 'approval_request')
+      return x.length === 2 ? x : null
+    })
+    c.a.approve(asks[0]!.id, 'allow')
+    c.a.approve(asks[1]!.id, 'deny')
+    const both = await until(async () => {
+      const x = (await c.log()).filter((m) => m.answer === 71 || m.answer === '71')
+      return x.length === 2 ? x : null
+    })
+    expect(new Map(both.map((m) => [m.answer, m.result.outcome.optionId]))).toEqual(
+      new Map<unknown, string>([
+        [71, 'allow-once'],
+        ['71', 'reject-once'],
+      ]),
+    )
   } finally {
     await c.stop()
   }

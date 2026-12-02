@@ -1,3 +1,5 @@
+import { resolve } from 'node:path'
+
 import { capDiff, content, hunk } from '../diff.ts'
 import {
   ACP_UPDATES,
@@ -51,6 +53,11 @@ const TURN: ReadonlySet<unknown> = new Set([
   'plan',
 ])
 
+// A call's name as hostd reads it, with its input where that is not its rawInput.
+export type AcpTool = string | { name: string; input: unknown }
+const toolOf = (t: AcpTool, c: Omit<AcpToolCall, 'sessionUpdate'>) =>
+  typeof t === 'string' ? { name: t, input: c.rawInput ?? {} } : t
+
 // The streamed message and thought, whole, once something else comes (a tool call, the turn's end).
 export function flushAcp(st: AcpState): AdapterEvent[] {
   const out: AdapterEvent[] = []
@@ -87,9 +94,9 @@ export function mapAcpUpdate(
   params: unknown,
   st: AcpState,
   label: string,
-  name: (c: Omit<AcpToolCall, 'sessionUpdate'>) => string,
+  name: (c: Omit<AcpToolCall, 'sessionUpdate'>) => AcpTool,
   onDone?: (u: AcpToolCall) => void,
-  own: Pick<AcpHooks, 'toolInput' | 'toolOutput'> = {},
+  own: Pick<AcpHooks, 'toolOutput'> = {},
 ): AdapterEvent[] {
   if (!ACP_UPDATES.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) return []
   const u = parse(acpUpdateParams, params, `${label} session/update`).update
@@ -125,7 +132,7 @@ export function mapAcpUpdate(
   }
   const out = flushAcp(st),
     id = u.toolCallId,
-    tool = name(u)
+    { name: tool, input } = toolOf(name(u), u)
   if (!st.tools.has(id)) {
     st.tools.set(id, '')
     const locations = u.locations?.map((l) => ({ path: l.path, ...(l.line != null && { line: l.line }) })) ?? []
@@ -133,7 +140,7 @@ export function mapAcpUpdate(
       type: 'tool_call',
       id,
       name: tool,
-      input: own.toolInput?.(u) ?? u.rawInput ?? {},
+      input,
       kind: kindOf(tool),
       ...(locations.length && { locations }),
     })
@@ -197,14 +204,14 @@ export interface AcpAsk {
 // them); request:
 // answers its request beyond ACP (true: one of its); initialized: reads initialize's result;
 // asksEdits: an edit that ran unasked in a chat that asks stops the turn (ownFile: but of its own file in plan mode);
-// toolInput, toolOutput: a call's, where they are not ACP's; usage: a prompt result's model, usage and context, where they
+// toolOutput: a call's, where it is not ACP's; editPath: the file an edit's input names, which the human is shown; usage: a prompt result's model, usage and context, where they
 // are not ACP's.
 export interface AcpHooks {
   name: string
   label: string
   argv: (o: AdapterStart) => string[]
   meta: (o: AdapterStart) => object | undefined
-  toolName: (c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState) => string
+  toolName: (c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState) => AcpTool
   effort: string
   modes: { plan: string; work: string }
   planNotes?: (st: AcpState) => AcpPlanNotes
@@ -215,9 +222,9 @@ export interface AcpHooks {
   request?: (method: string, params: unknown, ask: AcpAsk, reply: (result: object) => void) => true | void
   initialized?: (result: unknown) => void
   asksEdits?: true
-  toolInput?: (c: Omit<AcpToolCall, 'sessionUpdate'>) => unknown
+  editPath?: (c: Omit<AcpToolCall, 'sessionUpdate'>) => string | undefined
   toolOutput?: (c: Omit<AcpToolCall, 'sessionUpdate'>) => string | undefined
-  ownFile?: (path: string, sessionId: string) => boolean
+  ownFile?: (path: string, sessionId: string, o: AdapterStart) => boolean
   usage?: (result: AcpPromptResult) => { model?: string; usage?: TurnUsage[]; context?: ContextUsage }
 }
 
@@ -246,7 +253,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     ended ? Promise.reject(new Error(ended)) : rpc.call(method, params)
 
   const st = newAcpState(acpServers(opts).map((s) => s.name))
-  const nameOf = (c: Omit<AcpToolCall, 'sessionUpdate'>) => h.toolName(c, st)
+  const nameOf = (c: Omit<AcpToolCall, 'sessionUpdate'>) => toolOf(h.toolName(c, st), c).name
   const notes: AcpPlanNotes = h.planNotes?.(st) ?? { note() {}, proposal: undefined, reset() {} }
   let sessionId = opts.resume ?? ''
   let model = opts.model,
@@ -276,6 +283,13 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
   // The agent's own settings may let it edit unasked: the first such edit is done, the turn stops there.
   const edits = new Map<string, string[]>(), // the edit calls shown: the files each names
     asksOf = new Set<string>() // the calls it asked for
+  // the files edited so in this turn: told as its last word, which holds the chat's queue for the human
+  const unseen = new Set<string>()
+  const told = () => {
+    const files = [...unseen].join(', ')
+    unseen.clear()
+    return files ? [fail(`edited ${files} without asking, so duckdock stopped the turn`)] : []
+  }
   function checkEdit(e: AdapterEvent) {
     if (!h.asksEdits || (opts.permission === 'bypass' && !plan)) return
     if (e.type === 'tool_call' && e.kind === 'edit') edits.set(e.id, e.locations?.map((l) => l.path) ?? [])
@@ -284,16 +298,16 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     const unasked = (edits.has(e.id) || !!e.diff?.length) && !asksOf.has(e.id) && !e.isError
     edits.delete(e.id)
     asksOf.delete(e.id)
-    if (!unasked || (plan && files.length && files.every((f) => h.ownFile?.(f, sessionId)))) return
-    opts.emit(fail(`edited ${files.join(', ') || 'a file'} without asking, so duckdock stopped the turn`))
-    void adapter.interrupt()
+    if (!unasked || (plan && files.length && files.every((f) => h.ownFile?.(f, sessionId, opts)))) return
+    for (const f of files.length ? files : ['a file']) unseen.add(f)
+    if (unseen.size && !cancelling) void adapter.interrupt()
   }
   function onUpdate(params: unknown) {
     // The prompt's receipt: its turn's first update (an agent echoes the prompt first), not one a set_* left behind.
     if (TURN.has(acpPeek.safeParse(params).data?.update?.sessionUpdate)) received()
     let es: AdapterEvent[]
     try {
-      es = mapAcpUpdate(params, st, h.label, nameOf, notePlan, h)
+      es = mapAcpUpdate(params, st, h.label, (c) => h.toolName(c, st), notePlan, h)
     } catch (e) {
       return opts.emit(fail((e as Error).message))
     }
@@ -313,8 +327,9 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
   }
   function onPermission(id: number | string, params: unknown) {
     const r = parse(acpResult.permission, params, `${h.label} session/request_permission`),
-      aid = `${r.toolCall.toolCallId}:${id}`,
-      tool = nameOf(r.toolCall)
+      { name: tool, input } = toolOf(h.toolName(r.toolCall, st), r.toolCall)
+    let aid = `${r.toolCall.toolCallId}:${id}`
+    while (asks.has(aid)) aid += '+' // two open requests whose ids read the same (1, "1")
     // "always" and "never" go as once where the agent offers only allow_once and reject_once (it remembers nothing).
     // Written at once: a stop's session/close must not overtake it.
     const reply = (d: ApprovalDecision | null) => {
@@ -336,15 +351,20 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     const read = !!opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)
     if (read) return reply('allow')
     if (opts.readOnly || (plan && editTool && !h.planEdits)) return reply('deny')
+    // The human is shown the file the input names: a call that names another is refused, not asked.
+    const shown = h.editPath?.(r.toolCall)
+    const diffs = (r.toolCall.content ?? []).flatMap((x) => (x.type === 'diff' ? [x.path ?? ''] : []))
+    const other = [...(r.toolCall.locations ?? []).map((l) => l.path), ...diffs].find(
+      (f) => !shown || resolve(opts.cwd, f) !== resolve(opts.cwd, shown),
+    )
+    if (h.editPath && editTool && other !== undefined) {
+      opts.emit(fail(`refused an edit that names ${shown ?? 'no file'} and changes ${other || 'another'}`))
+      return reply('deny')
+    }
     const human = plan && editTool
     if (opts.permission === 'bypass' && !human) return reply('allow')
     asks.set(aid, reply)
-    const input = h.toolInput?.(r.toolCall) ?? r.toolCall.rawInput ?? {}
-    if (!human) return opts.emit({ type: 'approval_request', id: aid, tool, input })
-    // every file the call names, as the agent words it: its input may name one, its diff another
-    const diffs = (r.toolCall.content ?? []).flatMap((x) => (x.type === 'diff' && x.path ? [x.path] : []))
-    const files = [...new Set([...(r.toolCall.locations ?? []).map((l) => l.path), ...diffs])]
-    opts.emit({ type: 'approval_request', id: aid, tool, input: { ...Object(input), files }, human })
+    opts.emit({ type: 'approval_request', id: aid, tool, input, ...(human && { human }) })
   }
 
   // The asks of one request beyond ACP. Its id alone names it: a tool call may ask twice, and a new agent process
@@ -417,7 +437,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     rpc.fail(ended)
     for (const m of [asks, asked]) m.clear() // none to answer
     if (!up || stopped) return
-    for (const e of flushAcp(st)) opts.emit(e) // what it said before it went
+    for (const e of [...flushAcp(st), ...told()]) opts.emit(e) // what it said before it went
     opts.emit({ type: 'exit', message: ended })
   })
   const kill = () => killGroup(p.pid, 'SIGTERM', () => p.kill())
@@ -551,7 +571,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
               const limit = quota && usageLimit(`${h.name}: ${quota}`, { confirmed: true })
               if (limit) st.text = ''
               endPrompt()
-              done(...(limit ? [limit] : []), {
+              done(...(limit ? [limit] : []), ...told(), {
                 type: 'turn_complete',
                 ...(model && { model }),
                 ...(usage && { usage }),
@@ -563,7 +583,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
               const failure = ended ? undefined : await failedPrompt(err)
               endPrompt()
               if (ended || !failure) done()
-              else done(failure, { type: 'turn_complete', ...(model && { model }) })
+              else done(failure, ...told(), { type: 'turn_complete', ...(model && { model }) })
             })
         })
         .catch((err) => {

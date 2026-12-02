@@ -624,6 +624,7 @@ export type AcpPromptResult = z.infer<typeof acpResult.prompt>
 // grok's own: what its requests beyond ACP carry (x.ai/exit_plan_mode, x.ai/ask_user_question), what initialize lists (its
 // models) and its files.
 export const grokResult = {
+  editInput: obj({ file_path: s }), // an edit's input
   useTool: obj({ tool_name: s, tool_input: z.unknown().optional() }), // its use_tool's input: an MCP tool's call
   // a result that comes with no content: an MCP tool's, a listing
   output: obj({

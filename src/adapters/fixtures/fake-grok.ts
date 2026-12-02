@@ -13,7 +13,7 @@ log({ env: [process.env._GROK_CLAUDE_MARKER_OVERRIDE, process.env.GROK_AUTO_PERM
 const out = (m: object) => console.log(JSON.stringify({ jsonrpc: '2.0', ...m }))
 const update = (u: object) => out({ method: 'session/update', params: { sessionId: 'g-1', update: u } })
 const answers = new Map<number | string, (r: any) => void>()
-const ask = (id: string, method: string, params: object) =>
+const ask = (id: string | number, method: string, params: object) =>
   new Promise<any>((r) => (answers.set(id, r), out({ id, method, params: { sessionId: 'g-1', ...params } })))
 let cancel = () => {}
 const tool = (name: string) => ({ 'x.ai/tool': { version: 1, name, namespace: 'grok_build' } })
@@ -109,6 +109,7 @@ async function prompt(id: number, text: string) {
     const content = [{ type: 'diff', path, oldText: 'a', newText: 'b' }]
     update({ sessionUpdate: 'tool_call_update', toolCallId: 'u', status: 'completed', content })
     const stopped = await Promise.race([new Promise((r) => (cancel = () => r(true))), Bun.sleep(400)])
+    if (stopped) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'late words' } })
     return end(id, stopped ? 'cancelled' : 'end_turn')
   }
   if (text === 'mcp') {
@@ -116,6 +117,12 @@ async function prompt(id: number, text: string) {
     update({ sessionUpdate: 'tool_call', ...call, _meta: tool('use_tool') })
     const rawOutput = { type: 'MCP', tool_name: 'feed_read', server_name: 'duckdock', output: { OkayOutput: 'posts' } }
     update({ sessionUpdate: 'tool_call_update', toolCallId: 'x', status: 'completed', rawOutput })
+    return end(id)
+  }
+  if (text === 'same-id') {
+    const call = { toolCallId: 'c', kind: 'execute', _meta: tool('run_terminal_command'), rawInput: { command: 'x' } }
+    const p = 'session/request_permission'
+    await Promise.all([ask(71, p, permission(call)), ask('71', p, permission(call))])
     return end(id)
   }
   if (text === 'twice') {
