@@ -35,7 +35,8 @@ const fake = (exe: string, profile: BrowserProfile = 'once'): HostBrowser => ({
 const ssh = sh(
   dir,
   'ssh',
-  `printf '%s\\n' "$@" > "${dir}/ssh.args"\necho $$ > "${dir}/ssh.pid"\nexport HOME="\${DD_HOME:-${dir}/home}"\nfor a; do :; done\n"\${DD_SHELL:-sh}" -c "$a"`,
+  `case " $* " in *" -N "*) exec "${dir}/ssh-tunnel" "$@";; esac
+printf '%s\\n' "$@" > "${dir}/ssh.args"\necho $$ > "${dir}/ssh.pid"\nexport HOME="\${DD_HOME:-${dir}/home}"\nfor a; do :; done\n"\${DD_SHELL:-sh}" -c "$a"`,
 )
 // Browser stand-in, as Chromium: a start on a profile whose SingletonLock names a live process hands its URL to it
 // ("fwd <pid> <url>" in launches) and exits; otherwise it takes the lock ("start <pid> <proxy> <url> <its
@@ -167,20 +168,14 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
       expect(out).not.toContain('duckdock') // the login's own output only
       expect(out).not.toContain('1337;Duckdock')
       const sa = lines('ssh.args')
-      const port = sa[sa.indexOf('-D') + 1]!.replace('127.0.0.1:', '')
-      expect(sa.slice(sa.indexOf('-D'), sa.indexOf('-D') + 6)).toEqual([
-        '-D',
-        `127.0.0.1:${port}`,
-        '-o',
-        'ExitOnForwardFailure=yes',
-        '-t',
-        'box',
-      ])
+      expect(sa).not.toContain('-D') // the browser's tunnel is its keeper's, never the login's ssh
+      expect(sa.slice(-3, -1)).toEqual(['-t', 'box'])
       expect(sa.length).toBe(sa.indexOf('box') + 2) // the remote command: one line, no "!" (csh)
       expect(sa.at(-1)).not.toContain('!')
       const ba = lines('browser.args')
       const profile = ba[0]!.replace('--user-data-dir=', '')
       expect(profile.startsWith(join(tmpdir(), 'duckdock-login-'))).toBe(true)
+      const port = portOf(ba[1]!)
       expect(ba.slice(1, -1)).toEqual([
         `--proxy-server=socks5://127.0.0.1:${port}`,
         '--proxy-bypass-list=<-loopback>',
@@ -189,7 +184,9 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
         '--no-first-run',
         '--no-default-browser-check',
         '--new-window',
+        '--window-name=box',
       ])
+      expect(lines('tunnels').at(-1)!.startsWith('box ')).toBe(true) // through a keeper's tunnel to the host
       expect(ba.at(-1)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/cb$/)
       expect(existsSync(profile)).toBe(false)
       expect(alive(Number(lines('browser.pid')[0]))).toBe(false)
@@ -217,13 +214,13 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
     expect(host[0]).toMatch(/^start tty=\/dev\/\S+ shell=\S* dir=\S+\/\.duckdock\/login\.\w+ cmd=\S+$/)
     expect(host[1]).toMatch(/^shim open via=tty tty=\/dev\/\S+$/)
     expect(host.at(-1)).toBe('exit rc=0')
-    expect(log[0]).toMatch(/^box: start \S+ port=\d+ browser=\S+ profile=once$/)
+    expect(log[0]).toMatch(/^box: start \S+ browser=\S+ profile=once$/)
     expect(log.slice(1, 3).map((l) => l.replace(/\d+/g, 'N'))).toEqual([
       'box: OSC Open',
       'box: open http://N.N.N.N:N/cb',
     ])
     expect(log).toContain('box: OSC Done')
-    expect(log.at(-1)).toBe('box: close')
+    expect(log.slice(-2)).toEqual(['box: close', 'box: browse closed']) // a one-time profile's browser ends with its login
   }
   {
     resetLoginsForTests()
@@ -349,7 +346,7 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
   }
   {
     resetLoginsForTests()
-    // no Chromium-family browser: opening through the host says why, with the URL and the tunnel; nothing in the terminal
+    // no Chromium-family browser: opening through the host says why, with the URL and no proxy; nothing in the terminal
     let out = ''
     const errs: string[] = []
     const r = await hostLogin(
@@ -364,16 +361,14 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
     expect(await exitOf(p)).toBe(0)
     await until(() => out.includes('after') && errs.length, 5000, 'the output and the refusal')
     await r.close()
-    const port = lines('ssh.args')
-      .find((a) => a.startsWith('127.0.0.1:'))!
-      .slice(10)
-    expect(errs).toEqual([t('login.noBrowser', { host: 'box', url: 'https://auth.example/x', port })])
+    expect(errs).toEqual([t('login.noBrowser', { host: 'box', url: 'https://auth.example/x' })])
     expect(out).toContain('after')
     expect(out).not.toContain('socks5')
   }
   {
     resetLoginsForTests()
     // TUI: stdout reaches the terminal byte for byte, without the OSC (split across writes)
+    rmSync(join(dir, 'browser.args'), { force: true })
     const chunks: Uint8Array[] = []
     const osc = '\\033]1337;DuckdockOpen=https://auth.example/y\\007'
     const code = await interactiveLogin(
@@ -381,7 +376,8 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
       [
         'sh',
         '-c',
-        `printf 'привет \\033[31mred\\033[0m ${osc.slice(0, 9)}'; sleep 0.2; printf '${osc.slice(9)} end\\n'; sleep 0.5`,
+        // as a CLI: it waits for its page to open (the browser on its keeper takes a moment)
+        `printf 'привет \\033[31mred\\033[0m ${osc.slice(0, 9)}'; sleep 0.2; printf '${osc.slice(9)} end\\n'; i=0; until [ -s '${dir}/browser.args' ] || [ $i -gt 150 ]; do sleep 0.1; i=$((i+1)); done`,
       ],
       (b) => void chunks.push(b),
       browser,
@@ -415,11 +411,7 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
     expect(asked[0]![0]).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/cb$/)
     expect(asked[0]![1]).toBe(false) // no browser before the answer
     expect(lines('browser.args').at(-1)).toBe(asked[0]![0])
-    expect(lines('browser.args')).toContain(
-      `--proxy-server=socks5://127.0.0.1:${lines('ssh.args')
-        .find((a) => a.startsWith('127.0.0.1:'))!
-        .slice(10)}`,
-    )
+    expect(lines('tunnels').at(-1)!.startsWith('box ')).toBe(true) // the tunnel browser: on a keeper's tunnel to the host
     expect(out.replace(/\s+/g, ' ').trim()).toBe('waiting for the browser logged in') // the CLI's lines, nothing of duckdock's
   }
   {
@@ -888,7 +880,7 @@ test('client exit: a login ends with its ssh, browser and profile; close is fina
   }
   {
     resetLoginsForTests()
-    // a browser that can't start: opening says why, with the URL and proxy; output keeps flowing
+    // a browser that can't start: opening says why, with the URL and no proxy to set by hand; output keeps flowing
     const gone = sh(dir, 'gone-browser', '')
     rmSync(gone)
     let out = '',
@@ -903,10 +895,11 @@ test('client exit: a login ends with its ssh, browser and profile; close is fina
     )
     expect(() => r.data(Buffer.from(`before ${OPEN('https://auth.example/c')} after`))).not.toThrow()
     r.data(Buffer.from(' more'))
+    await until(() => err, 10000, 'the error') // after its keeper is up
     await r.close()
     expect(out).toBe('before  after more')
     expect(err).toContain('https://auth.example/c')
-    expect(err).toContain('socks5://127.0.0.1:')
+    expect(err).not.toContain('socks5://')
     expect(err).toContain(gone)
   }
   {
@@ -1342,6 +1335,22 @@ test('fail closed: a tunnel that drops leaves the port owned and closing connect
     expect(await via(portOf(proxyFor('http://127.0.0.1:1/d')!))).toBe('two')
   })
 }, 60000)
+test("one-time profile: each login has its own browser, and its end closes that one alone, never another login's", async () => {
+  rmSync(join(dir, 'launches'), { force: true })
+  const a = hostLogin('box', [], () => {}, browser),
+    b = hostLogin('box', [], () => {}, browser)
+  a.data(Buffer.from(OPEN('https://auth.example/one')))
+  b.data(Buffer.from(OPEN('https://auth.example/two')))
+  await until(() => started('https://auth.example/one') && started('https://auth.example/two'), 20000, 'both browsers')
+  const one = Number(started('https://auth.example/one')![1]),
+    two = Number(started('https://auth.example/two')![1])
+  expect(one).not.toBe(two) // two browsers, two throwaway profiles
+  await a.close()
+  await until(() => !alive(one), 5000, "the first login's browser")
+  expect(alive(two)).toBe(true)
+  await b.close()
+  await until(() => !alive(two), 5000, "the second login's browser")
+}, 40000)
 // Kept-profile tests: a temp HOME, the tunnel stand-in for ssh, launches and tunnels from scratch; everything ended after.
 async function kept(fn: (home: string) => Promise<void>) {
   const was = { HOME: process.env.HOME, ssh: process.env.DUCKDOCK_SSH },

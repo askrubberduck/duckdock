@@ -489,9 +489,9 @@ export const en = {
   'open.tunnelFailed': 'Could not open a tunnel to {host}: {error}',
   'login.ending': 'duckdock is exiting: no new login',
   'login.browserFailed':
-    'Could not start {browser}: {error}. The login must go through {host}: open this URL in a browser using the SOCKS proxy socks5://127.0.0.1:{port} (open until the login ends), not your usual browser: {url}',
+    'Could not open this login in {browser} through {host}: {error}. Fix the cause, or run the login from a duckdock that can: {url}',
   'login.noBrowser':
-    'No Chrome, Chromium, Edge or Brave found here. The login must go through {host}: open this URL in a browser using the SOCKS proxy socks5://127.0.0.1:{port} (open until the login ends), not your usual browser: {url}',
+    'No Chrome, Chromium, Edge or Brave found here. This login opens only through {host}. Run it from a duckdock that has one of them: {url}',
 
   'modal.addProject': 'Add project',
   'modal.newWs': 'New workspace in {name}',
