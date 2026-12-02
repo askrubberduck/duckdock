@@ -166,7 +166,8 @@ export interface AcpPlanNotes {
 // An ACP agent's own parts. name: its errors' prefix; label: its CLI in messages; argv: its ACP server; meta:
 // session/new's and session/resume's _meta; toolName: a call's tool as hostd reads it; effort: the
 // session/set_config_option configId of the effort; modes: its plan and work modes' ids; planNotes:
-// its plan proposals; quota: its text that ends a turn out of quota; limitReset: when a limit with no reset of its own
+// its plan proposals; quota: its text that ends a turn out of quota; broken: its text that ends a turn because the
+// process cannot run another (the turn is an exit, not a turn_complete); limitReset: when a limit with no reset of its own
 // ends (null: unknown).
 export interface AcpHooks {
   name: string
@@ -178,6 +179,7 @@ export interface AcpHooks {
   modes: { plan: string; work: string }
   planNotes: (st: AcpState) => AcpPlanNotes
   quota: RegExp
+  broken: RegExp
   limitReset: (o: AdapterStart, model: string | undefined) => Promise<number | null>
 }
 
@@ -424,7 +426,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
             heard = null
           }
           turn = call('session/prompt', { sessionId, prompt: acpPrompt(text, images) })
-            .then((r) => {
+            .then(async (r) => {
               const { stopReason, usage: u } = parse(acpResult.prompt, r, `${h.label} session/prompt`)
               // answered before any update: taken all the same, unless cancelled before the agent echoed it
               if (stopReason !== 'cancelled') received()
@@ -435,6 +437,22 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
                 cacheWrite: u.cachedWriteTokens ?? 0,
               }
               const proposal = stopReason === 'end_turn' && plan && !opts.readOnly ? notes.proposal : undefined
+              const broken = stopped ? undefined : h.broken.exec(st.text)?.[1]
+              if (broken) {
+                // stopped: no queued send writes to this process, and its exit is not a second exit event. The exit
+                // goes out after the process is dead, so hostd's next start does not resume a session it still holds.
+                st.text = ''
+                endPrompt()
+                stopped = true
+                waiting = 0 // an interrupt meanwhile has no send to end: the exit ends the turn
+                kill()
+                // SIGTERM only: a process that ignores it is killed after 2s
+                if ((await Promise.race([exitOf(p).then(() => true), Bun.sleep(2000).then(() => false)])) === false) {
+                  killGroup(p.pid, 'SIGKILL', () => p.kill('SIGKILL'))
+                  await exitOf(p)
+                }
+                return done({ type: 'exit', message: `${h.name}: ${broken}` })
+              }
               // an agent may end a turn out of quota with its own text block (agy: "⚠ Individual quota reached. …")
               const quota = h.quota.exec(st.text)?.[1]
               const limit = quota && usageLimit(`${h.name}: ${quota}`, { confirmed: true })

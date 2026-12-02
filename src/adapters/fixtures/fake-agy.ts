@@ -1,7 +1,7 @@
 // Stand-in for agy: `models` prints a listing; `acp` answers ACP over stdio. session/new makes s-1; session/resume of
 // "gone" fails as agy's does. A prompt's text picks its turn: "hang" waits for session/cancel unechoed; "edit" replays
 // antigravity-edit.jsonl (its permission asks wait for the answer; a cancel ends it at the next); "bad" sends an update not of agy's shape;
-// "die" exits mid-turn; another text gets a short answer.
+// "die" exits mid-turn; "stale model" answers agy's unknown-model-key text; another text gets a short answer.
 // FAKE_AGY_LOG: a file each request and answer from duckdock is appended to, as a JSON line.
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
@@ -48,6 +48,10 @@ async function prompt(id: number, text: string) {
   if (text === "limit") return out({ id, error: { code: 429, message: "Too many requests" } });
   if (text === "quota") {
     update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 18m4s." } });
+    return out({ id, result: { stopReason: "end_turn" } });
+  }
+  if (text === "stale model") {
+    update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "\n⚠ failed to construct executor: unknown model key MODEL_PLACEHOLDER_M533: model not found" } });
     return out({ id, result: { stopReason: "end_turn" } });
   }
   if (text === "hang") {
