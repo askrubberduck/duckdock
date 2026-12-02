@@ -4,6 +4,7 @@ import {
   kitHostLook,
   kitRole,
   kitRow,
+  kitScriptLook,
   kitToolLook,
   kitToolSplit,
   kitToolsLine,
@@ -43,6 +44,10 @@ type KitsActions = {
   run: Run
   setPop: SetPop
 }
+
+// A tool's or a run's time: a running one's from its start, an ended one's as text.
+const since = (l: { from?: number; time?: string }): Cell[] =>
+  l.from !== undefined ? [[' ', C.dim, 'since', l.from]] : l.time ? [[` ${l.time}`, C.dim]] : []
 
 // /kits: a row per library kit, its hosts' states under it. space: all hosts or none; h: the chosen hosts (a list);
 // r: its conflicts, by number, then t (the kit's) or k (the host's); a: the folder's version's approval (y);
@@ -98,30 +103,26 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
               .flatMap((x): Cell[] => [
                 [`  ${x.h.name} `, C.dim],
                 [kitWord(x.l), C[kitRole(x.l)]],
+                ...since(x.l.k === 'running' ? x.l : {}),
               ]),
           ]
         : []),
-      // per host: a line per tool not installed, its state, its time and a failure's cause; the files another kit puts;
-      // the installed ones as one line of counts
+      // per host: a line per tool not installed and install.sh, its state, its time and a failure's cause; the files
+      // another kit puts; the installed ones as one line of counts
       ...per.flatMap(({ h, mine }): Cell[][] => {
         if (!mine) return []
-        const split = kitToolSplit(mine.tools)
+        const split = kitToolSplit(mine.tools),
+          sh = kitScriptLook(mine.script)
         return [
           ...split.open.flatMap((x): Cell[][] => {
             const l = kitToolLook(x)
             return [
-              [
-                [`    ${h.name} ${x.agent ? `${x.agent} ` : ''}${x.name} `, C.dim],
-                [l.word, C[l.role]],
-                ...(l.from !== undefined
-                  ? [[' ', C.dim, 'since', l.from] as Cell]
-                  : l.time
-                    ? [[` ${l.time}`, C.dim] as Cell]
-                    : []),
-              ],
+              [[`    ${h.name} ${x.agent ? `${x.agent} ` : ''}${x.name} `, C.dim], [l.word, C[l.role]], ...since(l)],
               ...(x.state === 'failed' && x.why ? [[[`      ${x.why}`, C.err] as Cell]] : []),
             ]
           }),
+          ...(sh ? [[[`    ${h.name} ${sh.name} `, C.dim] as Cell, [sh.word, C[sh.role]] as Cell, ...since(sh)]] : []),
+          ...(sh?.why ? [[[`      ${sh.why}`, C.err] as Cell]] : []),
           ...mine.shared.map((x): Cell[] => [[`    ${h.name} ${tn('kits.shared', x.files, { kit: x.kit })}`, C.dim]]),
           ...(split.installed ? [[[`    ${h.name} ${split.installed}`, C.dim] as Cell]] : []),
         ]

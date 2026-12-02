@@ -1,13 +1,13 @@
 // The kits pages' reads for both frontends (app Settings › Kits, TUI /kits): the library on the kits' source and each
 // connected host's kits, kept by the hosts domain (scope.ts readKitLib, readKits), and the library's actions, each
 // reading again what it changed.
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
 import type { HostKit, KitConflict, LibraryKit } from '../protocol.ts'
 import { kitSource } from './kit-look.ts'
 import { readKitLib, readKits, useDomainValue } from './scope.ts'
-import { state } from './store.ts'
+import { msg, state } from './store.ts'
 import type { Client } from './types.ts'
 
 const src = () => kitSource() ?? '' // '': not known yet (a hub out of view)
@@ -52,6 +52,27 @@ export function useKitReads(client: Pick<Client, 'call' | 'on'>, active: boolean
     ),
   )
   return { ...libNow, have }
+}
+
+const LOG_MS = 2000 // between two reads of an open log
+// A host's kit log while its view is open (tail: its last characters alone): read again while the kit runs (live), and
+// once at its end; again as rev changes (its host is back, another run). The next read waits for the last one's answer.
+export function useKitLog(call: Client['call'], h: string, name: string, live: boolean, rev: string, tail?: number) {
+  const [log, setLog] = useState<{ text?: string; err: string }>({ err: '' })
+  useEffect(() => {
+    let on = true,
+      next: ReturnType<typeof setTimeout> | undefined
+    const read = async () => {
+      await call(h, 'kit.log', { name, ...(tail && { tail }) }).then(
+        ({ text }) => on && setLog({ text, err: '' }),
+        (e) => on && setLog((l) => ({ ...l, err: msg(e) })),
+      )
+      if (on && live) next = setTimeout(() => void read(), LOG_MS)
+    }
+    void read()
+    return () => ((on = false), clearTimeout(next))
+  }, [h, name, live, rev, tail])
+  return log
 }
 
 // The library on src as last read; none while src is down or no read landed since it came back: a page acts on it.

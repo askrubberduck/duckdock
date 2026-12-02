@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
-import { askChoices, kitToolLook } from './kit-look.ts'
+import type { HostKit, KitScript, KitTool, LibraryKit } from '../protocol.ts'
+import { askChoices, kitHostLook, kitToolLook, kitWord } from './kit-look.ts'
 import { timer } from './store.ts'
 
 // The one look of a kit's tool for the wizard, Settings › Kits and the TUI. Catches a state that reads as done or
@@ -40,6 +41,53 @@ test('kitToolLook: a role for each tool state, a live time while it runs, a fixe
     pluginNoCli: ['warn', null, null], // its agent's CLI is not on the host
     pluginOk: ['ok', null, timer(10, false)],
   })
+})
+
+// A kit's word on its host while it runs and after. Catches a run hidden by what waits behind it, a count on a tool
+// (it has none), a time from the wrong start, and a question or a password hidden by the run, and a run
+// hidden by what failed before it.
+test('kitHostLook: the running step, its count and start; a question and a password go first, what failed after it', () => {
+  const kit = { name: 'k', version: 'v', hosts: 'all', ready: { version: 'v', exec: '' } } as unknown as LibraryKit
+  const host = { name: 'h', connected: true, projects: [], workspaces: [], sessions: [] }
+  const word = (tools: KitTool[], script?: KitScript, conflicts: unknown[] = []) => {
+    const have = { name: 'k', version: 'v', conflicts, missingSecrets: [], tools, script } as unknown as HostKit
+    const l = kitHostLook(kit, host, have)
+    return [kitWord(l), l.k === 'running' ? (l.from ?? null) : null]
+  }
+  const queued: KitTool = { kind: 'npm', name: 'q', state: 'queued' },
+    jq: KitTool = { kind: 'pkg', name: 'jq', state: 'running', at: 5 },
+    bad: KitTool = { kind: 'npm', name: 'pyright', state: 'failed' },
+    pw: KitTool = { kind: 'pkg', name: 'sudoer', state: 'password' }
+  const run: KitScript = { state: 'running', at: 9 },
+    at: KitScript = { ...run, step: 'gitleaks', n: 15, of: 27 },
+    asks: KitScript = { ...at, state: 'asks', ask: { text: 'Go? ', at: 10 } }
+  expect([
+    word([queued]),
+    word([jq, queued]),
+    word([], run),
+    word([], { ...run, step: 'own' }),
+    word([], at),
+    word([jq], { state: 'ok', at: 9, ms: 4 }),
+    word([jq], at, [{}]),
+    word([pw], asks),
+    word([pw], at),
+    word([bad], at),
+    word([bad], { state: 'failed', at: 9 }),
+    word([], { state: 'unknown', at: 9 }),
+  ]).toEqual([
+    [t('kits.state.running'), null],
+    [t('kits.state.step', { step: 'jq' }), 5],
+    [t('kits.state.step', { step: 'install.sh' }), 9],
+    [t('kits.state.step', { step: 'own' }), 9],
+    [t('kits.state.stepOf', { step: 'gitleaks', n: 15, of: 27 }), 9],
+    [t('kits.state.step', { step: 'jq' }), 5],
+    [t('kits.state.conflicts', { n: 1 }), null],
+    [t('kits.state.asks', { tool: 'gitleaks' }), null],
+    [t('kits.state.password', { tool: 'sudoer' }), null],
+    [t('kits.state.stepOf', { step: 'gitleaks', n: 15, of: 27 }), 9],
+    [t('kits.state.failed', { tool: 'pyright, install.sh' }), null],
+    [t('kits.state.unknown'), null],
+  ])
 })
 
 // The quick answers of a question, the app's buttons and the TUI's ←→: from its last line only. Catches a default

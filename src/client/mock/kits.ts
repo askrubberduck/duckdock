@@ -13,6 +13,7 @@ import {
   readKit,
   renamed,
   scanKit,
+  scriptSteps,
   showKit,
 } from '../../kit.ts'
 import { knownMarkets, marketAgent } from '../../marketplaces.ts'
@@ -23,9 +24,11 @@ import {
   ASK_MS,
   HostError,
   type HostKit,
+  KIT_LOG,
   type KitHosts,
   type KitTool,
   type LibraryKit,
+  logTail,
   type Marketplace,
   type MarketPlugin,
   TRACKER_SECRETS,
@@ -191,16 +194,18 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   // then install.sh running and ok; a kits event at each change. As hostd's queue, a run asked while one runs (a
   // kit.rerun, a new placement) starts after it; a run of a kit dropped or placed again since stops.
   const runs = new Map<string, Promise<void>>() // host\0kit -> its last run
-  const scripted = new Set<string>() // host\0kit: its placed version has install.sh
+  const scripted = new Map<string, string[]>() // host\0kit: its placed version's install.sh's steps
+  const logs = new Map<string, string>() // host\0kit: its runs' output (kit.log)
   // As hostd's pty run: install.sh's codegraph setup asks where to install, and waits for kit.answer (past ASK_MS it
   // fails, scaled as its other timers). asking: host\0kit -> the ask's at and what the answer resumes.
   const setupAsks = new Set<string>() // host\0kit: its placed version sets codegraph up
   const asking = new Map<string, { at: number; go: () => void }>()
-  const tick = () => new Promise((r) => setTimeout(r, 800 / mockLimits.speed))
+  const tick = (of = 1) => new Promise((r) => setTimeout(r, 800 / mockLimits.speed / of))
   // again: install.sh runs again, ran ok or not (a new placement, kit.rerun with script)
   const runTools = (host: string, k: HostKit, again: boolean) => {
     const key = `${host}\0${k.name}`
     const live = () => placedOf(host).get(k.name) === k
+    const say = (s: string) => void logs.set(key, `${logs.get(key) ?? ''}${s}\n`.slice(-KIT_LOG))
     const run = async () => {
       if (!live()) return
       const script = scripted.has(key) && (again || k.script?.state !== 'ok')
@@ -212,6 +217,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       for (const x of wait) {
         await tick()
         if (!live()) return
+        say(`$ install ${x.name}`)
         x.state = 'running'
         x.at = Date.now()
         changed(host, false)
@@ -223,14 +229,24 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       }
       if (!script) return
       const at = Date.now()
+      say('$ sh install.sh')
       k.script = { state: 'running', code: null, at }
       changed(host, false)
-      await tick()
+      const steps = scripted.get(key) ?? []
+      for (const [i, step] of steps.entries()) {
+        await tick(steps.length)
+        if (!live()) return
+        say(`duckdock: ${step}`)
+        k.script = { state: 'running', code: null, at, step, n: i + 1, of: steps.length }
+        changed(host, false)
+      }
+      if (!steps.length) await tick()
       if (!live()) return
+      const pos = steps.length && { n: steps.length, of: steps.length }
       if (setupAsks.has(key)) {
         const text = 'codegraph 1.4.2 · targets: claude, codex\n? Install location (global/local) ›'
         const ask = { text, at: Date.now() }
-        k.script = { state: 'asks', code: null, at, step: 'codegraph', ask }
+        k.script = { state: 'asks', code: null, at, step: 'codegraph', ...pos, ask }
         changed(host, false)
         const answered = await new Promise<boolean>((r) => {
           const w = { at: ask.at, go: () => r(true) }
@@ -239,12 +255,20 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         })
         asking.delete(key)
         if (!live()) return
-        if (!answered) return void ((k.script = { state: 'failed', code: 1, at: Date.now() }), changed(host, false))
-        k.script = { state: 'running', code: null, at, step: 'codegraph' }
+        if (!answered) {
+          const why = `no answer in ${ASK_MS / 60_000} min; killed`
+          say(why)
+          k.script = { state: 'failed', code: null, at: Date.now(), ms: Date.now() - at, why }
+          return changed(host, false)
+        }
+        k.script = { state: 'running', code: null, at, step: 'codegraph', ...pos }
         changed(host, false)
         await tick()
       }
-      if (live()) ((k.script = { state: 'ok', code: 0, at: Date.now() }), changed(host, false))
+      if (!live()) return
+      say('install.sh exited 0')
+      k.script = { state: 'ok', code: 0, at: Date.now(), ms: Date.now() - at }
+      changed(host, false)
     }
     runs.set(key, (runs.get(key) ?? Promise.resolve()).then(run))
   }
@@ -511,7 +535,9 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         ],
       }
       placedOf(host).set(p.name, kit)
-      scripted[k.files.has('install.sh') ? 'add' : 'delete'](`${host}\0${p.name}`)
+      const sh = k.files.get('install.sh')
+      if (sh) scripted.set(`${host}\0${p.name}`, [...scriptSteps(new TextDecoder().decode(sh.data))])
+      else scripted.delete(`${host}\0${p.name}`)
       setupAsks[k.manifest.commands?.codegraph?.setup ? 'add' : 'delete'](`${host}\0${p.name}`)
       runTools(host, kit, true)
       return kit
@@ -519,6 +545,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'kit.drop': (host, p) => {
       fromHub(host)
       placedOf(host).delete(p.name)
+      logs.delete(`${host}\0${p.name}`)
       changed(host, false)
       return {}
     },
@@ -665,7 +692,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     },
     'kit.log': (host, p) => {
       if (!placedOf(host).has(p.name)) throw new Error(`no kit ${p.name} on this host`)
-      return { text: '' }
+      return { text: logTail(logs.get(`${host}\0${p.name}`) ?? '', p.tail) }
     },
     'kit.resolve': (host, p) => {
       const k = placedOf(host).get(p.name)

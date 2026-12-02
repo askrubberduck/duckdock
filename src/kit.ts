@@ -276,6 +276,13 @@ export const kitTools = (m: KitManifest): KitTools | undefined => {
   return by.length ? Object.fromEntries(by) : undefined
 }
 
+// The setup items that an install.sh's text says it runs (its `echo "@@duckdock step <id>"` lines, KitScript.step), each
+// once: an item's setup has a step line of its own. A comment's line says nothing.
+export const scriptSteps = (sh: string) =>
+  new Set(
+    [...sh.replace(/(^|\s)#.*$/gm, '').matchAll(/@@duckdock step ([a-z0-9-]+)(?=["'\s\\;&|]|$)/g)].map((m) => m[1]!),
+  )
+
 // What looks like a key in a kit's text files: a known secret's value (the host's and the vault's), and the common key
 // shapes. A heuristic: it finds what it knows, and a clean scan proves nothing.
 const KEY_SHAPES: [string, RegExp][] = [

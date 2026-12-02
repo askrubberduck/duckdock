@@ -4,8 +4,9 @@
 import { useEffect, useState } from 'react'
 
 import { kitSource, lineDiff, reviewFiles } from '../client/kit-look.ts'
+import { useKitLog } from '../client/kit-reads.ts'
 import { t } from '../i18n/index.ts'
-import type { KitExec, KitReview, LibraryKit, Result } from '../protocol.ts'
+import type { KitExec, KitReview, LibraryKit } from '../protocol.ts'
 import { Err, useSave, type WsClient } from './settings-kit.tsx'
 import { LogView } from './term.tsx'
 import { Dialog } from './ui/ui.tsx'
@@ -164,26 +165,28 @@ export function KitLog({
   client,
   host,
   name,
+  live,
+  rev,
   close,
   rerun,
 }: {
   client: Pick<WsClient, 'call'>
   host: string
   name: string
+  live: boolean // the kit runs now
+  rev: string // changes with its host's connection and its install.sh's run
   close: () => void
   rerun: () => void
 }) {
-  const [log, setLog] = useState<Result<'kit.log'>>()
-  const s = useSave()
-  useEffect(() => void s.go(() => client.call(host, 'kit.log', { name }).then(setLog)), [])
+  const { text, err } = useKitLog(client.call, host, name, live, rev)
   return (
     <Dialog
       className="notices install-log"
       onClose={close}
     >
       <h3>{t('kits.logTitle', { name, host })}</h3>
-      <Err e={s.err} />
-      {log?.text ? <LogView text={log.text} /> : <p className="dim small">{t('kits.logNone')}</p>}
+      <Err e={err} />
+      {text ? <LogView text={text} /> : text === '' && <p className="dim small">{t('kits.logNone')}</p>}
       <div className="actions">
         <span className="grow" />
         <button

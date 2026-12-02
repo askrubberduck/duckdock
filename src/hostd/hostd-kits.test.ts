@@ -1,9 +1,11 @@
+import { Database } from 'bun:sqlite'
 import { afterEach, expect, spyOn, test } from 'bun:test'
 import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 
 import { fake } from '../adapters/fake.ts'
+import { setupKit } from '../client/setup-kit.ts'
 import { encodeKit, type KitFiles, packTar } from '../kit.ts'
 import type { AdapterStart, HostOp, KitTool, Session, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
@@ -600,6 +602,104 @@ test('a drop during an npm install starts nothing more, a run queued before it t
   } finally {
     npm.restore()
   }
+})
+
+// The host row's progress: an item's setup repeats its step (2 of 2, never 3 nor back to 1), a step that the text does
+// not name counts nothing, the end keeps its time, and its cause across a hostd restart.
+test('install.sh reports n of its items, then its time and its cause; kit.log gives a tail of whole lines', async () => {
+  const { c, s, home, user, send } = await rig()
+  const { until } = await import('./hostd-harness.ts')
+  const st = async () => (await c.call<any>('kit.status')).kits[0]?.script
+  // each step waits for its file, so that the test sees it
+  const say = (id: string, i: number) =>
+    `echo "@@duckdock step ${id}"; echo out ${i}; while [ ! -e ${user}/go${i} ]; do sleep 0.02; done`
+  const sh = [
+    '# echo "@@duckdock step commented"',
+    say('uv', 0),
+    say('rtk', 1),
+    say('$(echo other)', 2),
+    say('uv', 3),
+    'echo "rtk: unsupported platform"; exit 3',
+  ].join('\n')
+  await send(kit({ ...SKILL, 'install.sh': sh }))
+  const seen: unknown[] = []
+  for (const [i, id] of ['uv', 'rtk', 'other', 'uv'].entries()) {
+    await until(async () => {
+      const x = await st()
+      const { text } = await c.call<{ text: string }>('kit.log', { name: 'vk-base' })
+      return x?.step === id && text.includes(`out ${i}`)
+    })
+    const x = await st()
+    seen.push([x.state, x.step, x.n, x.of])
+    writeFileSync(join(user, `go${i}`), '')
+  }
+  expect(seen).toEqual([
+    ['running', 'uv', 1, 2],
+    ['running', 'rtk', 2, 2],
+    ['running', 'other', 2, 2],
+    ['running', 'uv', 2, 2],
+  ])
+  await until(async () => (await st()).state === 'failed')
+  const end = await st()
+  expect(end).toMatchObject({ code: 3, why: 'exit 3: rtk: unsupported platform' })
+  expect(end.ms).toBeGreaterThan(0)
+  expect(end.step).toBeUndefined()
+  const log = async (tail: number) => (await c.call<{ text: string }>('kit.log', { name: 'vk-base', tail })).text
+  await until(async () => (await log(400)).endsWith('install.sh exited 3\n'))
+  expect(await log(30)).toBe('install.sh exited 3\n')
+  await expect(log(0)).rejects.toThrow('tail')
+
+  await s.stop()
+  const c2 = await client((await start(home)).path)
+  expect((await c2.call<any>('kit.status')).kits[0].script).toEqual(end)
+})
+
+// setupKit's script goes on after a failure: its last output was a later item's, and read as the cause. A value that
+// became a secret after the run leaves the kept cause too.
+test("a setup kit's install.sh that failed names its failed items, each with its own last line", async () => {
+  const { c, send } = await rig()
+  const { until } = await import('./hostd-harness.ts')
+  const commands = {
+    nvm: { install: 'echo "nvm: no bash"; false' },
+    uv: { install: 'true', setup: 'echo "uv: bad shell zsh-9"; false' },
+    bun: { install: 'true', setup: 'echo bun ready' },
+  }
+  await send(
+    kit({ ...SKILL, 'install.sh': setupKit({ items: ['nvm', 'uv', 'bun'], lib: true, commands }, 'x').install! }),
+  )
+  const st = async () => (await c.call<any>('kit.status')).kits[0]?.script
+  await until(async () => (await st())?.state === 'failed')
+  expect((await st()).why).toBe('exit 1: nvm, uv · nvm: nvm: no bash · uv: uv: bad shell zsh-9')
+  const log = (await c.call<{ text: string }>('kit.log', { name: 'vk-base' })).text
+  expect(log).toContain('bun ready\nduckdock: failed: nvm, uv\ninstall.sh exited 1\n')
+  expect(log).not.toContain('@@duckdock')
+  await c.call('secret.set', { name: 'LATE', value: 'bad shell zsh-9' })
+  expect((await st()).why).not.toContain('zsh-9')
+})
+
+// The human's host after an update: a kit_runs row that a build without ms and why kept still holds its install.sh
+// (it calls sudo) back.
+test("an earlier build's kit_runs row keeps install.sh from a second run", async () => {
+  const { c, s, home, user, send } = await rig()
+  const { until } = await import('./hostd-harness.ts')
+  const mark = join(user, 'ran')
+  const files = kit({ ...SKILL, 'install.sh': `echo x >> ${mark}` })
+  await send(files)
+  await until(async () => (await c.call<any>('kit.status')).kits[0]?.script?.state === 'ok')
+  await s.stop()
+  const db = new Database(join(home, 'state.db'))
+  db.run('ALTER TABLE kit_runs DROP COLUMN ms')
+  db.run('ALTER TABLE kit_runs DROP COLUMN why')
+  db.close()
+  const c2 = await client((await start(home)).path)
+  const script = (await c2.call<any>('kit.status')).kits[0].script
+  expect(script).toEqual({ state: 'ok', code: 0, at: script.at })
+  await c2.call('kit.rerun', { name: 'vk-base', script: false })
+  await until(async () => {
+    const l = await c2.call<HostOp[]>('host.ops')
+    return l.length === 1 && l[0]!.state === 'ok'
+  })
+  expect(readFileSync(mark, 'utf8')).toBe('x\n')
 })
 
 // install.sh failed for want of an npm tool: a Retry that installs the tool left it failed, as it runs once per text.

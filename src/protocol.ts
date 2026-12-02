@@ -3597,7 +3597,8 @@ interface Methods {
   'kit.status': [ParamsOf['kit.status'], { kits: HostKit[] }]
   'kit.resolve': [ParamsOf['kit.resolve'], HostKit]
   // rerun: its tools checked and the missing ones installed again; script: its install.sh run again too. log: the
-  // tools' and install.sh's last output here, redacted, its last KIT_LOG bytes.
+  // tools' and install.sh's last output here, redacted, its last KIT_LOG bytes; tail: at most that many of
+  // its last characters (logTail).
   'kit.rerun': [ParamsOf['kit.rerun'], HostKit]
   // answer: text and a newline to the kit's run that asks (a tool's, by kind:name, else its install.sh); refused
   // (stale) when nothing of the kit asks now, or it asks a question other than the one at names (KitAsk.at).
@@ -3636,6 +3637,12 @@ interface Methods {
   'host.opDrop': [ParamsOf['host.opDrop'], {}]
 }
 export const KIT_LOG = 256 << 10
+// A log's last n characters, from a line's start unless one line is longer than that (kit.log's tail; hostd, the mock).
+export const logTail = (s: string, n = s.length) => {
+  if (s.length <= n) return s
+  const cut = s.slice(-n - 1)
+  return cut.slice(Math.max(1, cut.slice(0, -1).indexOf('\n') + 1))
+}
 export const TERMINAL_MS = 30 * 60_000 // a terminal run's hold on its host's queue at most (tool.terminal)
 // One op of a host's queue. password: a hidden run stopped at sudo's password (SUDO_EXIT); the human's terminal run
 // is a new op (tool.terminal). terminal: that run, holding the queue till the human's terminal ends it. missing: it
@@ -3722,15 +3729,23 @@ export type KitTool = {
 export type KitAsk = { text: string; at: number }
 export const ASK_IDLE = 3000
 export const ASK_MS = 30 * 60_000
-// Its install.sh here: unknown: hostd stopped while it ran, and it does not run it again by itself. step: the setup
-// item it runs now (install.sh's `# duckdock step <id>` lines), for a question's row.
+// Its install.sh here: unknown: hostd stopped while it ran, and it does not run it again by itself. at: its start while
+// it runs, else its end. step: the setup item it runs now (install.sh's `@@duckdock step <id>` lines); n of of: how many
+// of its text's items it has begun (kit.ts scriptSteps), none before the first. ms, why: an ended run's time and a
+// failed one's cause, one line; a run that an earlier build kept has neither.
 export type KitScript = {
   state: 'running' | 'asks' | 'ok' | 'failed' | 'unknown'
   code?: number | null
   at: number
   step?: string
+  n?: number
+  of?: number
+  ms?: number
+  why?: string
   ask?: KitAsk
 }
+// A kit's tool or install.sh that waits its turn, runs or asks: its run has not ended.
+export const KIT_BUSY: ReadonlySet<KitTool['state'] | KitScript['state']> = new Set(['queued', 'running', 'asks'])
 // A kit's parts by count (instructions: lines).
 export type KitParts = { skills: number; agents: number; commands: number; instructions: number }
 // A kit's [tools] by kind, their names (a bin's: its command).

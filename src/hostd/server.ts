@@ -779,6 +779,7 @@ export async function startServer(
           ),
         ),
       lines: settings.secretLines,
+      redact: settings.redactStored,
       changed: () => (broadcast('kits', { library: false }), hub.kitsChanged(false)),
       plugins: markets,
       on: (a) => agentOn(db.settings('host'), a),

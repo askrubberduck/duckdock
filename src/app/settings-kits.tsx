@@ -4,20 +4,22 @@
 // (kit.assign); a conflict there takes the kit's file or keeps the host's (kit.resolve); another kit's file is no
 // conflict, one line by that kit. Import puts a .ddkit in the library on no host; serve's kit-sync places what the
 // library assigns.
-import { useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 
 import {
   kitAsk,
   kitHostLook,
   kitRole,
+  kitRuns,
   kitRow,
+  kitScriptLook,
   kitSource,
   kitToolLook,
   kitToolSplit,
   kitToolsLine,
   kitWord,
 } from '../client/kit-look.ts'
-import { kitActs, useKitReads } from '../client/kit-reads.ts'
+import { kitActs, useKitLog, useKitReads } from '../client/kit-reads.ts'
 import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type HostKit, type KitConflict, kitOn, type KitTool, type LibraryKit } from '../protocol.ts'
@@ -25,6 +27,7 @@ import { KitApprove, KitLog } from './kit-approve.tsx'
 import { KitAsk } from './kit-ask.tsx'
 import { exportKit, KitEdit, KitImport } from './kit-new.tsx'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
+import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -282,8 +285,8 @@ export function KitsPage({
                           // An off-line host reads off line, the kit there or not (kitRow still counts it as not here).
                           const shown: typeof l = h.connected ? l : { k: 'off' }
                           const pick = Array.isArray(k.hosts)
-                          // The slot, first match: a password, a failed run, else placing it here. Conflicts: the row
-                          // opens on a click, its body has them.
+                          // The slot, first match: a password, a failed run, placing it here, a run's time. Conflicts: the
+                          // row opens on a click, its body has them.
                           const action =
                             l.k === 'password' && term && mine ? (
                               <button
@@ -315,6 +318,10 @@ export function KitsPage({
                               >
                                 {t('kits.place', { host: h.name })}
                               </button>
+                            ) : shown.k === 'running' && shown.from !== undefined ? (
+                              <span className="dim small mono">
+                                <Elapsed from={shown.from} />
+                              </span>
                             ) : undefined
                           const q = mine && kitAsk(mine)
                           const conflicts = mine?.conflicts ?? []
@@ -333,7 +340,20 @@ export function KitsPage({
                                   term={term && q.argv ? () => term(h.name, k.name, q.name, q.argv!) : undefined}
                                 />
                               )}
-                              {mine && <HostTools mine={mine} />}
+                              {mine && (
+                                <HostTools
+                                  mine={mine}
+                                  tail={
+                                    kitRuns(mine) && (
+                                      <LogTail
+                                        client={client}
+                                        host={h.name}
+                                        name={k.name}
+                                      />
+                                    )
+                                  }
+                                />
+                              )}
                               {/* off line: hostd cannot take a resolve, so its buttons wait */}
                               {conflicts.map((c) => (
                                 <div
@@ -447,6 +467,8 @@ export function KitsPage({
           client={client}
           host={log.host}
           name={log.name}
+          live={kitRuns(kitOf(log.host, log.name))}
+          rev={`${state.hosts.find((h) => h.name === log.host)?.connected} ${kitOf(log.host, log.name)?.script?.at}`}
           close={() => setLog(null)}
           rerun={() => {
             const st = kitOf(log.host, log.name)?.script?.state
@@ -508,10 +530,26 @@ export function KitsPage({
   )
 }
 
-// A host's kit tools in its open row: what needs the human or still runs first, each with a failure's cause; the files
-// another kit puts; then the installed ones folded into one line.
-function HostTools({ mine }: { mine: HostKit }) {
-  const split = kitToolSplit(mine.tools)
+const TAIL = 4096 // characters of the log an open row reads
+// The last lines of a running kit's log in its host's open row.
+function LogTail({ client, host, name }: { client: Pick<WsClient, 'call'>; host: string; name: string }) {
+  const { text } = useKitLog(client.call, host, name, true, '', TAIL)
+  return text ? (
+    <LogView
+      text={text}
+      rows={6}
+    />
+  ) : null
+}
+
+// A host's kit tools in its open row: what needs the human or still runs first, each with a failure's cause; install.sh,
+// with a run's last lines (tail); the files another kit puts; then the installed ones folded into one line.
+function HostTools({ mine, tail }: { mine: HostKit; tail: ReactNode }) {
+  const split = kitToolSplit(mine.tools),
+    sh = kitScriptLook(mine.script)
+  const time = (l: { time?: string; from?: number }) => (
+    <span className="dim small mono">{l.from !== undefined ? <Elapsed from={l.from} /> : l.time}</span>
+  )
   const row = (x: KitTool) => {
     const tl = kitToolLook(x)
     return (
@@ -530,7 +568,7 @@ function HostTools({ mine }: { mine: HostKit }) {
             role={tl.role}
             word={tl.word}
           />
-          <span className="dim small mono">{tl.from !== undefined ? <Elapsed from={tl.from} /> : tl.time}</span>
+          {time(tl)}
         </div>
         {x.state === 'failed' && x.why && <div className="kit-why mono small">{x.why}</div>}
       </div>
@@ -539,6 +577,20 @@ function HostTools({ mine }: { mine: HostKit }) {
   return (
     <>
       {split.open.map(row)}
+      {sh && (
+        <>
+          <div className="kit-tool">
+            <span className="mono small">{sh.name}</span>
+            <ListStatus
+              role={sh.role}
+              word={sh.word}
+            />
+            {time(sh)}
+          </div>
+          {sh.why && <div className="kit-why mono small">{sh.why}</div>}
+        </>
+      )}
+      {tail}
       {mine.shared.map((x) => (
         <p
           key={x.kit}

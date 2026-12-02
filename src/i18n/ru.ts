@@ -4197,7 +4197,7 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.execHint':
     'Кит ставит программы, запускает скрипт или несёт hooks: каждая новая версия этой части ждёт вашего одобрения.',
   'kits.rerun': 'Запустить снова',
-  'kits.log': 'Лог',
+  'kits.log': 'Весь лог',
   'kits.logTitle': '{name} на {host}: лог',
   'kits.logNone': 'Вывода пока нет.',
   'kits.approve.title': '{name}: {from} → {to}',
@@ -4212,9 +4212,13 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.approve.later': 'Не сейчас',
   'kits.approve.go': 'Одобрить {v}',
   'kits.state.password': '{tool} ждёт пароль администратора',
-  'kits.state.failed': 'установка не удалась',
+  'kits.state.failed': 'ошибка · {tool}',
   'kits.state.unknown': 'install.sh: результат неизвестен',
   'kits.state.running': 'ставится…',
+  'kits.state.step': 'ставится · {step}',
+  'kits.state.stepOf': 'ставится · {step} · {n} из {of}',
+  'kits.script.ok': 'готово',
+  'kits.script.failed': 'ошибка',
   'kits.sourceHub': 'Источник: hub {host}',
   'kits.sourceHubHint': 'Hub хранит киты и раздаёт их членам, пока этот компьютер спит. Сменить hub — на странице Hub.',
   'kits.pending':

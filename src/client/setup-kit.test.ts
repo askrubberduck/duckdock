@@ -71,8 +71,8 @@ test('picks pull in their deps and drop what cannot install', () => {
 // Catches install.sh giving a manager another manager's name (apt's pkg-config is dnf's pkgconf-pkg-config), and an
 // apt-get update for each package, and brew given two names as one.
 test('install.sh installs the name of the host manager', () => {
-  const run = (manager: string, os = 'Linux') => {
-    const bin = join(dir, manager)
+  const run = (manager: string, os = 'Linux', exit = 0) => {
+    const bin = join(dir, `${manager}${exit}`)
     mkdirSync(bin)
     const stub = (n: string, body: string) => (
       writeFileSync(join(bin, n), `#!/bin/sh\n${body}\n`),
@@ -82,9 +82,16 @@ test('install.sh installs the name of the host manager', () => {
     for (const t of ['sh', 'id', 'true']) symlinkSync(Bun.which(t)!, join(bin, t))
     stub('uname', `echo ${os}`)
     stub('sudo', '[ "$1" = -n ] && shift; exec "$@"')
-    stub(manager, `echo "$*" >> ${join(bin, 'log')}`)
+    stub(manager, `echo "$*" >> ${join(bin, 'log')}; exit ${exit}`)
     writeFileSync(join(bin, 'install.sh'), setupKit({ items: ['fd', 'pkg-config'] }, 'x').install!)
     const r = Bun.spawnSync(['sh', join(bin, 'install.sh')], { env: { PATH: bin, HOME: bin } })
+    const out = r.stdout.toString()
+    if (exit)
+      return {
+        code: r.exitCode,
+        steps: [...(out.match(/(?<=@@duckdock step ).*/g) ?? [])],
+        end: out.trimEnd().split('\n').at(-1),
+      }
     return { code: r.exitCode, log: readFileSync(join(bin, 'log'), 'utf8') }
   }
   expect(run('apt-get')).toEqual({
@@ -93,6 +100,10 @@ test('install.sh installs the name of the host manager', () => {
   })
   expect(run('dnf')).toEqual({ code: 0, log: 'install -y fd-find pkgconf-pkg-config\n' })
   expect(run('brew', 'Darwin')).toEqual({ code: 0, log: 'install fd\ninstall pkgconf\n' })
+  // the one run fails: one step for it, its items named last
+  const fails = { code: 1, steps: ['packages'], end: 'duckdock: failed: fd, pkg-config' }
+  expect(run('dnf', 'Linux', 1)).toEqual(fails)
+  expect(run('brew', 'Darwin', 1)).toEqual(fails)
 })
 
 // Catches a library kit's tool that the wizard does not mark as brought: a manager's own name (Debian's fd-find,
@@ -146,19 +157,26 @@ test('commands: a changed install runs alone in install.sh, the setups after all
   expect(at('echo "@@duckdock step jq"') + 1).toBe(at('command -v jq >/dev/null || { brew install jq'))
   expect(at('echo "@@duckdock step fd"') + 1).toBe(at('command -v fd >/dev/null || { cargo install fd-find'))
   expect(at('echo "@@duckdock step rtk"')).toBeGreaterThanOrEqual(0)
-  const setups = sh.slice(at('echo "@@duckdock step codegraph"'), -2)
+  const setups = sh.slice(at('echo "@@duckdock step codegraph"'), -3)
   expect(setups).toEqual([
     'echo "@@duckdock step codegraph"',
-    'codegraph install --yes --target claude,codex || fail=1',
+    'codegraph install --yes --target claude,codex || bad codegraph',
     'echo "@@duckdock step rtk"',
-    'rtk init -g || fail=1',
-    'rtk init -g --codex || fail=1',
+    'rtk init -g || bad rtk',
+    'rtk init -g --codex || bad rtk',
   ])
   expect(at('echo "@@duckdock step codegraph"')).toBeGreaterThan(sh.findLastIndex((l) => l.startsWith('command -v')))
   expect(setupIn(kitTools(asKit(k).manifest), k.install)).toEqual(k.items)
+  // rtk 1.3.0 refuses codex's --auto-patch, and asks about telemetry on a terminal
+  expect(setupLine('rtk', ['claude', 'codex', 'opencode', 'antigravity', 'grok']).split('\n')).toEqual([
+    'rtk init -g --auto-patch </dev/null',
+    'rtk init -g --codex </dev/null',
+    'rtk init -g --auto-patch --opencode </dev/null',
+    'rtk init -g --auto-patch --agent antigravity </dev/null',
+  ])
   // a setup alone makes an install.sh
   expect(setupKit({ items: ['tmux'], commands: { tmux: { setup: 'tmux -V' } } }, 'x').install).toContain(
-    'tmux -V || fail=1',
+    'tmux -V || bad tmux',
   )
   const all = (Object.keys(SETUP_ITEMS) as SetupId[]).map(
     (i) => `${installLine(i)}\n${setupLine(i, ['claude', 'codex', 'opencode', 'antigravity'])}`,

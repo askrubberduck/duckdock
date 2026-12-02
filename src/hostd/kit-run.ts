@@ -8,7 +8,8 @@
 // install, and a long npm or apt keeps the next apply waiting meanwhile.
 // Installs and install.sh run in a pty (host-ops.ts exec): one that waits for an answer is asks (KitAsk) till new
 // output, and kit.answer writes the human's line to it. install.sh says the setup item it runs now (KitScript.step) by
-// a line of its own output, `echo "@@duckdock step <id>"`: such lines set step and stay out of the log.
+// a line of its own output, `echo "@@duckdock step <id>"`, and the one that failed by `@@duckdock failed <id>` after
+// what that printed: such lines set step and why, and stay out of the log.
 import type { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import {
@@ -28,29 +29,39 @@ import { dirname, join } from 'node:path'
 
 import { AGENT_TRAITS, type AgentTraits } from '../agents.ts'
 import { MANAGERS, type Manager, npmArgv, pkgArgv, pkgTermArgv } from '../install-argv.ts'
-import { type Kit, sha256 } from '../kit.ts'
+import { type Kit, scriptSteps, sha256 } from '../kit.ts'
 import {
   type AgentKind,
   HostError,
+  KIT_BUSY,
   KIT_LOG,
   type KitAsk,
   type KitScript,
   type KitTool,
+  logTail,
   type Params,
 } from '../protocol.ts'
 import { binDir, exec as run, kill, runPath, sys, userHome as user } from './host-ops.ts'
 import type { Marketplaces } from './marketplaces.ts'
 import { table } from './schema.ts'
 
-type Run = { kit: string; sha: string; state: KitScript['state']; code: number | null; at: number }
+type Run = {
+  kit: string
+  sha: string
+  state: KitScript['state']
+  code: number | null
+  at: number
+  ms: number | null // null: it runs, was cut, or an earlier build ran it
+  why: string | null
+}
 type Bin = { kit: string; name: string; path: string; sha: string; dl: string }
 const PKG_MS = 15 * 60_000 // a package's install at most
 const SCRIPT_MS = 30 * 60_000 // install.sh at most
 // A tool's key in a run's states: a plugin's by its agent too (claude's and codex's askrubberduck@askrubberduck).
 const keyOf = (x: Pick<KitTool, 'kind' | 'name' | 'agent'>) =>
   x.agent ? `${x.kind}:${x.agent}:${x.name}` : `${x.kind}:${x.name}`
-// install.sh's step line (the module's head), at a line's start in its output.
-const STEP = /^@@duckdock step ([a-z0-9-]+)\r?(?:\n|$)/gm
+// install.sh's step and failed lines (the module's head), at a line's start in its output.
+const MARK = /^@@duckdock (step|failed) ([a-z0-9-]+)\r?(?:\n|$)/gm
 
 // A tool's state, the first rule that matches. host: what is on the host (ok, missing, conflict); run: what this hostd's
 // runs keep of it (none: no run touched it).
@@ -61,7 +72,7 @@ const STEP = /^@@duckdock step ([a-z0-9-]+)\r?(?:\n|$)/gm
 //   4. the last run wants an admin's password for it: that, till it is on the host (the human installs it in a terminal).
 //   5. else what is on the host: missing, conflict.
 export function toolLook(host: KitTool, run: KitTool | undefined): KitTool {
-  if (run?.state === 'queued' || run?.state === 'running' || run?.state === 'asks') return run
+  if (run && KIT_BUSY.has(run.state)) return run
   if (run?.state === 'failed') return run
   if (host.state === 'ok') return run?.state === 'ok' ? run : host
   if (run?.state === 'password') return run
@@ -74,6 +85,7 @@ export function createKitRun(o: {
   // The env a run gets (the host env, its kit's secrets resolved) and what to redact from its output.
   env: (secrets: string[]) => { env: Record<string, string>; secrets: Record<string, string> }
   lines: (extra: Record<string, string>) => [string, string][]
+  redact: (s: string) => string // a stored text on its way out, by today's secrets
   changed: () => void
   plugins: Pick<Marketplaces, 'cli' | 'present' | 'listed' | 'connected' | 'pluginDir' | 'refresh'>
   on: (a: AgentKind) => boolean // the agent is on for this host (agentOn): its plugins go
@@ -86,7 +98,9 @@ export function createKitRun(o: {
       sha TEXT NOT NULL,
       state TEXT NOT NULL,
       code INTEGER,
-      at INTEGER NOT NULL
+      at INTEGER NOT NULL,
+      ms INTEGER,
+      why TEXT
     )
   `,
   )
@@ -106,7 +120,9 @@ export function createKitRun(o: {
   o.raw.run("UPDATE kit_runs SET state = 'unknown' WHERE state = 'running'") // a run this hostd's stop cut
   const q = {
     run: o.raw.query<Run, [string]>('SELECT * FROM kit_runs WHERE kit = ?'),
-    setRun: o.raw.query('INSERT OR REPLACE INTO kit_runs (kit, sha, state, code, at) VALUES (?, ?, ?, ?, ?)'),
+    setRun: o.raw.query(
+      'INSERT OR REPLACE INTO kit_runs (kit, sha, state, code, at, ms, why) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ),
     bins: o.raw.query<Bin, [string]>('SELECT * FROM kit_bins WHERE kit = ?'),
     binAt: o.raw.query<Bin, [string]>('SELECT * FROM kit_bins WHERE path = ?'),
     setBin: o.raw.query('INSERT OR REPLACE INTO kit_bins (kit, name, path, sha, dl) VALUES (?, ?, ?, ?, ?)'),
@@ -123,15 +139,19 @@ export function createKitRun(o: {
   // The last line of the kit's log since from (a said count), the command lines left out: a failure's cause.
   const lastLine = (kit: string, from: number) => {
     const l = logs.get(kit) ?? ''
-    return l
-      .slice(Math.max(0, l.length - ((said.get(kit) ?? 0) - from)))
+    return lastOf(l.slice(Math.max(0, l.length - ((said.get(kit) ?? 0) - from))))
+  }
+  const lastOf = (s: string) =>
+    s
       .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
       .split(/\r?\n|\r/)
       .map((x) => x.trim())
       .filter((x) => x && !x.startsWith('$ '))
       .at(-1)
-  }
   const cut = (s: string) => s.slice(0, 200)
+  // A failed command's cause: its exit code and its last line (from: the log's said count at its start).
+  const causeOf = (kit: string, code: number | null, from: number) =>
+    [code !== null && `exit ${code}`, lastLine(kit, from)].filter(Boolean).join(': ') || 'stopped'
 
   const has = (cmd: string) => !!Bun.which(cmd, { PATH: runPath() })
   const manager = (): Manager | null =>
@@ -145,7 +165,7 @@ export function createKitRun(o: {
   const root = () => process.getuid?.() === 0
   // by kit: its run that asks now (tool: its kind:name, none: install.sh's), and the way to its pty
   const asking = new Map<string, { tool?: string; at: number; write: (s: string) => void }>()
-  const scripts = new Map<string, Pick<KitScript, 'step' | 'ask'>>() // by kit: its install.sh's run now
+  const scripts = new Map<string, Pick<KitScript, 'step' | 'n' | 'of' | 'ask'>>() // by kit: its install.sh's run now
 
   // argv to the kit's log, its process group the kit's (a drop kills it). Its exit code (null: not started, or killed).
   // ask: it runs in a pty, and its question goes there (tool: whose, for kit.answer; password: sudo asked for one).
@@ -205,11 +225,8 @@ export function createKitRun(o: {
   const end = (name: string, x: KitTool, a: ReturnType<typeof askOf>, ok: boolean) => {
     if (a.pw) return mark(name, { ...x, state: 'password', argv: a.argv })
     if (ok) return mark(name, { ...x, state: 'ok' })
-    const l = lastLine(name, a.from)
     const why =
-      a.code === 0
-        ? 'the install ended with no error, and the tool is still not there'
-        : [a.code !== null && `exit ${a.code}`, l].filter(Boolean).join(': ') || 'stopped'
+      a.code === 0 ? 'the install ended with no error, and the tool is still not there' : causeOf(name, a.code, a.from)
     mark(name, { ...x, state: 'failed', why: cut(why) })
   }
 
@@ -494,22 +511,53 @@ export function createKitRun(o: {
       mkdirSync(dirname(join(dir, p)), { recursive: true })
       writeFileSync(join(dir, p), x.data, { mode: x.x ? 0o755 : 0o644 })
     }
-    q.setRun.run(name, sha, 'running', null, Date.now())
+    const at = Date.now(),
+      from = said.get(name) ?? 0
+    q.setRun.run(name, sha, 'running', null, at, null, null)
     o.changed()
     const env = o.env(kit.manifest.secrets ?? [])
-    const now: Pick<KitScript, 'step' | 'ask'> = {}
+    const now: Pick<KitScript, 'step' | 'n' | 'of' | 'ask'> = {}
     scripts.set(name, now)
     // ponytail: a step line split across two of redactStream's chunks stays in the log; echo writes it whole
-    const out = (s: string) => s.replace(STEP, (_, id: string) => ((now.step = id), o.changed(), ''))
+    let text = '' // the step's output, its end
+    const failed = new Map<string, string | undefined>() // by item: the line before its failed mark
+    const out = (s: string) => {
+      let at = 0
+      const kept = s.replace(MARK, (m: string, what: string, id: string, i: number) => {
+        text = (text + s.slice(at, i)).slice(-4096)
+        at = i + m.length
+        if (what === 'step') ((text = ''), begin(id), o.changed())
+        else if (!failed.has(id)) failed.set(id, lastOf(text))
+        return ''
+      })
+      text = (text + s.slice(at)).slice(-4096)
+      return kept
+    }
+    const steps = scriptSteps(new TextDecoder().decode(f.data)),
+      begun = new Set<string>()
+    const begin = (id: string) => {
+      now.step = id
+      if (steps.has(id)) begun.add(id)
+      if (begun.size) Object.assign(now, { n: begun.size, of: steps.size })
+    }
     const code = await exec(name, ['sh', 'install.sh'], dir, env.env, env.secrets, SCRIPT_MS, {
       to: (a) => {
-        if (a) now.ask = { ...a, text: a.text.replace(STEP, '').trim() }
+        if (a) now.ask = { ...a, text: a.text.replace(MARK, '').trim() }
         else delete now.ask
         o.changed()
       },
       out,
     }).finally(() => scripts.delete(name))
-    q.setRun.run(name, sha, code === 0 ? 'ok' : 'failed', code, Date.now())
+    // A script that setupKit made goes on after a failure and ends with the failed items: them first, then each cause.
+    const causes = (code: number | null) => {
+      if (!failed.size || !lastLine(name, from)?.startsWith('duckdock: failed: ')) return null
+      const each = [...failed].flatMap(([id, l]) => (l ? [`${id}: ${l}`] : []))
+      return `exit ${code}: ${(failed.size > 1 || !each.length ? [[...failed.keys()].join(', '), ...each] : each).join(' · ')}`
+    }
+    const end = Date.now(),
+      why = code === 0 ? null : cut(causes(code) ?? causeOf(name, code, from))
+    q.setRun.run(name, sha, code === 0 ? 'ok' : 'failed', code, end, end - at, why)
+    o.changed()
     say(name, `install.sh exited ${code}\n`)
     return true
   }
@@ -532,7 +580,7 @@ export function createKitRun(o: {
           .get(name)
           ?.forEach(
             (x) =>
-              (x.state === 'queued' || x.state === 'running' || x.state === 'asks')
+              KIT_BUSY.has(x.state)
               && mark(name, { ...x, state: 'failed', why: cut(String((e as Error)?.message ?? e)) }),
           )
         throw e
@@ -577,6 +625,8 @@ export function createKitRun(o: {
               state: r.state === 'running' && now?.ask ? 'asks' : r.state,
               code: r.code,
               at: r.at,
+              ...(r.ms !== null && { ms: r.ms }),
+              ...(r.why !== null && { why: o.redact(r.why) }),
               ...(r.state === 'running' && now),
             }))(scripts.get(name)),
           }),
@@ -591,7 +641,7 @@ export function createKitRun(o: {
       a.write(`${p.text}\n`)
       return {}
     },
-    log: (name: string) => logs.get(name) ?? '',
+    log: (name: string, tail?: number) => logTail(logs.get(name) ?? '', tail),
     drop(name: string) {
       for (const r of q.bins.all(name)) dropBin(r)
       o.raw.query('DELETE FROM kit_runs WHERE kit = ?').run(name)
