@@ -785,15 +785,15 @@ test('client exit: a login ends with its ssh, browser and profile; close is fina
     resetLoginsForTests()
     // a client exiting mid-login ends it: ssh, browser and profile
     for (const f of ['browser.args', 'browser.pid']) rmSync(join(dir, f), { force: true })
-    const t0 = Date.now()
     const login = interactiveLogin(
       'box',
       ['sh', '-c', 'printf "\\033]1337;DuckdockOpen=https://auth.example/z\\007"; exec sleep 30'],
       () => {},
       browser,
     )
-    await until(() => has('browser.pid'), 5000, 'the browser')
+    await until(() => has('browser.pid'), 15000, 'the browser') // its keeper's tunnel first
     const profile = lines('browser.args')[0]!.replace('--user-data-dir=', '')
+    const t0 = Date.now()
     await endLogins()
     expect(await login).not.toBe(0)
     expect(Date.now() - t0).toBeLessThan(8000)
@@ -1122,164 +1122,151 @@ const portOf = (proxy: string) => proxy.slice(proxy.lastIndexOf(':') + 1)
 const slow = chromish('slow-browser', 'sleep 1;')
 const OPEN = (u: string) => `\x1b]1337;DuckdockOpen=${u}\x07`
 
-test('browser profiles: the one prefs.json picks; per host, shared and once profiles, each kept in its own dir; a change of browser or kind starts it on its own profile', async () => {
-  {
-    // the browser prefs.json picks is the one a login launches
-    const bin = join(dir, 'picked'),
-      prefs = join(dir, 'picked.json'),
-      env = { PATH: bin, DISPLAY: ':0' }
-    mkdirSync(bin, { recursive: true })
-    for (const n of ['google-chrome', 'brave-browser'])
-      writeFileSync(join(bin, n), `#!/bin/sh\necho "$@" > "${bin}/${n}.args"\nexec sleep 30\n`, { mode: 0o755 })
-    writeLinks({ hostBrowser: 'brave', browserProfile: 'once' }, prefs)
-    const r = hostLogin('box', [], () => {}, findBrowser('linux', dir, env, readHostBrowser(prefs)))
-    r.data(Buffer.from(OPEN('https://auth.example/picked')))
-    await until(() => existsSync(join(bin, 'brave-browser.args')), 5000, 'brave')
+test('browser profiles: the browser prefs.json picks is the one a login launches', async () => {
+  const bin = join(dir, 'picked'),
+    prefs = join(dir, 'picked.json'),
+    env = { PATH: bin, DISPLAY: ':0' }
+  mkdirSync(bin, { recursive: true })
+  for (const n of ['google-chrome', 'brave-browser'])
+    writeFileSync(join(bin, n), `#!/bin/sh\necho "$@" > "${bin}/${n}.args"\nexec sleep 30\n`, { mode: 0o755 })
+  writeLinks({ hostBrowser: 'brave', browserProfile: 'once' }, prefs)
+  const r = hostLogin('box', [], () => {}, findBrowser('linux', dir, env, readHostBrowser(prefs)))
+  r.data(Buffer.from(OPEN('https://auth.example/picked')))
+  await until(() => existsSync(join(bin, 'brave-browser.args')), 5000, 'brave')
+  await r.close()
+  expect(existsSync(join(bin, 'google-chrome.args'))).toBe(false)
+}, 40000)
+test("browser profiles: per host (the default): a login and chat links on one host share one browser and one tunnel; the login's end leaves it", async () => {
+  await kept(async (home) => {
+    const b = fake(browser.exe, 'host'),
+      profile = join(home, '.duckdock', 'browser', 'fake', 'h-box')
+    await hostBrowse('box', 'http://127.0.0.1:1/chat', b)
+    await until(() => !!started('http://127.0.0.1:1/chat'), 5000, 'browser')
+    const pid = Number(started('http://127.0.0.1:1/chat')![1])
+    const r = hostLogin('box', [], () => {}, b)
+    r.data(Buffer.from(OPEN('https://auth.example/login')))
+    await until(() => proxyFor('https://auth.example/login') !== undefined, 5000, "the login's page")
+    expect(
+      launches()
+        .find((l) => l[2] === 'https://auth.example/login')
+        ?.slice(0, 2),
+    ).toEqual(['fwd', String(pid)]) // a tab
+    expect(lines('tunnels').length).toBe(1)
     await r.close()
-    expect(existsSync(join(bin, 'google-chrome.args'))).toBe(false)
-  }
-  {
-    resetLoginsForTests()
-    // per host (the default): a login and chat links on one host share one browser and one tunnel; the login's end leaves it
-    await kept(async (home) => {
-      const b = fake(browser.exe, 'host'),
-        profile = join(home, '.duckdock', 'browser', 'fake', 'h-box')
-      await hostBrowse('box', 'http://127.0.0.1:1/chat', b)
-      await until(() => !!started('http://127.0.0.1:1/chat'), 5000, 'browser')
-      const pid = Number(started('http://127.0.0.1:1/chat')![1])
-      const r = hostLogin('box', [], () => {}, b)
-      r.data(Buffer.from(OPEN('https://auth.example/login')))
-      await until(() => proxyFor('https://auth.example/login') !== undefined, 5000, "the login's page")
-      expect(
-        launches()
-          .find((l) => l[2] === 'https://auth.example/login')
-          ?.slice(0, 2),
-      ).toEqual(['fwd', String(pid)]) // a tab
-      expect(lines('tunnels').length).toBe(1)
-      await r.close()
-      await Bun.sleep(50) // close has awaited its exits: a kill on them would land in this tick
-      expect(alive(pid)).toBe(true) // the chat's tabs stay
-      expect(lines('browser.args')[0]).toBe(`--user-data-dir=${profile}`)
-      process.kill(pid) // the user quits it: kept, and the next link starts on it again
-      await until(() => !alive(Number(lines('tunnel.pid')[0])), 5000, 'tunnel closed')
-      expect(existsSync(join(profile, 'Local State'))).toBe(true)
-      await hostBrowse('box', 'http://127.0.0.1:1/again', b)
-      await until(() => !!started('http://127.0.0.1:1/again'), 5000, 'browser again')
-      expect(lines('browser.args')[0]).toBe(`--user-data-dir=${profile}`)
+    await Bun.sleep(50) // close has awaited its exits: a kill on them would land in this tick
+    expect(alive(pid)).toBe(true) // the chat's tabs stay
+    expect(lines('browser.args')[0]).toBe(`--user-data-dir=${profile}`)
+    process.kill(pid) // the user quits it: kept, and the next link starts on it again
+    await until(() => !alive(Number(lines('tunnel.pid')[0])), 5000, 'tunnel closed')
+    expect(existsSync(join(profile, 'Local State'))).toBe(true)
+    await hostBrowse('box', 'http://127.0.0.1:1/again', b)
+    await until(() => !!started('http://127.0.0.1:1/again'), 5000, 'browser again')
+    expect(lines('browser.args')[0]).toBe(`--user-data-dir=${profile}`)
+  })
+}, 40000)
+test("browser profiles: shared: opens of one profile take turns: each host's link lands in a browser on that host's tunnel, prediction off at each start", async () => {
+  await kept(async () => {
+    // A browser that saves prediction on as it exits (a pending pref write): the next start must not inherit it.
+    const b = fake(
+      chromish(
+        'saving-browser',
+        `printf '{"net":{"network_prediction_options":0}}' > "$d/Default/Preferences"; sleep 1;`,
+      ).exe,
+      'shared',
+    )
+    await hostBrowse('one', 'http://127.0.0.1:1/one', b)
+    await until(() => !!started('http://127.0.0.1:1/one'), 5000, 'browser')
+    await Promise.all([
+      hostBrowse('two', 'http://127.0.0.1:1/two', b),
+      hostBrowse('three', 'http://127.0.0.1:1/three', b),
+    ])
+    // Each open resolves once its browser is spawned and the one before it is gone: the last one's start line comes.
+    await until(
+      () =>
+        started('http://127.0.0.1:1/three')
+        && launches().filter((l) => l[0] === 'start' && alive(Number(l[1]))).length === 1,
+      5000,
+      'the last start',
+    )
+    // the one left (three's) reaches its own host; the ones before it are gone with their keepers.
+    expect(await via(portOf(proxyFor('http://127.0.0.1:1/three')!))).toBe('three')
+    expect(await via(portOf(proxyFor('http://127.0.0.1:1/one')!))).toBe('refused')
+    const starts = launches().filter((l) => l[0] === 'start')
+    expect(starts.map((l) => l.slice(4).join(' '))).toEqual(
+      Array(starts.length).fill('{"net":{"network_prediction_options":2}}'),
+    )
+    expect(lines('browser.args')).toContain('--restore-last-session')
+    expect(starts.filter((l) => alive(Number(l[1]))).length).toBe(1)
+  })
+}, 40000)
+test('browser profiles: a client exiting while a shared browser restarts: nothing starts after', async () => {
+  await kept(async () => {
+    const b = fake(slow.exe, 'shared')
+    await hostBrowse('one', 'http://127.0.0.1:1/one', b)
+    await until(() => !!started('http://127.0.0.1:1/one'), 5000, 'browser')
+    const two = hostBrowse('two', 'http://127.0.0.1:1/two', b).catch((e: Error) => e)
+    await until(() => !alive(Number(lines('tunnel.pid')[0])), 5000, "one's tunnel killed") // one's browser is dying (a second)
+    await endLogins()
+    expect(String(await two)).toContain(t('login.ending'))
+    await until(() => !launches().some((l) => l[0] === 'start' && alive(Number(l[1]))), 5000)
+    await Bun.sleep(700) // nothing starts after
+    expect(started('http://127.0.0.1:1/two')).toBeUndefined()
+  })
+}, 40000)
+test('browser profiles: a kept profile still held by a browser of a crashed client: it is stopped, the link starts on our tunnel; held by something else: refused', async () => {
+  await kept(async () => {
+    const b = fake(browser.exe, 'host'),
+      profile = browserProfile(b, 'box')
+    // As a real browser shows in ps: its executable, then its flags (the fake itself is "/bin/sh <exe> ...").
+    const stale = Bun.spawn(['/bin/sh', '-c', 'sleep 30 & wait', `--user-data-dir=${profile}`], {
+      argv0: browser.exe,
+      stdio: ['ignore', 'ignore', 'ignore'],
     })
-  }
-  {
+    symlinkSync(`${hostname()}-${stale.pid}`, join(profile, 'SingletonLock'))
+    await hostBrowse('box', 'http://127.0.0.1:1/new', b)
+    await until(() => proxyFor('http://127.0.0.1:1/new') !== undefined, 5000, 'the link')
+    expect(await via(portOf(proxyFor('http://127.0.0.1:1/new')!))).toBe('box')
+    expect(alive(stale.pid)).toBe(false)
+    await endLogins()
     resetLoginsForTests()
-    // shared: opens of one profile take turns: each host's link lands in a browser on that host's tunnel, prediction off at each start
-    await kept(async () => {
-      // A browser that saves prediction on as it exits (a pending pref write): the next start must not inherit it.
-      const b = fake(
-        chromish(
-          'saving-browser',
-          `printf '{"net":{"network_prediction_options":0}}' > "$d/Default/Preferences"; sleep 1;`,
-        ).exe,
-        'shared',
-      )
-      await hostBrowse('one', 'http://127.0.0.1:1/one', b)
-      await until(() => !!started('http://127.0.0.1:1/one'), 5000, 'browser')
-      await Promise.all([
-        hostBrowse('two', 'http://127.0.0.1:1/two', b),
-        hostBrowse('three', 'http://127.0.0.1:1/three', b),
-      ])
-      // Each open resolves once its browser is spawned and the one before it is gone: the last one's start line comes.
-      await until(
-        () =>
-          started('http://127.0.0.1:1/three')
-          && launches().filter((l) => l[0] === 'start' && alive(Number(l[1]))).length === 1,
-        5000,
-        'the last start',
-      )
-      // the one left (three's) reaches its own host; the ones before it are gone with their keepers.
-      expect(await via(portOf(proxyFor('http://127.0.0.1:1/three')!))).toBe('three')
-      expect(await via(portOf(proxyFor('http://127.0.0.1:1/one')!))).toBe('refused')
-      const starts = launches().filter((l) => l[0] === 'start')
-      expect(starts.map((l) => l.slice(4).join(' '))).toEqual(
-        Array(starts.length).fill('{"net":{"network_prediction_options":2}}'),
-      )
-      expect(lines('browser.args')).toContain('--restore-last-session')
-      expect(starts.filter((l) => alive(Number(l[1]))).length).toBe(1)
-    })
-  }
-  {
-    resetLoginsForTests()
-    // a client exiting while a shared browser restarts: nothing starts after
-    await kept(async () => {
-      const b = fake(slow.exe, 'shared')
-      await hostBrowse('one', 'http://127.0.0.1:1/one', b)
-      await until(() => !!started('http://127.0.0.1:1/one'), 5000, 'browser')
-      const two = hostBrowse('two', 'http://127.0.0.1:1/two', b).catch((e: Error) => e)
-      await until(() => !alive(Number(lines('tunnel.pid')[0])), 5000, "one's tunnel killed") // one's browser is dying (a second)
-      await endLogins()
-      expect(String(await two)).toContain(t('login.ending'))
-      await until(() => !launches().some((l) => l[0] === 'start' && alive(Number(l[1]))), 5000)
-      await Bun.sleep(700) // nothing starts after
-      expect(started('http://127.0.0.1:1/two')).toBeUndefined()
-    })
-  }
-  {
-    resetLoginsForTests()
-    // a kept profile still held by a browser of a crashed client: it is stopped, the link starts on our tunnel; held by something else: refused
-    await kept(async () => {
-      const b = fake(browser.exe, 'host'),
-        profile = browserProfile(b, 'box')
-      // As a real browser shows in ps: its executable, then its flags (the fake itself is "/bin/sh <exe> ...").
-      const stale = Bun.spawn(['/bin/sh', '-c', 'sleep 30 & wait', `--user-data-dir=${profile}`], {
-        argv0: browser.exe,
-        stdio: ['ignore', 'ignore', 'ignore'],
-      })
-      symlinkSync(`${hostname()}-${stale.pid}`, join(profile, 'SingletonLock'))
-      await hostBrowse('box', 'http://127.0.0.1:1/new', b)
-      await until(() => proxyFor('http://127.0.0.1:1/new') !== undefined, 5000, 'the link')
-      expect(await via(portOf(proxyFor('http://127.0.0.1:1/new')!))).toBe('box')
-      expect(alive(stale.pid)).toBe(false)
-      await endLogins()
-      resetLoginsForTests()
 
-      // A reused pid: not the browser, its profile flag only a prefix of ours. It lives on; the start is refused.
-      const near = browserProfile(b, 'near')
-      const reused = Bun.spawn(['/bin/sh', '-c', 'sleep 30 & wait', `--user-data-dir=${near}-other`], {
-        stdio: ['ignore', 'ignore', 'ignore'],
-      })
-      symlinkSync(`${hostname()}-${reused.pid}`, join(near, 'SingletonLock'))
-      const ps = () => Bun.spawnSync(['ps', '-o', 'command=', '-p', String(reused.pid)]).stdout.toString()
-      await until(() => ps().includes(near), 5000, 'its command line')
-      await expect(hostBrowse('near', 'http://127.0.0.1:1/near', b)).rejects.toThrow(
-        t('open.profileBusy', { dir: near, pid: reused.pid }),
-      )
-      expect(alive(reused.pid)).toBe(true)
-      reused.kill()
-      resetLoginsForTests()
-
-      const other = browserProfile(b, 'other')
-      symlinkSync(`${hostname()}-${process.pid}`, join(other, 'SingletonLock')) // this test runner: alive, not a browser of it
-      await expect(hostBrowse('other', 'http://127.0.0.1:1/x', b)).rejects.toThrow(
-        t('open.profileBusy', { dir: other, pid: process.pid }),
-      )
-      expect(proxyFor('http://127.0.0.1:1/x')).toBeUndefined()
+    // A reused pid: not the browser, its profile flag only a prefix of ours. It lives on; the start is refused.
+    const near = browserProfile(b, 'near')
+    const reused = Bun.spawn(['/bin/sh', '-c', 'sleep 30 & wait', `--user-data-dir=${near}-other`], {
+      stdio: ['ignore', 'ignore', 'ignore'],
     })
-  }
-  {
+    symlinkSync(`${hostname()}-${reused.pid}`, join(near, 'SingletonLock'))
+    const ps = () => Bun.spawnSync(['ps', '-o', 'command=', '-p', String(reused.pid)]).stdout.toString()
+    await until(() => ps().includes(near), 5000, 'its command line')
+    await expect(hostBrowse('near', 'http://127.0.0.1:1/near', b)).rejects.toThrow(
+      t('open.profileBusy', { dir: near, pid: reused.pid }),
+    )
+    expect(alive(reused.pid)).toBe(true)
+    reused.kill()
     resetLoginsForTests()
-    // a browser or profile kind changed in the settings: the next link starts that browser on its own profile
-    await kept(async (home) => {
-      const x = fake(browser.exe, 'host'),
-        y = { ...fake(chromish('browser-y').exe, 'host'), id: 'other' }
-      await hostBrowse('box', 'http://127.0.0.1:1/x', x)
-      await until(() => !!started('http://127.0.0.1:1/x'), 5000, 'browser x')
-      await hostBrowse('box', 'http://127.0.0.1:1/y', y)
-      await until(() => !!started('http://127.0.0.1:1/y'), 5000, 'browser y')
-      expect(lines('browser.args')[0]).toBe(`--user-data-dir=${join(home, '.duckdock', 'browser', 'other', 'h-box')}`)
-      await hostBrowse('box', 'http://127.0.0.1:1/z', { ...x, profile: 'shared' })
-      await until(() => !!started('http://127.0.0.1:1/z'), 5000, "the shared profile's browser")
-      expect(lines('browser.args')[0]).toBe(`--user-data-dir=${join(home, '.duckdock', 'browser', 'fake', 'shared')}`)
-    })
-  }
-}, 125000)
+
+    const other = browserProfile(b, 'other')
+    symlinkSync(`${hostname()}-${process.pid}`, join(other, 'SingletonLock')) // this test runner: alive, not a browser of it
+    await expect(hostBrowse('other', 'http://127.0.0.1:1/x', b)).rejects.toThrow(
+      t('open.profileBusy', { dir: other, pid: process.pid }),
+    )
+    expect(proxyFor('http://127.0.0.1:1/x')).toBeUndefined()
+  })
+}, 40000)
+test('browser profiles: a browser or profile kind changed in the settings: the next link starts that browser on its own profile', async () => {
+  await kept(async (home) => {
+    const x = fake(browser.exe, 'host'),
+      y = { ...fake(chromish('browser-y').exe, 'host'), id: 'other' }
+    await hostBrowse('box', 'http://127.0.0.1:1/x', x)
+    await until(() => !!started('http://127.0.0.1:1/x'), 5000, 'browser x')
+    await hostBrowse('box', 'http://127.0.0.1:1/y', y)
+    await until(() => !!started('http://127.0.0.1:1/y'), 5000, 'browser y')
+    expect(lines('browser.args')[0]).toBe(`--user-data-dir=${join(home, '.duckdock', 'browser', 'other', 'h-box')}`)
+    await hostBrowse('box', 'http://127.0.0.1:1/z', { ...x, profile: 'shared' })
+    await until(() => !!started('http://127.0.0.1:1/z'), 5000, "the shared profile's browser")
+    expect(lines('browser.args')[0]).toBe(`--user-data-dir=${join(home, '.duckdock', 'browser', 'fake', 'shared')}`)
+  })
+}, 40000)
 test('fail closed: a tunnel that drops leaves the port owned and closing connections, comes back on its own; a client after adopts the browser', async () => {
   await kept(async (home) => {
     const b = fake(browser.exe, 'host')
