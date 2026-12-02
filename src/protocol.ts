@@ -10,7 +10,7 @@ import { wilson } from './stats.ts'
 declare const DUCKDOCK_BUILD: string
 export const VERSION = `${pkg.version}+${typeof DUCKDOCK_BUILD === 'string' ? DUCKDOCK_BUILD : globalThis.process?.env.DUCKDOCK_BUILD || 'dev'}`
 
-export const AGENTS = ['claude', 'codex', 'opencode', 'antigravity'] as const
+export const AGENTS = ['claude', 'codex', 'opencode', 'antigravity', 'grok'] as const
 export type AgentKind = (typeof AGENTS)[number]
 export type Tool = 'git' | 'tmux' | 'gh' | 'codegraph' | 'graphify' | 'floorplan' | AgentKind
 export type WorkspaceMode = 'worktree' | 'folder'

@@ -1,0 +1,126 @@
+// Stand-in for `grok agent --no-leader stdio` (1.0.97), in the shapes of a recorded session. session/new makes g-1;
+// session/resume of "gone" fails as grok's does. A prompt's text picks its turn: "hang" waits for session/cancel;
+// "rm" asks for a command; "plan" writes its plan file, then asks for the plan's approval; "question" asks one;
+// "turn" replays grok-turn.jsonl; "bad" sends an update not of grok's shape; "die" exits mid-turn; another text gets a
+// short answer. FAKE_GROK_LOG: a file each request and answer from duckdock is appended to, as a JSON line; env: the
+// first line, its ask env.
+import { appendFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const log = (m: unknown) =>
+  process.env.FAKE_GROK_LOG && appendFileSync(process.env.FAKE_GROK_LOG, JSON.stringify(m) + '\n')
+log({ env: process.env.GROK_AUTO_PERMISSION_MODE, argv: process.argv.slice(2) })
+const out = (m: object) => console.log(JSON.stringify({ jsonrpc: '2.0', ...m }))
+const update = (u: object) => out({ method: 'session/update', params: { sessionId: 'g-1', update: u } })
+const answers = new Map<number | string, (r: any) => void>()
+const ask = (id: string, method: string, params: object) =>
+  new Promise<any>((r) => (answers.set(id, r), out({ id, method, params: { sessionId: 'g-1', ...params } })))
+let cancel = () => {}
+const tool = (name: string) => ({ 'x.ai/tool': { version: 1, name } })
+const models = {
+  currentModelId: 'grok-4.7',
+  availableModels: [
+    {
+      modelId: 'grok-4.7',
+      name: 'Grok 4.7',
+      _meta: {
+        totalContextTokens: 256000,
+        reasoningEfforts: [
+          { id: 'high', default: true },
+          { id: 'low', default: false },
+        ],
+      },
+    },
+  ],
+}
+const end = (id: number, stopReason = 'end_turn') =>
+  out({
+    id,
+    result: {
+      stopReason,
+      _meta: {
+        modelId: 'grok-4.7',
+        totalTokens: 28647,
+        usage: { inputTokens: 112517, outputTokens: 509, cachedReadTokens: 86272 },
+      },
+    },
+  })
+const PLAN = '/home/.grok/sessions/proj/g-1/plan.md'
+const permission = (toolCall: object) => ({
+  toolCall,
+  options: [
+    { optionId: 'always-allow', kind: 'allow_always' },
+    { optionId: 'allow-once', kind: 'allow_once' },
+    { optionId: 'reject-once', kind: 'reject_once' },
+    { optionId: 'reject-always', kind: 'reject_always' },
+  ],
+})
+
+async function prompt(id: number, text: string) {
+  if (text === 'hang') {
+    await new Promise<void>((r) => (cancel = r))
+    return end(id, 'cancelled')
+  }
+  if (text === 'turn') {
+    const turn = (await Bun.file(join(import.meta.dir, 'grok-turn.jsonl')).text()).trim().split('\n')
+    for (const l of turn) {
+      const m = JSON.parse(l)
+      out(m.result ? { id, result: m.result } : m)
+    }
+    return
+  }
+  update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'The' } })
+  if (text === 'die') {
+    await Bun.sleep(50)
+    process.exit(3)
+  }
+  if (text === 'rm') {
+    const call = { toolCallId: 'c-rm', kind: 'execute', title: 'Execute `rm x`', rawInput: { command: 'rm x' } }
+    update({ sessionUpdate: 'tool_call', ...call, _meta: tool('run_terminal_command') })
+    const r = await ask('perm', 'session/request_permission', permission({ ...call, _meta: tool('run_terminal_command') }))
+    const ok = r.outcome.optionId?.startsWith('allow')
+    update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'c-rm',
+      status: ok ? 'completed' : 'failed',
+      content: [{ type: 'content', content: { type: 'text', text: ok ? '' : 'User rejected the execution' } }],
+    })
+    return end(id, ok ? 'end_turn' : 'cancelled') // a refusal ends grok's turn
+  }
+  if (text === 'plan' || text === 'plan-edit') {
+    const path = text === 'plan' ? PLAN : '/repo/a.ts'
+    const call = { toolCallId: 'c-plan', kind: 'edit', title: 'Edit', locations: [{ path }], rawInput: { file_path: path } }
+    update({ sessionUpdate: 'tool_call', ...call, _meta: tool('search_replace') })
+    await ask('write', 'session/request_permission', permission({ ...call, _meta: tool('search_replace') }))
+    await ask('exit', '_x.ai/exit_plan_mode', { toolCallId: 'c-exit', planContent: '# Plan' })
+    return end(id)
+  }
+  if (text === 'question') {
+    await ask('q', '_x.ai/ask_user_question', {
+      toolCallId: 'c-q',
+      mode: 'default',
+      questions: [
+        { question: 'Which?', options: [{ label: 'A', description: 'first' }, { label: 'B' }], multiSelect: true },
+      ],
+    })
+    return end(id)
+  }
+  if (text === 'bad') update({ sessionUpdate: 'tool_call', title: 'no id' })
+  update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'hi there' } })
+  end(id)
+}
+
+for await (const line of console) {
+  if (!line.trim()) continue
+  const m = JSON.parse(line)
+  log(m.method ? { method: m.method, params: m.params } : { answer: m.id, result: m.result, error: m.error })
+  if (!m.method) answers.get(m.id)?.(m.result)
+  else if (m.method === 'session/cancel') cancel()
+  else if (m.method === 'session/prompt') void prompt(m.id, m.params.prompt[0]?.text ?? '')
+  else if (m.method === 'initialize')
+    out({ id: m.id, result: { protocolVersion: 1, _meta: { modelState: models } } })
+  else if (m.method === 'session/new') out({ id: m.id, result: { sessionId: 'g-1', models } })
+  else if (m.method === 'session/resume' && m.params.sessionId === 'gone')
+    out({ id: m.id, error: { code: -32603, message: 'Path not found.', data: { code: 'FS_NOT_FOUND' } } })
+  else out({ id: m.id, result: {} })
+}

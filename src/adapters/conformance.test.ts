@@ -170,6 +170,40 @@ const RIGS: Record<AgentKind, Rig> = {
     died: [{ type: 'turn_started' }, { type: 'exit', message: 'agy exited with 3' }],
     diedSend: 'took', // echoed: agy took it
   },
+  grok: {
+    logVar: 'FAKE_GROK_LOG',
+    spawned: 'fake-grok.ts',
+    prompted: (log, text) => log.some((m) => m.method === 'session/prompt' && m.params.prompt[0]?.text === text),
+    starts: (log) => log.filter((m) => m.method === 'initialize').length,
+    opens: true,
+    ask: {
+      text: 'rm',
+      verdicts: (log) => log.filter((m) => m.answer === 'perm').map((m) => m.result.outcome.optionId),
+      allow: 'allow-once',
+      deny: 'reject-once',
+      runs: true,
+    },
+    plan: {
+      text: 'plan',
+      offer: 'ask', // exit_plan_mode's approval
+      modes: (log) =>
+        log.flatMap((m) =>
+          m.method === 'session/set_mode' ? [m.params.modeId] : m.answer === 'exit' ? [m.result.outcome] : [],
+        ),
+      want: ['plan', 'approved'], // the approval itself ends plan mode
+    },
+    interrupted: (log) => log.some((m) => m.method === 'session/cancel'),
+    hangSend: 'grok: the turn ended before grok took the text',
+    resumed: (log, id) => log.some((m) => m.method === 'session/resume' && m.params.sessionId === id),
+    bad: { text: 'bad', error: 'grok: grok session/update.update.toolCallId must be a string' },
+    died: [
+      { type: 'turn_started' },
+      { type: 'delta', kind: 'thinking', id: '0:h', chunk: 'The' },
+      { type: 'thinking', text: 'The' },
+      { type: 'exit', message: 'grok exited with 3' },
+    ],
+    diedSend: 'took', // it thought: grok took it
+  },
 }
 
 const AGENTS = Object.keys(RIGS) as AgentKind[]

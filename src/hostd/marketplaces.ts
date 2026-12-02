@@ -82,6 +82,7 @@ export function createMarketplaces(o: {
     },
     opencode: null,
     antigravity: null,
+    grok: null,
   }
   const conns = ttlCache<Promise<Conn[]>>(READ_MS, 10)
   // A CLI that fails reads as no marketplace: the editor still offers the known ones.
@@ -115,6 +116,7 @@ export function createMarketplaces(o: {
     antigravity: async () =>
       ((await json('antigravity', ['plugin', 'list', '--json'], agyPluginList)) ?? []).map((p) => p.name),
     opencode: null,
+    grok: null,
   }
   const lists = ttlCache<Promise<Set<string>>>(READ_MS, 10),
     last = ttlCache<Set<string>>(Infinity, 10)
@@ -143,6 +145,7 @@ export function createMarketplaces(o: {
     // agy names a plugin without its marketplace
     antigravity: (p) => lastList('antigravity').has(p),
     opencode: null,
+    grok: null,
   }
   const present = (a: AgentKind, plugin: string, market: string) => !!PRESENT[a]?.(plugin, market)
 

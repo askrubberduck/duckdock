@@ -628,6 +628,7 @@ export const en = {
   'prep.item.claude': 'Claude Code CLI',
   'prep.item.codex': 'Codex CLI',
   'prep.item.opencode': 'OpenCode CLI',
+  'prep.item.grok': 'Grok Build CLI',
   'prep.item.antigravity': 'On Linux, install it by hand',
   'prep.item.gh': 'PRs and checks on the PR panel',
   'prep.item.tmux': 'Terminals live on after ssh drops',

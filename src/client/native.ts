@@ -17,6 +17,7 @@ const LOGIN_ARGS: Record<LoginKind, string[]> = {
   codex: ['login'],
   opencode: ['auth', 'login', '--standalone'],
   antigravity: [],
+  grok: ['login'],
   gh: ['auth', 'login', '--web', '--git-protocol', 'https', '--hostname', 'github.com'],
 }
 // target: one of the agent's providers (opencode's integration id), its own sign-in.
@@ -47,6 +48,7 @@ const LOGOUT_ARGS: Partial<Record<LoginKind, string[]>> = {
   claude: ['auth', 'logout'],
   codex: ['logout'],
   opencode: ['auth', 'logout', '--standalone'],
+  grok: ['logout'],
   gh: ['auth', 'logout', '--hostname', 'github.com'],
 }
 export const logoutCmd = (a: LoginKind, exe: string = a === 'gh' ? a : AGENT_TRAITS[a].exe, target?: string) => [
@@ -92,5 +94,6 @@ export const nativeCmd = (agent: AgentKind, id: string, exe: string = AGENT_TRAI
       codex: [exe, 'resume', '--no-daemon', id],
       opencode: [exe, '--standalone', '--session', id],
       antigravity: [exe, '--conversation', id],
+      grok: [exe, '--resume', id],
     }[agent],
   )

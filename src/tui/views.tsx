@@ -78,6 +78,7 @@ export const C = {
   'agent-codex': tok('--agent-codex'),
   'agent-opencode': tok('--agent-opencode'),
   'agent-antigravity': tok('--agent-antigravity'),
+  'agent-grok': tok('--agent-grok'),
 }
 
 // " #N " as a chip in its state's GitHub label colours (look.ts prRole; checks running: a dim … after it in the tree);

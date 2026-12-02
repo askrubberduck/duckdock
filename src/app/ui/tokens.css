@@ -30,6 +30,7 @@
   --agent-codex: #0f7f73;
   --agent-opencode: #7a4fd0;
   --agent-antigravity: #2f6fd6;
+  --agent-grok: #5c6470;
   /* GitHub's exact Primer colors (primitives 11.10.0), do not tune: PR states and checks. Words go on an -emphasis fill in
      --gh-on-emphasis; the plain ones are glyphs only (they fail text contrast in dark). */
   --gh-success: #1a7f37;
@@ -170,6 +171,7 @@
     --agent-codex: #7fdccb;
     --agent-opencode: #c5abfe;
     --agent-antigravity: #8dbbff;
+    --agent-grok: #c3cad4;
     --gh-success: #3fb950;
     --gh-success-emphasis: #238636;
     --gh-danger: #f85149;
@@ -239,6 +241,7 @@
   --agent-codex: #7fdccb;
   --agent-opencode: #c5abfe;
   --agent-antigravity: #8dbbff;
+  --agent-grok: #c3cad4;
   --gh-success: #3fb950;
   --gh-success-emphasis: #238636;
   --gh-danger: #f85149;

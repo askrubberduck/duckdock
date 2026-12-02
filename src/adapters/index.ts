@@ -7,6 +7,7 @@ export const modules: Record<AgentKind, () => Promise<AgentModule>> = {
   codex: async () => (await import('./codex.ts')).module,
   opencode: async () => (await import('./opencode.ts')).module,
   antigravity: async () => (await import('./antigravity.ts')).module,
+  grok: async () => (await import('./grok.ts')).module,
 }
 
 // An agent's chats as hostd starts them. Its fork loads the module first: one without a fork fails, and the chat

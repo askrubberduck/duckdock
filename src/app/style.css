@@ -1303,6 +1303,9 @@ button.board-ic .icon {
 .agent-mark.a-antigravity {
   background: var(--agent-antigravity);
 }
+.agent-mark.a-grok {
+  background: var(--agent-grok);
+}
 .turn + .working,
 .chat-col > .working {
   margin-top: calc(-1 * var(--sp-6));
@@ -5100,6 +5103,9 @@ button.setup {
 .agent-glyph.a-antigravity {
   color: var(--agent-antigravity);
 }
+.agent-glyph.a-grok {
+  color: var(--agent-grok);
+}
 /* the model menu (models.tsx ModelMenu) */
 button.model-chip {
   gap: var(--sp-1);
@@ -5996,6 +6002,9 @@ button.model-chip.inh .chip-val {
 }
 .bd-duck.a-antigravity {
   box-shadow: inset 0 0 0 1.5px var(--agent-antigravity);
+}
+.bd-duck.a-grok {
+  box-shadow: inset 0 0 0 1.5px var(--agent-grok);
 }
 .bd-post .hdl {
   color: var(--fg-faint);

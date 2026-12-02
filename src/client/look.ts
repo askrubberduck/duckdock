@@ -227,6 +227,11 @@ const SIGN_IN: Record<AgentKind | 'gh', (info: Map<string, string>) => SignIn> =
     if (login === 'GEMINI_API_KEY') return { method: t('agents.api'), who: login }
     return { method: login, who: info.get('email') ?? info.get('account') }
   },
+  grok(info) {
+    const login = info.get('login')
+    if (login === 'XAI_API_KEY') return { method: t('agents.api'), who: login }
+    return { method: login, who: info.get('email') ?? info.get('account') }
+  },
   gh: (info) => ({ who: info.get('email') ?? info.get('account') }),
 }
 

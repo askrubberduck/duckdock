@@ -245,6 +245,21 @@ async function antigravityAuth(path: string | null, keySet: boolean, home: Recor
     : { auth: 'unknown', detail: r.out.split('\n').findLast(Boolean) ?? 'agy models failed' }
 }
 
+// `grok models` (no model call) says whether it is signed in, and exits 0 either way.
+export function grokAuthOf(out: string): AgentAuth {
+  const login = /^You are logged in with (.+?)\.?$/m.exec(out)?.[1]
+  if (login) return { auth: 'ok', detail: 'signed in', info: [['login', login]] }
+  return /^You are not authenticated/m.test(out)
+    ? { auth: 'missing', detail: 'not signed in; run `grok login` on this host' }
+    : { auth: 'unknown', detail: out.split('\n').findLast(Boolean) ?? 'grok models failed' }
+}
+async function grokAuth(path: string | null, keySet: boolean, home: Record<string, string>): Promise<AgentAuth> {
+  if (!path) return { auth: 'unknown', detail: 'grok not found' }
+  if (keySet) return { auth: 'ok', detail: 'API key', info: [['login', AGENT_TRAITS.grok.key.env]] }
+  const r = await run([path, 'models'], home)
+  return r?.code === 0 ? grokAuthOf(r.out) : { auth: 'unknown', detail: 'grok models failed' }
+}
+
 // github.com only, as the app's login. --json never carries the token (only --show-token would); the jq keeps
 // state, account and where the token lives.
 async function ghAuth(path: string | null, env: Record<string, string>): Promise<AgentAuth> {
@@ -353,6 +368,7 @@ export function configFiles(env: Record<string, string | undefined>): Record<Age
     codex: ok(join(env.CODEX_HOME || join(home, '.codex'), 'config.toml')),
     opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`),
     antigravity: undefined,
+    grok: ok(join(env.GROK_HOME || join(home, '.grok'), 'config.toml')),
   }
 }
 
@@ -431,6 +447,14 @@ const AUTHS: Record<AgentKind, (o: AuthIn, s: HostSettings, refresh: boolean) =>
       if (v !== undefined) keySet = !!v
     } catch {}
     return { auth: await asked(() => antigravityAuth(tool?.path ?? null, keySet, home)) }
+  },
+  grok: async ({ tool, home, env }) => {
+    let keySet = !!process.env[AGENT_TRAITS.grok.key.env]
+    try {
+      const v = env()[AGENT_TRAITS.grok.key.env]
+      if (v !== undefined) keySet = !!v
+    } catch {}
+    return { auth: await asked(() => grokAuth(tool?.path ?? null, keySet, home)) }
   },
 }
 

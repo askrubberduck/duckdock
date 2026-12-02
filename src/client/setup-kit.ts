@@ -32,6 +32,7 @@ export const SETUP_ITEMS = {
   codex: { by: 'script', how: 'vendor', deps: ['curl'] },
   opencode: { by: 'script', how: 'vendor', deps: ['curl'] },
   antigravity: { by: 'script', how: 'vendor', na: true },
+  grok: { by: 'script', how: 'vendor', deps: ['curl'] },
   gh: { by: 'script', how: 'home', deps: ['curl'] },
   tmux: { by: 'pkg', how: 'system' },
   codegraph: { by: 'npm', how: 'home', name: CODEGRAPH_NPM, deps: ['nodejs', 'npm'] },
@@ -108,7 +109,7 @@ export const inScript = (i: SetupId) => item(i).by === 'script' || !!item(i).pm
 // they come only with what needs them.
 export const SETUP_GROUPS = {
   req: ['hostd', 'git', 'sudo', 'curl'],
-  agents: ['claude', 'codex', 'opencode', 'antigravity'],
+  agents: ['claude', 'codex', 'opencode', 'antigravity', 'grok'],
   dd: ['gh', 'tmux', 'codegraph', 'graphify', 'floorplan'],
   rec: [
     'git-lfs',

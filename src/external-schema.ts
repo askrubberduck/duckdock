@@ -565,8 +565,19 @@ const acpToolCall = obj({
   rawInput: z.unknown().optional(),
   locations: list(obj({ path: s, line: n.nullish() })).nullish(),
   content: list(
-    obj({ type: s, path: s.nullish(), oldText: s.nullish(), newText: s.nullish(), content: acpText.nullish() }),
+    obj({
+      type: s,
+      path: s.nullish(),
+      oldText: s.nullish(),
+      newText: s.nullish(),
+      content: acpText.nullish(),
+      // grok's own: an edit's texts are only the part it replaced, each place by its line
+      _meta: obj({
+        details: list(obj({ old_string: s, new_string: s, old_line: n.nullish() })).nullish(),
+      }).nullish(),
+    }),
   ).nullish(),
+  _meta: obj({ 'x.ai/tool': obj({ name: s.nullish() }).nullish() }).nullish(), // grok's own: the tool's name
 })
 const update = <U extends string, S extends z.ZodRawShape>(u: U, shape: S) =>
   obj({ sessionUpdate: z.literal(u), ...shape })
@@ -598,6 +609,46 @@ export const acpResult = {
       cachedWriteTokens: n.nullish(),
     }).nullish(),
   }),
+}
+// grok's own: what its requests beyond ACP carry (x.ai/exit_plan_mode, x.ai/ask_user_question), a prompt result's usage
+// and what initialize lists (its models).
+export const grokResult = {
+  exitPlan: obj({ toolCallId: s, planContent: s.nullish() }),
+  questions: obj({
+    toolCallId: s,
+    questions: list(
+      obj({
+        question: s,
+        options: list(obj({ label: s, description: s.nullish() })),
+        multiSelect: z.boolean().nullish(),
+      }),
+    ),
+  }),
+  prompt: obj({
+    _meta: obj({
+      modelId: s.nullish(),
+      totalTokens: n.nullish(), // the context's fill
+      usage: obj({ inputTokens: n, outputTokens: n, cachedReadTokens: n.nullish() }).nullish(), // the turn's; in with the cached
+    }).nullish(),
+  }),
+  initialize: obj({
+    _meta: obj({
+      modelState: obj({
+        currentModelId: s.nullish(),
+        availableModels: list(
+          obj({
+            modelId: s,
+            name: s,
+            _meta: obj({
+              totalContextTokens: n.nullish(),
+              reasoningEfforts: list(obj({ id: s, default: z.boolean().nullish() })).nullish(),
+            }).nullish(),
+          }),
+        ),
+      }),
+    }),
+  }),
+  auth: z.record(s, obj({ auth_mode: s.nullish(), email: s.nullish(), user_id: s.nullish() })), // its auth.json
 }
 // agy's own: a plan artifact's write (its tool input), and its print commands' JSON.
 export const agyArtifactInput = obj({
