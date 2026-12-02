@@ -59,9 +59,9 @@ export const ru: Record<keyof typeof en, string> = {
 
   'notify.approval': 'ждёт подтверждения: {tool}',
   'notify.question': 'задал вопрос',
-  'notify.message': 'сообщение от «{from}» ждёт доставки',
+  'notify.message': 'сообщение ждёт доставки',
   'notify.turn': 'закончил ход, ждёт вас',
-  'notify.error': 'ошибка: {message}',
+  'notify.error': 'ошибка',
 
   'step.thinking': 'Размышлял',
   'step.thinkingLive': 'Размышляю…',

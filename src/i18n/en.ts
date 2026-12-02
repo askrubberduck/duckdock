@@ -59,9 +59,9 @@ export const en = {
 
   'notify.approval': 'needs approval: {tool}',
   'notify.question': 'asks you a question',
-  'notify.message': 'a message from {from} waits for delivery',
+  'notify.message': 'a message waits for delivery',
   'notify.turn': 'finished its turn, waits for you',
-  'notify.error': 'error: {message}',
+  'notify.error': 'error',
 
   'step.thinking': 'Thought',
   'step.thinkingLive': 'Thinking…',
