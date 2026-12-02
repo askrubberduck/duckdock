@@ -1,10 +1,12 @@
 // What the selected workspace's PR views do (pr-parts.tsx PrActs): the panel's PR tab and the PR tabs of the main
 // area get the same. refresh is the panel's: tick + 1 and the PR list again, which both read; hard + 1, so pr.view skips
 // hostd's cache once (a turn's tick does not).
+import { defaultPick } from '../../client/prs.ts'
 import { loadPrs } from '../../client/store.ts'
 import type { Project } from '../../protocol.ts'
 import type { Confirm } from '../changes.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
+import type { ShowChanges } from '../main.tsx'
 import { run, type Client, type Row } from '../modals.tsx'
 import { prAct, type PrActs } from '../pr-parts.tsx'
 import type { TabActs } from './tabs.ts'
@@ -21,6 +23,7 @@ type PrDeps = Pick<WorkspaceActs, 'pickWs' | 'switchPr' | 'createWs' | 'archiveW
     wsRow: WsRow | undefined
     project: Project | undefined
     cur: Row | undefined
+    showChanges: ShowChanges
   }
 
 export function prActs(d: PrDeps): PrActs | undefined {
@@ -42,6 +45,7 @@ export function prActs(d: PrDeps): PrActs | undefined {
     switchTo: (pr) => run(d.switchPr(wsRow.host, wsRow.ws, pr)),
     newWs: (pr) => run(d.createWs(host, project, { mode: 'worktree', pr: pr.number })),
     openPr: (n) => d.openPr(host, wsRow.ws.id, project.id, n),
+    diff: ({ pr, path, commit }) => d.showChanges(path, commit ? `c:${commit}` : defaultPick(pr)),
     fix:
       cur && wsRow.host.connected
         ? (text) => d.call(cur.host.name, 'session.send', { session: cur.session.id, text })

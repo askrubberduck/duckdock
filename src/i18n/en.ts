@@ -2379,6 +2379,7 @@ export const en = {
   'pr.sub.files': 'Files',
   'pr.filesN': 'in {n} file|in {n} files',
   'pr.openFiles': 'Open the changed files on GitHub',
+  'pr.openDiff': 'Show in All changes',
   'pr.editTitle': 'Edit the title',
   'pr.editBody': 'Edit the description',
   'pr.saveBody': 'Save the description',

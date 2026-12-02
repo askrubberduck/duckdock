@@ -5,6 +5,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 
 import { prRole, prState } from '../client/look.ts'
+import { prOf } from '../client/prs.ts'
 import { ago, notify, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -49,6 +50,10 @@ export function PrFull({
   const [sub, setSub] = useState<Sub>('overview')
   const activity = useRef<HTMLElement>(null)
   const [v, err, again] = usePrView(client, host, ws.projectId, pr, tick, acts)
+  // this workspace's PR: a file or a commit opens in All changes; another's on GitHub
+  const held = !!prOf([pr], ws.branch, ws.createdAt)
+  const openCommit = (sha: string) =>
+    held ? acts.diff({ pr, commit: sha }) : links.git(`${pr.url}/commits/${sha}`, host)
   const act: Do = (m, p) =>
     client.call(host, m, { project: ws.projectId, number: pr.number, ...p } as Params<typeof m>).then(
       () => (again(), acts.refresh(), true),
@@ -108,6 +113,7 @@ export function PrFull({
               v={v}
               act={act}
               fix={acts.fix}
+              openCommit={held ? openCommit : undefined}
               at={activity}
             />
           </div>
@@ -135,9 +141,9 @@ export function PrFull({
       )}
       {v && !v.error && sub === 'commits' && (
         <Commits
-          pr={pr}
-          host={host}
           commits={v.commits}
+          open={openCommit}
+          title={t(held ? 'pr.openDiff' : 'pr.openOnGh')}
         />
       )}
       {v && !v.error && sub === 'files' && (
@@ -154,8 +160,8 @@ export function PrFull({
               <button
                 key={f.path}
                 className="pr-file row"
-                title={t('pr.openFiles')}
-                onClick={() => links.git(`${pr.url}/files`, host)}
+                title={t(held ? 'pr.openDiff' : 'pr.openFiles')}
+                onClick={() => (held ? acts.diff({ pr, path: f.path }) : links.git(`${pr.url}/files`, host))}
               >
                 <Icon
                   name="file"
@@ -483,8 +489,8 @@ function Side({
   )
 }
 
-// The commits by day, newest first; a row opens it on GitHub.
-function Commits({ pr, host, commits }: { pr: PullRequest; host: string; commits: PrCommit[] }) {
+// The commits by day, newest first; a row opens it (open).
+function Commits({ commits, open, title }: { commits: PrCommit[]; open: (sha: string) => void; title: string }) {
   const days = Map.groupBy(commits.toReversed(), (c) => new Date(c.at).toLocaleDateString())
   return (
     <div className="pr-pane">
@@ -502,8 +508,8 @@ function Commits({ pr, host, commits }: { pr: PullRequest; host: string; commits
               <button
                 key={c.sha}
                 className="row pr-commit-row"
-                title={t('pr.openOnGh')}
-                onClick={() => links.git(`${pr.url}/commits/${c.sha}`, host)}
+                title={title}
+                onClick={() => open(c.sha)}
               >
                 <span className="grow trunc">
                   {c.headline}

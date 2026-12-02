@@ -123,12 +123,14 @@ export function Activity({
   v,
   act,
   fix,
+  openCommit,
   at,
 }: {
   pr: PullRequest
   v: PrDetail
   act: Do
   fix?: (text: string) => Promise<unknown>
+  openCommit?: (sha: string) => void // this workspace's PR: a commit row opens its diff
   at: RefObject<HTMLElement | null>
 }) {
   const [filter, setFilter] = useState<'all' | 'open' | 'mine'>('all')
@@ -212,15 +214,31 @@ export function Activity({
                 <span className="grow">{tn('pr.pushed', e.cs.length)}</span>
                 <span title={e.at}>{ago(Date.now() - Date.parse(e.at))}</span>
               </div>
-              {e.cs.map((c) => (
-                <div
-                  key={c.sha}
-                  className="pr-line pr-commit"
-                >
-                  <span className="grow trunc">{c.headline}</span>
-                  <span className="mono dim small">{c.sha.slice(0, 7)}</span>
-                </div>
-              ))}
+              {e.cs.map((c) => {
+                const row = (
+                  <>
+                    <span className="grow trunc">{c.headline}</span>
+                    <span className="mono dim small">{c.sha.slice(0, 7)}</span>
+                  </>
+                )
+                return openCommit ? (
+                  <button
+                    key={c.sha}
+                    className="pr-line pr-commit"
+                    title={t('pr.openDiff')}
+                    onClick={() => openCommit(c.sha)}
+                  >
+                    {row}
+                  </button>
+                ) : (
+                  <div
+                    key={c.sha}
+                    className="pr-line pr-commit"
+                  >
+                    {row}
+                  </div>
+                )
+              })}
             </div>
           ) : e.k === 'thread' ? (
             <Thread
