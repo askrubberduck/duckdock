@@ -68,7 +68,7 @@ export function createWsClient(
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u))
   const ptys = new Map<
     number,
-    { onData: (b: Uint8Array) => void; onExit: (code: number, reason?: 'overflow') => void }
+    { onData: (b: Uint8Array) => void; onExit: (code: number, reason?: 'overflow' | 'offline') => void }
   >()
   const send = (m: ToServe) => sock?.send(JSON.stringify(m))
   // R: the op's result, as its caller declares it (wire.ts says each op's).
@@ -163,7 +163,7 @@ export function createWsClient(
         sock = null
         for (const p of pending.values()) p.rej(offline())
         pending.clear()
-        for (const [pty, p] of ptys) (p.onExit(-1), emit({ type: 'ptyExit', pty })) // serve kills a UI's PTYs with its socket; a hidden run (duckdock's own update) runs on
+        for (const [pty, p] of ptys) (p.onExit(-1, 'offline'), emit({ type: 'ptyExit', pty })) // serve kills a UI's PTYs with its socket; a hidden run (duckdock's own update) runs on
         ptys.clear()
         hosts = hosts.map((h) => ({ ...h, connected: false }))
         emit({ type: 'hosts' })
@@ -274,7 +274,7 @@ export function createWsClient(
       cols: number,
       rows: number,
       onData: (b: Uint8Array) => void,
-      onExit: (code: number, reason?: 'overflow') => void,
+      onExit: (code: number, reason?: 'overflow' | 'offline') => void,
       relay?: boolean,
     ): Promise<Pty> {
       const { pty } = await rpc<{ pty: number }>({ op: 'pty.open', host, argv, cols, rows, relay })

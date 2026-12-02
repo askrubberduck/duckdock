@@ -5,8 +5,10 @@ import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
 
 import { notify } from '../client/store.ts'
+import { tmuxAttach } from '../client/tmux.ts'
 import type { createWsClient, Pty } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
+import { isKind } from '../protocol.ts'
 import { MAC } from './keys.ts'
 import { usePhone } from './phone.tsx'
 import { prefs } from './prefs.ts'
@@ -14,6 +16,7 @@ import { prefs } from './prefs.ts'
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
 // ponytail: no backpressure; a flood past 16 MB in xterm's queue just logs. Add pty.pause in wire.ts if it bites.
 const CEILING = 16 << 20
+const RETRY_MS = 1000 // a reattaching terminal's try while serve's socket is down
 
 // xterm wants color values: the tokens are plain hex per scheme, so read the current ones. An opaque selection
 // color is made translucent by xterm itself.
@@ -77,6 +80,7 @@ export function Term({
   keys?: { current: ((d: string) => void) | null } // set to the session's input, for a caller's own keys (^C)
 }) {
   const el = useRef<HTMLDivElement>(null)
+  const back = tmuxAttach(argv)
   const ref = useRef<{ term: Terminal; fit: FitAddon } | null>(null)
   const pty = useRef<Pty | null>(null)
   const exit = useRef(onExit)
@@ -113,15 +117,32 @@ export function Term({
         ((warned = true), console.warn(`terminal ${argv.join(' ')}: ${pending} bytes pending`))
       term.write(b, () => (pending -= b.length))
     }
-    const onPtyExit = (code: number, reason?: 'overflow') => {
-      if (!disposed && reason) term.write(`\r\n\x1b[31m[${t('tab.overflow')}]\x1b[0m\r\n`)
+    // A duckdock tmux terminal cut off with serve's socket attaches again once it is back: tmux kept its session.
+    let waiting = false
+    const again = () => {
+      if (disposed || !back) return false
+      if (!waiting) ((waiting = true), term.write(`\r\n\x1b[2m[${t('tab.reconnecting')}]\x1b[0m\r\n`))
+      setTimeout(() => open(back), RETRY_MS)
+      return true
+    }
+    const onPtyExit = (code: number, reason?: 'overflow' | 'offline') => {
+      pty.current = null
+      if (keys) keys.current = null
+      if (reason === 'offline' && again()) return
+      if (!disposed && reason === 'overflow') term.write(`\r\n\x1b[31m[${t('tab.overflow')}]\x1b[0m\r\n`)
       else if (!disposed) term.write(`\r\n\x1b[2m[${t('tab.exited', { code })}]\x1b[0m\r\n`)
       exit.current(code)
     }
-    client.openPty(host, argv, term.cols, term.rows, onData, onPtyExit, relay).then(
-      (p) => (disposed ? p.close() : ((pty.current = p), keys && (keys.current = (d) => p.write(d)))),
-      (e) => onPtyExit((disposed || term.write(`\x1b[31m${e?.message ?? e}\x1b[0m\r\n`), -1)), // a closed tab's exit too
-    )
+    const open = (a: string[]) =>
+      !disposed
+      && void client.openPty(host, a, term.cols, term.rows, onData, onPtyExit, relay).then(
+        (p) =>
+          disposed ? p.close() : ((waiting = false), (pty.current = p), keys && (keys.current = (d) => p.write(d))),
+        (e) =>
+          (isKind(e, 'disconnected') && again())
+          || onPtyExit((disposed || term.write(`\x1b[31m${e?.message ?? e}\x1b[0m\r\n`), -1)), // a closed tab's exit too
+      )
+    open(argv)
     const copy = () => {
       if (!navigator.clipboard) document.execCommand('copy') // xterm's copy listener fills it
       else
