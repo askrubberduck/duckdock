@@ -688,7 +688,7 @@ export function createClient(
         ?? -1
       ) // -1: exit event lost
     },
-    terminal: (o) => hostTerm(o, async () => (await byName(o.host).call('host.terms', {})).terms),
+    terminal: (o) => hostTerm(o, async () => byName(o.host).call('host.terms', {})),
     // No terminal (its own session: /dev/tty opens nothing) and stdin closed: stdout and stderr go to onData.
     async hidden(host, argv, onData) {
       const p = Bun.spawn(terminalArgv(host, argv, false), {

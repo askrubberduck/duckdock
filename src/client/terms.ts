@@ -2,9 +2,9 @@
 // window gets raw output and draws it itself; one that does not keep up is not read for, so tmux pauses the terminal's
 // output and then sends its screen anew.
 import { exitOf } from '../hostd/proc.ts'
-import type { WorkspaceTerm } from '../protocol.ts'
+import type { Result } from '../protocol.ts'
 import { termControl, typed } from '../term-control.ts'
-import { termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
+import { nativeOf, termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
 import { BRIDGE_ALIVE, terminalArgv } from './conn.ts'
 import { remoteBin } from './hosts.ts'
 import { routeOf } from './route.ts'
@@ -69,11 +69,13 @@ function answer(l: string): { id?: number; error?: { message: string } } | null 
 export function hostdWire(
   bridge: string[],
   argv: string[],
-  terms: () => Promise<WorkspaceTerm[]>,
+  terms: () => Promise<Result<'host.terms'>>,
   env?: Record<string, string | undefined>,
 ): Wire {
-  const x = termOf(tmuxName(argv))
-  if (!x) throw new Error('only a workspace terminal opens on a host behind a hub')
+  const name = tmuxName(argv),
+    x = termOf(name),
+    session = nativeOf(name)
+  if (!x && !session) throw new Error("only a workspace's or a chat's terminal opens on a host behind a hub")
   const w = spawnWire(bridge, env)
   const refused = Promise.withResolvers<string>()
   let open = false
@@ -105,13 +107,18 @@ export function hostdWire(
       }
     }
   }
-  w.write(`${JSON.stringify({ id: 1, method: 'term.attach', params: { ...x, open: tmuxVerb(argv) === 'new' } })}\n`)
+  w.write(
+    `${JSON.stringify({ id: 1, method: 'term.attach', params: { ...(x ?? { session }), open: tmuxVerb(argv) === 'new' } })}\n`,
+  )
   return {
     kill: w.kill,
     err: Promise.race([refused.promise, w.err]),
     write: (x) => void (open ? w.write(x) : queued.push(x)),
     read: read(),
-    ends: async () => !(await terms()).some((t) => t.workspace === x.workspace && t.n === x.n),
+    async ends() {
+      const r = await terms()
+      return x ? !r.terms.some((t) => t.workspace === x.workspace && t.n === x.n) : !r.sessions.includes(session!)
+    },
   }
 }
 
@@ -172,7 +179,7 @@ export function openTerm(o: TerminalOpts & { wire?: Wire }): Terminal {
 }
 
 // A host's, by its own way: ssh, or behind a hub a hostd connection. terms: the host's list, on the client's connection.
-export function hostTerm(o: TerminalOpts, terms: () => Promise<WorkspaceTerm[]>) {
+export function hostTerm(o: TerminalOpts, terms: () => Promise<Result<'host.terms'>>) {
   const route = o.host === 'local' ? undefined : routeOf(o.host)
   return openTerm({
     ...o,

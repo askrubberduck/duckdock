@@ -7,6 +7,7 @@ paths:
   - "src/hostd/updates.ts"
   - "src/hostd/usage-scan.ts"
   - "src/client/native.ts"
+  - "src/native-cmd.ts"
 ---
 # Agent adapters
 
@@ -25,8 +26,8 @@ paths:
    (`src/adapters/index.ts`). An ACP agent passes `AcpHooks` to `acpAdapter` (`src/adapters/acp.ts`).
 4. Add a fake CLI (`src/adapters/fixtures/fake-<agent>.ts`), a recorded fixture, and its row in `RIGS`
    (`src/adapters/conformance.test.ts`). It passes the conformance suite.
-5. Fill the tables that typecheck names: `INSTALLABLE` (`src/install-cmd.ts`), `LOGIN_ARGS` and `nativeCmd`
-   (`src/client/native.ts`), `RESOLVE` (`src/hostd/accounts.ts`), `MARKETS`, `LISTS` and `PRESENT`
+5. Fill the tables that typecheck names: `INSTALLABLE` (`src/install-cmd.ts`), `LOGIN_ARGS` (`src/client/native.ts`),
+   `nativeCmd` (`src/native-cmd.ts`), `RESOLVE` (`src/hostd/accounts.ts`), `MARKETS`, `LISTS` and `PRESENT`
    (`src/hostd/marketplaces.ts`), `configFiles` and `AUTHS` (`src/hostd/server.ts`), and the mock's hosts and
    seed (`src/client/mock/`).
 6. Add its look: `SIGN_IN` (`src/client/look.ts`), its `AgentGlyph` (`src/app/ui/icons.tsx`), its colour

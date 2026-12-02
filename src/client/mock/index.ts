@@ -12,11 +12,12 @@ import type {
   Result,
   Session,
   SessionEvent,
+  SessionId,
   Workspace,
   WorkspaceTerm,
 } from '../../protocol.ts'
 import { HostError, needsHuman, ONCE, ONCE_MS } from '../../protocol.ts'
-import { termOf, tmuxName, tmuxVerb } from '../../tmux.ts'
+import { nativeOf, termOf, tmuxName } from '../../tmux.ts'
 import { applyRow } from '../host-rows.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createFactory } from './factory.ts'
@@ -35,6 +36,7 @@ export type Handlers = { [M in Method]: (host: string, p: Params<M>) => Answer<M
 export type Deps = {
   hosts: HostState[]
   terms: (WorkspaceTerm & { host: string })[] // the terminals that run
+  natives: { host: string; session: SessionId }[] // the chats' ones
   H(host: string): HostState
   ws(host: string, id: string): Workspace
   proj(host: string, id: string): Project
@@ -105,6 +107,7 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
   const deps = {
     hosts,
     terms: [],
+    natives: [],
     H,
     ws: (host, id) => {
       const w = H(host).workspaces.find((x) => x.id === id)
@@ -175,7 +178,6 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
   const cx: Ctx = Object.assign(deps, helpers)
   const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub, ...kits }
 
-  const live = new Set<string>() // its open terminals, by host and name
   const facMarks = new Map<string, string>() // by host: factory.list as last said
   // As conn.ts: each host's refusal is its own, in failed.
   const syncDock = async () => {
@@ -235,6 +237,9 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
     // An echo: no tmux on its hosts. exit ends it.
     terminal({ host, argv, data, exit }) {
       const x = termOf(tmuxName(argv))
+      const session = nativeOf(tmuxName(argv))
+      const mine = (y: Deps['natives'][number]) => y.host === host && y.session === session
+      if (session && !cx.natives.some(mine)) cx.natives.push({ host, session })
       const at = x && cx.terms.find((y) => y.host === host && y.workspace === x.workspace && y.n === x.n)
       if (x && !at) cx.terms.push({ ...x, host, name: 'sh', busy: false, at: Date.now() })
       let line = '',
@@ -243,7 +248,6 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
         if (!done) ((done = true), exit(code))
       }
       const say = (s: string) => data(new TextEncoder().encode(s))
-      live.add(`${host} ${tmuxName(argv)}`)
       setTimeout(() => done || say(`[mock ${host}] ${tmuxName(argv)}\r\n$ `)) // after serve's answer
       return {
         input(s) {
@@ -256,7 +260,7 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
               Infinity,
               ...cx.terms.filter((y) => !(y.host === host && y.workspace === x?.workspace && y.n === x.n)),
             )
-            live.delete(`${host} ${tmuxName(argv)}`)
+            cx.natives.splice(0, Infinity, ...cx.natives.filter((y) => !mine(y)))
             return end(0)
           }
           line = ''
@@ -268,7 +272,6 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
     },
     // As serve's mock PTY: it says what it would run, then succeeds.
     async hidden(host, argv, onData) {
-      if (tmuxVerb(argv) === 'has-session') return live.has(`${host} ${argv.at(-1)}`) ? 0 : 1
       await new Promise((r) => setTimeout(r, 1000 / mockLimits.speed)) // its output after serve's answer, as a real run's
       onData(`[mock ${host}] $ ${argv.join(' ')}\n`)
       return 0

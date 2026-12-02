@@ -83,6 +83,7 @@ const posInt = typed(z.int, 'a positive integer', (v) => v >= 1)
 const gitObject = rule<string>('a git object id in hex', (v) => isStr(v) && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(v))
 const sha256Hex = rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
 const nonNeg = rule<number>('a non-negative integer', (v) => Number.isSafeInteger(v) && (v as number) >= 0)
+const noOther = z.undefined({ error: 'absent: a workspace and n, or a session' }).optional() // term.attach
 const epoch = nonNeg // a hub move's epoch (protocol.ts HubEpoch)
 const num = typed(z.number, 'a number')
 const overZero = rule<number>('a number over 0', (v) => isNum(v) && v > 0)
@@ -603,7 +604,13 @@ export const PARAMS = {
   'host.procs': P({}),
   'host.ports': P({}),
   'host.terms': P({}),
-  'term.attach': P({ ...workspace, n: nonNeg, open: bool }),
+  'term.attach': z.union(
+    [
+      P({ ...workspace, n: nonNeg, open: bool, session: noOther }),
+      P({ ...session, open: bool, workspace: noOther, n: noOther }),
+    ],
+    { error: 'params must be a workspace and n, or a session, and open' },
+  ),
   'term.kill': P({ ...workspace, n: nonNeg, force: bool.optional() }),
   'host.load': P({ on: bool }),
   'git.signing': P({}),

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { nativeEnded } from './client/native.ts'
 import { openTerm } from './client/terms.ts'
 import type { Client } from './client/types.ts'
+import { hostTerms } from './hostd/terms.ts'
 import { asSessionId } from './ids.ts'
 import { until } from './test-hostd.ts'
 import { GONE, noTerms, tmuxAttach, tmuxHas, tmuxKill, tmuxNew } from './tmux.ts'
@@ -106,9 +107,9 @@ test.skipIf(!Bun.which('tmux'))(
 // A client learns an exit up to a second late: that of the last terminal took the chat back under a new one (2026-12-03).
 test.skipIf(!Bun.which('tmux'))("an agent's late exit takes no chat back that is open again", async () => {
   const calls: string[] = []
-  const call = (async (_: string, k: string) => (calls.push(k), {})) as unknown as Client['call']
-  const ended = (code: number) =>
-    nativeEnded(call, 'local', asSessionId('s'), code, async (a) => Bun.spawnSync(a, { env: process.env }).exitCode)
+  const call = (async (_: string, k: string) =>
+    k === 'host.terms' ? hostTerms(new Set()) : (calls.push(k), {})) as unknown as Client['call']
+  const ended = (code: number) => nativeEnded(call, 'local', asSessionId('s'), code)
   const nat = tmuxNew('dd-s-native', '/tmp', ['sh'])
   const old = open(nat, 'mac')
   await has(old, '$')

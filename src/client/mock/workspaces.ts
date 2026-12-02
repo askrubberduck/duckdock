@@ -851,7 +851,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       }),
     }),
     // serve's mock runs a page's terminal as a plain shell, in no list
-    'host.terms': (host) => ({ terms: cx.terms.filter((x) => x.host === host).map(({ host: _, ...x }) => x) }),
+    'host.terms': (host) => ({
+      terms: cx.terms.filter((x) => x.host === host).map(({ host: _, ...x }) => x),
+      sessions: cx.natives.filter((x) => x.host === host).map((x) => x.session),
+    }),
     'term.attach': () => {
       throw new Error('no terminal on a mock host')
     },

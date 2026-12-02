@@ -40,7 +40,7 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 | `.agents/rules/sql.md` | `src/hostd/schema.ts`, `src/hostd/*-store.ts`, `src/hostd/db.ts` |
 | `.agents/rules/settings.md` | `src/settings-schema.ts`, `src/hostd/settings.ts` |
 | `.agents/rules/schemas.md` | `src/*-schema.ts`, `src/mcp.ts`, `src/hostd/server.ts` |
-| `.agents/rules/agent-adapters.md` | `src/adapters/**`, `src/agents.ts`, `src/install-cmd.ts`, `src/hostd/accounts.ts`, `src/hostd/updates.ts`, `src/hostd/usage-scan.ts`, `src/client/native.ts` |
+| `.agents/rules/agent-adapters.md` | `src/adapters/**`, `src/agents.ts`, `src/install-cmd.ts`, `src/hostd/accounts.ts`, `src/hostd/updates.ts`, `src/hostd/usage-scan.ts`, `src/client/native.ts`, `src/native-cmd.ts` |
 | `.agents/rules/composition.md` | `src/hostd/factory*.ts`, `src/hostd/sessions*.ts`, `src/hostd/server.ts`, `src/client/mock.ts`, `src/client/mock/**`, `src/client/conn.ts`, `src/lifetime.ts`, `src/serve/main.ts`, `src/serve/remote.ts` |
 | `.agents/rules/factory.md` | `src/hostd/factory*.ts`, `src/hostd/scripts.ts`, `src/client/lane*.ts` |
 | `.agents/rules/board.md` | `src/hostd/sessions-board.ts`, `src/hostd/board-store.ts`, `src/ducks.ts`, `src/client/board*.ts`, `src/client/mock.ts`, `src/client/mock/**`, `src/app/board*.tsx`, `src/app/items/board.ts`, `src/tui/hooks/use-board.ts`, `src/tui/items/board.ts` |

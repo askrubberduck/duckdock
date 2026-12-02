@@ -1,5 +1,6 @@
 import { AGENT_TRAITS } from '../agents.ts'
 import { t } from '../i18n/index.ts'
+import { nativeCmd, withDir } from '../native-cmd.ts'
 import {
   AGENTS,
   type AgentKind,
@@ -8,13 +9,8 @@ import {
   type Session,
   type SessionId,
 } from '../protocol.ts'
-import { tmuxHas, tmuxNew } from '../tmux.ts'
+import { nativeName, tmuxNew } from '../tmux.ts'
 import type { Client } from './types.ts'
-
-// argv run with its executable's dir first in PATH when that is a path: a terminal over `ssh host cmd` has no login
-// shell's PATH, and an agent installed as a node script (nvm, bun) finds its node next to it.
-export const withDir = (argv: string[]): string[] =>
-  argv[0]!.includes('/') ? ['sh', '-c', 'PATH="${1%/*}:$PATH" exec "$@"', 'sh', ...argv] : argv
 
 // exe: host.status's path for the agent (its settings path, else hostd's PATH lookup); the bare name when unknown.
 // A remote login's browser runs here but goes through the host (hostlogin.ts); device: a device code instead
@@ -96,20 +92,6 @@ export const LOGINS: LoginKind[] = [...AGENTS, 'gh']
 export const loginName = (k: LoginKind) => (k === 'gh' ? 'GitHub' : k)
 export const loginAuth = (st: HostStatus | null | undefined, k: LoginKind) => (k === 'gh' ? st?.gh : st?.agents[k])
 
-// The agent's own TUI resuming a released session; runs in the session's dir. exe: session.release's, which knows
-// the host's settings path; the bare name (a PATH lookup) from an older hostd.
-export const nativeCmd = (agent: AgentKind, id: string, exe: string = AGENT_TRAITS[agent].exe): string[] =>
-  withDir(
-    {
-      claude: [exe, '--resume', id],
-      codex: [exe, 'resume', '--no-daemon', id],
-      opencode: [exe, '--standalone', '--session', id],
-      antigravity: [exe, '--conversation', id],
-      grok: [exe, '--resume', id],
-    }[agent],
-  )
-
-const nativeName = (s: SessionId) => `dd-${s}-native`
 // Releases the chat: the argv of its agent's TUI, in a terminal of its own.
 export async function nativeArgv(call: Client['call'], host: string, s: Session) {
   const rel = await call(host, 'session.release', { session: s.id })
@@ -118,19 +100,14 @@ export async function nativeArgv(call: Client['call'], host: string, s: Session)
   throw new Error(t('err.noAgentSession'))
 }
 // Its window's exit. The chat is taken back once that terminal is gone (true); a detach leaves it released, and opening it
-// again reattaches. run asks tmux, always: -1 is the connection's end, and any other code, the agent's own end, may come a
-// second late, the chat open in a new one by then.
-export async function nativeEnded(
-  call: Client['call'],
-  host: string,
-  s: SessionId,
-  code: number,
-  run: (argv: string[]) => Promise<number>,
-) {
-  const has = await run(tmuxHas(nativeName(s))).catch((e) => {
-    if (code === -1) throw e
-  })
-  if (code === -1 ? has !== 1 : has === 0) return false
+// again reattaches. The host's list says, always: -1 is the connection's end, and any other code, the agent's own end, may
+// come a second late, the chat open in a new one by then. No list: the code says.
+export async function nativeEnded(call: Client['call'], host: string, s: SessionId, code: number) {
+  const runs = await call(host, 'host.terms', {}).then(
+    (r) => r.sessions.includes(s),
+    () => code === -1,
+  )
+  if (runs) return false
   await call(host, 'session.reclaim', { session: s })
   return true
 }

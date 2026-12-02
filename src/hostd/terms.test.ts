@@ -1,11 +1,21 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
+import { nativeEnded } from '../client/native.ts'
 import { hostdWire, openTerm } from '../client/terms.ts'
-import type { Project, Workspace, WorkspaceTerm } from '../protocol.ts'
-import { SHELL, termName, tmuxAttach, tmuxHas, tmuxNew } from '../tmux.ts'
+import type { Project, Result, Session, Workspace, WorkspaceTerm } from '../protocol.ts'
+import { nativeName, SHELL, termName, tmuxAttach, tmuxHas, tmuxNew } from '../tmux.ts'
 import { cleanup, client, repo, start, until } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 
@@ -102,13 +112,14 @@ test.skipIf(!Bun.which('tmux'))(
       const { call } = await client(path)
       const p = await call<Project>('project.add', { path: dir })
       const ws = await call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
-      const terms = async () => (await call<{ terms: WorkspaceTerm[] }>('host.terms', {})).terms
+      const all = () => call<Result<'host.terms'>>('host.terms', {})
+      const terms = async () => (await all()).terms
       const argv = tmuxNew(termName(ws.id, 1), '/nowhere') // the dir is hostd's to say
       const open = (a: string[], slow = false, bridge = [process.execPath, 'src/main.ts', 'hostd', '--bridge']) => {
         const s = { text: '', code: undefined as number | undefined, why: '', slow }
         const term = openTerm({
           host: 'member',
-          wire: hostdWire(bridge, a, terms, {
+          wire: hostdWire(bridge, a, all, {
             ...process.env,
             DUCKDOCK_HOME: dirname(path),
           }),
@@ -160,6 +171,43 @@ test.skipIf(!Bun.which('tmux'))(
       await until(() => d.text.includes('ready'), 10_000, 'attached without its folder')
       d.term.close()
       renameSync(`${dir}-moved`, dir)
+      // a chat's agent in its own TUI: hostd's command, for a released chat alone
+      const exe = join(tmp, 'agent')
+      writeFileSync(exe, `#!/bin/sh\necho "$* IN $PWD" > ${exe}.ran\necho AGENT\nread x\nexit 6\n`, { mode: 0o755 })
+      await call('settings.setHost', { patch: { agents: { claude: { binary: exe } } } })
+      const s = await call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'x' })
+      await until(async () => (await call<Session[]>('session.list')).some((x) => x.id === s.id && x.status === 'idle'))
+      const native = tmuxNew(nativeName(s.id), '/nowhere', ['touch', join(tmp, 'mine')]) // the command is hostd's to say
+      const early = open(native)
+      await until(() => early.code !== undefined, 10_000, 'not released')
+      expect([early.code, early.why]).toEqual([-1, `session ${s.id} is not released`])
+      const { agentSessionId } = await call<Result<'session.release'>>('session.release', { session: s.id })
+      const idle = open(tmuxAttach(native)!)
+      await until(() => idle.code !== undefined, 10_000, 'attach alone starts none')
+      expect([idle.code, (await all()).sessions]).toEqual([0, []])
+      const agent = open(native)
+      await until(() => agent.text.includes('AGENT'), 10_000, 'the agent')
+      expect(readFileSync(`${exe}.ran`, 'utf8')).toBe(`--resume ${agentSessionId} IN ${realpathSync(dir)}\n`)
+      expect((await all()).sessions).toEqual([s.id])
+      agent.term.close()
+      expect(await nativeEnded((_, m, p) => call(m, p), 'member', s.id, -1)).toBe(false)
+      const again = open(tmuxAttach(native)!)
+      await until(() => again.text.includes('AGENT'), 10_000, 'attached again')
+      again.term.input('\r')
+      await until(() => again.code !== undefined, 10_000, "the agent's exit")
+      expect([again.code, (await all()).sessions]).toEqual([6, []]) // its pane stays for the code, not live
+      expect(await nativeEnded((_, m, p) => call(m, p), 'member', s.id, 6)).toBe(true)
+      expect((await call<Session[]>('session.list')).find((x) => x.id === s.id)?.status).toBe('idle')
+      const late = open(native)
+      await until(() => late.code !== undefined, 10_000, 'taken back')
+      expect([late.code, late.why, existsSync(join(tmp, 'mine'))]).toEqual([
+        -1,
+        `session ${s.id} is not released`,
+        false,
+      ])
+      const both = { workspace: ws.id, n: 1, session: s.id, open: true }
+      for (const p of [both, { open: true }, { session: s.id, n: 1, open: true }])
+        await expect(call('term.attach', p)).rejects.toThrow(/must be/)
       const bad = open(tmuxNew('dd-nows-1', '/'))
       await until(() => bad.code !== undefined, 10_000, 'refused')
       expect([bad.code, bad.why]).toEqual([-1, 'no workspace nows'])

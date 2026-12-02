@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { loginArgv, nativeCmd, withDir } from './native.ts'
+import { nativeCmd, withDir } from '../native-cmd.ts'
+import { loginArgv } from './native.ts'
 
 test("a login runs with the agent's config dir from the host's settings (the agent's own over the host's), never a secret", () => {
   expect(

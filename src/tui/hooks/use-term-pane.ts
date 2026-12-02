@@ -91,7 +91,7 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
     const host = cur.host.name,
       s = cur.session
     const end = async (code: number) => {
-      const gone = await nativeEnded(call, host, s.id, code, (a) => client.hidden(host, a, () => {}))
+      const gone = await nativeEnded(call, host, s.id, code)
       if (!gone) notify(t('tui.nativeDetached', { id: s.id }))
     }
     await soon((dropped) =>
