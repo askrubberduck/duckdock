@@ -139,8 +139,12 @@ export function nextChip(kind: Kind, chips: Chip[], text: string) {
 // once, and replaced from the last: a chip's own text may hold another's tag, and it stays as typed.
 export function expandChips(text: string, chips: Chip[]) {
   const at = chips
-    .map((c) => ({ c, tag: chipTag(c), i: text.indexOf(chipTag(c)) }))
-    .filter((x) => x.i >= 0)
+    .flatMap((c) => {
+      const tag = chipTag(c)
+      const out: { c: Chip; tag: string; i: number }[] = []
+      for (let i = text.indexOf(tag); i >= 0; i = text.indexOf(tag, i + tag.length)) out.push({ c, tag, i })
+      return out
+    }) // each copy of a tag (a pasted one too) goes as its chip
     .sort((a, b) => b.i - a.i)
   for (const { c, tag, i } of at) text = onLines(text, chipOut(c), i, i + tag.length)
   return text

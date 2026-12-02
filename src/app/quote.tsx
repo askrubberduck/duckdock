@@ -143,6 +143,8 @@ export function useQuotes(
     // the text that goes: each chip in place
     out: (s: string) => quotesOut({ chips: live }, s),
     save: (): Quotes => ({ chips: [...live] }),
+    // each chip of a snapshot still as it was (an edit replaces its object)
+    kept: (q: Quotes, to = k) => !!to && q.chips.every((c) => chipMap().get(to)?.chips.includes(c)),
     // to's chips gone (sent); only: those of a snapshot (save), the ones added since stay
     clear: (to = k, only?: Quotes) =>
       to
