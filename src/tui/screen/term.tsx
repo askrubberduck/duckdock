@@ -2,7 +2,8 @@ import { EmbeddedTerminalRenderable } from '@opentui/core'
 import { extend } from '@opentui/react'
 
 import { t } from '../../i18n/index.ts'
-import { type PaneAt, type TermPane } from '../hooks/use-term-pane.ts'
+import { type PaneAt, paneId, type TermPane } from '../hooks/use-term-pane.ts'
+import { width } from '../keys.ts'
 import { C } from '../views.tsx'
 
 extend({ vt: EmbeddedTerminalRenderable })
@@ -20,7 +21,18 @@ export function termView(at: PaneAt, m: TermPane) {
     n: x.n,
     label: m.list!.some((y) => y.name === x.name && y.n !== x.n) ? `${x.name} ${x.n}` : x.name,
   }))
-  const tabs = names.some((x) => x.n === at.n) ? names : [...names, { n: at.n, label: t('tab.shell', { id: at.n }) }]
+  const all = at.native
+    ? [{ n: undefined, label: t('tab.native', { id: at.native.id }) }]
+    : names.some((x) => x.n === at.n)
+      ? names
+      : [...names, { n: at.n, label: t('tab.shell', { id: at.n }) }]
+  // the first ones go until the one shown fits
+  const shown = all.findIndex((x) => x.n === at.n)
+  let from = 0
+  const line = () => all.slice(from, shown + 1).map((x) => x.label)
+  while (from < shown && width(`… │ ${line().join(' │ ')} ${at.host}`) > room.cols) from++
+  const tabs = all.slice(from)
+  const hint = t(!at.native ? 'tui.termHint' : m.over ? 'tui.nativeOver' : 'tui.nativeHint')
   const rule = <text fg={C.faint}>{'─'.repeat(room.cols)}</text>
   return (
     <box
@@ -41,10 +53,10 @@ export function termView(at: PaneAt, m: TermPane) {
         >
           {tabs.map((x, i) => (
             <span
-              key={x.n}
+              key={x.n ?? 'native'}
               fg={x.n === at.n ? C.accent : C.dim}
             >
-              {i ? ' │ ' : ''}
+              {i ? ' │ ' : from ? '… │ ' : ''}
               {x.label}
             </span>
           ))}
@@ -63,7 +75,7 @@ export function termView(at: PaneAt, m: TermPane) {
         overflow="hidden"
       >
         <vt
-          key={`${at.host}/${at.ws}/${at.n}`}
+          key={paneId(at)}
           ref={m.ref}
           cols={size.cols}
           rows={size.rows}
@@ -78,9 +90,7 @@ export function termView(at: PaneAt, m: TermPane) {
         fg={C.dim}
         wrapMode="none"
       >
-        {by
-          ? `${t('term.theirs', { by, size: `${size.cols} × ${size.rows}` })} · ${t('tui.termHint')}`
-          : t('tui.termHint')}
+        {by ? `${t('term.theirs', { by, size: `${size.cols} × ${size.rows}` })} · ${hint}` : hint}
       </text>
     </box>
   )

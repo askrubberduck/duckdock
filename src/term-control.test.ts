@@ -2,7 +2,10 @@ import { afterAll, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { nativeEnded } from './client/native.ts'
 import { openTerm } from './client/terms.ts'
+import type { Client } from './client/types.ts'
+import { asSessionId } from './ids.ts'
 import { until } from './test-hostd.ts'
 import { GONE, noTerms, tmuxAttach, tmuxHas, tmuxKill, tmuxNew } from './tmux.ts'
 
@@ -74,14 +77,51 @@ test.skipIf(!Bun.which('tmux'))(
     mac.term.input('exit 3\r')
     await until(() => mac.code !== undefined && phone.code !== undefined, 8000, 'both exits')
     expect([mac.code, phone.code]).toEqual([3, 3])
+    // at once: a new one, while tmux keeps the last (the only session) for its exit code; pane-died's kill of it is not
+    // the new one's
+    const anew = open(argv, 'mac')
+    anew.term.input('echo an""ew\r')
+    await has(anew, 'anew')
+    expect(anew.text).not.toContain('FIN')
+    const second = open(argv, 'phone') // a live one is joined
+    await has(second, 'anew')
+    await Bun.sleep(4000) // past tmux.ts's own delay (pane-died)
+    expect([anew.code, second.code]).toEqual([undefined, undefined])
+    anew.term.input('exit 4\r')
+    await until(() => Bun.spawnSync(tmuxHas('dd-w-1'), { env: process.env }).exitCode === 1, 5000, 'its end')
+    const third = open(argv, 'third') // before its clients are told (once a second)
+    await until(() => anew.code !== undefined && second.code !== undefined, 8000, 'both exits')
+    expect([anew.code, second.code, third.code]).toEqual([4, 4, undefined])
+    third.term.input('exit 5\r')
+    await until(() => third.code === 5, 8000, 'its exit')
     // gone: no connection to try again
-    await Bun.sleep(3500) // tmux.ts's own delay (pane-died)
+    await Bun.sleep(3500)
     const late = open(tmuxAttach(argv)!, 'late')
     await until(() => late.code !== undefined, 5000, 'no session')
     expect(late.code).toBe(0)
   },
   60_000,
 )
+
+// A client learns an exit up to a second late: that of the last terminal took the chat back under a new one (2026-12-03).
+test.skipIf(!Bun.which('tmux'))("an agent's late exit takes no chat back that is open again", async () => {
+  const calls: string[] = []
+  const call = (async (_: string, k: string) => (calls.push(k), {})) as unknown as Client['call']
+  const ended = (code: number) =>
+    nativeEnded(call, 'local', asSessionId('s'), code, async (a) => Bun.spawnSync(a, { env: process.env }).exitCode)
+  const nat = tmuxNew('dd-s-native', '/tmp', ['sh'])
+  const old = open(nat, 'mac')
+  await has(old, '$')
+  old.term.input('exit 3\r')
+  await until(() => Bun.spawnSync(tmuxHas('dd-s-native'), { env: process.env }).exitCode === 1, 5000, 'its end')
+  const anew = open(nat, 'phone')
+  await has(anew, '$')
+  await until(() => old.code === 3, 5000, 'the late exit')
+  expect([await ended(old.code!), await ended(-1), calls]).toEqual([false, false, []])
+  anew.term.input('exit 0\r')
+  await until(() => anew.code === 0, 5000, 'its exit')
+  expect([await ended(0), calls]).toEqual([true, ['session.reclaim']])
+})
 
 test.skipIf(!Bun.which('tmux'))(
   'a closed client leaves the terminal, and opens it in a full screen program again',

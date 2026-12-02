@@ -225,13 +225,12 @@ export function App({ deps }: { deps: AppDeps }) {
     r,
     call,
     client,
-    cur: nav.cur,
     later: nav.later,
     setPop: nav.setPop,
     linkWays: links.linkWays,
     late: { leaveTick: () => title.leave() },
   })
-  const pane = useTermPane({ client, cur: nav.cur, cols, lines })
+  const pane = useTermPane({ call, client, cur: nav.cur, cols, lines })
   const covered = away.away || !!pane.at // the chat is not on screen
   const selfUp = useSelfUpdate({ selfUpdate: away.selfUpdate, away: away.away })
   const seen = useSeen({ cur: nav.cur, focus: nav.focus, pop: nav.pop, view: nav.view, away: covered })
@@ -508,7 +507,6 @@ export function App({ deps }: { deps: AppDeps }) {
     setPop: nav.setPop,
     setOpen: chat.setOpen,
     unsent: chat.unsent,
-    native: away.native,
     suspended: away.suspended,
     turnLive: changes.turnLive,
     openRun: running.openRun,

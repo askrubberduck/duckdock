@@ -3,11 +3,12 @@ import { hostname } from 'node:os'
 import { type EmbeddedTerminalRenderable, type KeyEvent, type PasteEvent } from '@opentui/core'
 import { useEffect, useRef, useState } from 'react'
 
+import { nativeArgv, nativeEnded } from '../../client/native.ts'
 import { useTerms } from '../../client/scope.ts'
 import { msg, notify } from '../../client/store.ts'
 import type { Client, Terminal } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { type WorkspaceId } from '../../protocol.ts'
+import { type SessionId, type WorkspaceId } from '../../protocol.ts'
 import { typed } from '../../term-control.ts'
 import { termName, tmuxAttach, tmuxNew } from '../../tmux.ts'
 import { run } from '../nav.ts'
@@ -21,18 +22,28 @@ const SLOW_MS = 300 // a host that has not answered yet: said, with the way out
 const RETRY_MS = 1000,
   RETRY_MAX_MS = 15_000
 type Place = { host: string; ws: WorkspaceId; dir: string }
-export type PaneAt = Place & { n: number; fresh: boolean } // fresh: started if it is not there
+// fresh: started if it is not there
+type Shell = Place & { n: number; fresh: boolean; native?: undefined }
+// a chat's agent in its own TUI; ended: its exit, -1 as it is left or cannot open
+type Native = {
+  host: string
+  ws?: undefined
+  n?: undefined
+  native: { id: SessionId; argv: string[]; ended: (code: number) => void }
+}
+export type PaneAt = Shell | Native
+export const paneId = (at: PaneAt) => `${at.host}/${at.native?.id ?? `${at.ws}/${at.n}`}`
 type Size = { cols: number; rows: number }
 
-// The terminal pane: one of the open chat's workspace's terminals over the whole screen, drawn by OpenTUI's own emulator.
-// Every key is the terminal's but LEAVE; left, it runs on. LEAVE in the chat: the next one.
-export function useTermPane(m: { client: Client; cur: Nav['cur']; cols: number; lines: number }) {
-  const { client, cur } = m
+// The terminal pane: one of the open chat's workspace's terminals, or its agent's own TUI, over the whole screen, drawn
+// by OpenTUI's own emulator. Every key is the terminal's but LEAVE; left, it runs on. LEAVE in the chat: the next one.
+export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav['cur']; cols: number; lines: number }) {
+  const { call, client, cur } = m
   const size: Size = { cols: m.cols, rows: Math.max(1, m.lines - CHROME) }
   const [at, setAt] = useState<PaneAt | null>(null)
   const atRef = useRef(at)
   const go = (x: PaneAt | null) => setAt((atRef.current = x))
-  const list = useTerms(at?.host, at?.ws, !!at)
+  const list = useTerms(at?.host, at?.ws, !!at?.ws)
   const last = useRef(new Map<string, number>()) // the one shown last, by workspace
   const place = (): Place | null =>
     cur ? { host: cur.host.name, ws: cur.session.workspace.id, dir: cur.session.workspace.dir } : null
@@ -44,26 +55,52 @@ export function useTermPane(m: { client: Client; cur: Nav['cur']; cols: number; 
   }
   // Asked for, its list not read yet: what is typed meanwhile is the terminal's, not the composer's. LEAVE drops it.
   const opening = useRef<object | null>(null)
+  const soon = (f: (dropped: () => boolean) => Promise<void>) => {
+    const mine = (opening.current = {})
+    early.current = []
+    setTimeout(() => opening.current === mine && notify(t('tui.termOpening')), SLOW_MS)
+    return f(() => opening.current !== mine).finally(() => opening.current === mine && (opening.current = null))
+  }
   // how: last, the one shown last; next, the one after it; new, one more. None there: the first.
   const open = (how: 'last' | 'next' | 'new') => {
     const p = place()
     if (!p) return false
-    const mine = (opening.current = {})
-    early.current = []
-    setTimeout(() => opening.current === mine && notify(t('tui.termOpening')), SLOW_MS)
     return void run(
-      read(p)
-        .then((ns) => {
-          if (opening.current !== mine) return
-          const was = last.current.get(`${p.host}/${p.ws}`) ?? 0
-          if (how === 'new' || !ns.length) {
-            let n = 1
-            while (ns.includes(n)) n++
-            return show(p, n, true)
-          }
-          show(p, (how === 'last' && ns.includes(was) ? was : ns.find((n) => n > was)) ?? ns[0]!, false)
-        })
-        .finally(() => opening.current === mine && (opening.current = null)),
+      soon(async (dropped) => {
+        const ns = await read(p)
+        if (dropped()) return
+        const was = last.current.get(`${p.host}/${p.ws}`) ?? 0
+        if (how === 'new' || !ns.length) {
+          let n = 1
+          while (ns.includes(n)) n++
+          return show(p, n, true)
+        }
+        show(p, (how === 'last' && ns.includes(was) ? was : ns.find((n) => n > was)) ?? ns[0]!, false)
+      }),
+    )
+  }
+  // One at a time, an end too: a reclaim under way would undo the next one's release.
+  const line = useRef<Promise<unknown>>(Promise.resolve())
+  const inLine = <T>(f: () => Promise<T>) => {
+    const p = line.current.then(f)
+    line.current = p.catch(() => {})
+    return p
+  }
+  async function native() {
+    if (!cur) return
+    const host = cur.host.name,
+      s = cur.session
+    const end = async (code: number) => {
+      const gone = await nativeEnded(call, host, s.id, code, (a) => client.hidden(host, a, () => {}))
+      if (!gone) notify(t('tui.nativeDetached', { id: s.id }))
+    }
+    await soon((dropped) =>
+      inLine(async () => {
+        if (dropped()) return
+        const argv = await nativeArgv(call, host, s)
+        if (dropped()) return end(-1)
+        go({ host, native: { id: s.id, argv, ended: (code) => void run(inLine(() => end(code))) } })
+      }),
     )
   }
 
@@ -89,21 +126,30 @@ export function useTermPane(m: { client: Client; cur: Nav['cur']; cols: number; 
   }
   // a resize here: ours unless another window holds it
   useEffect(() => void (realRef.current && realRef.current.by !== ME ? 0 : claim()), [size.cols, size.rows])
-  const id = at && `${at.host}/${at.ws}/${at.n}`
+  const id = at && paneId(at)
+  const [over, setOver] = useState(false) // its program ended, its last screen stays
   useEffect(() => {
     if (!at) return
     let gone = false,
       opened = false,
       tries = 0,
       waiting = false,
+      told = false,
       timer: ReturnType<typeof setTimeout> | undefined
-    const fresh = tmuxNew(termName(at.ws, at.n), at.dir),
+    const fresh = at.native ? at.native.argv : tmuxNew(termName(at.ws, at.n), at.dir),
       back = tmuxAttach(fresh)!
     const say = (s: string, color = 2) =>
       vt.current?.write(`\r\n\x1b[${color}m${s.replaceAll('\n', '\r\n')}\x1b[0m\r\n`)
     is(null)
     ready.current = false
+    setOver(false)
+    const ends = (code: number) => {
+      told = true
+      at.native?.ended(code)
+    }
     const failed = (code: number, why?: string) => {
+      ends(code)
+      setOver(true)
       if (why) say(why, 31)
       say(`[${t('tab.exited', { code })}]`)
     }
@@ -128,7 +174,7 @@ export function useTermPane(m: { client: Client; cur: Nav['cur']; cols: number; 
           exit: (code, why) => {
             term.current = null
             if (gone) return
-            if (code === 0) return go(null)
+            if (code === 0) return (ends(0), go(null))
             if (code !== -1 || !opened) return failed(code, why)
             if (!waiting) ((waiting = true), say(`[${t('tab.reconnecting')}]`))
             timer = setTimeout(() => start(back), Math.min(RETRY_MS * 2 ** tries++, RETRY_MAX_MS))
@@ -143,9 +189,10 @@ export function useTermPane(m: { client: Client; cur: Nav['cur']; cols: number; 
         failed(-1, msg(e)) // no tmux here
       }
     }
-    start(at.fresh ? fresh : back)
+    start(at.native || at.fresh ? fresh : back)
     return () => {
       gone = true
+      if (!told) at.native?.ended(-1)
       clearTimeout(timer)
       term.current?.close()
       term.current = null
@@ -156,6 +203,8 @@ export function useTermPane(m: { client: Client; cur: Nav['cur']; cols: number; 
 
   return {
     at,
+    over,
+    native,
     list,
     size: real ?? size, // it is drawn at
     room: size,

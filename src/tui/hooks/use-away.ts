@@ -16,7 +16,7 @@ import {
   upgradeCmd,
 } from '../../client/install.ts'
 import { followOps, install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
-import { nativeCmd, type LoginKind, loginName } from '../../client/native.ts'
+import { type LoginKind, loginName } from '../../client/native.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
 import { loadUpdates } from '../../client/scope.ts'
 import { flushSeen, notify } from '../../client/store.ts'
@@ -25,7 +25,6 @@ import { hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
 import { type AgentKind, type Session, type ToolStatus } from '../../protocol.ts'
-import { tmuxHas, tmuxNew } from '../../tmux.ts'
 import { copyText, openUrl } from '../clip.ts'
 import { type Pop } from '../items/pop.ts'
 import { run } from '../nav.ts'
@@ -33,11 +32,11 @@ import { watchdogAway } from '../watchdog.ts'
 import { type Links } from './use-links.ts'
 import { type Nav } from './use-nav.ts'
 
-// Away: the TUI suspended for a native session, a login, an install, a shell or an editor.
+// Away: the TUI suspended for a login, an install, a shell or an editor.
 // xterm's title stack (Terminal.app, iTerm2; ignored elsewhere): the TUI's title is undone on exit.
 export const PUSH_TITLE = '\x1b[22;0t',
   POP_TITLE = '\x1b[23;0t'
-type AwayModel = Pick<Nav, 'cur' | 'later' | 'setPop'>
+type AwayModel = Pick<Nav, 'later' | 'setPop'>
   & Pick<Links, 'linkWays'> & {
     call: Client['call']
     client: Client
@@ -45,9 +44,9 @@ type AwayModel = Pick<Nav, 'cur' | 'later' | 'setPop'>
     late: { leaveTick: () => void }
   }
 export function useAway(m: AwayModel) {
-  const { call, client, cur, linkWays, r, later, setPop } = m
+  const { call, client, linkWays, r, later, setPop } = m
   const { leaveTick } = m.late
-  const [away, setAway] = useState(false) // suspended for a native session, shell or editor
+  const [away, setAway] = useState(false) // suspended for a login, shell or editor
   async function suspended<T>(fn: () => Promise<T>): Promise<T> {
     setAway(true)
     leaveTick() // before the effect sees away: no frame into the child's terminal
@@ -60,29 +59,6 @@ export function useAway(m: AwayModel) {
       await r.resume()
       watchdogAway(false)
       setAway(false)
-    }
-  }
-
-  async function native() {
-    if (!cur) return
-    const {
-      host: { name: host },
-      session: s,
-    } = cur
-    const rel = await call(host, 'session.release', { session: s.id })
-    // Reclaim only once the native tmux session is gone; a detach keeps it released (/native reattaches).
-    let gone = true
-    try {
-      if (!rel.agentSessionId) throw new Error(t('err.noAgentSession'))
-      const cmd = nativeCmd(s.agent, rel.agentSessionId, rel.exe)
-      const name = `dd-${s.id}-native`
-      await suspended(async () => {
-        await client.interactive(host, tmuxNew(name, rel.dir, cmd))
-        gone = (await client.interactive(host, tmuxHas(name))) === 1
-      })
-    } finally {
-      if (gone) await call(host, 'session.reclaim', { session: s.id })
-      else notify(t('tui.nativeDetached', { id: s.id }))
     }
   }
 
@@ -278,6 +254,6 @@ export function useAway(m: AwayModel) {
     r.destroy() // the destroy listener exits
   }
 
-  return { away, suspended, native, login, logout, mcpLogin, install, selfUpdate, signing }
+  return { away, suspended, login, logout, mcpLogin, install, selfUpdate, signing }
 }
 export type Away = ReturnType<typeof useAway>

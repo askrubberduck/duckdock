@@ -3,12 +3,11 @@
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
 import { artName } from '../../client/artifacts.ts'
-import { nativeCmd } from '../../client/native.ts'
+import { nativeArgv, nativeEnded } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, notify, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { ProjectId, WorkspaceId } from '../../protocol.ts'
-import { tmuxHas, tmuxNew } from '../../tmux.ts'
 import type { TabFile } from '../file-view.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { run, type Client } from '../modals.tsx'
@@ -95,8 +94,7 @@ export function tabActs(deps: TabDeps) {
       return next ? `t${next.id}` : 'chat'
     })
   }
-  // Native agent TUI in tmux `dd-<id>-native`. Reclaim only when that tmux session is gone; a detach
-  // (or closing the tab) leaves the session released and reopening reattaches.
+  // The agent's native TUI (client/native.ts); closing the tab leaves it running.
   async function native(r = deps.cur) {
     if (!r) return
     const {
@@ -104,35 +102,24 @@ export function tabActs(deps: TabDeps) {
       session: s,
       key: k,
     } = r
-    const rel = await deps.call(host, 'session.release', { session: s.id })
-    if (!rel.agentSessionId) {
-      await deps.call(host, 'session.reclaim', { session: s.id })
-      throw new Error(t('err.noAgentSession'))
-    }
-    const name = `dd-${s.id}-native`
-    const cmd = nativeCmd(s.agent, rel.agentSessionId, rel.exe)
     const id = openTab({
       k,
       host,
       title: ['tab.native', { id: s.id }],
-      argv: tmuxNew(name, rel.dir, cmd),
-      // -1: the connection ended (the tab closed, ssh dropped), so tmux is asked; any other code is the agent's own end
+      argv: await nativeArgv(deps.call, host, s),
       onExit: (exited) =>
         run(
-          (async () => {
-            const gone =
-              exited !== -1
-              || (await new Promise<number>((res, rej) =>
-                deps.client.openPty(host, tmuxHas(name), 80, 24, () => {}, res).catch(rej),
-              )) === 1
-            if (gone) {
-              await deps.call(host, 'session.reclaim', { session: s.id })
-              patchTab(id, { note: ['tab.nativeExited'] })
-            } else {
-              patchTab(id, { note: ['tab.nativeDetached'] })
-              notify(t('toast.nativeDetached', { id: s.id }))
-            }
-          })(),
+          nativeEnded(
+            deps.call,
+            host,
+            s.id,
+            exited,
+            (argv) =>
+              new Promise<number>((res, rej) => deps.client.openPty(host, argv, 80, 24, () => {}, res).catch(rej)),
+          ).then((gone) => {
+            patchTab(id, { note: [gone ? 'tab.nativeExited' : 'tab.nativeDetached'] })
+            if (!gone) notify(t('toast.nativeDetached', { id: s.id }))
+          }),
         ),
     })
   }

@@ -86,3 +86,54 @@ test.skipIf(!Bun.which('tmux'))("another client's terminal: the first screen is 
     rmSync(tmp, { recursive: true, force: true })
   }
 })
+
+test('/native: ^] leaves the agent running and the chat released, /native is back in it, its exit takes the chat back', async () => {
+  const h = await appHarness({ width: 100, height: 30 })
+  const chat = (s: string) => s.includes('message (enter to send)')
+  await h.until('the chat', chat)
+  const native = async () => {
+    await h.type('/native')
+    await h.until('/native', (s) => /\/native\s+\S/.test(s))
+    await h.keys('Enter')
+    await h.until("the agent's terminal", (s) => /\[mock local\] dd-.*-native/.test(s) && s.includes('ctrl+]'))
+  }
+  const reclaims = () => h.calls.filter(([, k]) => k === 'session.reclaim').length
+  await native()
+  await h.keys('C-]')
+  await h.until('the way back', (s) => chat(s) && s.includes('/native to reattach'))
+  expect(reclaims()).toBe(0)
+  await native()
+  await h.type('exit')
+  await h.keys('Enter')
+  await h.until('the chat taken back', (s) => chat(s) && reclaims() === 1)
+})
+
+// The first one's end took the chat back under the second (review, 2026-12-03).
+test('/native dropped while its host is slow, then /native: the second waits for the end of the first', async () => {
+  const { createMockClient } = await import('../client/mock.ts')
+  const mock = createMockClient()
+  const slow = Promise.withResolvers<void>()
+  const did: string[] = []
+  const client: Client = {
+    ...mock,
+    async call(host, k, p) {
+      if (k === 'session.release' || k === 'session.reclaim') did.push(k.slice(8))
+      if (k === 'session.release') await slow.promise
+      return mock.call(host, k, p)
+    },
+  }
+  const h = await appHarness({ width: 100, height: 30, client })
+  await h.until('the chat', (s) => s.includes('message (enter to send)'))
+  const native = async () => {
+    await h.type('/native')
+    await h.until('/native', (s) => /\/native\s+\S/.test(s))
+    await h.keys('Enter')
+  }
+  await native()
+  await h.until('the first release', () => did.length === 1)
+  await h.keys('C-]')
+  await native()
+  slow.resolve()
+  await h.until("the agent's terminal", (s) => /\[mock local\] dd-.*-native/.test(s))
+  expect(did).toEqual(['release', 'reclaim', 'release'])
+})

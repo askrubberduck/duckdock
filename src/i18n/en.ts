@@ -1177,6 +1177,8 @@ export const en = {
   'tui.k.shellNext': 'next terminal',
   'tui.k.shellNew': 'new terminal',
   'tui.termOpening': 'Opening a terminal. ctrl+] or ctrl+c cancels.',
+  'tui.nativeHint': 'ctrl+] back to the chat, the agent runs on · /native opens it again',
+  'tui.nativeOver': 'ctrl+] back to the chat',
   'tui.termHint': 'ctrl+] back to the chat · ctrl+] again: the next terminal',
   'tui.k.views': 'views',
   'tui.k.import': 'import chat',

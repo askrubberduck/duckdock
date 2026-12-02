@@ -38,11 +38,25 @@ const OPTS = [
 
 // A plain attach's size again, after a control client's own (term-control.ts).
 const LATEST = [';', 'set', '-w', 'window-size', 'latest']
+// One whose programs all ended but that stays (remain-on-exit) gives its name up: `new -A` would attach to it. Not killed:
+// its other clients learn the exit code yet, and the server, if it was its last, would number its panes anew, so that
+// pane-died's kill would hit a new one.
+const ENDED = (name: string) => [
+  'if-shell',
+  '-t',
+  `=${name}:`,
+  '-F',
+  // its name: for a session that is not there tmux reads another client's
+  `#{&&:#{==:#{session_name},${name}},#{?#{W:#{P:#{?pane_dead,,1}}},,#{pane_dead}}}`,
+  `rename-session -t =${name} "ended-#{pane_id}"`,
+]
 // Attaches to session `name`, else starts it in dir running cmd (the login shell without one).
 export const tmuxNew = (name: string, dir: string, cmd: string[] = []) => [
   ...TMUX,
   'start',
   ...OPTS.flatMap((o) => [';', ...o]),
+  ';',
+  ...ENDED(name),
   ';',
   'new',
   '-A',

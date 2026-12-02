@@ -1186,6 +1186,8 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.k.shellNext': 'следующий терминал',
   'tui.k.shellNew': 'новый терминал',
   'tui.termOpening': 'Открываю терминал. ctrl+] или ctrl+c отменяет.',
+  'tui.nativeHint': 'ctrl+] выйти в чат, агент работает дальше · /native откроет его снова',
+  'tui.nativeOver': 'ctrl+] выйти в чат',
   'tui.termHint': 'ctrl+] выйти в чат · ctrl+] ещё раз: следующий терминал',
   'tui.k.views': 'views',
   'tui.k.import': 'импорт чата',

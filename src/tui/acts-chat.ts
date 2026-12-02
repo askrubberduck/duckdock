@@ -40,14 +40,14 @@ import { type ViewsLab } from './views-lab.ts'
 type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickChat' | 'setPop'>
   & Pick<Chat, 'setOpen' | 'unsent'>
   & Pick<Changes, 'turnLive'>
-  & Pick<Away, 'native' | 'suspended'>
+  & Pick<Away, 'suspended'>
   & Pick<Running, 'openRun'>
   & Pick<ViewsLab, 'wsViews'>
   & Pick<Prompts, 'approveAt' | 'pendList'>
   & Pick<Composer, 'compose' | 'drafts' | 'inputRef' | 'onText' | 'setAsideTo' | 'setDraft'> & {
     call: Client['call']
     client: Client
-    pane: Pick<TermPane, 'open'>
+    pane: Pick<TermPane, 'native' | 'open'>
     copyOut: (s: string) => void
     shared: ReturnType<typeof synced>
   }
@@ -65,7 +65,6 @@ export function chatActs(m: ChatActsModel) {
     focusOn,
     focusRef,
     inputRef,
-    native,
     onText,
     openRun,
     pendList,
@@ -343,7 +342,7 @@ export function chatActs(m: ChatActsModel) {
       cur && canInterrupt(cur.key, cur.session.status)
         ? void run(call(cur.host.name, 'session.interrupt', { session: cur.session.id }))
         : false,
-    native: () => void run(native()),
+    native: () => void run(pane.native()),
     views: () => wsViews(),
     shell: () => pane.open('last'),
     shellNext: () => pane.open('next'),
