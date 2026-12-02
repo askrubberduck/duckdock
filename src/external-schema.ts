@@ -209,10 +209,50 @@ const ghPr = obj({
 export type GhPr = z.infer<typeof ghPr>
 export const gh = {
   view: obj({
+    title: s.nullish(),
+    author,
+    createdAt: s.nullish(),
     body: s.nullish(),
+    labels: list(obj({ name: s, color: s.nullish() })).nullish(),
+    // a User has login, a Team name
+    reviewRequests: list(obj({ login: s.nullish(), name: s.nullish() })).nullish(),
+    latestReviews: list(obj({ author, state: s.nullish() })).nullish(),
     statusCheckRollup: rollup,
-    comments: list(obj({ author, body: s.nullish(), createdAt: s.nullish() })).nullish(),
-    reviews: list(obj({ author, body: s.nullish(), state: s.nullish(), submittedAt: s.nullish() })).nullish(),
+    comments: list(obj({ id: s.nullish(), author, body: s.nullish(), createdAt: s.nullish() })).nullish(),
+    reviews: list(
+      obj({ id: s.nullish(), author, body: s.nullish(), state: s.nullish(), submittedAt: s.nullish() }),
+    ).nullish(),
+    commits: list(
+      obj({
+        oid: s,
+        messageHeadline: s.nullish(),
+        committedDate: s.nullish(),
+        authors: list(obj({ login: s.nullish(), name: s.nullish() })).nullish(),
+      }),
+    ).nullish(),
+    files: list(obj({ path: s, additions: n.nullish(), deletions: n.nullish() })).nullish(),
+  }),
+  // pr.view's review threads and gh's own login (gh.ts THREADS)
+  threads: obj({
+    data: obj({
+      viewer: obj({ login: s.nullish() }).nullish(),
+      repository: obj({
+        pullRequest: obj({
+          reviewThreads: nodes(
+            obj({
+              id: s,
+              isResolved: b.nullish(),
+              isOutdated: b.nullish(),
+              path: s.nullish(),
+              line: n.nullish(),
+              comments: nodes(
+                obj({ id: s, author, createdAt: s.nullish(), body: s.nullish(), diffHunk: s.nullish() }),
+              ).nullish(),
+            }),
+          ).nullish(),
+        }).nullish(),
+      }).nullish(),
+    }).nullish(),
   }),
   reviews: ghReviews,
   openReview: ghPullRequest({

@@ -8,7 +8,9 @@ import {
   type FactoryReview,
   HostError,
   type PrCheck,
+  type PrDetail,
   type PrNote,
+  type PrReviewer,
   type PullRequest,
   type Result,
 } from '../protocol.ts'
@@ -26,8 +28,9 @@ export async function gh(
   args: string[],
   env: Record<string, string>,
   timeoutMs = ghLimits.timeoutMs,
+  stdin?: string,
 ): Promise<string> {
-  const { code, stdout, stderr } = await runFile(['gh', ...args], { cwd, env, timeoutMs })
+  const { code, stdout, stderr } = await runFile(['gh', ...args], { cwd, env, timeoutMs, stdin })
   if (code === 0) return stdout
   if (code === 127) throw new HostError('gh', 'gh not found on this host; install GitHub CLI')
   if (code === 4 || /gh auth login|not logged in/i.test(stderr))
@@ -84,6 +87,7 @@ function noteList(j: GhView): PrNote[] {
   return [
     ...(j.comments ?? []).map((c): PrNote => ({
       kind: 'comment',
+      id: c.id ?? '',
       author: c.author?.login ?? '',
       at: c.createdAt ?? '',
       body: c.body ?? '',
@@ -91,7 +95,16 @@ function noteList(j: GhView): PrNote[] {
     ...(j.reviews ?? []).flatMap((r): PrNote[] => {
       const review = NOTE[r.state ?? '']
       return review && (review !== 'commented' || r.body?.trim())
-        ? [{ kind: 'review', author: r.author?.login ?? '', at: r.submittedAt ?? '', body: r.body ?? '', review }]
+        ? [
+            {
+              kind: 'review',
+              id: r.id ?? '',
+              author: r.author?.login ?? '',
+              at: r.submittedAt ?? '',
+              body: r.body ?? '',
+              review,
+            },
+          ]
         : []
     }),
   ].sort((a, b) => b.at.localeCompare(a.at))
@@ -152,26 +165,101 @@ export async function repoCreate(env: Record<string, string>, repo: string, dir:
   return /https:\/\/\S+/.exec(out)?.[0] ?? `https://github.com/${repo}`
 }
 
-export async function viewPr(cwd: string, n: number, env: Record<string, string>) {
-  const j = parse(
-    GH.view,
-    JSON.parse(await gh(cwd, ['pr', 'view', String(n), '--json', 'body,statusCheckRollup,comments,reviews'], env)),
-    'gh pr view',
-  )
-  return { body: j.body ?? '', checks: checkList(j.statusCheckRollup), notes: noteList(j) }
+// A PR's review threads (thread: its first comment's hunk) and gh's own login. ponytail: the first 100 threads and
+// 100 comments of each; page when a PR has more.
+const THREADS =
+  'query($owner:String!,$name:String!,$n:Int!){viewer{login} repository(owner:$owner,name:$name){pullRequest(number:$n){'
+  + 'reviewThreads(first:100){nodes{id isResolved isOutdated path line comments(first:100){nodes{id author{login} createdAt body diffHunk}}}}}}}'
+const VIEW =
+  'title,author,createdAt,body,labels,reviewRequests,latestReviews,statusCheckRollup,comments,reviews,commits,files'
+export async function viewPr(
+  cwd: string,
+  n: number,
+  env: Record<string, string>,
+): Promise<Omit<PrDetail, 'fetchedAt'>> {
+  const [view, threads] = await Promise.all([
+    gh(cwd, ['pr', 'view', String(n), '--json', VIEW], env),
+    // threads and viewer only: a token that cannot read them (an App's) still shows the PR, with no threads
+    gh(
+      cwd,
+      ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-F', `n=${n}`, '-f', `query=${THREADS}`],
+      env,
+    ).catch(() => '{"data":{}}'),
+  ])
+  const j = parse(GH.view, JSON.parse(view), 'gh pr view')
+  const t = parse(GH.threads, JSON.parse(threads), 'gh api graphql').data
+  // Each login's latest review; a request (asked again after a review, too) reads requested.
+  const reviewers = new Map<string, PrReviewer['state']>()
+  for (const r of j.latestReviews ?? []) {
+    const state = NOTE[r.state ?? '']
+    if (state && r.author?.login) reviewers.set(r.author.login, state)
+  }
+  for (const r of j.reviewRequests ?? []) {
+    const login = r.login ?? r.name
+    if (login) reviewers.set(login, 'requested')
+  }
+  return {
+    title: j.title ?? '',
+    author: j.author?.login ?? '',
+    createdAt: j.createdAt ?? '',
+    body: j.body ?? '',
+    labels: (j.labels ?? []).map((l) => ({ name: l.name, color: l.color ?? '' })),
+    reviewers: [...reviewers].map(([login, state]) => ({ login, state })),
+    checks: checkList(j.statusCheckRollup),
+    notes: noteList(j),
+    threads: (t?.repository?.pullRequest?.reviewThreads?.nodes ?? []).map((x) => {
+      const cs = x.comments?.nodes ?? []
+      return {
+        id: x.id,
+        path: x.path ?? '',
+        ...(typeof x.line === 'number' && { line: x.line }),
+        hunk: cs[0]?.diffHunk ?? '',
+        resolved: !!x.isResolved,
+        outdated: !!x.isOutdated,
+        comments: cs.map((c) => ({
+          id: c.id,
+          author: c.author?.login ?? '',
+          at: c.createdAt ?? '',
+          body: c.body ?? '',
+        })),
+      }
+    }),
+    commits: (j.commits ?? []).map((c) => ({
+      sha: c.oid,
+      headline: c.messageHeadline ?? '',
+      author: c.authors?.[0]?.login || c.authors?.[0]?.name || '',
+      at: c.committedDate ?? '',
+    })),
+    files: (j.files ?? []).map((f) => ({ path: f.path, added: f.additions ?? 0, removed: f.deletions ?? 0 })),
+    viewer: t?.viewer?.login ?? '',
+  }
 }
 
-// The last 8 lines of a failed Actions check's log; url: its detailsUrl, github.com/<owner>/<repo>/actions/runs/<run>[/job/<job>].
-export async function checkLog(cwd: string, url: string, env: Record<string, string>) {
+// A PR's checks alone (pr.rerun's fresh read).
+export async function prChecks(cwd: string, n: number, env: Record<string, string>) {
+  const j = parse(
+    GH.view,
+    JSON.parse(await gh(cwd, ['pr', 'view', String(n), '--json', 'statusCheckRollup'], env)),
+    'gh pr view',
+  )
+  return checkList(j.statusCheckRollup)
+}
+
+// The last 8 lines of a failed Actions check's log, all: the last 60 of its whole log; url: its detailsUrl, github.com/<owner>/<repo>/actions/runs/<run>[/job/<job>].
+export async function checkLog(cwd: string, url: string, env: Record<string, string>, all?: boolean) {
   const a = actionsRun(url)
   if (!a) throw new Error('not a GitHub Actions check')
-  const out = await gh(cwd, ['run', 'view', ...(a.job ? ['--job', a.job] : [a.run]), '-R', a.repo, '--log-failed'], env)
+  const out = await gh(
+    cwd,
+    ['run', 'view', ...(a.job ? ['--job', a.job] : [a.run]), '-R', a.repo, all ? '--log' : '--log-failed'],
+    env,
+  )
   const tail = out
     .split('\n')
     .filter((l) => l.trim())
-    .slice(-8)
+    .slice(all ? -60 : -8)
     .join('\n')
-  if (!tail) throw new Error('gh printed no failed log')
+  if (!tail) throw new Error(all ? 'gh printed no log' : 'gh printed no failed log')
   return tail
 }
 
@@ -292,6 +380,7 @@ const toPr = (j: GhPr, state: PullRequest['state']): PullRequest => ({
   review: REVIEW[j.reviewDecision ?? ''] ?? null,
   checks: checksSum(checkList(j.statusCheckRollup)),
   mergeable: MERGE[j.mergeStateStatus ?? ''] ?? 'unknown',
+  ...(j.mergeStateStatus === 'BEHIND' && { behind: true as const }),
   updatedAt: j.updatedAt ?? '',
   ...(j.mergedAt && { mergedAt: j.mergedAt }),
 })

@@ -267,7 +267,7 @@ export const DEMO_PRS: PullRequest[] = [
     review: 'required',
   }),
   pr(43, 'feat/log-rotate', 'dd/a3f9', 'Rotate log files', { draft: true, checks: 'fail', mergeable: 'blocked' }),
-  pr(44, 'fix/readme', 'main', 'Fix README typos', { checks: null }),
+  pr(44, 'fix/readme', 'main', 'Fix README typos', { checks: null, behind: true }),
   pr(45, 'patch-1', 'main', 'Support Windows paths', { crossRepo: true, author: 'someone', mergeable: 'conflict' }),
   pr(40, 'dd/old-cleanup', 'main', 'Remove dead code', {
     state: 'merged',
