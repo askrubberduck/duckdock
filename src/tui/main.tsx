@@ -3,7 +3,7 @@ import { createRoot } from '@opentui/react'
 import { Component, type ReactNode } from 'react'
 
 import { archiveRunner } from '../client/archive-run.ts'
-import { endLogins } from '../client/hostlogin.ts'
+import { endLogins } from '../client/held.ts'
 import { kitSyncClient } from '../client/kit-sync.ts'
 import { DOCK, hostNames, readDock, readTrackers, watchLoadout, TRACKERS, lastFile } from '../client/prefs.ts'
 import { openState } from '../client/state.ts'

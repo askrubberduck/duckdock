@@ -5,7 +5,8 @@ import { join } from 'node:path'
 
 import { t } from '../i18n/index.ts'
 import { alive, sh, until } from '../test-hostd.ts'
-import { endLogins, freePort, hostForward, hostUnforward, resetLoginsForTests } from './hostlogin.ts'
+import { hostForward, hostUnforward } from './forward.ts'
+import { endLogins, freePort, resetLoginsForTests } from './held.ts'
 
 // hostForward (a view's port, for the app's iframe): ssh stand-ins. One takes -L's local port as ssh would, and records
 // its argv and pid per start.

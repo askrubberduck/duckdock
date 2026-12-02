@@ -4,18 +4,13 @@ import { posix } from 'node:path'
 import type { ServerWebSocket, Subprocess } from 'bun'
 
 import { archiveRunner } from '../client/archive-run.ts'
+import { hostBrowse } from '../client/browse.ts'
 import { clipAtts } from '../client/clip-files.ts'
 import { terminalArgv } from '../client/conn.ts'
 import { check, deploy, keyLogin, newKey, setSshHost, sshHost, sshHosts, sshKeys, trustKey } from '../client/deploy.ts'
-import {
-  endLogins,
-  hostBrowse,
-  hostForward,
-  hostLogin,
-  hostUnforward,
-  loginLog,
-  type Relay,
-} from '../client/hostlogin.ts'
+import { hostForward, hostUnforward } from '../client/forward.ts'
+import { endLogins, loginLog } from '../client/held.ts'
+import { hostLogin, type Relay } from '../client/hostlogin.ts'
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
 import { checkMembers, hubIn, membersOf, moveHub } from '../client/hub.ts'
 import { upgradeCmd } from '../client/install.ts'

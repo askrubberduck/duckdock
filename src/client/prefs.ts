@@ -75,7 +75,7 @@ export const readOpenLinks = (file = PREFS): OpenLinks =>
   OPEN_LINKS.includes(prefs(file).openLinks) ? prefs(file).openLinks : 'ask'
 export const readOpenGitLinks = (file = PREFS): OpenLinks =>
   OPEN_LINKS.includes(prefs(file).openGitLinks) ? prefs(file).openGitLinks : 'ask'
-// Through the host (Settings › General): which browser (hostlogin.ts BROWSERS; absent, unknown or not installed: the
+// Through the host (Settings › General): which browser (browser.ts BROWSERS; absent, unknown or not installed: the
 // first found) and its profile: one-time (removed when it closes), per host, or one shared by every host.
 export const BROWSER_IDS = ['chrome', 'chromium', 'edge', 'brave']
 export type BrowserProfile = 'once' | 'host' | 'shared'

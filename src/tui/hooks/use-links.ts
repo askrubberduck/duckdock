@@ -1,4 +1,6 @@
-import { hostBrowse, hostForward, hostUnforward, loginLog } from '../../client/hostlogin.ts'
+import { hostBrowse } from '../../client/browse.ts'
+import { hostForward, hostUnforward } from '../../client/forward.ts'
+import { loginLog } from '../../client/held.ts'
 import { type LinkKind, linkWay } from '../../client/links.ts'
 import { macUrl } from '../../client/loopback.ts'
 import { bindForwards } from '../../client/port-forwards.ts'

@@ -2,8 +2,8 @@
 // REMOTE_DENIED_OPS, REMOTE_DENIED) before calling in here.
 import type { ServerWebSocket } from 'bun'
 
+import { findBrowsers } from '../client/browser.ts'
 import { createClient } from '../client/conn.ts'
-import { findBrowsers } from '../client/hostlogin.ts'
 import { validBatch } from '../client/journal.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import {

@@ -1,6 +1,7 @@
 import { AGENT_TRAITS } from '../../agents.ts'
 import { allows, deviceRow, policyNote } from '../../client/agent-login.ts'
-import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
+import { hostBrowse } from '../../client/browse.ts'
+import { loginLog } from '../../client/held.ts'
 import { membersOf } from '../../client/hub.ts'
 import { versionLook } from '../../client/installs.ts'
 import { daysWord, fmtTime } from '../../client/look.ts'
