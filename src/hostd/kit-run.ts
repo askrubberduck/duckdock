@@ -1,7 +1,8 @@
 // What a kit runs on this host once its files are placed (hostd/kits.ts): its [tools] (packages by name through the
 // host's manager, npm's, binaries from a URL checked by sha256 into ~/.local/bin), its [[plugins]] through their
-// agents' CLIs (hostd/marketplaces.ts says which are there), and then its install.sh. A tool present (which cmd) is
-// not installed again. install.sh runs once per sha256: kit_runs keeps it; a run cut by a
+// agents' CLIs (hostd/marketplaces.ts says which are there), and then its install.sh, which waits for the packages and
+// the binaries alone; then the plugins whose agent's CLI install.sh brought. A tool present (which cmd) is not installed
+// again. install.sh runs once per sha256: kit_runs keeps it; a run cut by a
 // stop is unknown at the next start, and only kit.rerun runs it again. Output goes through redactStream into a log
 // of the last KIT_LOG bytes per kit. A run is an op of the host's one queue (hostd/host-ops.ts): it waits behind an
 // install, and a long npm or apt keeps the next apply waiting meanwhile.
@@ -136,6 +137,11 @@ export function createKitRun(o: {
   const manager = (): Manager | null =>
     (process.platform === 'darwin' ? (['brew'] as const) : MANAGERS).find((m) => sys(m)) ?? null
   const live = new Map<string, Set<number>>() // by kit: its runs' process groups, for a drop to stop
+  // The kits whose drop waits for its turn (kill, dropEnd): their runs start nothing more.
+  const dropping = new Set<string>()
+  const alive = (kit: string) => {
+    if (dropping.has(kit)) throw new Error('it is being dropped')
+  }
   const root = () => process.getuid?.() === 0
   // by kit: its run that asks now (tool: its kind:name, none: install.sh's), and the way to its pty
   const asking = new Map<string, { tool?: string; at: number; write: (s: string) => void }>()
@@ -152,8 +158,9 @@ export function createKitRun(o: {
     secrets: Record<string, string>,
     ms: number,
     ask?: { tool?: string; to: (a: KitAsk | null) => void; password?: () => void; out?: (s: string) => string },
-  ) =>
-    run(argv, {
+  ) => {
+    alive(kit)
+    return run(argv, {
       cwd,
       env,
       ms,
@@ -171,6 +178,7 @@ export function createKitRun(o: {
         },
       }),
     })
+  }
   // A tool's run in a pty: asks while it waits (argv: its run in a terminal there), running again on its output. pw:
   // sudo asked for a password; its end is password then (end). code, from: its last failed command's exit code and
   // the log's said count at that command's start (ran).
@@ -332,18 +340,22 @@ export function createKitRun(o: {
     if (m?.get(keyOf(x))?.state === 'queued') (m.delete(keyOf(x)), o.changed())
   }
 
-  // retry: the tools the last run failed (by kind:name), installed again even with a command there
-  async function install(name: string, kit: Kit, retry: ReadonlySet<string>) {
-    const t = tools(kit)
-    const env = o.env(kit.manifest.secrets ?? [])
-    for (const a of new Set(plugins(kit).map((p) => p.agent))) await o.plugins.refresh(a)
-    // Each tool not there waits for its turn, shown at once.
-    const wait = toolsOf(name, kit).filter(
+  // Each tool not there waits for its turn, shown at once.
+  function enqueue(name: string, all: KitTool[], retry: ReadonlySet<string>) {
+    const wait = all.filter(
       (x) => (x.state === 'missing' || retry.has(keyOf(x))) && !(x.agent && !o.plugins.cli(x.agent)),
     )
     for (const x of wait)
       mark(name, { kind: x.kind, name: x.name, ...(x.agent && { agent: x.agent }), state: 'queued' })
     if (wait.length) o.changed()
+  }
+
+  // retry: the tools the last run failed (by kind:name), installed again even with a command there
+  async function install(name: string, kit: Kit, retry: ReadonlySet<string>) {
+    const t = tools(kit)
+    const env = o.env(kit.manifest.secrets ?? [])
+    for (const a of new Set(plugins(kit).map((p) => p.agent))) await o.plugins.refresh(a)
+    enqueue(name, toolsOf(name, kit), retry)
     for (const p of t.pkg ?? []) {
       if (has(p.cmd ?? p.name) && !retry.has(`pkg:${p.name}`)) {
         pass(name, { kind: 'pkg', name: p.name })
@@ -384,13 +396,15 @@ export function createKitRun(o: {
       }
       const x: KitTool = { kind: 'npm', name: p.name, state: 'running' }
       mark(name, x)
-      const a = askOf(name, x, npmArgv(p.name))
-      const code = sys('npm')
+      const npm = sys('npm') // by its path: the argv's sh finds ~/.local/bin first
+      const a = askOf(name, x, npmArgv(p.name, npm ?? undefined))
+      const code = npm
         ? await ran(name, a, () => exec(name, a.argv, user(), env.env, env.secrets, PKG_MS, a))
         : (say(name, 'no npm here\n'), (a.code = null), 1)
       end(name, x, a, code === 0 && has(p.cmd ?? p.name))
     }
     for (const b of t.bin ?? []) {
+      alive(name)
       const s = binState(name, b).state
       if (s !== 'missing') {
         pass(name, { kind: 'bin', name: b.name })
@@ -405,9 +419,16 @@ export function createKitRun(o: {
         ),
       )
     }
-    // A plugin through its agent's CLI: its marketplace added first when the CLI lacks it and the kit names a source,
-    // then plugin@marketplace (agy: the plugin's folder, from the marketplace's copy) installed.
-    for (const p of plugins(kit)) {
+    await installPlugins(name, kit, plugins(kit), retry)
+    // A binary that left the kit, unchanged since it wrote it: gone.
+    for (const r of q.bins.all(name)) if (!(t.bin ?? []).some((b) => b.name === r.name)) dropBin(r)
+  }
+  // A plugin through its agent's CLI: its marketplace added first when the CLI lacks it and the kit names a source,
+  // then plugin@marketplace (agy: the plugin's folder, from the marketplace's copy) installed.
+  async function installPlugins(name: string, kit: Kit, list: ReturnType<typeof plugins>, retry: ReadonlySet<string>) {
+    const env = o.env(kit.manifest.secrets ?? [])
+    for (const p of list) {
+      alive(name)
       const x: KitTool = { kind: 'plugin', name: idOf(p), agent: p.agent, state: 'running' },
         cli = o.plugins.cli(p.agent)
       if (cli) await o.plugins.listed(p.agent)
@@ -437,8 +458,19 @@ export function createKitRun(o: {
       await o.plugins.refresh(p.agent)
       end(name, x, a, ok && o.plugins.present(p.agent, p.name, p.marketplace))
     }
-    // A binary that left the kit, unchanged since it wrote it: gone.
-    for (const r of q.bins.all(name)) if (!(t.bin ?? []).some((b) => b.name === r.name)) dropBin(r)
+  }
+  // After install.sh: the plugins the first pass left for want of their agent's CLI, where it is there now.
+  async function latePlugins(name: string, kit: Kit, left: ReturnType<typeof plugins>, retry: ReadonlySet<string>) {
+    alive(name)
+    const now = left.filter((p) => o.plugins.cli(p.agent))
+    for (const a of new Set(now.map((p) => p.agent))) await o.plugins.refresh(a)
+    const keys = new Set(now.map((p) => keyOf({ kind: 'plugin', name: idOf(p), agent: p.agent })))
+    enqueue(
+      name,
+      toolsOf(name, kit).filter((x) => keys.has(keyOf(x))),
+      retry,
+    )
+    await installPlugins(name, kit, now, retry)
   }
   function dropBin(r: Bin) {
     try {
@@ -447,12 +479,15 @@ export function createKitRun(o: {
     q.delBin.run(r.kit, r.name)
   }
 
-  async function script(name: string, kit: Kit, force: boolean) {
+  // True: install.sh ran now. mended: an npm tool it may need came in this run, so one that failed runs again.
+  async function script(name: string, kit: Kit, force: boolean, mended: boolean): Promise<boolean> {
+    alive(name)
     const f = kit.files.get('install.sh')
-    if (!f) return
+    if (!f) return false
     const sha = sha256(f.data)
     const last = q.run.get(name)
-    if (!force && last?.sha === sha) return // ran (or was cut, or failed) for this text: the human reruns it
+    // ran (or was cut, or failed) for this text: the human reruns it
+    if (!force && last?.sha === sha && !(mended && last.state === 'failed')) return false
     const dir = join(o.home, 'kits-applied', `${name}.d`)
     rmSync(dir, { recursive: true, force: true })
     for (const [p, x] of kit.files) {
@@ -476,18 +511,23 @@ export function createKitRun(o: {
     }).finally(() => scripts.delete(name))
     q.setRun.run(name, sha, code === 0 ? 'ok' : 'failed', code, Date.now())
     say(name, `install.sh exited ${code}\n`)
+    return true
   }
 
   return {
-    // Its tools, then its install.sh (force: again, kit.rerun). True: its tools are there and install.sh did not fail.
+    // Its tools, then its install.sh (force: again, kit.rerun), then the plugins of the agents it brought. True: its
+    // tools are there, npm's and the plugins too, and install.sh did not fail.
     run: async (name: string, kit: Kit, force = false) => {
+      alive(name)
+      const npms = () => toolsOf(name, kit).filter((x) => x.kind === 'npm')
+      const lacked = new Set(npms().flatMap((x) => (x.state === 'ok' ? [] : [x.name])))
       // What the last run left goes but an installed tool's time; the tools it failed are installed again (retry), and
       // they and the tools not there are queued below.
       const m = busy.get(name)
       const retry = new Set([...(m ?? [])].flatMap(([k, x]) => (x.state === 'failed' ? [k] : [])))
       m?.forEach((x, k) => x.state !== 'ok' && m.delete(k))
-      // A run cut by an error: a tool it did not end failed, never queued or running for good.
-      await install(name, kit, retry).catch((e: unknown) => {
+      // A run cut by an error, in either pass: a tool it did not end failed, never queued or running for good.
+      const cutBy = (e: unknown) => {
         busy
           .get(name)
           ?.forEach(
@@ -496,17 +536,35 @@ export function createKitRun(o: {
               && mark(name, { ...x, state: 'failed', why: cut(String((e as Error)?.message ?? e)) }),
           )
         throw e
-      })
-      // install.sh after its tools only: one that is not there yet waits (the terminal's rerun runs it then). A plugin
-      // whose agent's CLI is not here waits for nothing: no run of this host installs it.
-      const ok = toolsOf(name, kit).every((x) => x.state === 'ok' || (!!x.agent && !o.plugins.cli(x.agent)))
-      if (ok) await script(name, kit, force)
-      else say(name, 'install.sh waits for its tools\n')
+      }
+      await install(name, kit, retry).catch(cutBy)
+      // install.sh after its packages and binaries only: one that is not there yet holds it (the terminal's rerun runs
+      // it then). An npm tool or a plugin holds nothing. install.sh can bring the plugin's agent (latePlugins); an
+      // npm tool that failed needs a rerun.
+      const wants = toolsOf(name, kit).filter((x) => (x.kind === 'pkg' || x.kind === 'bin') && x.state !== 'ok')
+      const left = plugins(kit).filter((p) => !o.plugins.cli(p.agent))
+      if (wants.length) say(name, `install.sh waits for ${wants.map((x) => x.name).join(', ')}\n`)
+      else if (
+        await script(
+          name,
+          kit,
+          force,
+          npms().some((x) => x.state === 'ok' && lacked.has(x.name)),
+        )
+      )
+        await latePlugins(name, kit, left, retry).catch(cutBy)
       o.changed()
+      // A plugin whose agent's CLI is not here fails no run: no run of this host installs it.
+      const ok = toolsOf(name, kit).every((x) => x.state === 'ok' || (!!x.agent && !o.plugins.cli(x.agent)))
       return ok && q.run.get(name)?.state !== 'failed'
     },
-    // A drop's first step, before its turn in the queue: what the kit runs now stops.
-    kill: (name: string) => live.get(name)?.forEach(kill),
+    // A drop's first step, before its turn in the queue: what the kit runs now stops, and nothing of it starts till
+    // dropEnd, the drop's end, done or failed. A run queued before the drop does nothing.
+    kill: (name: string) => {
+      dropping.add(name)
+      live.get(name)?.forEach(kill)
+    },
+    dropEnd: (name: string) => void dropping.delete(name),
     state: (name: string, kit: Kit): { tools: KitTool[]; script?: KitScript } => {
       // A run of another text is not this version's: none till this one runs.
       const f = kit.files.get('install.sh'),

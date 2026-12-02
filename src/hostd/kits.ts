@@ -401,17 +401,21 @@ export function createKits(o: {
     drop: (p: Params<'kit.drop'>) => (
       o.run.kill(p.name),
       serial(() => {
-        placed(p.name, null)
-        // A file it could not remove (edited) stays the human's; a kit that gave way to it is placed again (a conflict).
-        const left = q.rows.all(p.name).map((r) => r.path)
-        o.raw.query("DELETE FROM kit_files WHERE kit = ? AND state != 'own'").run(p.name)
-        o.raw.transaction(() => revive(p.name, left))()
-        q.unInstall.run(p.name)
-        o.run.drop(p.name)
-        read.delete(p.name)
-        rmSync(copy(p.name), { force: true })
-        o.changed()
-        return {}
+        try {
+          placed(p.name, null)
+          // A file it could not remove (edited) stays the human's; a kit that gave way to it is placed again (a conflict).
+          const left = q.rows.all(p.name).map((r) => r.path)
+          o.raw.query("DELETE FROM kit_files WHERE kit = ? AND state != 'own'").run(p.name)
+          o.raw.transaction(() => revive(p.name, left))()
+          q.unInstall.run(p.name)
+          o.run.drop(p.name)
+          read.delete(p.name)
+          rmSync(copy(p.name), { force: true })
+          o.changed()
+          return {}
+        } finally {
+          o.run.dropEnd(p.name)
+        }
       })
     ),
     status: (): { kits: HostKit[] } => ({ kits: q.installs.all().map(statusOf) }),

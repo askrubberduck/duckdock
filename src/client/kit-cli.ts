@@ -18,7 +18,8 @@ const USAGE = `usage: duckdock kit ls
        duckdock kit approve <name>
        duckdock kit export <name> [file.ddkit]
        duckdock kit capture <name> --from <host> [--agent claude|codex|opencode]   every skill, agent and command
-       duckdock kit use <name> all|none|<host,host>`
+       duckdock kit use <name> all|none|<host,host>
+       duckdock kit rm <name>`
 const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 
 export const kitRow = (k: LibraryKit) =>
@@ -131,6 +132,11 @@ export async function main(argv: string[]) {
   } else if (cmd === 'use' && arg && out) {
     await call('kit.assign', { name: arg, hosts: out === 'all' ? 'all' : out === 'none' ? null : out.split(',') })
     console.log(`${arg}: ${out}`)
+  } else if (cmd === 'rm' && arg && !out) {
+    // kit.remove takes any name: a typo would read as removed
+    if (!(await call('kit.list', {})).kits.some((k) => k.name === arg)) fail(`no kit ${arg} in the library`)
+    await call('kit.remove', { name: arg })
+    console.log(`${arg}: removed`)
   } else fail()
   process.exit(0)
 }

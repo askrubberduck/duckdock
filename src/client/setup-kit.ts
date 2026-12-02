@@ -5,7 +5,7 @@
 // maps them to its copy. Zod- and node-free: the app bundles it.
 import { AGENT_TRAITS } from '../agents.ts'
 import { type Manager, npmArgv, pkgArgv } from '../install-argv.ts'
-import { CODEGRAPH_NPM, installable, installCmd, LINUX_MANAGERS, PKG, quiet } from '../install-cmd.ts'
+import { CODEGRAPH_NPM, GRAPHIFY_PKG, installable, installCmd, LINUX_MANAGERS, PKG, quiet } from '../install-cmd.ts'
 import type { KitManifest } from '../kit-schema.ts'
 import type { AgentKind, KitTools } from '../protocol.ts'
 import { quoted } from '../shell-words.ts'
@@ -20,7 +20,7 @@ type Item<Id extends string = string> = {
   na?: true // no install on Linux
   pm?: Record<Exclude<Manager, 'brew'>, string> & { brew?: string } // names by manager: install.sh picks one
   url?: readonly [url: string, shell: string, ...args: string[]] // a vendor's installer
-  go?: string // go install's module@version, into ~/go/bin
+  go?: string // go install's module@version, into ~/.local/bin (~/go/bin is on no chat's PATH)
 }
 const ALL = (n: string) => ({ 'apt-get': n, dnf: n, yum: n, apk: n, pacman: n, zypper: n, brew: n })
 
@@ -95,7 +95,8 @@ export const SETUP_ITEMS = {
     url: ['https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh', 'sh'],
   },
   'agent-browser': { by: 'npm', how: 'home', deps: ['nodejs', 'npm'] },
-  'typescript-language-server': { by: 'npm', how: 'home', deps: ['nodejs', 'npm'] },
+  typescript: { by: 'npm', how: 'home', cmd: 'tsc', deps: ['nodejs', 'npm'] },
+  'typescript-language-server': { by: 'npm', how: 'home', deps: ['nodejs', 'npm', 'typescript'] },
   gopls: { by: 'script', how: 'home', deps: ['go'], go: 'golang.org/x/tools/gopls@latest' },
   pyright: { by: 'npm', how: 'home', deps: ['nodejs', 'npm'] },
   pipx: { by: 'pkg', how: 'system', pm: { ...ALL('pipx'), pacman: 'python-pipx', zypper: 'python3-pipx' } },
@@ -117,6 +118,7 @@ export const SETUP_GROUPS = {
     'actionlint',
     'rtk',
     'agent-browser',
+    'typescript',
     'typescript-language-server',
     'gopls',
     'pyright',
@@ -174,13 +176,22 @@ export function installLine(i: SetupId): string {
       .map(line)
       .join(' && ')
   if (x.by === 'npm') return line(npmArgv(x.name ?? i))
-  if (x.go) return `go install ${x.go}`
+  if (x.go) return `GOBIN=$HOME/.local/bin go install ${x.go}`
   if (x.url) return `get ${line(x.url)}`
+  // a skill there already (a kit's) stays: graphify's own would make it a conflict
+  if (i === 'graphify')
+    return line(
+      quiet(
+        ['sh', '-c', `${GRAPHIFY_PKG}; [ -e "$HOME/.claude/skills/graphify/SKILL.md" ] || exec graphify install`],
+        true,
+      ),
+    )
   if (!installable(i)) throw new Error(`${i}: no installer`) // a script item names its go module or url, or is installable
   return line(installCmd(i, { hidden: true }))
 }
 // An item's setup after its install, made from the kit's agents ('': none): codegraph's and rtk's hooks for each agent
-// they know.
+// they know. docker's is for any agents: on Linux a user that cannot reach docker joins its group (Alpine has addgroup,
+// no usermod).
 export function setupLine(i: SetupId, agents: readonly AgentKind[]): string {
   if (i === 'codegraph') {
     const to = agents.filter((a) => AGENT_TRAITS[a].setup)
@@ -193,6 +204,8 @@ export function setupLine(i: SetupId, agents: readonly AgentKind[]): string {
         return r === undefined ? [] : [`rtk init -g --auto-patch${r}`]
       })
       .join('\n')
+  if (i === 'docker')
+    return '[ "$(uname -s)" != Linux ] || [ "$(id -u)" = 0 ] || docker info >/dev/null 2>&1 || case " $(id -nG "$(id -un)") " in *" docker "*) ;; *) sudo -n usermod -aG docker "$(id -un)" || sudo -n addgroup "$(id -un)" docker ;; esac'
   return ''
 }
 // A setup's commands, a line each, blank lines out.
@@ -299,7 +312,7 @@ export function setupKit(sel: SetupSelection, name: string): SetupKit {
   const install = [
     '# duckdock setup kit: what [tools] cannot install by one name on each host',
     `# installs: ${[...pms, ...scripts].join(' ')}`, // setupIn reads them back
-    'PATH=$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$HOME/.opencode/bin:$HOME/go/bin:$PATH',
+    'PATH=$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.bun/bin:$HOME/.opencode/bin:$PATH',
     'fail=0',
     ...(pms.length
       ? [

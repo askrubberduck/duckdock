@@ -1,5 +1,6 @@
-// A package manager's install as argvs, no shell between (hostd/kit-run.ts, a kit's [tools]). A name is a package's
+// A package manager's install as argvs (hostd/kit-run.ts, a kit's [tools]). A name is a package's
 // only (kit-schema PKG_NAME): never an option, a URL or a path; '--' ends the options before it all the same.
+import { npmPrefix } from './install-cmd.ts'
 import { PKG_NAME } from './kit-schema.ts'
 
 export const MANAGERS = ['brew', 'apt-get', 'dnf', 'yum', 'apk', 'pacman', 'zypper'] as const
@@ -44,4 +45,11 @@ export function pkgTermArgv(m: Manager, name: string): string[] {
     name,
   ]
 }
-export const npmArgv = (name: string) => ['npm', 'i', '-g', '--', checked(name)]
+// npm's, with npmPrefix before it: through sh, the npm to run as its $0 and the name as its $1, never its text.
+export const npmArgv = (name: string, npm = 'npm') => [
+  'sh',
+  '-c',
+  `${npmPrefix('"$0"')}; exec "$0" i -g -- "$1"`,
+  npm,
+  checked(name),
+]

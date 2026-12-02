@@ -89,16 +89,22 @@ export const quiet = (argv: string[], hidden?: boolean) =>
 // migrates opencode's data on its first start, and v1 can't open it after that.
 const OPENCODE_V1 = `for o in opencode "$HOME/.opencode/bin/opencode"; do v=$("$o" --version 2>/dev/null) && break; done; case $v in 1.*|v1.*|"opencode 1."*|"opencode v1."*) echo "duckdock: this replaces opencode $v with v2. Once v2 has run, v1 can't open its sessions any more (v2 migrates them). If opencode --version still says 1.x afterwards, remove the old one (npm uninstall -g opencode-ai, or brew uninstall opencode)." ;; esac`
 
+// npm's global installs go to ~/.local when its own global prefix is closed to this user: Ubuntu's npm has /usr/local,
+// root's, and no lib/node_modules yet (npm makes it: the nearest folder there must be open). Env for that one run, never
+// ~/.npmrc: nvm refuses a prefix there. npm: the command as the script names it. An npm that names no path: as it is.
+export const npmPrefix = (npm = 'npm') =>
+  `p=$(${npm} prefix -g 2>/dev/null); case $p in /*) for d in "$p/lib/node_modules" "$p/bin"; do until [ -e "$d" ]; do d=\${d%/*}; d=\${d:-/}; done; [ -w "$d" ] || export NPM_CONFIG_PREFIX="$HOME/.local"; done ;; esac`
+
 // codegraph: its npm package (npm may be brew's node). graphify: the graphifyy Python package (uv, else pipx: pip
 // --user lands off PATH on macOS and is refused by PEP 668 distros), then `graphify install`, which puts its skill
 // into ~/.claude/skills.
 export const CODEGRAPH_NPM = '@colbymchenry/codegraph'
-const CODEGRAPH = `${BREW_PATH}; command -v npm >/dev/null || { echo "duckdock: installing codegraph needs npm (Node.js)"; exit 1; }; exec npm i -g ${CODEGRAPH_NPM}`
-const GRAPHIFY = [
+const CODEGRAPH = `${BREW_PATH}; command -v npm >/dev/null || { echo "duckdock: installing codegraph needs npm (Node.js)"; exit 1; }; ${npmPrefix()}; exec npm i -g ${CODEGRAPH_NPM}`
+export const GRAPHIFY_PKG = [
   `${BREW_PATH}; PATH=$HOME/.local/bin:$PATH`,
   'if command -v uv >/dev/null; then uv tool install --upgrade graphifyy; elif command -v pipx >/dev/null; then pipx install graphifyy; else echo "duckdock: installing graphify needs uv or pipx"; exit 1; fi || exit 1',
-  'exec graphify install',
 ].join('; ')
+const GRAPHIFY = `${GRAPHIFY_PKG}; exec graphify install`
 // floorplan: a Claude Code plugin from its GitHub marketplace (adding a known one fails; the install still runs).
 const FLOORPLAN =
   'PATH=$HOME/.local/bin:$PATH; command -v claude >/dev/null || { echo "duckdock: floorplan is a Claude Code plugin: install claude first"; exit 1; }; claude plugin marketplace add haydenschmitty/floorplan; exec claude plugin install floorplan@floorplan'
@@ -154,13 +160,14 @@ export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
 }
 
 // The argv of an update the way the tool was installed (ToolStatus.via), or null where there is none. The package goes
-// as an argument, so each script is the same text for every package. No Homebrew offer: the tool stays where it is.
+// as an argument, so each script is the same text for every package. No Homebrew offer: the tool stays with
+// its installer (npm's goes to ~/.local where npm's own prefix is closed).
 export function updateCmd(t: Installable, via?: ToolStatus['via'], { hidden }: Hidden = {}): string[] | null {
   const a =
     via?.by === 'brew'
       ? ['sh', '-c', `${BREW_PATH}; exec brew upgrade "$@"`, 'sh', ...(via.cask ? ['--cask'] : []), via.pkg]
       : via?.by === 'npm'
-        ? ['sh', '-c', `${BREW_PATH}; exec npm i -g "$1@latest"`, 'sh', via.pkg] // npm may be brew's node
+        ? ['sh', '-c', `${BREW_PATH}; ${npmPrefix()}; exec npm i -g "$1@latest"`, 'sh', via.pkg] // npm may be brew's node
         : isAgent(t)
           ? agentUpdate(t)
           : t === 'gh'

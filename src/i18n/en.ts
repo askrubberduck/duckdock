@@ -658,6 +658,7 @@ export const en = {
   'prep.item.actionlint': 'Checks GitHub Actions workflows',
   'prep.item.rtk': 'Shortens command output for agents',
   'prep.item.agent-browser': 'A browser that agents drive',
+  'prep.item.typescript': 'The TypeScript compiler',
   'prep.item.typescript-language-server': 'TypeScript language server',
   'prep.item.gopls': 'Go language server',
   'prep.item.pyright': 'Python type checker and language server',
@@ -4286,7 +4287,7 @@ export const en = {
   'ke.t.instHelp': "duckdock fills it from the tool's route. A changed line runs as you wrote it.",
   'ke.t.instPkg':
     'duckdock puts system packages into one install of the package manager. A changed line runs alone in install.sh.',
-  'ke.t.ours': "duckdock makes it from the kit's agents. It runs in install.sh after the install.",
+  'ke.t.ours': 'duckdock fills it in. It runs in install.sh after the install.',
   'ke.t.setupHelp': 'Empty: no setup. A command here runs in install.sh after the install.',
   'ke.t.setupPh': 'no setup',
   'ke.t.askNote': 'A command that asks a question waits for your answer in its row on the host.',

@@ -665,6 +665,7 @@ export const ru: Record<keyof typeof en, string> = {
   'prep.item.actionlint': 'Проверяет workflow GitHub Actions',
   'prep.item.rtk': 'Сокращает вывод команд для агентов',
   'prep.item.agent-browser': 'Браузер, которым управляют агенты',
+  'prep.item.typescript': 'Компилятор TypeScript',
   'prep.item.typescript-language-server': 'Языковой сервер TypeScript',
   'prep.item.gopls': 'Языковой сервер Go',
   'prep.item.pyright': 'Проверка типов и языковой сервер Python',
@@ -4306,7 +4307,7 @@ export const ru: Record<keyof typeof en, string> = {
     'duckdock заполняет её по способу установки инструмента. Изменённая строка идёт так, как вы её написали.',
   'ke.t.instPkg':
     'duckdock ставит системные пакеты одной установкой менеджера пакетов. Изменённая строка идёт отдельно в install.sh.',
-  'ke.t.ours': 'duckdock строит её из агентов кита. Она идёт в install.sh после установки.',
+  'ke.t.ours': 'duckdock заполняет её. Она идёт в install.sh после установки.',
   'ke.t.setupHelp': 'Пусто: без настройки. Команда здесь идёт в install.sh после установки.',
   'ke.t.setupPh': 'без настройки',
   'ke.t.askNote': 'Команда, которая задаёт вопрос, ждёт вашего ответа в своей строке на хосте.',

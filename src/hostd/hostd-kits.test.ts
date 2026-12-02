@@ -1,11 +1,11 @@
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 
 import { fake } from '../adapters/fake.ts'
 import { encodeKit, type KitFiles, packTar } from '../kit.ts'
-import type { AdapterStart, KitTool, Session, Workspace } from '../protocol.ts'
+import type { AdapterStart, HostOp, KitTool, Session, Workspace } from '../protocol.ts'
 import { cleanup, client, repo, sha256, start, temp, waitStatus } from './hostd-harness.ts'
 
 const HOME = process.env.HOME
@@ -351,11 +351,11 @@ test("a binary is placed in ~/.local/bin only with its sha256; a file not the ki
   await until(async () => (await tool('bad')) === 'failed')
   expect(existsSync(join(user, '.local/bin/bad'))).toBe(false)
   expect(existsSync(f)).toBe(false) // rtk left the kit, unchanged: gone
-  // install.sh waits while a tool is not there
+  // install.sh waits while a binary is not there
   const mark = join(user, 'ran')
   await send(kit({ ...SKILL, 'install.sh': `echo x > ${mark}` }, bin('0'.repeat(64), 'bad')))
   await until(async () =>
-    (await c.call<{ text: string }>('kit.log', { name: 'vk-base' })).text.includes('waits for its tools'),
+    (await c.call<{ text: string }>('kit.log', { name: 'vk-base' })).text.includes('install.sh waits for bad'),
   )
   expect(existsSync(mark)).toBe(false)
   writeFileSync(join(user, '.local/bin/mine'), 'x')
@@ -374,7 +374,7 @@ function fakeNpm(user: string) {
   mkdirSync(gate)
   writeFileSync(
     join(bin, 'npm'),
-    `#!/bin/sh\nn="$4"\nif [ -e "${gate}/$n.early" ]; then mkdir -p "$HOME/.local/bin"; printf '#!/bin/sh\\n' > "$HOME/.local/bin/$n"; chmod +x "$HOME/.local/bin/$n"; fi\nwhile [ ! -e "${gate}/$n" ] && [ ! -e "${gate}/$n.fail" ]; do sleep 0.05; done\nif [ -e "${gate}/$n.fail" ]; then rm "${gate}/$n.fail"; echo "npm error code EACCES: $n"; exit 1; fi\nmkdir -p "$HOME/.local/bin"\nprintf '#!/bin/sh\\n' > "$HOME/.local/bin/$n"\nchmod +x "$HOME/.local/bin/$n"\n`,
+    `#!/bin/sh\n[ "$1" = prefix ] && exit\nn="$4"\nif [ -e "${gate}/$n.early" ]; then mkdir -p "$HOME/.local/bin"; printf '#!/bin/sh\\n' > "$HOME/.local/bin/$n"; chmod +x "$HOME/.local/bin/$n"; fi\nwhile [ ! -e "${gate}/$n" ] && [ ! -e "${gate}/$n.fail" ]; do sleep 0.05; done\nif [ -e "${gate}/$n.fail" ]; then rm "${gate}/$n.fail"; echo "npm error code EACCES: $n"; exit 1; fi\nmkdir -p "$HOME/.local/bin"\nprintf '#!/bin/sh\\n' > "$HOME/.local/bin/$n"\nchmod +x "$HOME/.local/bin/$n"\n`,
     { mode: 0o755 },
   )
   const PATH = process.env.PATH
@@ -514,6 +514,122 @@ test('a kit plugin: its edit waits for approval, its apply adds the marketplace 
     })
   } finally {
     process.env.PATH = PATH
+  }
+})
+
+// A fresh host: npm closed to the user, the agents brought by install.sh. A failed npm tool held install.sh back for
+// good, and the plugins of an agent that install.sh brings waited for a second run.
+test('a failed npm tool does not hold install.sh; the agent it brings gets its plugins in the same run, each tried once', async () => {
+  const { c, user, send } = await rig()
+  const npm = fakeNpm(user)
+  const bin = join(user, '.local/bin'),
+    log = join(user, 'claude.log')
+  // one it installs, one it fails
+  const claude = `#!/bin/sh\ncase "$*" in\n  *" list --json") echo '[]' ;;\n  "plugin install bad@m") echo "$3" >> "${log}"; exit 1 ;;\n  "plugin install "*) echo "$3" >> "${log}"; mkdir -p "$CLAUDE_CONFIG_DIR/plugins"; printf '{"version":2,"plugins":{"%s":[{"installPath":"/x"}]}}' "$3" > "$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json" ;;\nesac\n`
+  // this machine's own claude (brew's dirs are on every run's PATH) is not there for the test
+  const real = Bun.which
+  const which = spyOn(Bun, 'which').mockImplementation((cmd, x) =>
+    cmd === 'claude' ? (existsSync(join(bin, cmd)) ? join(bin, cmd) : null) : real(cmd, x),
+  )
+  try {
+    const { until } = await import('./hostd-harness.ts')
+    npm.open('dd-a', 'fail')
+    const p = (name: string) => `[[plugins]]\nagent = "claude"\nname = "${name}"\nmarketplace = "m"\n`
+    const toml = `name = "vk-base"\n[tools]\nnpm = [{ name = "dd-a" }]\n${p('bad')}${p('good')}`
+    const files = kit(
+      {
+        ...SKILL,
+        'skills/x/claude.txt': claude,
+        'install.sh': `mkdir -p "${bin}"; cp skills/x/claude.txt "${bin}/claude"; chmod +x "${bin}/claude"`,
+      },
+      toml,
+    )
+    await send(files)
+    await until(async () => (await toolsOf(c))['good@m']?.state === 'ok')
+    const t = await toolsOf(c)
+    expect([t['dd-a']!.state, t['bad@m']!.state]).toEqual(['failed', 'failed'])
+    expect((await c.call<any>('kit.status')).kits[0].script.state).toBe('ok')
+    expect(readFileSync(log, 'utf8')).toBe('bad@m\ngood@m\n')
+    const kitLog = async () => (await c.call<{ text: string }>('kit.log', { name: 'vk-base' })).text
+    expect(await kitLog()).toContain('npm error code EACCES: dd-a')
+    // a rerun with the CLI there: install.sh runs again, and the failed plugin is tried once, not once a pass
+    await c.call('kit.rerun', { name: 'vk-base', script: true })
+    npm.open('dd-a')
+    await until(async () => (await toolsOf(c))['dd-a']?.state === 'ok')
+    const ends = await until(async () => {
+      const l = (await c.call<HostOp[]>('host.ops')).map((x) => x.state)
+      return l.length === 2 && l.every((x) => x === 'ok' || x === 'failed') && l
+    })
+    expect(ends).toEqual(['failed', 'failed']) // a plugin failed: each run as a whole did too
+    expect((await kitLog()).split('install.sh exited 0').length).toBe(3)
+    expect(readFileSync(log, 'utf8')).toBe('bad@m\ngood@m\nbad@m\n')
+  } finally {
+    npm.restore()
+    which.mockRestore()
+  }
+})
+
+// A drop killed only the process that ran: the run went on to install.sh, since a failed npm tool does not hold it.
+test('a drop during an npm install starts nothing more, a run queued before it too; a new apply runs', async () => {
+  const { c, user, send } = await rig()
+  const npm = fakeNpm(user)
+  const mark = join(user, 'ran')
+  try {
+    const { until } = await import('./hostd-harness.ts')
+    const files = kit(
+      { ...SKILL, 'install.sh': `echo x >> ${mark}` },
+      'name = "vk-base"\n[tools]\nnpm = [{ name = "dd-a" }, { name = "dd-b" }]\n',
+    )
+    await send(files)
+    await until(async () => (await toolsOf(c))['dd-a']?.state === 'running')
+    await c.call('kit.rerun', { name: 'vk-base', script: true })
+    await c.call('kit.drop', { name: 'vk-base' })
+    expect((await c.call<any>('kit.status')).kits).toEqual([])
+    npm.open('dd-a')
+    npm.open('dd-b')
+    const done = (n: number) => async () => {
+      const l = (await c.call<HostOp[]>('host.ops')).map((x) => x.state)
+      return l.length === n && l.every((x) => x === 'ok' || x === 'failed')
+    }
+    await until(done(2))
+    expect([existsSync(mark), existsSync(join(user, '.local/bin/dd-b'))]).toEqual([false, false])
+    await send(files)
+    await until(done(3))
+    expect(readFileSync(mark, 'utf8')).toBe('x\n')
+  } finally {
+    npm.restore()
+  }
+})
+
+// install.sh failed for want of an npm tool: a Retry that installs the tool left it failed, as it runs once per text.
+test('a retry that mends an npm tool runs a failed install.sh again, not one that passed', async () => {
+  const { c, user, send } = await rig()
+  const npm = fakeNpm(user)
+  const mark = join(user, 'ran')
+  try {
+    const { until } = await import('./hostd-harness.ts')
+    const st = async () => (await c.call<any>('kit.status')).kits[0]?.script?.state
+    npm.open('dd-a', 'fail')
+    await send(
+      kit(
+        { ...SKILL, 'install.sh': `echo x >> ${mark}; test -e "$HOME/.local/bin/dd-a"` },
+        'name = "vk-base"\n[tools]\nnpm = [{ name = "dd-a" }]\n',
+      ),
+    )
+    await until(async () => (await st()) === 'failed')
+    npm.open('dd-a')
+    await c.call('kit.rerun', { name: 'vk-base', script: false })
+    await until(async () => (await st()) === 'ok')
+    rmSync(join(user, '.local/bin/dd-a'))
+    await c.call('kit.rerun', { name: 'vk-base', script: false })
+    await until(async () => {
+      const l = (await c.call<HostOp[]>('host.ops')).map((x) => x.state)
+      return l.length === 3 && l.every((x) => x === 'ok' || x === 'failed')
+    })
+    expect(existsSync(join(user, '.local/bin/dd-a'))).toBe(true)
+    expect(readFileSync(mark, 'utf8')).toBe('x\nx\n')
+  } finally {
+    npm.restore()
   }
 })
 
