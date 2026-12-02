@@ -40,10 +40,11 @@ await Bun.write(`${bin}/gh.${process.pid}`, '#!/bin/sh\necho "gh: none in tests"
 ;(await import('node:fs')).chmodSync(`${bin}/gh.${process.pid}`, 0o755)
 ;(await import('node:fs')).renameSync(`${bin}/gh.${process.pid}`, `${bin}/gh`)
 process.env.PATH = `${bin}:${process.env.PATH}`
-// Nor opencode's DB or agy's conversations; a test points them at its own (usage-fixtures.ts).
+// Nor opencode's DB, agy's conversations or grok's sessions; a test points them at its own (usage-fixtures.ts).
 const { vendorData } = await import('./hostd/usage-scan.ts')
 vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`
 vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`
+vendorData.grok = () => `${tmp}/dd-test-no-grok/sessions`
 
 // No real Codex title calls from in-process hostds; a test stubs its own.
 const { titling } = await import('./hostd/sessions-titles.ts')

@@ -239,7 +239,7 @@ function authItems(
     return [
       { left: t('tui.loginRow', { agent: loginName(kind) }), right: '', run: () => run(login(host, kind)) },
       ...(kind !== 'gh' && deviceRow(host, kind)
-        ? [{ left: t('tui.deviceRow'), right: '', run: () => run(login(host, kind, true)) }]
+        ? [{ left: t('tui.deviceRow', { agent: kind }), right: '', run: () => run(login(host, kind, true)) }]
         : []),
       ...why,
     ]

@@ -16,7 +16,7 @@ const answers = new Map<number | string, (r: any) => void>()
 const ask = (id: string, method: string, params: object) =>
   new Promise<any>((r) => (answers.set(id, r), out({ id, method, params: { sessionId: 'g-1', ...params } })))
 let cancel = () => {}
-const tool = (name: string) => ({ 'x.ai/tool': { version: 1, name } })
+const tool = (name: string) => ({ 'x.ai/tool': { version: 1, name, namespace: 'grok_build' } })
 const models = {
   currentModelId: 'grok-4.7',
   availableModels: [
@@ -45,7 +45,7 @@ const end = (id: number, stopReason = 'end_turn') =>
       },
     },
   })
-const PLAN = '/home/.grok/sessions/proj/g-1/plan.md'
+const PLAN = join(process.env.GROK_HOME ?? '/home/.grok', 'sessions/proj/g-1/plan.md')
 const permission = (toolCall: object) => ({
   toolCall,
   options: [
@@ -55,6 +55,9 @@ const permission = (toolCall: object) => ({
     { optionId: 'reject-always', kind: 'reject_always' },
   ],
 })
+
+const edit = (id: string, c: object) =>
+  ask(id, 'session/request_permission', permission({ toolCallId: id, kind: 'edit', _meta: tool('write'), ...c }))
 
 async function prompt(id: number, text: string) {
   if (text === 'hang') {
@@ -87,12 +90,23 @@ async function prompt(id: number, text: string) {
     })
     return end(id, ok ? 'end_turn' : 'cancelled') // a refusal ends grok's turn
   }
-  if (text === 'plan' || text === 'plan-edit') {
-    const path = text === 'plan' ? PLAN : '/repo/a.ts'
-    const call = { toolCallId: 'c-plan', kind: 'edit', title: 'Edit', locations: [{ path }], rawInput: { file_path: path } }
-    update({ sessionUpdate: 'tool_call', ...call, _meta: tool('search_replace') })
-    await ask('write', 'session/request_permission', permission({ ...call, _meta: tool('search_replace') }))
-    await ask('exit', '_x.ai/exit_plan_mode', { toolCallId: 'c-exit', planContent: '# Plan' })
+  if (text === 'plan' || text === 'plan-empty') {
+    await edit('write', { locations: [{ path: PLAN }], rawInput: { file_path: PLAN } })
+    const planContent = text === 'plan' ? '# Plan' : ''
+    await ask('exit', '_x.ai/exit_plan_mode', { toolCallId: 'c-exit', planContent })
+    return end(id)
+  }
+  if (text.startsWith('edits ')) {
+    for (const [k, c] of Object.entries(JSON.parse(text.slice(6)))) await edit(k, c as object)
+    return end(id)
+  }
+  if (text === 'twice') {
+    const q = (question: string) => ({ toolCallId: 'same', questions: [{ question, options: [{ label: 'A' }] }] })
+    await Promise.all([ask('q1', '_x.ai/ask_user_question', q('a')), ask('q2', '_x.ai/ask_user_question', q('b'))])
+    return end(id)
+  }
+  if (text === 'malformed') {
+    await ask('m', '_x.ai/ask_user_question', { toolCallId: 'c', questions: null })
     return end(id)
   }
   if (text === 'question') {

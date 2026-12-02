@@ -169,10 +169,10 @@ const RESOLVE: Record<
     cached: false,
     async resolve(agent, env, o, unknown) {
       if (env.XAI_API_KEY) return apiKey(agent, env.XAI_API_KEY, 'xai')
-      const text = (o.readFile ?? readText)(join(env.GROK_HOME ?? join(homedir(), '.grok'), 'auth.json'))
+      const text = (o.readFile ?? readText)(join(env.GROK_HOME || join(env.HOME || homedir(), '.grok'), 'auth.json'))
       try {
         const j = text ? parse(grokResult.auth, JSON.parse(text), 'grok auth.json') : {}
-        const login = Object.values(j).find((x) => x.user_id)
+        const login = Object.values(j).find((x) => x?.user_id)
         if (!login?.user_id) return unknown
         return { id: login.user_id, agent, kind: 'subscription', ...(login.email && { email: login.email }) }
       } catch {

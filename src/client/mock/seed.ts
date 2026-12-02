@@ -247,6 +247,7 @@ export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
       ],
       fetchedAt: Date.now(),
     }
+  if (agent === 'grok') return { windows: [], fetchedAt: Date.now() }
   return { windows: [], error: 'no usage API for opencode', fetchedAt: Date.now() }
 }
 

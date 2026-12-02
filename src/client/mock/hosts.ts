@@ -385,6 +385,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         claude: `${home}/.claude/settings.json`,
         codex: `${home}/.codex/config.toml`,
         opencode: `${home}/.config/opencode/opencode.json`,
+        grok: `${home}/.grok/config.toml`,
       }
       const v = (a: AgentKind): [string, string][] => (tools[a] ? [['version', tools[a]!.version!]] : [])
       const st: HostStatus =
@@ -422,7 +423,12 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
                   configFile: files.opencode,
                 },
                 antigravity: { auth: 'ok', detail: 'signed in', info: v('antigravity') },
-                grok: { auth: 'ok', detail: 'signed in', info: [...v('grok'), ['login', 'grok.com']] },
+                grok: {
+                  auth: 'ok',
+                  detail: 'signed in',
+                  info: [...v('grok'), ['login', 'grok.com']],
+                  configFile: files.grok,
+                },
               },
               gh: {
                 auth: 'ok',

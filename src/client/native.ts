@@ -44,10 +44,11 @@ export function loginArgv(
   return [...(a === 'gh' ? [] : homeEnv(a, s)), ...loginCmd(a, exe, device, target)]
 }
 // Its CLI's logout, in the same home dir. opencode and gh pick the account in the terminal; antigravity has none.
-const LOGOUT_ARGS: Partial<Record<LoginKind, string[]>> = {
+const LOGOUT_ARGS: Record<LoginKind, string[] | null> = {
   claude: ['auth', 'logout'],
   codex: ['logout'],
   opencode: ['auth', 'logout', '--standalone'],
+  antigravity: null,
   grok: ['logout'],
   gh: ['auth', 'logout', '--hostname', 'github.com'],
 }

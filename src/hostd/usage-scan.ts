@@ -1,11 +1,11 @@
 // History from the agents' own transcripts: duckdock's chats' turns it did not record live (from before usage was, or
 // run in the agent's own TUI: backfill), and every session run outside duckdock (transcript): claude's and codex's
-// JSONL, opencode's SQLite DB, agy's SQLite DB per conversation. Live rows
+// JSONL, opencode's SQLite DB, agy's SQLite DB per conversation, grok's JSONL. Live rows
 // key on duckdock's turn numbers and these on the transcript's, so the PK cannot dedupe across sources: a transcript
 // turn inside a live row's span (its start to its end, 5 s either side) is that row's, and a chat gives none from
 // before its last move here.
 import { Database, type SQLQueryBindings } from 'bun:sqlite'
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,6 +17,7 @@ import { addRequest, addTokens, claudeAcc, ocTokens, zeroTokens, type ClaudeSeen
 import {
   claudeLine,
   codexLine,
+  grokResult,
   opencodeRow,
   type CodexMeta,
   type CodexTokens,
@@ -31,6 +32,7 @@ import {
   type TurnUsage,
   type SessionId,
 } from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
 import type { openDb } from './db.ts'
 import { recordUsage, type UsageInsert } from './usage.ts'
 import { repoDir } from './views.ts'
@@ -350,13 +352,43 @@ export function parseAgy(id: string, r: AgyRows): Parsed {
   }
 }
 
-// Where opencode and agy keep their history: hostd's env decides, as for the scan's other roots. Tests point them away.
+// A grok session's turns: its updates.jsonl says each one's usage as it ends, by model. A forked session's copy of a turn
+// keeps the prompt's id.
+const grokEnd = json(grokResult.turnEnd)
+export function grokFold() {
+  const turns: ParsedTurn[] = []
+  return {
+    turns,
+    line(l: string) {
+      const m = l.includes('"turn_completed"') ? grokEnd(l) : undefined
+      if (!m) return
+      const u = m.params.update
+      const usage = Object.entries(u.usage?.modelUsage ?? {}).map(([model, t]): TurnUsage => {
+        const cacheRead = t.cachedReadTokens ?? 0 // counted in the input
+        return {
+          model,
+          tokens: { in: Math.max(0, t.inputTokens - cacheRead), out: t.outputTokens, cacheRead, cacheWrite: 0 },
+        }
+      })
+      if (!usage.length) return
+      turns.push({
+        turn: turns.length + 1,
+        ts: Math.round(m.timestamp_us / 1000) - (u.elapsed_ms ?? 0), // its start
+        ...(u.prompt_id && { prompt: u.prompt_id }),
+        usage,
+      })
+    },
+  }
+}
+
+// Where opencode, agy and grok keep their history: hostd's env decides, as for the scan's other roots. Tests point them away.
 export const vendorData = {
   // xdg-basedir's data dir, ~/.local/share on macOS too. OPENCODE_CONFIG_DIR (AGENT_TRAITS homeEnv) is its config, not this.
   opencode: () =>
     join(process.env.XDG_DATA_HOME || join(process.env.HOME || homedir(), '.local/share'), 'opencode/opencode.db'),
   // agy 1.5.2 writes here whatever ANTIGRAVITY_APP_DATA_DIR or ANTIGRAVITY_GEMINI_DIR say (tried), and no doc names one.
   antigravity: () => join(process.env.HOME || homedir(), '.gemini/antigravity-cli/conversations'),
+  grok: () => join(process.env.GROK_HOME || join(process.env.HOME || homedir(), '.grok'), 'sessions'),
 }
 
 // A vendor's DB, read only. Without its -shm (no writer open) SQLite cannot open a WAL DB read-only: immutable then.
@@ -740,6 +772,44 @@ export function createScanner(o: {
     }
   }
 
+  // grok: <cwd>/<session>/updates.jsonl each, its cwd in summary.json beside.
+  async function scanGrok() {
+    const root = vendorData.grok()
+    let names: string[]
+    try {
+      names = readdirSync(root, { withFileTypes: true }).flatMap((d) =>
+        d.isDirectory() ? readdirSync(join(root, d.name)).map((s) => join(root, d.name, s)) : [],
+      )
+    } catch {
+      return
+    }
+    for (const dir of names) {
+      if (stopped) return
+      const path = join(dir, 'updates.jsonl')
+      try {
+        if (!existsSync(path)) continue
+        const mtime = statSync(path).ctimeMs
+        if (!changed(path, mtime)) continue
+        const { info } = parse(
+          grokResult.summary,
+          JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8')),
+          'grok summary.json',
+        )
+        const fold = grokFold(),
+          fd = openSync(path, 'r')
+        try {
+          await readLines(fd, 0, fstatSync(fd).size, fold.line, pacer())
+        } finally {
+          closeSync(fd)
+        }
+        await take('grok', { agentSession: info.id, cwd: info.cwd, turns: fold.turns }, path, mtime)
+      } catch (e) {
+        console.warn(`duckdock hostd: usage scan of ${path}: ${(e as Error)?.message ?? e}`)
+      }
+      await Bun.sleep(0)
+    }
+  }
+
   // The JSONL transcripts under roots: claude's <dir>/<project>/<session>.jsonl (its subagents beside, in
   // <session>/subagents); codex's YYYY/MM/DD/rollout-*.jsonl.
   const JSONL: {
@@ -796,6 +866,8 @@ export function createScanner(o: {
     }
     if (stopped) return
     await scanAntigravity()
+    if (stopped) return
+    await scanGrok()
     if (stopped) return
     const roots = o.roots()
     let n = 0

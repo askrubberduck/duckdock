@@ -1,5 +1,6 @@
 // The grok adapter on its fake CLI (fixtures/fake-grok.ts): what is grok's own beside conformance.test.ts's cases.
 import { afterEach, expect, spyOn, test } from 'bun:test'
+import { mkdir, realpath, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -81,25 +82,102 @@ test('auto mode stays off, whatever the chat env says', async () => {
   }
 })
 
-// Catches: plan mode that blocks its own plan file (no plan ever comes) or lets another file be edited.
-for (const [text, verdict] of [
-  ['plan', 'allow-once'],
-  ['plan-edit', 'reject-once'],
-])
-  test(`plan mode, ${text}: ${verdict}`, async () => {
-    const c = await chat({ plan: true })
-    try {
-      void c.a.send(text!)
-      expect((await c.answer('write')).result.outcome.optionId).toBe(verdict)
-      const ask = await c.find('approval_request')
-      expect(ask).toMatchObject({ tool: 'ExitPlanMode', input: { plan: '# Plan' } })
-      c.a.approve(ask.id, 'deny', 'add tests')
-      expect((await c.answer('exit')).result).toEqual({ outcome: 'cancelled', feedback: 'add tests' })
-      expect(c.got.some((e) => e.type === 'plan' && !e.on)).toBe(false) // refused: still planning
-    } finally {
-      await c.stop()
-    }
-  })
+const home = async () => {
+  const dir = await realpath(await temp())
+  await mkdir(join(dir, 'sessions/proj/g-1'), { recursive: true })
+  return dir
+}
+
+// Catches: plan mode that blocks its own plan file, so no plan ever comes; a refusal that loses the human's words.
+test('plan mode: its plan file is written, a refusal carries the words', async () => {
+  const c = await chat({ plan: true, env: { GROK_HOME: await home() } })
+  try {
+    void c.a.send('plan')
+    expect((await c.answer('write')).result.outcome.optionId).toBe('allow-once')
+    const ask = await c.find('approval_request')
+    expect(ask).toMatchObject({ tool: 'ExitPlanMode', input: { plan: '# Plan' } })
+    c.a.approve(ask.id, 'deny', 'add tests')
+    expect((await c.answer('exit')).result).toEqual({ outcome: 'cancelled', feedback: 'add tests' })
+    expect(c.got.some((e) => e.type === 'plan' && !e.on)).toBe(false) // refused: still planning
+  } finally {
+    await c.stop()
+  }
+})
+
+// Catches: another file edited in plan mode under the plan file's name or beside it, unasked (the review's cases).
+test('plan mode refuses every edit but its own plan file', async () => {
+  const dir = await home(),
+    plan = join(dir, 'sessions/proj/g-1/plan.md')
+  await mkdir(join(dir, 'out/g-1'), { recursive: true })
+  await symlink(join(dir, 'out'), join(dir, 'sessions/linked'))
+  const own = { locations: [{ path: plan }], rawInput: { file_path: plan } }
+  const at = (p: string) => ({ locations: [{ path: p }], rawInput: { file_path: p } })
+  const cases = {
+    repo: at('/repo/sessions/x/g-1/plan.md'),
+    input: { ...own, rawInput: { file_path: '/repo/a.ts' } },
+    location: { ...own, locations: [{ path: '/repo/a.ts' }] },
+    diff: { ...own, content: [{ type: 'diff', path: '/repo/a.ts', oldText: '', newText: 'x' }] },
+    noPath: { ...own, content: [{ type: 'diff', oldText: '', newText: 'x' }] },
+    noInput: { locations: [{ path: plan }] },
+    relative: at('../sessions/proj/g-1/plan.md'),
+    dots: at(join(dir, 'sessions/proj/g-1') + '/../g-1/plan.md'),
+    linked: at(join(dir, 'sessions/linked/g-1/plan.md')),
+    other: at(join(dir, 'sessions/proj/g-2/plan.md')),
+    delete: { ...own, kind: 'delete' },
+    move: { ...own, kind: 'move' },
+  }
+  const c = await chat({ plan: true, env: { GROK_HOME: dir } })
+  try {
+    void c.a.send(`edits ${JSON.stringify(cases)}`)
+    for (const k of Object.keys(cases))
+      expect([k, (await c.answer(k)).result.outcome.optionId]).toEqual([k, 'reject-once'])
+  } finally {
+    await c.stop()
+  }
+})
+
+// Catches: an empty plan, which hostd takes for a plain tool call, approved by a permission rule.
+test('an empty plan is not offered', async () => {
+  const c = await chat({ plan: true, env: { GROK_HOME: await home() } })
+  try {
+    void c.a.send('plan-empty')
+    expect((await c.answer('exit')).result.outcome).toBe('cancelled')
+    expect(c.got.some((e) => e.type === 'approval_request')).toBe(false)
+  } finally {
+    await c.stop()
+  }
+})
+
+// Catches: a request grok waits on forever: one not of its shape, or the first of two by one tool call.
+test('every request gets its answer', async () => {
+  const c = await chat()
+  try {
+    void c.a.send('malformed')
+    expect((await c.answer('m')).error.code).toBe(-32603)
+    await c.find('turn_complete')
+    void c.a.send('twice')
+    const qs = await until(() => {
+      const x = c.got.filter((e) => e.type === 'question')
+      return x.length === 2 ? x : null
+    })
+    for (const q of qs) c.a.answer!(q.id, [['A']])
+    expect((await c.answer('q1')).result.answers).toEqual({ a: ['A'] })
+    expect((await c.answer('q2')).result.answers).toEqual({ b: ['A'] })
+  } finally {
+    await c.stop()
+  }
+})
+
+// Catches: a stop's session/close before an open question's answer.
+test('a stop answers an open question, then closes', async () => {
+  const c = await chat()
+  void c.a.send('question')
+  await c.find('question')
+  await c.stop()
+  const l = (await c.log()).map((m) => m.answer ?? m.method)
+  expect(l.indexOf('q')).toBeGreaterThan(0)
+  expect(l.indexOf('q')).toBeLessThan(l.indexOf('session/close'))
+})
 
 // Catches: a read-only chat whose plan gets approved, so it starts to write.
 test('a read-only chat leaves plan mode by no approval', async () => {
@@ -147,11 +225,20 @@ test('an interrupt closes an open question', async () => {
   }
 })
 
-// Catches: a tool of the human's own MCP server taken for duckdock's, so it runs unasked.
+// Catches: a tool of the human's own MCP server, or a title, taken for duckdock's read, so it runs unasked.
 test("only our servers' tools are named mcp__", () => {
-  const call = (name: string) => ({ toolCallId: 'x', _meta: { 'x.ai/tool': { name } } })
-  expect(grokTool(call('duckdock__feed_read'), newAcpState(['duckdock']))).toBe('mcp__duckdock__feed_read')
-  expect(grokTool(call('rea__xrefs'), newAcpState(['duckdock']))).toBe('rea__xrefs')
+  const st = newAcpState(['duckdock'])
+  const named = (name: string, namespace?: string) =>
+    grokTool({ toolCallId: 'x', _meta: { 'x.ai/tool': { name, namespace } } }, st)
+  expect(named('duckdock__feed_read')).toBe('mcp__duckdock__feed_read')
+  for (const n of [
+    named('rea__xrefs'),
+    named('mcp__duckdock__feed_read'),
+    named('duckdock__feed_read', 'grok_build'),
+    named('constructor'),
+    grokTool({ toolCallId: 'x', title: 'duckdock__feed_read' }, st),
+  ])
+    expect(n.startsWith('mcp__')).toBe(false)
 })
 
 test('models come from initialize, with their efforts', async () => {

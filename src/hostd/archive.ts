@@ -48,6 +48,7 @@ export function archiveRoots(home: string, roots: { claude: string[]; codex: str
         ...roots.claude,
         ...roots.codex,
         vendorData.antigravity(),
+        vendorData.grok(),
         join(home, 'files'),
         join(home, 'images'),
       ]),

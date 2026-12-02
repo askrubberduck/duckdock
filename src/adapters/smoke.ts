@@ -1,4 +1,4 @@
-// Live smoke: one turn per agent in a temp git dir. Costs a few cents. `bun src/adapters/smoke.ts [claude|codex|opencode|antigravity] [ask]`
+// Live smoke: one turn per agent in a temp git dir. Costs a few cents. `bun src/adapters/smoke.ts [claude|codex|opencode|antigravity|grok] [ask]`
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

@@ -246,8 +246,8 @@ async function antigravityAuth(path: string | null, keySet: boolean, home: Recor
 }
 
 // `grok models` (no model call) says whether it is signed in, and exits 0 either way.
-export function grokAuthOf(out: string): AgentAuth {
-  const login = /^You are logged in with (.+?)\.?$/m.exec(out)?.[1]
+function grokAuthOf(out: string): AgentAuth {
+  const login = /^You are logged in with (.+?)\.?\r?$/m.exec(out)?.[1]
   if (login) return { auth: 'ok', detail: 'signed in', info: [['login', login]] }
   return /^You are not authenticated/m.test(out)
     ? { auth: 'missing', detail: 'not signed in; run `grok login` on this host' }

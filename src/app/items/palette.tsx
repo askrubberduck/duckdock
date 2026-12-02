@@ -232,7 +232,7 @@ export function paletteItems(
           ? loginsOf(h, peekStatus(h.name)).map(({ a, device }) => ({
               id: `${device ? 'ld' : 'li'}${h.name}${a}`,
               label: device
-                ? t('pal.loginDevice', { host: h.name })
+                ? t('pal.loginDevice', { agent: loginName(a), host: h.name })
                 : t('pal.login', { agent: loginName(a), host: h.name }),
               run: () => login(h.name, a, device),
             }))

@@ -577,7 +577,7 @@ const acpToolCall = obj({
       }).nullish(),
     }),
   ).nullish(),
-  _meta: obj({ 'x.ai/tool': obj({ name: s.nullish() }).nullish() }).nullish(), // grok's own: the tool's name
+  _meta: obj({ 'x.ai/tool': obj({ name: s.nullish(), namespace: s.nullish() }).nullish() }).nullish(), // grok's own: the tool's name
 })
 const update = <U extends string, S extends z.ZodRawShape>(u: U, shape: S) =>
   obj({ sessionUpdate: z.literal(u), ...shape })
@@ -608,10 +608,17 @@ export const acpResult = {
       cachedReadTokens: n.nullish(),
       cachedWriteTokens: n.nullish(),
     }).nullish(),
+    _meta: obj({
+      // grok's own: the context's fill, and the turn's usage (its input counts the cached)
+      modelId: s.nullish(),
+      totalTokens: n.nullish(),
+      usage: obj({ inputTokens: n, outputTokens: n, cachedReadTokens: n.nullish() }).nullish(),
+    }).nullish(),
   }),
 }
-// grok's own: what its requests beyond ACP carry (x.ai/exit_plan_mode, x.ai/ask_user_question), a prompt result's usage
-// and what initialize lists (its models).
+export type AcpPromptResult = z.infer<typeof acpResult.prompt>
+// grok's own: what its requests beyond ACP carry (x.ai/exit_plan_mode, x.ai/ask_user_question), what initialize lists (its
+// models) and its files.
 export const grokResult = {
   exitPlan: obj({ toolCallId: s, planContent: s.nullish() }),
   questions: obj({
@@ -620,16 +627,9 @@ export const grokResult = {
       obj({
         question: s,
         options: list(obj({ label: s, description: s.nullish() })),
-        multiSelect: z.boolean().nullish(),
+        multiSelect: b.nullish(),
       }),
     ),
-  }),
-  prompt: obj({
-    _meta: obj({
-      modelId: s.nullish(),
-      totalTokens: n.nullish(), // the context's fill
-      usage: obj({ inputTokens: n, outputTokens: n, cachedReadTokens: n.nullish() }).nullish(), // the turn's; in with the cached
-    }).nullish(),
   }),
   initialize: obj({
     _meta: obj({
@@ -641,15 +641,31 @@ export const grokResult = {
             name: s,
             _meta: obj({
               totalContextTokens: n.nullish(),
-              reasoningEfforts: list(obj({ id: s, default: z.boolean().nullish() })).nullish(),
+              reasoningEfforts: list(obj({ id: s, default: b.nullish() })).nullish(),
             }).nullish(),
           }),
         ),
+      }).nullish(),
+    }).nullish(),
+  }),
+  auth: z.record(s, obj({ email: s.nullish(), user_id: s.nullish() }).nullable().catch(null)), // its auth.json: a login each
+  // a session's summary.json, and its updates.jsonl's lines that end a turn (usage-scan.ts)
+  summary: obj({ info: obj({ id: s, cwd: s }) }),
+  turnEnd: obj({
+    timestamp_us: n,
+    params: obj({
+      update: obj({
+        sessionUpdate: z.literal('turn_completed'),
+        prompt_id: s.nullish(),
+        elapsed_ms: n.nullish(),
+        usage: obj({
+          modelUsage: z.record(s, obj({ inputTokens: n, outputTokens: n, cachedReadTokens: n.nullish() })),
+        }).nullish(),
       }),
     }),
   }),
-  auth: z.record(s, obj({ auth_mode: s.nullish(), email: s.nullish(), user_id: s.nullish() })), // its auth.json
 }
+export type GrokInitialize = z.infer<typeof grokResult.initialize>
 // agy's own: a plan artifact's write (its tool input), and its print commands' JSON.
 export const agyArtifactInput = obj({
   Path: s.nullish(),
