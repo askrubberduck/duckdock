@@ -180,7 +180,7 @@ function scanner(home: string) {
     db: db.raw,
     dbApi: db,
     home,
-    roots: () => ({ claude: [join(home, 'claude')], codex: [join(home, 'codex')] }),
+    roots: () => ({ claude: [join(home, 'claude')], codex: [join(home, 'codex')], grok: [] }),
     account: async (agent) => ({ id: 'acc', agent, kind: 'other' }),
   })
   const rows = () =>
@@ -813,7 +813,9 @@ test('opencode and agy sessions outside duckdock are external, under their folde
 // lines are 1.0.97's own, trimmed.
 test('grok sessions outside duckdock are external; a fork copies no turn', async () => {
   const home = await temp()
-  await withVendorData(home, async () => {
+  const was = process.env.GROK_HOME
+  process.env.GROK_HOME = join(home, 'grok') // the settings' home is read beside it
+  try {
     const end = (prompt_id: string, at: number, stop_reason: string, u: object) =>
       JSON.stringify({
         timestamp_us: at * 1000,
@@ -852,8 +854,27 @@ test('grok sessions outside duckdock are external; a fork copies no turn', async
       ],
     ])
     expect((await report(c)).rows).toEqual(r.rows)
+    const msgs = async () => (await report(c)).rows.reduce((n, x) => n + x.messages, 0)
+    // a turn that grows the file adds its own alone
+    appendFileSync(
+      join(home, 'grok/sessions/enc/a/updates.jsonl'),
+      end('p3', 1e12 + 20000, 'end_turn', u(10, 1, 4)) + '\n',
+    )
+    expect(await msgs()).toBe(3)
+    expect((await report(c)).rows[0]!.tokens.in).toBe(r.rows[0]!.tokens.in + 6)
+    // a home that the host settings name, beside a folder that cannot be read
+    mkdirSync(join(home, 'alt/sessions/bad'), { recursive: true })
+    fs.chmodSync(join(home, 'alt/sessions/bad'), 0)
+    await put('c', end('p4', 1e12 + 30000, 'end_turn', u(5, 1, 0)))
+    mkdirSync(join(home, 'alt/sessions/enc'), { recursive: true })
+    fs.renameSync(join(home, 'grok/sessions/enc/c'), join(home, 'alt/sessions/enc/c'))
+    await c.call('settings.setHost', { patch: { agents: { grok: { env: { GROK_HOME: join(home, 'alt') } } } } })
+    expect(await msgs()).toBe(4)
+    fs.chmodSync(join(home, 'alt/sessions/bad'), 0o755)
     c.close()
-  })
+  } finally {
+    process.env.GROK_HOME = was
+  }
 })
 
 test("a subagent's file growing alone is read again", async () => {

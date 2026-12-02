@@ -41,14 +41,14 @@ const KEPT = `
   WHERE s.chat_archived_at IS NULL AND w.archived_at IS NULL`
 
 // The set's roots, as a list walks them and a restore writes into them: dirs (whole trees) and the SQLite files.
-export function archiveRoots(home: string, roots: { claude: string[]; codex: string[] }) {
+export function archiveRoots(home: string, roots: Record<'claude' | 'codex' | 'grok', string[]>) {
   return {
     dirs: [
       ...new Set([
         ...roots.claude,
         ...roots.codex,
+        ...roots.grok,
         vendorData.antigravity(),
-        vendorData.grok(),
         join(home, 'files'),
         join(home, 'images'),
       ]),
@@ -60,7 +60,7 @@ export function archiveRoots(home: string, roots: { claude: string[]; codex: str
 export function createArchive(o: {
   home: string // hostd's (~/.duckdock)
   db: Database
-  roots: () => { claude: string[]; codex: string[] } // the transcripts' dirs (server.ts agentHomes)
+  roots: () => Record<'claude' | 'codex' | 'grok', string[]> // the transcripts' dirs (server.ts agentHomes)
   // never in the set: the secrets, the vault and its files (vault.ts), by device and inode, built once per walk
   hidden?: () => (st: { dev: number | bigint; ino: number | bigint }) => boolean
 }) {

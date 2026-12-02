@@ -16,7 +16,8 @@ process.env.SHELL = '/bin/sh'
 // The claude SDK's transcript reader (session.import, a chat's title) never looks in the user's own config dir; a
 // test that wants transcripts points it at its own.
 process.env.CLAUDE_CONFIG_DIR = `${(await import('node:os')).tmpdir()}/dd-test-no-claude-config`
-// Nor does hostd's usage scan read the user's own transcripts (it reads both agents' homes).
+// Nor does hostd's usage scan read the user's own transcripts (it reads these agents' homes).
+process.env.GROK_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-grok-home`
 process.env.CODEX_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-codex-home`
 // Nor the user's client config: its prefs' "off" would keep every test's local client from starting hostd (conn.ts open).
 process.env.XDG_CONFIG_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-config`
@@ -40,11 +41,10 @@ await Bun.write(`${bin}/gh.${process.pid}`, '#!/bin/sh\necho "gh: none in tests"
 ;(await import('node:fs')).chmodSync(`${bin}/gh.${process.pid}`, 0o755)
 ;(await import('node:fs')).renameSync(`${bin}/gh.${process.pid}`, `${bin}/gh`)
 process.env.PATH = `${bin}:${process.env.PATH}`
-// Nor opencode's DB, agy's conversations or grok's sessions; a test points them at its own (usage-fixtures.ts).
+// Nor opencode's DB or agy's conversations; a test points them at its own (usage-fixtures.ts).
 const { vendorData } = await import('./hostd/usage-scan.ts')
 vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`
 vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`
-vendorData.grok = () => `${tmp}/dd-test-no-grok/sessions`
 
 // No real Codex title calls from in-process hostds; a test stubs its own.
 const { titling } = await import('./hostd/sessions-titles.ts')

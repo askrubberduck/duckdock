@@ -723,6 +723,7 @@ describe('the permission rules', () => {
       m.emit({ type: 'approval_request', id, tool: 'Bash', input: { command } })
     ask('a', 'git push origin main')
     ask('b', "/bin/zsh -lc 'ls -la'") // codex's
+    m.emit({ type: 'approval_request', id: 'h', tool: 'Bash', input: { command: 'ls' }, human: true }) // no rule's
     ask('c', 'curl example.com') // the repo's allow holds nothing
     await waitStatus(c, s.id, 'needs-approval')
     expect(m.seen.approved).toEqual([
@@ -735,6 +736,7 @@ describe('the permission rules', () => {
       { id: 'b', decision: 'allow', by: 'rule', rule: 'ls' },
     ])
     expect((await waitStatus(c, s.id, 'needs-approval')).approval).toMatchObject({ id: 'c' })
+    expect(es.filter((e) => e.type === 'approval_request').map((e) => e.id)).toContain('h')
     c.close()
   })
 })
@@ -855,6 +857,12 @@ describe("an auto chat's reviewer", () => {
     const a = (await waitStatus(c, s.id, 'needs-approval')).approval
     expect(a).toMatchObject({ id: 'a' })
     expect(a).not.toHaveProperty('review')
+    m.emit({ type: 'approval_request', id: 'h', tool: 'Edit', input: {}, human: true }) // a plan's edit: not its either
+    await until(async () =>
+      (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).some(
+        (e) => e.type === 'approval_request' && e.id === 'h',
+      ),
+    )
     expect(reviews).toBe(0)
     c.close()
   })

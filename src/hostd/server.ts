@@ -811,14 +811,14 @@ export async function startServer(
     changed: () => (broadcast('kits', { library: true }), hub.kitsChanged(true)),
   })
 
-  // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
+  // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME, GROK_HOME) as hostd's env, the host settings and
   // each project's local settings and each chat's own session settings (live or archived) set it; unset, the default
   // under $HOME. A ${secret:…} one is no path.
   const chatEnvs = db.raw.query(`
     SELECT json_extract(opts, '$.env') AS env FROM sessions
     WHERE json_extract(opts, '$.env') IS NOT NULL
   `)
-  const agentHomes = (a: 'claude' | 'codex') => {
+  const agentHomes = (a: 'claude' | 'codex' | 'grok') => {
     const h = db.settings('host')
     const chats = (chatEnvs.all() as { env: string }[]).map((r) => JSON.parse(r.env) as Record<string, string>)
     const set = [
@@ -850,6 +850,7 @@ export async function startServer(
   const roots = () => ({
     claude: agentHomes('claude').map((d) => join(d, 'projects')),
     codex: agentHomes('codex').map((d) => join(d, 'sessions')),
+    grok: agentHomes('grok').map((d) => join(d, 'sessions')),
   })
   const archive = createArchive({ home, db: db.raw, roots, hidden: () => vault.hidden() })
   const restore = createRestore({ home, roots })

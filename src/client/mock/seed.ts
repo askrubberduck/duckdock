@@ -142,7 +142,7 @@ export const modelsOf = (host: string, agent: AgentKind): Result<'agent.models'>
       : MODELS[agent]
   return { models, ...(OPTIONS[agent] && { options: OPTIONS[agent] }), fetchedAt: Date.now() }
 }
-const OPTIONS: Partial<Record<AgentKind, AgentOption[]>> = {
+const OPTIONS: Record<AgentKind, AgentOption[] | null> = {
   claude: [
     {
       id: 'agent',
@@ -170,6 +170,9 @@ const OPTIONS: Partial<Record<AgentKind, AgentOption[]>> = {
       default: 'build',
     },
   ],
+  codex: null,
+  antigravity: null,
+  grok: null,
 }
 
 // Plan limits as the adapters map them (fixtures: claude-usage.json, codex-rate-limits.json).

@@ -596,6 +596,9 @@ export type AcpUpdate = z.infer<typeof acpUpdate>
 export const acpUpdateParams = obj({ update: acpUpdate })
 export const ACP_UPDATES: ReadonlySet<unknown> = new Set(acpUpdate.options.map((o) => o.shape.sessionUpdate.value))
 export const acpPeek = obj({ update: obj({ sessionUpdate: z.unknown().optional() }).nullish() })
+// grok's usage of a turn, by model; the input counts the cached
+const grokModels = z.record(s, obj({ inputTokens: n, outputTokens: n, cachedReadTokens: n.nullish() }))
+export type GrokModels = z.infer<typeof grokModels>
 export const acpResult = {
   // session/new's (sessionId) and session/resume's
   session: obj({ sessionId: s.nullish(), models: obj({ currentModelId: s.nullish() }).nullish() }),
@@ -609,10 +612,10 @@ export const acpResult = {
       cachedWriteTokens: n.nullish(),
     }).nullish(),
     _meta: obj({
-      // grok's own: the context's fill, and the turn's usage (its input counts the cached)
+      // grok's own: the context's fill, and the turn's usage
       modelId: s.nullish(),
       totalTokens: n.nullish(),
-      usage: obj({ inputTokens: n, outputTokens: n, cachedReadTokens: n.nullish() }).nullish(),
+      usage: obj({ modelUsage: grokModels }).nullish(),
     }).nullish(),
   }),
 }
@@ -658,9 +661,7 @@ export const grokResult = {
         sessionUpdate: z.literal('turn_completed'),
         prompt_id: s.nullish(),
         elapsed_ms: n.nullish(),
-        usage: obj({
-          modelUsage: z.record(s, obj({ inputTokens: n, outputTokens: n, cachedReadTokens: n.nullish() })),
-        }).nullish(),
+        usage: obj({ modelUsage: grokModels }).nullish(),
       }),
     }),
   }),

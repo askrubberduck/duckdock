@@ -11,7 +11,6 @@ export async function withVendorData<T>(home: string, f: () => Promise<T>) {
   const saved = { ...vendorData }
   vendorData.opencode = () => join(home, 'opencode/opencode.db')
   vendorData.antigravity = () => join(home, 'agy/conversations')
-  vendorData.grok = () => join(home, 'grok/sessions')
   try {
     return await f()
   } finally {

@@ -41,11 +41,11 @@ const end = (id: number, stopReason = 'end_turn') =>
       _meta: {
         modelId: 'grok-4.7',
         totalTokens: 28647,
-        usage: { inputTokens: 112517, outputTokens: 509, cachedReadTokens: 86272 },
+        usage: { modelUsage: { 'grok-4.7': { inputTokens: 112517, outputTokens: 509, cachedReadTokens: 86272 } } },
       },
     },
   })
-const PLAN = join(process.env.GROK_HOME ?? '/home/.grok', 'sessions/proj/g-1/plan.md')
+const PLAN = '/home/.grok/sessions/proj/g-1/plan.md'
 const permission = (toolCall: object) => ({
   toolCall,
   options: [
@@ -90,9 +90,9 @@ async function prompt(id: number, text: string) {
     })
     return end(id, ok ? 'end_turn' : 'cancelled') // a refusal ends grok's turn
   }
-  if (text === 'plan' || text === 'plan-empty') {
-    await edit('write', { locations: [{ path: PLAN }], rawInput: { file_path: PLAN } })
-    const planContent = text === 'plan' ? '# Plan' : ''
+  if (text === 'plan' || text === 'plan-only' || text === 'plan-empty') {
+    if (text === 'plan') await edit('write', { locations: [{ path: PLAN }], rawInput: { file_path: PLAN } })
+    const planContent = text === 'plan-empty' ? '' : '# Plan'
     await ask('exit', '_x.ai/exit_plan_mode', { toolCallId: 'c-exit', planContent })
     return end(id)
   }

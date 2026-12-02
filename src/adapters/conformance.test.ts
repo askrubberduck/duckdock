@@ -184,7 +184,7 @@ const RIGS: Record<AgentKind, Rig> = {
       runs: true,
     },
     plan: {
-      text: 'plan',
+      text: 'plan-only',
       offer: 'ask', // exit_plan_mode's approval
       modes: (log) =>
         log.flatMap((m) =>

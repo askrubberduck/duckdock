@@ -1,13 +1,10 @@
-import { realpathSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-
 import { grokResult, type AcpPromptResult, type GrokInitialize } from '../external-schema.ts'
 import type { AdapterFactory, AdapterStart, AgentModule, ListModels, ModelInfo } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { acpAdapter, type AcpAsk, type AcpState, type AcpToolCall } from './acp.ts'
 import type { AgentImport } from './import.ts'
 import { rpcLines } from './rpc.ts'
+import { grokUsage } from './turn-usage.ts'
 
 // xAI's Grok Build CLI (grok) over ACP (`grok agent stdio`, adapters/acp.ts): its tool names, its plan approval and
 // questions (requests beyond ACP), its usage and the project prompt in session/new's _meta.
@@ -31,39 +28,14 @@ const TOOLS: Record<string, string> = {
   todo_write: 'TodoWrite',
   spawn_subagent: 'Task',
 }
-export function grokTool(c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState) {
+function grokTool(c: Omit<AcpToolCall, 'sessionUpdate'>, st: AcpState) {
   const t = c._meta?.['x.ai/tool'],
     n = t?.name
   if (!n) return 'tool' // a title is free text: never a tool's name
   if (t.namespace !== 'grok_build' && st.servers.some((x) => n.startsWith(`${x}__`))) return `mcp__${n}`
-  if (n.startsWith('mcp__')) return `grok.${n}` // another server's tool with a name like ours
-  return Object.hasOwn(TOOLS, n) ? TOOLS[n]! : n
-}
-
-const real = (p: string) => {
-  try {
-    return realpathSync(p)
-  } catch {
-    return undefined
-  }
-}
-const grokHome = (env: Record<string, string | undefined>) => env.GROK_HOME || join(env.HOME || homedir(), '.grok')
-// Plan mode's one writable file, plan.md in its session's own dir (<home>/sessions/<cwd>/<session>/plan.md): every path
-// the call names is it, with no link on the way.
-function planFile(c: Omit<AcpToolCall, 'sessionUpdate'>, sessionId: string, o: AdapterStart) {
-  const raw = c.rawInput && typeof c.rawInput === 'object' ? Object.entries(c.rawInput) : []
-  const input = raw.flatMap(([k, v]) => (/(?:path|file)s?$/i.test(k) ? [v] : []))
-  if (c.kind !== 'edit' || !/^[\w-]+$/.test(sessionId) || !input.length) return false
-  const diffs = (c.content ?? []).flatMap((x) => (x.type === 'diff' ? [x.path] : []))
-  const root = real(join(grokHome({ ...process.env, ...o.env }), 'sessions'))
-  const isPlan = (p: unknown) => {
-    if (!root || typeof p !== 'string' || !isAbsolute(p) || resolve(p) !== p || basename(p) !== 'plan.md') return false
-    const dir = real(dirname(p))
-    if (!dir || basename(dir) !== sessionId || dirname(dirname(dir)) !== root) return false
-    const file = real(p)
-    return !file || file === join(dir, 'plan.md') // not there yet, or no link
-  }
-  return [...input, ...(c.locations ?? []).map((l) => l.path), ...diffs].every(isPlan)
+  if (t.namespace === 'grok_build') return Object.hasOwn(TOOLS, n) ? TOOLS[n]! : n
+  // another server's: never a name like ours or a built-in tool's
+  return n.startsWith('mcp__') || !n.includes('__') ? `grok.${n}` : n
 }
 
 // The methods come with an underscore on the wire (ACP's mark of an extension).
@@ -111,15 +83,11 @@ const windowsOf = (r: GrokInitialize): Window[] =>
     m._meta?.totalContextTokens ? [{ model: m.modelId, tokens: m._meta.totalContextTokens }] : [],
   )
 
-// A prompt's result: its input tokens count the cached ones too.
 function usageOf({ _meta: m }: AcpPromptResult, windows: Window[]) {
-  const u = m?.usage,
-    cached = u?.cachedReadTokens ?? 0,
-    window = windows.find((w) => w.model === m?.modelId)?.tokens
+  const window = windows.find((w) => w.model === m?.modelId)?.tokens
   return {
-    ...(u && {
-      tokens: { in: Math.max(0, u.inputTokens - cached), out: u.outputTokens, cacheRead: cached, cacheWrite: 0 },
-    }),
+    ...(m?.modelId && { model: m.modelId }),
+    ...(m?.usage && { usage: grokUsage(m.usage.modelUsage) }),
     ...(m?.totalTokens && window && { context: { used: m.totalTokens, window } }),
   }
 }
@@ -135,7 +103,7 @@ export const grok: AdapterFactory = (opts: AdapterStart) => {
     toolName: grokTool,
     effort: 'reasoning_effort',
     modes: { plan: 'plan', work: 'default' },
-    planFile,
+    planEdits: true,
     request,
     initialized: (r) => {
       windows = windowsOf(parse(grokResult.initialize, r, 'grok initialize'))

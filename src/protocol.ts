@@ -459,6 +459,7 @@ export type AgentEvent =
       prefix?: string[]
       hidden?: number
       before?: TicketBefore
+      human?: true // only the human answers it: no permission rule, no reviewer
       review?: AskReview // hostd's: the reviewer of an auto chat left it to the human
     }
   // A plan's answer (session.approve of an ExitPlanMode ask): to, the chat it was handed off to, which runs it (host: on

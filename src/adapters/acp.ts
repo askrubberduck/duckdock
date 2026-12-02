@@ -19,7 +19,7 @@ import {
   type ContextUsage,
   type FileDiff,
   type Question,
-  type TokenCounts,
+  type TurnUsage,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { rpcLines, RpcReplyError } from './rpc.ts'
@@ -191,8 +191,9 @@ export interface AcpAsk {
 // session/new's and session/resume's _meta; toolName: a call's tool as hostd reads it; effort: the
 // session/set_config_option configId of the effort; modes: its plan and work modes' ids; planNotes:
 // its plan proposals; quota: its text that ends a turn out of quota; limitReset: when a limit with no reset of its own
-// ends (null: unknown); env: over the chat's own; planFile: an edit of its own plan file, allowed in plan mode; request:
-// answers its request beyond ACP (true: one of its); initialized: reads initialize's result; usage: a prompt result's tokens and context, where they
+// ends (null: unknown); env: over the chat's own; planEdits: its plan is a file that it edits, so plan mode asks the human for each edit, bypass or not (else it refuses
+// them); request:
+// answers its request beyond ACP (true: one of its); initialized: reads initialize's result; usage: a prompt result's model, usage and context, where they
 // are not ACP's.
 export interface AcpHooks {
   name: string
@@ -206,10 +207,10 @@ export interface AcpHooks {
   quota?: RegExp
   limitReset: (o: AdapterStart, model: string | undefined) => Promise<number | null>
   env?: Record<string, string>
-  planFile?: (c: Omit<AcpToolCall, 'sessionUpdate'>, sessionId: string, o: AdapterStart) => boolean
+  planEdits?: true
   request?: (method: string, params: unknown, ask: AcpAsk, reply: (result: object) => void) => true | void
   initialized?: (result: unknown) => void
-  usage?: (result: AcpPromptResult) => { tokens?: TokenCounts; context?: ContextUsage }
+  usage?: (result: AcpPromptResult) => { model?: string; usage?: TurnUsage[]; context?: ContextUsage }
 }
 
 const CANCEL_MS = 10_000
@@ -256,6 +257,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
   // Permission asks open in the chat, by approval id (the call's and the request's: a call may ask twice, and a new
   // agent process numbers its requests from 1 again): null answers cancelled (an interrupt, a stop).
   const asks = new Map<string, (d: ApprovalDecision | null, message?: string) => void>()
+  const run = crypto.randomUUID()
   const asked = new Map<string, (a: string[][] | null) => void>() // its questions open in the chat
 
   const received = () => heard && (heard.resolve(), (heard = null), opts.emit({ type: 'turn_started' }))
@@ -308,14 +310,20 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       || kindOf(tool) === 'edit'
     const read = !!opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)
     if (read) return reply('allow')
-    if (opts.readOnly || (plan && editTool && !h.planFile?.(r.toolCall, sessionId, opts))) return reply('deny')
-    if (plan && editTool) return reply('allow')
-    if (opts.permission === 'bypass') return reply('allow')
+    if (opts.readOnly || (plan && editTool && !h.planEdits)) return reply('deny')
+    const human = plan && editTool
+    if (opts.permission === 'bypass' && !human) return reply('allow')
     asks.set(aid, reply)
-    opts.emit({ type: 'approval_request', id: aid, tool, input: r.toolCall.rawInput ?? {} })
+    const input = r.toolCall.rawInput ?? {}
+    if (!human) return opts.emit({ type: 'approval_request', id: aid, tool, input })
+    // every file the call names, as the agent words it: its input may name one, its diff another
+    const diffs = (r.toolCall.content ?? []).flatMap((x) => (x.type === 'diff' && x.path ? [x.path] : []))
+    const files = [...new Set([...(r.toolCall.locations ?? []).map((l) => l.path), ...diffs])]
+    opts.emit({ type: 'approval_request', id: aid, tool, input: { ...Object(input), files }, human })
   }
 
-  // The asks of one request beyond ACP (its tool call may ask twice: the request's id too). A read-only chat's human is
+  // The asks of one request beyond ACP. Its id alone names it: a tool call may ask twice, and a new agent process
+  // numbers its requests from the start again. A read-only chat's human is
   // not asked for a plan: it is never approved.
   const askOf = (aid: string): AcpAsk => ({
     questions(questions, done) {
@@ -352,7 +360,10 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     request: (id, method, params) => {
       if (method !== 'session/request_permission') {
         try {
-          if (!h.request?.(method, params, askOf(`ask:${id}`), (result) => write({ id, result }))) return false
+          if (
+            !h.request?.(method, params, askOf(`ask:${run}:${JSON.stringify(id)}`), (result) => write({ id, result }))
+          )
+            return false
           return
         } catch (e) {
           opts.emit(fail((e as Error).message))
@@ -380,6 +391,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     const why = errTail.trim().split('\n').at(-1)
     ended = `${h.label} exited${code === null ? '' : ` with ${code}`}${why ? `: ${why}` : ''}`
     rpc.fail(ended)
+    for (const m of [asks, asked]) m.clear() // none to answer
     if (!up || stopped) return
     for (const e of flushAcp(st)) opts.emit(e) // what it said before it went
     opts.emit({ type: 'exit', message: ended })
@@ -501,14 +513,14 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
               if (stopReason !== 'cancelled') received()
               const own = h.usage?.(result)
               if (own?.context) opts.emit({ type: 'context', ...own.context })
-              const tokens =
-                own?.tokens
-                ?? (u && {
-                  in: u.inputTokens,
-                  out: u.outputTokens,
-                  cacheRead: u.cachedReadTokens ?? 0,
-                  cacheWrite: u.cachedWriteTokens ?? 0,
-                })
+              model ??= own?.model // a resumed session may not say its model
+              const tokens = u && {
+                in: u.inputTokens,
+                out: u.outputTokens,
+                cacheRead: u.cachedReadTokens ?? 0,
+                cacheWrite: u.cachedWriteTokens ?? 0,
+              }
+              const usage = own?.usage ?? (model && tokens && [{ model, tokens }])
               const proposal = stopReason === 'end_turn' && plan && !opts.readOnly ? notes.proposal : undefined
               // an agent may end a turn out of quota with its own text block (agy: "⚠ Individual quota reached. …")
               const quota = h.quota?.exec(st.text)?.[1]
@@ -518,7 +530,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
               done(...(limit ? [limit] : []), {
                 type: 'turn_complete',
                 ...(model && { model }),
-                ...(model && tokens && { usage: [{ model, tokens }] }),
+                ...(usage && { usage }),
                 ...(proposal && { proposal }),
               })
             })

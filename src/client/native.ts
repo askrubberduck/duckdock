@@ -7,7 +7,7 @@ export const withDir = (argv: string[]): string[] =>
   argv[0]!.includes('/') ? ['sh', '-c', 'PATH="${1%/*}:$PATH" exec "$@"', 'sh', ...argv] : argv
 
 // exe: host.status's path for the agent (its settings path, else hostd's PATH lookup); the bare name when unknown.
-// A remote login's browser runs here but goes through the host (hostlogin.ts); device: codex's device code instead
+// A remote login's browser runs here but goes through the host (hostlogin.ts); device: a device code instead
 // (remote hosts offer it), its page opens wherever the user likes.
 // gh asks itself whether git should use the login (its credential helper); the user's answer stands.
 const LOGIN_ARGS: Record<LoginKind, string[]> = {
