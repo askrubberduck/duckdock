@@ -4,7 +4,7 @@
 // and why it serves no phone while on. Then where it runs: this Mac or one connected host (panel.ts move; what the host
 // lacks listed, then nothing moved). Then the connection: the transport, its address and all that is its own (Tailscale:
 // the node's sign-in link, the tailnet login a phone needs), read-only; another transport would add its fields there. Then the paired devices, last seen, each revocable
-// (its sockets close at once); Add device in their head makes a one-time code (one try, five minutes) with the node's
+// (its sockets close at once), each with its terminals on or off (off until set); Add device in their head makes a one-time code (one try, five minutes) with the node's
 // address and a QR of both, and the phone types or scans it. The phone's side: pair.tsx.
 import { useEffect, useState } from 'react'
 
@@ -26,6 +26,7 @@ type DevicesApi = {
   pair: (name: string) => Promise<Issued>
   list: () => Promise<Device[]>
   revoke: (device: string) => Promise<unknown>
+  term: (device: string, on: boolean) => Promise<unknown>
   status: () => Promise<RemoteStatus>
   setOn: (on: boolean) => Promise<RemoteStatus>
   move?: (to: string, onLog?: (s: string) => void) => Promise<Moved>
@@ -233,11 +234,12 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
           e={err}
           retry={reload}
         />
+        {!!list?.length && <p className="dim small">{t('devices.termNote')}</p>}
         {list && !list.length && <Empty>{t('devices.none')}</Empty>}
         {!!list?.length && (
           <List
             label={t('devices.paired')}
-            cols="minmax(120px, 1fr) minmax(120px, 1fr) minmax(140px, 1.2fr)"
+            cols="minmax(120px, 1fr) minmax(120px, 1fr) minmax(140px, 1.2fr) 120px"
             act="110px"
           >
             {list.map((d) => (
@@ -250,6 +252,22 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
                   d.login,
                   (d.seen ? t('devices.seen', { ago: ago(Date.now() - d.seen) }) : t('devices.never'))
                     + (d.push ? ` · ${t('devices.push')}` : ''),
+                  <label
+                    key="term"
+                    className="row-actions small"
+                  >
+                    <Switch
+                      name={`device-term-${d.id}`}
+                      aria-label={`${t('devices.term')}: ${d.name}`}
+                      checked={d.term}
+                      disabled={s.busy}
+                      onChange={(e) => {
+                        const on = e.target.checked
+                        void s.go(() => api.term(d.id, on).then(reload))
+                      }}
+                    />
+                    {t('devices.term')}
+                  </label>,
                 ]}
                 action={
                   <button

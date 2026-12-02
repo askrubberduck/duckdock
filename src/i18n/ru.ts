@@ -2072,6 +2072,9 @@ export const ru: Record<keyof typeof en, string> = {
   'ports.listening': 'Скрипт {name} слушает :{port}',
   'ports.viaHost': 'Хост {host}. В браузере этой машины «Открыть» и «Копировать» пробрасывают порт через ssh -L.',
   'dock.scripts': 'скрипты',
+  'dock.terms': 'Терминалы',
+  'dock.noTerms': 'В этом воркспейсе нет терминалов.',
+  'dock.busy': 'работает',
   'dock.newTerm': 'Новый терминал',
   'dock.fold': 'Свернуть док',
   'dock.unfold': 'Развернуть док',
@@ -3575,6 +3578,9 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.app.pushInstall': 'На iPhone или iPad сначала добавьте duckdock на экран «Домой» и откройте его оттуда.',
   'settings.app.pushDenied': 'Уведомления для duckdock запрещены в настройках браузера.',
   'devices.never': 'ещё не заходил',
+  'devices.term': 'Терминал',
+  'devices.termNote':
+    'Терминал даёт телефону полный доступ к вашим хостам. Он выключен, пока вы не включите его здесь. duckdock записывает открытие терминала, но не то, что вы печатаете.',
   'devices.revoke': 'Отозвать',
   'devices.revokeQ':
     'Отозвать {name}? Его открытые сокеты сразу закроются. Снова привязать его можно только новым кодом.',

@@ -15,6 +15,7 @@ import { kbd } from '../keys.ts'
 import { LaneSide, type Lane } from '../lane.tsx'
 import type { MenuOn, ShowChanges } from '../main.tsx'
 import type { Client, Overlay } from '../modals.tsx'
+import { terminals } from '../models.tsx'
 import { Panel, type PanelTab } from '../panel.tsx'
 import { type PrActs } from '../pr-parts.tsx'
 import { Icon } from '../ui/icons.tsx'
@@ -85,8 +86,9 @@ export const sidePane = (
     prActs,
   }: SidePaneModel,
   { setOverlay, setPanel, openFile, closeSide, confirm, showChanges, fileMenu, cmd, menuOn, dots }: SidePaneActions,
-) => (
-  <>
+) => {
+  const at = phone && terminals() ? dock.mine.find((x) => x.tid === dock.tab) : undefined // the phone's open terminal
+  return (
     <Side
       client={client}
       d={dock}
@@ -96,19 +98,22 @@ export const sidePane = (
       tick={tick}
       inert={behind}
       open={rightOpen}
+      phone={phone}
       head={
         phone && rightOpen && wsRow ? (
           <div className="bar phone-side-bar">
             <IconButton
               icon="arrowLeft"
               className="phone-back"
-              label={t('phone.backChat')}
-              onClick={closeSide}
+              label={at ? t('dock.terms') : t('phone.backChat')}
+              onClick={at ? () => dock.show('terms') : closeSide}
             />
             <span className="tt">
-              {project && wsLabel(wsRow.ws) !== project.name
-                ? `${project.name} / ${wsLabel(wsRow.ws)}`
-                : wsLabel(wsRow.ws)}
+              {at
+                ? `${dock.nameOf(at)} · ${at.host}`
+                : project && wsLabel(wsRow.ws) !== project.name
+                  ? `${project.name} / ${wsLabel(wsRow.ws)}`
+                  : wsLabel(wsRow.ws)}
             </span>
           </div>
         ) : undefined
@@ -181,5 +186,5 @@ export const sidePane = (
         )
       }
     />
-  </>
-)
+  )
+}

@@ -9,7 +9,7 @@ import { macUrl } from '../client/loopback.ts'
 import { portUrl, portWho } from '../client/ports.ts'
 import { waitPort } from '../client/scope.ts'
 import { readScripts, useScriptList } from '../client/scripts.ts'
-import { ago, ANSI, key, timer, setupText, tail, notifyError } from '../client/store.ts'
+import { ago, ANSI, key, timer, setupText, tail, notifyError, wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
@@ -18,14 +18,16 @@ import { isKind } from '../protocol.ts'
 import { termName, tmuxNew } from '../tmux.ts'
 import { links } from './markdown.tsx'
 import { linkVia } from './modals.tsx'
+import { terminals } from './models.tsx'
+import { isPhone } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
-import { copy, isRemote } from './tauri.ts'
+import { copy } from './tauri.ts'
 import { LogView, Term } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Boundary, Empty, IconButton, Resizer, Tab, Tabs } from './ui/ui.tsx'
 
 type WsClient = ReturnType<typeof createWsClient>
-type DockTab = 'run' | 'ports' | number // number: a terminal's id
+type DockTab = 'run' | 'ports' | 'terms' | number // terms: a phone's list of them; number: a terminal's id
 export interface DockWs {
   host: string
   id: WorkspaceId
@@ -87,6 +89,7 @@ export function useDock(
     if (!l) return t('tab.shell', { id: x.n })
     return list!.filter((y) => y.name === l.name).length > 1 ? `${l.name} ${l.n}` : l.name
   }
+  const busy = (x: DockTerm) => !!list?.find((y) => y.workspace === x.id && y.n === x.n)?.busy
   const show = (x: DockTab) => {
     setPrefs({ sideOpen: true, dockMin: false })
     if (typeof x === 'number') setTerms((ts) => ts.map((y) => (y.tid === x && !y.opened ? { ...y, opened: true } : y)))
@@ -123,11 +126,12 @@ export function useDock(
       setTerms((ts) => ts.map((y) => (y.tid === x.tid ? { ...y, ended: true } : y)))
     },
     nameOf,
+    busy,
     // exited: the shell ended its tmux session; else closing the tab ends the terminal, for every client
     close(x: DockTerm, exited = false) {
       const drop = () => {
         setTerms((ts) => ts.filter((y) => y.tid !== x.tid))
-        setTab((v) => (v === x.tid ? 'run' : v))
+        setTab((v) => (v === x.tid ? (isPhone() ? 'terms' : 'run') : v))
       }
       if (x.ended) return (setAgain((n) => n + 1), drop()) // its number may be another terminal's by now
       if (exited) {
@@ -187,6 +191,7 @@ type DockProps = {
   ports?: WorkspacePort[]
   tick: number
   acts?: ReactNode
+  phone?: boolean // its terminals as a list, one at a time over the whole pane
 }
 
 // The right column: the panel (panel.tsx) over the dock, sharing one width, shown or hidden as one (prefs sideOpen);
@@ -203,7 +208,7 @@ export function Side({
   const shown = !!dock.ws && (!!head || !!open)
   return (
     <aside
-      className="right"
+      className={`right${dock.phone && typeof dock.d.tab === 'number' && terminals() ? ' term-full' : ''}`}
       inert={inert}
       style={{ width: head ? undefined : prefs().panelWidth, display: shown ? 'flex' : 'none' }}
     >
@@ -223,11 +228,18 @@ export function Side({
 
 // Always rendered, hidden without a workspace or while closed: the terminals in it stay mounted.
 // Under the panel it folds down to its tab row (an accordion; a tab unfolds it).
-export function Dock({ client, d, host, ws, ports = [], tick, acts }: DockProps) {
+export function Dock({ client, d, host, ws, ports = [], tick, acts, phone }: DockProps) {
   const open = !!ws,
     min = !!prefs().dockMin
   const show = d.show
-  const tab = d.tab === 'ports' && !ports.length ? 'run' : d.tab // its last port gone: back to Run
+  const may = terminals()
+  // back to Run: its last port gone, the list off a phone, a terminal no longer allowed here
+  const tab =
+    (d.tab === 'ports' && !ports.length)
+    || (d.tab === 'terms' && !(phone && may))
+    || (typeof d.tab === 'number' && !may)
+      ? 'run'
+      : d.tab
   return (
     <div
       className={`dock${min ? ' min' : ''}`}
@@ -262,7 +274,15 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts }: DockProps)
               {t('dock.ports')} <span className="count">{ports.length}</span>
             </Tab>
           )}
-          {d.mine.map((x) => (
+          {phone && may && (
+            <Tab
+              on={tab === 'terms'}
+              onClick={() => show('terms')}
+            >
+              {t('dock.terms')} {d.mine.length > 0 && <span className="count">{d.mine.length}</span>}
+            </Tab>
+          )}
+          {(phone || !may ? [] : d.mine).map((x) => (
             <Tab
               key={x.tid}
               on={tab === x.tid}
@@ -272,7 +292,7 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts }: DockProps)
               {d.nameOf(x)}
             </Tab>
           ))}
-          {!isRemote && ( // no terminal on a paired device
+          {may && (
             <IconButton
               icon="plus"
               label={t('dock.newTerm')}
@@ -300,7 +320,36 @@ export function Dock({ client, d, host, ws, ports = [], tick, acts }: DockProps)
           stop={d.stop}
         />
       )}
-      {d.terms.flatMap((x) => {
+      {ws && tab === 'terms' && (
+        <div className="scripts">
+          {!d.mine.length && <Empty>{t('dock.noTerms')}</Empty>}
+          {d.mine.map((x) => (
+            <section key={x.tid}>
+              <div
+                className="script-head"
+                role="button"
+                onClick={() => show(x.tid)}
+              >
+                <span className="title trunc">{d.nameOf(x)}</span>
+                <span className="dim small last trunc">
+                  {[x.host, wsLabel(ws), ...(d.busy(x) ? [t('dock.busy')] : [])].join(' · ')}
+                </span>
+                <span
+                  className="acts"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <IconButton
+                    icon="x"
+                    label={t('term.end')}
+                    onClick={() => d.close(x)}
+                  />
+                </span>
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+      {(may ? d.terms : []).flatMap((x) => {
         if (!x.opened) return []
         const on = open && !min && tab === x.tid && d.mine.includes(x)
         return (

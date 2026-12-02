@@ -6,7 +6,7 @@ import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
 import type { ClientUpdate, HostState, Passthrough, RowChange, SelfUpdate } from '../client/types.ts'
-import type { ArchiveStatus } from '../protocol.ts'
+import type { ArchiveStatus, Method } from '../protocol.ts'
 import { type ErrorKind, HostError, type SessionEvent } from '../protocol.ts'
 import type { ToServe } from '../serve-schema.ts'
 
@@ -54,11 +54,12 @@ export type Issued = { code: string; expires: number; origin?: string; login?: s
 
 // serve ops a paired device may not send (remote.ts): devices and the remote panel (it pairs none); what is the Mac's own:
 // its clipboard, editor, browser and forwards, its dock file, hosts, ssh config, archive dir, self update, the lost list;
-// the dock's hub; a terminal. Opening one more means a case in remote.ts too.
+// the dock's hub; a terminal (but REMOTE_TERM). Opening one more means a case in remote.ts too.
 export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op']>([
   'devices.pair',
   'devices.list',
   'devices.revoke',
+  'devices.term',
   'remote.status',
   'remote.set',
   'remote.move',
@@ -96,6 +97,15 @@ export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op
   'pty.close',
 ])
 
+// Of the denied ops and methods, those a device gets while its terminals are on (devices.ts term).
+export const REMOTE_TERM: ReadonlySet<string> = new Set<ToServe['op'] | Method>([
+  'pty.open',
+  'pty.input',
+  'pty.resize',
+  'pty.close',
+  'term.kill',
+])
+
 // A page's frames: toServe (serve-schema.ts), parsed once where serve reads them.
 export type { ToServe }
 
@@ -125,6 +135,7 @@ export type FromServe =
       version?: string
       prefsFile?: string
       update?: SelfUpdate | null
+      term?: boolean // serve --remote's: this device may open terminals
     }
   | { type: 'openAsk'; host: string; pty: number; url: string }
   | ({ type: 'dock' } & DockRead) // dock.get's answer, on connect and on every change of dock.json

@@ -38,7 +38,7 @@ import { kbd } from '../keys.ts'
 import type { ShowChanges } from '../main.tsx'
 import { links } from '../markdown.tsx'
 import { run, tilde, type Overlay } from '../modals.tsx'
-import { lab } from '../models.tsx'
+import { lab, terminals } from '../models.tsx'
 import { prefs } from '../prefs.ts'
 import { shelf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
@@ -294,16 +294,20 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
         disabled: !h.connected,
         act: () => (deps.pickWs(h.name, w.id), deps.setCompose(true)),
       },
-      // a paired device: no terminal, no editor or port on the Mac
-      ...(isRemote
-        ? []
-        : [
+      ...(terminals()
+        ? [
             {
               label: t('cmd.shell'),
               kbd: kbd('t'),
               disabled: !h.connected,
               act: () => (deps.pickWs(h.name, w.id), deps.dock.add({ host: h.name, id: w.id, dir: w.dir })),
             },
+          ]
+        : []),
+      // a paired device: no editor or port on the Mac
+      ...(isRemote
+        ? []
+        : [
             {
               label: t('bar.openIn', { editor: EDITORS[prefs().editor]() }),
               kbd: kbd('e'),

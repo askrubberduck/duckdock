@@ -68,8 +68,8 @@ const button = (label: string) => (e: ReactElement<any>) =>
 test('Settings › Remote access: a code with its address, countdown and QR; the paired list; revoke asks first', async () => {
   const ORIGIN = 'https://mac.example.ts.net'
   let devs: Device[] = [
-    { id: 'd1', name: 'iPhone 15', login: 'me@x', created: 1, seen: Date.now() - 120_000, push: true },
-    { id: 'd2', name: 'iPad', login: 'me@x', created: 2, seen: null, push: false },
+    { id: 'd1', name: 'iPhone 15', login: 'me@x', created: 1, seen: Date.now() - 120_000, push: true, term: false },
+    { id: 'd2', name: 'iPad', login: 'me@x', created: 2, seen: null, push: false, term: false },
   ]
   let expires = 5 * 60_000
   const pairs: string[] = [],
@@ -81,11 +81,12 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
       { code: 'KX7PM3QD', expires: Date.now() + expires, origin: ORIGIN, login: 'me@x' }
     ),
     revoke: async (id: string) => void (revoked.push(id), (devs = devs.filter((d) => d.id !== id))),
+    term: async () => {},
     status: async () => ({ on: true, running: true, port: 7787, origin: ORIGIN }),
     setOn: async (on: boolean) => ({ on, running: on, port: 7787, origin: ORIGIN }),
   }
   const p = await host(() => DevicesPage({ api }))
-  const rows = () => p.find((e) => e.type === ListRow).map((e) => e.props.cells.join(' | '))
+  const rows = () => p.find((e) => e.type === ListRow).map((e) => e.props.cells.slice(0, 3).join(' | '))
   expect(rows()).toEqual([
     `iPhone 15 | me@x | ${t('devices.seen', { ago: '2m' })} · ${t('devices.push')}`,
     `iPad | me@x | ${t('devices.never')}`,
@@ -119,7 +120,10 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
   expires = 5 * 60_000
   await act(async () => p.find(button(t('devices.newCode')))[0]!.props.onClick())
   await p.settle()
-  devs = [...devs, { id: 'd3', name: 'iPhone', login: 'me@x', created: Date.now(), seen: null, push: false }]
+  devs = [
+    ...devs,
+    { id: 'd3', name: 'iPhone', login: 'me@x', created: Date.now(), seen: null, push: false, term: false },
+  ]
   await act(() => until(() => lists() > 0, 5000))
   await p.settle()
   expect(rows().length).toBe(3)
@@ -154,6 +158,7 @@ test('Settings › Remote access: remote access off hides pairing; on shows it; 
     list: async () => [],
     pair: async () => ({ code: 'KX7PM3QD', expires: Date.now() + 60_000 }),
     revoke: async () => {},
+    term: async () => {},
     status: async () => st,
     setOn: async (on: boolean) => (
       sets.push(on),
@@ -338,6 +343,7 @@ test('Settings › Devices › Runs on: a host that lacks something lists it and
     list: async () => [],
     pair: async () => ({ code: 'KX7PM3QD', expires: Date.now() + 60_000 }),
     revoke: async () => {},
+    term: async () => {},
     status: async () => st,
     setOn: async () => st,
     move: async (to: string, log?: (s: string) => void) => {
