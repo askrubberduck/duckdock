@@ -331,19 +331,21 @@ export function Term({
     const search = new SearchAddon()
     term.loadAddon(search)
     fit.fit()
-    let sent = `${term.cols}x${term.rows}`
+    let asked: [cols: number, rows: number] = [term.cols, term.rows]
     // A duckdock terminal's size is asked for, not taken: another client may hold it (theirs), till typing here claims it.
     const claim = () => {
       const d = fit.proposeDimensions()
       if (!d?.cols || !d.rows) return
       ;((theirs.current = null), setOther(null), term.resize(d.cols, d.rows))
-      sent = `${d.cols}x${d.rows}`
+      asked = [d.cols, d.rows]
       pty.current?.resize(d.cols, d.rows)
     }
+    // Whose size it is, not told yet (it opens): nothing is asked for.
+    let known = false
     const fitNow = () => {
       if (!back) return fit.fit()
       const d = fit.proposeDimensions()
-      if (d && !theirs.current && `${d.cols}x${d.rows}` !== sent) claim()
+      if (d && known && !theirs.current && (d.cols !== asked[0] || d.rows !== asked[1])) claim()
     }
     ref.current = { term, search, fit: fitNow, claim }
     let disposed = false
@@ -353,7 +355,11 @@ export function Term({
       quiet: ReturnType<typeof setTimeout> | undefined
     const wait = () => (clearTimeout(quiet), (quiet = setTimeout(() => ((armed = false), settle.current?.()), 1000)))
     const dec = new TextDecoder()
+    const know = () => {
+      if (back && !known) ((known = true), fitNow()) // resized while it opened
+    }
     const onData = (b: Uint8Array) => {
+      know()
       if (armed) wait()
       ;((opened = true), (waiting = false), (tries = 0))
       text.current?.(dec.decode(b, { stream: true }))
@@ -386,17 +392,19 @@ export function Term({
       term.resize(cols, rows)
       const x = by === undefined ? null : { by, cols, rows }
       ;((theirs.current = x), setOther(x))
+      know()
     }
     const open = (a: string[]) => {
       if (disposed) return
-      const asked = `${term.cols}x${term.rows}`
-      void client.openPty(host, a, term.cols, term.rows, onData, onPtyExit, relay, back && onSize).then(
+      // another client may hold the size it is drawn at; hidden: the size last asked for
+      const d = back && fit.proposeDimensions()
+      const [cols, rows] = d && d.cols && d.rows ? [d.cols, d.rows] : asked
+      ;((known = false), (asked = [cols, rows]))
+      void client.openPty(host, a, cols, rows, onData, onPtyExit, relay, back && onSize).then(
         (p) => {
           if (disposed) return p.close()
           pty.current = p
           if (keys) keys.current = (d) => p.write(d)
-          // resized while it opened
-          if (back && `${term.cols}x${term.rows}` !== asked) p.resize(term.cols, term.rows)
         },
         (e) =>
           (isKind(e, 'disconnected') && again())

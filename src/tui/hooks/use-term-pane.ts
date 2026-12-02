@@ -15,8 +15,8 @@ import { type Nav } from './use-nav.ts'
 
 export const LEAVE = 'ctrl+]'
 const CHROME = 4 // its bar, two rules and the hint
-// the app here, or another TUI, is another window
-const ME = `${hostname().replace(/\..*/, '')} (TUI ${process.pid})`
+// the app here is another window; another TUI here is told apart by its size alone
+const ME = `${hostname().replace(/\..*/, '')} (TUI)`
 const SLOW_MS = 300 // a host that has not answered yet: said, with the way out
 const RETRY_MS = 1000,
   RETRY_MAX_MS = 15_000
@@ -81,11 +81,9 @@ export function useTermPane(m: { client: Client; cur: Nav['cur']; cols: number; 
     const x = realRef.current
     return !x || (x.by === ME && x.cols === box.current.cols && x.rows === box.current.rows)
   }
-  const asked = useRef('') // the size last asked for
   const claim = () => {
     if (!term.current) return
     const { cols, rows } = box.current
-    asked.current = `${cols}x${rows}`
     is(null)
     term.current.resize(cols, rows)
   }
@@ -135,14 +133,15 @@ export function useTermPane(m: { client: Client; cur: Nav['cur']; cols: number; 
             if (!waiting) ((waiting = true), say(`[${t('tab.reconnecting')}]`))
             timer = setTimeout(() => start(back), Math.min(RETRY_MS * 2 ** tries++, RETRY_MAX_MS))
           },
-          room: () => true,
+          // what is drawn for tmux's size waits till the emulator has it
+          room: () => {
+            const x = realRef.current
+            return gone || !vt.current || !x || (vt.current.width === x.cols && vt.current.height === x.rows)
+          },
         })
       } catch (e) {
         failed(-1, msg(e)) // no tmux here
       }
-      // opened here, or resized while it was away
-      const held = realRef.current && realRef.current.by !== ME
-      if (!opened || (!held && asked.current !== `${box.current.cols}x${box.current.rows}`)) claim()
     }
     start(at.fresh ? fresh : back)
     return () => {

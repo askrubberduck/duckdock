@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
 
+import type { Client } from '../client/types.ts'
+import { tmuxNew } from '../tmux.ts'
 import { appHarness } from './app-harness.tsx'
 
 // The terminal pane over the mock's echo: the terminal has every key (the app's own too), ^] leaves it running and, in the
@@ -50,4 +53,36 @@ test('the terminal pane: keys go to the terminal, ^] leaves and cycles, exit end
   await h.until('the chat after its end', (x) => x.includes('message (enter to send)'))
   await h.keys('C-]')
   await h.until('the one left', (x) => /\[mock local\] dd-.*-2/.test(x) && !x.includes('│ sh'))
+})
+
+// Real tmux, in a socket dir of its own. A first screen drawn before the emulator had its size wrapped.
+test.skipIf(!Bun.which('tmux'))("another client's terminal: the first screen is drawn at its size", async () => {
+  const was = process.env.TMUX_TMPDIR
+  const tmp = (process.env.TMUX_TMPDIR = mkdtempSync('/tmp/dd-ctl-'))
+  try {
+    const { openTerm } = await import('../client/terms.ts')
+    const { createMockClient } = await import('../client/mock.ts')
+    const argv = tmuxNew('dd-w-1', '/tmp', ['sh'])
+    const env = { LC_ALL: 'en_US.UTF-8' }
+    let text = ''
+    const data = (b: Uint8Array) => void (text += new TextDecoder().decode(b))
+    const rest = { size() {}, exit() {}, room: () => true }
+    const mac = openTerm({ host: 'local', argv, cols: 160, rows: 20, by: 'mac', env, data, ...rest })
+    mac.input("printf '\\033[?1049h\\033[H%0150d|\\nsecond ' 0; echo row; cat\r") // a full screen program
+    const client: Client = { ...createMockClient(), terminal: (o) => openTerm({ ...o, argv, env }) }
+    const h = await appHarness({ width: 100, height: 30, client })
+    await h.until('the program', () => text.includes('second row'))
+    await h.until('the chat', (s) => s.includes('message (enter to send)'))
+    await h.type('/shell')
+    await h.until('/shell', (s) => /\/shell\s+\S/.test(s))
+    await h.keys('Enter')
+    const s = await h.until('its size', (x) => x.includes('mac sets the size: 160 × 20') && x.includes('second row'))
+    expect(s).not.toContain('|')
+    mac.close()
+  } finally {
+    Bun.spawnSync(['tmux', '-L', 'duckdock', 'kill-server'], { env: { ...process.env, TMUX: undefined } })
+    if (was === undefined) delete process.env.TMUX_TMPDIR
+    else process.env.TMUX_TMPDIR = was
+    rmSync(tmp, { recursive: true, force: true })
+  }
 })
