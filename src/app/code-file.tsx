@@ -2,12 +2,12 @@
 // A file's text as the diff shows code (lazy chunk with diff.tsx: @pierre/diffs + shiki): highlighted by its name,
 // line numbers (prefs), and a gutter "+" (or a drag, or picked line numbers then "+") that opens a comment box under
 // the lines. To chat: the comment goes to the chat's draft; Thread (an artifact's): a thread quoting the lines' text.
-import { CodeView, type CodeViewFileItem } from '@pierre/diffs/react'
+import { CodeView, type CodeViewFileItem, type CodeViewHandle } from '@pierre/diffs/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type { LineRange, LineThread } from '../client/line-threads.ts'
 import { t } from '../i18n/index.ts'
-import { type Acts, type Box, CSS, lineThreads, type Mark, NO_THREADS, Pool, THEME } from './diff.tsx'
+import { type Acts, type Box, CSS, type Focus, lineThreads, type Mark, NO_THREADS, Pool, THEME } from './diff.tsx'
 import { prefs } from './prefs.ts'
 
 // artComment's cap (file-view.tsx): a longer quote keeps its start
@@ -29,12 +29,14 @@ export default function CodeFile({
   toChat,
   toThread,
   threads = NO_THREADS,
+  focus,
 }: {
   path: string
   text: string
   toChat?: (r: LineRange, text: string, quote: string) => Sent
   toThread?: (quote: string, text: string) => Sent
   threads?: LineThread[] // cards on their lines: keep the array while it stays the same
+  focus?: Focus // a card to scroll to and open to edit
 }) {
   const [box, setBox] = useState<Box | null>(null)
   const acts = useRef<Acts>(null!)
@@ -49,7 +51,8 @@ export default function CodeFile({
   // the agent rewrote the file under an open box: its lines may be gone
   useEffect(() => setBox(null), [text])
   const comments = !!(toChat || toThread)
-  const lines = lineThreads(threads, box, acts, t('file.toChat'))
+  const lines = lineThreads(threads, box, acts, t('file.toChat'), focus)
+  const focused = lines.focused(path)
   const at = box && Math.max(box.range.start, box.range.end)
   const versions = useRef(0)
   const item: CodeViewFileItem<Mark> = useMemo(
@@ -62,7 +65,7 @@ export default function CodeFile({
         .map(({ range: r, metadata }) => ({ lineNumber: Math.max(r.start, r.end), metadata })),
       version: ++versions.current,
     }),
-    [path, text, at, threads],
+    [path, text, at, threads, focused],
   )
   const options = useMemo(
     () =>
@@ -78,9 +81,22 @@ export default function CodeFile({
       }) as const,
     [prefs().theme, prefs().lineNumbers, comments, path],
   )
+  // A chip's click: its card's lines.
+  const view = useRef<CodeViewHandle<Mark, undefined>>(null)
+  useEffect(() => {
+    const th = focused ? threads.find((x) => x.id === focus?.id) : undefined
+    if (th)
+      view.current?.scrollTo({
+        type: 'line',
+        id: path,
+        lineNumber: Math.max(th.range.start, th.range.end),
+        align: 'center',
+      })
+  }, [focused])
   return (
     <Pool>
       <CodeView
+        ref={view}
         className="code-file"
         items={[item]}
         options={options}

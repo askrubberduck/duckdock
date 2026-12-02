@@ -40,17 +40,29 @@ export interface Acts {
   submit: (b: Box, text: string) => void
   thread?: (b: Box, text: string) => void
 }
+// A diff range's card goes under its end line, on its end's side.
+const endOf = (r: LineRange) =>
+  ({ side: r.endSide ?? r.side ?? 'additions', lineNumber: r.endSide ? r.end : Math.max(r.start, r.end) }) as const
 // A line annotation's own data: a thread's id; the comment box has none.
 export type Mark = { id?: string }
 export const NO_THREADS: LineThread[] = []
 
 // The line threads of one CodeView: each thread a card on its lines, and the open comment box under its lines. on: a
 // file's threads. marks: a file's annotations by range (each view puts a range on its line). render: an annotation's
-// card or box. send: the box's button name.
-export function lineThreads(threads: LineThread[], box: Box | null, acts: RefObject<Acts>, send?: string) {
+// card or box. send: the box's button name. focus: a card that opens to edit, once for each n.
+export type Focus = { id: string; n: number } | null
+export function lineThreads(
+  threads: LineThread[],
+  box: Box | null,
+  acts: RefObject<Acts>,
+  send?: string,
+  focus?: Focus,
+) {
   const on = (path: string) => threads.filter((th) => th.path === path)
   return {
     on,
+    // the focus's n when its card is in path: the item draws again for it
+    focused: (path: string) => (focus && on(path).some((th) => th.id === focus.id) ? focus.n : 0),
     marks: (path: string): { range: LineRange; metadata: Mark }[] => [
       ...on(path).map((th) => ({ range: th.range, metadata: { id: th.id } })),
       ...(box?.path === path ? [{ range: box.range, metadata: {} }] : []),
@@ -71,7 +83,9 @@ export function lineThreads(threads: LineThread[], box: Box | null, acts: RefObj
       return (
         th && (
           <LineThreadCard
-            key={th.id} // the renderer keys annotations by index: a card's state stays with its thread
+            // the renderer keys annotations by index: a card's state stays with its thread; a focus opens it anew
+            key={focus?.id === th.id ? `${th.id}#${focus.n}` : th.id}
+            editing={focus?.id === th.id}
             th={th}
             head={<span className="trunc">{rangeLabel(th.range)}</span>}
             aside={
@@ -136,11 +150,13 @@ export default function ChangesView({
   menu,
   comment,
   threads = NO_THREADS,
+  focus,
 }: {
   c: Changes
   menu: { dots: (items: () => MenuItems) => React.ReactNode; items: (f: ChangedFile) => MenuItems }
   comment?: (path: string, r: LineRange, text: string) => void
   threads?: LineThread[]
+  focus?: Focus
 }) {
   const [folded, setFolded] = useState<Map<string, boolean>>(new Map()) // by path; unset: BIG files only
   const [box, setBox] = useState<Box | null>(null)
@@ -155,7 +171,7 @@ export default function ChangesView({
     close: () => setBox(null),
     submit: (b, text) => (comment?.(b.path, b.range, text), setBox(null)),
   }
-  const lines = lineThreads(threads, box, acts)
+  const lines = lineThreads(threads, box, acts, undefined, focus)
   const { files, order } = c
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files])
   // A file's diff keeps its object while its patch and the diff's trees stay: CodeView holds an expanded file's whole
@@ -201,19 +217,14 @@ export default function ChangesView({
       fileDiff = diffs.get(f.path)!,
       collapsed = !isOpen(f),
       b = box?.path === f.path ? box.range : null
-    // a range's card goes under its end line, on its end's side
-    const annotations = lines.marks(f.path).map(({ range: r, metadata }) => ({
-      side: r.endSide ?? r.side ?? 'additions',
-      lineNumber: r.endSide ? r.end : Math.max(r.start, r.end),
-      metadata,
-    }))
+    const annotations = lines.marks(f.path).map(({ range: r, metadata }) => ({ ...endOf(r), metadata }))
     return {
       id: f.path,
       type: 'diff',
       fileDiff,
       collapsed,
       annotations,
-      version: ver(f.path, [fileDiff, collapsed, b, ...lines.on(f.path)]),
+      version: ver(f.path, [fileDiff, collapsed, b, lines.focused(f.path), ...lines.on(f.path)]),
     }
   })
   // The lines around a change (file-view.html 4): both sides' text, read at a file's first expand. A diff without its
@@ -261,6 +272,12 @@ export default function ChangesView({
     const t = setTimeout(() => setLit(null), 1600)
     return () => clearTimeout(t)
   }, [c.seek, ready])
+  // A chip's click: its card's lines, after the file's own jump above.
+  useEffect(() => {
+    const th = focus && ready ? threads.find((x) => x.id === focus.id) : undefined
+    if (th)
+      view.current?.scrollTo({ type: 'line', id: th.path, ...endOf(th.range), align: 'center', behavior: 'instant' })
+  }, [focus?.n, ready])
   return (
     <div className="all-changes">
       <div className="changes-tools">

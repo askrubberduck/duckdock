@@ -3421,6 +3421,13 @@ html.phone .qm-hint:not(.important) {
   font: var(--text-xs)/var(--lh-xs) var(--font-sans);
   white-space: normal;
 }
+/* a line thread's card on its lines (diff.tsx lineThreads), as the comment box sits */
+.diff-body .art-thread,
+.code-file .art-thread {
+  margin: var(--sp-1-5) var(--sp-2);
+  font: var(--text-xs)/var(--lh-xs) var(--font-sans);
+  white-space: normal;
+}
 .comment-box textarea {
   width: 100%;
   resize: vertical;
@@ -4973,6 +4980,9 @@ button.model-chip.inh .chip-val {
 }
 .att-chip.act {
   cursor: pointer;
+}
+.att-chip.comment .icon {
+  color: var(--accent);
 }
 .att-chip.img {
   cursor: zoom-in;

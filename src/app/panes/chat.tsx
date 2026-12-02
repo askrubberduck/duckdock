@@ -5,7 +5,7 @@ import { useState, type ComponentProps, type JSX, Suspense, lazy, type ReactNode
 import { artName } from '../../client/artifacts.ts'
 import { download } from '../../client/attach.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
-import type { LineRange } from '../../client/line-threads.ts'
+import type { LineRange, LineThread } from '../../client/line-threads.ts'
 import { usageLimitText } from '../../client/look.ts'
 import { addHostRule } from '../../client/rules-edit.ts'
 import { openTodos } from '../../client/steps.ts'
@@ -31,6 +31,7 @@ import { HostDown, SaveRule } from '../chat-cards.tsx'
 import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
 import { Deliver, LineItem, OpenArtifact, OpenEvent, PendingBubble, ReviewAct } from '../chat-rows.tsx'
 import { Chat } from '../chat.tsx'
+import type { Focus } from '../diff.tsx'
 import { FileView, type TabFile } from '../file-view.tsx'
 import type { PendingSend } from '../hooks/use-composer.ts'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
@@ -180,9 +181,11 @@ export type ChangesAndTermsModel = {
   composerEl: ReactNode
   tick: number
   prActs: PrActs | undefined
+  drafts: { diff: LineThread[]; file: LineThread[] } // the composer's line comments, as cards on their lines
+  focus: Focus // a card to scroll to and open to edit (a chip's click)
 }
 export type ChangesAndTermsActions = {
-  comment: (path: string, r: LineRange, text: string) => void
+  comment: (path: string, r: LineRange, text: string, file?: true) => void
   artComment: (a: { session?: SessionId }) => ComponentProps<typeof FileView>['comment']
   openEditor: LinkActs['openEditor']
   patchTab: TabActs['patchTab']
@@ -612,7 +615,21 @@ function fileStrip(
 }
 
 export const changesAndTerms = (
-  { client, view, tabs, phone, wsKey, wsRow, changes, activeTab, composerEl, tick, prActs }: ChangesAndTermsModel,
+  {
+    client,
+    view,
+    tabs,
+    phone,
+    wsKey,
+    wsRow,
+    changes,
+    activeTab,
+    composerEl,
+    tick,
+    prActs,
+    drafts,
+    focus,
+  }: ChangesAndTermsModel,
   acts: ChangesAndTermsActions,
 ) => {
   const { comment, artComment, openEditor, patchTab, closeTab, fileMenu, dots } = acts
@@ -633,6 +650,8 @@ export const changesAndTerms = (
                 c={changes}
                 menu={{ dots, items: (f) => fileMenu(f.path, () => changes.show(f.path), f) }}
                 comment={comment}
+                threads={drafts.diff}
+                focus={focus}
               />
             </Suspense>
           </Boundary>
@@ -668,7 +687,10 @@ export const changesAndTerms = (
                   artifact={!!x.file.art}
                   active={x === activeTab}
                   strip={x === activeTab && strip}
-                  lineComment={x.file.art ? undefined : comment} // an artifact's goes to its own chat or nowhere
+                  // an artifact's goes to its own chat or nowhere
+                  lineComment={x.file.art ? undefined : (path, r, text) => comment(path, r, text, true)}
+                  drafts={x.file.art ? undefined : drafts.file}
+                  focus={focus}
                   pin={() => x.preview && acts.pinTab(x.id)}
                 />
               )

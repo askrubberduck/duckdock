@@ -24,7 +24,7 @@ import {
   stepLook,
   turnFoot,
 } from '../client/look.ts'
-import { msgSegs } from '../client/quotes.ts'
+import { commentAt, msgSegs } from '../client/quotes.ts'
 import { answeredBy } from '../client/rules-edit.ts'
 import {
   agentNow,
@@ -1394,7 +1394,10 @@ export const Entry = memo(
                         fg={C.dim}
                         wrapMode="none"
                       >
-                        {cut(`${i ? '  ' : '❯ '}⎿  ${x.text.split('\n').find((l) => l.trim()) ?? x.text}`, width - 2)}
+                        {cut(
+                          `${i ? '  ' : '❯ '}⎿  ${x.kind === 'comment' ? `${commentAt(x)} ` : ''}${x.text.split('\n').find((l) => l.trim()) ?? x.text}`,
+                          width - 2,
+                        )}
                       </text>
                     ),
                   )}

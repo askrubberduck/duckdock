@@ -19,19 +19,21 @@ export type ThreadActs = {
 }
 
 // A thread's card: its notes and a button for each act that its source gives (Reply, Resolve or Reopen, Edit, Remove).
-// quote: the reply box's. An edit starts from the last note.
+// quote: the reply box's. An edit starts from the last note. editing: it opens with the edit box (a chip's click).
 export function LineThreadCard({
   th,
   head,
   aside,
   quote,
+  editing,
 }: {
   th: Pick<LineThread, 'state' | 'notes' | 'acts'>
   head: ReactNode
   aside: ReactNode
   quote: string
+  editing?: boolean
 }) {
-  const [box, setBox] = useState<'reply' | 'edit' | null>(null)
+  const [box, setBox] = useState<'reply' | 'edit' | null>(editing && th.acts.edit ? 'edit' : null)
   const { reply, resolve, edit, drop } = th.acts
   const open = th.state !== 'resolved'
   const send = box === 'reply' ? reply : box === 'edit' && edit ? async (text: string) => (edit(text), true) : undefined

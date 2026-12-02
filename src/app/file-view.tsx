@@ -2,12 +2,13 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { readThreads, threadsOn, useThreads, watchFile } from '../client/artifacts.ts'
-import type { LineRange } from '../client/line-threads.ts'
+import type { LineRange, LineThread } from '../client/line-threads.ts'
 import { artQuote } from '../client/quotes.ts'
 import { notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import { type Artifact, type SessionId, byteType, type FileContent, type Workspace } from '../protocol.ts'
+import type { Focus } from './diff.tsx'
 import { OriginalLink } from './markdown.tsx'
 import { ReplyBox, type QuoteActs, SelPop } from './sel-pop.tsx'
 import { isRemote } from './tauri.ts'
@@ -42,6 +43,8 @@ export function FileView({
   artifact,
   strip,
   lineComment,
+  drafts,
+  focus,
   pin,
 }: {
   client: Client
@@ -58,6 +61,8 @@ export function FileView({
   artifact?: boolean // its threads (step 5) read and shown under it
   strip?: ReactNode // the workspace's file tabs (panes/chat.tsx), its header row's left
   lineComment?: (path: string, r: LineRange, text: string) => void // a file's line comment: the chat's draft
+  drafts?: LineThread[] // the draft comments' cards on their lines
+  focus?: Focus // a card to scroll to and open to edit
   pin?: () => void // its tab kept, when a preview one (acts/tabs.ts)
 }) {
   const [file, setFile] = useState<FileContent | null>(null)
@@ -87,7 +92,7 @@ export function FileView({
         toChat: (_r, text, quote) => (pin?.(), comment.reply(artQuote(path, quote), text)),
         toThread: (quote, text) => (pin?.(), newThread(quote, text)),
       }
-    : lineComment && { toChat: (r, text) => (pin?.(), lineComment(path, r, text)) }
+    : lineComment && { toChat: (r, text) => (pin?.(), lineComment(path, r, text)), threads: drafts, focus }
   const tActs: ThreadActs = {
     note: (thread, text) => said(client.call(host, 'artifact.comment', { id: ws.id, path, thread, text })),
     resolve: (thread, open) => said(client.call(host, 'artifact.resolve', { thread, open })),

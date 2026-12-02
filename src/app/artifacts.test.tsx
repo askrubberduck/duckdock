@@ -155,6 +155,8 @@ test('the main area shows the selected file tab only', () => {
         composerEl: null,
         tick: 0,
         prActs: undefined,
+        drafts: { diff: [], file: [] },
+        focus: null,
       },
       {
         comment: () => {},

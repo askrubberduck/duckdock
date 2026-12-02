@@ -29,3 +29,20 @@ test('segments read a big fenced block back as the paste, quotes in it stay its 
   expect(msgSegs('```\nshort\n```')).toEqual(['```\nshort\n```'])
   expect(msgSegs(`\`\`\`\n${log}`)).toEqual([`\`\`\`\n${log}`]) // unclosed
 })
+
+test('a comment chip goes out as a path line and a quote, and reads back as the comment', () => {
+  const c = {
+    kind: 'comment' as const,
+    n: 1,
+    path: 'src/a.ts',
+    range: { start: 5, end: 3, side: 'deletions' as const },
+    text: 'why\nthis?',
+  }
+  const sent = quotesOut({ chips: [c] }, `see ${chipTag(c)} ok`)
+  expect(sent).toBe('see\n`src/a.ts:3-5` (old)\n> why\n> this?\n\nok')
+  expect(msgSegs(sent)).toEqual([
+    'see',
+    { kind: 'comment', path: 'src/a.ts', range: { start: 3, end: 5, side: 'deletions' }, text: 'why\nthis?' },
+    'ok',
+  ])
+})

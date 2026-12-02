@@ -1,10 +1,19 @@
 /** @jsxImportSource react */
 // Parts of the transcript quoted in the composer (sel-pop.tsx picks them): Add to chat puts a chip at the cursor, its
 // tag in the text (client/quotes.ts). It goes out as a markdown quote. A long paste is a chip the same way and goes out
-// as a fenced block.
-import { type RefObject, useRef, useState } from 'react'
+// as a fenced block. A line comment is a chip at the draft's end, its card on its lines until it goes (main.tsx).
+import { createContext, type RefObject, useContext, useRef, useState } from 'react'
 
-import { type Chip, type ChipBody, chipTag, nextChip, type Quotes, quotesOut } from '../client/quotes.ts'
+import {
+  type Chip,
+  type ChipBody,
+  chipTag,
+  commentAt,
+  type Commented,
+  nextChip,
+  type Quotes,
+  quotesOut,
+} from '../client/quotes.ts'
 import { tn } from '../i18n/index.ts'
 import type { TextBox } from './chip-text.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -16,7 +25,7 @@ export function useQuotes(
   k: string | undefined,
   text: string,
   input: RefObject<TextBox | null>,
-  append: (k: string, s: string) => void,
+  edit: (k: string, f: (was: string) => string) => void, // k's draft
   readDraft: (key: string) => string = () => '',
 ) {
   const [all, setAll] = useState(new Map<string, Quotes>())
@@ -35,7 +44,16 @@ export function useQuotes(
     return c
   }
   const insert = (to: string, c: Chip) =>
-    input.current ? input.current.insert(`${chipTag(c)} `) : append(to, `${chipTag(c)} `)
+    input.current ? input.current.insert(`${chipTag(c)} `) : edit(to, (was) => `${was}${chipTag(c)} `)
+  // c's entry in the composer's chat replaced by f's
+  const swap = (c: Chip, f: (c: Chip) => Chip) => {
+    const to = now.current.k
+    if (!to) return
+    setAll((m) => {
+      const q = m.get(to)
+      return q ? new Map(m).set(to, { ...q, chips: q.chips.map((x) => (x === c ? f(x) : x)) }) : m
+    })
+  }
   return {
     add(s: string) {
       const to = now.current.k,
@@ -50,6 +68,17 @@ export function useQuotes(
         c = put({ kind: 'paste', text: s })
       if (to && c) insert(to, c)
     },
+    // a line comment, after what is typed
+    comment(body: Omit<Commented, 'kind'>) {
+      const to = now.current.k,
+        c = put({ kind: 'comment', ...body })
+      if (!to || !c) return
+      edit(to, (was) => `${was.trimEnd()}${was.trim() ? ' ' : ''}${chipTag(c)} `)
+    },
+    // the live comment chips, each the same object while it stays
+    comments: live.filter((c): c is Extract<Chip, { kind: 'comment' }> => c.kind === 'comment'),
+    retext: (c: Chip, text: string) => swap(c, (x) => ({ ...x, text })),
+    drop: (c: Chip) => k && edit(k, (was) => was.replace(`${chipTag(c)} `, '').replace(chipTag(c), '')),
     tags: live.map(chipTag),
     byTag: (s: string) => live.find((c) => chipTag(c) === s),
     // the text that goes: each chip in place
@@ -71,9 +100,14 @@ export function useQuotes(
   }
 }
 
-// A chip by its kind. on, flip: a sent paste's, shown open below it.
-export const ChipView = ({ chip, on, flip }: { chip: ChipBody; on?: boolean; flip?: () => void }) => {
+// A comment chip's click in the composer: its lines with its card open to edit (main.tsx).
+export const ChipGo = createContext<((c: Chip) => void) | null>(null)
+
+// A chip by its kind. on, flip: a sent paste's, shown open below it. A composer's chip (not sent) goes to its place.
+export const ChipView = ({ chip, on, flip }: { chip: ChipBody | Chip; on?: boolean; flip?: () => void }) => {
   switch (chip.kind) {
+    case 'comment':
+      return <CommentChip c={chip} />
     case 'quote':
       return <QuoteChip text={chip.text} />
     case 'paste':
@@ -118,3 +152,27 @@ const PasteChip = ({ text, on, flip }: { text: string; on?: boolean; flip?: () =
     <span className="nm trunc">{tn('count.pasted', text.split('\n').length)}</span>
   </span>
 )
+
+// A line comment as a chip: its file and lines, then its text's first line; the whole on hover. In the composer a click
+// opens its card on its lines.
+function CommentChip({ c }: { c: Commented | (Commented & Chip) }) {
+  const go = useContext(ChipGo)
+  const act = go && 'n' in c ? () => go(c) : undefined
+  return (
+    <span
+      className={`att-chip comment${act ? ' act' : ''}`}
+      title={`${commentAt(c)}\n${c.text}`}
+      onMouseDown={(e) => e.preventDefault()} // the composer keeps its cursor
+      onClick={act}
+    >
+      <Icon
+        name="pencil"
+        size={13}
+      />
+      <span className="nm trunc">
+        <span className="dim">{commentAt(c)} </span>
+        {c.text.split('\n').find((l) => l.trim()) ?? c.text}
+      </span>
+    </span>
+  )
+}
