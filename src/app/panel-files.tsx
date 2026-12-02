@@ -15,12 +15,12 @@ import { Icon } from './ui/icons.tsx'
 import type { MenuItems } from './ui/menu.tsx'
 import { Empty } from './ui/ui.tsx'
 
-// A row's menu (main.tsx): right-click (on) and the hover ⋯ (dots); file: a path's items, view what View does, f a
-// changed file's (Discard).
+// A row's menu (main.tsx): right-click (on) and the hover ⋯ (dots); file: a path's items, f a changed file's (its
+// revert).
 export interface RowMenu {
   on: (items: () => MenuItems) => object
   dots: (items: () => MenuItems) => ReactNode
-  file: (path: string, view: () => void, f?: ChangedFile) => MenuItems
+  file: (path: string, f?: ChangedFile) => MenuItems
 }
 
 type Tree = Map<string, Tree | null> // null = file
@@ -90,7 +90,7 @@ function TreeView({
         ) : (
           (() => {
             const path = prefix + name,
-              items = () => menu.file(path, () => open(path))
+              items = () => menu.file(path)
             return (
               <div
                 key={name}
@@ -99,7 +99,11 @@ function TreeView({
                 tabIndex={0}
                 onClick={() => open(path)}
                 onDoubleClick={() => open(path, true)}
-                onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && open(path)}
+                onKeyDown={(e) =>
+                  e.target === e.currentTarget
+                  && (e.key === 'Enter' || e.key === ' ')
+                  && (e.preventDefault(), open(path))
+                }
                 {...menu.on(items)}
               >
                 <Icon

@@ -650,7 +650,7 @@ export const changesAndTerms = (
             <Suspense fallback={<Empty>{t('panel.loadingDiff')}</Empty>}>
               <ChangesView
                 c={changes}
-                menu={{ dots, items: (f) => fileMenu(f.path, () => changes.show(f.path), f) }}
+                menu={{ dots, items: (f) => fileMenu(f.path, f) }}
                 comment={comment}
                 threads={prThreads.length ? [...drafts.diff, ...prThreads] : drafts.diff}
                 focus={focus}

@@ -703,7 +703,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
               { name: 'Validate PR title', state: 'pass', startedAt: at(5), completedAt: at(4.9) },
               {
                 name: 'lint',
-                state: x.checks === 'fail' ? 'fail' : 'pass', // a failing PR fails two jobs: the list's shared ↻ and ↑
+                state: x.checks === 'fail' ? 'fail' : 'pass', // a failing PR fails two jobs: the list's shared ↻ and send
                 startedAt: at(5),
                 completedAt: at(4),
                 url: job(9000 + x.number),

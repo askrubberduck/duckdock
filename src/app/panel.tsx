@@ -23,7 +23,7 @@ import { type PrActs, usePrView, viewSum } from './pr-parts.tsx'
 import { Err } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
-import { Empty, Tab, Tabs } from './ui/ui.tsx'
+import { Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 export type PanelTab = 'changes' | 'files' | 'artifacts' | 'status' | 'checks' | 'ticket'
 
@@ -66,7 +66,8 @@ export function Panel({
   refresh: () => void
   pr: { list?: Result<'pr.list'>; others: Workspace[]; acts: PrActs }
   ticket?: Parameters<typeof TicketView>[0]['ticket'] // the branch names a ticket and a tracker is set up
-  work?: { key: string; open: () => void } // the branch names a ticket: its Work item, in the ⋯ menu and atop the Ticket tab
+  // the branch names a ticket: its Work item, atop the Ticket tab, else in the ⋯ menu
+  work?: { key: string; open: () => void }
   lane?: ReactNode // the chat's ticket lane (lane.tsx LaneSide), atop the Ticket tab
   confirm: Confirm
   st: WorkspaceStatus | null
@@ -98,6 +99,7 @@ export function Panel({
         ? 'changes'
         : 'files'
   const count = changes.count
+  const menuWork = git && (ticket || lane) ? undefined : work // the Ticket tab (workLink, LaneSide) links it
   const workLink = work && (
     <button
       className="ghost work-link"
@@ -190,21 +192,29 @@ export function Panel({
             ))}
           </Tabs>
           <div className="acts">
-            <MenuButton
-              className="x"
-              label={t('menu.more')}
-              first
-              items={() => panelItems(work?.key, { refresh, openWork: () => work?.open() })}
-            >
-              <Icon name="more" />
-            </MenuButton>
+            {menuWork ? (
+              <MenuButton
+                className="x"
+                label={t('menu.more')}
+                first
+                items={() => panelItems(menuWork.key, { refresh, openWork: menuWork.open })}
+              >
+                <Icon name="more" />
+              </MenuButton>
+            ) : (
+              <IconButton
+                icon="refresh"
+                label={t('common.refresh')}
+                onClick={refresh}
+              />
+            )}
           </div>
         </div>
         {tab === 'changes' && (
           <ChangesList
             c={changes}
             open={open}
-            menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, () => open(f.path), f) }}
+            menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, f) }}
           />
         )}
         {tab === 'artifacts' && (

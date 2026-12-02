@@ -25,7 +25,7 @@ import { prefs, reduced, setPrefs } from './prefs.ts'
 import { LineThreadCard } from './threads.tsx'
 import { Chev } from './ui/icons.tsx'
 import { type MenuItems, Seg } from './ui/menu.tsx'
-import { Empty, IconButton } from './ui/ui.tsx'
+import { Empty } from './ui/ui.tsx'
 
 // ponytail: a file this big starts folded, so one generated file does not stall the view; unfold renders it (one
 // hostd cut, DiffStat.cut, has only its note to show and starts open).
@@ -311,8 +311,8 @@ export default function ChangesView({
             value={style}
             onChange={(diffStyle) => setPrefs({ diffStyle })}
             options={[
-              { value: 'unified', label: t('diff.unified') },
-              { value: 'split', label: t('diff.split') },
+              { value: 'unified', label: t('diff.unified'), icon: 'squareEqual' },
+              { value: 'split', label: t('diff.split'), icon: 'columns2' },
             ]}
           />
         )}
@@ -350,14 +350,6 @@ export default function ChangesView({
                   dir
                 />
                 {why && <span className="note dim small trunc">{why}</span>}
-                {c.revertable(f) && (
-                  <IconButton
-                    icon="undo"
-                    className="revert"
-                    label={t('diff.revertTip')}
-                    onClick={(e) => (e.stopPropagation(), c.revert(f))}
-                  />
-                )}
                 {menu.dots(items)}
               </div>
             )

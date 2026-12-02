@@ -317,6 +317,7 @@ interface Choice<V extends string> {
   disabled?: boolean
   title?: string
   icon?: IconName
+  sep?: boolean // Chip: it starts a new group
 }
 
 // Current value + ▾, picks from a radio menu. name: also a hidden form field.
@@ -351,13 +352,16 @@ export function Chip<V extends string>({
         className={warn ? 'chip warn' : 'chip'}
         title={title}
         items={() =>
-          options.map((o) => ({
-            label: o.label,
-            hint: o.hint,
-            disabled: o.disabled,
-            checked: o.value === value,
-            act: () => onChange(o.value),
-          }))
+          options.flatMap((o, i) => [
+            ...(o.sep && i > 0 ? [null] : []),
+            {
+              label: o.label,
+              hint: o.hint,
+              disabled: o.disabled,
+              checked: o.value === value,
+              act: () => onChange(o.value),
+            },
+          ])
         }
       >
         {prefix && <span className="dim">{prefix}</span>}

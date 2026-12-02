@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// A PR's checks, the panel's Checks tab and the PR tab's: one list. ↻ reruns an Actions check, ↑ sends a failed one's
-// log to the agent; two or more failed: both for all, above the list.
+// A PR's checks, the panel's Checks tab and the PR tab's: one list. ↻ reruns an Actions check, the chat icon sends a
+// failed one's log to the agent; two or more failed: each for all, above the list.
 import { useEffect, useState } from 'react'
 
 import { ttlCache } from '../cache.ts'
@@ -22,8 +22,8 @@ export const checkMsg = (name: string, n: number, tail: string) =>
 const checksMsg = (n: number, xs: { name: string; tail: string }[]) =>
   xs.map((x) => checkMsg(x.name, n, x.tail)).join('\n\n')
 
-// ↑: each failed check's log tail (none: why), all in one message to the open chat; none while one is sent, or with no
-// chat (fix).
+// The chat icon: each failed check's log tail (none: why), all in one message to the open chat; none while one is sent,
+// or with no chat (fix).
 function useSendChecks(
   client: Client,
   host: string,
@@ -62,7 +62,8 @@ const STAMP = /^((?:[^\t\n]*\t){0,2})\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/gm
 // The finished checks' logs, by attempt: the panel's Checks tab opens again without a gh run for each failed one.
 const LOGS = ttlCache<Promise<{ tail: string }>>(10 * 60_000, 50)
 
-// Every check by state, failed first. A row opens its log tail (an Actions check), a failed one by itself; ↗ its page.
+// Every check by state, failed first. A row opens its log tail (an Actions check), a failed one by itself, and ↗ its
+// page; another's row opens its page.
 export function Checks({
   client,
   host,
@@ -89,7 +90,7 @@ export function Checks({
   const fail = checks.filter((c) => c.state === 'fail')
   const bulk = (
     <>
-      {fail.some((c) => c.actions) && (
+      {fail.filter((c) => c.actions).length > 1 && (
         <IconButton
           icon="refresh"
           label={t('pr.rerunAll')}
@@ -98,14 +99,14 @@ export function Checks({
       )}
       {send && fail.length > 1 && (
         <IconButton
-          icon="arrowUp"
+          icon="messageSquare"
           label={t('pr.sendAll')}
           onClick={() => send(fail)}
         />
       )}
     </>
   )
-  // a row's ↻ and ↑ (a failed one) and its time
+  // a row's ↻ and send (a failed one) and its time
   const tools = (c: PrCheck) => {
     const timing = checkTiming(c)
     return (
@@ -119,7 +120,7 @@ export function Checks({
         )}
         {c.state === 'fail' && send && (
           <IconButton
-            icon="arrowUp"
+            icon="messageSquare"
             label={t('pr.sendToAgent')}
             onClick={(e) => (e.stopPropagation(), send([c]))}
           />
@@ -166,6 +167,7 @@ export function Checks({
                 role="button"
                 tabIndex={0}
                 aria-expanded={c.actions ? o : undefined}
+                title={!c.actions && c.url ? t('pr.openCheck') : undefined}
                 onClick={() =>
                   c.actions
                     ? (setOpen((x) => ({ ...x, [c.name]: !o })), !o && load(c))
@@ -188,7 +190,7 @@ export function Checks({
                 <StateIcon s={c.state} />
                 <span className="grow trunc">{c.name}</span>
                 {tools(c)}
-                {c.url && (
+                {c.actions && c.url && (
                   <IconButton
                     icon="arrowUpRight"
                     label={t('pr.openCheck')}

@@ -10,6 +10,7 @@ import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { DiffCommit, DiffStat, WorkspaceId } from '../protocol.ts'
 import { type Changes, ChangesList, fileItems, useChanges, useDiff } from './changes.tsx'
 import ChangesView from './diff.tsx'
+import { Chip, type MenuItems } from './ui/menu.tsx'
 
 // A branch switch alone asks again: the shown diff's at names the old branch, so revert stays hidden until then.
 test('useDiff: a branch change fetches the diff again', async () => {
@@ -335,6 +336,24 @@ test("Changes: the chip offers uncommitted, the branch's commits and the chat's 
   ]
   const v = await mount(() => PATCH(), [], { chat: { id: 's1', k: 'box/s1' } }, commits)
   const chip = () => ({ props: { options: v.c().options, onChange: v.c().choose } })
+  const menu = (o = chip().props.options) =>
+    (
+      all(Chip({ value: '', options: o, onChange() {} }))
+        .find((e) => e.props.items)!
+        .props.items() as MenuItems
+    ).map((x) => x && x.label)
+  expect(menu()).toEqual([
+    'whole branch',
+    null,
+    'uncommitted',
+    null,
+    'bbbbbbb two',
+    'aaaaaaa one',
+    null,
+    's1 · turn 1',
+    's1 · turn 2',
+  ])
+  expect(menu([{ value: '', label: 'a', sep: true }])).toEqual(['a']) // never first
   expect(chip().props.options.map((o: { value: string; label: string }) => [o.value, o.label])).toEqual([
     ['', 'whole branch'],
     ['u', 'uncommitted'],
@@ -386,24 +405,17 @@ test('Changes: the chip offers the running turn and keeps it picked after the tu
   state.hosts = []
 })
 
-test("a file's menu: Discard only for a changed file, on where revertable; a deleted file opens in no editor", () => {
+test("a file's menu: Revert only for a changed file, on where revertable; a deleted file opens in no editor", () => {
   const items = (o: Partial<Parameters<typeof fileItems>[0]>) =>
-    fileItems({ path: 'a.ts', abs: '/w/a.ts', view: () => {}, editors: [], ...o }).map(
-      (x) => x && [x.label, !!x.disabled],
-    )
-  expect(items({})).toEqual([
-    ['View', false],
-    ['Open in', false],
-    ['Copy path', false],
-    ['Copy relative path', false],
-  ])
+    fileItems({ path: 'a.ts', abs: '/w/a.ts', editors: [], ...o }).map((x) => x && [x.label, !!x.disabled])
+  expect(items({})).toEqual([['Open in', false], null, ['Copy path', false], ['Copy relative path', false]])
   expect(items({ deleted: true, discard: { on: false, run: () => {} } })).toEqual([
-    ['View', false],
     ['Open in', true],
+    null,
     ['Copy path', false],
     ['Copy relative path', false],
     null,
-    ['Discard changes', true],
+    ['Revert…', true],
   ])
-  expect(items({ discard: { on: true, run: () => {} } }).at(-1)).toEqual(['Discard changes', false])
+  expect(items({ discard: { on: true, run: () => {} } }).at(-1)).toEqual(['Revert…', false])
 })
