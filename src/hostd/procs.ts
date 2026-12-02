@@ -58,16 +58,36 @@ function treeOf<R extends { pid: number; ppid: number }>(rows: R[], root: number
   return out
 }
 
+// The topmost duckdock process above hostd: on a local host serve and the app, so the own load counts them too; a
+// remote hostd's parent (sshd, systemd) is not one, and the tree stays hostd's.
+// ponytail: the app window's WebKit processes (launchd's children) stay out; only a private API ties them to the app.
+async function rootOf(rows: ProcRow[], name: (r: ProcRow) => string | Promise<string>): Promise<number> {
+  const by = new Map(rows.map((r) => [r.pid, r]))
+  let root = process.pid
+  // a pid seen leaves the map: Linux's /proc walk is not atomic, and a reused pid can close a ppid loop
+  for (let r = by.get(by.get(root)?.ppid ?? 0); r && (await name(r)).startsWith('duckdock'); r = by.get(r.ppid)) {
+    by.delete(root)
+    root = r.pid
+  }
+  return root
+}
+
+// comm is cut at 15 chars: the name is argv[0]'s basename
+const cmdName = async (r: ProcRow) =>
+  basename((await readFile(`/proc/${r.pid}/cmdline`, 'utf8').catch(() => '')).split('\0')[0] || '?')
+
 export async function sampleProcs(): Promise<ProcRow[]> {
-  if (process.platform === 'darwin') return treeOf(await darwin(), process.pid)
+  if (process.platform === 'darwin') {
+    const rows = await darwin()
+    return treeOf(rows, await rootOf(rows, (r) => r.name))
+  }
   if (performance.now() - prev.at > 5000) {
     await linux() // no recent sample: the cpu takes a short one first
     await Bun.sleep(250)
   }
-  const rows = treeOf(await linux(), process.pid)
-  // comm is cut at 15 chars: the name is argv[0]'s basename
-  for (const r of rows)
-    r.name = basename((await readFile(`/proc/${r.pid}/cmdline`, 'utf8').catch(() => '')).split('\0')[0] || '?')
+  const all = await linux(),
+    rows = treeOf(all, await rootOf(all, cmdName))
+  for (const r of rows) r.name = await cmdName(r)
   return rows
 }
 

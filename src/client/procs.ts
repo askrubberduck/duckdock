@@ -2,8 +2,8 @@ import { t } from '../i18n/index.ts'
 import type { HostProc, HostProcs, SessionId, WorkspaceId } from '../protocol.ts'
 import type { HostState } from './types.ts'
 
-// host.procs as the resources popover's rows. view: hostd's process tree, or its processes by what started them (a
-// chat's agent, a workspace script, hostd's own). sort: each level's order. closed: the folded rows' keys; a folded
+// host.procs as the resources popover's rows. view: duckdock's process tree, or its processes by what started them
+// (a chat's agent, a workspace script, duckdock's own). sort: each level's order. closed: the folded rows' keys; a folded
 // row shows its subtree's sums, an open one its own.
 export type ProcView = 'tree' | 'chats'
 export type ProcSort = 'cpu' | 'mem'
@@ -72,7 +72,7 @@ export function procRows(
   if (view === 'tree') return rows([treeNode(root, kids)], sort, closed)
   // by what started it: the topmost process with a chat or a script heads a group of its subtree; the rest is hostd's
   const groups: Node[] = []
-  const own: Node[] = [{ key: 'hostd', label: 'hostd', cpu: root.cpu, rss: root.rss, kids: [] }]
+  const own: Node[] = [{ key: 'hostd', label: root.name, cpu: root.cpu, rss: root.rss, kids: [] }]
   const walk = (x: HostProc) => {
     const n = treeNode(x, kids)
     if (x.session)
