@@ -5,7 +5,7 @@ import { asProjectId, asWorkspaceId } from '../../ids.ts'
 import type { PullRequest, Workspace } from '../../protocol.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 import { panelItems } from './panel.ts'
-import { stackItems, stackRowItems } from './pr.ts'
+import { activityItems, prPageItems, stackItems, stackRowItems } from './pr.ts'
 
 // Catches: a stack row that switches to or adds a workspace for a PR that a workspace already has. No fork case:
 // stackOf never puts a fork PR in a stack.
@@ -95,4 +95,43 @@ test("the panel head's stack menu and its ⋯", () => {
   const more = { refresh: () => void did.push('refresh'), openWork: () => void did.push('work') }
   expect(run(panelItems('DD-1', more))).toEqual(['refresh', 'work'])
   expect(run(panelItems(undefined, more))).toEqual(['refresh'])
+})
+
+// Catches: Close on a PR that is merged or closed, a filter or an order that sets another one or checks the wrong row.
+test("the PR tab's ⋯ and the activity's filter menu", () => {
+  const did: string[] = []
+  const run = (xs: MenuItems) => {
+    did.length = 0
+    for (const x of xs) x?.act?.()
+    return [...did]
+  }
+  const page = {
+    openGh: () => void did.push('gh'),
+    refresh: () => void did.push('refresh'),
+    close: () => void did.push('close'),
+  }
+  for (const [state, want] of [
+    ['open', ['gh', 'refresh', 'close']],
+    ['draft', ['gh', 'refresh', 'close']],
+    ['merged', ['gh', 'refresh']],
+    ['closed', ['gh', 'refresh']],
+  ] as const) {
+    const xs = prPageItems(state, page)
+    expect([state, run(xs)]).toEqual([state, [...want]])
+    expect(xs.filter((x) => x?.danger).length).toBe(want.length - 2)
+  }
+
+  const acts = {
+    show: (f: string) => void did.push(f),
+    order: (oldest: boolean) => void did.push(oldest ? 'oldest' : 'newest'),
+  }
+  for (const filter of ['all', 'open', 'mine'] as const)
+    for (const oldest of [false, true])
+      for (const open of [0, 2]) {
+        const xs = activityItems({ filter, open, oldest }, acts)
+        expect(run(xs)).toEqual(['all', 'open', 'mine', 'newest', 'oldest'])
+        expect(run(xs.filter((x) => x?.checked))).toEqual([filter, oldest ? 'oldest' : 'newest'])
+        expect(xs.flatMap((x) => x?.aside ?? [])).toEqual(open ? ['2'] : [])
+        expect(xs.indexOf(null)).toBe(3)
+      }
 })

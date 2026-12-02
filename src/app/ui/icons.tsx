@@ -181,6 +181,13 @@ const P = {
       <path d="M12 5v14" />
     </>
   ),
+  listFilter: (
+    <>
+      <path d="M2 5h20" />
+      <path d="M6 12h12" />
+      <path d="M9 19h6" />
+    </>
+  ),
   more: (
     <>
       <circle

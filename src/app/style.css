@@ -3101,77 +3101,19 @@ html.phone .qm-hint:not(.important) {
 .pr-box-body {
   padding: var(--sp-3);
 }
-/* the merge box: the verdict and its action, three cells under it */
+/* the verdict and its action */
 .pr-merge > .pr-line {
-  gap: var(--sp-3);
-  padding: var(--sp-3);
-}
-.pr-merge > .pr-line > b {
-  font-size: var(--text-md);
+  padding: var(--sp-1-5) var(--sp-3);
 }
 .pr-st {
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: color-mix(in srgb, currentColor 18%, transparent);
 }
 button.go {
   color: #fff;
   background: var(--gh-success-emphasis);
   border-color: transparent;
-}
-.pr-cells {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  border-top: 1px solid var(--border);
-  background: var(--surface-1);
-}
-.pr-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: var(--sp-2);
-  height: auto;
-  padding: var(--sp-2) var(--sp-3);
-  border: 0;
-  border-left: 1px solid var(--border);
-  border-radius: 0;
-  background: none;
-  text-align: left;
-}
-.pr-cell:first-child {
-  border-left: 0;
-}
-.pr-cell:hover {
-  background: var(--hover);
-}
-.pr-meter {
-  display: flex;
-  width: 100%;
-  gap: 2px;
-  height: 6px;
-  border-radius: 999px;
-  overflow: clip;
-}
-.pr-meter .ok {
-  background: var(--ok);
-}
-.pr-meter .run {
-  background: var(--warn);
-}
-.pr-meter .err {
-  background: var(--err);
-}
-.pr-meter .dim {
-  background: var(--fg-muted);
-}
-.pr-meter .none {
-  flex: 1;
-  background: repeating-linear-gradient(135deg, var(--surface-3) 0 3px, transparent 3px 6px);
 }
 /* a Markdown box: Write / Preview, the text, its buttons */
 .pr-write {
@@ -3185,6 +3127,15 @@ button.go {
 .pr-write textarea {
   min-height: 90px;
   resize: vertical;
+}
+/* one line until it has the focus or text */
+.pr-write.folded {
+  padding: 0;
+  border: 0;
+}
+.pr-write.folded textarea {
+  min-height: 0;
+  resize: none;
 }
 .pr-activity {
   display: flex;
@@ -3270,6 +3221,17 @@ button.pr-commit:hover {
 }
 .pr-box > :first-child > .pr-check,
 .pr-box-head + div > .pr-check {
+  border-top: 0;
+}
+button.pr-file,
+button.pr-commit-row {
+  justify-content: flex-start;
+  border-width: 1px 0 0;
+  background: none;
+  font-weight: inherit;
+  text-align: left;
+}
+.pr-box > button:first-child {
   border-top: 0;
 }
 .pr-chev {
