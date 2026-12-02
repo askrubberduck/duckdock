@@ -28,7 +28,8 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
 }
 
 // As factory.test: the form's hooks in OpenTUI's test renderer, its tree read without a DOM.
-test("a save on the project page leaves the local [factory] and [roles] alone: the host's Factory page owns them", async () => {
+// Regression: a save of one field dropped the run scripts' titles and the layer's permission rules, deny included.
+test("a save on the project page leaves what it has no field for alone: [factory], [roles], [permissions], a run script's title", async () => {
   setLinks({ labs: ['factory'] })
   let el: ReactNode,
     saved: unknown,
@@ -40,7 +41,12 @@ test("a save on the project page leaves the local [factory] and [roles] alone: t
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
       sub,
-      cur: { factory: { on: false, maxUsd: 5 }, roles: { qa: { agent: 'claude', brief: 'b' } } },
+      cur: {
+        factory: { on: false, maxUsd: 5 },
+        roles: { qa: { agent: 'claude', brief: 'b' } },
+        permissions: { rules: { push: { prefix: [['git'], ['push']], decision: 'deny' } } },
+        scripts: { run: { dev: { command: 'bun dev', title: 'Dev server' }, lint: { command: 'bun lint' } } },
+      },
       save: (p) => void (saved = p),
       discard() {},
       s,
@@ -63,6 +69,12 @@ test("a save on the project page leaves the local [factory] and [roles] alone: t
   await settle(r)
   find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
   expect(saved).toEqual({ scripts: { setup: 'make dev' } })
+  await act(async () => find((e) => e.props.value === 'dev').props.onChange({ target: { value: 'serve' } }))
+  await settle(r)
+  find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
+  expect(saved).toEqual({
+    scripts: { setup: 'make dev', run: { dev: null, serve: { command: 'bun dev', title: 'Dev server' } } },
+  })
   setLinks({ labs: [] })
 })
 
@@ -211,6 +223,42 @@ test("the project's writing style: a saved one, set back to the host's, saves it
   await settle(r)
   find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
   expect(saved).toMatchObject({ style: null })
+})
+
+// Regression: a two-way switch could not set false over the app layer's true.
+test("the project's auto-archive: off saves false over the app layer's on; a saved one, set back to inherit, saves its removal", async () => {
+  let el: ReactNode,
+    saved: unknown,
+    cur: Parameters<typeof LocalForm>[0]['cur'] = {}
+  function Host() {
+    const s = { busy: false, ok: false, err: null, go() {} } as never
+    el = LocalForm({
+      sub: 'git',
+      cur,
+      save: (p) => void (saved = p),
+      discard() {},
+      s,
+      host: 'local',
+      toEnv() {},
+      effective: { autoArchiveOnMerge: cur.autoArchiveOnMerge ?? true },
+    })
+    return <text>form</text>
+  }
+  const pick = async (from: string, to: string) => {
+    const r = await testRender(<Host />, { width: 20, height: 2 })
+    const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
+    await settle(r)
+    expect(find((e) => e.props.name === 'autoArchiveOnMerge').props.value).toBe(from)
+    await act(async () => find((e) => e.props.name === 'autoArchiveOnMerge').props.onChange(to))
+    await settle(r)
+    find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
+    r.renderer.destroy()
+  }
+  await pick('', 'off')
+  expect(saved).toEqual({ autoArchiveOnMerge: false })
+  cur = merge(cur, saved) as typeof cur // the layer as saved
+  await pick('off', '')
+  expect(saved).toEqual({ autoArchiveOnMerge: null })
 })
 
 // An offline host's overview stays live: Disable, Remove and Prepare go over ssh; its behaviour tab is read-only.
