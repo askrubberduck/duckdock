@@ -175,6 +175,7 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
   const cx: Ctx = Object.assign(deps, helpers)
   const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub, ...kits }
 
+  const live = new Set<string>() // its open terminals, by host and name
   const facMarks = new Map<string, string>() // by host: factory.list as last said
   // As conn.ts: each host's refusal is its own, in failed.
   const syncDock = async () => {
@@ -223,7 +224,6 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
       return r
     },
     async interactive(host, argv) {
-      if (tmuxVerb(argv) === 'has-session') return 1 // tmux gone: native reclaims
       if (argv[0] === 'sh' && argv[2]?.includes('VISUAL'))
         return Bun.spawn(argv, { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit', env: process.env }).exited // $VISUAL here, as on a host: Bun's spawn has the env as at start, not as set since
       return Bun.spawn(['sh', '-c', 'echo "[mock $0] \\$ $*"; sleep 1', host, ...argv], {
@@ -243,6 +243,7 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
         if (!done) ((done = true), exit(code))
       }
       const say = (s: string) => data(new TextEncoder().encode(s))
+      live.add(`${host} ${tmuxName(argv)}`)
       setTimeout(() => done || say(`[mock ${host}] ${tmuxName(argv)}\r\n$ `)) // after serve's answer
       return {
         input(s) {
@@ -255,6 +256,7 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
               Infinity,
               ...cx.terms.filter((y) => !(y.host === host && y.workspace === x?.workspace && y.n === x.n)),
             )
+            live.delete(`${host} ${tmuxName(argv)}`)
             return end(0)
           }
           line = ''
@@ -266,6 +268,7 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
     },
     // As serve's mock PTY: it says what it would run, then succeeds.
     async hidden(host, argv, onData) {
+      if (tmuxVerb(argv) === 'has-session') return live.has(`${host} ${argv.at(-1)}`) ? 0 : 1
       await new Promise((r) => setTimeout(r, 1000 / mockLimits.speed)) // its output after serve's answer, as a real run's
       onData(`[mock ${host}] $ ${argv.join(' ')}\n`)
       return 0

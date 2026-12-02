@@ -1,5 +1,15 @@
 import { AGENT_TRAITS } from '../agents.ts'
-import { AGENTS, type AgentKind, type HostSettings, type HostStatus } from '../protocol.ts'
+import { t } from '../i18n/index.ts'
+import {
+  AGENTS,
+  type AgentKind,
+  type HostSettings,
+  type HostStatus,
+  type Session,
+  type SessionId,
+} from '../protocol.ts'
+import { tmuxHas, tmuxNew } from '../tmux.ts'
+import type { Client } from './types.ts'
 
 // argv run with its executable's dir first in PATH when that is a path: a terminal over `ssh host cmd` has no login
 // shell's PATH, and an agent installed as a node script (nvm, bun) finds its node next to it.
@@ -98,3 +108,29 @@ export const nativeCmd = (agent: AgentKind, id: string, exe: string = AGENT_TRAI
       grok: [exe, '--resume', id],
     }[agent],
   )
+
+const nativeName = (s: SessionId) => `dd-${s}-native`
+// Releases the chat: the argv of its agent's TUI, in a terminal of its own.
+export async function nativeArgv(call: Client['call'], host: string, s: Session) {
+  const rel = await call(host, 'session.release', { session: s.id })
+  if (rel.agentSessionId) return tmuxNew(nativeName(s.id), rel.dir, nativeCmd(s.agent, rel.agentSessionId, rel.exe))
+  await call(host, 'session.reclaim', { session: s.id })
+  throw new Error(t('err.noAgentSession'))
+}
+// Its window's exit. The chat is taken back once that terminal is gone (true); a detach leaves it released, and opening it
+// again reattaches. run asks tmux, always: -1 is the connection's end, and any other code, the agent's own end, may come a
+// second late, the chat open in a new one by then.
+export async function nativeEnded(
+  call: Client['call'],
+  host: string,
+  s: SessionId,
+  code: number,
+  run: (argv: string[]) => Promise<number>,
+) {
+  const has = await run(tmuxHas(nativeName(s))).catch((e) => {
+    if (code === -1) throw e
+  })
+  if (code === -1 ? has !== 1 : has === 0) return false
+  await call(host, 'session.reclaim', { session: s })
+  return true
+}
