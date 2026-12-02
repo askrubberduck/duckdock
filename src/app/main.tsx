@@ -106,7 +106,7 @@ import {
   type DialogsModel,
 } from './menus/overlays.tsx'
 import { type Client, homes, type Overlay, type PlanPick, type Row, type SignInAsk } from './modals.tsx'
-import { hostBrowsing, lab, offHosts, type Slot, syncLoadout } from './models.tsx'
+import { hostBrowsing, lab, offHosts, type Slot, syncLoadout, terminals } from './models.tsx'
 import { ok } from './notices.ts'
 import { remoteBoot, stillPairs } from './pair.tsx'
 import type { PanelTab } from './panel.tsx'
@@ -539,8 +539,14 @@ function App({ client }: { client: Client }) {
     () => setTick((n) => n + 1),
     () => setSeen((n) => n + 1),
     ports.length,
-    useTerms(wsRow?.host.name, wsRow?.ws.id, !isRemote),
-    (name, end) => setOverlay({ k: 'confirm', text: t('term.endAsk', { name }), label: t('term.end'), act: end }),
+    useTerms(wsRow?.host.name, wsRow?.ws.id, terminals()),
+    (name, end) =>
+      setOverlay({
+        k: 'confirm',
+        text: t('term.endAsk', { name }),
+        label: t('term.end'),
+        act: () => (unfoldSide(), end()), // the question closed a phone's pane
+      }),
   )
   const shown = useRef(false)
   useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [panel, dock.tab])
@@ -548,7 +554,12 @@ function App({ client }: { client: Client }) {
   const unfoldSide = () => (tablet || phone ? drawers.showRight() : setUnfold(true))
   const showRun = () => (unfoldSide(), dock.show('run'))
   // a panel tab asked for from outside the column (sidebar badges, All changes) shows the column too
-  const showPanel = (x: PanelTab) => (setPanel(x), unfoldSide(), setPrefs({ sideOpen: true }))
+  const showPanel = (x: PanelTab) => {
+    if (phone && typeof dock.tab === 'number') dock.show('terms') // it covers the panel there
+    setPanel(x)
+    unfoldSide()
+    setPrefs({ sideOpen: true })
+  }
   const defScript = scripts.find((s) => s.default) ?? scripts[0]
 
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name)
@@ -883,7 +894,7 @@ function App({ client }: { client: Client }) {
     deleteGroup,
     archiveWs,
     restoreWs,
-    dock,
+    dock: { add: (at) => (unfoldSide(), dock.add(at)) },
     setCompose,
     pickWs,
     showChanges,

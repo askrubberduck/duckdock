@@ -282,7 +282,7 @@ const say = (s: RemoteStatus) =>
   )
 
 const USAGE =
-  'usage: duckdock remote pair [name] | devices | revoke <id> | log [id] | enable | disable | status  [--json]'
+  'usage: duckdock remote pair [name] | devices | revoke <id> | terminal <id> on|off | log [id] | enable | disable | status  [--json]'
 const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : 'never')
 
 export async function main(argv: string[]) {
@@ -306,13 +306,21 @@ export async function main(argv: string[]) {
       return out(list, () => {
         if (!list.length) return console.log('no paired devices')
         for (const x of list)
-          console.log(`${x.id}  ${x.name}  ${x.login}  paired ${when(x.created)}  last seen ${when(x.seen)}`)
+          console.log(
+            `${x.id}  ${x.name}  ${x.login}  paired ${when(x.created)}  last seen ${when(x.seen)}${x.term ? '  terminals on' : ''}`,
+          )
       })
     }
     case 'revoke': {
       if (!rest[0]) break
       if (!openDevices().revoke(rest[0])) return void (console.error(`no device ${rest[0]}`), (process.exitCode = 1))
       return out({}, () => console.log(`revoked ${rest[0]}: its sockets close now`))
+    }
+    case 'terminal': {
+      const [id, v] = rest
+      if (!id || (v !== 'on' && v !== 'off')) break
+      if (!openDevices().setTerm(id, v === 'on')) return void (console.error(`no device ${id}`), (process.exitCode = 1))
+      return out({}, () => console.log(v === 'on' ? `${id} may open terminals` : `${id} may open no terminal`))
     }
     case 'log': {
       for (const a of openDevices().actions(50, rest[0]).reverse())

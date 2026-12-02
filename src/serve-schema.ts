@@ -167,9 +167,11 @@ const request = z.discriminatedUnion(
     req('state.lost', { lost: int }),
     // serve --remote's paired devices (devices.ts), on serve's machine; denied to a device: a device pairs or revokes none.
     // pair: a new code, replacing any pending one (Issued); list: Device[]; revoke: {}, its sockets close within 250 ms.
+    // term: whether it may open terminals, {}; off closes its open ones within 250 ms.
     req('devices.pair', { name: str }),
     req('devices.list', {}),
     req('devices.revoke', { device: str }),
+    req('devices.term', { device: str, on: bool }),
     // The dock's hub (client/hub.ts), over serve's ssh; denied to a device. check: whether each other host can be a member of
     // hub, {members: {name, ok, why?}[]}; set: hub (null: none), {} once set up, else an error naming the members left out.
     req('hub.check', { hub: str }),

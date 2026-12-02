@@ -15,7 +15,7 @@ import { cli } from './tsnode.ts'
 export const CODE_MS = 5 * 60_000
 export const JOURNAL = { ms: 90 * 24 * 3600_000, rows: 10_000 }
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // no 0/O, 1/I/L
-// push: it has a Web Push subscription (push.ts).
+// push: it has a Web Push subscription (push.ts). term: it may open terminals (off until set on the Mac).
 export interface Device {
   id: string
   name: string
@@ -23,6 +23,7 @@ export interface Device {
   created: number
   seen: number | null
   push: boolean
+  term: boolean
 }
 export interface PushSub {
   device: string
@@ -33,10 +34,15 @@ export interface PushSub {
 }
 const DEVICE = `
   SELECT id, name, login, created, seen,
-    EXISTS (SELECT 1 FROM push WHERE push.device = devices.id) AS push
+    EXISTS (SELECT 1 FROM push WHERE push.device = devices.id) AS push,
+    EXISTS (SELECT 1 FROM terminals WHERE terminals.device = devices.id) AS term
   FROM devices
 `
-const asDevice = (d: Omit<Device, 'push'> & { push: number }): Device => ({ ...d, push: !!d.push })
+const asDevice = (d: Omit<Device, 'push' | 'term'> & { push: number; term: number }): Device => ({
+  ...d,
+  push: !!d.push,
+  term: !!d.term,
+})
 // The params a journal row keeps: ids and modes, never a message's text, an image or a secret.
 const KEPT = [
   'host',
@@ -103,6 +109,7 @@ export function openDevices(dir = dirname(PREFS)) {
         lang TEXT NOT NULL
       )
     `)
+    db.run('CREATE TABLE IF NOT EXISTS terminals (device TEXT PRIMARY KEY)')
   }).immediate()
 
   return {
@@ -144,9 +151,21 @@ export function openDevices(dir = dirname(PREFS)) {
         .transaction(
           () => (
             db.run('DELETE FROM push WHERE device = ?', [id]),
+            db.run('DELETE FROM terminals WHERE device = ?', [id]),
             db.run('DELETE FROM devices WHERE id = ?', [id]).changes > 0
           ),
         )
+        .immediate(),
+    term: (id: string) => !!db.query('SELECT 1 FROM terminals WHERE device = ?').get(id),
+    // false: no such device
+    setTerm: (id: string, on: boolean) =>
+      db
+        .transaction(() => {
+          if (!db.query('SELECT 1 FROM devices WHERE id = ?').get(id)) return false
+          if (on) db.run('INSERT OR IGNORE INTO terminals VALUES (?)', [id])
+          else db.run('DELETE FROM terminals WHERE device = ?', [id])
+          return true
+        })
         .immediate(),
     // A device's one subscription, replacing its earlier one; none for a device that is gone.
     subscribe: (s: PushSub) =>

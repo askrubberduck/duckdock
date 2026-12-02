@@ -346,6 +346,16 @@ export function panel(
         d.close()
       }
     },
+    setTerm: async (id: string, v: boolean) => {
+      if (!/^[0-9a-f]{1,64}$/.test(id)) throw new Error(`no device ${id}`)
+      if (at() !== 'local') return void (await on(at(), `terminal ${id} ${v ? 'on' : 'off'}`))
+      const d = openDevices()
+      try {
+        if (!d.setTerm(id, v)) throw new Error(`no device ${id}`)
+      } finally {
+        d.close()
+      }
+    },
     move(to: string, log: (s: string) => void = () => {}, hub?: Hub): Promise<Moved> {
       const next = queue.then(() => locked(() => moveOnce(to, log, hub)))
       queue = next.catch(() => {})

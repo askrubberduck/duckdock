@@ -12,8 +12,10 @@ import { item } from '../client/lane-fixture.ts'
 import type { HostState } from '../client/types.ts'
 import { createWsClient } from '../client/ws.ts'
 import { setLang, t } from '../i18n/index.ts'
+import { asWorkspaceId } from '../ids.ts'
 import type { Result } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
+import { termName, tmuxKill, tmuxNew } from '../tmux.ts'
 import { CODE_MS, openDevices, whyNotServed } from './devices.ts'
 import { needsNow } from './push.ts'
 import { MAIN, spawnServe } from './serve-fixture.ts'
@@ -271,6 +273,69 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   expect(log.some((a) => a.op === 'vault.get' && a.refused)).toBe(true)
   expect(log.some((a) => a.op === 'project.list' && !a.refused)).toBe(true)
   expect(JSON.stringify(log)).not.toContain('very secret')
+})
+
+// A terminal is a shell on the hosts: off until the Mac allows it, then a known workspace's alone, and gone as it is
+// taken back.
+test('terminals: refused until allowed; only a workspace terminal, its argv rebuilt; taken back, they close', async () => {
+  const { token, device } = await paired('term-phone')
+  const c = await connect(token)
+  const other = await connect((await paired('no-term')).token)
+  const bytes: Buffer[] = []
+  c.ws.binaryType = 'arraybuffer'
+  const json = c.ws.onmessage!.bind(c.ws)
+  c.ws.onmessage = (e) => (typeof e.data === 'string' ? json(e) : bytes.push(Buffer.from(e.data as ArrayBuffer)))
+  const hosts = (await until(() => c.frames.find((f) => f.type === 'hosts'))).hosts as HostState[]
+  const w = hosts[0]!.workspaces[0]!
+  const loadouts = () => c.frames.filter((f) => f.type === 'loadout').map((f) => f.term)
+  const open = (x: typeof c, argv: string[], extra: object = {}) =>
+    x.rpc({ op: 'pty.open', host: hosts[0]!.name, argv, cols: 40, rows: 20, ...extra })
+  const good = tmuxNew(termName(w.id, 1), '/elsewhere', ['rm', '-rf', '/'])
+  const kill = { op: 'call', host: hosts[0]!.name, method: 'term.kill', params: { workspace: w.id, n: 1 } }
+  expect((await open(c, good)).error).toStartWith('refused:')
+  expect((await c.rpc(kill)).error).toStartWith('refused:')
+  await until(() => loadouts().at(-1) === false)
+
+  expect(devices.setTerm(device, true)).toBe(true)
+  await until(() => loadouts().at(-1) === true)
+  const { pty } = (await open(c, good)).result
+  for (const argv of [
+    ['sh'],
+    ['tmux', '-L', 'duckdock', 'kill-server'],
+    tmuxKill(termName(w.id, 1)),
+    tmuxNew(termName(asWorkspaceId('nope'), 1), w.dir),
+    tmuxNew(`dd-${w.id}-native`, w.dir),
+    ['tmux', '-L', 'duckdock', 'start'],
+  ])
+    expect((await open(c, argv)).error).toStartWith('refused:')
+  for (const extra of [{ relay: true }, { hidden: true }])
+    expect((await open(c, good, extra)).error).toStartWith('refused:')
+  expect((await c.rpc({ ...kill, method: 'session.shell' })).error).toStartWith('refused:')
+  expect((await open(other, good)).error).toStartWith('refused:') // its own permission
+  expect((await c.rpc(kill)).error ?? '').not.toStartWith('refused:')
+  const input = (x: typeof c, data: string) => x.ws.send(JSON.stringify({ op: 'pty.input', pty, data }))
+  input(other, 'theirs')
+  await until(() => other.frames.some((f) => f.type === 'refused' && f.op === 'pty.input'))
+  input(c, 'top secret typing')
+  await until(() => bytes.length)
+  expect(bytes.map((b) => b.subarray(4).toString())).toEqual(['top secret typing'])
+  expect(bytes[0]!.readUInt32BE(0)).toBe(pty)
+  const log = devices.actions(100, device)
+  expect(log.find((a) => a.op === 'pty.open' && !a.refused)!.params).toBe(
+    JSON.stringify({ host: hosts[0]!.name, workspace: w.id, id: 1 }),
+  )
+  expect(log.some((a) => a.op === 'pty.input')).toBe(false)
+  expect(JSON.stringify(log)).not.toContain('secret typing')
+
+  devices.setTerm(device, false)
+  await until(() => c.frames.some((f) => f.type === 'pty.exit' && f.pty === pty))
+  await until(() => loadouts().at(-1) === false)
+  expect(devices.actions(100, device).some((a) => a.op === 'pty.close')).toBe(false)
+  expect((await open(c, good)).error).toStartWith('refused:')
+  devices.setTerm(device, true)
+  devices.revoke(device)
+  expect(devices.term(device)).toBe(false)
+  expect(devices.setTerm(device, true)).toBe(false)
 })
 
 test('tickets from a paired device: comment, move, create, params checked and journaled by key and status; no tracker relay', async () => {

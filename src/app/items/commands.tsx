@@ -19,7 +19,7 @@ import type { WsRow } from '../hooks/use-workspace.ts'
 import { SHIFT } from '../keys.ts'
 import type { AddProject, OpenFactory, OpenSettings, ShowChanges } from '../main.tsx'
 import { run, type Row, type Overlay, type PlanPick } from '../modals.tsx'
-import { lab } from '../models.tsx'
+import { lab, terminals } from '../models.tsx'
 import { prefs, setPrefs, stepZoom } from '../prefs.ts'
 import { shelf } from '../shared.ts'
 import { isRemote, tauri } from '../tauri.ts'
@@ -191,7 +191,13 @@ export const commandItems = (
       off: !wsRow,
     },
     { id: 'native', key: 'o', label: t('cmd.native'), run: () => run(native()), off: !cur },
-    { id: 'shell', key: 't', label: t('cmd.shell'), run: () => dock.add(), off: !wsRow },
+    {
+      id: 'shell',
+      key: 't',
+      label: t('cmd.shell'),
+      run: () => (unfoldSide(), dock.add()),
+      off: !wsRow || !terminals(),
+    },
     {
       id: 'run',
       key: 'r',
@@ -388,8 +394,8 @@ export const commandItems = (
     { id: 'effort', key: '?', label: t('cmd.cycleEffort'), run: cycleEffort, off: !wsRow || (!composing && !cur) },
   ])
 
-// On a paired device (serve --remote, REMOTE_DENIED) what it may not do is never offered: a terminal and the agent's own
+// On a paired device (serve --remote, REMOTE_DENIED) what it may not do is never offered: the agent's own
 // CLI in one, the Mac's editor, hosts, Labs and its own update.
-const REMOTE_OFF = new Set(['editor', 'native', 'shell', 'addHost', 'labs', 'checkUpdate'])
+const REMOTE_OFF = new Set(['editor', 'native', 'addHost', 'labs', 'checkUpdate'])
 
 const remoteCut = (cs: Cmd[]) => (isRemote ? cs.map((c) => (REMOTE_OFF.has(c.id) ? { ...c, off: true } : c)) : cs)

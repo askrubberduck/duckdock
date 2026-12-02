@@ -6,12 +6,12 @@ import type { ServerWebSocket, Subprocess } from 'bun'
 import { archiveRunner } from '../client/archive-run.ts'
 import { hostBrowse } from '../client/browse.ts'
 import { clipAtts } from '../client/clip-files.ts'
-import { BRIDGE_ALIVE, terminalArgv } from '../client/conn.ts'
+import { terminalArgv } from '../client/conn.ts'
 import { check, deploy, keyLogin, newKey, setSshHost, sshHost, sshHosts, sshKeys, trustKey } from '../client/deploy.ts'
 import { hostForward, hostUnforward } from '../client/forward.ts'
 import { endLogins, loginLog } from '../client/held.ts'
 import { hostLogin, type Relay } from '../client/hostlogin.ts'
-import { addAlias, readHosts, remoteBin, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
+import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
 import { checkMembers, hubIn, membersOf, moveHub } from '../client/hub.ts'
 import { upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
@@ -32,7 +32,6 @@ import {
   writeLinks,
   writeLoadout,
 } from '../client/prefs.ts'
-import { routeOf } from '../client/route.ts'
 import { pollSelfUpdate } from '../client/self-update.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { SelfUpdate } from '../client/types.ts'
@@ -59,7 +58,7 @@ import {
 } from './handlers.ts'
 import { panel } from './panel.ts'
 import { prepArgv, setupKitFiles, tailnetName } from './prep.ts'
-import { hostdWire, openTerm, type ServeTerm } from './terms.ts'
+import { pageTerm, type ServeTerm } from './terms.ts'
 import { errorFrame, type FromServe, ptyFrame, type ToServe } from './wire.ts'
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
@@ -220,7 +219,6 @@ export async function main() {
   }
   const PTY_MAX = BACKPRESSURE / 4 // a page's queue past which a PTY's output ends that PTY (pty.open's out)
   const terms = new Map<number, ServeTerm>() // the pages' duckdock terminals, by pty id
-  const TERM_MAX = BACKPRESSURE / 64 // a page's queue past which its terminals wait (terms.ts room)
   const closePtys = (ws: Sock) => {
     for (const id of ws.data.ptys) {
       terms.get(id)?.close()
@@ -411,24 +409,7 @@ export async function main() {
             by.data.ptys.delete(id)
             if (terms.delete(id)) to(by, { type: 'pty.exit', pty: id, code, ...(why && { why }) })
           }
-          const term = openTerm({
-            ...m,
-            ...(m.host !== 'local'
-              && !routeOf(m.host).shell && {
-                wire: hostdWire(
-                  routeOf(m.host).bridge(m.host, remoteBin(m.host), BRIDGE_ALIVE),
-                  m.argv,
-                  async () => (await client.call(m.host, 'host.terms', {})).terms,
-                ),
-              }),
-            by: me,
-            env: localeOf(m.host),
-            data: (b) => sendFrame(by, ptyFrame(id, b)),
-            size: (cols, rows, who) =>
-              to(by, { type: 'pty.size', pty: id, cols, rows, ...(who && who !== me && { by: who }) }),
-            exit: end,
-            room: () => by.getBufferedAmount() <= TERM_MAX,
-          })
+          const term = pageTerm(client, by, id, { ...m, by: me }, end)
           terms.set(id, term)
           by.data.ptys.add(id)
           if (!pages.has(by)) closePtys(by) // its page went while it opened
@@ -577,6 +558,9 @@ export async function main() {
         return remotePanel.list()
       case 'devices.revoke':
         await remotePanel.revoke(m.device)
+        return {}
+      case 'devices.term':
+        await remotePanel.setTerm(m.device, m.on)
         return {}
       case 'remote.status':
         return remotePanel.status()

@@ -188,6 +188,7 @@ const TERMS: Record<PageK, () => string[]> = {
     t('devices.add'),
     t('devices.paired'),
     t('devices.revoke'),
+    t('devices.term'),
   ],
   agents: () => [
     AGENTS.join(' '),

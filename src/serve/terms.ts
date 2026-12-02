@@ -1,11 +1,19 @@
 // A page's duckdock terminal: tmux's control mode (term-control.ts) over ssh or here. The page gets raw output and draws
 // it itself; a page that does not keep up is not read for, so tmux pauses the terminal's output and then sends its
 // screen anew.
-import { terminalArgv } from '../client/conn.ts'
+import type { ServerWebSocket } from 'bun'
+
+import { BRIDGE_ALIVE, terminalArgv } from '../client/conn.ts'
+import { remoteBin } from '../client/hosts.ts'
+import { routeOf } from '../client/route.ts'
+import type { Client } from '../client/types.ts'
 import { exitOf } from '../hostd/proc.ts'
 import type { WorkspaceTerm } from '../protocol.ts'
 import { termControl, typed } from '../term-control.ts'
 import { termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
+import { localeOf } from './env.ts'
+import { sendFrame, TERM_MAX } from './handlers.ts'
+import { type FromServe, ptyFrame } from './wire.ts'
 
 export type ServeTerm = ReturnType<typeof openTerm>
 
@@ -32,10 +40,18 @@ const spawnWire = (argv: string[], env?: Record<string, string | undefined>) => 
   }
 }
 
+// A panel that systemd runs (remote-cli.ts unit) takes what it started with it as it stops: a tmux server started there
+// goes to a scope of its own, or a restart of the panel ends every terminal of the host.
+const scoped = (argv: string[]) =>
+  process.platform === 'linux' && process.env.INVOCATION_ID && Bun.which('systemd-run')
+    ? ['systemd-run', '--user', '--scope', '--quiet', '--collect', ...argv]
+    : argv
+
 // tmux itself, over ssh or here.
 function sshWire(host: string, argv: string[], env: Record<string, string | undefined>): Wire {
+  const run = terminalArgv(host, tmuxControl(argv), false)
   return {
-    ...spawnWire(terminalArgv(host, tmuxControl(argv), false), env),
+    ...spawnWire(host === 'local' ? scoped(run) : run, env),
     async ends() {
       const has = terminalArgv(host, tmuxHas(tmuxName(argv)), false)
       const code = await exitOf(Bun.spawn(has, { env, stdout: 'ignore', stderr: 'ignore' }))
@@ -172,4 +188,43 @@ export function openTerm(o: {
     },
     close: () => exit(-1),
   }
+}
+
+// A page's terminal pty: its output and size as frames to that page; end: once, as it exits.
+export function pageTerm(
+  client: Pick<Client, 'call'>,
+  ws: ServerWebSocket<unknown>,
+  pty: number,
+  o: { host: string; argv: string[]; cols: number; rows: number; by: string },
+  end: (code: number, why?: string) => void,
+) {
+  const { host, argv, by } = o
+  const route = host === 'local' ? undefined : routeOf(host)
+  const size = (cols: number, rows: number, who: string) =>
+    sendFrame(
+      ws,
+      JSON.stringify({
+        type: 'pty.size',
+        pty,
+        cols,
+        rows,
+        ...(who && who !== by && { by: who }),
+      } satisfies FromServe),
+    )
+  return openTerm({
+    ...o,
+    ...(route
+      && !route.shell && {
+        wire: hostdWire(
+          route.bridge(host, remoteBin(host), BRIDGE_ALIVE),
+          argv,
+          async () => (await client.call(host, 'host.terms', {})).terms,
+        ),
+      }),
+    env: localeOf(host),
+    data: (b) => sendFrame(ws, ptyFrame(pty, b)),
+    size,
+    exit: end,
+    room: () => ws.getBufferedAmount() <= TERM_MAX,
+  })
 }

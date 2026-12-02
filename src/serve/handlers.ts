@@ -52,6 +52,7 @@ export function backend(log?: (s: string) => void) {
 // this much; a state snapshot in chunks if memory ever matters. A queue past it already as a page connects (a snapshot
 // over 256 MB) would loop: cut, reconnect, the same queue. DUCKDOCK_TEST_BACKPRESSURE: tests' smaller one.
 export const BACKPRESSURE = Number(process.env.DUCKDOCK_TEST_BACKPRESSURE) || 256 << 20
+export const TERM_MAX = BACKPRESSURE / 64 // a page's queue past which its terminals wait (terms.ts room)
 export function sendFrame(
   ws: Pick<ServerWebSocket<unknown>, 'readyState' | 'send' | 'terminate'>,
   s: string | Uint8Array,

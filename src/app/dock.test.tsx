@@ -5,15 +5,18 @@ import { act, isValidElement, type ReactElement, type ReactNode, useState } from
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { scope } from '../client/scope.ts'
+import type { ClientUpdate } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { HostError, type Workspace, type WorkspaceTerm } from '../protocol.ts'
 import { tmuxNew } from '../tmux.ts'
 import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, Side, useDock, useScripts } from './dock.tsx'
+import { syncLoadout } from './models.tsx'
 import { Panel } from './panel.tsx'
 import { Activity } from './pr-activity.tsx'
 import { prefs, setPrefs } from './prefs.ts'
-import { LogView } from './term.tsx'
+import { asRemote } from './tauri.ts'
+import { LogView, Term } from './term.tsx'
 import { Tab } from './ui/ui.tsx'
 
 // The dock's state runs in OpenTUI's test renderer (its hook is renderer-agnostic); Dock itself is a plain function of
@@ -479,4 +482,44 @@ test('a run script that ran 10 s or more notifies as it ends, unless stopped, se
   setPrefs({ notify: { ...prefs().notify, script: false } })
   expect(scriptDone(u, 'dev')).toBeNull()
   setPrefs({ notify: { ...prefs().notify, script: true } })
+})
+
+test('a paired phone: no terminal until the Mac allows it; then a list, one over the pane, and the list again as it ends', async () => {
+  let emit = (_: ClientUpdate) => {}
+  const stop = syncLoadout({ on: (fn) => ((emit = fn), () => true), setLoadout: async () => {} })
+  const allow = (term: boolean) => act(async () => emit({ type: 'loadout', term }))
+  asRemote(true)
+  const wide = (globalThis as any).innerWidth
+  ;(globalThis as any).innerWidth = 390
+  const m = await mount(w1)
+  const phone = () => all(Dock({ client, d: m.d, host: w1.host, ws: ws(w1), tick: 0, phone: true }))
+  const add = () => phone().some((e) => e.props.label === t('dock.newTerm'))
+  const term = () => phone().some((e) => e.type === Term)
+  const listed = () => phone().some((e) => e.type === Tab && String(e.props.children).includes(t('dock.terms')))
+  try {
+    await m.list([{ workspace: w1.id, n: 1, name: 'zsh', busy: false }])
+    const tid = m.d.mine[0]!.tid
+    await act(async () => m.d.show(tid))
+    await m.frame()
+    expect([add(), listed(), term()]).toEqual([false, false, false])
+    await allow(true)
+    expect([add(), listed(), term()]).toEqual([true, true, true])
+    await act(async () => m.d.show('terms'))
+    await m.frame()
+    const row = phone().find((e) => e.props.className === 'script-head')!
+    expect(all(row).find((e) => e.props.className === 'title trunc')!.props.children).toBe('zsh')
+    await act(async () => row.props.onClick())
+    await m.frame()
+    expect(m.d.tab).toBe(tid)
+    await act(async () => m.d.close(m.d.mine[0]!, true)) // its shell ended
+    await m.frame()
+    expect(m.d.tab).toBe('terms')
+    await allow(false)
+    expect(term()).toBe(false)
+  } finally {
+    ;(globalThis as any).innerWidth = wide
+    asRemote(false)
+    stop()
+    m.done()
+  }
 })

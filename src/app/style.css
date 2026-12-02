@@ -9071,6 +9071,11 @@ html.phone .app.pane-side .panel + .dock {
   height: auto !important;
   max-height: none;
 }
+/* a terminal has the whole pane, its name in the head */
+html.phone aside.right.term-full > .panel,
+html.phone aside.right.term-full > .dock > .bar {
+  display: none;
+}
 html.phone .app.pane-side .panel + .dock.min {
   flex: none;
 }

@@ -5,7 +5,8 @@
 // one page origin; then it may do all but REMOTE_DENIED_OPS / REMOTE_DENIED. Every socket of a device is served; a revoked
 // device's are closed, as is one with no pong for ALIVE.deadMs.
 // Intended: a phone is a control panel, as the app (the human, 2026-11-25): it pairs no device, touches nothing of the
-// Mac's own, takes no dock client's role, reads no secret value and opens no terminal.
+// Mac's own, takes no dock client's role, reads no secret value. A terminal only with the device's permission, off until
+// the Mac sets it (devices.ts term), and only a known workspace's: its argv is built here, never the device's.
 // Trust limits, accepted (docs/remote.md): on this machine Tailscale-User-Login and Origin prove nothing, since any
 // local process can reach 127.0.0.1 and send both. A process of this user, an agent included, can write remote.db
 // (devices.ts) and act as a paired device: the same limit hostd/peer.ts admits. Another local user can likewise burn
@@ -29,6 +30,7 @@ import { lifetime } from '../lifetime.ts'
 import { ALIVE, type Method, REMOTE_DENIED, VERSION } from '../protocol.ts'
 import { requestOp } from '../serve-schema.ts'
 import { patchTrackers, trackersView } from '../tickets.ts'
+import { termName, termOf, tmuxAttach, tmuxName, tmuxNew, tmuxVerb } from '../tmux.ts'
 import { node, openDevices, proxies, whyNotServed } from './devices.ts'
 import {
   applyState,
@@ -44,14 +46,17 @@ import {
 } from './handlers.ts'
 import { chatPush, deliver, needsNow, needsPush, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT, nodeWhy } from './remote-cli.ts'
+import { pageTerm, type ServeTerm } from './terms.ts'
 import { cliAsync, sock, startNode, stateOf, tailscaledFor } from './tsnode.ts'
 import {
   errorFrame,
   type FromServe,
   PROTOCOL,
+  ptyFrame,
   Refused,
   refusal,
   REMOTE_DENIED_OPS,
+  REMOTE_TERM,
   REVOKED,
   type ToServe,
 } from './wire.ts'
@@ -182,7 +187,13 @@ export async function main() {
   const deny = () => new Response('forbidden', { status: 403, headers })
 
   // silence: ALIVE.deadMs without its pong: closed; each pong restarts it
-  type Sock = ServerWebSocket<{ device: string; silence?: Timer }>
+  type Sock = ServerWebSocket<{
+    device: string
+    name: string
+    term: boolean // as its page was last told
+    ptys: Map<number, Pick<ServeTerm, 'input' | 'resize' | 'close'>>
+    silence?: Timer
+  }>
   const socks = new Set<Sock>()
   const sent = new Map<Sock, Snapshot>() // what that socket's state was built from
   const each = (fn: (ws: Sock) => void) => socks.forEach(fn)
@@ -194,7 +205,7 @@ export async function main() {
 
   let seq = 0 // the last host-state frame's (wire.ts)
   life.add(client.on((u) => u.type !== 'ptyExit' && all(u.type === 'hosts' ? hostsFrame(client, u, ++seq) : u)))
-  const loadout = (ws: Sock) => send(ws, loadoutMsg())
+  const loadout = (ws: Sock) => send(ws, { ...loadoutMsg(), term: ws.data.term })
   life.add(watchLoadout(() => each(loadout)))
 
   // A device gets the drafts (shared: one started on the Mac is finished on the phone), the seen marks and the shelf;
@@ -222,9 +233,36 @@ export async function main() {
   life.add(store.watch((s) => each((ws) => sent.has(ws) && stateTo(ws, s))))
 
   // Revoked (`duckdock remote revoke`, another process): its sockets close now, not at their next message.
-  life.every(250, () => each((ws) => !devices.valid(ws.data.device) && ws.close(REVOKED.code, REVOKED.reason)), {
-    unref: true,
-  })
+  // So with its terminals turned off: each look closes them, one opened between an on and an off too. Closed before its
+  // page is told: it would close them itself, and be refused.
+  const watch = (ws: Sock) => {
+    const { device, ptys } = ws.data
+    if (!devices.valid(device)) return ws.close(REVOKED.code, REVOKED.reason)
+    const term = devices.term(device)
+    if (!term) ptys.forEach((t) => t.close())
+    if (term === ws.data.term) return
+    ws.data.term = term
+    loadout(ws)
+  }
+  life.every(250, () => each(watch), { unref: true })
+  // what: an op or a call's method
+  const denied = (set: ReadonlySet<string>, what: string, device: string) =>
+    set.has(what) && !(REMOTE_TERM.has(what) && devices.term(device))
+  let ptyId = 0
+  // The terminal its argv names, of a workspace known here: the rest of that argv is not looked at.
+  const termAt = (m: { host: string; argv: string[] }) => {
+    const verb = tmuxVerb(m.argv)
+    const x = verb === 'new' || verb === 'attach' ? termOf(tmuxName(m.argv)) : undefined
+    const w =
+      x
+      && client
+        .hosts()
+        .find((h) => h.name === m.host)
+        ?.workspaces.find((y) => y.id === x.workspace)
+    if (!x || !w || !Number.isSafeInteger(x.n)) return
+    const fresh = tmuxNew(termName(w.id, x.n), w.dir)
+    return { workspace: w.id, n: x.n, argv: verb === 'new' ? fresh : tmuxAttach(fresh)! }
+  }
   const seenAt = new Map<string, number>()
   const seen = (device: string) => {
     const now = Date.now()
@@ -255,11 +293,12 @@ export async function main() {
   )
 
   async function handle(m: Extract<ToServe, { id: number }>, ws: Sock): Promise<unknown> {
-    if (REMOTE_DENIED_OPS.has(m.op)) throw refused(m.op)
+    if (denied(REMOTE_DENIED_OPS, m.op, ws.data.device)) throw refused(m.op)
     const log = (text: string) => send(ws, { type: 'log', text })
     switch (m.op) {
       case 'call':
-        if (REMOTE_DENIED.has(m.method as Method) || routed(m.method, m.params)) throw refused(String(m.method))
+        if (denied(REMOTE_DENIED, m.method, ws.data.device) || routed(m.method, m.params))
+          throw refused(String(m.method))
         known(client, m.host)
         return client.call(m.host, m.method as Method, m.params as never)
       case 'host.reconnect':
@@ -316,6 +355,25 @@ export async function main() {
         return ticketOp(tickets, m)
       case 'state.apply':
         return applyState(store, m, (s) => stateTo(ws, s))
+      case 'pty.open': {
+        const x = !m.relay && !m.hidden && termAt(m)
+        if (!x) throw refused(m.op)
+        const { ptys, name } = ws.data,
+          id = ++ptyId
+        const end = (code: number, why?: string) =>
+          void (ptys.delete(id) && send(ws, { type: 'pty.exit', pty: id, code, ...(why && { why }) }))
+        const o = { host: m.host, argv: x.argv, cols: m.cols, rows: m.rows, by: name.replace(/\p{C}/gu, '') }
+        // the mock's hosts are made up: an echo
+        const term = process.env.DUCKDOCK_MOCK
+          ? {
+              input: (s: string) => sendFrame(ws, ptyFrame(id, Buffer.from(s))),
+              resize: () => {},
+              close: () => end(-1),
+            }
+          : pageTerm(client, ws, id, o, end)
+        ptys.set(id, term)
+        return { pty: id }
+      }
       case 'push.key':
         return { key: vapid().pub }
       case 'push.subscribe': {
@@ -362,7 +420,10 @@ export async function main() {
         const [proto, token] = (req.headers.get('sec-websocket-protocol') ?? '').split(',').map((s) => s.trim())
         const d = proto === PROTOCOL && token ? devices.byToken(token) : undefined
         if (!d || d.login !== login) return deny()
-        return srv.upgrade(req, { data: { device: d.id }, headers: { 'Sec-WebSocket-Protocol': PROTOCOL } })
+        return srv.upgrade(req, {
+          data: { device: d.id, name: d.name, term: d.term, ptys: new Map() },
+          headers: { 'Sec-WebSocket-Protocol': PROTOCOL },
+        })
           ? undefined
           : deny()
       }
@@ -430,6 +491,7 @@ export async function main() {
       close(ws) {
         sent.delete(ws)
         socks.delete(ws)
+        ws.data.ptys.forEach((t) => t.close())
         clearTimeout(ws.data.silence)
       },
       async message(ws, raw) {
@@ -438,7 +500,7 @@ export async function main() {
         const f = readFrame(raw)
         if (!f) return
         seen(device)
-        // pty.input/resize/close (or anything else without an id): no pty here. Refused aloud, journaled without its data.
+        // pty.input/resize/close without the permission: refused aloud, journaled without its data. With it, never journaled.
         const refuse = (op: string) => {
           devices.log(device, op, {}, true)
           send(ws, { type: 'refused', op, error: refusal(op) })
@@ -455,7 +517,16 @@ export async function main() {
           return sendFrame(ws, JSON.stringify(errorFrame(f.id, no ? refused(what) : f.error)))
         }
         const { m } = f
-        if (!('id' in m)) return m.op === 'pong' ? void ws.data.silence?.refresh() : refuse(m.op)
+        if (!('id' in m)) {
+          if (m.op === 'pong') return void ws.data.silence?.refresh()
+          if (m.op === 'ssh.host.check.cancel' || denied(REMOTE_DENIED_OPS, m.op, device)) return refuse(m.op)
+          const term = ws.data.ptys.get(m.pty) // none: it ended meanwhile
+          return m.op === 'pty.input'
+            ? term?.input(m.data)
+            : m.op === 'pty.resize'
+              ? term?.resize(m.cols, m.rows)
+              : term?.close()
+        }
         const r: FromServe = await handle(m, ws).then(
           (result) => ({ id: m.id, result }),
           (e) => errorFrame(m.id, e),
@@ -464,14 +535,20 @@ export async function main() {
         const got = 'result' in r ? (r.result as { key?: unknown; state?: unknown }) : undefined
         const logged =
           m.op === 'call'
-            ? { host: m.host, ...(m.params as object) }
+            ? {
+                host: m.host,
+                ...(m.params as object),
+                ...(m.method === 'term.kill' && { id: (m.params as { n?: unknown }).n }),
+              }
             : m.op === 'ticket.move'
               ? { key: m.key, status: got?.state }
-              : m.op === 'ticket.create'
-                ? { key: got?.key }
-                : m.op === 'ticket.comment'
-                  ? { key: m.key }
-                  : m
+              : m.op === 'pty.open'
+                ? { host: m.host, workspace: termAt(m)?.workspace, id: termAt(m)?.n }
+                : m.op === 'ticket.create'
+                  ? { key: got?.key }
+                  : m.op === 'ticket.comment'
+                    ? { key: m.key }
+                    : m
         devices.log(device, m.op === 'call' ? String(m.method) : m.op, logged, 'error' in r && r.kind === 'refused')
         sendFrame(ws, JSON.stringify(r))
       },
@@ -535,6 +612,7 @@ export async function main() {
   // ALIVE: each socket pinged; one with no pong for deadMs (its silence, a hung page) is closed.
   life.every(ALIVE.pingMs, () => each((ws) => send(ws, { type: 'ping' })), { unref: true })
   const shutdown = async () => {
+    socks.forEach((ws) => ws.data.ptys.forEach((t) => t.close()))
     socks.clear()
     await stopKeep() // first: a pass in flight would start an up after the kills below
     signing?.kill()

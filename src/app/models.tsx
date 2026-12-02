@@ -32,6 +32,7 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { ALT, kbd, MAC } from './keys.ts'
+import { isRemote } from './tauri.ts'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
 import { Menu, PickList, Popover, type MenuItems, type PickItem } from './ui/menu.tsx'
 import { Dialog, Switch } from './ui/ui.tsx'
@@ -61,6 +62,7 @@ type LinksState = {
   browsers: { id: string; name: string }[]
   version?: string
   prefsFile?: string
+  term?: boolean // this paired device may open terminals
   update?: SelfUpdate | null // a newer duckdock, serve's check
 }
 let links: LinksState = {
@@ -76,6 +78,8 @@ export const openLinks = () => links.openLinks
 export const openGitLinks = () => links.openGitLinks
 export const hostBrowsing = () => links
 export const lab = (id: Lab) => links.labs.includes(id)
+// Terminals are offered: always but on a paired device, there with its permission (serve refuses it anyway).
+export const terminals = () => !isRemote || !!links.term
 export const offHosts = () => links.off
 export function setLinks(v: Links) {
   links = { ...links, ...v }
@@ -102,6 +106,7 @@ export function syncLoadout(
       browsers: u.browsers ?? [],
       version: u.version,
       prefsFile: u.prefsFile,
+      term: u.term,
       update: u.update,
     }
     shared = u.loadout
