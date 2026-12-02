@@ -10,6 +10,7 @@ import { type NavActs } from './acts-nav.ts'
 import { type WsActs } from './acts-ws.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Changes } from './hooks/use-changes.ts'
+import { type Chat } from './hooks/use-chat.ts'
 import { type FactorySettingsHook } from './hooks/use-factory-settings.ts'
 import { type HostInfo } from './hooks/use-host-info.ts'
 import { type Nav } from './hooks/use-nav.ts'
@@ -50,9 +51,11 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
   >
   & Pick<Away, 'install' | 'login' | 'logout' | 'selfUpdate' | 'signing'>
   & Pick<FactorySettingsHook, 'openFacSettings'>
+  & Pick<Chat, 'groupSteps'>
   & Pick<Ver, 'update'>
   & Pick<VerActs, 'check'> & {
     call: Client['call']
+    saveDock: FactorySettingsHook['dock']
     chatACT: ChatActs['ACT']
     navACT: NavActs['ACT']
     wsACT: WsActs['ACT']
@@ -102,6 +105,8 @@ export function acts(m: ActsModel) {
     setProcs,
     hubArm,
     setHubArm,
+    groupSteps,
+    saveDock,
   } = m
   // The dock's hub from now on (null: none), set up over this client's ssh.
   const setHub = (hub: string | null) => {
@@ -215,6 +220,7 @@ export function acts(m: ActsModel) {
         hubArm,
         update,
         procs,
+        groupSteps,
       },
       {
         call,
@@ -236,6 +242,7 @@ export function acts(m: ActsModel) {
         selfUpdate,
         check,
         setProcs,
+        saveDock,
       },
     )
   const helpRows = () =>

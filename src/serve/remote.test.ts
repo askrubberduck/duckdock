@@ -489,6 +489,9 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
   expect((await c.rpc({ op: 'links.set', openLinks: 'nope' })).error).toBe(
     'openLinks must be "ask", "system" or "host"',
   )
+  // dock.json's groupSteps follows the Mac's edit (dock itself never goes to a device)
+  writeFileSync(join(conf, 'dock.json'), JSON.stringify({ groupSteps: false }))
+  await until(() => c.frames.some((f) => f.type === 'loadout' && f.groupSteps === false))
   await refused({ op: 'links.set', labs: ['factory'] })
   await refused({ op: 'url.open', url: 'https://example.com', host: 'server-1' })
 })

@@ -597,6 +597,8 @@ export function App({ deps }: { deps: AppDeps }) {
     update: selfUp.update,
     check: selfUp.check,
     openFacSettings: facSettings.openFacSettings,
+    groupSteps: chat.groupSteps,
+    saveDock: facSettings.dock,
   })
   const { hostRows, helpRows } = act
   // n's rows: its source's (items/new-ws.ts); a ticket's are T's. A new chat's (chat): each pick opens the new-chat

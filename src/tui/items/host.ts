@@ -386,7 +386,8 @@ export function hostItems(
     hubArm,
     update,
     procs,
-  }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
+    groupSteps,
+  }: { host: string; lab?: boolean; procs?: Procs; groupSteps?: boolean } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'style' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
     & Partial<Pick<HostInfo, 'blocked' | 'feed'>>,
   {
@@ -409,11 +410,13 @@ export function hostItems(
     selfUpdate,
     check,
     setProcs,
+    saveDock,
   }: {
     call: Client['call']
     setPop: SetPop
     loadSignin: HostInfo['loadSignin']
     setProcs?: HostInfo['setProcs']
+    saveDock?: FactorySettingsHook['dock']
     run: Run
     setStyle: HostInfo['setStyle']
     setKeep: HostInfo['setKeep']
@@ -474,6 +477,17 @@ export function hostItems(
                 ),
               )
             },
+          },
+        ]
+      : []),
+    // every host's (dock.json): this client's chats fold steps
+    ...(groupSteps !== undefined && saveDock
+      ? [
+          {
+            left: `${t('settings.groupSteps')}: ${t(groupSteps ? 'settings.switchOn' : 'settings.switchOff')} (${t('accounts.scope')})`,
+            right: '↻',
+            keep: true,
+            run: () => void run(saveDock({ groupSteps: groupSteps ? false : null })),
           },
         ]
       : []),

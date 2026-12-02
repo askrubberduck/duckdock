@@ -266,6 +266,8 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
     return undefined
   }
 }
+// Chats fold back-to-back steps into one line (transcript.ts collapse): unless dock.json says false.
+export const readGroupSteps = (file = DOCK) => readDock(file)?.groupSteps !== false
 // dock.json for the settings forms (serve's dock.get, the TUI): its layer ({} when missing or blank: then missing), or
 // why it does not parse (then no form edits it).
 export const dockRead = (file = DOCK): DockRead => {

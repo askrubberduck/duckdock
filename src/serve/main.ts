@@ -156,6 +156,7 @@ export async function main() {
         msg.browserProfile,
         msg.labs,
         msg.off,
+        msg.groupSteps,
         update,
       ),
     }
@@ -176,7 +177,7 @@ export async function main() {
     for (const h of have) if (!want.includes(h)) void client.removeHost(h)
   }
   life.add(watchLoadout(() => (sendLoadout(), syncHosts())))
-  life.add(watchLoadout(() => send({ type: 'dock', ...dockRead() }), DOCK)) // the settings forms read it (dock.get)
+  life.add(watchLoadout(() => (send({ type: 'dock', ...dockRead() }), sendLoadout()), DOCK)) // the settings forms read it (dock.get)
   const archive = archiveRunner({
     client,
     dock: () => readDock(undefined, false, console.error),
@@ -524,6 +525,7 @@ export async function main() {
         return {}
       case 'dock.set': {
         const dock = patchDock(m.patch, undefined, console.error, m.ifEmpty === true)
+        sendLoadout() // its groupSteps now, not a poll later
         return { dock, failed: (await client.dockChanged?.()) ?? [] }
       }
       case 'trackers.get':

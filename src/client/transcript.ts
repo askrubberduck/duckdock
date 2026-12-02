@@ -369,7 +369,8 @@ export function callsInView(
 
 // cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
 // last: the transcript's last turn, where a closed group that ends it keeps its preview.
-export function collapse(turn: Turn, cuts: number[] = [], last = false): (Item | Group)[] {
+// grouped: the human's groupSteps; off, each step is a row of its own.
+export function collapse(turn: Turn, cuts: number[] = [], last = false, grouped = true): (Item | Group)[] {
   const keep = (i: Item) =>
     i.k === 'user'
     || i.k === 'shell'
@@ -414,7 +415,7 @@ export function collapse(turn: Turn, cuts: number[] = [], last = false): (Item |
       steps.push(step)
       end = index + 1
     }
-    if (steps.length < FOLD_MIN) out.push(...run)
+    if (!grouped || steps.length < FOLD_MIN) out.push(...run)
     else {
       // The streamed answer is already below the group. Keep it there when its event arrives.
       if (!turn.end && run.some(waits)) end = run.length

@@ -113,11 +113,11 @@ export const chatNear = (near: string, id: string) =>
 // run of board posts with one chat (boardRuns), one line at its last member (foldThreads).
 export type Shown = Item | Group | Thread
 // The transcript's turns, each with its shown items, and prev: the latest earlier turn's model (look.ts turnFoot names
-// the model only when it changes). cuts: when lane cards came (collapse).
-export function turnsOf(es: SessionEvent[], cuts: number[] = []) {
+// the model only when it changes). cuts: when lane cards came; grouped: the human's groupSteps (collapse).
+export function turnsOf(es: SessionEvent[], cuts: number[] = [], grouped = true) {
   const ts = groupTurns(es),
     shown = foldThreads(
-      ts.map((x, n) => collapse(x, cuts, n === ts.length - 1)),
+      ts.map((x, n) => collapse(x, cuts, n === ts.length - 1, grouped)),
       boardRuns(es),
     ),
     prev = prevModels(es)

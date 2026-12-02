@@ -200,6 +200,7 @@ const TERMS: Record<PageK, () => string[]> = {
     'steer queue',
     t('settings.style'),
     t('settings.stream'),
+    t('settings.groupSteps'),
     t('agents.signin'),
     t('agents.cli'),
     t('agents.api'),

@@ -468,3 +468,30 @@ test('/statusline: host on and moved first leads the line, prefs keep it, r rest
   await h.keys('r')
   await h.until('the default again', today)
 })
+
+test("the host popup's row for every host turns step groups off and on; the open chat follows dock.json", async () => {
+  const h = await fresh()
+  const dock = () => JSON.parse(readFileSync(join(PREFS_DIR, 'dock.json'), 'utf8'))
+  const group = /▸ \d+ tool uses/
+  await h.until('a group of steps', (s) => group.test(s))
+  const press = async (was: string) => {
+    await h.keys('C-k')
+    await h.type('/host')
+    await h.keys('Enter')
+    await h.until('the host popup', (s) => s.includes('host · local'))
+    await h.type('Group steps')
+    await h.until('its row', (s) => s.includes(`Group steps in a chat: ${was} (all hosts)`))
+    await h.keys('Enter')
+    await h.until('the row turned', (s) => s.includes(`Group steps in a chat: ${was === 'On' ? 'Off' : 'On'}`))
+    h.later(1100) // not an esc esc (ESC_AGAIN)
+    await h.keys('Escape')
+    h.later(1100)
+    await h.keys('Escape')
+  }
+  await press('On')
+  expect(dock()).toEqual({ groupSteps: false })
+  await h.until('no group', (s) => !s.includes('host · local') && !group.test(s))
+  await press('Off')
+  expect(dock()).toEqual({})
+  await h.until('the group again', (s) => !s.includes('host · local') && group.test(s))
+})

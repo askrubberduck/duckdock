@@ -24,7 +24,7 @@ import icon512 from '../../assets/icon-512.png' with { type: 'file' }
 import { pushes, watchAttention } from '../client/attention.ts'
 import { delta } from '../client/journal.ts'
 import { copyChat, moveWorkspace } from '../client/move.ts'
-import { PREFS, readRemote, readTrackers, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
+import { DOCK, PREFS, readRemote, readTrackers, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { Terminal } from '../client/types.ts'
 import { lifetime } from '../lifetime.ts'
@@ -207,6 +207,7 @@ export async function main() {
   life.add(client.on((u) => u.type !== 'ptyExit' && all(u.type === 'hosts' ? hostsFrame(client, u, ++seq) : u)))
   const loadout = (ws: Sock) => send(ws, { ...loadoutMsg(), term: ws.data.term })
   life.add(watchLoadout(() => each(loadout)))
+  life.add(watchLoadout(() => each(loadout), DOCK)) // its groupSteps
 
   // A device gets the drafts (shared: one started on the Mac is finished on the phone), the seen marks and the shelf;
   // not the lost list (nor state.lost: REMOTE_DENIED_OPS).
