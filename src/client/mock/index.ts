@@ -13,9 +13,10 @@ import type {
   Session,
   SessionEvent,
   Workspace,
+  WorkspaceTerm,
 } from '../../protocol.ts'
 import { HostError, needsHuman, ONCE, ONCE_MS } from '../../protocol.ts'
-import { tmuxVerb } from '../../tmux.ts'
+import { termOf, tmuxName, tmuxVerb } from '../../tmux.ts'
 import { applyRow } from '../host-rows.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createFactory } from './factory.ts'
@@ -33,6 +34,7 @@ export type Handlers = { [M in Method]: (host: string, p: Params<M>) => Answer<M
 // module's helpers for the others (Ctx), built once below.
 export type Deps = {
   hosts: HostState[]
+  terms: (WorkspaceTerm & { host: string })[] // the terminals that run
   H(host: string): HostState
   ws(host: string, id: string): Workspace
   proj(host: string, id: string): Project
@@ -102,6 +104,7 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
   }
   const deps = {
     hosts,
+    terms: [],
     H,
     ws: (host, id) => {
       const w = H(host).workspaces.find((x) => x.id === id)
@@ -228,6 +231,38 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
         stdout: 'inherit',
         stderr: 'inherit',
       }).exited
+    },
+    // An echo: no tmux on its hosts. exit ends it.
+    terminal({ host, argv, data, exit }) {
+      const x = termOf(tmuxName(argv))
+      const at = x && cx.terms.find((y) => y.host === host && y.workspace === x.workspace && y.n === x.n)
+      if (x && !at) cx.terms.push({ ...x, host, name: 'sh', busy: false })
+      let line = '',
+        done = false
+      const end = (code: number) => {
+        if (!done) ((done = true), exit(code))
+      }
+      const say = (s: string) => data(new TextEncoder().encode(s))
+      setTimeout(() => done || say(`[mock ${host}] ${tmuxName(argv)}\r\n$ `)) // after serve's answer
+      return {
+        input(s) {
+          if (done) return
+          line += s
+          if (!line.includes('\r')) return say(s)
+          if (line.trim() === 'exit') {
+            cx.terms.splice(
+              0,
+              Infinity,
+              ...cx.terms.filter((y) => !(y.host === host && y.workspace === x?.workspace && y.n === x.n)),
+            )
+            return end(0)
+          }
+          line = ''
+          say('\r\n$ ')
+        },
+        resize() {},
+        close: () => end(-1),
+      }
     },
     // As serve's mock PTY: it says what it would run, then succeeds.
     async hidden(host, argv, onData) {

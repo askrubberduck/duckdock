@@ -34,7 +34,7 @@ import {
 } from '../client/prefs.ts'
 import { pollSelfUpdate } from '../client/self-update.ts'
 import { openState, type Snapshot } from '../client/state.ts'
-import type { SelfUpdate } from '../client/types.ts'
+import type { SelfUpdate, Terminal } from '../client/types.ts'
 import { exitOf } from '../hostd/proc.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../install-cmd.ts'
 import { lifetime } from '../lifetime.ts'
@@ -51,6 +51,7 @@ import {
   hostsFrame,
   known,
   loadoutMsg,
+  pageTerm,
   readFrame,
   saveTrackers,
   sendFrame,
@@ -58,7 +59,6 @@ import {
 } from './handlers.ts'
 import { panel } from './panel.ts'
 import { prepArgv, setupKitFiles, tailnetName } from './prep.ts'
-import { pageTerm, type ServeTerm } from './terms.ts'
 import { errorFrame, type FromServe, ptyFrame, type ToServe } from './wire.ts'
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
@@ -218,7 +218,7 @@ export async function main() {
     } catch {}
   }
   const PTY_MAX = BACKPRESSURE / 4 // a page's queue past which a PTY's output ends that PTY (pty.open's out)
-  const terms = new Map<number, ServeTerm>() // the pages' duckdock terminals, by pty id
+  const terms = new Map<number, Terminal>() // the pages' duckdock terminals, by pty id
   const closePtys = (ws: Sock) => {
     for (const id of ws.data.ptys) {
       terms.get(id)?.close()

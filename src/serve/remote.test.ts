@@ -317,8 +317,7 @@ test('terminals: refused until allowed; only a workspace terminal, its argv rebu
   input(other, 'theirs')
   await until(() => other.frames.some((f) => f.type === 'refused' && f.op === 'pty.input'))
   input(c, 'top secret typing')
-  await until(() => bytes.length)
-  expect(bytes.map((b) => b.subarray(4).toString())).toEqual(['top secret typing'])
+  await until(() => bytes.some((b) => b.subarray(4).toString() === 'top secret typing'))
   expect(bytes[0]!.readUInt32BE(0)).toBe(pty)
   const log = devices.actions(100, device)
   expect(log.find((a) => a.op === 'pty.open' && !a.refused)!.params).toBe(

@@ -1,21 +1,14 @@
-// A page's duckdock terminal: tmux's control mode (term-control.ts) over ssh or here. The page gets raw output and draws
-// it itself; a page that does not keep up is not read for, so tmux pauses the terminal's output and then sends its
-// screen anew.
-import type { ServerWebSocket } from 'bun'
-
-import { BRIDGE_ALIVE, terminalArgv } from '../client/conn.ts'
-import { remoteBin } from '../client/hosts.ts'
-import { routeOf } from '../client/route.ts'
-import type { Client } from '../client/types.ts'
+// A duckdock terminal (Client.terminal): tmux's control mode (term-control.ts) over ssh, a hostd connection or here. Its
+// window gets raw output and draws it itself; one that does not keep up is not read for, so tmux pauses the terminal's
+// output and then sends its screen anew.
 import { exitOf } from '../hostd/proc.ts'
 import type { WorkspaceTerm } from '../protocol.ts'
 import { termControl, typed } from '../term-control.ts'
 import { termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
-import { localeOf } from './env.ts'
-import { sendFrame, TERM_MAX } from './handlers.ts'
-import { type FromServe, ptyFrame } from './wire.ts'
-
-export type ServeTerm = ReturnType<typeof openTerm>
+import { BRIDGE_ALIVE, terminalArgv } from './conn.ts'
+import { remoteBin } from './hosts.ts'
+import { routeOf } from './route.ts'
+import type { Terminal, TerminalOpts } from './types.ts'
 
 // tmux's control mode, whatever carries it.
 type Wire = {
@@ -122,19 +115,8 @@ export function hostdWire(
   }
 }
 
-export function openTerm(o: {
-  host: string
-  wire?: Wire // else ssh's
-  argv: string[] // tmuxNew's or tmuxAttach's
-  cols: number
-  rows: number
-  by: string // this client, as the others are told whose size it is
-  env: Record<string, string | undefined>
-  data: (b: Uint8Array) => void
-  size: (cols: number, rows: number, by: string) => void
-  exit: (code: number, why?: string) => void // -1: the connection ended (why), not the terminal
-  room: () => boolean // the page takes more
-}) {
+// wire: else ssh's
+export function openTerm(o: TerminalOpts & { wire?: Wire }): Terminal {
   const w = o.wire ?? sshWire(o.host, o.argv, { ...process.env, ...o.env, TERM: 'xterm-256color', TMUX: undefined })
   let want = { cols: o.cols, rows: o.rows },
     is = { ...want, by: o.by },
@@ -190,41 +172,12 @@ export function openTerm(o: {
   }
 }
 
-// A page's terminal pty: its output and size as frames to that page; end: once, as it exits.
-export function pageTerm(
-  client: Pick<Client, 'call'>,
-  ws: ServerWebSocket<unknown>,
-  pty: number,
-  o: { host: string; argv: string[]; cols: number; rows: number; by: string },
-  end: (code: number, why?: string) => void,
-) {
-  const { host, argv, by } = o
-  const route = host === 'local' ? undefined : routeOf(host)
-  const size = (cols: number, rows: number, who: string) =>
-    sendFrame(
-      ws,
-      JSON.stringify({
-        type: 'pty.size',
-        pty,
-        cols,
-        rows,
-        ...(who && who !== by && { by: who }),
-      } satisfies FromServe),
-    )
+// A host's, by its own way: ssh, or behind a hub a hostd connection. terms: the host's list, on the client's connection.
+export function hostTerm(o: TerminalOpts, terms: () => Promise<WorkspaceTerm[]>) {
+  const route = o.host === 'local' ? undefined : routeOf(o.host)
   return openTerm({
     ...o,
     ...(route
-      && !route.shell && {
-        wire: hostdWire(
-          route.bridge(host, remoteBin(host), BRIDGE_ALIVE),
-          argv,
-          async () => (await client.call(host, 'host.terms', {})).terms,
-        ),
-      }),
-    env: localeOf(host),
-    data: (b) => sendFrame(ws, ptyFrame(pty, b)),
-    size,
-    exit: end,
-    room: () => ws.getBufferedAmount() <= TERM_MAX,
+      && !route.shell && { wire: hostdWire(route.bridge(o.host, remoteBin(o.host), BRIDGE_ALIVE), o.argv, terms) }),
   })
 }

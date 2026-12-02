@@ -66,6 +66,7 @@ import { useScroll } from './hooks/use-scroll.ts'
 import { useSeen } from './hooks/use-seen.ts'
 import { useSelfUpdate } from './hooks/use-self-update.ts'
 import { useSlash } from './hooks/use-slash.ts'
+import { useTermPane } from './hooks/use-term-pane.ts'
 import { useTickets } from './hooks/use-tickets.ts'
 import { useTitle } from './hooks/use-title.ts'
 import { useTrust } from './hooks/use-trust.ts'
@@ -108,6 +109,7 @@ import { wsView, changesView, scriptsView } from './screen/lists.tsx'
 import { popupView } from './screen/popups.tsx'
 import { slashRows } from './screen/slash.tsx'
 import { statusView } from './screen/status.tsx'
+import { termView } from './screen/term.tsx'
 import { updateBox } from './screen/update.tsx'
 import { type synced } from './synced.ts'
 import { viewsLab } from './views-lab.ts'
@@ -229,9 +231,11 @@ export function App({ deps }: { deps: AppDeps }) {
     linkWays: links.linkWays,
     late: { leaveTick: () => title.leave() },
   })
+  const pane = useTermPane({ client, cur: nav.cur, cols, lines })
+  const covered = away.away || !!pane.at // the chat is not on screen
   const selfUp = useSelfUpdate({ selfUpdate: away.selfUpdate, away: away.away })
-  const seen = useSeen({ cur: nav.cur, focus: nav.focus, pop: nav.pop, view: nav.view, away: away.away })
-  const title = useTitle({ r, away: away.away, cur: nav.cur, pop: nav.pop, view: nav.view })
+  const seen = useSeen({ cur: nav.cur, focus: nav.focus, pop: nav.pop, view: nav.view, away: covered })
+  const title = useTitle({ r, away: away.away, covered, cur: nav.cur, pop: nav.pop, view: nav.view })
   const scroll = useScroll({
     cols,
     lines,
@@ -244,7 +248,7 @@ export function App({ deps }: { deps: AppDeps }) {
     turns: chat.turns,
     opened: chat.opened,
     toggleStep: chat.toggleStep,
-    away: away.away,
+    away: covered,
   })
   const comp = useComposer({
     savedDrafts,
@@ -254,6 +258,7 @@ export function App({ deps }: { deps: AppDeps }) {
     focus: nav.focus,
     focusOn: nav.focusOn,
     pop: nav.pop,
+    covered: !!pane.at,
     late: { reslash: () => slash.reslash(), slashRun: (name) => wsOps.slashRun(name) },
   })
   const host = useHostInfo({ call, client, cur: nav.cur, pop: nav.pop })
@@ -490,6 +495,7 @@ export function App({ deps }: { deps: AppDeps }) {
     drafts: comp.drafts,
   })
   const actsChat = chatActs({
+    pane,
     call,
     shared,
     client,
@@ -1074,6 +1080,7 @@ export function App({ deps }: { deps: AppDeps }) {
   })
   const quoteSel = useQuoteSel(nav.mainRef)
   const keys = useKeys({
+    pane,
     mainW,
     call,
     r,
@@ -1371,6 +1378,7 @@ export function App({ deps }: { deps: AppDeps }) {
     live: act.live,
     onFilter: keys.onFilter,
   })
+  if (pane.at) return termView(pane.at, pane)
   return frameView({
     sideW,
     lines,

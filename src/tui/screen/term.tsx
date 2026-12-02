@@ -1,0 +1,87 @@
+import { EmbeddedTerminalRenderable } from '@opentui/core'
+import { extend } from '@opentui/react'
+
+import { t } from '../../i18n/index.ts'
+import { type PaneAt, type TermPane } from '../hooks/use-term-pane.ts'
+import { C } from '../views.tsx'
+
+extend({ vt: EmbeddedTerminalRenderable })
+declare module '@opentui/react' {
+  interface OpenTUIComponents {
+    vt: typeof EmbeddedTerminalRenderable
+  }
+}
+const SCROLLBACK = 10_000
+
+// The terminal pane (use-term-pane.ts): the workspace's terminals, the one shown, the keys that leave it.
+export function termView(at: PaneAt, m: TermPane) {
+  const { by, room, size } = m
+  const names = (m.list ?? []).map((x) => ({
+    n: x.n,
+    label: m.list!.some((y) => y.name === x.name && y.n !== x.n) ? `${x.name} ${x.n}` : x.name,
+  }))
+  const tabs = names.some((x) => x.n === at.n) ? names : [...names, { n: at.n, label: t('tab.shell', { id: at.n }) }]
+  const rule = <text fg={C.faint}>{'─'.repeat(room.cols)}</text>
+  return (
+    <box
+      flexDirection="column"
+      width="100%"
+      height="100%"
+      backgroundColor={C.bg}
+    >
+      <box
+        flexDirection="row"
+        justifyContent="space-between"
+        height={1}
+        flexShrink={0}
+      >
+        <text
+          wrapMode="none"
+          flexShrink={1}
+        >
+          {tabs.map((x, i) => (
+            <span
+              key={x.n}
+              fg={x.n === at.n ? C.accent : C.dim}
+            >
+              {i ? ' │ ' : ''}
+              {x.label}
+            </span>
+          ))}
+        </text>
+        <text
+          fg={C.dim}
+          flexShrink={0}
+        >
+          {at.host}
+        </text>
+      </box>
+      {rule}
+      <box
+        width={room.cols}
+        height={room.rows}
+        overflow="hidden"
+      >
+        <vt
+          key={`${at.host}/${at.ws}/${at.n}`}
+          ref={m.ref}
+          cols={size.cols}
+          rows={size.rows}
+          width={size.cols}
+          height={size.rows}
+          maxScrollback={SCROLLBACK}
+          onData={m.onData}
+        />
+      </box>
+      {rule}
+      <text
+        fg={C.dim}
+        wrapMode="none"
+      >
+        {by
+          ? `${t('term.theirs', { by, size: `${size.cols} × ${size.rows}` })} · ${t('tui.termHint')}`
+          : t('tui.termHint')}
+      </text>
+    </box>
+  )
+}

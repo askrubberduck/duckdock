@@ -26,6 +26,7 @@ import { delta } from '../client/journal.ts'
 import { copyChat, moveWorkspace } from '../client/move.ts'
 import { PREFS, readRemote, readTrackers, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
 import { openState, type Snapshot } from '../client/state.ts'
+import type { Terminal } from '../client/types.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE, type Method, REMOTE_DENIED, VERSION } from '../protocol.ts'
 import { requestOp } from '../serve-schema.ts'
@@ -39,6 +40,7 @@ import {
   hostsFrame,
   known,
   loadoutMsg,
+  pageTerm,
   readFrame,
   saveTrackers,
   sendFrame,
@@ -46,13 +48,11 @@ import {
 } from './handlers.ts'
 import { chatPush, deliver, needsNow, needsPush, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT, nodeWhy } from './remote-cli.ts'
-import { pageTerm, type ServeTerm } from './terms.ts'
 import { cliAsync, sock, startNode, stateOf, tailscaledFor } from './tsnode.ts'
 import {
   errorFrame,
   type FromServe,
   PROTOCOL,
-  ptyFrame,
   Refused,
   refusal,
   REMOTE_DENIED_OPS,
@@ -191,7 +191,7 @@ export async function main() {
     device: string
     name: string
     term: boolean // as its page was last told
-    ptys: Map<number, Pick<ServeTerm, 'input' | 'resize' | 'close'>>
+    ptys: Map<number, Terminal>
     silence?: Timer
   }>
   const socks = new Set<Sock>()
@@ -363,15 +363,7 @@ export async function main() {
         const end = (code: number, why?: string) =>
           void (ptys.delete(id) && send(ws, { type: 'pty.exit', pty: id, code, ...(why && { why }) }))
         const o = { host: m.host, argv: x.argv, cols: m.cols, rows: m.rows, by: name.replace(/\p{C}/gu, '') }
-        // the mock's hosts are made up: an echo
-        const term = process.env.DUCKDOCK_MOCK
-          ? {
-              input: (s: string) => sendFrame(ws, ptyFrame(id, Buffer.from(s))),
-              resize: () => {},
-              close: () => end(-1),
-            }
-          : pageTerm(client, ws, id, o, end)
-        ptys.set(id, term)
+        ptys.set(id, pageTerm(client, ws, id, o, end))
         return { pty: id }
       }
       case 'push.key':

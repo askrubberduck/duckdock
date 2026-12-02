@@ -20,7 +20,6 @@ import { type Client } from '../client/types.ts'
 import { liveEvents } from '../hostd/handoff.ts'
 import { t, tn } from '../i18n/index.ts'
 import { canSubchat, midTurn, settled, type BgTask, type QueueAction } from '../protocol.ts'
-import { tmuxNew } from '../tmux.ts'
 import { editText } from './editor.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Changes } from './hooks/use-changes.ts'
@@ -29,6 +28,7 @@ import { type Composer } from './hooks/use-composer.ts'
 import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
 import { type Running } from './hooks/use-running.ts'
+import { type TermPane } from './hooks/use-term-pane.ts'
 import { copyAt, hostPick } from './host-pick.ts'
 import { type Item, type TurnsHow } from './items/pop.ts'
 import { subsItems } from './items/subs.ts'
@@ -47,6 +47,7 @@ type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickC
   & Pick<Composer, 'compose' | 'drafts' | 'inputRef' | 'onText' | 'setAsideTo' | 'setDraft'> & {
     call: Client['call']
     client: Client
+    pane: Pick<TermPane, 'open'>
     copyOut: (s: string) => void
     shared: ReturnType<typeof synced>
   }
@@ -68,6 +69,7 @@ export function chatActs(m: ChatActsModel) {
     onText,
     openRun,
     pendList,
+    pane,
     pickChat,
     setOpen,
     setAsideTo,
@@ -343,11 +345,9 @@ export function chatActs(m: ChatActsModel) {
         : false,
     native: () => void run(native()),
     views: () => wsViews(),
-    shell: () =>
-      cur
-      && void run(
-        suspended(() => client.interactive(cur.host.name, tmuxNew(`dd-${cur.session.id}`, cur.session.workspace.dir))),
-      ),
+    shell: () => pane.open('last'),
+    shellNext: () => pane.open('next'),
+    shellNew: () => pane.open('new'),
     // None waiting: a list's ! is the composer's shell mode, as any letter no verb takes.
     approvals: (id) => {
       const l = pendList()

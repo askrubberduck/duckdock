@@ -26,6 +26,7 @@ import type { QuoteSel } from './use-quote-sel.ts'
 import { type Running } from './use-running.ts'
 import { type Scripts } from './use-scripts.ts'
 import { type Slash } from './use-slash.ts'
+import { type TermPane } from './use-term-pane.ts'
 
 // Keys and pastes: the popups', the prompts' and the bindings' (keys.ts route), queued while a burst goes stale.
 // tui.test only: F12 stalls the key queue (queue), blocks the JS loop for 10 s (loop) or for 5 s while suspended with the tty raw, as a pager has it (away).
@@ -69,7 +70,12 @@ type KeysModel = Pick<
   & Pick<PopKeys, 'popKey'>
   & Pick<Running, 'openRun' | 'runLines'>
   & Pick<Away, 'suspended'>
-  & Pick<Scripts, 'setScriptIdx'> & { call: Client['call']; mainW: number; r: ReturnType<typeof useRenderer> }
+  & Pick<Scripts, 'setScriptIdx'> & {
+    call: Client['call']
+    pane: Pick<TermPane, 'key' | 'paste' | 'stale'>
+    mainW: number
+    r: ReturnType<typeof useRenderer>
+  }
 export function useKeys(m: KeysModel) {
   const {
     ACT,
@@ -240,6 +246,7 @@ export function useKeys(m: KeysModel) {
     const x = selection()
     return (
       stuck.current
+      || m.pane.stale()
       || x.cur?.key !== cur?.key
       || x.wsCur !== wsCur
       || focusRef.current !== focus
@@ -257,6 +264,10 @@ export function useKeys(m: KeysModel) {
   // A replayed key or paste nobody took goes where OpenTUI would have sent it: the focused input.
   const replay = (e: { k: KeyEvent } | { paste: PasteEvent }) => {
     const f = r.currentFocusedRenderable
+    // a terminal that an earlier one of them opened: its own from there
+    const taken = 'k' in e ? m.pane.key(keyId(e.k), e.k) : m.pane.paste(e.paste)
+    if (taken) return
+    if (taken === false) return void ('k' in e ? f?.handleKeyPress?.(e.k) : f?.handlePaste?.(e.paste))
     if ('k' in e) return void (handle(keyId(e.k), e.k) || f?.handleKeyPress?.(e.k))
     if (!onPaste(e.paste)) f?.handlePaste?.(e.paste)
   }
@@ -275,6 +286,8 @@ export function useKeys(m: KeysModel) {
           ? run(suspended(async () => (Bun.spawnSync(['sh', '-c', 'stty raw < /dev/tty']), block(5000))))
           : (stuck.current = true))
     const id = keyId(k)
+    const taken = m.pane.key(id, k) // a terminal shows: its keys
+    if (taken !== undefined) return void (taken && k.preventDefault())
     // ^c past the queue: a stuck one must not keep the TUI from quitting.
     if ((id !== 'ctrl+c' && deferred({ k })) || handle(id, k)) k.preventDefault()
   })
@@ -293,7 +306,7 @@ export function useKeys(m: KeysModel) {
   }
   const pickScript = (id: string) => void (popRef.current || (focusOn('scripts'), setScriptIdx(Number(id))))
   // Bracketed paste while no input has focus opens the composer with it; a focused input takes its own.
-  usePaste((e) => void ((deferred({ paste: e }) || onPaste(e)) && e.preventDefault()))
+  usePaste((e) => void ((m.pane.paste(e) ?? (deferred({ paste: e }) || onPaste(e))) && e.preventDefault()))
 
   function onFilter(v: string) {
     if (!filter?.typing) return

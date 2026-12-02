@@ -850,12 +850,16 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
           : [{ workspace: w.id, port: w.port, name: 'node', pid: 6000 + i, script: name }]
       }),
     }),
-    // serve's mock runs a terminal as a plain shell: no tmux on its hosts, so no list
-    'host.terms': () => ({ terms: [] }),
+    // serve's mock runs a page's terminal as a plain shell, in no list
+    'host.terms': (host) => ({ terms: cx.terms.filter((x) => x.host === host).map(({ host: _, ...x }) => x) }),
     'term.attach': () => {
       throw new Error('no terminal on a mock host')
     },
-    'term.kill': () => ({}),
+    'term.kill': (host, p) => {
+      const left = cx.terms.filter((x) => !(x.host === host && x.workspace === p.workspace && x.n === p.n))
+      cx.terms.splice(0, Infinity, ...left)
+      return {}
+    },
     'script.run': (host, p) => {
       const w = ws(host, p.workspace)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
