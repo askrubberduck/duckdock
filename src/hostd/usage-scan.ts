@@ -525,6 +525,8 @@ function namesIn(dir: string): string[] {
 
 const under = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith('/') ? dir : dir + '/')
 
+// The agents' transcript dirs (server.ts agentHomes).
+export type TranscriptRoots = Record<'claude' | 'codex' | 'grok', string[]>
 type Bind = SQLQueryBindings[]
 // A transcript's chat here (own): its session, workspace and project.
 type OwnRow = {
@@ -543,7 +545,7 @@ export function createScanner(o: {
   db: Database
   dbApi: ReturnType<typeof openDb>
   home: string
-  roots: () => Record<'claude' | 'codex' | 'grok', string[]>
+  roots: () => TranscriptRoots
   account: (agent: AgentKind, configDir?: string) => Promise<Account>
   running?: (sessionId: SessionId) => number | undefined // a chat's running turn's start (sessions.turnStarted)
 }) {
@@ -798,7 +800,7 @@ export function createScanner(o: {
   // The JSONL transcripts under roots: claude's <dir>/<project>/<session>.jsonl (its subagents beside, in
   // <session>/subagents); codex's YYYY/MM/DD/rollout-*.jsonl; grok's <cwd>/<session>/updates.jsonl.
   const JSONL: {
-    agent: 'claude' | 'codex' | 'grok'
+    agent: keyof TranscriptRoots
     names: (dir: string) => string[]
     file: (f: string) => boolean
     subagents: boolean

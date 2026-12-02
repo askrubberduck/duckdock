@@ -1,9 +1,10 @@
 // Stand-in for `grok agent --no-leader stdio` (1.0.97), in the shapes of a recorded session. session/new makes g-1;
 // session/resume of "gone" fails as grok's does. A prompt's text picks its turn: "hang" waits for session/cancel;
-// "rm" asks for a command; "plan" writes its plan file, then asks for the plan's approval; "question" asks one;
-// "turn" replays grok-turn.jsonl; "bad" sends an update not of grok's shape; "die" exits mid-turn; another text gets a
-// short answer. FAKE_GROK_LOG: a file each request and answer from duckdock is appended to, as a JSON line; env: the
-// first line, its ask env.
+// "rm" asks for a command; "plan…" (with an edit, "-only", "-empty") asks for a plan's approval; "question", "twice" and
+// "malformed" ask questions; "edits <json>" and "same-id" ask permissions; "unasked <file>" edits with no ask; "mcp" calls
+// duckdock's tool; "turn" replays grok-turn.jsonl; "bad" sends an update not of grok's shape; "die" exits mid-turn;
+// another text gets a short answer. FAKE_GROK_LOG: a file each request and answer from duckdock is appended to, as a JSON
+// line; the first line is its ask env.
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 

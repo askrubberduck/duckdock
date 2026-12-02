@@ -631,9 +631,8 @@ export const grokResult = {
     output: obj({ OkayOutput: z.unknown().optional() }).nullish(),
     Content: obj({ content: s }).nullish(),
   }),
-  exitPlan: obj({ toolCallId: s, planContent: s.nullish() }),
+  exitPlan: obj({ planContent: s.nullish() }),
   questions: obj({
-    toolCallId: s,
     questions: list(
       obj({
         question: s,

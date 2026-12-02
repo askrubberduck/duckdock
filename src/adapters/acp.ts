@@ -1,5 +1,3 @@
-import { resolve } from 'node:path'
-
 import { capDiff, content, hunk } from '../diff.ts'
 import {
   ACP_UPDATES,
@@ -24,6 +22,7 @@ import {
   type TurnUsage,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { editGuard, type EditRules } from './edit-guard.ts'
 import { rpcLines, RpcReplyError } from './rpc.ts'
 import { todosOf } from './todos.ts'
 import { limitOrError, usageLimit } from './usage-limit.ts'
@@ -200,12 +199,11 @@ export interface AcpAsk {
 // session/new's and session/resume's _meta; toolName: a call's tool as hostd reads it; effort: the
 // session/set_config_option configId of the effort; modes: its plan and work modes' ids; planNotes:
 // its plan proposals; quota: its text that ends a turn out of quota; limitReset: when a limit with no reset of its own
-// ends (null: unknown); env: over the chat's own; planEdits: its plan is a file that it edits, so plan mode asks the human for each edit, bypass or not (else it refuses
-// them); request:
-// answers its request beyond ACP (true: one of its); initialized: reads initialize's result;
-// asksEdits: an edit that ran unasked in a chat that asks stops the turn (ownFile: but of its own file in plan mode);
-// toolOutput: a call's, where it is not ACP's; editPath: the file an edit's input names, which the human is shown; usage: a prompt result's model, usage and context, where they
-// are not ACP's.
+// ends (null: unknown); env: over the chat's own; edits: it
+// asks before each edit (edit-guard.ts): plan mode asks the human for each, bypass or not (else it refuses them), one that
+// ran unasked stops the turn; request: answers its request beyond ACP (true: one of its); initialized: reads initialize's
+// result; toolOutput: a call's, where it is not ACP's; usage: a prompt result's model, usage and context, where they are
+// not ACP's.
 export interface AcpHooks {
   name: string
   label: string
@@ -218,13 +216,10 @@ export interface AcpHooks {
   quota?: RegExp
   limitReset: (o: AdapterStart, model: string | undefined) => Promise<number | null>
   env?: Record<string, string>
-  planEdits?: true
   request?: (method: string, params: unknown, ask: AcpAsk, reply: (result: object) => void) => true | void
   initialized?: (result: unknown) => void
-  asksEdits?: true
-  editPath?: (c: Omit<AcpToolCall, 'sessionUpdate'>) => string | undefined
+  edits?: EditRules
   toolOutput?: (c: Omit<AcpToolCall, 'sessionUpdate'>) => string | undefined
-  ownFile?: (path: string, sessionId: string, o: AdapterStart) => boolean
   usage?: (result: AcpPromptResult) => { model?: string; usage?: TurnUsage[]; context?: ContextUsage }
 }
 
@@ -280,36 +275,15 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     if (!plan || opts.readOnly || (u.kind !== 'edit' && kindOf(nameOf(u)) !== 'edit')) return
     notes.note(u)
   }
-  // The agent's own settings may let it edit unasked: the first such edit is done, the turn stops there.
-  const edits = new Map<string, string[]>(), // the edit calls shown: the files each names
-    asksOf = new Set<string>() // the calls it asked for
-  // the files edited so in this turn: told as its last word, which holds the chat's queue for the human
-  const unseen = new Set<string>()
+  const guard = h.edits && editGuard(h.edits)
+  // The last word of a turn with unasked edits: it holds the chat's queue for the human.
   const told = () => {
-    // an edit still open then may have run too: a cancelled one sends no result (grok 1.0.97, tried)
-    const open = unseen.size ? [...edits].flatMap(([id, fs]) => (asksOf.has(id) ? [] : fs)) : []
-    const files = [...new Set([...unseen, ...open])].join(', ')
-    unseen.clear()
-    edits.clear()
-    asksOf.clear()
-    return files ? [fail(`edited ${files} without asking, so duckdock stopped the turn`)] : []
+    const files = guard?.end() ?? []
+    return files.length ? [fail(`edited ${files.join(', ')} without asking, so duckdock stopped the turn`)] : []
   }
-  // a call's first update may name its file only in its input
-  const editFiles = (e: Extract<AdapterEvent, { type: 'tool_call' }>) => {
-    const named = h.editPath?.({ toolCallId: e.id, rawInput: e.input })
-    return [...(e.locations ?? []).map((l) => l.path), ...(named ? [named] : [])]
-  }
-  function checkEdit(e: AdapterEvent) {
-    if (!h.asksEdits || (opts.permission === 'bypass' && !plan)) return
-    if (e.type === 'tool_call' && e.kind === 'edit') edits.set(e.id, editFiles(e))
-    if (e.type !== 'tool_result') return
-    const files = [...new Set([...(edits.get(e.id) ?? []), ...(e.diff ?? []).map((d) => d.path)])]
-    const unasked = (edits.has(e.id) || !!e.diff?.length) && !asksOf.has(e.id) && !e.isError
-    edits.delete(e.id)
-    asksOf.delete(e.id)
-    if (!unasked || (plan && files.length && files.every((f) => h.ownFile?.(f, sessionId, opts)))) return
-    for (const f of files.length ? files : ['a file']) unseen.add(f)
-    if (unseen.size && !cancelling) void adapter.interrupt()
+  const checkEdit = (e: AdapterEvent) => {
+    if (!guard || (opts.permission === 'bypass' && !plan)) return
+    if (guard.saw(e, (f) => plan && h.edits!.own(f, sessionId, opts)) && !cancelling) void adapter.interrupt()
   }
   function onUpdate(params: unknown) {
     // The prompt's receipt: its turn's first update (an agent echoes the prompt first), not one a set_* left behind.
@@ -349,7 +323,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
           ?? r.options.find((x) => x.kind.startsWith(allow ? 'allow' : 'reject')))
       write({ id, result: { outcome: o ? { outcome: 'selected', optionId: o.optionId } : { outcome: 'cancelled' } } })
     }
-    asksOf.add(r.toolCall.toolCallId)
+    guard?.ask(r.toolCall.toolCallId)
     if (cancelling || stopped) return reply(null) // the interrupted prompt's last asks
     // a read-only chat allows duckdock's reads alone; plan mode refuses edits; bypass allows the rest.
     const editTool =
@@ -359,15 +333,10 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
       || kindOf(tool) === 'edit'
     const read = !!opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)
     if (read) return reply('allow')
-    if (opts.readOnly || (plan && editTool && !h.planEdits)) return reply('deny')
-    // The human is shown the file the input names: a call that names another is refused, not asked.
-    const shown = h.editPath?.(r.toolCall)
-    const diffs = (r.toolCall.content ?? []).flatMap((x) => (x.type === 'diff' ? [x.path ?? ''] : []))
-    const other = [...(r.toolCall.locations ?? []).map((l) => l.path), ...diffs].find(
-      (f) => !shown || resolve(opts.cwd, f) !== resolve(opts.cwd, shown),
-    )
-    if (h.editPath && editTool && other !== undefined) {
-      opts.emit(fail(`refused an edit that names ${shown ?? 'no file'} and changes ${other || 'another'}`))
+    if (opts.readOnly || (plan && editTool && !h.edits)) return reply('deny')
+    const hidden = editTool && guard?.hidden(r.toolCall, opts.cwd)
+    if (hidden) {
+      opts.emit(fail(`refused an edit that ${hidden}`))
       return reply('deny')
     }
     const human = plan && editTool
@@ -377,8 +346,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
   }
 
   // The asks of one request beyond ACP. Its id alone names it: a tool call may ask twice, and a new agent process
-  // numbers its requests from the start again. A read-only chat's human is
-  // not asked for a plan: it is never approved.
+  // numbers its requests from the start again. A read-only chat's human is not asked for a plan: it is never approved.
   const askOf = (aid: string): AcpAsk => ({
     questions(questions, done) {
       if (cancelling || stopped) return done(null)

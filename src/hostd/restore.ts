@@ -27,6 +27,7 @@ import { archiveRoots } from './archive.ts'
 import { restoreRef, unattended } from './checkpoints.ts'
 import type { openDb } from './db.ts'
 import { git, tryGit } from './git.ts'
+import type { TranscriptRoots } from './usage-scan.ts'
 
 const user = () => process.env.HOME || homedir()
 const restoreDir = (home: string) => join(home, 'restore')
@@ -39,7 +40,7 @@ const BEFORE_MS = 7 * 86_400_000 // what a restore replaced, kept this long (bef
 // A staged file's path in its stage: the target's, under $HOME relative, else under _root.
 const staged = (abs: string) => (abs.startsWith(user() + '/') ? abs.slice(user().length + 1) : join('_root', abs))
 
-export function createRestore(o: { home: string; roots: () => Record<'claude' | 'codex' | 'grok', string[]> }) {
+export function createRestore(o: { home: string; roots: () => TranscriptRoots }) {
   const dir = restoreDir(o.home),
     db = join(o.home, 'state.db')
   // The file a wire path names, if a restore may write it: under the set's roots (an archive's extra paths are not).

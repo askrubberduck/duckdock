@@ -194,6 +194,13 @@ export function hostLook(h: HostState) {
 }
 
 type SignIn = { method?: string; who?: string }
+const keyOrLogin =
+  (key: string) =>
+  (info: Map<string, string>): SignIn => {
+    const login = info.get('login')
+    if (login === key) return { method: t('agents.api'), who: login }
+    return { method: login, who: info.get('email') ?? info.get('account') }
+  }
 const SIGN_IN: Record<AgentKind | 'gh', (info: Map<string, string>) => SignIn> = {
   claude(info) {
     const login = info.get('login'),
@@ -222,16 +229,8 @@ const SIGN_IN: Record<AgentKind | 'gh', (info: Map<string, string>) => SignIn> =
     return { method, who: info.get('email') ?? info.get('account') }
   },
   opencode: (info) => ({ method: t('agents.signIn.providers'), who: info.get('provider') }),
-  antigravity(info) {
-    const login = info.get('login')
-    if (login === 'GEMINI_API_KEY') return { method: t('agents.api'), who: login }
-    return { method: login, who: info.get('email') ?? info.get('account') }
-  },
-  grok(info) {
-    const login = info.get('login')
-    if (login === 'XAI_API_KEY') return { method: t('agents.api'), who: login }
-    return { method: login, who: info.get('email') ?? info.get('account') }
-  },
+  antigravity: keyOrLogin('GEMINI_API_KEY'),
+  grok: keyOrLogin('XAI_API_KEY'),
   gh: (info) => ({ who: info.get('email') ?? info.get('account') }),
 }
 

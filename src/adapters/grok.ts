@@ -1,8 +1,8 @@
 import { lstatSync, realpathSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
 import { grokResult, type AcpPromptResult, type GrokInitialize } from '../external-schema.ts'
+import { agentHome } from '../hostd/proc.ts'
 import type { AdapterFactory, AdapterStart, AgentModule, ListModels, ModelInfo } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { acpAdapter, type AcpAsk, type AcpState, type AcpTool, type AcpToolCall } from './acp.ts'
@@ -19,7 +19,7 @@ const argv = (binary?: string) => [binary ?? 'grok', 'agent', '--no-leader', 'st
 // An ask chat's asks go to the human. grok also reads ~/.claude/settings.json, and its defaultMode auto there has a model
 // of grok's own allow calls unasked; _meta, its CLI flags and GROK_CONFIG undo none of it (tried, 1.0.97). The marker says
 // those settings were imported, so grok reads none of them, their deny rules included. It is grok's own test switch: a
-// version without it edits unasked again, which asksEdits stops. GROK_AUTO_PERMISSION_MODE: auto mode by its own config.
+// version without it edits unasked again, which the edit guard stops. GROK_AUTO_PERMISSION_MODE: auto mode by its own config.
 const ASK_ENV = { _GROK_CLAUDE_MARKER_OVERRIDE: '1', GROK_AUTO_PERMISSION_MODE: 'false' }
 
 // Its tools by the names the clients and hostd know. An MCP tool is <server>__<tool>: a server of ours goes out as
@@ -66,8 +66,7 @@ const real = (p: string) => {
 // The plan file, which grok writes unasked: plan.md in its session's own dir (<home>/sessions/<cwd>/<session>), itself
 // and no link. Only for the stop of an unasked edit: it grants nothing.
 function ownFile(f: string, sessionId: string, o: AdapterStart) {
-  const env: Record<string, string | undefined> = { ...process.env, ...o.env }
-  const root = real(join(resolve(o.cwd, env.GROK_HOME || join(env.HOME || homedir(), '.grok')), 'sessions'))
+  const root = real(join(resolve(o.cwd, agentHome('grok', { ...process.env, ...o.env })), 'sessions'))
   const at = real(f)
   if (!root || !at || !sessionId || basename(at) !== 'plan.md' || lstatSync(f).nlink !== 1) return false
   const dir = dirname(at)
@@ -139,10 +138,7 @@ export const grok: AdapterFactory = (opts: AdapterStart) => {
     toolName: grokTool,
     effort: 'reasoning_effort',
     modes: { plan: 'plan', work: 'default' },
-    planEdits: true,
-    asksEdits: true,
-    ownFile,
-    editPath: (c) => grokResult.editInput.safeParse(c.rawInput).data?.file_path,
+    edits: { path: (input) => grokResult.editInput.safeParse(input).data?.file_path, own: ownFile },
     toolOutput,
     request,
     initialized: (r) => {

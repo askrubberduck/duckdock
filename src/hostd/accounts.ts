@@ -15,7 +15,7 @@ import {
 } from '../external-schema.ts'
 import { nextMonthly, type Account, type AccountPlan, type AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import { runFile, which } from './proc.ts'
+import { agentHome, runFile, which } from './proc.ts'
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 // The only form a key ever takes outside the env: a hash prefix, enough to tell keys apart.
@@ -169,7 +169,7 @@ const RESOLVE: Record<
     cached: false,
     async resolve(agent, env, o, unknown) {
       if (env.XAI_API_KEY) return apiKey(agent, env.XAI_API_KEY, 'xai')
-      const text = (o.readFile ?? readText)(join(env.GROK_HOME || join(env.HOME || homedir(), '.grok'), 'auth.json'))
+      const text = (o.readFile ?? readText)(join(agentHome('grok', env), 'auth.json'))
       try {
         const j = text ? parse(grokResult.auth, JSON.parse(text), 'grok auth.json') : {}
         const login = Object.values(j).find((x) => x?.user_id)
