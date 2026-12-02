@@ -135,17 +135,14 @@ export function nextChip(kind: Kind, chips: Chip[], text: string) {
   while (text.includes(STEM[kind](n))) n++
   return n
 }
-// Pastes go last: a paste's own text may hold anything, another chip's tag too.
-const ORDER: Kind[] = ['quote', 'comment', 'paste']
-// The text to send: each live tag replaced by its chip's text on lines of its own.
+// The text to send: each live tag replaced by its chip's text on lines of its own. The tags are found in the draft
+// once, and replaced from the last: a chip's own text may hold another's tag, and it stays as typed.
 export function expandChips(text: string, chips: Chip[]) {
-  for (const k of ORDER)
-    for (const c of chips) {
-      if (c.kind !== k) continue
-      const tag = chipTag(c),
-        at = text.indexOf(tag)
-      if (at >= 0) text = onLines(text, chipOut(c), at, at + tag.length)
-    }
+  const at = chips
+    .map((c) => ({ c, tag: chipTag(c), i: text.indexOf(chipTag(c)) }))
+    .filter((x) => x.i >= 0)
+    .sort((a, b) => b.i - a.i)
+  for (const { c, tag, i } of at) text = onLines(text, chipOut(c), i, i + tag.length)
   return text
 }
 

@@ -2,7 +2,7 @@
 // Parts of the transcript quoted in the composer (sel-pop.tsx picks them): Add to chat puts a chip at the cursor, its
 // tag in the text (client/quotes.ts). It goes out as a markdown quote. A long paste is a chip the same way and goes out
 // as a fenced block. A line comment is a chip at the draft's end, its card on its lines until it goes (main.tsx).
-import { createContext, type RefObject, useContext, useRef, useState } from 'react'
+import { createContext, type RefObject, useContext, useEffect, useRef, useState } from 'react'
 
 import {
   type Chip,
@@ -18,6 +18,50 @@ import { tn } from '../i18n/index.ts'
 import type { TextBox } from './chip-text.tsx'
 import { Icon } from './ui/icons.tsx'
 
+// The chips outlive a reload as their drafts do (shared.ts): this page's localStorage, by chat key. A draft whose tag
+// lost its chip sends the tag as text.
+// ponytail: a chip whose tag was typed away stays stored until its chat sends (clear); prune by the drafts if it grows.
+const STORE = 'duckdock.chips'
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
+const isSide = (x: unknown) => x === undefined || x === 'additions' || x === 'deletions'
+function chipOk(x: unknown): x is Chip {
+  if (!isObj(x) || typeof x.n !== 'number' || typeof x.text !== 'string') return false
+  switch (x.kind) {
+    case 'quote':
+    case 'paste':
+      return true
+    case 'comment':
+      return (
+        typeof x.path === 'string'
+        && isObj(x.range)
+        && typeof x.range.start === 'number'
+        && typeof x.range.end === 'number'
+        && isSide(x.range.side)
+        && isSide(x.range.endSide)
+        && (x.file === undefined || x.file === true)
+      )
+    default:
+      return false
+  }
+}
+function loadChips() {
+  const m = new Map<string, Quotes>()
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(STORE) ?? '{}')
+    if (isObj(v))
+      for (const [k, q] of Object.entries(v)) {
+        const chips = isObj(q) && Array.isArray(q.chips) ? q.chips.filter(chipOk) : []
+        if (chips.length) m.set(k, { chips })
+      }
+  } catch {} // none, or not this shape: no chips
+  return m
+}
+const saveChips = (m: Map<string, Quotes>) => {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(Object.fromEntries([...m].map(([k, q]) => [k, { chips: q.chips }]))))
+  } catch {} // no storage (a test, a full quota): the chips live until a reload
+}
+
 const hasLiveQuotes = (s: string, q?: Quotes) => !!q && (q.chips.some((c) => s.includes(chipTag(c))) || !!q.reply)
 
 // Per chat key, as attachments are: a quote only ever goes with the chat it was added in.
@@ -28,7 +72,8 @@ export function useQuotes(
   edit: (k: string, f: (was: string) => string) => void, // k's draft
   readDraft: (key: string) => string = () => '',
 ) {
-  const [all, setAll] = useState(new Map<string, Quotes>())
+  const [all, setAll] = useState(loadChips)
+  useEffect(() => saveChips(all), [all])
   const live = ((k && all.get(k)?.chips) || []).filter((c) => text.includes(chipTag(c)))
   const now = useRef({ k, text, all })
   now.current = { k, text, all }

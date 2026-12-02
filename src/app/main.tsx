@@ -482,14 +482,14 @@ function App({ client }: { client: Client }) {
     quotes.comment({ path, range, text, ...(file && { file }) })
     ok(t('diff.commentAdded'))
   }
-  const drafts = useDraftThreads(quotes, t('thread.you'))
+  const drafts = useDraftThreads(quotes, draftFor, t('thread.you'))
   // A comment chip's click: its diff or file, scrolled to its card, the card open to edit (n: each click's own).
   const [focus, setFocus] = useState<Focus>(null)
   const goChip = (c: Chip) => {
     if (c.kind !== 'comment') return
     if (c.file) openWsFile({ path: c.path }, true)
     else showChanges(c.path)
-    setFocus((f) => ({ id: draftId(c), n: (f?.n ?? 0) + 1 }))
+    setFocus((f) => ({ id: draftId(draftFor ?? '', c), n: (f?.n ?? 0) + 1 }))
   }
 
   // Other chats waiting for an approval; nextWaiting opens the next one after this chat.

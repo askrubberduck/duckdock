@@ -103,6 +103,10 @@ export function FileView({
     thread: newThread,
   }
   const [source, setSource] = useState<'preview' | 'source'>('preview')
+  // a chip's click on a comment here: its lines are in the source (a rendered md or html has none)
+  useEffect(() => {
+    if (focus && drafts?.some((th) => th.id === focus.id && th.path === path)) setSource('source')
+  }, [focus?.n])
   // A file read whole (a pdf, an image) is not read again on each tick: up to 13 MB of base64 a turn end. Its re-read
   // keeps the shown file until the new one comes.
   const whole = !!byteType(path)

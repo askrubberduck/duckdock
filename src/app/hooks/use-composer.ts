@@ -44,16 +44,10 @@ export function useComposer({
     attachTo,
     (k) => currentDrafts().get(k) ?? '',
     input,
-    (k, f) => setDraft(k, f),
+    (k, s) => setDraft(k, (was) => was + s),
     isRemote ? undefined : (selection) => client.clipFiles(selection),
   )
-  const quotes = useQuotes(
-    draftFor,
-    text,
-    input,
-    (k, f) => setDraft(k, f),
-    (k) => currentDrafts().get(k) ?? '',
-  )
+  const quotes = useQuotes(draftFor, text, input, setDraft, (k) => currentDrafts().get(k) ?? '')
   const bang = !isRemote && /^!\S/.test(text) // runs as session.shell (never from a paired device)
   // Per-draft sending guard (ref for synchronous double-Enter prevention + state for UI spinner) and optimistic bubble.
   const sendingRef = useRef(new Set<string>())

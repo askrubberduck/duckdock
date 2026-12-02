@@ -8,20 +8,25 @@ import type { Chip } from '../../client/quotes.ts'
 import type { useQuotes } from '../quote.tsx'
 
 type Comment = ReturnType<typeof useQuotes>['comments'][number]
-export const draftId = (c: Pick<Chip, 'n'>) => `comment:${c.n}`
+// k: the draft's chat; each chat numbers its own chips, and a file tab stays open across chats
+export const draftId = (k: string, c: Pick<Chip, 'n'>) => `${k}#comment:${c.n}`
 
 const same = (a: LineThread[], b: LineThread[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
-// you: the author's name on the cards
-export function useDraftThreads(q: Pick<ReturnType<typeof useQuotes>, 'comments' | 'retext' | 'drop'>, you: string) {
+// k: the composer's chat; you: the author's name on the cards
+export function useDraftThreads(
+  q: Pick<ReturnType<typeof useQuotes>, 'comments' | 'retext' | 'drop'>,
+  k: string | undefined,
+  you: string,
+) {
   const acts = useRef(q)
   acts.current = q
-  const made = useRef(new WeakMap<Comment, LineThread>())
+  const made = useRef(new WeakMap<Comment, LineThread>()) // a chip is its chat's own object: k stays its
   const of = (c: Comment) => {
     let th = made.current.get(c)
     if (!th) {
       th = {
-        id: draftId(c),
+        id: draftId(k ?? '', c),
         path: c.path,
         range: c.range,
         state: 'draft',
