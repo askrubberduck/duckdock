@@ -156,6 +156,7 @@ test('the main area shows the selected file tab only', () => {
         tick: 0,
         prActs: undefined,
         drafts: { diff: [], file: [] },
+        prThreads: [],
         focus: null,
       },
       {

@@ -3134,8 +3134,7 @@ html.phone .qm-hint:not(.important) {
   min-width: 0;
 }
 .pr-box,
-.pr-merge,
-.pr-thread {
+.pr-merge {
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   overflow: clip;
@@ -3261,15 +3260,6 @@ button.go {
 .pr-commit {
   padding-left: var(--sp-6);
 }
-.pr-thread.done {
-  opacity: 0.7;
-}
-.pr-thread-head {
-  padding: var(--sp-1-5) var(--sp-3);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-1);
-}
-.pr-hunk,
 .pr-log {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
@@ -3284,21 +3274,6 @@ button.go {
 .pr-log {
   max-height: 240px;
   border-top: 1px solid var(--border);
-}
-.pr-thread-msg {
-  padding: var(--sp-2) var(--sp-3);
-  border-top: 1px solid var(--border);
-}
-.pr-thread-foot,
-.pr-thread > .pr-write {
-  padding: var(--sp-1-5) var(--sp-3);
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  border-width: 1px 0 0;
-}
-.pr-reply {
-  justify-content: flex-start;
-  color: var(--fg-muted);
 }
 .pr-side {
   display: flex;

@@ -4,12 +4,14 @@
 import { useState, type ReactNode, type RefObject } from 'react'
 
 import { prState } from '../client/look.ts'
+import { prLineThread } from '../client/pr-threads.ts'
 import { ago, notify, notifyError } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Params, PrCommit, PrDetail, PrNote, PrThread, PullRequest } from '../protocol.ts'
 import { prNoteItems } from './items/pr.ts'
 import { Markdown } from './markdown.tsx'
 import { prefs, setPrefs } from './prefs.ts'
+import { LineThreadCard } from './threads.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton, Seg } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
@@ -295,70 +297,32 @@ export function Activity({
 const NOTE_ICON = { approved: 'check', changes: 'circleX', commented: 'reply' } as const
 const NOTE_ROLE = { approved: 'ok', changes: 'warn', commented: 'dim' } as const
 
-// A review thread on a line: its file, the diff's last lines, the comments, a reply, Resolve.
+// A review thread as a line thread's card (threads.tsx): path:line, outdated, its state; ↑ sends an open one to the
+// agent. Reply and Resolve go to GitHub.
 function Thread({ x, pr, act, toAgent }: { x: PrThread; pr: PullRequest; act: Do; toAgent?: (s: string) => void }) {
-  const [reply, setReply] = useState<string | null>(null)
   const at = x.line ? `${x.path}:${x.line}` : x.path
+  const first = x.comments[0]
   return (
-    <div className={`pr-ev pr-thread${x.resolved ? ' done' : ''}`}>
-      <div className="pr-line pr-thread-head mono small">
-        <Icon
-          name="file"
-          size={12}
-        />
-        <span className="grow trunc">{at}</span>
-        {x.outdated && <span className="dim">{t('pr.outdated')}</span>}
-        <span className={x.resolved ? 'dim' : 'warn'}>{t(x.resolved ? 'pr.resolved' : 'pr.unresolved')}</span>
-      </div>
-      {x.hunk && <pre className="pr-hunk">{x.hunk.split('\n').slice(-4).join('\n')}</pre>}
-      {x.comments.map((c, i) => (
-        <div
-          key={c.id}
-          className="pr-thread-msg"
-        >
-          <div className="pr-line dim small">
-            <b>{c.author}</b>
-            <span
-              className="grow"
-              title={c.at}
-            >
-              {ago(Date.now() - Date.parse(c.at))}
-            </span>
-            {toAgent && i === 0 && !x.resolved && (
-              <IconButton
-                icon="arrowUp"
-                label={t('pr.toAgent')}
-                onClick={() => toAgent(t('pr.threadMsg', { n: pr.number, at, who: c.author, body: c.body }))}
-              />
-            )}
-          </div>
-          <Markdown text={c.body} />
-        </div>
-      ))}
-      {reply === null ? (
-        <div className="pr-line pr-thread-foot">
-          <button
-            className="sm grow pr-reply"
-            onClick={() => setReply('')}
-          >
-            {t('pr.reply')}
-          </button>
-          <button
-            className="sm"
-            onClick={() => void act('pr.resolve', { thread: x.id, resolved: !x.resolved })}
-          >
-            {t(x.resolved ? 'pr.reopen' : 'pr.resolve')}
-          </button>
-        </div>
-      ) : (
-        <Write
-          text={reply}
-          set={setReply}
-          label={t('pr.reply')}
-          send={() => act('pr.reply', { thread: x.id, body: reply }).then((ok) => ok && setReply(null))}
-          cancel={() => setReply(null)}
-        />
-      )}
-    </div>
+    <LineThreadCard
+      th={prLineThread(x, {
+        reply: (thread, body) => act('pr.reply', { thread, body }),
+        resolve: (thread, resolved) => act('pr.resolve', { thread, resolved }),
+      })}
+      head={<span className="mono small trunc">{at}</span>}
+      aside={
+        <>
+          {x.outdated && <span className="dim small">{t('pr.outdated')}</span>}
+          {toAgent && first && !x.resolved && (
+            <IconButton
+              icon="arrowUp"
+              label={t('pr.toAgent')}
+              onClick={() => toAgent(t('pr.threadMsg', { n: pr.number, at, who: first.author, body: first.body }))}
+            />
+          )}
+          <span className="dim small">{t(x.resolved ? 'thread.resolved' : 'thread.open')}</span>
+        </>
+      }
+      quote={at}
+    />
   )
 }

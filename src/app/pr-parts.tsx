@@ -222,21 +222,24 @@ export function prVerdict(pr: PullRequest, m: PrMain, sum: PullRequest['checks']
 export function usePrView(
   client: Client,
   host: string,
-  project: ProjectId,
-  pr: PullRequest,
+  project: ProjectId | undefined,
+  pr: PullRequest | undefined, // none: nothing to read
   tick: number,
-  acts: PrActs,
+  acts: Pick<PrActs, 'hard'>,
 ) {
   const [fresh, setFresh] = useState(0)
   const hard = useRef(acts.hard)
-  const [v, err] = useLoad<PrDetail>(
+  const [v, err] = useLoad<PrDetail | null>(
     () => {
       const force = !!fresh || hard.current !== acts.hard
       hard.current = acts.hard
-      return client.call(host, 'pr.view', { project, number: pr.number, ...(force && { refresh: true }) })
+      return pr && project
+        ? client.call(host, 'pr.view', { project, number: pr.number, ...(force && { refresh: true }) })
+        : Promise.resolve(null)
     },
-    [host, project, pr.number, tick, fresh, acts.hard, pr.checks, pr.updatedAt],
-    [host, project, pr.number],
+    // nothing to read: a tick reads nothing again
+    [host, project, pr?.number, pr && tick, fresh, pr && acts.hard, pr?.checks, pr?.updatedAt],
+    [host, project, pr?.number],
   )
   return [v, err, () => setFresh((n) => n + 1)] as const
 }
