@@ -162,7 +162,8 @@ export function chatActs(deps: ChatDeps) {
     const r = deps.cur,
       seq = deps.pending.seq,
       host = r.host.name,
-      unquote = deps.quotes.clear,
+      shot = deps.quotes.save?.(),
+      unquote = () => deps.quotes.clear(undefined, shot),
       clear = deps.att.clear
     sent(
       answerPlan(
@@ -399,7 +400,7 @@ export function chatActs(deps: ChatDeps) {
           .then((s) => (setPrefs({ bypassNoted: true }), deps.pickChat(host, s))),
       )
     } else if (deps.cur && !deps.bang && btwOf(deps.text) !== null) {
-      const q = btwOf(deps.text)
+      const q = btwOf(deps.quotes.out(deps.text)) // its chips' text with it
       if (q && canSubchat(deps.cur.session)) btw(deps.cur, deps.cur.key, q)
     } else if (deps.cur && deps.thePlan !== undefined && !deps.bang && !deps.text.trim().startsWith('/')) {
       // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.

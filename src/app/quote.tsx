@@ -143,7 +143,14 @@ export function useQuotes(
     // the text that goes: each chip in place
     out: (s: string) => quotesOut({ chips: live }, s),
     save: (): Quotes => ({ chips: [...live] }),
-    clear: (to = k) => to && setChips((m) => new Map([...m].filter(([x]) => x !== to))),
+    // to's chips gone (sent); only: those of a snapshot (save), the ones added since stay
+    clear: (to = k, only?: Quotes) =>
+      to
+      && setChips((m) => {
+        const q = m.get(to)
+        if (only && q) return new Map(m).set(to, { ...q, chips: q.chips.filter((c) => !only.chips.includes(c)) })
+        return new Map([...m].filter(([x]) => x !== to))
+      }),
     restore: (q: Quotes, to = k) => {
       if (!to) return
       const draft = readDraft(to)
