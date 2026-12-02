@@ -193,6 +193,11 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 - Write each text for the human in Simplified Technical English, in Russian too: UI copy, README, release notes, PR
   bodies, agent messages. One idea a sentence, at most 20 words, active voice, the imperative for steps, one term for
   one thing. No filler, no preamble, no recap, no hedging.
+- UI copy:
+  - Do not repeat what the screen already shows beside the text.
+  - A hint says what happens for the human, not how the code does it. Name the one who acts.
+  - One thing and one action keep one word in all views, the TUI too. Keys are shared: check each `t()` use.
+  - Never cut a warning about safety, data loss or a confirmation. Make it shorter, with its condition.
 - Chats get the same rule from `STYLE_TEXT.askrubberduck` (`src/hostd/settings.ts`).
 - Release notes have their own rules in `.agents/rules/release.md` (the human, 2026-11-24).
 - Address the human as "you" («вы»). In the third person, write "the human" («человек»), never "the user" or "the
