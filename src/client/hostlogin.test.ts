@@ -1157,13 +1157,13 @@ test("browser profiles: per host (the default): a login and chat links on one ho
     expect(alive(pid)).toBe(true) // the chat's tabs stay
     expect(lines('browser.args')[0]).toBe(`--user-data-dir=${profile}`)
     process.kill(pid) // the user quits it: kept, and the next link starts on it again
-    await until(() => !alive(Number(lines('tunnel.pid')[0])), 10000, 'tunnel closed') // its keeper's own poll
+    await until(() => !alive(Number(lines('tunnel.pid')[0])), 25000, 'tunnel closed') // its keeper's grace (15 s): its first poll may miss the browser
     expect(existsSync(join(profile, 'Local State'))).toBe(true)
     await hostBrowse('box', 'http://127.0.0.1:1/again', b)
     await until(() => !!started('http://127.0.0.1:1/again'), 5000, 'browser again')
     expect(lines('browser.args')[0]).toBe(`--user-data-dir=${profile}`)
   })
-}, 40000)
+}, 60000)
 test('browser profiles: two links back to back on a kept profile, the second before the browser takes its lock: one keeper, both on its port', async () => {
   await kept(async () => {
     const b = fake(browser.exe, 'host')

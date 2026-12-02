@@ -12,7 +12,10 @@ test('a transcript selection becomes a reply quote and a quote chip, sent as mar
       y = lines.findIndex((l) => l.includes(what) && !l.includes(`│ ${what}`))
     return { x: lines[y]!.indexOf(what), y }
   }
-  let { x, y } = at(await h.until('the agent text', (s) => s.includes(what)))
+  // The subagent's row comes last and moves the text up: a drag before it would take another line.
+  let { x, y } = at(
+    await h.until('the agent text at rest', (s) => s.includes(what) && s.includes('Subagent "Run the slow suite"')),
+  )
   await h.mouse.drag(x, y, x + what.length, y)
   await h.until('the quote keys', (s) => s.includes('^r Reply'))
   await h.keys('C-r')
