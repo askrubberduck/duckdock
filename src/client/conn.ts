@@ -39,6 +39,7 @@ import { blocks, remoteBin } from './hosts.ts'
 import { readLabs, readOff } from './prefs.ts'
 import { routeOf } from './route.ts'
 import { DEFAULT_BIN, extra } from './sshconfig.ts'
+import { hostTerm } from './terms.ts'
 import { downText, passes, type Client, type ClientUpdate, type HostState, type RowChange } from './types.ts'
 
 // A hostd notification, typed by its method.
@@ -687,6 +688,7 @@ export function createClient(
         ?? -1
       ) // -1: exit event lost
     },
+    terminal: (o) => hostTerm(o, async () => (await byName(o.host).call('host.terms', {})).terms),
     // No terminal (its own session: /dev/tty opens nothing) and stdin closed: stdout and stderr go to onData.
     async hidden(host, argv, onData) {
       const p = Bun.spawn(terminalArgv(host, argv, false), {

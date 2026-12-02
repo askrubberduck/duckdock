@@ -22,12 +22,13 @@ import {
   writeTrackers,
 } from '../client/prefs.ts'
 import { busy, type Snapshot, type State } from '../client/state.ts'
-import type { Client, ClientUpdate } from '../client/types.ts'
+import type { Client, ClientUpdate, TerminalOpts } from '../client/types.ts'
 import { VERSION } from '../protocol.ts'
 import { toServe } from '../serve-schema.ts'
 import { isObj, parse } from '../settings-schema.ts'
 import { createTickets, type TicketAct, ticketAct, type Tickets, trackersView } from '../tickets.ts'
-import type { FromServe, ToServe } from './wire.ts'
+import { localeOf } from './env.ts'
+import { type FromServe, ptyFrame, type ToServe } from './wire.ts'
 
 // The client and tickets (mock under DUCKDOCK_MOCK); trackers.json or dock.json edited by anyone (another client, by
 // hand): the hosts follow, the tickets are fetched again.
@@ -52,12 +53,34 @@ export function backend(log?: (s: string) => void) {
 // this much; a state snapshot in chunks if memory ever matters. A queue past it already as a page connects (a snapshot
 // over 256 MB) would loop: cut, reconnect, the same queue. DUCKDOCK_TEST_BACKPRESSURE: tests' smaller one.
 export const BACKPRESSURE = Number(process.env.DUCKDOCK_TEST_BACKPRESSURE) || 256 << 20
-export const TERM_MAX = BACKPRESSURE / 64 // a page's queue past which its terminals wait (terms.ts room)
+const TERM_MAX = BACKPRESSURE / 64 // a page's queue past which its terminals wait (Client.terminal's room)
 export function sendFrame(
   ws: Pick<ServerWebSocket<unknown>, 'readyState' | 'send' | 'terminate'>,
   s: string | Uint8Array,
 ) {
   if (ws.readyState === 1 && ws.send(s) === 0) ws.terminate()
+}
+
+// A page's terminal pty: its output and size as frames to that page; end: once, as it exits.
+export function pageTerm(
+  client: Pick<Client, 'terminal'>,
+  ws: ServerWebSocket<unknown>,
+  pty: number,
+  o: Pick<TerminalOpts, 'host' | 'argv' | 'cols' | 'rows' | 'by'>,
+  exit: TerminalOpts['exit'],
+) {
+  const size = (cols: number, rows: number, by: string) => {
+    const m: FromServe = { type: 'pty.size', pty, cols, rows, ...(by && by !== o.by && { by }) }
+    sendFrame(ws, JSON.stringify(m))
+  }
+  return client.terminal!({
+    ...o,
+    env: localeOf(o.host),
+    data: (b) => sendFrame(ws, ptyFrame(pty, b)),
+    size,
+    exit,
+    room: () => ws.getBufferedAmount() <= TERM_MAX,
+  })
 }
 
 // A hosts update as its frame: the row it names, else the host, else all hosts.

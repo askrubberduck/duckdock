@@ -42,6 +42,7 @@ export type TuiPendingSend = {
 // The composer: each chat's draft and images, the slash query's state, history recall and sending.
 type Shared = ReturnType<typeof synced>
 type ComposerModel = Pick<Nav, 'cur' | 'focus' | 'focusOn' | 'pop'> & {
+  covered: boolean // by the terminal pane: the composer is not mounted
   call: Client['call']
   savedDrafts: Shared['drafts']
   shared: Shared
@@ -137,7 +138,7 @@ export function useComposer(m: ComposerModel) {
     hist.current = { i: -1, draft: '', shown: '' }
   }, [cur?.key])
   // The composer mounts (another view, another chat, the first) with its draft and the cursor at 0: it goes after the text.
-  const composing = !pop && focus === 'composer'
+  const composing = !pop && !m.covered && focus === 'composer'
   useEffect(() => void (composing && inputRef.current?.gotoBufferEnd()), [composing, cur?.key])
   const [cmds, setCmds] = useState<SlashCommand[]>([])
   const [slashErr, setSlashErr] = useState('') // why the agent's list is missing

@@ -121,6 +121,8 @@ export const KEYS: Binding[] = [
   { id: 'removeChat', ctx: ['chats'], keys: [], label: 'tui.k.removeChat', desc: 'tui.d.removeChat' },
   { id: 'native', ctx: ['chats'], keys: [], label: 'tui.k.native', desc: 'tui.d.native' },
   { id: 'shell', ctx: ['chats'], keys: [], label: 'tui.k.shell', desc: 'tui.d.shell' },
+  { id: 'shellNext', ctx: ['chats', 'global'], keys: ['ctrl+]'], label: 'tui.k.shellNext', desc: 'tui.d.shellNext' },
+  { id: 'shellNew', ctx: ['chats'], keys: [], label: 'tui.k.shellNew', desc: 'tui.d.shellNew' },
   { id: 'views', ctx: ['chats'], keys: [], label: 'tui.k.views', desc: 'tui.d.views' }, // the workspace's views (ViewSettings): a chooser
   { id: 'remote', ctx: ['chats'], keys: [], label: 'tui.k.remote', desc: 'tui.d.remote' },
   // A picker of the chat's finished turns, then session.fork / session.rewind at the one picked.
@@ -198,6 +200,7 @@ export const SLASH: Record<string, string> = {
   remove: 'removeChat',
   native: 'native',
   shell: 'shell',
+  'shell-new': 'shellNew',
   import: 'import',
   remote: 'remote',
   host: 'hostInfo',
@@ -269,7 +272,7 @@ export function latin(c: string) {
 }
 // "j", "J", "?", "ctrl+x", "shift+tab", "return", "space", ...: printable keys by what they type.
 export function keyId(k: KeyLike): string {
-  if (k.ctrl) return `ctrl+${k.name}`
+  if (k.ctrl) return `ctrl+${k.name > '\x7f' ? latin(k.name) : k.name}` // kitty names it by the layout
   // kitty's alternate keys: alt+shift+1 is named "1" with "!" as its text; the text is the key (M-! not M-1)
   if (k.meta) return `meta+${k.shift && k.sequence.length === 1 && k.sequence > ' ' ? latin(k.sequence) : k.name}`
   // esc then a punctuation key (alt+! M-[ in most terminals) comes unnamed
@@ -355,7 +358,7 @@ export interface Mode {
   quitAt: number
 }
 export type Route = 'quit' | 'quitArm' | 'clear' | 'clearArm' | 'paste' | 'input' | 'interrupt' | 'compose' | 'verb'
-const COMPOSER_VERBS = ['tab', 'shift+tab', 'ctrl+k', 'ctrl+f', 'ctrl+g', 'ctrl+s', 'pageup', 'pagedown']
+const COMPOSER_VERBS = ['tab', 'shift+tab', 'ctrl+k', 'ctrl+f', 'ctrl+g', 'ctrl+s', 'ctrl+]', 'pageup', 'pagedown']
 export const keyOf = (c: string) => (c === ' ' ? 'space' : latin(c))
 // ch: what the key types ("" for none); text: the composer on screen holds some; working: the chat is mid-turn.
 // also: the list the main view shows (matches).

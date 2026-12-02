@@ -123,6 +123,24 @@ export type ClientUpdate =
 // A newer duckdock (self-update.ts); brew: how this one was installed, null when not by brew (no install button).
 export type SelfUpdate = { latest: string; brew: 'cask' | 'formula' | null }
 
+export type TerminalOpts = {
+  host: string
+  argv: string[] // tmuxNew's or tmuxAttach's
+  cols: number
+  rows: number
+  by: string // this client, as the others are told whose size it is
+  env: Record<string, string | undefined>
+  data: (b: Uint8Array) => void
+  size: (cols: number, rows: number, by: string) => void
+  exit: (code: number, why?: string) => void // -1: the connection ended (why), not the terminal
+  room: () => boolean // the window takes more
+}
+export type Terminal = {
+  input(s: string): void
+  resize(cols: number, rows: number): void
+  close(): void
+}
+
 // What the TUI and web app consume. Implemented by conn.ts, mock.ts and ws.ts (over `duckdock serve`).
 export interface Client {
   hosts(): HostState[]
@@ -133,6 +151,8 @@ export interface Client {
   // Caller suspends the UI. relay: an agent login whose URLs go to it (hostlogin.ts), a remote one through the host;
   // argv is the bare command.
   interactive(host: string, argv: string[], relay?: Ask): Promise<number>
+  // Opens or attaches to a duckdock terminal for a window that draws it (terms.ts); none over serve (its openPty).
+  terminal?(o: TerminalOpts): Terminal
   // Runs argv on the host hidden (duckdock's own update, client/installs.ts SELF): no terminal for the human, its output to
   // onData; resolves to its exit code, -1 when the exit is lost.
   hidden(host: string, argv: string[], onData: (s: string) => void): Promise<number>

@@ -11,10 +11,11 @@ import { notifySeq } from '../notify.ts'
 import { type Away } from './use-away.ts'
 import { type Nav } from './use-nav.ts'
 
-type TitleModel = Pick<Away, 'away'> & Pick<Nav, 'cur' | 'pop' | 'view'> & { r: ReturnType<typeof useRenderer> }
+type TitleModel = Pick<Away, 'away'>
+  & Pick<Nav, 'cur' | 'pop' | 'view'> & { covered: boolean; r: ReturnType<typeof useRenderer> }
 // The terminal tab's title, and the call to the human (a desktop notification or the bell).
 export function useTitle(m: TitleModel) {
-  const { away, cur, pop, r, view } = m
+  const { away, covered, cur, pop, r, view } = m
   // The terminal tab: its title counts waiting and unread chats, and a notification or the bell (at most every 3 s,
   // prefs' notify) calls the human to a chat off screen: its title says which. The title is hostd's, redacted there. Nothing while away: the child owns the terminal. While a chat works its spinner steps
   // in the title alone, from the shared tick (no render per frame).
@@ -36,7 +37,7 @@ export function useTitle(m: TitleModel) {
           n + h.projects.reduce((k, p) => k + (b?.host === h.name && b.project === p.id ? 0 : (p.boardYou ?? 0)), 0),
         0,
       )
-    const a = attention(marks.current, next, view === 'chats' && !away ? cur?.key : undefined, frame(), {
+    const a = attention(marks.current, next, view === 'chats' && !covered ? cur?.key : undefined, frame(), {
       was: you.current,
       now,
     }) // a popup over the chat still shows it
