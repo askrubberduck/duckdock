@@ -8557,6 +8557,21 @@ html.phone {
   background: var(--bg);
   --band: 0px;
 }
+/* iOS 26 blurs a home-screen app's top edge unless a short fixed bar sits there: this solid strip under the status bar
+   is that bar */
+@media (display-mode: standalone) {
+  html.phone body::before {
+    content: "";
+    position: fixed;
+    z-index: var(--z-raise);
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--safe-t);
+    background: var(--bg);
+    pointer-events: none;
+  }
+}
 html.tablet {
   --band: calc(var(--touch) + var(--inset-b));
   --bar-t: 52px; /* the main bar: the right drawer hangs under it */
@@ -8889,6 +8904,14 @@ html:is(.phone, .tablet) input.switch::before {
 html.phone .app.phone .main > .bar,
 html.tablet .main > .bar {
   flex-wrap: nowrap;
+}
+/* the phone's: its controls touch, the 44 px floor already spaces them */
+html.phone .app.phone .main > .bar,
+html.phone .main > .bar > .acts {
+  gap: 0;
+}
+html.phone .tabrow > button.new-chat {
+  padding: 0;
 }
 html.phone .app.phone .main > .bar > .tabrow,
 html.tablet .main > .bar > .tabrow {
