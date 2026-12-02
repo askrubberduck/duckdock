@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -54,6 +54,20 @@ test('runFile: output, stdin and exit code; the cap kills the whole process grou
     }
   }
   await until(() => !alive(), 5000, 'the capped group to die')
+})
+
+// A process that exited mid-command left its duckdock-run- dir: 10,000 of them in the temp dir (2026-12-02).
+test('runFile: a process that exits mid-command leaves no temp dir', async () => {
+  const dir = temp()
+  const script = `const { runFile } = await import(${JSON.stringify(join(import.meta.dir, 'proc.ts'))})
+    void runFile(['sh', '-c', 'echo up > ${dir}/up; sleep 1'], {})
+    for (const end = Date.now() + 10_000; !require('node:fs').existsSync('${dir}/up') && Date.now() < end;) await Bun.sleep(20)
+    console.log(require('node:fs').readdirSync('${dir}').filter((f) => f.startsWith('duckdock-run-')).length)
+    process.exit(0)`
+  const p = Bun.spawn([process.execPath, '-e', script], { env: { ...process.env, TMPDIR: dir }, stdout: 'pipe' })
+  expect((await new Response(p.stdout).text()).trim()).toBe('1')
+  await p.exited
+  expect(readdirSync(dir)).toEqual(['up'])
 })
 
 test('killRunning: every runFile group in flight dies', async () => {
