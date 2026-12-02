@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import type { AdapterFactory, HostProcs, Project, Session, Workspace, WorkspacePort } from '../protocol.ts'
+import { tmuxNew } from '../tmux.ts'
 import { cleanup, client, repo, start, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -62,6 +63,35 @@ test("host.procs: hostd's tree, hostd first; an agent's process names its chat, 
   expect(r.procs.find((q) => q.session)).toMatchObject({ name: 'sleep', session: s.id })
   expect(r.procs.find((q) => q.script)).toMatchObject({ script: { workspace: ws.id, name: 'dev' } })
   await call('script.stop', { workspace: ws.id, name: 'dev' })
+})
+
+// The own load left out duckdock's terminals: their tmux server's parent is launchd or init (2026-12-02).
+test.skipIf(!Bun.which('tmux'))("host.procs: duckdock's tmux server and what runs in it are hostd's tree", async () => {
+  const dir = realpathSync(await repo())
+  const { call } = await client((await start(dir)).path)
+  const sock = mkdtempSync('/tmp/dd-tp-') // its own: never the human's server; short, for the socket path
+  const env = { ...process.env, TMUX_TMPDIR: sock, TMUX: undefined }
+  try {
+    const argv = tmuxNew('dd-w-1', dir, ['sleep', '321'])
+    argv.splice(argv.indexOf('-A'), 1, '-d') // no terminal to attach
+    expect(Bun.spawnSync(argv, { env }).exitCode).toBe(0)
+    const server = Number(
+      Bun.spawnSync(['tmux', '-L', 'duckdock', 'display', '-p', '#{pid}'], { env }).stdout.toString(),
+    )
+    // until: hostd keeps a sample for a second
+    const procs = await until(
+      async () => {
+        const x = (await call<HostProcs>('host.procs', {})).procs
+        return x.some((q) => q.ppid === server && q.name === 'sleep') ? x : undefined
+      },
+      5000,
+      'the tmux server in the tree',
+    )
+    expect(procs.find((q) => q.pid === server)).toMatchObject({ ppid: process.pid })
+  } finally {
+    Bun.spawnSync(['tmux', '-L', 'duckdock', 'kill-server'], { env })
+    rmSync(sock, { recursive: true, force: true })
+  }
 })
 
 // A process listens in a workspace's dir: host.ports names the workspace by its cwd, and a script's server by its
