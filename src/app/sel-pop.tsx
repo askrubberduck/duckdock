@@ -70,6 +70,8 @@ function picked(root: HTMLElement | null) {
   return { text, at: r.getBoundingClientRect(), where: whereOf(root, r) }
 }
 
+// A selection's text has a break between paragraphs, a range's has none: compared without white space.
+const flat = (s: string) => s.replace(/\s+/g, '')
 // A reply's quote in its row again; null: the row is gone, or its text moved (the range no longer holds the quote).
 function rangeOf(root: HTMLElement, c: Replying) {
   if (!c.at) return null
@@ -81,7 +83,7 @@ function rangeOf(root: HTMLElement, c: Replying) {
     if (!started && from <= sum + t.length) (r.setStart(t, from - sum), (started = true))
     if (started && to <= sum + t.length) {
       r.setEnd(t, to - sum)
-      return r.toString().trim() === c.quote ? r : null
+      return flat(r.toString()) === flat(c.quote) ? r : null
     }
     sum += t.length
   }
