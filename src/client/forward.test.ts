@@ -7,6 +7,7 @@ import { t } from '../i18n/index.ts'
 import { alive, sh, until } from '../test-hostd.ts'
 import { hostForward, hostUnforward } from './forward.ts'
 import { endLogins, freePort, resetLoginsForTests } from './held.ts'
+import { tunnel as dig } from './tunnel.ts'
 
 // hostForward (a view's port, for the app's iframe): ssh stand-ins. One takes -L's local port as ssh would, and records
 // its argv and pid per start.
@@ -17,7 +18,7 @@ const tunnel = sh(
   `printf '%s\\n' "$@" > "${dir}/args"
 while [ $# -gt 0 ]; do [ "$1" = -L ] && p=\${2#127.0.0.1:} && p=\${p%%:*}; h=$1; shift; done
 echo "$$ $p $h" >> "${dir}/starts"
-exec "${process.execPath}" -e "Bun.listen({ hostname: '127.0.0.1', port: $p, socket: { data() {} } }); setTimeout(() => process.exit(), 60e3)"`,
+exec "${process.execPath}" -e "Bun.listen({ hostname: '127.0.0.1', port: $p, socket: { data() {} } }); console.error('debug1: Local forwarding listening on 127.0.0.1 port $p.'); setTimeout(() => process.exit(), 60e3)"`,
 )
 const was = process.env.DUCKDOCK_SSH
 process.env.DUCKDOCK_SSH = tunnel
@@ -39,7 +40,7 @@ test("a host's port forwarded here on the same number, one ssh -L per host and p
   const [a, b] = await Promise.all([hostForward('box', port), hostForward('box', port)])
   expect(a).toEqual(b)
   expect(a.port).toBe(port)
-  expect(readFileSync(join(dir, 'args'), 'utf8').trimEnd().split('\n').slice(-10)).toEqual([
+  expect(readFileSync(join(dir, 'args'), 'utf8').trimEnd().split('\n').slice(-14)).toEqual([
     '-N',
     '-L',
     `127.0.0.1:${port}:127.0.0.1:${port}`,
@@ -49,6 +50,10 @@ test("a host's port forwarded here on the same number, one ssh -L per host and p
     'ServerAliveInterval=15',
     '-o',
     'ServerAliveCountMax=2',
+    '-o',
+    'ControlMaster=no',
+    '-o',
+    'ControlPath=none',
     'box',
   ]) // a dead one exits, not hangs
   expect((await hostForward('box', port)).port).toBe(port)
@@ -126,3 +131,21 @@ test('the port taken here: another one; ssh failing: why', async () => {
     process.env.DUCKDOCK_SSH = tunnel
   }
 }, 15000)
+
+test('a port another program holds is never taken for the tunnel: ssh fails to bind it, though a connect would pass', async () => {
+  const at = freePort(),
+    taker = Bun.listen({ hostname: '127.0.0.1', port: at, socket: { data() {} } })
+  // As real ssh with ExitOnForwardFailure: its bind fails, it says so and exits.
+  const was = process.env.DUCKDOCK_SSH
+  process.env.DUCKDOCK_SSH = sh(
+    dir,
+    'ssh-taken',
+    `echo "bind [127.0.0.1]:${at}: Address already in use" >&2; echo "Could not request local forwarding." >&2; exit 255`,
+  )
+  try {
+    expect(await dig('box', ['-L', `127.0.0.1:${at}:127.0.0.1:80`], at).up).toBe('Could not request local forwarding.')
+  } finally {
+    process.env.DUCKDOCK_SSH = was
+    taker.stop(true)
+  }
+})

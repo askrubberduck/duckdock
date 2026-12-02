@@ -458,7 +458,7 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
       await hostBrowse('box', 'http://127.0.0.1:1/page', browser)
       const ta = lines('tunnel.args'),
         inner = ta[ta.indexOf('-D') + 1]!.slice(10)
-      expect(ta.slice(-10)).toEqual([
+      expect(ta.slice(-14)).toEqual([
         '-N',
         '-D',
         `127.0.0.1:${inner}`,
@@ -468,6 +468,10 @@ test("remote relay: the CLI's browser call comes back as an OSC; the browser goe
         'ServerAliveInterval=15',
         '-o',
         'ServerAliveCountMax=2',
+        '-o',
+        'ControlMaster=no',
+        '-o',
+        'ControlPath=none',
         'box',
       ])
       await until(() => has('browser.pid'), 5000, 'the browser')

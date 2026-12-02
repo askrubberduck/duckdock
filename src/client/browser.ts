@@ -17,7 +17,7 @@ const BROWSERS = [
   ['edge', 'Microsoft Edge', ['microsoft-edge']],
   ['brave', 'Brave Browser', ['brave-browser']],
 ] as const
-export type Browser = { id: string; name: string; exe: string }
+type Browser = { id: string; name: string; exe: string }
 // The Chromium-family browsers on this machine: only those take a SOCKS proxy and a profile dir from flags.
 // A Linux client with no display has none that can show: the URL and the proxy are shown instead.
 export function findBrowsers(platform = process.platform, home = homedir(), env = process.env): Browser[] {
