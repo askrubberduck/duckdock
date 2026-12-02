@@ -664,7 +664,8 @@ export const changesAndTerms = (
       >
         {tabs.map((x) => (
           <Boundary
-            key={x.file ? `${x.id}:${x.file.path}` : x.id} // a preview tab's next file starts clean, its error too
+            // a preview tab's next file, the PR tab's next PR, starts clean, its error too
+            key={x.file ? `${x.id}:${x.file.path}` : x.pr ? `${x.id}:${x.pr.number}` : x.id}
             close={() => closeTab(x.id)}
             hidden={x !== activeTab}
           >
