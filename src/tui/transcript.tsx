@@ -1364,7 +1364,7 @@ export const Entry = memo(
                           session={e.session}
                         />
                       </text>
-                    ) : 'paste' in x ? (
+                    ) : x.kind === 'paste' ? (
                       <Click
                         key={i}
                         click={(m) => m.button === MouseButton.LEFT && toggle?.(rowKey(e.seq))}
@@ -1374,7 +1374,7 @@ export const Entry = memo(
                             fg={C.dim}
                             wrapMode="none"
                           >
-                            {`${i ? '  ' : '❯ '}⎿  ${tn('count.pasted', x.paste.split('\n').length)}${open ? ' ▾' : ' ▸'}`}
+                            {`${i ? '  ' : '❯ '}⎿  ${tn('count.pasted', x.text.split('\n').length)}${open ? ' ▾' : ' ▸'}`}
                           </text>
                           {open && (
                             <box
@@ -1383,7 +1383,7 @@ export const Entry = memo(
                               paddingLeft={1}
                               flexShrink={0}
                             >
-                              <text fg={C.bright}>{x.paste}</text>
+                              <text fg={C.bright}>{x.text}</text>
                             </box>
                           )}
                         </box>
@@ -1394,7 +1394,7 @@ export const Entry = memo(
                         fg={C.dim}
                         wrapMode="none"
                       >
-                        {cut(`${i ? '  ' : '❯ '}⎿  ${x.quote.split('\n').find((l) => l.trim()) ?? x.quote}`, width - 2)}
+                        {cut(`${i ? '  ' : '❯ '}⎿  ${x.text.split('\n').find((l) => l.trim()) ?? x.text}`, width - 2)}
                       </text>
                     ),
                   )}

@@ -4,7 +4,7 @@ import { useRef, useState, useEffect } from 'react'
 import { slashAt } from '../../app/slash.tsx'
 import { uploaded } from '../../client/attach.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
-import { freePaste, freeQuote, pasteTag, type Quotes, quotesOut, quoteTag } from '../../client/quotes.ts'
+import { type ChipBody, chipTag, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
 import {
   type Key,
   btwOf,
@@ -84,30 +84,25 @@ export function useComposer(m: ComposerModel) {
   function quoteIn(s: string, how: 'add' | 'reply', to?: Key) {
     const k = to ?? cur?.key
     if (!k) return
-    const q = quotesRef.current.get(k) ?? { added: [] }
     focusOn('composer')
-    if (how === 'reply') return setQuotes(k, { ...q, reply: s })
-    const ta = inputRef.current
-    const n = freeQuote(Math.max(0, ...q.added.map((x) => x.n)) + 1, ta?.plainText ?? drafts.current.get(k) ?? '')
-    setQuotes(k, { ...q, added: [...q.added, { n, text: s }] })
-    if (ta) ta.insertText(`${quoteTag(n)} `)
-    else drafts.current.set(k, `${drafts.current.get(k) ?? ''}${quoteTag(n)} `)
+    if (how === 'reply') return setQuotes(k, { ...(quotesRef.current.get(k) ?? { chips: [] }), reply: s })
+    chipIn(k, { kind: 'quote', text: s })
+  }
+  // body as a chip of k's draft: its tag at the cursor, or at the end of a draft not in the composer.
+  function chipIn(k: Key, body: ChipBody) {
+    const q = quotesRef.current.get(k) ?? { chips: [] },
+      ta = inputRef.current
+    const c = { ...body, n: nextChip(body.kind, q.chips, ta?.plainText ?? drafts.current.get(k) ?? '') }
+    setQuotes(k, { ...q, chips: [...q.chips, c] })
+    if (ta) ta.insertText(`${chipTag(c)} `)
+    else drafts.current.set(k, `${drafts.current.get(k) ?? ''}${chipTag(c)} `)
   }
   // A long paste (bigPaste) as its tag at the cursor; it goes out as a fenced block (client/quotes.ts).
   function pasteIn(s: string) {
     if (!cur) return
-    const k = cur.key,
-      q = quotesRef.current.get(k) ?? { added: [] },
-      ta = inputRef.current
-    if (isShell(ta?.plainText ?? drafts.current.get(k))) return void ta?.insertText(s) // a shell command: text, sent as is
-    const n = freePaste(
-      Math.max(0, ...(q.pasted ?? []).map((x) => x.n)) + 1,
-      ta?.plainText ?? drafts.current.get(k) ?? '',
-    )
-    const p = { n, text: s.replace(/\r\n?/g, '\n') }
-    setQuotes(k, { ...q, pasted: [...(q.pasted ?? []), p] })
-    if (ta) ta.insertText(`${pasteTag(p)} `)
-    else drafts.current.set(k, `${drafts.current.get(k) ?? ''}${pasteTag(p)} `)
+    const ta = inputRef.current
+    if (isShell(ta?.plainText ?? drafts.current.get(cur.key))) return void ta?.insertText(s) // a shell command: text, sent as is
+    chipIn(cur.key, { kind: 'paste', text: s.replace(/\r\n?/g, '\n') })
   }
   // Rows the composer's text takes (it grows with it, up to COMPOSER_MAX).
   const [inRows, setInRows] = useState(1)
@@ -324,7 +319,7 @@ export function useComposer(m: ComposerModel) {
         }).then(() => {
           if (drafts.current.get(k) !== value) return
           drafts.current.delete(k)
-          if (quoted) setQuotes(k, { added: [] })
+          if (quoted) setQuotes(k, { chips: [] })
           if (selectedRow()?.key === k) inputRef.current?.setText('')
         }),
       )
@@ -356,7 +351,7 @@ export function useComposer(m: ComposerModel) {
           .then(() => {
             if (drafts.current.get(k) !== value) return // typed on meanwhile
             drafts.current.delete(k)
-            if (quoted) setQuotes(k, { added: [] })
+            if (quoted) setQuotes(k, { chips: [] })
             if (selectedRow()?.key === k) inputRef.current?.setText('')
           })
           .finally(() => answering.current.delete(k)),
@@ -382,7 +377,7 @@ export function useComposer(m: ComposerModel) {
             if (had?.length && attsRef.current.get(k) === had) setAtts(k, []) // none added meanwhile
             if (drafts.current.get(k) !== value) return // typed on meanwhile
             drafts.current.delete(k)
-            setQuotes(k, { added: [] })
+            setQuotes(k, { chips: [] })
             if (selectedRow()?.key === k) inputRef.current?.setText('')
           })
           .finally(() => answering.current.delete(k)),
@@ -400,7 +395,7 @@ export function useComposer(m: ComposerModel) {
     drafts.current.delete(k)
     inputRef.current?.setText('')
     if (pics.length) setAtts(k, [])
-    if (quoted) setQuotes(k, { added: [] })
+    if (quoted) setQuotes(k, { chips: [] })
     setPendingSend(k, {
       text,
       baseSeq: seqNow(),

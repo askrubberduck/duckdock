@@ -6,7 +6,7 @@ import { kindLine } from '../../client/kind-line.ts'
 import { mcpName, shortModel, usageLimitText } from '../../client/look.ts'
 import { type StatusField } from '../../client/prefs.ts'
 import { prOf } from '../../client/prs.ts'
-import { quoteTag } from '../../client/quotes.ts'
+import { chipTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
 import { summary } from '../../client/running.ts'
 import { peekPrs } from '../../client/scope.ts'
@@ -640,7 +640,7 @@ export function composerView(m: ComposerViewModel) {
       picRows =
         (quoteSel ? 1 : 0)
         + (quoted?.reply ? 1 : 0)
-        + (quoted?.added.length ? 1 : 0)
+        + (quoted?.chips.some((c) => c.kind === 'quote') ? 1 : 0)
         + (pics.length ? 1 : 0)
         + (lostHere.length ? 1 : 0)
         + (cur.session.parent && !(asking || questing) ? 1 : 0)
@@ -822,14 +822,20 @@ export function composerView(m: ComposerViewModel) {
               {cut(`^l ${t('chat.addToChat')} · ^r ${t('chat.reply')} · esc`, aw)}
             </text>
           )}
-          {!!quoted?.added.length && (
+          {quoted?.chips.some((c) => c.kind === 'quote') && (
             <text
               height={1}
               flexShrink={0}
               wrapMode="none"
               fg={C.text}
             >
-              {cut(quoted.added.map((q) => `${quoteTag(q.n)} ${first(q.text)}`).join('  '), aw)}
+              {cut(
+                quoted.chips
+                  .filter((c) => c.kind === 'quote')
+                  .map((c) => `${chipTag(c)} ${first(c.text)}`)
+                  .join('  '),
+                aw,
+              )}
             </text>
           )}
           {quoted?.reply && (

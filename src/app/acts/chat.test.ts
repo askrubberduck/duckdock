@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, createElement, useState } from 'react'
 
-import { expandQuotes } from '../../client/quotes.ts'
+import { expandChips } from '../../client/quotes.ts'
 import { key, state } from '../../client/store.ts'
 import { pendingMatched } from '../../client/transcript.ts'
 import { asSessionId } from '../../ids.ts'
@@ -118,7 +118,7 @@ test('a send expands its quotes and clears them immediately (optimistic)', async
     cur: { key: 'h/s1', host: { name: 'h', connected: true }, session: { id: 's1' } },
     wsRow: { host: { name: 'h' } },
     quotes: {
-      out: (x: string) => expandQuotes(x, [{ n: 1, text: 'a chip' }]),
+      out: (x: string) => expandChips(x, [{ kind: 'quote', n: 1, text: 'a chip' }]),
       clear: () => cleared++,
     },
     call: async (_h: string, m: string, p: unknown) => (calls.push([m, p]), {}),
@@ -150,7 +150,7 @@ test('session.send clears optimistically, reports upload progress, and rolls bac
     wsRow: { host: { name: 'h' } },
     quotes: {
       out: (x: string) => x,
-      save: () => ({ added: [{ n: 1, text: 'q' }] }),
+      save: () => ({ chips: [{ kind: 'quote', n: 1, text: 'q' }] }),
       clear() {},
       restore: () => restoredQuotes++,
     },

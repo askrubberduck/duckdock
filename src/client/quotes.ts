@@ -25,13 +25,12 @@ export const withReply = (reply: string | undefined, text: string) =>
 
 // The text cut into plain parts and quotes: a run of lines that start with ">" is one quote, its markers gone.
 // The blank line after a quote stays out of the next part.
-type QuoteSeg = string | { quote: string }
-export function quoteSegs(text: string): QuoteSeg[] {
-  const out: QuoteSeg[] = [],
+export function quoteSegs(text: string): MsgSeg[] {
+  const out: MsgSeg[] = [],
     plain: string[] = [],
     q: string[] = []
   const flush = () => {
-    if (q.length) out.push({ quote: q.splice(0).join('\n') })
+    if (q.length) out.push({ kind: 'quote', text: q.splice(0).join('\n') })
   }
   for (const l of text.split('\n')) {
     if (/^>( |$)/.test(l)) {
@@ -50,21 +49,6 @@ export function quoteSegs(text: string): QuoteSeg[] {
   return out.filter((s) => s !== '')
 }
 
-// A quote added in the composer stands in its text as its tag, as an attachment does (tags.ts), numbered on its own.
-export const quoteTag = (n: number) => `[Quote #${n}]`
-export const freeQuote = (n: number, text: string) => {
-  while (text.includes(quoteTag(n))) n++
-  return n
-}
-// The text to send: each live tag replaced by its quote on lines of its own.
-export function expandQuotes(text: string, quotes: { n: number; text: string }[]) {
-  for (const q of quotes) {
-    const at = text.indexOf(quoteTag(q.n))
-    if (at >= 0) text = onLines(text, quote(q.text), at, at + quoteTag(q.n).length)
-  }
-  return text
-}
-
 // A paste over 10 lines or 1000 characters stands in the composer as its tag, as in Claude Code, and goes as a fenced
 // block: its fence longer than any run of backticks in it. The transcript shows such a block as a chip again.
 const PASTE_LINES = 10,
@@ -79,33 +63,65 @@ export function finderMatches(text: string, files: { name: string }[], names: st
       || (files.length > 0 && files.every((file) => names.includes(file.name))))
   )
 }
-export type Pasted = { n: number; text: string }
-export const pasteTag = (p: Pasted) => `[Pasted text #${p.n} +${lineCount(p.text)} lines]`
-export const freePaste = (n: number, text: string) => {
-  while (text.includes(`[Pasted text #${n} `)) n++
-  return n
-}
 const fenced = (s: string) => {
   const f = '`'.repeat(Math.max(3, ...[...s.matchAll(/`+/g)].map((m) => m[0].length + 1)))
   return `${f}\n${s}\n${f}`
 }
-// Pastes go after quotes: a paste's own text may hold anything, a quote tag too.
-function expandPastes(text: string, pastes: Pasted[]) {
-  for (const p of pastes) {
-    const at = text.indexOf(pasteTag(p))
-    if (at >= 0) text = onLines(text, fenced(p.text), at, at + pasteTag(p).length)
+
+// A chip in the composer stands in its text as its tag, as an attachment does (tags.ts), numbered per kind. A quote
+// goes out as a markdown quote, a paste as a fenced block. A new kind is a case in each switch below and a stem.
+export type ChipBody = { kind: 'quote'; text: string } | { kind: 'paste'; text: string }
+export type Chip = ChipBody & { n: number }
+type Kind = ChipBody['kind']
+// what each tag of its kind starts with: a free number is one no tag in the text has
+const STEM: Record<Kind, (n: number) => string> = {
+  quote: (n) => `[Quote #${n}]`,
+  paste: (n) => `[Pasted text #${n} `,
+}
+export function chipTag(c: Chip) {
+  switch (c.kind) {
+    case 'quote':
+      return STEM.quote(c.n)
+    case 'paste':
+      return `${STEM.paste(c.n)}+${lineCount(c.text)} lines]`
   }
+}
+function chipOut(c: Chip) {
+  switch (c.kind) {
+    case 'quote':
+      return quote(c.text)
+    case 'paste':
+      return fenced(c.text)
+  }
+}
+// The next number of kind after those in chips that no tag in text has.
+export function nextChip(kind: Kind, chips: Chip[], text: string) {
+  let n = Math.max(0, ...chips.filter((c) => c.kind === kind).map((c) => c.n)) + 1
+  while (text.includes(STEM[kind](n))) n++
+  return n
+}
+// Pastes go after quotes: a paste's own text may hold anything, a quote tag too.
+const ORDER: Kind[] = ['quote', 'paste']
+// The text to send: each live tag replaced by its chip's text on lines of its own.
+export function expandChips(text: string, chips: Chip[]) {
+  for (const k of ORDER)
+    for (const c of chips) {
+      if (c.kind !== k) continue
+      const tag = chipTag(c),
+        at = text.indexOf(tag)
+      if (at >= 0) text = onLines(text, chipOut(c), at, at + tag.length)
+    }
   return text
 }
 
-// A chat's quotes and pastes waiting in its composer, and the text they make of a draft.
-export type Quotes = { added: { n: number; text: string }[]; reply?: string; pasted?: Pasted[] }
+// A chat's chips waiting in its composer and its reply (the TUI's), and the text they make of a draft.
+export type Quotes = { chips: Chip[]; reply?: string }
 export const quotesOut = (q: Quotes | undefined, text: string) =>
-  q ? withReply(q.reply, expandPastes(expandQuotes(text, q.added), q.pasted ?? [])) : text
+  q ? withReply(q.reply, expandChips(text, q.chips)) : text
 
 // A sent message's text cut into plain parts, quotes and pastes: a fenced block a paste would be is a paste (its
 // fences and the blank line after it gone), the rest read for quotes.
-export type MsgSeg = QuoteSeg | { paste: string }
+export type MsgSeg = string | ChipBody
 export function msgSegs(text: string): MsgSeg[] {
   const out: MsgSeg[] = [],
     ls = text.split('\n')
@@ -119,7 +135,7 @@ export function msgSegs(text: string): MsgSeg[] {
     const body = ls.slice(i + 1, end).join('\n')
     if (bigPaste(body)) {
       flush(i)
-      out.push({ paste: body })
+      out.push({ kind: 'paste', text: body })
       plain = end + 1 + (ls[end + 1] === '' ? 1 : 0)
     }
     i = end
