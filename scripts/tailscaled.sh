@@ -3,7 +3,7 @@
 # target. Pinned; the Go module checksum database vouches for the source. Needs Go.
 # usage: scripts/tailscaled.sh darwin-arm64|linux-x64|linux-arm64 <out>
 set -e
-V=1.104.5 # tsnode.ts TAILSCALED
+V=1.104.7 # tsnode.ts TAILSCALED
 case $1 in
   darwin-arm64) os=darwin arch=arm64 ;;
   linux-x64) os=linux arch=amd64 ;;
