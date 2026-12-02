@@ -56,6 +56,8 @@ import {
   DEFAULT_REMOTE,
   RETENTION_DAYS,
   STYLE_DEFAULT,
+  ARTIFACT_COPY,
+  COMMENT_WAKE,
   planOn,
   type Inherited,
 } from '../protocol.ts'
@@ -387,12 +389,12 @@ export const effective = (
   local?: ProjectSettings,
   app: DockSettings = {},
   repo?: ProjectSettings,
-): EffectiveSettings => {
+): EffectiveSettings & { pushUpstream: boolean } => {
   const { factory: _, feed: _f, ...h } = host // the host's feed is its own, never a project's (Session.feedOff)
   const { factory: appFactory, mcp: _m, repos: _r, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
-  const { factory: own, ...e } = [repo, project, local].reduce<EffectiveSettings>(
+  const { factory: own, ...e } = [repo, project, local].reduce<EffectiveSettings & { pushUpstream: boolean }>(
     (x, l) => merge(x, l ?? {}),
-    merge<EffectiveSettings>({ branchPrefix: 'duckdock/', pushUpstream: true, ...a }, h),
+    merge<EffectiveSettings & { pushUpstream: boolean }>({ branchPrefix: 'duckdock/', pushUpstream: true, ...a }, h),
   )
   const f = merge(merge<FactorySettings>(appFactory ?? {}, hostFactory(host)), own ?? {})
   // every layer's rules hold together (deny wins, rules.ts): keyed by layer, so no layer's rule of a name replaces another's
@@ -417,16 +419,16 @@ export const underOf = (
   app: DockSettings,
   repo: ProjectSettings | undefined,
 ): NonNullable<SettingsView['under']> => {
-  const of = (e: EffectiveSettings): Inherited => ({
+  const of = (e: ReturnType<typeof effective>): Inherited => ({
     autoArchiveOnMerge: e.autoArchiveOnMerge ?? false,
     deleteBranchOnArchive: e.deleteBranchOnArchive ?? false,
-    pushUpstream: e.pushUpstream ?? true,
+    pushUpstream: e.pushUpstream,
     plan: planOn(e.plan),
     style: e.style ?? STYLE_DEFAULT,
     subchats: e.subchats ?? false,
     feed: e.feed !== false,
-    artifactCopy: e.artifactCopy ?? true,
-    commentWake: e.commentWake ?? 'always',
+    artifactCopy: e.artifactCopy ?? ARTIFACT_COPY,
+    commentWake: e.commentWake ?? COMMENT_WAKE,
   })
   return { repo: of(effective(host, null, undefined, app)), local: of(effective(host, project, undefined, app, repo)) }
 }

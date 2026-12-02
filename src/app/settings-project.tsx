@@ -266,7 +266,7 @@ export function LocalForm({
     </>
   )
   // A row of an inherited setting: its control over the layer under this one, saved with the draft. off: why it can not
-  // be set. A layer over this one that sets it (as stored) is named.
+  // be set (its value as text; an own one of the subchats still resets). A layer over this one that sets it (as stored) is named.
   const over = <K extends keyof Inherited>(
     id: string,
     k: K,
@@ -276,6 +276,7 @@ export function LocalForm({
     back: string,
     off?: string | false,
   ) => {
+    const mine = own[k] !== undefined
     const word = (v: unknown) => options.find((o) => o.v === v)?.label ?? String(v)
     const inherited = under[layer][k],
       at = layer === 'repo' ? from?.[k] : undefined,
@@ -300,11 +301,12 @@ export function LocalForm({
         }
         mark={src(k)}
       >
-        {off ? (
-          <span className="dim">{word(inherited)}</span>
+        {off && !(mine && k === 'subchats') ? (
+          <span className="dim">{word(own[k] ?? inherited)}</span>
         ) : (
           <Over
-            own={own[k] !== undefined}
+            own={mine}
+            label={title}
             inherited={word(inherited)}
             onOwn={() => set(inherited)}
             onInherit={() => set(undefined)}
@@ -313,13 +315,17 @@ export function LocalForm({
               inherit: layer === 'local' && origin ? t('settings.project.asRepo') : back,
             }}
           >
-            <Seg
-              name={k}
-              label={title}
-              value={String(own[k])}
-              onChange={(x) => set(options.find((o) => String(o.v) === x)?.v)}
-              options={options.map((o) => ({ value: String(o.v), label: o.label, title: o.title }))}
-            />
+            {off ? (
+              <span className="dim">{word(own[k])}</span>
+            ) : (
+              <Seg
+                name={k}
+                label={title}
+                value={String(own[k])}
+                onChange={(x) => set(options.find((o) => String(o.v) === x)?.v)}
+                options={options.map((o) => ({ value: String(o.v), label: o.label, title: o.title }))}
+              />
+            )}
           </Over>
         )}
       </Row>
