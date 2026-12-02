@@ -279,7 +279,8 @@ export function LocalForm({
     const mine = own[k] !== undefined
     const word = (v: unknown) => options.find((o) => o.v === v)?.label ?? String(v)
     const inherited = under[layer][k],
-      at = layer === 'repo' ? from?.[k] : undefined,
+      hostOff = off && k === 'feed', // the host decides: off, whatever a layer says
+      at = layer === 'repo' && !hostOff ? from?.[k] : undefined,
       set = (v: Inherited[K] | undefined) => setOwn({ ...own, [k]: v })
     const value = word(eff[k])
     const note =
@@ -302,7 +303,7 @@ export function LocalForm({
         mark={src(k)}
       >
         {off && !(mine && k === 'subchats') ? (
-          <span className="dim">{word(own[k] ?? inherited)}</span>
+          <span className="dim">{word(hostOff ? false : (own[k] ?? inherited))}</span>
         ) : (
           <Over
             own={mine}

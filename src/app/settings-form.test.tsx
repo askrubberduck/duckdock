@@ -716,6 +716,7 @@ test("a repo's setting: own on the repository, over it on the copy, named there;
   try {
     await settle(r, 40)
     expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, off, t('settings.project.own')])
+    expect(text(all(form).find((e) => e.props.id === 'feed')!.props.children)).toBe(off) // its Labs are off
     await does(() => plan().onOwn())
     expect(plan().value).toBe('false') // the inherited value, now its own
     await does(() => plan().pick('true'))
