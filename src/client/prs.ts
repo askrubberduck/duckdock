@@ -1,6 +1,6 @@
 // pr.list rows as the app and TUI show them: a workspace's PR and the stack around it.
 import { t } from '../i18n/index.ts'
-import type { PrCheck, ProjectId, PullRequest, Workspace } from '../protocol.ts'
+import type { PrCheck, ProjectId, PullRequest, Workspace, WorkspaceId } from '../protocol.ts'
 import type { ElapsedTime } from './clock.ts'
 
 // The PR of a branch: pass the live one (workspace.status) once loaded, else Workspace.branch. An open PR wins,
@@ -55,9 +55,11 @@ export function stackOf(prs: PullRequest[], pr: PullRequest): PullRequest[] | nu
   return all.length > 1 ? all : null
 }
 
-// The live workspace of the project that has p.
-export const holderOf = (p: PullRequest, project: ProjectId, workspaces: Workspace[]) =>
-  workspaces.find((w) => !w.archivedAt && w.projectId === project && prOf([p], w.branch, w.createdAt))
+// The live workspace of the project that has p; own (the workspace asked from) before any other.
+export function holderOf(p: PullRequest, project: ProjectId, workspaces: Workspace[], own?: WorkspaceId) {
+  const has = workspaces.filter((w) => !w.archivedAt && w.projectId === project && prOf([p], w.branch, w.createdAt))
+  return has.find((w) => w.id === own) ?? has[0]
+}
 
 export function checkTiming(c: PrCheck): ElapsedTime | undefined {
   if (!c.startedAt || c.state === 'skipped' || (!c.completedAt && c.state !== 'pending')) return

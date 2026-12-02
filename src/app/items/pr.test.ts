@@ -90,6 +90,10 @@ test("the panel head's stack menu and its ⋯", () => {
     ['main', undefined, undefined, true, undefined],
   ]
   expect(rows(menu('open'))).toEqual(list(['tab 1', 'new 1', 'switch 1', 'gh u1']))
+  // another workspace has the PR too, and comes first: still this one's, no jump
+  const both = pr(2, 'b', 'a', 'open')
+  const two = stackItems({ pr: both, stack: [both], ws: own, others: [ws('twin', 'b'), own] }, acts)
+  expect(run(two[0]!.sub!)).toEqual(['tab 2', 'gh u2'])
   expect(rows(menu('merged'))).toEqual(list(['tab 1', 'gh u1']))
 
   const more = { refresh: () => void did.push('refresh'), openWork: () => void did.push('work') }

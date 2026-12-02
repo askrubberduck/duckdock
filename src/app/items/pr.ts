@@ -30,7 +30,7 @@ type StackModel = { pr: PullRequest; stack: PullRequest[]; ws: Workspace; others
 type StackActions = Pick<PrActs, 'openPr' | 'newWs' | 'switchTo' | 'jump'> & { openGh: (p: PullRequest) => void }
 export const stackItems = ({ pr, stack, ws, others }: StackModel, a: StackActions): MenuItems => [
   ...stack.toReversed().map((p) => {
-    const w = holderOf(p, ws.projectId, others),
+    const w = holderOf(p, ws.projectId, others, ws.id),
       other = w && w.id !== ws.id ? w : undefined
     return {
       label: p.title,
