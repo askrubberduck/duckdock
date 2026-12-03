@@ -195,6 +195,7 @@ export function ConfirmDialog({
   text,
   label = t('common.remove'),
   danger = true,
+  off = false,
   act,
   alt,
   close,
@@ -202,11 +203,12 @@ export function ConfirmDialog({
   text: ReactNode
   label?: string
   danger?: boolean
+  off?: boolean // the act is not possible now; Cancel is
   act: () => unknown
   alt?: { label: string; act: () => unknown }
   close: () => void
 }) {
-  const ok = () => (close(), act())
+  const ok = () => off || (close(), act())
   return (
     <Dialog
       onClose={close}
@@ -238,6 +240,7 @@ export function ConfirmDialog({
         <button
           type="button"
           className={danger ? 'danger' : 'primary'}
+          disabled={off}
           onClick={ok}
         >
           {label} <kbd>y</kbd>
