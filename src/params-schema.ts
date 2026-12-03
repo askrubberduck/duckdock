@@ -16,6 +16,7 @@ import {
   MAX_MESSAGE,
   dirName,
   FACTORY_KINDS,
+  HUB_KEY,
   fileNameOk,
   IMAGE_MIMES,
   KIT_LOG,
@@ -367,6 +368,7 @@ const id = { id: projectId },
   ws = { id: workspaceId },
   session = { session: sessionId },
   project = { project: projectId },
+  hubKey = rule<string>("a hub's public key", (k) => isStr(k) && HUB_KEY.test(k)),
   hubName = chars(1, 200), // a hub's name, a member's (its ssh alias)
   item = { project: projectId, key: str },
   token = { token: str },
@@ -672,8 +674,9 @@ export const PARAMS = {
       )
       .max(64),
   }),
-  'hub.join': P({ hub: hubName, epoch }),
-  'hub.leave': P({ hub: hubName, epoch }),
+  // key: the hub's public key (hub.set's)
+  'hub.join': P({ hub: hubName, epoch, key: hubKey }),
+  'hub.leave': P({ hub: hubName, epoch, key: hubKey }),
   // The hub's answer to a member's hub.ask: granted, or refused with error (kind hub, claimed or a handle's refused;
   // host: the holder). handle: a handle ask's, the one the chat holds now.
   'hub.answer': P({
@@ -1061,9 +1064,20 @@ export const PARAMS = {
   }),
   'kit.assign': P({ name: kitName, hosts: kitHosts.nullable() }),
   'kit.remove': P({ name: kitName }),
-  'kit.pending': P({ from: str.nullable() }),
-  'library.export': P({}),
+  // id: the library of from; move: the move's id; self: the one the caller takes this host's for
+  'kit.pending': P({
+    from: str.nullable(),
+    id: str.optional(),
+    move: str.optional(),
+    self: str.optional(),
+    op: oneOf(['freeze', 'unfreeze', 'cancel', 'lift']).optional(),
+    seen: P({ pending: str.optional(), move: str.optional() }).optional(), // from null: the marks shown (none: live)
+  }).refine((p) => p.from !== null || !p.op, { error: 'op needs from' }),
+  'library.state': P({}),
+  'library.export': P({ self: str }),
   'library.import': P({ token: str }),
+  'library.wipe': P({ self: str, move: str }),
+  'library.wiped': P({ id: str }),
   'kit.apply': P({ name: kitName, version: hex64, exec: z.union([hex64, z.literal('')]), token: str }),
   'kit.drop': P({ name: kitName }),
   'kit.status': P({}),

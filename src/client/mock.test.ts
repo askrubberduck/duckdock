@@ -6,6 +6,8 @@ import { until } from '../test-hostd.ts'
 import { applyRow } from './host-rows.ts'
 import { createMockClient, mockLimits, mockTickets } from './mock.ts'
 
+const KEY = 'ssh-ed25519 AAAAtest duckdock-hub' // a hub's
+
 test("DD-131: the mock's factory.list carries the merge queue as hostd's: [factory.merge] projects' PRs, in order", async () => {
   const l = await createMockClient().call('local', 'factory.list', {})
   const prs = (p: string) => l.items.filter((i) => i.project === p && i.state === 'pr').map((i) => i.key)
@@ -73,8 +75,8 @@ test("the mock's epic enqueue with a rid enqueues each child: the rid is the epi
 test("the mock refuses an older epoch's hub call with kind hub, and releases a queued item as moved, as hostd does", async () => {
   const c = createMockClient(),
     project = asProjectId('p1')
-  await c.call('local', 'hub.join', { hub: 'new', epoch: 2 })
-  await expect(c.call('local', 'hub.join', { hub: 'old', epoch: 1 })).rejects.toThrow('epoch 2')
+  await c.call('local', 'hub.join', { hub: 'new', epoch: 2, key: KEY })
+  await expect(c.call('local', 'hub.join', { hub: 'old', epoch: 1, key: KEY })).rejects.toThrow('epoch 2')
   const r = await c
     .call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'old', epoch: 1 })
     .catch((x: unknown) => x)
@@ -201,7 +203,7 @@ test("the mock refuses to release an item queued again after it started, as host
   const c = createMockClient(),
     i = (await c.call('local', 'factory.list', {})).items.find((x) => x.state === 'waiting-human' && x.workspace)!
   await c.call('local', 'factory.resolve', { project: i.project, key: i.key, to: 'queued' })
-  await c.call('local', 'hub.join', { hub: 'h', epoch: 1 })
+  await c.call('local', 'hub.join', { hub: 'h', epoch: 1, key: KEY })
   const e = await c
     .call('local', 'factory.release', { project: i.project, key: i.key, to: 'server-1', hub: 'h', epoch: 1 })
     .catch((x: unknown) => x)
@@ -216,7 +218,7 @@ test("the mock runs a hub's rid once, as hostd's once, and refuses it in a later
   const p = { project, key: 'API-88', hub: 'local', epoch: 1, rid: 'r1' }
   const first = (await c.call('local', 'factory.enqueue', p)).items[0]!
   expect((await c.call('local', 'factory.enqueue', p)).items[0]).toMatchObject({ key: first.key, run: first.run })
-  await c.call('local', 'hub.join', { hub: 'h2', epoch: 2 }) // the hub moved
+  await c.call('local', 'hub.join', { hub: 'h2', epoch: 2, key: KEY }) // the hub moved
   expect(isKind(await c.call('local', 'factory.enqueue', p).catch((x: unknown) => x), 'hub')).toBe(true) // the hub first
 })
 

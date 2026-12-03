@@ -173,9 +173,9 @@ const request = z.discriminatedUnion(
     req('devices.revoke', { device: str }),
     req('devices.term', { device: str, on: bool }),
     // The dock's hub (client/hub.ts), over serve's ssh; denied to a device. check: whether each other host can be a member of
-    // hub, {members: {name, ok, why?}[]}; set: hub (null: none), {} once set up, else an error naming the members left out.
+    // hub, {members: {name, ok, why?}[]}; set: hub (null: none; own: moveHub's, as confirmed), {} once set up, else an error naming the members left out.
     req('hub.check', { hub: str }),
-    req('hub.set', { hub: str.nullable() }),
+    req('hub.set', { hub: str.nullable(), own: bool.optional() }),
     // Remote access on serve's machine (remote-cli.ts): its RemoteStatus; set turns it on or off, then answers the same.
     req('remote.status', {}),
     req('remote.set', { on: bool }),

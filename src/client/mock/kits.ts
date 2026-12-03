@@ -1,6 +1,8 @@
 // Kits as hostd's (kit-library.ts on each host, kits.ts per host): a library of .ddkit bytes checked by readKit, each
 // host's kits by name. The mock places no file: a kit's files are its parts per agent, a seeded conflict on server-1.
 import { AGENT_TRAITS, KIT_AGENTS } from '../../agents.ts'
+import * as rules from '../../hostd/library-marks.ts'
+import type { Marks } from '../../hostd/library-marks.ts'
 import { SECRET_NAME, vaultFile } from '../../kit-schema.ts'
 import {
   editKit,
@@ -149,13 +151,20 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     ready: Map<string, Uint8Array>
     hosts: Map<string, KitHosts>
     approved: Map<string, Set<string>>
-    pending?: string
+    marks: Marks
     own?: Set<string> // as kits.json's own
   }
   const libs = new Map<string, Lib>()
   const libOf = (host: string) =>
     libs.get(host)
-    ?? (libs.set(host, { bytes: new Map(), ready: new Map(), hosts: new Map(), approved: new Map() }), libs.get(host)!)
+    ?? (libs.set(host, {
+      bytes: new Map(),
+      ready: new Map(),
+      hosts: new Map(),
+      approved: new Map(),
+      marks: { id: crypto.randomUUID() },
+    }),
+    libs.get(host)!)
   // As hostd's promote: the folder's version is the ready one once it runs nothing or its exec is approved.
   const promote = (l: Lib, name: string) => {
     const b = l.bytes.get(name)
@@ -181,7 +190,10 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   )
   local.bytes.set('dev-tools', devTools)
   local.approved.set('dev-tools', new Set([readKit(devTools).exec]))
-  const snaps = new Map<string, Lib>() // library.export's, by their token
+  const snaps = new Map<
+    string,
+    { move: ReturnType<typeof rules.exported>; lib: Lib; vault: Map<string, { e: VaultEntry; value: string }> }
+  >() // library.export's, by their token
   const vaults = new Map<string, Map<string, { e: VaultEntry; value: string }>>() // a source's entries
   const vaultOf = (host: string) => vaults.get(host) ?? (vaults.set(host, new Map()), vaults.get(host)!)
   const files = new Map<string, Map<string, { disk: string; ours?: string; mode?: number }>>() // a host's vault files
@@ -300,10 +312,10 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       ...(l.own?.has(name) && { own: true as const }),
     }
   }
+  const holds = (host: string) => libOf(host).bytes.size > 0 || libOf(host).ready.size > 0 || vaultOf(host).size > 0
   // As hostd's: a library waiting for its copy takes no change.
   const notPending = (host: string) => {
-    const from = libOf(host).pending
-    if (from) throw new Error(`the kit library waits for its copy from ${from}; wait for it, or start again here`)
+    rules.notPending(libOf(host).marks)
   }
   const take = (host: string, token: string) =>
     Buffer.from(cx.call(host, 'blob.read', { token, offset: 0 }).data, 'base64')
@@ -322,7 +334,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return {
         dir: '/home/mock/.duckdock/kits',
         kits: kits.filter((k) => !k.missing || k.hosts), // as hostd's
-        ...(l.pending && { pending: l.pending }),
+        ...rules.stateOf(l.marks, holds(host)),
       }
     },
     'kit.get': (host, p) => {
@@ -455,31 +467,58 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return {}
     },
     'kit.pending': (host, p) => {
-      const l = libOf(host)
-      // as hostd's: null starts the library again empty
-      if (p.from === null) libs.set(host, { bytes: new Map(), ready: new Map(), hosts: new Map(), approved: new Map() })
-      else l.pending = p.from
+      const l = libOf(host),
+        now = rules.marked(l.marks, p, holds(host))
+      if (now === l.marks) return {}
+      // as hostd's: null starts the library again empty, its vault too
+      if (p.from === null) {
+        libs.set(host, { bytes: new Map(), ready: new Map(), hosts: new Map(), approved: new Map(), marks: now })
+        vaultOf(host).clear()
+      } else l.marks = now
       changed(host, true)
       return {}
     },
+    'library.state': (host) => rules.stateOf(libOf(host).marks, holds(host)),
     // The snapshot: the library itself, by a token of its own (the mock keeps no files).
-    'library.export': (host) => {
+    'library.export': (host, p) => {
+      const l = libOf(host),
+        move = rules.exported(l.marks, p.self)
       const token = `lib-${host}-${Date.now()}`
-      snaps.set(token, libOf(host))
+      snaps.set(token, { move, lib: { ...l }, vault: new Map(vaultOf(host)) })
       const { token: t } = cx.call(host, 'blob.write', { offset: 0, data: Buffer.from(token).toString('base64') })
       return { token: t, size: token.length, sha256: '' }
     },
     'library.import': (host, p) => {
-      const from = snaps.get(take(host, p.token).toString())
-      if (!from) throw new Error('not a library snapshot')
+      const snap = snaps.get(take(host, p.token).toString())
+      if (!snap) throw new Error('not a library snapshot')
+      const from = snap.lib,
+        was = libOf(host).marks,
+        marks = rules.imported(was, snap.move, holds(host))
+      if (marks === was) return {}
       libs.set(host, {
         bytes: new Map(from.bytes),
         ready: new Map(from.ready),
         hosts: new Map(from.hosts),
         approved: new Map(from.approved),
         own: new Set(from.own),
+        marks,
       })
+      vaults.set(host, new Map(snap.vault))
       changed(host, true)
+      return {}
+    },
+    'library.wipe': (host, p) => {
+      const l = libOf(host),
+        now = rules.wiped(l.marks, p)
+      if (now === l.marks) return {}
+      l.marks = now
+      vaultOf(host).clear()
+      changed(host, true)
+      return {}
+    },
+    'library.wiped': (host, p) => {
+      const l = libOf(host)
+      l.marks = rules.wipedOff(l.marks, p)
       return {}
     },
     'kit.remove': (host, p) => {
@@ -551,7 +590,10 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     },
     'kit.status': (host) => ({ kits: [...placedOf(host).values()] }),
     // The vault as hostd's (vault.ts): entries on the source, a host's secrets (hosts.ts) and files.
-    'vault.list': (host) => ({ entries: [...vaultOf(host).values()].map((x) => x.e) }),
+    'vault.list': (host) => {
+      rules.notWiped(libOf(host).marks)
+      return { entries: [...vaultOf(host).values()].map((x) => x.e) }
+    },
     'vault.set': (host, p) => {
       notPending(host)
       // hostd's checks, in its order (vault.ts set)

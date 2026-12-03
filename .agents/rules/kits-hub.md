@@ -31,4 +31,11 @@ paths:
 - `src/client/kit-edit.ts` owns the editor's draft, its parts as listed and its save. The app's and the TUI's editors
   render it.
 - A library marked `pending` (a hub's move) places, drops and takes nothing until its copy lands.
+- The vault moves only through `moveLibrary` (`src/client/kit-sync.ts`): freeze the old source, copy, then wipe it.
+  hostd exports only a frozen library and imports only into an empty one that waits for that very move. Never wipe
+  one that is not frozen for it. If both sides hold kits or secrets, refuse with kind `choose`. Only Start again and
+  the wipe after a landed copy erase.
+  The marks (`src/hostd/library-marks.ts`, for hostd and the mock) name a library by its id: `local` is another
+  computer for each client. Never freeze, copy or wipe by the alias alone.
+- A member edits `authorized_keys` only from a hostd in the default `~/.duckdock`: tests run with the real HOME.
 - The vault and its files do not go into the archive (`hidden`, by device and inode).

@@ -1,11 +1,11 @@
 // Makes a host the dock's hub (hostd/hub.ts): each member's Host block as this client's ssh resolves it, with the host
 // keys this client already trusts for it, then the hub's key in each member's authorized_keys, restricted to the bridge.
 import { runFile } from '../hostd/proc.ts'
-import type { Method, Params, Result } from '../protocol.ts'
+import { HostError, HUB_KEY, isKind, type Method, type Params, type Result } from '../protocol.ts'
 import { ssh } from './deploy.ts'
 import { remoteBin } from './hosts.ts'
 import { kitSource } from './kit-look.ts'
-import { copyLibrary } from './kit-sync.ts'
+import { moveLibrary, wipeOld } from './kit-sync.ts'
 import { readOff } from './prefs.ts'
 import { resolved } from './sshconfig.ts'
 import type { HostState } from './types.ts'
@@ -16,7 +16,6 @@ type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Pr
 // would swallow it, or break the key before it). No key text in the remote shell command.
 export const ADD_KEY =
   'umask 077; mkdir -p ~/.ssh; f=~/.ssh/authorized_keys; touch "$f"; read -r k; grep -qxF "$k" "$f" && exit 0; [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && echo >> "$f"; printf "%s\\n" "$k" >> "$f"'
-const KEY = /^ssh-ed25519 [A-Za-z0-9+/]+=* duckdock-hub$/
 
 async function memberOf(m: string) {
   const g = await runFile([...ssh(), '-G', m], { timeoutMs: 10_000 })
@@ -71,14 +70,21 @@ export const checkMembers = (members: string[]) =>
 // Then each other hub lets go of its members in that epoch (hub.set without them: each gets hub.leave). One the new
 // hub could not set up stays with its hub, in the new epoch too. An old hub that cannot (offline) is named in the
 // error, the new hub stays.
-// The kit library goes with the hub (its source, kit-look.ts kitSource): the new source is marked pending first, so
-// no kit is dropped while it is empty; once the hub moved, the old one's snapshot replaces it. An old source off line:
-// kit-sync copies it at its next connect.
+// The kit library goes with the hub (its source, kit-look.ts kitSource). Before the hub is announced, the new source is
+// marked as waiting for the old one's library and the old one is frozen, so no other client can bring its own; undone
+// if the host refuses. Then kit-sync's moveLibrary copies it and erases the old vault. An old source off line: kit-sync
+// does all that at its next connect.
+// A copy lands only where nothing is kept. Both hold kits or secrets: refused before anything changes (kind choose). The
+// old source holds none: the new one's own library serves as it is, nothing is copied or marked. The old source does not
+// answer: the same, only as the human confirmed (own); else refused too, HostError.host names that source.
+// Refused while the source itself waits for its copy: moving on would copy an empty vault. A move that stopped half
+// way goes on, one the human stopped goes back to the library it was for.
 // A hub without a member is none, so its library would have no source: refused before anything moves.
 export async function moveHub(
   call: Call,
   hosts: Pick<HostState, 'name' | 'hub' | 'member'>[],
   hub: string | null,
+  own = false,
   check = checkMembers,
 ) {
   const members = hub ? membersOf(hosts, hub) : []
@@ -95,10 +101,99 @@ export async function moveHub(
   const epoch = 1 + Math.max(0, ...hosts.map((h) => h.member?.epoch ?? 0))
   const was = kitSource(hosts),
     to = hub ?? 'local'
-  // the old source not known (out of view): the new one waits; its Start again empties it
-  if (was !== to) await call(to, 'kit.pending', { from: was ?? 'unknown' })
-  const out = hub ? await setHub(call, hub, members, epoch) : []
+  if (!hub && !was) throw new Error('the hub is out of view: where the kit library is, is not known; try again')
+  const state = (h: string) => call(h, 'library.state', {})
+  const gone = (e: unknown) => isKind(e, 'disconnected')
+  const read = (h: string) =>
+    state(h).catch((e) => {
+      if (h !== 'local' && gone(e)) return null // off line
+      throw e
+    })
+  let src = was,
+    lib = src ? await read(src) : null
+  for (const _ of hosts) {
+    if (!lib?.frozen || !lib.wiped) break
+    // no source: the one its vault moved to is
+    const { pending, pendingId } = lib as { pending: string; pendingId?: string }
+    const next = await read(pending)
+    src = !next || next.id === pendingId ? pending : null // another computer's "local"
+    lib = src ? next : null
+  }
+  let undo = async () => {},
+    copy = false
+  if (src !== to) {
+    let there = await state(to)
+    const choose = () =>
+      new HostError(
+        'choose',
+        `both ${src} and ${to} hold kits or secrets: choose which to keep, and start again on the other (its Kits page)`,
+      )
+    if (lib?.id === there.id) {
+      // one machine under two names: its library stays where it is
+    } else if (lib?.frozen) {
+      if (lib.pendingId !== there.id)
+        throw new Error(`the kit library still moves from ${src} to ${lib.pending}: finish or stop that move first`)
+      const move = lib.move!
+      const waits = there.pending && !there.frozen && there.move === move
+      if (!waits && !there.wipe?.some((w) => w.move === move)) {
+        if (there.holds && !there.pending) throw choose()
+        await call(to, 'kit.pending', { from: src!, id: lib.id, move })
+      }
+      copy = true
+    } else if (lib?.pending) {
+      // back to the library it was for, opened again, or no further
+      if (lib.pendingId !== there.id || there.pending)
+        throw new Error(`the kit library on ${src} still waits for its copy from ${lib.pending}`)
+    } else {
+      const old = lib?.wipe?.find((w) => w.id === there.id)
+      if (old) {
+        await wipeOld(call, src!, { ...old, host: to })
+        there = await state(to)
+      }
+      if (there.holds && !there.pending) {
+        if (lib?.holds) throw choose()
+        if (!lib && !own)
+          throw new HostError(
+            'choose',
+            `${src ?? 'the old hub'} does not answer, and ${to} holds kits or secrets: the hosts would get those of ${to}, and lose the others. Nothing is copied`,
+            src ?? 'unknown',
+          )
+      } else {
+        const move = crypto.randomUUID()
+        const mark = { from: src ?? 'unknown', ...(lib && { id: lib.id }), ...(src && { move }) }
+        await call(to, 'kit.pending', mark)
+        undo = async () => void (await call(to, 'kit.pending', { ...mark, op: 'lift' }))
+        if (lib) {
+          const at = { from: to, id: there.id, move }
+          await call(src!, 'kit.pending', { ...at, self: lib.id, op: 'freeze' }).catch(async (e) => {
+            if (!gone(e)) await undo()
+            throw e
+          })
+          const lift = undo
+          undo = async () => {
+            await lift() // first: a late import is refused
+            await call(src!, 'kit.pending', { ...at, op: 'unfreeze' })
+          }
+        }
+        copy = true
+      }
+    }
+  }
+  // Only a refusal undoes the marks: after a lost connection the hub may be set, and its library must not look live.
+  let refused = false
+  const setting: Call = (h, m, p) =>
+    call(h, m, p).catch((e) => {
+      if (m === 'hub.set' && !gone(e)) refused = true
+      throw e
+    })
+  const out = hub
+    ? await setHub(setting, hub, members, epoch).catch(async (e) => {
+        if (refused) await undo().catch(() => {})
+        throw e
+      })
+    : []
   const left: string[] = []
+  let stays = false // no hub asked for, and the old one refused to stop: it stays the source
   for (const h of hosts)
     if (h.hub?.length && h.name !== hub)
       await setHub(
@@ -106,12 +201,16 @@ export async function moveHub(
         h.name,
         h.hub.filter((n) => out.some((x) => x.name === n)),
         epoch,
-      ).catch((e: Error) => left.push(`${h.name}: ${e.message}`))
+      ).catch((e: Error) => {
+        left.push(`${h.name}: ${e.message}`)
+        if (!hub && h.name === was && !gone(e)) stays = true
+      })
   const why = [
     ...(out.length ? [`hub members not set up: ${out.map((x) => x.why).join('; ')}`] : []),
     ...(left.length ? [`still a hub: ${left.join('; ')}`] : []),
   ]
-  if (was && was !== to) await copyLibrary(call, was, to).catch(() => {}) // the old source off line: copied at its connect
+  if (stays) await undo().catch(() => {})
+  else if (copy && src) await moveLibrary(call, src, to).catch(() => {}) // the old source off line: at its connect
   if (why.length) throw new Error(why.join('. '))
 }
 
@@ -126,7 +225,7 @@ export async function setHub(call: Call, hub: string, members: string[], epoch: 
   const ok = members.filter((_, i) => got[i]!.status === 'fulfilled')
   const ms = got.flatMap((g) => (g.status === 'fulfilled' ? [g.value] : []))
   const { key } = await call(hub, 'hub.set', { members: ms, epoch, self: hub })
-  if (ok.length && !KEY.test(key)) throw new Error(`${hub} gave no usable hub key`)
+  if (ok.length && !HUB_KEY.test(key)) throw new Error(`${hub} gave no usable hub key`)
   for (const m of ok) {
     const line = `restrict,command="${remoteBin(m)} hostd --bridge" ${key}\n`
     const r = await runFile([...ssh(), m, ADD_KEY], { stdin: line, timeoutMs: 15_000 })

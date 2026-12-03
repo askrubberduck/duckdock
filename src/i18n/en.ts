@@ -3822,6 +3822,11 @@ export const en = {
   'hub.noMembers': 'No other host to connect to.',
   'hub.key':
     "The hub gets its own ssh key. duckdock adds it to each member's authorized_keys, limited to duckdock hostd --bridge. The hub copies only where each member is: HostName, User, Port and its host key.",
+  'hub.silentAsk':
+    '{from} does not answer. The library on {to} will serve the hosts: they get its kits and secrets, and lose those only {from} has. Nothing is copied or erased on {from}. Go on?',
+  'hub.unknownAsk':
+    'The old hub is not in view. The library on {to} will serve the hosts: they get its kits and secrets, and lose those only the old hub has. Nothing is copied. Go on?',
+  'hub.ownGo': 'Move without a copy',
   'hub.make': 'Make {host} the hub',
   'hub.connectedOf': 'Connected to {n} of {of} members',
   'hub.connected': 'connected',
@@ -4265,9 +4270,28 @@ export const en = {
     'The hub keeps the kits and gives them to its members while this computer sleeps. Change the hub on the Hub page.',
   'kits.pending':
     'The hub moved to {to}. The kit library is still on {from}, which is off line: it is copied once {from} is back. Till then the hosts keep what they have.',
+  'kits.frozen':
+    'The kit library moves from {from} to {to}. The copy has not landed. {from} still has all kits and secrets.',
+  'kits.wiped':
+    'The kit library is on {to}, which is off line. If {to} is gone for good, run duckdock host unhub local.',
+  'kits.stopped':
+    'You stopped the move from {from}. No kits or secrets are placed. Move the hub back to {from}, or start again here.',
+  'kits.stuck':
+    'The move of the kit library from {from} to {to} did not finish. {from} may have the only copy of its secrets.',
+  'kits.stop': 'Stop the move',
+  'kits.stopAsk':
+    'Stop the move and open the library on {from} again? {to} takes no copy from it. Then set the hub on {from}, or stop the hub if it is this computer.',
+  'kits.stopAskDead':
+    '{to} does not answer. Stop the move and open the library on {from} again? If {to} has the copy, its later changes stay there: you get two libraries.',
+  'kits.other':
+    '{host} and {other} both have kits or secrets. The hub cannot move between them. Start again on the one that you do not need.',
+  'kits.eraseSourceAsk':
+    'Erase the kit library on {host}? Its kits and secrets are lost, and no copy is made. The hosts lose these kits and secrets too.',
+  'kits.eraseAsk':
+    'Erase the kit library on {host}? Its kits and secrets are lost, and no copy is made. The hosts keep what they got from the present library.',
   'kits.fresh': 'Start again on {host}…',
   'kits.freshAsk':
-    'Start the kit library on {host} empty? The kits on {from} are not copied. Hosts keep their kits till you change the library.',
+    'Start the kit library on {host} empty? The kits and secrets kept here are erased. Those on {from} are not copied. The hosts lose the kits and secrets they got from the library.',
   'hub.kits': 'Keeps the kits for this computer: Settings › Kits.',
   'kits.sourceUnknown': 'The kits are on the hub, which has not answered yet.',
   'kits.importTitle': 'Import: {file}',

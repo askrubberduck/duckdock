@@ -41,6 +41,7 @@ export type HubCall = <M extends Method>(host: string, method: M, params: Params
 type HubDeps = {
   raw: Database
   self: () => string // the hub's name, as its members keep it (hub.join)
+  key: () => Promise<string> // its public key
   call: HubCall
   members: () => { name: string; connected: boolean }[]
   log: (s: string) => void
@@ -65,7 +66,7 @@ type Claim = Pick<ClaimRow, 'origin' | 'key' | 'state'> & Partial<Omit<ClaimRow,
 // A source's busy release (its start under way): asked again each BUSY_MS, for BUSY_FOR_MS at most, then held there.
 const hubLimits = { busyMs: 5000, busyForMs: 300_000 }
 
-export function createHubLine({ raw, self, call, members, log, lines, joined: took }: HubDeps) {
+export function createHubLine({ raw, self, key, call, members, log, lines, joined: took }: HubDeps) {
   // An epoch whose claims (or which origins they were built for) are gone: blind, it decides nothing till a new epoch.
   const had = (t: string) => !!raw.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t)
   const lost = had('hub_epoch') && !(had('hub_claims') && had('hub_active'))
@@ -363,15 +364,16 @@ export function createHubLine({ raw, self, call, members, log, lines, joined: to
 
   // At a member's connection (hub.ts calls it every few seconds), and each tick till it takes: a member in a greater
   // epoch refuses (kind hub); an old hub, reconnected or restarted after the hub moved, takes nothing.
-  const join = (name: string) =>
-    joined.has(name) || !epoch()
-      ? Promise.resolve()
-      : call(name, 'hub.join', { hub: self(), epoch: epoch() }).then(
-          () => void (joined.add(name), took?.(name)),
-          (e: unknown) => {
-            if (!isKind(e, 'hub')) throw e
-          },
-        )
+  const join = async (name: string) => {
+    if (joined.has(name) || !epoch()) return
+    const pub = await key()
+    await call(name, 'hub.join', { hub: self(), epoch: epoch(), key: pub }).then(
+      () => void (joined.add(name), took?.(name)),
+      (e: unknown) => {
+        if (!isKind(e, 'hub')) throw e
+      },
+    )
+  }
   const joins = () => {
     const ms = members()
     for (const m of ms) if (!m.connected) joined.delete(m.name)

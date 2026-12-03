@@ -959,6 +959,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                               {
                                                                 source: kitSource() ?? '…',
                                                                 lib: kits.lib,
+                                                                moves: kits.moves,
                                                                 have: kits.have,
                                                                 hosts: state.hosts,
                                                               },
@@ -986,6 +987,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                 term: kits.term,
                                                                 answer: kits.answer,
                                                                 fresh: kits.fresh,
+                                                                stop: kits.stop,
                                                                 clock: Date.now,
                                                                 run,
                                                                 setPop,

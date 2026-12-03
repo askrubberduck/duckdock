@@ -1,5 +1,6 @@
 import {
   askChoices,
+  freshAsk,
   kitAsk,
   kitHostLook,
   kitRole,
@@ -9,8 +10,11 @@ import {
   kitToolSplit,
   kitToolsLine,
   kitWord,
+  moveBanner,
   reviewText,
 } from '../../client/kit-look.ts'
+import type { Seen } from '../../client/kit-reads.ts'
+import type { Stuck } from '../../client/kit-sync.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { HostKit, KitConflict, KitReview, LibraryKit, Result } from '../../protocol.ts'
@@ -20,6 +24,7 @@ import type { Cell, Item, Run, SetPop } from './pop.ts'
 type KitsModel = {
   source: string // the kits' source (kitSource)
   lib: Result<'kit.list'> | undefined
+  moves: { stuck: Stuck | null; other: string | null }
   have: Record<string, HostKit[]>
   hosts: HostState[]
 }
@@ -40,7 +45,8 @@ type KitsActions = {
   log: (host: string, name: string) => Promise<string>
   term: (host: string, name: string, argv: string[]) => Promise<unknown>
   answer: (host: string, name: string, tool: string | undefined, at: number, text: string) => Promise<unknown> // kit.answer
-  fresh: () => Promise<unknown> // the library on the source empty, its pending copy given up
+  fresh: (host: string, seen: Seen) => Promise<unknown> // the library there empty, its pending copy given up
+  stop: (x: Stuck) => Promise<unknown> // the move that did not land stopped
   clock: () => number
   run: Run
   setPop: SetPop
@@ -57,8 +63,8 @@ const since = (l: { from?: number; time?: string }): Cell[] =>
 // (by number); l: a host's log (by number); e: export it to a file here; d: remove the kit (y); i on any row: import
 // a .ddkit by its path here; p: its editor (its parts, a check each to add); o: the kit in a folder here and a shell in it, packed back on its exit; c: a new kit from a host's agent (name [host] [agent]);
 // n: a chat that makes a kit;
-// n on the pending line: start the library again on the source (y).
-export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsActions): Item[] {
+// n on the move's line: start the library again (y), with two that hold one: n on the other host, o on the source; s there: stop the move that did not land (y).
+export function kitsItems({ source, lib, moves, have, hosts }: KitsModel, a: KitsActions): Item[] {
   const importKit = () =>
     a.setPop((m) => ({
       k: 'rename',
@@ -312,6 +318,8 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
       },
     }
   }
+  const banner = moveBanner(lib, source, moves),
+    stuck = moves.stuck
   return [
     {
       left: `${source === 'local' ? t('kits.sourceLocal') : t('kits.sourceHub', { host: source })} · ${lib.dir}`,
@@ -320,23 +328,42 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
       keep: true,
       keys,
     },
-    ...(lib.pending
+    ...(banner.text
       ? [
           {
-            left: t('kits.pending', { from: lib.pending, to: source }),
-            right: '',
+            left: banner.text,
+            right: stuck
+              ? `s ${t('kits.stop')}`
+              : banner.fresh.map((h, i) => `${'no'[i]} ${t('kits.fresh', { host: h })}`).join('  '),
             fg: C.warn,
             keep: true,
             keys: {
               ...keys,
-              n: () =>
-                a.setPop((m) => ({
-                  k: 'choose',
-                  at: a.clock(),
-                  text: t('kits.freshAsk', { from: lib.pending ?? '', host: source }),
-                  up: m ?? undefined,
-                  opts: { y: () => void a.run(a.fresh()) },
-                })),
+              ...Object.fromEntries(
+                banner.fresh.map((h, i) => [
+                  'no'[i]!,
+                  () => {
+                    const ask = freshAsk(lib, source, h)
+                    a.setPop((m) => ({
+                      k: 'choose',
+                      at: a.clock(),
+                      text: ask.text,
+                      up: m ?? undefined,
+                      opts: { y: () => void a.run(a.fresh(h, ask.seen)) },
+                    }))
+                  },
+                ]),
+              ),
+              ...(stuck && {
+                s: () =>
+                  a.setPop((m) => ({
+                    k: 'choose',
+                    at: a.clock(),
+                    text: t(stuck.dead ? 'kits.stopAskDead' : 'kits.stopAsk', { from: stuck.host, to: stuck.to }),
+                    up: m ?? undefined,
+                    opts: { y: () => void a.run(a.stop(stuck)) },
+                  })),
+              }),
             },
           } satisfies Item,
         ]

@@ -33,7 +33,8 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
   const items = kitsItems(
     {
       source: 'local',
-      lib: { dir: '/k', kits: [kit] },
+      lib: { id: 'lib', dir: '/k', kits: [kit] },
+      moves: { stuck: null, other: null },
       have: { vps: [{ ...vps, script: { state: 'asks', at: 1, step: 'codegraph', ask: { text: q, at: 2 } } }] },
       hosts: [{ name: 'vps', connected: true, projects: [], workspaces: [], sessions: [] }],
     },
@@ -60,6 +61,7 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
       term: async () => {},
       answer: async (...x) => void did.push(['answer', ...x]),
       fresh: async () => {},
+      stop: async () => {},
       clock: () => 0,
       run: (p) => p,
       setPop: (p) => void (pop = typeof p === 'function' ? p(pop) : p),

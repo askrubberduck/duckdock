@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { until } from '../test-hostd.ts'
-import { kitSyncClient as kitSync, kitSync as core } from './kit-sync.ts'
+import { kitSyncClient as kitSync, kitSync as core, moveLibrary } from './kit-sync.ts'
 import { createMockClient } from './mock.ts'
 
 test('kit-sync puts the library kits on each host, and drops one the library takes off it', async () => {
@@ -53,10 +53,18 @@ test('a library that waits for its copy drops nothing; the copy brings its kits 
   const on = async (h: string) => (await c.call(h, 'kit.status', {})).kits.map((x) => x.name)
   await until(async () => (await on('server-1')).includes('vk-base'))
   // server-1's library waits for local's: as kit-sync's source it is empty, and drops nothing meanwhile
-  await c.call('server-1', 'kit.pending', { from: 'local' })
-  const { copyLibrary } = await import('./kit-sync.ts')
+  const id = async (h: string) => (await c.call(h, 'library.state', {})).id
+  const move = 'M'
+  await c.call('server-1', 'kit.pending', { from: 'local', id: await id('local'), move })
+  await c.call('local', 'kit.pending', {
+    from: 'server-1',
+    id: await id('server-1'),
+    move,
+    self: await id('local'),
+    op: 'freeze',
+  })
   expect((await c.call('server-1', 'kit.list', {})).pending).toBe('local')
-  await copyLibrary((h, m, p) => c.call(h, m, p), 'local', 'server-1')
+  await moveLibrary((h, m, p) => c.call(h, m, p), 'local', 'server-1')
   const l = await c.call('server-1', 'kit.list', {})
   expect(l.pending).toBeUndefined()
   expect(l.kits.find((k) => k.name === 'vk-base')?.hosts).toBe('all')
@@ -123,14 +131,16 @@ test('a copy that a hub move left undone goes on once the old source, a member b
       on: (fn: typeof on) => ((on = fn), () => {}),
       call: async (h: string, m: string) => {
         calls.push(`${h} ${m}`)
-        if (m === 'kit.list') return { dir: '/k', kits: [], pending: 'a' }
+        if (m === 'library.state') return h === 'b' ? { id: 'B', pending: 'a', move: 'M' } : { id: 'A' }
+        if (m === 'kit.pending') return {}
         throw new Error('no snapshot here')
       },
     } as never,
     log: () => {},
   })
   on({ type: 'hosts' })
-  await until(() => calls.includes('b kit.list'))
+  await until(() => calls.includes('b library.state'))
+  expect(calls.filter((x) => x.startsWith('a '))).toEqual([])
   a.connected = true
   on({ type: 'hosts' })
   await until(() => calls.includes('a library.export'))

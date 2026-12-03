@@ -1010,7 +1010,7 @@ describe('an act after an await', () => {
     const { c, p, enqueue, item, tk } = await line('hang', { wip: 1 })
     await c.call('factory.halt', { project: p.id, on: true })
     await enqueue('ENG-1')
-    await c.call('hub.join', { hub: 'h', epoch: 1 })
+    await c.call('hub.join', { hub: 'h', epoch: 1, key: 'ssh-ed25519 AAAAtest duckdock-hub' })
     let released: unknown = null
     tk.onGet = async (k) => {
       if (k !== 'ENG-1' || released) return

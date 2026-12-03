@@ -1,6 +1,7 @@
 import { liveTurn } from '../client/changes.ts'
 import { membersOf, moveHub } from '../client/hub.ts'
 import { readLabs } from '../client/prefs.ts'
+import { hubMove, silentAsk, silentSource } from '../client/scope.ts'
 import { canInterrupt, dockHub, notify, state } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -109,9 +110,9 @@ export function acts(m: ActsModel) {
     saveDock,
   } = m
   // The dock's hub from now on (null: none), set up over this client's ssh.
-  const setHub = (hub: string | null) => {
+  const setHub = (hub: string | null, own = false): Promise<unknown> => {
     const old = dockHub()
-    return moveHub(call, state.hosts, hub)
+    return hubMove(hub, () => moveHub(call, state.hosts, hub, own))
       .then(() =>
         notify(
           hub
@@ -120,6 +121,16 @@ export function acts(m: ActsModel) {
           'info',
         ),
       )
+      .catch((e) => {
+        const from = silentSource(e)
+        if (!from) throw e
+        setPop({
+          k: 'choose',
+          at: Date.now(),
+          text: silentAsk(from, hub),
+          opts: { y: () => void run(setHub(hub, true)) },
+        })
+      })
       .finally(() => setHubArm(false))
   }
   const w = at?.w

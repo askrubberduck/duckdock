@@ -5,7 +5,7 @@
 // touches nothing else of theirs but their factory tickets: it places them on one member each and answers their claim
 // asks (hub-line.ts), in the epoch hub.set gives it.
 import type { Database } from 'bun:sqlite'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 
@@ -72,6 +72,7 @@ export function createHub(
   const line = createHubLine({
     raw,
     self,
+    key: () => pub(),
     call: (host, method, params) => (client ? client.call(host, method, params) : Promise.reject(new Error('no hub'))),
     members: () =>
       client
@@ -177,6 +178,12 @@ export function createHub(
       }
       return readFileSync(`${key}.pub`, 'utf8').trim()
     })().catch((e) => ((made = undefined), Promise.reject(e))))
+  // No member and none leaving: nothing to log in to.
+  const dropKey = () => {
+    if (members().length) return
+    made = undefined
+    for (const f of [key, `${key}.pub`]) rmSync(f, { force: true })
+  }
   const block = (raw: string) => {
     const bad = raw.split('\n').find((l) => kv(l) && !KEYS.has(kv(l)!.key))
     if (bad) throw new Error(`member ${aliasOf(raw)}: ${bad.trim()} is not allowed`)
@@ -193,7 +200,7 @@ export function createHub(
   const leaves = async () => {
     for (const h of client?.hosts() ?? [])
       if (h.connected && leaving().includes(h.name))
-        await client!.call(h.name, 'hub.leave', { hub: self(), epoch: line.epoch() }).then(
+        await client!.call(h.name, 'hub.leave', { hub: self(), epoch: line.epoch(), key: await pub() }).then(
           () => {
             const rest = leaving().filter((n) => n !== h.name),
               b = blocks(readFileSync(config, 'utf8'))
@@ -201,6 +208,7 @@ export function createHub(
             writeFileSync(config, b.size ? [...b.values()].join('\n\n') + '\n' : '', { mode: 0o600 })
             writeFileSync(leavingFile, JSON.stringify(rest), { mode: 0o600 })
             void client?.removeHost(h.name)
+            dropKey()
           },
           (e: Error) => log(`${h.name}: hub.leave: ${e.message}`),
         )
@@ -211,6 +219,7 @@ export function createHub(
     limits.hubLeaveMs,
   )
 
+  dropKey()
   connect()
   return {
     async set(p: Params<'hub.set'>) {
@@ -221,8 +230,9 @@ export function createHub(
         seen.add(a)
       }
       const text = p.members.map((m) => block(m.block)).join('\n\n')
-      const k = await pub()
+      const k = p.members.length || members().length ? await pub() : ''
       line.setEpoch(p.epoch) // before the leaves: each dropped one gets the new epoch
+      mkdirSync(dir, { recursive: true, mode: 0o700 })
       if (p.self) writeFileSync(aliasFile, p.self, { mode: 0o600 })
       const kept = new Set(p.members.map((m) => aliasOf(m.block)))
       // Each one dropped gets its hub.leave now; one off line (or whose reply is lost) is kept as leaving till then.
@@ -232,7 +242,7 @@ export function createHub(
         (client?.hosts() ?? [])
           .filter((h) => h.connected && dropped.includes(h.name))
           .map((h) =>
-            client!.call(h.name, 'hub.leave', { hub: self(), epoch: line.epoch() }).then(
+            client!.call(h.name, 'hub.leave', { hub: self(), epoch: line.epoch(), key: k }).then(
               () => void left.add(h.name),
               () => {},
             ),
@@ -249,8 +259,11 @@ export function createHub(
       )
       writeFileSync(config, all && all + '\n', { mode: 0o600 })
       writeFileSync(leavingFile, JSON.stringify(still.filter((n) => was.has(n))), { mode: 0o600 })
+      dropKey()
+      // again: a leave that ended meanwhile, the last one, dropped it
+      const now = p.members.length ? await pub() : ''
       connect()
-      return { key: k }
+      return { key: now }
     },
     members: () =>
       client
