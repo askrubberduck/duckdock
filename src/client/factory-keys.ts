@@ -173,7 +173,7 @@ export function writeKey(
   const run = async () => {
     const v = await call(host, 'settings.get', { project })
     const moved =
-      !editableIn(rowOf(v, k), layer)
+      (x !== null && !editableIn(rowOf(v, k), layer)) // a reset of a layer's own value under the file's is fine
       || mergeLock(v, k, layer)
       || (x === null && !at.seen && resetStops(v, k, at.unsafe))
     if (!moved) return put(keyPatch(v, k, layer, x))

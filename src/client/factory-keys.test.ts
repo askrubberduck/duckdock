@@ -316,6 +316,43 @@ test('two quick resets: the second would turn merging off unsaid, so it is refus
   expect(await a.merge()).toBeUndefined()
 })
 
+test('a rejected write does not block the next one of its copy', async () => {
+  const a = await merging({ merge: { signoff: 'always' } })
+  await Promise.all([a.edit('intake.status', ''), a.edit('merge.admin', true)]) // hostd refuses a blank status
+  expect([await a.merge(), a.errs.length]).toEqual([{ signoff: 'always', admin: true }, 1])
+})
+
+test("a repo layer's own value under the trusted file's is reset, never edited", async () => {
+  const layer = { factory: { intake: { status: 'R' } } },
+    host = { factory: { on: true } },
+    puts: unknown[] = []
+  const v = {
+    host,
+    repo: layer,
+    file: layer,
+    from: layersFrom(host, layer, {}, {}, layer),
+    effective: effective(host, layer, {}, {}, layer),
+  }
+  const edit = (x: unknown) =>
+    writeKey(
+      (async () => v) as never,
+      {
+        host: 'h',
+        project: asProjectId('p1'),
+        k: key('intake.status', 'project'),
+        layer: 'repo',
+        x,
+        seen: false,
+        unsafe: false,
+      },
+      async (p) => void puts.push(p),
+      async () => {},
+    )
+  await edit(null)
+  await expect(edit('S')).rejects.toThrow(t('factorySettings.changed'))
+  expect(puts).toEqual([patchAt('intake', null)])
+})
+
 test('a warning: an empty protected list, a check naming no run script', () => {
   const v = { effective: { branchPrefix: 'd/', scripts: { run: { test: { command: 'x' } } } } }
   const warn = (path: string, x: unknown) => valueWarn(v, key(path, path === 'check' ? 'project' : undefined), x)

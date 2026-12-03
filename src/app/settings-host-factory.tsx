@@ -236,7 +236,8 @@ export function FactoryPage({
       if (val === undefined) return setBad(t('factorySettings.bad', { key: k.path }))
       if (shown(val) !== shown(own)) set(val)
     }
-    // a list: Enter is a line, a value's end; leaving it writes
+    // a list: Enter is a line, a value's end; leaving it writes, as ⌘/Ctrl+Enter and Esc do (the page's Esc would
+    // close it with the text unsaved)
     if (k.kind === 'list')
       return (
         <textarea
@@ -248,6 +249,11 @@ export function FactoryPage({
           placeholder={shown(inh)}
           spellCheck={false}
           onBlur={(e) => commit(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' && !(e.key === 'Enter' && (e.metaKey || e.ctrlKey))) return
+            e.preventDefault()
+            e.currentTarget.blur()
+          }}
         />
       )
     return (

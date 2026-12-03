@@ -2572,8 +2572,8 @@ export const en = {
   'factorySettings.inFile': 'set in the project file',
   'factorySettings.inFileIgnored': 'in the file, ignored: not trusted',
   'factorySettings.editFile': 'edit the file',
-  'factorySettings.changed': 'The settings changed elsewhere. Nothing was written. Check the row.',
-  'factorySettings.noProtected': 'No path is protected.',
+  'factorySettings.changed': 'The settings changed. Nothing was written. Check the row.',
+  'factorySettings.noProtected': 'This list protects no path.',
   'factorySettings.noScript': 'No such run script: {names}',
   'factorySettings.mergeOff':
     'Automatic merging does not run here. It needs the line on and a [factory.merge] that applies.',
