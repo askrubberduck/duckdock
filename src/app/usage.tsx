@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // An agent's plan usage: its meters, the context chip and the plan card (settings, report, the chat).
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { billingParts, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
@@ -381,6 +381,7 @@ export function Usage({
   connected,
   off,
   api,
+  toAccounts,
 }: {
   usage: UsageOf
   host: string
@@ -388,6 +389,7 @@ export function Usage({
   connected: boolean
   off?: string
   api: boolean
+  toAccounts?: () => void
 }) {
   const perToken = api || u?.account?.kind === 'apiKey'
   const desc: ReactNode =
@@ -440,6 +442,15 @@ export function Usage({
             onClick={() => get(true)}
           />
         )}
+        {toAccounts && (
+          <button
+            type="button"
+            className="link"
+            onClick={toAccounts}
+          >
+            {t('usage.tab.accounts')}
+          </button>
+        )}
       </span>
     </Row>
   )
@@ -466,26 +477,23 @@ export function UsageReader({
 }
 
 // One account on the accounts page: who, its plan and billing, the hosts logged in to it, its limits.
-// onCharge: the human's next charge date ("" drops it); offered for a subscription the page knows by id.
+// toHost: a host's agent settings; onCharge: the human's next charge date ("" drops it); offered for a subscription the page knows by id.
 export function AccountCard({
   e,
   refresh,
+  toHost,
   onCharge,
 }: {
   e: AccountEntry
   refresh?: () => void
+  toHost: (host: string) => void
   onCharge?: (date: string) => void
 }) {
   const [edit, setEdit] = useState(false)
   const u = e.u,
     a = u?.account
-  const meta = [
-    a?.tier && tierText(a.tier),
-    a?.org,
-    a?.role,
-    t('accounts.hosts', { hosts: e.hosts.join(', ') }),
-    u && updatedText(u),
-  ]
+  const who = [a?.tier && tierText(a.tier), a?.org, a?.role].filter(Boolean).join(' · ')
+  const [before, after] = t('accounts.hosts', { hosts: '\0' }).split('\0')
   const bill = a?.billing && billingParts(a.billing, Date.now())
   const charge = onCharge && a?.kind === 'subscription' && a.id ? onCharge : undefined
   const set = a?.billing?.next !== undefined && !a.billing.estimated // the human's own date
@@ -504,7 +512,25 @@ export function AccountCard({
           />
         )}
       </div>
-      <div className="dim small">{meta.filter(Boolean).join(' · ')}</div>
+      <div className="dim small">
+        {who && `${who} · `}
+        {before}
+        {e.hosts.map((h, i) => (
+          <Fragment key={h}>
+            {i > 0 && ', '}
+            <button
+              type="button"
+              className="link mono"
+              title={t('accounts.toAgent', { agent: e.agent, host: h })}
+              onClick={() => toHost(h)}
+            >
+              {h}
+            </button>
+          </Fragment>
+        ))}
+        {after}
+        {u && ` · ${updatedText(u)}`}
+      </div>
       {u
         && (a?.kind === 'apiKey' ? (
           <p className="dim">

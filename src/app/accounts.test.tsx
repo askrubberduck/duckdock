@@ -17,6 +17,7 @@ const card = (account: NonNullable<AgentUsage['account']>) => {
   return renderToStaticMarkup(
     <AccountCard
       e={e}
+      toHost={() => {}}
       onCharge={() => {}}
     />,
   )

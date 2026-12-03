@@ -352,6 +352,7 @@ export function Settings({
   install,
   kitTerm,
   kitAgent,
+  toAccounts,
   addHost,
   reconnect,
   openFile,
@@ -359,13 +360,14 @@ export function Settings({
 }: {
   client: WsClient
   tickets: TicketsApi
-  init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string } // project: "host/projectId"; sec: a section to scroll to
+  init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string; row?: true } // row: that host's row on Agents opens; project: "host/projectId"; sec: a section to scroll to
   close: () => void
   login: (host: string, kind: LoginKind, device?: boolean, target?: string) => void // target: an agent's provider
   logout: (host: string, kind: LoginKind, target?: string) => void
   install: (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) => void
   kitTerm?: (host: string, kit: string, tool: string, argv: string[]) => void // a kit tool's install that wants a password
   kitAgent?: Parameters<typeof KitsPage>[0]['agent']
+  toAccounts?: () => void // the Usage page's accounts and limits
   addHost: () => void
   reconnect: (host: string) => void
   openFile: (host: string, path: string) => void // an agent's settings file or the app's (About), in the user's editor
@@ -401,6 +403,8 @@ export function Settings({
   const [foot, setFoot] = useState<HTMLDivElement | null>(null)
   const save = useRef<(() => void) | null>(null) // the open draft's (Dirty)
   const sec = useRef(init.sec)
+  const row = useRef(init.row && init.host) // the first page's alone
+  useEffect(() => void (row.current = undefined), [])
   const search = useRef<HTMLInputElement>(null)
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go())
   const pickAgent = (a: AgentKind | 'gh' | 'typesafe') => a !== agent && guard(() => setAgent(a)) // the draft is the open agent's
@@ -1016,6 +1020,8 @@ export function Settings({
                     h={h!}
                     agent={agent}
                     setAgent={pickAgent}
+                    row={row.current}
+                    toAccounts={toAccounts && (() => guard(toAccounts))}
                     login={(on, a, device, target) => guard(() => login(on, a, device, target))}
                     logout={(on, a, target) => guard(() => logout(on, a, target))}
                     install={(on, x, up) => guard(() => install(on, x, up))}

@@ -5750,6 +5750,9 @@ button.model-chip.inh .chip-val {
   display: flex;
   flex-direction: column;
 }
+.work[hidden] {
+  display: none;
+}
 .work-bar {
   justify-content: flex-start;
 }

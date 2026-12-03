@@ -5,5 +5,6 @@ export const fakeDocument = () =>
   void ((globalThis as { document?: unknown }).document ??= {
     addEventListener() {},
     removeEventListener() {},
+    querySelector: () => null,
     documentElement: { dataset: {} },
   })
