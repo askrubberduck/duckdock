@@ -130,14 +130,14 @@ test('a merge row: no edit where nothing merges, nor in the repo layer; a local 
         projects: [{ id: p1, name: 'demo', trustMode: 'ask' }],
         slots: undefined,
       },
-      acts(pops, calls),
+      { ...acts(pops, calls), call: (...a) => (a[1] !== 'settings.get' && calls.push(a), Promise.resolve(v as never)) },
     ).find((x) => x.id === 'key/merge.admin/project')!.run!()
     return { c: choice(pops), calls }
   }
   const off = at({}, false)
   expect([Object.keys(off.c.opts), off.c.text.endsWith(t('factorySettings.mergeOff'))]).toEqual([[], true])
   const repo = at({ merge: { admin: true } }, true)
-  expect([Object.keys(repo.c.opts), repo.c.text.endsWith(t('factorySettings.mergeLocal', { host: 'box' }))]).toEqual([
+  expect([Object.keys(repo.c.opts), repo.c.text.endsWith(t('factorySettings.mergeLocal', { copy: 'box' }))]).toEqual([
     [],
     true,
   ])

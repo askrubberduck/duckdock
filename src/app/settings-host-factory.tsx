@@ -15,7 +15,6 @@ import {
   FACTORY_KEYS,
   type FacKey,
   type From,
-  keyPatch,
   mergeLock,
   moved,
   notApplied,
@@ -36,6 +35,8 @@ import {
   shownIn,
   valueOf,
   valueText,
+  valueWarn,
+  writeKey,
 } from '../client/factory-keys.ts'
 import { readFactory, useFactoryList } from '../client/factory-reads.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
@@ -102,7 +103,7 @@ export function FactoryPage({
   h: HostState
   init?: string
   app?: (patch: unknown) => Promise<unknown>
-  copy?: { key: string | null; repo?: (patch: unknown) => Promise<unknown> }
+  copy?: { key: string | null; label: string; repo?: (patch: unknown) => Promise<unknown> }
   dock?: DockSettings
 }) {
   const host = h.name,
@@ -133,19 +134,25 @@ export function FactoryPage({
     brief: '',
     c: { agent: 'claude' },
   })
-  const write = (layer: Layer, patch: unknown) => {
+  const put = (layer: Layer, patch: unknown) => {
+    const p: Promise<unknown> =
+      layer === 'local' && pid
+        ? client.call(host, 'settings.setLocal', { project: pid, patch })
+        : layer === 'repo' && copy?.repo
+          ? copy.repo(patch)
+          : layer === 'app' && app
+            ? app(patch)
+            : client.call(host, 'settings.setHost', { patch })
+    return p.then(reload)
+  }
+  const write = (layer: Layer, patch: unknown) => (setBad(''), s.go(() => put(layer, patch)))
+  const unsafe = proj?.trustMode === 'unsafe'
+  const stopsOf = (k: FacKey, layer: Layer) => !!pid && layer === 'local' && resetStops(got!, k, unsafe)
+  // One key's edit (null: reset) in a layer.
+  const save = (k: FacKey, layer: Layer, x: unknown) => {
+    const at = { host, project: pid || undefined, k, layer, x, seen: stopsOf(k, layer), unsafe }
     setBad('')
-    return s.go(() => {
-      const p: Promise<unknown> =
-        layer === 'local' && pid
-          ? client.call(host, 'settings.setLocal', { project: pid, patch })
-          : layer === 'repo' && copy?.repo
-            ? copy.repo(patch)
-            : layer === 'app' && app
-              ? app(patch)
-              : client.call(host, 'settings.setHost', { patch })
-      return p.then(reload)
-    })
+    void s.go(() => writeKey(client.call, at, (patch) => put(layer, patch), reload))
   }
   const edited: Layer = pid ? (copy?.repo ? 'repo' : 'local') : top
   const providers = list?.providers ?? []
@@ -183,7 +190,7 @@ export function FactoryPage({
 
   // One key's editor in a layer: own is that layer's value (undefined: unset), inh what shows through it.
   const editor = (k: FacKey, layer: Layer, own: unknown, inh: unknown) => {
-    const set = (x: unknown) => void write(layer, keyPatch(v!, k, layer, x))
+    const set = (x: unknown) => save(k, layer, x)
     const aria = `${k.path} · ${t(layer === 'local' ? 'factorySettings.project' : `factorySettings.from.${layer}`)}`
     if (k.kind === 'bool')
       return (
@@ -227,13 +234,27 @@ export function FactoryPage({
       if (!x) return set(null)
       const val = valueOf(k, x)
       if (val === undefined) return setBad(t('factorySettings.bad', { key: k.path }))
-      set(val)
+      if (shown(val) !== shown(own)) set(val)
     }
+    // a list: Enter is a line, a value's end; leaving it writes
+    if (k.kind === 'list')
+      return (
+        <textarea
+          key={shown(own)}
+          aria-label={aria}
+          className={`fac-in mono brief${own === undefined ? ' inh' : ''}`}
+          rows={2}
+          defaultValue={shown(own)}
+          placeholder={shown(inh)}
+          spellCheck={false}
+          onBlur={(e) => commit(e.currentTarget.value)}
+        />
+      )
     return (
       <input
         key={shown(own)}
         aria-label={aria}
-        className={`fac-in mono${k.kind === 'list' ? ' brief' : ''}${own === undefined ? ' inh' : ''}`}
+        className={`fac-in mono${own === undefined ? ' inh' : ''}`}
         defaultValue={shown(own)}
         placeholder={shown(inh)}
         spellCheck={false}
@@ -248,7 +269,7 @@ export function FactoryPage({
     const from = r.from
     const fromFile = pid && !editableIn(r, edited)
     const lock = pid && !fromFile ? mergeLock(v!, k, edited) : undefined
-    const stops = pid && edited === 'local' && !lock && resetStops(got!, k, proj?.trustMode === 'unsafe')
+    const stops = !lock && stopsOf(k, edited)
     // the shown column's effort its builder model lacks: its chat would be refused
     const off = k.path === 'builder' && effortOff(v!, !pid, listed, top === 'app')
     const val = (x: unknown) => valueText(k, x, v!.host.typesafe?.model)
@@ -256,6 +277,10 @@ export function FactoryPage({
     const text = copy && open !== rowId(k)
     const canEdit = k.scope !== 'project' || !(fromFile || lock)
     const plain = (x: unknown) => <span className="mono">{x === undefined ? '—' : val(x)}</span>
+    const warn = (...xs: unknown[]) => {
+      const w = xs.map((x) => valueWarn(v!, k, x)).find(Boolean)
+      return w && <div className="warn small">{t(...w)}</div>
+    }
     const top_ = shownIn(r, k, top === 'app')
     return (
       <tr
@@ -288,13 +313,14 @@ export function FactoryPage({
                   className="ghost sm"
                   title={t('factorySettings.clearHost')}
                   aria-label={t('factorySettings.clearHost')}
-                  onClick={() => void write(top, keyPatch(v!, k, top, null))}
+                  onClick={() => save(k, top, null)}
                 >
                   ↺
                 </button>
               )}
             </>
           )}
+          {k.scope !== 'project' && warn(r[top])}
         </td>
         {pid && (
           <td>
@@ -316,14 +342,15 @@ export function FactoryPage({
                     className="ghost sm"
                     title={t('factorySettings.clearRepo')}
                     aria-label={t('factorySettings.clearRepo')}
-                    onClick={() => void write('repo', keyPatch(v!, k, 'repo', null))}
+                    onClick={() => save(k, 'repo', null)}
                   >
                     ↺
                   </button>
                 )}
               </>
             )}
-            {lock && <span className="ovr">{t(`factorySettings.${lock}`, { host })}</span>}
+            {k.scope !== 'host' && warn(r[edited], r.eff)}
+            {lock && <span className="ovr">{t(`factorySettings.${lock}`, { host, copy: copy?.label ?? host })}</span>}
             {k.scope !== 'host' && !fromFile && edited === 'repo' && notApplied(r.repo, from) && (
               <span className="ovr">{t('factorySettings.notApplied')}</span>
             )}
@@ -358,7 +385,7 @@ export function FactoryPage({
                 type="button"
                 className="sm"
                 title={t('factorySettings.resetTip')}
-                onClick={() => void write('local', keyPatch(v!, k, 'local', null))}
+                onClick={() => save(k, 'local', null)}
               >
                 {t('factorySettings.reset')}
               </button>

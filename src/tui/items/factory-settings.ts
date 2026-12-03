@@ -6,7 +6,6 @@ import {
   effortOff,
   FACTORY_GROUPS,
   FACTORY_KEYS,
-  keyPatch,
   mergeLock,
   moved,
   notApplied,
@@ -27,6 +26,8 @@ import {
   shownIn,
   valueOf,
   valueText,
+  valueWarn,
+  writeKey,
   type FacGroup,
   type FacKey,
   type From,
@@ -213,13 +214,15 @@ export function factorySettingsItems(
     const hv = k.scope === 'project' ? '' : hs === undefined ? '·' : `${val(hs)}${mark}`
     const edited = repo ? 'repo' : 'local'
     const lock = project ? mergeLock(view, k, edited) : undefined
-    const stops =
-      !!project
-      && !repo
-      && !lock
-      && resetStops(hostView ?? view, k, projects.find((p) => p.id === project)?.trustMode === 'unsafe')
+    const unsafe = projects.find((p) => p.id === project)?.trustMode === 'unsafe'
+    const stops = !!project && !repo && !lock && resetStops(hostView ?? view, k, unsafe)
     const save = (x: unknown, onHost: boolean) =>
-      put(keyPatch(view, k, onHost ? (app ? 'app' : 'host') : edited, x), onHost)
+      writeKey(
+        call,
+        { host, project, k, layer: onHost ? (app ? 'app' : 'host') : edited, x, seen: stops, unsafe },
+        (patch) => put(patch, onHost),
+        reload,
+      )
     const own = repo ? r.repo : r.local
     const pv =
       !project || k.scope === 'host'
@@ -263,6 +266,7 @@ export function factorySettingsItems(
                   .join(' · '),
                 shown(onHost ? top : own),
                 (s) => {
+                  if (!s.trim() && (onHost ? top : own) === undefined) return Promise.resolve()
                   const x = valueOf(k, s)
                   return s.trim() && x === undefined
                     ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
@@ -287,20 +291,26 @@ export function factorySettingsItems(
           ]
         : []),
     ]
+    const warn = (project ? [own, r.eff] : [hs]).map((x) => valueWarn(view, k, x)).find(Boolean)
     return {
       id: `key/${k.path}/${k.scope ?? ''}`,
       glyph: ['●', LAYER[f]],
       left: `${cut(name, pad).padEnd(pad)}  ${col(hv)}${project ? `  ${col(pv)}` : ''}`,
-      right: [off && t('factorySettings.effortOff', { effort: off }), from(f), repo && unapplied(r.repo, f)]
+      right: [
+        off && t('factorySettings.effortOff', { effort: off }),
+        warn && t(...warn),
+        from(f),
+        repo && unapplied(r.repo, f),
+      ]
         .filter(Boolean)
         .join(' · '),
-      fg: off ? C.warn : r.struck && f !== 'file' ? C.dim : undefined,
+      fg: off || warn ? C.warn : r.struck && f !== 'file' ? C.dim : undefined,
       run: () =>
         choose(
           [
             `${name}: ${val(project ? r.eff : hs)}`,
             from(f),
-            lock && editableIn(r, edited) && t(`factorySettings.${lock}`, { host }),
+            lock && editableIn(r, edited) && t(`factorySettings.${lock}`, { host, copy: host }),
           ]
             .filter(Boolean)
             .join(' · '),

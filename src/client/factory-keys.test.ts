@@ -1,6 +1,8 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { checkProject, effective, layersFrom, merge } from '../hostd/settings.ts'
+import { t } from '../i18n/index.ts'
+import { asProjectId } from '../ids.ts'
 import type { ProjectSettings, SettingsView } from '../protocol.ts'
 import {
   autoCap,
@@ -20,8 +22,14 @@ import {
   rowOf,
   shown,
   valueOf,
+  valueWarn,
+  writeKey,
   type FacKey,
 } from './factory-keys.ts'
+import { createMockClient } from './mock.ts'
+import { resetStore } from './store.ts'
+
+afterEach(resetStore)
 
 const key = (path: string, scope?: FacKey['scope']) => FACTORY_KEYS.find((k) => k.path === path && k.scope === scope)!
 const view: Pick<SettingsView, 'host' | 'local' | 'file' | 'from' | 'effective'> = {
@@ -224,7 +232,7 @@ test('a list is one text and back: braces keep their commas, any value survives'
   for (const xs of [
     ['src/**/*.{ts,tsx}', '.github/**'],
     ['{a,{b,c}}/*', 'x'],
-    ['a,b', '{', '}', '"q"', 'a"b', 'c"d', ' s ', '', 'x\ny', 'back\\slash', '[]'],
+    ['a,b', '{', '}', '"q"', 'a"b', 'c"d', ' s ', 'x\ny', 'back\\slash', '[]'],
     ['a{', 'b'],
     ['a}', '{b,c}'],
     ['my test', 'test'],
@@ -236,6 +244,7 @@ test('a list is one text and back: braces keep their commas, any value survives'
   expect([valueOf(k, ''), valueOf(k, ' , ')]).toEqual([undefined, undefined])
   // braces it cannot keep whole: refused, never cut into other paths
   for (const x of ['{a,{b,{c,d}}}/**', 'a/{b,c', 'a}, b', '{a\nb}', 'ok/**, {']) expect(valueOf(k, x)).toBeUndefined()
+  expect([valueOf(k, '["a", " "]'), valueOf(k, '[""]')]).toEqual([undefined, undefined]) // a blank glob guards nothing
   expect(valueOf(k, '[ab]/**, c')).toEqual(['[ab]/**', 'c'])
 })
 
@@ -263,5 +272,64 @@ test('hostd names the layer of a list and of a nested key; a held or untrusted l
     ['host', ['h/**']],
     ['default', undefined],
     ['default', 'protected'],
+  ])
+})
+
+// The mock's merging project (local's demo): edits through writeKey, each reload counted; local: its stored layer.
+async function merging(factory: object) {
+  const c = createMockClient(),
+    project = asProjectId('p1'),
+    errs: unknown[] = []
+  const get = () => c.call('local', 'settings.get', { project })
+  const other = (f: object | null) => c.call('local', 'settings.setLocal', { project, patch: { factory: f } })
+  await other(null)
+  await other({ on: true, ...factory })
+  let reloads = 0
+  const edit = (path: string, x: unknown, seen = false, layer: 'local' | 'repo' = 'local') =>
+    writeKey(
+      c.call,
+      { host: 'local', project, k: key(path, 'project'), layer, x, seen, unsafe: false },
+      (patch) => c.call('local', 'settings.setLocal', { project, patch: patch as ProjectSettings }),
+      async () => void reloads++,
+    ).catch((e: Error) => void errs.push(e.message))
+  return { other, edit, errs, reloads: () => reloads, merge: async () => (await get()).local?.factory?.merge }
+}
+
+test('two clients: an edit judged by the settings as they are now, not by the page', async () => {
+  // the other client reset merge; this page still shows it on
+  const a = await merging({ merge: { signoff: 'always' } })
+  await a.other({ merge: null })
+  await a.edit('merge.signoff', 'protected')
+  expect([await a.merge(), a.errs, a.reloads()]).toEqual([undefined, [t('factorySettings.changed')], 1])
+  // the other client added a key: the reset (its warning seen) drops its own key alone
+  const b = await merging({ merge: { signoff: 'always' } })
+  await b.other({ merge: { serial: true } })
+  await b.edit('merge.signoff', null, true)
+  expect([await b.merge(), b.errs]).toEqual([{ serial: true }, []])
+})
+
+test('two quick resets: the second would turn merging off unsaid, so it is refused; seen, it drops the table', async () => {
+  const a = await merging({ merge: { signoff: 'always', admin: true } })
+  await Promise.all([a.edit('merge.signoff', null), a.edit('merge.admin', null)])
+  expect([await a.merge(), a.errs, a.reloads()]).toEqual([{ admin: true }, [t('factorySettings.changed')], 1])
+  await a.edit('merge.admin', null, true)
+  expect(await a.merge()).toBeUndefined()
+})
+
+test('a warning: an empty protected list, a check naming no run script', () => {
+  const v = { effective: { branchPrefix: 'd/', scripts: { run: { test: { command: 'x' } } } } }
+  const warn = (path: string, x: unknown) => valueWarn(v, key(path, path === 'check' ? 'project' : undefined), x)
+  expect([
+    warn('protected', []),
+    warn('protected', ['a']),
+    warn('protected', undefined),
+    warn('check', ['test']),
+    warn('check', ['test', 'lint', 'toString']),
+  ]).toEqual([
+    ['factorySettings.noProtected', {}],
+    undefined,
+    undefined,
+    undefined,
+    ['factorySettings.noScript', { names: 'lint, toString' }],
   ])
 })

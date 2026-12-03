@@ -1220,7 +1220,7 @@ export function ProjectPage({
             client={client}
             h={h}
             init={p.id}
-            copy={{ key: repo, repo: onHost ? undefined : (x) => dock!({ repos: { [repo!]: x } }) }}
+            copy={{ key: repo, label: copy, repo: onHost ? undefined : (x) => dock!({ repos: { [repo!]: x } }) }}
             dock={layer}
           />
         )}

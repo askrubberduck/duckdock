@@ -1,4 +1,4 @@
-import type { MsgKey } from '../i18n/index.ts'
+import { t, type MsgKey } from '../i18n/index.ts'
 // The factory settings screen's keys, for the app and the TUI: a key here is a row on both. Values and their layer come
 // from settings.get (SettingsView.host, local, file, from); nothing here merges the layers again.
 import {
@@ -16,12 +16,14 @@ import {
   type GateConfig,
   type HostSettings,
   type ModelInfo,
+  type ProjectId,
   type ProjectSettings,
   type ReviewerEntry,
   type SettingsLayer,
   type SettingsView,
 } from '../protocol.ts'
 import { configLabel, effortLost } from './models.ts'
+import type { Client } from './types.ts'
 
 type Tail<K> = K extends `factorySettings.key.${infer L}` ? L : never
 export type FacGroup = 'line' | 'classes' | 'queue' | 'merge' | 'decide' | 'watch'
@@ -141,17 +143,49 @@ export const patchAt = (path: string, v: unknown) => ({
   factory: path.split('.').reduceRight<unknown>((x, k) => ({ [k]: x }), v),
 })
 
-// A key's table whose presence means something ([factory.merge]: automatic merging on; intake: refused without status).
+// A key whose table is more than its keys: merge's turns automatic merging on by being there, intake's is refused without
+// its status, its one key.
 const TABLE_KEY = /^(merge|intake)\./
 // The patch a layer's edit of a key writes; null resets it, with its table where that layer's table holds nothing else.
 export function keyPatch(v: Pick<View, 'app' | 'host' | 'repo' | 'local'>, k: FacKey, layer: Layer, x: unknown) {
   if (x === null && TABLE_KEY.test(k.path)) {
-    const up = k.path.slice(0, k.path.lastIndexOf('.'))
+    const [up, leaf] = k.path.split('.') as [string, string]
     const own = at(v[layer]?.factory, up)
-    if (own && typeof own === 'object' && Object.keys(own).join() === k.path.slice(up.length + 1))
+    if (up === 'intake' || (own && typeof own === 'object' && Object.keys(own).join() === leaf))
       return patchAt(up, null)
   }
   return patchAt(k.path, x)
+}
+const tails = new Map<string, Promise<unknown>>() // by copy ("host/project"): its last table key's write
+// Writes a key's edit through put. A table key's, one at a time a copy, is judged by the settings read again just before
+// it: another client's write, or this one's last, may have turned the edit into one that turns merging on, or off unsaid
+// (seen: the human saw resetStops' warning). Then nothing is written: the view is read again (reload) and the error says
+// so. ponytail: another client's write in the milliseconds between that read and the write is not seen; hostd checking a
+// stated base in settings.setLocal would close it.
+export function writeKey(
+  call: Client['call'],
+  at: { host: string; project?: ProjectId; k: FacKey; layer: Layer; x: unknown; seen: boolean; unsafe: boolean },
+  put: (patch: unknown) => Promise<unknown>,
+  reload: () => Promise<unknown>,
+): Promise<unknown> {
+  const { host, project, k, layer, x } = at
+  if (!project || !TABLE_KEY.test(k.path)) return put(patchAt(k.path, x))
+  const run = async () => {
+    const v = await call(host, 'settings.get', { project })
+    const moved =
+      !editableIn(rowOf(v, k), layer)
+      || mergeLock(v, k, layer)
+      || (x === null && !at.seen && resetStops(v, k, at.unsafe))
+    if (!moved) return put(keyPatch(v, k, layer, x))
+    await reload()
+    throw new Error(t('factorySettings.changed'))
+  }
+  const copy = `${host}/${project}`
+  const p = (tails.get(copy) ?? Promise.resolve()).then(run, run)
+  const done = () => void (tails.get(copy) === p && tails.delete(copy))
+  tails.set(copy, p)
+  p.then(done, done)
+  return p
 }
 
 // A row: each layer's own value (undefined: unset there), the effective one and its layer. struck: the file sets it, but
@@ -266,13 +300,14 @@ export function valueOf(k: FacKey, s: string): unknown {
 export const shown = (x: unknown) =>
   x === undefined ? '' : Array.isArray(x) ? listText(x) : typeof x === 'boolean' ? (x ? 'on' : 'off') : String(x)
 // A list as one text: values by comma or line, a comma inside braces a glob's own ({a,b}, one level of nesting); a list
-// that text would break is JSON. listOf(listText(xs)) is xs; undefined: no value, or braces it cannot keep whole.
+// that text would break is JSON. listOf(listText(xs)) is xs; undefined: no value, a blank one in
+// the JSON, or braces it cannot keep whole.
 const BRACES = /\{(?:[^{}\n]|\{[^{}\n]*\})*\}/g,
   PART = new RegExp(`(?:${BRACES.source}|[^,\n])+`, 'g')
 function listOf(s: string): string[] | undefined {
   try {
     const x: unknown = JSON.parse(s)
-    if (Array.isArray(x) && x.every((y) => typeof y === 'string')) return x
+    if (Array.isArray(x) && x.every((y) => typeof y === 'string')) return x.every((y) => y.trim()) ? x : undefined
   } catch {} // not JSON: a typed list
   if (/[{}]/.test(s.replace(BRACES, ''))) return undefined
   const xs = (s.match(PART) ?? []).map((x) => x.trim()).filter(Boolean)
@@ -282,6 +317,19 @@ function listText(xs: string[]) {
   const text = xs.join(', '),
     json = JSON.stringify(xs)
   return JSON.stringify(listOf(text)) === json ? text : json
+}
+
+// A value's warning, shown by its row: no path protected, or a check that names no run script of the project.
+export function valueWarn(
+  v: Pick<View, 'effective'>,
+  k: FacKey,
+  x: unknown,
+): [MsgKey, Record<string, string>] | undefined {
+  if (!Array.isArray(x)) return undefined
+  if (k.path === 'protected') return x.length ? undefined : ['factorySettings.noProtected', {}]
+  const run = v.effective.scripts?.run ?? {},
+    names = k.path === 'check' ? x.filter((n: string) => !Object.hasOwn(run, n)) : []
+  return names.length ? ['factorySettings.noScript', { names: names.join(', ') }] : undefined
 }
 
 // The reviewer pool: one value per layer, a later one replaces an earlier one's whole. under: the list under the
