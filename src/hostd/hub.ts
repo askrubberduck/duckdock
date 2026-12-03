@@ -286,6 +286,13 @@ export function createHub(
       await archiveRestore(join(home, 'archive', p.from), (m, x) => c.call(p.to, m, x))
       return {}
     },
+    // A vault file on a member (vault.take).
+    put: async (host: string, p: Params<'vault.put'>): Promise<Result<'vault.put'>> => {
+      const c = client
+      if (!c?.hosts().some((h) => h.name === host && h.connected) || leaving().includes(host))
+        throw new Error(`${host} is no connected member of this hub`)
+      return c.call(host, 'vault.put', p)
+    },
     // This host's library changed (library: every target), or its own kits (itself only).
     kitsChanged: (library: boolean) => (library ? kits?.all() : kits?.sync(SELF)),
     // tracker.sync here: the members' offers follow.

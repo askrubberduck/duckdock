@@ -170,7 +170,7 @@ export const vaultJson = z.strictObject(
   },
   TABLE,
 )
-// A host's secrets.json is of its form too (hostd/settings.ts secretStore), from its vault's mark.
+// A host's secrets.json is of its form too (hostd/settings.ts secretStore), from an older build's mark.
 export const vaultSecrets = z.record(
   rule<string>('a secret name', (k) => isStr(k) && SECRET_NAME.test(k)),
   z.object({

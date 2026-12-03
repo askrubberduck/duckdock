@@ -32,7 +32,7 @@ work stays where it runs.
 | "open the PR" | PR, review state, CI checks and mergeability next to the work. A workspace straight from a PR number. Merged branches archived for you if you ask. |
 | "run the project" | Setup, teardown and named run scripts, with their output and start, stop, restart. |
 | "how much runway is left?" | Context use and plan limits (the 5-hour and weekly windows, credits) as each agent reports them. |
-| "where do the keys live?" | On the host. Agent and GitHub logins run there, through the host's network. Clients can set a secret and list names; no call returns a value. |
+| "where do the keys live?" | On the host. Agent and GitHub logins run there, through the host's network. Clients can set a secret and list names; no call returns a host's own value. The vault's secrets go from its source (the hub, or your machine) to the hosts you name. |
 | "give me the terminal" | `/native` hands the chat to the agent's own TUI on the host, then takes it back. `!` in the composer runs a shell command in the workspace. |
 
 [`src/protocol.ts`](src/protocol.ts) is the contract: every row above is a method there, and every client follows it.
@@ -101,8 +101,9 @@ On a Russian keyboard layout the keys still work: the duck reads the key, not th
   exact content, or marked the project trusted. An edited file waits for approval again.
 - Setup and teardown are `[scripts.setup]` and `[scripts.teardown]` with a `command`.
 - A run script is `[scripts.run.<id>]` with `command` and optional `cwd`, `default` and `title` (the name shown instead of the id).
-- `${secret:NAME}` in env is resolved by hostd alone, when it starts the agent. Values never reach a
-  client; agent output is redacted before it is stored.
+- `${secret:NAME}` in env is resolved by hostd alone, when it starts the agent: the host's own value, else the one its
+  vault's source sent. Both stay in 0600 files on the host, not encrypted. A client shows no value. Without a hub, your
+  client carries the vault's values from your machine to the hosts. Agent output is redacted before it is stored.
 - Setup and teardown scripts run unasked, so they run without secrets.
 
 ## duckdock's MCP server

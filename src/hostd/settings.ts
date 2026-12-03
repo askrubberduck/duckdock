@@ -540,11 +540,12 @@ const strays = (text: string): string[] => {
   return [...new Set([...whole, ...bits])]
 }
 
-// $DUCKDOCK_HOME/secrets.json, 0600: {NAME: {value, updatedAt, from}}. Values only ever leave through resolve(). from
-// vault: the vault put it there (hostd/vault.ts); the host's own one it never overwrites unasked, nor deletes. One store
-// a file in a hostd; a write's whole read-modify-write holds secrets.json.lock (serve's push writes the file too).
-export function secretStore(home: string) {
-  const path = join(home, 'secrets.json')
+// A secrets file, 0600: {NAME: {value, updatedAt}}. Values only ever leave through secretLayers' resolve(), and the vault's
+// through vault.get. An older build's row from the vault is no secret of it: the source sends it to the shared layer;
+// its value is redacted while the file holds it. One store a file in a hostd; a write's whole read-modify-write holds
+// its lock (serve's push writes the host's file too).
+export function secretStore(home: string, file = 'secrets.json') {
+  const path = join(home, file)
   type Data = z.infer<typeof vaultSecrets>
   const unreadable = () => new Error(`${path} is unreadable; fix its permissions`)
   // The file's text; null: not there.
@@ -580,7 +581,8 @@ export function secretStore(home: string) {
       throw new Error(`${path} is invalid: an entry fails the schema`) // never the schema's message: it quotes a key
     }
   }
-  const read = () => strict(textOf())
+  const held = (d: Data): Data => Object.fromEntries(Object.entries(d).filter(([, x]) => x.from !== 'vault'))
+  const read = () => held(strict(textOf()))
   const write = (d: Data) => {
     const tmp = `${path}.${randomBytes(4).toString('hex')}.tmp`
     const fd = openSync(tmp, 'wx', 0o600) // created 0600, never wider
@@ -603,8 +605,8 @@ export function secretStore(home: string) {
       const d = fn(read())
       if (d) write(d)
     })
-  // good: the last valid read's values, what resolve takes. failed: the file's read error since then; stray: every
-  // string it still holds, redacted beside good (the schema decides nothing there). A failed read is tried again once a
+  // good: the last valid read's values, what resolve takes. failed: the file's read error since then; stray: what else
+  // it holds (then every string in it), redacted beside good. A failed read is tried again once a
   // second while the file's stat holds, at once when it moves.
   let at = '-',
     good: Record<string, string> = {},
@@ -624,8 +626,9 @@ export function secretStore(home: string) {
     let text: string | null = null
     try {
       text = textOf()
-      good = Object.fromEntries(Object.entries(strict(text)).map(([n, x]) => [n, x.value]))
-      stray = []
+      const d = strict(text)
+      good = Object.fromEntries(Object.entries(held(d)).map(([n, x]) => [n, x.value]))
+      stray = Object.values(d).flatMap((x) => (x.from === 'vault' ? [x.value] : []))
       failed = undefined
     } catch (e) {
       failed = (e as Error).message
@@ -646,58 +649,40 @@ export function secretStore(home: string) {
   return {
     set(p: Params<'secret.set'>) {
       const n = name(p.name)
-      change((d) => {
-        const had = d[n]
-        if (p.from === 'vault') {
-          if ((Object.values(TRACKER_SECRETS) as string[]).includes(n))
-            throw new Error(`${n} is a tracker's: the vault does not set it`)
-          if (had && had.from !== 'vault' && !p.replace)
-            throw new Error(`${n} is this host's own; refused unless replaced`)
-        }
-        // the host's own the vault replaces: kept beside it, as NAME_BEFORE_VAULT (redacted as every secret)
-        const kept =
-          p.from === 'vault' && had && had.from !== 'vault' && had.value !== p.value
-            ? { [`${n}_BEFORE_VAULT`]: { value: had.value, updatedAt: Date.now() } }
-            : {}
-        return { ...d, ...kept, [n]: { value: p.value, updatedAt: Date.now(), ...(p.from && { from: p.from }) } }
-      })
+      change((d) => ({ ...d, [n]: { value: p.value, updatedAt: Date.now() } }))
       return {}
     },
     delete(p: Params<'secret.delete'>) {
       const n = name(p.name)
-      // the host's own, for the vault: left
-      change(({ [n]: was, ...rest }) => (p.from === 'vault' && was?.from !== 'vault' ? undefined : rest))
+      change(({ [n]: _, ...rest }) => rest)
       return {}
     },
-    list: (): Result<'secret.list'> =>
-      Object.entries(read()).map(([name, s]) => ({ name, updatedAt: s.updatedAt, ...(s.from && { from: s.from }) })),
-    // Each name's sha256 of its value (vault.state), and its from; never a value.
-    // the vault's own: its sha256; the host's own: 'own', never a hash of it
-    hashes: (names: string[]) => {
-      const d = read()
-      return Object.fromEntries(
-        names.map((n) => {
-          const x = Object.hasOwn(d, n) ? d[n] : undefined
-          return [
-            n,
-            !x ? { sha256: '' } : x.from === 'vault' ? { sha256: sha256Hex(x.value), from: x.from } : { sha256: 'own' },
-          ]
-        }),
-      )
+    // All of it, in one write; null: that one as it is. The names that changed; none: nothing written.
+    replace(values: Record<string, string | null>): string[] {
+      let moved: string[] = []
+      change((d) => {
+        const next: Data = {}
+        for (const [n, value] of Object.entries(values)) {
+          const had = d[name(n)]
+          if (value === null ? had : had?.value === value) next[n] = had!
+          else if (value !== null) next[n] = { value, updatedAt: Date.now() }
+        }
+        moved = [...new Set([...Object.keys(d), ...Object.keys(next)])].filter((n) => d[n]?.value !== next[n]?.value)
+        return moved.length ? next : undefined
+      })
+      return moved
     },
-    // A secret's sha256 for a keep, kept on the host: never sent.
-    ownSha: (n: string) => {
-      const d = read()
-      return Object.hasOwn(d, n) ? sha256Hex(d[n]!.value) : ''
-    },
-    fromVault: () => Object.entries(read()).flatMap(([n, s]) => (s.from === 'vault' ? [n] : [])),
+    list: () => Object.entries(read()).map(([name, s]) => ({ name, updatedAt: s.updatedAt })),
+    // Each secret's sha256, by name.
+    hashes: () => Object.fromEntries(Object.entries(read()).map(([n, x]) => [n, sha256Hex(x.value)])),
     // Every stored value by name, for redaction: an agent can read secrets.json (or any other chat's env) as well
     // as its own. Re-read when the file changes; the last good values while it does not read (error says why).
     values(): Record<string, string> {
       load()
       return good
     },
-    // While the file does not read, what it still holds (strays), redacted beside values() under a marker.
+    // What the file holds beside values(): all of it while it does not read, an older build's vault rows. Redacted
+    // under a marker.
     strays(): [string, string][] {
       load()
       return stray.map((v) => ['?', v]) // ${secret:?}: a marker that names no secret
@@ -710,8 +695,54 @@ export function secretStore(home: string) {
     current,
     // One value, or kind settings while the file does not read: never a last good one in its place.
     value: (n: string): string | undefined => current()[n],
+  }
+}
+
+// The shared secrets' file, beside the host's own secrets.json.
+export const SHARED_SECRETS = 'secrets-shared.json'
+// A host's secrets: its own over the shared ones its vault's source sends (vault.secrets). The own value of a name
+// wins; redaction takes both. A file of either that does not read fails every resolve.
+export function secretLayers(home: string) {
+  const own = secretStore(home),
+    shared = secretStore(home, SHARED_SECRETS)
+  let at: [object, object] = [{}, {}],
+    merged: Record<string, string> = {}
+  // One object till a layer moves: settings' snapshots compare it.
+  const values = () => {
+    const now: [object, object] = [own.values(), shared.values()]
+    if (now[0] !== at[0] || now[1] !== at[1]) ((at = now), (merged = { ...shared.values(), ...own.values() }))
+    return merged
+  }
+  const current = () => ({ ...shared.current(), ...own.current() })
+  return {
+    set: own.set,
+    delete(p: Params<'secret.delete'>) {
+      const has = (s: typeof own) => Object.hasOwn(s.values(), p.name)
+      if (!has(own) && has(shared)) throw new Error(`${p.name} is the vault's: delete it there`)
+      return own.delete(p)
+    },
+    share: shared.replace,
+    hashes: shared.hashes,
+    isOwn: (n: string) => Object.hasOwn(own.values(), n),
+    list: (): Result<'secret.list'> => {
+      const mine = own.list()
+      return [
+        ...mine,
+        ...shared
+          .list()
+          .filter((s) => !mine.some((m) => m.name === s.name))
+          .map((s) => ({ ...s, from: 'vault' as const })),
+      ]
+    },
+    values,
+    current,
+    value: (n: string): string | undefined => current()[n],
+    // Every value of either layer, for redaction and a key scan: never one name's alone.
+    layers: () => [own.values(), shared.values()],
+    strays: () => [...own.strays(), ...shared.strays()],
+    error: () => [own.error(), shared.error()].filter(Boolean).join('; ') || undefined,
     // Replaces ${secret:NAME}; a missing one is an error naming it, never the value. used: the
-    // values substituted, by name, for redacting them from agent output. Kind settings while the file does not read.
+    // values substituted, by name, for redacting them from agent output. Kind settings while a file does not read.
     resolve(e: Record<string, string>, used: Record<string, string> = {}) {
       const d = current()
       return Object.fromEntries(
@@ -732,7 +763,7 @@ export function secretStore(home: string) {
 export type Broadcast = <M extends keyof Notifications>(m: M, p: Notifications[M], clients?: boolean) => void
 
 export function createSettings(db: Db, home: string, broadcast: Broadcast) {
-  const secrets = secretStore(home)
+  const secrets = secretLayers(home)
   // A stored layer from an older build: keys the schema no longer accepts are dropped, or every write would refuse the
   // layer for a key the patch never touched. checkHost's and checkProject's rules past the schema are not swept. Writes
   // stay strict. gone: an invalid value that went, by scope, till the next start (settings.get's warning); a retired key
@@ -1044,10 +1075,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // The one redactor for what leaves hostd: every stored secret, plus extra (values resolved for a chat, which may
   // since have been rotated or deleted from the store).
   const redactAll = <T>(v: T, ...extra: Record<string, string>[]): T =>
-    redact(v, secrets.values(), secrets.strays(), vault.strays(), vault.values(), ...extra)
+    redact(v, ...secrets.layers(), secrets.strays(), vault.strays(), vault.values(), ...extra)
   // Text hostd stored redacted, redacted again on its way out (redact.ts).
   const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T =>
-    redactStored(v, secrets.values(), secrets.strays(), vault.strays(), vault.values(), extra)
+    redactStored(v, ...secrets.layers(), secrets.strays(), vault.strays(), vault.values(), extra)
   const gatedOf = (projectId: ProjectId) => {
     const l = strict(projectId)
     return effective(l.host, l.gated, l.local, l.app, l.repo)
@@ -1103,19 +1134,30 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         return true
       }
     },
-    secrets, // the one store of this host's secrets.json (the vault's host)
+    secrets, // this host's secrets, own and shared (the vault's host)
     writes,
     secretSet: (p: Params<'secret.set'>) => (secrets.set(p), wrote(), {}),
     secretDelete: (p: Params<'secret.delete'>) => (secrets.delete(p), wrote(), {}),
+    // vault.secrets: the names that changed
+    secretShare: (p: Params<'vault.secrets'>) => {
+      const moved = secrets.share(p.values)
+      if (moved.length) wrote()
+      return moved
+    },
     secretList: secrets.list,
     secretValue: secrets.value, // host-side callers' own (the factory watch's key); never sent
-    secretValues: () => secrets.values(), // a kit's key scan (kit-library.ts); never sent
+    secretValues: () => secrets.values(), // by name, the one that acts; never sent
+    // a kit's key scan (kit-library.ts); never sent
+    secretAll: () => [
+      ...secrets.layers().flatMap((l) => Object.values(l)),
+      ...[...secrets.strays(), ...vault.strays()].map(([, v]) => v),
+    ],
     redact: redactAll,
     errorText,
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).
     secretLines: (extra: Record<string, string> = {}) =>
-      secretLines(secrets.values(), secrets.strays(), vault.strays(), vault.values(), extra),
+      secretLines(...secrets.layers(), secrets.strays(), vault.strays(), vault.values(), extra),
 
     get(p: Params<'settings.get'>): SettingsView {
       if (p.project === undefined) {

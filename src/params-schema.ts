@@ -7,7 +7,7 @@ import { SETUP_ITEMS, type SetupId } from './client/setup-kit.ts'
 import { blockError } from './client/sshconfig.ts'
 import { HANDLE } from './ducks.ts'
 import { INSTALLABLE } from './install-cmd.ts'
-import { isVaultFile, KIT_NAME, kitManifest, kitName, marketSource } from './kit-schema.ts'
+import { isVaultFile, KIT_NAME, kitManifest, kitName, marketSource, SECRET_NAME } from './kit-schema.ts'
 import {
   AGENTS,
   ARCHIVE_CLEAN_MAX,
@@ -32,6 +32,7 @@ import {
   type Method,
   type TrackerOp,
   TRUST_MODES,
+  reservedSecret,
 } from './protocol.ts'
 import {
   archivePath,
@@ -656,8 +657,8 @@ export const PARAMS = {
   'settings.untrust': P(project),
   'settings.useRepo': P({ ...project, on: bool }),
   'settings.approveOrigin': P({ ...project, now: str }), // now: the origin shown (SettingsView.originChanged.now)
-  'secret.set': P({ name: str, value: str, from: z.literal('vault').optional(), replace: bool.optional() }), // the name's form: settings.ts
-  'secret.delete': P({ name: str, from: z.literal('vault').optional() }),
+  'secret.set': P({ name: str, value: str }), // the name's form: settings.ts
+  'secret.delete': P({ name: str }),
   'secret.list': P({}),
   // The hub's members: an ssh_config Host block each (sshconfig.ts blockError), and the known_hosts lines of its host
   // keys; none: no hub. epoch: the move's (client/hub.ts moveHub), its joins' and leaves'.
@@ -1114,7 +1115,14 @@ export const PARAMS = {
     secrets: z.array(rule<string>('a secret name', (v) => isStr(v) && /^[A-Z_][A-Z0-9_]*$/.test(v))).max(1000),
     files: z.array(vaultPath).max(1000),
   }),
-  'vault.keep': P({ kind: oneOf(['secret', 'file']), name: str, seen: z.union([hex64, z.literal('')]) }),
+  'vault.secrets': P({
+    values: z.record(
+      rule<string>("a secret name, none of duckdock's", (v) => isStr(v) && SECRET_NAME.test(v) && !reservedSecret(v)),
+      str.nullable(),
+    ),
+  }),
+  'vault.take': P({ id: str, host: str, seen: z.union([hex64, z.literal('')]) }),
+  'vault.keep': P({ name: vaultPath, seen: z.union([hex64, z.literal('')]) }),
   'kit.log': P({ name: kitName, tail: intRange(1, KIT_LOG).optional() }),
   'tool.install': P({ tool: oneOf(INSTALLABLE), up: bool.optional() }),
   'tool.terminal': P({ tool: oneOf(INSTALLABLE), up: bool.optional() }),

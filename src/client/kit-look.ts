@@ -13,6 +13,7 @@ import {
   type KitTools,
   type LibraryKit,
   type LibraryState,
+  reservedSecret,
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
@@ -343,24 +344,28 @@ export function reviewText(r: KitReview) {
 }
 
 // A vault entry on a host, the app's and the TUI's word: none: not for it; off; hub: its hub puts it; pending: not
-// there yet; conflict: the host's own is there (take or keep); kept: the human kept the host's own; edited: the vault's
-// changed there by hand (left as it is); ok: as the vault has it.
-// refused: a path this host refuses (a link on its way, a folder there).
-type VaultLook = { k: 'none' | 'off' | 'hub' | 'pending' | 'conflict' | 'kept' | 'edited' | 'refused' | 'ok' }
+// there yet; conflict: the host's own file is there (take or keep); kept: the human kept it; edited: the vault's
+// changed there by hand (left as it is); own: the host's own secret acts over it; reserved: a name of duckdock's, on no
+// host; ok: as the vault has it. refused: a path this host refuses (a link on its way, a folder there).
+type VaultLook = {
+  k: 'none' | 'off' | 'hub' | 'pending' | 'conflict' | 'kept' | 'edited' | 'own' | 'reserved' | 'refused' | 'ok'
+}
 export function vaultLook(e: VaultEntry, h: HostState, st: VaultHostState | undefined): VaultLook {
-  const on = kitOn(e.hosts, h.name)
-  const x = e.kind === 'secret' ? st?.secrets[e.name] : st?.files[e.name]
-  if (!on) return { k: 'none' }
+  if (!kitOn(e.hosts, h.name)) return { k: 'none' }
   if (!h.connected) return { k: 'off' }
-  if (h.member?.name) return { k: 'hub' }
-  if (!x?.sha256) return { k: 'pending' }
+  const wait = { k: h.member?.name ? 'hub' : 'pending' } as const
+  if (e.kind === 'secret') {
+    if (reservedSecret(e.name)) return { k: 'reserved' }
+    const x = st?.secrets[e.name]
+    return x?.own ? { k: 'own' } : x?.sha256 === e.sha256 ? { k: 'ok' } : wait
+  }
+  const x = st?.files[e.name]
+  if (!x?.sha256) return wait
   if (x.sha256 === 'other') return { k: 'refused' }
-  const ours = e.kind === 'secret' ? st?.secrets[e.name]?.from === 'vault' : st?.files[e.name]?.ours
   if (x.kept) return { k: 'kept' }
-  if (e.kind === 'file' && ours && ours !== x.sha256) return { k: 'edited' }
-  if (!ours) return { k: 'conflict' }
-  const modeOk = e.kind === 'secret' || st?.files[e.name]?.mode === (e.mode ?? 0o600)
-  return { k: x.sha256 === e.sha256 && modeOk ? 'ok' : 'pending' }
+  if (!x.ours) return { k: 'conflict' }
+  if (x.ours !== x.sha256) return { k: 'edited' }
+  return x.sha256 === e.sha256 && x.mode === (e.mode ?? 0o600) ? { k: 'ok' } : wait
 }
 export const vaultWord = (l: VaultLook) => t(`vault.state.${l.k}`)
 export const vaultRole = (l: VaultLook): Role =>

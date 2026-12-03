@@ -18,16 +18,7 @@ import {
 } from '../../hostd/settings.ts'
 import { installCmd, type Installable, installResult, SUDO_EXIT, updateCmd } from '../../install-cmd.ts'
 import { SECRET_NAME } from '../../kit-schema.ts'
-import {
-  AGENTS,
-  agentOn,
-  KIT_LOG,
-  LOAD_HISTORY,
-  OP_DONE,
-  TERMINAL_MS,
-  TRACKER_SECRETS,
-  TRUST_MODES,
-} from '../../protocol.ts'
+import { AGENTS, agentOn, KIT_LOG, LOAD_HISTORY, OP_DONE, TERMINAL_MS, TRUST_MODES } from '../../protocol.ts'
 import type {
   AgentKind,
   AgentUsage,
@@ -151,13 +142,16 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     if (!x.approvedOrigin && x.origin) x.approvedOrigin = x.origin
     return originMoved(x.approvedOrigin, x.origin)
   }
-  // host -> name -> its time, its value's sha256 (values are dropped) and from (the vault's)
-  const secrets = new Map<string, Map<string, { at: number; sha: string; from?: 'vault' }>>()
+  // host -> name -> its time and its value's sha256 (values are dropped): the host's own, and the shared layer
+  const secrets = new Map<string, Map<string, { at: number; sha: string }>>(),
+    shared = new Map<string, Map<string, { at: number; sha: string }>>()
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!
+  const sharedOf = (host: string) => shared.get(host) ?? shared.set(host, new Map()).get(host)!
+  const hasSecret = (host: string, n: string) => secretsOf(host).has(n) || sharedOf(host).has(n)
   // Whether an agent's env on the host (the host's, then the agent's) reads: each ${secret:…} it names is set.
   const resolves = (host: string, a: AgentKind) =>
     Object.values({ ...hostSettings.get(host)?.env, ...hostSettings.get(host)?.agents?.[a]?.env }).every((v) =>
-      [...v.matchAll(/\$\{secret:([^}]+)\}/g)].every((m) => secretsOf(host).has(m[1]!)),
+      [...v.matchAll(/\$\{secret:([^}]+)\}/g)].every((m) => hasSecret(host, m[1]!)),
     )
   // As hostd's host-ops.ts: one queue a host, each op's change to the clients (hostOps). put: what an op installed,
   // found by host.status after it.
@@ -534,7 +528,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const h = hostSettings.get(host) ?? {},
         a = dock.get(host) ?? {}
       if (!p.project) {
-        const missing = mcpMissing({ ...a.mcp, ...h.mcp }, (n) => secretsOf(host).has(n), h.env)
+        const missing = mcpMissing({ ...a.mcp, ...h.mcp }, (n) => hasSecret(host, n), h.env)
         return {
           app: a,
           host: h,
@@ -556,7 +550,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const stored = repoLayer(a, x.approvedOrigin)
       const run =
         repoApplies(x.trustMode, trust.state, opted) && !moved && stored
-          ? repoEnv(stored.env, (n) => secretsOf(host).has(n))
+          ? repoEnv(stored.env, (n) => hasSecret(host, n))
           : null
       const repo = run ? { ...stored, ...(stored!.env && { env: run.env }) } : undefined
       return {
@@ -634,19 +628,21 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     },
     'secret.set': (host, p) => {
       if (!SECRET_NAME.test(p.name)) throw new Error(`secret name must match ${SECRET_NAME.source}`)
-      // as hostd's secretStore: the vault never sets a tracker's, nor overwrites the host's own unasked
-      const had = secretsOf(host).get(p.name)
-      if (p.from === 'vault' && (Object.values(TRACKER_SECRETS) as string[]).includes(p.name))
-        throw new Error(`${p.name} is a tracker's: the vault does not set it`)
-      if (p.from === 'vault' && had && had.from !== 'vault' && !p.replace)
-        throw new Error(`${p.name} is this host's own; refused unless replaced`)
       const sha = new Bun.CryptoHasher('sha256').update(p.value).digest('hex')
-      return (secretsOf(host).set(p.name, { at: Date.now(), sha, ...(p.from && { from: p.from }) }), {})
+      return (secretsOf(host).set(p.name, { at: Date.now(), sha }), {})
     },
-    'secret.delete': (host, p) =>
-      (p.from !== 'vault' || secretsOf(host).get(p.name)?.from === 'vault') && secretsOf(host).delete(p.name) ? {} : {},
-    'secret.list': (host) =>
-      [...secretsOf(host)].map(([name, s]) => ({ name, updatedAt: s.at, ...(s.from && { from: s.from }) })),
+    'secret.delete': (host, p) => {
+      if (!secretsOf(host).has(p.name) && sharedOf(host).has(p.name))
+        throw new Error(`${p.name} is the vault's: delete it there`)
+      secretsOf(host).delete(p.name)
+      return {}
+    },
+    'secret.list': (host) => [
+      ...[...secretsOf(host)].map(([name, s]) => ({ name, updatedAt: s.at })),
+      ...[...sharedOf(host)].flatMap(([name, s]) =>
+        secretsOf(host).has(name) ? [] : [{ name, updatedAt: s.at, from: 'vault' as const }],
+      ),
+    ],
     'hub.join': (host, p) => {
       const h = hostSettings.get(host) ?? {}
       if (!hubJoins(h.hub, p))
@@ -686,7 +682,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     hostOf: (host: string) => hostSettings.get(host),
     dockOf: (host: string) => dock.get(host),
     labsOn: (host: string) => labs.get(host) ?? true, // the client's Labs feed (settings.labs); the mock's own: on
-    secretsOf, // the vault's host side (kits.ts vault.state)
+    secretsOf, // the vault's host side (kits.ts vault.state, vault.secrets)
+    sharedOf,
     // a running chat's rate-limit update
     liveUsage: (host: string, agent: AgentKind) => {
       const u = usage.get(`${host}/${agent}`) ?? usageOf(host, agent)

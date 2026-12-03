@@ -1,9 +1,9 @@
 // The vault (protocol.ts vault.*): on the kits' source, secrets and files the human puts there for the hosts they
 // name, in <home>/vault (0700): their values in a secretStore of its own, the files' data under files/, vault.json
-// the entries; all 0600, not encrypted. On a host: a secret is the host's secret marked from vault (settings.ts
-// secretStore); a file is written under $HOME and remembered (vault_files) by its sha256, so a drop removes only the
-// vault's own. What the human keeps of their own (vault.keep) stays while it is the sha256 seen. Neither the vault
-// nor its files go into the archive (hidden).
+// the entries; all 0600, not encrypted. On a host: its secrets are the host's shared layer (settings.ts secretLayers);
+// a file is written under $HOME and remembered (vault_files) by its sha256, so a drop removes only the vault's own.
+// The file that the human keeps of their own (vault.keep) stays while it is the sha256 seen. Neither the vault nor its
+// files go into the archive (hidden).
 import type { Database } from 'bun:sqlite'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import {
@@ -26,16 +26,17 @@ import { dirname, join, relative, sep } from 'node:path'
 import { SECRET_NAME, vaultFile, vaultJson } from '../kit-schema.ts'
 import {
   HostError,
+  kitOn,
   type Params,
   type Result,
-  TRACKER_SECRETS,
+  reservedSecret,
   VAULT_FILE,
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { table } from './schema.ts'
-import { secretStore } from './settings.ts'
+import { type secretLayers, secretStore, SHARED_SECRETS } from './settings.ts'
 
 type Entry = Omit<VaultEntry, 'sha256' | 'size'>
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex')
@@ -43,7 +44,7 @@ const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('h
 export function createVault(o: {
   home: string // hostd's own home: no vault file goes in it
   raw: Database
-  host: ReturnType<typeof secretStore> // this host's secrets
+  host: ReturnType<typeof secretLayers> // this host's secrets
   changed: () => void // the vault changed (kits {library: true}: kit-sync follows it)
   notPending: () => void // throws while the library waits for its copy (kit-library.ts): the copy would undo a change
 }) {
@@ -165,7 +166,7 @@ export function createVault(o: {
   // A cut write's leftovers (secretStore's write).
   const tmps = () =>
     readdirSync(o.home)
-      .filter((f) => /^secrets\.json\..*\.tmp$/.test(f))
+      .filter((f) => /^secrets(-shared)?\.json\..*\.tmp$/.test(f))
       .map((f) => join(o.home, f))
 
   return {
@@ -174,8 +175,7 @@ export function createVault(o: {
     hidden: () => {
       const ids = new Set<string>()
       for (const f of [
-        join(o.home, 'secrets.json'),
-        join(o.home, 'secrets.json.lock'),
+        ...['secrets.json', SHARED_SECRETS].flatMap((f) => [join(o.home, f), join(o.home, `${f}.lock`)]),
         join(o.home, 'replaced'),
         join(o.home, 'hub'),
         ...tmps(),
@@ -209,8 +209,7 @@ export function createVault(o: {
       let e = es.find((x) => x.kind === p.kind && x.name === p.name)
       if (p.kind === 'secret') {
         if (!SECRET_NAME.test(p.name)) throw new Error(`secret name must match ${SECRET_NAME.source}`)
-        if ((Object.values(TRACKER_SECRETS) as string[]).includes(p.name))
-          throw new Error(`${p.name} is a tracker's: set it on the Account page`)
+        if (reservedSecret(p.name)) throw new Error(`${p.name} is duckdock's own name: not for the vault`)
       } else form(p.name) // its form; the source's own disk is not where it goes
       if (!e && p.value === undefined) throw new Error(`${p.name}: a new entry needs its value`)
       if (!e) es.push((e = { id: randomUUID(), kind: p.kind, name: p.name, hosts: null, at: Date.now() }))
@@ -245,6 +244,13 @@ export function createVault(o: {
       if (!e) throw new Error(`no vault entry ${p.id}`)
       return { value: valueOf(e) }
     },
+    // vault.take's put: a file entry for host.
+    fileFor(p: Params<'vault.take'>): Params<'vault.put'> {
+      o.notPending()
+      const e = read().find((x) => x.id === p.id)
+      if (!e || e.kind !== 'file' || !kitOn(e.hosts, p.host)) throw new Error(`no vault file ${p.id} for ${p.host}`)
+      return { path: e.name, mode: e.mode ?? 0o600, data: valueOf(e), over: p.seen }
+    },
 
     put(p: Params<'vault.put'>) {
       const abs = place(p.path)
@@ -273,14 +279,11 @@ export function createVault(o: {
       return {}
     },
     state(p: Params<'vault.state'>): VaultHostState {
-      const hs = o.host.hashes(p.secrets)
+      const hs = o.host.hashes()
       return {
-        // the host's own shows 'own', not its hash: a secret stays write-only
+        // the shared layer's: no hash of the host's own leaves it
         secrets: Object.fromEntries(
-          Object.entries(hs).map(([n, x]) => [
-            n,
-            { ...x, ...(keptOf(`secret:${n}`, o.host.ownSha(n)) && { kept: true as const }) },
-          ]),
+          p.secrets.map((n) => [n, { sha256: hs[n] ?? '', ...(o.host.isOwn(n) && { own: true as const }) }]),
         ),
         // a path refused here (a link on its way) is 'other': the rest still answer
         files: Object.fromEntries(
@@ -306,7 +309,7 @@ export function createVault(o: {
           }),
         ),
         owned: {
-          secrets: o.host.fromVault(),
+          secrets: Object.keys(hs),
           files: q.files
             .all()
             .filter((r) => r.path.startsWith(user() + sep))
@@ -314,11 +317,10 @@ export function createVault(o: {
         },
       }
     },
-    // A secret's seen is no hash (the host's own shows none): its value is kept as it is now.
     keep(p: Params<'vault.keep'>) {
-      const now = p.kind === 'secret' ? o.host.ownSha(p.name) : diskSha(place(p.name))
-      if (p.kind === 'file' && now !== p.seen) throw new Error(`${p.name} changed since it was shown; look again`)
-      q.keep.run(`${p.kind}:${p.name}`, now)
+      const now = diskSha(place(p.name))
+      if (now !== p.seen) throw new Error(`${p.name} changed since it was shown; look again`)
+      q.keep.run(`file:${p.name}`, now)
       return {}
     },
     // The vault's files for a library snapshot (kit-library.ts export, import), by their path under <home>/vault:

@@ -128,7 +128,7 @@ function Secrets({ client, host }: { client: Client; host: string }) {
           <button onClick={() => (setName(x.name), setValue(''), valueField.current?.focus())}>
             {t('settings.secrets.replace')}
           </button>
-          <button onClick={() => setDel(x.name)}>{t('common.remove')}</button>
+          {x.from !== 'vault' && <button onClick={() => setDel(x.name)}>{t('common.remove')}</button>}
         </div>
       ))}
       {del && (

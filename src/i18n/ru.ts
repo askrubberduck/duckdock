@@ -212,7 +212,8 @@ export const ru: Record<keyof typeof en, string> = {
   'confirm.removeHost': 'Удалить хост {name}?',
   'confirm.disableLocal': 'Отключить этот Mac? Чаты на этом Mac остановятся.',
   'confirm.removeProject': 'Удалить проект {name}?',
-  'confirm.removeSecret': 'Удалить секрет {name}? Ссылки на него останутся без значения.',
+  'confirm.removeSecret':
+    'Удалить секрет {name}? Ссылки на него получат значение из хранилища или останутся без значения.',
   'confirm.removeProjectWs':
     'Удалить проект {name} и его {n} воркспейс с чатами (worktree и ветки duckdock будут удалены)?|Удалить проект {name} и его {n} воркспейса с чатами (worktree и ветки duckdock будут удалены)?|Удалить проект {name} и его {n} воркспейсов с чатами (worktree и ветки duckdock будут удалены)?',
   'confirm.removeWs': 'Удалить воркспейс {name}?',
@@ -3869,7 +3870,8 @@ export const ru: Record<keyof typeof en, string> = {
   'mcp.intro': 'Stdio MCP-серверы, которые {host} запускает для чатов перечисленных репозиториев.',
   'mcp.introApp':
     'Stdio MCP-серверы, которые каждый хост запускает для чатов перечисленных репозиториев; сервер хоста с тем же именем важнее.',
-  'mcp.envHintApp': '${secret:NAME} берётся из секретов каждого хоста; хост без него сервер не запускает.',
+  'mcp.envHintApp':
+    '${secret:NAME} берётся из секретов каждого хоста, затем из хранилища; хост без него сервер не запускает.',
   'mcp.missing': 'на {host} нет секрета {names}',
   'mcp.unchecked': 'на {host} не проверено: нет связи',
   'mcp.literalSecret': '{name}: это значение уйдёт на каждый хост и нигде не скрывается; используйте ${secret:NAME}.',
@@ -3882,7 +3884,7 @@ export const ru: Record<keyof typeof en, string> = {
   'mcp.args': 'Аргументы',
   'mcp.argsHint': 'Через пробел; аргумент с пробелами — в кавычках.',
   'mcp.env': 'Окружение',
-  'mcp.envHint': 'Секрет остаётся на {host}. В ответах сервера он скрыт.',
+  'mcp.envHint': 'В ответах сервера секреты скрыты.',
   'mcp.repos': 'Репозитории',
   'mcp.noRepos': 'На подключённых хостах нет проектов с git origin.',
   'mcp.reposHint':
@@ -4191,7 +4193,7 @@ export const ru: Record<keyof typeof en, string> = {
   'vault.toAll': 'Все хосты',
   'vault.addGo': 'Добавить',
   'vault.secretHint':
-    'Имена DUCKDOCK_LINEAR_KEY и DUCKDOCK_JIRA_TOKEN заняты трекерами. Значения секретов скрываются в выводе агентов.',
+    'Имена с DUCKDOCK_ заняты duckdock. Если у хоста свой секрет с этим именем, действует свой. Значения секретов скрываются в выводе агентов.',
   'vault.fileHint':
     'Путь под ~ на хосте, до 1 МБ. Файл, который уже есть на хосте, duckdock не перезапишет без вашего «Заменить». Содержимое файлов в выводе агентов не скрывается.',
   'vault.logins':
@@ -4203,6 +4205,8 @@ export const ru: Record<keyof typeof en, string> = {
   'vault.state.conflict': 'свой',
   'vault.state.kept': 'свой, оставлен',
   'vault.state.edited': 'изменён — оставлен',
+  'vault.state.own': 'действует своё значение',
+  'vault.state.reserved': 'имя duckdock: не передаётся',
   'vault.state.refused': 'путь закрыт (на пути ссылка)',
   'vault.state.ok': '✓',
   'vault.fromVault': 'из хранилища',

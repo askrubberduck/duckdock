@@ -18,8 +18,14 @@ paths:
 - Kits (`src/kit.ts`, `src/kit-schema.ts`) and the vault (`src/hostd/vault.ts`) live on the kits' source: `kitSource`
   (`src/client/kit-look.ts`), the hub if there is one, else `local`.
 - One owner for each route. The hub's hostd places on itself and its members (`src/hostd/hub.ts`). The Mac's
-  `kitSyncClient` places on the rest. A member takes `kit.apply`, `kit.drop`, `vault.put`, `vault.drop` and a secret
-  from vault only from its hub.
+  `kitSyncClient` places on the rest. A member takes `kit.apply`, `kit.drop`, `vault.put`, `vault.drop` and
+  `vault.secrets` only from its hub. The human's Replace of a member's file goes through its hub (`vault.take`).
+- A host has two layers of secrets (`secretLayers`, `src/hostd/settings.ts`): its own (`secrets.json`) over the shared
+  one (`secrets-shared.json`). Only `vault.secrets` writes the shared layer, whole. Redaction and a key scan take both
+  values of one name (`layers`). A file of either that does not read fails closed.
+- kit-sync sends the shared layer only when a hash differs, and only with each value read. `null` keeps the host's
+  value, if the vault lost its own. A leave keeps the layer till the next source's sync.
+- No shared secret has a `reservedSecret` name (`src/protocol.ts`). kit-sync leaves one out, so the others still go.
 - Only `src/hostd/kits.ts` writes a kit's file, one owner for each path. Release a file that the kit found and never
   wrote. Never remove it.
 - What a version can run is its `exec` (`execOf`). For install.sh, MCP or frontmatter hooks it is the whole version.

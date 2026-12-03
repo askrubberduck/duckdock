@@ -5,13 +5,13 @@ import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 
 import { fake } from '../adapters/fake.ts'
-import { moveLibrary } from '../client/kit-sync.ts'
+import { kitSync, moveLibrary } from '../client/kit-sync.ts'
 import type { Call } from '../client/move.ts'
 import { setupKit } from '../client/setup-kit.ts'
 import { encodeKit, type KitFiles, packTar } from '../kit.ts'
 import type { AdapterStart, HostOp, KitTool, Session, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { cleanup, client, repo, sha256, start, temp, waitStatus } from './hostd-harness.ts'
+import { cleanup, client, repo, sha256, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 const HOME = process.env.HOME
 afterEach(async () => {
@@ -835,20 +835,12 @@ test("vault.put writes under $HOME only: not over the host's own file unasked, n
   expect(readFileSync(join(user, '.netrc'), 'utf8')).toBe('edited')
 })
 
-test("the vault sets no tracker's secret and no host's own unasked; its files and the secrets stay out of the archive", async () => {
+test("the vault takes no secret by a name of duckdock's; its files and the secrets stay out of the archive", async () => {
   const { c, user } = await rig()
-  await expect(c.call('secret.set', { name: 'DUCKDOCK_LINEAR_KEY', value: 'x', from: 'vault' })).rejects.toThrow(
-    "a tracker's",
-  )
-  await expect(c.call('vault.set', { kind: 'secret', name: 'DUCKDOCK_JIRA_TOKEN', value: 'x' })).rejects.toThrow(
-    "a tracker's",
-  )
+  for (const name of ['DUCKDOCK_JIRA_TOKEN', 'DUCKDOCK_ANY'])
+    await expect(c.call('vault.set', { kind: 'secret', name, value: 'x' })).rejects.toThrow("duckdock's own name")
   await c.call('secret.set', { name: 'GH', value: 'own' })
-  await expect(c.call('secret.set', { name: 'GH', value: 'v', from: 'vault' })).rejects.toThrow("this host's own")
-  await c.call('secret.set', { name: 'GH2', value: 'v', from: 'vault' })
-  expect((await c.call<any[]>('secret.list')).find((s) => s.name === 'GH2')?.from).toBe('vault')
-  await c.call('secret.delete', { name: 'GH', from: 'vault' }) // the host's own: left
-  expect((await c.call<any[]>('secret.list')).map((s) => s.name)).toContain('GH')
+  await c.call('vault.secrets', { values: { GH2: 'v' } })
 
   await c.call('vault.set', { kind: 'secret', name: 'VAULT_T', value: 'tok', hosts: 'all' })
   await c.call('vault.put', { path: '~/notes/key', mode: 0o600, data: Buffer.from('k').toString('base64') })
@@ -858,16 +850,86 @@ test("the vault sets no tracker's secret and no host's own unasked; its files an
     writeFileSync(join(user, '.duckdock', d, 'x'), 'x')
   }
   writeFileSync(join(user, '.duckdock/secrets.json.ab.tmp'), '{}')
+  writeFileSync(join(user, '.duckdock/secrets-shared.json.ab.tmp'), '{}')
   const { files, list } = await c.call<{ files: { path: string }[]; list: string }>('archive.list', {
     paths: ['~/notes', '~/.duckdock'],
   })
   const paths = files.map((f) => f.path)
   expect(paths).toContain('notes/plain')
   expect(paths).not.toContain('notes/key')
-  expect(paths.some((p) => /secrets\.json|\.duckdock\/(vault|replaced|hub)\//.test(p))).toBe(false)
+  expect(paths.some((p) => /secrets(-shared)?\.json|\.duckdock\/(vault|replaced|hub)\//.test(p))).toBe(false)
   await expect(c.call('archive.read', { path: 'notes/key', offset: 0, length: 10, list })).rejects.toThrow(
     'not in the archive set',
   )
+})
+
+// The source and the host one hostd here, as a hub's own.
+test("kit-sync's shared secrets: a name of duckdock's and a lost value stop no other; a library that moves empties nothing", async () => {
+  const { c, home } = await rig()
+  const d = await client((await start(await temp())).path)
+  const at: Record<string, C> = { c, d }
+  const call = ((h: string, m: string, p: unknown) => at[h]!.call(m, p)) as Call
+  // One whole pass: the second one's kit.list comes after it. then: after the first pass's vault.list.
+  const pass = async (then = async () => {}) => {
+    let lists = 0,
+      first = true
+    const s = kitSync({
+      call: (async (h: string, m: string, p: unknown) => {
+        if (m === 'kit.list') lists++
+        const r = await at[h]!.call(m, p)
+        if (m === 'vault.list' && first) ((first = false), await then())
+        return r
+      }) as Call,
+      targets: () => ['c'],
+      source: () => 'c',
+      log: () => {},
+    })
+    s.sync('c')
+    s.sync('c')
+    await until(() => lists === 2)
+  }
+  const names = async () =>
+    (await c.call<{ name: string; from?: string }[]>('secret.list')).filter((x) => x.from).map((x) => x.name)
+  const set = (name: string, value: string) =>
+    c.call<{ id: string }>('vault.set', { kind: 'secret', name, value, hosts: 'all' })
+  for (const n of ['A', 'B', 'Z']) await set(n, `${n}-value`)
+  // as a vault of an older build holds it
+  const index = join(home, 'vault/vault.json'),
+    values = join(home, 'vault/secrets.json')
+  const j = JSON.parse(readFileSync(index, 'utf8'))
+  writeFileSync(
+    index,
+    JSON.stringify({ entries: [...j.entries, { ...j.entries[0], id: crypto.randomUUID(), name: 'DUCKDOCK_OLD' }] }),
+  )
+  const v = JSON.parse(readFileSync(values, 'utf8'))
+  writeFileSync(values, JSON.stringify({ ...v, DUCKDOCK_OLD: { value: 'x', updatedAt: 1 } }), { mode: 0o600 })
+  await pass()
+  expect(await names()).toEqual(['A', 'B', 'Z'])
+
+  const { B: _, ...lost } = v
+  writeFileSync(values, JSON.stringify(lost), { mode: 0o600 })
+  await set('A', 'A-second')
+  await pass()
+  expect(await names()).toEqual(['A', 'B', 'Z']) // B's value is on the host alone now
+  expect(readFileSync(join(home, 'secrets-shared.json'), 'utf8')).toContain('A-second')
+
+  // a move that begins in the middle of a pass: nothing sent
+  const id = async (h: string) => (await call(h, 'library.state', {})).id
+  await call('d', 'kit.pending', { from: 'c', id: await id('c'), move: 'M' })
+  const ids = [await id('c'), await id('d')]
+  const z = (await c.call<any>('vault.list')).entries.find((e: { name: string }) => e.name === 'Z')
+  await c.call('vault.delete', { id: z.id })
+  await pass(() => c.call('kit.pending', { from: 'd', id: ids[1], move: 'M', self: ids[0], op: 'freeze' }))
+  expect(await names()).toEqual(['A', 'B', 'Z'])
+  await pass()
+  await moveLibrary(call, 'c', 'd') // c's vault is erased
+  await pass()
+  expect(await names()).toEqual(['A', 'B', 'Z'])
+  expect((await d.call<any>('vault.list')).entries.map((e: { name: string }) => e.name)).toEqual([
+    'A',
+    'B',
+    'DUCKDOCK_OLD',
+  ])
 })
 
 test("a broken vault.json fails the vault, never reads as empty; a second name for duckdock's home stays out of the archive", async () => {
@@ -965,9 +1027,6 @@ test("a capture carries the host's MCP server whose env names secrets only; the 
   expect(k.manifest.secrets).toEqual(['GH_T'])
   expect(k.exec).toBe(k.version)
 
-  await c.call('secret.set', { name: 'OWN', value: 'mine' })
-  await c.call('secret.set', { name: 'OWN', value: 'vault', from: 'vault', replace: true })
-  expect((await c.call<any[]>('secret.list')).map((x) => x.name)).toContain('OWN_BEFORE_VAULT')
   writeFileSync(join(user, '.netrc'), 'mine')
   const data = Buffer.from('vault').toString('base64')
   await c.call('vault.put', { path: '~/.netrc', mode: 0o600, data, over: sha256(Buffer.from('mine')) })

@@ -307,7 +307,7 @@ export function McpPage({
                 err={s.err}
                 at={`${app ? 'dock' : 'host'}.mcp.${d.name.trim()}.env`}
               />
-              <small className="dim">{app ? t('mcp.envHintApp') : t('mcp.envHint', { host: h.name })}</small>
+              <small className="dim">{app ? t('mcp.envHintApp') : t('mcp.envHint')}</small>
               {app
                 && literalSecrets(d.env).map((k) => (
                   <small

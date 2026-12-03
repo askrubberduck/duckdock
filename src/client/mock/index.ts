@@ -66,7 +66,8 @@ export type Ctx = Deps & {
   // hosts.ts: host settings and the agents' usage.
   hostOf(host: string): HostSettings | undefined
   labsOn(host: string): boolean
-  secretsOf(host: string): Map<string, { at: number; sha: string; from?: 'vault' }>
+  secretsOf(host: string): Map<string, { at: number; sha: string }>
+  sharedOf(host: string): Map<string, { at: number; sha: string }>
   liveUsage(host: string, agent: AgentKind): void
   // hub.ts: a member's claim ask before its put (hub-line.ts ask); refused, thrown.
   hubAsk(member: string, epoch: number, hub: string, origin: string, key: string, placing: boolean): void

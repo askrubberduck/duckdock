@@ -256,7 +256,8 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   await refused({ op: 'call', host: 'local', method: 'kit.pending', params: { from: 'server-1' } }) // a hub move's
   await refused({ op: 'call', host: 'local', method: 'library.wipe', params: {} }) // a vault erased
   await refused({ op: 'call', host: 'local', method: 'kit.pending', params: { from: null } }) // Start again erases a vault
-  await refused({ op: 'call', host: 'local', method: 'secret.set', params: { name: 'X', value: 'v', from: 'vault' } })
+  await refused({ op: 'call', host: 'local', method: 'vault.secrets', params: { values: {} } }) // the shared secrets
+  await refused({ op: 'call', host: 'local', method: 'vault.take', params: {} })
   // What the app does passes: the board, a chat's model, a new worktree, a raised permission.
   await passes('board.list', { project: 'p1' })
   const hosts = c.frames.find((f) => f.type === 'hosts')!.hosts as HostState[]

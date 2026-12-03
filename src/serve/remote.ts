@@ -62,12 +62,6 @@ import {
 } from './wire.ts'
 
 const refused = (what: string) => new Refused(what)
-// Kit sync's route on a method the app calls too: a secret placed or taken off from the vault.
-const routed = (method: string, p: unknown) => {
-  const from = (p as { from?: unknown } | null)?.from
-  return (method === 'secret.set' || method === 'secret.delete') && from === 'vault'
-}
-
 // The built web app: the binary's embedded pack (scripts/app-pack.ts), else dist/app on disk (from source).
 async function appFiles(): Promise<Map<string, Uint8Array>> {
   const pack = Bun.embeddedFiles.find((f) => /app[^/]*\.pack$/.test((f as Blob & { name: string }).name))
@@ -295,8 +289,7 @@ export async function main() {
     const log = (text: string) => send(ws, { type: 'log', text })
     switch (m.op) {
       case 'call':
-        if (denied(REMOTE_DENIED, m.method, ws.data.device) || routed(m.method, m.params))
-          throw refused(String(m.method))
+        if (denied(REMOTE_DENIED, m.method, ws.data.device)) throw refused(String(m.method))
         known(client, m.host)
         return client.call(m.host, m.method as Method, m.params as never)
       case 'host.reconnect':

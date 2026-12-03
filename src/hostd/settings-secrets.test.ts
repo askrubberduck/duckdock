@@ -23,7 +23,7 @@ import { git } from './git.ts'
 import { cleanup, client, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 import { redact } from './redact.ts'
 import { BOARD_RULES } from './sessions-board.ts'
-import { createSettings, secretStore, STYLE_TEXT } from './settings.ts'
+import { createSettings, secretLayers, secretStore, STYLE_TEXT } from './settings.ts'
 
 afterEach(cleanup)
 
@@ -69,7 +69,7 @@ async function repoHosts() {
 
 test('secrets: 0600, list never returns values, loose perms are fixed, names validated', async () => {
   const home = await temp()
-  const s = secretStore(home)
+  const s = secretLayers(home)
   s.set({ name: 'API_TOKEN', value: 'hunter2' })
   const path = join(home, 'secrets.json')
   expect(statSync(path).mode & 0o777).toBe(0o600)
@@ -179,7 +179,7 @@ test('hostd home is 0700 and the DB 0600; corrupt secrets.json is not quoted', a
 
 test('secrets.json that does not read fails closed: kind settings, redaction keeps the last good values; against its schema every value in it is still redacted; a chmod is seen both ways', async () => {
   const home = await temp()
-  const s = secretStore(home),
+  const s = secretLayers(home),
     path = join(home, 'secrets.json')
   s.set({ name: 'TOK', value: 'hunter2-good' })
   expect(s.values()).toEqual({ TOK: 'hunter2-good' })
@@ -310,6 +310,73 @@ test("a chat's own value of a name the vault holds too: both are redacted", asyn
   await until(async () => JSON.stringify(await h.call('session.events', { session: s.id, since: 0 })).includes('echo:'))
   const text = JSON.stringify(await h.call('session.events', { session: s.id, since: 0 }))
   expect([text.includes('hunter2-host'), text.includes('hunter2-vault')]).toEqual([false, false])
+})
+
+test("a host's own secret acts over the shared one; either goes without the other; both are redacted", async () => {
+  const h = await hostd()
+  const X = async () => {
+    const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
+    const n = h.starts.length
+    await h.call('session.send', { session: s.id, text: 'own-value-1234 and shared-value-5678' })
+    await until(() => h.starts.length > n)
+    await waitStatus(h, s.id, 'idle')
+    const said = JSON.stringify(await h.call('session.events', { session: s.id, since: 0 }))
+    return { env: h.starts.at(-1)!.env?.X, own: said.includes('own-value-1234'), shared: said.includes('shared-value') }
+  }
+  const project = await h.call<Project>('project.add', { path: await repo() })
+  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
+  const share = (values: Record<string, string | null>) => h.call('vault.secrets', { values })
+  const list = async () =>
+    (await h.call<{ name: string; from?: string }[]>('secret.list')).map((x) => `${x.name}:${x.from ?? 'own'}`)
+  await h.call('settings.setHost', { patch: { env: { X: '${secret:V}' } } })
+  await h.call('secret.set', { name: 'V', value: 'own-value-1234' })
+  await share({ V: 'shared-value-5678', W: 'w-value-9999' })
+  expect(statSync(join(h.home, 'secrets-shared.json')).mode & 0o777).toBe(0o600)
+  expect(await list()).toEqual(['V:own', 'W:vault'])
+  expect(await X()).toEqual({ env: 'own-value-1234', own: false, shared: false })
+  await expect(h.call('secret.delete', { name: 'W' })).rejects.toThrow("the vault's")
+
+  await h.call('secret.delete', { name: 'V' })
+  expect(await list()).toEqual(['V:vault', 'W:vault'])
+  expect(await X()).toMatchObject({ env: 'shared-value-5678', shared: false })
+
+  await h.call('secret.set', { name: 'V', value: 'own-value-1234' })
+  await expect(share({ V: 'x', DUCKDOCK_JIRA_TOKEN: 'y' })).rejects.toThrow("none of duckdock's")
+  await expect(share({ DUCKDOCK_ANY: 'y' })).rejects.toThrow("none of duckdock's")
+  expect(await list()).toEqual(['V:own', 'W:vault']) // refused whole
+  await share({ W: null }) // whole: V is gone, W left as it is
+  expect(await list()).toEqual(['V:own', 'W:vault'])
+  expect(readFileSync(join(h.home, 'secrets-shared.json'), 'utf8')).toContain('w-value-9999')
+  expect(await X()).toMatchObject({ env: 'own-value-1234', own: false })
+
+  writeFileSync(join(h.home, 'secrets-shared.json'), '{"W": {"value": "w-val', { mode: 0o600 })
+  await expect(share({ W: 'w2' })).rejects.toThrow('not valid JSON')
+  const n = h.starts.length
+  const no = await h.call('session.create', { workspace: ws.id, agent: 'claude' }).catch((e: Error) => e)
+  expect([isKind(no, 'settings'), h.starts.length]).toEqual([true, n]) // none from the own layer alone
+  expect((await h.call<SettingsView>('settings.get')).warning).toContain('secrets-shared.json')
+})
+
+test("an older build's row from the vault: no secret of the host's, over no shared one, still redacted", async () => {
+  const home = await temp()
+  writeFileSync(
+    join(home, 'secrets.json'),
+    JSON.stringify({
+      OLD: { value: 'old-vault-value-1', updatedAt: 1, from: 'vault' },
+      MINE: { value: 'my-value-12345', updatedAt: 1 },
+    }),
+    { mode: 0o600 },
+  )
+  const h = await hostd(fake, home)
+  const names = async () => (await h.call<{ name: string }[]>('secret.list')).map((x) => x.name)
+  expect(await names()).toEqual(['MINE'])
+  const e = await h
+    .call('project.add', { path: '/none/old-vault-value-1/my-value-12345' })
+    .catch((x: Error) => x.message)
+  expect(e).not.toContain('old-vault-value-1')
+  await h.call('vault.secrets', { values: { OLD: 'new-vault-value-2' } })
+  expect((await h.call<any>('vault.state', { secrets: ['OLD'], files: [] })).secrets.OLD.own).toBeUndefined()
+  expect(await names()).toEqual(['MINE', 'OLD'])
 })
 
 test("a fork's agent switch: secrets redacted with today's values; permission default and trust gate as session.create", async () => {
