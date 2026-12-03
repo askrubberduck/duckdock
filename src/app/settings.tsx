@@ -104,7 +104,7 @@ const ICON = {
   agents: 'terminal',
   env: 'key',
   permissions: 'shieldCheck',
-  mcp: 'plug',
+  mcp: 'server',
   git: 'file',
   factory: 'layers',
 } as const
@@ -570,7 +570,12 @@ export function Settings({
         ICON[k],
         BETA.includes(k) || EXPERIMENTAL.includes(k) ? (
           <>
-            <span className="trunc">{pageTitle(k)}</span>
+            <span
+              className="trunc"
+              title={pageTitle(k)}
+            >
+              {pageTitle(k)}
+            </span>
             <span className={`lab-tag${BETA.includes(k) ? ' beta' : ''}`}>
               {t(BETA.includes(k) ? 'settings.beta' : 'settings.experimental')}
             </span>
