@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from 'react'
 
+import type { Handoff } from '../../client/handoff.ts'
 import { type Att, useAttachments } from '../attach.tsx'
 import type { TextBox } from '../chip-text.tsx'
 import { putDraft, useDrafts } from '../drafts.ts'
@@ -53,6 +54,7 @@ export function useComposer({
   const sendingRef = useRef(new Set<string>())
   const [sendingSet, setSendingSet] = useState(() => new Set<string>())
   const [pendingMap, setPendingMap] = useState(() => new Map<string, PendingSend>())
+  const [handoffs, setHandoffs] = useState(() => new Map<string, Handoff>()) // a new chat's plan, handed off, by its draft's key
   const [pulseKey, setPulseKey] = useState<string | null>(null)
   const pulseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(pulseTimer.current), [])
@@ -79,6 +81,15 @@ export function useComposer({
       return new Map(m).set(k, next)
     })
   }
+  // rid: cleared only while that hand-off is still the form's
+  const setHandoff = (k: string | undefined, h: Handoff | null, rid?: string) =>
+    k
+    && setHandoffs((m) => {
+      if (rid && m.get(k)?.rid !== rid) return m
+      const n = new Map(m)
+      h ? n.set(k, h) : n.delete(k)
+      return n
+    })
   const pulseSend = (k: string | undefined) => {
     clearTimeout(pulseTimer.current)
     setPulseKey(k ?? null)
@@ -95,6 +106,8 @@ export function useComposer({
     bang,
     sending: !!draftFor && sendingSet.has(draftFor),
     pendingSend: draftFor ? (pendingMap.get(draftFor) ?? null) : null,
+    handoff: draftFor ? handoffs.get(draftFor) : undefined,
+    setHandoff,
     sentPulse: !!draftFor && pulseKey === draftFor,
     isSending,
     setSending,

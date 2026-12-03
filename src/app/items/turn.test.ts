@@ -104,5 +104,5 @@ test("plan's hand-off menu: a chat, a workspace or another host", () => {
   items[0]!.act!()
   items[1]!.act!()
   items[2]!.sub![0]!.act!()
-  expect(acts).toEqual(['toChat', 'toWorkspace', { host: 'b', project: 'p' }])
+  expect(acts).toEqual(['chat', 'workspace', { host: 'b', project: 'p' }])
 })

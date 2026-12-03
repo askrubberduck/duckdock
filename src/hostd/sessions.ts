@@ -76,13 +76,13 @@ export type Deps = {
 // event; sent runs once the agent took the text (Adapter.send). still: the factory's fence, asked right before the message
 // is stored; false drops it. origin: whom the user event says it is from.
 export type Relay = { id: string; sent: () => void }
-// planFrom: create's prompt, or a copy's session.send, a plan handed off from that chat (the user event's planFrom). told: hostd's answer to dead
+// handed: create's first message, a plan handed off (the user event's fields). told: hostd's answer to dead
 // asks (an approved plan's implementPlan…): the agent gets it before text; the transcript does not, their cards show it.
 export type Via = {
   relay?: Relay
   still?: () => boolean
   origin?: UserOrigin
-  planFrom?: SessionId
+  handed?: Pick<Extract<SessionEvent, { type: 'user' }>, 'planFrom' | 'planTitle' | 'planComment'>
   told?: string
   exitPlan?: true
   limit?: { seq: number; replay?: Extract<SessionEvent, { type: 'user' }> }

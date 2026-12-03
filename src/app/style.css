@@ -5460,6 +5460,17 @@ button.model-chip.inh .chip-val {
   border-left: 2px solid var(--accent);
   padding-left: var(--sp-3);
 }
+.composer > .plan-block {
+  max-width: var(--composer-max);
+  margin: 0 auto var(--sp-2);
+}
+.composer > .plan-block .prose {
+  max-height: 30vh;
+  overflow: auto;
+}
+.plan-block .plan-cancel {
+  margin-left: auto;
+}
 .plan-block.denied {
   border-left-color: var(--border);
 }

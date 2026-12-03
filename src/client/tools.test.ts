@@ -13,83 +13,16 @@ import {
   toolLabel,
 } from './tools.ts'
 
-test('a plan hand-off starts the new chat from the source, then denies it to that chat and stops it; a cut plan is no plan', async () => {
-  const calls: [string, any][] = []
-  const call = (async (_h: string, m: string, p: any) => (
-    calls.push([m, p]),
-    m === 'workspace.create' ? { id: 'w2' } : { id: 's2' }
-  )) as any
-  const s = {
-    id: 's1',
-    agent: 'claude',
-    permission: 'ask',
-    model: 'opus',
-    workspace: { id: 'w1', projectId: 'p' },
-  } as unknown as Session
-  await answerPlan(call, 'h', s, 'a', '1. do it', 'toWorkspace', 'use sqlite')
-  expect(calls.map(([m]) => m)).toEqual(['workspace.create', 'session.create', 'session.send', 'session.approve'])
-  expect(calls[0]![1]).toEqual({ project: 'p', mode: 'worktree' }) // the project menu's: none of the source's tree
-  expect(calls[1]![1]).toMatchObject({
-    workspace: 'w2',
-    permission: 'ask',
-    plan: false,
-    prompt: 'Implement this plan:\n\n1. do it',
-    from: 's1', // linked both ways: no message in the source, its handoff row instead
-  })
-  expect(calls[2]![1]).toEqual({ session: 's2', text: 'use sqlite' })
-  expect(calls[3]![1]).toEqual({
-    session: 's1',
-    id: 'a',
-    decision: 'deny',
-    message: 'The plan was handed off to another chat to implement; stop here.',
-    to: 's2', // hostd stops the turn, shows no user message and names that chat on the plan
-  })
+test('a cut plan is no plan', () => {
   expect(planOf({ tool: 'ExitPlanMode', input: { plan: 'x' }, hidden: 9 })).toBeUndefined()
-})
-
-// The copy on host b runs the plan out of plan mode; the source's deny names it and its host, so hostd takes no chat of
-// its own for it.
-test('a plan hand-off to another host implements it in the copy there, then denies the source to it', async () => {
-  const calls: [string, string, any][] = []
-  const call = (async (h: string, m: string, p: any) => (calls.push([h, m, p]), {})) as any
-  const s = { id: 's1' } as unknown as Session
-  const copy = { id: 's9', plan: true } as unknown as Session
-  const r = await answerPlan(
-    call,
-    'a',
-    s,
-    'q',
-    '1. do it',
-    { host: 'b', project: 'p2' as any },
-    'use sqlite',
-    {},
-    (h, p) => (h === 'b' && p === 'p2' ? Promise.resolve(copy) : Promise.reject(new Error('wrong place'))),
-  )
-  expect(r).toEqual({ host: 'b', s: copy })
-  expect(calls).toEqual([
-    ['b', 'session.configure', { session: 's9', plan: false }],
-    ['b', 'session.send', { session: 's9', text: 'Implement this plan:\n\n1. do it\n\nuse sqlite', planFrom: 's1' }],
-    [
-      'a',
-      'session.approve',
-      {
-        session: 's1',
-        id: 'q',
-        decision: 'deny',
-        message: 'The plan was handed off to another chat to implement; stop here.',
-        to: 's9',
-        host: 'b',
-      },
-    ],
-  ])
 })
 
 test("a plan answer's text is the user's message: approve and deny carry it (hostd steers it in, or shows it on the plan)", async () => {
   const calls: [string, any][] = []
   const call = (async (_h: string, m: string, p: any) => (calls.push([m, p]), {})) as any
   const s = { id: 's1' } as unknown as Session
-  await answerPlan(call, 'h', s, 'a', 'plan', 'approve', 'use sqlite')
-  await answerPlan(call, 'h', s, 'b', 'plan', 'deny', 'no, postgres')
+  await answerPlan(call, 'h', s, 'a', 'approve', 'use sqlite')
+  await answerPlan(call, 'h', s, 'b', 'deny', 'no, postgres')
   expect(calls).toEqual([
     ['session.approve', { session: 's1', id: 'a', decision: 'allow', message: 'use sqlite' }],
     ['session.approve', { session: 's1', id: 'b', decision: 'deny', message: 'no, postgres' }],
@@ -103,7 +36,7 @@ test("a plan comment's images go up first, then the deny that carries them", asy
     m === 'blob.write' ? { token: 't' } : {}
   )) as any
   const s = { id: 's1' } as unknown as Session
-  await answerPlan(call, 'h', s, 'a', 'plan', 'deny', 'see this', { images: [{ mime: 'image/png', data: 'AAAA' }] })
+  await answerPlan(call, 'h', s, 'a', 'deny', 'see this', { images: [{ mime: 'image/png', data: 'AAAA' }] })
   expect(calls.map(([m]) => m)).toEqual(['blob.write', 'session.approve'])
   expect(calls[1]![1]).toMatchObject({
     decision: 'deny',

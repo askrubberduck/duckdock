@@ -80,38 +80,24 @@ test("a context with a hand-off and tags' snapshots: two cards, the snapshots' l
   expect(plain).not.toContain('Context of the references')
 })
 
-// A plan handed off to a copy on another host: the copy's one send is the plan and the human's words. Its context card,
-// then the plan's folded mirror naming the source there (no link), then the words as a bubble.
-test("a plan's copy on another host: the context card, the plan's mirror by the source's title, the human's words a bubble", () => {
-  const src = asSessionId('src'),
-    ask = {
-      type: 'approval_request',
-      id: 'p',
-      tool: 'ExitPlanMode',
-      input: { plan: '# Plan\n\n1. **do** it' },
-    } as const
-  const ts = groupTurns(
-    evs(
-      { type: 'user', text: 'plan it' },
-      { type: 'turn_start', turn: 1 },
-      ask,
-      { type: 'forked', from: src, at: 3, agent: 'claude', fromHost: 'b', title: 'schema move' },
-      {
-        type: 'user',
-        text: 'Implement this plan:\n\n# Plan\n\n1. **do** it\n\nuse sqlite',
-        context: 'You continue a chat…',
-        planFrom: src,
-      },
-    ),
-  )
-  const u = ts.at(-1)!.items.at(-1)!
-  const html = renderToString(createElement(ItemView, { i: u, running: false, link: () => ({ title: 'src' }) }))
-  expect(html).toContain('Context from &quot;schema move&quot;')
-  expect(html).toMatch(/plan from chat (<!-- -->)?«schema move»<\/summary>/)
-  expect(html.indexOf('ctx-card')).toBeLessThan(html.indexOf('plan-block'))
-  expect(html).toContain('<strong>do</strong>') // the plan as markdown
-  expect(html).toMatch(/class="bubble">use sqlite</)
-  expect(html).not.toMatch(/class="bubble">[^<]*Implement this plan/)
+// A plan handed off from another host: the one send is the plan and the human's words. The plan's folded mirror names
+// the source there (no link), then the words are a bubble. A comment the text lost (cut) still shows.
+test("a plan from another host: the plan's mirror by the source's title, the human's words a bubble", () => {
+  const html = (text: string) => {
+    const u = groupTurns(
+      evs({ type: 'user', text, planFrom: asSessionId('src'), planTitle: 'schema move', planComment: 'use sqlite' }),
+    )[0]!.items[0]!
+    return renderToString(createElement(ItemView, { i: u, running: false, link: () => ({ title: 'src' }) }))
+  }
+  const cut = html('Implement this plan:\n\n# Plan…')
+  expect(cut).toMatch(/class="bubble">use sqlite</)
+  expect(cut).toContain('plan-block')
+  const whole = html('Implement this plan:\n\n# Plan\n\n1. **do** it\n\nuse sqlite')
+  expect(whole).toMatch(/plan from chat (<!-- -->)?«schema move»<\/summary>/)
+  expect(whole).toContain('<strong>do</strong>') // the plan as markdown
+  expect(whole.match(/use sqlite/g)).toHaveLength(1)
+  expect(whole).toMatch(/class="bubble">use sqlite</)
+  expect(whole).not.toMatch(/class="bubble">[^<]*Implement this plan/)
 })
 
 // DD-180: its call trimmed out of the loaded events: a done line from its own text, never a "?" row; loaded, the full row.
@@ -338,7 +324,7 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
     createElement(ApprovalStrip, {
       ask: { ...ask, session: asSessionId('s'), seq: 1, ts: 0 },
       approve: () => {},
-      plan: { act: () => {}, hosts: () => ({ hosts: [] }) },
+      plan: { act: () => {}, handOff: () => {}, hosts: () => ({ hosts: [] }) },
     }),
   )
   expect(html).toContain('Approve the plan?')

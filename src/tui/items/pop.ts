@@ -1,7 +1,17 @@
 import type { BoardFilter } from '../../client/board.ts'
+import type { Handoff } from '../../client/handoff.ts'
 import { gateClaude, gateHead, type Slot } from '../../client/models.ts'
 import type { ChatPlace, Key, selectedRow } from '../../client/store.ts'
-import type { AgentConfig, AgentKind, FactoryItem, GateConfig, PostId, ProjectId, Result } from '../../protocol.ts'
+import type {
+  AgentConfig,
+  AgentKind,
+  FactoryItem,
+  GateConfig,
+  PostId,
+  ProjectId,
+  Result,
+  WorkspaceId,
+} from '../../protocol.ts'
 import type { LaneData } from '../lane.ts'
 
 // What the menus' builders (items/*.ts) take from App: the open chat, and App's popup setter and RPC runner.
@@ -37,6 +47,8 @@ export const ADD_MODES = ['folder', 'clone', 'new'] as const
 export type AddMode = (typeof ADD_MODES)[number]
 // A new chat's place, fixed by n in a project of the chats layout: startChat's on host, labelled for the form.
 export type ChatAt = { host: string; project: ProjectId; at: ChatPlace; label: string }
+// A plan handed off (h) and where its chat goes, fixed: by ids, as the store may not list a workspace just made.
+export type HandoffTo = { h: Handoff; host: string; workspace: WorkspaceId; project: ProjectId; label: string }
 export type FormPop = {
   k: 'form'
   kind: 'new' | 'import'
@@ -44,6 +56,7 @@ export type FormPop = {
   focus: number
   ws?: string
   place?: ChatAt
+  handoff?: HandoffTo
 }
 // Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
 // back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter

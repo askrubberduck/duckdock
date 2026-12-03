@@ -160,6 +160,7 @@ export type ChatBodyActions = {
   nextWaiting: ChatActs['nextWaiting']
   answer: ChatActs['answer']
   planAct: ChatActs['planAct']
+  handPlan: ChatActs['handPlan']
   openEvent: TabActs['openEvent']
   forkAt: ChatActs['forkAt']
   settings: OpenSettings
@@ -342,6 +343,7 @@ export const chatBody = (
     nextWaiting,
     answer,
     planAct,
+    handPlan,
     openEvent,
     forkAt,
     settings,
@@ -478,7 +480,7 @@ export const chatBody = (
                     key={pending.id}
                     ask={pending}
                     approve={answer}
-                    plan={{ act: planAct, hosts: forkAt(cur).hosts }}
+                    plan={{ act: planAct, handOff: handPlan, hosts: forkAt(cur).hosts }}
                     waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
                     stopped={cur?.session.autoStop}
                   />

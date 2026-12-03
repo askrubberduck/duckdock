@@ -35,6 +35,7 @@ export function Composer({
   stop,
   plan,
   mode,
+  bare,
 }: {
   warn?: React.ReactNode
   strip?: React.ReactNode
@@ -59,6 +60,7 @@ export function Composer({
   stop?: React.ReactNode
   plan?: PlanToggle // the agent has a plan mode
   mode?: 'plan' | 'shell' // tints the frame
+  bare?: boolean // it may go with no text (a plan handed off)
 }) {
   return (
     <div className="composer">
@@ -127,7 +129,7 @@ export function Composer({
             stop || (
               <button
                 className="primary sm icon-only"
-                disabled={(!text.trim() && !att.atts.length) || sendOff}
+                disabled={(!text.trim() && !att.atts.length && !bare) || sendOff}
                 title={sendTip ?? t('chat.send')}
                 aria-label={t('chat.send')}
                 onClick={send}

@@ -12,7 +12,6 @@ import {
   handedTo,
   lineAskOf,
   lineReplyOf,
-  planComment,
   planOf,
   verdictCallOf,
   type FactorySay,
@@ -42,7 +41,7 @@ export type Tool = {
 
 export type Item =
   // ctx: a user event's context (a fork's first message): the chat it came from, the turns before it. plan: a plan
-  // mirror's (planFrom) split (planComment), its source's title when on another host (no link to it)
+  // mirror's (planFrom): the plan, the human's comment, its source's title when on another host (no link to it)
   | {
       k: 'user'
       seq: number
@@ -222,10 +221,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       }
     } else if (e.type === 'user') {
       const before = (x: SessionEvent) => x.seq < e.seq
-      const f =
-        e.context || e.planFrom
-          ? events.findLast((x): x is Ev<'forked'> => x.type === 'forked' && before(x))
-          : undefined
+      const f = e.context ? events.findLast((x): x is Ev<'forked'> => x.type === 'forked' && before(x)) : undefined
       const ctx = e.context
         ? {
             from: f?.from,
@@ -233,11 +229,12 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
             turns: events.findLast((x): x is Ev<'turn_end'> => x.type === 'turn_end' && before(x))?.turn ?? 0,
           }
         : undefined
-      const split = e.planFrom ? planComment(e.text, events.filter(before)) : undefined
-      const plan = split && {
-        text: split.plan,
-        ...(split.comment && { comment: split.comment }),
-        ...(f?.fromHost && f.from === e.planFrom && f.title && { title: f.title }),
+      // a comment that the text no longer ends with (cut, redacted) shows apart, the text whole
+      const tail = e.planComment ? `\n\n${e.planComment}` : ''
+      const plan = e.planFrom && {
+        text: tail && e.text.endsWith(tail) ? e.text.slice(0, -tail.length) : e.text,
+        ...(e.planComment && { comment: e.planComment }),
+        ...(e.planTitle && { title: e.planTitle }),
       }
       ;(live && cur!.started ? cur! : open(e)).items.push({
         k: 'user',

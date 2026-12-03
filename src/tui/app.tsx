@@ -277,6 +277,7 @@ export function App({ deps }: { deps: AppDeps }) {
     popRef: nav.popRef,
     setPop: nav.setPop,
     view: nav.view,
+    late: { openForm: (...a) => form.openForm(...a) },
   })
   // PRs and tickets while not away; a wrapper: tickets.list's second argument is a query, not loadTickets' refresh
   useListsPoll(client, (o) => tickets.list(o), !away.away)
@@ -327,6 +328,9 @@ export function App({ deps }: { deps: AppDeps }) {
     setWsPick: nav.setWsPick,
     modelTarget: loadout.modelTarget,
     slotLabel: loadout.slotLabel,
+    slots: loadout.slots,
+    drafts: comp.drafts,
+    setDraft: comp.setDraft,
     formRef: comp.formRef,
     formRows: comp.formRows,
     setFormRows: comp.setFormRows,

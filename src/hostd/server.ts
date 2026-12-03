@@ -1388,7 +1388,7 @@ export async function startServer(
     'workspace.review_dismiss': (p) => review!.dismiss(p),
     'workspace.git': sessions.workspaceGit,
     'workspace.history': sessions.workspaceHistory,
-    'session.create': (p) => sessions.create(p, checkModel, p.from && { handoffFrom: p.from }),
+    'session.create': (p) => sessions.create(p, checkModel),
     'session.configure': (p) => sessions.configure(p, checkModel),
     'session.rename': sessions.rename,
     'session.rewind': sessions.rewind,
@@ -1396,12 +1396,8 @@ export async function startServer(
     'session.return': sessions.return,
     'session.import': sessions.import,
     'session.list': sessions.list,
-    // never a relay; the human's own send. planFrom: a plan handed off to this copy (protocol.ts), never queued: a
-    // queued row keeps no mirror
-    'session.send': (p) => (
-      sessions.boardHuman(p.session),
-      sessions.send(p, p.planFrom ? { planFrom: p.planFrom } : { queue: true })
-    ),
+    // never a relay; the human's own send
+    'session.send': (p) => (sessions.boardHuman(p.session), sessions.send(p, { queue: true })),
     'session.queue': sessions.queue,
     'session.image': sessions.image,
     'session.file': sessions.file,

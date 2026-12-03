@@ -102,7 +102,7 @@ export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) =>
 }
 // session.approve's to, a plan's hand-off (hostd and the mock): a deny, to a live chat that this chat's hand-off made
 // (session.create from), never itself; else kind stale. A plan's hand-off is made only while its plan waits. host: to is
-// a copy on another host, which this one cannot see: the deny alone.
+// a chat on another host, which this one cannot see: the deny alone.
 export const handOffOk = (
   src: SessionId,
   decision: ApprovalDecision,
@@ -112,20 +112,6 @@ export const handOffOk = (
 // What an approved plan's implementer is told: a hand-off's new chat, and the planning chat itself once hostd restarted
 // (its agent resumed, hostd/sessions-turns.ts deadApprove).
 export const implementPlan = (plan: string) => `Implement this plan:\n\n${plan}`
-// A plan mirror's text split: the plan, and the human's words after it (a copy's send, answerPlan), when the chat's own
-// history has the plan (its copied ask) and the text starts with it; else all of it is the plan. hostd reads the tags
-// of the comment alone (sessions-turns.ts send).
-export function planComment(text: string, events: readonly SessionEvent[]): { plan: string; comment?: string } {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i]!
-    const plan = e.type === 'approval_request' ? planOf(e) : undefined
-    if (plan === undefined) continue
-    const head = implementPlan(plan),
-      rest = text.startsWith(head) ? text.slice(head.length) : ''
-    return rest.startsWith('\n\n') && rest.trim() ? { plan: head, comment: rest.trim() } : { plan: text }
-  }
-  return { plan: text }
-}
 // A project's name, a workspace's label, a chat's title (k): whitespace joined, 1 to 100 characters.
 export const cleanName = (v: unknown, k: string) => {
   const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''
@@ -405,7 +391,8 @@ export interface UsageLimit {
 // parent: the tool call (claude's Agent) whose subagent produced the event; absent on the main thread.
 export type AgentEvent =
   // relay: a delivered message event's id (its framed text), not the user's words. planFrom: a plan's hand-off, this
-  // chat's first message: the plan of chat planFrom (session.create from), shown as its mirror block. context: the
+  // chat's first message: the plan of chat planFrom (session.create handed), shown as its mirror block; planTitle: that chat's title, when
+  // it is on another host; planComment: the human's words, text's end after the plan. context: the
   // first send after a move, rewind or fork: the condensed transcript (handoff.ts handoffText) the agent got before text.
   // native: a fork's first send whose agent took the source's own session, forked at the cut (AdapterFactory.fork), and
   // got no context.
@@ -419,6 +406,8 @@ export type AgentEvent =
       relay?: string
       origin?: UserOrigin
       planFrom?: SessionId
+      planTitle?: string
+      planComment?: string
     }
   | { type: 'assistant_text'; text: string; parent?: string }
   | { type: 'thinking'; text: string; parent?: string } // the model's reasoning as the agent shows it (a summary, often)
@@ -678,6 +667,7 @@ export interface Session {
   // and with the agent (stop, exit, hostd restart).
   approval?: Extract<SessionEvent, { type: 'approval_request' }>
   question?: Extract<SessionEvent, { type: 'question' }>
+  planSeq?: number // the newest waiting plan's approval request, by its seq: a newer request may hide it in approval
   // Messages from other chats waiting for its user (session.deliver); absent: none. Its chat stays marked unread until
   // each is delivered or discarded.
   pending?: number
@@ -3010,6 +3000,10 @@ interface Methods {
   // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
   // are the last settings layer and stay with the chat; options as session.configure checks them. plan defaults to the plan setting (AGENT_TRAITS plan only). Fails naming any missing secret. prompt and images: the first
   // session.send (images checked as there, before the chat is made).
+  // from and handed: a plan's hand-off. The first message is the plan (implementPlan), then prompt, the human's comment
+  // (a leading / is no command); its user event says so (planFrom). Without title the plan waits in chat from on this
+  // host (else kind stale): from gets a handoff event and the new chat's handoffFrom is from. With title from is on
+  // another host, which this one cannot see: no check, no link. A first send that fails leaves no chat.
   'session.create': [ParamsOf['session.create'], Session]
   // Changes the chat's model/effort/fast layer (null: back to the settings default), and plan mode. Persisted; a running agent
   // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused, plan on an agent without one.
@@ -3058,9 +3052,6 @@ interface Methods {
   // <worktree>/.duckdock/attachments/<session>/ (git ignores it; refused through a symlink) and kept at
   // <home>/files/<session>/ until the chat is removed; the agent's text ends with their paths, the stored user event
   // has the text alone.
-  // planFrom: a plan's hand-off to a copy of its chat on another host (client tools.ts answerPlan): the chat the copy
-  // came from (its forked event's from), on its first message since, else refused; the user event keeps it and shows
-  // as the plan's mirror block.
   'session.send': [ParamsOf['session.send'], {}]
   // Acts on a queued message (Session.queue): delete drops it, edit drops it and returns its text to the composer,
   // steer sends it now (mid-turn where steersMidTurn, or starts a new turn when idle).
@@ -3081,7 +3072,7 @@ interface Methods {
   'session.scheduleLimit': [ParamsOf['session.scheduleLimit'], {}]
   // message: the user's words with the answer, to the agent with it (claude) and appended to the chat as a user event; a
   // plan's on its approval_resolved instead. to: a plan handed off to that chat (an existing one): the turn stops; host:
-  // to's host, a copy of this chat there.
+  // to's host, when it is another one.
   'session.approve': [ParamsOf['session.approve'], {}]
   // Answers a pending question event: one array per question (labels among its options, or typed text when custom;
   // one at most unless multi); null declines. Refused when not pending or not fitting the questions.

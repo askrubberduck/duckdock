@@ -88,6 +88,7 @@ export function subChat(m: SubChatModel, a: SubChatActions) {
       chatLink: acts.chatLink,
       answer: acts.answer,
       planAct: acts.planAct,
+      handPlan: acts.handPlan,
       forkAt: acts.forkAt,
       openEvent: a.openEvent,
       quote: {

@@ -96,16 +96,56 @@ describe('a plan', () => {
     })
 
     const b = await askedAtRestart(PLAN)
-    const n = await b.c.call<Session>('session.create', { workspace: b.s.workspace.id, agent: 'claude', from: b.s.id })
+    const n = await b.c.call<Session>('session.create', {
+      workspace: b.s.workspace.id,
+      agent: 'claude',
+      from: b.s.id,
+      handed: { plan: '1. do it' },
+    })
     await expect(
       b.c.call('session.approve', { session: b.s.id, id: 'p1', decision: 'deny', to: b.s.id }),
     ).rejects.toMatchObject({ kind: 'stale' }) // never to itself
     await b.c.call('session.approve', { session: b.s.id, id: 'p1', decision: 'deny', message: 'handed off', to: n.id })
     await waitStatus(b.c, b.s.id, 'idle')
-    expect(b.m.seen.sends).toEqual(['go'])
+    expect(b.m.seen.sends).toEqual(['go', 'Implement this plan:\n\n1. do it']) // the new chat's alone
     const now = (await b.events()).slice(b.was).filter((e) => e.type !== 'handoff')
     expect(types(now)).toEqual(['approval_resolved', 'turn_end'])
     expect(now[0]).toMatchObject({ decision: 'deny', to: n.id })
+  })
+
+  // Review of the hand-off: an ask over the plan hid it, and a failed first message left an empty chat.
+  test('a hand-off whose first message fails leaves no chat and the plan waiting, behind another ask too; the same rid works again', async () => {
+    const m = manual()
+    let down = false
+    const c = await client(
+      (await start(await temp(), (o) => (down ? Promise.reject(new Error('no agent')) : m.factory(o)))).path,
+    )
+    const s = await chat(c, await temp(), 'folder')
+    await c.call('session.send', { session: s.id, text: 'go' })
+    m.emit(PLAN)
+    m.emit({ type: 'approval_request', id: 'a1', tool: 'Bash', input: { command: 'ls' } })
+    const list = () => c.call<Session[]>('session.list')
+    const src = async () => (await list()).find((x) => x.id === s.id)!
+    await until(async () => (await src()).approval?.id === 'a1' || null, 5000, 'the second ask')
+    const { planSeq } = await src()
+    expect(planSeq).toBeGreaterThan(0)
+    const create = (plan = '1. do it') =>
+      c.call<Session>('session.create', {
+        workspace: s.workspace.id,
+        agent: 'claude',
+        from: s.id,
+        handed: { plan },
+        rid: 'hand-off-1',
+      })
+    await expect(create('2. an older plan')).rejects.toMatchObject({ kind: 'stale' })
+    down = true
+    await expect(create()).rejects.toThrow('no agent')
+    expect(await list()).toHaveLength(1)
+    expect((await src()).planSeq).toBe(planSeq)
+    down = false
+    expect((await create()).handoffFrom).toBe(s.id)
+    expect(await list()).toHaveLength(2)
+    c.close()
   })
 
   // Regression: the images went as a second send, which the deny's running turn queued until it ended.
@@ -241,16 +281,21 @@ describe('a plan', () => {
 
     m.emit({ type: 'turn_complete', proposal: { id: 'p2', text: '1. Inspect.\n2. Check.' } })
     await waitStatus(c, s.id, 'needs-approval')
-    const target = await c.call<Session>('session.create', { workspace: s.workspace.id, agent: 'claude', from: s.id })
+    const target = await c.call<Session>('session.create', {
+      workspace: s.workspace.id,
+      agent: 'claude',
+      from: s.id,
+      handed: { plan: '1. Inspect.\n2. Check.' },
+    })
     await c.call('session.approve', { session: s.id, id: 'p2', decision: 'deny', to: target.id })
     const source = await waitStatus(c, s.id, 'idle')
     expect(source.plan).toBe(true)
     expect(source.approval).toBeUndefined()
-    expect(m.seen.sends).toEqual(['plan it', 'smaller steps'])
+    expect(m.seen.sends).toEqual(['plan it', 'smaller steps', 'Implement this plan:\n\n1. Inspect.\n2. Check.']) // the new chat's
 
-    // To a copy on another host, which this one cannot see: only a deny hands it off, and the plan names it.
+    // To a chat on another host, which this one cannot see: only a deny hands it off, and the plan names it.
     await c.call('session.send', { session: s.id, text: 'again' })
-    m.emit({ type: 'turn_complete', proposal: { id: 'p3', text: '1. Go.' } })
+    m.seen.starts[0]!.emit({ type: 'turn_complete', proposal: { id: 'p3', text: '1. Go.' } }) // the source's agent
     await waitStatus(c, s.id, 'needs-approval')
     await expect(
       c.call('session.approve', { session: s.id, id: 'p3', decision: 'allow', to: 'far1', host: 'b' }),

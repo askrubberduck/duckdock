@@ -42,7 +42,10 @@ export function useLoadout(m: LoadoutModel) {
       const agent = v.agent as AgentKind
       return {
         host: v.host ?? '',
-        project: back.place?.project ?? wsChoices(v.host ?? '').find((c) => c.label === v.workspace)?.projectId,
+        project:
+          back.handoff?.project
+          ?? back.place?.project
+          ?? wsChoices(v.host ?? '').find((c) => c.label === v.workspace)?.projectId,
         slot: { agent, model: v.model ?? '', ...(v.effort && { effort: v.effort }), ...(v.fast && { fast: true }) },
       }
     }

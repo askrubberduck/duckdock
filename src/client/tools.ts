@@ -7,13 +7,11 @@ import {
   CODEX_PLAN,
   createdKeys,
   proposedKey,
-  implementPlan,
   type ApprovalDecision,
   type Disputed,
   type FactoryItem,
   type FactoryWrite,
   type FileDiff,
-  type ProjectId,
   type Hunk,
   type Session,
   type SessionEvent,
@@ -614,7 +612,7 @@ export function askWhat(input: unknown) {
   )
 }
 
-export { implementPlan, planComment, planOf } from '../protocol.ts'
+export { planOf } from '../protocol.ts'
 // A plan's steps: its top-level numbered items, else its top-level bullets.
 const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.match(/^[-*+]\s/gm)?.length ?? 0
 // A plan block's head: "Plan · 3 steps", once answered with its outcome: "· approved" (this chat runs it), "· handed
@@ -642,8 +640,7 @@ export const handedTo = (es: readonly SessionEvent[]) =>
 // from" row.
 export const planMirror = (es: readonly SessionEvent[], from?: SessionId) =>
   !!from && es.some((e) => e.type === 'user' && e.planFrom === from)
-// A hand-off to another host: to that host's project of this one's origin (look.ts copyHosts).
-export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace' | { host: string; project: ProjectId }
+export type PlanAct = 'approve' | 'deny'
 // An approval's answer as both frontends offer it: a decision, or stop (deny, and the turn stops: session.approve's
 // stop), and the params it sends.
 export type Answer = ApprovalDecision | 'stop'
@@ -670,74 +667,22 @@ export const answersOf = (ask?: { tool: string; input: unknown; always?: string;
 }
 // A plan's answer with the user's text ("": none). approve with it (hostd steers it in); deny with it as the
 // reason (a message sent while the plan waits is such a deny: planning goes on), its attachments (atts) with it
-// (hostd steers them into that turn), uploaded first so a failed upload leaves the plan waiting; a hand-off starts a chat implementing
-// the plan, here, in a new workspace of its project (as the project menu makes one), or in a copy of this chat on another host, linked from this one,
-// the text its own next message (a copy's: after the plan in its one send, planFrom its mirror; planComment), then
-// denies and stops this one (to: the agent alone reads why): that chat and its host.
-// copy: this chat up to its plan copied to another host's project (move.ts copyChat), the copy as it lands.
+// (hostd steers them into that turn), uploaded first so a failed upload leaves the plan waiting. Its hand-off: handoff.ts.
 export async function answerPlan(
   call: Client['call'],
   host: string,
   s: Session,
   id: string,
-  plan: string,
   act: PlanAct,
   text: string,
   atts: Parameters<typeof uploaded>[2] = {},
-  copy?: (host: string, project: ProjectId) => Promise<Session>,
-): Promise<{ host: string; s: Session } | undefined> {
-  const answer = (
-    decision: ApprovalDecision,
-    message: string,
-    to?: SessionId,
-    at?: string,
-    up?: Awaited<ReturnType<typeof uploaded>>,
-  ) =>
-    call(host, 'session.approve', {
-      session: s.id,
-      id,
-      decision,
-      ...(message && { message }),
-      ...(to && { to }),
-      ...(at && { host: at }),
-      ...up,
-    })
-  const handed = 'The plan was handed off to another chat to implement; stop here.'
-  if (act === 'approve') return void (await answer('allow', text))
-  if (act === 'deny') return void (await answer('deny', text, undefined, undefined, await uploaded(call, host, atts)))
-  if (typeof act === 'object') {
-    if (!copy) throw new Error('no copy to another host here')
-    const to = await copy(act.host, act.project)
-    if (to.plan) await call(act.host, 'session.configure', { session: to.id, plan: false })
-    await call(act.host, 'session.send', {
-      session: to.id,
-      text: [implementPlan(plan), text].filter(Boolean).join('\n\n'),
-      planFrom: s.id,
-    })
-    await answer('deny', handed, to.id, act.host)
-    return { host: act.host, s: to }
-  }
-  const ws =
-    act === 'toChat'
-      ? s.workspace.id
-      : (
-          await call(host, 'workspace.create', {
-            project: s.workspace.projectId,
-            mode: 'worktree',
-          })
-        ).id
-  const to = await call(host, 'session.create', {
-    workspace: ws,
-    agent: s.agent,
-    permission: s.permission,
-    ...(s.model && { model: s.model }),
-    ...(s.effort && { effort: s.effort }),
-    ...(s.fast && { fast: true }),
-    plan: false,
-    prompt: implementPlan(plan),
-    from: s.id,
+): Promise<void> {
+  const deny = act === 'deny'
+  await call(host, 'session.approve', {
+    session: s.id,
+    id,
+    decision: deny ? 'deny' : 'allow',
+    ...(text && { message: text }),
+    ...(deny && (await uploaded(call, host, atts))),
   })
-  if (text) await call(host, 'session.send', { session: to.id, text })
-  await answer('deny', handed, to.id)
-  return { host, s: to }
 }

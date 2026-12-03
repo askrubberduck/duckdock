@@ -4,6 +4,7 @@
 import { Fragment, type Dispatch, type SetStateAction } from 'react'
 
 import { AGENT_TRAITS, canSteerQueued } from '../../agents.ts'
+import type { Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
 import { mcpName, mcpText } from '../../client/look.ts'
 import { canInterrupt, notifyError, wsLabel, type Key } from '../../client/store.ts'
@@ -15,6 +16,7 @@ import type { ChatActs } from '../acts/chat.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { useAttachments } from '../attach.tsx'
 import { QueueStrip } from '../chat-queue.tsx'
+import { PlanFrom } from '../chat-rows.tsx'
 import { Composer } from '../composer.tsx'
 import type { PendingSend } from '../hooks/use-composer.ts'
 import { useRow, useTranscript } from '../hooks/use-slice.ts'
@@ -59,6 +61,8 @@ export type ComposerPaneModel = {
   defPerm: PermissionMode | null
   reviewer: boolean | null
   newPlan: boolean
+  draftFor: string | undefined
+  handoff: Handoff | undefined // the plan handed off to this new chat
   composer: Pick<
     Parameters<typeof Composer>[0],
     | 'warn'
@@ -85,6 +89,7 @@ export type ComposerPaneActions = {
   call: Client['call']
   setNewOpts: Dispatch<SetStateAction<{ key: string; v: Record<string, string> } | null>>
   chatPlan: (on: boolean) => Promise<unknown> | undefined
+  setHandoff: (k: string | undefined, h: null) => void
   chatSel: ChatActs['chatSel']
   switchModel: ChatActs['switchModel']
   busy: ChatActs['busy']
@@ -135,17 +140,31 @@ export const agentMissing = (
 // The composer: a new chat's or the chat's, under the chat or All changes.
 export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
   const { client, overlay, phone, perm, wsRow, project, cur, composing } = m,
-    { pickSel, optsKey, pickOpts, agent, defPerm, reviewer, newPlan, composer } = m
-  const { setOverlay, setPerm, setPlan, setSel, call, setNewOpts, settings } = a
+    { pickSel, optsKey, pickOpts, agent, defPerm, reviewer, newPlan, draftFor, handoff, composer } = m
+  const { setOverlay, setPerm, setPlan, setSel, call, setNewOpts, setHandoff, settings } = a
+  const planMode = AGENT_TRAITS[agent].plan && !handoff
   return composing ? (
     <Composer
       {...composer}
       rows={phone ? 1 : 4}
-      placeholder={t(phone ? 'chat.whatToDoPhone' : 'chat.whatToDo', { name: wsLabel(wsRow!.ws) })}
-      mode={AGENT_TRAITS[agent].plan && newPlan ? 'plan' : undefined}
+      strip={
+        handoff && (
+          <PlanFrom
+            at="p:0"
+            title={`«${handoff.title}»`}
+            text={handoff.plan}
+            cancel={composer.sending ? undefined : () => setHandoff(draftFor, null)}
+          />
+        )
+      }
+      bare={!!handoff}
+      placeholder={
+        handoff ? t('ap.planComment') : t(phone ? 'chat.whatToDoPhone' : 'chat.whatToDo', { name: wsLabel(wsRow!.ws) })
+      }
+      mode={planMode && newPlan ? 'plan' : undefined}
       // the first chat ever: say once what the default means and where it changes
-      plan={AGENT_TRAITS[agent].plan ? { on: newPlan, set: (on) => setPlan(on ? 'on' : 'off') } : undefined}
-      onKey={(e) => AGENT_TRAITS[agent].plan && planKey(e, () => setPlan(newPlan ? 'off' : 'on'))}
+      plan={planMode ? { on: newPlan, set: (on) => setPlan(on ? 'on' : 'off') } : undefined}
+      onKey={(e) => planMode && planKey(e, () => setPlan(newPlan ? 'off' : 'on'))}
       note={
         (perm || defPerm) === 'auto' && reviewer === false ? (
           <div className="small bypass-note">{t('chat.autoNoReviewer')}</div>

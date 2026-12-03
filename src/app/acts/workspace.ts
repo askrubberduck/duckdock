@@ -129,7 +129,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
       alt,
     })
   }
-  async function createWs(host: string, p: Project, v: WsParams) {
+  async function createWs(host: string, p: Pick<Project, 'id'>, v: WsParams) {
     const w = await deps.call(host, 'workspace.create', { project: p.id, ...v })
     if (w.existing) notify(t('pr.existing', { branch: w.branch ?? '', name: wsLabel(w) }))
     pickWs(host, w.id)

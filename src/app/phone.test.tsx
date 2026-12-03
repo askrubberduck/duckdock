@@ -272,7 +272,7 @@ test("a chat's approval, plan and question at 390 px on a paired phone: their an
       createElement(ApprovalStrip, {
         ask: plan,
         approve: () => {},
-        plan: { act: () => {}, hosts: () => ({ hosts: [] }) },
+        plan: { act: () => {}, handOff: () => {}, hosts: () => ({ hosts: [] }) },
       }),
     )
   ;(width(390), asRemote(true))
