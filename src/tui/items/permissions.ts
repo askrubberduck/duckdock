@@ -229,7 +229,7 @@ export function permissionItems(
         keys: { ...keys, o: () => run(codexServer(h.name, !hr.codexServer)) },
         lines: [
           [
-            [`  ${t('perm.codexServer')}: `, C.dim],
+            [`  codex · ${t('perm.codexServer')}: `, C.dim],
             [t(hr.codexServer ? 'tui.on' : 'tui.off'), hr.codexServer ? C.text : C.dim],
             ['  (o)', C.dim],
           ],

@@ -10,7 +10,7 @@ import { allows, deviceRow, policyNote } from '../client/agent-login.ts'
 import { toInstall } from '../client/installs.ts'
 import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
-import { rootBlocked, rootPatch, type RootFix } from '../client/rules-edit.ts'
+import { rootBlocked, rootPatch, setCodexServer, type RootFix } from '../client/rules-edit.ts'
 import { loadModels, loadStatus, useDomainValue, usePageRead, loadUpdates } from '../client/scope.ts'
 import { ago, msg, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -29,7 +29,9 @@ import {
   type DockSettings,
   type HostSettings,
   type HostStatus,
+  type LimitMode,
   type Result,
+  limitModeOf,
   planOn,
   type ToolStatus,
   STYLE_DEFAULT,
@@ -43,6 +45,7 @@ import {
   KV,
   Mark,
   objOf,
+  Over,
   patch,
   Row,
   rowsOf,
@@ -56,7 +59,7 @@ import { isRemote } from './tauri.ts'
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Chip, MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
-import { ConfirmDialog, Tab, Tabs } from './ui/ui.tsx'
+import { ConfirmDialog, Switch, Tab, Tabs } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
 import { Usage, useUsage } from './usage.tsx'
 
@@ -181,6 +184,7 @@ export function AgentBody({
   h,
   a,
   hs,
+  app,
   st,
   setHost,
   reloadSettings,
@@ -193,9 +197,10 @@ export function AgentBody({
   h: HostState
   a: AgentKind
   hs: HostSettings
+  app: DockSettings // every host's, under the host's own
   st: HostStatus | null
   setHost: (p: unknown) => Promise<unknown>
-  reloadSettings: () => void
+  reloadSettings: () => unknown
   file?: ReactNode
   login: (target: string) => void // a provider's own sign-in, in a terminal
   logout: (target: string) => void
@@ -209,6 +214,7 @@ export function AgentBody({
   const s = useSave()
   const sign = useSave()
   const limitS = useSave()
+  const serverS = useSave()
   const adv = useSave()
   const homeS = useSave() // its own: its error shows under the field
   const envSave = useSave()
@@ -269,6 +275,9 @@ export function AgentBody({
         }),
       )
   }
+  // the host's own, else every host's as saved
+  const limit = limitModeOf(app, hs, a)
+  const setLimit = (limitMode: LimitMode | null) => void limitS.go(() => setHost({ agents: { [a]: { limitMode } } }))
   const envRows = draft ?? rowsOf(cur.env)
   const envPatch = patch(cur.env, objOf(envRows))
   const a2 = AGENT_TRAITS[a].adv
@@ -420,15 +429,43 @@ export function AgentBody({
             title={t('usageLimit.title')}
             mark={<Mark s={limitS} />}
           >
-            <Seg
-              name={`${a}-usage-limit`}
+            <Over
+              own={cur.limitMode !== undefined}
+              inherited={t(`usageLimit.mode.${limit}`)}
               label={t('usageLimit.title')}
-              value={cur.limitMode ?? ''}
-              onChange={(v) => limitS.go(() => setHost({ agents: { [a]: { limitMode: v || null } } }))}
-              options={[{ value: '', label: t('settings.asAllHosts') }, ...limitModes()]}
-            />
+              onOwn={() => setLimit(limit)}
+              onInherit={() => setLimit(null)}
+            >
+              <Seg
+                name={`${a}-usage-limit`}
+                label={t('usageLimit.title')}
+                value={limit}
+                onChange={setLimit}
+                options={limitModes()}
+              />
+            </Over>
           </Row>
           <Err e={limitS.err} />
+          {a === 'codex' && (
+            <>
+              <Row
+                id="codex-server"
+                title={t('perm.codexServer')}
+                desc={t('perm.codexNote')}
+                mark={<Mark s={serverS} />}
+              >
+                <Switch
+                  aria-label={t('perm.codexServer')}
+                  checked={!!hs.permissions?.codexServer}
+                  onChange={(e) => {
+                    const codexServer = e.target.checked
+                    void serverS.go(() => setCodexServer(client.call, host, codexServer).then(reloadSettings))
+                  }}
+                />
+              </Row>
+              <Err e={serverS.err} />
+            </>
+          )}
           {file}
           <details className="card adv agent-adv">
             <summary>
@@ -839,6 +876,7 @@ function HostAgent({
   h,
   a,
   st,
+  dock,
   openFile,
   fileItems,
   login,
@@ -849,13 +887,14 @@ function HostAgent({
   h: HostState
   a: AgentKind
   st: HostStatus | null
+  dock?: DockSettings // dock.json's app layer; unread (a paired device): the host's copy of it
   openFile: (host: string, path: string) => void
   fileItems: (host: string, path: string) => MenuItems
   login: (host: string, a: LoginKind, device?: boolean, target?: string) => void
   logout: (host: string, a: LoginKind, target?: string) => void
   recheck: () => void
 }) {
-  const { hs, err, setHost, reload } = useHostSettings(client, h)
+  const { v, hs, err, setHost, reload } = useHostSettings(client, h)
   if (!hs) return err ? <Err e={err} /> : <div className="dim">{t('common.loading')}</div>
   return (
     <>
@@ -866,6 +905,7 @@ function HostAgent({
         h={h}
         a={a}
         hs={hs}
+        app={dock ?? v?.app ?? {}}
         st={st}
         setHost={setHost}
         reloadSettings={reload}
@@ -996,6 +1036,7 @@ export function AgentsPage({
                 h={o}
                 a={id}
                 st={sts[o.name]?.st ?? null}
+                dock={dockBad ? undefined : dock}
                 openFile={openFile}
                 fileItems={fileItems}
                 login={login}

@@ -210,6 +210,7 @@ const TERMS: Record<PageK, () => string[]> = {
     'proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME',
     t('settings.agents.defaultPermission'),
     t('usageLimit.title'),
+    t('perm.codexServer'),
     'settings.json config.toml',
   ],
   env: () => [

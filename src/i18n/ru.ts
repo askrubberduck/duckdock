@@ -1879,9 +1879,6 @@ export const ru: Record<keyof typeof en, string> = {
   'perm.noRules': 'нет правил',
   'perm.sumReviewer': 'ревьюер',
   'perm.noReviewer': 'ревьюер не выбран',
-  'perm.sumShared': 'один сервер',
-  'perm.sumOwn': 'процесс на чат',
-  'perm.codex': 'Codex',
   'perm.codexNote':
     'Выкл: у каждого чата codex свой процесс. Вкл: чаты с одним окружением делят один процесс, памяти уходит меньше. Если общий процесс упадёт, остановятся все его чаты; каждый продолжит при следующем сообщении.',
   'perm.agentRounds': 'Раунды ревью агента',
