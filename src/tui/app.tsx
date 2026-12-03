@@ -968,6 +968,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                 importFile: kits.importFile,
                                                                 exportFile: kits.exportFile,
                                                                 capture: kits.capture,
+                                                                agent: () => form.openKitForm(kitSource()),
                                                                 editShell: kits.editShell,
                                                                 edit: (k) =>
                                                                   kits.edit(k, {

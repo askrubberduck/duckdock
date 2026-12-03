@@ -44,6 +44,7 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
       importFile: async () => [],
       exportFile: async () => '',
       capture: async () => {},
+      agent: () => void did.push(['agent']),
       editShell: async () => false,
       edit: async () => {},
       note: () => {},

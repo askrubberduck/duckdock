@@ -370,6 +370,10 @@ export const dialogs = (
           logout={logout}
           install={install}
           kitTerm={kitTerm}
+          kitAgent={{
+            open: (host, s) => (setOverlay(null), pickChat(host, s)),
+            addProject: (host) => addProject(host),
+          }}
           addHost={addHost}
           reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))}

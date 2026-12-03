@@ -495,3 +495,32 @@ test("the host popup's row for every host turns step groups off and on; the open
   expect(dock()).toEqual({})
   await h.until('the group again', (s) => !s.includes('host · local') && group.test(s))
 })
+
+// The kits' n: a chat on the kits' source, in its project's folder, whose first message asks for a kit.
+test('/kits: n opens the form of a chat that makes a kit; esc goes back, an empty one is refused, enter starts it', async () => {
+  const h = await fresh()
+  const kits = async () => {
+    await h.keys('n')
+    return h.until('the form', (s) => s.includes('Create a kit with an agent') && s.includes('What kit to make'))
+  }
+  await h.type('/kits')
+  await h.keys('Enter')
+  await h.until('the library', (s) => s.includes('n create with an agent') && s.includes('/home/mock/.duckdock/kits'))
+  await kits()
+  await h.keys('Escape')
+  await h.until('the library again', (s) => s.includes('n create with an agent') && !s.includes('What kit to make'))
+  h.later(1100) // not an esc esc (ESC_AGAIN)
+  await kits()
+  await h.keys('Enter')
+  await h.until('refused', (s) => s.includes('Write what kit to make.'))
+  expect(h.calls.some(([, m]) => m === 'session.create')).toBe(false)
+  await h.type('uv and ruff')
+  await h.keys('Enter')
+  await h.until('the chat', (s) => s.includes('❯ uv and ruff') && !s.includes('Create a kit with an agent'))
+  const made = h.calls.filter(([, m]) => m === 'session.create')
+  expect(made.map(([host]) => host)).toEqual(['local'])
+  expect(made[0]![2]).toMatchObject({
+    plan: false,
+    prompt: expect.stringMatching(/^uv and ruff\n\n.*kit_list.*kit_save/),
+  })
+})

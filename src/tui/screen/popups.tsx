@@ -127,7 +127,7 @@ export function popupView(m: PopupViewModel) {
         : p.k === 'tasks'
           ? [t('tasks.title'), head].filter(Boolean).join(' · ')
           : p.k === 'form'
-            ? t(p.kind === 'new' ? 'tui.newSession' : 'tui.importSession')
+            ? t(p.kit ? 'kits.agentTitle' : p.kind === 'new' ? 'tui.newSession' : 'tui.importSession')
             : p.k === 'choose' && p.title
               ? p.title
               : t('tui.confirm')

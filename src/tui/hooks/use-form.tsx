@@ -2,13 +2,14 @@ import { useRef } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { startHandoff } from '../../client/handoff.ts'
+import { kitProjects, kitSourceName, startKitChat } from '../../client/kit-chat.ts'
 import { unavailable } from '../../client/models.ts'
-import { peekModels, peekStatus } from '../../client/scope.ts'
+import { loadStatus, peekModels, peekStatus } from '../../client/scope.ts'
 import { newChat, notify, select, key, startChat } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, PERMISSIONS, type AgentKind } from '../../protocol.ts'
-import { type Pop, type FormPop, type ChatAt, type HandoffTo } from '../items/pop.ts'
+import { type Pop, type FormPop, type ChatAt, type HandoffTo, type KitAt } from '../items/pop.ts'
 import { wsChoices, NEW, connectedHosts, COMPOSER_KEYS, run, textRows, wsId, rowOf } from '../nav.ts'
 import { type Field } from '../popup.tsx'
 import { C } from '../views.tsx'
@@ -85,7 +86,7 @@ export function useForm(m: FormModel) {
     // The first message: multi-line, with the composer's keys and slash menu.
     const prompt = {
       key: 'prompt',
-      label: t('common.prompt'),
+      label: t(m.kit ? 'kits.agentField' : 'common.prompt'),
       rows: formRows,
       node: (focused: boolean) => (
         <textarea
@@ -101,7 +102,7 @@ export function useForm(m: FormModel) {
             const f = popRef.current
             if (f?.k === 'form') void run(submitForm(f, { ...f.values, prompt: formRef.current?.plainText ?? '' }))
           }}
-          placeholder={focused ? t(m.handoff ? 'ap.planComment' : 'tui.formPromptHint') : ''}
+          placeholder={focused ? t(m.handoff ? 'ap.planComment' : m.kit ? 'kits.agentWhat' : 'tui.formPromptHint') : ''}
           placeholderColor={C.dim}
           textColor={C.text}
           focusedTextColor={C.text}
@@ -119,6 +120,15 @@ export function useForm(m: FormModel) {
         model,
         permission,
         prompt,
+      ]
+    // the kits' n: the first message says what kit; hostd decides the rest
+    if (m.kit)
+      return [
+        prompt,
+        { key: 'project', label: t('kits.agentProject'), choices: m.kit.projects.map((p) => p.label) },
+        agent,
+        model,
+        { key: 'kitNote', label: '', choices: [t('kits.agentWaits')] },
       ]
     // n's place (the chats layout): fixed, shown as its one choice
     if (m.place)
@@ -162,15 +172,23 @@ export function useForm(m: FormModel) {
     prompt?: string,
     place?: ChatAt,
     handoff?: HandoffTo,
+    kit?: KitAt,
   ) {
     const hosts = connectedHosts()
     const host =
-      handoff?.host ?? place?.host ?? made?.host ?? (at && hosts.includes(at.h.name) ? at.h.name : (hosts[0] ?? ''))
+      handoff?.host
+      ?? kit?.host
+      ?? place?.host
+      ?? made?.host
+      ?? (at && hosts.includes(at.h.name) ? at.h.name : (hosts[0] ?? ''))
     const ws = made ? (wsChoices(host).find((c) => c.id === made.id)?.label ?? defaultWs(host)) : defaultWs(host)
-    // a hand-off's agent: the first loadout slot its host can run, as the app's form
+    // a hand-off's or a kit's agent: the first loadout slot its host can run, as the app's form
     const slot =
-      handoff
-      && (slots?.find((s) => !unavailable(s, host, peekStatus(host), peekModels(host, s.agent, handoff.project))) ?? {
+      (handoff || kit)
+      && (slots?.find(
+        (s) =>
+          !unavailable(s, host, peekStatus(host), peekModels(host, s.agent, handoff?.project ?? kit?.projects[0]?.id)),
+      ) ?? {
         agent: 'claude',
         model: '',
       })
@@ -185,6 +203,7 @@ export function useForm(m: FormModel) {
       path: w?.repoPath ?? at?.p.path ?? '',
       ...(prompt && { prompt }),
       ...(place && { where: place.label }),
+      ...(kit && { project: kit.projects[0]!.label, kitNote: t('kits.agentWaits') }),
       ...(handoff && { planFrom: `«${handoff.h.title}»`, onHost: handoff.host, inWs: handoff.label }),
     }
     setFormRows(1)
@@ -196,10 +215,30 @@ export function useForm(m: FormModel) {
       ...(made && { ws: wsId(made.host, made.id) }),
       ...(place && { place }),
       ...(handoff && { handoff }),
+      ...(kit && { kit }),
     }
-    setPop({ ...m, focus: formFields(m).findIndex((f) => !f.choices && f.shown === undefined) })
+    const up = kit && popRef.current // the kits' list: esc goes back to it
+    setPop({ ...m, ...(up && { up }), focus: formFields(m).findIndex((f) => !f.choices && f.shown === undefined) })
+  }
+  // The kits' n: a chat that makes a kit, in a project on the source (an open one there first).
+  async function openKitForm(source: string | null) {
+    const host = kitSourceName(source),
+      was = popRef.current
+    if (source && kitProjects(source)) await loadStatus(call, source).catch(() => {}) // for the form's agent (openForm)
+    const on = popRef.current // its query and row may have moved meanwhile
+    if (on !== was && !(on?.k === 'menu' && on.kind === 'kits')) return
+    const ps = kitProjects(source, at?.h.name === source ? at.p.id : undefined)
+    if (!source || !ps) return notify(t('kits.agentOff', { host }), 'error')
+    if (!ps.length) return notify(t('kits.agentNoProject', { host }), 'error')
+    const label = (p: (typeof ps)[number]) =>
+      ps.some((x) => x !== p && x.name === p.name) ? `${p.name} ${p.path}` : p.name
+    openForm('new', undefined, undefined, undefined, undefined, {
+      host: source,
+      projects: ps.map((p) => ({ label: label(p), id: p.id })),
+    })
   }
   const handing = useRef(false) // one start at a time: a second would find the plan answered
+  const making = useRef(false) // or make the kit twice
   async function submitForm(m: FormPop, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? ''
     const agent = v('agent') as AgentKind
@@ -229,6 +268,16 @@ export function useForm(m: FormModel) {
       ;({ s, warn, edited } = await startHandoff(call, h, host, { workspace, agent, ...permission, ...chat }).finally(
         () => (handing.current = false),
       ))
+    } else if (m.kit) {
+      const to = m.kit.projects.find((p) => p.label === v('project'))
+      if (!to) throw new Error(t('tui.pickWs'))
+      if (!v('prompt')) throw new Error(t('kits.agentEmpty'))
+      if (making.current) return notify(t('kits.agentStarting'))
+      making.current = true
+      const { prompt: _, plan: __, ...chat } = opts
+      s = await startKitChat(call, m.kit.host, to.id, { agent, ...chat }, values.prompt!).finally(
+        () => (making.current = false),
+      )
     } else if (m.place)
       s = await startChat(call, m.place.host, m.place.project, m.place.at, { agent, ...permission, ...opts })
     else if (m.kind === 'import') {
@@ -262,6 +311,7 @@ export function useForm(m: FormModel) {
     const on = popRef.current,
       form = on?.k === 'menu' ? on.back : on
     if (m.handoff && (form?.k !== 'form' || form.handoff !== m.handoff)) return
+    if (m.kit && (form?.k !== 'form' || form.kit !== m.kit)) return
     setPop(null)
     setFilter(null)
     setWsPick(rowOf(v('host'), s))
@@ -269,6 +319,6 @@ export function useForm(m: FormModel) {
     focusOn('composer')
   }
 
-  return { defaultWs, formPrompt, formFields, openForm, submitForm }
+  return { defaultWs, formPrompt, formFields, openForm, openKitForm, submitForm }
 }
 export type ChatForm = ReturnType<typeof useForm>
