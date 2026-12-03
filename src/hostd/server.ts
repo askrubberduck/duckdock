@@ -81,7 +81,7 @@ import { createFactory } from './factory.ts'
 import { lockNow } from './flock.ts'
 import { gitSigning } from './git.ts'
 import { createHostOps } from './host-ops.ts'
-import { createHubMember } from './hub-member.ts'
+import { createHubMember, dropHubKeys } from './hub-member.ts'
 import { createHub } from './hub.ts'
 import { createImages } from './images.ts'
 import { createKitAgent } from './kit-agent.ts'
@@ -729,6 +729,12 @@ export async function startServer(
     },
     ask: (s, p) => send(s, { method: 'mcp.ask', params: p }),
   })
+  // sshd reads this user's own file; another hostd of theirs (a test's, a second home) leaves it alone.
+  const hubKeys = (drop: (key: string) => boolean) => {
+    const user = process.env.HOME || homedir()
+    if (home === join(user, '.duckdock'))
+      dropHubKeys(join(user, '.ssh'), drop, (s) => console.error(`duckdock hostd: ${s}`))
+  }
   const member = createHubMember<Sock>({
     get: () => db.settings('host').hub,
     set: (h) => {
@@ -739,6 +745,7 @@ export async function startServer(
     post: (s, p) => send(s, { method: 'hub.post', params: p }),
     outbox: createOutbox(db.raw),
     joined: () => settings.feedRelays() && sessions.handlesAgain(),
+    keys: hubKeys,
   })
   // A blob's bytes for a kit, the blob gone.
   const takeBlob = (token: string) => {
@@ -808,6 +815,8 @@ export async function startServer(
   settings.vault.values = vault.values
   settings.vault.strays = vault.strays
   const library = createKitLibrary({
+    marks: join(home, 'library.json'),
+    replaced: join(home, 'replaced'),
     vault: vault.dir,
     vaultFiles: () => vault.snapshot(),
     path: (t) => blobs.path(t),
@@ -1588,7 +1597,14 @@ export async function startServer(
     'secret.delete': (p) => ((r) => (factorySeen(true), r))(mcpChanged(settings.secretDelete(p), p.name)),
     'secret.list': settings.secretList,
     'hub.set': async (p) => {
+      const first = !hub.members().length // a hub already: the lines here may be the next hub's
       const r = await hub.set(p)
+      if (first && p.members.length) {
+        // it joins nobody: no other hub logs in here, nor is it the hub of this one, off line as it may be
+        hubKeys(() => true)
+        const h = db.settings('host').hub
+        if (h?.name && p.epoch > h.epoch) member.leave({ hub: h.name, epoch: p.epoch, key: '' })
+      }
       broadcast('hub', { members: hub.members().map((m) => m.name) })
       return r
     },
@@ -1737,8 +1753,11 @@ export async function startServer(
     'kit.assign': library.assign,
     'kit.remove': library.remove,
     'kit.pending': library.pending,
+    'library.state': library.state,
     'library.export': library.export,
     'library.import': library.import,
+    'library.wipe': library.wipe,
+    'library.wiped': library.wiped,
     'kit.apply': kits.apply,
     'kit.drop': kits.drop,
     'kit.status': kits.status,
@@ -1749,7 +1768,7 @@ export async function startServer(
     'kit.capture': kits.capture,
     'kit.marketplaces': markets['kit.marketplaces'],
     'kit.marketplace': markets['kit.marketplace'],
-    'vault.list': vault.list,
+    'vault.list': () => (library.notWiped(), vault.list()),
     'vault.set': vault.set,
     'vault.delete': vault.delete,
     'vault.get': vault.get,

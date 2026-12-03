@@ -1,0 +1,117 @@
+// A kit library's marks (kit-library.ts keeps them in <home>/library.json, the mock in memory): what a hub's move may do
+// to it. Each names the other library by its id, not by its host's alias alone: "local" is another computer for each
+// client. live: no pending. waits: pending is its source, move the one copy it takes (none: no copy lands). frozen:
+// pending is its target. wiped: what is here is no one's only copy, it never serves as a source till a copy lands.
+// A copy lands only where nothing is kept (holds) or where it is wiped.
+import type { z } from 'zod'
+
+import type { libraryJson } from '../kit-schema.ts'
+import { HostError, type LibraryState, type Params } from '../protocol.ts'
+
+export type Marks = z.infer<typeof libraryJson>
+
+export const stateOf = (m: Marks, holds: boolean): LibraryState => ({
+  id: m.id,
+  ...(m.pending && { pending: m.pending.host }),
+  ...(m.pending?.id && { pendingId: m.pending.id }),
+  ...(m.pending?.move && { move: m.pending.move }),
+  ...(m.frozen && { frozen: m.frozen }),
+  ...(m.wiped && { wiped: m.wiped }),
+  ...(m.wipe?.length && { wipe: m.wipe }),
+  ...(holds && { holds: true as const }),
+})
+
+// A library that is no source takes no change: the copy would undo it.
+export const notPending = ({ pending, frozen }: Marks) => {
+  if (pending && frozen) throw new Error(`the kit library moves to ${pending.host}: change it there`)
+  if (pending)
+    throw new Error(`the kit library waits for its copy from ${pending.host}; wait for it, or start again here`)
+}
+export const notWiped = (m: Marks) => {
+  if (m.wiped) throw new Error(`the vault moved to ${m.pending?.host}`)
+}
+const self = (m: Marks, id: string | undefined) => {
+  if (id !== m.id) throw new HostError('stale', 'this host holds another kit library than the one shown')
+}
+const empty = (m: Marks, holds: boolean, from: string) => {
+  if (holds && !m.wiped)
+    throw new HostError(
+      'choose',
+      `the kit library here holds kits or secrets: no copy from ${from} lands over it. Choose which one to keep, and start again on the other`,
+    )
+}
+
+// kit.pending (protocol.ts) on m; m itself: nothing to write. holds: kits or secrets are kept here.
+export function marked(m: Marks, p: Params<'kit.pending'>, holds: boolean): Marks {
+  if (p.from === null) {
+    if (m.frozen) throw new Error(`the kit library moves to ${m.pending?.host}: it cannot start again here`)
+    if (p.seen?.pending !== m.pending?.host || p.seen?.move !== m.pending?.move)
+      throw new HostError('stale', 'the kit library here changed since it was shown; look again')
+    return { id: m.id }
+  }
+  const pending = { host: p.from, ...(p.id && { id: p.id }), ...(p.move && { move: p.move }) },
+    { pending: at, frozen, ...rest } = m,
+    waits = at && !frozen
+  switch (p.op) {
+    case 'freeze':
+      self(m, p.self)
+      if (!p.id || !p.move) throw new Error('freeze needs the id of the library it moves to, and the move')
+      if (frozen && at?.move === p.move) return m
+      if (at || m.wiped) throw new Error(`the kit library here is no source: it is marked for ${at?.host}`)
+      return { ...rest, pending, frozen: true }
+    case 'unfreeze':
+      if (!frozen || m.wiped || at?.move !== p.move)
+        throw new Error(`the kit library here is not frozen for ${p.from}, or is erased`)
+      return rest
+    case 'cancel':
+      if (!waits) throw new Error('the kit library here waits for no copy: it may have landed')
+      if (at.move !== p.move) throw new HostError('stale', 'the kit library here waits for another move')
+      return { ...rest, pending: { host: p.from, ...(p.id && { id: p.id }) } }
+    case 'lift': {
+      if (!waits || at.id !== p.id || at.move !== p.move) return m
+      const { move: _, ...stopped } = at
+      return m.wiped ? { ...m, pending: stopped } : rest // a wiped one never serves as an empty source
+    }
+  }
+  if (p.from === 'local' && !p.id)
+    throw new Error('local is another computer for each client: its library id is needed')
+  if (frozen && !m.wiped)
+    throw new Error(
+      `the kit library here may hold the only copy of the secrets: it moves to ${at?.host}, and is not erased yet`,
+    )
+  if (p.move && m.wipe?.some((w) => w.move === p.move)) return m // its copy landed meanwhile
+  empty(m, holds, p.from)
+  return { ...rest, pending }
+}
+
+export const exported = (m: Marks, id: string) => {
+  self(m, id)
+  if (m.wiped) throw new Error(`the vault moved to ${m.pending?.host}: there is nothing here to copy`)
+  if (!m.frozen || !m.pending?.move)
+    throw new Error('the kit library is not frozen: an edit after the copy would be lost')
+  return { id: m.id, move: m.pending.move, wipe: m.wipe ?? [] }
+}
+// The marks once the snapshot of from is in place; m itself: it landed before, its reply was lost.
+export const imported = (m: Marks, from: ReturnType<typeof exported>, holds: boolean): Marks => {
+  if (m.wipe?.some((w) => w.move === from.move)) return m
+  const at = m.pending
+  if (!at || m.frozen || at.id !== from.id || at.move !== from.move)
+    throw new Error('the kit library here does not wait for this copy')
+  empty(m, holds, at.host)
+  const now = [...from.wipe.filter((w) => w.id !== from.id), { host: at.host, id: from.id, move: from.move }],
+    kept = (m.wipe ?? []).filter((w) => !now.some((n) => n.id === w.id)), // its own, still due
+    wipe = [...kept, ...now]
+  return { id: m.id, wipe: wipe.filter((w) => w.id !== m.id) }
+}
+export const wiped = (m: Marks, p: Params<'library.wipe'>): Marks => {
+  self(m, p.self)
+  if (!m.frozen || m.pending?.move !== p.move)
+    throw new Error('the kit library here is not frozen for it: its vault stays')
+  if (m.wiped) return m
+  const { wipe: _, ...rest } = m // moved on with the copy
+  return { ...rest, wiped: true }
+}
+export const wipedOff = (m: Marks, p: Params<'library.wiped'>): Marks => ({
+  ...m,
+  wipe: m.wipe?.filter((w) => w.id !== p.id),
+})

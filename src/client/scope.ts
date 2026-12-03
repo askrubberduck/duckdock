@@ -5,25 +5,30 @@ import { createScopeHooks } from '@askrubberduck/eddy/react'
 import { useEffect, useMemo, useRef } from 'react'
 
 import { t } from '../i18n/index.ts'
-import type {
-  AgentKind,
-  AgentOption,
-  AgentUsage,
-  ModelInfo,
-  ProjectId,
-  WorkspaceId,
-  WorkspaceTerm,
+import {
+  isKind,
+  type AgentKind,
+  type AgentOption,
+  type AgentUsage,
+  type ModelInfo,
+  type ProjectId,
+  type WorkspaceId,
+  type WorkspaceTerm,
 } from '../protocol.ts'
 import { answers, type AnswerDraft } from './answers-domain.ts'
 import { board } from './board-domain.ts'
 import { hosts, LIST_RETRY, LIST_TTL, off, type LoadKind, type ReadKind, type Reads } from './host-domain.ts'
+import { hub } from './hub-domain.ts'
 import { lists } from './lists-domain.ts'
 import { portForwards } from './port-forwards.ts'
 import { portUrl, wsPorts } from './ports.ts'
 import { scriptPorts } from './script-ports.ts'
 import { msg, type Client } from './types.ts'
 
-export const scope = createScope({ name: 'client', domains: [hosts, lists, board, scriptPorts, portForwards, answers] })
+export const scope = createScope({
+  name: 'client',
+  domains: [hosts, lists, board, scriptPorts, portForwards, answers, hub],
+})
 export const { useDomainValue } = createScopeHooks(scope)
 
 // An emit fails only on a reducer's bug; the TUI must not write to the terminal, so it is dropped.
@@ -36,6 +41,21 @@ export function useKeepAnswer(k: string, draft: () => AnswerDraft | null) {
   last.current = draft
   useEffect(() => () => void scope.emit('answers.keep', { k, draft: last.current() }).catch(report), [k])
 }
+
+// The hub's move (client/hub.ts moveHub, by go) to a host; one refused as both sides hold is kept for the Kits banner.
+export const setRefused = (to: string | null) => void scope.emit('hub.refused', to).catch(report)
+export const hubMove = async (to: string | null, go: () => Promise<unknown>) => {
+  await go().catch((e: unknown) => {
+    if (isKind(e, 'choose') && !silentSource(e)) setRefused(to ?? 'local')
+    throw e
+  })
+  setRefused(null)
+}
+// The source that did not answer, of a refusal that the human may confirm.
+export const silentSource = (e: unknown) =>
+  isKind(e, 'choose') && e instanceof Error && 'host' in e && typeof e.host === 'string' ? e.host : null
+export const silentAsk = (from: string, to: string | null) =>
+  t(from === 'unknown' ? 'hub.unknownAsk' : 'hub.silentAsk', { from, to: to ?? 'local' })
 
 // Each of names' entries while on, watching their kind's load for as long as it renders; off: none.
 export function useHostsLoad(names: string[], kind: LoadKind, on = true) {

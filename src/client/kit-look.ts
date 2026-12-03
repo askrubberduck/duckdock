@@ -12,9 +12,11 @@ import {
   type KitTool,
   type KitTools,
   type LibraryKit,
+  type LibraryState,
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
+import type { Stuck } from './kit-sync.ts'
 import type { Role } from './look.ts'
 import { dockHub, state, timer } from './store.ts'
 import type { HostState } from './types.ts'
@@ -23,6 +25,36 @@ import type { HostState } from './types.ts'
 // that none here has shown yet (its connect still to come): no library to read or place from till it shows.
 export const kitSource = (hosts: Pick<HostState, 'name' | 'hub' | 'member'>[] = state.hosts): string | null =>
   dockHub(hosts) ?? (hosts.some((h) => h.member?.name) ? null : 'local')
+
+// The banner over the kits while a hub's move is not done, or two libraries keep one from starting; '': none. fresh:
+// the hosts Start again is offered on (hostd refuses it on a library that moves away).
+export const moveBanner = (
+  lib: LibraryState | null | undefined,
+  src: string,
+  { stuck, other }: { stuck: Stuck | null; other: string | null },
+): { text: string; fresh: string[] } => {
+  if (!lib?.pending) {
+    if (stuck) return { text: t('kits.stuck', { from: stuck.host, to: stuck.to }), fresh: [] }
+    return other ? { text: t('kits.other', { host: src, other }), fresh: [other, src] } : { text: '', fresh: [] }
+  }
+  const at = { from: lib.pending, to: src }
+  if (!lib.frozen) return { text: t(lib.move ? 'kits.pending' : 'kits.stopped', at), fresh: [src] }
+  return { text: t(lib.wiped ? 'kits.wiped' : 'kits.frozen', { from: src, to: lib.pending }), fresh: [] }
+}
+
+// Start again's confirm on host: the text, and the marks it was shown for (hostd refuses it once they changed). Only the
+// source's own takes kits and secrets off the hosts.
+export const freshAsk = (lib: LibraryState | null | undefined, src: string, host: string) => {
+  const p = host === src ? lib?.pending : undefined,
+    move = p && lib?.move
+  return {
+    host,
+    text: p
+      ? t('kits.freshAsk', { from: p, host })
+      : t(host === src ? 'kits.eraseSourceAsk' : 'kits.eraseAsk', { host }),
+    seen: { ...(p && { pending: p }), ...(move && { move }) },
+  }
+}
 
 // A kit's name as its file's (KIT_NAME in src/kit-schema.ts): Cyrillic spelled in Latin, the rest lower case, runs of
 // anything else one -. '': nothing of it left.

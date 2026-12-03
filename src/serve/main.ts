@@ -552,7 +552,7 @@ export async function main() {
         return { members: await checkMembers(membersOf(client.hosts(), m.hub)) }
       case 'hub.set':
         if (m.hub !== null) known(client, m.hub)
-        await moveHub((h, method, p) => client.call(h, method, p), client.hosts(), m.hub)
+        await moveHub((h, method, p) => client.call(h, method, p), client.hosts(), m.hub, m.own)
         return {}
       case 'devices.pair':
         return remotePanel.pair(m.name)

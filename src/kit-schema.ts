@@ -118,9 +118,28 @@ export const kitManifest = z.strictObject(
   TABLE,
 )
 export type KitManifest = z.infer<typeof kitManifest>
-// A library's snapshot (library.export, library.import): its files by name, base64; kits.json among them.
+const host = rule<string>('a host name', isStr)
+const id = rule<string>('a library id', isStr)
+const move = rule<string>('a move id', isStr)
+const wipes = z.array(z.strictObject({ host, id, move }, TABLE), { error: 'a list of libraries' })
+// <home>/library.json: the library's own id, made once, and its marks (hostd/library-marks.ts).
+export const libraryJson = z.strictObject(
+  {
+    id,
+    // the source it waits for, or with frozen the target it moves to. No id: a source off line, bound on first sight.
+    // move: the move's, the one copy that may land; none: a stopped move, or a source not known
+    pending: z.strictObject({ host, id: id.optional(), move: move.optional() }, TABLE).optional(),
+    frozen: z.literal(true).optional(),
+    wiped: z.literal(true).optional(),
+    wipe: wipes.optional(), // the sources before it still to be erased, and the move each was frozen for
+  },
+  TABLE,
+)
+// A library's snapshot (library.export, library.import): its files by name, base64; kits.json among them. move: whose
+// it is and of which move.
 export const librarySnapshot = z.strictObject(
   {
+    move: z.strictObject({ id, move, wipe: wipes }, TABLE),
     files: z.record(
       rule<string>('a library file', (k) => isStr(k) && LIBRARY_FILE.test(k)),
       rule<string>('base64', isStr),
@@ -179,8 +198,6 @@ export const kitsJson = z.strictObject(
       }),
       TABLE,
     ),
-    // the host whose library this one waits for (a hub's move): till its copy lands, no kit is dropped anywhere
-    pending: rule<string>('a host name', isStr).optional(),
     // the kits that are one host's own (Prepare server's setup kit, not saved for others): no picker offers them
     own: z.array(kitName).optional(),
     // each kit's approved execs (the human's kit.approve): a version with one of them goes to the hosts

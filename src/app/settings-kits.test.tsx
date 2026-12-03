@@ -58,6 +58,7 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
     call: async (host: string, m: string, p: unknown) => {
       if (m === 'kit.list') return { dir: '/u/.duckdock/kits', kits: [kit] }
       if (m === 'kit.status') return { kits: host === 'vps' ? [onVps] : [] }
+      if (m === 'library.state') return { id: host }
       sent.push([host, m, p])
       return {}
     },
@@ -182,6 +183,7 @@ test('Kits: a question opens its host row; Yes sends its answer', async () => {
     call: async (host: string, m: string, p: unknown) => {
       if (m === 'kit.list') return { dir: '/k', kits: [kit] }
       if (m === 'kit.status') return { kits: host === 'ask-box' ? [asks] : [] }
+      if (m === 'library.state') return { id: host }
       sent.push([host, m, p])
       return {}
     },
@@ -395,6 +397,7 @@ test('Kits: Place on adds a host; Remove from… asks, then drops it', async () 
     call: async (host: string, m: string, p: unknown) => {
       if (m === 'kit.list') return { dir: '/k', kits: [some] }
       if (m === 'kit.status') return { kits: [] }
+      if (m === 'library.state') return { id: host }
       sent.push([host, m, p])
       return {}
     },

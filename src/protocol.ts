@@ -3250,7 +3250,8 @@ interface Methods {
   // its epoch. leave: a new epoch with no hub (hubLeaves), sent by a hub.set without the member, at once or, off line,
   // once it is back. A member with a hub takes no intake itself: the hub places its tickets (factory.enqueue with hub),
   // and every put of a tracker key asks the hub's claim first (hub.ask); no hub connected, or none answering in
-  // HUB_ASK_MS, refuses it with kind hub.
+  // HUB_ASK_MS, refuses it with kind hub. key: the hub's public key. A join of another hub or epoch takes the other
+  // hubs' lines out of the member's authorized_keys; a leave takes its own hub's alone: the next hub's is there already.
   'hub.join': [ParamsOf['hub.join'], {}]
   'hub.leave': [ParamsOf['hub.leave'], {}]
   'hub.answer': [ParamsOf['hub.answer'], {}]
@@ -3578,7 +3579,7 @@ interface Methods {
   // Each change sends kits {library: true}. Nothing here approves anything.
   // pending: the library moves here from that host (a hub's move, client/kit-sync.ts copyLibrary): till its copy
   // lands, kit-sync drops nothing anywhere.
-  'kit.list': [ParamsOf['kit.list'], { dir: string; kits: LibraryKit[]; pending?: string }]
+  'kit.list': [ParamsOf['kit.list'], { dir: string; kits: LibraryKit[] } & LibraryState]
   // get: the ready version (current: the folder's, to edit it; export: the folder's to give away, refused when
   // something in it looks like a key). review: what the folder's version may run, against
   // the ready one; to.exec: what approve takes, the whole version for one an agent made. approve: the folder's version's
@@ -3615,12 +3616,20 @@ interface Methods {
   'kit.agent_save': [ParamsOf['kit.agent_save'], LibraryKit]
   'kit.assign': [ParamsOf['kit.assign'], {}]
   'kit.remove': [ParamsOf['kit.remove'], {}]
-  // A hub's move (client/hub.ts moveHub): pending marks this library as waiting for from's (null: none, the human's
-  // fresh start); export: the whole library as a blob (its kits, their ready versions, kits.json); import: one in
-  // place of this one, its pending gone.
+  // A hub's move (client/hub.ts moveHub, kit-sync.ts moveLibrary), so that the vault is always whole in one place. The
+  // rules: hostd/library-marks.ts. pending: this library waits for from's copy of that move (null: the human's fresh start,
+  // its kits and vault erased; refused on a frozen one, and kind stale when its marks are not the ones seen). Ops: freeze, on the old source: it moves to from; unfreeze: it
+  // serves again; cancel: it waits no more, yet stays no source; lift: its wait undone. state: its id and marks. export:
+  // the whole library of a frozen one as a blob (its kits, their ready versions, kits.json, the vault). import: into
+  // the one that waits for that very move; done already: nothing. Kind choose, pending and import: kits or secrets are
+  // kept here, no copy lands over them. wipe: a frozen one's vault erased once its copy landed, its mark kept.
+  // wiped: that library's wipe is done (the new source's wipe list).
   'kit.pending': [ParamsOf['kit.pending'], {}]
+  'library.state': [ParamsOf['library.state'], LibraryState]
   'library.export': [ParamsOf['library.export'], BlobInfo]
   'library.import': [ParamsOf['library.import'], {}]
+  'library.wipe': [ParamsOf['library.wipe'], {}]
+  'library.wiped': [ParamsOf['library.wiped'], {}]
   // A host's kits (hostd/kits.ts), one call at a time. apply: the kit in a blob, checked against version and exec, put in
   // place: a file of the kit's is written, one that left it removed if unchanged; a file not the kit's, edited, or
   // another kit's is left as it is (a conflict). A retry of the same version does nothing new. drop: its files
@@ -3995,6 +4004,9 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'vault.drop',
   'library.export',
   'library.import',
+  'library.wipe',
+  'library.wiped',
+  'kit.pending', // its fresh start erases a vault too
   'archive.write',
   'archive.restore',
   'archive.restoreTo',
@@ -4123,6 +4135,8 @@ export type RpcResponse = {
 // unknown: a write was sent and no answer came (a silent or closed peer): it may have run or not, so it is not sent
 // to another; the same call asked again gets that one's late answer, if any. A ONCE call's retry gets it too when its
 // first run was cut before its end (hostd/once.ts).
+// choose: a library's move to a host that holds kits or secrets: its source does too (the human starts again on one),
+// or does not answer (host names it, or 'unknown'; the human confirms).
 // done: a ONCE call's retry whose first run ended past ONCE_MS, its row still kept: it ran, its result is gone; nothing
 // runs.
 export type ErrorKind =
@@ -4138,6 +4152,7 @@ export type ErrorKind =
   | 'started'
   | 'unknown'
   | 'done'
+  | 'choose'
   // the state the call was made on changed since it was shown (settings.approveOrigin's origin; a plan's hand-off whose
   // plan no longer waits, or whose chat is not the one its hand-off made: handOffOk)
   | 'stale'
@@ -4149,7 +4164,8 @@ export type ErrorKind =
   | 'gh'
   // a private channel refused it: a judge called in, a tag of a chat not in it, the human posting uncalled
   | 'channel'
-// host: kind claimed's holder (the wire carries it).
+// host: kind claimed's holder; kind choose's source that does not answer (moveHub's own goes on), none: both hold
+// (the wire carries it).
 export class HostError extends Error {
   kind: ErrorKind
   host?: string
@@ -4169,6 +4185,22 @@ export const hubJoins = (h: HubEpoch | undefined, p: { hub: string; epoch: numbe
   p.epoch > (h?.epoch ?? 0) || (p.epoch === (h?.epoch ?? 0) && (!h?.name || h.name === p.hub))
 export const hubLeaves = (h: HubEpoch | undefined, p: { hub: string; epoch: number }) =>
   p.epoch > (h?.epoch ?? 0) || (!!h?.name && h.name === p.hub && p.epoch >= h.epoch)
+// A kit library's id and marks (hostd/library-marks.ts): pending, the host it waits for, or with frozen the one it moves
+// to; pendingId, that library's id (none: a source off line, or 'unknown'). move: the move's id; a library that waits
+// without one takes no copy. wiped: its vault is erased. wipe: the sources before it still to be erased, each with the
+// move it was frozen for. holds: kits or secrets are kept here.
+export type LibraryState = {
+  id: string
+  pending?: string
+  pendingId?: string
+  frozen?: true
+  move?: string
+  wiped?: true
+  wipe?: { host: string; id: string; move: string }[]
+  holds?: true
+}
+// A hub's public key, as its members' authorized_keys name it.
+export const HUB_KEY = /^ssh-ed25519 [A-Za-z0-9+/]+=* duckdock-hub$/
 export const HUB_ASK_MS = 30_000 // a member's hub.ask unanswered this long: its put refused, kind hub
 export const isKind = (e: unknown, kind: ErrorKind) => e instanceof Error && 'kind' in e && e.kind === kind
 // A JSON-RPC reply's error as each transport rejects with it.

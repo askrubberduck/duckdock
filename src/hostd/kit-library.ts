@@ -3,6 +3,7 @@
 // the version hosts get. A version whose exec is '' or approved goes there at once; another waits for kit.approve.
 // A file is read once per change (mtime, size); one that does not read as a kit is listed by none. Only kit.approve
 // approves: put (an import, a pack) never does. A version an agent made (save) waits for it even if it runs nothing.
+import { randomUUID } from 'node:crypto'
 import {
   closeSync,
   existsSync,
@@ -19,7 +20,7 @@ import {
 import { dirname, join } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
-import { KIT_NAME, kitsJson, librarySnapshot, vaultJson, vaultSecrets } from '../kit-schema.ts'
+import { KIT_NAME, kitsJson, libraryJson, librarySnapshot, vaultJson, vaultSecrets } from '../kit-schema.ts'
 import {
   editKit,
   encodeKit,
@@ -45,17 +46,20 @@ import {
   type Params,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import * as rules from './library-marks.ts'
+import type { Marks } from './library-marks.ts'
 
 type Assign = {
   hosts: Record<string, KitHosts>
   approved?: Record<string, string[]>
   held?: Record<string, string[]>
-  pending?: string
   own?: string[]
 }
 
 export function createKitLibrary(o: {
   dir: () => string
+  marks: string // <home>/library.json
+  replaced: string // <home>/replaced: what an import took the place of (vault.ts hidden keeps it out of the archive)
   vault: string // the vault's dir (hostd/vault.ts): it moves with the library
   vaultFiles: () => string[] // its files a snapshot carries, under that dir
   secrets: () => string[] // the values a key scan looks for: this host's secrets and the vault's
@@ -130,10 +134,50 @@ export function createKitLibrary(o: {
     return kit
   }
   const kitAt = (name: string) => readAt(name, file(name))
-  // A library waiting for its copy takes no change: the copy would undo it.
-  const notPending = () => {
-    const from = readAssign().pending
-    if (from) throw new Error(`the kit library waits for its copy from ${from}; wait for it, or start again here`)
+  // Its id and marks: in hostd's home, so another kits.dir keeps them.
+  const readMarks = (): Marks => {
+    let text: string
+    try {
+      text = readFileSync(o.marks, 'utf8')
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+      const made = { id: randomUUID() }
+      writeMarks(made)
+      return made
+    }
+    let j: unknown
+    try {
+      j = JSON.parse(text)
+    } catch {
+      throw new Error(`${o.marks} is not valid JSON; fix it`)
+    }
+    return parse(libraryJson, j, o.marks)
+  }
+  const writeMarks = (m: Marks) => writeAtomic(o.marks, Buffer.from(JSON.stringify(m, null, 2) + '\n'))
+  const notPending = () => rules.notPending(readMarks())
+  // Its values, index and files; the folder stays (it may be a link).
+  const eraseVault = () => {
+    if (existsSync(o.vault)) for (const f of readdirSync(o.vault)) rmSync(join(o.vault, f), { recursive: true })
+    mkdirSync(join(o.vault, 'files'), { recursive: true, mode: 0o700 })
+  }
+  // Kits or secrets are kept here; not made by the look (kit-agent.ts here). One that does not read counts.
+  const holds = () => {
+    try {
+      const ls = (d: string) => (existsSync(d) ? readdirSync(d) : [])
+      const json = (f: string): unknown => JSON.parse(readFileSync(join(o.vault, f), 'utf8'))
+      return (
+        ls(o.dir())
+          .concat(ls(join(o.dir(), '.approved')))
+          .some((f) => f.endsWith('.ddkit'))
+        || ls(join(o.vault, 'files')).some((f) => !f.endsWith('.tmp'))
+        || (existsSync(join(o.vault, 'vault.json'))
+          && parse(vaultJson, json('vault.json'), 'vault.json').entries.length > 0)
+        || (existsSync(join(o.vault, 'secrets.json'))
+          && Object.keys(parse(vaultSecrets, json('secrets.json'), 'secrets.json')).length > 0)
+      )
+    } catch {
+      return true
+    }
   }
   const readyAt = (name: string) => readAt(name, ready(name))
   // A version an agent made, or one made from it: held till the human approves that very version (approve takes it out).
@@ -233,19 +277,32 @@ export function createKitLibrary(o: {
         .map((n) => [n, kitAt(n)] as const)
         .filter(([n, k]) => k || a.hosts[n]) // a broken file on no host: not a kit of the library
         .map(([n, k]) => (tryPromote(n, a), view(n, k, a)))
-      return { dir: dir(), kits, ...(a.pending && { pending: a.pending }) }
+      return {
+        dir: dir(),
+        kits,
+        ...rules.stateOf(readMarks(), holds()),
+      }
     },
+    // A wiped vault reads as empty: kit-sync, half way through a pass, would take every entry off its hosts.
+    notWiped: () => rules.notWiped(readMarks()),
+    state: () => rules.stateOf(readMarks(), holds()),
     // from null: the copy given up, the library started again empty (kit-sync then takes its kits off the hosts).
     pending: (p: Params<'kit.pending'>) => {
+      const was = readMarks(),
+        now = rules.marked(was, p, holds())
+      if (now === was) return {}
       if (p.from === null) {
+        eraseVault()
         for (const n of names()) rmSync(file(n), { force: true })
         rmSync(join(dir(), '.approved'), { recursive: true, force: true })
         writeAssign({ hosts: {} })
-      } else writeAssign({ ...readAssign(), pending: p.from })
+      }
+      writeMarks(now)
       o.changed()
       return {}
     },
-    export: () => {
+    export: (p: Params<'library.export'>) => {
+      const move = rules.exported(readMarks(), p.self)
       const files: Record<string, string> = {}
       const at = (rel: string) => (files[rel] = readFileSync(join(dir(), rel)).toString('base64'))
       if (existsSync(join(dir(), 'kits.json'))) at('kits.json')
@@ -254,7 +311,7 @@ export function createKitLibrary(o: {
       for (const n of names()) if (readyAt(n)) at(`.approved/${n}.ddkit`)
       const v = (rel: string) => (files[`vault/${rel}`] = readFileSync(join(o.vault, rel)).toString('base64'))
       for (const f of o.vaultFiles()) if (existsSync(join(o.vault, f))) v(f)
-      return o.info(o.hold(Buffer.from(JSON.stringify({ files }))))
+      return o.info(o.hold(Buffer.from(JSON.stringify({ move, files }))))
     },
     // Each file checked first (a kit by readKit, kits.json by its schema), then this library replaced by it whole.
     import: (p: Params<'library.import'>) => {
@@ -265,6 +322,9 @@ export function createKitLibrary(o: {
         throw new Error('not a library snapshot')
       }
       const snap = parse(librarySnapshot, j, 'library')
+      const was = readMarks(),
+        now = rules.imported(was, snap.move, holds())
+      if (now === was) return {}
       const all = Object.entries(snap.files).map(([f, b]) => [f, Buffer.from(b, 'base64')] as const)
       const json = all.find(([f]) => f === 'kits.json')?.[1]
       const kitFiles = all.filter(([f]) => f !== 'kits.json' && !f.startsWith('vault/'))
@@ -281,6 +341,13 @@ export function createKitLibrary(o: {
         // a ready version is one that runs nothing or one the snapshot's approvals name
         if (f.startsWith('.approved/') && !ok(a, k)) throw new Error(`${f} runs what the library never approved`)
       }
+      // an old copy of its own, or put here by hand since the wipe: kept, as vault.ts keeps a host's own file
+      for (const n of names()) {
+        const b = readFileSync(file(n))
+        if (!kitFiles.some(([f, x]) => f === `${n}.ddkit` && x.equals(b)))
+          writeAtomic(join(o.replaced, `${Date.now()}-${n}.ddkit`), b)
+      }
+      writeMarks({ ...was, wiped: true }) // a cut import may land again over its own half
       for (const n of names()) rmSync(file(n), { force: true })
       rmSync(join(dir(), '.approved'), { recursive: true, force: true })
       mkdirSync(join(dir(), '.approved'), { recursive: true, mode: 0o700 })
@@ -288,11 +355,22 @@ export function createKitLibrary(o: {
       rmSync(o.vault, { recursive: true, force: true })
       mkdirSync(join(o.vault, 'files'), { recursive: true, mode: 0o700 })
       for (const [f, b] of vaultFiles) writeAtomic(join(o.vault, f.slice('vault/'.length)), b)
-      delete a.pending
-      writeAssign(a) // last: a cut import leaves the pending mark
+      writeAssign(a)
+      writeMarks(now) // last: a cut import leaves the pending mark
       o.changed()
       return {}
     },
+    // The old source once its copy landed. The mark first: cut between, an empty vault is never exported.
+    wipe: (p: Params<'library.wipe'>) => {
+      const was = readMarks(),
+        now = rules.wiped(was, p)
+      if (now !== was) writeMarks(now)
+      // again on a frozen one: a crash between the two left the values
+      if (now.frozen) eraseVault()
+      if (now !== was) o.changed()
+      return {}
+    },
+    wiped: (p: Params<'library.wiped'>) => (writeMarks(rules.wipedOff(readMarks(), p)), {}),
     get: (p: Params<'kit.get'>) => {
       const cur = p.current || p.export
       const path = cur ? file(p.name) : ready(p.name)

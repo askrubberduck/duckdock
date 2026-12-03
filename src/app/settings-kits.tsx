@@ -8,6 +8,7 @@ import { type ReactNode, useRef, useState } from 'react'
 
 import { kitProjects } from '../client/kit-chat.ts'
 import {
+  freshAsk,
   kitAsk,
   kitHostLook,
   kitRole,
@@ -15,12 +16,14 @@ import {
   kitRow,
   kitScriptLook,
   kitSource,
+  moveBanner,
   kitToolLook,
   kitToolSplit,
   kitToolsLine,
   kitWord,
 } from '../client/kit-look.ts'
 import { kitActs, useKitLog, useKitReads } from '../client/kit-reads.ts'
+import type { Stuck } from '../client/kit-sync.ts'
 import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type HostKit, type KitConflict, kitOn, type KitTool, type LibraryKit, type Session } from '../protocol.ts'
@@ -29,6 +32,7 @@ import { KitAsk } from './kit-ask.tsx'
 import { KitChat } from './kit-chat.tsx'
 import { exportKit, KitEdit, KitImport } from './kit-new.tsx'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
+import { isRemote } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
@@ -54,8 +58,9 @@ export function KitsPage({
 }) {
   const [ask, setAsk] = useState<string | null>(null) // the kit whose approval is open
   const [log, setLog] = useState<{ host: string; name: string } | null>(null)
-  const [fresh, setFresh] = useState(false) // the fresh start's confirm open
-  const { lib, libErr, have } = useKitReads(client, true)
+  const [fresh, setFresh] = useState<ReturnType<typeof freshAsk> | null>(null) // its confirm open
+  const { lib, libErr, have, moves } = useKitReads(client, true)
+  const [stop, setStop] = useState<Stuck | null>(null) // Stop the move's confirm open
   const acts = kitActs(client.call)
   const [open, setOpen] = useState<string | null>(null)
   // A kit's open host row, by kit; till the human picks one, its first host with a conflict.
@@ -65,6 +70,8 @@ export function KitsPage({
   const s = useSave()
   const file = useRef<HTMLInputElement>(null)
   const src = kitSource() ?? '' // '': not known yet (a hub out of view)
+  const banner = moveBanner(lib, src, moves),
+    stuck = isRemote ? null : moves.stuck // not a phone's to settle (REMOTE_DENIED)
   const loadLib = acts.reread
   // a .ddkit read here, then the import dialog (KitImport) puts it
   const importKit = async (f: File) =>
@@ -105,13 +112,22 @@ export function KitsPage({
         </section>
       )}
       <Err e={libErr && t('kits.sourceOff', { host: src, error: libErr })} />
-      {lib?.pending && (
+      {banner.text && (
         <div
           className="banner warn"
           role="status"
         >
-          <span className="grow">{t('kits.pending', { from: lib.pending, to: src })}</span>
-          <button onClick={() => setFresh(true)}>{t('kits.fresh', { host: src })}</button>
+          <span className="grow">{banner.text}</span>
+          {stuck && <button onClick={() => setStop(stuck)}>{t('kits.stop')}</button>}
+          {!isRemote
+            && banner.fresh.map((h) => (
+              <button
+                key={h}
+                onClick={() => setFresh(freshAsk(lib, src, h))}
+              >
+                {t('kits.fresh', { host: h })}
+              </button>
+            ))}
         </div>
       )}
       <Sec
@@ -521,12 +537,20 @@ export function KitsPage({
           {...settings}
         />
       )}
+      {stop && (
+        <ConfirmDialog
+          text={t(stop.dead ? 'kits.stopAskDead' : 'kits.stopAsk', { from: stop.host, to: stop.to })}
+          label={t('kits.stop')}
+          close={() => setStop(null)}
+          act={() => s.go(() => acts.stop(stop))}
+        />
+      )}
       {fresh && (
         <ConfirmDialog
-          text={t('kits.freshAsk', { from: lib?.pending ?? '', host: src })}
-          label={t('kits.fresh', { host: src })}
-          close={() => setFresh(false)}
-          act={() => s.go(() => acts.fresh())}
+          text={fresh.text}
+          label={t('kits.fresh', { host: fresh.host })}
+          close={() => setFresh(null)}
+          act={() => s.go(() => acts.fresh(fresh.host, fresh.seen))}
         />
       )}
       {unplace && (

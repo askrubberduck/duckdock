@@ -62,13 +62,10 @@ import {
 } from './wire.ts'
 
 const refused = (what: string) => new Refused(what)
-// Kit sync's routes on a method the app calls too: kit.pending with a source (a hub move's; the app's fresh start sends
-// null), a secret placed or taken off from the vault.
+// Kit sync's route on a method the app calls too: a secret placed or taken off from the vault.
 const routed = (method: string, p: unknown) => {
   const from = (p as { from?: unknown } | null)?.from
-  return method === 'kit.pending'
-    ? from !== null
-    : (method === 'secret.set' || method === 'secret.delete') && from === 'vault'
+  return (method === 'secret.set' || method === 'secret.delete') && from === 'vault'
 }
 
 // The built web app: the binary's embedded pack (scripts/app-pack.ts), else dist/app on disk (from source).

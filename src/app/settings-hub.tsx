@@ -4,13 +4,14 @@
 import { useEffect, useState } from 'react'
 
 import { fmtTime } from '../client/look.ts'
-import { readSettings, useHostLoad } from '../client/scope.ts'
+import { hubMove, readSettings, silentAsk, silentSource, useHostLoad } from '../client/scope.ts'
 import { dockHub, state } from '../client/store.ts'
 import { downText } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { Err, Mark, Row, Sec, useLoad, useSave, type WsClient } from './settings-kit.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
+import { ConfirmDialog } from './ui/ui.tsx'
 
 export function HubPage({
   api,
@@ -43,7 +44,15 @@ export function HubPage({
       connected: false,
       error: undefined as string | undefined,
     }))
-  const go = (to: string | null) => void s.go(() => api.set(to))
+  const [silent, setSilent] = useState<{ from: string; to: string | null } | null>(null) // asked before the move
+  const go = (to: string | null, own = false) =>
+    void s.go(() =>
+      hubMove(to, () => api.set(to, own)).catch((e) => {
+        const from = silentSource(e)
+        if (from) setSilent({ from, to })
+        throw e
+      }),
+    )
   const choices = [null, ...state.hosts.map((h) => h.name)]
   const on = members.filter((m) => m.connected).length
   const set = !!hub && pick === hub && !changing // the hub as it is: its name, Change… and Stop hub
@@ -88,6 +97,14 @@ export function HubPage({
         )}
       </Row>
       <Err e={s.err} />
+      {silent && (
+        <ConfirmDialog
+          text={silentAsk(silent.from, silent.to)}
+          label={t('hub.ownGo')}
+          close={() => setSilent(null)}
+          act={() => go(silent.to, true)}
+        />
+      )}
       {pick === null && hub && (
         <div>
           <button

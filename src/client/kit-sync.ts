@@ -5,7 +5,7 @@
 // and the library's start a host's run; one run a host at a time, one asked meanwhile runs after it. A kit goes in its
 // ready version (one that runs nothing, or approved); without one it waits for the approval. A kit whose file is gone
 // stays where it is, and while the library waits for another's (pending) nothing is dropped anywhere.
-import { isKind, kitOn, type Method, type Params, type Result } from '../protocol.ts'
+import { HostError, isKind, kitOn, type Method, type Params, type Result } from '../protocol.ts'
 import { kitSource } from './kit-look.ts'
 import { relay } from './move.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
@@ -112,15 +112,95 @@ export function kitSync(o: {
   return { sync, all: () => o.targets().forEach(sync), connected: (host: string) => void skip.delete(host) }
 }
 
-// The library's copy from one source to another (a hub's move): its snapshot, relayed, in place of the new one's.
-export async function copyLibrary(call: Call, from: string, to: string) {
-  const b = await call(from, 'library.export', {})
-  const moved = await relay(call, from, to, b, 'kit library', () => {})
-  await call(to, 'library.import', { token: moved.token })
+const stateAt = (call: Call, host: string) => call(host, 'library.state', {})
+
+const scan = (call: Call, hosts: string[]) =>
+  Promise.all(hosts.map(async (h) => ({ h, s: await stateAt(call, h).catch(() => null) })))
+
+// The library from its old source to the new one (a hub's move, run again till it holds): the old one frozen, its
+// snapshot relayed in place of the new one's, then its vault erased. Two clients may run it at once, and from may be
+// another computer for each ("local"): the libraries' ids and the move's decide, here and in hostd (library-marks.ts).
+// One that waits for a source it names by id, frozen for this move no more: the move was stopped, and stays stopped.
+export async function moveLibrary(call: Call, from: string, to: string) {
+  const t = await stateAt(call, to),
+    f = await stateAt(call, from),
+    waits = t.pending && !t.frozen
+  if (t.id === f.id) {
+    // one machine under two names: its library is here already
+    if (waits)
+      await call(to, 'kit.pending', {
+        from: t.pending!,
+        ...(t.pendingId && { id: t.pendingId }),
+        ...(t.move && { move: t.move }),
+        op: 'lift',
+      })
+    return
+  }
+  if (waits && t.move) {
+    if (t.pendingId ? t.pendingId !== f.id : t.pending !== from || from === 'local') return
+    if (t.pendingId && !(f.frozen && f.move === t.move))
+      return void (await call(to, 'kit.pending', { from, id: f.id, move: t.move, op: 'cancel' }))
+    if (!t.pendingId) {
+      // frozen first: another client takes one named and not frozen for a stopped move
+      await call(from, 'kit.pending', { from: to, id: t.id, move: t.move, self: f.id, op: 'freeze' })
+      await call(to, 'kit.pending', { from, id: f.id, move: t.move })
+    }
+    const b = await call(from, 'library.export', { self: f.id })
+    const moved = await relay(call, from, to, b, 'kit library', () => {})
+    await call(to, 'library.import', { token: moved.token })
+  }
+  const w = (await stateAt(call, to)).wipe?.find((x) => x.id === f.id)
+  if (w) await wipeOld(call, to, { ...w, host: from })
+}
+// An old source's vault erased, off the source's list once it is. One opened again (Stop the move) keeps its own, and
+// leaves the list too. Another library under its name: left on the list.
+export async function wipeOld(call: Call, source: string, w: { host: string; id: string; move: string }) {
+  const s = await stateAt(call, w.host)
+  if (s.id !== w.id) return
+  if (s.frozen && s.move === w.move) await call(w.host, 'library.wipe', { self: w.id, move: w.move })
+  await call(source, 'library.wiped', { id: w.id })
+}
+
+// What the human may have to settle, src the source as this client sees it ('': not known). stuck: a frozen library
+// whose copy did not land as far as the hosts here say: what Stop the move opens again (dead: its target does not
+// answer). other: refused, the host a move was refused to as both hold (hub-domain.ts), while both still do; settled:
+// they answer and do not.
+export type Stuck = { host: string; id: string; to: string; toId: string; move: string; dead: boolean }
+export async function stuckLibrary(call: Call, hosts: string[], src: string, refused: string | null) {
+  const states = await scan(call, hosts)
+  let stuck: Stuck | null = null
+  for (const { h, s } of states) {
+    if (stuck || !s?.frozen || s.wiped || !s.pending || !s.pendingId || !s.move) continue
+    if (states.some((x) => x.s?.wipe?.some((w) => w.move === s.move))) continue // landed: its wipe is due
+    const dead = !states.some((x) => x.s?.id === s.pendingId)
+    stuck = { host: h, id: s.id, to: s.pending, toId: s.pendingId, move: s.move, dead }
+  }
+  const at = states.find((x) => x.h === src)?.s
+  const to = states.find((x) => x.h === refused)?.s
+  const both = !!at?.holds && !at.pending && !!to?.holds && !to.pending && to.id !== at.id
+  return { stuck, other: both ? refused : null, settled: !!at && !!to && !both }
+}
+// Its waiting target first: a late import there is refused. One that does not answer: only as the human confirmed (x.dead).
+export async function unfreeze(call: Call, hosts: string[], src: string, x: Stuck) {
+  const states = await scan(call, hosts)
+  const t = states.find((y) => y.s?.id === x.toId)
+  if (!t && !x.dead) throw new HostError('stale', `${x.to} does not answer now; look again`)
+  if (states.some((y) => y.s?.wipe?.some((w) => w.move === x.move)))
+    throw new Error(`the copy is on ${x.to} already: the move is done`)
+  for (const y of states)
+    if (y.s?.pending && !y.s.frozen && (y === t || y.h === src))
+      await call(y.h, 'kit.pending', {
+        from: x.host,
+        id: x.id,
+        ...(y.s.move && { move: y.s.move }),
+        op: 'cancel',
+      })
+  await call(x.host, 'kit.pending', { from: x.to, move: x.move, op: 'unfreeze' })
 }
 
 // The Mac's route: every connected host but the hub and its members (the hub places their kits), from the source.
-// A library that waits for another's (pending) gets its copy once that host is connected.
+// A library that waits for another's (pending) gets its copy once that host is connected, and an old source still to be
+// wiped is wiped then.
 export function kitSyncClient(o: { client: Client; log: (s: string) => void }) {
   const c = o.client
   const src = () => {
@@ -138,19 +218,34 @@ export function kitSyncClient(o: { client: Client; log: (s: string) => void }) {
     source: src,
     log: o.log,
   })
-  let copying = false
-  const pending = async () => {
+  const call: Call = (h, m, p) => c.call(h, m, p)
+  const on = (name: string) => !!c.hosts().find((h) => h.name === name)?.connected
+  const moves = async () => {
     const to = src()
-    if (!to || copying) return
-    const from = (await c.call(to, 'kit.list', {}).catch(() => null))?.pending
-    if (!from || !c.hosts().find((h) => h.name === from)?.connected) return
-    copying = true
-    await copyLibrary((h, m, p) => c.call(h, m, p), from, to)
-      .then(
-        () => o.log(`kit library copied from ${from} to ${to}`),
-        (e: Error) => o.log(`kit library from ${from}: ${e.message}`),
-      )
-      .finally(() => (copying = false))
+    if (!to) return
+    const lib = await stateAt(call, to)
+    const from = lib.pending
+    if (lib.frozen) return // it moves from here: the new source's side goes on with it
+    if (from)
+      return !on(from)
+        ? undefined
+        : moveLibrary(call, from, to).then(
+            () => {},
+            (e: Error) => o.log(`kit library from ${from}: ${e.message}`),
+          )
+    for (const h of lib.wipe ?? [])
+      if (on(h.host)) await wipeOld(call, to, h).catch((e: Error) => o.log(`vault of ${h.host}: ${e.message}`))
+  }
+  let moving = false,
+    again = false // a host came up meanwhile
+  const pending = async () => {
+    if (moving) return void (again = true)
+    moving = true
+    do {
+      again = false
+      await moves().catch(() => {}) // the source off line
+    } while (again)
+    moving = false
   }
   const up = new Set<string>(), // connected at the last look
     free = new Set<string>() // of them, no hub's member: one its hub let go is back too

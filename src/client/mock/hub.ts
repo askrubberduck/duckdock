@@ -9,6 +9,7 @@ import { aliasOf } from '../sshconfig.ts'
 import type { Deps, Handlers } from './index.ts'
 
 const TICK_MS = 1000
+const KEY = 'ssh-ed25519 AAAAmock duckdock-hub'
 
 export function createHub(cx: Deps) {
   const members = new Map<string, string[]>(), // by hub host
@@ -46,7 +47,7 @@ export function createHub(cx: Deps) {
   const leaves = (hub: string) => {
     for (const m of leaving.get(hub) ?? [])
       if (cx.hosts.some((h) => h.name === m && h.connected))
-        (cx.wire(m, 'hub.leave', { hub, epoch: epochOf(hub) }), leaving.get(hub)!.delete(m))
+        (cx.wire(m, 'hub.leave', { hub, epoch: epochOf(hub), key: KEY }), leaving.get(hub)!.delete(m))
   }
   const mine = (hub: string, r: Room) => r.at > 0 && r.hub?.name === hub && r.hub.epoch === epochOf(hub)
   const rooms = (hub: string): Room[] => {
@@ -58,7 +59,7 @@ export function createHub(cx: Deps) {
       else {
         if (!joined.has(k) && epochOf(hub))
           try {
-            cx.wire(m, 'hub.join', { hub, epoch: epochOf(hub) })
+            cx.wire(m, 'hub.join', { hub, epoch: epochOf(hub), key: KEY })
             joined.add(k)
           } catch (e) {
             if (!isKind(e, 'hub')) throw e
@@ -205,7 +206,7 @@ export function createHub(cx: Deps) {
         if (!names.includes(m)) (out.add(m), last.delete(`${hub}\n${m}`), joined.delete(`${hub}\n${m}`))
       members.set(hub, names)
       rooms(hub)
-      return { key: 'ssh-ed25519 AAAAmock duckdock-hub' }
+      return { key: names.length ? KEY : '' }
     },
     'hub.enqueue': (hub, p) => {
       const key = p.key.toUpperCase(),

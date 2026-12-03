@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { runFile } from '../hostd/proc.ts'
+import { HostError } from '../protocol.ts'
 import { ADD_KEY, moveHub } from './hub.ts'
 
 let home = ''
@@ -36,8 +37,11 @@ test('moveHub: the new hub first; an old one that cannot stop is named, the new 
   // checked as able; then no ssh resolves it
   const able = async (ms: string[]) => ms.map((name) => ({ name, ok: true as const }))
   const call = (async (host: string, m: string, p: { members: unknown[] }) => {
-    if (m !== 'hub.set')
-      return (kits.push(`${host}:${m}`), host === 'old' ? Promise.reject(new Error('disconnected')) : {})
+    if (m !== 'hub.set') {
+      kits.push(`${host}:${m}`)
+      if (host === 'old') throw new HostError('disconnected', 'disconnected')
+      return { id: host }
+    }
     calls.push(`${host}:${p.members.length}`)
     if (host === 'old') throw new Error('disconnected')
     return { key: 'x' }
@@ -46,7 +50,7 @@ test('moveHub: the new hub first; an old one that cannot stop is named, the new 
   const was = process.env.DUCKDOCK_SSH
   process.env.DUCKDOCK_SSH = 'false' // no ssh resolves "old": it cannot be a member
   try {
-    await expect(moveHub(call, hosts, 'b', able)).rejects.toThrow(
+    await expect(moveHub(call, hosts, 'b', false, able)).rejects.toThrow(
       'hub members not set up: old: ssh cannot resolve it. still a hub: old: disconnected',
     )
   } finally {
@@ -55,13 +59,19 @@ test('moveHub: the new hub first; an old one that cannot stop is named, the new 
   }
   expect(calls).toEqual(['b:0', 'old:0']) // old cannot be a member here (no ssh): the hub is set without it
   // the kits' library: b waits for old's first; old off line, its copy waits for its connect
-  expect(kits).toEqual(['b:kit.pending', 'old:library.export'])
+  expect(kits).toEqual([
+    'old:library.state',
+    'b:library.state',
+    'b:kit.pending',
+    'b:library.state',
+    'old:library.state',
+  ])
 })
 
 test('moveHub: no host that can be a member: refused before anything moves', async () => {
   const calls: string[] = []
   const call = (async (h: string, m: string) => (calls.push(`${h}:${m}`), {})) as never
   const none = async (ms: string[]) => ms.map((name) => ({ name, ok: false as const, why: 'no key' }))
-  await expect(moveHub(call, [{ name: 'a' }, { name: 'b' }], 'a', none)).rejects.toThrow('b: no key')
+  await expect(moveHub(call, [{ name: 'a' }, { name: 'b' }], 'a', false, none)).rejects.toThrow('b: no key')
   expect(calls).toEqual([])
 })

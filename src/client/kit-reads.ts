@@ -4,12 +4,14 @@
 import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
-import type { HostKit, KitConflict, LibraryKit } from '../protocol.ts'
+import type { HostKit, KitConflict, LibraryKit, Params } from '../protocol.ts'
 import { kitSource } from './kit-look.ts'
-import { readKitLib, readKits, useDomainValue } from './scope.ts'
+import { type Stuck, stuckLibrary, unfreeze } from './kit-sync.ts'
+import { readKitLib, readKits, setRefused, useDomainValue } from './scope.ts'
 import { msg, state } from './store.ts'
 import type { Client } from './types.ts'
 
+export type Seen = NonNullable<Params<'kit.pending'>['seen']>
 const src = () => kitSource() ?? '' // '': not known yet (a hub out of view)
 const lib = (call: Client['call']) =>
   src()
@@ -29,17 +31,31 @@ const host = (call: Client['call'], h: string) =>
 export function useKitReads(client: Pick<Client, 'call' | 'on'>, active: boolean) {
   const s = src()
   const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const [scans, scan] = useState(0) // a library changed somewhere: its marks too
+  const [moves, setMoves] = useState<{ stuck: Stuck | null; other: string | null }>({ stuck: null, other: null })
+  const refused = useDomainValue('hub', (h) => h.refused)
   useEffect(() => void (active && lib(client.call)), [active, s, live.includes(s)])
   useEffect(() => void (active && live.forEach((h) => void host(client.call, h))), [active, live.join()])
   useEffect(() => {
     if (!active) return
     return client.on((u) => {
       if (u.type !== 'kits') return
-      if (u.library) u.host === src() && void lib(client.call)
+      if (u.library) (scan((n) => n + 1), u.host === src() && void lib(client.call))
       else void host(client.call, u.host)
     })
   }, [active])
+  useEffect(() => {
+    if (!active) return setMoves({ stuck: null, other: null })
+    let on = true
+    void stuckLibrary(client.call, live, s, refused).then((x) => {
+      if (!on) return
+      setMoves(x)
+      if (refused && x.settled) setRefused(null)
+    })
+    return () => void (on = false)
+  }, [active, s, live.join(), scans, refused])
   const libNow = {
+    moves,
     lib: useKitLib(s),
     libErr: useDomainValue('hosts', (st) => (s ? (st.by[s]?.reads.kitLib?.err ?? '') : t('kits.sourceUnknown'))),
   }
@@ -88,7 +104,14 @@ export const kitActs = (call: Client['call']) => ({
   assign: (name: string, hosts: LibraryKit['hosts']) =>
     call(src(), 'kit.assign', { name, hosts }).then(() => lib(call)),
   remove: (name: string) => call(src(), 'kit.remove', { name }).then(() => lib(call)),
-  fresh: () => call(src(), 'kit.pending', { from: null }).then(() => lib(call)),
+  fresh: (h: string, seen: Seen) => call(h, 'kit.pending', { from: null, seen }).then(() => lib(call)),
+  stop: (x: Stuck) =>
+    unfreeze(
+      call,
+      state.hosts.filter((h) => h.connected).map((h) => h.name),
+      src(),
+      x,
+    ).then(() => lib(call)),
   approve: (name: string, exec: string) => call(src(), 'kit.approve', { name, exec }).then(() => lib(call)),
   rerun: (h: string, name: string, script: boolean) =>
     call(h, 'kit.rerun', { name, script }).finally(() => host(call, h)),

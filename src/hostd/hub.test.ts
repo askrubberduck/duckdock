@@ -50,6 +50,7 @@ fakeGh()
 
 const MAIN = join(import.meta.dir, '../main.ts')
 
+const KEY = 'ssh-ed25519 AAAAtest duckdock-hub' // a hub's
 let was: string | undefined, dir: string
 
 // ssh as the hub runs it: options skipped, the alias's .home file names the member's home (its .env, if any, is sourced), the rest runs there (a
@@ -122,6 +123,7 @@ test('a hub connects to its members with its own key, and again after a restart'
 
   await c.call('hub.set', { members: [], epoch: 2 })
   expect((await info(c)).hub).toBeUndefined()
+  expect(existsSync(join(home, 'hub', 'id_ed25519'))).toBe(false) // it logs in nowhere now
 }, 60_000)
 
 test("the hub places its library's kits on its members, from its own connection", async () => {
@@ -174,7 +176,8 @@ test("the hub places its library's kits on its members, from its own connection"
 test('a member a hub.set drops while off line gets its hub.leave once it is back', async () => {
   const mhome = await temp()
   writeFileSync(join(dir, 'm2.home'), mhome)
-  const c = await client((await start(await temp())).path)
+  const home = await temp()
+  const c = await client((await start(home)).path)
   await c.call('hub.set', { members: [member('m2')], epoch: 1 })
   await until(async () => (existsSync(join(mhome, 'hostd.sock')) && (await hubIn(mhome)) ? true : null), 30_000)
   writeFileSync(join(dir, 'm2.home'), '/nonexistent/duckdock-member') // off line: its bridge cannot start
@@ -182,8 +185,10 @@ test('a member a hub.set drops while off line gets its hub.leave once it is back
   await until(async () => ((await info(c)).hub?.[0]?.connected === false ? true : null), 20_000)
   await c.call('hub.set', { members: [], epoch: 2 })
   expect((await info(c)).hub).toBeUndefined() // no member: the leaving one is none
+  expect(existsSync(join(home, 'hub', 'id_ed25519'))).toBe(true) // its leave still to be taken there
   writeFileSync(join(dir, 'm2.home'), mhome) // back
   await until(async () => (existsSync(join(mhome, 'hostd.sock')) && !(await hubIn(mhome)) ? true : null), 60_000)
+  await until(() => !existsSync(join(home, 'hub', 'id_ed25519')) || null, 20_000)
 }, 120_000)
 
 // A member that has this hub refuses a placing before its join at the new connection: it was skipped for good.
@@ -332,6 +337,7 @@ async function hubOf(
   const h = createHubLine({
     raw,
     self: () => self,
+    key: async () => KEY,
     call: o.call ? o.call(real) : real,
     members: () => Object.keys(ms).map((name) => ({ name, connected: !o.off?.has(name) })),
     log: () => {},
@@ -918,6 +924,7 @@ describe('the feed across hosts', () => {
     const line = createHubLine({
       raw,
       self: () => 'hub',
+      key: async () => KEY,
       call,
       members: () => names.map((name) => ({ name, connected: !off.has(name) })),
       log: () => {},

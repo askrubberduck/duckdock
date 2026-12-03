@@ -15,6 +15,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { withLock } from '../hostd/flock.ts'
+import { isKind } from '../protocol.ts'
 import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, validAlias } from './sshconfig.ts'
 
 export { validAlias }
@@ -217,7 +218,7 @@ export const restoreBlock = (alias: string, raw?: string, user = false) =>
 export const remoteBin = (alias: string) =>
   extra(readOwn().get(alias) ?? readMarked().get(alias) ?? '', 'bin') ?? DEFAULT_BIN
 
-export async function main([cmd, alias]: string[]) {
+export async function main([cmd, alias, flag]: string[]) {
   const { deploy, info } = await import('./deploy.ts') // deploy.ts imports this module
   const { hostNames, readOff, readTrackers, setHostOn, trackersKnown } = await import('./prefs.ts')
   const hosts = readHosts(),
@@ -237,6 +238,8 @@ export async function main([cmd, alias]: string[]) {
       return
     }
     const named = !!alias && (alias === 'local' || validAlias(alias))
+    if (flag !== undefined && !(flag === '--own' && (cmd === 'hub' || cmd === 'unhub')))
+      throw new Error('usage: duckdock host hub|unhub <ssh-alias>|local [--own]')
     if (named && off.includes(alias) && (cmd === 'hub' || cmd === 'unhub')) throw new Error(`host ${alias} is off`)
     // The hub (hub.ts): "local" may be one; the other hosts are its members. unhub: no hub. moveHub over every host
     // that connects in 15 s: their epochs give the move's; one off line keeps the epoch it has.
@@ -256,9 +259,12 @@ export async function main([cmd, alias]: string[]) {
         up = () => c.hosts().filter((h) => h.connected)
       while (Date.now() < until && up().length < all.length) await Bun.sleep(100)
       if (!up().some((h) => h.name === alias)) throw new Error(`host ${alias} is not connected`)
-      const failed = await moveHub(c.call, c.hosts(), cmd === 'hub' ? alias : null).then(
+      const failed = await moveHub(c.call, c.hosts(), cmd === 'hub' ? alias : null, flag === '--own').then(
         () => '',
-        (e: Error) => e.message,
+        (e: Error) =>
+          isKind(e, 'choose') && 'host' in e && e.host
+            ? `${e.message}. To go on: duckdock host ${cmd} ${alias} --own`
+            : e.message,
       )
       await c.trackersChanged?.() // a hub gets the tracker tokens: done before this exits
       // a member not set up fails the command, yet the hub may stand

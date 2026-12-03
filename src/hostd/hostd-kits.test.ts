@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 
 import { fake } from '../adapters/fake.ts'
+import { moveLibrary } from '../client/kit-sync.ts'
+import type { Call } from '../client/move.ts'
 import { setupKit } from '../client/setup-kit.ts'
 import { encodeKit, type KitFiles, packTar } from '../kit.ts'
 import type { AdapterStart, HostOp, KitTool, Session, Workspace } from '../protocol.ts'
@@ -28,6 +30,22 @@ type C = Awaited<ReturnType<typeof client>>
 // The kit's bytes as a blob on the host.
 const put = async (c: C, b: Uint8Array) =>
   (await c.call<{ token: string }>('blob.write', { offset: 0, data: Buffer.from(b).toString('base64') })).token
+
+// The library of c moved to another host and back, as a hub's moves do.
+async function roundTrip(c: C) {
+  const at: Record<string, C> = { c, d: await client((await start(await temp())).path) }
+  const call = ((h: string, m: string, p: unknown) => at[h]!.call(m, p)) as Call
+  for (const [from, to] of [
+    ['c', 'd'],
+    ['d', 'c'],
+  ] as const) {
+    const id = async (h: string) => (await call(h, 'library.state', {})).id
+    const move = `${from}-${to}`
+    await call(to, 'kit.pending', { from, id: await id(from), move })
+    await call(from, 'kit.pending', { from: to, id: await id(to), move, self: await id(from), op: 'freeze' })
+    await moveLibrary(call, from, to)
+  }
+}
 
 async function rig() {
   const user = await temp()
@@ -753,22 +771,24 @@ test('a library snapshot carries its kits, ready versions, hosts and approvals; 
   await c.call('kit.approve', { name: 'vk-base', exec: a.exec })
   await c.call('kit.assign', { name: 'vk-base', hosts: ['vps'] })
   writeFileSync(join(user, '.duckdock/kits/broken.ddkit'), 'not a kit') // left out of the snapshot
-  const snap = await c.call<{ token: string }>('library.export')
-  const r = await c.call<{ data: string }>('blob.read', { token: snap.token, offset: 0 })
-  await c.call('kit.pending', { from: 'old-hub' })
+  const move = { from: 'old-hub', id: 'other', move: 'M' }
+  await expect(c.call('kit.pending', move)).rejects.toMatchObject({ kind: 'choose' }) // it holds a kit
+  const self = (await c.call<any>('library.state')).id
+  await c.call('kit.pending', { ...move, self, op: 'freeze' })
   expect((await c.call<any>('kit.list')).pending).toBe('old-hub')
-  await expect(c.call('kit.assign', { name: 'vk-base', hosts: 'all' })).rejects.toThrow(
-    'waits for its copy from old-hub',
-  )
-  await c.call('library.import', { token: await put(c, Buffer.from(r.data, 'base64')) })
+  await expect(c.call('kit.assign', { name: 'vk-base', hosts: 'all' })).rejects.toThrow('moves to old-hub')
+  await c.call('kit.pending', { ...move, op: 'unfreeze' })
+  await roundTrip(c)
   const l = await c.call<any>('kit.list')
   expect(l.pending).toBeUndefined()
   expect(l.kits).toEqual([
     expect.objectContaining({ name: 'vk-base', hosts: ['vps'], ready: { version: a.version, exec: a.exec } }),
   ])
-  // start again: empty
-  await c.call('kit.pending', { from: 'old-hub' })
+  // start again: empty, the vault too
+  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 'tok-value', hosts: null })
   await c.call('kit.pending', { from: null })
+  expect(existsSync(join(user, '.duckdock/vault/secrets.json'))).toBe(false)
+  expect((await c.call<any>('vault.list')).entries).toEqual([])
   expect((await c.call<any>('kit.list')).kits).toEqual([])
 })
 
@@ -779,9 +799,7 @@ test("one host's own kit: put with own, kept through a snapshot, a library kit a
   const own = async () => (await c.call<any>('kit.list')).kits.map((k: any) => [k.name, k.hosts, k.own ?? false])
   await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: ['box'], own: true })
   expect(await own()).toEqual([['vk-base', ['box'], true]])
-  const snap = await c.call<{ token: string }>('library.export')
-  const r = await c.call<{ data: string }>('blob.read', { token: snap.token, offset: 0 })
-  await c.call('library.import', { token: await put(c, Buffer.from(r.data, 'base64')) })
+  await roundTrip(c)
   expect(await own()).toEqual([['vk-base', ['box'], true]])
   await c.call('kit.assign', { name: 'vk-base', hosts: ['box', 'vps'] })
   expect(await own()).toEqual([['vk-base', ['box', 'vps'], false]])
@@ -1044,9 +1062,7 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   const e = await c.call<any>('kit.edit', { name: 'py', base: b.version, title: 'Py' })
   expect(e).toMatchObject({ approve: true, ready: { version: a.version } })
   await expect(c.call('kit.approve', { name: 'py', exec: b.version })).rejects.toMatchObject({ kind: 'stale' })
-  const snap = await c.call<{ token: string }>('library.export')
-  const bytes = await c.call<{ data: string }>('blob.read', { token: snap.token, offset: 0 })
-  await c.call('library.import', { token: await put(c, Buffer.from(bytes.data, 'base64')) })
+  await roundTrip(c)
   expect((await c.call<any>('kit.list')).kits[0]).toMatchObject({ approve: true, ready: { version: a.version } })
   expect((await approve()).ready?.version).toBe(e.version)
 
@@ -1119,8 +1135,9 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
     await expect(call(m, pend)).rejects.toThrow('a reviewer chat has no kit tools')
   db.setSessionOpts(chat.id, was)
   db.close()
-  await c.call('kit.pending', { from: 'old-hub' })
-  await expect(call('save', pend)).rejects.toThrow('waits for its copy')
+  const self = (await c.call<any>('library.state')).id
+  await c.call('kit.pending', { from: 'old-hub', id: 'other', move: 'M', self, op: 'freeze' })
+  await expect(call('save', pend)).rejects.toThrow('moves to old-hub')
   await c.call('settings.setHost', { patch: { hub: { name: 'build-box', epoch: 1 } } })
   for (const m of ['list', 'read', 'save'] as const) await expect(call(m, pend)).rejects.toMatchObject({ kind: 'hub' })
 })
