@@ -9506,6 +9506,13 @@ html.phone .factory .fac-acts,
 html.phone .work .needs {
   flex-wrap: wrap;
 }
+html.phone .perm-rule {
+  grid-template-columns: 1fr;
+  gap: var(--sp-1);
+}
+html.phone .perm-rule .acts {
+  visibility: visible;
+}
 html.phone .work-bar {
   flex-wrap: wrap;
   row-gap: var(--sp-1);

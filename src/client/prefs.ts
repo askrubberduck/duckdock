@@ -250,7 +250,7 @@ export const trackersKnown = (file = TRACKERS) => {
 export const writeTrackers = (c: Trackers, file = TRACKERS) => write(file, JSON.stringify(c, null, 2) + '\n', 0o600)
 
 // The app layer (settings.dock), beside the prefs: what every host gets under its own settings. Read leniently, as
-// trackers.json: a key off dockSettings' shape drops alone, logged once. Missing (or blank) and unparseable are
+// trackers.json: a key off dockSettings' shape drops alone, logged once; one under permissions makes it unparseable. Missing (or blank) and unparseable are
 // undefined, so nothing is sent: a push of none would wipe every host's copy (the settings forms offer to take one back,
 // dockRead). dock.set (refuse) starts a missing one from none and throws on an unparseable one. Two clients with
 // different files overwrite each other on the hosts: one human, the last connect wins.
@@ -264,6 +264,9 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
     if (!text.trim()) return refuse ? {} : undefined
     const dropped: string[] = []
     const c = parse(dockSettings, JSON.parse(text), file, dropped)
+    // a rule dropped alone could be a deny: the hosts keep the copy they have till it is fixed
+    const rules = dropped.filter((x) => /\.permissions\b/.test(x))
+    if (rules.length) throw new Error(rules.join('; '))
     if (dropped.length) say(`${file}: dropped ${dropped.join('; ')}`)
     return c
   } catch (e) {

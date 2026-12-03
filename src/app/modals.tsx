@@ -24,8 +24,10 @@ import {
   type Workspace,
   type WorkspaceMode,
   type ProjectId,
+  permissionsOf,
   planOn,
   type PostId,
+  type SettingsView,
 } from '../protocol.ts'
 import type { Ticket } from '../tickets-shared.ts'
 import type { AddMode } from './add-project.tsx'
@@ -166,17 +168,16 @@ function FormModal({
   )
 }
 
-// The host's settings, fetched again when reload changes. null until they load.
+// The host's settings and every host's (app), fetched again when reload changes. null until they load.
 export const useHostSettingsValue = (
   call: Client['call'],
   host: string | undefined,
   reload: unknown,
-): HostSettings | null =>
-  useLoad(
-    () => (host ? readSettings(call, host).then((v) => v.host) : Promise.resolve(null)),
-    [host, reload],
-    [host],
-  )[0]
+): Pick<SettingsView, 'app' | 'host'> | null =>
+  useLoad(() => (host ? readSettings(call, host) : Promise.resolve(null)), [host, reload], [host])[0]
+// Whether the host has an approvals' reviewer (auto); null: not loaded yet.
+export const hasReviewer = (v: Pick<SettingsView, 'app' | 'host'> | null) =>
+  v && !!permissionsOf(v.app, v.host).reviewer
 // The permission a chat gets when session.create omits it: "ask" in an unsafe project, else the host's
 // agent setting, else bypass. null until the host settings load.
 export const defaultPerm = (hs: HostSettings | null, agent: AgentKind, unsafe: boolean): PermissionMode | null =>
@@ -276,7 +277,7 @@ export function ImportModal({
   const [agent, setAgent] = useState<AgentKind>('claude')
   const [perm, setPerm] = useState<'' | PermissionMode>('')
   const hs = useHostSettingsValue(call, host, null),
-    def = defaultPerm(hs, agent, false)
+    def = defaultPerm(hs && hs.host, agent, false)
   return (
     <FormModal
       title={t('modal.import')}
@@ -326,7 +327,7 @@ export function ImportModal({
             value={perm}
             set={setPerm}
             def={def}
-            reviewer={hs ? !!hs.permissions?.review?.model : null}
+            reviewer={hasReviewer(hs)}
           />
         </span>
       </div>

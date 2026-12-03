@@ -15,6 +15,7 @@ import {
   gateSpec,
   type HostStatus,
   isKind,
+  permissionsOf,
   type Project,
   type Session,
   type SettingsView,
@@ -859,4 +860,34 @@ test("a rule's edit replaces it whole: the old one's tool, why and examples do n
   const v = await c.call<SettingsView>('settings.get', {})
   expect(v.host.permissions?.rules).toEqual({ k: { decision: 'allow', prefix: [['ls']] } })
   c.close()
+})
+
+test("permissions: every host's rules hold with the host's, its own of a name in its place; its reviewer and rounds first", () => {
+  const model = { agent: 'claude', model: 'haiku' } as const,
+    typesafe = { agent: 'typesafe' } as const
+  const r = (decision: 'allow' | 'ask' | 'deny') => ({ decision, prefix: [['git'], ['push']] })
+  type P = DockSettings['permissions']
+  const cases: [app: P, host: P, rules: string[], reviewer: unknown, rounds: number][] = [
+    [undefined, undefined, [], undefined, 5],
+    [{ rules: { a: r('deny') } }, undefined, ['app/a deny'], undefined, 5],
+    [{ rules: { a: r('deny') } }, { rules: { a: r('allow') } }, ['host/a allow'], undefined, 5], // weaker: the host's word
+    [{ rules: { a: r('allow') } }, { rules: { b: r('deny') } }, ['app/a allow', 'host/b deny'], undefined, 5],
+    [{ review: { model, agentRounds: 2 } }, undefined, [], model, 2],
+    [{ review: { model, agentRounds: 2 } }, { review: { model: false } }, [], undefined, 2],
+    [{ review: { model, agentRounds: 2 } }, { review: { model: typesafe, agentRounds: 7 } }, [], typesafe, 7],
+    [{ review: { model: false } }, { review: { model } }, [], model, 5],
+  ]
+  for (const [a, h, rules, reviewer, agentRounds] of cases) {
+    const app = parse(dockSettings, { ...(a && { permissions: a }) }, 'dock'),
+      host = checkHost({ ...(h && { permissions: h }) })
+    const got = effective(host, null, undefined, app).permissions?.rules ?? {}
+    expect(Object.entries(got).map(([k, x]) => `${k} ${x.decision}`)).toEqual(rules)
+    expect(permissionsOf(app, host)).toMatchObject({ agentRounds })
+    expect(permissionsOf(app, host).reviewer).toEqual(reviewer as never)
+  }
+  // a project's deny still holds over the host's allow of every host's name: no layer but the host's replaces
+  const local = checkProject({ permissions: { rules: { a: r('deny') } } }, 'local')
+  const all = effective(checkHost({ permissions: { rules: { a: r('allow') } } }), null, local).permissions!.rules!
+  expect(Object.keys(all)).toEqual(['host/a', 'local/a'])
+  expect(() => parse(dockSettings, { permissions: { codexServer: true } }, 'dock')).toThrow('codexServer') // a host's alone
 })

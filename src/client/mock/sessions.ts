@@ -17,7 +17,17 @@ import {
 } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { asChannelId, asSessionId } from '../../ids.ts'
-import { canSubchat, chatNames, feedOffBy, humanIn, liveIn, outOfFeed, planOn, tagsIn } from '../../protocol.ts'
+import {
+  canSubchat,
+  chatNames,
+  feedOffBy,
+  humanIn,
+  liveIn,
+  outOfFeed,
+  permissionsOf,
+  planOn,
+  tagsIn,
+} from '../../protocol.ts'
 import {
   ACTIVITY,
   ASIDE_REPLY,
@@ -827,7 +837,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
             ] as Step[])),
       ])
     }
-    const model = cx.call(host, 'settings.get', {}).host.permissions?.review?.model
+    const sv = cx.call(host, 'settings.get', {}),
+      model = permissionsOf(sv.app, sv.host).reviewer
     const steps: Step[] = []
     let review: AskReview | undefined,
       r = reviews.get(s.id) ?? [] // as push will count them once they land

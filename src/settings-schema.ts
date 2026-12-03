@@ -191,12 +191,13 @@ export const gateConfig = agentConfig.extend({
 })
 export type GateConfig = z.infer<typeof gateConfig>
 const gateModel = z.union([z.literal(false), gateConfig])
-// The host's: its rules, and review.model, the gate model that answers an auto chat's asks (protocol.ts reviewVerdict);
-// none or false: auto chats ask the human. Never a repo's: its file would pick who allows its own agent's calls.
+// Every host's (dock.json) and each host's own over it (protocol.ts permissionsOf): the rules, and review.model, the gate model that answers an auto chat's asks (protocol.ts reviewVerdict);
+// none or false: auto chats ask the human (a host's false: over every host's model). Never a repo's: its file would pick who allows its own agent's calls.
 // review.agentRounds: the review rounds a chat's agent may start (session.review), the human's own uncounted;
 // unset: REVIEW_AGENT_ROUNDS. codexServer: codex chats of one binary and env share one app-server
 // (AdapterStart.shared); off, one each.
-const hostPermissions = table({ rules, review: table({ model: gateModel, agentRounds: turns }), codexServer: bool })
+const dockPermissions = table({ rules, review: table({ model: gateModel, agentRounds: turns }) })
+const hostPermissions = dockPermissions.extend({ codexServer: bool.optional() })
 
 const factoryAuto = z.strictObject(
   { from: oneOf(FACTORY_AUTO_FROM), maxUsd: limitUsd.optional(), maxTurns: turns.optional() },
@@ -690,6 +691,7 @@ export const dockSettings = table({
   style, // the writing style on every host (under each host's own); default "askrubberduck"
   checkpoints, // every host's, under each host's own whole (hostd/settings.ts checkpoints)
   retentionDays, // every host's, under each host's own (hostd/settings.ts retentionDays)
+  permissions: dockPermissions, // every host's, under each host's own (protocol.ts permissionsOf)
   factory: factorySettings.omit({ on: true, wip: true }),
   roles,
   branchPrefix,

@@ -836,6 +836,10 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
       factory: { maxUsd: 5 },
     })
     expect(JSON.parse(readFileSync(dock, 'utf8'))).toEqual({ branchPrefix: 'x/', factory: { maxUsd: 5 } })
+    // A rule that does not parse is not dropped alone: it may be a deny.
+    writeFileSync(dock, JSON.stringify({ permissions: { rules: { p: { decision: 'dney', prefix: [['git']] } } } }))
+    expect(readDock(dock)).toBeUndefined()
+    expect(() => readDock(dock, true)).toThrow('permissions')
     // A file that does not parse: shown with why, offered nothing, a patch refused and the file kept.
     writeFileSync(dock, '{ broken')
     expect(readDock(dock)).toBeUndefined() // unparseable: nothing sent to the hosts

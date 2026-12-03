@@ -58,6 +58,7 @@ import {
   type GateConfig,
   type SessionId,
   type WorkspaceId,
+  permissionsOf,
   planOn,
   type ProjectId,
 } from '../protocol.ts'
@@ -723,10 +724,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   // The host's reviewer model for an auto chat's asks; none while it is stopped there (Session.autoStop).
-  const reviewerOf = (id: SessionId, l: Live) =>
-    must(id).permission === 'auto' && !l.autoStop
-      ? settings.get({}).host.permissions?.review?.model || undefined
-      : undefined
+  const reviewerOf = (id: SessionId, l: Live) => {
+    if (must(id).permission !== 'auto' || l.autoStop) return undefined
+    const v = settings.get({})
+    return permissionsOf(v.app, v.host).reviewer
+  }
   async function reviewAsk(
     id: SessionId,
     l: Live,

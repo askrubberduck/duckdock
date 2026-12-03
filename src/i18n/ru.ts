@@ -1875,6 +1875,13 @@ export const ru: Record<keyof typeof en, string> = {
   'perm.agentAllowed': 'разрешено в самом агенте',
   'perm.reviewerAsks': 'ревьюер спрашивает вас',
   'perm.reviewerLate': 'ревьюер не ответил вовремя: запрос ждёт вас',
+  'perm.allNote':
+    'Правила действуют на всех хостах, и на новых тоже. Запрет сильнее разрешения. Своё правило хоста заменяет то, которое изменяет.',
+  'perm.onlyHost': 'только {host}',
+  'perm.weaker': 'слабее общего «{d}»',
+  'perm.ownCount': '{n} своё правило|{n} своих правила|{n} своих правил',
+  'perm.restAll': 'остальное как на всех',
+  'perm.asAll': 'как на всех',
   'perm.count': '{n} правило|{n} правила|{n} правил',
   'perm.noRules': 'нет правил',
   'perm.sumReviewer': 'ревьюер',
