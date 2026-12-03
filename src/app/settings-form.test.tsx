@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
+import { restartText } from '../client/look.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { scope } from '../client/scope.ts'
 import { state } from '../client/store.ts'
@@ -19,7 +20,7 @@ import { ConnectionPage, EnvTab, HostDefaults, OverviewTab } from './settings-ho
 import { Ctx, Dirty, HostRows, Over } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { Settings } from './settings.tsx'
-import { Switch, Tab } from './ui/ui.tsx'
+import { ConfirmDialog, Switch, Tab } from './ui/ui.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out))
@@ -246,7 +247,7 @@ test("the project's writing style: the host's by default; a pick saves it, the h
   const dirty = () => find((e) => e.props.discard !== undefined && e.props.save !== undefined).props
   await settle(r)
   expect(seg().value).toBe('')
-  expect(seg().inherited).toBe(t('settings.style.askrubberduck'))
+  expect(seg().inherited).toBe('askrubberduck')
   await act(async () => seg().onOwn())
   await settle(r)
   expect(seg().value).toBe('askrubberduck')
@@ -602,13 +603,13 @@ test("a repo's tab saves to its repository's layer (dock.set's repos); \"on this
     await a.settle()
     // Untrusted here: held, and said so.
     expect(a.form().from.branchPrefix).not.toBe('repo')
-    expect(a.el().some((e) => e.props.children?.[0] === t('settings.repo.held', { host: 'local' }))).toBe(true)
-    // The held banner's switch opts this copy in: the layer applies, untrusted.
+    expect(a.el().some((e) => e.props.children === t('settings.repo.held', { host: 'local' }))).toBe(true)
+    // The held banner's button opts this copy in: the layer applies, untrusted.
     await act(async () =>
       a
         .el()
-        .find((e) => e.props.name === 'useRepo')!
-        .props.onChange({ target: { checked: true } }),
+        .find((e) => e.props.children === t('settings.repo.useHere', { host: 'local' }))!
+        .props.onClick(),
     )
     await a.settle()
     expect(a.form().from.autoArchiveOnMerge).toBe('repo') // the fake's dock is the last patch whole
@@ -791,6 +792,15 @@ test("a repo's Factory tab writes its repository's layer: on, off and a gate's O
     { width: 20, height: 2 },
   )
   const on = (col: string) => all(fac).find((e) => e.type === Switch && e.props['aria-label'] === `on · ${col}`)!
+  // a key's row reads as text till its Change
+  const change = async (k: string) => {
+    await act(async () =>
+      all(fac)
+        .find((e) => e.props['aria-label'] === `${t('archive.own')}: ${k}`)!
+        .props.onClick(),
+    )
+    await settle(r, 40)
+  }
   const flip = async (col: string, checked: boolean) => {
     await act(async () => on(col).props.onChange({ target: { checked } }))
     await settle(r, 40)
@@ -799,6 +809,7 @@ test("a repo's Factory tab writes its repository's layer: on, off and a gate's O
     await settle(r, 40)
     // The copy's local layer sets [factory]: "On <host> only" first, its local layer.
     expect(all(page).find((e) => e.props.name === 'layer')!.props.value).toBe('here')
+    await change('on')
     await flip(t('factorySettings.project'), true)
     expect(calls).toEqual([['settings.setLocal', { project: p.id, patch: { factory: { on: true } } }]])
     await act(async () =>
@@ -846,6 +857,7 @@ test("a repo's Factory tab writes its repository's layer: on, off and a gate's O
     await settle(r, 40)
     await act(async () => btn(t('factorySettings.role.add')).props.onClick())
     await settle(r, 40)
+    await change('decide.model')
     await act(async () =>
       all(fac)
         .find((e) => e.props.note === `decide.model · ${repo}`)!
@@ -1045,12 +1057,70 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
       const modes = is((e) => e.type === 'input' && e.props.type === 'radio')(h.all())
       expect(modes.length).toBe(3)
       expect(modes.every((x) => !x)).toBe(true)
-      expect(is((e) => e.type === 'button' && e.props.className === 'danger')(h.all())).toEqual([false])
+      expect(is((e) => e.type === 'button' && e.props.className === 'danger sm')(h.all())).toEqual([false])
     } finally {
       h.done()
     }
   } finally {
     setLinks({ labs: [] })
+    state.hosts = was
+  }
+})
+
+// Regression: hostd is replaced only once quiet; under an older one the Git, Scripts and Chats tabs were silently empty.
+test('a project page over an older hostd says so and restarts it, its asked confirm first', async () => {
+  const mock = createMockClient(),
+    was = state.hosts
+  state.hosts = mock.hosts()
+  const p = state.hosts.find((h) => h.name === 'local')!.projects.find((x) => x.name === 'demo')!
+  const calls: unknown[] = []
+  const call = async (h: string, m: string, x: never) => {
+    if (m === 'host.shutdown') return (calls.push([h, m, x]), {})
+    const v = await mock.call(h, m as 'settings.get', x)
+    return m === 'settings.get' ? { ...v, under: undefined } : v
+  }
+  try {
+    for (const sub of ['git', 'scripts', 'chats'] as const) {
+      calls.length = 0
+      let el: ReactNode
+      function Host() {
+        el = ProjectPage({
+          sub,
+          client: { call } as never,
+          host: 'local',
+          p,
+          workspaces: 0,
+          removed() {},
+          toEnv() {},
+          toChats() {},
+          layer: {},
+        })
+        return <text>page</text>
+      }
+      const r = await testRender(
+        <Ctx.Provider value={{ guard: (go: () => void) => go(), dirty: false } as never}>
+          <Host />
+        </Ctx.Provider>,
+        { width: 20, height: 2 },
+      )
+      await settle(r, 40)
+      const find = (f: (e: ReactElement<any>) => boolean) => all(el).filter(f)
+      const shown = () => [
+        find((e) => e.props.children === t('settings.repo.oldHostd', { host: 'local' })).length,
+        find((e) => e.type === LocalForm).length,
+      ]
+      expect(shown()).toEqual([1, 0])
+      await act(async () =>
+        find((e) => e.type === 'button' && e.props.children === t('confirm.restartBtn'))[0]!.props.onClick(),
+      )
+      expect(calls).toEqual([])
+      const ask = find((e) => e.type === ConfirmDialog)[0]!
+      expect(ask.props.text).toBe(restartText(state.hosts.find((h) => h.name === 'local')!))
+      await act(async () => ask.props.act())
+      expect(calls).toEqual([['local', 'host.shutdown', { force: true }]])
+      r.renderer.destroy()
+    }
+  } finally {
     state.hosts = was
   }
 })

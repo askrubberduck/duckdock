@@ -836,14 +836,27 @@ export function Settings({
               <div className="banner warn">
                 <span className="grow">
                   {h.downSince
-                    ? t('settings.quiet', { host, at: fmtTime(h.downSince) })
-                    : t('settings.offline', { host })}
+                    ? t(page.k === 'repo' ? 'settings.repo.quiet' : 'settings.quiet', {
+                        host,
+                        at: fmtTime(h.downSince),
+                      })
+                    : t(page.k === 'repo' ? 'settings.repo.offline' : 'settings.offline', { host })}
                   {h.error ? `\n${h.error}` : ''}
                 </span>
-                {page.k === 'host' && hostTab !== 'ssh' && hostTabs.includes('ssh') && (
-                  <button onClick={() => go({ k: 'host', tab: 'ssh' })}>{t('settings.toSsh')}</button>
+                {(page.k === 'repo' || (page.k === 'host' && hostTab !== 'ssh')) && hostTabs.includes('ssh') && (
+                  <button
+                    className={page.k === 'repo' ? 'sm' : undefined}
+                    onClick={() => go({ k: 'host', tab: 'ssh' })}
+                  >
+                    {t(page.k === 'repo' ? 'settings.repo.toSsh' : 'settings.toSsh')}
+                  </button>
                 )}
-                <button onClick={() => reconnect(host)}>{t('menu.reconnect')}</button>
+                <button
+                  className={page.k === 'repo' ? 'sm' : undefined}
+                  onClick={() => reconnect(host)}
+                >
+                  {t(page.k === 'repo' ? 'settings.repo.connect' : 'menu.reconnect')}
+                </button>
               </div>
             )}
             {page.k === 'general' && (
@@ -1071,7 +1084,7 @@ export function Settings({
               ) : (
                 <fieldset
                   className="host-page"
-                  disabled={!h!.connected || (!!appLayer && bad)}
+                  disabled={page.k !== 'repo' && (!h!.connected || (!!appLayer && bad))} // a project's page disables its own
                   key={host}
                 >
                   {page.k !== 'factory' && page.k !== 'repo' && (

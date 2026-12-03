@@ -304,7 +304,7 @@ test("the mock's repo layer: dock.json's repos by origin on every host's trusted
   expect(await c.call('local', 'settings.get', { project: demo('local').id })).toMatchObject({
     repoHeld: true,
     effective: { branchPrefix: 'app/' },
-    under: { repo: { plan: true }, local: { plan: true } },
+    under: { repo: { plan: true, branchPrefix: 'app/' }, local: { plan: true, branchPrefix: 'app/' } },
   })
   await c.call('local', 'secret.set', { name: 'NPM', value: 'n' })
   for (const [h, missing] of [
@@ -316,7 +316,7 @@ test("the mock's repo layer: dock.json's repos by origin on every host's trusted
     expect(v).toMatchObject({
       repo: d.repos!['github.com/me/demo'],
       effective: { branchPrefix: 'demo/', factory: { maxTurns: 4 } },
-      under: { repo: { plan: true }, local: { plan: false } },
+      under: { repo: { plan: true, branchPrefix: 'app/' }, local: { plan: false, branchPrefix: 'demo/' } },
       from: { branchPrefix: 'repo', 'factory.maxTurns': 'repo' },
     })
     expect([v.repoHeld, v.repoMissing]).toEqual([undefined, missing])

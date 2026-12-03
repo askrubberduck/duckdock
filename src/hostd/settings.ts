@@ -57,9 +57,11 @@ import {
   RETENTION_DAYS,
   STYLE_DEFAULT,
   ARTIFACT_COPY,
+  ARTIFACT_DIR,
   COMMENT_WAKE,
   planOn,
   type Inherited,
+  type InheritedText,
 } from '../protocol.ts'
 import { REPO_ALLOW } from '../rules.ts'
 import {
@@ -419,7 +421,7 @@ export const underOf = (
   app: DockSettings,
   repo: ProjectSettings | undefined,
 ): NonNullable<SettingsView['under']> => {
-  const of = (e: ReturnType<typeof effective>): Inherited => ({
+  const of = (e: ReturnType<typeof effective>): Inherited & InheritedText => ({
     autoArchiveOnMerge: e.autoArchiveOnMerge ?? false,
     deleteBranchOnArchive: e.deleteBranchOnArchive ?? false,
     pushUpstream: e.pushUpstream,
@@ -429,6 +431,12 @@ export const underOf = (
     feed: e.feed !== false,
     artifactCopy: e.artifactCopy ?? ARTIFACT_COPY,
     commentWake: e.commentWake ?? COMMENT_WAKE,
+    branchPrefix: e.branchPrefix,
+    baseBranch: e.baseBranch,
+    artifactDir: e.artifactDir ?? ARTIFACT_DIR,
+    files: e.files,
+    layout: e.layout,
+    scripts: { setup: e.scripts?.setup, teardown: e.scripts?.teardown, runMode: e.scripts?.runMode },
   })
   return { repo: of(effective(host, null, undefined, app)), local: of(effective(host, project, undefined, app, repo)) }
 }

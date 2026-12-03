@@ -4119,6 +4119,15 @@ button.pr-commit-row {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* a page's tabs: a rule under the whole strip */
+.settings-body > .tabs {
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--border);
+}
+.settings-body > .tabs button:is(.tab, :hover) {
+  background: none;
+}
 .settings .layer-bar > select {
   max-width: 100%;
 }
@@ -4172,6 +4181,48 @@ button.pr-commit-row {
 /* a group of rows under one heading: its last row's hairline is the group's */
 .settings .card > .host-page > .card.row:last-of-type {
   border-bottom: 0;
+}
+/* a text setting: its title and chip, the field, the hint */
+.settings .card.text-row {
+  border: 0;
+  padding: 0;
+  gap: var(--sp-1);
+}
+.settings .card.text-row > header {
+  min-height: 0;
+}
+.settings .card.text-row:not(.p-runs) > header > b {
+  font-weight: 400;
+  color: var(--fg-muted);
+}
+.settings .card.text-row.p-runs > header {
+  margin-top: var(--sp-2);
+}
+.settings .card.text-row.p-runs > header > b {
+  font-weight: 500;
+}
+.settings .card.text-row.p-runs > .kv {
+  margin-top: var(--sp-1);
+}
+.settings .card.text-row > input {
+  width: 100%;
+}
+.settings .card.text-row:not(.wide) > input {
+  max-width: 300px;
+}
+.settings .card.text-row > small {
+  font-size: var(--text-xs);
+}
+.settings .card.text-row.remote {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-1) var(--sp-4);
+}
+.settings .card.text-row.remote > select {
+  max-width: 300px;
+}
+.settings .card.text-row.remote > :is(small, .banner) {
+  grid-column: 1 / -1;
 }
 /* a field as a section row: label left, control right; a long one (text, a list) under its label */
 .settings .field {
@@ -4270,11 +4321,14 @@ button.pr-commit-row {
 .kv-row.run-row {
   flex-wrap: wrap;
 }
-.kv-row.run-row input:not([type]) {
-  flex-basis: 110px;
+.kv-row.run-row input:nth-of-type(1) {
+  max-width: 100px;
 }
-.kv-row.run-row input:nth-of-type(3) {
-  flex-grow: 2;
+.kv-row.run-row input:nth-of-type(2) {
+  max-width: 170px;
+}
+.kv-row.run-row input:nth-of-type(4) {
+  max-width: 90px;
 }
 .kv-row.run-row label {
   display: flex;
@@ -4416,6 +4470,9 @@ fieldset.host-page {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+}
+fieldset.p-fields:disabled {
+  opacity: 0.55;
 }
 /* Agents page (agents.tsx): a tool installed on no host dims its tab; an offline host's row is dimmed */
 .tabs .tab-group {
@@ -5190,6 +5247,9 @@ button.model-chip.inh .chip-val {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
+}
+.settings .trust-file {
+  margin-top: var(--sp-2);
 }
 .settings .hash {
   word-break: break-all;
@@ -6951,7 +7011,7 @@ button.model-chip.inh .chip-val {
   align-items: center;
   gap: var(--sp-2);
   padding: 6px 0;
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
 }
 .view-row.open {
   background: var(--selected);
@@ -7016,6 +7076,38 @@ button.model-chip.inh .chip-val {
   font: var(--text-2xs)/1.3 var(--font-sans);
   color: var(--fg-muted);
 }
+/* a project's one table: values as text, a row's editors on its Change */
+.fac-table.grouped {
+  font-size: var(--text-xs);
+}
+.fac-table.grouped :is(th, td) {
+  padding: 7px var(--sp-2);
+}
+.fac-table.grouped th {
+  line-height: 1;
+  text-transform: lowercase;
+  background: var(--surface-1);
+}
+.fac-table.grouped td.key > b {
+  display: block;
+  font: 600 var(--text-xs)/18px var(--font-sans);
+}
+.fac-table.grouped td.key > b::first-letter {
+  text-transform: uppercase;
+}
+.fac-table.grouped td.key .d {
+  font: 10.5px/18px var(--font-mono);
+}
+.fac-table.grouped td:nth-child(5) {
+  text-align: right;
+}
+.fac-table .fac-grp-row td {
+  padding-top: 10px;
+  font: 600 var(--text-2xs)/1 var(--font-mono);
+  color: var(--fg-muted);
+  text-transform: lowercase;
+  background: color-mix(in srgb, var(--fg) 3%, transparent);
+}
 .fac-in {
   width: 110px;
   height: var(--h-sm);
@@ -7051,44 +7143,29 @@ button.model-chip.inh .chip-val {
 .src {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 20px;
-  margin-right: 4px;
-  padding: 0 7px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-full);
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
   font: 500 var(--text-2xs)/1 var(--font-mono);
   color: var(--fg-muted);
   white-space: nowrap;
 }
-.src::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.src.default {
-  color: var(--fg-faint);
-}
-.src.app {
-  color: var(--fg-muted);
-}
-.src.host {
-  color: var(--fg);
+.src:is(.app, .host) {
+  color: var(--tag-2);
+  background: color-mix(in srgb, var(--tag-2) 13%, transparent);
 }
 .src.repo {
   color: var(--tag-1);
-  border-color: currentColor;
+  background: color-mix(in srgb, var(--tag-1) 13%, transparent);
 }
 .src.file {
-  color: var(--series-3, var(--accent-text));
-  border-color: currentColor;
+  color: var(--warn);
+  background: var(--warn-soft);
 }
 .src.local {
-  color: var(--accent-text);
-  border-color: currentColor;
-  background: var(--accent-soft);
+  color: var(--ok);
+  background: var(--ok-soft);
 }
 .src.struck {
   text-decoration: line-through;
@@ -9259,10 +9336,23 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on {
   border-color: var(--fg);
 }
 html.phone .settings .card.row,
+html.phone .settings .card.text-row.remote,
 html.phone .settings .field,
 html.phone .modal label,
 html.phone .frow {
   grid-template-columns: minmax(0, 1fr);
+}
+html.phone .settings .trust-file {
+  flex-wrap: wrap;
+}
+html.phone .settings .card:has(> .fac-table.grouped) {
+  overflow-x: auto;
+}
+html.phone .fac-table.grouped {
+  min-width: 640px;
+}
+html.phone .settings label.mode {
+  flex-wrap: wrap;
 }
 html.phone .settings .card.row > :last-child {
   justify-self: start;

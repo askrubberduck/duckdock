@@ -2643,6 +2643,11 @@ export type Inherited = Required<
     | 'commentWake'
   >
 >
+// The text fields' inherited values, their placeholders on the project page; never the env.
+export type InheritedText = Pick<EffectiveSettings, 'branchPrefix' | 'baseBranch' | 'files' | 'layout'> & {
+  artifactDir: string
+  scripts: Pick<NonNullable<ProjectSettings['scripts']>, 'setup' | 'teardown' | 'runMode'>
+}
 export type SettingsSource = 'duckdock' | 'conductor' | 'conductor.json' | null
 export type SettingsLayer = 'app' | 'host' | 'repo' | 'file' | 'local'
 // The project file is repo content. Its env, prompt, files and scripts apply only while "trusted":
@@ -2673,7 +2678,7 @@ export interface SettingsView {
   effective: EffectiveSettings // app + host + repo + project (if trusted) + local; env values keep their ${secret:NAME} references
   // With project: what a layer leaves its keys to. repo: the result without the repo layer, the file and the local layer;
   // local: without the local layer alone.
-  under?: Record<'repo' | 'local', Inherited>
+  under?: Record<'repo' | 'local', Inherited & InheritedText>
   source: SettingsSource
   trust?: Trust // with project
   fileText?: string // the raw project file, for review before settings.trust
