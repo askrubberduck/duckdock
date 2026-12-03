@@ -50,13 +50,13 @@ import { StatusDot } from './ui/list.tsx'
 import { Seg, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
-const PERSONAL = ['general', 'account', 'appearance', 'notifications'] as const
-const DOCK = ['agents', 'models', 'env', 'permissions', 'factory', 'git', 'board', 'mcp'] as const
+const PERSONAL = ['general', 'appearance', 'notifications'] as const
+const DOCK = ['agents', 'models', 'permissions', 'account', 'mcp', 'board', 'git', 'env', 'factory'] as const
 // Below the host list, in its group.
 const INFRA = ['hub', 'devices', 'kits', 'archive'] as const
-// Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay experimental (a lab), the rest beta.
+// Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay and Factory experimental, the rest beta.
 const BETA: readonly string[] = ['board', 'kits', 'archive', 'devices']
-const EXPERIMENTAL: readonly string[] = ['mcp']
+const EXPERIMENTAL: readonly string[] = ['mcp', 'factory']
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof INFRA)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'mcp', 'factory', 'git']
@@ -570,9 +570,10 @@ export function Settings({
         ICON[k],
         BETA.includes(k) || EXPERIMENTAL.includes(k) ? (
           <>
-            {pageTitle(k)}
-            <span className="grow" />
-            <span className="badge">{t(BETA.includes(k) ? 'settings.beta' : 'settings.experimental')}</span>
+            <span className="trunc">{pageTitle(k)}</span>
+            <span className={`lab-tag${BETA.includes(k) ? ' beta' : ''}`}>
+              {t(BETA.includes(k) ? 'settings.beta' : 'settings.experimental')}
+            </span>
           </>
         ) : (
           pageTitle(k)

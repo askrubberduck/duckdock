@@ -2883,6 +2883,9 @@ html.phone .qm-hint:not(.important) {
   outline: 1px dashed var(--border-strong);
   color: var(--fg-muted);
 }
+.lab-tag.beta {
+  outline-style: solid;
+}
 .chat .ev-at {
   display: block;
   height: 0;
@@ -4047,6 +4050,14 @@ button.pr-commit-row {
 }
 .settings-nav .nav-item > .icon {
   color: var(--fg-muted);
+}
+.settings-nav .nav-item > .lab-tag {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 5px;
+}
+html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
+  color: inherit;
 }
 .settings-nav .nav-host {
   color: var(--fg);
