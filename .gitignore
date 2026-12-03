@@ -48,3 +48,8 @@ graphify-out/
 
 # an agent's TDD steps (AGENTS.md): bun runs them, git never sees them
 **/__scratch__/
+
+# agent worktrees and a machine's own Claude settings
+.claude/worktrees/
+.worktrees/
+.claude/settings.local.json
