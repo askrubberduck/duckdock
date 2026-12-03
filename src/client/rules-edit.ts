@@ -1,7 +1,16 @@
 import { AGENT_TRAITS } from '../agents.ts'
 import { t, tn } from '../i18n/index.ts'
-import { AGENTS } from '../protocol.ts'
-import type { AgentKind, AskReview, GateConfig, HostSettings, ProjectId, SessionEvent } from '../protocol.ts'
+import { AGENTS, REVIEW_AGENT_ROUNDS } from '../protocol.ts'
+import type {
+  AgentKind,
+  AskReview,
+  DockSettings,
+  GateConfig,
+  HostSettings,
+  ProjectId,
+  SessionEvent,
+  SettingsView,
+} from '../protocol.ts'
 // A permission rule as the app's and the TUI's editors hold it (settings › Permissions & runtime, an approval's
 // "Always…"): one line a field, examples a line each. Both editors render this; hostd parses what it saves.
 import { REPO_ALLOW, commandOf, decide, lineOf, prefixOf, ruleMatches, ruleText, type RuleDecision } from '../rules.ts'
@@ -74,8 +83,9 @@ export const savable = (d: RuleDraft) => {
 }
 // A new rule's name: short and unique enough for one host's table (the human never types it).
 export const newRuleKey = () => `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-// The host patch that puts r under key k (null drops it): one rule, never the table another writer changed meanwhile.
-const rulePatch = (k: string, r: PermissionRule | null) => ({ permissions: { rules: { [k]: r } } })
+// The patch (a host's, or every host's) that puts r under key k (null drops it): one rule, never the table another writer
+// changed meanwhile.
+export const rulePatch = (k: string, r: PermissionRule | null) => ({ permissions: { rules: { [k]: r } } })
 // "Test a command": the rule that answers it, as a tool would ask (Bash's input.command).
 export const testLine = (rules: Record<string, PermissionRule>, line: string) =>
   line.trim() ? decide(Object.values(rules), 'Bash', { command: line }) : undefined
@@ -110,15 +120,16 @@ export const alwaysDraft = (w: ReturnType<typeof alwaysWords>, keep: number, dec
 // r added to host's own rules (the host layer: an allow from a repo's file would hold nothing).
 export const addHostRule = (call: Client['call'], host: string, r: PermissionRule) =>
   call(host, 'settings.setHost', { patch: rulePatch(newRuleKey(), r) })
-// A host's rules as both editors show them: its own (the host layer, edited) and each repo's file's (read only), with
-// how many allow rules that file has that hold nothing (settings.get's warning names each).
+// A host's rules as both editors show them: its own (the host layer, edited) over every host's, and each repo's file's
+// (read only), with how many allow rules that file has that hold nothing (settings.get's warning names each).
 export type HostRules = {
   rules: Record<string, PermissionRule>
+  app?: DockSettings['permissions'] // every host's, as the host holds it; none for every host's own
   repos: { name: string; rules: PermissionRule[]; ignored: number }[]
-  review?: GateConfig | false // the approvals' reviewer, HostSettings.permissions.review.model
+  review?: GateConfig | false // the approvals' reviewer, its layer's own
   typesafe?: string // the host's TypeSafe model, its label's
   codexServer?: boolean // one codex app-server for the host's chats
-  agentRounds?: number // the review rounds a chat's agent may start, HostSettings.permissions.review.agentRounds
+  agentRounds?: number // the review rounds a chat's agent may start, its layer's own
 }
 export async function readHostRules(call: Client['call'], host: string, projects: { id: ProjectId; name: string }[]) {
   const [v, repos] = await Promise.all([
@@ -133,34 +144,69 @@ export async function readHostRules(call: Client['call'], host: string, projects
       ),
     ),
   ])
-  return { ...hostRulesOf(v.host), repos: repos.filter((r) => r.rules.length || r.ignored) }
+  return { ...hostRulesOf(v), repos: repos.filter((r) => r.rules.length || r.ignored) }
 }
 // A host layer's own rules, reviewer and codex server, as HostRules holds them.
-export const hostRulesOf = (h: HostSettings): Omit<HostRules, 'repos'> => ({
+export const hostRulesOf = ({ app, host: h }: Pick<SettingsView, 'app' | 'host'>): Omit<HostRules, 'repos'> => ({
+  app: app?.permissions,
   rules: h.permissions?.rules ?? {},
   review: h.permissions?.review?.model,
   typesafe: h.typesafe?.model,
   codexServer: !!h.permissions?.codexServer,
   agentRounds: h.permissions?.review?.agentRounds,
 })
-// A host's permissions in one line, its row's in both editors: its own rules' count, its reviewer.
-export function permSummary(hr: Omit<HostRules, 'repos'>) {
-  const n = Object.keys(hr.rules).length
+// Every host's permissions as HostRules holds them, in the TUI's All hosts rows.
+export const dockRulesOf = (d: DockSettings): HostRules => ({
+  rules: d.permissions?.rules ?? {},
+  review: d.permissions?.review?.model,
+  agentRounds: d.permissions?.review?.agentRounds,
+  repos: [],
+})
+// The rules that hold on a host, every host's first. at: every host's, the host's in its place, or the host's alone.
+// weaker: in the place of an ask or a deny, it answers more softly, or leaves out some of what that one caught.
+export type RuleRow = { k: string; r: PermissionRule; at: 'all' | 'over' | 'own'; weaker?: RuleDecision }
+const covers = (a: PermissionRule, b: PermissionRule) =>
+  a.tool !== undefined || b.tool !== undefined
+    ? a.tool === b.tool
+    : (a.prefix?.length ?? 0) <= (b.prefix?.length ?? 0)
+      && (a.prefix ?? []).every((alts, i) => b.prefix![i]!.every((x) => alts.includes(x)))
+const STRICT = { allow: 0, ask: 1, deny: 2 } as const
+export function ruleRows(all: Record<string, PermissionRule> = {}, own: Record<string, PermissionRule>): RuleRow[] {
   return [
-    n ? tn('perm.count', n) : t('perm.noRules'),
-    hr.review ? `${t('perm.sumReviewer')}: ${configLabel(hr.review, hr.typesafe)}` : t('perm.noReviewer'),
-  ].join(' · ')
+    ...Object.entries(all).map(([k, a]): RuleRow => {
+      if (!Object.hasOwn(own, k)) return { k, r: a, at: 'all' }
+      const r = own[k]!
+      const weak = a.decision !== 'allow' && (STRICT[r.decision] < STRICT[a.decision] || !covers(r, a))
+      return { k, r, at: 'over', ...(weak && { weaker: a.decision }) }
+    }),
+    ...Object.entries(own)
+      .filter(([k]) => !Object.hasOwn(all, k))
+      .map(([k, r]): RuleRow => ({ k, r, at: 'own' })),
+  ]
 }
-export const setHostRule = (call: Client['call'], host: string, k: string, r: PermissionRule | null) =>
-  call(host, 'settings.setHost', { patch: rulePatch(k, r) })
+// A host's permissions in one line, its row's in both editors: what it has of its own. all: every host's line.
+export function permSummary(hr: Omit<HostRules, 'repos'>, all = false) {
+  const n = Object.keys(hr.rules).length
+  const reviewer = hr.review ? `${t('perm.sumReviewer')}: ${configLabel(hr.review, hr.typesafe)}` : t('perm.noReviewer')
+  if (all) return [n ? tn('perm.count', n) : t('perm.noRules'), reviewer].join(' · ')
+  const own = [
+    n && tn('perm.ownCount', n),
+    hr.review !== undefined && reviewer,
+    hr.agentRounds !== undefined && `${t('perm.agentRounds')}: ${hr.agentRounds}`,
+  ].filter(Boolean)
+  return own.length ? [...own, t('perm.restAll')].join(' · ') : t('perm.asAll')
+}
+// What holds on a host where its own says nothing: every host's reviewer (false: none) and review rounds.
+export const inheritedReview = (app: DockSettings['permissions']) => ({
+  review: app?.review?.model || (false as const),
+  agentRounds: app?.review?.agentRounds ?? REVIEW_AGENT_ROUNDS,
+})
 export const setCodexServer = (call: Client['call'], host: string, on: boolean) =>
   call(host, 'settings.setHost', { patch: { permissions: { codexServer: on } } })
-// The review rounds a chat's agent may start; null: the default (REVIEW_AGENT_ROUNDS).
-export const setAgentRounds = (call: Client['call'], host: string, n: number | null) =>
-  call(host, 'settings.setHost', { patch: { permissions: { review: { agentRounds: n } } } })
-// The host's reviewer; null (Off) writes false, over an app layer's model too.
-export const setReviewer = (call: Client['call'], host: string, c: GateConfig | null) =>
-  call(host, 'settings.setHost', { patch: { permissions: { review: { model: c ?? false } } } })
+// The review rounds a chat's agent may start; null: none here (every host's, else the default).
+export const roundsPatch = (n: number | null) => ({ permissions: { review: { agentRounds: n } } })
+// The reviewer; false: off, over every host's model too; null: none here (every host's).
+export const reviewerPatch = (c: GateConfig | false | null) => ({ permissions: { review: { model: c } } })
 
 // A root host's agents that would not start in bypass: on, and their CLI's rootBypass var is not "1" (the agent's env,
 // else the host's). The factory, review_request and views start bypass whatever defaultPermission says. The host's

@@ -4,7 +4,7 @@
 // Each chat has one review, its rounds stacked; every change posts the whole of it as the chat's review event (the
 // card), the latest round's verdict goes on the workspace and, as a table, on the branch's PR.
 import {
-  REVIEW_AGENT_ROUNDS,
+  permissionsOf,
   midTurn,
   otherAgent,
   type AgentKind,
@@ -133,7 +133,8 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
     }
     if (by === 'agent') {
       const n = prior?.rounds.filter((r) => r.by === 'agent').length ?? 0
-      if (n >= (settings.get({}).host.permissions?.review?.agentRounds ?? REVIEW_AGENT_ROUNDS))
+      const v = settings.get({})
+      if (n >= permissionsOf(v.app, v.host).agentRounds)
         throw new Error(`this chat's agent started ${n} review rounds, the host's limit: ask the human`)
     }
     const st = await sessions.workspaceStatus({ id: w.id })

@@ -1866,6 +1866,13 @@ export const en = {
   'perm.agentAllowed': 'allowed in the agent itself',
   'perm.reviewerAsks': 'the reviewer asks you',
   'perm.reviewerLate': 'the reviewer gave no answer in time: it waits for you',
+  'perm.allNote':
+    "The rules hold on every host, new ones too. A deny wins over an allow. A host's own rule replaces the one it changes.",
+  'perm.onlyHost': 'only {host}',
+  'perm.weaker': 'weaker than the all-hosts "{d}"',
+  'perm.ownCount': '{n} own rule|{n} own rules',
+  'perm.restAll': 'the rest as on all hosts',
+  'perm.asAll': 'same as all hosts',
   'perm.count': '{n} rule|{n} rules',
   'perm.noRules': 'no rules',
   'perm.sumReviewer': 'reviewer',

@@ -1,9 +1,11 @@
 /** @jsxImportSource react */
-// Settings › Permissions & runtime: how a host answers its agents' approval requests. A host's row holds its rules
-// (the host layer, edited in place), its repos' rules (their files', read only), a command to test them on, and the
+// Settings › Permissions & runtime: how the hosts answer their agents' approval requests. All hosts' form holds the
+// common rules, reviewer and review rounds (dock.json). A host's row holds its rules over them (the host layer, edited
+// in place), its repos' rules (their files', read only), a command to test them on, and the
 // reviewer that answers auto chats' asks next.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { configLabel } from '../client/models.ts'
 import {
   DECISIONS,
   draftOf,
@@ -12,24 +14,28 @@ import {
   readHostRules,
   ruleOf,
   savable,
-  setHostRule,
-  setReviewer,
-  setAgentRounds,
+  rulePatch,
+  reviewerPatch,
+  roundsPatch,
+  ruleRows,
+  inheritedReview,
   testLine,
   newRuleKey,
   hostRulesOf,
   permSummary,
   type RuleDraft,
+  type RuleRow,
 } from '../client/rules-edit.ts'
 import { readSettings } from '../client/scope.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import { REVIEW_AGENT_ROUNDS, REVIEW_MS, REVIEW_STOP, RISKS, reviewVerdict } from '../protocol.ts'
+import { type DockSettings, REVIEW_AGENT_ROUNDS, REVIEW_MS, REVIEW_STOP, RISKS, reviewVerdict } from '../protocol.ts'
 import { ruleText } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { gateMenu } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
-import { AutoField, Err, Loading, Mark, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { AutoField, Err, Loading, Mark, Over, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { isRemote } from './tauri.ts'
 import { Seg } from './ui/menu.tsx'
 
 // The flow over the hosts: what a request passes through, each step a section of a host's row.
@@ -59,7 +65,7 @@ export function usePermSummaries(client: Pick<Client, 'call'>, hosts: HostState[
     const n = (reads.current.get(host) ?? 0) + 1
     reads.current.set(host, n)
     return readSettings(client.call, host).then(
-      (v) => reads.current.get(host) === n && setSums((x) => ({ ...x, [host]: permSummary(hostRulesOf(v.host)) })),
+      (v) => reads.current.get(host) === n && setSums((x) => ({ ...x, [host]: permSummary(hostRulesOf(v)) })),
       () => {},
     )
   }
@@ -85,21 +91,38 @@ const DecisionChip = ({ d, off }: { d: PermissionRule['decision']; off?: boolean
   <span className={`perm-chip ${d}${off ? ' off' : ''}`}>{t(`perm.d.${d}`)}</span>
 )
 
-export function PermissionsPage({ client, h, saved }: { client: Client; h: HostState; saved?: () => void }) {
-  const { hs, err, reload: load, loading } = useHostSettings(client, h)
+// app: saves a patch of dock.json, every host's (dock), in place of the host's own.
+export function PermissionsPage({
+  client,
+  h,
+  saved,
+  app,
+  dock,
+}: {
+  client: Client
+  h: HostState
+  saved?: () => void
+  app?: (patch: unknown) => Promise<unknown>
+  dock?: DockSettings
+}) {
+  const { v, hs, err, reload: load, loading } = useHostSettings(client, h)
   const reload = () => load().then(saved)
+  const write = (patch: unknown) => (app ? app(patch) : client.call(h.name, 'settings.setHost', { patch }).then(reload))
+  const all = app ? undefined : v?.app?.permissions, // every host's, as this host holds it
+    own = app ? dock?.permissions : hs?.permissions,
+    inh = inheritedReview(all)
   const s = useSave()
-  const rules = hs?.permissions?.rules ?? {}
+  const list = ruleRows(all?.rules, own?.rules ?? {})
   const [edit, setEdit] = useState<{ k?: string; d: RuleDraft } | null>(null)
   const [probe, setProbe] = useState('')
-  const hit = testLine(rules, probe)
+  const hit = testLine(Object.fromEntries(list.map((x) => [x.k, x.r])), probe)
   // one rule a write, by its name (k): another writer's rules stay
   const save = (k: string, r: PermissionRule | null) =>
-    s.go(() => setHostRule(client.call, h.name, k, r).then(reload)).then((ok) => ok && setEdit(null))
+    s.go(() => write(rulePatch(k, r))).then((ok) => ok && setEdit(null))
   // Each repo's file rules here, read only; its allow shows as ignored.
   const [read] = useLoad(() => readHostRules(client.call, h.name, h.projects), [h.name, h.connected, h.projects.length])
   const repos = read?.repos
-  const row = (r: PermissionRule, k?: string) =>
+  const row = (r: PermissionRule, x?: RuleRow, k = x?.k) =>
     edit && k !== undefined && edit.k === k ? (
       <RuleEditor
         key={k}
@@ -117,36 +140,81 @@ export function PermissionsPage({ client, h, saved }: { client: Client; h: HostS
         <DecisionChip d={r.decision} />
         <span>
           {r.tool !== undefined && <span className="dim">{t('perm.tool')} </span>}
-          <span className="mono">{ruleText(r)}</span>
+          <span className={`mono${x?.at === 'all' ? ' dim' : ''}`}>{ruleText(r)}</span>
           {r.prefix && <span className="perm-word any">…</span>}
           {r.why && <span className="dim small"> · {r.why}</span>}
         </span>
-        {k !== undefined && (
-          <span className="acts">
+        {x && !app && x.at !== 'own' && (
+          <span className="dim small">
+            {x.at === 'all' && t('accounts.scope')}
+            {x.weaker && <span className="warn">{t('perm.weaker', { d: t(`perm.d.${x.weaker}`) })}</span>}{' '}
             <button
               type="button"
-              className="ghost sm"
-              onClick={() => setEdit({ k, d: draftOf(r) })}
+              className="link"
+              aria-label={`${t('archive.own')}: ${ruleText(r)}`}
+              onClick={() => setEdit({ k: x.k, d: draftOf(r) })}
             >
-              {t('perm.edit')}
+              {t('archive.own')}
             </button>
-            <button
-              type="button"
-              className="ghost sm"
-              onClick={() => void save(k, null)}
-            >
-              {t('perm.delete')}
-            </button>
+            {x.at === 'over' && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  className="link"
+                  aria-label={`${t('archive.inherit')}: ${ruleText(r)}`}
+                  onClick={() => void save(x.k, null)}
+                >
+                  {t('archive.inherit')}
+                </button>
+              </>
+            )}
+          </span>
+        )}
+        {k !== undefined && (app || x?.at === 'own') && (
+          <span className="row">
+            {!app && <span className="dim small">{t('perm.onlyHost', { host: h.name })}</span>}
+            <span className="acts">
+              <button
+                type="button"
+                className="ghost sm"
+                onClick={() => setEdit({ k, d: draftOf(r) })}
+              >
+                {t('perm.edit')}
+              </button>
+              <button
+                type="button"
+                className="ghost sm"
+                onClick={() => void save(k, null)}
+              >
+                {t('perm.delete')}
+              </button>
+            </span>
           </span>
         )}
       </div>
+    )
+  // a host's own value over every host's; all hosts' form, the control alone
+  const over = (mine: boolean, text: string, take: object, drop: object, label: string, control: ReactNode) =>
+    app ? (
+      control
+    ) : (
+      <Over
+        own={mine}
+        inherited={text}
+        label={label}
+        onOwn={() => void s.go(() => write(take))}
+        onInherit={() => void s.go(() => write(drop))}
+      >
+        {control}
+      </Over>
     )
   return (
     <>
       <Sec
         id="rules"
         title={t('perm.rules')}
-        note={t('perm.rulesNote')}
+        note={t(app ? 'perm.allNote' : 'perm.rulesNote')}
         head={
           <>
             <span className="grow" />
@@ -161,27 +229,29 @@ export function PermissionsPage({ client, h, saved }: { client: Client; h: HostS
         <Loading on={loading} />
         {hs && (
           <>
-            <div className="row perm-probe">
-              <input
-                className="input mono"
-                name="probe"
-                value={probe}
-                placeholder={t('perm.probe')}
-                aria-label={t('perm.probe')}
-                onChange={(e) => setProbe(e.target.value)}
-              />
-              {probe.trim()
-                && (hit ? (
-                  <>
-                    <DecisionChip d={hit.decision} />
-                    <span className="dim small">{t('perm.probeBy', { rule: ruleText(hit.rule) })}</span>
-                  </>
-                ) : (
-                  <span className="dim small">{t('perm.probeNone')}</span>
-                ))}
-            </div>
+            {!app && (
+              <div className="row perm-probe">
+                <input
+                  className="input mono"
+                  name="probe"
+                  value={probe}
+                  placeholder={t('perm.probe')}
+                  aria-label={t('perm.probe')}
+                  onChange={(e) => setProbe(e.target.value)}
+                />
+                {probe.trim()
+                  && (hit ? (
+                    <>
+                      <DecisionChip d={hit.decision} />
+                      <span className="dim small">{t('perm.probeBy', { rule: ruleText(hit.rule) })}</span>
+                    </>
+                  ) : (
+                    <span className="dim small">{t('perm.probeNone')}</span>
+                  ))}
+              </div>
+            )}
             <div className="perm-rules">
-              {Object.entries(rules).map(([k, r]) => row(r, k))}
+              {list.map((x) => row(x.r, x))}
               {edit && edit.k === undefined && (
                 <RuleEditor
                   d={edit.d}
@@ -191,16 +261,17 @@ export function PermissionsPage({ client, h, saved }: { client: Client; h: HostS
                   busy={s.busy}
                 />
               )}
-              {repos?.map(
-                (p) =>
-                  (p.rules.length > 0 || p.ignored > 0) && (
-                    <div key={p.name}>
-                      <div className="perm-grp dim small">{t('perm.fromRepo', { repo: p.name })}</div>
-                      {p.rules.map((r) => row(r))}
-                      {p.ignored > 0 && <div className="warn small perm-grp">{tn('perm.ignored', p.ignored)}</div>}
-                    </div>
-                  ),
-              )}
+              {!app
+                && repos?.map(
+                  (p) =>
+                    (p.rules.length > 0 || p.ignored > 0) && (
+                      <div key={p.name}>
+                        <div className="perm-grp dim small">{t('perm.fromRepo', { repo: p.name })}</div>
+                        {p.rules.map((r) => row(r))}
+                        {p.ignored > 0 && <div className="warn small perm-grp">{tn('perm.ignored', p.ignored)}</div>}
+                      </div>
+                    ),
+                )}
             </div>
             {!edit && (
               <div className="row">
@@ -224,45 +295,56 @@ export function PermissionsPage({ client, h, saved }: { client: Client; h: HostS
         >
           <div className="row">
             <span className="dim">{t('perm.reviewerModel')}</span>
-            {gateMenu({
-              call: client.call,
-              host: h.name,
-              typesafe: hs.typesafe?.model,
-              cur: hs.permissions?.review?.model,
-              set: (c) => void s.go(() => setReviewer(client.call, h.name, c).then(reload)),
-              note: t('perm.reviewerModel'),
-            })}
-            {!hs.permissions?.review?.model && <span className="dim small">{t('perm.reviewerOff')}</span>}
+            {over(
+              own?.review?.model !== undefined,
+              configLabel(inh.review, hs.typesafe?.model),
+              reviewerPatch(inh.review),
+              reviewerPatch(null),
+              t('perm.reviewer'),
+              gateMenu({
+                call: client.call,
+                host: h.name,
+                typesafe: hs.typesafe?.model,
+                cur: own?.review?.model,
+                set: (c) => void s.go(() => write(reviewerPatch(c ?? (app ? null : false)))),
+                note: t('perm.reviewerModel'),
+              }),
+            )}
+            {!(own?.review?.model ?? inh.review) && <span className="dim small">{t('perm.reviewerOff')}</span>}
           </div>
-          <table className="perm-matrix">
-            <thead>
-              <tr>
-                <th>{t('perm.risk')}</th>
-                <th>{t('perm.asked')}</th>
-                <th>{t('perm.notAsked')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {RISKS.map((r) => (
-                <tr key={r}>
-                  <td>{t(`perm.risk.${r}`)}</td>
-                  {[true, false].map((asked) => (
-                    <td key={String(asked)}>
-                      <DecisionChip d={reviewVerdict(r, asked)} />
-                    </td>
+          {(app || isRemote) && (
+            <>
+              <table className="perm-matrix">
+                <thead>
+                  <tr>
+                    <th>{t('perm.risk')}</th>
+                    <th>{t('perm.asked')}</th>
+                    <th>{t('perm.notAsked')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {RISKS.map((r) => (
+                    <tr key={r}>
+                      <td>{t(`perm.risk.${r}`)}</td>
+                      {[true, false].map((asked) => (
+                        <td key={String(asked)}>
+                          <DecisionChip d={reviewVerdict(r, asked)} />
+                        </td>
+                      ))}
+                    </tr>
                   ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="dim small">
-            {t('perm.reviewerStop', {
-              row: REVIEW_STOP.row,
-              of: REVIEW_STOP.of,
-              last: REVIEW_STOP.last,
-              s: REVIEW_MS / 1000,
-            })}
-          </p>
+                </tbody>
+              </table>
+              <p className="dim small">
+                {t('perm.reviewerStop', {
+                  row: REVIEW_STOP.row,
+                  of: REVIEW_STOP.of,
+                  last: REVIEW_STOP.last,
+                  s: REVIEW_MS / 1000,
+                })}
+              </p>
+            </>
+          )}
         </Sec>
       )}
       {hs && (
@@ -272,15 +354,22 @@ export function PermissionsPage({ client, h, saved }: { client: Client; h: HostS
           note={t('perm.agentRoundsNote')}
           className="row"
         >
-          <AutoField
-            label=""
-            type="number"
-            min={1}
-            value={hs.permissions?.review?.agentRounds === undefined ? '' : String(hs.permissions.review.agentRounds)}
-            placeholder={String(REVIEW_AGENT_ROUNDS)}
-            name="agent-rounds"
-            save={(x) => s.go(() => setAgentRounds(client.call, h.name, x ? Number(x) : null).then(reload))}
-          />
+          {over(
+            own?.review?.agentRounds !== undefined,
+            String(inh.agentRounds),
+            roundsPatch(inh.agentRounds),
+            roundsPatch(null),
+            t('perm.agentRounds'),
+            <AutoField
+              label=""
+              type="number"
+              min={1}
+              value={own?.review?.agentRounds === undefined ? '' : String(own.review.agentRounds)}
+              placeholder={String(REVIEW_AGENT_ROUNDS)}
+              name="agent-rounds"
+              save={(x) => s.go(() => write(roundsPatch(x ? Number(x) : null)))}
+            />,
+          )}
         </Sec>
       )}
     </>

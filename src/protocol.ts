@@ -120,7 +120,7 @@ export const cleanName = (v: unknown, k: string) => {
 }
 // never: deny, and deny what "always" would have granted for the rest of the agent session (offered where always is).
 export type ApprovalDecision = 'allow' | 'deny' | 'always' | 'never'
-// The approvals' reviewer (auto chats, HostSettings.permissions.review): a gate model rates an ask's risk and whether
+// The approvals' reviewer (auto chats, permissionsOf): a gate model rates an ask's risk and whether
 // the human asked for it; reviewVerdict turns the two into its answer, ask leaving it to the human. REVIEW_MS: its
 // deadline, past it the human's. REVIEW_STOP: its denies in a row, or of its last answers, that stop it in that chat
 // (Session.autoStop) till the human writes to the chat or allows an ask.
@@ -377,6 +377,18 @@ export type UserOrigin =
     }
   | { kind: 'review'; remind?: true; body: string }
 
+// A host's permissions: every host's rules with its own, its own of a name in place of every host's (it may weaken a
+// deny); the approvals' reviewer (undefined: none) and the agent's review rounds, its own first, its false over a model.
+export function permissionsOf(dock: DockSettings | undefined, host: HostSettings) {
+  const [a, h] = [dock?.permissions, host.permissions]
+  const own = h?.rules ?? {}
+  return {
+    common: Object.fromEntries(Object.entries(a?.rules ?? {}).filter(([k]) => !Object.hasOwn(own, k))),
+    own,
+    reviewer: (h?.review?.model ?? a?.review?.model) || undefined,
+    agentRounds: h?.review?.agentRounds ?? a?.review?.agentRounds ?? REVIEW_AGENT_ROUNDS,
+  }
+}
 export const limitModeOf = (dock: DockSettings, host: HostSettings, agent: AgentKind) =>
   host.agents?.[agent]?.limitMode ?? dock.limitMode ?? 'manual'
 export interface UsageLimit {

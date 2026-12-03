@@ -7,6 +7,7 @@ import { editRule, permissionItems, type PermissionsActions } from './permission
 import type { Pop } from './pop.ts'
 
 const deny: PermissionRule = { decision: 'deny', prefix: [['git'], ['push']], why: 'Пушит человек' }
+const ask: PermissionRule = { decision: 'ask', prefix: [['rm']] }
 function rows() {
   const saved: [string, PermissionRule | null][] = [],
     said: string[] = [],
@@ -28,7 +29,14 @@ function rows() {
         { name: 'local', connected: true },
         { name: 'gpu', connected: false },
       ],
-      rules: { local: { rules: { push: deny }, repos: [{ name: 'duckdock', rules: [], ignored: 1 }] } },
+      all: { rules: { rm: ask }, repos: [] },
+      rules: {
+        local: {
+          rules: { push: deny },
+          app: { rules: { rm: ask, push: deny } },
+          repos: [{ name: 'duckdock', rules: [], ignored: 1 }],
+        },
+      },
     },
     a,
   )
@@ -37,9 +45,15 @@ function rows() {
 const text = (lines?: unknown[][]) => (lines ?? []).map((l) => l.map((c) => (c as [string])[0]).join('')).join('\n')
 
 test("/permissions: a host's rules, its repo's ignored allow, an off-line host; t tests a command", async () => {
-  const { items, said, pops } = rows()
-  expect(items.map((x) => text(x.lines))).toEqual([
-    'local  1 rule · no reviewer',
+  const { items: every, said, pops } = rows(),
+    items = every.slice(4)
+  expect(every.map((x) => text(x.lines))).toEqual([
+    'All hosts  1 rule · no reviewer',
+    expect.stringContaining('rm …'),
+    expect.stringContaining('(m)'),
+    expect.stringContaining('(n)'),
+    'local  1 own rule · the rest as on all hosts',
+    expect.stringMatching(/rm … {2}all hosts$/),
     expect.stringMatching(/git push … {2}Пушит человек$/),
     expect.stringContaining('duckdock'),
     expect.stringContaining('1'),
@@ -48,28 +62,34 @@ test("/permissions: a host's rules, its repo's ignored allow, an off-line host; 
     expect.stringContaining('(n)'),
     expect.stringContaining('gpu'),
   ])
+  // dock.json not safe to write: its row says why, with no key
+  const [locked] = permissionItems({ hosts: [], rules: {}, all: { locked: 'why' } }, {} as PermissionsActions)
+  expect([text(locked!.lines), locked!.keys]).toEqual(['All hosts\n  why', undefined])
   items[0]!.keys!.t!()
   await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('git push origin main')
   expect(said.at(-1)).toContain('git push')
 })
 
 test('/permissions: a adds a rule through its answer, command and why; d deletes one after y', async () => {
-  const { items, saved, pops } = rows()
+  const { items: every, saved, pops } = rows(),
+    items = every.slice(4)
   items[0]!.keys!.a!()
   ;(pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts['1']!() // allow
   await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('bun run test|check')
   await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('') // no examples it must catch
   await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('') // nor that it must not
   expect(saved.at(-1)![1]).toEqual({ decision: 'allow', prefix: [['bun'], ['run'], ['test', 'check']] })
-  items[1]!.keys!.d!()
+  expect(items[1]!.keys!.d).toBeUndefined() // every host's: none to drop here
+  items[2]!.keys!.d!()
   await (pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts.y!()
   expect(saved.at(-1)).toEqual(['push', null])
 })
 
 test("/permissions: e edits a rule's examples; a failed one is said and its prompt opens again", async () => {
-  const { items, saved, said, pops } = rows()
+  const { items: every, saved, said, pops } = rows(),
+    items = every.slice(4)
   const save = (v: string) => (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save(v)
-  items[1]!.keys!.e!()
+  items[2]!.keys!.e!()
   ;(pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts['3']!() // deny
   await save('git push')
   await save('Пушит человек')
@@ -95,12 +115,16 @@ test("/permissions: e edits a rule's examples; a failed one is said and its prom
   expect(saved.at(-1)).toEqual(['again', r])
 })
 
-test("/permissions: m picks the host's reviewer as a factory gate's model, Off writing null", async () => {
-  const { items, pops, reviewed } = rows()
+test("/permissions: m picks the host's reviewer as a factory gate's model, Off writing false; all hosts' Off none", async () => {
+  const { items: every, pops, reviewed } = rows(),
+    items = every.slice(4)
   items.find((x) => text(x.lines).includes('(m)'))!.keys!.m!()
   const pick = (pops.at(-1) as Extract<Pop, { k: 'menu' }>).pick!
   expect(pick.agents).toEqual(['claude'])
   await pick.set({ agent: 'claude', model: 'sonnet' })
-  await pick.head![0]!.pick()
-  expect(reviewed).toEqual([{ agent: 'claude', model: 'sonnet' }, null])
+  await pick.head![1]!.pick() // off here
+  await pick.head![0]!.pick() // as on all hosts
+  every.find((x) => text(x.lines).includes('(m)'))!.keys!.m!()
+  await (pops.at(-1) as Extract<Pop, { k: 'menu' }>).pick!.head![0]!.pick()
+  expect(reviewed).toEqual([{ agent: 'claude', model: 'sonnet' }, false, null, null])
 })

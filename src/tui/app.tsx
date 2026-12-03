@@ -431,6 +431,7 @@ export function App({ deps }: { deps: AppDeps }) {
     call,
     hosts: state.hosts,
     open: nav.pop?.k === 'menu' && nav.pop.kind === 'permissions',
+    dock: facSettings.dock,
   })
   const hostKeep = useHostKeep({
     call,
@@ -893,7 +894,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                     )
                                                   : m.kind === 'permissions'
                                                     ? permissionItems(
-                                                        { hosts: state.hosts, rules: perms.rules },
+                                                        { hosts: state.hosts, rules: perms.rules, all: perms.all },
                                                         {
                                                           save: perms.save,
                                                           review: perms.review,

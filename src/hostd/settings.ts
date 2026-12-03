@@ -59,6 +59,7 @@ import {
   ARTIFACT_COPY,
   ARTIFACT_DIR,
   COMMENT_WAKE,
+  permissionsOf,
   planOn,
   type Inherited,
   type InheritedText,
@@ -399,16 +400,19 @@ export const effective = (
     merge<EffectiveSettings & { pushUpstream: boolean }>({ branchPrefix: 'duckdock/', pushUpstream: true, ...a }, h),
   )
   const f = merge(merge<FactorySettings>(appFactory ?? {}, hostFactory(host)), own ?? {})
-  // every layer's rules hold together (deny wins, rules.ts): keyed by layer, so no layer's rule of a name replaces another's
+  // every layer's rules hold together (deny wins, rules.ts): keyed by layer, so no layer's rule of a name replaces another's,
+  // but a host's every host's (permissionsOf)
+  const { common, own: hostOwn } = permissionsOf(app, host)
   const rules = Object.fromEntries(
     (
       [
-        ['host', host],
-        ['repo', repo],
-        ['file', project],
-        ['local', local],
+        ['app', common],
+        ['host', hostOwn],
+        ['repo', repo?.permissions?.rules],
+        ['file', project?.permissions?.rules],
+        ['local', local?.permissions?.rules],
       ] as const
-    ).flatMap(([at, l]) => Object.entries(l?.permissions?.rules ?? {}).map(([k, r]) => [`${at}/${k}`, r])),
+    ).flatMap(([at, rs]) => Object.entries(rs ?? {}).map(([k, r]) => [`${at}/${k}`, r])),
   )
   if (Object.keys(rules).length) e.permissions = { ...e.permissions, rules }
   return (f.on ?? !!(project?.factory || local?.factory)) ? { ...e, factory: f } : e

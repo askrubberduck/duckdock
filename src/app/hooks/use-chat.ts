@@ -14,6 +14,7 @@ import {
   type Row,
   run,
   useHostSettingsValue,
+  hasReviewer,
   usePlanDefault,
 } from '../modals.tsx'
 import { loadout, type Slot, useAvailability } from '../models.tsx'
@@ -102,7 +103,7 @@ export function useChat({
   const toChat = () => setView('chat')
   const wsRef = useRef(wsKey)
   wsRef.current = wsKey
-  const hostSettings = useHostSettingsValue(call, wsRow?.host.name, overlay?.k === 'settings')
+  const hostView = useHostSettingsValue(call, wsRow?.host.name, overlay?.k === 'settings')
   const why = useAvailability(call, wsRow?.host.name, !!wsRow?.host.connected, project?.id)
   // The composer's model: the pick, else the first loadout slot this host can run, else the host's agent default.
   const pickSel: Slot = sel ?? loadout().find((s) => !why(s)) ?? { agent: 'claude', model: '' }
@@ -124,8 +125,9 @@ export function useChat({
     composing ? undefined : cur?.session,
   )
   const agent = pickSel.agent
+  const hostSettings = hostView && hostView.host
   const defPerm = defaultPerm(hostSettings, agent, project?.trustMode === 'unsafe')
-  const reviewer = hostSettings ? !!hostSettings.permissions?.review?.model : null // an auto chat's (null: loading)
+  const reviewer = hasReviewer(hostView) // an auto chat's (null: loading)
   const defPlan = usePlanDefault(call, wsRow?.host.name, project?.id, overlay?.k === 'settings')
   // what a new chat gets: the pick, else the project's setting (unread: hostd's default); a plan handed off, none
   const newPlan = !handoff && (plan ? plan === 'on' : (defPlan ?? planOn()))

@@ -64,7 +64,7 @@ const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'mcp', 'fact
 const APP_LAYER: readonly Page['k'][] = ['factory']
 // Per-host pages in layout A: no host picker, every host a row (HostRows); APP_ROWS' app-layer form above them.
 const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'mcp', 'git']
-const APP_ROWS: readonly Page['k'][] = ['mcp', 'git']
+const APP_ROWS: readonly Page['k'][] = ['permissions', 'mcp', 'git']
 // Factory only with the "factory" lab, MCP Relay with the "mcp" one. A paired phone has
 // every page but the Mac's own (archive, devices) and the hub's (serve --remote's REMOTE_DENIED); no form of
 // the app layer (dock.json is the Mac's file).
@@ -1035,6 +1035,7 @@ export function Settings({
                 </>
               ) : HOST_ROWS.includes(page.k) ? (
                 <>
+                  {page.k === 'permissions' && <PermFlow />}
                   {APP_ROWS.includes(page.k) && !isRemote && (
                     <fieldset
                       className="host-page"
@@ -1044,7 +1045,20 @@ export function Settings({
                         id="all"
                         title={t('settings.allHosts')}
                       >
-                        {page.k === 'git' ? (
+                        {page.k === 'permissions' ? (
+                          <PermissionsPage
+                            key=""
+                            client={client}
+                            h={appH!}
+                            app={(p) =>
+                              saveDock(p).then(() =>
+                                // the hosts' rows read their copies of it again
+                                state.hosts.filter((o) => o.connected).forEach((o) => sums.saved(o.name)),
+                              )
+                            }
+                            dock={layer}
+                          />
+                        ) : page.k === 'git' ? (
                           <GitPage
                             key=""
                             client={client}
@@ -1065,7 +1079,6 @@ export function Settings({
                       </Sec>
                     </fieldset>
                   )}
-                  {page.k === 'permissions' && <PermFlow />}
                   <HostRows
                     hosts={state.hosts}
                     open={openHost}
