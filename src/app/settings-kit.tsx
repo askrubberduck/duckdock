@@ -384,29 +384,36 @@ export const Row = ({
 )
 
 // A host's value over every host's (the human, 2026-11-28): none of its own, the inherited value as text and
-// «Own for this host»; its own, the control and «As on all hosts».
+// «Own for this host»; its own, the control and «As on all hosts». words: another layer's two links; label:
+// the setting's name, for the link's accessible one.
 export function Over({
   own,
   inherited,
   onOwn,
   onInherit,
+  words = { own: t('archive.own'), inherit: t('archive.inherit') },
+  label,
   children,
 }: {
   own: boolean
   inherited: string
   onOwn: () => void
   onInherit: () => void
+  words?: { own: string; inherit: string }
+  label?: string
   children: ReactNode
 }) {
+  const link = own ? words.inherit : words.own
   return (
     <span className="days-ctl">
       {own ? children : <span className="dim">{inherited}</span>}
       <button
         type="button"
         className="link"
+        aria-label={label && `${link}: ${label}`}
         onClick={own ? onInherit : onOwn}
       >
-        {t(own ? 'archive.inherit' : 'archive.own')}
+        {link}
       </button>
     </span>
   )

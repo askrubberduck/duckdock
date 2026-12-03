@@ -3,7 +3,9 @@ import { appendFile, readFile } from 'node:fs/promises'
 import { relative, resolve } from 'node:path'
 
 import {
+  ARTIFACT_COPY,
   ARTIFACT_DIR,
+  COMMENT_WAKE,
   isDoc,
   mergeArtifacts,
   type Params,
@@ -67,7 +69,7 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
   function artifactsFor(s: Session): false | { copy?: string } {
     if (!settings.artifactsOn()) return false
     const e = settings.effective(s.workspace.projectId)
-    if (e.artifactCopy === false) return {}
+    if (!(e.artifactCopy ?? ARTIFACT_COPY)) return {}
     const copy = e.artifactDir ?? ARTIFACT_DIR
     // off the start's path (its order of events holds); a read-only .git: the copies show as changed, nothing breaks
     void exclude(s.workspace, copy).catch(() => {})
@@ -114,7 +116,7 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
       const s = must(to)
       if (s.workspace.id !== w.id) throw new Error(`chat ${s.id} is not in workspace ${w.name}`)
       const t = was ?? { id: threads.newId(), path, ...(p.quote && { quote: p.quote }) }
-      const calm = settings.effective(w.projectId).commentWake === 'idle'
+      const calm = (settings.effective(w.projectId).commentWake ?? COMMENT_WAKE) === 'idle'
       await mods().api.send({ session: s.id, text: threadMessage(t, p.text) }, { queue: true, ...(calm && { calm }) })
       return was ? threads.note(was, note, 'open') : threads.open(t.id, w.id, path, s.id, p.quote ?? '', note)
     },

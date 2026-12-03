@@ -17,6 +17,8 @@ import {
   type Project,
   type ProjectSettings,
   type SettingsLayer,
+  type SettingsView,
+  type Inherited,
   type TrustMode,
   isKind,
   LAYOUTS,
@@ -24,7 +26,6 @@ import {
   type ProjectLayout,
   repoKey,
   STYLES,
-  type Style,
   DEFAULT_REMOTE,
   ARTIFACT_DIR,
   secretRef,
@@ -40,6 +41,7 @@ import {
   Mark,
   Err,
   Row,
+  Over,
   type Save,
   rowsOf,
   objOf,
@@ -145,6 +147,10 @@ export function LocalForm({
   host,
   toEnv,
   effective,
+  under,
+  layer,
+  origin,
+  copy = host,
   toChats,
   build,
   from,
@@ -161,6 +167,10 @@ export function LocalForm({
   host: string
   toEnv: () => void
   effective: unknown
+  under: NonNullable<SettingsView['under']>
+  layer: keyof NonNullable<SettingsView['under']> // the one this form edits
+  origin: boolean // the copy has a repository: its local layer inherits from it
+  copy?: string // its name among its project's copies
   toChats?: () => void // the tab with the views, whose error blocks the save
   build?: (name: string) => void
   from?: Record<string, SettingsLayer>
@@ -180,31 +190,20 @@ export function LocalForm({
     artifactDir: cur.artifactDir ?? '',
     files: (cur.files ?? []).join('\n'),
   })
-  // '': this layer leaves it to the layers under it, as plan does.
-  const tri = (v: boolean | undefined) => (v === undefined ? '' : v ? 'on' : 'off')
-  const [auto, setAuto] = useState(tri(cur.autoArchiveOnMerge))
-  const [delBranch, setDelBranch] = useState(tri(cur.deleteBranchOnArchive))
-  const [upstream, setUpstream] = useState(tri(cur.pushUpstream))
   const eff = effective as EffectiveSettings
-  const triSeg = (name: string, value: string, set: (v: string) => void) => (
-    <Seg
-      name={name}
-      value={value}
-      onChange={set}
-      options={[
-        { value: '', label: t('settings.project.inherit') },
-        { value: 'on', label: t('tui.on') },
-        { value: 'off', label: t('tui.off') },
-      ]}
-    />
-  )
-  const [plan, setPlan] = useState(cur.plan === undefined ? '' : cur.plan ? 'on' : 'off')
-  const [style, setStyle] = useState<'' | Style>(cur.style ?? '')
   const [layout, setLayout] = useState<'' | ProjectLayout>(cur.layout ?? '')
-  const [subchats, setSubchats] = useState(cur.subchats === undefined ? '' : cur.subchats ? 'on' : 'off')
-  const [feed, setFeed] = useState(tri(cur.feed))
-  const [artCopy, setArtCopy] = useState(tri(cur.artifactCopy))
-  const [wake, setWake] = useState<'' | 'always' | 'idle'>(cur.commentWake ?? '')
+  // undefined: this layer leaves it to the layers under it
+  const [own, setOwn] = useState<Partial<Inherited>>({
+    autoArchiveOnMerge: cur.autoArchiveOnMerge,
+    deleteBranchOnArchive: cur.deleteBranchOnArchive,
+    pushUpstream: cur.pushUpstream,
+    plan: cur.plan,
+    style: cur.style,
+    subchats: cur.subchats,
+    feed: cur.feed,
+    artifactCopy: cur.artifactCopy,
+    commentWake: cur.commentWake,
+  })
   const chatsLayout = (layout || eff.layout || layoutOf(git)) === 'chats' // subchats nest only in the chats layout
   const [run, setRun] = useState(
     Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({
@@ -247,16 +246,8 @@ export function LocalForm({
     prompt: f.prompt,
     // untouched: as saved, [] over a lower layer's list too
     files: f.files === (cur.files ?? []).join('\n') ? cur.files : files.length ? files : undefined,
-    ...(auto && { autoArchiveOnMerge: auto === 'on' }),
-    ...(delBranch && { deleteBranchOnArchive: delBranch === 'on' }),
-    ...(upstream && { pushUpstream: upstream === 'on' }),
-    ...(plan && { plan: plan === 'on' }),
-    ...(style && { style }),
+    ...own,
     ...(layout && { layout }),
-    ...(subchats && { subchats: subchats === 'on' }),
-    ...(feed && { feed: feed === 'on' }),
-    ...(artCopy && { artifactCopy: artCopy === 'on' }),
-    ...(wake && { commentWake: wake }),
     ...(f.artifactDir.trim() && { artifactDir: f.artifactDir.trim() }),
     views: viewsNext(views),
     // not edited in this form: kept as they are
@@ -274,6 +265,77 @@ export function LocalForm({
       {m && mark}
     </>
   )
+  // A row of an inherited setting: its control over the layer under this one, saved with the draft. off: why it can not
+  // be set (its value as text; an own one of the subchats still resets). A layer over this one that sets it (as stored) is named.
+  const over = <K extends keyof Inherited>(
+    id: string,
+    k: K,
+    title: string,
+    desc: string,
+    options: { v: Inherited[K]; label: string; title?: string }[],
+    back: string,
+    off?: string | false,
+  ) => {
+    const mine = own[k] !== undefined
+    const word = (v: unknown) => options.find((o) => o.v === v)?.label ?? String(v)
+    const inherited = under[layer][k],
+      hostOff = off && k === 'feed', // the host decides: off, whatever a layer says
+      at = layer === 'repo' && !hostOff ? from?.[k] : undefined,
+      set = (v: Inherited[K] | undefined) => setOwn({ ...own, [k]: v })
+    const value = word(eff[k])
+    const note =
+      at === 'file'
+        ? t('settings.project.overFile', { value })
+        : at === 'local' && t('settings.project.overLocal', { copy, value })
+    return (
+      <Row
+        id={id}
+        title={title}
+        desc={
+          note ? (
+            <>
+              {off || desc} <span className="warn">{note}</span>
+            </>
+          ) : (
+            off || desc
+          )
+        }
+        mark={src(k)}
+      >
+        {off && !(mine && k === 'subchats') ? (
+          <span className="dim">{word(hostOff ? false : (own[k] ?? inherited))}</span>
+        ) : (
+          <Over
+            own={mine}
+            label={title}
+            inherited={word(inherited)}
+            onOwn={() => set(inherited)}
+            onInherit={() => set(undefined)}
+            words={{
+              own: t(layer === 'repo' ? 'settings.project.own' : 'settings.project.ownCopy'),
+              inherit: layer === 'local' && origin ? t('settings.project.asRepo') : back,
+            }}
+          >
+            {off ? (
+              <span className="dim">{word(own[k])}</span>
+            ) : (
+              <Seg
+                name={k}
+                label={title}
+                value={String(own[k])}
+                onChange={(x) => set(options.find((o) => String(o.v) === x)?.v)}
+                options={options.map((o) => ({ value: String(o.v), label: o.label, title: o.title }))}
+              />
+            )}
+          </Over>
+        )}
+      </Row>
+    )
+  }
+  const onOff = [
+    { v: true, label: t('settings.switchOn') },
+    { v: false, label: t('settings.switchOff') },
+  ]
   return (
     <>
       {sub === 'git' && (
@@ -318,32 +380,32 @@ export function LocalForm({
               placeholder="duckdock/"
             />
           </Row>
-          <Row
-            id="autoArchive"
-            title={t('settings.project.autoArchive')}
-            desc={t('settings.project.autoArchiveHint')}
-            mark={src('autoArchiveOnMerge')}
-          >
-            {triSeg('autoArchiveOnMerge', auto, setAuto)}
-          </Row>
+          {over(
+            'autoArchive',
+            'autoArchiveOnMerge',
+            t('settings.project.autoArchive'),
+            t('settings.project.autoArchiveHint'),
+            onOff,
+            t('settings.asAllHosts'),
+          )}
           {git && (
             <>
-              <Row
-                id="deleteBranch"
-                title={t('settings.project.deleteBranch')}
-                desc={t('settings.project.deleteBranchHint')}
-                mark={src('deleteBranchOnArchive')}
-              >
-                {triSeg('deleteBranchOnArchive', delBranch, setDelBranch)}
-              </Row>
-              <Row
-                id="pushUpstream"
-                title={t('settings.project.pushUpstream')}
-                desc={t('settings.project.pushUpstreamHint')}
-                mark={src('pushUpstream')}
-              >
-                {triSeg('pushUpstream', upstream, setUpstream)}
-              </Row>
+              {over(
+                'deleteBranch',
+                'deleteBranchOnArchive',
+                t('settings.project.deleteBranch'),
+                t('settings.project.deleteBranchHint'),
+                onOff,
+                t('settings.asAllHosts'),
+              )}
+              {over(
+                'pushUpstream',
+                'pushUpstream',
+                t('settings.project.pushUpstream'),
+                t('settings.project.pushUpstreamHint'),
+                onOff,
+                t('settings.asAllHosts'),
+              )}
             </>
           )}
           <Row
@@ -529,41 +591,15 @@ export function LocalForm({
               onChange={(e) => s('prompt')(e.target.value)}
             />
           </Row>
-          <Row
-            id="plan"
-            title={t('settings.plan')}
-            mark={src('plan')}
-          >
-            <Seg
-              name="plan"
-              value={plan}
-              onChange={setPlan}
-              options={[
-                { value: '', label: t('settings.project.planHost') },
-                { value: 'on', label: t('tui.on') },
-                { value: 'off', label: t('tui.off') },
-              ]}
-            />
-          </Row>
-          <Row
-            id="style"
-            title={t('settings.style')}
-            mark={src('style')}
-          >
-            <Seg
-              name="style"
-              value={style}
-              onChange={setStyle}
-              options={[
-                { value: '', label: t('settings.project.planHost') },
-                ...STYLES.map((v) => ({
-                  value: v,
-                  label: t(`settings.style.${v}`),
-                  title: t(`settings.style.${v}Hint`),
-                })),
-              ]}
-            />
-          </Row>
+          {over('plan', 'plan', t('settings.plan'), '', onOff, t('settings.project.planHost'))}
+          {over(
+            'style',
+            'style',
+            t('settings.style'),
+            '',
+            STYLES.map((v) => ({ v, label: t(`settings.style.${v}`), title: t(`settings.style.${v}Hint`) })),
+            t('settings.project.planHost'),
+          )}
           <Sec
             id="sidebar"
             title={t('settings.repo.sidebar')}
@@ -588,40 +624,24 @@ export function LocalForm({
                   ]}
                 />
               </Row>
-              <Row
-                id="subchats"
-                title={t('settings.project.subchats')}
-                desc={t(chatsLayout ? 'settings.project.subchatsHint' : 'settings.project.subchatsOff')}
-                mark={src('subchats')}
-              >
-                <Seg
-                  name="subchats"
-                  value={subchats}
-                  onChange={setSubchats}
-                  options={[
-                    { value: '', label: t('settings.project.inherit') },
-                    { value: 'on', label: t('tui.on'), disabled: !chatsLayout },
-                    { value: 'off', label: t('tui.off'), disabled: !chatsLayout },
-                  ]}
-                />
-              </Row>
-              <Row
-                id="feed"
-                title={t('settings.feed')}
-                desc={t(hostFeedOff ? 'settings.project.feedHostOff' : 'settings.project.feedHint')}
-                mark={src('feed')}
-              >
-                <Seg
-                  name="feed"
-                  value={feed}
-                  onChange={setFeed}
-                  options={[
-                    { value: '', label: t('settings.project.inherit'), disabled: hostFeedOff },
-                    { value: 'on', label: t('tui.on'), disabled: hostFeedOff },
-                    { value: 'off', label: t('tui.off'), disabled: hostFeedOff },
-                  ]}
-                />
-              </Row>
+              {over(
+                'subchats',
+                'subchats',
+                t('settings.project.subchats'),
+                t('settings.project.subchatsHint'),
+                onOff,
+                t('settings.project.byDefault'),
+                !chatsLayout && t('settings.project.subchatsOff'),
+              )}
+              {over(
+                'feed',
+                'feed',
+                t('settings.feed'),
+                t('settings.project.feedHint'),
+                onOff,
+                t('settings.project.byDefault'),
+                hostFeedOff && t('settings.project.feedHostOff'),
+              )}
             </fieldset>
           </Sec>
           {lab('artifacts') && (
@@ -631,14 +651,14 @@ export function LocalForm({
               head={<span className="badge">{t('settings.experimental')}</span>}
             >
               <fieldset className="host-page">
-                <Row
-                  id="artifactCopy"
-                  title={t('settings.project.artifactCopy')}
-                  desc={t('settings.project.artifactCopyHint')}
-                  mark={src('artifactCopy')}
-                >
-                  {triSeg('artifactCopy', artCopy, setArtCopy)}
-                </Row>
+                {over(
+                  'artifactCopy',
+                  'artifactCopy',
+                  t('settings.project.artifactCopy'),
+                  t('settings.project.artifactCopyHint'),
+                  onOff,
+                  t('settings.project.planHost'),
+                )}
                 <Row
                   id="artifactDir"
                   title={t('settings.project.artifactDir')}
@@ -653,23 +673,17 @@ export function LocalForm({
                     placeholder={eff.artifactDir ?? ARTIFACT_DIR}
                   />
                 </Row>
-                <Row
-                  id="commentWake"
-                  title={t('settings.project.commentWake')}
-                  desc={t('settings.project.commentWakeHint')}
-                  mark={src('commentWake')}
-                >
-                  <Seg
-                    name="commentWake"
-                    value={wake}
-                    onChange={setWake}
-                    options={[
-                      { value: '', label: t('settings.project.inherit') },
-                      { value: 'always', label: t('settings.project.wakeAlways') },
-                      { value: 'idle', label: t('settings.project.wakeIdle') },
-                    ]}
-                  />
-                </Row>
+                {over(
+                  'commentWake',
+                  'commentWake',
+                  t('settings.project.commentWake'),
+                  t('settings.project.commentWakeHint'),
+                  [
+                    { v: 'always', label: t('settings.project.wakeAlways') },
+                    { v: 'idle', label: t('settings.project.wakeIdle') },
+                  ],
+                  t('settings.project.planHost'),
+                )}
               </fieldset>
             </Sec>
           )}
@@ -1039,7 +1053,7 @@ export function ProjectPage({
         className="host-page"
         disabled={!onHost && locked}
       >
-        {v && (onHost || layer) && (
+        {v?.under && (onHost || layer) && (
           <LocalForm
             key={`${gen}${onHost}`}
             sub={sub}
@@ -1051,6 +1065,10 @@ export function ProjectPage({
             toEnv={toEnv}
             discard={() => setGen(gen + 1)}
             effective={v.effective}
+            under={v.under}
+            layer={onHost ? 'local' : 'repo'}
+            origin={!!repoKey(p.approvedOrigin)}
+            copy={copy}
             hostFeedOff={!lab('board') || v.host.feed === false}
             toChats={toChats}
             git={p.git}

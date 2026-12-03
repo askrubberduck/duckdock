@@ -1186,6 +1186,8 @@ export const byteType = (path: string): string | undefined =>
   BYTE_TYPES[/\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? '']
 // The folder for an agent's Claude Doc copies (artifactDir) when no layer names one.
 export const ARTIFACT_DIR = '.duckdock/artifacts'
+export const ARTIFACT_COPY = true // artifactCopy when no layer sets it
+export const COMMENT_WAKE: NonNullable<ProjectSettings['commentWake']> = 'always' // commentWake when no layer sets it
 export const isMd = (path: string) => /\.(md|markdown)$/i.test(path)
 export const isHtml = (path: string) => /\.html?$/i.test(path)
 // A file the agent makes for the human to read: what workspace.artifacts lists of a branch's changes.
@@ -2626,6 +2628,21 @@ export const whyText = (w: FactoryWhy) =>
 // (halted, waiting, blocked, the provider out); empty: none queued.
 export type FactoryNext = { project: ProjectId; key: string } | 'full' | 'empty'
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string }
+// The project settings whose inherited value a client shows (SettingsView.under), each with its default filled in.
+export type Inherited = Required<
+  Pick<
+    ProjectSettings,
+    | 'autoArchiveOnMerge'
+    | 'deleteBranchOnArchive'
+    | 'pushUpstream'
+    | 'plan'
+    | 'style'
+    | 'subchats'
+    | 'feed'
+    | 'artifactCopy'
+    | 'commentWake'
+  >
+>
 export type SettingsSource = 'duckdock' | 'conductor' | 'conductor.json' | null
 export type SettingsLayer = 'app' | 'host' | 'repo' | 'file' | 'local'
 // The project file is repo content. Its env, prompt, files and scripts apply only while "trusted":
@@ -2654,14 +2671,17 @@ export interface SettingsView {
   repoMissing?: string[]
   local?: ProjectSettings
   effective: EffectiveSettings // app + host + repo + project (if trusted) + local; env values keep their ${secret:NAME} references
+  // With project: what a layer leaves its keys to. repo: the result without the repo layer, the file and the local layer;
+  // local: without the local layer alone.
+  under?: Record<'repo' | 'local', Inherited>
   source: SettingsSource
   trust?: Trust // with project
   fileText?: string // the raw project file, for review before settings.trust
   error?: string // unreadable or invalid project file
   file?: Pick<ProjectSettings, 'factory' | 'roles' | 'permissions'> // the project file's [factory], [roles] and [permissions], applied or not (trust)
   // The layer each effective factory.*, roles.*, env.*, scripts.*, branchPrefix, autoArchiveOnMerge, files, prompt, plan,
-  // style and layout value comes from, by dotted path; an object's path names the last layer that touches it, an array is one
-  // value. A path absent here is the default's.
+  // style, layout, subchats, feed and artifact value comes from, by dotted path; an object's path names the last layer that
+  // touches it, an array is one value. A path absent here is the default's.
   from?: Record<string, SettingsLayer>
   // Without project: this host's MCP servers (app.mcp under host.mcp) whose env names a secret this host lacks, by
   // name, with those secrets' names. Such a server is not run here: its chats are told so (notice).

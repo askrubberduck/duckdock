@@ -56,6 +56,10 @@ import {
   DEFAULT_REMOTE,
   RETENTION_DAYS,
   STYLE_DEFAULT,
+  ARTIFACT_COPY,
+  COMMENT_WAKE,
+  planOn,
+  type Inherited,
 } from '../protocol.ts'
 import { REPO_ALLOW } from '../rules.ts'
 import {
@@ -385,12 +389,12 @@ export const effective = (
   local?: ProjectSettings,
   app: DockSettings = {},
   repo?: ProjectSettings,
-): EffectiveSettings => {
+): EffectiveSettings & { pushUpstream: boolean } => {
   const { factory: _, feed: _f, ...h } = host // the host's feed is its own, never a project's (Session.feedOff)
   const { factory: appFactory, mcp: _m, repos: _r, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
-  const { factory: own, ...e } = [repo, project, local].reduce<EffectiveSettings>(
+  const { factory: own, ...e } = [repo, project, local].reduce<EffectiveSettings & { pushUpstream: boolean }>(
     (x, l) => merge(x, l ?? {}),
-    merge<EffectiveSettings>({ branchPrefix: 'duckdock/', pushUpstream: true, ...a }, h),
+    merge<EffectiveSettings & { pushUpstream: boolean }>({ branchPrefix: 'duckdock/', pushUpstream: true, ...a }, h),
   )
   const f = merge(merge<FactorySettings>(appFactory ?? {}, hostFactory(host)), own ?? {})
   // every layer's rules hold together (deny wins, rules.ts): keyed by layer, so no layer's rule of a name replaces another's
@@ -406,6 +410,27 @@ export const effective = (
   )
   if (Object.keys(rules).length) e.permissions = { ...e.permissions, rules }
   return (f.on ?? !!(project?.factory || local?.factory)) ? { ...e, factory: f } : e
+}
+
+// SettingsView.under, hostd's and the mock's; effective's layers.
+export const underOf = (
+  host: HostSettings,
+  project: ProjectSettings | null | undefined,
+  app: DockSettings,
+  repo: ProjectSettings | undefined,
+): NonNullable<SettingsView['under']> => {
+  const of = (e: ReturnType<typeof effective>): Inherited => ({
+    autoArchiveOnMerge: e.autoArchiveOnMerge ?? false,
+    deleteBranchOnArchive: e.deleteBranchOnArchive ?? false,
+    pushUpstream: e.pushUpstream,
+    plan: planOn(e.plan),
+    style: e.style ?? STYLE_DEFAULT,
+    subchats: e.subchats ?? false,
+    feed: e.feed !== false,
+    artifactCopy: e.artifactCopy ?? ARTIFACT_COPY,
+    commentWake: e.commentWake ?? COMMENT_WAKE,
+  })
+  return { repo: of(effective(host, null, undefined, app)), local: of(effective(host, project, undefined, app, repo)) }
 }
 
 // SettingsView.file: the file's factory, roles and permissions, none when it has none of them.
@@ -434,6 +459,7 @@ const SOURCED = [
   'plan',
   'style',
   'layout',
+  'subchats',
   'views',
   'feed',
   'artifactCopy',
@@ -1110,6 +1136,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         ...(l.repoMissing.length && { repoMissing: l.repoMissing }),
         local: l.local,
         effective: effective(l.host, l.gated, l.local, l.app, l.repo),
+        under: underOf(l.host, l.gated, l.app, l.repo),
         source: l.file.source,
         trust: l.trust,
         ...(l.file.text !== undefined && { fileText: l.file.text }),

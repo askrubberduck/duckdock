@@ -287,7 +287,12 @@ test("the mock's repo layer: dock.json's repos by origin on every host's trusted
   let d: DockSettings = {
     branchPrefix: 'app/',
     repos: {
-      'github.com/me/demo': { branchPrefix: 'demo/', env: { T: '${secret:NPM}' }, factory: { on: true, maxTurns: 4 } },
+      'github.com/me/demo': {
+        branchPrefix: 'demo/',
+        env: { T: '${secret:NPM}' },
+        factory: { on: true, maxTurns: 4 },
+        plan: false,
+      },
     },
   }
   const c = createMockClient(() => d)
@@ -299,6 +304,7 @@ test("the mock's repo layer: dock.json's repos by origin on every host's trusted
   expect(await c.call('local', 'settings.get', { project: demo('local').id })).toMatchObject({
     repoHeld: true,
     effective: { branchPrefix: 'app/' },
+    under: { repo: { plan: true }, local: { plan: true } },
   })
   await c.call('local', 'secret.set', { name: 'NPM', value: 'n' })
   for (const [h, missing] of [
@@ -310,6 +316,7 @@ test("the mock's repo layer: dock.json's repos by origin on every host's trusted
     expect(v).toMatchObject({
       repo: d.repos!['github.com/me/demo'],
       effective: { branchPrefix: 'demo/', factory: { maxTurns: 4 } },
+      under: { repo: { plan: true }, local: { plan: false } },
       from: { branchPrefix: 'repo', 'factory.maxTurns': 'repo' },
     })
     expect([v.repoHeld, v.repoMissing]).toEqual([undefined, missing])

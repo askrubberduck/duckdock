@@ -2,7 +2,9 @@ import { notify } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
+  ARTIFACT_COPY,
   ARTIFACT_DIR,
+  COMMENT_WAKE,
   LAYOUTS,
   layoutOf,
   type Params,
@@ -69,7 +71,7 @@ export function trustItems(
     ? [
         {
           left: `${t('settings.project.artifactCopy')}: ${t(copy === undefined ? 'settings.project.inherit' : copy ? 'tui.on' : 'tui.off')}`,
-          right: t(trustV?.effective.artifactCopy === false ? 'tui.off' : 'tui.on'),
+          right: t((trustV?.effective.artifactCopy ?? ARTIFACT_COPY) ? 'tui.on' : 'tui.off'),
           run: local({ artifactCopy: copy === undefined ? true : copy ? false : null }),
         },
         {
@@ -80,7 +82,7 @@ export function trustItems(
         // enter: as below, always, when free
         {
           left: `${t('settings.project.commentWake')}: ${wakeWord(wake)}`,
-          right: wakeWord(trustV?.effective.commentWake ?? 'always'),
+          right: wakeWord(trustV?.effective.commentWake ?? COMMENT_WAKE),
           run: local({ commentWake: wake === undefined ? 'always' : wake === 'always' ? 'idle' : null }),
         },
       ]
