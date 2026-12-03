@@ -7,7 +7,7 @@ import { key, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type AgentKind, type ProjectId } from '../../protocol.ts'
 import { type Pop, type FormPop } from '../items/pop.ts'
-import { wsChoices, run } from '../nav.ts'
+import { formProject, run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 import { type Title } from './use-title.ts'
 
@@ -42,11 +42,7 @@ export function useLoadout(m: LoadoutModel) {
       const agent = v.agent as AgentKind
       return {
         host: v.host ?? '',
-        project:
-          back.handoff?.project
-          ?? back.place?.project
-          ?? back.kit?.projects.find((p) => p.label === v.project)?.id
-          ?? wsChoices(v.host ?? '').find((c) => c.label === v.workspace)?.projectId,
+        project: formProject(back),
         slot: { agent, model: v.model ?? '', ...(v.effort && { effort: v.effort }), ...(v.fast && { fast: true }) },
       }
     }

@@ -7,7 +7,7 @@ import { t } from '../i18n/index.ts'
 import type { Project, Session } from '../protocol.ts'
 // What App's modules share without React: focus and tab names, workspaces rows, the popup chain, and the
 // host and project lookups on the store.
-import type { Pop } from './items/pop.ts'
+import type { FormPop, Pop } from './items/pop.ts'
 
 export const NEW = () => t('tui.new')
 // The workspaces list; the main view's: the composer (a chat tab), the changes' file list, the scripts' list, or the
@@ -74,6 +74,13 @@ export const unbang = (d: string) => d.replace(/^!/, '')
 export const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`))
 export const findProject = (host: string, id: string) =>
   state.hosts.find((h) => h.name === host)?.projects.find((p) => p.id === id)
+// The project the new-chat form's chat will be of, as its fields stand.
+export const formProject = (f: FormPop) =>
+  f.handoff?.project
+  ?? f.place?.project
+  ?? (f.kit
+    ? f.kit.projects.find((p) => p.label === f.values.project)?.id
+    : wsChoices(f.values.host ?? '').find((c) => c.label === f.values.workspace)?.projectId)
 // A chat's project's tracker scope (Project.approvedOrigin): its ticket listing's and views' origin.
 export const chatOrigin = (c: { host: { name: string }; session: { workspace: { projectId: string } } }) =>
   findProject(c.host.name, c.session.workspace.projectId)?.approvedOrigin ?? undefined

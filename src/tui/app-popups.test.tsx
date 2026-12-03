@@ -519,5 +519,8 @@ test('/kits: n opens the form of a chat that makes a kit; esc goes back, an empt
   await h.until('the chat', (s) => s.includes('❯ uv and ruff') && !s.includes('Create a kit with an agent'))
   const made = h.calls.filter(([, m]) => m === 'session.create')
   expect(made.map(([host]) => host)).toEqual(['local'])
-  expect(made[0]![2]).toMatchObject({ prompt: expect.stringMatching(/^uv and ruff\n\n.*kit_list.*kit_save/) })
+  expect(made[0]![2]).toMatchObject({
+    plan: false,
+    prompt: expect.stringMatching(/^uv and ruff\n\n.*kit_list.*kit_save/),
+  })
 })

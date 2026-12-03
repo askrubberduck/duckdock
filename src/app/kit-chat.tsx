@@ -2,7 +2,7 @@
 // Settings › Kits › Create with an agent: what kit the human wants, the project its chat starts in, the agent.
 import { useState } from 'react'
 
-import { kitProjects, startKitChat } from '../client/kit-chat.ts'
+import { kitProjects, kitSourceName, startKitChat } from '../client/kit-chat.ts'
 import { notifyError, selectedRow } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, ProjectId, Session } from '../protocol.ts'
@@ -36,11 +36,12 @@ export function KitChat({
   const [opts, setOpts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const cur = selectedRow()
-  const projects = kitProjects(src, cur?.host.name === src ? cur.session.workspace.projectId : undefined) ?? []
+  const live = kitProjects(src, cur?.host.name === src ? cur.session.workspace.projectId : undefined)
+  const projects = live ?? []
   const p = projects.find((x) => x.id === pick) ?? projects[0]
   const why = useAvailability(call, src, true, p?.id)
   const m: Slot = sel ?? loadout().find((x) => !why(x)) ?? { agent: 'claude', model: '' } // as New chat's
-  const ready = !!p && !!text.trim() && !busy
+  const ready = !!live && !!p && !!text.trim() && !busy
   const go = () => {
     if (!ready) return
     setBusy(true)
@@ -49,11 +50,20 @@ export function KitChat({
       (e) => (notifyError(e), setBusy(false)),
     )
   }
+  const leave = () => busy || close() // a start under way keeps the dialog, as the other forms do
   return (
     <Dialog
       className="form-modal new-chat"
       aria-busy={busy}
-      onClose={close}
+      onClose={leave}
+      onKeyDown={(e) => {
+        // Settings' own Esc would close the whole screen
+        if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return
+        if ((e.target as Element).closest('.pop, .menu')) return
+        e.preventDefault()
+        e.stopPropagation()
+        leave()
+      }}
     >
       <h3>{t('kits.agentTitle')}</h3>
       <textarea
@@ -64,7 +74,9 @@ export function KitChat({
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
-      {p ? (
+      {!live ? (
+        <div className="banner warn">{t('kits.agentOff', { host: kitSourceName(src) })}</div>
+      ) : p ? (
         <>
           <div className="frow">
             {t('kits.agentProject')}
@@ -74,9 +86,7 @@ export function KitChat({
               options={projects.map((x) => ({ value: x.id, label: x.name, hint: x.path }))}
             />
           </div>
-          <div className="dim small">
-            {[src === 'local' ? t('kits.agentLocal') : src, p.path, t('newChat.folderNote')].join(' · ')}
-          </div>
+          <div className="dim small">{[kitSourceName(src), p.path, t('newChat.folderNote')].join(' · ')}</div>
           <div className="frow">
             {t('common.agent')}
             <ModelMenu
@@ -98,7 +108,7 @@ export function KitChat({
         </>
       ) : (
         <div className="banner warn">
-          <span className="grow">{t('kits.agentNoProject', { host: src })}</span>
+          <span className="grow">{t('kits.agentNoProject', { host: kitSourceName(src) })}</span>
           <button
             type="button"
             onClick={addProject}

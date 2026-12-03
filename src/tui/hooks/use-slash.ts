@@ -10,7 +10,7 @@ import { t } from '../../i18n/index.ts'
 import { type SlashCommand, type AgentKind } from '../../protocol.ts'
 import { type FormPop } from '../items/pop.ts'
 import { KEYS, SLASH, caret } from '../keys.ts'
-import { wsChoices, isShell } from '../nav.ts'
+import { formProject, isShell } from '../nav.ts'
 import { type ViewsLab } from '../views-lab.ts'
 import { type Composer } from './use-composer.ts'
 import { type ChatForm } from './use-form.tsx'
@@ -69,11 +69,8 @@ export function useSlash(m: SlashModel) {
   // The same menu serves the new-chat form's first message: the commands a new chat of its agent would have
   // (agent.commands, as no session exists yet) and none of duckdock's own (they act on a chat).
   const formSlash = formPrompt(pop) ? (pop as FormPop) : undefined
-  const formProject =
-    formSlash
-    && (formSlash.handoff?.project
-      ?? wsChoices(formSlash.values.host ?? '').find((c) => c.label === formSlash.values.workspace)?.projectId)
-  const slashSrc = formSlash ? `${formSlash.values.host}\0${formSlash.values.agent}\0${formProject ?? ''}` : cur?.key
+  const formProj = formSlash && formProject(formSlash)
+  const slashSrc = formSlash ? `${formSlash.values.host}\0${formSlash.values.agent}\0${formProj ?? ''}` : cur?.key
   const slashing = (!!formSlash || !!cur) && !formSlash?.handoff && slashQ !== null
   // Asked on each opening: claude's list changes as skills are found.
   useEffect(() => {
@@ -85,7 +82,7 @@ export function useSlash(m: SlashModel) {
     const asked = formSlash
       ? call(formSlash.values.host!, 'agent.commands', {
           agent: formSlash.values.agent as AgentKind,
-          ...(formProject && { project: formProject }),
+          ...(formProj && { project: formProj }),
         }).then((r) => (r.error ? Promise.reject(new Error(r.error)) : r.commands))
       : call(cur!.host.name, 'session.commands', { session: cur!.session.id }).then((r) => r.commands)
     asked.then(
