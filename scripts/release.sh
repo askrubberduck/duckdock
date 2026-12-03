@@ -10,6 +10,7 @@ set -eu
 dry=
 [ "${1:-}" = --dry-run ] && { dry=1; shift; }
 usage="usage: release.sh [--dry-run] [<X.Y.Z> <notes-file>]"
+case $# in 0 | 2) ;; *) echo "$usage" >&2; exit 2 ;; esac # a --dry-run after the notes must not release
 recipe=
 if [ $# -eq 0 ]; then
   recipe=1
@@ -25,8 +26,8 @@ if [ $# -eq 0 ]; then
   notes=$(git rev-parse --show-toplevel)/release/notes.md
   [ -f "$notes" ] || { echo "no $notes: write the notes first (AGENTS.md \"Release\")" >&2; exit 2; }
 else
-  ver=${1:?$usage}
-  notes=${2:?$usage}
+  ver=$1
+  notes=$2
 fi
 echo "$ver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must look like X.Y.Z" >&2; exit 2; }
 [ -s "$notes" ] || { echo "notes file $notes is missing or empty" >&2; exit 2; }
@@ -69,16 +70,16 @@ done
 run "sed -i '' -E '1,/\"version\":/s/(\"version\": \")[^\"]*\"/\\1$ver\"/' package.json"
 run "[ \"\$(git diff --name-only)\" = package.json ] && grep -q '\"version\": \"$ver\"' package.json"
 run "git add package.json"
-[ -z "$recipe" ] || run "git rm -q -r --cached release" # the files stay for the media below
+run "rm -rf $R && mkdir -p $R"
+for m in $media; do run "cp '$media_dir/$m' $R/"; done # before release/ goes
+run "git rm -q -r --ignore-unmatch release"
 run "git commit -q -m 'chore(release): $ver'"
 run "git push origin HEAD:main"
 [ -z "$recipe" ] || run "bun install --os='*' --cpu='*'"
 run "export PATH=/opt/homebrew/opt/rustup/bin:\$HOME/.cargo/bin:\$PATH; bun run desktop:build"
-run "rm -rf $R && mkdir -p $R"
 run "cp dist/duckdock-darwin-arm64 dist/duckdock-linux-x64.gz dist/duckdock-linux-arm64.gz $R/"
 run "cd $bundle && ditto -c -k --keepParent duckdock.app $R/duckdock-macos-arm64.app.zip"
 run "cd $R && shasum -a 256 duckdock-* > SHA256SUMS"
-for m in $media; do run "cp '$media_dir/$m' $R/"; done
 run "git tag -a v$ver -m v$ver"
 run "git push origin v$ver"
 run "gh release create v$ver --verify-tag --title \"v$ver — \$PHRASE\" -F $body $R/*"
