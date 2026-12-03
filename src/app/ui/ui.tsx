@@ -296,10 +296,11 @@ export function Confirm({
 }
 
 // A row of underlined tabs that scrolls sideways (a mouse wheel too).
-export const Tabs = ({ children }: { children: ReactNode }) => (
+export const Tabs = ({ label, children }: { label?: string; children: ReactNode }) => (
   <div
     className="tabs"
     role="tablist"
+    aria-label={label}
     onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}
   >
     {children}

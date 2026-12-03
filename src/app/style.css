@@ -4061,10 +4061,6 @@ button.pr-commit-row {
 .settings-nav .host-off button:not(.x) {
   width: auto;
 }
-/* the open repo's sub-pages, under its row */
-.settings-nav .nav-sub {
-  padding-left: var(--sp-6);
-}
 .settings-nav .pad {
   padding: var(--sp-1) var(--sp-2);
 }
@@ -4087,11 +4083,6 @@ button.pr-commit-row {
   align-items: center;
   padding: var(--sp-3) var(--sp-4) 0 var(--sp-6);
 }
-.settings-head h2 .scope {
-  color: var(--fg-muted);
-  font: 400 var(--text-sm)/1 var(--font-mono);
-  letter-spacing: 0;
-}
 .settings-head h2 {
   flex: 1;
   margin: 0;
@@ -4112,6 +4103,24 @@ button.pr-commit-row {
   width: 100%;
   max-width: 880px;
   flex-shrink: 0;
+}
+/* a project's head: its origin and path, its copies */
+.settings .layer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.settings .layer-bar > .mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings .layer-bar > select {
+  max-width: 100%;
 }
 /* sections are flat: spacing and a faint divider instead of a box */
 .settings .card {
@@ -4257,6 +4266,15 @@ button.pr-commit-row {
 }
 .kv-row.bad input {
   border-color: var(--err);
+}
+.kv-row.run-row {
+  flex-wrap: wrap;
+}
+.kv-row.run-row input:not([type]) {
+  flex-basis: 110px;
+}
+.kv-row.run-row input:nth-of-type(3) {
+  flex-grow: 2;
 }
 .kv-row.run-row label {
   display: flex;

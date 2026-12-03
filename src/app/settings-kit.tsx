@@ -290,6 +290,7 @@ export const Loading = ({ on }: { on: boolean }) => (on ? <Empty>{t('common.load
 // once a dirty draft is discarded (asked), else at once.
 export const Ctx = createContext<{
   foot: HTMLElement | null
+  dirty: boolean // a draft is open
   setDirty: (on: boolean) => void
   save: { current: (() => void) | null }
   leaving: boolean
