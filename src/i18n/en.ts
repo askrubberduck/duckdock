@@ -909,7 +909,7 @@ export const en = {
   'settings.project.branchPrefixHint': 'At the start of each new branch name.',
   'settings.project.remote': 'Remote',
   'settings.project.remoteHint':
-    'For fetch, push and PRs of this copy, at once. If the repository changes, its settings wait for your confirmation.',
+    'For fetch, push and PRs of this copy, at once. If it is another repository, its settings wait for your confirmation.',
   'settings.project.baseBranch': 'Branch new workspaces from',
   'settings.project.baseBranchHint': 'A branch on the remote, fetched before each new workspace.',
   'settings.project.baseBranchDefault': "the remote's default branch",
