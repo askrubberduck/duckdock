@@ -11,7 +11,7 @@ paths:
 
 1. Run one `bun run test:all` on `main`.
 2. Install every platform's packages: `bun install --os='*' --cpu='*'`.
-3. Run `scripts/release.sh X.Y.Z <notes>`. Add `--dry-run` to print the commands only.
+3. Run `scripts/release.sh X.Y.Z <notes>`. Put `--dry-run` first, before the version, to print the commands only.
 
 `release.sh` refuses in these conditions:
 - outside the main checkout (the first entry of `git worktree list`);
