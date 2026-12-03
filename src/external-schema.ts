@@ -355,6 +355,8 @@ const codexItem = z.discriminatedUnion(
       receiverThreadIds: list(s),
       agentsStates: z.record(z.string(), obj({ message: s.nullish(), status: s.nullish() }).nullish()),
     }),
+    // 0.173's spawn (kind started, the call's id) and what its agent does next (interacted, interrupted, completed)
+    item('subAgentActivity', { kind: s, agentThreadId: s, agentPath: s }),
     item('exitedReviewMode', { review: s }), // review/start's findings, as text
     item('webSearch', { query: s.nullish() }),
     item('contextCompaction', {}),
