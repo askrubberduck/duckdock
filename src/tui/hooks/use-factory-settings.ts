@@ -57,6 +57,7 @@ export function useFactorySettings({ call, client, pop, setPop }: FactorySetting
           app,
           repoKey: key,
           repo: !!key && (repo ?? repoFirst(view.local)),
+          hostView: view,
           view: {
             ...view,
             ...(app && dock && { app: dock }),

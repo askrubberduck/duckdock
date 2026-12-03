@@ -13,6 +13,7 @@ import {
   notApplied,
   patchAt,
   poolOf,
+  resetStops,
   repoFirst,
   rolesOf,
   withCap,
@@ -118,7 +119,7 @@ test('the auto-pass rules are one list per layer, none by default; a cap is over
   ])
 })
 
-test('no unlocked edit, in any layer, turns automatic merging on where no layer has it; with it, the local layer alone', () => {
+test('no unlocked edit, in any layer, writes the first merge table of that layer; merge rows: the local layer that has one', () => {
   const sample = (k: FacKey) =>
     ({
       bool: true,
@@ -137,13 +138,67 @@ test('no unlocked edit, in any layer, turns automatic merging on where no layer 
   for (const { k, layer } of edits) {
     const v = { ...bases, effective: of(bases) }
     if (mergeLock(v, k, layer)) continue
+    expect(k.path.startsWith('merge.')).toBe(false)
     const x = { ...bases, [layer]: merge<object>(bases[layer], keyPatch(v, k, layer, sample(k))) }
     expect([k.path, layer, of(x).factory?.merge]).toEqual([k.path, layer, undefined])
   }
-  // hostd's own truthiness: an empty table merges too
-  const on = { effective: effective({ factory: { on: true, merge: {} } }) }
-  const admin = key('merge.admin', 'project')
-  expect((['app', 'host', 'repo', 'local'] as const).filter((l) => !mergeLock(on, admin, l))).toEqual(['local'])
+  // the layers with a merge table (an empty one merges too) -> the lock in the local layer, in the repo layer
+  const admin = key('merge.admin', 'project'),
+    on = { factory: { on: true } },
+    m = { factory: { merge: {} } }
+  const locks = (app: object, host: object, repo: object, file: object, local: object) => {
+    const v = {
+      local,
+      from: layersFrom(host, file, local, app, repo),
+      effective: effective(host, file, local, app, repo),
+    }
+    return [mergeLock(v, admin, 'local'), mergeLock(v, admin, 'repo')]
+  }
+  expect([
+    locks({}, on, {}, {}, {}),
+    locks(m, on, {}, {}, {}),
+    locks({}, { factory: { on: true, merge: {} } }, {}, {}, {}),
+    locks({}, on, m, {}, {}),
+    locks({}, on, m, m, {}),
+    locks({}, on, {}, {}, m),
+    locks({}, on, m, m, m),
+    locks({}, { factory: { on: false } }, {}, {}, m),
+  ]).toEqual([
+    ['mergeOff', 'mergeOff'],
+    ['mergeIn.app', 'mergeIn.app'],
+    ['mergeIn.host', 'mergeIn.host'],
+    ['mergeIn.repo', 'mergeIn.repo'],
+    ['mergeIn.file', 'mergeIn.file'],
+    [undefined, 'mergeLocal'],
+    [undefined, 'mergeLocal'],
+    ['mergeOff', 'mergeOff'],
+  ])
+})
+
+test('a reset warns when its table goes and no applied layer under it merges: a held repo layer, an untrusted file do not', () => {
+  const k = key('merge.admin', 'project'),
+    m = { factory: { merge: { signoff: 'always' as const } } },
+    local = { factory: { merge: { admin: true } } },
+    trust = (state: 'trusted' | 'changed') => ({ trust: { state, hash: 'h', source: 'duckdock' as const } })
+  const stops = (v: object, unsafe = false) => resetStops({ host: {}, local, ...v }, k, unsafe)
+  expect([
+    stops({}),
+    stops({ repo: m, repoHeld: true }),
+    stops({ file: m, ...trust('changed') }),
+    stops({ file: m }),
+    stops({ file: m, ...trust('trusted') }, true),
+    stops({ repo: m }, true),
+  ]).toEqual(Array(6).fill(true))
+  expect([
+    stops({ app: m }),
+    stops({ host: m }),
+    stops({ repo: m }),
+    stops({ file: m, ...trust('trusted') }),
+    stops({ local: { factory: { merge: { admin: true, serial: true } } } }),
+    stops({ local: { factory: { merge: { serial: true } } } }), // nothing of its own to reset
+    stops({ local: { factory: { merge: {} } } }),
+    resetStops({ host: {}, local: { factory: { intake: { status: 'R' } } } }, key('intake.status', 'project'), false),
+  ]).toEqual(Array(8).fill(false))
 })
 
 test("a reset of a merge or intake table's last key drops the table in that layer; another key of it stays", () => {
@@ -152,6 +207,8 @@ test("a reset of a merge or intake table's last key drops the table in that laye
     ['merge.admin', { merge: { admin: true, serial: true } }, { merge: { serial: true } }],
     ['merge.admin', { merge: { signoff: 'always', admin: true } }, { merge: { signoff: 'always' } }],
     ['intake.status', { intake: { status: 'Ready' } }, {}],
+    ['merge.admin', { merge: { serial: true } }, { merge: { serial: true } }], // an unset key's reset
+    ['merge.admin', { merge: {} }, { merge: {} }],
   ] as const
   for (const [path, factory, left] of cases)
     for (const layer of ['repo', 'local'] as const) {

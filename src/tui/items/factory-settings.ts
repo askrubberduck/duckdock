@@ -10,6 +10,7 @@ import {
   mergeLock,
   moved,
   notApplied,
+  resetStops,
   autoCap,
   autoOf,
   autoPatch,
@@ -66,6 +67,7 @@ export type FacSettingsModel = {
   repoKey?: string
   repo?: boolean
   view?: SettingsView
+  hostView?: SettingsView // view before dock.json's layers: what the host applies (a push it missed is not in it)
   dockNote?: { error: string } | { takes: Take[]; missing: boolean }
   providers: ProviderOut[]
   projects: Pick<Project, 'id' | 'name' | 'trustMode'>[]
@@ -96,7 +98,7 @@ const LAYER: Record<From, string> = {
 // host column is the app layer's, without a project, on or the host's wip (not app keys: dockSettings). A project with a
 // repository: a row picks its column's layer, the repository's (every host) or the local one (this host only).
 export function factorySettingsItems(
-  { host, project, app, repoKey, repo: repoOn, view, dockNote, providers, projects, slots }: FacSettingsModel,
+  { host, project, app, repoKey, repo: repoOn, view, hostView, dockNote, providers, projects, slots }: FacSettingsModel,
   { call, run, setPop, clock, load, dock }: FacSettingsActions,
 ): Item[] {
   const pname = projects.find((p) => p.id === project)?.name ?? project
@@ -211,6 +213,11 @@ export function factorySettingsItems(
     const hv = k.scope === 'project' ? '' : hs === undefined ? '·' : `${val(hs)}${mark}`
     const edited = repo ? 'repo' : 'local'
     const lock = project ? mergeLock(view, k, edited) : undefined
+    const stops =
+      !!project
+      && !repo
+      && !lock
+      && resetStops(hostView ?? view, k, projects.find((p) => p.id === project)?.trustMode === 'unsafe')
     const save = (x: unknown, onHost: boolean) =>
       put(keyPatch(view, k, onHost ? (app ? 'app' : 'host') : edited, x), onHost)
     const own = repo ? r.repo : r.local
@@ -250,12 +257,18 @@ export function factorySettingsItems(
             })
           : k.kind === 'bool'
             ? save(!under(onHost), onHost)
-            : prompt(`${name} · ${layerName(onHost)}`, shown(onHost ? top : own), (s) => {
-                const x = valueOf(k, s)
-                return s.trim() && x === undefined
-                  ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
-                  : save(x ?? null, onHost)
-              })
+            : prompt(
+                [name, layerName(onHost), !onHost && stops && t('factorySettings.resetStops')]
+                  .filter(Boolean)
+                  .join(' · '),
+                shown(onHost ? top : own),
+                (s) => {
+                  const x = valueOf(k, s)
+                  return s.trim() && x === undefined
+                    ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
+                    : save(x ?? null, onHost)
+                },
+              )
     const opts: Opt[] = [
       ...(project && k.scope !== 'host' && !lock && editableIn(r, edited)
         ? [['p', t(repo ? 'factorySettings.tui.editRepo' : 'factorySettings.tui.editProject'), set(false)] as Opt]
@@ -265,7 +278,13 @@ export function factorySettingsItems(
         : []),
       ...(k.scope !== 'project' && top !== undefined ? [['c', clearTop, () => save(null, true)] as Opt] : []),
       ...(project && !lock && own !== undefined
-        ? [['r', t(repo ? 'factorySettings.clearRepo' : 'factorySettings.resetTip'), () => save(null, false)] as Opt]
+        ? [
+            [
+              'r',
+              t(repo ? 'factorySettings.clearRepo' : stops ? 'factorySettings.resetStops' : 'factorySettings.resetTip'),
+              () => save(null, false),
+            ] as Opt,
+          ]
         : []),
     ]
     return {

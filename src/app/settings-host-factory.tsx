@@ -19,6 +19,7 @@ import {
   mergeLock,
   moved,
   notApplied,
+  resetStops,
   autoCap,
   autoOf,
   autoPatch,
@@ -247,6 +248,7 @@ export function FactoryPage({
     const from = r.from
     const fromFile = pid && !editableIn(r, edited)
     const lock = pid && !fromFile ? mergeLock(v!, k, edited) : undefined
+    const stops = pid && edited === 'local' && !lock && resetStops(got!, k, proj?.trustMode === 'unsafe')
     // the shown column's effort its builder model lacks: its chat would be refused
     const off = k.path === 'builder' && effortOff(v!, !pid, listed, top === 'app')
     const val = (x: unknown) => valueText(k, x, v!.host.typesafe?.model)
@@ -362,6 +364,7 @@ export function FactoryPage({
               </button>
             )
           )}
+          {stops && canEdit && !text && <div className="warn small">{t('factorySettings.resetStops')}</div>}
         </td>
       </tr>
     )

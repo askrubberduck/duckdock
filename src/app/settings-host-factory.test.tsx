@@ -194,3 +194,30 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
   ])
   r.renderer.destroy()
 })
+
+test('a merge row of the local layer says, by its reset, that the reset turns automatic merging off', async () => {
+  const merging = { on: true, merge: { signoff: 'always' } }
+  const v = {
+    host: {},
+    local: { factory: merging },
+    from: { 'factory.merge': 'local', 'factory.merge.signoff': 'local' },
+    effective: { factory: merging },
+    source: null,
+  }
+  let el: ReactNode
+  function Host() {
+    const client = {
+      call: async (_: string, m: string) => (m === 'settings.get' ? v : {}),
+      on: () => () => {},
+    } as never
+    el = FactoryPage({ client, h: { ...h, name: 'merging' } as never, init: 'p1' })
+    return <text>page</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await settle(r)
+  const row = (k: string) => all(el).find((e) => e.props['data-row'] === k)
+  expect(html(row('merge.signoff@project'))).toContain(t('factorySettings.resetStops'))
+  expect(html(row('merge.signoff@project'))).toContain(t('factorySettings.reset'))
+  expect(html(row('merge.admin@project'))).not.toContain(t('factorySettings.resetStops'))
+  r.renderer.destroy()
+})

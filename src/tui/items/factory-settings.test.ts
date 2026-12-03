@@ -143,6 +143,8 @@ test('a merge row: no edit where nothing merges, nor in the repo layer; a local 
   ])
   const on = at({ merge: { admin: true } }, false)
   expect(Object.keys(on.c.opts)).toEqual(['p', 'r'])
+  expect(on.c.hint).toContain(`r ${t('factorySettings.resetStops')}`)
+  expect(at({ merge: { admin: true, serial: true } }, false).c.hint).not.toContain(t('factorySettings.resetStops'))
   await on.c.opts.r!()
   expect(on.calls).toEqual([['box', 'settings.setLocal', { project: p1, patch: { factory: { merge: null } } }]])
 })

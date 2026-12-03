@@ -148,7 +148,8 @@ export function keyPatch(v: Pick<View, 'app' | 'host' | 'repo' | 'local'>, k: Fa
   if (x === null && TABLE_KEY.test(k.path)) {
     const up = k.path.slice(0, k.path.lastIndexOf('.'))
     const own = at(v[layer]?.factory, up)
-    if (own && typeof own === 'object' && Object.keys(own).length <= 1) return patchAt(up, null)
+    if (own && typeof own === 'object' && Object.keys(own).join() === k.path.slice(up.length + 1))
+      return patchAt(up, null)
   }
   return patchAt(k.path, x)
 }
@@ -192,17 +193,32 @@ export function rowOf(v: View, k: FacKey): FacRow {
 // Whether a layer may edit a row: a key the trusted project file sets is the file's, read-only in a project's layers.
 export const editableIn = (r: Pick<FacRow, 'from'>, layer: SettingsLayer) =>
   r.from !== 'file' || (layer !== 'repo' && layer !== 'local')
-// Why a merge key is read-only in a layer. A merge table turns automatic merging on by being there, so a row never writes
-// the first one: editable only where the copy merges already, and in its local layer alone (the repo layer's value would
-// reach the repository's other copies, where nothing may merge).
-export const mergeLock = (v: Pick<View, 'effective'>, k: FacKey, layer: SettingsLayer) =>
-  !k.path.startsWith('merge.')
-    ? undefined
-    : !v.effective.factory?.merge
-      ? 'mergeOff'
-      : layer === 'local'
-        ? undefined
-        : 'mergeLocal'
+// Why a merge key is read-only in a layer (an i18n key's tail). A merge table turns automatic merging on by being there,
+// so a row never writes one: editable only in a copy's local layer that already has its own, while it applies. Over
+// another layer's table, a local one would keep merging on after that layer's is gone.
+export function mergeLock(v: Pick<View, 'local' | 'from' | 'effective'>, k: FacKey, layer: SettingsLayer) {
+  if (!k.path.startsWith('merge.')) return undefined
+  if (!v.effective.factory?.merge) return 'mergeOff'
+  if (v.local?.factory?.merge) return layer === 'local' ? undefined : 'mergeLocal'
+  const from = v.from?.['factory.merge']
+  return from && from !== 'local' ? (`mergeIn.${from}` as const) : 'mergeOff'
+}
+// Whether a reset of a merge key in the local layer turns automatic merging off: its table goes with its last key, and
+// no layer under it that applies has one. v: the host's own view (a dock.json it missed is not in it); unsafe: the copy's
+// trust mode, whose file and repo layer never apply.
+export const resetStops = (
+  v: Omit<View, 'effective' | 'from'> & Pick<SettingsView, 'repoHeld' | 'trust'>,
+  k: FacKey,
+  unsafe: boolean,
+) => {
+  const { merge } = keyPatch(v, k, 'local', null).factory as { merge?: unknown }
+  return (
+    merge === null
+    && ![v.app, v.host, !unsafe && !v.repoHeld && v.repo, !unsafe && v.trust?.state === 'trusted' && v.file].some(
+      (l) => l && l.factory?.merge,
+    )
+  )
+}
 // A repo layer's own value that the copy's effective one does not come from: not applied here.
 export const notApplied = (own: unknown, from: From) => own !== undefined && from !== 'repo'
 // The project settings a copy's factory reads; a form edits the repo layer first unless its local layer sets one of them.
