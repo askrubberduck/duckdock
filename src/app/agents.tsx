@@ -192,6 +192,7 @@ export function AgentBody({
   login,
   logout,
   recheck,
+  toAccounts,
 }: {
   client: Client
   h: HostState
@@ -205,6 +206,7 @@ export function AgentBody({
   login: (target: string) => void // a provider's own sign-in, in a terminal
   logout: (target: string) => void
   recheck: () => void // the host's status again: a key changes its sign-in
+  toAccounts?: () => void
 }) {
   const host = h.name
   const cur: AgentSettings = hs.agents?.[a] ?? {}
@@ -378,6 +380,7 @@ export function AgentBody({
             a={a}
             connected={h.connected && !!tool}
             api={mode === 'second' && used && 'key' in second}
+            toAccounts={h.connected ? toAccounts : undefined}
             off={
               !h.connected
                 ? t('usage.offline', { host })
@@ -882,6 +885,7 @@ function HostAgent({
   login,
   logout,
   recheck,
+  toAccounts,
 }: {
   client: Client
   h: HostState
@@ -893,6 +897,7 @@ function HostAgent({
   login: (host: string, a: LoginKind, device?: boolean, target?: string) => void
   logout: (host: string, a: LoginKind, target?: string) => void
   recheck: () => void
+  toAccounts?: () => void
 }) {
   const { v, hs, err, setHost, reload } = useHostSettings(client, h)
   if (!hs) return err ? <Err e={err} /> : <div className="dim">{t('common.loading')}</div>
@@ -912,6 +917,7 @@ function HostAgent({
         login={(target) => login(h.name, a, false, target)}
         logout={(target) => logout(h.name, a, target)}
         recheck={recheck}
+        toAccounts={toAccounts}
         file={
           <FileRow
             st={st}
@@ -940,6 +946,8 @@ export function AgentsPage({
   h,
   agent,
   setAgent,
+  row,
+  toAccounts,
   login,
   logout,
   install,
@@ -954,6 +962,8 @@ export function AgentsPage({
   h: HostState
   agent: AgentTab
   setAgent: (a: AgentTab) => void
+  row?: string // a link's host row: open at first
+  toAccounts?: () => void
   login: (host: string, a: LoginKind, device?: boolean, target?: string) => void
   logout: (host: string, a: LoginKind, target?: string) => void
   install: (host: string, t: Installable, up?: { via?: ToolStatus['via'] }) => void
@@ -971,7 +981,7 @@ export function AgentsPage({
     styleS = useSave(),
     steerS = useSave(),
     limitS = useSave()
-  const [open, setOpen] = useState<string | null>(null) // the open host row: none till the human opens one
+  const [open, setOpen] = useState<string | null>(row ?? null) // the open host row: none till the human opens one, or a link's
   // each host's host.status as the hosts domain keeps it (references and times only: a load tick renders nothing),
   // beside this page's own failed reads (another page's failure is not this page's)
   const got = useDomainValue('hosts', (s) =>
@@ -1042,6 +1052,7 @@ export function AgentsPage({
                 login={login}
                 logout={logout}
                 recheck={() => void ask(o.name, true)}
+                toAccounts={toAccounts}
               />
             )
       }

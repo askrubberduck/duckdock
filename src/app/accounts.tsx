@@ -1,12 +1,12 @@
 /** @jsxImportSource react */
-// The accounts page: every agent account seen from every connected host, once each, with its plan, limits and billing.
+// The Usage page's Accounts and limits tab: every agent account seen from every connected host, once each, with its plan, limits and billing.
 import { useRef, useState, type ReactNode } from 'react'
 
 import { accountsOf, setCharge, type AccountEntry, type Reading } from '../client/accounts.ts'
 import { windowLevel as level } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { AGENTS, type UsageWindow } from '../protocol.ts'
+import { AGENTS, type AgentKind, type UsageWindow } from '../protocol.ts'
 import { Lcd } from './ui/gauge.tsx'
 import { IconButton } from './ui/ui.tsx'
 import { AccountCard, UsageReader } from './usage.tsx'
@@ -23,7 +23,19 @@ export function planSummary(es: Pick<AccountEntry, 'key' | 'agent' | 'u'>[]) {
 // A reading worth a card: a known account, or limits read without one.
 const shown = (r: Reading) => !!r.u && (!!r.u.account?.id || r.u.windows.length > 0 || !!r.u.credits)
 
-export function Accounts({ client, close, nav }: { client: Client; close: () => void; nav?: ReactNode }) {
+export function Accounts({
+  client,
+  close,
+  nav,
+  tabs,
+  toHost,
+}: {
+  client: Client
+  close: () => void
+  nav?: ReactNode
+  tabs?: ReactNode
+  toHost: (agent: AgentKind, host: string) => void
+}) {
   const [rs, setRs] = useState<Record<string, Reading>>({})
   const gets = useRef(new Map<string, (refresh?: boolean) => void>())
   const hosts = client.hosts()
@@ -37,7 +49,7 @@ export function Accounts({ client, close, nav }: { client: Client; close: () => 
   return (
     <section
       className="work report"
-      aria-label={t('accounts.title')}
+      aria-label={t('usage.tab.accounts')}
     >
       <div
         className="bar work-bar"
@@ -45,8 +57,9 @@ export function Accounts({ client, close, nav }: { client: Client; close: () => 
       >
         {nav}
         <span className="crumb">
-          <b>{t('accounts.title')}</b> <span className="dim">{t('accounts.scope')}</span>
+          <b>{t('usage.title')}</b> <span className="dim">{t('accounts.scope')}</span>
         </span>
+        {tabs}
         <span className="accounts-sum">
           {planSummary(entries).map(({ key, agent, w }) => (
             <span
@@ -94,6 +107,7 @@ export function Accounts({ client, close, nav }: { client: Client; close: () => 
                 key={e.key}
                 e={e}
                 refresh={() => refresh(e.agent, e.hosts)}
+                toHost={(h) => toHost(e.agent, h)}
                 onCharge={(d) => void setCharge(client, e.key, d).then(() => refresh(e.agent, e.hosts))}
               />
             ))}

@@ -107,12 +107,14 @@ export function Report({
   client,
   close,
   nav,
-  accounts,
+  tabs,
+  hidden,
 }: {
   client: Client
   close: () => void
   nav?: ReactNode
-  accounts?: () => void
+  tabs?: ReactNode // the Usage page's (usage-page.tsx)
+  hidden?: boolean // behind its other tab
 }) {
   const today = midnight(ymd(Date.now()))
   const [range, setRange] = useState<'7' | '30' | '90' | 'custom'>('30')
@@ -146,20 +148,23 @@ export function Report({
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
   const asked = `${from}/${to}/${by}`
   useEffect(() => {
-    let live = true,
-      timer: Timer | undefined
+    let live = true
     if (!(to > from)) return
     fetchReport(client, { from, to, by, tz }).then(
       (x) => {
         if (!live) return
         ;(setM(x), setGot(asked), setErr(''))
-        // A host's first history scan fills in while we look.
-        if (x.scanning.length) timer = setTimeout(() => setTick((n) => n + 1), 3000)
       },
       (e) => live && (setGot(asked), setErr(msg(e))),
     )
-    return () => void ((live = false), clearTimeout(timer))
+    return () => void (live = false)
   }, [from, to, by, tick])
+  // A host's first history scan fills in while we look.
+  useEffect(() => {
+    if (hidden || !m?.scanning.length) return
+    const timer = setTimeout(() => setTick((n) => n + 1), 3000)
+    return () => clearTimeout(timer)
+  }, [m, hidden])
 
   const all = m?.rows ?? []
   const acct = (agent: string, id: string) => m?.accounts.find((a) => a.agent === agent && a.id === id)
@@ -265,7 +270,8 @@ export function Report({
   return (
     <section
       className={`work report${stale ? ' stale' : ''}`}
-      aria-label={t('report.title')}
+      aria-label={t('usage.tab.report')}
+      hidden={hidden}
       aria-busy={stale}
     >
       <div
@@ -274,18 +280,10 @@ export function Report({
       >
         {nav}
         <span className="crumb">
-          <b>{t('report.title')}</b> <span className="dim">{t('work.allHosts')}</span>
+          <b>{t('usage.title')}</b> <span className="dim">{t('accounts.scope')}</span>
         </span>
+        {tabs}
         <span className="grow" />
-        {accounts && (
-          <button
-            type="button"
-            className="ghost sm"
-            onClick={accounts}
-          >
-            {t('accounts.title')}
-          </button>
-        )}
         <IconButton
           icon="x"
           label={`${t('settings.close')} (esc)`}
