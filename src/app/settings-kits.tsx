@@ -6,6 +6,7 @@
 // library assigns.
 import { type ReactNode, useRef, useState } from 'react'
 
+import { kitProjects } from '../client/kit-chat.ts'
 import {
   kitAsk,
   kitHostLook,
@@ -22,9 +23,10 @@ import {
 import { kitActs, useKitLog, useKitReads } from '../client/kit-reads.ts'
 import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type HostKit, type KitConflict, kitOn, type KitTool, type LibraryKit } from '../protocol.ts'
+import { type HostKit, type KitConflict, kitOn, type KitTool, type LibraryKit, type Session } from '../protocol.ts'
 import { KitApprove, KitLog } from './kit-approve.tsx'
 import { KitAsk } from './kit-ask.tsx'
+import { KitChat } from './kit-chat.tsx'
 import { exportKit, KitEdit, KitImport } from './kit-new.tsx'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
 import { LogView } from './term.tsx'
@@ -35,15 +37,20 @@ import { ConfirmDialog, Empty } from './ui/ui.tsx'
 
 const short = (v: string) => v.slice(0, 4)
 
+// agent: a chat that makes a kit: opened once started, a project added on the source.
 // term: a kit tool's install in a terminal there (none on a phone: no terminal there).
 export function KitsPage({
   client,
   toHub,
   term,
+  agent,
+  settings,
 }: {
   client: Pick<WsClient, 'call' | 'on' | 'setupKit'>
   toHub: () => void
   term?: (host: string, kit: string, tool: string, argv: string[]) => void
+  agent?: { open: (host: string, s: Session) => void; addProject: (host: string) => void }
+  settings?: Pick<Parameters<typeof KitChat>[0], 'toModels' | 'toAgent'>
 }) {
   const [ask, setAsk] = useState<string | null>(null) // the kit whose approval is open
   const [log, setLog] = useState<{ host: string; name: string } | null>(null)
@@ -63,6 +70,7 @@ export function KitsPage({
   const importKit = async (f: File) =>
     setImporting({ name: f.name, data: new Uint8Array(await f.arrayBuffer()).toBase64() })
   const [importing, setImporting] = useState<{ name: string; data: string } | null>(null)
+  const [asking, setAsking] = useState(false) // Create with an agent open
   const [making, setMaking] = useState(false)
   const [editing, setEditing] = useState<LibraryKit | null>(null)
   const opened = (name: string) => (setOpen(name), void loadLib())
@@ -113,6 +121,14 @@ export function KitsPage({
           <>
             <span className="grow" />
             <button onClick={() => file.current?.click()}>{t('kits.import')}</button>
+            {agent && (
+              <button
+                disabled={!lib || !!lib.pending || !kitProjects(src)}
+                onClick={() => setAsking(true)}
+              >
+                {t('kits.agent')}
+              </button>
+            )}
             <button
               className="primary"
               onClick={() => setMaking(true)}
@@ -493,6 +509,16 @@ export function KitsPage({
           lib={lib?.kits ?? []}
           close={() => (setMaking(false), setEditing(null))}
           done={opened}
+        />
+      )}
+      {asking && agent && settings && (
+        <KitChat
+          call={client.call}
+          src={src}
+          close={() => setAsking(false)}
+          done={(x) => agent.open(src, x)}
+          addProject={() => agent.addProject(src)}
+          {...settings}
         />
       )}
       {fresh && (

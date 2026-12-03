@@ -30,6 +30,7 @@ type KitsActions = {
   importFile: (path: string) => Promise<string[]> // what in it looks like a key
   exportFile: (name: string, path: string) => Promise<string>
   capture: (line: string) => Promise<unknown>
+  agent: () => unknown // the form of a chat that makes a kit
   editShell: (name: string) => Promise<boolean> // false: nothing changed
   edit: (k: LibraryKit) => Promise<unknown> // its editor (items/kit-edit.ts)
   note: (text: string) => void // a line on the notice bar
@@ -55,6 +56,7 @@ const since = (l: { from?: number; time?: string }): Cell[] =>
 // this terminal; x: run its tools and install.sh again on a host
 // (by number); l: a host's log (by number); e: export it to a file here; d: remove the kit (y); i on any row: import
 // a .ddkit by its path here; p: its editor (its parts, a check each to add); o: the kit in a folder here and a shell in it, packed back on its exit; c: a new kit from a host's agent (name [host] [agent]);
+// n: a chat that makes a kit;
 // n on the pending line: start the library again on the source (y).
 export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsActions): Item[] {
   const importKit = () =>
@@ -67,7 +69,7 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
     }))
   const capture = () =>
     a.setPop((m) => ({ k: 'rename', text: t('tui.kits.capturePrompt'), q: '', up: m ?? undefined, save: a.capture }))
-  const keys = { i: importKit, c: capture }
+  const keys = { i: importKit, c: capture, ...(lib && !lib.pending && { n: () => void a.agent() }) }
   if (!lib) return [{ left: t('tui.kits.loading'), right: '', fg: C.dim, keep: true, keys }]
   const row = (k: Result<'kit.list'>['kits'][number]): Item => {
     const per = hosts.map((h) => {

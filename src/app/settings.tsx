@@ -9,6 +9,7 @@
 // except the loadout (models.tsx); groups and pins are serve's state.db's (shared.ts).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { kitSource } from '../client/kit-look.ts'
 import { fmtTime, hostLook } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
@@ -341,6 +342,7 @@ export function Settings({
   logout,
   install,
   kitTerm,
+  kitAgent,
   addHost,
   reconnect,
   openFile,
@@ -354,6 +356,7 @@ export function Settings({
   logout: (host: string, kind: LoginKind, target?: string) => void
   install: (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) => void
   kitTerm?: (host: string, kit: string, tool: string, argv: string[]) => void // a kit tool's install that wants a password
+  kitAgent?: Parameters<typeof KitsPage>[0]['agent']
   addHost: () => void
   reconnect: (host: string) => void
   openFile: (host: string, path: string) => void // an agent's settings file or the app's (About), in the user's editor
@@ -889,6 +892,11 @@ export function Settings({
               <KitsPage
                 client={client}
                 term={isRemote ? undefined : kitTerm}
+                agent={kitAgent}
+                settings={{
+                  toModels: () => go({ k: 'models' }),
+                  toAgent: (a) => go({ k: 'agents' }, kitSource() ?? cur, a),
+                }}
                 toHub={() => go({ k: 'hub' })}
               />
             )}

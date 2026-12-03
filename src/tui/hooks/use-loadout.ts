@@ -45,6 +45,7 @@ export function useLoadout(m: LoadoutModel) {
         project:
           back.handoff?.project
           ?? back.place?.project
+          ?? back.kit?.projects.find((p) => p.label === v.project)?.id
           ?? wsChoices(v.host ?? '').find((c) => c.label === v.workspace)?.projectId,
         slot: { agent, model: v.model ?? '', ...(v.effort && { effort: v.effort }), ...(v.fast && { fast: true }) },
       }

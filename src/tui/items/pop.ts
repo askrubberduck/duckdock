@@ -49,6 +49,8 @@ export type AddMode = (typeof ADD_MODES)[number]
 export type ChatAt = { host: string; project: ProjectId; at: ChatPlace; label: string }
 // A plan handed off (h) and where its chat goes, fixed: by ids, as the store may not list a workspace just made.
 export type HandoffTo = { h: Handoff; host: string; workspace: WorkspaceId; project: ProjectId; label: string }
+// A chat that makes a kit: the kits' source, its projects by the form's label.
+export type KitAt = { host: string; projects: { label: string; id: ProjectId }[] }
 export type FormPop = {
   k: 'form'
   kind: 'new' | 'import'
@@ -57,6 +59,7 @@ export type FormPop = {
   ws?: string
   place?: ChatAt
   handoff?: HandoffTo
+  kit?: KitAt
 }
 // Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
 // back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter
