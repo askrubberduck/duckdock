@@ -70,9 +70,11 @@ export function useSlash(m: SlashModel) {
   // (agent.commands, as no session exists yet) and none of duckdock's own (they act on a chat).
   const formSlash = formPrompt(pop) ? (pop as FormPop) : undefined
   const formProject =
-    formSlash && wsChoices(formSlash.values.host ?? '').find((c) => c.label === formSlash.values.workspace)?.projectId
+    formSlash
+    && (formSlash.handoff?.project
+      ?? wsChoices(formSlash.values.host ?? '').find((c) => c.label === formSlash.values.workspace)?.projectId)
   const slashSrc = formSlash ? `${formSlash.values.host}\0${formSlash.values.agent}\0${formProject ?? ''}` : cur?.key
-  const slashing = (!!formSlash || !!cur) && slashQ !== null
+  const slashing = (!!formSlash || !!cur) && !formSlash?.handoff && slashQ !== null
   // Asked on each opening: claude's list changes as skills are found.
   useEffect(() => {
     if (!slashing || !slashSrc) return
@@ -108,6 +110,7 @@ export function useSlash(m: SlashModel) {
       .map(([name, id]) => ({ name, description: desc(id) }))
   const slashOf = (q: string | null, mid: boolean) =>
     (q !== null
+      && !formSlash?.handoff // its message is the plan: no command
       && (!!formSlash || !!cur)
       && (formSlash || (!pop && focus === 'composer' && !asking && !questing))
       && slashShut !== q

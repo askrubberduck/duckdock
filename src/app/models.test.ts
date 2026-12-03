@@ -1,18 +1,10 @@
 import { expect, test } from 'bun:test'
 
+import { unavailable } from '../client/models.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { asSessionId } from '../ids.ts'
 import type { HostStatus } from '../protocol.ts'
-import {
-  loadout,
-  nextEffort,
-  optionItems,
-  setLoadout,
-  switchBy,
-  syncLoadout,
-  unavailable,
-  type Slot,
-} from './models.tsx'
+import { loadout, nextEffort, optionItems, setLoadout, switchBy, syncLoadout, type Slot } from './models.tsx'
 
 test('unavailable: not installed, turned off, not signed in, not offered; unknown counts as available', () => {
   const st = (codex: boolean, auth: 'ok' | 'missing' = 'ok') =>

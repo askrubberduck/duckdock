@@ -1,33 +1,37 @@
 import { type KeyEvent } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
+import { handoffOf, handoffProject, type HandoffAt } from '../../client/handoff.ts'
 import { addHostRule, alwaysDraft, alwaysWords, firstCut } from '../../client/rules-edit.ts'
+import { loadStatus } from '../../client/scope.ts'
 import {
   rows,
   pendingApproval,
   selectedRow,
-  key,
   pendingQuestion,
   waitingAfter,
   state,
   type Key,
   notify,
+  wsLabel,
 } from '../../client/store.ts'
 import { planOf, type PlanAct, answerPlan, answerParams, answersOf, alwaysOf, ANSWER_KEY } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type Question } from '../../protocol.ts'
-import { copyAt, hostPick } from '../host-pick.ts'
+import { hostPick } from '../host-pick.ts'
 import { editRule } from '../items/permissions.ts'
 import { type Pop } from '../items/pop.ts'
 import { askDetail, CONFIRM_DELAY, latin } from '../keys.ts'
 import { run } from '../nav.ts'
 import { type Chat } from './use-chat.ts'
+import { type ChatForm } from './use-form.tsx'
 import { type Nav } from './use-nav.ts'
 
 type PromptsModel = Pick<Chat, 'pending' | 'quest' | 'thePlan'>
   & Pick<Nav, 'at' | 'cur' | 'focus' | 'focusOn' | 'focusRef' | 'pickChat' | 'pop' | 'popRef' | 'setPop' | 'view'> & {
     call: Client['call']
+    late: { openForm: ChatForm['openForm'] }
   }
 // The approval and question prompts: which one shows, its state, and the keys that answer it.
 export function usePrompts(m: PromptsModel) {
@@ -165,19 +169,40 @@ export function usePrompts(m: PromptsModel) {
     const ask = pendingApproval(r.key),
       plan = planOf(ask)
     if (ask && plan !== undefined) {
-      const seq = ask.seq
-      // A failed hand-off leaves the approval waiting: the prompt answers again.
+      // A failed answer leaves the approval waiting: the prompt answers again.
       const act = (a: PlanAct) => (
         (p.done = true),
-        run(
-          answerPlan(call, r.host.name, r.session, p.id, plan, a, '', {}, (to, project) =>
-            copyAt(call, notify, r.host.name, r.session, seq, to, project),
-          ).then(
-            (x) => x && pickChat(key(x.host, x.s.id)),
-            (e) => ((p.done = false), Promise.reject(e)),
-          ),
-        )
+        run(answerPlan(call, r.host.name, r.session, p.id, a, '').catch((e) => ((p.done = false), Promise.reject(e))))
       )
+      // The place, then the new-chat form there with the plan; nothing starts, so the prompt answers again (a cancel).
+      // The choice closed meanwhile: no form.
+      const handTo = async (at: HandoffAt) => {
+        if (p.done) return
+        p.done = true
+        const open = popRef.current
+        try {
+          const { host, project } = handoffProject(r.host.name, r.session, at) ?? {
+            host: r.host.name,
+            project: r.session.workspace.projectId,
+          }
+          // awaited always: the form must not nest under the choice (Esc there closes it)
+          const w = await (at === 'chat'
+            ? r.session.workspace
+            : call(host, 'workspace.create', { project, mode: 'worktree' }))
+          await loadStatus(call, host).catch(() => {}) // for the form's agent (openForm)
+          if (popRef.current !== open) return
+          setPop(null)
+          m.late.openForm('new', undefined, undefined, undefined, {
+            h: handoffOf(r.host.name, r.session, ask, plan),
+            host,
+            workspace: w.id,
+            project,
+            label: wsLabel(w),
+          })
+        } finally {
+          p.done = false
+        }
+      }
       if (i < 2) return (act(i ? 'deny' : 'approve'), true)
       return (
         setPop({
@@ -186,10 +211,10 @@ export function usePrompts(m: PromptsModel) {
           text: t('tui.handoffAsk'),
           hint: t('tui.handoffKeys'),
           opts: {
-            c: () => act('toChat'),
-            w: () => act('toWorkspace'),
+            c: () => handTo('chat'),
+            w: () => handTo('workspace'),
             h: () => {
-              const h = hostPick(r.host.name, r.session, (host, project) => act({ host, project }))
+              const h = hostPick(r.host.name, r.session, (host, project) => handTo({ host, project }), 'ap.hostTo')
               return typeof h === 'string' ? notify(`✕ ${h}`) : setPop(h)
             },
           },

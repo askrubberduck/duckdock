@@ -373,7 +373,7 @@ export function useComposer(m: ComposerModel) {
       answering.current.add(k)
       const had = attsRef.current.get(k)
       return void run(
-        answerPlan(call, cur.host.name, cur.session, ask.id, plan, 'deny', quotesOut(quoted, value).trim(), out)
+        answerPlan(call, cur.host.name, cur.session, ask.id, 'deny', quotesOut(quoted, value).trim(), out)
           .then(() => {
             if (had?.length && attsRef.current.get(k) === had) setAtts(k, []) // none added meanwhile
             if (drafts.current.get(k) !== value) return // typed on meanwhile

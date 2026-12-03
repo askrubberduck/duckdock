@@ -73,6 +73,8 @@ export function useChat({
     bang,
     sending,
     pendingSend,
+    handoff,
+    setHandoff,
     sentPulse,
     isSending,
     setSending,
@@ -113,7 +115,9 @@ export function useChat({
     call,
     wsRow?.host.name,
     composing
-      ? { agent: pickSel.agent, ...(project && { project: project.id }) }
+      ? handoff
+        ? undefined // its message is the plan: no command
+        : { agent: pickSel.agent, ...(project && { project: project.id }) }
       : cur && { session: cur.session.id, btw: canSubchat(cur.session) },
     text,
     setText,
@@ -123,7 +127,8 @@ export function useChat({
   const defPerm = defaultPerm(hostSettings, agent, project?.trustMode === 'unsafe')
   const reviewer = hostSettings ? !!hostSettings.permissions?.review?.model : null // an auto chat's (null: loading)
   const defPlan = usePlanDefault(call, wsRow?.host.name, project?.id, overlay?.k === 'settings')
-  const newPlan = plan ? plan === 'on' : (defPlan ?? planOn()) // what a new chat gets: the pick, else the project's setting (unread: hostd's default)
+  // what a new chat gets: the pick, else the project's setting (unread: hostd's default); a plan handed off, none
+  const newPlan = !handoff && (plan ? plan === 'on' : (defPlan ?? planOn()))
   const chatPlan = (on: boolean) =>
     cur && run(call(cur.host.name, 'session.configure', { session: cur.session.id, plan: on }))
   // Send is refused up front, with why: the agent is not on this host (else the send makes the chat, then fails), or
@@ -158,6 +163,8 @@ export function useChat({
     draftNow,
     sending,
     pendingSend,
+    handoff,
+    setHandoff,
     sentPulse,
     isSending,
     setSending,

@@ -106,8 +106,11 @@ export function chatActs(m: ChatActsModel) {
     if (!cur) return
     const from = cur.host.name,
       s = cur.session
-    const p = hostPick(from, s, (to, project) =>
-      run(copyAt(call, notify, from, s, seq, to, project).then((x) => pickChat(key(to, x.id)))),
+    const p = hostPick(
+      from,
+      s,
+      (to, project) => run(copyAt(call, notify, from, s, seq, to, project).then((x) => pickChat(key(to, x.id)))),
+      'fork.hostTo',
     )
     if (typeof p === 'string') notify(`✕ ${p}`)
     else setPop(p)

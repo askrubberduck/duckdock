@@ -3,10 +3,12 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, createElement, useState } from 'react'
 
+import type { Handoff } from '../../client/handoff.ts'
 import { expandChips } from '../../client/quotes.ts'
 import { key, state } from '../../client/store.ts'
 import { pendingMatched } from '../../client/transcript.ts'
-import { asSessionId } from '../../ids.ts'
+import { asProjectId, asSessionId } from '../../ids.ts'
+import { until } from '../../test-hostd.ts'
 import type { Att } from '../attach.tsx'
 import type { PendingSend } from '../hooks/use-composer.ts'
 import { useQuotes } from '../quote.tsx'
@@ -362,4 +364,99 @@ test('queueAct edit appends to the live draft rather than overwriting text typed
   await p
   expect(liveDraft).toBe('typed during rpc\n\nreturned from queue')
   expect(focused).toBe(1)
+})
+
+// A waiting plan's Hand off, in the app: the place opens the new-chat form with the plan, and its typed comment; Send
+// there starts the chat, with no text too. Nothing starts before, and a failed start keeps the plan and the text.
+test("a plan's hand-off: the form opens with the plan and the comment; a failed send keeps both, the next one starts it", async () => {
+  const calls: [string, string, unknown][] = []
+  const drafts = new Map([['h/s1', 'use [Quote #1]']]),
+    plans = new Map<string, Handoff>(),
+    did: unknown[] = []
+  let refuse = true
+  const deps = (o: object) =>
+    ({
+      ...sendHarness().deps,
+      text: '',
+      setDraft: (k: string, v: string | ((was: string) => string)) =>
+        drafts.set(k, typeof v === 'function' ? v(drafts.get(k) ?? '') : v),
+      draftNow: (k: string) => drafts.get(k) ?? '',
+      setSending: (k: string, on: boolean) => void (on || did.push(['sent', k])),
+      quotes: {
+        out: (x: string) => x.replace('[Quote #1]', 'a quote'),
+        clear: (k: string) => did.push(['unquote', k]),
+      },
+      form: {
+        setHandoff: (k: string, v: Handoff | null) => (v ? plans.set(k, v) : plans.delete(k)),
+        att: { restore() {} },
+      },
+      createWs: async (host: string, p: { id: string }) => (did.push(['ws', host, p.id]), { id: 'w9' }),
+      pickWs: (host: string, ws: string) => did.push(['pick', host, ws]),
+      setCompose: (on: boolean) => did.push(['compose', on]),
+      pickChat: (host: string, s: { id: string }) => did.push(['chat', host, s.id]),
+      call: async (h: string, m: string, p: unknown) => {
+        calls.push([h, m, p])
+        if (m === 'session.create' && refuse) throw new Error('refused')
+        return m === 'session.list' ? [{ id: 's1', planSeq: 4 }, { id: 'n1' }] : { id: 'n1' }
+      },
+      ...o,
+    }) as unknown as ChatDeps
+  const s1 = { id: 's1', title: 'Cache', workspace: { id: 'w1', projectId: 'p1' } }
+  chatActs(
+    deps({
+      draftFor: 'h/s1',
+      text: 'use [Quote #1]',
+      cur: { key: 'h/s1', host: { name: 'h', connected: true }, session: s1 },
+      pending: { id: 'pl1', seq: 4 },
+      thePlan: '1. do it',
+    }),
+  ).handPlan({ host: 'far', project: asProjectId('p2') })
+  const settled = () => until(() => did.some((x) => (x as unknown[])[0] === 'sent'))
+  await settled()
+  expect(calls).toEqual([]) // nothing starts
+  expect(did).toEqual([
+    ['ws', 'far', 'p2'],
+    ['unquote', 'h/s1'],
+    ['compose', true],
+    ['sent', 'h/s1'],
+  ])
+  expect([drafts.get('h/s1'), drafts.get('new:far/w9')]).toEqual(['', 'use a quote'])
+  const form = () =>
+    chatActs(
+      deps({
+        composing: true,
+        draftFor: 'new:far/w9',
+        handoff: plans.get('new:far/w9'),
+        text: drafts.get('new:far/w9'),
+        wsRow: { host: { name: 'far' }, ws: { id: 'w9' } },
+        pickSel: { agent: 'codex', model: '' },
+        pickOpts: {},
+        perm: '',
+        plan: 'on',
+      }),
+    ).send()
+  did.length = 0
+  form()
+  await settled()
+  expect([drafts.get('new:far/w9'), plans.size]).toEqual(['use a quote', 1])
+  refuse = false
+  drafts.set('new:far/w9', '') // an empty comment goes too
+  calls.length = did.length = 0
+  form()
+  await settled()
+  expect(calls.map(([h, m]) => [h, m])).toEqual([
+    ['h', 'session.list'],
+    ['far', 'session.create'],
+    ['far', 'session.list'],
+    ['h', 'session.approve'],
+  ])
+  expect(calls[1]![2]).toMatchObject({
+    workspace: 'w9',
+    agent: 'codex',
+    plan: false,
+    from: 's1',
+    handed: { plan: '1. do it', title: 'Cache' },
+  })
+  expect(did).toContainEqual(['chat', 'far', 'n1'])
+  expect(plans.size).toBe(0)
 })

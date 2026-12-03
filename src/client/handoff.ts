@@ -1,0 +1,108 @@
+// A waiting plan handed off: its place, then the new-chat form there with the plan in it (both frontends), then the start.
+// The plan alone goes: no chat copy, none of the source's agent, model or permission. It waits till the start.
+import { t } from '../i18n/index.ts'
+import { HostError, isKind, type Params, type ProjectId, type Session, type SessionId } from '../protocol.ts'
+import { msg } from './store.ts'
+import type { Client } from './types.ts'
+
+type Chat = Omit<Params<'session.create'>, 'rid' | 'from' | 'handed' | 'plan'>
+// The form's: the plan asked as `ask` (its event's seq) in a chat on host. rid: one start's, so a resend joins it
+// (ONCE) and never makes a second chat. sent: a create whose answer was lost, so it may have run: its resend is the same.
+export type Handoff = {
+  rid: string
+  host: string
+  session: SessionId
+  ask: string
+  seq: number
+  plan: string
+  title: string
+  sent?: { params: Chat; typed: unknown[] }
+}
+// This chat's workspace, a new one of its project, or one of another host's project of its origin (look.ts copyHosts).
+export type HandoffAt = 'chat' | 'workspace' | { host: string; project: ProjectId }
+
+export const handoffOf = (host: string, s: Session, ask: { id: string; seq: number }, plan: string): Handoff => ({
+  rid: crypto.randomUUID(),
+  host,
+  session: s.id,
+  ask: ask.id,
+  seq: ask.seq,
+  plan,
+  title: (s.title.trim() || s.id).slice(0, 100),
+})
+
+// The plan as its card and the form's line name it.
+export const planName = (h: Pick<Handoff, 'title'>) => `${t('ap.planFrom')} «${h.title}»`
+
+// Where a new workspace is made (undefined: the chat's own is the place).
+export const handoffProject = (host: string, s: Session, at: HandoffAt) =>
+  at === 'chat' ? undefined : at === 'workspace' ? { host, project: s.workspace.projectId } : at
+
+// The new chat on host, then the source's plan denied to it (hostd stops that turn and names the chat on the plan). An
+// error before the chat is there rejects: the form stays. warn: the chat is there, the plan not answered to it.
+// edited: the chat started as first sent, so what the form says now (typed, compared by identity) did not go.
+export async function startHandoff(
+  call: Client['call'],
+  h: Handoff,
+  host: string,
+  params: Chat,
+  typed: unknown[] = [JSON.stringify(params)],
+): Promise<{ s: Session; edited: boolean; warn?: string }> {
+  const waits = async () =>
+    (await call(h.host, 'session.list', {})).some((x) => x.id === h.session && x.planSeq === h.seq)
+  if (!(await waits())) throw new HostError('stale', t('ap.handoffStale'))
+  const away = host !== h.host,
+    sent = h.sent ?? { params, typed }
+  const s = await call(host, 'session.create', {
+    ...sent.params,
+    rid: h.rid,
+    plan: false,
+    from: h.session,
+    handed: { plan: h.plan, ...(away && { title: h.title }) },
+  }).catch((e: unknown) => {
+    h.sent = isKind(e, 'disconnected') || isKind(e, 'unknown') ? sent : undefined
+    throw e
+  })
+  h.sent = undefined
+  const edited = sent.typed.length !== typed.length || sent.typed.some((x, i) => x !== typed[i])
+  const held = (e: unknown) => ({ s, edited, warn: t('ap.handoffHeld', { why: msg(e) }) })
+  let there
+  try {
+    there = (await call(host, 'session.list', {})).some((x) => x.id === s.id && !x.archivedAt)
+  } catch (e) {
+    return held(e)
+  }
+  // the rid's answer is of a chat removed since
+  if (!there) {
+    h.rid = crypto.randomUUID()
+    throw new HostError('stale', t('ap.handoffGone'))
+  }
+  try {
+    await call(h.host, 'session.approve', {
+      session: h.session,
+      id: h.ask,
+      decision: 'deny',
+      message: 'The plan was handed off to another chat to implement; stop here.',
+      to: s.id,
+      ...(away && { host }),
+    })
+    return { s, edited }
+  } catch (e) {
+    try {
+      if (await waits()) return held(e)
+      // before: the read subscribes to nothing
+      const evs = await call(h.host, 'session.events', {
+        session: h.session,
+        since: h.seq,
+        before: Number.MAX_SAFE_INTEGER,
+      })
+      const ours = evs.some(
+        (x) =>
+          x.type === 'approval_resolved' && x.id === h.ask && x.to === s.id && x.host === (away ? host : undefined),
+      )
+      return { s, edited, ...(!ours && { warn: t('ap.handoffBoth') }) }
+    } catch {
+      return held(e)
+    }
+  }
+}

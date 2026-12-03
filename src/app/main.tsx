@@ -333,6 +333,8 @@ function App({ client }: { client: Client }) {
     setText,
     sending,
     pendingSend,
+    handoff,
+    setHandoff,
     sentPulse,
     pending,
     quest,
@@ -677,6 +679,7 @@ function App({ client }: { client: Client }) {
     approve,
     askAlways,
     planAct,
+    handPlan,
     remove,
     archiveChat,
     restoreChat,
@@ -709,6 +712,10 @@ function App({ client }: { client: Client }) {
     input,
     perm,
     plan,
+    form: chatState,
+    createWs,
+    pickWs,
+    setCompose,
   })
   // The subchat's own acts: its send, approvals, history and forks (Return to chat).
   const subActs = chatActs({
@@ -729,6 +736,10 @@ function App({ client }: { client: Client }) {
     input: sub.input,
     perm: '',
     plan: '',
+    form: chatState, // the new-chat form is the open chat's composer
+    createWs,
+    pickWs,
+    setCompose,
   })
   const sidebar = useSidebar({ overlay, card, setCard, peekTimer, bare, wsRow, project, curH, curHost })
   const {
@@ -855,6 +866,8 @@ function App({ client }: { client: Client }) {
       defPerm,
       reviewer,
       newPlan,
+      draftFor,
+      handoff,
       composer,
     },
     {
@@ -866,6 +879,7 @@ function App({ client }: { client: Client }) {
       call,
       setNewOpts,
       chatPlan,
+      setHandoff,
       chatSel,
       switchModel,
       busy,
@@ -1001,6 +1015,7 @@ function App({ client }: { client: Client }) {
       stoppable,
       agent,
       newPlan,
+      handoff,
       dock,
       defScript,
       here,
@@ -1130,6 +1145,7 @@ function App({ client }: { client: Client }) {
     nextWaiting,
     answer,
     planAct,
+    handPlan,
     openEvent,
     forkAt,
     settings,

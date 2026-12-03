@@ -142,7 +142,7 @@ test("a plan's answer says its outcome: handed off names the chat that runs it, 
       workspace: s.workspace.id,
       agent: 'claude',
       from,
-      prompt: 'Implement this plan:\n\n1. do it',
+      handed: { plan: '1. do it' },
     })
   const stale = { kind: 'stale' }
   const before = (await c.call<Session[]>('session.list')).length
@@ -202,17 +202,33 @@ test("a plan's answer says its outcome: handed off names the chat that runs it, 
   })
   expect(types(denied)).not.toContain('user') // the reason is on the plan, not a bubble of its own
 
-  // a plan's copy (answerPlan to another host): a send's planFrom names the chat it was copied from, else refused
-  const last = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).at(-1)!.seq
-  const f = await c.call<Session>('session.fork', { session: s.id, seq: last })
-  const mirror = (planFrom: string) =>
-    c.call('session.send', { session: f.id, text: 'Implement this plan:\n\n1. do it', planFrom })
-  await expect(mirror(other.id)).rejects.toMatchObject({ kind: 'refused' })
-  await mirror(s.id)
-  await expect(mirror(s.id)).rejects.toMatchObject({ kind: 'refused' }) // its first message only
-  expect(
-    (await c.call<SessionEvent[]>('session.events', { session: f.id, since: 0 })).findLast((e) => e.type === 'user'),
-  ).toMatchObject({ planFrom: s.id })
+  // another agent, from a chat of another host (title): one message, no context, no link; hostd has no such plan to
+  // check. A comment with a / is no command and takes files.
+  const far = await c.call<Session>('session.create', {
+    workspace: s.workspace.id,
+    agent: 'codex',
+    from: 'far1',
+    handed: { plan: '1. do it', title: 'Schema move' },
+    prompt: '/no tests',
+    files: [{ name: 'a.txt', data: 'AAAA' }],
+  })
+  expect(far).toMatchObject({ agent: 'codex' })
+  expect(far).not.toHaveProperty('handoffFrom')
+  const sent = (await c.call<SessionEvent[]>('session.events', { session: far.id, since: 0 })).filter(
+    (e) => e.type === 'user',
+  )
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({
+    text: 'Implement this plan:\n\n1. do it\n\n/no tests',
+    planFrom: 'far1',
+    planTitle: 'Schema move',
+    planComment: '/no tests',
+  })
+  expect(sent[0]).not.toHaveProperty('context')
+  const bare = (p: object) =>
+    c.call('session.create', { workspace: s.workspace.id, agent: 'claude', prompt: 'x', ...p })
+  await expect(bare({ from: s.id })).rejects.toThrow('from and handed go together')
+  await expect(bare({ handed: { plan: '1. do it' } })).rejects.toThrow('from and handed go together')
 })
 
 test("a fork's agent changes before its first message; that send's context is stored apart from its text and reaches the agent first", async () => {

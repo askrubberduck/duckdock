@@ -1,9 +1,14 @@
+import { useRef } from 'react'
+
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
-import { newChat, select, key, startChat } from '../../client/store.ts'
+import { startHandoff } from '../../client/handoff.ts'
+import { unavailable } from '../../client/models.ts'
+import { peekModels, peekStatus } from '../../client/scope.ts'
+import { newChat, notify, select, key, startChat } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, PERMISSIONS, type AgentKind } from '../../protocol.ts'
-import { type Pop, type FormPop, type ChatAt } from '../items/pop.ts'
+import { type Pop, type FormPop, type ChatAt, type HandoffTo } from '../items/pop.ts'
 import { wsChoices, NEW, connectedHosts, COMPOSER_KEYS, run, textRows, wsId, rowOf } from '../nav.ts'
 import { type Field } from '../popup.tsx'
 import { C } from '../views.tsx'
@@ -12,8 +17,8 @@ import { type Loadout } from './use-loadout.ts'
 import { type Nav } from './use-nav.ts'
 
 type FormModel = Pick<Nav, 'at' | 'cur' | 'focusOn' | 'popRef' | 'setFilter' | 'setPop' | 'setWsPick'>
-  & Pick<Loadout, 'modelTarget' | 'slotLabel'>
-  & Pick<Composer, 'formRef' | 'formRows' | 'setFormRows'> & {
+  & Pick<Loadout, 'modelTarget' | 'slotLabel' | 'slots'>
+  & Pick<Composer, 'drafts' | 'formRef' | 'formRows' | 'setDraft' | 'setFormRows'> & {
     call: Client['call']
     client: Client
     late: { reslash: () => void }
@@ -25,16 +30,19 @@ export function useForm(m: FormModel) {
     call,
     client,
     cur,
+    drafts,
     focusOn,
     formRef,
     formRows,
     modelTarget,
     popRef,
+    setDraft,
     setFilter,
     setFormRows,
     setPop,
     setWsPick,
     slotLabel,
+    slots,
   } = m
   const { reslash } = m.late
   const w = at?.w
@@ -93,7 +101,7 @@ export function useForm(m: FormModel) {
             const f = popRef.current
             if (f?.k === 'form') void run(submitForm(f, { ...f.values, prompt: formRef.current?.plainText ?? '' }))
           }}
-          placeholder={focused ? t('tui.formPromptHint') : ''}
+          placeholder={focused ? t(m.handoff ? 'ap.planComment' : 'tui.formPromptHint') : ''}
           placeholderColor={C.dim}
           textColor={C.text}
           focusedTextColor={C.text}
@@ -101,6 +109,17 @@ export function useForm(m: FormModel) {
       ),
     }
     const skip = m.ws ? [{ key: 'skip', label: t('tui.noChat'), shown: t('tui.noChatHint') }] : []
+    // a plan handed off: where is fixed, each shown as its one choice; its chat starts out of plan mode
+    if (m.handoff)
+      return [
+        { key: 'planFrom', label: t('ap.planFrom'), choices: [`«${m.handoff.h.title}»`] },
+        { key: 'onHost', label: t('common.host'), choices: [m.handoff.host] },
+        { key: 'inWs', label: t('common.workspace'), choices: [m.handoff.label] },
+        agent,
+        model,
+        permission,
+        prompt,
+      ]
     // n's place (the chats layout): fixed, shown as its one choice
     if (m.place)
       return [
@@ -136,21 +155,37 @@ export function useForm(m: FormModel) {
   }
 
   // made: a workspace just created (n), preselected; the form can leave it without a chat. place: where n's chat runs
-  // (the chats layout), sent through startChat.
-  function openForm(kind: 'new' | 'import', made?: { host: string; id: string }, prompt?: string, place?: ChatAt) {
+  // (the chats layout), sent through startChat. handoff: a waiting plan's, sent through startHandoff.
+  function openForm(
+    kind: 'new' | 'import',
+    made?: { host: string; id: string },
+    prompt?: string,
+    place?: ChatAt,
+    handoff?: HandoffTo,
+  ) {
     const hosts = connectedHosts()
-    const host = place?.host ?? made?.host ?? (at && hosts.includes(at.h.name) ? at.h.name : (hosts[0] ?? ''))
+    const host =
+      handoff?.host ?? place?.host ?? made?.host ?? (at && hosts.includes(at.h.name) ? at.h.name : (hosts[0] ?? ''))
     const ws = made ? (wsChoices(host).find((c) => c.id === made.id)?.label ?? defaultWs(host)) : defaultWs(host)
+    // a hand-off's agent: the first loadout slot its host can run, as the app's form
+    const slot =
+      handoff
+      && (slots?.find((s) => !unavailable(s, host, peekStatus(host), peekModels(host, s.agent, handoff.project))) ?? {
+        agent: 'claude',
+        model: '',
+      })
     const values = {
       host,
       workspace: ws,
-      agent: cur?.session.agent ?? 'claude',
+      agent: slot?.agent ?? cur?.session.agent ?? 'claude',
+      ...(slot && { model: slot.model, effort: slot.effort ?? '', fast: slot.fast ? '1' : '' }),
       mode: t('modal.worktree'),
       permission: t('common.default'),
       plan: t('common.default'),
       path: w?.repoPath ?? at?.p.path ?? '',
       ...(prompt && { prompt }),
       ...(place && { where: place.label }),
+      ...(handoff && { planFrom: `«${handoff.h.title}»`, onHost: handoff.host, inWs: handoff.label }),
     }
     setFormRows(1)
     const m: FormPop = {
@@ -160,9 +195,11 @@ export function useForm(m: FormModel) {
       focus: 0,
       ...(made && { ws: wsId(made.host, made.id) }),
       ...(place && { place }),
+      ...(handoff && { handoff }),
     }
     setPop({ ...m, focus: formFields(m).findIndex((f) => !f.choices && f.shown === undefined) })
   }
+  const handing = useRef(false) // one start at a time: a second would find the plan answered
   async function submitForm(m: FormPop, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? ''
     const agent = v('agent') as AgentKind
@@ -183,8 +220,17 @@ export function useForm(m: FormModel) {
         && v('plan') !== t('common.default')
         && v('plan') && { plan: v('plan') === t('tui.on') }),
     }
-    let s
-    if (m.place) s = await startChat(call, m.place.host, m.place.project, m.place.at, { agent, ...permission, ...opts })
+    let s, warn: string | undefined, edited: boolean | undefined
+    if (m.handoff) {
+      if (handing.current) return notify(t('ap.handoffStarting'))
+      handing.current = true
+      const { h, host, workspace } = m.handoff
+      const { plan: _, ...chat } = opts
+      ;({ s, warn, edited } = await startHandoff(call, h, host, { workspace, agent, ...permission, ...chat }).finally(
+        () => (handing.current = false),
+      ))
+    } else if (m.place)
+      s = await startChat(call, m.place.host, m.place.project, m.place.at, { agent, ...permission, ...opts })
     else if (m.kind === 'import') {
       if (!v('id')) throw new Error(t('tui.idRequired'))
       s = await call(v('host'), 'session.import', { agent, ...permission, agentSessionId: v('id') })
@@ -206,6 +252,16 @@ export function useForm(m: FormModel) {
       if (!ws) throw new Error(t('tui.pickWs'))
       s = await call(v('host'), 'session.create', { workspace: ws.id, agent, ...permission, ...opts })
     }
+    if (edited) {
+      const k = key(v('host'), s.id)
+      setDraft(k, [drafts.current.get(k), values.prompt].filter(Boolean).join('\n\n'))
+      notify(t('ap.handoffEdited'), 'error')
+    }
+    if (warn) notify(warn, 'error')
+    // left with esc while it started: what is open now stays
+    const on = popRef.current,
+      form = on?.k === 'menu' ? on.back : on
+    if (m.handoff && (form?.k !== 'form' || form.handoff !== m.handoff)) return
     setPop(null)
     setFilter(null)
     setWsPick(rowOf(v('host'), s))

@@ -484,16 +484,20 @@ export const PARAMS = {
     fromHost: filled,
     onDiverged: oneOf(['overwrite', 'rename']).optional(),
   }),
-  'session.create': sessionOpts.extend({
-    ...rid,
-    workspace: workspaceId,
-    agent,
-    permission: permission.optional(),
-    prompt: str.optional(),
-    images: images.optional(),
-    files: files.optional(),
-    from: sessionId.optional(), // the chat this one continues (a plan's hand-off): it gets a handoff event
-  }),
+  'session.create': sessionOpts
+    .extend({
+      ...rid,
+      workspace: workspaceId,
+      agent,
+      permission: permission.optional(),
+      prompt: str.optional(),
+      images: images.optional(),
+      files: files.optional(),
+      // a plan's hand-off: the chat it comes from, and the plan; title: that chat's, when it is on another host
+      from: sessionId.optional(),
+      handed: z.object({ plan: chars(1, MAX_SEND), title: chars(1, 100).optional() }).optional(),
+    })
+    .refine((p) => !p.from === !p.handed, { error: 'from and handed go together' }),
   'session.configure': P({
     ...session,
     agent: agent.optional(), // a fork's, before its first message (Session.agentOpen)
@@ -542,7 +546,6 @@ export const PARAMS = {
     text: str,
     images: images.optional(),
     files: files.optional(),
-    planFrom: sessionId.optional(), // the chat this copy came from (its forked event's from): text is its plan
   }),
   'session.queue': P({ ...rid, ...session, id: str, action: oneOf(['delete', 'edit', 'steer']) }),
   'session.image': P({ ...session, id: str }), // images.read checks the name
@@ -562,7 +565,7 @@ export const PARAMS = {
     message: upTo(MAX_SEND).optional(),
     // A plan's hand-off to that chat: the turn stops; the message goes to the agent alone, no user message.
     to: sessionId.optional(),
-    // to's host, when the chat is a copy on another host (client/tools.ts answerPlan): hostd does not see it
+    // to's host, when it is another one (client/handoff.ts): hostd does not see that chat
     host: filled.optional(),
     // with deny: the turn stops too ("Deny and stop"); never a plan's
     stop: z.literal(true).optional(),

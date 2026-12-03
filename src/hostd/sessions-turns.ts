@@ -18,7 +18,6 @@ import {
   isKind,
   agentOffText,
   implementPlan,
-  planComment,
   planOf,
   CODEX_PLAN,
   settled,
@@ -214,7 +213,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       open = [...(l?.asks.values() ?? [])].map((a) => a.ev).reverse()
     // Again with today's secrets, as session.events gives them.
     const approval = open.find((e) => e.type === 'approval_request'),
-      question = open.find((e) => e.type === 'question')
+      question = open.find((e) => e.type === 'question'),
+      planSeq = open.find((e) => e.type === 'approval_request' && planOf(e) !== undefined)?.seq
     const { feedOff: _, ...row } = s,
       feedOff = mods().feedOff(s)
     // An aside's answer, here alone (a row from the db has none): today's secrets on the whole text, then the cut, as a
@@ -239,6 +239,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(limits.has(s.id) && { limit: limits.of(s) }),
       ...(approval && { approval: settings.redactStored(approval, l?.secrets) }),
       ...(question && { question: settings.redactStored(question, l?.secrets) }),
+      ...(planSeq !== undefined && { planSeq }),
       ...(reply && { reply }),
     }
   }
@@ -599,15 +600,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (t) await resume({ session: p.session, text: '', ...attached(atts) }, { told: t })
     return {}
   }
-  // A plan's hand-off (session.create from) only while the source's plan waits: a retry, or one whose approve was lost,
+  // A plan's hand-off (session.create handed) only while the source's plan waits: a retry, or one whose approve was lost,
   // runs no plan twice.
-  const planWaits = (id: SessionId) => {
+  const planWaits = (id: SessionId, plan: string) => {
     const s = liveSession(id)
-    if (
-      ![...(lives.get(id)?.asks.values() ?? [])].some(
-        (a) => a.ev.type === 'approval_request' && planOf(a.ev) !== undefined,
-      )
-    )
+    if (!api.pending(id).some((a) => planOf(a) === plan))
+      // as the client was given it
       throw new HostError('stale', `chat ${s.title} has no plan waiting to hand off`)
     return s
   }
@@ -1799,7 +1797,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     ) {
       if (!settings.agentOn(p.agent)) throw new HostError('refused', agentOffText(p.agent))
       const w = mods().liveWs(p.workspace)
-      const src = p.from && planWaits(p.from) // checked before the chat is made
+      // a plan's hand-off; its chat on another host (title) is not here to check or link
+      const { handed } = p,
+        src = p.from && handed && handed.title === undefined ? planWaits(p.from, handed.plan) : undefined // checked before the chat is made
       const { plan, ...opts } = checkSessionOpts(p)
       if (plan && !AGENT_TRAITS[p.agent].plan) throw new Error(`${p.agent} has no plan mode`)
       if (AGENT_TRAITS[p.agent].plan && (plan ?? planOn(settings.effective(w.projectId).plan)))
@@ -1807,15 +1807,19 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts) // fail now, naming a missing secret, rather than on first send
       await check(p.agent, w.projectId, model, effort, fast, options)
       mods().liveWs(p.workspace) // still there after a check that listed the agent's models
-      if (p.from) planWaits(p.from) // the source too
+      if (src && handed) planWaits(src.id, handed.plan) // the source too
       const [pics, docs] = attachmentsOf(p)
-      if ((pics.length || docs.length) && p.prompt?.startsWith('/'))
+      const comment = handed && p.prompt?.trim(),
+        text = handed ? [implementPlan(handed.plan), comment].filter(Boolean).join('\n\n') : (p.prompt ?? '')
+      if (handed && text.length > MAX_SEND)
+        throw new Error(`message too long (${text.length} characters, at most ${MAX_SEND})`)
+      if ((pics.length || docs.length) && text.startsWith('/'))
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
       const id = newId()
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? 'bypass'
       await insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
         ...opts,
-        ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }),
+        ...((src || link?.handoffFrom) && { handoffFrom: src?.id ?? link?.handoffFrom }),
         ...(link?.factory && { factory: true }),
         ...(link?.reviewer && { reviewer: true }),
         ...(link?.role && { role: link.role }),
@@ -1832,7 +1836,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const from = link?.handoffFrom ? db.get(link.handoffFrom) : undefined
       if (link?.title && from && from.title !== from.workspace.name && !w.label && defaultNamed(w))
         (db.setLabel(w.id, link.title), mods().wsChanged(w.id))
-      if (src) append(src.id, { type: 'handoff', to: id, agent: p.agent })
       // the bytes read above, inline: a blob is read once
       const images = pics.map((x) => ({
         mime: x.mime,
@@ -1841,16 +1844,25 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(x.n && { n: x.n }),
       }))
       const files = docs.map((x) => ({ name: x.name, data: x.buf.toString('base64'), ...(x.n && { n: x.n }) }))
-      if (p.prompt || images.length || files.length)
-        await api.send(
-          {
-            session: id,
-            text: p.prompt ?? '',
-            ...(images.length && { images }),
-            ...(files.length && { files }),
-          },
-          src ? { planFrom: src.id } : {},
-        )
+      if (text || images.length || files.length)
+        try {
+          await api.send(
+            { session: id, text, ...(images.length && { images }), ...(files.length && { files }) },
+            handed
+              ? {
+                  handed: {
+                    planFrom: p.from,
+                    ...(handed.title && { planTitle: handed.title }),
+                    ...(comment && { planComment: comment }),
+                  },
+                }
+              : {},
+          )
+        } catch (e) {
+          if (handed) await api.remove({ session: id }).catch(() => {}) // e is the one to tell; the plan still waits: a second try makes the one chat
+          throw e
+        }
+      if (src && db.has(src.id)) append(src.id, { type: 'handoff', to: id, agent: p.agent })
       return must(id)
     },
     // session.rewind, see protocol.ts.
@@ -1939,7 +1951,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // queue: queued while msgQueue.holds, at once and again at the commit below (a turn may have begun meanwhile).
     async send(
       p: Params<'session.send'>,
-      { relay, still, origin, planFrom, told, exitPlan, limit, queue, calm, fromQueue, receipt }: Via = {},
+      { relay, still, origin, handed, told, exitPlan, limit, queue, calm, fromQueue, receipt }: Via = {},
     ) {
       await configuring.get(p.session)?.catch(() => {}) // an agent switch under way: this goes to the agent it leaves
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
@@ -1949,14 +1961,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         notReleased(s)
         if (p.text.length > MAX_SEND)
           throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
-        // A plan's mirror is the first message of the chat that continues planFrom: a copy's (its forked event's
-        // from), else a hand-off's (handoffFrom).
-        if (planFrom) {
-          const fk = db.lastEvent(s.id, 'forked'),
-            said = db.lastEvent(s.id, 'user')
-          if ((fk ? fk.from : s.handoffFrom) !== planFrom || (said && said.seq > (fk?.seq ?? 0)))
-            throw new HostError('refused', `a plan from chat ${planFrom} is not the first message of chat ${s.title}`)
-        }
         const [pics, docs] = attachmentsOf(p)
         // A slash command is sent alone: context in its text would become its arguments (a template may run them).
         // After told it is plain text: told must reach the agent now.
@@ -1974,7 +1978,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (d && deadOf(d).length) {
         liveSession(p.session)
         const t = await deadReply(p.session, d)
-        if (t) return resume(p, { relay, still, origin, planFrom, told: t, fromQueue })
+        if (t) return resume(p, { relay, still, origin, told: t, fromQueue })
       }
       const { s, pics, docs, cmd } = checked()
       const l = live(s.id)
@@ -2050,8 +2054,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
             : undefined)
       // The snapshots of the tags of the human's own text, for its new send only, stored with it: a redelivery (a limit's
       // replay) sends the stored context, none if it had none. A command, a relay and a wake get none. A plan's hand-off:
-      // the tags of the human's comment after the plan only (planComment).
-      const own = planFrom ? (planComment(p.text, db.events(s.id, 0)).comment ?? '') : p.text
+      // the tags of the human's comment after the plan only.
+      const own = handed ? (handed.planComment ?? '') : p.text
       const tagged = own && !limit?.replay && !cmd && !origin && !relay ? await mods().refsText(s, own) : ''
       const ctx = [context ?? [note, bash, told].filter(Boolean).join('\n\n'), tagged].filter(Boolean).join('\n\n')
       const kept = tagged ? ctx : context
@@ -2084,7 +2088,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(stored.refs.length && { files: stored.refs }),
         ...(relay && { relay: relay.id }),
         ...(origin && { origin }),
-        ...(planFrom && { planFrom }),
+        ...handed,
       }
       let ev: SessionEvent | undefined
       db.raw.transaction(() => {

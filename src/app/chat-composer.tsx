@@ -3,6 +3,7 @@
 // the todo strip.
 import { Fragment, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react'
 
+import type { HandoffAt } from '../client/handoff.ts'
 import { alwaysDraft, alwaysWords, firstCut, reviewText, ruleOf, type RuleDraft } from '../client/rules-edit.ts'
 import { keptAnswer, useKeepAnswer } from '../client/scope.ts'
 import { currentTodo, TODO_GLYPH, todoCount } from '../client/steps.ts'
@@ -279,16 +280,18 @@ function AlwaysForm({
   )
 }
 
-// The strip's answers to a plan: each sends the composer's text with it; Hand off picks a new chat, a workspace or
-// another host (handoffMenu, as the turn's ⋯).
-function PlanButtons({ plan, hosts }: { plan: (a: PlanAct) => void; hosts: ForkAt['hosts'] }) {
+// hosts: the chat's other hosts, for its hand-off.
+type PlanOf = { act: (a: PlanAct) => void; handOff: (at: HandoffAt) => void; hosts: ForkAt['hosts'] }
+// The strip's answers to a plan: each sends the composer's text with it; Hand off picks where the new chat's form opens
+// (handoffMenu, as the turn's ⋯), that text in it.
+function PlanButtons({ act, handOff, hosts }: PlanOf) {
   const off = useContext(HostDown)
   return (
     <div className="actions">
       <button
         className="primary sm"
         disabled={off}
-        onClick={() => plan('approve')}
+        onClick={() => act('approve')}
       >
         {t('ap.approve')}
         <kbd>y</kbd>
@@ -296,7 +299,7 @@ function PlanButtons({ plan, hosts }: { plan: (a: PlanAct) => void; hosts: ForkA
       <button
         className="sm"
         disabled={off}
-        onClick={() => plan('deny')}
+        onClick={() => act('deny')}
       >
         {t('ap.deny')}
         <kbd>n</kbd>
@@ -304,7 +307,7 @@ function PlanButtons({ plan, hosts }: { plan: (a: PlanAct) => void; hosts: ForkA
       <MenuButton
         className="ghost sm"
         disabled={off}
-        items={() => handoffMenu(plan, hosts)}
+        items={() => handoffMenu(handOff, hosts)}
       >
         {t('ap.handoff')}
         <Icon
@@ -354,7 +357,7 @@ export function ApprovalStrip({
 }: {
   ask: Ask
   approve: Approve
-  plan?: { act: (a: PlanAct) => void; hosts: ForkAt['hosts'] } // hosts: the chat's other hosts, for its hand-off
+  plan?: PlanOf
   waiting?: { n: number; jump: () => void }
   stopped?: 'row' | 'window' // Session.autoStop
 }) {
@@ -376,10 +379,7 @@ export function ApprovalStrip({
       }
       foot={
         isPlan ? (
-          <PlanButtons
-            plan={plan.act}
-            hosts={plan.hosts}
-          />
+          <PlanButtons {...plan} />
         ) : (
           <AskButtons
             key={ask.id}

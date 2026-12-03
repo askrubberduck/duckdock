@@ -13,6 +13,7 @@ import {
   modelLabel,
   same,
   slotOf,
+  unavailable,
   windowLabel,
   type Slot,
 } from '../client/models.ts'
@@ -26,7 +27,6 @@ import {
   type AgentKind,
   type AgentOption,
   type GateConfig,
-  type HostStatus,
   type ModelInfo,
   type Result,
   type ProjectId,
@@ -122,21 +122,6 @@ export function syncLoadout(
 export const outside = (r: { left: number; right: number; top: number; bottom: number }, x: number, y: number) =>
   x < r.left || x >= r.right || y < r.top || y >= r.bottom
 
-// Why a slot cannot run on this host, or null. Unknown (nothing loaded yet) counts as available. keep: a running chat's
-// own agent, which goes on when turned off (only its new chats are refused).
-export function unavailable(
-  s: Slot,
-  host: string,
-  st: HostStatus | null | undefined,
-  list: ReturnType<typeof peekModels>,
-  keep?: AgentKind,
-): string | null {
-  if (st && !st.tools[s.agent]) return t('loadout.notInstalled', { agent: s.agent, host })
-  if (st?.agents[s.agent].off && s.agent !== keep) return t('loadout.off', { agent: s.agent, host })
-  if (st?.agents[s.agent].auth === 'missing') return t('loadout.notSignedIn', { agent: s.agent, host })
-  if (list && !list.error && !list.models.some((m) => m.id === s.model)) return t('loadout.notOffered', { host })
-  return null
-}
 // Loads what availability needs on host: its status and the listings of the loadout's agents (for project:
 // the composer's workspace; Settings lists the home).
 export function useAvailability(call: Call, host: string | undefined, on = true, project?: ProjectId) {

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // A turn's ⋯ menu (its footer's) and a waiting plan's: new tab, workspace or host from here work mid-turn; a rewind
 // does not.
-import type { PlanAct } from '../../client/tools.ts'
+import type { HandoffAt } from '../../client/handoff.ts'
 import { t } from '../../i18n/index.ts'
 import type { ProjectId } from '../../protocol.ts'
 import type { ForkAt } from '../chat.tsx'
@@ -43,13 +43,13 @@ export function placeItems(
   ]
 }
 
-// A waiting plan's Hand off: a chat that implements it, here, in a new workspace or on another host.
-export const handoffMenu = (plan: (a: PlanAct) => void, hosts: ForkAt['hosts']): MenuItems =>
+// A waiting plan's Hand off: where the form of the chat that implements it opens: here, a new workspace, another host.
+export const handoffMenu = (go: (at: HandoffAt) => void, hosts: ForkAt['hosts']): MenuItems =>
   placeItems(
     {
-      tab: () => plan('toChat'),
-      workspace: () => plan('toWorkspace'),
-      host: (host, project) => plan({ host, project }),
+      tab: () => go('chat'),
+      workspace: () => go('workspace'),
+      host: (host, project) => go({ host, project }),
       hosts,
     },
     { tab: t('ap.toChat'), workspace: t('ap.toWorkspace'), host: t('ap.toHost') },

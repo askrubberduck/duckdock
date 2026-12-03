@@ -5,6 +5,7 @@ import type { Dispatch, SetStateAction, RefObject } from 'react'
 import { AGENT_TRAITS } from '../../agents.ts'
 import { uploaded } from '../../client/attach.ts'
 import { exportChat } from '../../client/chat-md.ts'
+import { handoffOf, handoffProject, planName, startHandoff, type HandoffAt } from '../../client/handoff.ts'
 import { copiedLine, copyHosts } from '../../client/look.ts'
 import { withReply } from '../../client/quotes.ts'
 import { peekModels } from '../../client/scope.ts'
@@ -71,7 +72,12 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     | 'setSending'
     | 'setPendingSend'
     | 'pulseSend'
+    | 'handoff'
   > & {
+    form: Pick<ChatState, 'setHandoff' | 'att'> // the new-chat form's, a subchat's plan's too
+    createWs: WorkspaceActs['createWs']
+    pickWs: WorkspaceActs['pickWs']
+    setCompose: Dispatch<SetStateAction<boolean>>
     setNoted: Dispatch<SetStateAction<Key | null>>
     call: Client['call']
     copyChat: Client['copyChat']
@@ -160,8 +166,6 @@ export function chatActs(deps: ChatDeps) {
     )
       return
     const r = deps.cur,
-      seq = deps.pending.seq,
-      host = r.host.name,
       shot = deps.quotes.save?.(),
       unquote = () => deps.quotes.clear(undefined, shot),
       clear = deps.att.clear
@@ -169,24 +173,44 @@ export function chatActs(deps: ChatDeps) {
     sent(
       answerPlan(
         deps.call,
-        host,
-        deps.cur.session,
+        r.host.name,
+        r.session,
         deps.pending.id,
-        deps.thePlan,
         a,
         deps.quotes.out(deps.text).trim(),
         a === 'deny' ? sendable(deps.att.atts) : {},
-        (to, project) => copyAt(r, seq, to, project),
-      ).then(
-        (x) => (
-          (same = !shot || !!deps.quotes.kept?.(shot)),
-          unquote(),
-          a === 'deny' && clear(),
-          x && deps.pickChat(x.host, x.s)
-        ),
-      ),
+      ).then(() => ((same = !shot || !!deps.quotes.kept?.(shot)), unquote(), a === 'deny' && clear())),
       () => same,
     )
+  }
+  // A waiting plan's Hand off: the new-chat form at that place with the plan in it; nothing starts, the plan waits till
+  // the form is sent. The comment typed here (its chips as text, its files) goes to the form's draft, unless one is
+  // typed there or this one changed meanwhile.
+  const handPlan = (at: HandoffAt) => {
+    const { cur: r, pending, thePlan, draftFor: from, text: was } = deps
+    if (!r || !pending || thePlan === undefined || !r.host.connected || deps.isSending(from)) return
+    const h = handoffOf(r.host.name, r.session, pending, thePlan),
+      to = handoffProject(r.host.name, r.session, at),
+      host = to?.host ?? r.host.name
+    const said = deps.quotes.out(was).trim(),
+      atts = deps.att.atts,
+      shot = deps.quotes.save?.()
+    const go = async () => {
+      const ws = to ? (await deps.createWs(host, { id: to.project }, { mode: 'worktree' })).id : r.session.workspace.id
+      const k = `new:${key(host, ws)}`
+      deps.form.setHandoff(k, h)
+      if (said && deps.draftNow(from) === was && (!shot || deps.quotes.kept?.(shot, from)) && !deps.draftNow(k)) {
+        deps.form.att.restore(atts, k) // before its draft, as a failed send's
+        deps.setDraft(k, said)
+        deps.setDraft(from, '')
+        deps.att.clear(from)
+        deps.quotes.clear(from, shot)
+      }
+      if (!to) deps.pickWs(host, ws)
+      deps.setCompose(true) // pickWs shows the workspace's chat
+    }
+    deps.setSending(from, true)
+    void run(go()).finally(() => deps.setSending(from, false))
   }
   function remove(r = deps.cur) {
     if (!r) return
@@ -334,7 +358,7 @@ export function chatActs(deps: ChatDeps) {
       || (deps.missing && !deps.bang)
       || deps.offline
       || deps.hostDown
-      || (!deps.text.trim() && !deps.att.atts.length)
+      || (!deps.text.trim() && !deps.att.atts.length && !(deps.composing && deps.handoff))
     )
       return
     const k = deps.draftFor
@@ -390,24 +414,45 @@ export function chatActs(deps: ChatDeps) {
       const host = deps.wsRow.host.name
       const m = deps.pickSel
       const prompt = deps.quotes.out(deps.text),
-        ws = deps.wsRow.ws.id
+        ws = deps.wsRow.ws.id,
+        h = deps.handoff,
+        draft = deps.text,
+        atts = deps.att.atts,
+        chips = deps.quotes.save?.()
       const fast = fastOf(host, m, deps.project?.id)
-      optimistic(undefined, host, prompt, (up) =>
-        deps
-          .call(host, 'session.create', {
-            workspace: ws,
-            agent: m.agent,
-            ...(deps.perm && { permission: deps.perm }),
-            ...(m.model && { model: m.model }),
-            ...(m.effort && { effort: m.effort }),
-            ...(fast && { fast: true }),
-            ...(Object.keys(deps.pickOpts).length && { options: deps.pickOpts }),
-            ...(deps.plan && AGENT_TRAITS[m.agent].plan && { plan: deps.plan === 'on' }),
-            prompt,
-            ...up,
-          })
-          .then((s) => (setPrefs({ bypassNoted: true }), deps.pickChat(host, s))),
-      )
+      const chat = {
+        workspace: ws,
+        agent: m.agent,
+        ...(deps.perm && { permission: deps.perm }),
+        ...(m.model && { model: m.model }),
+        ...(m.effort && { effort: m.effort }),
+        ...(fast && { fast: true }),
+        ...(Object.keys(deps.pickOpts).length && { options: deps.pickOpts }),
+        prompt,
+      }
+      optimistic(undefined, host, prompt.trim() || !h ? prompt : planName(h), async (up) => {
+        const { s, edited, warn }: Awaited<ReturnType<typeof startHandoff>> = h
+          ? await startHandoff(deps.call, h, host, { ...chat, ...up }, [JSON.stringify(chat), ...atts])
+          : {
+              edited: false,
+              s: await deps.call(host, 'session.create', {
+                ...chat,
+                ...(deps.plan && AGENT_TRAITS[m.agent].plan && { plan: deps.plan === 'on' }),
+                ...up,
+              }),
+            }
+        setPrefs({ bypassNoted: true })
+        if (h) deps.form.setHandoff(k, null, h.rid)
+        if (edited) {
+          const to = key(host, s.id)
+          deps.att.restore(atts, to) // before its draft, as a failed send's
+          if (chips) deps.quotes.restore(chips, to)
+          deps.setDraft(to, (was) => [was, draft].filter(Boolean).join('\n\n'))
+          notify(t('ap.handoffEdited'), 'error')
+        }
+        deps.pickChat(host, s)
+        if (warn) notify(warn, 'error')
+      })
     } else if (deps.cur && !deps.bang && btwOf(deps.text) !== null) {
       const q = btwOf(deps.quotes.out(deps.text)) // its chips' text with it
       if (q && canSubchat(deps.cur.session)) btw(deps.cur, deps.cur.key, q)
@@ -508,6 +553,7 @@ export function chatActs(deps: ChatDeps) {
     approve,
     askAlways,
     planAct,
+    handPlan,
     remove,
     archiveChat,
     restoreChat,

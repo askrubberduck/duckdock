@@ -147,7 +147,7 @@ test('esc declines the questions (it does not interrupt)', async () => {
 })
 
 // The demo's "plan …" message: claude's plan (ExitPlanMode), asked for approval.
-test('a plan is its markdown, not JSON; 2 denies it, 3 then c hands it to a new chat, which mirrors it', async () => {
+test('a plan is its markdown, not JSON; 2 denies it, 3 then c opens the new-chat form with it: esc leaves it waiting, enter hands it off', async () => {
   const h = await fresh()
   await h.type('plan logging')
   await h.keys('Enter')
@@ -176,9 +176,26 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c hands it to a new 
   await h.until('chat, workspace or host', (s) => s.includes('c chat  w workspace  h host'))
   h.later(400)
   await h.keys('c')
+  const form = await h.until('the form', (s) => s.includes('plan from chat') && s.includes('Comment on the plan'))
+  expect(form).not.toMatch(/ plan +‹/) // no plan mode here
+  expect(h.calls.some(([, m]) => m === 'session.create')).toBe(false)
+  await h.keys('Escape')
+  await h.until('the plan still waits', (s) => s.includes('3 Hand off') && !s.includes('Comment on the plan'))
+  h.later(400)
+  await h.keys('3')
+  await h.until('the choice again', (s) => s.includes('c chat  w workspace  h host'))
+  h.later(400)
+  await h.keys('w')
+  await h.until('the form in a new workspace', (s) => s.includes('Comment on the plan'))
+  await h.type('use sqlite')
+  await h.keys('Enter')
   // the new chat starts with the plan's mirror, folded, not a "Continued from" row
   const n = await h.until('the new chat implementing it', (s) => s.includes('plan from chat «'))
   expect(n).not.toContain('Continued from')
+  expect(n).toContain('❯ use sqlite')
+  const made = h.calls.filter(([, m]) => /workspace\.create|session\.create|approve/.test(m)).slice(1)
+  expect(made.map(([, m]) => m)).toEqual(['workspace.create', 'session.create', 'session.approve'])
+  expect(made[1]![2]).toMatchObject({ plan: false, prompt: 'use sqlite', handed: { plan: expect.any(String) } })
 })
 
 test('the TUI confirms a completed Codex plan and starts a new turn', async () => {

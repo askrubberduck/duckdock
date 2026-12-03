@@ -78,6 +78,8 @@ import {
   type Step,
 } from './seed.ts'
 
+type Handed = Pick<Extract<SessionEvent, { type: 'user' }>, 'planFrom' | 'planTitle' | 'planComment'>
+
 // hostd's derived fields (db.ts toSession, sessions-turns.ts withTasks), from the chat's log: an ask dies with its
 // turn, a question once the chat stopped waiting.
 function derive(s: Session, evs: SessionEvent[]) {
@@ -94,13 +96,15 @@ function derive(s: Session, evs: SessionEvent[]) {
           .findLast((e) => e.type === 'approval_request' && e.tool === CODEX_PLAN && !done.has(e.id))
       : undefined
   const approval = proposal ?? turn.findLast(open),
+    planSeq = proposal?.seq ?? turn.findLast((e) => e.type === 'approval_request' && open(e) && planOf(e))?.seq,
     question =
       s.status === 'needs-approval'
         ? turn.flatMap((e) => (e.type === 'question' && !done.has(e.id) ? [e] : [])).at(-1)
         : undefined
   const pending = waiting(evs).length
   const agentOpen = evs.findLast((e) => e.type === 'forked' || e.type === 'user')?.type === 'forked' // hostd's
-  for (const k of ['activeAt', 'said', 'reply', 'approval', 'question', 'pending', 'agentOpen'] as const) delete s[k]
+  for (const k of ['activeAt', 'said', 'reply', 'approval', 'planSeq', 'question', 'pending', 'agentOpen'] as const)
+    delete s[k]
   Object.assign(s, {
     ...(pending && { pending }),
     ...(agentOpen && { agentOpen: true }),
@@ -112,6 +116,7 @@ function derive(s: Session, evs: SessionEvent[]) {
         reply: { text: said.text.slice(0, ASIDE_REPLY), seq: said.seq },
       }), // its own answer, not its parent's copied before its fork (hostd's)
     ...(approval && { approval }),
+    ...(planSeq !== undefined && { planSeq }),
     ...(question && { question }),
   })
 }
@@ -460,18 +465,10 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   const shells = new Map<string, (() => void)[]>() // session -> running "sleep" shells' ends
   const pics = new Map<string, { mime: ImageMime; data: string }>() // "session/id" -> a sent image
   const blobs = new Map<string, { name: string; data: string }>() // "session/id" -> a sent file
-  // session.send; planFrom: session.create's prompt or a copy's send, a plan handed off from that chat.
-  const send = (host: string, p: Params<'session.send'>, planFrom = p.planFrom) => {
+  // session.send; handed: session.create's first message, a plan handed off (hostd's Via).
+  const send = (host: string, p: Params<'session.send'>, handed?: Handed) => {
     const { s } = find(host, p.session)
     if (s.status === 'released') throw new Error('session is released')
-    // hostd's: a plan's mirror is the first message of the chat that continues planFrom (a copy's, else a hand-off's)
-    if (planFrom) {
-      const evs = log.get(s.id) ?? [],
-        fk = evs.findLast((e) => e.type === 'forked'),
-        said = evs.findLast((e) => e.type === 'user')
-      if ((fk?.type === 'forked' ? fk.from : s.handoffFrom) !== planFrom || (said && said.seq > (fk?.seq ?? 0)))
-        throw new HostError('refused', `a plan from chat ${planFrom} is not the first message of chat ${s.title}`)
-    }
     if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
     if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
     const rd = mods().blobReader([...(p.images ?? []), ...(p.files ?? [])].flatMap((x) => x.token ?? []))
@@ -504,7 +501,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     })
     // hostd's sendStatus: a plan proposal alone runs no turn, a send dismisses it
     const status = s.approval?.tool === CODEX_PLAN ? 'idle' : s.status
-    if (!planFrom && queueHolds({ status, queued: qOf(s.id).length })) {
+    if (!handed && queueHolds({ status, queued: qOf(s.id).length })) {
       if (qOf(s.id).length >= MAX_QUEUED)
         throw new HostError('busy', `the queue is full (at most ${MAX_QUEUED} messages)`)
       const q = { id: rid(), text: p.text, refs, docs, at: Date.now(), ...(p.rid && { rid: p.rid }) }
@@ -525,14 +522,14 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           .catch(() => {}) // busy: it waits in the queue, as hostd's
       return drain(host, s)
     }
-    start(host, s, { text: p.text, refs, docs }, planFrom)
+    start(host, s, { text: p.text, refs, docs }, handed)
   }
   // hostd's commit: the limit, then the proposal, then the turn.
   const start = (
     host: string,
     s: Session,
     { text, refs, docs }: Pick<MockQueued, 'text' | 'refs' | 'docs'>,
-    planFrom?: SessionId,
+    handed?: Handed,
   ) => {
     const p = { session: s.id, text }
     if (s.limit?.resuming) throw new HostError('busy', 'chat is resuming')
@@ -573,7 +570,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         })
     reviewAgain(host, s)
     const steps = turn(host, p.session, p.text, true, refs, docs)
-    const mark = { ...(planFrom && { planFrom }), ...(context && { context }), ...(forkNow && { native: s.agent }) }
+    const mark = { ...handed, ...(context && { context }), ...(forkNow && { native: s.agent }) }
     play(
       host,
       p.session,
@@ -885,10 +882,18 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const id = asSessionId(rid())
       const w = ws(host, p.workspace)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
-      const src = p.from && find(host, p.from).s
-      // hostd's: a plan's hand-off only while the source's plan waits
-      if (src && planOf(src.approval) === undefined)
+      // hostd's: the schema's pair and bounds; a plan's hand-off only while the source's plan waits, one from another
+      // host (title) neither checked nor linked
+      const { handed } = p
+      if (!p.from !== !handed) throw new Error('from and handed go together')
+      if (handed && (!handed.plan.trim() || (handed.title !== undefined && !handed.title.trim())))
+        throw new Error('handed.plan and handed.title must not be empty')
+      const src = p.from && handed?.title === undefined ? find(host, p.from).s : undefined
+      const asked = src && log.get(src.id)?.find((e) => e.seq === src.planSeq)
+      if (src && planOf(asked?.type === 'approval_request' ? asked : undefined) !== handed?.plan)
         throw new HostError('stale', `chat ${src.title} has no plan waiting to hand off`)
+      const comment = handed && p.prompt?.trim(),
+        text = handed ? [implementPlan(handed.plan), comment].filter(Boolean).join('\n\n') : (p.prompt ?? '')
       const s = session(id, p.agent, 'idle', w.name, w)
       s.agentSessionId = null
       s.handle = handleOf(host, w)
@@ -910,18 +915,27 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       H(host).sessions.push(s)
       emit(row(host, s))
       boardChat(host, s, 'hatch')
+      if (text || p.images?.length || p.files?.length)
+        try {
+          send(
+            host,
+            {
+              session: id,
+              text,
+              ...(p.images?.length && { images: p.images }),
+              ...(p.files?.length && { files: p.files }),
+            },
+            handed && {
+              planFrom: p.from,
+              ...(handed.title && { planTitle: handed.title }),
+              ...(comment && { planComment: comment }),
+            },
+          )
+        } catch (e) {
+          if (handed) cx.call(host, 'session.remove', { session: id }) // no chat of a failed hand-off stays, as hostd
+          throw e
+        }
       if (src) push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
-      if (p.prompt || p.images?.length || p.files?.length)
-        send(
-          host,
-          {
-            session: id,
-            text: p.prompt ?? '',
-            ...(p.images?.length && { images: p.images }),
-            ...(p.files?.length && { files: p.files }),
-          },
-          src ? src.id : undefined,
-        )
       return s
     },
     // Files are not modeled: a new workspace is workspace.create's.

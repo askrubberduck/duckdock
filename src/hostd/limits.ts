@@ -36,7 +36,7 @@ export const eventBytes = () => limits.outBytes / 4
 // never cut: its patterns and paths are what allowing grants (sessions.ts refuses one too large to show), so one over
 // it can only be that error; a question too (sessions.ts declines one too large).
 export const HEAVY: Partial<Record<SessionEvent['type'], string[]>> = {
-  user: ['text', 'images'],
+  user: ['text', 'images', 'planComment'],
   assistant_text: ['text'],
   thinking: ['text'],
   progress: ['text'],

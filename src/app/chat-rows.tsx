@@ -1116,27 +1116,58 @@ function PlanMirror({ i, from, link }: { i: Extract<Item, { k: 'user' }>; from: 
     title = `«${i.plan?.title || l?.title || from}»`,
     open = l?.open
   return (
+    <PlanFrom
+      at={openKey(i)}
+      text={i.plan?.text ?? i.e.text}
+      title={
+        open ? (
+          <button
+            className="link"
+            onClick={(ev) => (ev.preventDefault(), open())}
+          >
+            {title}
+          </button>
+        ) : (
+          title
+        )
+      }
+    />
+  )
+}
+
+// A plan and the chat it is from, folded: the mirror's, and the new-chat form's, whose × cancels the hand-off.
+export function PlanFrom({
+  at,
+  title,
+  text,
+  cancel,
+}: {
+  at: OpenKey
+  title: ReactNode
+  text: string
+  cancel?: () => void
+}) {
+  return (
     <div className="plan-block">
       <Row
-        at={openKey(i)}
+        at={at}
         head={
           <>
             <Chev />
             {`${t('ap.planFrom')} `}
-            {open ? (
-              <button
-                className="link"
-                onClick={(ev) => (ev.preventDefault(), open())}
-              >
-                {title}
-              </button>
-            ) : (
-              title
+            {title}
+            {cancel && (
+              <IconButton
+                icon="x"
+                className="plan-cancel"
+                label={t('ap.handoffCancel')}
+                onClick={(ev) => (ev.preventDefault(), cancel())}
+              />
             )}
           </>
         }
       >
-        <Markdown text={i.plan?.text ?? i.e.text} />
+        <Markdown text={text} />
       </Row>
     </div>
   )

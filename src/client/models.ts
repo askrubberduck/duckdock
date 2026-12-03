@@ -7,8 +7,11 @@ import {
   configText,
   TYPESAFE_MODEL,
   type AgentConfig,
+  type AgentKind,
   type AgentUsage,
   type GateConfig,
+  type HostStatus,
+  type ModelInfo,
   type Params,
   type Session,
   type SessionEvent,
@@ -21,6 +24,21 @@ import { type Call } from './move.ts'
 export type { Slot }
 export const MAX_SLOTS = 8
 export const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model
+// Why a slot cannot run on this host, or null. Unknown (nothing loaded yet) counts as available. keep: a running chat's
+// own agent, which goes on when turned off (only its new chats are refused).
+export function unavailable(
+  s: Slot,
+  host: string,
+  st: HostStatus | null | undefined,
+  list: { models: ModelInfo[]; error?: string } | null | undefined,
+  keep?: AgentKind,
+): string | null {
+  if (st && !st.tools[s.agent]) return t('loadout.notInstalled', { agent: s.agent, host })
+  if (st?.agents[s.agent].off && s.agent !== keep) return t('loadout.off', { agent: s.agent, host })
+  if (st?.agents[s.agent].auth === 'missing') return t('loadout.notSignedIn', { agent: s.agent, host })
+  if (list && !list.error && !list.models.some((m) => m.id === s.model)) return t('loadout.notOffered', { host })
+  return null
+}
 // An AgentConfig as the model menus take it (a Slot, '' the agent's default model) and back.
 export const slotOf = ({ agent, model, effort, fast }: AgentConfig): Slot => ({
   agent,

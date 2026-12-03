@@ -3,6 +3,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
+import type { Handoff } from '../../client/handoff.ts'
 import { placeOf } from '../../client/sidebar.ts'
 import { wsLabel } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
@@ -38,6 +39,7 @@ type CommandItemsModel = {
   stoppable: boolean // the open chat's interrupt: a turn or a shell under way (canInterrupt)
   agent: AgentKind
   newPlan: boolean
+  handoff: Handoff | undefined // the form's plan: its chat starts out of plan mode
   dock: ReturnType<typeof useDock>
   defScript: ScriptState | undefined
   here: { h: HostState; p: Project } | undefined
@@ -95,6 +97,7 @@ export const commandItems = (
     stoppable,
     agent,
     newPlan,
+    handoff,
     dock,
     defScript,
     here,
@@ -388,7 +391,7 @@ export const commandItems = (
       bare: `${SHIFT}Tab`,
       label: t('cmd.plan'),
       run: () => (composing ? setPlan(newPlan ? 'off' : 'on') : chatPlan(!cur?.session.plan)),
-      off: !(composing ? AGENT_TRAITS[agent].plan : cur && AGENT_TRAITS[cur.session.agent].plan),
+      off: !(composing ? AGENT_TRAITS[agent].plan && !handoff : cur && AGENT_TRAITS[cur.session.agent].plan),
       keywords: 'plan mode',
     },
     { id: 'effort', key: '?', label: t('cmd.cycleEffort'), run: cycleEffort, off: !wsRow || (!composing && !cur) },
