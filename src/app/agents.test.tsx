@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
-import { act, type ReactNode } from 'react'
+import { act, useState, type ReactNode } from 'react'
 
 import { createMockClient } from '../client/mock.ts'
 import { ago } from '../client/store.ts'
@@ -10,7 +10,9 @@ import { t } from '../i18n/index.ts'
 import { TYPESAFE_KEY } from '../protocol.ts'
 import { AgentBody, HostsTable, TypeSafeRow } from './agents.tsx'
 import { all, html, settle } from './factory-harness.tsx'
+import { Over } from './settings-kit.tsx'
 import { Chip } from './ui/menu.tsx'
+import { Switch } from './ui/ui.tsx'
 
 // A host's row and its open body (TypeSafe), both rendered by hand: all() walks props, not components.
 function rowAndBody(client: never, h: never): ReactNode {
@@ -179,6 +181,7 @@ test('opencode sign-in: providers without the CLI card; a key save rechecks the 
       h,
       a: 'opencode',
       hs: {},
+      app: {},
       st: null,
       setHost: async (p) => void patches.push(p),
       reloadSettings: () => {},
@@ -221,6 +224,7 @@ test('codex sign-in: only the way its config allows, with the reason', async () 
         h,
         a: 'codex',
         hs: {},
+        app: {},
         st: cur,
         setHost: async () => {},
         reloadSettings: () => {},
@@ -256,4 +260,66 @@ test('codex sign-in: only the way its config allows, with the reason', async () 
     advKey: true,
     note: t('agents.policy.key', { agent: 'codex' }),
   })
+})
+
+// An agent's usage limit on a host follows every host's: Change writes the value in force, a pick its own, Same as all
+// drops it. Codex's shared server is set here, in no other agent's body.
+test("a host's usage limit over every host's, and codex's shared server in its own body", async () => {
+  const mock = createMockClient(),
+    h = mock.hosts()[0]!
+  const { host: was } = await mock.call('local', 'settings.get', {})
+  let el: ReactNode,
+    a: 'codex' | 'claude' = 'codex',
+    hs = was,
+    saved: Promise<unknown> = Promise.resolve()
+  const reread = async () => void (hs = (await mock.call('local', 'settings.get', {})).host)
+  const setHost = (patch: unknown) => mock.call('local', 'settings.setHost', { patch } as never).then(reread)
+  function Host() {
+    const [, bump] = useState(0)
+    el = AgentBody({
+      client: mock,
+      h,
+      a,
+      hs,
+      app: { limitMode: 'auto' },
+      st: null,
+      setHost: (p) => (saved = setHost(p).then(() => bump((n) => n + 1))),
+      reloadSettings: () => (saved = reread().then(() => bump((n) => n + 1))),
+      login: () => {},
+      logout: () => {},
+      recheck: () => {},
+    })
+    return <text>{a}</text>
+  }
+  const draw = async () => {
+    const r = await testRender(<Host key={a} />, { width: 20, height: 2 })
+    await settle(r, 30)
+    return r
+  }
+  const find = (f: (e: any) => boolean) => all(el).find(f)
+  const over = () => find((e) => e.type === Over)!.props
+  const server = () => find((e) => e.type === Switch && e.props['aria-label'] === t('perm.codexServer'))
+  let r = await draw()
+  expect([over().own, over().inherited]).toEqual([false, t('usageLimit.mode.auto')])
+  await act(async () => (over().onOwn(), await saved))
+  await settle(r)
+  expect([over().own, hs.agents?.codex?.limitMode]).toEqual([true, 'auto'])
+  await act(async () => (find((e) => e.props.name === 'codex-usage-limit')!.props.onChange('manual'), await saved))
+  await settle(r)
+  expect(hs.agents?.codex?.limitMode).toBe('manual')
+  await act(async () => (over().onInherit(), await saved))
+  await settle(r)
+  expect([over().own, hs.agents?.codex?.limitMode]).toEqual([false, undefined])
+  await act(async () => {
+    server()!.props.onChange({ target: { checked: true } })
+    for (const end = Date.now() + 2000; !hs.permissions?.codexServer && Date.now() < end;) await Bun.sleep(5)
+    await saved
+  })
+  await settle(r)
+  expect([server()!.props.checked, hs.permissions?.codexServer]).toEqual([true, true])
+  r.renderer.destroy()
+  a = 'claude'
+  r = await draw()
+  expect(server()).toBeUndefined()
+  r.renderer.destroy()
 })

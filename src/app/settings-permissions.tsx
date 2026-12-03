@@ -14,7 +14,6 @@ import {
   savable,
   setHostRule,
   setReviewer,
-  setCodexServer,
   setAgentRounds,
   testLine,
   newRuleKey,
@@ -32,7 +31,6 @@ import { gateMenu } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import { AutoField, Err, Loading, Mark, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
-import { Switch } from './ui/ui.tsx'
 
 // The flow over the hosts: what a request passes through, each step a section of a host's row.
 export function PermFlow() {
@@ -265,22 +263,6 @@ export function PermissionsPage({ client, h, saved }: { client: Client; h: HostS
               s: REVIEW_MS / 1000,
             })}
           </p>
-        </Sec>
-      )}
-      {hs && (
-        <Sec
-          id="codex"
-          title={t('perm.codex')}
-          note={t('perm.codexNote')}
-        >
-          <label className="row">
-            <Switch
-              aria-label={t('perm.codexServer')}
-              checked={!!hs.permissions?.codexServer}
-              onChange={(e) => void s.go(() => setCodexServer(client.call, h.name, e.target.checked).then(reload))}
-            />
-            <span>{t('perm.codexServer')}</span>
-          </label>
         </Sec>
       )}
       {hs && (

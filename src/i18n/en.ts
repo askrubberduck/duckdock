@@ -1870,9 +1870,6 @@ export const en = {
   'perm.noRules': 'no rules',
   'perm.sumReviewer': 'reviewer',
   'perm.noReviewer': 'no reviewer',
-  'perm.sumShared': 'one server',
-  'perm.sumOwn': 'a process a chat',
-  'perm.codex': 'Codex',
   'perm.codexNote':
     'Off: each codex chat runs its own process. On: chats with the same environment share one process and use less memory. If the shared process fails, all its chats stop; each goes on at its next message.',
   'perm.agentRounds': 'Agent review rounds',

@@ -143,13 +143,12 @@ export const hostRulesOf = (h: HostSettings): Omit<HostRules, 'repos'> => ({
   codexServer: !!h.permissions?.codexServer,
   agentRounds: h.permissions?.review?.agentRounds,
 })
-// A host's permissions in one line, its row's in both editors: its own rules' count, its reviewer, codex's server.
+// A host's permissions in one line, its row's in both editors: its own rules' count, its reviewer.
 export function permSummary(hr: Omit<HostRules, 'repos'>) {
   const n = Object.keys(hr.rules).length
   return [
     n ? tn('perm.count', n) : t('perm.noRules'),
     hr.review ? `${t('perm.sumReviewer')}: ${configLabel(hr.review, hr.typesafe)}` : t('perm.noReviewer'),
-    `codex: ${t(hr.codexServer ? 'perm.sumShared' : 'perm.sumOwn')}`,
   ].join(' · ')
 }
 export const setHostRule = (call: Client['call'], host: string, k: string, r: PermissionRule | null) =>
