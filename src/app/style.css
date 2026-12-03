@@ -4481,6 +4481,14 @@ fieldset.host-page {
 fieldset.p-fields:disabled {
   opacity: 0.55;
 }
+/* Remote and the rows under it read as one card */
+fieldset.p-remote {
+  margin-bottom: calc(-1 * var(--sp-3));
+}
+.settings fieldset.p-remote > .card {
+  border: 0;
+  padding-bottom: 0;
+}
 /* Agents page (agents.tsx): a tool installed on no host dims its tab; an offline host's row is dimmed */
 .tabs .tab-group {
   align-self: center;

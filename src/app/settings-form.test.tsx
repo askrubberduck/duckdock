@@ -17,7 +17,7 @@ import { host, noDock, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage, EnvTab, HostDefaults, OverviewTab } from './settings-host.tsx'
-import { Ctx, Dirty, HostRows, Over } from './settings-kit.tsx'
+import { Ctx, Dirty, HostRows, KV, Over } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { Settings } from './settings.tsx'
 import { ConfirmDialog, Switch, Tab } from './ui/ui.tsx'
@@ -1035,7 +1035,8 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
     const is = (ok: (e: ReactElement<any>) => boolean) => (all: [ReactElement<any>, boolean][]) =>
       all.filter(([e]) => ok(e)).map(([, o]) => o)
     const forms = is((e) => e.type === LocalForm || e.type === FactoryPage),
-      pick = is((e) => e.props.name === 'layer')
+      pick = is((e) => e.props.name === 'layer'),
+      remote = is((e) => e.props.id === 'remote' || 'remotes' in e.props)
     const form = (all: [ReactElement<any>, boolean][]) => {
       const o = forms(all)
       expect(o.length).toBeGreaterThan(0)
@@ -1046,6 +1047,7 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
       try {
         await p.layer('')
         expect([pick(p.all()), form(p.all())]).toEqual([[false], [true]]) // the repository's layer: locked
+        if (sub === 'git') expect(remote(p.all())).toEqual([false]) // the copy's own, whatever the layer
         await p.layer('here')
         expect([pick(p.all()), form(p.all())]).toEqual([[false], [false]]) // the local layer: usable
       } finally {
@@ -1195,6 +1197,16 @@ test("a project's form over a host's drop: without edits it takes the fresh valu
     expect(shown()).toEqual(['', ''])
     await line(true)
     expect(shown()).toEqual(['a', 'x'])
+    // a variable without a name yet: no draft to save, but a fresh read does not drop it
+    const vars = () => all(form).find((e) => e.type === KV)!.props
+    await act(async () => vars().set([['', 'v']]))
+    await elsewhere({ scripts: { setup: 'b' } } as never)
+    await line(false)
+    await line(true)
+    expect([vars().rows, shown(), foot().on]).toEqual([[['', 'v']], ['a', 'x'], false])
+    await act(async () => vars().set([]))
+    await settle(r, 40)
+    expect(shown()).toEqual(['b', 'x'])
     await act(async () => input('setup').onChange({ target: { value: 'mine' } }))
     await settle(r, 40)
     await line(false)

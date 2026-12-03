@@ -4,7 +4,7 @@
 // sidebar shows. A copy with an origin edits its repository's layer (dock.json's repos, every host's) unless "on this
 // host only" picks its local layer; one without edits the local layer alone. Its Factory tab is the host's Factory page
 // on this copy, its project column that layer.
-import { type ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 
 import { FACTORY_SETTINGS } from '../client/factory-keys.ts'
 import { restartText, TRUST_LOOK } from '../client/look.ts'
@@ -158,7 +158,6 @@ export function LocalForm({
   layer,
   origin,
   copy = host,
-  top,
   toChats,
   build,
   from,
@@ -180,7 +179,6 @@ export function LocalForm({
   layer: keyof NonNullable<SettingsView['under']> // the one this form edits
   origin: boolean // the copy has a repository: its local layer inherits from it
   copy?: string // its name among its project's copies
-  top?: ReactNode // the Git tab's first row
   toChats?: () => void // the tab with the views, whose error blocks the save
   build?: (name: string) => void
   from?: Record<string, SettingsLayer>
@@ -267,7 +265,11 @@ export function LocalForm({
     permissions: base.permissions,
   }
   const p = patch(base, next),
-    clean = empty(p),
+    // a row without a name yet is not in the patch, but it is the human's
+    clean =
+      empty(p)
+      && env.every(([k, v]) => k.trim() || !v)
+      && run.every((r) => r.name.trim() || !(r.command || r.title || r.cwd)),
     viewErr = lab('views') ? viewsBad(views) : undefined
   // A read with another's change: a form without edits starts over from it, a draft keeps its base.
   const read = JSON.stringify(cur),
@@ -365,7 +367,6 @@ export function LocalForm({
     <>
       {sub === 'git' && (
         <section className="card">
-          {top}
           {git && (
             <TextRow
               id="baseBranch"
@@ -737,7 +738,7 @@ export function LocalForm({
               views={views}
               set={setViews}
               file={fileViews}
-              build={clean ? build : undefined}
+              build={empty(p) ? build : undefined}
               src={(n, own) => (own && !cur.views?.[n] ? null : src(`views.${n}`))}
             />
           )}
@@ -751,7 +752,7 @@ export function LocalForm({
         </>
       )}
       <Dirty
-        on={!clean}
+        on={!empty(p)}
         s={sv}
         discard={discard}
         save={() => save(p, () => setBase(next))}
@@ -1071,6 +1072,15 @@ export function ProjectPage({
           />
         </Row>
       )}
+      {/* the copy's own: dock.json's lock is not over it */}
+      {remote && (
+        <fieldset
+          className={`host-page p-fields${v && ready ? ' p-remote' : ''}`}
+          disabled={!up}
+        >
+          <section className="card">{remote}</section>
+        </fieldset>
+      )}
       <fieldset
         className="host-page p-fields"
         disabled={!up || (!onHost && locked && sub !== 'overview')}
@@ -1169,7 +1179,6 @@ export function ProjectPage({
             )}
           </Sec>
         )}
-        {!ready && remote && <section className="card">{remote}</section>}
         <Loading on={formTab && up && !err && !old && !ready} />
         {formTab && !up && !ready && <div className="dim small">{t('settings.repo.noData', { host })}</div>}
         {v && under && ready && (
@@ -1189,7 +1198,6 @@ export function ProjectPage({
             layer={onHost ? 'local' : 'repo'}
             origin={!!repoKey(p.approvedOrigin)}
             copy={copy}
-            top={remote}
             hostFeedOff={!lab('board') || v.host.feed === false}
             toChats={toChats}
             git={p.git}
