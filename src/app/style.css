@@ -7141,6 +7141,11 @@ button.model-chip.inh .chip-val {
   border-radius: var(--r-sm);
   font-size: var(--text-xs);
 }
+.fac-in:is(textarea) {
+  height: auto;
+  padding: 4px 6px;
+  resize: vertical;
+}
 .fac-in.brief {
   width: 100%;
 }

@@ -1,4 +1,4 @@
-import type { MsgKey } from '../i18n/index.ts'
+import { t, type MsgKey } from '../i18n/index.ts'
 // The factory settings screen's keys, for the app and the TUI: a key here is a row on both. Values and their layer come
 // from settings.get (SettingsView.host, local, file, from); nothing here merges the layers again.
 import {
@@ -9,23 +9,27 @@ import {
   FACTORY_CLASSES,
   FACTORY_DEFAULTS,
   FACTORY_KINDS,
+  FACTORY_PROTECTED,
   FACTORY_PROTECTED_CLASS,
   FACTORY_REVIEWERS,
   FACTORY_WATCH,
   type GateConfig,
   type HostSettings,
   type ModelInfo,
+  type ProjectId,
   type ProjectSettings,
   type ReviewerEntry,
   type SettingsLayer,
   type SettingsView,
 } from '../protocol.ts'
 import { configLabel, effortLost } from './models.ts'
+import type { Client } from './types.ts'
 
 type Tail<K> = K extends `factorySettings.key.${infer L}` ? L : never
-export type FacGroup = 'line' | 'classes' | 'queue' | 'decide' | 'watch'
-// agent: an AgentConfig (ModelMenu, the TUI's model picker); gate: a GateConfig, false off.
-type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text' | 'agent' | 'gate'
+export type FacGroup = 'line' | 'classes' | 'queue' | 'merge' | 'decide' | 'watch'
+// agent: an AgentConfig (ModelMenu, the TUI's model picker); gate: a GateConfig, false off;
+// list: strings, one text (listText).
+type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text' | 'list' | 'agent' | 'gate'
 export interface FacKey {
   path: string // under [factory], dotted
   group: FacGroup
@@ -88,6 +92,20 @@ export const FACTORY_KEYS: FacKey[] = [
   })),
   { path: 'wip', group: 'queue', kind: 'int', min: 1, scope: 'host', label: 'hostWip' },
   { path: 'wip', group: 'queue', kind: 'int', min: 1, scope: 'project', def: FACTORY_DEFAULTS.wip, label: 'wip' },
+  // Project-only, as each is: a tracker's status, the project's own [scripts.run] names.
+  { path: 'intake.status', group: 'queue', kind: 'text', scope: 'project', label: 'intake.status' },
+  { path: 'check', group: 'merge', kind: 'list', scope: 'project', label: 'check' },
+  { path: 'protected', group: 'merge', kind: 'list', def: FACTORY_PROTECTED, label: 'protected' },
+  {
+    path: 'merge.signoff',
+    group: 'merge',
+    kind: 'pick',
+    picks: ['protected', 'always'],
+    scope: 'project',
+    def: 'protected',
+    label: 'merge.signoff',
+  },
+  { path: 'merge.admin', group: 'merge', kind: 'bool', scope: 'project', def: false, label: 'merge.admin' },
   { path: 'decide.model', group: 'decide', kind: 'gate', label: 'decide.model' },
   { path: 'watch.model', group: 'decide', kind: 'gate', label: 'watch.model' },
   {
@@ -113,7 +131,7 @@ export const FACTORY_KEYS: FacKey[] = [
   { path: 'watch.turnMin', group: 'watch', kind: 'int', min: 1, def: FACTORY_WATCH.turnMin, label: 'watch.turnMin' },
   { path: 'watch.repeats', group: 'watch', kind: 'int', min: 1, def: FACTORY_WATCH.repeats, label: 'watch.repeats' },
 ]
-export const FACTORY_GROUPS: FacGroup[] = ['line', 'classes', 'queue', 'decide', 'watch']
+export const FACTORY_GROUPS: FacGroup[] = ['line', 'classes', 'queue', 'merge', 'decide', 'watch']
 
 const at = (o: unknown, path: string): unknown =>
   path
@@ -124,6 +142,51 @@ const at = (o: unknown, path: string): unknown =>
 export const patchAt = (path: string, v: unknown) => ({
   factory: path.split('.').reduceRight<unknown>((x, k) => ({ [k]: x }), v),
 })
+
+// A key whose table is more than its keys: merge's turns automatic merging on by being there, intake's is refused without
+// its status, its one key.
+const TABLE_KEY = /^(merge|intake)\./
+// The patch a layer's edit of a key writes; null resets it, with its table where that layer's table holds nothing else.
+export function keyPatch(v: Pick<View, 'app' | 'host' | 'repo' | 'local'>, k: FacKey, layer: Layer, x: unknown) {
+  if (x === null && TABLE_KEY.test(k.path)) {
+    const [up, leaf] = k.path.split('.') as [string, string]
+    const own = at(v[layer]?.factory, up)
+    if (up === 'intake' || (own && typeof own === 'object' && Object.keys(own).join() === leaf))
+      return patchAt(up, null)
+  }
+  return patchAt(k.path, x)
+}
+const tails = new Map<string, Promise<unknown>>() // by copy ("host/project"): its last table key's write
+// Writes a key's edit through put. A table key's, one at a time a copy, is judged by the settings read again just before
+// it: another client's write, or this one's last, may have turned the edit into one that turns merging on, or off unsaid
+// (seen: the human saw resetStops' warning). Then nothing is written: the view is read again (reload) and the error says
+// so. ponytail: another client's write in the milliseconds between that read and the write is not seen; hostd checking a
+// stated base in settings.setLocal would close it.
+export function writeKey(
+  call: Client['call'],
+  at: { host: string; project?: ProjectId; k: FacKey; layer: Layer; x: unknown; seen: boolean; unsafe: boolean },
+  put: (patch: unknown) => Promise<unknown>,
+  reload: () => Promise<unknown>,
+): Promise<unknown> {
+  const { host, project, k, layer, x } = at
+  if (!project || !TABLE_KEY.test(k.path)) return put(patchAt(k.path, x))
+  const run = async () => {
+    const v = await call(host, 'settings.get', { project })
+    const moved =
+      (x !== null && !editableIn(rowOf(v, k), layer)) // a reset of a layer's own value under the file's is fine
+      || mergeLock(v, k, layer)
+      || (x === null && !at.seen && resetStops(v, k, at.unsafe))
+    if (!moved) return put(keyPatch(v, k, layer, x))
+    await reload()
+    throw new Error(t('factorySettings.changed'))
+  }
+  const copy = `${host}/${project}`
+  const p = (tails.get(copy) ?? Promise.resolve()).then(run, run)
+  const done = () => void (tails.get(copy) === p && tails.delete(copy))
+  tails.set(copy, p)
+  p.then(done, done)
+  return p
+}
 
 // A row: each layer's own value (undefined: unset there), the effective one and its layer. struck: the file sets it, but
 // it does not apply (not trusted, or a local value wins).
@@ -137,6 +200,7 @@ interface FacRow {
   from: From
   struck: boolean
 }
+type Layer = Exclude<SettingsLayer, 'file'>
 type View = Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' | 'file' | 'from' | 'effective'>
 export function rowOf(v: View, k: FacKey): FacRow {
   const host = at(v.host.factory, k.path)
@@ -163,6 +227,32 @@ export function rowOf(v: View, k: FacKey): FacRow {
 // Whether a layer may edit a row: a key the trusted project file sets is the file's, read-only in a project's layers.
 export const editableIn = (r: Pick<FacRow, 'from'>, layer: SettingsLayer) =>
   r.from !== 'file' || (layer !== 'repo' && layer !== 'local')
+// Why a merge key is read-only in a layer (an i18n key's tail). A merge table turns automatic merging on by being there,
+// so a row never writes one: editable only in a copy's local layer that already has its own, while it applies. Over
+// another layer's table, a local one would keep merging on after that layer's is gone.
+export function mergeLock(v: Pick<View, 'local' | 'from' | 'effective'>, k: FacKey, layer: SettingsLayer) {
+  if (!k.path.startsWith('merge.')) return undefined
+  if (!v.effective.factory?.merge) return 'mergeOff'
+  if (v.local?.factory?.merge) return layer === 'local' ? undefined : 'mergeLocal'
+  const from = v.from?.['factory.merge']
+  return from && from !== 'local' ? (`mergeIn.${from}` as const) : 'mergeOff'
+}
+// Whether a reset of a merge key in the local layer turns automatic merging off: its table goes with its last key, and
+// no layer under it that applies has one. v: the host's own view (a dock.json it missed is not in it); unsafe: the copy's
+// trust mode, whose file and repo layer never apply.
+export const resetStops = (
+  v: Omit<View, 'effective' | 'from'> & Pick<SettingsView, 'repoHeld' | 'trust'>,
+  k: FacKey,
+  unsafe: boolean,
+) => {
+  const { merge } = keyPatch(v, k, 'local', null).factory as { merge?: unknown }
+  return (
+    merge === null
+    && ![v.app, v.host, !unsafe && !v.repoHeld && v.repo, !unsafe && v.trust?.state === 'trusted' && v.file].some(
+      (l) => l && l.factory?.merge,
+    )
+  )
+}
 // A repo layer's own value that the copy's effective one does not come from: not applied here.
 export const notApplied = (own: unknown, from: From) => own !== undefined && from !== 'repo'
 // The project settings a copy's factory reads; a form edits the repo layer first unless its local layer sets one of them.
@@ -198,6 +288,7 @@ export const valueText = (k: FacKey, x: unknown, typesafe?: string) =>
 // A typed value from what the human typed; undefined: not a value for this key. Empty is undefined too: reset clears.
 export function valueOf(k: FacKey, s: string): unknown {
   const x = s.trim()
+  if (k.kind === 'list') return listOf(x)
   if (k.kind === 'text') return x || undefined
   if (k.kind === 'pick') return k.picks?.includes(x) ? x : undefined
   if (k.kind === 'bool') return x === 'on' || x === 'true' ? true : x === 'off' || x === 'false' ? false : undefined
@@ -206,7 +297,40 @@ export function valueOf(k: FacKey, s: string): unknown {
   if (!x || !Number.isFinite(n) || n < (k.min ?? 0) || n > (k.max ?? Infinity)) return undefined
   return k.kind === 'int' ? (Number.isInteger(n) ? n : undefined) : n
 }
-export const shown = (x: unknown) => (x === undefined ? '' : typeof x === 'boolean' ? (x ? 'on' : 'off') : String(x))
+export const shown = (x: unknown) =>
+  x === undefined ? '' : Array.isArray(x) ? listText(x) : typeof x === 'boolean' ? (x ? 'on' : 'off') : String(x)
+// A list as one text: values by comma or line, a comma inside braces a glob's own ({a,b}, one level of nesting); a list
+// that text would break is JSON. listOf(listText(xs)) is xs; undefined: no value, a blank one in
+// the JSON, or braces it cannot keep whole.
+const BRACES = /\{(?:[^{}\n]|\{[^{}\n]*\})*\}/g,
+  PART = new RegExp(`(?:${BRACES.source}|[^,\n])+`, 'g')
+function listOf(s: string): string[] | undefined {
+  try {
+    const x: unknown = JSON.parse(s)
+    if (Array.isArray(x) && x.every((y) => typeof y === 'string')) return x.every((y) => y.trim()) ? x : undefined
+  } catch {} // not JSON: a typed list
+  if (/[{}]/.test(s.replace(BRACES, ''))) return undefined
+  const xs = (s.match(PART) ?? []).map((x) => x.trim()).filter(Boolean)
+  return xs.length ? xs : undefined
+}
+function listText(xs: string[]) {
+  const text = xs.join(', '),
+    json = JSON.stringify(xs)
+  return JSON.stringify(listOf(text)) === json ? text : json
+}
+
+// A value's warning, shown by its row: no path protected, or a check that names no run script of the project.
+export function valueWarn(
+  v: Pick<View, 'effective'>,
+  k: FacKey,
+  x: unknown,
+): [MsgKey, Record<string, string>] | undefined {
+  if (!Array.isArray(x)) return undefined
+  if (k.path === 'protected') return x.length ? undefined : ['factorySettings.noProtected', {}]
+  const run = v.effective.scripts?.run ?? {},
+    names = k.path === 'check' ? x.filter((n: string) => !Object.hasOwn(run, n)) : []
+  return names.length ? ['factorySettings.noScript', { names: names.join(', ') }] : undefined
+}
 
 // The reviewer pool: one value per layer, a later one replaces an earlier one's whole. under: the list under the
 // project's file and local layers (the repo's own, else the host's, the app's, the default), applied or not.

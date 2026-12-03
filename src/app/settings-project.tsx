@@ -105,7 +105,15 @@ export const SUBS = {
     'commentWake',
     'views',
   ],
-  factory: ['factory-line', 'factory-classes', 'factory-queue', 'factory-decide', 'factory-pool', 'factory-roles'],
+  factory: [
+    'factory-line',
+    'factory-classes',
+    'factory-queue',
+    'factory-merge',
+    'factory-decide',
+    'factory-pool',
+    'factory-roles',
+  ],
 } as const
 export type Sub = keyof typeof SUBS
 // Factory only with its lab on.
@@ -1212,7 +1220,7 @@ export function ProjectPage({
             client={client}
             h={h}
             init={p.id}
-            copy={{ key: repo, repo: onHost ? undefined : (x) => dock!({ repos: { [repo!]: x } }) }}
+            copy={{ key: repo, label: copy, repo: onHost ? undefined : (x) => dock!({ repos: { [repo!]: x } }) }}
             dock={layer}
           />
         )}

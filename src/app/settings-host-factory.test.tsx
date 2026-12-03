@@ -81,6 +81,12 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
   expect(html(row('stallTurns'))).toContain(t('factorySettings.editFile'))
   expect(all(row('stallTurns')).filter((e) => e.type === 'input').length).toBe(1) // the host's; the file's is read-only
 
+  // no layer merges: the merge rows are text with the reason, no editor
+  for (const k of ['merge.signoff@project', 'merge.admin@project']) {
+    expect(html(row(k))).toContain(t('factorySettings.mergeOff'))
+    expect(all(row(k)).some((e) => e.type === Switch || e.type === 'select' || e.type === 'button')).toBe(false)
+  }
+
   expect(await sent(() => btn(row('maxUsd'), t('factorySettings.reset')).props.onClick())).toEqual([
     ['settings.setLocal', { project: 'p1', patch: { factory: { maxUsd: null } } }],
   ])
@@ -186,5 +192,32 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
   expect(await sent(() => btn(qa, t('factorySettings.role.remove')).props.onClick())).toEqual([
     ['settings.setLocal', { project: 'p1', patch: { roles: { qa: null } } }],
   ])
+  r.renderer.destroy()
+})
+
+test('a merge row of the local layer says, by its reset, that the reset turns automatic merging off', async () => {
+  const merging = { on: true, merge: { signoff: 'always' } }
+  const v = {
+    host: {},
+    local: { factory: merging },
+    from: { 'factory.merge': 'local', 'factory.merge.signoff': 'local' },
+    effective: { factory: merging },
+    source: null,
+  }
+  let el: ReactNode
+  function Host() {
+    const client = {
+      call: async (_: string, m: string) => (m === 'settings.get' ? v : {}),
+      on: () => () => {},
+    } as never
+    el = FactoryPage({ client, h: { ...h, name: 'merging' } as never, init: 'p1' })
+    return <text>page</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await settle(r)
+  const row = (k: string) => all(el).find((e) => e.props['data-row'] === k)
+  expect(html(row('merge.signoff@project'))).toContain(t('factorySettings.resetStops'))
+  expect(html(row('merge.signoff@project'))).toContain(t('factorySettings.reset'))
+  expect(html(row('merge.admin@project'))).not.toContain(t('factorySettings.resetStops'))
   r.renderer.destroy()
 })
