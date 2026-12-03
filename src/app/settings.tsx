@@ -95,7 +95,7 @@ const ICON = {
   appearance: 'sparkles',
   notifications: 'bell',
   models: 'listChecks',
-  account: 'plug',
+  account: 'puzzle',
   hub: 'layers',
   board: 'board',
   kits: 'layers',
@@ -104,7 +104,7 @@ const ICON = {
   agents: 'terminal',
   env: 'key',
   permissions: 'shieldCheck',
-  mcp: 'server',
+  mcp: 'plug',
   git: 'file',
   factory: 'layers',
 } as const
