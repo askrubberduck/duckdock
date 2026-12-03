@@ -196,6 +196,9 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 - UI copy:
   - Do not repeat what the screen already shows beside the text.
   - A hint says what happens for the human, not how the code does it. Name the one who acts.
+  - Use the words that people commonly use for the thing, not a literal translation of the other language.
+  - A button or a switch option has one to three words, plus a name such as a host or a branch. The details go to its
+    hint.
   - Use the same words in the app and the TUI. Keys are shared: check each `t()` use.
   - Never cut a warning about safety, data loss or a confirmation. Make it shorter, with its condition.
 - Chats get the same rule from `STYLE_TEXT.askrubberduck` (`src/hostd/settings.ts`).
