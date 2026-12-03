@@ -2625,7 +2625,6 @@ export const en = {
   'settings.project.planHost': 'Same as host',
   'settings.project.byDefault': 'Use default',
   'settings.project.asRepo': 'Same as repository',
-  'settings.project.own': 'Change',
   'settings.project.overFile': 'Project file: “{value}”.',
   'settings.project.overLocal': 'Own on {copy}: “{value}”.',
   'settings.project.layout': 'Layout',
@@ -4404,7 +4403,7 @@ export const en = {
   'archive.historyOne': 'Delete duckdock chat history from the host',
   'archive.historyHint':
     'The age counts from the chat’s last activity. The chat’s events and images go. At least 30 days.',
-  'archive.own': 'Set for this host',
+  'archive.own': 'Change',
   'archive.inherit': 'Same as all hosts',
   'archive.neverBox': 'never',
   'archive.unitDays': 'days',

@@ -2635,7 +2635,6 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.project.planHost': 'Как на хосте',
   'settings.project.byDefault': 'По умолчанию',
   'settings.project.asRepo': 'Как в репозитории',
-  'settings.project.own': 'Изменить',
   'settings.project.overFile': 'Файл проекта: «{value}».',
   'settings.project.overLocal': 'Своё на {copy}: «{value}».',
   'settings.project.layout': 'Вид',
@@ -4425,7 +4424,7 @@ export const ru: Record<keyof typeof en, string> = {
   'archive.historyOne': 'Удалять с хоста историю чатов duckdock',
   'archive.historyHint':
     'Срок считается от последней активности чата. Удаляются события и картинки чата. Минимум 30 дней.',
-  'archive.own': 'Своё для хоста',
+  'archive.own': 'Изменить',
   'archive.inherit': 'Как на всех',
   'archive.neverBox': 'никогда',
   'archive.unitDays': 'дн.',
