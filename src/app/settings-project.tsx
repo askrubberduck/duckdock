@@ -105,7 +105,15 @@ export const SUBS = {
     'commentWake',
     'views',
   ],
-  factory: ['factory-line', 'factory-classes', 'factory-queue', 'factory-decide', 'factory-pool', 'factory-roles'],
+  factory: [
+    'factory-line',
+    'factory-classes',
+    'factory-queue',
+    'factory-merge',
+    'factory-decide',
+    'factory-pool',
+    'factory-roles',
+  ],
 } as const
 export type Sub = keyof typeof SUBS
 // Factory only with its lab on.

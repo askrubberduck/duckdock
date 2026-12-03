@@ -15,9 +15,10 @@ import {
   FACTORY_KEYS,
   type FacKey,
   type From,
+  keyPatch,
+  mergeLock,
   moved,
   notApplied,
-  patchAt,
   autoCap,
   autoOf,
   autoPatch,
@@ -181,7 +182,7 @@ export function FactoryPage({
 
   // One key's editor in a layer: own is that layer's value (undefined: unset), inh what shows through it.
   const editor = (k: FacKey, layer: Layer, own: unknown, inh: unknown) => {
-    const set = (x: unknown) => void write(layer, patchAt(k.path, x))
+    const set = (x: unknown) => void write(layer, keyPatch(v!, k, layer, x))
     const aria = `${k.path} · ${t(layer === 'local' ? 'factorySettings.project' : `factorySettings.from.${layer}`)}`
     if (k.kind === 'bool')
       return (
@@ -231,7 +232,7 @@ export function FactoryPage({
       <input
         key={shown(own)}
         aria-label={aria}
-        className={`fac-in mono${own === undefined ? ' inh' : ''}`}
+        className={`fac-in mono${k.kind === 'list' ? ' brief' : ''}${own === undefined ? ' inh' : ''}`}
         defaultValue={shown(own)}
         placeholder={shown(inh)}
         spellCheck={false}
@@ -245,12 +246,13 @@ export function FactoryPage({
     const r = rowOf(v!, k)
     const from = r.from
     const fromFile = pid && !editableIn(r, edited)
+    const lock = pid ? mergeLock(v!, k, edited) : undefined
     // the shown column's effort its builder model lacks: its chat would be refused
     const off = k.path === 'builder' && effortOff(v!, !pid, listed, top === 'app')
     const val = (x: unknown) => valueText(k, x, v!.host.typesafe?.model)
     // a project's tab reads as text; a row's Change opens its editors
     const text = copy && open !== rowId(k)
-    const canEdit = k.scope !== 'project' || !fromFile
+    const canEdit = k.scope !== 'project' || !(fromFile || lock)
     const plain = (x: unknown) => <span className="mono">{x === undefined ? '—' : val(x)}</span>
     const top_ = shownIn(r, k, top === 'app')
     return (
@@ -284,7 +286,7 @@ export function FactoryPage({
                   className="ghost sm"
                   title={t('factorySettings.clearHost')}
                   aria-label={t('factorySettings.clearHost')}
-                  onClick={() => void write(top, patchAt(k.path, null))}
+                  onClick={() => void write(top, keyPatch(v!, k, top, null))}
                 >
                   ↺
                 </button>
@@ -294,8 +296,8 @@ export function FactoryPage({
         </td>
         {pid && (
           <td>
-            {k.scope === 'host' ? null : text ? (
-              plain(edited === 'repo' && !fromFile ? (r.repo ?? r.eff) : r.eff)
+            {k.scope === 'host' ? null : text || (lock && !fromFile) ? (
+              plain(edited === 'repo' && !fromFile && !lock ? (r.repo ?? r.eff) : r.eff)
             ) : fromFile ? (
               <span className="fileval mono">
                 {val(r.file)}
@@ -312,13 +314,14 @@ export function FactoryPage({
                     className="ghost sm"
                     title={t('factorySettings.clearRepo')}
                     aria-label={t('factorySettings.clearRepo')}
-                    onClick={() => void write('repo', patchAt(k.path, null))}
+                    onClick={() => void write('repo', keyPatch(v!, k, 'repo', null))}
                   >
                     ↺
                   </button>
                 )}
               </>
             )}
+            {lock && !fromFile && <span className="ovr">{t(`factorySettings.${lock}`, { host })}</span>}
             {k.scope !== 'host' && !fromFile && edited === 'repo' && notApplied(r.repo, from) && (
               <span className="ovr">{t('factorySettings.notApplied')}</span>
             )}
@@ -347,12 +350,13 @@ export function FactoryPage({
             <span className="dim small">{t('factorySettings.editFile')}</span>
           ) : (
             pid
+            && !lock
             && r.from === 'local' && (
               <button
                 type="button"
                 className="sm"
                 title={t('factorySettings.resetTip')}
-                onClick={() => void write('local', patchAt(k.path, null))}
+                onClick={() => void write('local', keyPatch(v!, k, 'local', null))}
               >
                 {t('factorySettings.reset')}
               </button>

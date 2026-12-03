@@ -1,13 +1,15 @@
 import { expect, test } from 'bun:test'
 
-import { effective, merge } from '../hostd/settings.ts'
-import type { SettingsView } from '../protocol.ts'
+import { checkProject, effective, layersFrom, merge } from '../hostd/settings.ts'
+import type { ProjectSettings, SettingsView } from '../protocol.ts'
 import {
   autoCap,
   autoOf,
   configPatch,
   editableIn,
   FACTORY_KEYS,
+  keyPatch,
+  mergeLock,
   notApplied,
   patchAt,
   poolOf,
@@ -15,6 +17,7 @@ import {
   rolesOf,
   withCap,
   rowOf,
+  shown,
   valueOf,
   type FacKey,
 } from './factory-keys.ts'
@@ -112,5 +115,93 @@ test('the auto-pass rules are one list per layer, none by default; a cap is over
   expect([withCap(auto[0]!, 'maxTurns', 4), withCap(auto[0]!, 'maxUsd', null)]).toEqual([
     { from: 'agent', maxUsd: 3, maxTurns: 4 },
     { from: 'agent' },
+  ])
+})
+
+test('no unlocked edit, in any layer, turns automatic merging on where no layer has it; with it, the local layer alone', () => {
+  const sample = (k: FacKey) =>
+    ({
+      bool: true,
+      int: 2,
+      usd: 2,
+      pick: k.picks?.[0],
+      text: 'Ready',
+      list: ['x'],
+      agent: { agent: 'claude' },
+      gate: false,
+    })[k.kind]
+  const edits = FACTORY_KEYS.flatMap((k) => (['app', 'host', 'repo', 'local'] as const).map((layer) => ({ k, layer })))
+  const bases = { host: { factory: { on: true } }, app: {}, repo: {}, local: {} }
+  const of = (b: typeof bases) => effective(b.host, null, b.local, b.app, b.repo)
+  expect(edits.filter(({ k }) => k.path.startsWith('merge.')).length).toBe(8)
+  for (const { k, layer } of edits) {
+    const v = { ...bases, effective: of(bases) }
+    if (mergeLock(v, k, layer)) continue
+    const x = { ...bases, [layer]: merge<object>(bases[layer], keyPatch(v, k, layer, sample(k))) }
+    expect([k.path, layer, of(x).factory?.merge]).toEqual([k.path, layer, undefined])
+  }
+  // hostd's own truthiness: an empty table merges too
+  const on = { effective: effective({ factory: { on: true, merge: {} } }) }
+  const admin = key('merge.admin', 'project')
+  expect((['app', 'host', 'repo', 'local'] as const).filter((l) => !mergeLock(on, admin, l))).toEqual(['local'])
+})
+
+test("a reset of a merge or intake table's last key drops the table in that layer; another key of it stays", () => {
+  const cases = [
+    ['merge.signoff', { merge: { signoff: 'always' } }, {}],
+    ['merge.admin', { merge: { admin: true, serial: true } }, { merge: { serial: true } }],
+    ['merge.admin', { merge: { signoff: 'always', admin: true } }, { merge: { signoff: 'always' } }],
+    ['intake.status', { intake: { status: 'Ready' } }, {}],
+  ] as const
+  for (const [path, factory, left] of cases)
+    for (const layer of ['repo', 'local'] as const) {
+      const own = { factory } as ProjectSettings
+      const after = merge<object>(own, keyPatch({ host: {}, [layer]: own }, key(path, 'project'), layer, null))
+      expect(after).toEqual({ factory: left })
+      expect(checkProject(after, 'local')).toEqual({ factory: left } as ProjectSettings)
+    }
+})
+
+test('a list is one text and back: braces keep their commas, any value survives', () => {
+  const k = key('protected')
+  for (const xs of [
+    ['src/**/*.{ts,tsx}', '.github/**'],
+    ['{a,{b,c}}/*', 'x'],
+    ['a,b', '{', '}', '"q"', 'a"b', 'c"d', ' s ', '', 'x\ny', 'back\\slash', '[]'],
+    ['a{', 'b'],
+    ['a}', '{b,c}'],
+    ['my test', 'test'],
+    ['[]'],
+    [],
+  ])
+    expect(valueOf(k, shown(xs))).toEqual(xs)
+  expect(valueOf(k, 'a/**, b/{x,y}\nc,')).toEqual(['a/**', 'b/{x,y}', 'c'])
+  expect([valueOf(k, ''), valueOf(k, ' , ')]).toEqual([undefined, undefined])
+})
+
+test('hostd names the layer of a list and of a nested key; a held or untrusted layer sets neither', () => {
+  const repo = {
+    factory: { check: ['t'], protected: ['a/**'], intake: { status: 'R' }, merge: { signoff: 'always' as const } },
+  }
+  const host = { factory: { on: true, protected: ['h/**'] } }
+  const row = (applied: ProjectSettings | undefined, path: string) => {
+    const k = key(path, path === 'protected' ? undefined : 'project')
+    return rowOf(
+      { host, repo, from: layersFrom(host, null, {}, {}, applied), effective: effective(host, null, {}, {}, applied) },
+      k,
+    )
+  }
+  const paths = ['check', 'protected', 'intake.status', 'merge.signoff']
+  expect(paths.map((p) => [row(repo, p).from, row(repo, p).eff])).toEqual([
+    ['repo', ['t']],
+    ['repo', ['a/**']],
+    ['repo', 'R'],
+    ['repo', 'always'],
+  ])
+  expect(paths.map((p) => [row(undefined, p).from, row(undefined, p).eff])).toEqual([
+    ['default', undefined],
+    ['host', ['h/**']],
+    ['default', undefined],
+    ['default', 'protected'],
   ])
 })

@@ -114,6 +114,39 @@ test('r resets the project value (setLocal with null); h writes the host value (
   await expect(r.save('x')).rejects.toThrow('Not a value')
 })
 
+test('a merge row: no edit where nothing merges, nor in the repo layer; a local reset of its last key drops its table', async () => {
+  const at = (factory: object, repo: boolean) => {
+    const pops: Pop[] = [],
+      calls: unknown[][] = []
+    const v = { ...view, local: { factory }, effective: { ...view.effective, factory } } as SettingsView
+    factorySettingsItems(
+      {
+        host: 'box',
+        project: p1,
+        repoKey: 'github.com/o/r',
+        repo,
+        view: v,
+        providers: [],
+        projects: [{ id: p1, name: 'demo', trustMode: 'ask' }],
+        slots: undefined,
+      },
+      acts(pops, calls),
+    ).find((x) => x.id === 'key/merge.admin/project')!.run!()
+    return { c: choice(pops), calls }
+  }
+  const off = at({}, false)
+  expect([Object.keys(off.c.opts), off.c.text.endsWith(t('factorySettings.mergeOff'))]).toEqual([[], true])
+  const repo = at({ merge: { admin: true } }, true)
+  expect([Object.keys(repo.c.opts), repo.c.text.endsWith(t('factorySettings.mergeLocal', { host: 'box' }))]).toEqual([
+    [],
+    true,
+  ])
+  const on = at({ merge: { admin: true } }, false)
+  expect(Object.keys(on.c.opts)).toEqual(['p', 'r'])
+  await on.c.opts.r!()
+  expect(on.calls).toEqual([['box', 'settings.setLocal', { project: p1, patch: { factory: { merge: null } } }]])
+})
+
 // The modelPick menu opened by an agent or gate row, in the given layer.
 const picker = (pops: Pop[], calls: unknown[][], project: typeof p1 | 'host', id: string, layer: 'p' | 'h' | 'm') => {
   items(pops, calls, project).find((x) => x.id === id)!.run!()

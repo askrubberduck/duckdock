@@ -6,9 +6,10 @@ import {
   effortOff,
   FACTORY_GROUPS,
   FACTORY_KEYS,
+  keyPatch,
+  mergeLock,
   moved,
   notApplied,
-  patchAt,
   autoCap,
   autoOf,
   autoPatch,
@@ -208,6 +209,10 @@ export function factorySettingsItems(
     // its own; else the app's, so marked; else the default, *
     const mark = top !== undefined ? '' : !app && r.app !== undefined ? ` ${from('app')}` : '*'
     const hv = k.scope === 'project' ? '' : hs === undefined ? '·' : `${val(hs)}${mark}`
+    const edited = repo ? 'repo' : 'local'
+    const lock = project ? mergeLock(view, k, edited) : undefined
+    const save = (x: unknown, onHost: boolean) =>
+      put(keyPatch(view, k, onHost ? (app ? 'app' : 'host') : edited, x), onHost)
     const own = repo ? r.repo : r.local
     const pv =
       !project || k.scope === 'host'
@@ -244,31 +249,23 @@ export function factorySettingsItems(
               set: write(onHost),
             })
           : k.kind === 'bool'
-            ? put(patchAt(k.path, !under(onHost)), onHost)
+            ? save(!under(onHost), onHost)
             : prompt(`${name} · ${layerName(onHost)}`, shown(onHost ? top : own), (s) => {
                 const x = valueOf(k, s)
                 return s.trim() && x === undefined
                   ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
-                  : put(patchAt(k.path, x ?? null), onHost)
+                  : save(x ?? null, onHost)
               })
     const opts: Opt[] = [
-      ...(project && k.scope !== 'host' && editableIn(r, repo ? 'repo' : 'local')
+      ...(project && k.scope !== 'host' && !lock && editableIn(r, edited)
         ? [['p', t(repo ? 'factorySettings.tui.editRepo' : 'factorySettings.tui.editProject'), set(false)] as Opt]
         : []),
       ...(k.scope !== 'project'
         ? [['h', t(app ? 'factorySettings.tui.editApp' : 'factorySettings.tui.editHost'), set(true)] as Opt]
         : []),
-      ...(k.scope !== 'project' && top !== undefined
-        ? [['c', clearTop, () => put(patchAt(k.path, null), true)] as Opt]
-        : []),
-      ...(project && own !== undefined
-        ? [
-            [
-              'r',
-              t(repo ? 'factorySettings.clearRepo' : 'factorySettings.resetTip'),
-              () => put(patchAt(k.path, null), false),
-            ] as Opt,
-          ]
+      ...(k.scope !== 'project' && top !== undefined ? [['c', clearTop, () => save(null, true)] as Opt] : []),
+      ...(project && !lock && own !== undefined
+        ? [['r', t(repo ? 'factorySettings.clearRepo' : 'factorySettings.resetTip'), () => save(null, false)] as Opt]
         : []),
     ]
     return {
@@ -279,7 +276,17 @@ export function factorySettingsItems(
         .filter(Boolean)
         .join(' · '),
       fg: off ? C.warn : r.struck && f !== 'file' ? C.dim : undefined,
-      run: () => choose(`${name}: ${val(project ? r.eff : hs)} · ${from(f)}`, opts),
+      run: () =>
+        choose(
+          [
+            `${name}: ${val(project ? r.eff : hs)}`,
+            from(f),
+            lock && editableIn(r, edited) && t(`factorySettings.${lock}`, { host }),
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          opts,
+        ),
     }
   }
 

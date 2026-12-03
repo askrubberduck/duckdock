@@ -9,6 +9,7 @@ import {
   FACTORY_CLASSES,
   FACTORY_DEFAULTS,
   FACTORY_KINDS,
+  FACTORY_PROTECTED,
   FACTORY_PROTECTED_CLASS,
   FACTORY_REVIEWERS,
   FACTORY_WATCH,
@@ -23,9 +24,10 @@ import {
 import { configLabel, effortLost } from './models.ts'
 
 type Tail<K> = K extends `factorySettings.key.${infer L}` ? L : never
-export type FacGroup = 'line' | 'classes' | 'queue' | 'decide' | 'watch'
-// agent: an AgentConfig (ModelMenu, the TUI's model picker); gate: a GateConfig, false off.
-type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text' | 'agent' | 'gate'
+export type FacGroup = 'line' | 'classes' | 'queue' | 'merge' | 'decide' | 'watch'
+// agent: an AgentConfig (ModelMenu, the TUI's model picker); gate: a GateConfig, false off;
+// list: strings, one text (listText).
+type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text' | 'list' | 'agent' | 'gate'
 export interface FacKey {
   path: string // under [factory], dotted
   group: FacGroup
@@ -88,6 +90,20 @@ export const FACTORY_KEYS: FacKey[] = [
   })),
   { path: 'wip', group: 'queue', kind: 'int', min: 1, scope: 'host', label: 'hostWip' },
   { path: 'wip', group: 'queue', kind: 'int', min: 1, scope: 'project', def: FACTORY_DEFAULTS.wip, label: 'wip' },
+  // Project-only, as each is: a tracker's status, the project's own [scripts.run] names.
+  { path: 'intake.status', group: 'queue', kind: 'text', scope: 'project', label: 'intake.status' },
+  { path: 'check', group: 'merge', kind: 'list', scope: 'project', label: 'check' },
+  { path: 'protected', group: 'merge', kind: 'list', def: FACTORY_PROTECTED, label: 'protected' },
+  {
+    path: 'merge.signoff',
+    group: 'merge',
+    kind: 'pick',
+    picks: ['protected', 'always'],
+    scope: 'project',
+    def: 'protected',
+    label: 'merge.signoff',
+  },
+  { path: 'merge.admin', group: 'merge', kind: 'bool', scope: 'project', def: false, label: 'merge.admin' },
   { path: 'decide.model', group: 'decide', kind: 'gate', label: 'decide.model' },
   { path: 'watch.model', group: 'decide', kind: 'gate', label: 'watch.model' },
   {
@@ -113,7 +129,7 @@ export const FACTORY_KEYS: FacKey[] = [
   { path: 'watch.turnMin', group: 'watch', kind: 'int', min: 1, def: FACTORY_WATCH.turnMin, label: 'watch.turnMin' },
   { path: 'watch.repeats', group: 'watch', kind: 'int', min: 1, def: FACTORY_WATCH.repeats, label: 'watch.repeats' },
 ]
-export const FACTORY_GROUPS: FacGroup[] = ['line', 'classes', 'queue', 'decide', 'watch']
+export const FACTORY_GROUPS: FacGroup[] = ['line', 'classes', 'queue', 'merge', 'decide', 'watch']
 
 const at = (o: unknown, path: string): unknown =>
   path
@@ -124,6 +140,18 @@ const at = (o: unknown, path: string): unknown =>
 export const patchAt = (path: string, v: unknown) => ({
   factory: path.split('.').reduceRight<unknown>((x, k) => ({ [k]: x }), v),
 })
+
+// A key's table whose presence means something ([factory.merge]: automatic merging on; intake: refused without status).
+const TABLE_KEY = /^(merge|intake)\./
+// The patch a layer's edit of a key writes; null resets it, with its table where that layer's table holds nothing else.
+export function keyPatch(v: Pick<View, 'app' | 'host' | 'repo' | 'local'>, k: FacKey, layer: Layer, x: unknown) {
+  if (x === null && TABLE_KEY.test(k.path)) {
+    const up = k.path.slice(0, k.path.lastIndexOf('.'))
+    const own = at(v[layer]?.factory, up)
+    if (own && typeof own === 'object' && Object.keys(own).length <= 1) return patchAt(up, null)
+  }
+  return patchAt(k.path, x)
+}
 
 // A row: each layer's own value (undefined: unset there), the effective one and its layer. struck: the file sets it, but
 // it does not apply (not trusted, or a local value wins).
@@ -137,6 +165,7 @@ interface FacRow {
   from: From
   struck: boolean
 }
+type Layer = Exclude<SettingsLayer, 'file'>
 type View = Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' | 'file' | 'from' | 'effective'>
 export function rowOf(v: View, k: FacKey): FacRow {
   const host = at(v.host.factory, k.path)
@@ -163,6 +192,17 @@ export function rowOf(v: View, k: FacKey): FacRow {
 // Whether a layer may edit a row: a key the trusted project file sets is the file's, read-only in a project's layers.
 export const editableIn = (r: Pick<FacRow, 'from'>, layer: SettingsLayer) =>
   r.from !== 'file' || (layer !== 'repo' && layer !== 'local')
+// Why a merge key is read-only in a layer. A merge table turns automatic merging on by being there, so a row never writes
+// the first one: editable only where the copy merges already, and in its local layer alone (the repo layer's value would
+// reach the repository's other copies, where nothing may merge).
+export const mergeLock = (v: Pick<View, 'effective'>, k: FacKey, layer: SettingsLayer) =>
+  !k.path.startsWith('merge.')
+    ? undefined
+    : !v.effective.factory?.merge
+      ? 'mergeOff'
+      : layer === 'local'
+        ? undefined
+        : 'mergeLocal'
 // A repo layer's own value that the copy's effective one does not come from: not applied here.
 export const notApplied = (own: unknown, from: From) => own !== undefined && from !== 'repo'
 // The project settings a copy's factory reads; a form edits the repo layer first unless its local layer sets one of them.
@@ -198,6 +238,7 @@ export const valueText = (k: FacKey, x: unknown, typesafe?: string) =>
 // A typed value from what the human typed; undefined: not a value for this key. Empty is undefined too: reset clears.
 export function valueOf(k: FacKey, s: string): unknown {
   const x = s.trim()
+  if (k.kind === 'list') return listOf(x)
   if (k.kind === 'text') return x || undefined
   if (k.kind === 'pick') return k.picks?.includes(x) ? x : undefined
   if (k.kind === 'bool') return x === 'on' || x === 'true' ? true : x === 'off' || x === 'false' ? false : undefined
@@ -206,7 +247,37 @@ export function valueOf(k: FacKey, s: string): unknown {
   if (!x || !Number.isFinite(n) || n < (k.min ?? 0) || n > (k.max ?? Infinity)) return undefined
   return k.kind === 'int' ? (Number.isInteger(n) ? n : undefined) : n
 }
-export const shown = (x: unknown) => (x === undefined ? '' : typeof x === 'boolean' ? (x ? 'on' : 'off') : String(x))
+export const shown = (x: unknown) =>
+  x === undefined ? '' : Array.isArray(x) ? listText(x) : typeof x === 'boolean' ? (x ? 'on' : 'off') : String(x)
+// A list as one text: values by comma or line, a comma inside braces a glob's own ({a,b}); a value that text would break
+// is a JSON string; [] is the empty list. listOf(listText(xs)) is xs; undefined: no value.
+function listOf(s: string): string[] | undefined {
+  if (s.trim() === '[]') return []
+  const parts = ['']
+  let depth = 0
+  for (const [c] of s.matchAll(/"(?:[^"\\\n]|\\.)*"|[^]/g)) {
+    if (c === '{') depth++
+    if (c === '}') depth = Math.max(0, depth - 1)
+    if (c === '\n' || (c === ',' && !depth)) {
+      parts.push('')
+      depth = 0
+    } else parts[parts.length - 1] += c
+  }
+  const xs = parts.map((x) => x.trim()).filter(Boolean)
+  try {
+    return xs.length ? xs.map((x) => (/^".*"$/.test(x) ? String(JSON.parse(x)) : x)) : undefined
+  } catch {
+    return undefined // not a JSON string
+  }
+}
+function listText(xs: string[]): string {
+  const plain = (x: string) => {
+    if (x === '[]' || x.includes('"')) return false
+    const two = listOf(`${x},x`)
+    return two?.length === 2 && two[0] === x
+  }
+  return xs.length ? xs.map((x) => (plain(x) ? x : JSON.stringify(x))).join(', ') : '[]'
+}
 
 // The reviewer pool: one value per layer, a later one replaces an earlier one's whole. under: the list under the
 // project's file and local layers (the repo's own, else the host's, the app's, the default), applied or not.

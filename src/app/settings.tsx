@@ -235,10 +235,13 @@ const TERMS: Record<PageK, () => string[]> = {
     'signing sign gpg ssh key commit.gpgsign',
   ],
   factory: () => [
-    'factory line wip limits budget class reviewers pool roles queue',
+    'factory line wip limits budget class reviewers pool roles queue intake check protected merge signoff admin',
     t('factorySettings.group.line'),
     t('factorySettings.group.classes'),
     t('factorySettings.group.queue'),
+    t('factorySettings.group.merge'),
+    t('factorySettings.key.protected'),
+    t('factorySettings.key.intake.status'),
     t('factorySettings.group.pool'),
     t('factorySettings.group.roles'),
   ],
@@ -329,7 +332,12 @@ const SUB_TERMS: Record<Sub, () => string[]> = {
     t('settings.project.effective'),
     'prompt instructions views plan style layout feed',
   ],
-  factory: () => ['line wip limits classes roles'],
+  factory: () => [
+    'line wip limits classes roles intake check protected merge signoff admin',
+    t('factorySettings.group.merge'),
+    t('factorySettings.key.protected'),
+    t('factorySettings.key.intake.status'),
+  ],
 }
 type Page = { k: PageK } | { k: 'repo'; key: string; id: Project['id']; sub: Sub } | { k: 'host'; tab: HostTab }
 
