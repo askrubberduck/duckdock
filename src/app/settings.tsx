@@ -22,7 +22,7 @@ import { keyChar } from './keys.ts'
 import { lab, Loadout, offHosts } from './models.tsx'
 import { prefs } from './prefs.ts'
 import { AccountPage, type TicketsApi } from './settings-account.tsx'
-import { BoardPage, GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
+import { BoardPage, GeneralPage, NotificationsPage, AppearancePage } from './settings-app.tsx'
 import { ArchivePage } from './settings-archive.tsx'
 import { DockBanner, useDock } from './settings-dock.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
@@ -49,13 +49,14 @@ import { StatusDot } from './ui/list.tsx'
 import { Seg, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
-const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
-const DOCK = ['agents', 'models', 'env', 'permissions', 'factory', 'git'] as const
-const MORE = ['hub', 'board', 'mcp', 'kits', 'archive', 'devices'] as const
+const PERSONAL = ['general', 'account', 'appearance', 'notifications'] as const
+const DOCK = ['agents', 'models', 'env', 'permissions', 'factory', 'git', 'board', 'mcp'] as const
+// Below the host list, in its group.
+const INFRA = ['hub', 'devices', 'kits', 'archive'] as const
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay experimental (a lab), the rest beta.
 const BETA: readonly string[] = ['board', 'kits', 'archive', 'devices']
 const EXPERIMENTAL: readonly string[] = ['mcp']
-type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
+type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof INFRA)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'mcp', 'factory', 'git']
 // Factory: the app layer too, its picker's All hosts (the default) edits it, a host its own layer.
@@ -64,9 +65,9 @@ const APP_LAYER: readonly Page['k'][] = ['factory']
 const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'mcp', 'git']
 const APP_ROWS: readonly Page['k'][] = ['mcp', 'git']
 // Factory only with the "factory" lab, MCP Relay with the "mcp" one. A paired phone has
-// every page but the Mac's own (its editor, archive, devices) and the hub's (serve --remote's REMOTE_DENIED); no form of
+// every page but the Mac's own (archive, devices) and the hub's (serve --remote's REMOTE_DENIED); no form of
 // the app layer (dock.json is the Mac's file).
-const REMOTE_OFF: readonly PageK[] = ['editor', 'hub', 'archive', 'devices']
+const REMOTE_OFF: readonly PageK[] = ['hub', 'archive', 'devices']
 // A page of a host's (per host, or its models): none while every host is off.
 const shown = (ks: readonly PageK[]) =>
   ks.filter(
@@ -93,7 +94,6 @@ const ICON = {
   appearance: 'sparkles',
   notifications: 'bell',
   models: 'listChecks',
-  editor: 'pencil',
   account: 'plug',
   hub: 'layers',
   board: 'board',
@@ -128,6 +128,11 @@ const TERMS: Record<PageK, () => string[]> = {
     'chrome chromium edge brave',
     t('settings.app.browserProfile'),
     'profile cookies профиль',
+    t('settings.app.openWith'),
+    t('settings.app.customCommand'),
+    'vs code zed',
+    t('settings.app.lineNumbers'),
+    'line numbers gutter',
   ],
   notifications: () => [
     t('settings.app.notifyApproval'),
@@ -152,13 +157,6 @@ const TERMS: Record<PageK, () => string[]> = {
     'font',
   ],
   models: () => [t('loadout.title'), 'model loadout slot effort fast', t('models.effort'), t('models.fast')],
-  editor: () => [
-    t('settings.app.openWith'),
-    t('settings.app.customCommand'),
-    'vs code zed',
-    t('settings.app.lineNumbers'),
-    'line numbers gutter',
-  ],
   account: () => [
     'github gh login linear jira atlassian ticket issue token api key',
     'agents mcp relay sync repo repository project team filter',
@@ -473,7 +471,7 @@ export function Settings({
   // only: matched on its terms alone, not its path (a project's tab: its repo's name and its title match the copy's
   // own entry, its Overview, once).
   const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string; only?: boolean }[] = [
-    ...shown([...PERSONAL, ...DOCK, ...MORE])
+    ...shown([...PERSONAL, ...DOCK, ...INFRA])
       .filter((k) => !PER_HOST.includes(k))
       .map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(' ') })),
     ...state.hosts.flatMap((x) => [
@@ -551,6 +549,25 @@ export function Settings({
       {label}
     </button>
   )
+  const items = (ks: readonly PageK[]) =>
+    shown(ks).map((k) =>
+      navBtn(
+        k,
+        page.k === k,
+        { k },
+        host,
+        ICON[k],
+        BETA.includes(k) || EXPERIMENTAL.includes(k) ? (
+          <>
+            {pageTitle(k)}
+            <span className="grow" />
+            <span className="badge">{t(BETA.includes(k) ? 'settings.beta' : 'settings.experimental')}</span>
+          </>
+        ) : (
+          pageTitle(k)
+        ),
+      ),
+    )
   const group = (title: string, ks: readonly PageK[]) =>
     shown(ks).length > 0 && [
       <div
@@ -559,24 +576,7 @@ export function Settings({
       >
         {title}
       </div>,
-      ...shown(ks).map((k) =>
-        navBtn(
-          k,
-          page.k === k,
-          { k },
-          host,
-          ICON[k],
-          BETA.includes(k) || EXPERIMENTAL.includes(k) ? (
-            <>
-              {pageTitle(k)}
-              <span className="grow" />
-              <span className="badge">{t(BETA.includes(k) ? 'settings.beta' : 'settings.experimental')}</span>
-            </>
-          ) : (
-            pageTitle(k)
-          ),
-        ),
-      ),
+      ...items(ks),
     ]
   // A per-host page's host, in its head: switching keeps the page.
   const picker = perHost && !HOST_ROWS.includes(page.k) && page.k !== 'agents' && (
@@ -754,7 +754,7 @@ export function Settings({
                 {t('cmd.addHost')}
               </button>
             )}
-            {group(t('settings.group.more'), MORE)}
+            {items(INFRA)}
           </>
         )}
       </nav>
@@ -868,7 +868,6 @@ export function Settings({
             )}
             {page.k === 'notifications' && <NotificationsPage push={isRemote ? client.push : undefined} />}
             {page.k === 'appearance' && <AppearancePage />}
-            {page.k === 'editor' && <EditorPage />}
             {page.k === 'account' && (
               <AccountPage
                 api={tickets}
@@ -905,7 +904,7 @@ export function Settings({
                 />
               </fieldset>
             )}
-            {page.k === 'devices' && shown(MORE).includes('devices') && (
+            {page.k === 'devices' && shown(INFRA).includes('devices') && (
               <DevicesPage
                 api={client.devices}
                 hosts={client
