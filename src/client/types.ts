@@ -38,7 +38,7 @@ export interface HostState {
   trees?: true // a restore's trees not all back: host.info's at connect, then its trees notification
   error?: string // why the last connect failed before hostd answered; cleared on connect
   hub?: string[] // the hosts it is the hub of (host.info hub, then its hub notifications); absent: no hub
-  member?: HubEpoch // the hub it joined and its epoch, as host.info said at its connection
+  member?: HubEpoch // the hub it joined and its epoch, as host.info said at its connection, or 'member' since
   downSince?: number // when this client saw it drop (the hosts domain's; store.ts adds it), while down; never if never up
   projects: Project[]
   workspaces: Workspace[]

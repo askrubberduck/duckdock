@@ -445,6 +445,8 @@ export function createHubLine({ raw, self, call, members, log, lines, joined: to
   return {
     tick,
     joins,
+    // A member's connection closed: its join is the next connection's to take, however soon that comes.
+    left: (name: string) => void joined.delete(name),
     epoch,
     isJoined: (name: string) => joined.has(name),
     // hub.set's epoch: a greater one starts over (every origin to activate again, every member to join again).

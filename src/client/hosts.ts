@@ -219,7 +219,7 @@ export const remoteBin = (alias: string) =>
 
 export async function main([cmd, alias]: string[]) {
   const { deploy, info } = await import('./deploy.ts') // deploy.ts imports this module
-  const { hostNames, readOff, readTrackers, setHostOn } = await import('./prefs.ts')
+  const { hostNames, readOff, readTrackers, setHostOn, trackersKnown } = await import('./prefs.ts')
   const hosts = readHosts(),
     off = readOff()
   try {
@@ -251,7 +251,7 @@ export async function main([cmd, alias]: string[]) {
           ...(off.includes('local') ? [] : ['local']),
         ]),
       ]
-      const c = createClient(all, { read: () => readTrackers() }),
+      const c = createClient(all, { read: () => readTrackers(), known: trackersKnown }),
         until = Date.now() + 15_000,
         up = () => c.hosts().filter((h) => h.connected)
       while (Date.now() < until && up().length < all.length) await Bun.sleep(100)
@@ -261,7 +261,9 @@ export async function main([cmd, alias]: string[]) {
         (e: Error) => e.message,
       )
       await c.trackersChanged?.() // a hub gets the tracker tokens: done before this exits
-      console.log(cmd === 'hub' ? `${alias} is the hub` : 'no hub')
+      // a member not set up fails the command, yet the hub may stand
+      const hub = c.hosts().find((h) => h.hub?.length)?.name
+      if (cmd === 'hub' ? hub === alias : !hub) console.log(hub ? `${hub} is the hub` : 'no hub')
       if (failed) console.error(failed)
       return process.exit(failed ? 1 : 0) // exit: the client's reconnect timers would keep it running
     }

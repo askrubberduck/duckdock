@@ -5,7 +5,16 @@ import { Component, type ReactNode } from 'react'
 import { archiveRunner } from '../client/archive-run.ts'
 import { endLogins } from '../client/held.ts'
 import { kitSyncClient } from '../client/kit-sync.ts'
-import { DOCK, hostNames, readDock, readTrackers, watchLoadout, TRACKERS, lastFile } from '../client/prefs.ts'
+import {
+  DOCK,
+  hostNames,
+  readDock,
+  readTrackers,
+  trackersKnown,
+  watchLoadout,
+  TRACKERS,
+  lastFile,
+} from '../client/prefs.ts'
 import { openState } from '../client/state.ts'
 import { changed, subscribe, connect, notify, flushSeen } from '../client/store.ts'
 import { setTicketRepos } from '../client/ticket-links.ts'
@@ -48,7 +57,7 @@ if (process.env.DUCKDOCK_MOCK) {
 } else {
   client = (await import('../client/conn.ts')).createClient(
     hostNames(),
-    { read: () => readTrackers() },
+    { read: () => readTrackers(), known: trackersKnown },
     undefined,
     undefined,
     () => readDock(),

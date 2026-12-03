@@ -94,10 +94,45 @@ test("kit-sync puts the vault's secrets and files on their hosts, leaves a host'
   const secrets = async () => (await c.call('server-1', 'secret.list', {})).map((x) => `${x.name}:${x.from ?? 'own'}`)
   await until(async () => (await secrets()).includes('TOK:vault'))
   expect(await secrets()).toContain('OWN:own') // a conflict: the human's to take or keep
-  const st = await c.call('server-1', 'vault.state', { secrets: [], files: ['~/.netrc'] })
-  expect(st.files['~/.netrc']?.ours).toBeTruthy()
+  await until(
+    async () =>
+      !!(await c.call('server-1', 'vault.state', { secrets: [], files: ['~/.netrc'] })).files['~/.netrc']?.ours,
+  )
   await c.call('local', 'vault.set', { kind: 'secret', name: 'TOK', hosts: null })
   await until(async () => !(await secrets()).includes('TOK:vault'))
   expect(a.sha256).toMatch(/^[0-9a-f]{64}$/)
+  s.stop()
+})
+
+test('a copy that a hub move left undone goes on once the old source, a member by then, is back', async () => {
+  const name = (n: string, x: object = {}) => ({
+    name: n,
+    connected: true,
+    projects: [],
+    workspaces: [],
+    sessions: [],
+    ...x,
+  })
+  const b = name('b', { hub: ['a'] }),
+    a = name('a', { connected: false, member: { name: 'b', epoch: 2 } })
+  const calls: string[] = []
+  let on = (_: unknown) => {}
+  const s = kitSync({
+    client: {
+      hosts: () => [b, a],
+      on: (fn: typeof on) => ((on = fn), () => {}),
+      call: async (h: string, m: string) => {
+        calls.push(`${h} ${m}`)
+        if (m === 'kit.list') return { dir: '/k', kits: [], pending: 'a' }
+        throw new Error('no snapshot here')
+      },
+    } as never,
+    log: () => {},
+  })
+  on({ type: 'hosts' })
+  await until(() => calls.includes('b kit.list'))
+  a.connected = true
+  on({ type: 'hosts' })
+  await until(() => calls.includes('a library.export'))
   s.stop()
 })

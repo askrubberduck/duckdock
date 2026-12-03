@@ -33,6 +33,8 @@ test('the hub key makes ~/.ssh and the file when there are none', async () => {
 test('moveHub: the new hub first; an old one that cannot stop is named, the new one stays', async () => {
   const calls: string[] = []
   const kits: string[] = []
+  // checked as able; then no ssh resolves it
+  const able = async (ms: string[]) => ms.map((name) => ({ name, ok: true as const }))
   const call = (async (host: string, m: string, p: { members: unknown[] }) => {
     if (m !== 'hub.set')
       return (kits.push(`${host}:${m}`), host === 'old' ? Promise.reject(new Error('disconnected')) : {})
@@ -44,7 +46,7 @@ test('moveHub: the new hub first; an old one that cannot stop is named, the new 
   const was = process.env.DUCKDOCK_SSH
   process.env.DUCKDOCK_SSH = 'false' // no ssh resolves "old": it cannot be a member
   try {
-    await expect(moveHub(call, hosts, 'b')).rejects.toThrow(
+    await expect(moveHub(call, hosts, 'b', able)).rejects.toThrow(
       'hub members not set up: old: ssh cannot resolve it. still a hub: old: disconnected',
     )
   } finally {
@@ -54,4 +56,12 @@ test('moveHub: the new hub first; an old one that cannot stop is named, the new 
   expect(calls).toEqual(['b:0', 'old:0']) // old cannot be a member here (no ssh): the hub is set without it
   // the kits' library: b waits for old's first; old off line, its copy waits for its connect
   expect(kits).toEqual(['b:kit.pending', 'old:library.export'])
+})
+
+test('moveHub: no host that can be a member: refused before anything moves', async () => {
+  const calls: string[] = []
+  const call = (async (h: string, m: string) => (calls.push(`${h}:${m}`), {})) as never
+  const none = async (ms: string[]) => ms.map((name) => ({ name, ok: false as const, why: 'no key' }))
+  await expect(moveHub(call, [{ name: 'a' }, { name: 'b' }], 'a', none)).rejects.toThrow('b: no key')
+  expect(calls).toEqual([])
 })

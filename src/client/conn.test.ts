@@ -81,7 +81,7 @@ test('bridge: a hostd that fails to start is reported with its hostd.log error',
   )
 })
 
-test('a client does not sync trackers to a host that has a hub', async () => {
+test('a client gives a host that has a hub no tracker tokens, and takes off what it left there', async () => {
   // A stand-in member hostd (host.info's member), recording each method it is sent.
   const script = join(home, 'member-hostd.ts'),
     calls = join(home, 'member-calls')
@@ -105,7 +105,11 @@ for await (const line of console) {
     clients.push(c)
     const sent = () => readFileSync(calls, 'utf8').trim().split('\n')
     await until(() => c.hosts()[0]!.connected && sent().some((l) => l.startsWith('tracker.offer')))
-    expect(sent().filter((l) => /^(tracker|secret)\./.test(l))).toEqual(['tracker.offer {"on":false}'])
+    expect(sent().filter((l) => /^(tracker|secret)\./.test(l))).toEqual([
+      'secret.list {}',
+      'tracker.sync {"trackers":null}',
+      'tracker.offer {"on":false}',
+    ])
     await c.removeHost('member')
   })
 })
