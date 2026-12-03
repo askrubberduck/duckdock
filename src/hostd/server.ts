@@ -783,7 +783,7 @@ export async function startServer(
     hasSecret: (n) => Object.hasOwn(settings.secretValues(), n),
     take: takeBlob,
     hold: (b) => blobs.info(blobs.hold(b)),
-    secrets: () => [...Object.values(settings.secretValues()), ...Object.values(vault.values()), ...vault.fileLines()],
+    secrets: () => [...settings.secretAll(), ...Object.values(vault.values()), ...vault.fileLines()],
     run: createKitRun({
       home,
       raw: db.raw,
@@ -820,7 +820,7 @@ export async function startServer(
     vault: vault.dir,
     vaultFiles: () => vault.snapshot(),
     path: (t) => blobs.path(t),
-    secrets: () => [...Object.values(settings.secretValues()), ...Object.values(vault.values()), ...vault.fileLines()],
+    secrets: () => [...settings.secretAll(), ...Object.values(vault.values()), ...vault.fileLines()],
     dir: () => db.settings('host').kits?.dir ?? join(home, 'kits'),
     take: takeBlob,
     hold: blobs.hold,
@@ -1329,9 +1329,9 @@ export async function startServer(
   // rotated value). Each client's connect sets secrets: a re-offer for each would re-sync every hub member.
   const mcpNow = () => JSON.stringify([settings.mcp(), settings.get({}).host.env])
   let mcpWas = mcpNow()
-  const mcpChanged = <T>(r: T, secret?: string) => {
+  const mcpChanged = <T>(r: T, ...secrets: string[]) => {
     const now = mcpNow()
-    if (now === mcpWas && !(secret && now.includes(`\${secret:${secret}}`))) return r
+    if (now === mcpWas && !secrets.some((n) => now.includes(`\${secret:${n}}`))) return r
     mcpWas = now
     relay.forget()
     runner.prune()
@@ -1773,6 +1773,12 @@ export async function startServer(
     'vault.delete': vault.delete,
     'vault.get': vault.get,
     'vault.put': vault.put,
+    'vault.secrets': (p) => {
+      const moved = settings.secretShare(p)
+      if (moved.length) (mcpChanged({}, ...moved), factorySeen(true))
+      return {}
+    },
+    'vault.take': (p) => hub.put(p.host, vault.fileFor(p)),
     'vault.drop': vault.drop,
     'vault.state': vault.state,
     'vault.keep': vault.keep,
@@ -1804,8 +1810,7 @@ export async function startServer(
     'kit.drop': fromHub,
     'vault.put': fromHub,
     'vault.drop': fromHub,
-    'secret.set': (p: Params<'secret.set'>, s: Sock) => void (p.from === 'vault' && fromHub(p, s)),
-    'secret.delete': (p: Params<'secret.delete'>, s: Sock) => void (p.from === 'vault' && fromHub(p, s)),
+    'vault.secrets': fromHub,
   }
 
   function handle(s: Sock, line: string) {

@@ -28,12 +28,14 @@ import {
   type HostKit,
   KIT_LOG,
   type KitHosts,
+  kitOn,
   type KitTool,
   type LibraryKit,
   logTail,
   type Marketplace,
   type MarketPlugin,
-  TRACKER_SECRETS,
+  type Params,
+  reservedSecret,
   VAULT_FILE,
   type VaultEntry,
 } from '../../protocol.ts'
@@ -198,7 +200,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   const vaultOf = (host: string) => vaults.get(host) ?? (vaults.set(host, new Map()), vaults.get(host)!)
   const files = new Map<string, Map<string, { disk: string; ours?: string; mode?: number }>>() // a host's vault files
   const filesOf = (host: string) => files.get(host) ?? (files.set(host, new Map()), files.get(host)!)
-  const keeps = new Map<string, string>() // host\0kind:name -> the sha256 the human kept
+  const keeps = new Map<string, string>() // host\0file:path -> the sha256 the human kept
   const hash = (b: string | Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex')
   const placed = new Map<string, Map<string, HostKit>>()
   const placedOf = (host: string) => placed.get(host) ?? (placed.set(host, new Map()), placed.get(host)!)
@@ -323,6 +325,15 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   // As hostd's server.ts fromHub: a hub's member takes kits from its hub alone; the mock's client is no hub.
   const fromHub = (host: string) => {
     if (mods().hostOf(host)?.hub?.name) throw new HostError('hub', "this host's kits come from its hub; refused")
+  }
+
+  const place = (host: string, p: Params<'vault.put'>) => {
+    const f = filesOf(host),
+      was = f.get(p.path)
+    if (was && was.disk !== (p.over ?? was.ours))
+      throw new Error(`${p.path} is this host's own, or changed since it was shown`)
+    const sha = hash(Buffer.from(p.data, 'base64'))
+    f.set(p.path, { disk: sha, ours: sha, mode: p.mode })
   }
 
   const api = {
@@ -599,8 +610,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       // hostd's checks, in its order (vault.ts set)
       if (p.kind === 'secret') {
         if (!SECRET_NAME.test(p.name)) throw new Error(`secret name must match ${SECRET_NAME.source}`)
-        if ((Object.values(TRACKER_SECRETS) as string[]).includes(p.name))
-          throw new Error(`${p.name} is a tracker's: set it on the Account page`)
+        if (reservedSecret(p.name)) throw new Error(`${p.name} is duckdock's own name: not for the vault`)
       } else vaultFile(p.name)
       const v = vaultOf(host)
       const was = [...v.values()].find((x) => x.e.kind === p.kind && x.e.name === p.name)
@@ -632,14 +642,32 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       if (!x) throw new Error(`no vault entry ${p.id}`)
       return { value: x.value }
     },
+    'vault.secrets': (host, p) => {
+      fromHub(host)
+      const had = new Map(mods().sharedOf(host)),
+        s = mods().sharedOf(host)
+      const bad = Object.keys(p.values).find((n) => !SECRET_NAME.test(n) || reservedSecret(n))
+      if (bad) throw new Error(`values.${bad} must be a secret name, none of duckdock's`)
+      s.clear()
+      for (const [n, v] of Object.entries(p.values)) {
+        const was = had.get(n)
+        if (v !== null) s.set(n, was?.sha === hash(v) ? was : { at: Date.now(), sha: hash(v) })
+        else if (was) s.set(n, was)
+      }
+      return {}
+    },
+    // the mock's hub is in the same call: the member's fromHub is not asked
+    'vault.take': (host, p) => {
+      notPending(host)
+      const x = vaultOf(host).get(p.id)
+      if (x?.e.kind !== 'file' || !kitOn(x.e.hosts, p.host)) throw new Error(`no vault file ${p.id} for ${p.host}`)
+      if (!cx.H(host).hub?.includes(p.host)) throw new Error(`${p.host} is no connected member of this hub`)
+      place(p.host, { path: x.e.name, mode: x.e.mode ?? 0o600, data: x.value, over: p.seen })
+      return {}
+    },
     'vault.put': (host, p) => {
       fromHub(host)
-      const f = filesOf(host),
-        was = f.get(p.path)
-      if (was && was.disk !== (p.over ?? was.ours))
-        throw new Error(`${p.path} is this host's own, or changed since it was shown`)
-      const sha = hash(Buffer.from(p.data, 'base64'))
-      f.set(p.path, { disk: sha, ours: sha, mode: p.mode })
+      place(host, p)
       return {}
     },
     'vault.drop': (host, p) => {
@@ -650,24 +678,13 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return {}
     },
     'vault.state': (host, p) => {
-      const s = mods().secretsOf(host),
+      const own = mods().secretsOf(host),
+        shared = mods().sharedOf(host),
         f = filesOf(host)
-      const kept = (k: string, sha: string) => !!sha && keeps.get(`${host}\0${k}`) === sha
+      const kept = (n: string, sha: string) => !!sha && keeps.get(`${host}\0file:${n}`) === sha
       return {
         secrets: Object.fromEntries(
-          p.secrets.map((n) => {
-            const x = s.get(n)
-            return [
-              n,
-              x
-                ? {
-                    sha256: x.sha,
-                    ...(x.from && { from: x.from }),
-                    ...(kept(`secret:${n}`, x.sha) && { kept: true as const }),
-                  }
-                : { sha256: '' },
-            ]
-          }),
+          p.secrets.map((n) => [n, { sha256: shared.get(n)?.sha ?? '', ...(own.has(n) && { own: true as const }) }]),
         ),
         files: Object.fromEntries(
           p.files.map((n) => {
@@ -678,23 +695,22 @@ export function createKits(cx: Deps, mods: () => Ctx) {
                 ? {
                     sha256: x.disk,
                     ...(x.ours && { ours: x.ours }),
-                    ...(kept(`file:${n}`, x.disk) && { kept: true as const }),
+                    ...(kept(n, x.disk) && { kept: true as const }),
                   }
                 : { sha256: '' },
             ]
           }),
         ),
         owned: {
-          secrets: [...s].flatMap(([n, x]) => (x.from === 'vault' ? [n] : [])),
+          secrets: [...shared.keys()],
           files: [...f].flatMap(([n, x]) => (x.ours ? [n] : [])),
         },
       }
     },
     'vault.keep': (host, p) => {
-      const now =
-        p.kind === 'secret' ? (mods().secretsOf(host).get(p.name)?.sha ?? '') : (filesOf(host).get(p.name)?.disk ?? '')
-      if (p.kind === 'file' && now !== p.seen) throw new Error(`${p.name} changed since it was shown; look again`)
-      keeps.set(`${host}\0${p.kind}:${p.name}`, now)
+      const now = filesOf(host).get(p.name)?.disk ?? ''
+      if (now !== p.seen) throw new Error(`${p.name} changed since it was shown; look again`)
+      keeps.set(`${host}\0file:${p.name}`, now)
       return {}
     },
     'kit.review': (host, p) => {

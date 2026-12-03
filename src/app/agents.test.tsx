@@ -323,3 +323,71 @@ test("a host's usage limit over every host's, and codex's shared server in its o
   expect(server()).toBeUndefined()
   r.renderer.destroy()
 })
+
+// hostd refuses a delete of the vault's secret: Remove drops the agent's reference alone, its reloads run.
+test("a key from the vault: Remove on an agent's drops its reference only; TypeSafe's has no Remove", async () => {
+  const mock = createMockClient(),
+    h = mock.hosts()[0]!,
+    sent: unknown[] = []
+  await mock.call(h.name, 'vault.secrets', { values: { CLAUDE_API_KEY: 'v', [TYPESAFE_KEY]: 'v' } })
+  const st = await mock.call(h.name, 'host.status', {})
+  const client = {
+    call: (host: string, m: string, p: never) => (
+      m === 'secret.delete' && sent.push(m),
+      mock.call(host, m as never, p)
+    ),
+  } as never
+  let el: ReactNode,
+    rechecks = 0
+  const body = (on: boolean) => {
+    function Host() {
+      el = on
+        ? AgentBody({
+            client,
+            h,
+            a: 'claude',
+            hs: { agents: { claude: { env: { ANTHROPIC_API_KEY: '${secret:CLAUDE_API_KEY}' } } } },
+            app: {},
+            st,
+            setHost: async (p) => void sent.push(p),
+            reloadSettings: () => {},
+            login: () => {},
+            logout: () => {},
+            recheck: () => void rechecks++,
+          })
+        : rowAndBody(client, h as never)
+      return <text>page</text>
+    }
+    return Host
+  }
+  // the page's key row, as it shows
+  const row = async (on: boolean) => {
+    const Page = body(on)
+    const r = await testRender(<Page />, { width: 20, height: 2 })
+    await settle(r, 30)
+    const field = all(el).find((e) => typeof e.type === 'function' && e.type.name === 'KeyField')!
+    let shown: ReactNode
+    function Key() {
+      shown = (field.type as (p: unknown) => ReactNode)(field.props)
+      return <text>key</text>
+    }
+    const k = await testRender(<Key />, { width: 20, height: 2 })
+    await settle(k)
+    const remove = all(shown).find((e) => e.type === 'button' && e.props.children === t('common.remove'))
+    return { remove, field, end: () => (k.renderer.destroy(), r.renderer.destroy()) }
+  }
+  const key = await row(true)
+  await act(async () => {
+    key.remove!.props.onClick()
+    await Bun.sleep(30) // the secrets' reload lands here
+  })
+  expect(sent).toEqual([{ agents: { claude: { env: { ANTHROPIC_API_KEY: null } } } }])
+  expect(rechecks).toBe(1)
+  // a provider's Disconnect saves null by the same path
+  await act(async () => void expect(await key.field.props.save(null, false)).toBe(true))
+  expect([sent.includes('secret.delete'), rechecks]).toEqual([false, 2])
+  key.end()
+  const ts = await row(false)
+  expect([ts.field.props.name, ts.remove]).toEqual([TYPESAFE_KEY, undefined])
+  ts.end()
+})

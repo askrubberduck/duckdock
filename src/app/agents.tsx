@@ -88,35 +88,40 @@ function KeyField({
   envVar,
   secrets,
   used,
+  noRef,
   save,
 }: {
   name: string
   envVar: string
-  secrets: { name: string; updatedAt: number }[] | null
+  secrets: Result<'secret.list'> | null
   used: boolean
+  noRef?: boolean // read by its name: no env reference to it
   save: (value: string | null | undefined, use: boolean) => Promise<boolean> // value undefined: the secret stays as it is
 }) {
   const [v, setV] = useState('')
   const [edit, setEdit] = useState(false)
   const [ask, setAsk] = useState(false)
   const set = secrets?.find((x) => x.name === name)
-  const del = (
-    <>
-      <button
-        type="button"
-        onClick={() => setAsk(true)}
-      >
-        {t('common.remove')}
-      </button>
-      {ask && (
-        <ConfirmDialog
-          text={t('confirm.removeSecret', { name })}
-          act={() => save(null, false)}
-          close={() => setAsk(false)}
-        />
-      )}
-    </>
-  )
+  // The vault's secret is not this host's to remove: only the reference to it goes.
+  const shared = set?.from === 'vault'
+  const del =
+    shared && (noRef || !used) ? null : (
+      <>
+        <button
+          type="button"
+          onClick={() => (shared ? void save(undefined, false) : setAsk(true))}
+        >
+          {t('common.remove')}
+        </button>
+        {ask && (
+          <ConfirmDialog
+            text={t('confirm.removeSecret', { name })}
+            act={() => save(null, false)}
+            close={() => setAsk(false)}
+          />
+        )}
+      </>
+    )
   if (set && used && !edit) {
     return (
       <div className="key-row">
@@ -255,7 +260,9 @@ export function AgentBody({
       if (value) await client.call(host, 'secret.set', { name, value })
       await setHost({ agents: { [a]: { env: { [envVar]: use ? secretRef(name) : null } } } })
       inDraft(envVar, use ? secretRef(name) : null)
-      if (value === null) await client.call(host, 'secret.delete', { name })
+      // the vault's: hostd refuses it
+      if (value === null && secrets?.find((x) => x.name === name)?.from !== 'vault')
+        await client.call(host, 'secret.delete', { name })
       setWant(null)
       void reloadSecrets()
       recheck()
@@ -1382,6 +1389,7 @@ function TypeSafe({
         envVar={TYPESAFE_KEY}
         secrets={secrets}
         used={set}
+        noRef
         save={(v) => save(v)}
       />
       {names.length ? (

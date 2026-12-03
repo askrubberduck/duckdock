@@ -212,7 +212,7 @@ export const en = {
   'confirm.removeHost': 'Remove host {name}?',
   'confirm.disableLocal': 'Disable this Mac? Chats on this Mac will stop.',
   'confirm.removeProject': 'Remove project {name}?',
-  'confirm.removeSecret': 'Remove secret {name}? What references it gets no value.',
+  'confirm.removeSecret': "Remove secret {name}? What references it gets the vault's value, or none.",
   'confirm.removeProjectWs':
     'Remove project {name} and its {n} workspace with its chats (worktrees and duckdock branches are deleted)?|Remove project {name} and its {n} workspaces with their chats (worktrees and duckdock branches are deleted)?',
   'confirm.removeWs': 'Remove workspace {name}?',
@@ -3851,7 +3851,7 @@ export const en = {
   'mcp.introApp':
     "Stdio MCP servers every host runs for the chats of the repos each one lists, under a host's own server of the name.",
   'mcp.envHintApp':
-    "A ${secret:NAME} resolves from each host's own secrets; a host without it does not run the server.",
+    "A ${secret:NAME} resolves from each host's own secrets, then from the vault's; a host without it does not run the server.",
   'mcp.missing': 'secret {names} missing on {host}',
   'mcp.unchecked': 'not checked on {host}: not connected',
   'mcp.literalSecret': '{name}: this value goes to every host and is never masked; use ${secret:NAME}.',
@@ -3864,7 +3864,7 @@ export const en = {
   'mcp.args': 'Arguments',
   'mcp.argsHint': 'Split on spaces; quote one with spaces in it.',
   'mcp.env': 'Environment',
-  'mcp.envHint': 'A secret stays on {host}. What the server answers has it masked.',
+  'mcp.envHint': 'What the server answers has its secrets masked.',
   'mcp.repos': 'Repos',
   'mcp.noRepos': 'No project with a git origin on the connected hosts.',
   'mcp.reposHint':
@@ -4173,7 +4173,7 @@ export const en = {
   'vault.toAll': 'All hosts',
   'vault.addGo': 'Add',
   'vault.secretHint':
-    "DUCKDOCK_LINEAR_KEY and DUCKDOCK_JIRA_TOKEN are the trackers'. The agents' output hides the values.",
+    "Names with DUCKDOCK_ are duckdock's. A host's own secret of the name acts in its place. The agents' output hides the values.",
   'vault.fileHint':
     "A path under ~ on the host, at most 1 MB. duckdock does not overwrite a file the host has without your Replace. The agents' output does not hide a file's contents.",
   'vault.logins':
@@ -4185,6 +4185,8 @@ export const en = {
   'vault.state.conflict': 'its own',
   'vault.state.kept': 'its own, kept',
   'vault.state.edited': 'changed: left',
+  'vault.state.own': 'its own value acts',
+  'vault.state.reserved': "duckdock's name: not sent",
   'vault.state.refused': 'refused here (a link on its way)',
   'vault.state.ok': '✓',
   'vault.fromVault': 'from the vault',

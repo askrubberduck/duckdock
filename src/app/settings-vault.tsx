@@ -1,11 +1,13 @@
 /** @jsxImportSource react */
 // Settings › Vault: secrets and files on the kits' source (vault.list) for the hosts each names, and each connected
-// host's state of them (vault.state). A host's own secret or file in the way is the human's call: take the vault's
-// (secret.set or vault.put with replace) or keep the host's (vault.keep, by the sha256 shown). kit-sync puts the rest.
+// host's state of them (vault.state). A host's own file in the way is the human's call: take the vault's (takeFile) or
+// keep the host's (vault.keep), by the sha256 shown. A host's own secret acts over the vault's. kit-sync puts the rest.
 import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { kitSource, vaultLook, vaultRole, vaultRow, vaultWord } from '../client/kit-look.ts'
+import { takeFile } from '../client/kit-sync.ts'
 import { state } from '../client/store.ts'
+import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { type KitHosts, type Result, VAULT_FILE, type VaultEntry, type VaultHostState } from '../protocol.ts'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
@@ -73,25 +75,10 @@ export function VaultPage({ client }: { client: Pick<WsClient, 'call' | 'on'> })
     })
   const assign = (e: VaultEntry, h: KitHosts | null) =>
     s.go(() => client.call(src, 'vault.set', { kind: e.kind, name: e.name, hosts: h }).then(load))
-  const take = (e: VaultEntry, host: string) =>
-    s.go(async () => {
-      const { value } = await client.call(src, 'vault.get', { id: e.id })
-      if (e.kind === 'secret')
-        await client.call(host, 'secret.set', { name: e.name, value, from: 'vault', replace: true })
-      else
-        await client.call(host, 'vault.put', {
-          path: e.name,
-          mode: e.mode ?? 0o600,
-          data: value,
-          over: st[host]?.files[e.name]?.sha256 ?? '',
-        })
-      await load()
-    })
+  const seen = (e: VaultEntry, host: string) => st[host]?.files[e.name]?.sha256 ?? ''
+  const take = (e: VaultEntry, h: HostState) => s.go(() => takeFile(client.call, src, h, e, seen(e, h.name)).then(load))
   const keep = (e: VaultEntry, host: string) =>
-    s.go(() => {
-      const x = e.kind === 'secret' ? st[host]?.secrets[e.name] : st[host]?.files[e.name]
-      return client.call(host, 'vault.keep', { kind: e.kind, name: e.name, seen: x?.sha256 ?? '' }).then(load)
-    })
+    s.go(() => client.call(host, 'vault.keep', { name: e.name, seen: seen(e, host) }).then(load))
 
   return (
     <>
@@ -197,10 +184,10 @@ export function VaultPage({ client }: { client: Pick<WsClient, 'call' | 'on'> })
                                     >
                                       {t('vault.keep', { host: h.name })}
                                     </button>{' '}
-                                    {!isRemote && ( // the vault's value: never read on a paired device
+                                    {!isRemote && ( // not a paired device's (REMOTE_DENIED)
                                       <button
                                         className="sm primary"
-                                        onClick={() => void take(e, h.name)}
+                                        onClick={() => void take(e, h)}
                                       >
                                         {t('vault.take', { host: h.name })}
                                       </button>

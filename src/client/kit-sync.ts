@@ -5,7 +5,16 @@
 // and the library's start a host's run; one run a host at a time, one asked meanwhile runs after it. A kit goes in its
 // ready version (one that runs nothing, or approved); without one it waits for the approval. A kit whose file is gone
 // stays where it is, and while the library waits for another's (pending) nothing is dropped anywhere.
-import { HostError, isKind, kitOn, type Method, type Params, type Result } from '../protocol.ts'
+import {
+  HostError,
+  isKind,
+  kitOn,
+  type Method,
+  type Params,
+  reservedSecret,
+  type Result,
+  type VaultEntry,
+} from '../protocol.ts'
 import { kitSource } from './kit-look.ts'
 import { relay } from './move.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
@@ -52,41 +61,51 @@ export function kitSync(o: {
         .then(() => o.log(`kit ${kit} off ${host}`), refused(`kit ${kit} off ${host}`, host))
     }
   }
-  // The vault's entries for host: one it lacks, or an older one of the vault's own, put; the host's own (not the
-  // vault's, or the vault's changed by hand) left for the human; one the vault put that is no longer the host's,
-  // dropped (a file only while it is still what the vault put).
+  // The vault's entries for host: its secrets the host's shared layer, whole, sent where one differs; a file it lacks,
+  // or an older one of the vault's own, put; the host's own file (not the vault's, or the vault's changed by hand) left
+  // for the human; one the vault put that is no longer the host's, dropped (only while it is still what the vault put).
   async function vault(host: string, src: string, name: string) {
     const mine = (await o.call(src, 'vault.list', {})).entries.filter((e) => kitOn(e.hosts, name))
-    const ask = (files: string[]) =>
-      o.call(host, 'vault.state', { secrets: mine.filter((e) => e.kind === 'secret').map((e) => e.name), files })
-    let st = await ask(mine.filter((e) => e.kind === 'file').map((e) => e.name))
+    // an older vault may hold a reserved name: refused there, it would keep the others off
+    const secrets = mine.filter((e) => e.kind === 'secret' && !reservedSecret(e.name)),
+      files = mine.filter((e) => e.kind === 'file')
+    const ask = (files: string[]) => o.call(host, 'vault.state', { secrets: secrets.map((e) => e.name), files })
+    let st = await ask(files.map((e) => e.name))
     const gone = st.owned.files.filter((f) => !(f in st.files))
     if (gone.length) st = await ask([...Object.keys(st.files), ...gone])
-    for (const e of mine) {
-      const x = e.kind === 'secret' ? st.secrets[e.name] : st.files[e.name]
+    if (st.owned.secrets.length !== secrets.length || secrets.some((e) => st.secrets[e.name]?.sha256 !== e.sha256))
+      await share(host, src, secrets).catch(refused(`vault secrets on ${host}`, host))
+    for (const e of files) {
+      const x = st.files[e.name]
       if (!x) continue
-      const ours =
-        e.kind === 'secret'
-          ? st.secrets[e.name]?.from === 'vault'
-          : !!st.files[e.name]?.ours && x.sha256 === st.files[e.name]?.ours
-      const modeOk = e.kind === 'secret' || st.files[e.name]?.mode === (e.mode ?? 0o600)
-      if (ours && x.sha256 === e.sha256 && modeOk) continue // as the vault has it
+      const ours = !!x.ours && x.sha256 === x.ours
+      if (ours && x.sha256 === e.sha256 && x.mode === (e.mode ?? 0o600)) continue // as the vault has it
       if (x.sha256 && !ours) continue // the host's own: the human's call (take or keep)
       await (async () => {
         const { value } = await o.call(src, 'vault.get', { id: e.id })
-        if (e.kind === 'secret') await o.call(host, 'secret.set', { name: e.name, value, from: 'vault' })
-        else await o.call(host, 'vault.put', { path: e.name, mode: e.mode ?? 0o600, data: value })
+        await o.call(host, 'vault.put', { path: e.name, mode: e.mode ?? 0o600, data: value })
         o.log(`vault ${e.name} on ${host}`)
       })().catch(refused(`vault ${e.name} on ${host}`, host))
     }
-    for (const n of st.owned.secrets)
-      if (!mine.some((e) => e.kind === 'secret' && e.name === n))
-        await o.call(host, 'secret.delete', { name: n, from: 'vault' }).catch(refused(`vault ${n} off ${host}`, host))
     for (const f of st.owned.files) {
       const ours = st.files[f]?.ours
       if (ours && !mine.some((e) => e.kind === 'file' && e.name === f))
         await o.call(host, 'vault.drop', { path: f, sha256: ours }).catch(refused(`vault ${f} off ${host}`, host))
     }
+  }
+  // One value not read: nothing sent. A value that the vault lost (kind absent): the host's stays.
+  async function share(host: string, src: string, secrets: VaultEntry[]) {
+    const values: Record<string, string | null> = {}
+    for (const e of secrets)
+      try {
+        values[e.name] = (await o.call(src, 'vault.get', { id: e.id })).value
+      } catch (x) {
+        if (!isKind(x, 'absent')) throw x
+        values[e.name] = null
+      }
+    if ((await o.call(src, 'library.state', {})).pending) return // a move began meanwhile: its new source sends them
+    await o.call(host, 'vault.secrets', { values })
+    o.log(`vault secrets on ${host}`)
   }
   // A host that refuses kind hub joined a hub after this side last looked: left to it.
   const refused = (what: string, host: string) => (e: Error) => {
@@ -110,6 +129,14 @@ export function kitSync(o: {
   }
   // connected: a host just back, which a refusal held off before.
   return { sync, all: () => o.targets().forEach(sync), connected: (host: string) => void skip.delete(host) }
+}
+
+// The vault's file over the host's own (the human's Replace), by the sha256 seen there: on a hub's member through its
+// hub, else by this client.
+export async function takeFile(call: Call, src: string, h: HostState, e: VaultEntry, seen: string) {
+  if (h.member?.name && !h.hub?.length) return call(src, 'vault.take', { id: e.id, host: h.name, seen })
+  const { value } = await call(src, 'vault.get', { id: e.id })
+  return call(h.name, 'vault.put', { path: e.name, mode: e.mode ?? 0o600, data: value, over: seen })
 }
 
 const stateAt = (call: Call, host: string) => call(host, 'library.state', {})

@@ -1316,6 +1316,8 @@ export type Style = (typeof STYLES)[number]
 export const STYLE_DEFAULT: Style = 'askrubberduck' // a style no layer sets
 // Linear's API key and Jira's API token on a host, as secrets (sync mode).
 export const TRACKER_SECRETS = { linear: 'DUCKDOCK_LINEAR_KEY', jira: 'DUCKDOCK_JIRA_TOKEN' } as const
+// A name that no shared secret has (vault.set, vault.secrets, kit-sync): duckdock's own, the trackers' among them.
+export const reservedSecret = (name: string) => name.startsWith('DUCKDOCK_')
 // What an agent's duckdock MCP server (`duckdock mcp`) asks of a tracker: read a ticket, search mine, comment, move to
 // started or done, create tickets, link them, edit one's title and description; release: the factory line's own (no tool), a ticket's release version.
 // key: absent, the ticket the workspace branch names. origin: the project's (set by hostd).
@@ -3235,8 +3237,8 @@ interface Methods {
   // The copy's current origin approved (SettingsView.originChanged): its repo layer, MCP servers, tracker scope, hub
   // placing and releases follow it. now: the origin shown; one that moved again since is refused with kind stale.
   'settings.approveOrigin': [ParamsOf['settings.approveOrigin'], {}]
-  // Write-only: values never leave hostd. from vault: the vault's (hostd/vault.ts): one of the host's own is refused
-  // unless replace; a delete from vault removes only the vault's. A tracker's name is never the vault's.
+  // The host's own secrets: write-only, no call returns a value. list: the shared ones (vault.secrets) too, from vault,
+  // where the host has none of its own by the name; delete refuses one of those.
   'secret.set': [ParamsOf['secret.set'], {}]
   'secret.delete': [ParamsOf['secret.delete'], {}]
   'secret.list': [ParamsOf['secret.list'], { name: string; updatedAt: number; from?: 'vault' }[]]
@@ -3649,16 +3651,21 @@ interface Methods {
   'kit.answer': [ParamsOf['kit.answer'], {}]
   // The vault on the kits' source (hostd/vault.ts): secrets and files, each for the hosts it names, never archived
   // (a hub's move carries it, with the library).
-  // list: no value in it; set: a new entry, or one's value, data or hosts; get: one's value or data (base64), for its
-  // route only (kit-sync).
+  // list: no value in it; set: a new entry, or one's value, data or hosts, no secret by a reservedSecret name; get: one's
+  // value or data (base64), for its route only (kit-sync): the one call that returns a secret's value. take: a file put
+  // on a hub's member over the host's own, while that is the sha256 seen there (the human's Replace).
   'vault.list': [ParamsOf['vault.list'], { entries: VaultEntry[] }]
   'vault.set': [ParamsOf['vault.set'], VaultEntry]
   'vault.delete': [ParamsOf['vault.delete'], {}]
   'vault.get': [ParamsOf['vault.get'], { value: string }]
   // A host's side. put: a file under $HOME (not in duckdock's own home), 0600 or 0644, at most VAULT_FILE bytes; one
   // there that is not the vault's is refused unless over is its sha256 (the human's Replace). drop: the vault's file, if it is still the sha256 it put.
-  // state: what the host has of these secrets and files (sha256s; kept: the human chose the host's own), and every one
-  // the vault put here (owned). keep: the host's own secret or file stays, while it is the sha256 seen.
+  // secrets: the host's shared layer, whole, in one write: a name not there goes, null leaves it as it is (the source
+  // has the entry but lost its value). The host's own value of a name acts over it.
+  // state: what the host has of these secrets (the shared layer's) and files (sha256s; kept: the human chose the
+  // host's own), and every one the vault put here (owned). keep: the host's own file stays, while it is the sha256 seen.
+  'vault.secrets': [ParamsOf['vault.secrets'], {}]
+  'vault.take': [ParamsOf['vault.take'], {}]
   'vault.put': [ParamsOf['vault.put'], {}]
   'vault.drop': [ParamsOf['vault.drop'], {}]
   'vault.state': [ParamsOf['vault.state'], VaultHostState]
@@ -3716,10 +3723,10 @@ export type VaultEntry = {
   hosts: KitHosts | null
   at: number
 }
-// sha256 '' none there; 'other' something not a file, or a path refused (a link on its way); a secret of the host's own
-// 'own' (no hash of it leaves the host). ours: the sha256 the vault put; mode: the file's now.
+// sha256 '' none there; 'other' something not a file, or a path refused (a link on its way); a secret's is the
+// shared layer's. own: the host's own value acts (no hash of it leaves the host). ours: the sha256 the vault put; mode: the file's now.
 export type VaultHostState = {
-  secrets: Record<string, { sha256: string; from?: 'vault'; kept?: true }>
+  secrets: Record<string, { sha256: string; own?: true }>
   files: Record<string, { sha256: string; ours?: string; mode?: number; kept?: true }>
   owned: { secrets: string[]; files: string[] }
 }
@@ -3977,8 +3984,7 @@ export const ONCE_MS = 30 * 86_400_000
 // untouched chat's events go after it (hostd/server.ts).
 export const RETENTION_DAYS: number | 'off' = 'off'
 // What a paired device (`duckdock serve --remote`, a phone over the tailnet) may not call; serve refuses it before hostd
-// sees it (the human, 2026-11-25: the phone is a control panel, as the app). Its serve ops: REMOTE_DENIED_OPS (wire.ts);
-// a route that shares a method with the app's own call (kit sync's): remote.ts's routed.
+// sees it (the human, 2026-11-25: the phone is a control panel, as the app). Its serve ops: REMOTE_DENIED_OPS (wire.ts).
 export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   // The dock client's own roles: the hub, the MCP and tracker relays, kit sync's routes (the Mac's kitSyncClient), the
   // archive's pulls and restores (the Mac's or the hub's runner), the dock's layer and labs, the keepalive.
@@ -4001,6 +4007,8 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'kit.apply',
   'kit.drop',
   'vault.put',
+  'vault.take',
+  'vault.secrets',
   'vault.drop',
   'library.export',
   'library.import',

@@ -10,22 +10,32 @@ import type { VaultEntry } from '../protocol.ts'
 import { all, label, settle } from './factory-harness.tsx'
 import { VaultPage } from './settings-vault.tsx'
 
-const e: VaultEntry = { id: 'v1', kind: 'secret', name: 'TOK', sha256: 'a'.repeat(64), hosts: 'all', at: 1 }
+const e: VaultEntry = {
+  id: 'v1',
+  kind: 'file',
+  name: '~/.netrc',
+  sha256: 'a'.repeat(64),
+  hosts: 'all',
+  at: 1,
+}
 
-test("Vault: a host's own secret in the way is replaced from the vault only on Replace, marked the vault's", async () => {
+test("Vault: a member's own file in the way is shown, and replaced through its hub only on Replace, by the sha256 shown", async () => {
   const had = state.hosts
-  state.hosts = ['local', 'vps'].map((name) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }))
+  const host = (name: string) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] })
+  state.hosts = [
+    { ...host('box'), hub: ['vps'] },
+    { ...host('vps'), member: { name: 'box', epoch: 1 } },
+  ]
   const sent: unknown[][] = []
   const client = {
     call: async (host: string, m: string, p: unknown) => {
       if (m === 'vault.list') return { entries: [e] }
       if (m === 'vault.state')
         return {
-          secrets: { TOK: host === 'vps' ? { sha256: 'b'.repeat(64) } : { sha256: '' } },
-          files: {},
+          secrets: {},
+          files: { '~/.netrc': { sha256: host === 'vps' ? 'b'.repeat(64) : '' } },
           owned: { secrets: [], files: [] },
         }
-      if (m === 'vault.get') return { value: 'secret-value' }
       sent.push([host, m, p])
       return {}
     },
@@ -42,6 +52,6 @@ test("Vault: a host's own secret in the way is replaced from the vault only on R
   await act(async () =>
     find((x) => x.type === 'button' && label(x) === t('vault.take', { host: 'vps' })).props.onClick(),
   )
-  expect(sent).toEqual([['vps', 'secret.set', { name: 'TOK', value: 'secret-value', from: 'vault', replace: true }]])
+  expect(sent).toEqual([['box', 'vault.take', { id: 'v1', host: 'vps', seen: 'b'.repeat(64) }]])
   state.hosts = had
 })
