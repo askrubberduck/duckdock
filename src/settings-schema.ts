@@ -108,7 +108,8 @@ export const env = rule<Record<string, string>>('a table of strings', isObj).sup
 // (hostd/settings.ts checkProject).
 export const EXEC_ENV =
   /^(PATH|HOME|SHELL|USER|NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CERTS|NODE_TLS_REJECT_UNAUTHORIZED|LD_.*|DYLD_.*|BASH_ENV|ENV|ZDOTDIR|PROMPT_COMMAND|GIT_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE|.*_PROXY|.*_proxy|TMUX.*|TERM.*|XDG_.*|PYTHON.*|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|EDITOR|VISUAL|PAGER|LESSOPEN|LESSCLOSE|.*ASKPASS|SHELLOPTS|BASHOPTS|PS4|npm_config_.*|NPM_CONFIG_.*|BUN_.*|CC|CXX|RUSTC_WRAPPER|RUSTC|TMPDIR|DOCKER_HOST|KUBECONFIG|SSH_AUTH_SOCK)$/
-export const PROVIDER_ENV = /^(ANTHROPIC_.*|CLAUDE_.*|OPENAI_.*|CODEX_.*|AWS_.*|GOOGLE_.*)$/
+export const PROVIDER_ENV =
+  /^(ANTHROPIC_.*|CLAUDE_.*|OPENAI_.*|CODEX_.*|AWS_.*|GOOGLE_.*|XAI_.*|GROK_.*|GEMINI_.*|OPENROUTER_.*|OPENCODE_.*|DUCKDOCK_.*)$/
 export const ENV_ONLY_HOST = 'may only be set in host settings or per session'
 // The repo layer's env: no EXEC_ENV name.
 const repoEnvSchema = env.superRefine((e, ctx) => {

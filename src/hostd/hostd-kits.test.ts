@@ -835,13 +835,18 @@ test("the vault sets no tracker's secret and no host's own unasked; its files an
   await c.call('vault.set', { kind: 'secret', name: 'VAULT_T', value: 'tok', hosts: 'all' })
   await c.call('vault.put', { path: '~/notes/key', mode: 0o600, data: Buffer.from('k').toString('base64') })
   writeFileSync(join(user, 'notes/plain'), 'p')
+  for (const d of ['replaced', 'hub']) {
+    mkdirSync(join(user, '.duckdock', d), { recursive: true })
+    writeFileSync(join(user, '.duckdock', d, 'x'), 'x')
+  }
+  writeFileSync(join(user, '.duckdock/secrets.json.ab.tmp'), '{}')
   const { files, list } = await c.call<{ files: { path: string }[]; list: string }>('archive.list', {
     paths: ['~/notes', '~/.duckdock'],
   })
   const paths = files.map((f) => f.path)
   expect(paths).toContain('notes/plain')
   expect(paths).not.toContain('notes/key')
-  expect(paths.some((p) => p.includes('secrets.json') || p.includes('.duckdock/vault'))).toBe(false)
+  expect(paths.some((p) => /secrets\.json|\.duckdock\/(vault|replaced|hub)\//.test(p))).toBe(false)
   await expect(c.call('archive.read', { path: 'notes/key', offset: 0, length: 10, list })).rejects.toThrow(
     'not in the archive set',
   )

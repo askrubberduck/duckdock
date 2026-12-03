@@ -297,6 +297,21 @@ test("the vault's secrets.json that does not read: what it still holds is redact
   expect([text.includes('swordfish-later'), text.includes('hunter2-vault')]).toEqual([false, false])
 })
 
+test("a chat's own value of a name the vault holds too: both are redacted", async () => {
+  const src = await repo()
+  const h = await hostd()
+  await h.call('vault.set', { kind: 'secret', name: 'V', value: 'hunter2-vault', hosts: 'all' })
+  await h.call('secret.set', { name: 'V', value: 'hunter2-host' })
+  await h.call('settings.setHost', { patch: { env: { X: '${secret:V}' } } })
+  const project = await h.call<Project>('project.add', { path: src })
+  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
+  const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
+  await h.call('session.send', { session: s.id, text: 'hunter2-host and hunter2-vault' })
+  await until(async () => JSON.stringify(await h.call('session.events', { session: s.id, since: 0 })).includes('echo:'))
+  const text = JSON.stringify(await h.call('session.events', { session: s.id, since: 0 }))
+  expect([text.includes('hunter2-host'), text.includes('hunter2-vault')]).toEqual([false, false])
+})
+
 test("a fork's agent switch: secrets redacted with today's values; permission default and trust gate as session.create", async () => {
   const sent: string[] = []
   const recording: AdapterFactory = async (o) => {

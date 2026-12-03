@@ -242,7 +242,7 @@ export function createSessions(
       return s
     },
     // Every stored secret and the chat's own resolved ones.
-    redact: <T>(v: T, extra?: Record<string, string>) => settings.redact(v, extra),
+    redact: <T>(v: T, extra?: Record<string, string>) => settings.redact(v, extra ?? {}),
   } satisfies Deps
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
   const mods = (): Ctx => cx

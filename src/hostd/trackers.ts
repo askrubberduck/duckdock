@@ -93,7 +93,7 @@ export function createTrackers<S>(o: {
     rid?: string,
   ): Promise<unknown> => {
     const c = synced()
-    if (c) return runOp(ticketsFor(c), op, args) // its errors are redacted by tickets.ts and hostd's fail
+    if (c) return runOp(ticketsFor(o.settings.trackers(true)), op, args) // its errors are redacted by tickets.ts and hostd's fail
     return relay(op, args, trusted, new Set(), rid)
   }
   const late = ttlCache<{ s: S; rid: string }>(trackerLimits.lateMs, Infinity, () => performance.now(), true) // by ask id: a write's that ended unknown
@@ -264,6 +264,7 @@ export function createTrackers<S>(o: {
         throw isKind(e, 'unknown') ? e : new HostError('unknown', (e as Error).message)
       }
       const once = (go: () => Promise<unknown>) => (rid ? o.once('tracker.call', rid, () => go().catch(unknown)) : go())
+      if (synced()) o.settings.trackers(true) // a broken secrets.json: refused before the rid is kept
       if (line) {
         if (!o.write) throw new Error(`ticket ${p.op} is off in a factory chat: no one approves it`)
         const { origin: _, ...own } = args

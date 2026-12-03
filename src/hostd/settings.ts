@@ -703,6 +703,7 @@ export function secretStore(home: string) {
       load()
       return failed
     },
+    current,
     // One value, or kind settings while the file does not read: never a last good one in its place.
     value: (n: string): string | undefined => current()[n],
     // Replaces ${secret:NAME}; a missing one is an error naming it, never the value. used: the
@@ -1038,11 +1039,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   // The one redactor for what leaves hostd: every stored secret, plus extra (values resolved for a chat, which may
   // since have been rotated or deleted from the store).
-  const redactAll = <T>(v: T, extra: Record<string, string> = {}): T =>
-    redact(v, secrets.values(), secrets.strays(), vault.strays(), { ...vault.values(), ...extra })
+  const redactAll = <T>(v: T, ...extra: Record<string, string>[]): T =>
+    redact(v, secrets.values(), secrets.strays(), vault.strays(), vault.values(), ...extra)
   // Text hostd stored redacted, redacted again on its way out (redact.ts).
   const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T =>
-    redactStored(v, secrets.values(), secrets.strays(), vault.strays(), { ...vault.values(), ...extra })
+    redactStored(v, secrets.values(), secrets.strays(), vault.strays(), vault.values(), extra)
   const gatedOf = (projectId: ProjectId) => {
     const l = strict(projectId)
     return effective(l.host, l.gated, l.local, l.app, l.repo)
@@ -1103,14 +1104,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     secretSet: (p: Params<'secret.set'>) => (secrets.set(p), wrote(), {}),
     secretDelete: (p: Params<'secret.delete'>) => (secrets.delete(p), wrote(), {}),
     secretList: secrets.list,
-    secretValue: (name: string): string | undefined => secrets.values()[name], // host-side callers' own (the factory watch's key); never sent
+    secretValue: secrets.value, // host-side callers' own (the factory watch's key); never sent
     secretValues: () => secrets.values(), // a kit's key scan (kit-library.ts); never sent
     redact: redactAll,
     errorText,
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).
     secretLines: (extra: Record<string, string> = {}) =>
-      secretLines(secrets.values(), secrets.strays(), vault.strays(), { ...vault.values(), ...extra }),
+      secretLines(secrets.values(), secrets.strays(), vault.strays(), vault.values(), extra),
 
     get(p: Params<'settings.get'>): SettingsView {
       if (p.project === undefined) {
@@ -1360,9 +1361,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // The trackers a client synced (tracker.sync), each only with its token stored: what tracker.call serves itself.
     // Never sent anywhere.
     // A tracker set up without its token here is left out: settings.get says so (trackerGaps).
-    trackers(): Trackers {
+    // strict: for a call with the token; kind settings while secrets.json does not read, never a last good token.
+    trackers(strict = false): Trackers {
       const t = db.settings('trackers'),
-        v = secrets.values()
+        v = strict ? secrets.current() : secrets.values()
       const key = v[TRACKER_SECRETS.linear],
         token = v[TRACKER_SECRETS.jira]
       return {

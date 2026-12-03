@@ -1,16 +1,16 @@
 // The project MCP servers this host runs (HostSettings.mcp): one stdio process a server, started at its first call,
 // shared by every chat that calls it (ponytail: one process, its state shared; one a chat when a server needs its own).
 // Only tools/list and tools/call reach it (mcp-relay.ts), each for a chat whose origin the server lists. What comes
-// back has the server's secrets masked: it lands in a chat's transcript, on this host or a member's.
+// back has the host's and the server's secrets masked: it lands in a chat's transcript, on this host or a member's.
 import { createHash } from 'node:crypto'
 
 import { HostError, isKind, originKey, type HostSettings } from '../protocol.ts'
-import { redact } from './redact.ts'
+import { capRedacted } from './redact.ts'
 
 type Def = NonNullable<HostSettings['mcp']>[string]
 type Proc = { req(method: string, params: unknown): Promise<unknown>; kill(): void }
 
-export const mcpLimits = { callMs: 60_000, startMs: 15_000, backMs: 5000 } // backMs: a relayed answer's way back
+export const mcpLimits = { callMs: 60_000, startMs: 15_000, backMs: 5000, errRaw: 64 << 10, errChars: 2000 } // backMs: a relayed answer's way back
 export const lists = (repos: string[], origin: string) => repos.some((r) => originKey(r) === originKey(origin))
 
 // A newline-delimited JSON-RPC client of a server's stdio, initialized. A call that times out kills it: a wedged
@@ -18,7 +18,13 @@ export const lists = (repos: string[], origin: string) => repos.some((r) => orig
 // unknown: it may have run.
 const unsure = (method: string, why: string) =>
   method === 'initialize' ? new Error(why) : new HostError('unknown', `${why}: the call may have run`)
-async function open(def: Def, env: Record<string, string>, cwd: string, gone: () => void): Promise<Proc> {
+async function open(
+  def: Def,
+  env: Record<string, string>,
+  cwd: string,
+  gone: () => void,
+  hide: (s: string) => string,
+): Promise<Proc> {
   const p = Bun.spawn([def.command, ...(def.args ?? [])], {
     cwd,
     env: { ...process.env, ...env },
@@ -31,7 +37,7 @@ async function open(def: Def, env: Record<string, string>, cwd: string, gone: ()
   const pending = new Map<number, { method: string; res: (v: unknown) => void; rej: (e: Error) => void }>()
   void (async () => {
     const dec = new TextDecoder()
-    for await (const c of p.stderr) err = (err + dec.decode(c, { stream: true })).slice(-2000)
+    for await (const c of p.stderr) err = (err + dec.decode(c, { stream: true })).slice(-mcpLimits.errRaw)
   })()
   void (async () => {
     const dec = new TextDecoder()
@@ -56,7 +62,8 @@ async function open(def: Def, env: Record<string, string>, cwd: string, gone: ()
   })()
   void p.exited.then((code) => {
     gone()
-    const why = err.trim().split('\n').at(-1)
+    // the whole tail redacted, then cut: a cut secret would no longer match
+    const why = capRedacted(hide(err).trim().split('\n').at(-1)!, (s) => s, mcpLimits.errChars, 'tail')
     const e = `${def.command} exited (${code})${why ? `: ${why}` : ''}`
     for (const x of pending.values()) x.rej(unsure(x.method, e))
     pending.clear()
@@ -91,11 +98,12 @@ async function open(def: Def, env: Record<string, string>, cwd: string, gone: ()
 }
 
 // defs: the host settings' servers; env: a server's env resolved, and the secret values in it (settings.ts mcpEnv);
-// cwd: where they run.
+// hide: redaction with every secret of this host and extra's (settings.ts redact); cwd: where they run.
 export function createMcpRunner(
   defs: () => HostSettings['mcp'],
   env: (e: Record<string, string>) => { env: Record<string, string>; secrets: Record<string, string> },
   cwd: string,
+  hide: <T>(v: T, extra: Record<string, string>) => T,
 ) {
   // key: the def and its env as resolved (a hash: no secret kept in clear): a rotated secret or a changed host env starts
   // it again, as a changed def does.
@@ -131,15 +139,21 @@ export function createMcpRunner(
       let x = procs.get(name)
       if (x && x.key !== e.key) (kill(name), (x = undefined))
       if (!x) {
-        const p: Promise<Proc> = open(def, e.env, cwd, () => procs.get(name)?.p === p && procs.delete(name))
+        const p: Promise<Proc> = open(
+          def,
+          e.env,
+          cwd,
+          () => procs.get(name)?.p === p && procs.delete(name),
+          (s) => hide(s, e.secrets),
+        )
         procs.set(name, (x = { p, secrets: e.secrets, key: e.key }))
         p.catch(() => procs.get(name)?.p === p && procs.delete(name))
       }
       const { p, secrets } = x
       try {
-        return redact(await (await p).req(method, params), secrets)
+        return hide(await (await p).req(method, params), secrets)
       } catch (e) {
-        const msg = redact((e as Error).message, secrets)
+        const msg = hide((e as Error).message, secrets)
         throw isKind(e, 'unknown') ? new HostError('unknown', msg) : new Error(msg)
       }
     },

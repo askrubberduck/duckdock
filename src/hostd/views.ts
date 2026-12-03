@@ -8,12 +8,13 @@ import { basename, join } from 'node:path'
 
 import type { AdapterFactory, AgentKind, Notifications, ProjectId, ViewSettings, ViewState } from '../protocol.ts'
 import { killGroup } from './proc.ts'
+import { capRedacted } from './redact.ts'
 import type { Settings } from './settings.ts'
 
 // A repo's directory name, as its worktree and gate dirs start: the leading dots gone (.dotfiles -> dotfiles).
 export const repoDir = (path: string) => basename(path).replace(/^\.+/, '')
 
-const viewLimits = { buildMs: 30 * 60_000, listenMs: 20_000, logChars: 2000 }
+const viewLimits = { buildMs: 30 * 60_000, listenMs: 20_000, logChars: 2000, rawChars: 64 << 10 }
 type Vars = { ticket: string; range: string; stage: ViewState['stage'] }
 // child: null while it starts (its port reserved already); stopped: stopped before its child was spawned.
 type Serve = { child: ChildProcess | null; port: number; ready: Promise<number>; stopped?: boolean }
@@ -129,7 +130,10 @@ export function createViews(
     secrets: Record<string, string>,
   ) {
     for (const t = Date.now(); Date.now() - t < viewLimits.listenMs; await Bun.sleep(100)) {
-      if (!alive(child)) throw new Error(`${name}: serve exited: ${settings.redact(out().trim(), secrets)}`)
+      if (!alive(child))
+        throw new Error(
+          `${name}: serve exited: ${capRedacted(out().trim(), (s) => settings.redact(s, secrets), viewLimits.logChars, 'tail')}`,
+        )
       if ((await listening(port)) && alive(child)) return port
     }
     kill(child)
@@ -212,7 +216,7 @@ export function createViews(
         })
         let out = ''
         for (const x of [child.stdout!, child.stderr!])
-          x.on('data', (d: Buffer) => (out = (out + d).slice(-viewLimits.logChars)))
+          x.on('data', (d: Buffer) => (out = (out + d).slice(-viewLimits.rawChars)))
         child.on('error', (e) => (out += e.message))
         me.child = child
         return listen(name, child, me.port, () => out, se.secrets)

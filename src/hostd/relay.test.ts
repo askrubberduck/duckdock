@@ -461,6 +461,7 @@ describe('MCP server relay', () => {
       () => ({ far: { command: process.execPath, args: [ECHO], repos: ['https://github.com/acme/app'] } }),
       (env) => ({ env, secrets: {} }),
       home,
+      (v) => v,
     )
     let calls = 0
     const hub = createClient(['local'], undefined, undefined, {

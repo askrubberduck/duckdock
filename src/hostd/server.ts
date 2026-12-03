@@ -708,6 +708,7 @@ export async function startServer(
     },
     settings.mcpEnv,
     home,
+    settings.redact,
   )
   const relay = createMcpRelay<Sock>({
     run: runner,
@@ -757,14 +758,19 @@ export async function startServer(
     reload: () => reloadPath(console.error),
     updated: async () => updates({ refresh: true }),
   })
-  const markets = createMarketplaces({ home, host: () => db.settings('host'), env: () => settings.hostEnv().env })
+  const markets = createMarketplaces({
+    home,
+    host: () => db.settings('host'),
+    env: () => settings.hostEnv().env,
+    redact: (s) => settings.redact(s),
+  })
   const kits = createKits({
     home,
     ops,
     pluginSkills: markets.pluginSkills,
     raw: db.raw,
     host: () => db.settings('host'),
-    hasSecret: (n) => settings.secretValue(n) !== undefined,
+    hasSecret: (n) => Object.hasOwn(settings.secretValues(), n),
     take: takeBlob,
     hold: (b) => blobs.info(blobs.hold(b)),
     secrets: () => [...Object.values(settings.secretValues()), ...Object.values(vault.values()), ...vault.fileLines()],
@@ -775,7 +781,7 @@ export async function startServer(
       env: (names) =>
         settings.mcpEnv(
           Object.fromEntries(
-            names.filter((n) => settings.secretValue(n) !== undefined).map((n) => [n, `\${secret:${n}}`]),
+            names.filter((n) => Object.hasOwn(settings.secretValues(), n)).map((n) => [n, `\${secret:${n}}`]),
           ),
         ),
       lines: settings.secretLines,
@@ -1172,7 +1178,7 @@ export async function startServer(
   const hub = createHub(
     home,
     (s) => console.error(`duckdock hostd: hub: ${s}`),
-    () => settings.trackers(),
+    (strict) => settings.trackers(strict),
     db.raw,
     (l) => broadcast('hub.lines', l),
     () => db.settings('dock'),
@@ -1520,7 +1526,7 @@ export async function startServer(
     'agent.providers': agentProviders,
     // its error redacted as the listings' (the key, a URL's user:pass)
     'typesafe.models': () =>
-      typesafeModels(settings.get({}).host.typesafe, settings.secretValue(TYPESAFE_KEY)).then(
+      (async () => typesafeModels(settings.get({}).host.typesafe, settings.secretValue(TYPESAFE_KEY)))().then(
         (models) => ({ models }),
         (e) => ({ models: [], error: failure(e, {}) }),
       ),
