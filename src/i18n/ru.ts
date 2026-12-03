@@ -956,6 +956,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.repo.layerAll': 'Весь репозиторий',
   'settings.repo.layerHere': 'Только на {host}',
   'settings.repo.offline': 'Хост {host} не на связи.',
+  'settings.repo.noData': 'Настройки появятся, когда {host} вернётся на связь.',
   'settings.repo.quiet': 'Хост {host} не на связи с {at}.',
   'settings.repo.oldHostd': 'hostd на {host} старее приложения. Настройки появятся после перезапуска.',
   'settings.repo.toSsh': 'Настройки SSH',
@@ -970,7 +971,8 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.project.removeFrom': 'Убрать {project} с {copy}',
   'settings.project.removeHint': 'Настройки этой копии удалятся. Папка проекта останется.',
   'settings.project.removeHintWs':
-    'Удалятся {n} воркспейс, его чаты, worktree и ветка duckdock, настройки этой копии. Папка проекта останется.|Удалятся {n} воркспейса, их чаты, worktree и ветки duckdock, настройки этой копии. Папка проекта останется.|Удалятся {n} воркспейсов, их чаты, worktree и ветки duckdock, настройки этой копии. Папка проекта останется.',
+    'Удалится {n} воркспейс с чатами.|Удалятся {n} воркспейса с чатами.|Удалятся {n} воркспейсов с чатами.',
+  'settings.project.removeHintTrees': 'Worktree тоже удалятся, как и ветки, которые создал duckdock.',
   'settings.repo.layerNote': 'хранятся в приложении, уходят на все хосты с этим репозиторием',
   'settings.repo.held':
     'Настройки репозитория действуют на {host}, когда вы доверяете файлу проекта или включили их здесь.',
@@ -1497,8 +1499,8 @@ export const ru: Record<keyof typeof en, string> = {
   'view.browserTip': 'Открыть по Settings › Open links',
   'view.loading': 'Загрузка',
   'settings.sec.views': 'Виды',
-  'settings.views.intro':
-    'Кто строит карту и когда. Пишется в локальные настройки проекта. Секции из .duckdock/settings.toml показаны только для чтения.',
+  'settings.views.intro': 'Кто строит карту и когда.',
+  'settings.views.readOnly': 'Вид из другого слоя здесь только для чтения.',
   'settings.views.add': 'Добавить вид',
   'settings.views.gate': 'гейт',
   'settings.views.accept': 'приёмка',

@@ -948,6 +948,7 @@ export const en = {
   'settings.repo.layerAll': 'Whole repository',
   'settings.repo.layerHere': 'Only on {host}',
   'settings.repo.offline': 'Host {host} is not connected.',
+  'settings.repo.noData': 'The settings show when {host} is back online.',
   'settings.repo.quiet': 'Host {host} is not connected since {at}.',
   'settings.repo.oldHostd': 'hostd on {host} is older than the app. The settings show after a restart.',
   'settings.repo.toSsh': 'SSH settings',
@@ -962,7 +963,8 @@ export const en = {
   'settings.project.removeFrom': 'Remove {project} from {copy}',
   'settings.project.removeHint': "This copy's settings are deleted. The project folder stays.",
   'settings.project.removeHintWs':
-    "{n} workspace, its chats, worktree and duckdock branch, and this copy's settings are deleted. The project folder stays.|{n} workspaces, their chats, worktrees and duckdock branches, and this copy's settings are deleted. The project folder stays.",
+    '{n} workspace and its chats are deleted.|{n} workspaces and their chats are deleted.',
+  'settings.project.removeHintTrees': 'Worktrees are deleted too, and so are branches that duckdock made.',
   'settings.repo.layerNote': 'kept in the app, sent to every host with this repository',
   'settings.repo.held': 'Repository settings apply on {host} once you trust the project file or use them here.',
   'settings.repo.use': 'Use repository settings on {host}',
@@ -1487,8 +1489,8 @@ export const en = {
   'view.browserTip': 'Open as Settings › Open links says',
   'view.loading': 'Loading',
   'settings.sec.views': 'Views',
-  'settings.views.intro':
-    "Who builds the map and when. Written to the project's local settings. Views from .duckdock/settings.toml are read only.",
+  'settings.views.intro': 'Who builds the map and when.',
+  'settings.views.readOnly': 'A view from another layer is read only here.',
   'settings.views.add': 'Add view',
   'settings.views.gate': 'gate',
   'settings.views.accept': 'acceptance',

@@ -8,7 +8,7 @@ import { type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 
 import { FACTORY_SETTINGS } from '../client/factory-keys.ts'
 import { restartText, TRUST_LOOK } from '../client/look.ts'
-import { state, removeProjectText, notifyError } from '../client/store.ts'
+import { msg, state, removeProjectText, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
@@ -149,6 +149,7 @@ export function LocalForm({
   cur,
   save,
   discard,
+  off,
   s: sv,
   host,
   toEnv,
@@ -168,8 +169,9 @@ export function LocalForm({
 }: {
   sub: Sub
   cur: ProjectSettings
-  save: (patch: unknown) => void
-  discard: () => void
+  save: (patch: unknown, done: () => void) => void // done: it is saved and read again
+  discard: () => void // the form starts over from cur
+  off?: string // why nothing saves now
   s: Save
   host: string
   toEnv: () => void
@@ -187,6 +189,7 @@ export function LocalForm({
   branches?: string[] // the project remote's branches (project.branches), the base branch's choices
   hostFeedOff?: boolean // the Labs' or the host's feed is off: no project turns it on (Session.feedOff)
 }) {
+  const [base, setBase] = useState(cur) // what the draft started from: only the human's edits differ from it
   const [env, setEnv] = useState(rowsOf(cur.env))
   const [f, setF] = useState({
     setup: cur.scripts?.setup ?? '',
@@ -253,18 +256,27 @@ export function LocalForm({
     ...(f.baseBranch.trim() && { baseBranch: f.baseBranch.trim() }),
     prompt: f.prompt,
     // untouched: as saved, [] over a lower layer's list too
-    files: f.files === (cur.files ?? []).join('\n') ? cur.files : files.length ? files : undefined,
+    files: f.files === (base.files ?? []).join('\n') ? base.files : files.length ? files : undefined,
     ...own,
     ...(layout && { layout }),
     ...(f.artifactDir.trim() && { artifactDir: f.artifactDir.trim() }),
     views: viewsNext(views),
     // not edited in this form: kept as they are
-    factory: cur.factory,
-    roles: cur.roles,
-    permissions: cur.permissions,
+    factory: base.factory,
+    roles: base.roles,
+    permissions: base.permissions,
   }
-  const p = patch(cur, next),
+  const p = patch(base, next),
+    clean = empty(p),
     viewErr = lab('views') ? viewsBad(views) : undefined
+  // A read with another's change: a form without edits starts over from it, a draft keeps its base.
+  const read = JSON.stringify(cur),
+    seen = useRef(read)
+  useEffect(() => {
+    if (read === seen.current || !clean || sv.busy) return
+    seen.current = read
+    if (!empty(patch(base, cur))) discard()
+  }, [read, clean, sv.busy])
   const mark = <Mark s={sv} />
   // A row's source chip, then its save's mark if it carries it.
   const src = (k: string, m?: boolean) => (
@@ -725,7 +737,7 @@ export function LocalForm({
               views={views}
               set={setViews}
               file={fileViews}
-              build={empty(p) ? build : undefined}
+              build={clean ? build : undefined}
               src={(n, own) => (own && !cur.views?.[n] ? null : src(`views.${n}`))}
             />
           )}
@@ -739,13 +751,14 @@ export function LocalForm({
         </>
       )}
       <Dirty
-        on={!empty(p)}
+        on={!clean}
         s={sv}
         discard={discard}
-        save={() => save(p)}
-        blocked={viewErr}
+        save={() => save(p, () => setBase(next))}
+        blocked={off ?? viewErr}
         at={
-          sub !== 'chats'
+          !off
+          && sub !== 'chats'
           && toChats && (
             <button
               type="button"
@@ -847,22 +860,26 @@ export function ProjectPage({
   const h = state.hosts.find((x) => x.name === host),
     up = !!h?.connected
   // Off the line the page keeps what it loaded, disabled; a read on the return replaces it.
+  // A failed read keeps it too, its error beside it (late).
   const kept = useRef<SettingsView>(undefined)
-  const [v, err, reload] = useLoad(
+  const [got, failed, reload] = useLoad(
     () =>
       client.call(host, 'settings.get', { project: p.id }).then(
-        (x) => (kept.current = x),
+        (x) => ({ v: (kept.current = x), late: '' }),
         (e) => {
-          if (kept.current && !state.hosts.find((x) => x.name === host)?.connected) return kept.current
+          if (kept.current) return { v: kept.current, late: msg(e) }
           throw e
         },
       ),
     [host, p.id, p.trustColor, p.trustMode, up],
     [host, p.id],
   )
+  const v = got?.v,
+    err = failed || (got?.late ?? '')
   // The Git page's choices: the copy's remotes and its remote's branches, as last fetched.
   const [br] = useLoad(
     () => (sub === 'git' && p.git ? client.call(host, 'project.branches', { project: p.id }) : Promise.resolve(null)),
+    [host, p.id, sub, p.remote, up],
     [host, p.id, sub, p.remote],
   )
   const mode = useSave()
@@ -889,12 +906,11 @@ export function ProjectPage({
   // A tab of that workspace in place of Settings, the draft guarded as on leaving the page.
   const c = useContext(Ctx),
     ctx = useRef(c)
-  const save = (patch: unknown) =>
+  const save = (patch: unknown, done: () => void) =>
     local.go(() =>
-      (onHost
-        ? client.call(host, 'settings.setLocal', { project: p.id, patch })
-        : dock!({ repos: { [repo!]: patch } })
-      ).then(reload),
+      (onHost ? client.call(host, 'settings.setLocal', { project: p.id, patch }) : dock!({ repos: { [repo!]: patch } }))
+        .then(reload)
+        .then(done),
     )
   ctx.current = c
   // A tab opened before the human picks follows its own default. Not Overview (it edits no layer), and not over a draft,
@@ -968,7 +984,7 @@ export function ProjectPage({
     old = !!v && !under,
     ready = !!under && (onHost || !!layer)
   const restart = useSave()
-  const removeText = removeProjectText(p.name, workspaces)
+  const trees = h?.workspaces.some((w) => w.projectId === p.id && w.mode === 'worktree')
   const remote = sub === 'git' && p.git && (
     <RemoteRow
       client={client}
@@ -1006,8 +1022,29 @@ export function ProjectPage({
         <ConfirmDialog
           text={restartText(h)}
           label={t('confirm.restartBtn')}
+          off={!up}
           act={() => restart.go(() => client.call(host, 'host.shutdown', { force: true }))}
           close={() => setAsk(null)}
+        />
+      )}
+      {ask === 'trusted' && (
+        <ConfirmDialog
+          text={t('confirm.trusted', { name: p.name })}
+          label={t('trust.mode.trusted')}
+          danger={false}
+          off={!up}
+          act={() => setMode('trusted')}
+          close={() => setAsk(null)}
+        />
+      )}
+      {ask === 'remove' && (
+        <ConfirmDialog
+          text={removeProjectText(p.name, workspaces)}
+          off={!up}
+          close={() => setAsk(null)}
+          act={() =>
+            mode.go(() => client.call(host, 'project.remove', { id: p.id, force: true })).then((ok) => ok && removed())
+          }
         />
       )}
       {held}
@@ -1067,15 +1104,6 @@ export function ProjectPage({
                 </label>
               ))}
             </div>
-            {ask === 'trusted' && (
-              <ConfirmDialog
-                text={t('confirm.trusted', { name: p.name })}
-                label={t('trust.mode.trusted')}
-                danger={false}
-                act={() => setMode('trusted')}
-                close={() => setAsk(null)}
-              />
-            )}
             <Err e={mode.err} />
             {canOpt && (
               <Row
@@ -1143,6 +1171,7 @@ export function ProjectPage({
         )}
         {!ready && remote && <section className="card">{remote}</section>}
         <Loading on={formTab && up && !err && !old && !ready} />
+        {formTab && !up && !ready && <div className="dim small">{t('settings.repo.noData', { host })}</div>}
         {v && under && ready && (
           <LocalForm
             key={`${gen}${onHost}`}
@@ -1150,6 +1179,7 @@ export function ProjectPage({
             cur={(onHost ? v.local : layer?.repos?.[repo!]) ?? {}}
             from={v.from}
             note={t(onHost ? 'settings.project.localNote' : 'settings.repo.layerNote')}
+            off={up ? undefined : t('settings.repo.offline', { host })}
             s={local}
             host={host}
             toEnv={toEnv}
@@ -1197,7 +1227,13 @@ export function ProjectPage({
               <Row
                 id="removeProject"
                 title={t('settings.project.removeFrom', { project: p.name, copy })}
-                desc={workspaces ? tn('settings.project.removeHintWs', workspaces) : t('settings.project.removeHint')}
+                desc={[
+                  workspaces && tn('settings.project.removeHintWs', workspaces),
+                  trees && t('settings.project.removeHintTrees'),
+                  t('settings.project.removeHint'),
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
               >
                 <button
                   className="danger sm"
@@ -1206,17 +1242,6 @@ export function ProjectPage({
                   {t('settings.project.remove')}
                 </button>
               </Row>
-              {ask === 'remove' && (
-                <ConfirmDialog
-                  text={removeText}
-                  close={() => setAsk(null)}
-                  act={() =>
-                    mode
-                      .go(() => client.call(host, 'project.remove', { id: p.id, force: true }))
-                      .then((ok) => ok && removed())
-                  }
-                />
-              )}
             </Sec>
           </>
         )}

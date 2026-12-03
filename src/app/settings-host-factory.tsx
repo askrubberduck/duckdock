@@ -330,8 +330,7 @@ export function FactoryPage({
           </td>
         )}
         <td>
-          {chip(from)}
-          {pid && r.struck && chip('file', true)}
+          {chip(from)} {pid && r.struck && chip('file', true)}
         </td>
         <td>
           {copy && canEdit && (

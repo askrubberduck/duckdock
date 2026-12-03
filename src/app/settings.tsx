@@ -311,8 +311,8 @@ const SUB_TERMS: Record<Sub, () => string[]> = {
   ],
   chats: () => [
     t('settings.project.prompt'),
-    t('settings.plan'),
-    t('settings.style'),
+    t('settings.project.plan'),
+    t('settings.project.style'),
     t('settings.project.layout'),
     t('settings.project.subchats'),
     t('settings.feed'),

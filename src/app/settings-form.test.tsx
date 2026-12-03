@@ -1125,6 +1125,99 @@ test('a project page over an older hostd says so and restarts it, its asked conf
   }
 })
 
+// Regression: after a host's return the form kept its old copy, so a save wrote back what had changed meanwhile; a failed
+// read on the return dropped the draft.
+test("a project's form over a host's drop: without edits it takes the fresh values, a draft stays and saves its own edit alone", async () => {
+  const mock = createMockClient(),
+    was = state.hosts
+  state.hosts = mock.hosts()
+  const p = state.hosts.find((x) => x.name === 'local')!.projects.find((x) => x.name === 'notes')!
+  const sent: unknown[] = []
+  let fail = false,
+    up = true,
+    page: ReactNode,
+    form: ReactNode,
+    redraw = () => {}
+  const call = async (x: string, m: string, a: never) => {
+    if (m === 'settings.get' && (!up || fail)) throw new Error('read failed')
+    if (m === 'settings.setLocal') sent.push((a as { patch: unknown }).patch)
+    return mock.call(x, m as 'settings.get', a)
+  }
+  // LocalForm's hooks, mounted by the key the page gives it.
+  function Form({ p }: { p: Parameters<typeof LocalForm>[0] }) {
+    form = LocalForm(p)
+    return <text>form</text>
+  }
+  function Page() {
+    const [, bump] = useState(0)
+    redraw = () => bump((n) => n + 1)
+    page = ProjectPage({
+      sub: 'scripts',
+      client: { call } as never,
+      host: 'local',
+      p,
+      workspaces: 0,
+      removed() {},
+      toEnv() {},
+      toChats() {},
+    })
+    const e = all(page).find((x) => x.type === LocalForm)
+    return e ? (
+      <Form
+        key={e.key}
+        p={e.props}
+      />
+    ) : (
+      <text>none</text>
+    )
+  }
+  const r = await testRender(
+    <Ctx.Provider value={{ guard: (go: () => void) => go(), dirty: false } as never}>
+      <Page />
+    </Ctx.Provider>,
+    { width: 20, height: 2 },
+  )
+  const input = (k: 'setup' | 'teardown') =>
+    all(form).find((e) => e.type === 'input' && e.props['aria-label'] === t(`settings.project.${k}`))!.props
+  const shown = () => [input('setup').value, input('teardown').value]
+  const foot = () => all(form).find((e) => e.type === Dirty)!.props
+  const line = async (on: boolean) => {
+    up = on
+    state.hosts = state.hosts.map((x) => (x.name === 'local' ? { ...x, connected: on } : x))
+    await act(async () => redraw())
+    await settle(r, 40)
+  }
+  const elsewhere = (patch: never) => mock.call('local', 'settings.setLocal', { project: p.id, patch })
+  try {
+    await settle(r, 40)
+    await elsewhere({ scripts: { setup: 'a', teardown: 'x' } } as never)
+    await line(false)
+    expect(shown()).toEqual(['', ''])
+    await line(true)
+    expect(shown()).toEqual(['a', 'x'])
+    await act(async () => input('setup').onChange({ target: { value: 'mine' } }))
+    await settle(r, 40)
+    await line(false)
+    expect([foot().on, foot().blocked]).toEqual([true, t('settings.repo.offline', { host: 'local' })])
+    await elsewhere({ scripts: { teardown: 'y' } } as never)
+    fail = true
+    await line(true) // its first read fails: the draft stays, the error beside it
+    expect(shown()).toEqual(['mine', 'x'])
+    expect(all(page).some((e) => e.props.e === 'read failed')).toBe(true)
+    fail = false
+    await line(false)
+    await line(true)
+    expect(shown()).toEqual(['mine', 'x'])
+    await act(async () => foot().save())
+    await settle(r, 40)
+    expect(sent).toEqual([{ scripts: { setup: 'mine' } }])
+    expect([shown(), foot().on]).toEqual([['mine', 'y'], false])
+  } finally {
+    r.renderer.destroy()
+    state.hosts = was
+  }
+})
+
 // A host-rows page opens with no row open (the human, 2026-11-24); only a link to a host's row opens it.
 test('env and git pages open with no host row open', async () => {
   const mock = createMockClient()

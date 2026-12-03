@@ -146,6 +146,7 @@ export function ViewsSec({
         </>
       }
     >
+      {!!file.length && <small className="dim">{t('settings.views.readOnly')}</small>}
       {file.map(([name, x]) => (
         <div
           key={name}
