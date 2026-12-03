@@ -224,8 +224,9 @@ export function useForm(m: FormModel) {
   async function openKitForm(source: string | null) {
     const host = kitSourceName(source),
       was = popRef.current
-    if (source) await loadStatus(call, source).catch(() => {}) // for the form's agent (openForm)
-    if (popRef.current !== was) return
+    if (source && kitProjects(source)) await loadStatus(call, source).catch(() => {}) // for the form's agent (openForm)
+    const on = popRef.current // its query and row may have moved meanwhile
+    if (on !== was && !(on?.k === 'menu' && on.kind === 'kits')) return
     const ps = kitProjects(source, at?.h.name === source ? at.p.id : undefined)
     if (!source || !ps) return notify(t('kits.agentOff', { host }), 'error')
     if (!ps.length) return notify(t('kits.agentNoProject', { host }), 'error')
@@ -236,7 +237,8 @@ export function useForm(m: FormModel) {
       projects: ps.map((p) => ({ label: label(p), id: p.id })),
     })
   }
-  const handing = useRef(false) // one start at a time: a second would find the plan answered, or make the kit twice
+  const handing = useRef(false) // one start at a time: a second would find the plan answered
+  const making = useRef(false) // or make the kit twice
   async function submitForm(m: FormPop, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? ''
     const agent = v('agent') as AgentKind
@@ -270,11 +272,11 @@ export function useForm(m: FormModel) {
       const to = m.kit.projects.find((p) => p.label === v('project'))
       if (!to) throw new Error(t('tui.pickWs'))
       if (!v('prompt')) throw new Error(t('kits.agentEmpty'))
-      if (handing.current) return notify(t('kits.agentStarting'))
-      handing.current = true
+      if (making.current) return notify(t('kits.agentStarting'))
+      making.current = true
       const { prompt: _, plan: __, ...chat } = opts
       s = await startKitChat(call, m.kit.host, to.id, { agent, ...chat }, values.prompt!).finally(
-        () => (handing.current = false),
+        () => (making.current = false),
       )
     } else if (m.place)
       s = await startChat(call, m.place.host, m.place.project, m.place.at, { agent, ...permission, ...opts })

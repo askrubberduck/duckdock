@@ -4262,6 +4262,7 @@ export const en = {
   'kits.agentField': 'What kit',
   'kits.agentWaits': 'The kit waits for your approval.',
   'kits.agentProject': 'Project',
+  'kits.agentHere': 'This computer',
   'kits.agentLocal': 'this computer',
   'kits.agentNote': 'The kit goes into the library on no host and waits for your approval. You choose its hosts.',
   'kits.agentNoProject': "The kits' host ({host}) has no projects, and the chat starts there. Add a project.",

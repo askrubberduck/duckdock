@@ -4281,6 +4281,7 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.agentField': 'Какой кит',
   'kits.agentWaits': 'Кит будет ждать вашего одобрения.',
   'kits.agentProject': 'Проект',
+  'kits.agentHere': 'Этот компьютер',
   'kits.agentLocal': 'этот компьютер',
   'kits.agentNote': 'Кит ляжет в библиотеку без хостов и будет ждать вашего одобрения. Хосты выбираете вы.',
   'kits.agentNoProject': 'На хосте с китами ({host}) нет проектов, а чат начинается там. Добавьте проект.',

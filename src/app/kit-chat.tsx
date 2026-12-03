@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Settings › Kits › Create with an agent: what kit the human wants, the project its chat starts in, the agent.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { kitProjects, kitSourceName, startKitChat } from '../client/kit-chat.ts'
 import { notifyError, selectedRow } from '../client/store.ts'
@@ -51,19 +51,23 @@ export function KitChat({
     )
   }
   const leave = () => busy || close() // a start under way keeps the dialog, as the other forms do
+  // On the window, before Settings' own Esc, which closes the whole screen: a control disabled while it had the focus
+  // leaves it on the body. An open menu takes its Esc first.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || document.querySelector('.pop, .menu')) return
+      e.preventDefault()
+      e.stopPropagation()
+      leave()
+    }
+    addEventListener('keydown', onKey, true)
+    return () => removeEventListener('keydown', onKey, true)
+  })
   return (
     <Dialog
       className="form-modal new-chat"
       aria-busy={busy}
       onClose={leave}
-      onKeyDown={(e) => {
-        // Settings' own Esc would close the whole screen
-        if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return
-        if ((e.target as Element).closest('.pop, .menu')) return
-        e.preventDefault()
-        e.stopPropagation()
-        leave()
-      }}
     >
       <h3>{t('kits.agentTitle')}</h3>
       <textarea
@@ -86,7 +90,9 @@ export function KitChat({
               options={projects.map((x) => ({ value: x.id, label: x.name, hint: x.path }))}
             />
           </div>
-          <div className="dim small">{[kitSourceName(src), p.path, t('newChat.folderNote')].join(' · ')}</div>
+          <div className="dim small">
+            {[src === 'local' ? t('kits.agentHere') : src, p.path, t('newChat.folderNote')].join(' · ')}
+          </div>
           <div className="frow">
             {t('common.agent')}
             <ModelMenu
