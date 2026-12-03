@@ -249,34 +249,23 @@ export function valueOf(k: FacKey, s: string): unknown {
 }
 export const shown = (x: unknown) =>
   x === undefined ? '' : Array.isArray(x) ? listText(x) : typeof x === 'boolean' ? (x ? 'on' : 'off') : String(x)
-// A list as one text: values by comma or line, a comma inside braces a glob's own ({a,b}); a value that text would break
-// is a JSON string; [] is the empty list. listOf(listText(xs)) is xs; undefined: no value.
+// A list as one text: values by comma or line, a comma inside braces a glob's own ({a,b}, one level of nesting); a list
+// that text would break is JSON. listOf(listText(xs)) is xs; undefined: no value, or braces it cannot keep whole.
+const BRACES = /\{(?:[^{}\n]|\{[^{}\n]*\})*\}/g,
+  PART = new RegExp(`(?:${BRACES.source}|[^,\n])+`, 'g')
 function listOf(s: string): string[] | undefined {
-  if (s.trim() === '[]') return []
-  const parts = ['']
-  let depth = 0
-  for (const [c] of s.matchAll(/"(?:[^"\\\n]|\\.)*"|[^]/g)) {
-    if (c === '{') depth++
-    if (c === '}') depth = Math.max(0, depth - 1)
-    if (c === '\n' || (c === ',' && !depth)) {
-      parts.push('')
-      depth = 0
-    } else parts[parts.length - 1] += c
-  }
-  const xs = parts.map((x) => x.trim()).filter(Boolean)
   try {
-    return xs.length ? xs.map((x) => (/^".*"$/.test(x) ? String(JSON.parse(x)) : x)) : undefined
-  } catch {
-    return undefined // not a JSON string
-  }
+    const x: unknown = JSON.parse(s)
+    if (Array.isArray(x) && x.every((y) => typeof y === 'string')) return x
+  } catch {} // not JSON: a typed list
+  if (/[{}]/.test(s.replace(BRACES, ''))) return undefined
+  const xs = (s.match(PART) ?? []).map((x) => x.trim()).filter(Boolean)
+  return xs.length ? xs : undefined
 }
-function listText(xs: string[]): string {
-  const plain = (x: string) => {
-    if (x === '[]' || x.includes('"')) return false
-    const two = listOf(`${x},x`)
-    return two?.length === 2 && two[0] === x
-  }
-  return xs.length ? xs.map((x) => (plain(x) ? x : JSON.stringify(x))).join(', ') : '[]'
+function listText(xs: string[]) {
+  const text = xs.join(', '),
+    json = JSON.stringify(xs)
+  return JSON.stringify(listOf(text)) === json ? text : json
 }
 
 // The reviewer pool: one value per layer, a later one replaces an earlier one's whole. under: the list under the

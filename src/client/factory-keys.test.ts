@@ -177,6 +177,9 @@ test('a list is one text and back: braces keep their commas, any value survives'
     expect(valueOf(k, shown(xs))).toEqual(xs)
   expect(valueOf(k, 'a/**, b/{x,y}\nc,')).toEqual(['a/**', 'b/{x,y}', 'c'])
   expect([valueOf(k, ''), valueOf(k, ' , ')]).toEqual([undefined, undefined])
+  // braces it cannot keep whole: refused, never cut into other paths
+  for (const x of ['{a,{b,{c,d}}}/**', 'a/{b,c', 'a}, b', '{a\nb}', 'ok/**, {']) expect(valueOf(k, x)).toBeUndefined()
+  expect(valueOf(k, '[ab]/**, c')).toEqual(['[ab]/**', 'c'])
 })
 
 test('hostd names the layer of a list and of a nested key; a held or untrusted layer sets neither', () => {

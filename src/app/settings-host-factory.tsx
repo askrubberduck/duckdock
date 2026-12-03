@@ -246,7 +246,7 @@ export function FactoryPage({
     const r = rowOf(v!, k)
     const from = r.from
     const fromFile = pid && !editableIn(r, edited)
-    const lock = pid ? mergeLock(v!, k, edited) : undefined
+    const lock = pid && !fromFile ? mergeLock(v!, k, edited) : undefined
     // the shown column's effort its builder model lacks: its chat would be refused
     const off = k.path === 'builder' && effortOff(v!, !pid, listed, top === 'app')
     const val = (x: unknown) => valueText(k, x, v!.host.typesafe?.model)
@@ -296,7 +296,7 @@ export function FactoryPage({
         </td>
         {pid && (
           <td>
-            {k.scope === 'host' ? null : text || (lock && !fromFile) ? (
+            {k.scope === 'host' ? null : text || lock ? (
               plain(edited === 'repo' && !fromFile && !lock ? (r.repo ?? r.eff) : r.eff)
             ) : fromFile ? (
               <span className="fileval mono">
@@ -321,7 +321,7 @@ export function FactoryPage({
                 )}
               </>
             )}
-            {lock && !fromFile && <span className="ovr">{t(`factorySettings.${lock}`, { host })}</span>}
+            {lock && <span className="ovr">{t(`factorySettings.${lock}`, { host })}</span>}
             {k.scope !== 'host' && !fromFile && edited === 'repo' && notApplied(r.repo, from) && (
               <span className="ovr">{t('factorySettings.notApplied')}</span>
             )}
