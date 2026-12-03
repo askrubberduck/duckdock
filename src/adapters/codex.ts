@@ -176,17 +176,23 @@ function mapNote(n: CodexNotification, started: Set<string>, resetAt?: number | 
     const text = (it.summary.length ? it.summary : it.content).join('\n\n').trim()
     return text ? [{ type: 'thinking', text }] : []
   }
+  if (it.type === 'subAgentActivity' && it.kind !== 'started') return [] // its thread's own turns tell it
   const tool = toolOf(it.type)
   if (!tool) return []
   const call = tool.call(it)
   if (method === 'item/started') return started.has(it.id) ? [] : (started.add(it.id), [call])
   // A spawned agent's call ends with that agent's turn, not here.
-  if (it.type === 'collabAgentToolCall' && it.tool === 'spawnAgent' && it.status === 'completed')
+  if (
+    it.type === 'subAgentActivity'
+    || (it.type === 'collabAgentToolCall' && it.tool === 'spawnAgent' && it.status === 'completed')
+  )
     return started.delete(it.id) ? [] : [call]
   const result = tool.result(it)
   return started.delete(it.id) ? [result] : [call, result]
 }
 
+// A sub-agent's path: /root/<its name>, deeper for its own agents.
+const pathName = (path: string) => path.split('/').at(-1) || path
 // A tool item's row: its call, and the result its completion brings.
 type Item<K extends CodexItem['type']> = Extract<CodexItem, { type: K }>
 type Tool<K extends CodexItem['type']> = { call(it: Item<K>): AdapterEvent; result(it: Item<K>): AdapterEvent }
@@ -242,6 +248,17 @@ const TOOLS: { [K in CodexItem['type']]?: Tool<K> } = {
         .join('\n'),
       isError: it.status !== 'completed',
     }),
+  },
+  // Its result is its agent's first turn's last message (codex()); this one never shows.
+  subAgentActivity: {
+    call: (it) => ({
+      type: 'tool_call',
+      id: it.id,
+      name: 'Agent',
+      input: { description: pathName(it.agentPath) },
+      kind: 'agent',
+    }),
+    result: (it) => ({ type: 'tool_result', id: it.id, output: '', isError: false }),
   },
   webSearch: {
     call: (it) => ({ type: 'tool_call', id: it.id, name: 'WebSearch', input: { query: it.query ?? '' }, kind: 'web' }),
@@ -968,6 +985,9 @@ export const codex: AdapterFactory = async (opts) => {
       sub.started.clear()
       return subTask(tid, sub, failed ? 'failed' : 'completed')
     }
+    // Its own agent's spawn: that thread is no sub of ours, so nothing would end the card.
+    if ((n.method === 'item/started' || n.method === 'item/completed') && n.params.item.type === 'subAgentActivity')
+      return
     for (const e of mapNote(n, sub.started)) {
       if (e.type === 'assistant_text') sub.text = e.text
       if (
@@ -1014,12 +1034,18 @@ export const codex: AdapterFactory = async (opts) => {
       const sub = subs.get(th.id)
       if (sub?.running) subTask(th.id, sub, 'running')
     }
-    if (it?.type === 'collabAgentToolCall' && it.tool === 'spawnAgent')
-      for (const t of it.receiverThreadIds) {
+    const spawned =
+      it?.type === 'collabAgentToolCall' && it.tool === 'spawnAgent'
+        ? { threads: it.receiverThreadIds, description: String(it.prompt ?? '').split('\n')[0]! }
+        : it?.type === 'subAgentActivity' && it.kind === 'started'
+          ? { threads: [it.agentThreadId], description: pathName(it.agentPath) }
+          : undefined
+    if (it && spawned)
+      for (const t of spawned.threads) {
         if (subs.has(t)) continue
         const sub = {
           call: it.id,
-          description: String(it.prompt ?? '').split('\n')[0]!,
+          description: spawned.description,
           text: '',
           startedAt: Date.now(),
           started: new Set<string>(),

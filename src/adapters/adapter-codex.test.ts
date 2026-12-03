@@ -814,6 +814,37 @@ test('codex: a spawned sub-agent is an Agent call with its steps under it, a bac
   ])
 })
 
+// codex 0.173 recorded: its spawn_agent sends subAgentActivity, which left the sub-agent out of the chat
+test('codex: a sub-agent spawned as subAgentActivity is an Agent call with its steps, result and task', async () => {
+  const { a, log, done } = await fakeCodex({}, { FAKE_CODEX_TURN: 'codex-spawn-activity.jsonl' })
+  void a.send('hi')
+  await done
+  await a.stop()
+  expect(log.filter((e) => e.type !== 'task')).toEqual([
+    { type: 'turn_started' },
+    { type: 'tool_call', id: 'call_s', name: 'Agent', input: { description: 'pwd' }, kind: 'agent' },
+    { type: 'tool_call', id: 'call_w', name: 'wait', input: { agents: [] }, kind: 'agent' },
+    {
+      type: 'tool_call',
+      id: 'call_g',
+      name: 'Bash',
+      input: { command: '/bin/zsh -lc pwd' },
+      kind: 'shell',
+      parent: 'call_s',
+    },
+    { type: 'tool_result', id: 'call_g', output: '/tmp/x\n', isError: false, parent: 'call_s' },
+    { type: 'assistant_text', text: '/tmp/x', parent: 'call_s' },
+    { type: 'tool_result', id: 'call_s', output: '/tmp/x', isError: false },
+    { type: 'tool_result', id: 'call_w', output: '', isError: false },
+    { type: 'assistant_text', text: 'The sub-agent ran `pwd` and returned `/tmp/x`.' },
+    { type: 'turn_complete', native: { resume: 'th-1', at: 'tu-1' } },
+  ])
+  expect(log.filter((e) => e.type === 'task').map((e) => e.type === 'task' && e.task)).toMatchObject([
+    { id: 'th-sub', kind: 'agent', description: 'pwd', tool: 'call_s', status: 'running' },
+    { id: 'th-sub', status: 'completed', endedAt: expect.any(Number) },
+  ])
+})
+
 test("codex approvals carry what they approve: a file change's diff, a write root, a network host; ids are the items'", () => {
   const items = new Map([
     [
