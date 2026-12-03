@@ -312,7 +312,7 @@ export function LocalForm({
             onOwn={() => set(inherited)}
             onInherit={() => set(undefined)}
             words={{
-              own: t(layer === 'repo' ? 'settings.project.own' : 'settings.project.ownCopy'),
+              own: t('settings.project.own'),
               inherit: layer === 'local' && origin ? t('settings.project.asRepo') : back,
             }}
           >

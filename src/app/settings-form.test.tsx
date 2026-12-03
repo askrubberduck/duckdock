@@ -729,7 +729,7 @@ test("a repo's setting: own on the repository, over it on the copy, named there;
     ])
     // The copy inherits the repository's, and takes its own over it.
     await layer('here')
-    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, on, t('settings.project.ownCopy')])
+    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, on, t('settings.project.own')])
     await does(() => plan().onOwn())
     await does(() => plan().pick('false'))
     await save()
