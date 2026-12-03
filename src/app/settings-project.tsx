@@ -455,6 +455,7 @@ export function LocalForm({
           <Row
             id="runMode"
             title={t('settings.project.runMode')}
+            desc={t('settings.project.runModeHint')}
             mark={src('scripts.runMode')}
           >
             {/* "" is concurrent: one option for both, a saved "concurrent" stays until another is picked */}

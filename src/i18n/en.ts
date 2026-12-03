@@ -896,6 +896,7 @@ export const en = {
   'settings.project.teardown': 'Teardown',
   'settings.project.teardownPlaceholder': 'Before a workspace is removed.',
   'settings.project.runMode': 'Run mode',
+  'settings.project.runModeHint': '“One at a time”: a start stops the same script in other workspaces.',
   'settings.project.runModeDefault': 'concurrent',
   'settings.project.nonconcurrent': 'one at a time',
   'settings.project.runScripts': 'Run scripts',
@@ -940,7 +941,7 @@ export const en = {
   'settings.repo.use': 'Use repository settings on {host}',
   'settings.repo.originChanged':
     "Origin changed: was {was}, now {now}. Repository settings, MCP servers and the tracker stay {was}'s until you confirm.",
-  'settings.repo.originConfirm': 'Confirm {now}',
+  'settings.repo.originConfirm': 'Confirm origin {now}',
   'settings.repo.secretMissing': 'No secret {names} on {host}: {vars} not set there',
 
   'settings.app.theme': 'Theme',
@@ -2503,7 +2504,7 @@ export const en = {
   'pal.prSwitch': 'switch here',
   'pal.prOpen': 'open {name}',
   'pal.prCreate': 'new workspace',
-  'settings.project.autoArchive': 'Archive after the PR merge',
+  'settings.project.autoArchive': 'Archive on PR merge',
   'settings.project.autoArchiveHint': 'Only an idle worktree without uncommitted changes.',
   'factorySettings.open': 'Factory settings',
   'factorySettings.tui.keys': 'type to filter  ↑↓ move  tab next group  shift+↑↓ move a reviewer  enter edit  esc back',
@@ -4405,7 +4406,7 @@ export const en = {
   'archive.historyHint':
     'The age counts from the chat’s last activity. The chat’s events and images go. At least 30 days.',
   'archive.own': 'Set for this host',
-  'archive.inherit': 'As on all hosts',
+  'archive.inherit': 'Same as all hosts',
   'archive.neverBox': 'never',
   'archive.unitDays': 'days',
   'archive.unitMin': 'min',

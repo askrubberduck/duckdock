@@ -904,6 +904,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.project.teardown': 'Очистка (teardown)',
   'settings.project.teardownPlaceholder': 'Перед удалением воркспейса.',
   'settings.project.runMode': 'Режим запуска',
+  'settings.project.runModeHint': '«По одному»: запуск останавливает тот же скрипт в других воркспейсах.',
   'settings.project.runModeDefault': 'параллельно',
   'settings.project.nonconcurrent': 'по одному',
   'settings.project.runScripts': 'Скрипты запуска',
@@ -949,7 +950,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.repo.use': 'Использовать настройки репозитория на {host}',
   'settings.repo.originChanged':
     'Origin сменился: был {was}, стал {now}. Настройки репозитория, MCP-серверы и трекер остаются от {was}, пока вы не подтвердите.',
-  'settings.repo.originConfirm': 'Подтвердить {now}',
+  'settings.repo.originConfirm': 'Подтвердить origin {now}',
   'settings.repo.secretMissing': 'Секрета {names} нет на {host}: {vars} там не задаются',
 
   'settings.app.theme': 'Тема',
@@ -2512,7 +2513,7 @@ export const ru: Record<keyof typeof en, string> = {
   'pal.prSwitch': 'переключить сюда',
   'pal.prOpen': 'открыть {name}',
   'pal.prCreate': 'новый воркспейс',
-  'settings.project.autoArchive': 'Архивировать после мёржа PR',
+  'settings.project.autoArchive': 'Архивировать при мёрже PR',
   'settings.project.autoArchiveHint': 'Только свободный worktree без незакоммиченных изменений.',
   'factorySettings.open': 'Настройки фабрики',
   'factorySettings.tui.keys':
