@@ -384,7 +384,7 @@ export const Row = ({
 )
 
 // A host's value over every host's (the human, 2026-11-28): none of its own, the inherited value as text and
-// «Own for this host»; its own, the control and «As on all hosts». words: another layer's two links; label:
+// «Change»; its own, the control and «Same as all hosts». words: another layer's two links; label:
 // the setting's name, for the link's accessible one.
 export function Over({
   own,

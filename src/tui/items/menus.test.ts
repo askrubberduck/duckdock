@@ -38,7 +38,7 @@ function demo() {
 }
 const by = (rows: Item[], left: string) => rows.find((r) => r.left.startsWith(left))!
 
-test("the host popup's writing style: as on every host by default, enter pins askrubberduck, read back from the host", async () => {
+test("the host popup's writing style: as on all hosts by default, enter pins askrubberduck, read back from the host", async () => {
   const d = demo()
   const style = async () => {
     const v = await d.mock.call('local', 'settings.get', {})
@@ -86,7 +86,7 @@ test("the host popup's writing style: as on every host by default, enter pins as
     rows(await style(), (s) => void set.push(s)),
     'Answer text style',
   )
-  expect(r.left).toBe('Answer text style: As on every host (askrubberduck (STE))')
+  expect(r.left).toBe('Answer text style: Same as all hosts (askrubberduck (STE))')
   r.run!()
   await d.ran()
   expect(d.calls).toEqual([['local', 'settings.setHost', { patch: { style: 'askrubberduck' } }]])
@@ -247,12 +247,12 @@ test("the host popup's history row: every host's, then 180 and 365 days, then ba
   const seen: string[] = []
   for (let i = 0; i < 4; i++) (seen.push(row().left), row().run!(), await d.ran())
   expect(seen).toEqual([
-    'Keep history: never (As on every host)',
+    'Keep history: never (Same as all hosts)',
     'Keep history: 90 days',
     'Keep history: 180 days',
     'Keep history: 365 days',
   ])
-  expect(row().left).toBe('Keep history: never (As on every host)')
+  expect(row().left).toBe('Keep history: never (Same as all hosts)')
   expect(d.calls.map((c) => (c[2] as { patch: unknown }).patch)).toEqual([
     { retentionDays: 90 },
     { retentionDays: 180 },

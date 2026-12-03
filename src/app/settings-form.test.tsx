@@ -715,7 +715,7 @@ test("a repo's setting: own on the repository, over it on the copy, named there;
   const [on, off] = [t('settings.switchOn'), t('settings.switchOff')]
   try {
     await settle(r, 40)
-    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, off, t('settings.project.own')])
+    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, off, t('archive.own')])
     expect(text(all(form).find((e) => e.props.id === 'feed')!.props.children)).toBe(off) // its Labs are off
     await does(() => plan().onOwn())
     expect(plan().value).toBe('false') // the inherited value, now its own
@@ -729,7 +729,7 @@ test("a repo's setting: own on the repository, over it on the copy, named there;
     ])
     // The copy inherits the repository's, and takes its own over it.
     await layer('here')
-    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, on, t('settings.project.ownCopy')])
+    expect([plan().own, plan().inherited, plan().words.own]).toEqual([false, on, t('archive.own')])
     await does(() => plan().onOwn())
     await does(() => plan().pick('false'))
     await save()

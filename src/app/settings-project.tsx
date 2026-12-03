@@ -312,7 +312,7 @@ export function LocalForm({
             onOwn={() => set(inherited)}
             onInherit={() => set(undefined)}
             words={{
-              own: t(layer === 'repo' ? 'settings.project.own' : 'settings.project.ownCopy'),
+              own: t('archive.own'),
               inherit: layer === 'local' && origin ? t('settings.project.asRepo') : back,
             }}
           >
@@ -455,6 +455,7 @@ export function LocalForm({
           <Row
             id="runMode"
             title={t('settings.project.runMode')}
+            desc={t('settings.project.runModeHint')}
             mark={src('scripts.runMode')}
           >
             {/* "" is concurrent: one option for both, a saved "concurrent" stays until another is picked */}
