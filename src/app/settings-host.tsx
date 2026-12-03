@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { archivedHost, ownOr } from '../client/archive-rule.ts'
 import { cpWord, daysWord, hostToolLook, restartText } from '../client/look.ts'
+import { lacking } from '../client/rules-edit.ts'
 import { readSettings, useHostLoad, usePageRead, useSettings, loadUpdates } from '../client/scope.ts'
 import { notify, notifyError } from '../client/store.ts'
 import { systemFacts } from '../client/system.ts'
@@ -147,8 +148,22 @@ export function useHostSettings(client: Pick<Client, 'call'>, h: HostState) {
 
 // What hostd dropped from the saved host settings at start (settings.get's warning), over each host page.
 export function HostWarning({ client, h }: { client: Client; h: HostState }) {
-  const { warning } = useHostSettings(client, h)
-  return warning ? <div className="banner warn">{warning}</div> : null
+  const { v, warning } = useHostSettings(client, h),
+    lack = lacking(v?.app?.env, v?.sharedMissing)
+  return (
+    <>
+      {warning && <div className="banner warn">{warning}</div>}
+      {!!lack.length && (
+        <div className="banner warn">
+          {t('settings.repo.secretMissing', {
+            names: v!.sharedMissing!.join(', '),
+            vars: lack.join(', '),
+            host: h.name,
+          })}
+        </div>
+      )}
+    </>
+  )
 }
 
 export function EnvPage({ client, h }: { client: Client; h: HostState }) {

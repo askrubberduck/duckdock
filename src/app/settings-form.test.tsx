@@ -14,6 +14,7 @@ import type { DockSettings } from '../protocol.ts'
 import { settle } from './factory-harness.tsx'
 import { setLinks } from './models.tsx'
 import { host, noDock, text } from './phone-harness.tsx'
+import { DockBanner } from './settings-dock.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage, EnvTab, OverviewTab } from './settings-host.tsx'
@@ -925,6 +926,25 @@ test("All hosts reads dock.json (dock.get, then its updates), not the host's cop
     await r.settle()
     expect(await field()).toBe('z/')
     expect(r.find((e) => e.props.take !== undefined && e.props.takes !== undefined)[0]!.props.takes).toEqual([])
+    // A moved panel's copy: shown, read-only.
+    await act(async () => on({ type: 'dock', dock: { branchPrefix: 'copied/' }, copy: true }))
+    await r.settle()
+    expect([await field(), r.find((e) => e.type === 'fieldset')[0]!.props.disabled]).toEqual(['copied/', true])
+    const copied = await host(() =>
+      DockBanner(r.find((e) => e.props.take !== undefined && e.props.takes !== undefined)[0]!.props as never),
+    )
+    expect(text(copied.el())).toBe(t('settings.dockCopy'))
+    copied.done()
+    // Its hub has not taken the edit (client/store.ts dockWaits).
+    const waiting = () =>
+      r.find((e) => e.props.className === 'banner warn' && text(e).includes(t('settings.dockWaits', { hub: 'local' })))
+    expect(waiting()).toEqual([])
+    const hs = state.hosts
+    state.hosts = hs.map((h) => (h.name === 'local' ? { ...h, dockWait: true } : h))
+    await act(async () => on({ type: 'dock', dock: { branchPrefix: 'y/' } }))
+    await r.settle()
+    expect(waiting().length).toBe(1)
+    state.hosts = hs
     await act(async () => on({ type: 'dock', error: '/x/dock.json: JSON Parse error' }))
     await r.settle()
     expect(r.find((e) => e.type === 'fieldset')[0]!.props.disabled).toBe(true)

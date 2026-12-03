@@ -19,7 +19,8 @@ const secrets = new Map<string, string>()
 let synced: SyncedTrackers | null = null
 const offers: boolean[] = [],
   answers: any[] = [],
-  docks: DockSettings[] = []
+  docks: DockSettings[] = [],
+  labs: unknown[] = []
 let sock: Socket<{ buf: string }> | undefined
 let lag = 0 // ms before each answer: a slow host
 const handlers: Record<string, (p: any) => unknown> = {
@@ -34,6 +35,7 @@ const handlers: Record<string, (p: any) => unknown> = {
   'tracker.offer': (p) => (offers.push(p.on), {}),
   'tracker.answer': (p) => (answers.push(p), {}),
   'settings.dock': (p) => (docks.push(p.dock), {}),
+  'settings.labs': (p) => (labs.push(p), {}),
 }
 const server = Bun.listen<{ buf: string }>({
   unix: join(home, 'hostd.sock'),
@@ -44,7 +46,13 @@ const server = Bun.listen<{ buf: string }>({
       s.data.buf = lines.pop()!
       for (const l of lines) {
         const m = JSON.parse(l)
-        const out = JSON.stringify({ id: m.id, result: handlers[m.method]?.(m.params) ?? {} }) + '\n'
+        let r: object
+        try {
+          r = { result: handlers[m.method]?.(m.params) ?? {} }
+        } catch (e) {
+          r = { error: { message: (e as Error).message } }
+        }
+        const out = JSON.stringify({ id: m.id, ...r }) + '\n'
         if (lag) setTimeout(() => s.write(out), lag)
         else s.write(out)
       }
@@ -84,7 +92,15 @@ const read = (strict?: boolean) => {
   if (strict && broken) throw new Error('secrets.json is not valid JSON')
   return cfg
 }
-const client = createClient(['local'], { read, known: () => known, fetch: fakeFetch }, undefined, undefined, () => dock)
+let took: string | undefined
+const client = createClient(
+  ['local'],
+  { read, known: () => known, fetch: fakeFetch },
+  undefined,
+  undefined,
+  () => dock,
+  { read: () => took, write: (_, v) => void (took = v ?? undefined) },
+)
 afterAll(async () => {
   await client.removeHost('local')
   server.stop(true)
@@ -214,3 +230,53 @@ test('the app layer: the whole dock.json on connect, again on dockChanged', asyn
   expect(await client.dockChanged!()).toEqual([])
   expect(docks.length).toBe(n)
 })
+
+const say = (method: string, params: object) => sock!.write(JSON.stringify({ method, params }) + '\n')
+
+test("a hub's member gets no app layer from a client; the hub does, and the edit it has not taken is said till it has", async () => {
+  const me = () => client.hosts()[0]!
+  dock = { branchPrefix: 'member/' }
+  say('member', { hub: { name: 'h', connected: true } })
+  await until(() => me().member?.name)
+  const n = [docks.length, labs.length]
+  expect(await client.dockChanged!()).toEqual([])
+  expect([docks.length, labs.length]).toEqual(n as [number, number])
+
+  say('member', { hub: null })
+  say('hub', { members: ['m'] })
+  await until(() => took && docks.at(-1)?.branchPrefix === 'member/')
+  expect(me().dockWait).toBeUndefined()
+
+  lag = 200 // the hub is slow to take the next one
+  try {
+    dock = { branchPrefix: 'next/' }
+    const sent = client.dockChanged!()
+    await until(() => me().dockWait)
+    expect(await sent).toEqual([])
+    expect(me().dockWait).toBeUndefined()
+  } finally {
+    lag = 0
+  }
+
+  // refused: it still waits
+  const ok = handlers['settings.dock']!
+  handlers['settings.dock'] = () => {
+    throw new Error('busy')
+  }
+  try {
+    dock = { branchPrefix: 'third/' }
+    expect(await client.dockChanged!()).toMatchObject([{ host: 'local' }])
+    expect(me().dockWait).toBe(true)
+  } finally {
+    handlers['settings.dock'] = ok
+  }
+  expect(await client.dockChanged!()).toEqual([])
+  expect(me().dockWait).toBeUndefined()
+  // off line: an edit waits too, and goes with the connection
+  sock!.end()
+  await until(() => !me().connected)
+  dock = { branchPrefix: 'fourth/' }
+  await client.dockChanged!()
+  expect(me().dockWait).toBe(true)
+  await until(() => docks.at(-1)?.branchPrefix === 'fourth/' && !me().dockWait, 15_000)
+}, 30_000)

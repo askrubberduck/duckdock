@@ -675,9 +675,11 @@ export const PARAMS = {
       )
       .max(64),
   }),
+  'hub.drop': P({ host: hubName }),
+  'host.forget': P({}),
   // key: the hub's public key (hub.set's)
   'hub.join': P({ hub: hubName, epoch, key: hubKey }),
-  'hub.leave': P({ hub: hubName, epoch, key: hubKey }),
+  'hub.leave': P({ hub: hubName, epoch, key: hubKey, removed: z.literal(true).optional() }),
   // The hub's answer to a member's hub.ask: granted, or refused with error (kind hub, claimed or a handle's refused;
   // host: the holder). handle: a handle ask's, the one the chat holds now.
   'hub.answer': P({

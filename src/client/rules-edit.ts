@@ -1,6 +1,7 @@
 import { AGENT_TRAITS } from '../agents.ts'
+import { envOver } from '../env-over.ts'
 import { t, tn } from '../i18n/index.ts'
-import { AGENTS, REVIEW_AGENT_ROUNDS } from '../protocol.ts'
+import { AGENTS, REVIEW_AGENT_ROUNDS, secretRef } from '../protocol.ts'
 import type {
   AgentKind,
   AskReview,
@@ -218,14 +219,19 @@ export const roundsPatch = (n: number | null) => ({ permissions: { review: { age
 // The reviewer; false: off, over every host's model too; null: none here (every host's).
 export const reviewerPatch = (c: GateConfig | false | null) => ({ permissions: { review: { model: c } } })
 
+// The variables of env that name one of the missing secrets (SettingsView.repoMissing, sharedMissing): left out there.
+export const lacking = (env: Record<string, string> | undefined, missing: string[] | undefined) =>
+  Object.entries(env ?? {})
+    .filter(([, x]) => missing?.some((n) => x.includes(secretRef(n))))
+    .map(([k]) => k)
+
 // A root host's agents that would not start in bypass: on, and their CLI's rootBypass var is not "1" (the agent's env,
-// else the host's). The factory, review_request and views start bypass whatever defaultPermission says. The host's
+// else the host's, else every host's). The factory, review_request and views start bypass whatever defaultPermission says. The host's
 // own layer: hostd reads defaultPermission from it alone.
-export const rootBlocked = (h: HostSettings) =>
+export const rootBlocked = (h: HostSettings, shared?: DockSettings['env']) =>
   AGENTS.filter((a) => {
-    const v = AGENT_TRAITS[a].rootBypass,
-      ag = h.agents?.[a]
-    return !!v && !ag?.off && (ag?.env?.[v] ?? h.env?.[v]) !== '1'
+    const v = AGENT_TRAITS[a].rootBypass
+    return !!v && !h.agents?.[a]?.off && envOver({ shared, host: h, agent: a })[v] !== '1'
   })
 // The human's way out for a root host (hostform's pick). Both set the CLI's var, for hostd's own bypass agents; auto
 // also makes chats ask by default.
@@ -235,7 +241,8 @@ export const rootPatch = (a: AgentKind, how: RootFix) => ({
   ...(how === 'auto' && { defaultPermission: 'auto' as const }),
 })
 export async function fixRoot(call: Client['call'], host: string, how: RootFix) {
-  const blocked = rootBlocked((await readSettings(call, host)).host)
+  const v = await readSettings(call, host),
+    blocked = rootBlocked(v.host, v.app?.env)
   if (!blocked.length) return
   const agents = Object.fromEntries(blocked.map((a) => [a, rootPatch(a, how)]))
   await call(host, 'settings.setHost', { patch: { agents } })

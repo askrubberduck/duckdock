@@ -81,7 +81,13 @@ export function useFactorySettings({ call, client, pop, setPop }: FactorySetting
           },
           // unparseable: said (its layers locked); none here while hosts keep a copy: offered back
           dockNote:
-            file && 'error' in file ? file : takes.length ? { takes, missing: !!file && 'missing' in file } : undefined,
+            file && ('error' in file || file.copy)
+              ? 'error' in file
+                ? file
+                : { copy: true }
+              : takes.length
+                ? { takes, missing: !!file && 'missing' in file }
+                : undefined,
         })
       },
     )

@@ -184,7 +184,7 @@ export function useHostInfo(m: HostInfoModel) {
       (v) =>
         on
         && (setKeep({ host: sysHost, own: v.host.retentionDays, app: v.app?.retentionDays }),
-        setBlocked({ host: sysHost, agents: rootBlocked(v.host) }),
+        setBlocked({ host: sysHost, agents: rootBlocked(v.host, v.app?.env) }),
         put({ own: v.host.mcp ?? {}, app: v.app?.mcp ?? {}, missing: v.mcpMissing ?? {} })),
       () => {},
     )

@@ -6,12 +6,12 @@
 import { claimFor, fit, holders, holdsBack, online, place, unknownRoom, type Room } from '../../hostd/hub-policy.ts'
 import { HostError, isKind, type HubClaim, type HubLines } from '../../protocol.ts'
 import { aliasOf } from '../sshconfig.ts'
-import type { Deps, Handlers } from './index.ts'
+import type { Ctx, Deps, Handlers } from './index.ts'
 
 const TICK_MS = 1000
 const KEY = 'ssh-ed25519 AAAAmock duckdock-hub'
 
-export function createHub(cx: Deps) {
+export function createHub(cx: Deps, mods: () => Ctx) {
   const members = new Map<string, string[]>(), // by hub host
     claims = new Map<string, HubClaim[]>(),
     epochs = new Map<string, number>(),
@@ -43,33 +43,41 @@ export function createHub(cx: Deps) {
   // back (leaving).
   const last = new Map<string, Room>(),
     joined = new Set<string>(),
-    leaving = new Map<string, Set<string>>() // by hub
+    leaving = new Map<string, Set<string>>(), // by hub
+    removed = new Map<string, Set<string>>() // by hub: hub.drop's; a last one stays in members, as hostd's
+  const out = (hub: string, m: string) => !!removed.get(hub)?.has(m)
   const leaves = (hub: string) => {
     for (const m of leaving.get(hub) ?? [])
-      if (cx.hosts.some((h) => h.name === m && h.connected))
-        (cx.wire(m, 'hub.leave', { hub, epoch: epochOf(hub), key: KEY }), leaving.get(hub)!.delete(m))
+      if (cx.hosts.some((h) => h.name === m && h.connected)) {
+        const gone = removed.get(hub)?.has(m) && { removed: true as const }
+        cx.wire(m, 'hub.leave', { hub, epoch: epochOf(hub), key: KEY, ...gone })
+        leaving.get(hub)!.delete(m)
+      }
   }
   const mine = (hub: string, r: Room) => r.at > 0 && r.hub?.name === hub && r.hub.epoch === epochOf(hub)
   const rooms = (hub: string): Room[] => {
     leaves(hub)
-    const rs = (members.get(hub) ?? []).map((m) => {
-      const k = `${hub}\n${m}`,
-        on = !!cx.hosts.find((x) => x.name === m)?.connected // a member no mock host: never connects, as hostd's
-      if (!on) joined.delete(k)
-      else {
-        if (!joined.has(k) && epochOf(hub))
-          try {
-            cx.wire(m, 'hub.join', { hub, epoch: epochOf(hub), key: KEY })
-            joined.add(k)
-          } catch (e) {
-            if (!isKind(e, 'hub')) throw e
-          }
-        const room = cx.wire(m, 'factory.room', {})
-        last.set(k, { ...room, host: m, connected: true, at: Date.now(), mine: false })
-      }
-      const r = last.get(k) ?? unknownRoom(m)
-      return { ...r, connected: on, mine: mine(hub, r) }
-    })
+    const rs = (members.get(hub) ?? [])
+      .filter((m) => !out(hub, m))
+      .map((m) => {
+        const k = `${hub}\n${m}`,
+          on = !!cx.hosts.find((x) => x.name === m)?.connected // a member no mock host: never connects, as hostd's
+        if (!on) joined.delete(k)
+        else {
+          if (!joined.has(k) && epochOf(hub))
+            try {
+              cx.wire(m, 'hub.join', { hub, epoch: epochOf(hub), key: KEY })
+              joined.add(k)
+              mods().relay(hub, m)
+            } catch (e) {
+              if (!isKind(e, 'hub')) throw e
+            }
+          const room = cx.wire(m, 'factory.room', {})
+          last.set(k, { ...room, host: m, connected: true, at: Date.now(), mine: false })
+        }
+        const r = last.get(k) ?? unknownRoom(m)
+        return { ...r, connected: on, mine: mine(hub, r) }
+      })
     // hub-line's activate: every member that may have the origin joined in the epoch
     const act = activeOf(hub)
     if (epochOf(hub))
@@ -165,7 +173,11 @@ export function createHub(cx: Deps) {
   // A member's put of a tracker key (mock factory.ts): its hub's claim, as hub-line's ask; refused, thrown. placing:
   // the put of the hub's own enqueue (else a target's own put takes a moving claim: held there).
   const ask = (member: string, epoch: number, hubName: string, origin: string, key: string, placing: boolean) => {
-    if (!cx.hosts.some((h) => h.name === hubName && h.connected) || !members.get(hubName)?.includes(member))
+    if (
+      !cx.hosts.some((h) => h.name === hubName && h.connected)
+      || !members.get(hubName)?.includes(member)
+      || out(hubName, member)
+    )
       throw new HostError('hub', `this host's hub ${hubName} is not connected: ${key} waits for it`)
     if (!epochOf(hubName) || epoch !== epochOf(hubName))
       throw new HostError('hub', `the hub's epoch is ${epochOf(hubName)}, not ${epoch}`)
@@ -201,12 +213,31 @@ export function createHub(cx: Deps) {
       }
       // hostd's: each dropped one leaves now, on line, else once it is back
       const out = leaving.get(hub) ?? (leaving.set(hub, new Set()), leaving.get(hub)!)
-      for (const m of names) out.delete(m)
+      for (const m of names) (out.delete(m), removed.get(hub)?.delete(m))
       for (const m of members.get(hub) ?? [])
         if (!names.includes(m)) (out.add(m), last.delete(`${hub}\n${m}`), joined.delete(`${hub}\n${m}`))
       members.set(hub, names)
       rooms(hub)
       return { key: names.length ? KEY : '' }
+    },
+    'hub.drop': (hub, p) => {
+      const ms = members.get(hub) ?? []
+      if (!ms.includes(p.host) || out(hub, p.host)) return {}
+      ;(leaving.get(hub) ?? leaving.set(hub, new Set()).get(hub)!).add(p.host)
+      ;(removed.get(hub) ?? removed.set(hub, new Set()).get(hub)!).add(p.host)
+      const rest = ms.filter((m) => !out(hub, m))
+      if (rest.length) members.set(hub, rest)
+      last.delete(`${hub}\n${p.host}`)
+      joined.delete(`${hub}\n${p.host}`)
+      // hub-line's letGo
+      for (const c of claimsOf(hub)) {
+        const hs = c.hosts.filter((h) => h !== p.host)
+        if (c.state === 'conflict')
+          setClaim(hub, { ...c, ...(hs.length === 1 ? { state: 'held', host: hs[0]!, hosts: [] } : { hosts: hs }) })
+        else if (c.state === 'held' && c.host === p.host) setClaim(hub, { origin: c.origin, key: c.key, state: 'free' })
+      }
+      leaves(hub)
+      return {}
     },
     'hub.enqueue': (hub, p) => {
       const key = p.key.toUpperCase(),
@@ -255,5 +286,8 @@ export function createHub(cx: Deps) {
       }
     },
   } satisfies Partial<Handlers>
-  return { api, tick, ask, drop }
+  const hubMembers = (hub: string) => members.get(hub) ?? []
+  const joinedTo = (hub: string) =>
+    hubMembers(hub).filter((m) => joined.has(`${hub}\n${m}`) && cx.hosts.find((h) => h.name === m)?.connected)
+  return { api, tick, ask, drop, hubMembers, joinedTo }
 }

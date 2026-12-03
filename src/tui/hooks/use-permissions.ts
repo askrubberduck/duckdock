@@ -42,6 +42,7 @@ export function usePermissions({
   const loadAll = async () => {
     const d = dockRead()
     if (!('dock' in d)) return setAll({ locked: t('settings.dockBad', d) })
+    if (d.copy) return setAll({ locked: t('settings.dockCopy') })
     const keeps = await dockKeeps(call, hosts)
     setAll(keeps.length ? { locked: t('settings.dockNone', { host: keeps.join(', ') }) } : dockRulesOf(d.dock))
   }

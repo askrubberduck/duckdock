@@ -1,4 +1,5 @@
 import { AGENT_TRAITS } from '../agents.ts'
+import { envOver } from '../env-over.ts'
 import { t } from '../i18n/index.ts'
 import { nativeCmd, withDir } from '../native-cmd.ts'
 import {
@@ -82,7 +83,7 @@ export function mcpLoginArgv(
 // `env VAR=home`, the agent's home-dir override from the host's settings, or nothing.
 function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
   const v = AGENT_TRAITS[a].homeEnv,
-    home = { ...s?.env, ...s?.agents?.[a]?.env }[v]
+    home = envOver({ host: s ?? {}, agent: a })[v]
   return home && !home.includes('${secret:') ? ['env', `${v}=${home}`] : []
 }
 

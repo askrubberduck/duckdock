@@ -1365,6 +1365,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       s.asking = { ...asking, project: s.workspace.projectId, key: fItems.at(-1)!.key }
       s.owes = true
     },
+    // As hostd's letGo: the mock's projects are each on one host.
+    letGo: (host: string, to: string) => {
+      const ps = cx.hosts.find((h) => h.name === host)?.projects ?? []
+      for (const i of fItems)
+        if (ps.some((p) => p.id === i.project) && SYNCED.includes(i.state) && !i.workspace)
+          fMove(i, 'dropped', because('moved', { to }))
+    },
     answered: (session: string, ask: string) => {
       for (const i of fItems) if (i.session === session && i.ask?.id === ask) i.ask = null
     },

@@ -18,5 +18,7 @@ test('a root host blocks claude until IS_SANDBOX=1, which both fixes write; auto
   expect(rootBlocked({ agents: { claude: rootPatch('claude', 'auto') } })).toEqual([])
   expect(rootBlocked({ agents: { claude: rootPatch('claude', 'bypass') } })).toEqual([])
   expect(rootBlocked({ env: { IS_SANDBOX: '1' } })).toEqual([])
+  expect(rootBlocked({}, { IS_SANDBOX: '1' })).toEqual([]) // every host's
+  expect(rootBlocked({ env: { IS_SANDBOX: '0' } }, { IS_SANDBOX: '1' })).toEqual(['claude'])
   expect(rootBlocked({ agents: { claude: { off: true } } })).toEqual([])
 })

@@ -12,7 +12,7 @@ import { hostForward, hostUnforward } from '../client/forward.ts'
 import { endLogins, loginLog } from '../client/held.ts'
 import { hostLogin, type Relay } from '../client/hostlogin.ts'
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
-import { checkMembers, hubIn, membersOf, moveHub } from '../client/hub.ts'
+import { checkMembers, hubIn, membersOf, moveHub, removeHost } from '../client/hub.ts'
 import { upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
 import { kitSyncClient } from '../client/kit-sync.ts'
@@ -21,10 +21,10 @@ import { copyChat, moveWorkspace } from '../client/move.ts'
 import {
   DOCK,
   dockRead,
-  hostNames,
   PREFS,
   readDock,
   patchDock,
+  followHosts,
   readOff,
   readTrackers,
   setHostOn,
@@ -157,6 +157,7 @@ export async function main() {
         msg.labs,
         msg.off,
         msg.groupSteps,
+        msg.dockCopy,
         update,
       ),
     }
@@ -168,15 +169,8 @@ export async function main() {
     sent = s
   }
   const checkUpdate = pollSelfUpdate(life.every, (u) => ((update = u), sendLoadout()))
-  // A CLI's host on or off (hosts.ts main) reaches this client too; local off, the CLI stopped it already.
-  const syncHosts = () => {
-    if (process.env.DUCKDOCK_MOCK) return // its hosts are made up: none in the hosts file
-    const want = hostNames(),
-      have = client.hosts().map((h) => h.name)
-    for (const h of want) if (!have.includes(h)) void client.addHost(h)
-    for (const h of have) if (!want.includes(h)) void client.removeHost(h)
-  }
-  life.add(watchLoadout(() => (sendLoadout(), syncHosts())))
+  life.add(followHosts(client))
+  life.add(watchLoadout(() => sendLoadout()))
   life.add(watchLoadout(() => (send({ type: 'dock', ...dockRead() }), sendLoadout()), DOCK)) // the settings forms read it (dock.get)
   const archive = archiveRunner({
     client,
@@ -372,9 +366,11 @@ export async function main() {
       case 'host.rm':
         alias(m.alias)
         return byAlias(m.alias, async () => {
-          if (!process.env.DUCKDOCK_MOCK) await removeAlias(m.alias)
-          await sshOps.unset(m.alias)
-          await client.removeHost(m.alias)
+          if (!process.env.DUCKDOCK_MOCK && !readHosts().includes(m.alias)) await removeAlias(m.alias) // throws
+          await removeHost(client, m.alias, async () => {
+            if (!process.env.DUCKDOCK_MOCK) await removeAlias(m.alias)
+            await sshOps.unset(m.alias)
+          })
           return {}
         })
       case 'host.enable': {

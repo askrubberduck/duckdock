@@ -7,7 +7,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeF
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { PREFS, readRemote, writePrefs } from '../client/prefs.ts'
+import { PREFS, dockCopied, dockCopyMark, readRemote, writePrefs } from '../client/prefs.ts'
 import { self } from '../hostd/bridge.ts'
 import { VERSION } from '../protocol.ts'
 import { createTickets, type Trackers } from '../tickets.ts'
@@ -192,7 +192,7 @@ export function issue(name: string): Issued {
 
 // What a panel takes to another machine (panel.ts): remote.db and its node's state (base64; "": none) always; to a host
 // also the client's prefs, its hosts (but that one), duckdock's ssh_config (each host's block, its hostd's path) and
-// trackers.json, so the panel there reaches what this one did. vapid: its push key (push.ts), so subscriptions hold.
+// trackers.json and dock.json, so the panel there reaches what this one did. vapid: its push key (push.ts), so subscriptions hold.
 export type Bundle = {
   devices: string
   node: string
@@ -201,6 +201,7 @@ export type Bundle = {
   hosts?: string[]
   ssh?: string
   trackers?: string
+  dock?: string
 }
 const put = (file: string, data: string | Uint8Array, mode = 0o600) => {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
@@ -222,7 +223,16 @@ export function exportPanel(dir = dirname(PREFS)): Pick<Bundle, 'devices' | 'nod
 }
 // What take replaces, copied first to take-undo/ (its manifest written last: none, nothing taken yet); untake puts it
 // back after a failed move (each file as it was, absent ones removed), kept drops it once the move holds.
-const TAKES = ['remote.db', 'tsnode', 'trackers.json', 'hosts', 'ssh_config', 'prefs.json']
+const TAKES = [
+  'remote.db',
+  'tsnode',
+  'trackers.json',
+  'hosts',
+  'ssh_config',
+  'prefs.json',
+  'dock.json',
+  'dock.json.copy',
+]
 const undoDir = (dir: string) => join(dir, 'take-undo')
 export function untake(dir = dirname(PREFS)) {
   const u = undoDir(dir)
@@ -256,6 +266,12 @@ export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<Remo
   if (b.trackers !== undefined) put(join(dir, 'trackers.json'), b.trackers)
   if (b.hosts) put(join(dir, 'hosts'), b.hosts.map((h) => `${h}\n`).join(''), 0o644)
   if (b.ssh !== undefined) put(join(dir, 'ssh_config'), b.ssh)
+  // A computer's own dock.json stays, and stays its to send (a panel's copy is never sent: prefs.ts dockToSend).
+  const dock = join(dir, 'dock.json')
+  if (b.dock !== undefined && (!existsSync(dock) || dockCopied(dock))) {
+    put(dockCopyMark(dock), '') // first: a client here sends what it sees
+    put(dock, b.dock)
+  }
   if (b.prefs) writePrefs(b.prefs, join(dir, 'prefs.json'))
   return on ? setRemote(true) : Promise.resolve(remoteStatus())
 }

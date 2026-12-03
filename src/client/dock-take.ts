@@ -3,7 +3,7 @@
 import type { DockSettings } from '../protocol.ts'
 import type { DockRead } from './prefs.ts'
 
-export const dockNone = (f: DockRead | undefined) => !!f && 'dock' in f && !Object.keys(f.dock).length
+export const dockNone = (f: DockRead | undefined) => !!f && 'dock' in f && !f.copy && !Object.keys(f.dock).length
 // One entry per distinct copy, with the hosts that keep it (in the order given); none once the file has settings or
 // does not parse. Several: the hosts' copies differ, the human picks one.
 // ponytail: copies compared as JSON text; hostd stores what one client sent, so key order matches.

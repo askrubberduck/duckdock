@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { runFile } from '../hostd/proc.ts'
-import { HostError } from '../protocol.ts'
-import { ADD_KEY, moveHub } from './hub.ts'
+import { HostError, isKind } from '../protocol.ts'
+import { ADD_KEY, forgetHost, moveHub, removeHost } from './hub.ts'
 
 let home = ''
 afterEach(() => rm(home, { recursive: true, force: true }))
@@ -74,4 +74,47 @@ test('moveHub: no host that can be a member: refused before anything moves', asy
   const none = async (ms: string[]) => ms.map((name) => ({ name, ok: false as const, why: 'no key' }))
   await expect(moveHub(call, [{ name: 'a' }, { name: 'b' }], 'a', false, none)).rejects.toThrow('b: no key')
   expect(calls).toEqual([])
+})
+
+test('forgetHost: the hub lets it go, then it erases; off line only the hub is asked; one that answers and does not erase throws', async () => {
+  const calls: string[] = []
+  let fail: Error | undefined
+  const call = (async (h: string, m: string) => {
+    calls.push(`${h} ${m}`)
+    if (m === 'host.forget' && fail) throw fail
+    return {}
+  }) as unknown as Parameters<typeof forgetHost>[0]
+  const hosts = (connected: boolean) => [
+    { name: 'hub', connected: true, hub: ['a', 'b'] },
+    { name: 'a', connected },
+    { name: 'b', connected: true },
+  ]
+  expect(await forgetHost(call, hosts(false), 'a')).toBe(false)
+  expect(calls.splice(0)).toEqual(['hub hub.drop'])
+  expect(await forgetHost(call, hosts(true), 'a')).toBe(true)
+  expect(calls).toEqual(['hub hub.drop', 'a host.forget'])
+  fail = new HostError('disconnected', 'gone')
+  expect(await forgetHost(call, hosts(true), 'a')).toBe(false) // off line meanwhile: removed as one off line
+  fail = new Error('secrets-shared.json is held')
+  await expect(forgetHost(call, hosts(true), 'a')).rejects.toThrow('may still be there')
+})
+
+test('removeHost: a hub with members that answers is refused before anything; a silent one goes; a member erases while it is still listed', async () => {
+  const done: string[] = []
+  const at = (connected: boolean) => ({
+    hosts: () => [
+      { name: 'hub', connected, hub: ['a'] },
+      { name: 'a', connected: true },
+    ],
+    call: async (h: string, m: string) => (done.push(`${h} ${m}`), {}),
+    removeHost: async (h: string) => void done.push(`disconnect ${h}`),
+  })
+  const rm = (connected: boolean, name: string) =>
+    removeHost(at(connected) as never, name, async () => done.push(`unlist ${name}`))
+  expect(isKind(await rm(true, 'hub').catch((e: Error) => e), 'refused')).toBe(true)
+  expect(done).toEqual([])
+  await rm(false, 'hub')
+  expect(done.splice(0)).toEqual(['unlist hub', 'disconnect hub'])
+  await rm(true, 'a')
+  expect(done).toEqual(['hub hub.drop', 'a host.forget', 'unlist a', 'disconnect a'])
 })

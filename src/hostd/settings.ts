@@ -23,6 +23,7 @@ import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import type { z } from 'zod'
 
 import { AGENT_TRAITS } from '../agents.ts'
+import { envOver } from '../env-over.ts'
 import { SECRET_NAME, vaultSecrets } from '../kit-schema.ts'
 import { sessionOpts } from '../params-schema.ts'
 import {
@@ -373,8 +374,8 @@ export const originMoved = (was: string | null, now: string | null) => {
   const k = (o: string | null) => (o && originKey(o)) || null
   return !was || k(was) === k(now) ? null : { was, now }
 }
-// The repo layer's env as a host runs it: an entry naming a secret has() lacks is left out, so its chats still start;
-// missing: those secrets (SettingsView.repoMissing), hostd's and the mock's.
+// The repo layer's or the shared (dock.env) env as a host runs it: an entry naming a secret has() lacks is left out, so its chats still start;
+// missing: those secrets (SettingsView.repoMissing, sharedMissing), hostd's and the mock's.
 export const repoEnv = (env: Record<string, string> = {}, has: (secret: string) => boolean) => {
   const missing = new Set<string>()
   const kept = Object.entries(env).filter(([, v]) => {
@@ -511,17 +512,19 @@ export const layersFrom = (
   return from
 }
 
-// By server, the secrets its env over the host's (as mcpEnv spreads them) names (${secret:…}) that has() lacks:
+// By server, the secrets its env over base (what mcpEnv puts it over) names (${secret:…}) that has() lacks:
 // SettingsView.mcpMissing, hostd's and the mock's.
 export const mcpMissing = (
   servers: NonNullable<HostSettings['mcp']>,
   has: (secret: string) => boolean,
-  hostEnv: Record<string, string> = {},
+  base: Record<string, string> = {},
 ) => {
   const missing: Record<string, string[]> = {}
   for (const [name, d] of Object.entries(servers)) {
     const names = new Set(
-      Object.values({ ...hostEnv, ...d.env }).flatMap((v) => [...v.matchAll(SECRET_REF)].map((x) => x[1]!)),
+      Object.values(envOver({ shared: base, own: d.env })).flatMap((v) =>
+        [...v.matchAll(SECRET_REF)].map((x) => x[1]!),
+      ),
     )
     const lack = [...names].filter((n) => !has(n))
     if (lack.length) missing[name] = lack
@@ -678,6 +681,14 @@ export function secretStore(home: string, file = 'secrets.json') {
       })
       return moved
     },
+    // The file itself gone, whatever it holds. The names it held.
+    wipe(): string[] {
+      const had = Object.keys(this.values())
+      withLockSync(`${path}.lock`, 5000, `${path} is held by another write; try again`, () =>
+        rmSync(path, { force: true }),
+      )
+      return had
+    },
     list: () => Object.entries(read()).map(([name, s]) => ({ name, updatedAt: s.updatedAt })),
     // Each secret's sha256, by name.
     hashes: () => Object.fromEntries(Object.entries(read()).map(([n, x]) => [n, sha256Hex(x.value)])),
@@ -728,6 +739,7 @@ export function secretLayers(home: string) {
       return own.delete(p)
     },
     share: shared.replace,
+    unshare: () => shared.wipe(),
     hashes: shared.hashes,
     isOwn: (n: string) => Object.hasOwn(own.values(), n),
     list: (): Result<'secret.list'> => {
@@ -921,6 +933,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     return {
       app: a,
       host: host(),
+      shared: repoEnv(a.env, (n) => Object.hasOwn(have, n)),
       stored,
       repo: run ? { ...stored, ...(stored!.env && { env: run.env }) } : undefined,
       repoMissing: run?.missing ?? [],
@@ -1061,7 +1074,15 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const used: Record<string, string> = {}
     return {
       env: secrets.resolve(
-        { ...l.host.env, ...ag.env, ...l.repo?.env, ...l.gated?.env, ...l.local.env, ...s.env },
+        envOver({
+          shared: l.shared.env,
+          host: l.host,
+          agent: a,
+          repo: l.repo?.env,
+          file: l.gated?.env,
+          local: l.local.env,
+          own: s.env,
+        }),
         used,
       ),
       binary: ag.binary,
@@ -1102,6 +1123,13 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       .filter((k) => t[k] && !v[TRACKER_SECRETS[k]])
       .map((k) => `${k} is set up, but this host has no ${TRACKER_SECRETS[k]}: its tickets are off here`)
   }
+  // dock.env as it runs on this host.
+  const shared = () => {
+    const have = secrets.values()
+    return repoEnv(app().env, (n) => Object.hasOwn(have, n))
+  }
+  // The env of what no project owns: the shared variables under the host's.
+  const baseEnv = () => envOver({ shared: shared().env, host: host() })
   // The MCP servers this host runs for its chats (mcp-run.ts): the kits' under the app's under the host's, by name, the
   // upper winning whole; missing (mcpMissing) are not run.
   const mcp = () => {
@@ -1111,7 +1139,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         ...host().mcp,
       },
       have = secrets.values()
-    return { all, missing: mcpMissing(all, (n) => Object.hasOwn(have, n), host().env) }
+    return { all, missing: mcpMissing(all, (n) => Object.hasOwn(have, n), baseEnv()) }
   }
   // A project's settings error as it leaves hostd (a park's reason, a notice, the log): redacted, and the project's own
   // path made relative, as a file name.
@@ -1156,6 +1184,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       if (moved.length) wrote()
       return moved
     },
+    // host.forget: the shared layer's file gone, the host's own secrets as they are. The names that changed.
+    secretUnshare: () => {
+      const gone = secrets.unshare()
+      if (gone.length) wrote()
+      return gone
+    },
     secretList: secrets.list,
     secretValue: secrets.value, // host-side callers' own (the factory watch's key); never sent
     secretValues: () => secrets.values(), // by name, the one that acts; never sent
@@ -1173,9 +1207,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
 
     get(p: Params<'settings.get'>): SettingsView {
       if (p.project === undefined) {
-        const warning = [gone.get('host'), secrets.error(), ...trackerGaps()].filter(Boolean).join('; ')
         const [a, h] = [app(), host()],
-          { missing } = mcp()
+          { missing } = mcp(),
+          run = shared()
+        const warning = [gone.get('host'), secrets.error(), ...trackerGaps()].filter(Boolean).join('; ')
         // a kit's server the app's or the host's of its name does not stand in for
         const fromKits = Object.fromEntries(
           Object.entries(kits.mcp()).filter(([n]) => !Object.hasOwn(a.mcp ?? {}, n) && !Object.hasOwn(h.mcp ?? {}, n)),
@@ -1183,9 +1218,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         return {
           app: a,
           host: h,
-          effective: effective(h, null, undefined, a),
+          effective: effective(h, null, undefined, { ...a, ...(a.env && { env: run.env }) }),
           source: null,
           from: layersFrom(h, null, undefined, a),
+          ...(run.missing.length && { sharedMissing: run.missing }),
           ...(Object.keys(missing).length && { mcpMissing: missing }),
           ...(Object.keys(fromKits).length && { kitMcp: fromKits }),
           ...(warning && { warning }),
@@ -1201,8 +1237,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         ...(l.moved && { originChanged: l.moved }),
         ...(db.settings(`repo:${p.project}`).on && { useRepo: true }),
         ...(l.repoMissing.length && { repoMissing: l.repoMissing }),
+        ...(l.shared.missing.length && { sharedMissing: l.shared.missing }),
         local: l.local,
-        effective: effective(l.host, l.gated, l.local, l.app, l.repo),
+        effective: effective(l.host, l.gated, l.local, { ...l.app, ...(l.app.env && { env: l.shared.env }) }, l.repo),
         under: underOf(l.host, l.gated, l.app, l.repo),
         source: l.file.source,
         trust: l.trust,
@@ -1224,6 +1261,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       if (p.board && !was) board.on()
       if (p.board !== was) board.moved()
       return {}
+    },
+    // What a hub's members get from it: each as a client sent it here, absent when none did.
+    copy: () => {
+      const { board = false, artifacts = false, tasks = false } = db.settings('labs')
+      return {
+        ...(db.hasSettings('labs') && { labs: { board, artifacts, tasks } }),
+        ...(db.hasSettings('dock') && { dock: app() }),
+      }
     },
     // The client's whole dock.json; parsed at the RPC's door (params-schema.ts), a repo's as a local layer is.
     setDock(p: Params<'settings.dock'>) {
@@ -1397,7 +1442,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const h = host()
       const used: Record<string, string> = {}
       return {
-        env: secrets.resolve({ ...h.env, ...h.agents?.[a]?.env }, used),
+        env: secrets.resolve(envOver({ shared: shared().env, host: h, agent: a }), used),
         binary: h.agents?.[a]?.binary,
         secrets: used,
         trusted: false,
@@ -1426,25 +1471,34 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       }
     },
     mcp,
-    // A project MCP server's env (HostSettings.mcp) over the host layer, secrets resolved (mcp-run.ts); secrets: the
+    baseEnv,
+    // dock.env as it runs on this host, its secrets not resolved (hostd/remote.ts, host.status)
+    sharedEnv: () => shared().env,
+    // A project MCP server's env (HostSettings.mcp) over the shared and host layers, secrets resolved (mcp-run.ts); secrets: the
     // values, for masking them in what it answers.
     mcpEnv(e: Record<string, string>) {
       const used: Record<string, string> = {}
-      return { env: secrets.resolve({ ...host().env, ...e }, used), secrets: used }
+      return { env: secrets.resolve(envOver({ shared: shared().env, host: host(), own: e }), used), secrets: used }
     },
-    // The host env layer, secrets resolved: what host-side tools (gh) run with. secrets: for redacting their output.
+    // The shared and host env layers, secrets resolved: what host-side tools (gh) run with. secrets: for redacting their output.
     hostEnv() {
       const used: Record<string, string> = {}
-      return { env: secrets.resolve({ ...host().env }, used), secrets: used }
+      return { env: secrets.resolve(baseEnv(), used), secrets: used }
     },
     // Project scripts: the commands come from the gated settings (effective), the env from the same
     // layers as an agent's minus agent/session ones. Secrets resolve here: they can only come from the
-    // host, repo and local layers (checkProject refuses them in the project file), which the user wrote, and the
+    // shared, host, repo and local layers (checkProject refuses them in the project file), which the user wrote, and the
     // command is repo content the user approved (or trusted) and chose to run.
     // withSecrets false (setup/teardown, which run unasked): entries using a secret are left out.
     scriptEnv(projectId: ProjectId, withSecrets: boolean) {
       const l = strict(projectId)
-      const all = { ...l.host.env, ...l.repo?.env, ...l.gated?.env, ...l.local.env }
+      const all = envOver({
+        shared: l.shared.env,
+        host: l.host,
+        repo: l.repo?.env,
+        file: l.gated?.env,
+        local: l.local.env,
+      })
       if (!withSecrets)
         return { env: Object.fromEntries(Object.entries(all).filter(([, v]) => !usesSecret(v))), secrets: {} }
       const used: Record<string, string> = {}

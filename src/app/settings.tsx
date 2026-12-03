@@ -13,7 +13,7 @@ import { kitSource } from '../client/kit-look.ts'
 import { fmtTime, hostLook } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
-import { key, notify, state, notifyError } from '../client/store.ts'
+import { dockWaits, key, notify, state, notifyError } from '../client/store.ts'
 import { tasksUnder } from '../client/tasks.ts'
 import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
@@ -489,6 +489,7 @@ export function Settings({
     || ((page.k === 'artifacts' || page.k === 'board') && lab(page.k))
     || APP_ROWS.includes(page.k)
   const bad = !!file && 'error' in file
+  const locked = bad || (!!file && 'copy' in file) // a moved panel's copy: shown, not edited
   const layer = file && 'dock' in file ? file.dock : bad ? {} : undefined
   const hostPage = page.k === 'repo' || page.k === 'host' || perHost
   const gone =
@@ -796,7 +797,7 @@ export function Settings({
             ))}
             {rmOff && (
               <ConfirmDialog
-                text={t('confirm.removeHost', { name: rmOff })}
+                text={t('confirm.removeHostOff', { name: rmOff })}
                 act={() => client.removeHost(rmOff).catch(notifyError)}
                 close={() => setRmOff(null)}
               />
@@ -891,6 +892,9 @@ export function Settings({
                 take={dockFile.take}
               />
             )}
+            {onFile && dockWaits() && (
+              <div className="banner warn">{t('settings.dockWaits', { hub: dockWaits()! })}</div>
+            )}
             {hostPage && h && !h.connected && !HOST_ROWS.includes(page.k) && page.k !== 'agents' && (
               <div className="banner warn">
                 <span className="grow">
@@ -946,7 +950,7 @@ export function Settings({
               <ArtifactsPage
                 dock={layer}
                 save={isRemote ? undefined : saveDock}
-                bad={bad}
+                bad={locked}
               >
                 {overrides('artifacts')}
               </ArtifactsPage>
@@ -974,7 +978,7 @@ export function Settings({
             {page.k === 'archive' && file && (
               <fieldset
                 className="host-page"
-                disabled={bad}
+                disabled={locked}
               >
                 <ArchivePage
                   client={client}
@@ -1006,7 +1010,7 @@ export function Settings({
                 own={layer.tasks}
                 under={tasksUnder([])}
                 write={saveDock}
-                off={bad}
+                off={locked}
               />
             )}
             {hostPage
@@ -1047,7 +1051,7 @@ export function Settings({
                           client={client}
                           h={h!}
                           dock={layer}
-                          saveDock={isRemote ? undefined : saveDock}
+                          saveDock={isRemote || locked ? undefined : saveDock}
                         />
                       ) : (
                         <OverviewTab
@@ -1090,7 +1094,7 @@ export function Settings({
                     openFile={openFile}
                     fileItems={fileItems}
                     dock={layer}
-                    dockBad={bad}
+                    dockBad={locked}
                     saveDock={saveDock}
                     guard={guard}
                   />
@@ -1101,7 +1105,7 @@ export function Settings({
                   {APP_ROWS.includes(page.k) && !isRemote && (
                     <fieldset
                       className="host-page"
-                      disabled={bad}
+                      disabled={locked}
                     >
                       <Sec
                         id="all"
@@ -1187,7 +1191,7 @@ export function Settings({
               ) : (
                 <fieldset
                   className="host-page"
-                  disabled={page.k !== 'repo' && (!h!.connected || (!!appLayer && bad))} // a project's page disables its own
+                  disabled={page.k !== 'repo' && (!h!.connected || (!!appLayer && locked))} // a project's page disables its own
                   key={host}
                 >
                   {page.k !== 'factory' && page.k !== 'repo' && (
@@ -1220,7 +1224,7 @@ export function Settings({
                       toChats={() => go({ ...page, sub: 'chats' })}
                       dock={isRemote ? undefined : saveDock}
                       layer={layer}
-                      locked={bad}
+                      locked={locked}
                     />
                   )}
                 </fieldset>

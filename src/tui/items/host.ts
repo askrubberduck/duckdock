@@ -85,7 +85,11 @@ function hubItems(
     const mark = (m: { connected: boolean; error?: string }) => (m.connected ? '●' : m.error ? '✕' : '○')
     const since = mcp?.host === host && mcp.since ? ` · ${t('tui.hub.since', { at: fmtTime(mcp.since) })}` : ''
     const left = t('tui.hub.this', { members: ms.map((m) => `${m.name} ${mark(m)}`).join(' ') }) + since
-    return [two(left, `⏎ ${t('tui.hub.stop')}`, `${left} · ${t('tui.hub.stop')}?`, () => run(setHub(null)))]
+    const wait = { left: t('settings.dockWaits', { hub: host }), right: '', fg: C.warn, keep: true }
+    return [
+      ...(me.dockWait ? [wait] : []),
+      two(left, `⏎ ${t('tui.hub.stop')}`, `${left} · ${t('tui.hub.stop')}?`, () => run(setHub(null))),
+    ]
   }
   const hub = hubOf(host)
   if (hub) return [{ left: t('tui.hub.member', { hub }), right: '', keep: true }]

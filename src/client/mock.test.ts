@@ -237,6 +237,42 @@ test("the mock's hub.set: a dropped member off line gets its hub.leave once it i
   expect((await c.call('server-1', 'factory.room', {})).hub).toBeNull()
 })
 
+test("the mock's shared settings follow hostd's: a member's come from its hub alone, an edit waits for a hub off line, a removed host loses the shared secrets", async () => {
+  let d: DockSettings = { branchPrefix: 'one/' }
+  const c = createMockClient(() => d)
+  const prefix = async (h: string) => (await c.call(h, 'settings.get', {})).app?.branchPrefix
+  const refused = async (p: Promise<unknown>) => isKind(await p.catch((e: Error) => e), 'hub')
+  await c.call('server-1', 'vault.secrets', { values: { TOK: 'x' } })
+  await c.call('local', 'settings.dock', { dock: { branchPrefix: 'hub/' } })
+  await c.call('local', 'hub.set', { members: [m('server-1'), m('gone')], epoch: 1 })
+  await c.call('local', 'hub.lines', {})
+  expect(await prefix('server-1')).toBe('hub/') // at its join, no push of the client's
+  expect(await refused(c.call('server-1', 'settings.dock', { dock: {} }))).toBe(true)
+  expect(await refused(c.call('server-1', 'settings.labs', { board: false, artifacts: false, tasks: false }))).toBe(
+    true,
+  )
+  d = { branchPrefix: 'two/' }
+  expect(await c.dockChanged!()).toEqual([])
+  expect(await prefix('server-1')).toBe('two/')
+
+  const hub = c.db().find((h) => h.name === 'local')!
+  const waits = () => c.hosts().find((h) => h.name === 'local')!.dockWait
+  hub.connected = false
+  d = { branchPrefix: 'three/' }
+  await c.dockChanged!()
+  expect(waits()).toBe(true)
+  hub.connected = true
+  await c.dockChanged!()
+  expect([waits(), await prefix('server-1')]).toEqual([undefined, 'three/'])
+
+  await c.call('local', 'hub.drop', { host: 'server-1' })
+  await c.call('server-1', 'host.forget', {})
+  expect((await c.call('server-1', 'secret.list', {})).filter((x) => x.from === 'vault')).toEqual([])
+  expect(await c.call('local', 'hub.drop', { host: 'gone' })).toEqual({}) // the last member: a hub still
+  expect((await c.call('local', 'hub.lines', {})).rooms).toEqual([])
+  expect(await refused(c.call('server-1', 'settings.dock', { dock: {} }))).toBe(false) // in no hub: the client's
+})
+
 test("the mock's board refuses an unknown project, as hostd does", async () => {
   const c = createMockClient()
   const h = c.hosts().find((h) => h.connected && h.projects.length)!

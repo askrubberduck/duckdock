@@ -7,6 +7,7 @@ import { endLogins } from '../client/held.ts'
 import { kitSyncClient } from '../client/kit-sync.ts'
 import {
   DOCK,
+  followHosts,
   hostNames,
   readDock,
   readTrackers,
@@ -14,6 +15,7 @@ import {
   watchLoadout,
   TRACKERS,
   lastFile,
+  dockToSend,
 } from '../client/prefs.ts'
 import { openState } from '../client/state.ts'
 import { changed, subscribe, connect, notify, flushSeen } from '../client/store.ts'
@@ -53,20 +55,21 @@ let client: Client, tickets: Tickets
 if (process.env.DUCKDOCK_MOCK) {
   const mock = await import('../client/mock.ts')
   mock.mockLimits.speed = Number(process.env.DUCKDOCK_MOCK_SPEED) || 1
-  ;[client, tickets] = [mock.createMockClient(() => readDock()), mock.mockTickets()]
+  ;[client, tickets] = [mock.createMockClient(() => dockToSend()), mock.mockTickets()]
 } else {
   client = (await import('../client/conn.ts')).createClient(
     hostNames(),
     { read: () => readTrackers(), known: trackersKnown },
     undefined,
     undefined,
-    () => readDock(),
+    () => dockToSend(),
   )
   tickets = createTickets(() => readTrackers())
   const repos = () => setTicketRepos(readTrackers().repos ?? {}) // the keys that link (client/ticket-links.ts)
   repos()
   watchLoadout(() => (tickets.clear(), repos(), client.trackersChanged?.()), TRACKERS) // as serve: the hosts follow trackers.json
   watchLoadout(() => void client.dockChanged?.(), DOCK) // and dock.json
+  followHosts(client) // and the hosts file
   watchLoadout(() => void client.dockChanged?.()) // and prefs.json: the Labs (settings.labs) go with it
 }
 // /archive: this client pulls the hosts too (serve may as well: a lock per host dir).

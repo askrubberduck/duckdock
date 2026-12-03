@@ -334,12 +334,13 @@ export function LabRow({ lab }: { lab: 'board' | 'artifacts' }) {
     <Row
       id={lab}
       title={t(`labs.${lab}`)}
-      desc={t(`labs.${lab}.note`)}
+      desc={t(hostBrowsing().dockCopy ? 'settings.dockCopy' : `labs.${lab}.note`)}
     >
       <Switch
         name={lab}
         aria-label={t(`labs.${lab}`)}
         checked={on.includes(lab)}
+        disabled={hostBrowsing().dockCopy}
         onChange={(e) => setLinks({ labs: e.target.checked ? [...on, lab] : on.filter((x) => x !== lab) })}
       />
     </Row>

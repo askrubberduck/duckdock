@@ -1,5 +1,6 @@
 // Real Client: one NDJSON connection per host (local socket, or ssh running `hostd --bridge`).
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -36,7 +37,8 @@ import { loginLog } from './held.ts'
 import { applyRow } from './host-rows.ts'
 import { interactiveLogin } from './hostlogin.ts'
 import { blocks, remoteBin } from './hosts.ts'
-import { readLabs, readOff } from './prefs.ts'
+import { sharedLabs } from './labs.ts'
+import { readHubTook, readLabs, readOff, writeHubTook } from './prefs.ts'
 import { routeOf } from './route.ts'
 import { DEFAULT_BIN, extra } from './sshconfig.ts'
 import { hostTerm } from './terms.ts'
@@ -57,6 +59,7 @@ interface Transport {
 export type Via = {
   config: string
   ask?: (host: string, p: Notifications['hub.ask']) => Params<'hub.answer'>
+  out?: (host: string) => boolean // let go: nothing is answered, offered or taken there
   post?: (host: string, p: Notifications['hub.post']) => void // a member's feed post to relay (hostd/hub-feed.ts)
   mcp?: {
     servers(): { name: string; repos: string[] }[]
@@ -195,7 +198,7 @@ const latest = (run: () => Promise<void>) => {
 
 // trackers: the client's trackers.json (prefs.ts readTrackers), read at each use, for the hosts' agents (tickets.ts
 // AgentsMode); without it, hosts are left as they are. dock: the client's dock.json (prefs.ts readDock), the app layer
-// every host gets (settings.dock), undefined when unreadable (none sent then); without it, none is sent. fetch: tests'. log: where serve --remote traces the link to each
+// every host but a hub's members gets (settings.dock; the hub sends them its copy), undefined when unreadable (none sent then), null for a moved panel's copy (nor the Labs); without it, none is sent. fetch: tests'. log: where serve --remote traces the link to each
 // hostd (its phone once showed removed chats and no new events until it restarted; cause not found yet). via: the
 // hub's hosts (Via).
 export function createClient(
@@ -204,7 +207,8 @@ export function createClient(
   trackers?: { read: (strict?: boolean) => Trackers; known?: () => boolean; fetch?: typeof fetch },
   log?: (s: string) => void,
   via?: Via,
-  dock?: () => DockSettings | undefined,
+  dock?: () => DockSettings | undefined | null,
+  hubTook = { read: readHubTook, write: writeHubTook }, // kept over a restart
 ): Client {
   const listeners = new Set<(u: ClientUpdate) => void>()
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u))
@@ -322,7 +326,7 @@ export function createClient(
           void (async () => {
             let r: { result?: unknown; error?: string; kind?: 'unknown' }
             try {
-              if (!via?.mcp) throw new Error('this connection runs no MCP servers')
+              if (!via?.mcp || via.out?.(name)) throw new Error('this connection runs no MCP servers')
               r = { result: (await via.mcp.call(a.server, a.method, a.params, a.origin)) ?? null }
             } catch (e) {
               r = {
@@ -333,9 +337,9 @@ export function createClient(
             await rpc('mcp.answer', { id: a.id, ...r }).catch(() => {})
           })()
         } else if (m.method === 'hub.ask') {
-          if (via?.ask) void rpc('hub.answer', via.ask(name, m.params)).catch(() => {})
+          if (via?.ask && !via.out?.(name)) void rpc('hub.answer', via.ask(name, m.params)).catch(() => {})
         } else if (m.method === 'hub.post') {
-          via?.post?.(name, m.params)
+          if (!via?.out?.(name)) via?.post?.(name, m.params)
         } else if (m.method === 'trees') {
           treesNoted = true // newer than a host.info read before it
           set({ trees: m.params.pending || undefined })
@@ -346,10 +350,12 @@ export function createClient(
           emit({ type: 'hosts', host: name })
           // a connect syncs at its end, its hub known by then; a hub's own offer (via) does not hang on it
           if (trackers && !via && state.connected) void syncTrackers()
+          if (dock && state.connected) void syncDock()
         } else if (m.method === 'hub') {
           set({ hub: m.params.members.length ? m.params.members : undefined })
           emit({ type: 'hosts', host: name })
           if (trackers) void syncTrackers()
+          if (dock && state.connected) void syncDock()
         } else if (m.method === 'workspaceRemoved') row({ workspaceRemoved: m.params.workspace })
       }
     }
@@ -371,6 +377,7 @@ export function createClient(
       const warn = (e: unknown) =>
         console.warn(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, trackerSecrets(c)))
       if (via) {
+        if (via.out?.(name)) return
         await rpc('tracker.offer', { on: !!(c.linear || c.jira) }).catch(warn)
         // removed: the hub stopped meanwhile, and its hostd may have closed the DB servers() reads.
         if (via.mcp && !removed) await rpc('mcp.offer', { servers: via.mcp.servers() }).catch(warn)
@@ -414,7 +421,7 @@ export function createClient(
     const answer = async (a: Notifications['tracker.ask']) => {
       const r = await asked.once(a.id, false, async () => {
         try {
-          if (!tickets || (trackers!.read().agents ?? 'relay') !== 'relay')
+          if (!tickets || via?.out?.(name) || (trackers!.read().agents ?? 'relay') !== 'relay')
             throw new Error('this duckdock client does not relay tickets')
           if (!TRACKER_OPS.includes(a.op)) throw new Error(`tracker op ${a.op} refused`)
           if (TRACKER_WRITES.includes(a.op) && a.trusted !== true)
@@ -427,24 +434,57 @@ export function createClient(
       await rpc('tracker.answer', { id: a.id, ...r }).catch(() => {})
     }
 
-    // The app layer, whole, on each connect and change. dockError: the last push's failure, none when it went through.
+    // What this client has to send: the app layer (undefined: no readable file) and the Labs hostd acts on.
+    const toSend = () => {
+      const d = dock!(),
+        labs = sharedLabs(readLabs())
+      return {
+        d,
+        labs,
+        sha: createHash('sha256')
+          .update(JSON.stringify([d, labs]))
+          .digest('hex'),
+      }
+    }
+    // HostState.dockWait: this host is the hub (off line since the start: the one that took the last push) and has not
+    // taken these.
+    const waits = (sha: string) => {
+      const took = hubTook.read(name)
+      const on = (!!state.hub?.length || (!state.connected && !!took)) && took !== sha
+      if (!!state.dockWait === on) return
+      set({ dockWait: on || undefined })
+      emit({ type: 'hosts', host: name })
+    }
+    // Both, whole, on each connect and change, with or without a readable dock.json; neither of a moved panel's copy (null). A hub's member gets neither: its hub
+    // sends them. dockError: the last push's failure, none when it went through.
     let dockError: string | undefined
     const syncDock = latest(async () => {
-      // The Labs hostd acts on, with or without a readable dock.json; sent beside the layer, not before its answer.
-      const on = readLabs()
-      const labs = rpc('settings.labs', {
-        board: on.includes('board'),
-        artifacts: on.includes('artifacts'),
-        tasks: on.includes('tasks'),
-      }).catch((e: unknown) => log?.(`${name}: labs not synced: ${(e as Error)?.message ?? e}`))
-      const d = dock!()
-      if (!d) return void log?.(`${name}: no readable dock.json: app settings not sent`) // a missing or unparseable file wipes nothing
-      dockError = await rpc('settings.dock', { dock: d }).then(
-        () => undefined,
-        (e: unknown) => String((e as Error)?.message ?? e),
-      )
-      if (dockError) log?.(`${name}: app settings not synced: ${dockError}`)
-      await labs
+      dockError = undefined
+      const hub = !!state.hub?.length,
+        { d, labs, sha } = toSend()
+      if (d === null) return
+      if (!hub && hubTook.read(name)) hubTook.write(name, null) // a hub no more
+      waits(sha)
+      if (state.member?.name && !hub) return
+      let labsOk = true
+      const labsSent = rpc('settings.labs', labs).catch((e: unknown) => {
+        labsOk = false
+        log?.(`${name}: labs not synced: ${(e as Error)?.message ?? e}`)
+      })
+      // a missing or unparseable file wipes nothing
+      if (!d) log?.(`${name}: no readable dock.json: app settings not sent`)
+      else
+        dockError = await rpc('settings.dock', { dock: d }).then(
+          () => undefined,
+          (e: unknown) => {
+            log?.(`${name}: app settings not synced: ${(e as Error)?.message ?? e}`)
+            // it joined a hub meanwhile, and says so (member): the hub's to send
+            return isKind(e, 'hub') ? undefined : String((e as Error)?.message ?? e)
+          },
+        )
+      await labsSent
+      if (hub && labsOk && !dockError) hubTook.write(name, sha)
+      waits(sha)
     })
 
     const onClose = () => {
@@ -620,6 +660,7 @@ export function createClient(
         retry()
       }
     }
+    if (dock && dock() !== null) waits(toSend().sha)
     void connect()
 
     return {
@@ -650,7 +691,11 @@ export function createClient(
       },
       trackersChanged: () => (trackers && state.connected ? syncTrackers() : Promise.resolve()),
       // The push's failure, if any; a host not connected gets it on connect.
-      dockChanged: async () => (dock && state.connected ? (await syncDock(), dockError) : undefined),
+      dockChanged: async () => {
+        if (!dock) return
+        if (state.connected) return (await syncDock(), dockError)
+        if (dock() !== null) waits(toSend().sha)
+      },
       // Asked for (Reconnect now): the pending retry runs at once, its backoff starts over, and a failure is noticed again.
       retryNow() {
         if (!waiting || removed) return

@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { createMockClient } from '../client/mock.ts'
-import { fresh } from './app-harness.tsx'
+import { fresh, PREFS_DIR } from './app-harness.tsx'
 
 // /archive opens the hosts' archive; o turns it on (dock.json), enter on a host runs it now.
 test('/archive: o turns it on, enter runs the host now', async () => {
@@ -41,4 +43,37 @@ test('/archive: to the hub, a member runs on the hub', async () => {
   await h.until('asked', () => h.calls.some(([host, m]) => host === 'local' && m === 'archive.now'))
   expect(h.calls).toContainEqual(['local', 'archive.now', { host: 'server-1' }])
   expect(h.archived).toEqual([])
+})
+
+// r on a host restores it to another, which takes it out of duckdock: its hub lets it go and its shared secrets go.
+test('/archive: Restore to another host removes the first as any removal does', async () => {
+  const base = createMockClient()
+  const m = (name: string) => ({ name, block: `Host ${name}`, known: `${name} ssh-ed25519 AAAA` })
+  await base.call('local', 'hub.set', { members: [m('server-1'), m('gone')], epoch: 1 })
+  writeFileSync(join(PREFS_DIR, 'dock.json'), '{"archive":{"on":true}}')
+  const removed: string[] = []
+  const client = {
+    ...base,
+    hosts: () =>
+      base.hosts().map((x) => ({ ...x, home: '/home/me', ...(x.name === 'local' && { hub: ['server-1', 'gone'] }) })),
+    removeHost: async (h: string) => void removed.push(h),
+  }
+  const h = await fresh({ client, archiveHome: '/home/me' })
+  await h.type('/archive')
+  await h.until('the command', (s) => /\/archive\s+Archive the hosts/.test(s))
+  await h.keys('Enter')
+  await h.until('the archive', (s) => /server-1 {2}\S/.test(s))
+  await h.keys('Down', 'r')
+  await h.until('the targets', (s) => s.includes('1 local'))
+  h.later(1000)
+  await h.keys('1')
+  await h.until('its question', (s) => s.includes('is connected'))
+  h.later(1000)
+  await h.keys('y')
+  await h.until('gone', () => removed.length > 0)
+  expect(removed).toEqual(['server-1'])
+  expect(h.calls.filter(([, m]) => m === 'hub.drop' || m === 'host.forget')).toEqual([
+    ['local', 'hub.drop', { host: 'server-1' }],
+    ['server-1', 'host.forget', {}],
+  ])
 })

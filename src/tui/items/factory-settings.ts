@@ -33,7 +33,9 @@ import {
 } from '../../client/factory-keys.ts'
 import { fmtTime } from '../../client/look.ts'
 import { configOf, nextEffort, slotOf, type Slot } from '../../client/models.ts'
+import { lacking } from '../../client/rules-edit.ts'
 import { modelsOf } from '../../client/scope.ts'
+import { dockWaits } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
@@ -68,7 +70,7 @@ export type FacSettingsModel = {
   repo?: boolean
   view?: SettingsView
   hostView?: SettingsView // view before dock.json's layers: what the host applies (a push it missed is not in it)
-  dockNote?: { error: string } | { takes: Take[]; missing: boolean }
+  dockNote?: { error: string } | { copy: true } | { takes: Take[]; missing: boolean }
   providers: ProviderOut[]
   projects: Pick<Project, 'id' | 'name' | 'trustMode'>[]
   slots: Slot[] | undefined
@@ -127,7 +129,8 @@ export function factorySettingsItems(
       }),
   }
   if (!view) return [projectRow, { left: t('common.loading'), right: '', fg: C.dim }]
-  const bad = !!dockNote && 'error' in dockNote
+  const bad = !!dockNote && 'error' in dockNote,
+    copy = !!dockNote && 'copy' in dockNote // a moved panel's copy: shown, not edited
   const repo = project && repoKey && repoOn && !bad ? repoKey : undefined // unparseable: the local column
   const reload = () => load(project, app, repoOn)
   // A save into dock.json while its takes are offered: asked first (saveAsk), y saves and back to this menu, else back.
@@ -576,34 +579,41 @@ export function factorySettingsItems(
   // The layer shown is dock.json's (All hosts, the repository's): its trouble said; unparseable, nothing to edit.
   const dockRows: Item[] = !dockNote
     ? []
-    : 'error' in dockNote
-      ? app || (project && repoKey)
-        ? [{ left: t('settings.dockBad', { error: dockNote.error }), right: '', fg: C.err, keep: true }]
+    : 'copy' in dockNote
+      ? app || repo
+        ? [{ left: t('settings.dockCopy'), right: '', fg: C.warn, keep: true }]
         : []
-      : app || repo
-        ? [
-            {
-              left: [
-                t(dockNote.missing ? 'settings.dockNone' : 'settings.dockEmpty', {
-                  host: dockNote.takes.flatMap((x) => x.hosts).join(', '),
-                }),
-                dockNote.takes.length > 1 && t('settings.dockDiffer'),
-              ]
-                .filter(Boolean)
-                .join(' '),
-              right: '',
-              fg: C.warn,
-              keep: true,
-            },
-            ...dockNote.takes.map((x) => ({
-              id: `takeDock/${x.hosts.join(',')}`,
-              left: `+ ${t('settings.dockTake', { host: x.hosts.join(', ') })}`,
-              right: '',
-              keep: true,
-              run: () => run(dock(x.app, true).then(reload)),
-            })),
-          ]
-        : []
+      : 'error' in dockNote
+        ? app || (project && repoKey)
+          ? [{ left: t('settings.dockBad', { error: dockNote.error }), right: '', fg: C.err, keep: true }]
+          : []
+        : app || repo
+          ? [
+              {
+                left: [
+                  t(dockNote.missing ? 'settings.dockNone' : 'settings.dockEmpty', {
+                    host: dockNote.takes.flatMap((x) => x.hosts).join(', '),
+                  }),
+                  dockNote.takes.length > 1 && t('settings.dockDiffer'),
+                ]
+                  .filter(Boolean)
+                  .join(' '),
+                right: '',
+                fg: C.warn,
+                keep: true,
+              },
+              ...dockNote.takes.map((x) => ({
+                id: `takeDock/${x.hosts.join(',')}`,
+                left: `+ ${t('settings.dockTake', { host: x.hosts.join(', ') })}`,
+                right: '',
+                keep: true,
+                run: () => run(dock(x.app, true).then(reload)),
+              })),
+            ]
+          : []
+  const waitsFor = (app || repo) && dockWaits()
+  if (waitsFor) dockRows.push({ left: t('settings.dockWaits', { hub: waitsFor }), right: '', fg: C.warn, keep: true })
+  const lackVars = lacking(hostView?.app?.env ?? view.app?.env, view.sharedMissing)
   if (app && bad) return [projectRow, ...dockRows]
   return [
     projectRow,
@@ -611,20 +621,36 @@ export function factorySettingsItems(
     ...movedRows,
     ...layerRow,
     ...(view.warning ? [{ left: view.warning, right: '', fg: C.warn, keep: true }] : []),
+    ...(lackVars.length
+      ? [
+          {
+            left: t('settings.repo.secretMissing', {
+              names: view.sharedMissing!.join(', '),
+              vars: lackVars.join(', '),
+              host,
+            }),
+            right: '',
+            fg: C.warn,
+            keep: true,
+          },
+        ]
+      : []),
     {
       left: `  ${t('factorySettings.col.key').padEnd(pad)}  ${col(app ? topName : t('factorySettings.from.host'))}${project ? `  ${col(repo ? from('repo') : t('factorySettings.project'))}` : ''}`,
       right: t('factorySettings.col.from'),
       fg: C.dim,
       keep: true,
     },
-    ...FACTORY_GROUPS.flatMap((g) => [
-      header(g),
-      ...FACTORY_KEYS.filter((k) => k.group === g && !(app && (k.scope || k.path === 'on'))).map(keyRow),
-    ]),
-    ...poolRows('code'),
-    ...poolRows('review'),
-    ...autoRows,
-    ...roleRows,
+    ...[
+      ...FACTORY_GROUPS.flatMap((g) => [
+        header(g),
+        ...FACTORY_KEYS.filter((k) => k.group === g && !(app && (k.scope || k.path === 'on'))).map(keyRow),
+      ]),
+      ...poolRows('code'),
+      ...poolRows('review'),
+      ...autoRows,
+      ...roleRows,
+    ].map((x) => (copy && (app || repo) ? { ...x, run: undefined } : x)),
   ]
 }
 

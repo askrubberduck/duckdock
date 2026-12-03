@@ -20,11 +20,24 @@ paths:
 - One owner for each route. The hub's hostd places on itself and its members (`src/hostd/hub.ts`). The Mac's
   `kitSyncClient` places on the rest. A member takes `kit.apply`, `kit.drop`, `vault.put`, `vault.drop` and
   `vault.secrets` only from its hub. The human's Replace of a member's file goes through its hub (`vault.take`).
+- The shared settings (`settings.dock`, `settings.labs`) have the same route. The hub's hostd relays its stored copy
+  to each joined member (`relay`, `src/hostd/hub.ts`), and sends nothing if it has none. The Mac sends them to the hub
+  and to the hosts outside it.
 - A host has two layers of secrets (`secretLayers`, `src/hostd/settings.ts`): its own (`secrets.json`) over the shared
   one (`secrets-shared.json`). Only `vault.secrets` writes the shared layer, whole. Redaction and a key scan take both
   values of one name (`layers`). A file of either that does not read fails closed.
 - kit-sync sends the shared layer only when a hash differs, and only with each value read. `null` keeps the host's
   value, if the vault lost its own. A leave keeps the layer till the next source's sync.
+- Only a removal of a host from duckdock erases its shared layer (`forgetHost`, `src/client/hub.ts`): `hub.drop` on
+  its hub, then `host.forget` there. It erases `secrets-shared.json` alone, never a vault, and never on a disconnect,
+  a disable or a rename. The last member stays in the hub's config but is let go, because the hub's library would
+  lose its source.
+- Each path that removes a host (serve, TUI, CLI, Restore to) uses `removeHost` (`src/client/hub.ts`). It refuses a
+  hub that answers and has members. A hub that does not answer can go. Each open
+  duckdock follows the `hosts` file (`followHosts`, `src/client/prefs.ts`), so it does not send to a removed host again.
+- `hub.drop` frees the removed host's tickets at once (`letGo`, `src/hostd/hub-line.ts`), also the moving and releasing
+  ones. The hub answers no ask of that host again. The host takes `hub.leave` with `removed` when it is back, and drops
+  the items it had not started.
 - No shared secret has a `reservedSecret` name (`src/protocol.ts`). kit-sync leaves one out, so the others still go.
 - Only `src/hostd/kits.ts` writes a kit's file, one owner for each path. Release a file that the kit found and never
   wrote. Never remove it.

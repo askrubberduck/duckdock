@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { scope } from '../../client/scope.ts'
+import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import { AGENTS, type ModelInfo, type SettingsView } from '../../protocol.ts'
@@ -498,6 +499,19 @@ test('dock.json missing while hosts keep a copy: Take writes one (only into an e
     t('settings.dockDiffer'),
   )
   expect(two.filter((x) => x.id?.startsWith('takeDock/')).map((x) => x.id)).toEqual(['takeDock/box', 'takeDock/b2'])
+  // An edit its hub has not taken (client/store.ts dockWaits).
+  const hosts = state.hosts
+  state.hosts = [{ name: 'hq', connected: true, dockWait: true, projects: [], workspaces: [], sessions: [] }]
+  expect(model(undefined).map((x) => x.left)).toContain(t('settings.dockWaits', { hub: 'hq' }))
+  state.hosts = hosts
+  expect(model(undefined).map((x) => x.left)).not.toContain(t('settings.dockWaits', { hub: 'hq' }))
+  // A moved panel's copy: shown, nothing of it runs.
+  const copied = model({ copy: true })
+  expect(copied.map((x) => x.left)).toContain(t('settings.dockCopy'))
+  expect([
+    copied.some((x) => x.id?.startsWith('key/') && x.run),
+    model(undefined).some((x) => x.id?.startsWith('key/') && x.run),
+  ]).toEqual([false, true])
   const error = '/x/dock.json: JSON Parse error'
   expect(model({ error }).map((x) => x.left)).toEqual([
     `${t('factorySettings.layer')}: ${t('settings.allHosts')}`,

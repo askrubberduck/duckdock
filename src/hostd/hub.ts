@@ -31,6 +31,7 @@ const KEYS = new Set(['host', 'hostname', 'user', 'port'])
 // The hub itself among its kits' targets: no member's alias (an alias has no NUL).
 const SELF = '\0hub'
 
+type Copy = { dock?: DockSettings; labs?: Params<'settings.labs'> }
 // run: this host's MCP servers, offered to the members and run here for their chats.
 // raw: this host's db (the claims); lines: hub.lines changed. dock: the app layer, whose archive to "hub" this hub pulls
 // its members for, into <home>/archive: the last client's push of it (one human, one dock.json).
@@ -46,21 +47,31 @@ export function createHub(
   own?: <M extends Method>(method: M, params: Params<M>) => Promise<Result<M>>,
   // This hostd's own board, for the posts its members relay (hub-feed.ts).
   board: (p: Params<'board.relay'>) => void = () => {},
+  // The shared settings a client sent here last, for the members (Settings.copy).
+  copy: () => Copy = () => ({}),
 ) {
   const dir = join(home, 'hub'),
     config = join(dir, 'ssh_config'),
     key = join(dir, 'id_ed25519'),
     named = join(dir, 'name'),
     leavingFile = join(dir, 'leaving'),
+    removedFile = join(dir, 'removed'),
     aliasFile = join(dir, 'alias') // its own alias on the client (hub.set self): what its kits' hosts call it
   let client: Client | null = null
   let archive: ArchiveRunner | null = null // its members' archive, on the client of the day
   let kits: ReturnType<typeof kitSync> | null = null // the kits it places on itself (SELF) and its members
   let unKits = () => {}
   let since = 0 // when the client of the day was made
-  // Members a hub.set dropped while they were off line: kept in the ssh_config, connected, till each gets its
+  // Members a hub.set (or hub.drop) dropped while they were off line: kept in the ssh_config, connected, till each gets its
   // hub.leave (protocol.ts hubJoins: only its hub lets a member go). No placing on them, no join.
   const leaving = (): string[] => (existsSync(leavingFile) ? JSON.parse(readFileSync(leavingFile, 'utf8')) : [])
+  // Members the human removed from duckdock (hub.drop), each with whether it took its hub.leave. The last one stays in the
+  // ssh_config (a hub without members is none, and its library has no source), but is let go as the others.
+  const removed = (): Record<string, boolean> =>
+    existsSync(removedFile) ? JSON.parse(readFileSync(removedFile, 'utf8')) : {}
+  const setRemoved = (r: Record<string, boolean>) => writeFileSync(removedFile, JSON.stringify(r), { mode: 0o600 })
+  // No member any more for what the hub decides: no join, claim, placing, post or tracker call.
+  const out = (host: string) => leaving().includes(host) || Object.hasOwn(removed(), host)
   // Its name, as its members keep it (hub.join): made once, so a hub moved elsewhere is another.
   const self = () => {
     if (!existsSync(named)) {
@@ -77,14 +88,16 @@ export function createHub(
     members: () =>
       client
         ?.hosts()
-        .filter((h) => !leaving().includes(h.name))
+        .filter((h) => !out(h.name))
         .map((h) => ({ name: h.name, connected: h.connected })) ?? [],
     log,
     lines,
-    // Placed on once it took the join: before that it refuses a placing (kind hub), and kit-sync leaves it alone.
+    // Placed on, and sent the shared settings, once it took the join: before that it refuses a placing (kind hub), and kit-sync leaves it alone.
     joined: (name) => {
       if (!client) return // stopped meanwhile: its DB may be closed
       feed.joined(name)
+      took.delete(name) // another client's may be there since
+      void relay(name)
       kits?.connected(name)
       kits?.sync(name)
     },
@@ -96,14 +109,47 @@ export function createHub(
     alias,
     epoch: line.epoch,
     call: (host, method, params) => (client ? client.call(host, method, params) : Promise.reject(new Error('no hub'))),
-    all: () => members().filter((m) => !leaving().includes(m)),
+    all: () => members().filter((m) => !out(m)),
     own: board,
     chat: line.chatNote,
     log,
   })
   // The members to relay to now: on line, joined in the epoch.
-  const live = () => (client?.hosts() ?? []).filter((h) => h.connected && line.isJoined(h.name)).map((h) => h.name)
+  const live = () =>
+    (client?.hosts() ?? []).filter((h) => h.connected && line.isJoined(h.name) && !out(h.name)).map((h) => h.name)
   const members = () => (existsSync(config) ? [...blocks(readFileSync(config, 'utf8')).keys()] : [])
+  // The shared settings to a member, till it took the copy as it is now; one that fails goes again on leaveTimer's tick.
+  // took: what each member took last, since its join.
+  const took = new Map<string, string>(),
+    relaying = new Set<string>(),
+    failed = new Map<string, string>() // the failure logged last
+  const relay = async (name: string) => {
+    if (relaying.has(name)) return
+    relaying.add(name)
+    const c = client
+    try {
+      while (c && c === client && live().includes(name)) {
+        const { dock: d, labs } = copy(),
+          now = JSON.stringify([d, labs])
+        if ((!d && !labs) || took.get(name) === now) return
+        const sent = await Promise.allSettled([
+          ...(labs ? [c.call(name, 'settings.labs', labs)] : []),
+          ...(d ? [c.call(name, 'settings.dock', { dock: d })] : []),
+        ])
+        const bad = sent.find((r) => r.status === 'rejected')
+        if (bad) throw bad.reason
+        took.set(name, now)
+        failed.delete(name)
+      }
+    } catch (e) {
+      const why = (e as Error).message
+      if (failed.get(name) !== why) log(`shared settings to ${name}: ${why}`)
+      failed.set(name, why)
+    } finally {
+      relaying.delete(name)
+    }
+  }
+  const relayAll = () => live().forEach((name) => void relay(name))
   const disconnect = () => {
     archive?.stop()
     archive = null
@@ -122,6 +168,7 @@ export function createHub(
           config,
           ask: line.ask,
           post: (host, p) => feed.take(host, p, live()),
+          out,
           ...(run && { mcp: run }),
         })
       : null
@@ -131,7 +178,7 @@ export function createHub(
         client,
         dock,
         where: 'hub',
-        only: (h) => !leaving().includes(h), // a member being let go is the Mac's again
+        only: (h) => !out(h), // a member being let go is the Mac's again
         root: join(home, 'archive'),
         every: (ms, f) => {
           const h = setInterval(f, ms)
@@ -147,7 +194,7 @@ export function createHub(
           SELF,
           ...c
             .hosts()
-            .filter((h) => h.connected && !leaving().includes(h.name))
+            .filter((h) => h.connected && line.isJoined(h.name) && !out(h.name))
             .map((h) => h.name),
         ],
         source: () => SELF,
@@ -199,23 +246,33 @@ export function createHub(
   // A dropped member back on line: its hub.leave, then it is gone from the config.
   const leaves = async () => {
     for (const h of client?.hosts() ?? [])
-      if (h.connected && leaving().includes(h.name))
-        await client!.call(h.name, 'hub.leave', { hub: self(), epoch: line.epoch(), key: await pub() }).then(
-          () => {
-            const rest = leaving().filter((n) => n !== h.name),
-              b = blocks(readFileSync(config, 'utf8'))
-            b.delete(h.name)
-            writeFileSync(config, b.size ? [...b.values()].join('\n\n') + '\n' : '', { mode: 0o600 })
-            writeFileSync(leavingFile, JSON.stringify(rest), { mode: 0o600 })
-            void client?.removeHost(h.name)
-            dropKey()
-          },
-          (e: Error) => log(`${h.name}: hub.leave: ${e.message}`),
-        )
+      if (h.connected && (leaving().includes(h.name) || removed()[h.name] === false))
+        await client!
+          .call(h.name, 'hub.leave', {
+            hub: self(),
+            epoch: line.epoch(),
+            key: await pub(),
+            ...(Object.hasOwn(removed(), h.name) && { removed: true as const }),
+          })
+          .then(
+            () => {
+              const { [h.name]: told, ...others } = removed()
+              if (!leaving().includes(h.name)) return setRemoved({ ...others, [h.name]: true }) // the last one
+              if (told !== undefined) setRemoved(others)
+              const rest = leaving().filter((n) => n !== h.name),
+                b = blocks(readFileSync(config, 'utf8'))
+              b.delete(h.name)
+              writeFileSync(config, b.size ? [...b.values()].join('\n\n') + '\n' : '', { mode: 0o600 })
+              writeFileSync(leavingFile, JSON.stringify(rest), { mode: 0o600 })
+              void client?.removeHost(h.name)
+              dropKey()
+            },
+            (e: Error) => log(`${h.name}: hub.leave: ${e.message}`),
+          )
   }
   // Every hubLeaveMs: the joins of members just connected, the hub.leave of dropped ones back on line.
   const leaveTimer = setInterval(
-    () => (void Promise.all([line.joins(), leaves()]).catch(() => {}), feed.retry(live())),
+    () => (void Promise.all([line.joins(), leaves()]).catch(() => {}), feed.retry(live()), relayAll()),
     limits.hubLeaveMs,
   )
 
@@ -242,10 +299,17 @@ export function createHub(
         (client?.hosts() ?? [])
           .filter((h) => h.connected && dropped.includes(h.name))
           .map((h) =>
-            client!.call(h.name, 'hub.leave', { hub: self(), epoch: line.epoch(), key: k }).then(
-              () => void left.add(h.name),
-              () => {},
-            ),
+            client!
+              .call(h.name, 'hub.leave', {
+                hub: self(),
+                epoch: line.epoch(),
+                key: k,
+                ...(removed()[h.name] === false && { removed: true as const }),
+              })
+              .then(
+                () => void left.add(h.name),
+                () => {},
+              ),
           ),
       )
       const still = dropped.filter((n) => !left.has(n)),
@@ -259,6 +323,7 @@ export function createHub(
       )
       writeFileSync(config, all && all + '\n', { mode: 0o600 })
       writeFileSync(leavingFile, JSON.stringify(still.filter((n) => was.has(n))), { mode: 0o600 })
+      setRemoved(Object.fromEntries(Object.entries(removed()).filter(([n]) => still.includes(n) && was.has(n))))
       dropKey()
       // again: a leave that ended meanwhile, the last one, dropped it
       const now = p.members.length ? await pub() : ''
@@ -270,6 +335,18 @@ export function createHub(
         ?.hosts()
         .filter((h) => !leaving().includes(h.name))
         .map((h) => ({ name: h.name, connected: h.connected, ...(h.error && { error: h.error }) })) ?? [],
+    // A member the human removed: let go as one hub.set drops, the others' epoch as it is, its keys free for them.
+    async drop({ host }: Params<'hub.drop'>): Promise<Result<'hub.drop'>> {
+      if (out(host) || !members().includes(host)) return {}
+      line.letGo(host) // first: a crash after it lets a second try run
+      setRemoved({ ...removed(), [host]: false })
+      if (members().some((m) => !out(m)))
+        writeFileSync(leavingFile, JSON.stringify([...leaving(), host]), { mode: 0o600 })
+      await leaves()
+      return {}
+    },
+    // settings.dock or settings.labs here: the members' follow.
+    copyChanged: relayAll,
     since: () => since,
     archiveStatus: (): Result<'archive.status'> => archive?.status() ?? { hosts: {}, root: join(home, 'archive') },
     archiveNow: async (p: Params<'archive.now'>): Promise<Result<'archive.now'>> => {
@@ -289,7 +366,7 @@ export function createHub(
     // A vault file on a member (vault.take).
     put: async (host: string, p: Params<'vault.put'>): Promise<Result<'vault.put'>> => {
       const c = client
-      if (!c?.hosts().some((h) => h.name === host && h.connected) || leaving().includes(host))
+      if (!c?.hosts().some((h) => h.name === host && h.connected) || out(host))
         throw new Error(`${host} is no connected member of this hub`)
       return c.call(host, 'vault.put', p)
     },

@@ -3,12 +3,12 @@
 import { runFile } from '../hostd/proc.ts'
 import { HostError, HUB_KEY, isKind, type Method, type Params, type Result } from '../protocol.ts'
 import { ssh } from './deploy.ts'
-import { remoteBin } from './hosts.ts'
-import { kitSource } from './kit-look.ts'
+import { remoteBin, removeAlias, restoreBlock } from './hosts.ts'
+import { kitSource, refuseHub } from './kit-look.ts'
 import { moveLibrary, wipeOld } from './kit-sync.ts'
-import { readOff } from './prefs.ts'
+import { readOff, writeHubTook } from './prefs.ts'
 import { resolved } from './sshconfig.ts'
-import type { HostState } from './types.ts'
+import type { Client, HostState } from './types.ts'
 
 type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
 
@@ -212,6 +212,53 @@ export async function moveHub(
   if (stays) await undo().catch(() => {})
   else if (copy && src) await moveLibrary(call, src, to).catch(() => {}) // the old source off line: at its connect
   if (why.length) throw new Error(why.join('. '))
+}
+
+// Its hub lets a removed name go and frees its tickets, name on line or not; then name, on line, erases the shared
+// secrets' layer (host.forget), and only that. Whether it
+// erased; one that answers and does not erase throws.
+export async function forgetHost(
+  call: Call,
+  hosts: Pick<HostState, 'name' | 'connected' | 'hub'>[],
+  name: string,
+  ms = 10_000,
+): Promise<boolean> {
+  const late = <T>(h: string, p: Promise<T>) =>
+    Promise.race([p, Bun.sleep(ms).then(() => Promise.reject(new Error(`${h}: no answer`)))])
+  // a hub off line: the host leaves it by itself
+  for (const h of hosts)
+    if (h.connected && h.name !== name && h.hub?.includes(name))
+      await late(h.name, call(h.name, 'hub.drop', { host: name })).catch(() => {})
+  if (!hosts.find((h) => h.name === name)?.connected) return false
+  return late(name, call(name, 'host.forget', {})).then(
+    () => true,
+    (e: Error) => {
+      if (isKind(e, 'disconnected')) return false
+      throw new Error(`${name} is removed, but its shared secrets may still be there: ${e.message}`)
+    },
+  )
+}
+// The human removes name from duckdock (serve, the TUI, the CLI): refused for a hub that answers; erased (forgetHost)
+// while it is still in the lists, then unlisted (unlist: the hosts file and its ssh block), then disconnected.
+export async function removeHost(
+  client: Pick<Client, 'call' | 'hosts' | 'removeHost'>,
+  name: string,
+  unlist: () => Promise<unknown>,
+) {
+  refuseHub(client.hosts(), name)
+  const done = await forgetHost((h, m, p) => client.call(h, m, p), client.hosts(), name).then(
+    (erased) => ({ erased, error: undefined }),
+    (error: Error) => ({ erased: false, error }),
+  )
+  await unlist()
+  writeHubTook(name, null)
+  await client.removeHost(name)
+  if (done.error) throw done.error
+  return done.erased
+}
+export const unlistHost = async (name: string) => {
+  await removeAlias(name)
+  await restoreBlock(name)
 }
 
 // members: the hosts the hub connects to (not the hub, not "local"); none: hub stops being one. Throws when the hub

@@ -39,6 +39,7 @@ export interface HostState {
   error?: string // why the last connect failed before hostd answered; cleared on connect
   hub?: string[] // the hosts it is the hub of (host.info hub, then its hub notifications); absent: no hub
   member?: HubEpoch // the hub it joined and its epoch, as host.info said at its connection, or 'member' since
+  dockWait?: true // this hub has not taken this client's last dock.json or Labs (conn.ts)
   downSince?: number // when this client saw it drop (the hosts domain's; store.ts adds it), while down; never if never up
   projects: Project[]
   workspaces: Workspace[]
@@ -108,6 +109,7 @@ export type ClientUpdate =
       labs?: Lab[]
       off?: string[] // the hosts turned off
       groupSteps?: boolean // dock.json's; absent: on
+      dockCopy?: boolean // dock.json is another computer's copy: the shared settings are read-only
       browsers?: { id: string; name: string }[]
       version?: string
       prefsFile?: string

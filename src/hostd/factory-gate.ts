@@ -1247,6 +1247,16 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         mods().status(r.project, r.key)
         return mods().view(must(r.project, r.key))
       },
+      // This host was removed from duckdock, its hub freed its keys: each not started leaves this line too.
+      letGo(to: string) {
+        for (const p of db.projects())
+          if (p.git && settings.approvedOrigin(p))
+            for (const r of store.itemsIn(p.id))
+              if (SYNCED.includes(r.state) && !FP.test(r.key) && !store.startedRun(r) && !mods().serving(r)) {
+                move(r, 'dropped', because('moved', { to }))
+                mods().status(r.project, r.key)
+              }
+      },
       // The human's class of an item not done yet.
       setClass(p: Params<'factory.class'>): FactoryItem {
         const r = must(p.project, p.key.toUpperCase())
