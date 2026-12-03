@@ -239,6 +239,14 @@ export function readTrackers(file = TRACKERS, refuse = false, log: (s: string) =
     return {}
   }
 }
+// Whether trackers.json is there and reads: without one a client takes no tokens off the hosts (conn.ts syncOnce).
+export const trackersKnown = (file = TRACKERS) => {
+  try {
+    return isObj(JSON.parse(readFileSync(file, 'utf8')))
+  } catch {
+    return false
+  }
+}
 export const writeTrackers = (c: Trackers, file = TRACKERS) => write(file, JSON.stringify(c, null, 2) + '\n', 0o600)
 
 // The app layer (settings.dock), beside the prefs: what every host gets under its own settings. Read leniently, as

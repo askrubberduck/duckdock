@@ -4044,6 +4044,7 @@ export interface Notifications {
   // trusted: the chat's project file is trusted (writes are refused otherwise). rid: an agent's create's or comment's
   // (its chat's id and tracker.call's rid), the same on its retry.
   'tracker.ask': { id: string; op: TrackerOp; args: TrackerArgs; trusted: boolean; rid?: string }
+  member: { hub: HubEpoch | null } // this host took a hub's join, or its leave (host.info member)
   hub: { members: string[] } // hub.set changed this host's members (none: no longer a hub)
   trees: { pending: boolean } // a restore's worktrees: not all back (host.info trees), or all back now
   'hub.lines': HubLines // the hub's view changed (a tick, hub.enqueue, hub.move)

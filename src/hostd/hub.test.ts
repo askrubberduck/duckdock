@@ -186,6 +186,30 @@ test('a member a hub.set drops while off line gets its hub.leave once it is back
   await until(async () => (existsSync(join(mhome, 'hostd.sock')) && !(await hubIn(mhome)) ? true : null), 60_000)
 }, 120_000)
 
+// A member that has this hub refuses a placing before its join at the new connection: it was skipped for good.
+test('a vault secret changed while a member was off line reaches it once it is back', async () => {
+  const mhome = await temp(),
+    was = { hubLeaveMs: limits.hubLeaveMs, prPollMs: limits.prPollMs }
+  writeFileSync(join(dir, 'm4.home'), mhome)
+  Object.assign(limits, { hubLeaveMs: 600_000, prPollMs: 600_000 }) // no timer takes the join late: the connection itself must
+  const c = await client((await start(await temp())).path).finally(() => Object.assign(limits, was))
+  await c.call('vault.set', { kind: 'secret', name: 'ROT', value: 'first-value', hosts: 'all' })
+  await c.call('hub.set', { members: [member('m4')], epoch: 1 })
+  const there = () => (existsSync(join(mhome, 'secrets.json')) ? readFileSync(join(mhome, 'secrets.json'), 'utf8') : '')
+  await until(async () => there().includes('first-value') || null, 30_000)
+  writeFileSync(join(dir, 'm4.home'), '/nonexistent/duckdock-member')
+  await stopHostd(mhome)
+  await until(async () => ((await info(c)).hub?.[0]?.connected === false ? true : null), 20_000)
+  await c.call('vault.set', { kind: 'secret', name: 'ROT', value: 'second-value' })
+  writeFileSync(join(dir, 'm4.home'), mhome) // back
+  await until(async () => there().includes('second-value') || null, 60_000)
+  // set again in the same epoch: a new connection, its join to take again
+  await c.call('hub.set', { members: [member('m4')], epoch: 1 })
+  await c.call('vault.set', { kind: 'secret', name: 'ROT', value: 'third-value' })
+  await until(async () => there().includes('third-value') || null, 60_000)
+  await c.call('hub.set', { members: [], epoch: 2 })
+}, 120_000)
+
 // The hub's side of a member, as createClient through via makes it (the member here reached as "local"): the offer
 // alone, the member's own secrets untouched; an agent's ticket call there is run with the hub's trackers.
 test("a hub's connection answers a member's tickets with its trackers, and touches nothing else there", async () => {

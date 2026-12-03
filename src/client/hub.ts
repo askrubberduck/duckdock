@@ -6,6 +6,7 @@ import { ssh } from './deploy.ts'
 import { remoteBin } from './hosts.ts'
 import { kitSource } from './kit-look.ts'
 import { copyLibrary } from './kit-sync.ts'
+import { readOff } from './prefs.ts'
 import { resolved } from './sshconfig.ts'
 import type { HostState } from './types.ts'
 
@@ -42,8 +43,11 @@ async function memberOf(m: string) {
 }
 
 // The hosts a hub connects to: every other remote one ("local", the client's machine, is none).
-export const membersOf = (hosts: Pick<HostState, 'name'>[], hub: string) =>
-  hosts.map((h) => h.name).filter((n) => n !== hub && n !== 'local')
+// One turned off here that is in a hub already stays in: the hub serves it on.
+export const membersOf = (hosts: Pick<HostState, 'name' | 'hub'>[], hub: string, off = readOff()) =>
+  [
+    ...new Set([...hosts.map((h) => h.name), ...hosts.flatMap((h) => h.hub ?? []).filter((n) => off.includes(n))]),
+  ].filter((n) => n !== hub && n !== 'local')
 
 // The dock's hub and its members, as the hosts' host.info says; none: no hub.
 export const hubIn = (hosts: Pick<HostState, 'name' | 'hub'>[]) => {
@@ -70,13 +74,30 @@ export const checkMembers = (members: string[]) =>
 // The kit library goes with the hub (its source, kit-look.ts kitSource): the new source is marked pending first, so
 // no kit is dropped while it is empty; once the hub moved, the old one's snapshot replaces it. An old source off line:
 // kit-sync copies it at its next connect.
-export async function moveHub(call: Call, hosts: Pick<HostState, 'name' | 'hub' | 'member'>[], hub: string | null) {
+// A hub without a member is none, so its library would have no source: refused before anything moves.
+export async function moveHub(
+  call: Call,
+  hosts: Pick<HostState, 'name' | 'hub' | 'member'>[],
+  hub: string | null,
+  check = checkMembers,
+) {
+  const members = hub ? membersOf(hosts, hub) : []
+  if (hub) {
+    const can = await check(members)
+    if (!can.some((m) => m.ok))
+      throw new Error(
+        [
+          `${hub} cannot be the hub: no other host can be its member`,
+          ...can.flatMap((m) => ('why' in m ? [`${m.name}: ${m.why}`] : [])),
+        ].join('; '),
+      )
+  }
   const epoch = 1 + Math.max(0, ...hosts.map((h) => h.member?.epoch ?? 0))
   const was = kitSource(hosts),
     to = hub ?? 'local'
   // the old source not known (out of view): the new one waits; its Start again empties it
   if (was !== to) await call(to, 'kit.pending', { from: was ?? 'unknown' })
-  const out = hub ? await setHub(call, hub, membersOf(hosts, hub), epoch) : []
+  const out = hub ? await setHub(call, hub, members, epoch) : []
   const left: string[] = []
   for (const h of hosts)
     if (h.hub?.length && h.name !== hub)

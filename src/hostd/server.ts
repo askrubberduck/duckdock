@@ -731,7 +731,10 @@ export async function startServer(
   })
   const member = createHubMember<Sock>({
     get: () => db.settings('host').hub,
-    set: (h) => void settings.setHost({ patch: { hub: h } }),
+    set: (h) => {
+      settings.setHost({ patch: { hub: h } })
+      broadcast('member', { hub: db.settings('host').hub ?? null })
+    },
     send: (s, p) => send(s, { method: 'hub.ask', params: p }),
     post: (s, p) => send(s, { method: 'hub.post', params: p }),
     outbox: createOutbox(db.raw),

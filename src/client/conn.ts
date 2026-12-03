@@ -201,7 +201,7 @@ const latest = (run: () => Promise<void>) => {
 export function createClient(
   names: string[],
   // read: strict, for a call with a token: a hub's throws while its secrets.json does not read
-  trackers?: { read: (strict?: boolean) => Trackers; fetch?: typeof fetch },
+  trackers?: { read: (strict?: boolean) => Trackers; known?: () => boolean; fetch?: typeof fetch },
   log?: (s: string) => void,
   via?: Via,
   dock?: () => DockSettings | undefined,
@@ -231,6 +231,7 @@ export function createClient(
     let skip = false // a bad line closed this connection: ignore the rest of its data
     let info: HostInfo | null = null
     let treesNoted = false // a trees notification came during this connect: it wins over host.info's
+    let memberNoted = false // so a member one
     let replaced = false // replaced since the last connect at VERSION: don't again (stale dist on a remote)
     let deployed = false // this build uploaded since then: a retried replace (busy at shutdown) doesn't upload again
     let said = '' // the failure last noticed: one notice per distinct reason, not per retry
@@ -339,6 +340,12 @@ export function createClient(
           treesNoted = true // newer than a host.info read before it
           set({ trees: m.params.pending || undefined })
           emit({ type: 'hosts', host: name })
+        } else if (m.method === 'member') {
+          memberNoted = true // newer than a host.info read before it
+          set({ member: m.params.hub ?? undefined })
+          emit({ type: 'hosts', host: name })
+          // a connect syncs at its end, its hub known by then; a hub's own offer (via) does not hang on it
+          if (trackers && !via && state.connected) void syncTrackers()
         } else if (m.method === 'hub') {
           set({ hub: m.params.members.length ? m.params.members : undefined })
           emit({ type: 'hosts', host: name })
@@ -354,12 +361,13 @@ export function createClient(
     // it is when it starts; asked for meanwhile, one more runs after it: the host ends as the latest config says.
     // A hub (hub.ts) gets the tokens whatever the mode, short of off: it serves its members' agents. Through via (the
     // hub's own connections) only the offer: the member's secrets and synced trackers stay its client's to set. A
-    // member (host.info's member) gets neither from a client: its hub serves its agents, the client only offers.
+    // member gets neither from a client: its hub serves its agents, the client only offers, and takes off what it left
+    // there before. No trackers.json, or none that reads (known): the hosts' tokens stay as they are, another client's.
     const syncTrackers = latest(() => syncOnce())
     const syncOnce = async () => {
+      if (removed) return // a hub stopped: read() would ask its closed DB
       const c = trackers!.read(),
-        mode = state.hub?.length && c.agents !== 'off' ? 'sync' : (c.agents ?? 'relay'),
-        sync = mode === 'sync'
+        mode = state.hub?.length && c.agents !== 'off' ? 'sync' : (c.agents ?? 'relay')
       const warn = (e: unknown) =>
         console.warn(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, trackerSecrets(c)))
       if (via) {
@@ -368,9 +376,10 @@ export function createClient(
         if (via.mcp && !removed) await rpc('mcp.offer', { servers: via.mcp.servers() }).catch(warn)
         return
       }
-      if (!info?.member?.name)
+      if (trackers!.known?.() ?? true)
         try {
           const had = await rpc('secret.list', {})
+          const sync = mode === 'sync' && (!state.member?.name || !!state.hub?.length) // a hub is none's member
           const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined }
           for (const x of ['linear', 'jira'] as const) {
             const name = TRACKER_SECRETS[x],
@@ -566,6 +575,7 @@ export function createClient(
           t?.close()
         }, ALIVE.deadMs)
         treesNoted = false
+        memberNoted = false
         info = await rpc('host.info', {})
         // Each list lands as its reply is read: a notification read after it is newer and must not be overwritten.
         await Promise.all([
@@ -583,7 +593,7 @@ export function createClient(
           root: info!.root,
           ...(!treesNoted && { trees: info!.trees }),
           hub: info!.hub?.map((m) => m.name),
-          member: info!.member,
+          ...(!memberNoted && { member: info!.member }),
           outdated: v === 'ok' ? undefined : v === 'newer' ? 'client' : 'hostd',
           connected: true,
           error: undefined,

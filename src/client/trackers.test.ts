@@ -78,12 +78,13 @@ const fakeFetch = (async (url: string) => {
   )
 }) as unknown as typeof fetch
 let dock: DockSettings | undefined = { branchPrefix: 'app/' }
+let known = true
 let broken = false // a hub's secrets.json does not read: only a strict read fails
 const read = (strict?: boolean) => {
   if (strict && broken) throw new Error('secrets.json is not valid JSON')
   return cfg
 }
-const client = createClient(['local'], { read, fetch: fakeFetch }, undefined, undefined, () => dock)
+const client = createClient(['local'], { read, known: () => known, fetch: fakeFetch }, undefined, undefined, () => dock)
 afterAll(async () => {
   await client.removeHost('local')
   server.stop(true)
@@ -106,6 +107,30 @@ test('sync on connect: tokens as secrets, which trackers synced, no offer', asyn
   expect(Object.fromEntries(secrets)).toEqual({ DUCKDOCK_LINEAR_KEY: 'lin-tok2' })
   expect(synced).toEqual({ linear: {} })
 })
+
+test("a client without a trackers.json leaves the hub's tokens; a host that became a member loses them, one promoted gets them", async () => {
+  const now = async () => {
+    await client.trackersChanged!()
+    return Object.fromEntries(secrets)
+  }
+  const note = (method: string, params: object) => sock!.write(JSON.stringify({ method, params }) + '\n')
+  const had = { DUCKDOCK_LINEAR_KEY: 'lin-tok2' }
+  const n = offers.length
+  cfg = {}
+  known = false
+  expect(await now()).toEqual(had)
+  cfg = { agents: 'sync', linear: { apiKey: 'lin-tok2' } }
+  known = true
+  note('member', { hub: { name: 'h', epoch: 1 } })
+  await until(() => secrets.size === 0)
+  expect(synced).toBeNull()
+  note('hub', { members: ['m'] }) // promoted: the hub's leave of it still to come
+  await until(() => secrets.size === 1)
+  note('hub', { members: [] })
+  note('member', { hub: { epoch: 2 } })
+  expect(await now()).toEqual(had)
+  offers.length = n // the next test counts its own
+}, 10_000)
 
 test('relay: what sync left is removed, the client offers and answers asks with its own trackers', async () => {
   cfg = { agents: 'relay', linear: { apiKey: 'lin-tok' } }

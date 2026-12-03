@@ -80,7 +80,13 @@ export function createHub(
         .map((h) => ({ name: h.name, connected: h.connected })) ?? [],
     log,
     lines,
-    joined: (name) => feed.joined(name),
+    // Placed on once it took the join: before that it refuses a placing (kind hub), and kit-sync leaves it alone.
+    joined: (name) => {
+      if (!client) return // stopped meanwhile: its DB may be closed
+      feed.joined(name)
+      kits?.connected(name)
+      kits?.sync(name)
+    },
   })
   const alias = () => (existsSync(aliasFile) ? readFileSync(aliasFile, 'utf8').trim() : hostname())
   const feed = createHubFeed({
@@ -102,7 +108,8 @@ export function createHub(
     archive = null
     unKits()
     kits = null
-    client?.hosts().forEach((h) => void client!.removeHost(h.name))
+    // left: the next connection takes its own join, in the same epoch too
+    client?.hosts().forEach((h) => (line.left(h.name), void client!.removeHost(h.name)))
     client = null
   }
   const connect = () => {
@@ -151,9 +158,8 @@ export function createHub(
         if (u.type === 'kits' && !u.library) return kits?.sync(u.host)
         if (u.type !== 'hosts') return
         for (const h of c.hosts()) {
-          if (h.connected && !up.has(h.name)) kits?.sync(h.name) // a member just connected
-          if (h.connected) up.add(h.name)
-          else up.delete(h.name)
+          if (!h.connected && up.delete(h.name)) line.left(h.name)
+          if (h.connected && !up.has(h.name)) (up.add(h.name), void line.joins()) // its join, then its kits (joined)
         }
       })
       kits.sync(SELF)

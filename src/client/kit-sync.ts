@@ -29,6 +29,8 @@ export function kitSync(o: {
     if (lib.pending) return // the library is not whole here yet: nothing placed, nothing dropped
     const have = new Map((await o.call(host, 'kit.status', {})).kits.map((k) => [k.name, k]))
     const name = as(host)
+    // first: a kit's install.sh runs with its secrets. Its failure keeps no kit off
+    await vault(host, src, name).catch(refused(`vault on ${host}`, host))
     for (const k of lib.kits) {
       if (skip.has(host)) return
       const r = k.ready
@@ -49,7 +51,6 @@ export function kitSync(o: {
         .call(host, 'kit.drop', { name: kit })
         .then(() => o.log(`kit ${kit} off ${host}`), refused(`kit ${kit} off ${host}`, host))
     }
-    if (!skip.has(host)) await vault(host, src, name)
   }
   // The vault's entries for host: one it lacks, or an older one of the vault's own, put; the host's own (not the
   // vault's, or the vault's changed by hand) left for the human; one the vault put that is no longer the host's,
@@ -151,22 +152,34 @@ export function kitSyncClient(o: { client: Client; log: (s: string) => void }) {
       )
       .finally(() => (copying = false))
   }
-  const up = new Set<string>() // connected at the last look
+  const up = new Set<string>(), // connected at the last look
+    free = new Set<string>() // of them, no hub's member: one its hub let go is back too
   let was: string | null = null // the source at the last look
   const off = c.on((u: ClientUpdate) => {
     // A host's own kits changed (its settings too: an agent on or off, a dir moved): a redo may be due there.
     if (u.type === 'kits') return u.library ? u.host === src() && (s.all(), void pending()) : s.sync(u.host)
     if (u.type !== 'hosts') return
-    const before = new Set(up)
-    up.clear()
-    for (const h of c.hosts()) if (h.connected) up.add(h.name)
-    const back = [...up].filter((h) => !before.has(h))
+    const look = (was: Set<string>, now: string[]) => {
+      const back = now.filter((h) => !was.has(h))
+      was.clear()
+      now.forEach((h) => was.add(h))
+      return back
+    }
+    const on = c.hosts().filter((h) => h.connected),
+      here = look(
+        up,
+        on.map((h) => h.name),
+      ), // a member too: the old source of a copy that waits may be one
+      back = look(
+        free,
+        on.filter((h) => !h.member?.name || h.hub?.length).map((h) => h.name),
+      )
     back.forEach(s.connected)
     const source = src(),
       moved = source !== was
     was = source
+    if (here.length || back.length || moved) void pending()
     if (!back.length && !moved) return
-    void pending()
     if (moved) return s.all()
     if (source && back.includes(source)) s.all()
     else back.forEach(s.sync)

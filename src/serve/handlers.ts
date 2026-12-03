@@ -18,6 +18,7 @@ import {
   readOpenGitLinks,
   readOpenLinks,
   readTrackers,
+  trackersKnown,
   TRACKERS,
   watchLoadout,
   writeTrackers,
@@ -37,7 +38,13 @@ export function backend(log?: (s: string) => void) {
   const dock = () => readDock(undefined, false, console.error)
   const client = process.env.DUCKDOCK_MOCK
     ? createMockClient(dock)
-    : createClient(hostNames(), { read: () => readTrackers(undefined, false, console.error) }, log, undefined, dock)
+    : createClient(
+        hostNames(),
+        { read: () => readTrackers(undefined, false, console.error), known: trackersKnown },
+        log,
+        undefined,
+        dock,
+      )
   const tickets = process.env.DUCKDOCK_MOCK
     ? mockTickets()
     : createTickets(() => readTrackers(undefined, false, console.error))
