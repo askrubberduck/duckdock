@@ -110,7 +110,7 @@ export function ViewsSec({
     (at.length ? at : ['manual' as const]).map((a) => (
       <span
         key={a}
-        className="fac-kind"
+        className="badge"
       >
         {t(`settings.views.${a}`)}
       </span>
@@ -119,7 +119,9 @@ export function ViewsSec({
   return (
     <Sec
       id="views"
-      title={t('settings.sec.views')}
+      title={
+        <span title={`${t('settings.views.intro')} ${t('settings.views.presetHint')}`}>{t('settings.sec.views')}</span>
+      }
       head={
         <>
           <span className="grow" />
@@ -139,14 +141,11 @@ export function ViewsSec({
               name="plus"
               size={12}
             />{' '}
-            {t('settings.views.add')} ▾
+            {t('settings.views.add')}
           </MenuButton>
         </>
       }
     >
-      <small className="dim">
-        {t('settings.views.intro')} {t('settings.views.presetHint')}
-      </small>
       {file.map(([name, x]) => (
         <div
           key={name}
@@ -165,23 +164,17 @@ export function ViewsSec({
           className={`view-row${sel === i ? ' open' : ''}`}
           data-view={x.name}
         >
-          <button
-            type="button"
-            className="link mono"
-            aria-expanded={sel === i}
-            onClick={() => setSel(sel === i ? null : i)}
-          >
-            <b>{x.name || '…'}</b>
-          </button>
+          <b className="mono">{x.name || '…'}</b>
           {tags(x.at)}
           <span className="grow" />
           {src(x.name, true)}
           <button
             type="button"
-            className="sm"
-            onClick={() => (set(views.filter((_, n) => n !== i)), setSel(null))}
+            className="sm ghost"
+            aria-expanded={sel === i}
+            onClick={() => setSel(sel === i ? null : i)}
           >
-            {t('common.remove')}
+            {t('archive.own')}
           </button>
         </div>
       ))}
@@ -273,6 +266,13 @@ export function ViewsSec({
               onClick={() => build?.(v.name)}
             >
               {t('settings.views.build')}
+            </button>
+            <button
+              type="button"
+              className="sm"
+              onClick={() => (set(views.filter((_, n) => n !== sel)), setSel(null))}
+            >
+              {t('common.remove')}
             </button>
           </div>
         </div>

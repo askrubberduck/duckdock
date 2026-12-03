@@ -53,7 +53,7 @@ import {
   FACTORY_AUTO_FROM,
 } from '../protocol.ts'
 import { gateMenu as gateMenuOf, ModelMenu } from './models.tsx'
-import { Err, Mark, Sec, useSave } from './settings-kit.tsx'
+import { Err, Mark, Sec, useSave, useSecRef } from './settings-kit.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 type Layer = 'app' | 'host' | 'repo' | 'local'
@@ -67,6 +67,20 @@ export const chip = (f: From, struck = false) => (
     {t(`factorySettings.from.${f}`)}
   </span>
 )
+// A group's row in a project's one table, a deep link's target as its Sec is elsewhere.
+const GroupRow = ({ g }: { g: (typeof FACTORY_GROUPS)[number] }) => {
+  const ref = useSecRef<HTMLTableRowElement>(`factory-${g}`)
+  return (
+    <tr
+      ref={ref}
+      id={`sec-factory-${g}`}
+      className="fac-grp-row"
+      title={t(`factorySettings.groupHint.${g}`)}
+    >
+      <td colSpan={5}>{t(`factorySettings.group.${g}`)}</td>
+    </tr>
+  )
+}
 const rowId = (k: FacKey) => (k.scope ? `${k.path}@${k.scope}` : k.path)
 
 // init: the project picked when the page opens (a project's Factory tab, the Factory screen's set-up). app: writes
@@ -110,6 +124,7 @@ export function FactoryPage({
   const list = useFactoryList(client, host)?.v
   const s = useSave()
   const [bad, setBad] = useState('')
+  const [open, setOpen] = useState('') // copy: the key row with its editors open
   const [add, setAdd] = useState<AgentConfig>({ agent: 'claude' })
   const [role, setRole] = useState<{ name: string; brief: string; c: AgentConfig }>({
     name: '',
@@ -233,6 +248,11 @@ export function FactoryPage({
     // the shown column's effort its builder model lacks: its chat would be refused
     const off = k.path === 'builder' && effortOff(v!, !pid, listed, top === 'app')
     const val = (x: unknown) => valueText(k, x, v!.host.typesafe?.model)
+    // a project's tab reads as text; a row's Change opens its editors
+    const text = copy && open !== rowId(k)
+    const canEdit = k.scope !== 'project' || !fromFile
+    const plain = (x: unknown) => <span className="mono">{x === undefined ? '—' : val(x)}</span>
+    const top_ = shownIn(r, k, top === 'app')
     return (
       <tr
         key={rowId(k)}
@@ -240,14 +260,24 @@ export function FactoryPage({
         data-from={from}
       >
         <td className="key">
-          {k.path}
-          <span className="d">{t(`factorySettings.key.${k.label}`, k.vars)}</span>
+          {copy ? (
+            <>
+              <b>{t(`factorySettings.key.${k.label}`, k.vars)}</b>
+              <span className="d">{k.path}</span>
+            </>
+          ) : (
+            <>
+              {k.path}
+              <span className="d">{t(`factorySettings.key.${k.label}`, k.vars)}</span>
+            </>
+          )}
           {off && <span className="st out">{t('factorySettings.effortOff', { effort: off })}</span>}
         </td>
         <td>
-          {k.scope !== 'project' && (
+          {text && plain(k.scope === 'project' ? undefined : (r[top] ?? top_))}
+          {!text && k.scope !== 'project' && (
             <>
-              {editor(k, top, r[top], shownIn(r, k, top === 'app'))}
+              {editor(k, top, r[top], top_)}
               {r[top] !== undefined && (
                 <button
                   type="button"
@@ -264,7 +294,9 @@ export function FactoryPage({
         </td>
         {pid && (
           <td>
-            {k.scope === 'host' ? null : fromFile ? (
+            {k.scope === 'host' ? null : text ? (
+              plain(edited === 'repo' && !fromFile ? (r.repo ?? r.eff) : r.eff)
+            ) : fromFile ? (
               <span className="fileval mono">
                 {val(r.file)}
                 <span className="ovr">{t('factorySettings.inFile')}</span>
@@ -285,15 +317,15 @@ export function FactoryPage({
                     ↺
                   </button>
                 )}
-                {edited === 'repo' && notApplied(r.repo, from) && (
-                  <span className="ovr">{t('factorySettings.notApplied')}</span>
-                )}
-                {r.struck && r.from !== 'local' && (
-                  <span className="ovr">
-                    {t('factorySettings.inFileIgnored')}: {val(r.file)}
-                  </span>
-                )}
               </>
+            )}
+            {k.scope !== 'host' && !fromFile && edited === 'repo' && notApplied(r.repo, from) && (
+              <span className="ovr">{t('factorySettings.notApplied')}</span>
+            )}
+            {k.scope !== 'host' && !fromFile && r.struck && r.from !== 'local' && (
+              <span className="ovr">
+                {t('factorySettings.inFileIgnored')}: {val(r.file)}
+              </span>
             )}
           </td>
         )}
@@ -302,7 +334,17 @@ export function FactoryPage({
           {pid && r.struck && chip('file', true)}
         </td>
         <td>
-          {fromFile ? (
+          {copy && canEdit && (
+            <button
+              type="button"
+              className="sm ghost"
+              aria-label={`${t(text ? 'archive.own' : 'factorySettings.done')}: ${k.path}`}
+              onClick={() => setOpen(text ? rowId(k) : '')}
+            >
+              {t(text ? 'archive.own' : 'factorySettings.done')}
+            </button>
+          )}
+          {text && canEdit ? null : fromFile ? (
             <span className="dim small">{t('factorySettings.editFile')}</span>
           ) : (
             pid
@@ -326,8 +368,18 @@ export function FactoryPage({
     <thead>
       <tr>
         <th>{t('factorySettings.col.key')}</th>
-        <th>{app ? t('settings.allHosts') : t('factorySettings.col.host', { host })}</th>
-        {pid && <th>{t('factorySettings.col.project', { project: proj?.name ?? pid })}</th>}
+        <th>
+          {copy
+            ? t('factorySettings.col.hosts')
+            : app
+              ? t('settings.allHosts')
+              : t('factorySettings.col.host', { host })}
+        </th>
+        {pid && (
+          <th>
+            {copy ? t('factorySettings.project') : t('factorySettings.col.project', { project: proj?.name ?? pid })}
+          </th>
+        )}
         <th>{t('factorySettings.col.from')}</th>
         <th />
       </tr>
@@ -486,34 +538,40 @@ export function FactoryPage({
 
   return (
     <>
-      <div className="row-actions fac-pick">
-        {!app && !copy && <b>{t('factorySettings.project')}</b>}
-        {!app && !copy && (
-          <select
-            name="factory-project"
-            aria-label={t('factorySettings.project')}
-            value={pid}
-            onChange={(e) => (setBad(''), setPid(projects.find((p) => p.id === e.target.value)?.id ?? ''))}
-          >
-            {projects.map((p) => (
-              <option
-                key={p.id}
-                value={p.id}
-              >
-                {p.name}
-              </option>
-            ))}
-            <option value="">{t('factorySettings.hostOnly')}</option>
-          </select>
-        )}
-        <span className="grow" />
+      {copy ? (
         <Mark s={s} />
-      </div>
-      <div className="fac-legend dim small">
-        {(['default', 'app', 'host', 'repo', 'file', 'local'] as const).map((f) => chip(f))}
-        {pid && <span>{t('factorySettings.legend')}</span>}
-      </div>
-      {!h.connected && <div className="banner warn">{t('factorySettings.offline', { host })}</div>}
+      ) : (
+        <div className="row-actions fac-pick">
+          {!app && <b>{t('factorySettings.project')}</b>}
+          {!app && (
+            <select
+              name="factory-project"
+              aria-label={t('factorySettings.project')}
+              value={pid}
+              onChange={(e) => (setBad(''), setPid(projects.find((p) => p.id === e.target.value)?.id ?? ''))}
+            >
+              {projects.map((p) => (
+                <option
+                  key={p.id}
+                  value={p.id}
+                >
+                  {p.name}
+                </option>
+              ))}
+              <option value="">{t('factorySettings.hostOnly')}</option>
+            </select>
+          )}
+          <span className="grow" />
+          <Mark s={s} />
+        </div>
+      )}
+      {!copy && (
+        <div className="fac-legend dim small">
+          {(['default', 'app', 'host', 'repo', 'file', 'local'] as const).map((f) => chip(f))}
+          {pid && <span>{t('factorySettings.legend')}</span>}
+        </div>
+      )}
+      {!h.connected && !copy && <div className="banner warn">{t('factorySettings.offline', { host })}</div>}
       {pid && untrusted && <div className="banner warn">{t('factorySettings.untrusted')}</div>}
       {v?.warning && <div className="banner warn">{v.warning}</div>}
       <Err e={s.err || bad} />
@@ -521,7 +579,21 @@ export function FactoryPage({
         e={h.connected ? err : ''}
         retry={reload}
       />
+      {v && copy && (
+        <section className="card">
+          <table className="fac-table grouped">
+            {head}
+            {FACTORY_GROUPS.map((g) => (
+              <tbody key={g}>
+                <GroupRow g={g} />
+                {FACTORY_KEYS.filter((k) => k.group === g).map(keyRow)}
+              </tbody>
+            ))}
+          </table>
+        </section>
+      )}
       {v
+        && !copy
         && FACTORY_GROUPS.map((g) => (
           <Sec
             key={g}

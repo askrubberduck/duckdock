@@ -70,6 +70,7 @@ const UNSET = {
   feed: true,
   artifactCopy: true,
   commentWake: 'always' as const,
+  artifactDir: '.duckdock/artifacts',
 }
 
 // Two hosts with a copy of one repository, its origin in two forms.
@@ -688,6 +689,8 @@ test("settings.dock's repos: one origin's layer on every host's trusted copy, an
   for (const h of [a, b]) await h.call('settings.dock', { dock })
   // Untrusted: defaults < app < host < local, the repo layer held.
   const held = await a.call<SettingsView>('settings.get', { project: pa.id })
+  const base = { ...UNSET, plan: false, branchPrefix: 'app/', scripts: {} },
+    local = { ...UNSET, plan: true, branchPrefix: 'x/', scripts: { setup: 'make' } }
   expect(held).toMatchObject({
     repo: x,
     repoHeld: true,
@@ -712,23 +715,47 @@ test("settings.dock's repos: one origin's layer on every host's trusted copy, an
       from: { branchPrefix: 'repo' },
     })
     expect(v.repoHeld).toBeUndefined()
-    // under: the nine inherited settings alone (no env), each layer's without itself and those over it
-    const local = { ...UNSET, plan: true }
-    expect(v.under).toEqual({ repo: { ...UNSET, plan: false }, local })
+    // under: the inherited settings alone (no env), each layer's without itself and those over it
+    expect(v.under).toEqual({ repo: base, local })
     await h.call('settings.setLocal', { project: p.id, patch: { plan: false, subchats: true } })
     const own = await h.call<SettingsView>('settings.get', { project: p.id })
-    expect([own.under, own.from?.subchats]).toEqual([{ repo: { ...UNSET, plan: false }, local }, 'local'])
+    expect([own.under, own.from?.subchats]).toEqual([{ repo: base, local }, 'local'])
   }
   // A file that applies is under the copy's own, over the repository's; an untrusted one under neither.
   await mkdir(join(pa.path, '.duckdock'), { recursive: true })
-  await Bun.write(join(pa.path, '.duckdock/settings.toml'), 'plan = false\nfeed = false\n')
+  await Bun.write(
+    join(pa.path, '.duckdock/settings.toml'),
+    `plan = false
+feed = false
+baseBranch = "dev"
+files = [".env"]
+artifactDir = "docs"
+layout = "chats"
+[scripts]
+setup = "bun i"
+teardown = "rm -rf x"
+runMode = "nonconcurrent"
+[env]
+A = "b"
+`,
+  )
+  const fromFile = {
+    ...base,
+    feed: false,
+    baseBranch: 'dev',
+    files: ['.env'],
+    artifactDir: 'docs',
+    layout: 'chats' as const,
+    scripts: { setup: 'bun i', teardown: 'rm -rf x', runMode: 'nonconcurrent' as const },
+  }
+  // trusted: the repository's layer is under the file
   for (const [mode, want] of [
-    ['trusted', { ...UNSET, plan: false, feed: false }],
-    ['ask', { ...UNSET, plan: false }],
+    ['trusted', { ...fromFile, branchPrefix: 'x/' }],
+    ['ask', base],
   ] as const) {
     await a.call('project.setTrust', { project: pa.id, mode })
     expect((await a.call<SettingsView>('settings.get', { project: pa.id })).under).toEqual({
-      repo: { ...UNSET, plan: false },
+      repo: base,
       local: want,
     })
   }

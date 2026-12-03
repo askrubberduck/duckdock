@@ -300,6 +300,13 @@ export const Ctx = createContext<{
   sec: { current?: string }
 }>(null!)
 
+// The element a deep link's sec scrolls to.
+export function useSecRef<T extends HTMLElement>(id: string) {
+  const c = useContext(Ctx),
+    ref = useRef<T>(null)
+  useEffect(() => void (c?.sec?.current === id && (ref.current?.scrollIntoView?.(), (c.sec.current = undefined))), [])
+  return ref
+}
 export function Sec({
   id,
   title,
@@ -315,9 +322,7 @@ export function Sec({
   children: ReactNode
   className?: string
 }) {
-  const c = useContext(Ctx),
-    ref = useRef<HTMLElement>(null)
-  useEffect(() => void (c?.sec.current === id && (ref.current?.scrollIntoView?.(), (c.sec.current = undefined))), [])
+  const ref = useSecRef<HTMLElement>(id)
   return (
     <section
       ref={ref}
@@ -335,7 +340,7 @@ export function Sec({
 }
 
 // A settings row: its title, one grey line, an optional hint line, the control on the right, a hairline under it.
-// mark: its save's (Mark), after the text; icon: before the title (a connection's).
+// mark: its save's (Mark), after the text; tag: a chip on the title's line; icon: before the title (a connection's).
 export const Row = ({
   id,
   icon,
@@ -343,6 +348,7 @@ export const Row = ({
   desc,
   hint,
   mark,
+  tag,
   children,
 }: {
   id: string
@@ -350,6 +356,7 @@ export const Row = ({
   title: string
   desc?: ReactNode
   hint?: string
+  tag?: ReactNode
   mark?: ReactNode
   children: ReactNode
 }) => (
@@ -363,6 +370,10 @@ export const Row = ({
             size={14}
           />{' '}
           {title}
+        </>
+      ) : tag ? (
+        <>
+          {title} {tag}
         </>
       ) : (
         title
@@ -380,6 +391,36 @@ export const Row = ({
     }
   >
     {children}
+  </Sec>
+)
+
+// A text setting: its title and chip, the field under them, the hint under that.
+export const TextRow = ({
+  id,
+  title,
+  tag,
+  hint,
+  className = '',
+  children,
+}: {
+  id: string
+  title: string
+  tag?: ReactNode
+  hint: string
+  className?: string
+  children: ReactNode
+}) => (
+  <Sec
+    id={id}
+    title={
+      <>
+        {title} {tag}
+      </>
+    }
+    className={`text-row ${className}`}
+  >
+    {children}
+    <small className="dim">{hint}</small>
   </Sec>
 )
 

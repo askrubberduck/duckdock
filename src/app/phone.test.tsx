@@ -147,7 +147,7 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
   const r = await host(settings)
   const pages = nav(r.el())
   expect(pages).not.toContain(t('cmd.addHost'))
-  for (const k of ['editor', 'hub', 'archive'] as const) expect(pages).not.toContain(t(`settings.page.${k}`))
+  for (const k of ['hub', 'archive'] as const) expect(pages).not.toContain(t(`settings.page.${k}`))
   expect(pages).toContain(t('settings.page.agents'))
   expect(text(all(r.el()).find((e) => e.type === 'h2')!.props.children)).toBe(t('settings.page.agents')) // a host's page opens
   r.done()
