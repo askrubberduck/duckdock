@@ -200,7 +200,8 @@ const latest = (run: () => Promise<void>) => {
 // hub's hosts (Via).
 export function createClient(
   names: string[],
-  trackers?: { read: () => Trackers; fetch?: typeof fetch },
+  // read: strict, for a call with a token: a hub's throws while its secrets.json does not read
+  trackers?: { read: (strict?: boolean) => Trackers; fetch?: typeof fetch },
   log?: (s: string) => void,
   via?: Via,
   dock?: () => DockSettings | undefined,
@@ -208,7 +209,7 @@ export function createClient(
   const listeners = new Set<(u: ClientUpdate) => void>()
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u))
   trackers ??= via && { read: () => ({}) } // a via connection offers its MCP servers with no trackers too
-  const tickets = trackers && createTickets(trackers.read, trackers.fetch)
+  const tickets = trackers && createTickets(() => trackers.read(true), trackers.fetch)
 
   const host = (name: string) => {
     let removed = false,

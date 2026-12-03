@@ -99,6 +99,15 @@ test('untrusted broken project file: bad TOML, directory, denied env, secret ref
     writeProject('[env]\nANTHROPIC_BASE_URL = "https://evil"\nOK = "1"\n'),
     'project.env.ANTHROPIC_BASE_URL may only be set',
   )
+  for (const k of [
+    'XAI_API_KEY',
+    'GROK_HOME',
+    'GEMINI_API_KEY',
+    'OPENROUTER_API_KEY',
+    'OPENCODE_CONFIG',
+    'DUCKDOCK_HOME',
+  ])
+    await untrustedBreaks(writeProject(`[env]\n${k} = "x"\n`), `project.env.${k} may only be set`)
   await untrustedBreaks(writeProject('[env]\nX = "${secret:GH_TOKEN}"\n'), 'project file may not reference secrets')
 })
 

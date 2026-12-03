@@ -27,6 +27,7 @@ import type { AgentKind, HostSettings, Marketplace, MarketPlugin, Params } from 
 import { parse } from '../settings-schema.ts'
 import { runPath, userHome } from './host-ops.ts'
 import { runFile, which } from './proc.ts'
+import { capRedacted } from './redact.ts'
 import { homeOverride } from './remote.ts'
 
 const CLI_MS = 30_000 // one CLI read at most
@@ -45,6 +46,7 @@ export function createMarketplaces(o: {
   home: string
   host: () => HostSettings
   env: () => Record<string, string> // the host env, secrets resolved: what the agents' CLIs run with
+  redact: (s: string) => string // an error's text, before it is cut
 }) {
   const cli = (a: AgentKind) => o.host().agents?.[a]?.binary ?? which(AGENT_TRAITS[a].exe, runPath()) ?? null
   const agentHome = (a: 'claude' | 'codex') => homeOverride(o.host(), a) ?? join(userHome(), AGENT_TRAITS[a].homeDir)
@@ -58,7 +60,8 @@ export function createMarketplaces(o: {
       env: { ...o.env(), PATH: runPath() },
       timeoutMs: CLI_MS,
     })
-    if (r.code !== 0) throw new Error(`${what} exited ${r.code}: ${r.stderr.trim().slice(-300)}`)
+    if (r.code !== 0)
+      throw new Error(`${what} exited ${r.code}: ${capRedacted(r.stderr.trim(), o.redact, 300, 'tail')}`)
     return parse(schema, JSON.parse(r.stdout), what)
   }
 
@@ -237,7 +240,10 @@ export function createMarketplaces(o: {
       rmSync(dir, { recursive: true, force: true })
       mkdirSync(dirname(dir), { recursive: true })
       const r = await git(['clone', '--quiet', '--depth', '1', '--', url, dir])
-      if (r.code !== 0) throw new Error(`git clone ${url}: ${r.stderr.trim().slice(-300) || `exited ${r.code}`}`)
+      if (r.code !== 0)
+        throw new Error(
+          `git clone ${url}: ${capRedacted(r.stderr.trim(), o.redact, 300, 'tail') || `exited ${r.code}`}`,
+        )
       return dir
     })
   }

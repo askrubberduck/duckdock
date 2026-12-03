@@ -9,7 +9,7 @@ import { CHECKPOINT_EVERY, type HostSettings, type WorkspaceId } from '../protoc
 import type { openDb } from './db.ts'
 import { checkpoint, snapshot, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
-import { redact } from './redact.ts'
+import { capRedacted, redact } from './redact.ts'
 
 export const autoRef = (w: WorkspaceId) => `refs/duckdock-checkpoints/auto-${w}`
 export const restoreRef = (w: WorkspaceId) => `refs/duckdock-restore/auto-${w}` // a restore's copy of it (restore.ts)
@@ -76,7 +76,7 @@ export function createCheckpoints(o: {
       timeoutMs: 60_000,
     })
     if (r.code === 0) return void (sent.set(w, key!), failed.delete(w))
-    const why = redact(r.stderr.trim().slice(0, 500), h.secrets) || `exit ${r.code}`
+    const why = capRedacted(r.stderr.trim(), (s) => redact(s, h.secrets), 500, 'head') || `exit ${r.code}`
     if (failed.get(w) !== why) o.log(`checkpoint ${dir}: git push: ${why}`)
     failed.set(w, why)
   }

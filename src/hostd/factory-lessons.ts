@@ -116,17 +116,14 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
         : ''
       const b = backendOf(gate, { env: (a) => settings.listEnv(a), secret: settings.secretValue, cwd: tmpdir() })
       // The run's chats' own secrets too (sessions.secrets): a value rotated since they started is still one to them.
-      const sec = Object.assign(
-        {},
-        ...[r.session, r.reviewer, ...Object.values(rolesIn(r.roles))]
-          .filter(Boolean)
-          .map((id) => sessions.secrets(id!)),
-      )
+      const sec = [r.session, r.reviewer, ...Object.values(rolesIn(r.roles))]
+        .filter(Boolean)
+        .map((id) => sessions.secrets(id!))
       const ctx = settings.redact(
-        `The task ${r.key}:\n${data(titleOf(settings.redact(r.prompt ?? '', sec)))}\n\nWhat happened (${what}), duckdock's facts with agents' text:\n${data(`${facts}${diff ? `\ndiffstat: ${diff}` : ''}`)}`,
-        sec,
+        `The task ${r.key}:\n${data(titleOf(settings.redact(r.prompt ?? '', ...sec)))}\n\nWhat happened (${what}), duckdock's facts with agents' text:\n${data(`${facts}${diff ? `\ndiffstat: ${diff}` : ''}`)}`,
+        ...sec,
       )
-      const { text: clean } = await word(LESSON_ASK, ctx, b, MAX_LESSON, (s) => settings.redact(s, sec))
+      const { text: clean } = await word(LESSON_ASK, ctx, b, MAX_LESSON, (s) => settings.redact(s, ...sec))
       if (cx.down || !clean) return
       raw.transaction(() => {
         const near = closest(r.project, clean),

@@ -37,7 +37,7 @@ const SELF = '\0hub'
 export function createHub(
   home: string,
   log: (s: string) => void,
-  trackers: () => Trackers,
+  trackers: (strict?: boolean) => Trackers,
   raw: Database,
   lines: (l: HubLines) => void,
   dock: () => DockSettings | undefined,

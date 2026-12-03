@@ -13,6 +13,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -161,14 +162,23 @@ export function createVault(o: {
   }
   const keptOf = (key: string, now: string) => !!now && q.kept.get(key)?.sha === now
 
+  // A cut write's leftovers (secretStore's write).
+  const tmps = () =>
+    readdirSync(o.home)
+      .filter((f) => /^secrets\.json\..*\.tmp$/.test(f))
+      .map((f) => join(o.home, f))
+
   return {
     // What the archive leaves out, by device and inode (a second name for one is the same file): the secrets, the
-    // vault's folder (and so all in it), and every file the vault put on this host. Built once per walk.
+    // vault's folder (and so all in it), what it replaced, the hub's key, and every file the vault put on this host. Built once per walk.
     hidden: () => {
       const ids = new Set<string>()
       for (const f of [
         join(o.home, 'secrets.json'),
         join(o.home, 'secrets.json.lock'),
+        join(o.home, 'replaced'),
+        join(o.home, 'hub'),
+        ...tmps(),
         dir,
         ...q.files.all().map((r) => r.path),
       ])

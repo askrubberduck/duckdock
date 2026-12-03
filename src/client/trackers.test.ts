@@ -78,7 +78,12 @@ const fakeFetch = (async (url: string) => {
   )
 }) as unknown as typeof fetch
 let dock: DockSettings | undefined = { branchPrefix: 'app/' }
-const client = createClient(['local'], { read: () => cfg, fetch: fakeFetch }, undefined, undefined, () => dock)
+let broken = false // a hub's secrets.json does not read: only a strict read fails
+const read = (strict?: boolean) => {
+  if (strict && broken) throw new Error('secrets.json is not valid JSON')
+  return cfg
+}
+const client = createClient(['local'], { read, fetch: fakeFetch }, undefined, undefined, () => dock)
 afterAll(async () => {
   await client.removeHost('local')
   server.stop(true)
@@ -114,6 +119,13 @@ test('relay: what sync left is removed, the client offers and answers asks with 
   await until(() => answers.length === 1)
   expect(answers[0]).toMatchObject({ id: 'a1', result: { tickets: [{ key: 'ENG-1', title: 'Fix' }] } })
   expect(fetched).toEqual(['https://api.linear.app/graphql'])
+
+  broken = true // a relayed call takes no last good token
+  ask({ id: 'a1b', op: 'search', args: { query: 'other' }, trusted: false })
+  await until(() => answers.length === 2)
+  expect(answers[1].error).toContain('secrets.json')
+  broken = false
+  answers.length = 1
 
   ask({ id: 'a2', op: 'delete', args: {}, trusted: true })
   ask({ id: 'a3', op: 'comment', args: { key: 'ENG-1', text: 'x' }, trusted: false })

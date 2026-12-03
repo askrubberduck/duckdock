@@ -116,6 +116,7 @@ test('a rotated secret (its env resolving to another value) starts the server ag
     }),
     () => ({ env: { ECHO_TAG: tag }, secrets: {} }), // settings.ts mcpEnv, its secret as now stored
     home,
+    (v) => v,
   )
   const text = async () =>
     ((await runner.call('echo', 'tools/call', call.params, 'acme/app')) as { content: { text: string }[] }).content[0]!
