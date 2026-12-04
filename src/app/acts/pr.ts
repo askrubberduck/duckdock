@@ -4,7 +4,7 @@
 import { defaultPick } from '../../client/prs.ts'
 import { loadPrs, run } from '../../client/store.ts'
 import type { Project } from '../../protocol.ts'
-import type { Client, Row } from '../app-types.ts'
+import type { WsClient, Row } from '../app-types.ts'
 import type { Confirm } from '../changes.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { ShowChanges } from '../main.tsx'
@@ -14,8 +14,8 @@ import type { WorkspaceActs } from './workspace.ts'
 
 type PrDeps = Pick<WorkspaceActs, 'pickWs' | 'switchPr' | 'createWs' | 'archiveWs'>
   & Pick<TabActs, 'openPr'> & {
-    client: Client
-    call: Client['call']
+    client: WsClient
+    call: WsClient['call']
     confirm: Confirm
     setTick: (f: (n: number) => number) => void
     hard: number

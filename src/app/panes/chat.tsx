@@ -27,7 +27,7 @@ import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
-import type { Client, Row } from '../app-types.ts'
+import type { WsClient, Row } from '../app-types.ts'
 import { loadDiff, type useChanges } from '../changes.tsx'
 import { HostDown, SaveRule } from '../chat-cards.tsx'
 import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
@@ -64,7 +64,7 @@ function UsageLimitStrip({
   openEvent,
 }: {
   row: Row
-  call: Client['call']
+  call: WsClient['call']
   openEvent: ChatBodyActions['openEvent']
 }) {
   const { events } = useTranscript(row.key)
@@ -118,7 +118,7 @@ function UsageLimitStrip({
 }
 
 export type ChatBannersModel = {
-  client: Client
+  client: WsClient
   view: string
   wsRow: WsRow | undefined
   cur: Row | undefined
@@ -156,7 +156,7 @@ export type ChatBodyModel = {
   asides?: ReactNode // the open chat's /btw cards (aside.tsx)
 }
 export type ChatBodyActions = {
-  call: Client['call']
+  call: WsClient['call']
   retry: (() => void) | undefined
   showChanges: ShowChanges
   openFile: (f: TabFile) => void // a file or a published document in a main-area tab
@@ -175,7 +175,7 @@ export type ChatBodyActions = {
   setText: (v: string | ((was: string) => string)) => void // the composer's draft: a returned answer's Edit
 }
 export type ChangesAndTermsModel = {
-  client: Client
+  client: WsClient
   tabs: TermTab[]
   phone: boolean
   wsKey: string | null

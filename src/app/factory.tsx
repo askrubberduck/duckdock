@@ -45,7 +45,7 @@ import {
   type Session,
   needsHuman,
 } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
 import { EnqueueForm, flipId } from './factory-enqueue.tsx'
 import { board as boardView, BOARD_UI, floor, useMoves, type Back, type BoardUi, type Tok } from './factory-floor.tsx'
@@ -108,7 +108,7 @@ export function Factory({
   openProject,
   onCounts,
 }: {
-  client: Client
+  client: WsClient
   pre?: Enqueue
   item?: string // the card to open once its item is on the line: host/project/key
   fv?: FactoryView

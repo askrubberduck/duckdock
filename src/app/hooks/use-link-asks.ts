@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 
 import { linkWay } from '../../client/links.ts'
 import { run } from '../../client/store.ts'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import type { TextBox } from '../chip-text.tsx'
 import { links } from '../markdown.tsx'
 import { sysOpen } from '../menus/overlays.tsx'
@@ -19,7 +19,7 @@ export function useLinkAsks({
   input,
   composing,
 }: {
-  client: Client
+  client: WsClient
   view: string
   overlay: Overlay | null
   input: RefObject<TextBox | null>

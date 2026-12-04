@@ -19,7 +19,7 @@ import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protocol.ts'
 import { AgentsPage, type AgentTab } from './agents.tsx'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { DevicesPage } from './devices.tsx'
 import { keyChar } from './keys.ts'
 import { lab, Loadout, offHosts } from './models.tsx'
@@ -373,7 +373,7 @@ export function Settings({
   openFile,
   fileItems,
 }: {
-  client: Client
+  client: WsClient
   tickets: TicketsApi
   init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string; row?: true } // row: that host's row on Agents opens; project: "host/projectId"; sec: a section to scroll to
   close: () => void

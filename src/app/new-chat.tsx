@@ -8,7 +8,7 @@ import { liveWss } from '../client/new-ws.ts'
 import { type ChatPlace, notifyError, startChat, state, wsLabel } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Params, Project, Session, WorkspaceId } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { kbd } from './keys.ts'
 import type { OpenSettings } from './main.tsx'
 import { fastOf, loadout, ModelMenu, type Slot, useAvailability } from './models.tsx'
@@ -69,7 +69,7 @@ export function NewChat({
   done,
   settings,
 }: {
-  client: Client
+  client: WsClient
   host: string
   p: Project
   close: () => void

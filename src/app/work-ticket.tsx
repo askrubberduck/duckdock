@@ -7,7 +7,7 @@ import { bodyOf, linksOfView, saveTicket, splitBody, type Changed, type Rel } fr
 import { TICKET_KEY } from '../client/ticket-links.ts'
 import { kindName, t } from '../i18n/index.ts'
 import { readyRowOf, type Ticket, type TicketView } from '../tickets-shared.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { factRows } from './fact-list.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { IconButton } from './ui/ui.tsx'
@@ -22,7 +22,7 @@ export function TicketActs({
   done,
   open,
 }: {
-  client: Client
+  client: WsClient
   k: string
   origin?: string
   at: string
@@ -170,7 +170,7 @@ export function TicketEdit({
   close,
   done,
 }: {
-  client: Client
+  client: WsClient
   v: TicketView
   origin?: string
   kinds: string[]

@@ -7,7 +7,7 @@ import { AGENT_NAME } from '../../client/look.ts'
 import { key, type Key, run } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, type Session } from '../../protocol.ts'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import { since } from '../chat-rows.tsx'
 import { useRow } from '../hooks/use-slice.ts'
 import { Markdown } from '../markdown.tsx'
@@ -15,7 +15,7 @@ import { Elapsed } from '../ui/elapsed.tsx'
 import { IconButton } from '../ui/ui.tsx'
 
 type AsideModel = { host: string; asides: Session[]; connected: boolean }
-type AsideActions = { call: Client['call']; open: (k: Key) => void }
+type AsideActions = { call: WsClient['call']; open: (k: Key) => void }
 
 export function AsideCard({
   k,

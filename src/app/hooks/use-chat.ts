@@ -5,7 +5,7 @@ import { peekStatus } from '../../client/scope.ts'
 import { canInterrupt, pendingApproval, pendingQuestion, state, type Slice, run } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { canSubchat, planOn, type PermissionMode, type Project } from '../../protocol.ts'
-import type { Client, Row } from '../app-types.ts'
+import type { WsClient, Row } from '../app-types.ts'
 import { retryOf, retrySend } from '../chat-turns.ts'
 import type { TextBox } from '../chip-text.tsx'
 import { loadout, type Slot, useAvailability } from '../models.tsx'
@@ -37,7 +37,7 @@ export function useChat({
   input,
   attach,
 }: {
-  client: Client
+  client: WsClient
   setView: Dispatch<SetStateAction<string>>
   overlay: Overlay | null
   compose: boolean
@@ -47,7 +47,7 @@ export function useChat({
   setPlan: Dispatch<SetStateAction<PlanPick>>
   sel: Slot | null
   setSel: Dispatch<SetStateAction<Slot | null>>
-  call: Client['call']
+  call: WsClient['call']
   wsKey: string | null
   wsRow: WsRow | undefined
   project: Project | undefined

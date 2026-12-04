@@ -18,12 +18,12 @@ import { AGENT_NAME } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, KitShow, LibraryKit, Result } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { Err, useSave } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
 
-type Call = Pick<Client, 'call'>
+type Call = Pick<WsClient, 'call'>
 const GROUP_LABEL = {
   skills: 'kits.newSkills',
   agents: 'kits.newAgents',

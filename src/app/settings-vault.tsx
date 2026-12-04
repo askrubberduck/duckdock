@@ -31,7 +31,7 @@ import {
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
-import type { Client as WsClient } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { EnvPage, HostWarning } from './settings-host.tsx'
 import { Err, HostRows, Sec, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'

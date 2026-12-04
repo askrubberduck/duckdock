@@ -49,7 +49,7 @@ import {
   type ProjectId,
   type Session,
 } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { clock, postRow, type PostDeps } from './board-post.tsx'
 import { boardSide, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { labelMenu } from './items/board.ts'
@@ -76,7 +76,7 @@ export function Board({
   openChat,
   go,
 }: {
-  client: Client
+  client: WsClient
   host: string
   project: ProjectId
   at?: PostId // scrolled to on open; absent: the newest

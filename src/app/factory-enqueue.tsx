@@ -8,7 +8,7 @@ import { state, msg } from '../client/store.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import { kindName, t, tn } from '../i18n/index.ts'
 import type { FactoryItem, FactoryReady, FactoryReadyRow, FactoryWrite } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { DiffLines } from './chat-cards.tsx'
 import { factRows } from './fact-list.tsx'
 import type { Enqueue, Lists, SetUp } from './factory.tsx'
@@ -27,7 +27,7 @@ export function EnqueueForm({
   setUp,
   done,
 }: {
-  client: Client
+  client: WsClient
   pre?: Enqueue
   lists: Lists
   setUp: SetUp

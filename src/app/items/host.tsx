@@ -8,7 +8,7 @@ import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { AGENTS, type HostStatus } from '../../protocol.ts'
 import { sshReason } from '../add-host.tsx'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import type { Overlay } from '../overlay.ts'
 import type { SettingsTab } from '../settings.tsx'
 import { hostSt } from '../side.tsx'
@@ -18,7 +18,7 @@ import type { MenuItems } from '../ui/menu.tsx'
 
 // What a host's menu runs: App's overlays and settings.
 export type HostActions = {
-  client: Client
+  client: WsClient
   setOverlay: (o: Overlay) => void
   addProject: (host: string) => void
   settings: (tab: SettingsTab, extra: { host: string }) => void

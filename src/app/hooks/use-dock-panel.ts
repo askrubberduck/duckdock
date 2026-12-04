@@ -4,7 +4,7 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
 import { useTerms, type usePorts } from '../../client/scope.ts'
 import { t } from '../../i18n/index.ts'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import { useDock, type useScripts } from '../dock.tsx'
 import { terminals } from '../models.tsx'
 import type { Overlay } from '../overlay.ts'
@@ -25,7 +25,7 @@ export function useDockPanel({
   setOverlay,
   layout: { phone, tablet, drawers, setUnfold },
 }: {
-  client: Client
+  client: WsClient
   wsRow: WsRow | undefined
   ports: ReturnType<typeof usePorts>
   scripts: ReturnType<typeof useScripts>

@@ -40,7 +40,7 @@ import {
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { ChatKind, Project, ProjectId, PullRequest, Session, Workspace } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { ChatHistory } from './chat-history.tsx'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
 import { useRow } from './hooks/use-slice.ts'
@@ -237,7 +237,7 @@ export function Rename({
 type Placed = { h: HostState; p: Project; w: Workspace }
 // What the sidebar does, all of it App's: its picks, menus and edits.
 export interface SideActions {
-  call: Client['call']
+  call: WsClient['call']
   hostItems: () => MenuItems
   hostBrowser: (h: HostState) => (() => unknown) | undefined // the host's Open a browser (items/host.tsx hostActs)
   settings: () => void

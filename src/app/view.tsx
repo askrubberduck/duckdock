@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { ViewAt, WorkspaceId } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { links } from './markdown.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
@@ -24,7 +24,7 @@ export function ViewPane({
   v,
   active,
 }: {
-  client: Pick<Client, 'call' | 'forwardPort' | 'unforwardPort'>
+  client: Pick<WsClient, 'call' | 'forwardPort' | 'unforwardPort'>
   v: ShownView
   active: boolean
 }) {

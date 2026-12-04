@@ -10,7 +10,7 @@ import type { HostState } from '../../client/types.ts'
 import type { Project, Session, Workspace } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
-import type { Row, Client } from '../app-types.ts'
+import type { Row, WsClient } from '../app-types.ts'
 import type { TextBox } from '../chip-text.tsx'
 import type { Cmd } from '../items/palette.tsx'
 import { approvalKey, imeKey, isMod, keyChar, keyOf, MAC } from '../keys.ts'
@@ -37,7 +37,7 @@ export type KeysModel = {
 export type KeysActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   setCompose: Dispatch<SetStateAction<boolean>>
-  call: Client['call']
+  call: WsClient['call']
   retry: (() => void) | undefined
   toChat: () => void
   pickWs: WorkspaceActs['pickWs']

@@ -7,7 +7,7 @@ import { key, loadPrs, rows, state, wsLabel, type Key } from '../../client/store
 import { setTicketRepos } from '../../client/ticket-links.ts'
 import { useListsPoll } from '../../client/use-lists-poll.ts'
 import type { Project, Session } from '../../protocol.ts'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import { scriptDone, useScripts } from '../dock.tsx'
 import { prefs } from '../prefs.ts'
 import { invoke } from '../tauri.ts'
@@ -42,7 +42,7 @@ export function useWsEvents({
   setTick,
   setNoted,
 }: {
-  client: Client
+  client: WsClient
   wsRef: RefObject<string | null>
   wsKey: string | null
   wsRow: WsRow | undefined

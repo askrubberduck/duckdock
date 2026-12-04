@@ -22,7 +22,7 @@ import { notifyError, state, run } from '../client/store.ts'
 import { useFeedAll } from '../client/use-feed-all.ts'
 import { t } from '../i18n/index.ts'
 import { MAX_MESSAGE, liveIn, taggable, type Post, type PostId, type ProjectId } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { clock, postRow, type PostDeps } from './board-post.tsx'
 import { dot, ScopeSwitch, type FeedGo } from './board-side.tsx'
 import { scopeMenu } from './items/board.ts'
@@ -43,7 +43,7 @@ export function BoardAll({
   go,
   openTicket,
 }: {
-  client: Client
+  client: WsClient
   host: string // the open project's: a post goes to it by default
   project: ProjectId
   close: () => void

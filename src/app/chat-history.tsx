@@ -8,7 +8,7 @@ import { useRef, useState } from 'react'
 import { ago, run } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type Result, type Session, type WorkspaceId } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
 
@@ -21,7 +21,7 @@ export function ChatHistory({
   done,
   label,
 }: {
-  call: Client['call']
+  call: WsClient['call']
   host: string
   ws: WorkspaceId
   done: (s: Session) => void

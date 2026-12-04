@@ -19,7 +19,7 @@ import { byHand, hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
 import type { Session, ToolStatus } from '../../protocol.ts'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import type { OpenSettings } from '../main.tsx'
 import { hostBrowsing } from '../models.tsx'
 import { ok } from '../notices.ts'
@@ -29,8 +29,8 @@ import type { TabActs, TermTab } from './tabs.ts'
 
 // What toolActs reads from App, and the tab acts its flows open their terminal tabs with.
 type ToolDeps = Pick<TabActs, 'openTab' | 'closeTab' | 'patchTab'> & {
-  client: Client
-  call: Client['call']
+  client: WsClient
+  call: WsClient['call']
   tabsRef: RefObject<TermTab[]>
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   setSignin: (s: SignInAsk) => void

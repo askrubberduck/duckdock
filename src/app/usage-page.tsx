@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { t } from '../i18n/index.ts'
 import type { AgentKind } from '../protocol.ts'
 import { Accounts } from './accounts.tsx'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { Report } from './report.tsx'
 import { Tab, Tabs } from './ui/ui.tsx'
 
@@ -19,7 +19,7 @@ export function UsagePage({
   nav,
   toHost,
 }: {
-  client: Client
+  client: WsClient
   tab: UsageTab
   setTab: (tab: UsageTab) => void
   close: () => void

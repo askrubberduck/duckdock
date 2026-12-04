@@ -6,7 +6,7 @@ import { notifyError } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { Project, Workspace, WorkspaceMode } from '../protocol.ts'
 import type { Ticket } from '../tickets-shared.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { Seg } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
 import { pickParams, SourceList, SourceSeg, useSources } from './ws-source.tsx'
@@ -26,7 +26,7 @@ export function NewWorkspace({
   jump,
   filled,
 }: {
-  client: Client
+  client: WsClient
   host: string
   p: Project
   ticket?: Ticket

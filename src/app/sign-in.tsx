@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { accountLine, loginHow, signIn, type SignIn } from '../client/agent-login.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { copy, isRemote } from './tauri.ts'
 import { Dialog } from './ui/ui.tsx'
 
@@ -17,7 +17,7 @@ export function SignInDialog({
   open,
   close,
 }: {
-  client: Client
+  client: WsClient
   open: (url: string) => void // as Settings › Links says: through the host is a remote one's way
   host: string
   agent: AgentKind

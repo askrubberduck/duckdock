@@ -10,7 +10,7 @@ import { msg, notify, notifyError, state, tilde } from '../client/store.ts'
 import { parent } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { dirName, ghShorthand, isKind, type Project, type Result, type Workspace } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { FolderPick, useFolders } from './folders.tsx'
 import { ALL, folderRows, fromRows, NEW_DIR, sourceRows, type FromRow } from './items/add-project.ts'
 import { isMod, keyChar, MAC, MOD } from './keys.ts'
@@ -30,7 +30,7 @@ const join = (root: string, name: string) => `${root.replace(/\/+$/, '')}/${name
 type Job = { id: string; name: string; g: Group; path: string; st: 'wait' | 'run' | 'ok' | 'err'; err?: string }
 
 // The host gh's owners and owner's repos (gh.repos); owners stay from the host's last answer while another owner loads.
-function useGhRepos(call: Client['call'], host: string | null, owner: string | undefined) {
+function useGhRepos(call: WsClient['call'], host: string | null, owner: string | undefined) {
   const key = `${host}\0${owner ?? ''}`
   const [r, setR] = useState<{ host: string; key: string; v?: Result<'gh.repos'>; e?: unknown } | null>(null)
   useEffect(() => {
@@ -48,7 +48,7 @@ function useGhRepos(call: Client['call'], host: string | null, owner: string | u
 
 // The projects of every connected host with origin's repo (project.match), once origin stops changing; null while
 // that answer is out: no match is known yet.
-function useMatch(call: Client['call'], origin: string | null) {
+function useMatch(call: WsClient['call'], origin: string | null) {
   const [m, setM] = useState<{ origin: string; hits: { host: string; p: Project }[] } | null>(null)
   useEffect(() => {
     if (!origin) return
@@ -83,7 +83,7 @@ export function AddProject({
   openWs,
   close,
 }: {
-  call: Client['call']
+  call: WsClient['call']
   host: string
   q: string // the Folder tab's path
   mode: AddMode

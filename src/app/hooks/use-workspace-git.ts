@@ -5,7 +5,7 @@ import { peekPrs, peekTickets } from '../../client/scope.ts'
 import { key } from '../../client/store.ts'
 import type { Project, ProjectId, Workspace, WorkspaceStatus } from '../../protocol.ts'
 import { keyOf as ticketKey } from '../../tickets-shared.ts'
-import type { Client, Row } from '../app-types.ts'
+import type { WsClient, Row } from '../app-types.ts'
 import { type Confirm, useChanges, loadDiff } from '../changes.tsx'
 import { useLane } from '../lane.tsx'
 import type { Overlay } from '../overlay.ts'
@@ -27,14 +27,14 @@ export function useWorkspaceGit({
   project,
   cur,
 }: {
-  client: Client
+  client: WsClient
   onChanges: boolean // All changes is the shown tab
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   rightOpen: boolean
   tick: number
   seen: number
   setSeen: Dispatch<SetStateAction<number>>
-  call: Client['call']
+  call: WsClient['call']
   wsRow: WsRow | undefined
   project: Project | undefined
   cur: Row | undefined

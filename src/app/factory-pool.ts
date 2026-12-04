@@ -2,7 +2,7 @@
 // a project its tracker maps (the project's origin): factory.enqueue before a queued key, or last.
 import { notify, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 // A project's tracker, as the screens map it (its origin's tickets in the lists domain).
 export const originOf = (p: Pick<FactoryProject, 'host' | 'id'>) =>
@@ -18,7 +18,7 @@ export const chipOf = (drag: string) => {
 // A backlog ticket put in a project's queue (a drop, the chip's menu): before a queued key, null last; the place it did
 // not take, said (the result's notes).
 export const enqueueAt = (
-  client: Client,
+  client: WsClient,
   act: (p: Promise<unknown>) => Promise<void>,
   p: Pick<FactoryProject, 'host' | 'id'>,
   key: string,

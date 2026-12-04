@@ -21,13 +21,13 @@ import { AGENT_NAME } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { KitShow, LibraryKit, Result } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { KitEditor, KitSide, usePreview } from './kit-editor.tsx'
 import { Err, useSave } from './settings-kit.tsx'
 import { Dialog, IconButton } from './ui/ui.tsx'
 
 const short = (v: string) => v.slice(0, 4)
-type Call = Pick<Client, 'call'>
+type Call = Pick<WsClient, 'call'>
 
 export function KitImport({
   client,
@@ -163,7 +163,7 @@ export function KitEdit({
   close,
   done,
 }: {
-  client: Pick<Client, 'call' | 'setupKit'>
+  client: Pick<WsClient, 'call' | 'setupKit'>
   src: string
   kit: LibraryKit | null
   lib: LibraryKit[]

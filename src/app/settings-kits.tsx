@@ -29,7 +29,7 @@ import { AGENT_NAME } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type HostKit, type KitConflict, kitOn, type KitTool, type LibraryKit, type Session } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { KitApprove, KitLog } from './kit-approve.tsx'
 import { KitAsk } from './kit-ask.tsx'
 import { KitChat } from './kit-chat.tsx'
@@ -53,7 +53,7 @@ export function KitsPage({
   agent,
   settings,
 }: {
-  client: Pick<Client, 'call' | 'on' | 'setupKit'>
+  client: Pick<WsClient, 'call' | 'on' | 'setupKit'>
   toHub: () => void
   term?: (host: string, kit: string, tool: string, argv: string[]) => void
   agent?: { open: (host: string, s: Session) => void; addProject: (host: string) => void }
@@ -600,7 +600,7 @@ export function KitsPage({
 
 const TAIL = 4096 // characters of the log an open row reads
 // The last lines of a running kit's log in its host's open row.
-function LogTail({ client, host, name }: { client: Pick<Client, 'call'>; host: string; name: string }) {
+function LogTail({ client, host, name }: { client: Pick<WsClient, 'call'>; host: string; name: string }) {
   const { text } = useKitLog(client.call, host, name, true, '', TAIL)
   return text ? (
     <LogView

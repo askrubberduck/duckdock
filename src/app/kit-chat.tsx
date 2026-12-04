@@ -6,7 +6,7 @@ import { kitProjects, kitSourceName, startKitChat } from '../client/kit-chat.ts'
 import { notifyError, selectedRow } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, ProjectId, Session } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { kbd } from './keys.ts'
 import { loadout, ModelMenu, type Slot, useAvailability } from './models.tsx'
 import { chatParams } from './new-chat.tsx'
@@ -22,7 +22,7 @@ export function KitChat({
   toModels,
   toAgent,
 }: {
-  call: Client['call']
+  call: WsClient['call']
   src: string
   close: () => void
   done: (s: Session) => void

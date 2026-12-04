@@ -4,14 +4,14 @@ import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
 import { MAX_LESSON, type FactoryLesson, type ProjectId } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { Empty } from './ui/ui.tsx'
 
 type Act = (p: Promise<unknown>) => Promise<unknown>
 
 // A proposed lesson's text to edit, then Approve (the edit with it) or Reject (factory.lesson).
 export function lessonActs(
-  client: Client,
+  client: WsClient,
   host: string,
   l: FactoryLesson,
   act: Act,
@@ -64,7 +64,7 @@ export function Lessons({
   tick,
   act,
 }: {
-  client: Client
+  client: WsClient
   host: string
   project: ProjectId
   tick: number

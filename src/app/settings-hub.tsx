@@ -9,7 +9,7 @@ import { dockHub, state } from '../client/store.ts'
 import { downText } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { silentSource } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { Err, Mark, Row, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -21,8 +21,8 @@ export function HubPage({
   toTrackers,
   toMcp,
 }: {
-  api: Client['hub']
-  call: Client['call']
+  api: WsClient['hub']
+  call: WsClient['call']
   toTrackers: () => void
   toMcp?: (host: string) => void // none: the "mcp" lab is off
 }) {

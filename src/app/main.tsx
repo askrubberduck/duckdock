@@ -43,7 +43,7 @@ import { prActs } from './acts/pr.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
 import { toolActs } from './acts/tools.ts'
 import { workspaceActs } from './acts/workspace.ts'
-import type { Client, Row } from './app-types.ts'
+import type { WsClient, Row } from './app-types.ts'
 import { startApp } from './boot.tsx'
 import { openTool } from './chat.tsx'
 import type { TextBox } from './chip-text.tsx'
@@ -140,7 +140,7 @@ export type MenuOn = (items: () => MenuItems) => {
 // item: the card to open, an item's host/project/key
 export type OpenFactory = (fv?: FactoryView | 'settings', pre?: Enqueue, item?: string) => void
 
-function App({ client }: { client: Client }) {
+function App({ client }: { client: WsClient }) {
   // the tree's renders read the store and peek the hosts' answers and the lists: they re-render with App
   useSlice(COLD)
   useHostReads()
@@ -199,7 +199,7 @@ function App({ client }: { client: Client }) {
   const lastFile = useRef(new Map<string, number>()) // by workspace key: the file tab shown last (the bar's Files tab)
   const input = useRef<TextBox>(null)
 
-  const call: Client['call'] = (h, m, p) => client.call(h, m, p)
+  const call: WsClient['call'] = (h, m, p) => client.call(h, m, p)
   const workspace = useWorkspace({ wsSel, projSel })
   const {
     wsKey,

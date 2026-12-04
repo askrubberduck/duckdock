@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { BROWSER_PROFILES, langLabel, linksLabel, OPEN_LINKS, PREF_LANGS, profileLabel } from '../client/look.ts'
 import { msg, notify, notifyError } from '../client/store.ts'
 import { locale, t } from '../i18n/index.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { MOD } from './keys.ts'
 import { links } from './markdown.tsx'
 import { hostBrowsing, setLinks } from './models.tsx'
@@ -29,8 +29,8 @@ export function GeneralPage({
   checkUpdate,
 }: {
   openFile: (path: string) => void
-  push?: Client['push']
-  checkUpdate: Client['checkUpdate']
+  push?: WsClient['push']
+  checkUpdate: WsClient['checkUpdate']
 }) {
   const p = prefs(),
     l = hostBrowsing()
@@ -231,7 +231,7 @@ export function GeneralPage({
 
 // Web Push to this device (DD-53; serve --remote, push.ts): the browser's subscription, told to the panel. Needs the
 // service worker and a push manager: on iOS only in the app added to the Home Screen.
-async function pushOn(api: Client['push']) {
+async function pushOn(api: WsClient['push']) {
   if ((await Notification.requestPermission()) !== 'granted') throw new Error(t('settings.app.pushDenied'))
   const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
   await navigator.serviceWorker.ready
@@ -248,7 +248,7 @@ async function pushOn(api: Client['push']) {
 
 // The push phrase's language is the subscription's: told again, the same endpoint, when the app's changes.
 export async function pushLang(
-  api: Pick<Client['push'], 'subscribe'>,
+  api: Pick<WsClient['push'], 'subscribe'>,
   reg = globalThis.navigator?.serviceWorker?.getRegistration('/'),
 ) {
   const j = (await (await reg)?.pushManager.getSubscription())?.toJSON()
@@ -256,12 +256,12 @@ export async function pushLang(
     await api.subscribe({ endpoint: j.endpoint, p256dh: j.keys!.p256dh!, auth: j.keys!.auth!, lang: locale() })
 }
 
-async function pushOff(api: Client['push']) {
+async function pushOff(api: WsClient['push']) {
   await (await (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription())?.unsubscribe()
   await api.unsubscribe()
 }
 
-function PushSec({ api }: { api: Client['push'] }) {
+function PushSec({ api }: { api: WsClient['push'] }) {
   const can = 'serviceWorker' in navigator && 'PushManager' in globalThis && 'Notification' in globalThis
   const [on, setOn] = useState(false),
     [err, setErr] = useState(''),
@@ -333,7 +333,7 @@ export function LabRow({ lab }: { lab: 'board' | 'artifacts' }) {
   )
 }
 
-export function NotificationsPage({ push }: { push?: Client['push'] }) {
+export function NotificationsPage({ push }: { push?: WsClient['push'] }) {
   const p = prefs()
   return (
     <>

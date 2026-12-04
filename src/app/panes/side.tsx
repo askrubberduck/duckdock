@@ -6,7 +6,7 @@ import { wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, WorkspaceStatus, PullRequest, ScriptState, WorkspacePort } from '../../protocol.ts'
 import type { TicketList } from '../../tickets-shared.ts'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import type { useChanges, Confirm } from '../changes.tsx'
 import { Side, scriptTitle, type useDock } from '../dock.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
@@ -23,7 +23,7 @@ import { Icon } from '../ui/icons.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { Boundary, IconButton } from '../ui/ui.tsx'
 export type SidePaneModel = {
-  client: Client
+  client: WsClient
   panel: PanelTab
   rightOpen: boolean
   phone: boolean

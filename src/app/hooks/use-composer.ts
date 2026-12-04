@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from 'react'
 
 import type { Handoff } from '../../client/handoff.ts'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import { type Att, useAttachments } from '../attach.tsx'
 import type { TextBox } from '../chip-text.tsx'
 import { putDraft, useDrafts } from '../drafts.ts'
@@ -29,7 +29,7 @@ export function useComposer({
   attachTo,
   input,
 }: {
-  client: Client
+  client: WsClient
   draftFor: string | undefined
   attachTo: string | undefined
   input: RefObject<TextBox | null>

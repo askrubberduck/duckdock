@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 import { refreshStatus } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import type { Overlay } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 // App's hosts kept in step: the open workspace's host made the current one, and what a host can run read again as
@@ -17,7 +17,7 @@ export function useHostSync({
 }: {
   overlay: Overlay | null
   wsRow: WsRow | undefined
-  call: Client['call']
+  call: WsClient['call']
   settled: boolean
 }) {
   // Opening a workspace anywhere (a pick, the palette, a restore) makes its host the current one and its last there; not

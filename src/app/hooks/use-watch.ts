@@ -9,7 +9,7 @@ import { type Key, notifyAct, state } from '../../client/store.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../../client/ticket-lane.ts'
 import { useViewEnds } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import { links } from '../markdown.tsx'
 import { lab } from '../models.tsx'
@@ -28,11 +28,11 @@ export function useWatch({
   viewsOn,
   viewFailed,
 }: {
-  client: Client
+  client: WsClient
   overlay: Overlay | null
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   setFacN: Dispatch<SetStateAction<FactoryCounts>>
-  call: Client['call']
+  call: WsClient['call']
   connected: string[]
   facLab: boolean
   viewsOn: boolean
