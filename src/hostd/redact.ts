@@ -10,7 +10,7 @@ import { secretRef, type Question } from '../protocol.ts'
 // What redaction matches, by name: each secret whole and, as output often comes line by line, each line of a
 // multi-line one (NAME:1, NAME:2…) without its indentation or CR, by the rule above.
 // sets: several may hold the same name (a chat's value, rotated since, and the store's): every value counts. A set of
-// pairs may hold one name many times (a broken secrets.json's strings, settings.ts).
+// pairs may hold one name many times (a broken secrets.json's strings, secrets.ts).
 // ponytail: a 4-character line that is also an ordinary word ("true") is hidden there too; raise the floor if it bites.
 type SecretSet = Record<string, string> | readonly (readonly [string, string])[]
 const pairsOf = (s: SecretSet): readonly (readonly [string, string])[] => (Array.isArray(s) ? s : Object.entries(s))

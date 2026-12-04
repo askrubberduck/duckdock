@@ -30,7 +30,7 @@ import {
   type WorkspaceId,
 } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { usesSecret } from './settings.ts'
+import { usesSecret } from './secrets.ts'
 
 const BASE = 'https://api.anthropic.com'
 

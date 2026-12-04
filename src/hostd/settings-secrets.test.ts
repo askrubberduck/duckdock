@@ -26,8 +26,9 @@ import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 import { redact } from './redact.ts'
+import { secretLayers, secretStore } from './secrets.ts'
 import { BOARD_RULES } from './sessions-board.ts'
-import { createSettings, secretLayers, secretStore, STYLE_TEXT } from './settings.ts'
+import { createSettings, STYLE_TEXT } from './settings.ts'
 
 afterEach(cleanup)
 
@@ -248,7 +249,7 @@ test('secrets.json that does not read fails closed: kind settings, redaction kee
 
 test('secrets.json: writes from two processes at once lose none', async () => {
   const home = await temp()
-  const store = JSON.stringify(join(import.meta.dir, 'settings.ts'))
+  const store = JSON.stringify(join(import.meta.dir, 'secrets.ts'))
   const one = (p: string) =>
     Bun.spawn(
       [

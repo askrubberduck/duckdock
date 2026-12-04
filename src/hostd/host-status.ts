@@ -31,7 +31,7 @@ import { parse } from '../settings-schema.ts'
 import { authProbe } from './auth-probe.ts'
 import { agentHome, runFile, which } from './proc.ts'
 import { claudeHome, homeOverride } from './remote.ts'
-import { usesSecret } from './settings.ts'
+import { usesSecret } from './secrets.ts'
 import { viaOf } from './updates.ts'
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
