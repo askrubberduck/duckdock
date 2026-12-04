@@ -107,7 +107,7 @@ function rig(o: { dirty: boolean; switchFails?: boolean }) {
     ask: (c: { act: () => Promise<unknown> }) => void asked.push(c),
     newWs: async () => w,
     refresh: () => {},
-  } satisfies Partial<PrSwitchDeps>
+  } satisfies Partial<Omit<PrSwitchDeps, 'call'>> & { call: unknown }
   return { w, h, calls, asked, toasts, d: d as unknown as PrSwitchDeps }
 }
 
