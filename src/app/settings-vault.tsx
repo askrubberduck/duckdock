@@ -21,7 +21,7 @@ import { kitSource, vaultLook, vaultRole, vaultRow, vaultWord } from '../client/
 import { takeFile } from '../client/kit-sync.ts'
 import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
-import { vaultState } from '../client/vault.ts'
+import { vaultLoad } from '../client/vault.ts'
 import { locale, t } from '../i18n/index.ts'
 import {
   type DockSettings,
@@ -48,20 +48,15 @@ export function useVault(client: Call) {
   const [err, setErr] = useState('')
   const [st, setSt] = useState<Record<string, VaultHostState>>({})
   const load = () =>
-    (src ? client.call(src, 'vault.list', {}) : Promise.reject(new Error(t('kits.sourceUnknown')))).then(
-      (x) => (setV(x), setErr(''), loadHosts(x.entries)),
+    vaultLoad(
+      client.call,
+      src,
+      () => state.hosts.filter((h) => h.connected).map((h) => h.name),
+      (h, x) => setSt((m) => ({ ...m, [h]: x })),
+    ).then(
+      (x) => (setV(x), setErr('')),
       (e: Error) => setErr(e.message),
     )
-  const loadHosts = (es: VaultEntry[]) =>
-    state.hosts
-      .filter((h) => h.connected)
-      .forEach(
-        (h) =>
-          void vaultState(client.call, h.name, es).then(
-            (x) => setSt((m) => ({ ...m, [h.name]: x })),
-            () => {},
-          ),
-      )
   const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
   useEffect(() => void load(), [src, live.join()])
   useEffect(() => {
