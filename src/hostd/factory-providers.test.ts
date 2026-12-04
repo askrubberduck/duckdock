@@ -1,4 +1,4 @@
-// A provider out (factory.ts outage, markOut, probeOuts, clearOut): a wait instead of a judgment, for one chat or the
+// A provider out (factory-outage.ts markOut, probeOuts, clearOut): a wait instead of a judgment, for one chat or the
 // whole host; the reviewer goes to the other family; a probe or the human brings it back. Scripted agents, a fake gh.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
@@ -199,8 +199,8 @@ describe("a chat's provider out", () => {
   }, 30_000)
 })
 
-// A provider out for the whole host (factory.ts markOut, probeOuts, clearOut): its items wait, new starts on it wait,
-// the reviewer goes to the other family; a probe or the human brings it back, and the items carry on.
+// A provider out for the whole host (factory-outage.ts markOut, probeOuts, clearOut): its items wait, new starts on
+// it wait, the reviewer goes to the other family; a probe or the human brings it back, and the items carry on.
 describe('a provider out for the host', () => {
   const status = accountProbe.claudeStatus
   afterEach(() => ((accountProbe.claudeStatus = status), resetAccounts()))
