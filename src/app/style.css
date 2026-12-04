@@ -4501,14 +4501,6 @@ fieldset.p-remote {
   padding-bottom: 0;
 }
 /* Agents page (agents.tsx): a tool installed on no host dims its tab; an offline host's row is dimmed */
-.tabs .tab-group {
-  align-self: center;
-  margin-left: var(--sp-3);
-  padding-left: var(--sp-3);
-  border-left: 1px solid var(--border);
-  color: var(--fg-faint);
-  font-size: var(--text-2xs);
-}
 .tab.off {
   opacity: 0.55;
 }

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Settings › Agents: a tab per agent (and gh, and TypeSafe: the factory's decision model): its sign-in (CLI login, an
+// Settings › Agents: a tab per agent (and TypeSafe: the factory's decision model): its sign-in (CLI login, an
 // API key kept as a hostd secret behind a ${secret:NAME} env reference, or opencode's providers), every host's install
 // and login, then the picked host's plan usage, defaults, proxy and paths, and the agent's own env. The loadout is
 // app-wide (models.tsx).
@@ -176,8 +176,8 @@ function KeyField({
   )
 }
 
-type AgentTab = AgentKind | 'gh' | 'typesafe'
-const TABS: AgentTab[] = [...AGENTS, 'gh', 'typesafe']
+export type AgentTab = AgentKind | 'typesafe'
+const TABS: AgentTab[] = [...AGENTS, 'typesafe']
 type Chip = 'unknown' | 'offline' | 'keySet' | 'noKey'
 const CHIP_CLASS: Record<Chip, string> = { unknown: '', offline: '', keySet: 'ok', noKey: 'warn' }
 const shortVersion = (v: string) => v.match(/\d+(\.\d+)+/)?.[0] ?? v
@@ -805,8 +805,8 @@ export function HostsTable({
   })
   return (
     <Sec
-      id="hosts"
-      title={t('agents.hosts')}
+      id={id === 'gh' ? 'github' : 'hosts'}
+      title={id === 'gh' ? 'GitHub CLI (gh)' : t('agents.hosts')}
     >
       <List
         className="agent-host-list"
@@ -944,9 +944,49 @@ const limitModes = () =>
     label: t(`usageLimit.mode.${value}`),
   }))
 
+// Every host's host.status for a HostsTable, read as a host connects; ask reads one again.
+export function useHostStatuses(client: Client) {
+  // each host's host.status as the hosts domain keeps it (references and times only: a load tick renders nothing),
+  // beside this page's own failed reads (another page's failure is not this page's)
+  const got = useDomainValue('hosts', (s) =>
+    state.hosts.flatMap((o) => {
+      const e = s.by[o.name],
+        a = e?.reads.status,
+        v = e?.up && a?.stale ? null : a?.v // kept from before a drop: not live till a read after the return lands
+      return [v ?? null, v && a ? a.at : 0]
+    }),
+  )
+  const [errs, setErrs] = useState<Record<string, string>>({})
+  const sts: Record<string, Known> = Object.fromEntries(
+    state.hosts.flatMap((o, i): [string, Known][] => {
+      const st = got[2 * i] as HostStatus | null,
+        err = errs[o.name] ?? ''
+      return st || err ? [[o.name, { st, err, at: (got[2 * i + 1] as number) || undefined }]] : []
+    }),
+  )
+  const asked = useRef(new Map<string, boolean>()),
+    updated = useRef(new Set<string>())
+  const ask = (n: string, refresh = false) =>
+    loadStatus(client.call, n, refresh).then(
+      () => setErrs(({ [n]: _, ...o }) => o),
+      (e: unknown) => setErrs((o) => ({ ...o, [n]: msg(e) })),
+    )
+  const links = state.hosts.map((o) => `${o.name}:${o.connected}`).join()
+  useEffect(() => {
+    for (const o of state.hosts) {
+      if (asked.current.get(o.name) !== o.connected) {
+        asked.current.set(o.name, o.connected)
+        if (o.connected) void ask(o.name)
+      }
+      if (o.connected && !updated.current.has(o.name)) (updated.current.add(o.name), void loadUpdates(client, o.name))
+    }
+  }, [links])
+  return { sts, ask }
+}
+
 // Settings › Agents: plan mode and writing style for every host (the app layer, dock.json; a host's own on its host
-// page), then a tab per agent, gh and TypeSafe. An agent's tab lists every host; a click on a row opens that host's
-// sections under it, one host at a time. gh and TypeSafe list every host too. A tool on no host, or
+// page), then a tab per agent and TypeSafe. An agent's tab lists every host; a click on a row opens that host's
+// sections under it, one host at a time. TypeSafe lists every host too. A tool on no host, or
 // an agent off on all of them, dims its tab.
 export function AgentsPage({
   client,
@@ -989,41 +1029,7 @@ export function AgentsPage({
     steerS = useSave(),
     limitS = useSave()
   const [open, setOpen] = useState<string | null>(row ?? null) // the open host row: none till the human opens one, or a link's
-  // each host's host.status as the hosts domain keeps it (references and times only: a load tick renders nothing),
-  // beside this page's own failed reads (another page's failure is not this page's)
-  const got = useDomainValue('hosts', (s) =>
-    state.hosts.flatMap((o) => {
-      const e = s.by[o.name],
-        a = e?.reads.status,
-        v = e?.up && a?.stale ? null : a?.v // kept from before a drop: not live till a read after the return lands
-      return [v ?? null, v && a ? a.at : 0]
-    }),
-  )
-  const [errs, setErrs] = useState<Record<string, string>>({})
-  const sts: Record<string, Known> = Object.fromEntries(
-    state.hosts.flatMap((o, i): [string, Known][] => {
-      const st = got[2 * i] as HostStatus | null,
-        err = errs[o.name] ?? ''
-      return st || err ? [[o.name, { st, err, at: (got[2 * i + 1] as number) || undefined }]] : []
-    }),
-  )
-  const asked = useRef(new Map<string, boolean>()),
-    updated = useRef(new Set<string>())
-  const ask = (n: string, refresh = false) =>
-    loadStatus(client.call, n, refresh).then(
-      () => setErrs(({ [n]: _, ...o }) => o),
-      (e: unknown) => setErrs((o) => ({ ...o, [n]: msg(e) })),
-    )
-  const links = state.hosts.map((o) => `${o.name}:${o.connected}`).join()
-  useEffect(() => {
-    for (const o of state.hosts) {
-      if (asked.current.get(o.name) !== o.connected) {
-        asked.current.set(o.name, o.connected)
-        if (o.connected) void ask(o.name)
-      }
-      if (o.connected && !updated.current.has(o.name)) (updated.current.add(o.name), void loadUpdates(client, o.name))
-    }
-  }, [links])
+  const { sts, ask } = useHostStatuses(client)
   const st = sts[host]?.st ?? null
   // A tool on no host whose status is known, or an agent off on all of them, dims its tab.
   const known = state.hosts.flatMap((o) => sts[o.name]?.st ?? [])
@@ -1033,7 +1039,7 @@ export function AgentsPage({
     () => void (h.connected && AGENTS.forEach((a) => st?.tools[a] && loadModels((...x) => client.call(...x), host, a))),
     [host, h.connected, st],
   )
-  const table = (id: AgentKind | 'gh') => (
+  const table = (id: AgentKind) => (
     <HostsTable
       id={id}
       hosts={state.hosts}
@@ -1044,32 +1050,25 @@ export function AgentsPage({
       install={install}
       open={open}
       setOpen={(n) => guard(() => setOpen(n ?? null))}
-      detail={
-        id === 'gh'
-          ? undefined
-          : (o) => (
-              <HostAgent
-                client={client}
-                h={o}
-                a={id}
-                st={sts[o.name]?.st ?? null}
-                dock={dockBad ? undefined : dock}
-                openFile={openFile}
-                fileItems={fileItems}
-                login={login}
-                logout={logout}
-                recheck={() => void ask(o.name, true)}
-                toAccounts={toAccounts}
-              />
-            )
-      }
-      setOn={
-        id === 'gh'
-          ? undefined
-          : (n, on) =>
-              client
-                .call(n, 'settings.setHost', { patch: { agents: { [id]: { off: on ? null : true } } } })
-                .then(() => ask(n, true))
+      detail={(o) => (
+        <HostAgent
+          client={client}
+          h={o}
+          a={id}
+          st={sts[o.name]?.st ?? null}
+          dock={dockBad ? undefined : dock}
+          openFile={openFile}
+          fileItems={fileItems}
+          login={login}
+          logout={logout}
+          recheck={() => void ask(o.name, true)}
+          toAccounts={toAccounts}
+        />
+      )}
+      setOn={(n, on) =>
+        client
+          .call(n, 'settings.setHost', { patch: { agents: { [id]: { off: on ? null : true } } } })
+          .then(() => ask(n, true))
       }
     />
   )
@@ -1190,16 +1189,7 @@ export function AgentsPage({
         </fieldset>
       </Sec>
       <Tabs>
-        {TABS.map((x) => [
-          x === 'gh' && (
-            <span
-              key="services"
-              className="tab-group"
-              aria-hidden="true"
-            >
-              {t('agents.services')}
-            </span>
-          ),
+        {TABS.map((x) => (
           <Tab
             key={x}
             on={agent === x}
@@ -1215,13 +1205,11 @@ export function AgentsPage({
                 />{' '}
                 {x}
               </>
-            ) : x === 'gh' ? (
-              'GitHub'
             ) : (
               'TypeSafe'
             )}
-          </Tab>,
-        ])}
+          </Tab>
+        ))}
       </Tabs>
       {agent === 'typesafe' ? (
         <TypeSafeHosts
