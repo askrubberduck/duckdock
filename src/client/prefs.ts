@@ -7,17 +7,18 @@ import { dirname, join } from 'node:path'
 import { loadout } from '../client-schema.ts'
 import { withLockSync } from '../hostd/flock.ts'
 import { merge } from '../hostd/settings.ts'
-import { t } from '../i18n/index.ts'
+import { langOf, t } from '../i18n/index.ts'
 import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
 import type { BoardMarks } from './board.ts'
 import { CONFIG, HOSTS, readHosts } from './hosts.ts'
 import { LABS, sharedLabs, type Lab } from './labs.ts'
 import type { LastStore } from './last.ts'
-import { tipsOn } from './look.ts'
+import { BROWSER_PROFILES, type BrowserProfile, OPEN_LINKS, type OpenLinks, PREF_LANGS, type PrefLang } from './look.ts'
 import { normalize, type Slot } from './models.ts'
 import type { Client } from './types.ts'
 
 export { LABS, type Lab }
+export type { BrowserProfile, OpenLinks, PrefLang }
 
 export const PREFS = join(process.env.DUCKDOCK_MOCK ? join(tmpdir(), 'duckdock-mock') : CONFIG, 'prefs.json')
 
@@ -66,13 +67,17 @@ export type Notify = 'off' | 'bell' | 'notify'
 const NOTIFY: Notify[] = ['off', 'bell', 'notify']
 export const readNotify = (file = PREFS): Notify =>
   NOTIFY.includes(prefs(file).notify) ? prefs(file).notify : 'notify'
-// The TUI's working line shows a tip unless "tips": false (look.ts tipsOn).
-export const readTips = (file = PREFS) => tipsOn(prefs(file).tips)
+// The working line (the app's and the TUI's) shows a tip unless "tips": false.
+export const readTips = (file = PREFS) => prefs(file).tips !== false
+export const readLang = (file = PREFS): PrefLang => (PREF_LANGS.includes(prefs(file).lang) ? prefs(file).lang : 'auto')
+// The TUI's: DUCKDOCK_LANG, then the file's unless auto, then the locale in POSIX order (LC_ALL, LC_MESSAGES, LANG).
+export const tuiLang = (file = PREFS, env = process.env) =>
+  langOf(
+    env.DUCKDOCK_LANG || ((l) => (l === 'auto' ? '' : l))(readLang(file)) || env.LC_ALL || env.LC_MESSAGES || env.LANG,
+  )
 // How a link opens, in the app and the TUI: asked each time, the system browser, or through the link's host (the
 // system browser for the local one). openLinks: a chat's, a log's, a login's page, duckdock's own; openGitLinks: a PR,
 // a CI check, a tracker's ticket.
-export type OpenLinks = 'ask' | 'system' | 'host'
-export const OPEN_LINKS: OpenLinks[] = ['ask', 'system', 'host']
 export const readOpenLinks = (file = PREFS): OpenLinks =>
   OPEN_LINKS.includes(prefs(file).openLinks) ? prefs(file).openLinks : 'ask'
 export const readOpenGitLinks = (file = PREFS): OpenLinks =>
@@ -80,8 +85,6 @@ export const readOpenGitLinks = (file = PREFS): OpenLinks =>
 // Through the host (Settings › General): which browser (browser.ts BROWSERS; absent, unknown or not installed: the
 // first found) and its profile: one-time (removed when it closes), per host, or one shared by every host.
 export const BROWSER_IDS = ['chrome', 'chromium', 'edge', 'brave']
-export type BrowserProfile = 'once' | 'host' | 'shared'
-export const BROWSER_PROFILES: BrowserProfile[] = ['once', 'host', 'shared']
 export function readHostBrowser(file = PREFS): { browser?: string; profile: BrowserProfile } {
   const p = prefs(file)
   return {
@@ -116,6 +119,8 @@ export function readStatusLine(file = PREFS): StatusField[] {
 }
 export const writeStatusLine = (fields: StatusField[], file = PREFS) => writePrefs({ statusLine: fields }, file)
 export type Links = {
+  lang?: PrefLang
+  tips?: boolean
   openLinks?: OpenLinks
   openGitLinks?: OpenLinks
   hostBrowser?: string

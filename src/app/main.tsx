@@ -1532,7 +1532,7 @@ const boot = (client: ReturnType<typeof createWsClient>) => {
     },
     true,
   )
-  syncLoadout(client)
+  syncLoadout(client, isRemote ? () => void pushLang(client.push).catch(() => {}) : undefined)
   root.render(
     <Boundary>
       <App client={client} />

@@ -8,8 +8,9 @@ import { PREP_STEPS } from './client/host-prep.ts'
 import type { Op } from './client/journal.ts'
 import { validOp } from './client/journal.ts'
 import { LABS } from './client/labs.ts'
+import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from './client/look.ts'
 import type { CopyOpts, MoveOpts } from './client/move.ts'
-import { BROWSER_IDS, BROWSER_PROFILES, type Links, OPEN_LINKS } from './client/prefs.ts'
+import { BROWSER_IDS, type Links } from './client/prefs.ts'
 import { SETUP_ITEMS, type SetupId, type SetupSelection } from './client/setup-kit.ts'
 import { projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
 import type { Prep } from './serve/prep.ts'
@@ -58,6 +59,8 @@ const copyOpts = z.object({
   project: projectId,
 }) satisfies z.ZodType<CopyOpts>
 const links = z.object({
+  lang: oneOf(PREF_LANGS).optional(),
+  tips: bool.optional(),
   openLinks: oneOf(OPEN_LINKS).optional(),
   openGitLinks: oneOf(OPEN_LINKS).optional(),
   hostBrowser: oneOf(BROWSER_IDS).optional(),

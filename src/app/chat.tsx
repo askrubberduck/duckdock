@@ -5,7 +5,7 @@ import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMe
 
 import { boardRuns } from '../client/board.ts'
 import { useCleared } from '../client/cleared.ts'
-import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, tipsOn, turnFoot } from '../client/look.ts'
+import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot } from '../client/look.ts'
 import { nowStep, omittedOf } from '../client/steps.ts'
 import {
   hasOlder as olderOf,
@@ -73,7 +73,7 @@ import {
 } from './chat-rows.tsx'
 import type { PendingSend } from './hooks/use-composer.ts'
 import { turnMenu } from './items/turn.tsx'
-import { groupSteps } from './models.tsx'
+import { groupSteps, hostBrowsing } from './models.tsx'
 import { prefs } from './prefs.ts'
 import { type QuoteActs, SelPop } from './sel-pop.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -465,7 +465,7 @@ export function Chat({
   const lastStart = turnSince(k, start, turns.at(-1)?.turn.start)
   const step = status === 'working' ? nowStep(cleared.events, state.pending.get(k)) : undefined
   const turn = start?.turn ?? 0
-  const tips = status === 'working' && tipsOn(prefs().tips) ? t('work.tipsApp').split('\n') : undefined
+  const tips = status === 'working' && hostBrowsing().tips ? t('work.tipsApp').split('\n') : undefined
   const last = lineCall(events)
 
   return (

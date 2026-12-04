@@ -2,7 +2,7 @@
 // Settings › the app's own pages: General, Appearance, Notifications (with this device's push), Editor.
 import { useEffect, useState } from 'react'
 
-import { tipsOn } from '../client/look.ts'
+import { BROWSER_PROFILES, langLabel, linksLabel, OPEN_LINKS, PREF_LANGS, profileLabel } from '../client/look.ts'
 import { msg, notify, notifyError } from '../client/store.ts'
 import { locale, t } from '../i18n/index.ts'
 import { MOD } from './keys.ts'
@@ -15,7 +15,8 @@ import { Icon } from './ui/icons.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Switch } from './ui/ui.tsx'
 
-// APP pages (this browser's prefs, every host).
+// APP pages, for every host: this browser's prefs; General's language, tips and links: serve's prefs file, shared with
+// the TUI (models.tsx links).
 const REPO = 'https://github.com/askrubberduck/duckdock'
 
 // openFile: a file on serve's machine, in the user's editor.
@@ -40,13 +41,9 @@ export function GeneralPage({
       >
         <Seg
           name="lang"
-          value={p.lang}
-          onChange={(lang) => (setPrefs({ lang }), push && void pushLang(push).catch(() => {}))}
-          options={[
-            { value: 'auto', label: t('settings.app.langAuto') },
-            { value: 'en', label: 'English' },
-            { value: 'ru', label: 'Русский' },
-          ]}
+          value={l.lang}
+          onChange={(lang) => (setLinks({ lang }), push && void pushLang(push).catch(() => {}))}
+          options={PREF_LANGS.map((value) => ({ value, label: langLabel(value) }))}
         />
       </Row>
       <Row
@@ -58,11 +55,7 @@ export function GeneralPage({
           name="openLinks"
           value={l.openLinks}
           onChange={(openLinks) => setLinks({ openLinks })}
-          options={[
-            { value: 'ask', label: t('settings.app.linksAsk') },
-            { value: 'system', label: t('settings.app.linksSystem') },
-            { value: 'host', label: t('settings.app.linksHost') },
-          ]}
+          options={OPEN_LINKS.map((value) => ({ value, label: linksLabel(value) }))}
         />
       </Row>
       <Row
@@ -74,11 +67,7 @@ export function GeneralPage({
           name="openGitLinks"
           value={l.openGitLinks}
           onChange={(openGitLinks) => setLinks({ openGitLinks })}
-          options={[
-            { value: 'ask', label: t('settings.app.linksAsk') },
-            { value: 'system', label: t('settings.app.linksSystem') },
-            { value: 'host', label: t('settings.app.linksHost') },
-          ]}
+          options={OPEN_LINKS.map((value) => ({ value, label: linksLabel(value) }))}
         />
       </Row>
       <Row
@@ -106,11 +95,7 @@ export function GeneralPage({
           name="browserProfile"
           value={l.browserProfile}
           onChange={(browserProfile) => setLinks({ browserProfile })}
-          options={[
-            { value: 'once', label: t('settings.app.profileOnce') },
-            { value: 'host', label: t('settings.app.profileHost') },
-            { value: 'shared', label: t('settings.app.profileShared') },
-          ]}
+          options={BROWSER_PROFILES.map((value) => ({ value, label: profileLabel(value) }))}
         />
       </Row>
       <Row
@@ -133,8 +118,8 @@ export function GeneralPage({
         <Switch
           name="tips"
           aria-label={t('settings.app.tips')}
-          checked={tipsOn(p.tips)}
-          onChange={(e) => setPrefs({ tips: e.target.checked })}
+          checked={l.tips}
+          onChange={(e) => setLinks({ tips: e.target.checked })}
         />
       </Row>
       {!isRemote && ( // the Mac's editor

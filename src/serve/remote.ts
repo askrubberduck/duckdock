@@ -338,6 +338,8 @@ export async function main() {
       case 'links.set':
         if (m.labs !== undefined) throw refused('links.set labs') // the Mac's Labs (settings.labs)
         writeLinks({
+          lang: m.lang,
+          tips: m.tips,
           openLinks: m.openLinks,
           openGitLinks: m.openGitLinks,
           hostBrowser: m.hostBrowser,

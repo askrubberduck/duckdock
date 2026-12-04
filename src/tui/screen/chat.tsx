@@ -40,7 +40,7 @@ import {
   type OpenKey,
 } from '../../client/transcript.ts'
 import { spentOf } from '../../client/usage.ts'
-import { t, tn } from '../../i18n/index.ts'
+import { locale, t, tn } from '../../i18n/index.ts'
 import { midTurn, settled, type UsageWindow } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
@@ -395,6 +395,7 @@ export function transcriptView(m: TranscriptViewModel) {
                               </Click>
                             ) : (
                               <Entry
+                                lang={locale()}
                                 i={i}
                                 pending={
                                   !!ev && (ev.seq === pending?.seq || ev.seq === quest?.seq || unsent.includes(ev))

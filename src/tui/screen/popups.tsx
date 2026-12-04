@@ -177,25 +177,27 @@ export function popupView(m: PopupViewModel) {
                                     ? `${t('factorySettings.open')} · ${p.host}`
                                     : p.kind === 'labs'
                                       ? t('labs.title')
-                                      : p.kind === 'accounts'
-                                        ? t('accounts.title')
-                                        : p.kind === 'devices'
-                                          ? t('settings.page.devices')
-                                          : p.kind === 'turns'
-                                            ? t(
-                                                p.how === 'review'
-                                                  ? 'review.turn'
-                                                  : p.how === 'reset'
-                                                    ? 'fork.reset'
-                                                    : p.how === 'workspace'
-                                                      ? 'fork.workspace'
-                                                      : p.how === 'host'
-                                                        ? 'fork.host'
-                                                        : p.how === 'sub'
-                                                          ? 'sub.here'
-                                                          : 'fork.tab',
-                                              )
-                                            : t('tui.k.log')
+                                      : p.kind === 'prefs'
+                                        ? t('settings.title')
+                                        : p.kind === 'accounts'
+                                          ? t('accounts.title')
+                                          : p.kind === 'devices'
+                                            ? t('settings.page.devices')
+                                            : p.kind === 'turns'
+                                              ? t(
+                                                  p.how === 'review'
+                                                    ? 'review.turn'
+                                                    : p.how === 'reset'
+                                                      ? 'fork.reset'
+                                                      : p.how === 'workspace'
+                                                        ? 'fork.workspace'
+                                                        : p.how === 'host'
+                                                          ? 'fork.host'
+                                                          : p.how === 'sub'
+                                                            ? 'sub.here'
+                                                            : 'fork.tab',
+                                                )
+                                              : t('tui.k.log')
   }
   // A nested popup's title: its path, "palette › host · local" (Popup cuts it from the left).
   const trail = (p: Pop | undefined): string =>
@@ -248,25 +250,27 @@ export function popupView(m: PopupViewModel) {
                           ? t('tui.perm.keys')
                           : pop.kind === 'statusline'
                             ? t('statusline.keys')
-                            : pop.kind === 'kits'
-                              ? t('tui.kits.keys')
-                              : pop.kind === 'kitEdit'
-                                ? t('tui.kits.editKeys')
-                                : pop.kind === 'kitSec'
-                                  ? t('tui.kits.secKeys')
-                                  : pop.kind === 'kitPick'
-                                    ? t('tui.kits.pickKeys')
-                                    : pop.kind === 'env'
-                                      ? t('tui.env.keys')
-                                      : pop.kind === 'todos'
-                                        ? t('tui.todosKeys')
-                                        : pop.kind === 'queue'
-                                          ? t(
-                                              cur && !canSteerQueued(cur.session)
-                                                ? 'queue.tuiKeysNoSteer'
-                                                : 'queue.tuiKeys',
-                                            )
-                                          : t('tui.menuKeys')
+                            : pop.kind === 'prefs'
+                              ? t('prefs.keys')
+                              : pop.kind === 'kits'
+                                ? t('tui.kits.keys')
+                                : pop.kind === 'kitEdit'
+                                  ? t('tui.kits.editKeys')
+                                  : pop.kind === 'kitSec'
+                                    ? t('tui.kits.secKeys')
+                                    : pop.kind === 'kitPick'
+                                      ? t('tui.kits.pickKeys')
+                                      : pop.kind === 'env'
+                                        ? t('tui.env.keys')
+                                        : pop.kind === 'todos'
+                                          ? t('tui.todosKeys')
+                                          : pop.kind === 'queue'
+                                            ? t(
+                                                cur && !canSteerQueued(cur.session)
+                                                  ? 'queue.tuiKeysNoSteer'
+                                                  : 'queue.tuiKeys',
+                                              )
+                                            : t('tui.menuKeys')
     const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), board || press('return')) // a post: selected
     // The board (B): its list of views beside the feed on a wide terminal, a line of tabs over it on a narrow one; the
     // view's head; the posts; the reply's line and the prompt.

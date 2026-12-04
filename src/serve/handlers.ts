@@ -17,7 +17,9 @@ import {
   readGroupSteps,
   readOff,
   readOpenGitLinks,
+  readLang,
   readOpenLinks,
+  readTips,
   readTrackers,
   trackersKnown,
   TRACKERS,
@@ -109,6 +111,8 @@ export function loadoutMsg() {
   return {
     type: 'loadout',
     loadout: readLoadout(),
+    lang: readLang(),
+    tips: readTips(),
     openLinks: readOpenLinks(),
     openGitLinks: readOpenGitLinks(),
     hostBrowser,

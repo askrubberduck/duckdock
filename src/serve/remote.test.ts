@@ -491,10 +491,17 @@ test("DD-63: each phone control's method works; what opens on the Mac is refused
   const set = await c.rpc({ op: 'trackers.set', patch: { repos: { 'github.com/me/demo': { ...map, scope: 'all' } } } })
   expect(set.result.repos['github.com/me/demo']).toEqual({ ...map, scope: 'all' })
   expect(JSON.stringify(set.result)).not.toContain('SECRET')
-  // Link options: where links open and the host browser's profile; Labs are the Mac's
-  await ok({ op: 'links.set', openLinks: 'system', browserProfile: 'once' })
+  // General: the language, tips, where links open and the host browser's profile; Labs are the Mac's
+  await ok({ op: 'links.set', lang: 'ru', tips: false, openLinks: 'system', browserProfile: 'once' })
   await until(() =>
-    c.frames.some((f) => f.type === 'loadout' && f.openLinks === 'system' && f.browserProfile === 'once'),
+    c.frames.some(
+      (f) =>
+        f.type === 'loadout'
+        && f.lang === 'ru'
+        && f.tips === false
+        && f.openLinks === 'system'
+        && f.browserProfile === 'once',
+    ),
   )
   expect((await c.rpc({ op: 'links.set', openLinks: 'nope' })).error).toBe(
     'openLinks must be "ask", "system" or "host"',
