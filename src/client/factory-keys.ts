@@ -21,6 +21,11 @@ import {
   type FactorySettings,
   type SettingsLayer,
   type SettingsView,
+  at,
+  isKind,
+  keyPatch,
+  patchAt,
+  TABLE_KEY,
 } from '../protocol.ts'
 import { configLabel } from './models.ts'
 import { tasksUnder } from './tasks.ts'
@@ -133,59 +138,29 @@ export const FACTORY_KEYS: FacKey[] = [
 ]
 export const FACTORY_GROUPS: FacGroup[] = ['line', 'classes', 'queue', 'merge', 'decide', 'watch']
 
-const at = (o: unknown, path: string): unknown =>
-  path
-    .split('.')
-    .reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined), o)
-
-// A merge patch setting one factory key; null removes it from that layer.
-export const patchAt = (path: string, v: unknown) => ({
-  factory: path.split('.').reduceRight<unknown>((x, k) => ({ [k]: x }), v),
-})
-
-// A key whose table is more than its keys: merge's turns automatic merging on by being there, intake's is refused without
-// its status, its one key.
-const TABLE_KEY = /^(merge|intake)\./
-// The patch a layer's edit of a key writes; null resets it, with its table where that layer's table holds nothing else.
-export function keyPatch(v: Pick<View, 'app' | 'host' | 'repo' | 'local'>, k: FacKey, layer: Layer, x: unknown) {
-  if (x === null && TABLE_KEY.test(k.path)) {
-    const [up, leaf] = k.path.split('.') as [string, string]
-    const own = at(v[layer]?.factory, up)
-    if (up === 'intake' || (own && typeof own === 'object' && Object.keys(own).join() === leaf))
-      return patchAt(up, null)
-  }
-  return patchAt(k.path, x)
-}
-const tails = new Map<string, Promise<unknown>>() // by copy ("host/project"): its last table key's write
-// Writes a key's edit through put. A table key's, one at a time a copy, is judged by the settings read again just before
-// it: another client's write, or this one's last, may have turned the edit into one that turns merging on, or off unsaid
-// (seen: the human saw resetStops' warning). Then nothing is written: the view is read again (reload) and the error says
-// so. ponytail: another client's write in the milliseconds between that read and the write is not seen; hostd checking a
-// stated base in settings.setLocal would close it.
+// Writes a key's edit (null: reset). A table key's in a copy's local layer goes to hostd as an edit: hostd judges it by
+// the settings as they are when it writes (protocol.ts keyMoved; seen: the human saw resetStops' warning) and refuses
+// one that moved (kind stale). Then the view is read again (reload) and the error says so. Any other through put, its
+// patch from v, the page's view: a repo or app layer is the client's own dock.json.
 export function writeKey(
   call: Client['call'],
-  at: { host: string; project?: ProjectId; k: FacKey; layer: Layer; x: unknown; seen: boolean; unsafe: boolean },
+  to: { host: string; project?: ProjectId; k: FacKey; layer: Layer; x: unknown; seen: boolean },
+  v: Pick<View, 'app' | 'host' | 'repo' | 'local'>,
   put: (patch: unknown) => Promise<unknown>,
   reload: () => Promise<unknown>,
 ): Promise<unknown> {
-  const { host, project, k, layer, x } = at
+  const { host, project, k, layer, x, seen } = to
   if (!project || !TABLE_KEY.test(k.path)) return put(patchAt(k.path, x))
-  const run = async () => {
-    const v = await call(host, 'settings.get', { project })
-    const moved =
-      (x !== null && !editableIn(rowOf(v, k), layer)) // a reset of a layer's own value under the file's is fine
-      || mergeLock(v, k, layer)
-      || (x === null && !at.seen && resetStops(v, k, at.unsafe))
-    if (!moved) return put(keyPatch(v, k, layer, x))
-    await reload()
-    throw new Error(t('factorySettings.changed'))
-  }
-  const copy = `${host}/${project}`
-  const p = (tails.get(copy) ?? Promise.resolve()).then(run, run)
-  const done = () => void (tails.get(copy) === p && tails.delete(copy))
-  tails.set(copy, p)
-  p.then(done, done)
-  return p
+  // repo and app: the client's dock.json. host: a table key is project scope, never edited there with a project.
+  if (layer !== 'local') return put(keyPatch(v, k.path, layer, x))
+  return call(host, 'settings.setLocal', { project, edit: { path: k.path, x, seen } }).then(
+    reload,
+    async (e: unknown) => {
+      if (!isKind(e, 'stale')) throw e
+      await reload()
+      throw new Error(t('factorySettings.changed'))
+    },
+  )
 }
 
 // A row: each layer's own value (undefined: unset there), the effective one and its layer. struck: the file sets it, but
@@ -223,35 +198,6 @@ export function rowOf(v: View, k: FacKey): FacRow {
   const eff =
     k.path === 'on' ? !!v.effective.factory : from === 'default' ? k.def : { app, host, repo, file, local }[from]
   return { app, host, repo, file, local, eff, from, struck: file !== undefined && from !== 'file' }
-}
-// Whether a layer may edit a row: a key the trusted project file sets is the file's, read-only in a project's layers.
-export const editableIn = (r: Pick<FacRow, 'from'>, layer: SettingsLayer) =>
-  r.from !== 'file' || (layer !== 'repo' && layer !== 'local')
-// Why a merge key is read-only in a layer (an i18n key's tail). A merge table turns automatic merging on by being there,
-// so a row never writes one: editable only in a copy's local layer that already has its own, while it applies. Over
-// another layer's table, a local one would keep merging on after that layer's is gone.
-export function mergeLock(v: Pick<View, 'local' | 'from' | 'effective'>, k: FacKey, layer: SettingsLayer) {
-  if (!k.path.startsWith('merge.')) return undefined
-  if (!v.effective.factory?.merge) return 'mergeOff'
-  if (v.local?.factory?.merge) return layer === 'local' ? undefined : 'mergeLocal'
-  const from = v.from?.['factory.merge']
-  return from && from !== 'local' ? (`mergeIn.${from}` as const) : 'mergeOff'
-}
-// Whether a reset of a merge key in the local layer turns automatic merging off: its table goes with its last key, and
-// no layer under it that applies has one. v: the host's own view (a dock.json it missed is not in it); unsafe: the copy's
-// trust mode, whose file and repo layer never apply.
-export const resetStops = (
-  v: Omit<View, 'effective' | 'from'> & Pick<SettingsView, 'repoHeld' | 'trust'>,
-  k: FacKey,
-  unsafe: boolean,
-) => {
-  const { merge } = keyPatch(v, k, 'local', null).factory as { merge?: unknown }
-  return (
-    merge === null
-    && ![v.app, v.host, !unsafe && !v.repoHeld && v.repo, !unsafe && v.trust?.state === 'trusted' && v.file].some(
-      (l) => l && l.factory?.merge,
-    )
-  )
 }
 // A repo layer's own value that the copy's effective one does not come from: not applied here.
 export const notApplied = (own: unknown, from: From) => own !== undefined && from !== 'repo'

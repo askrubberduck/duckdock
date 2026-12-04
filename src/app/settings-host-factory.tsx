@@ -9,15 +9,12 @@ import { useState } from 'react'
 
 import {
   configPatch,
-  editableIn,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   type FacKey,
   type From,
-  mergeLock,
   moved,
   notApplied,
-  resetStops,
   autoCap,
   autoOf,
   autoPatch,
@@ -54,6 +51,9 @@ import {
   type LineTask,
   configText,
   FACTORY_AUTO_FROM,
+  editableIn,
+  mergeLock,
+  resetStops,
 } from '../protocol.ts'
 import { gateMenu as gateMenuOf, ModelMenu } from './models.tsx'
 import { Err, Mark, Sec, useSave, useSecRef } from './settings-kit.tsx'
@@ -150,12 +150,12 @@ export function FactoryPage({
   }
   const write = (layer: Layer, patch: unknown) => (setBad(''), s.go(() => put(layer, patch)))
   const unsafe = proj?.trustMode === 'unsafe'
-  const stopsOf = (k: FacKey, layer: Layer) => !!pid && layer === 'local' && resetStops(got!, k, unsafe)
+  const stopsOf = (k: FacKey, layer: Layer) => !!pid && layer === 'local' && resetStops(got!, k.path, unsafe)
   // One key's edit (null: reset) in a layer.
   const save = (k: FacKey, layer: Layer, x: unknown) => {
-    const at = { host, project: pid || undefined, k, layer, x, seen: stopsOf(k, layer), unsafe }
+    const to = { host, project: pid || undefined, k, layer, x, seen: stopsOf(k, layer) }
     setBad('')
-    void s.go(() => writeKey(client.call, at, (patch) => put(layer, patch), reload))
+    void s.go(() => writeKey(client.call, to, v!, (patch) => put(layer, patch), reload))
   }
   const edited: Layer = pid ? (copy?.repo ? 'repo' : 'local') : top
   const providers = list?.providers ?? []
@@ -271,7 +271,7 @@ export function FactoryPage({
     const r = rowOf(v!, k)
     const from = r.from
     const fromFile = pid && !editableIn(r, edited)
-    const lock = pid && !fromFile ? mergeLock(v!, k, edited) : undefined
+    const lock = pid && !fromFile ? mergeLock(v!, k.path, edited) : undefined
     const stops = !lock && stopsOf(k, edited)
     const val = (x: unknown) => valueText(k, x, v!.host.typesafe?.model)
     // a project's tab reads as text; a row's Change opens its editors

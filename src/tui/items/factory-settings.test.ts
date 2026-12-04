@@ -147,7 +147,10 @@ test('a merge row: no edit where nothing merges, nor in the repo layer; a local 
   expect(on.c.hint).toContain(`r ${t('factorySettings.resetStops')}`)
   expect(at({ merge: { admin: true, serial: true } }, false).c.hint).not.toContain(t('factorySettings.resetStops'))
   await on.c.opts.r!()
-  expect(on.calls).toEqual([['box', 'settings.setLocal', { project: p1, patch: { factory: { merge: null } } }]])
+  // the host drops the table (keyPatch); the warning was shown
+  expect(on.calls).toEqual([
+    ['box', 'settings.setLocal', { project: p1, edit: { path: 'merge.admin', x: null, seen: true } }],
+  ])
 })
 
 // The modelPick menu opened by an agent or gate row, in the given layer.

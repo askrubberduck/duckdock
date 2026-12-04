@@ -2833,6 +2833,73 @@ export interface SettingsView {
   kitMcp?: Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: KitRef }>
   warning?: string // e.g. an untrusted file's invalid branchPrefix, ignored
 }
+
+// One factory key's edit, judged where it is written: the client's screen (client/factory-keys.ts) and hostd's
+// settings.setLocal edit. path: the key under [factory], dotted.
+type KeyView = Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' | 'file' | 'from' | 'effective'>
+type KeyLayer = Exclude<SettingsLayer, 'file'>
+export const at = (o: unknown, path: string): unknown =>
+  path
+    .split('.')
+    .reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined), o)
+// A merge patch setting one factory key; null removes it from that layer.
+export const patchAt = (path: string, v: unknown) => ({
+  factory: path.split('.').reduceRight<unknown>((x, k) => ({ [k]: x }), v),
+})
+// A key whose table is more than its keys: merge's turns automatic merging on by being there, intake's is refused without
+// its status, its one key.
+export const TABLE_KEY = /^(merge|intake)\./
+// The patch a layer's edit of a key writes; null resets it, with its table where that layer's table holds nothing else.
+export function keyPatch(
+  v: Pick<KeyView, 'app' | 'host' | 'repo' | 'local'>,
+  path: string,
+  layer: KeyLayer,
+  x: unknown,
+) {
+  if (x === null && TABLE_KEY.test(path)) {
+    const [up, leaf] = path.split('.') as [string, string]
+    const own = at(v[layer]?.factory, up)
+    if (up === 'intake' || (own && typeof own === 'object' && Object.keys(own).join() === leaf))
+      return patchAt(up, null)
+  }
+  return patchAt(path, x)
+}
+// Whether a layer may edit a key: one the trusted project file sets is the file's, read-only in a project's layers.
+export const editableIn = (r: { from: SettingsLayer | 'default' }, layer: SettingsLayer) =>
+  r.from !== 'file' || (layer !== 'repo' && layer !== 'local')
+// Why a merge key is read-only in a layer (an i18n key's tail). A merge table turns automatic merging on by being there,
+// so a row never writes one: editable only in a copy's local layer that already has its own, while it applies. Over
+// another layer's table, a local one would keep merging on after that layer's is gone.
+export function mergeLock(v: Pick<KeyView, 'local' | 'from' | 'effective'>, path: string, layer: SettingsLayer) {
+  if (!path.startsWith('merge.')) return undefined
+  if (!v.effective.factory?.merge) return 'mergeOff'
+  if (v.local?.factory?.merge) return layer === 'local' ? undefined : 'mergeLocal'
+  const from = v.from?.['factory.merge']
+  return from && from !== 'local' ? (`mergeIn.${from}` as const) : 'mergeOff'
+}
+// Whether a reset of a merge key in the local layer turns automatic merging off: its table goes with its last key, and
+// no layer under it that applies has one. v: the host's own view (a dock.json it missed is not in it); unsafe: the copy's
+// trust mode, whose file and repo layer never apply.
+export const resetStops = (
+  v: Omit<KeyView, 'effective' | 'from'> & Pick<SettingsView, 'repoHeld' | 'trust'>,
+  path: string,
+  unsafe: boolean,
+) => {
+  const { merge } = keyPatch(v, path, 'local', null).factory as { merge?: unknown }
+  return (
+    merge === null
+    && ![v.app, v.host, !unsafe && !v.repoHeld && v.repo, !unsafe && v.trust?.state === 'trusted' && v.file].some(
+      (l) => l && l.factory?.merge,
+    )
+  )
+}
+// Whether a local edit of a key moved since the human saw it (seen: resetStops' warning): the key turned the file's, a
+// merge key locked, or a reset now turns merging off unsaid. A reset of the layer's own value under the file's is fine.
+export const keyMoved = (v: SettingsView, path: string, x: unknown, seen: boolean, unsafe: boolean) =>
+  (x !== null && !editableIn({ from: v.from?.[`factory.${path}`] ?? 'default' }, 'local'))
+  || !!mergeLock(v, path, 'local')
+  || (x === null && !seen && resetStops(v, path, unsafe))
+
 export interface ToolStatus {
   path: string
   version: string | null
@@ -3363,6 +3430,8 @@ interface Methods {
   'settings.dock': [ParamsOf['settings.dock'], {}]
   // The client's Labs hostd acts on (prefs.json), sent with the app layer: board off, no chat sees the board.
   'settings.labs': [ParamsOf['settings.labs'], {}]
+  // JSON merge patch on the copy's local layer, or edit: one factory key's, refused (kind stale) when keyMoved by the
+  // settings as they are at the write. Returns the new local layer.
   'settings.setLocal': [ParamsOf['settings.setLocal'], ProjectSettings]
   // hash: Trust.hash as shown by settings.get; refused if the file changed since.
   'settings.trust': [ParamsOf['settings.trust'], Trust]
@@ -4327,8 +4396,9 @@ export type ErrorKind =
   | 'unknown'
   | 'done'
   | 'choose'
-  // the state the call was made on changed since it was shown (settings.approveOrigin's origin; a plan's hand-off whose
-  // plan no longer waits, or whose chat is not the one its hand-off made: handOffOk)
+  // the state the call was made on changed since it was shown (settings.approveOrigin's origin; a factory key's edit that
+  // another write made unsafe: keyMoved; a plan's hand-off whose plan no longer waits, or whose chat is not the one its
+  // hand-off made: handOffOk)
   | 'stale'
   // a settings or secrets file that does not read (hostd's secrets.json): nothing starts from it till it reads
   | 'settings'

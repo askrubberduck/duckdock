@@ -34,7 +34,16 @@ import type {
   ToolStatus,
   Trust,
 } from '../../protocol.ts'
-import { DEFAULT_REMOTE, HostError, hubJoins, hubLeaves, layoutOf, withCharge } from '../../protocol.ts'
+import {
+  DEFAULT_REMOTE,
+  HostError,
+  hubJoins,
+  hubLeaves,
+  keyMoved,
+  keyPatch,
+  layoutOf,
+  withCharge,
+} from '../../protocol.ts'
 import { dockSettings, parse, quoted } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, mockInstall, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'
@@ -639,8 +648,17 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       }
       return {}
     },
+    // As hostd's: an edit judged by the view as it is now.
     'settings.setLocal': (host, p) => {
-      const v = checkProject(merge(localSettings.get(`${host}/${proj(host, p.project).id}`) ?? {}, p.patch), 'local')
+      const x = proj(host, p.project)
+      let patch = p.patch
+      if (p.edit) {
+        const now = api['settings.get'](host, { project: x.id })
+        if (keyMoved(now, p.edit.path, p.edit.x, p.edit.seen, x.trustMode === 'unsafe'))
+          throw new HostError('stale', `factory.${p.edit.path} changed since it was shown: look again`)
+        patch = keyPatch(now, p.edit.path, 'local', p.edit.x)
+      }
+      const v = checkProject(merge(localSettings.get(`${host}/${x.id}`) ?? {}, patch), 'local')
       localSettings.set(`${host}/${p.project}`, v)
       relayout(host)
       return v

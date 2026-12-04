@@ -3,19 +3,22 @@ import { afterEach, expect, test } from 'bun:test'
 import { checkProject, effective, layersFrom, merge } from '../hostd/settings.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
-import type { ProjectSettings, SettingsView } from '../protocol.ts'
+import {
+  editableIn,
+  keyPatch,
+  mergeLock,
+  patchAt,
+  resetStops,
+  type ProjectSettings,
+  type SettingsView,
+} from '../protocol.ts'
 import {
   autoCap,
   autoOf,
   configPatch,
-  editableIn,
   FACTORY_KEYS,
-  keyPatch,
-  mergeLock,
   notApplied,
-  patchAt,
   poolOf,
-  resetStops,
   repoFirst,
   rolesOf,
   withCap,
@@ -148,13 +151,13 @@ test('no unlocked edit, in any layer, writes the first merge table of that layer
   expect(edits.filter(({ k }) => k.path.startsWith('merge.')).length).toBe(8)
   for (const { k, layer } of edits) {
     const v = { ...bases, effective: of(bases) }
-    if (mergeLock(v, k, layer)) continue
+    if (mergeLock(v, k.path, layer)) continue
     expect(k.path.startsWith('merge.')).toBe(false)
-    const x = { ...bases, [layer]: merge<object>(bases[layer], keyPatch(v, k, layer, sample(k))) }
+    const x = { ...bases, [layer]: merge<object>(bases[layer], keyPatch(v, k.path, layer, sample(k))) }
     expect([k.path, layer, of(x).factory?.merge]).toEqual([k.path, layer, undefined])
   }
   // the layers with a merge table (an empty one merges too) -> the lock in the local layer, in the repo layer
-  const admin = key('merge.admin', 'project'),
+  const admin = key('merge.admin', 'project').path,
     on = { factory: { on: true } },
     m = { factory: { merge: {} } }
   const locks = (app: object, host: object, repo: object, file: object, local: object) => {
@@ -187,7 +190,7 @@ test('no unlocked edit, in any layer, writes the first merge table of that layer
 })
 
 test('a reset warns when its table goes and no applied layer under it merges: a held repo layer, an untrusted file do not', () => {
-  const k = key('merge.admin', 'project'),
+  const k = key('merge.admin', 'project').path,
     m = { factory: { merge: { signoff: 'always' as const } } },
     local = { factory: { merge: { admin: true } } },
     trust = (state: 'trusted' | 'changed') => ({ trust: { state, hash: 'h', source: 'duckdock' as const } })
@@ -208,7 +211,7 @@ test('a reset warns when its table goes and no applied layer under it merges: a 
     stops({ local: { factory: { merge: { admin: true, serial: true } } } }),
     stops({ local: { factory: { merge: { serial: true } } } }), // nothing of its own to reset
     stops({ local: { factory: { merge: {} } } }),
-    resetStops({ host: {}, local: { factory: { intake: { status: 'R' } } } }, key('intake.status', 'project'), false),
+    resetStops({ host: {}, local: { factory: { intake: { status: 'R' } } } }, 'intake.status', false),
   ]).toEqual(Array(8).fill(false))
 })
 
@@ -224,7 +227,7 @@ test("a reset of a merge or intake table's last key drops the table in that laye
   for (const [path, factory, left] of cases)
     for (const layer of ['repo', 'local'] as const) {
       const own = { factory } as ProjectSettings
-      const after = merge<object>(own, keyPatch({ host: {}, [layer]: own }, key(path, 'project'), layer, null))
+      const after = merge<object>(own, keyPatch({ host: {}, [layer]: own }, path, layer, null))
       expect(after).toEqual({ factory: left })
       expect(checkProject(after, 'local')).toEqual({ factory: left } as ProjectSettings)
     }
@@ -278,7 +281,8 @@ test('hostd names the layer of a list and of a nested key; a held or untrusted l
   ])
 })
 
-// The mock's merging project (local's demo): edits through writeKey, each reload counted; local: its stored layer.
+// The mock's merging project (local's demo): edits through writeKey, which sends a local table key's to the host as an
+// edit; each reload counted; local: its stored layer.
 async function merging(factory: object) {
   const c = createMockClient(),
     project = asProjectId('p1'),
@@ -288,17 +292,18 @@ async function merging(factory: object) {
   await other(null)
   await other({ on: true, ...factory })
   let reloads = 0
-  const edit = (path: string, x: unknown, seen = false, layer: 'local' | 'repo' = 'local') =>
+  const edit = (path: string, x: unknown, seen = false) =>
     writeKey(
       c.call,
-      { host: 'local', project, k: key(path, 'project'), layer, x, seen, unsafe: false },
-      (patch) => c.call('local', 'settings.setLocal', { project, patch: patch as ProjectSettings }),
+      { host: 'local', project, k: key(path, 'project'), layer: 'local', x, seen },
+      { host: {} },
+      () => Promise.reject(new Error('a local table key is never put')),
       async () => void reloads++,
     ).catch((e: Error) => void errs.push(e.message))
   return { other, edit, errs, reloads: () => reloads, merge: async () => (await get()).local?.factory?.merge }
 }
 
-test('two clients: an edit judged by the settings as they are now, not by the page', async () => {
+test('two clients: an edit judged by the settings as they are at the write, not by the page', async () => {
   // the other client reset merge; this page still shows it on
   const a = await merging({ merge: { signoff: 'always' } })
   await a.other({ merge: null })
@@ -314,46 +319,9 @@ test('two clients: an edit judged by the settings as they are now, not by the pa
 test('two quick resets: the second would turn merging off unsaid, so it is refused; seen, it drops the table', async () => {
   const a = await merging({ merge: { signoff: 'always', admin: true } })
   await Promise.all([a.edit('merge.signoff', null), a.edit('merge.admin', null)])
-  expect([await a.merge(), a.errs, a.reloads()]).toEqual([{ admin: true }, [t('factorySettings.changed')], 1])
+  expect([await a.merge(), a.errs, a.reloads()]).toEqual([{ admin: true }, [t('factorySettings.changed')], 2])
   await a.edit('merge.admin', null, true)
   expect(await a.merge()).toBeUndefined()
-})
-
-test('a rejected write does not block the next one of its copy', async () => {
-  const a = await merging({ merge: { signoff: 'always' } })
-  await Promise.all([a.edit('intake.status', ''), a.edit('merge.admin', true)]) // hostd refuses a blank status
-  expect([await a.merge(), a.errs.length]).toEqual([{ signoff: 'always', admin: true }, 1])
-})
-
-test("a repo layer's own value under the trusted file's is reset, never edited", async () => {
-  const layer = { factory: { intake: { status: 'R' } } },
-    host = { factory: { on: true } },
-    puts: unknown[] = []
-  const v = {
-    host,
-    repo: layer,
-    file: layer,
-    from: layersFrom(host, layer, {}, {}, layer),
-    effective: effective(host, layer, {}, {}, layer),
-  }
-  const edit = (x: unknown) =>
-    writeKey(
-      (async () => v) as never,
-      {
-        host: 'h',
-        project: asProjectId('p1'),
-        k: key('intake.status', 'project'),
-        layer: 'repo',
-        x,
-        seen: false,
-        unsafe: false,
-      },
-      async (p) => void puts.push(p),
-      async () => {},
-    )
-  await edit(null)
-  await expect(edit('S')).rejects.toThrow(t('factorySettings.changed'))
-  expect(puts).toEqual([patchAt('intake', null)])
 })
 
 test('a warning: an empty protected list, a check naming no run script', () => {
