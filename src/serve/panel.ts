@@ -52,7 +52,7 @@ const sshRun: Run = async (alias, cmd, stdin, timeoutMs = 60_000) => {
   }
 }
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
-export const PANEL_TSD = `~/.duckdock/bin/${NODE_BIN}`
+const PANEL_TSD = `~/.duckdock/bin/${NODE_BIN}`
 export type Moved = { missing: string[]; status?: RemoteStatus }
 const textOf = (file: string) => {
   try {

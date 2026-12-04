@@ -129,6 +129,8 @@ export const SETUP_GROUPS = {
   ctr: ['docker'],
   build: ['build-essential', 'pkg-config'],
 } as const satisfies Record<string, readonly (SetupId | 'hostd')[]>
+// The recommended rows: they show a badge.
+export const REC = new Set<string>(SETUP_GROUPS.rec)
 
 // An item's command lines (kit.toml's [commands]): install in place of duckdock's, setup after all installs.
 export type SetupCmd = { install?: string; setup?: string }

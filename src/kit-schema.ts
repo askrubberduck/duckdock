@@ -181,7 +181,7 @@ export const vaultSecrets = z.record(
   TABLE,
 )
 // kits.json, a kit, its ready version, and the vault's files (hostd/vault.ts): secrets.json, vault.json, files/<id>.
-export const LIBRARY_FILE =
+const LIBRARY_FILE =
   /^(kits\.json|(\.approved\/)?[a-z0-9][a-z0-9-]{0,40}\.ddkit|vault\/(secrets\.json|vault\.json|files\/[0-9a-f-]{36}))$/
 const hashes = z.record(
   kitName,

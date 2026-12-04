@@ -131,9 +131,3 @@ export function termProcess(p: Params<'term.attach'>, start: { dir: string; cmd?
     stderr: 'pipe',
   })
 }
-export function termWrite(p: ReturnType<typeof termProcess>, b: Uint8Array) {
-  try {
-    void p.stdin.write(b)
-    void Promise.resolve(p.stdin.flush()).catch(() => {})
-  } catch {} // gone: its stdout ends too
-}

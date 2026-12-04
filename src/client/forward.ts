@@ -1,8 +1,8 @@
 import type { Subprocess } from 'bun'
 
-import { exitOf } from '../hostd/proc.ts'
+import { exitOf, freePort } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
-import { ending, freePort, logins } from './held.ts'
+import { ending, logins } from './held.ts'
 import { tunnel } from './tunnel.ts'
 
 // A host's port here (a view's iframe, a loopback link opened in this machine's browser): one ssh -L per host and

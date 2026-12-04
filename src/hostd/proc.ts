@@ -62,6 +62,22 @@ export function killGroup(pid: number, sig: NodeJS.Signals = 'SIGTERM', orElse?:
   }
 }
 
+// A free port of the OS's.
+export function freePort() {
+  const s = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
+  const port = s.port
+  s.stop(true)
+  return port
+}
+
+// Write to a child's piped stdin; a gone child ends its stdout too.
+export function pipeWrite(p: { stdin: Bun.FileSink }, b: string | Uint8Array) {
+  try {
+    void p.stdin.write(b)
+    void Promise.resolve(p.stdin.flush()).catch(() => {})
+  } catch {} // gone: its stdout ends too
+}
+
 // A send's promise, marked handled: its failure is reported as events too; the caller may still observe it.
 export const quiet = <T>(p: Promise<T>) => (p.catch(() => {}), p)
 

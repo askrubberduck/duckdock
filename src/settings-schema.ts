@@ -163,7 +163,7 @@ export const permissionRule = z
   })
 export type PermissionRule = z.infer<typeof permissionRule>
 // Rules by name: a write adds, edits or drops one (a merge patch), never the list another writer changed meanwhile.
-export const RULE_KEY = /^[\w-]{1,40}$/
+const RULE_KEY = /^[\w-]{1,40}$/
 const rules = z.record(
   rule<string>(': a rule is named in letters, digits, _ and -, 1 to 40 of them', (k) => RULE_KEY.test(k as string)),
   permissionRule,

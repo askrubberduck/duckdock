@@ -3,10 +3,11 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { freePort } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
 import { alive, sh, until } from '../test-hostd.ts'
 import { hostForward, hostUnforward } from './forward.ts'
-import { endLogins, freePort, resetLoginsForTests } from './held.ts'
+import { endLogins, resetLoginsForTests } from './held.ts'
 import { tunnel as dig } from './tunnel.ts'
 
 // hostForward (a view's port, for the app's iframe): ssh stand-ins. One takes -L's local port as ssh would, and records

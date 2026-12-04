@@ -8,7 +8,7 @@ import { commands, SHELLS, words } from './shell-words.ts'
 // A repo file's allow rule is dropped with this (hostd/settings.ts checkProject, SettingsView.warning); clients count by it.
 export const REPO_ALLOW = "a repo's file may only ask or deny"
 export type RuleDecision = PermissionRule['decision']
-export type RuleVerdict = { decision: RuleDecision; rule: PermissionRule }
+type RuleVerdict = { decision: RuleDecision; rule: PermissionRule }
 const STRICT: Record<RuleDecision, number> = { allow: 0, ask: 1, deny: 2 }
 // The strictest of vs: deny over ask over allow.
 const pick = (vs: (RuleVerdict | undefined)[]) =>

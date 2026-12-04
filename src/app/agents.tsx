@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { allows, deviceRow, policyNote } from '../client/agent-login.ts'
+import { useSlowTick } from '../client/clock.ts'
 import { saveKey } from '../client/env-list.ts'
 import { toInstall } from '../client/installs.ts'
 import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
@@ -670,12 +671,7 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
   const on = !auth?.off
   const tool = known?.st?.tools[id]
   // "checked N ago" moves on by itself
-  const [, tick] = useState(0)
-  useEffect(() => {
-    if (known?.at === undefined) return
-    const i = setInterval(() => tick((n) => n + 1), 30_000)
-    return () => clearInterval(i)
-  }, [known?.at])
+  useSlowTick(known?.at !== undefined, known?.at)
   return (
     <>
       {h.connected ? (

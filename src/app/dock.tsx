@@ -4,11 +4,11 @@
 // (⌘J toggles).
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { useTick } from '../client/clock.ts'
+import { useSlowTick, useTick } from '../client/clock.ts'
 import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
 import { macUrl } from '../client/loopback.ts'
 import { portUrl, portWho } from '../client/ports.ts'
-import { waitPort } from '../client/scope.ts'
+import { freeTerm, waitPort } from '../client/scope.ts'
 import { readScripts, useScriptList } from '../client/scripts.ts'
 import { ago, ANSI, key, timer, setupText, tail, notifyError, wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -114,8 +114,7 @@ export function useDock(
       setTerms((ts) => {
         const used = new Set(ts.filter((x) => x.host === at.host && x.id === at.id).map((x) => x.n))
         const taken = (k: string) => gone.current.get(k) === Infinity || Date.now() < (dying.current.get(k) ?? 0)
-        let n = 1
-        while (used.has(n) || there.has(n) || taken(id({ ...at, n }))) n++
+        const n = freeTerm((n) => used.has(n) || there.has(n) || taken(id({ ...at, n })))
         gone.current.delete(id({ ...at, n }))
         return [...ts, { ...at, tid, n, opened: true }]
       })
@@ -550,10 +549,7 @@ function Scripts({
     }
     return () => void (live = false)
   }, [host, ws.id, tick, names.join('\0')])
-  useEffect(() => {
-    const i = setInterval(() => bump((n) => n + 1), 30_000)
-    return () => clearInterval(i)
-  }, [])
+  useSlowTick()
   const now = Date.now()
   const setup = ws.setup
   const row = (name: string) => ({

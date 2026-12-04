@@ -97,7 +97,7 @@ import { createMcpRunner } from './mcp-run.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
 import { workspacePorts } from './ports.ts'
-import { agentHome, reloadPath, runFile, which } from './proc.ts'
+import { agentHome, pipeWrite, reloadPath, runFile, which } from './proc.ts'
 import { createPrs } from './prs.ts'
 import { capRedacted } from './redact.ts'
 import { claudeHome, createRemote, homeOverride, type Remote } from './remote.ts'
@@ -109,7 +109,7 @@ import { listDirs } from './sessions-workspaces.ts'
 import { createSessions } from './sessions.ts'
 import { type Broadcast, createSettings, usesSecret } from './settings.ts'
 import { hostProcs, hostSystem, sampleHist } from './system.ts'
-import { hostTerms, termKill, termProcess, termWrite } from './terms.ts'
+import { hostTerms, termKill, termProcess } from './terms.ts'
 import { createTrackers } from './trackers.ts'
 import { toolUpdates, viaOf } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
@@ -1953,7 +1953,7 @@ export async function startServer(
         conns.add(s)
       },
       data(s, chunk) {
-        if (s.data.term) return termWrite(s.data.term, chunk)
+        if (s.data.term) return pipeWrite(s.data.term, chunk)
         s.data.silence.refresh()
         const str = s.data.dec.decode(chunk, { stream: true })
         if (s.data.buf.length + str.length > limits.inBytes && !str.includes('\n')) {

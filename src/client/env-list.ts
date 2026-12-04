@@ -23,7 +23,7 @@ type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Pr
 // A host's side of the list: its own variables (its layer's env) and the secrets that the shared variables name and it
 // lacks (SettingsView.sharedMissing), with the shared variables as it has them (its app layer's env).
 export type HostEnv = { env?: Record<string, string>; app?: Record<string, string>; missing?: string[] }
-export type EnvLook = { host: string; l: VaultLook; lacks?: string[] } // lacks: the secrets it misses there
+type EnvLook = { host: string; l: VaultLook; lacks?: string[] } // lacks: the secrets it misses there
 export type EnvRow = {
   name: string
   looks: EnvLook[]

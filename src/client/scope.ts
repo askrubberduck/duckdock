@@ -97,6 +97,13 @@ export function useTerms(host: string | undefined, ws: WorkspaceId | undefined, 
   return useMemo(() => all?.filter((x) => x.workspace === ws) ?? null, [all, ws])
 }
 
+// The lowest terminal number that is not taken.
+export function freeTerm(taken: (n: number) => boolean) {
+  let n = 1
+  while (taken(n)) n++
+  return n
+}
+
 // Whether host is up, for an effect that reads its answers again once it is back (a drop marked them down).
 export const useUp = (host: string | undefined) => useDomainValue('hosts', (s) => !!host && !!s.by[host]?.up)
 
