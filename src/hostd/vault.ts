@@ -216,6 +216,8 @@ export function createVault(o: {
       if (!e && p.value === undefined) throw new Error(`${p.name}: a new entry needs its value`)
       if (p.kind === 'secret' && p.hosts === null)
         throw new Error(`${p.name}: a secret goes to every host, none is held`)
+      if (p.kind === 'secret' && Array.isArray(p.hosts))
+        throw new Error(`${p.name}: a secret goes to every host, not to a list of them`)
       const fresh = !e
       if (!e) es.push((e = { id: randomUUID(), kind: p.kind, name: p.name, hosts: null, at: Date.now() }))
       if (p.kind === 'file') e.mode = p.mode ?? e.mode ?? 0o600

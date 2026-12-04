@@ -1240,6 +1240,9 @@ test("an older vault's secret with a host list goes to every host; one on none i
   await expect(c.call('vault.set', { kind: 'secret', name: 'NEW', value: 'v', hosts: null })).rejects.toThrow(
     'none is held',
   )
+  await expect(c.call('vault.set', { kind: 'secret', name: 'NEW', value: 'v', hosts: ['c'] })).rejects.toThrow(
+    'not to a list',
+  )
   const index = join(home, 'vault/vault.json'),
     j = JSON.parse(readFileSync(index, 'utf8'))
   writeFileSync(

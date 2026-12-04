@@ -614,6 +614,8 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       if (!was && p.value === undefined) throw new Error(`${p.name}: a new entry needs its value`)
       if (p.kind === 'secret' && p.hosts === null)
         throw new Error(`${p.name}: a secret goes to every host, none is held`)
+      if (p.kind === 'secret' && Array.isArray(p.hosts))
+        throw new Error(`${p.name}: a secret goes to every host, not to a list of them`)
       if (p.kind === 'file' && p.value !== undefined && Buffer.from(p.value, 'base64').length > VAULT_FILE)
         throw new Error(`${p.name}: a vault file is at most ${VAULT_FILE >> 20} MB`)
       const value = p.value ?? was!.value

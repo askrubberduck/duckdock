@@ -15,7 +15,7 @@ import {
   type Result,
   type VaultEntry,
 } from '../protocol.ts'
-import { kitSource } from './kit-look.ts'
+import { hubPlaced, kitSource } from './kit-look.ts'
 import { relay } from './move.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
 
@@ -134,7 +134,7 @@ export function kitSync(o: {
 // The vault's file over the host's own (the human's Replace), by the sha256 seen there: on a hub's member through its
 // hub, else by this client.
 export async function takeFile(call: Call, src: string, h: HostState, e: VaultEntry, seen: string) {
-  if (h.member?.name && !h.hub?.length) return call(src, 'vault.take', { id: e.id, host: h.name, seen })
+  if (hubPlaced(h)) return call(src, 'vault.take', { id: e.id, host: h.name, seen })
   const { value } = await call(src, 'vault.get', { id: e.id })
   return call(h.name, 'vault.put', { path: e.name, mode: e.mode ?? 0o600, data: value, over: seen })
 }
@@ -235,7 +235,7 @@ export function kitSyncClient(o: { client: Client; log: (s: string) => void }) {
     const s = kitSource(c.hosts())
     return s && c.hosts().find((h) => h.name === s)?.connected ? s : null
   }
-  const mine = (h: HostState) => h.connected && !h.member?.name && !h.hub?.length
+  const mine = (h: HostState) => h.connected && !hubPlaced(h) && !h.hub?.length
   const s = kitSync({
     call: (h, m, p) => c.call(h, m, p),
     targets: () =>
@@ -295,7 +295,7 @@ export function kitSyncClient(o: { client: Client; log: (s: string) => void }) {
       ), // a member too: the old source of a copy that waits may be one
       back = look(
         free,
-        on.filter((h) => !h.member?.name || h.hub?.length).map((h) => h.name),
+        on.filter((h) => !hubPlaced(h)).map((h) => h.name),
       )
     back.forEach(s.connected)
     const source = src(),

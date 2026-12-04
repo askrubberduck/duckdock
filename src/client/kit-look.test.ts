@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
-import type { HostKit, KitScript, KitTool, LibraryKit } from '../protocol.ts'
-import { askChoices, kitHostLook, kitToolLook, kitWord } from './kit-look.ts'
+import type { HostKit, KitScript, KitTool, LibraryKit, VaultEntry } from '../protocol.ts'
+import { askChoices, kitHostLook, kitToolLook, kitWord, vaultLook } from './kit-look.ts'
 import { timer } from './store.ts'
 
 // The one look of a kit's tool for the wizard, Settings › Kits and the TUI. Catches a state that reads as done or
@@ -87,6 +87,28 @@ test('kitHostLook: the running step, its count and start; a question and a passw
     [t('kits.state.stepOf', { step: 'gitleaks', n: 15, of: 27 }), 9],
     [t('kits.state.failed', { tool: 'pyright, install.sh' }), null],
     [t('kits.state.unknown'), null],
+  ])
+})
+
+// A hub that also has a member mark places its own kits (hubPlaced, the strict form): its looks are its own, never
+// "its hub places it". A member that is no hub waits for its hub.
+test('hubPlaced: a host with both hub and member is no member in its kit and vault looks', () => {
+  const kit = { name: 'k', version: 'v', hosts: 'all', ready: { version: 'v', exec: '' } } as unknown as LibraryKit
+  const secret: VaultEntry = { id: 's', kind: 'secret', name: 'GH_TOKEN', sha256: 'x', hosts: 'all', at: 1 }
+  const base = { connected: true, projects: [], workspaces: [], sessions: [] },
+    member = { name: 'hub', epoch: 1 }
+  const looks = (h: typeof base & { name: string; hub?: string[]; member?: typeof member }) => [
+    kitHostLook(kit, h, undefined).k,
+    vaultLook(secret, h, undefined).k,
+  ]
+  expect([
+    looks({ ...base, name: 'm', member }),
+    looks({ ...base, name: 'hub', hub: ['m'], member }),
+    looks({ ...base, name: 'p' }),
+  ]).toEqual([
+    ['hub', 'hub'],
+    ['pending', 'pending'],
+    ['pending', 'pending'],
   ])
 })
 

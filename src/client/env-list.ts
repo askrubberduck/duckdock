@@ -122,6 +122,12 @@ export const envCan = (o: { copy: boolean; remote: boolean }) => ({
   secrets: !o.copy, // add a secret, replace its value
   remove: !o.copy && !o.remote,
 })
+// What a shared row takes beside envCan's (and its delete). A held secret is on no host: only its send, no new value,
+// no host's own value of it, no «Into all chats».
+export const rowCan = (r: EnvRow) => {
+  const held = r.kind === 'secret' && !!r.held
+  return { send: held, replace: !held, own: !held, allChats: r.kind === 'secret' && !held && !r.taken }
+}
 
 // The kits' source does not answer, and a host is its member.
 export const sourceDown = (hosts: HostState[]) => {

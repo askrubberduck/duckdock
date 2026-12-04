@@ -39,6 +39,7 @@ import { loginLog } from './held.ts'
 import { applyRow } from './host-rows.ts'
 import { interactiveLogin } from './hostlogin.ts'
 import { blocks, remoteBin } from './hosts.ts'
+import { hubPlaced } from './kit-look.ts'
 import { sharedLabs } from './labs.ts'
 import { dockCopied, readHubTook, readLabs, readOff, writeHubTook } from './prefs.ts'
 import { routeOf } from './route.ts'
@@ -375,7 +376,7 @@ export function createClient(
       if (trackers!.known?.() ?? true)
         try {
           const had = await rpc('secret.list', {})
-          const sync = mode === 'sync' && (!state.member?.name || !!state.hub?.length) // a hub is none's member
+          const sync = mode === 'sync' && !hubPlaced(state) // a hub is none's member
           const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined }
           for (const x of ['linear', 'jira'] as const) {
             const name = TRACKER_SECRETS[x],
@@ -454,7 +455,7 @@ export function createClient(
       if (d === null) return
       if (!hub && hubTook.read(name)) hubTook.write(name, null) // a hub no more
       waits(sha)
-      if (state.member?.name && !hub) return
+      if (hubPlaced(state)) return
       let labsOk = true
       const labsSent = rpc('settings.labs', labs).catch((e: unknown) => {
         labsOk = false

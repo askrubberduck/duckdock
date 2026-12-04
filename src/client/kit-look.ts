@@ -26,7 +26,9 @@ import type { HostState } from './types.ts'
 // The kits' source, the library's host: the hub, if there is one, else this computer. null: a host names a hub
 // that none here has shown yet (its connect still to come): no library to read or place from till it shows.
 export const kitSource = (hosts: Pick<HostState, 'name' | 'hub' | 'member'>[] = state.hosts): string | null =>
-  dockHub(hosts) ?? (hosts.some((h) => h.member?.name) ? null : 'local')
+  dockHub(hosts) ?? (hosts.some(hubPlaced) ? null : 'local')
+// A hub places this host's kits: it is a hub's member and no hub itself.
+export const hubPlaced = (h: Pick<HostState, 'hub' | 'member'>) => !!h.member?.name && !h.hub?.length
 
 // A hub with members is not removed while it answers: its members, its library and its claims would be without one.
 export function refuseHub(hosts: Pick<HostState, 'name' | 'connected' | 'hub'>[], name: string) {
@@ -117,7 +119,7 @@ export function kitHostLook(k: LibraryKit, h: HostState, have: HostKit | undefin
   const on = kitOn(k.hosts, h.name)
   if (!on && !have) return { k: 'none' }
   if (!h.connected) return { k: 'off' }
-  if (h.member?.name) return { k: 'hub' }
+  if (hubPlaced(h)) return { k: 'hub' }
   if (on && !k.ready && !have) return { k: 'approve' }
   if (on && k.ready && !k.missing && (!have || have.version !== k.ready.version)) return { k: 'pending' }
   if (have?.conflicts.length) return { k: 'conflicts', n: have.conflicts.length }
@@ -376,7 +378,7 @@ export type VaultLook = {
 export function vaultLook(e: VaultEntry, h: HostState, st: VaultHostState | undefined): VaultLook {
   if (!kitOn(e.hosts, h.name)) return { k: 'none' }
   if (!h.connected) return { k: 'off' }
-  const wait = { k: h.member?.name ? 'hub' : 'pending' } as const
+  const wait = { k: hubPlaced(h) ? 'hub' : 'pending' } as const
   if (e.kind === 'secret') {
     if (reservedSecret(e.name)) return { k: 'reserved' }
     const x = st?.secrets[e.name]

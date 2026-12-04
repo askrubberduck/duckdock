@@ -87,11 +87,12 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
   expect([put('new-token\r\n'), rename().q]).toEqual([true, 'new-token'])
   await rename().save(rename().q)
   rows[1]!.keys!.space!()
-  // a held one whose name dock.env holds: s sends it, no «Into all chats»; a new value keeps it held, and says so
-  expect(Object.keys(rows[2]!.keys!)).toEqual(['a', 'e', 's', 'd', 'o'])
+  // a held one whose name dock.env holds: s sends it or d deletes it, no more; a new value added keeps it held, and says so
+  expect(Object.keys(rows[2]!.keys!)).toEqual(['a', 's', 'd'])
   rows[2]!.keys!.s!()
   at.pop = null
-  rows[2]!.keys!.e!()
+  rows[2]!.keys!.a!()
+  await rename().save('OLD')
   await rename().save('old-value')
   const p = at.pop as Pop | null
   if (p?.k !== 'choose') throw new Error('no question')
@@ -115,5 +116,5 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
   ])
   // a moved panel's copy: All hosts takes no edit
   const ro = envItems(model(true), acts)
-  expect([ro[0]!.keys, Object.keys(ro[1]!.keys!), Object.keys(ro[2]!.keys!)]).toEqual([{}, ['o'], ['o']])
+  expect([ro[0]!.keys, Object.keys(ro[1]!.keys!), Object.keys(ro[2]!.keys!)]).toEqual([{}, ['o'], []])
 })
