@@ -812,7 +812,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     gone.set(scope, `dropped from saved settings: ${said.join('; ')}`)
     console.warn(`duckdock hostd: ${gone.get(scope)}`)
   }
-  // A settings write's, once a pass, after it: sessions-turns.ts sets it, to judge the running agents' env again.
+  // A settings write's, once a pass, after it: sessions-agent.ts sets it, to judge the running agents' env again.
   const writes = { after: () => {} }
   let after = false
   const wrote = () => {

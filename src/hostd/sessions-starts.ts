@@ -1,0 +1,261 @@
+import { AGENT_TRAITS } from '../agents.ts'
+import { MAX_SEND } from '../params-schema.ts'
+import {
+  HostError,
+  agentOffText,
+  implementPlan,
+  planOf,
+  planOn,
+  type Adapter,
+  type AgentEvent,
+  type AgentKind,
+  type Params,
+  type ProjectId,
+  type Session,
+  type SessionId,
+  type WorkspaceId,
+} from '../protocol.ts'
+import { defaultNamed, newSessionId, titleOf } from './db.ts'
+import type { checkFiles } from './files.ts'
+import type { checkImages } from './images.ts'
+import type { createAsks } from './sessions-asks.ts'
+import type { createHandles } from './sessions-handles.ts'
+import type { Live } from './sessions-live.ts'
+import { ordinaryTitleMessage, type createSessionTitles } from './sessions-titles.ts'
+import type { Ctx, Deps, Via } from './sessions.ts'
+import { checkSessionOpts } from './settings.ts'
+
+// What creating a chat needs of createTurns' own closure: its live chats, events, titles, handles and its calls.
+type Port = Pick<ReturnType<typeof createHandles>, 'handleIn' | 'fromHub' | 'heldIn' | 'syncHandle'>
+  & Pick<ReturnType<typeof createSessionTitles>, 'firstTitle'> & {
+    lives: Map<SessionId, Live>
+    live: (id: SessionId) => Live
+    append: (id: SessionId, e: AgentEvent) => unknown
+    liveSession: (id: SessionId) => Session
+    syncTodos: (id: SessionId) => boolean
+    adapterFor: (s: Session) => Promise<Adapter>
+    attachmentsOf: (
+      p: Pick<Params<'session.send'>, 'images' | 'files'>,
+    ) => [ReturnType<typeof checkImages>, ReturnType<typeof checkFiles>]
+    turns: {
+      send(p: Params<'session.send'>, via?: Via): Promise<{}>
+      remove(p: Params<'session.remove'>): Promise<{}>
+      restore(p: Params<'session.restore'>): Session
+      pending(id: SessionId): ReturnType<ReturnType<typeof createAsks>['api']['pending']>
+    }
+  }
+
+// A chat's start: session.create (a plan's hand-off, a fork's chat), session.import and its ids and handles.
+export function createStarts(cx: Deps, mods: () => Ctx, t: Port) {
+  const { db, settings, must, redact, broadcast } = cx
+  const { lives, live, append, liveSession, syncTodos, adapterFor, attachmentsOf, firstTitle, turns } = t
+  const { handleIn, fromHub, heldIn, syncHandle } = t
+  // A plan's hand-off (session.create handed) only while the source's plan waits: a retry, or one whose approve was lost,
+  // runs no plan twice.
+  const planWaits = (id: SessionId, plan: string) => {
+    const s = liveSession(id)
+    if (!turns.pending(id).some((a) => planOf(a) === plan))
+      // as the client was given it
+      throw new HostError('stale', `chat ${s.title} has no plan waiting to hand off`)
+    return s
+  }
+  function newId() {
+    let id: SessionId
+    do id = newSessionId()
+    while (db.has(id) || lives.has(id) || db.list().some((s) => s.handle === id || s.aliases?.includes(id)))
+    live(id) // reserve while create awaits git
+    return id
+  }
+
+  async function insert(
+    id: SessionId,
+    agent: AgentKind,
+    permission: Session['permission'],
+    workspace: WorkspaceId,
+    title: string,
+    agentSessionId: string | null,
+    opts?: object,
+  ) {
+    let w = db.workspace(workspace)!
+    const got = await fromHub(w.projectId, { chat: id, ws: w.name, key: handleIn(w.projectId, w.name), aliases: [] })
+    w = mods().liveWs(workspace) // still there after the hub's answer
+    // the hub's, unless this host took it meanwhile (a concurrent start, a post's name): then a local one, sent after
+    const handle = got && !heldIn(w.projectId).has(got) ? got : handleIn(w.projectId, w.name)
+    db.insert(
+      { id, agent, agentSessionId, status: 'idle', permission, title, createdAt: Date.now(), handle },
+      workspace,
+      opts,
+    )
+    if (got && got !== handle) void syncHandle(id)
+    const s = must(id)
+    broadcast('session', s)
+    if (!s.parent) mods().boardChat(s, 'hatch')
+    return s
+  }
+
+  const api = {
+    // check: as configure's. link: a plan's hand-off's and fork's; factory: the line's, kept in the chat's own row (its
+    // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
+    async create(
+      p: Params<'session.create'>,
+      check: (
+        agent: AgentKind,
+        project: ProjectId,
+        model?: string,
+        effort?: string,
+        fast?: boolean,
+        options?: Record<string, string>,
+      ) => void | Promise<void> = () => {},
+      link?: {
+        handoffFrom?: SessionId
+        title?: string
+        factory?: boolean
+        reviewer?: boolean
+        role?: string
+        product?: boolean
+        startedBy?: SessionId
+        reviewOf?: SessionId
+        itemReviewOf?: SessionId
+        parent?: SessionId
+        readOnly?: boolean
+        aside?: boolean
+      },
+    ) {
+      if (!settings.agentOn(p.agent)) throw new HostError('refused', agentOffText(p.agent))
+      const w = mods().liveWs(p.workspace)
+      // a plan's hand-off; its chat on another host (title) is not here to check or link
+      const { handed } = p,
+        src = p.from && handed && handed.title === undefined ? planWaits(p.from, handed.plan) : undefined // checked before the chat is made
+      const { plan, ...opts } = checkSessionOpts(p)
+      if (plan && !AGENT_TRAITS[p.agent].plan) throw new Error(`${p.agent} has no plan mode`)
+      if (AGENT_TRAITS[p.agent].plan && (plan ?? planOn(settings.effective(w.projectId).plan)))
+        Object.assign(opts, { plan: true })
+      const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts) // fail now, naming a missing secret, rather than on first send
+      await check(p.agent, w.projectId, model, effort, fast, options)
+      mods().liveWs(p.workspace) // still there after a check that listed the agent's models
+      if (src && handed) planWaits(src.id, handed.plan) // the source too
+      const [pics, docs] = attachmentsOf(p)
+      const comment = handed && p.prompt?.trim(),
+        text = handed ? [implementPlan(handed.plan), comment].filter(Boolean).join('\n\n') : (p.prompt ?? '')
+      if (handed && text.length > MAX_SEND)
+        throw new Error(`message too long (${text.length} characters, at most ${MAX_SEND})`)
+      if ((pics.length || docs.length) && text.startsWith('/'))
+        throw new Error('a slash command takes no images or files') // as send would, after the chat was made
+      const id = newId()
+      const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? 'bypass'
+      await insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
+        ...opts,
+        ...((src || link?.handoffFrom) && { handoffFrom: src?.id ?? link?.handoffFrom }),
+        ...(link?.factory && { factory: true }),
+        ...(link?.reviewer && { reviewer: true }),
+        ...(link?.role && { role: link.role }),
+        ...(link?.product && { product: true }),
+        ...(link?.startedBy && { startedBy: link.startedBy }),
+        ...(link?.reviewOf && { reviewOf: link.reviewOf }),
+        ...(link?.itemReviewOf && { itemReviewOf: link.itemReviewOf }),
+        ...(link?.parent && { parent: link.parent }),
+        ...(link?.readOnly && { readOnly: true }),
+        ...(link?.aside && { aside: true }),
+      }) // send titles it
+      // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
+      // unless its source was untitled (still named as its workspace).
+      const from = link?.handoffFrom ? db.get(link.handoffFrom) : undefined
+      if (link?.title && from && from.title !== from.workspace.name && !w.label && defaultNamed(w))
+        (db.setLabel(w.id, link.title), mods().wsChanged(w.id))
+      // the bytes read above, inline: a blob is read once
+      const images = pics.map((x) => ({
+        mime: x.mime,
+        data: x.buf.toString('base64'),
+        ...(x.name && { name: x.name }),
+        ...(x.n && { n: x.n }),
+      }))
+      const files = docs.map((x) => ({ name: x.name, data: x.buf.toString('base64'), ...(x.n && { n: x.n }) }))
+      if (text || images.length || files.length)
+        try {
+          await turns.send(
+            { session: id, text, ...(images.length && { images }), ...(files.length && { files }) },
+            handed
+              ? {
+                  handed: {
+                    planFrom: p.from,
+                    ...(handed.title && { planTitle: handed.title }),
+                    ...(comment && { planComment: comment }),
+                  },
+                }
+              : {},
+          )
+        } catch (e) {
+          if (handed) await turns.remove({ session: id }).catch(() => {}) // e is the one to tell; the plan still waits: a second try makes the one chat
+          throw e
+        }
+      if (src && db.has(src.id)) append(src.id, { type: 'handoff', to: id, agent: p.agent })
+      return must(id)
+    },
+    async import(p: Params<'session.import'>) {
+      // An archived chat's transcript (workspace.history lists it): that chat comes back, its events with it.
+      const archived = db
+        .list()
+        .find((s) => s.archivedAt && s.agent === p.agent && s.agentSessionId === p.agentSessionId)
+      if (archived) return turns.restore({ session: archived.id })
+      const { agentSession } = await import('../adapters/import.ts')
+      const o = settings.listEnv(p.agent) // the host layers: there is no project yet
+      const found = await agentSession(p.agent, p.agentSessionId, o).catch((e: Error) => {
+        throw new Error(redact(e.message, o.secrets))
+      })
+      if (!found) throw new Error(`${p.agent} session ${p.agentSessionId} not found`)
+      const history = found.events
+      const canAutoTitle = AGENT_TRAITS[p.agent].autoTitle
+      const into = p.workspace === undefined ? null : mods().liveWs(p.workspace)
+      const proj = into ? mods().mustProject(into.projectId) : await mods().addProject(found.cwd)
+      const folder = () => db.workspaces(proj.id).find((x) => x.mode === 'folder')
+      // A concurrent import may create the folder workspace first: use theirs.
+      const created =
+        into
+        ?? folder()
+        ?? (await mods()
+          .createWorkspace({ project: proj.id, mode: 'folder' })
+          .catch((e) => {
+            const w = folder()
+            if (!w || mods().projectRemoving(proj.id)) throw e
+            return w
+          }))
+      const w = mods().liveWs(created.id)
+      const id = newId()
+      const s = await insert(
+        id,
+        p.agent,
+        p.permission ?? settings.defaultPermission(p.agent, proj.id) ?? 'bypass',
+        w.id,
+        canAutoTitle ? w.name : `${p.agent} ${p.agentSessionId.slice(0, 8)}`,
+        p.agentSessionId,
+      )
+      // Stored as the agent's live output is (append redacts and caps), with the secrets it will start with; a
+      // failing lookup fails adapterFor below, as for any chat, and the stored secrets still apply.
+      try {
+        live(id).secrets = settings.spawn(p.agent, proj.id, {}).secrets
+      } catch {}
+      if (history instanceof Error)
+        append(id, {
+          type: 'error',
+          message: `could not read the ${p.agent} session's history: ${redact(history.message, o.secrets)}`,
+        })
+      else for (const e of history) append(id, e)
+      if (syncTodos(id)) broadcast('session', must(id))
+      // The agent's own name for it; else titled as a send would title it, from its first message.
+      const secrets = live(id).secrets
+      const named = found.title && titleOf(redact(found.title, secrets))
+      const first = !named && !(history instanceof Error) && history.find(ordinaryTitleMessage)
+      if (first && canAutoTitle) firstTitle(id, first.text, secrets, false)
+      else {
+        const title = named || (first && titleOf(redact(first.text, secrets)))
+        if (title) {
+          db.setTitle(id, title)
+          broadcast('session', must(id))
+        }
+      }
+      await adapterFor(s)
+      return must(id)
+    },
+  }
+  return { api, newId }
+}

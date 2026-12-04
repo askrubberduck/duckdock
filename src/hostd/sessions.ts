@@ -193,7 +193,7 @@ export type Ctx = Deps & {
   boardRemote(project: ProjectId): BoardChat[] // sessions-refs.ts: the origin's chats on other hosts
   peerResult(id: SessionId, reader: SessionId): string | null // sessions-refs.ts: a chat's snapshot
   refsText(s: Session, text: string): Promise<string> // sessions-turns.ts send: the snapshots of a message's tags
-  // sessions-turns.ts: a chat's handle (ducks.ts). handleIn: one for a chat coming to a project (a moved one's kept if
+  // sessions-handles.ts: a chat's handle (ducks.ts). handleIn: one for a chat coming to a project (a moved one's kept if
   // free); rehome: a restored chat's, again if another took it meanwhile; syncHandle: a chat's to its origin's hub.
   handleIn(project: ProjectId, ws: string, want?: string): string
   rehome(id: SessionId): void

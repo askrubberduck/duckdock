@@ -1,213 +1,88 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
 import { AGENT_TRAITS, canSteerQueued } from '../agents.ts'
 import { flights } from '../cache.ts'
-import { HANDLE_HELD_MS, handleFor, heldHandles, renamed } from '../ducks.ts'
-import { sha256 } from '../kit.ts'
+import { renamed } from '../ducks.ts'
 import type { Lifetime } from '../lifetime.ts'
 import { nativeCmd } from '../native-cmd.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
   cleanName,
   canAutoAnswerApproval,
-  handOffOk,
   HostError,
-  isKind,
-  agentOffText,
-  implementPlan,
   planOf,
   CODEX_PLAN,
   settled,
   midTurn,
   atWork,
   fitAsk,
-  LIVE_CAP,
-  OUTPUT_LINES,
-  OUTPUT_TAIL,
   TASK_CMD,
   TEXT_CAP,
   ACTIVITY,
   ASIDE_REPLY,
   REPLY,
   type Account,
-  type Adapter,
   type AdapterEvent,
-  type LiveKind,
   type AgentEvent,
   type AgentKind,
-  type BgTask,
   type Params,
-  type Question,
   type Result,
   type Session,
   PENDING_ACCOUNT,
   type SessionEvent,
   type SessionStatus,
-  type StopReason,
-  ROLE_DENIED_TOOLS,
   bareToolName,
   mcpTrouble,
-  type McpTrouble,
-  REVIEW_MS,
-  REVIEW_STOP,
-  stopOf,
-  reviewVerdict,
-  type GateConfig,
   type SessionId,
-  type WorkspaceId,
-  permissionsOf,
-  planOn,
   type ProjectId,
 } from '../protocol.ts'
 import { decide, ruleText } from '../rules.ts'
-import { resolveAccount } from './accounts.ts'
-import { human, review, reviewState } from './approval-review.ts'
+import { human } from './approval-review.ts'
 import { snippetOf } from './chat-search.ts'
-import { defaultNamed, newSessionId, titleOf } from './db.ts'
-import { askerOf, gateEnv } from './decide.ts'
+import { titleOf } from './db.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
 import { checkpoint, git, removeCheckpoints } from './git.ts'
-import { FORKED_EARLIER, forkedEarlier, handoffText, handoffTitle, liveEvents, nativeCut } from './handoff.ts'
-import type { HandleAsk } from './hub-member.ts'
+import { FORKED_EARLIER, forkedEarlier, handoffText, liveEvents } from './handoff.ts'
 import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
 import { exitOf, killGroup } from './proc.ts'
-import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redact.ts'
+import { capHead, capRedacted, redactStream } from './redact.ts'
+import { createAgent } from './sessions-agent.ts'
+import { createAsks } from './sessions-asks.ts'
+import { createHandles } from './sessions-handles.ts'
 import { createUsageLimits } from './sessions-limits.ts'
+import { bgCount, knownAccounts, ref, restartCuts, type Live, type Queued } from './sessions-live.ts'
+import { createOutput } from './sessions-output.ts'
 import { createMessageQueue } from './sessions-queue.ts'
+import { createStarts } from './sessions-starts.ts'
 import { createSessionTitles, ordinaryTitleMessage } from './sessions-titles.ts'
 import type { Ctx, Deps, Via } from './sessions.ts'
-import { checkSessionOpts } from './settings.ts'
 import { recordUsage, settleAccount } from './usage.ts'
 
 const BUSY_EDIT =
   'another ticket_edit of this ticket waits for the user or for its call; edit it again once that one is done'
 
-type Ask = Extract<SessionEvent, { type: 'approval_request' | 'question' }>
-type Resolved = Extract<AgentEvent, { type: 'approval_resolved' | 'answered' }>
-type Atts = Pick<Params<'session.send'>, 'images' | 'files'>
-// A queued ask (Live.queued) and the agent's close of it, if one came before it came up
-type Queued = { id: string; closed?: { allowed: boolean } }
-interface Live {
-  adapter?: Promise<Adapter>
-  pid?: number // the agent's own process (AdapterStart.agentPid, spawned)
-  instance?: Adapter
-  agentId?: string | null // instance's agentSessionId as syncAgentId last saw it; a stop or a resetAgent clears it
-  starts?: number // the current adapter's start, of all chats' (adapterStarts): resumeFailed's fence
-  gen?: object // identifies the current adapter; events from stopped ones are dropped
-  turn: number
-  startTaken: boolean
-  // pending approval_request (qs null) and question ids of the current adapter, oldest first; ev: as stored (Session.approval, .question).
-  // dead: one the turn a restart cut short left open (openAsks), no adapter holding its call (deadReply answers it).
-  asks: Map<string, { qs: Question[] | null; ev: Ask; dead?: true }>
-  held?: string[] // the dead asks answered so far: their text, sent once the last one is
-  edits?: Set<string> // those of them that are ticket_edit's: never granted "always"
-  // Events still being handled, in order: a turn's end (its checkpoint and diff) and whatever came after it.
-  // Cleared once done; a send waits for it, so its turn starts after the last one ended.
-  ending?: Promise<void>
-  last?: number // when the adapter last started, heard or was asked something, for the idle stop
-  secrets?: Record<string, string> // resolved secret values the adapter was started with, by name, and answers
-  answers?: Record<string, string> // secret answers given in this chat: kept in secrets across adapter restarts
-  trusted?: boolean // the project's trust the adapter was started with (its own settings, hooks and plugins loaded)
-  envKey?: string // the settings its env came from, as envKeyOf hashed them at its start
-  inFeed?: boolean // the chat was in the feed at its start: its feed tools and rules (feedMoved)
-  stale?: boolean // Session.newSettings: they moved since its start; a turn or background tasks hold its restart
-  account?: Promise<Account> // whose account the adapter runs on, resolved from its env at start
-  limitHit?: boolean
-  retrySeq?: number
-  started?: number // the current turn's start
-  retrustSaid?: boolean // the transcript says its restart for a trust change waits for background tasks
-  restart?: boolean // configure set options the running adapter can't take live: it restarts before the next turn
-  forking?: Promise<string | undefined> // nativeFork's one attempt, its agent session id: sends at once share it
-  ctxSince?: number // context held back from an opencode command turn: the turn_start seq the next send checks from
-  quietFailed?: boolean // a quiet start failed: the command list does not retry until a send starts the agent
-  tasks?: Map<string, { task: BgTask; out?: string }> // Session.tasks, with the output file the agent named
-  suggestion?: string // Session.suggestion: the agent's guess at the next message, till the next turn starts
-  mcp?: McpTrouble[] // Session.mcp: its agent's troubled MCP servers, while the agent runs
-  bgLive?: number // background tasks the agent process says it runs (AdapterEvent background), task events or not
-  shells?: Map<string, () => void> // running session.shell runs: what stops each
-  ran?: { command: string; output: string; exitCode: number | null }[] // ended since the last send, for its text
-  outs?: Map<string, Out> // running shells' and tool calls' live output (liveOut), by their id
-  texts?: Map<string, LiveBlock> // blocks the agent is still writing (liveText), by their id
-  textsDone?: Set<string> // the turn's blocks ended: a late delta of one starts none
-  calls?: Set<string> // the turn's tool calls without a result yet, by their id (Session.restartCuts)
-  editCalls?: Set<string> // the turn's edit and shell calls without a result yet: each result reads Session.turnStat again
-  naming?: Promise<void> // the agent-side renames, one at a time (nameAgent)
-  // the asks the reviewer reads now, by id (its verdict answers that very ask, never a later one under its id): a turn's
-  // end drops them
-  reviewing?: Map<string, Extract<AdapterEvent, { type: 'approval_request' }>>
-  // the asks emitted behind the queue (Live.ending, a ticket_edit's read) and not come up yet, in order: each its own
-  // record, which its queued run holds, so the agent's close of it is applied when it comes up whatever happens between
-  queued?: Queued[]
-  interrupted?: Set<string> // the asks open at the human's interrupt: the agent's close of one is the human's decline
-  reviews?: boolean[] // an auto chat's reviewer answers since the human last reset it, newest last; true: a deny
-  autoStop?: 'row' | 'window' // Session.autoStop
-}
-interface Out {
-  buf: string
-  cut?: boolean // buf lost its start
-  take: (d: string) => void
-  timer?: ReturnType<typeof setTimeout>
-}
-// A running command's output notifications (Notifications.output) go at most this often.
-const OUTPUT_MS = 250
-// A block the agent is still writing goes at most every LIVE_MS (Notifications.live): what it gained, and whole (its
-// last LIVE_CAP characters) at its first and then every LIVE_FULL_MS.
-const LIVE_MS = 100,
-  LIVE_FULL_MS = 2000
-// end: the characters the block has had, redacted; sent: those gone out, at fullAt last whole. send: what goes now.
-type LiveBlock = Out & { kind: LiveKind; parent?: string; end: number; sent: number; fullAt: number; send: () => void }
-const FORK_MS = 30_000 // a native fork that hangs (an app-server that never answers) takes the transcript
-// What Notifications.output carries of a command's output: its last lines, a line redrawn by \r as it shows last.
-function outputTail(text: string) {
-  const s = text
-    .replace(/\r*\n$/, '')
-    .split('\n')
-    .slice(-OUTPUT_LINES)
-    .map((l) => l.replace(/\r+$/, '').replace(/^.*\r/s, ''))
-    .join('\n')
-  const at = s.length - OUTPUT_TAIL
-  return at > 0 ? s.slice(at + +/[\uDC00-\uDFFF]/.test(s[at]!)) : s
-}
 // Mutable for tests. keep: output kept per run (tail); prompt: of that, what the next send gives the agent.
 export const shellLimits = { timeoutMs: 10 * 60_000, keep: 64 << 10, prompt: 16 << 10, killMs: 5_000 }
 // An agent with no turn, approval, background task or shell run this long is stopped; the next send resumes it.
 // Mutable for tests; read at start.
 export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 60_000 }
 
-// Accounts already resolved, by their promise: a turn's end tells its account only once known, never waits for it.
-const knownAccounts = new WeakMap<Promise<Account>, Account>()
 const KEEP_TASKS = 20
-const TASK_TAIL = 16 << 10,
-  AGENT_TAIL = 1 << 20
-// A branch slug from a title: its ascii words, at most 5 and 40 characters; "" when it has no ascii letter.
-// A turn's checkpoint refs.
-export const ref = (id: string, turn: number, at: 'start' | 'end') => `${id}-${turn}-${at}`
 
 // The live chats (lives): their adapters and events, turns, asks, background tasks, shell runs and titles.
 export function createTurns(cx: Deps, mods: () => Ctx) {
-  const { db, home, factory, event, settings, scripts, usage, mcp, must, redact, broadcast, blobs } = cx
+  const { db, home, event, settings, scripts, usage, mcp, must, redact, broadcast, blobs } = cx
   const lives = new Map<SessionId, Live>()
   const { agentTitle, cancelTitle, firstTitle, hasOrdinaryMessage, retitle, stopTitles } = createSessionTitles(cx, mods)
   const images = createImages(home)
   const attachments = createFiles(home)
   // the factory's (onItem): a builder chat's open factory_ask, and whether its item waits for the human
   let itemOf: (id: SessionId) => Pick<Session, 'asking' | 'owes'> = () => ({})
-  // The background work an agent has: what dies with it. Its own count, where it gives one, covers kinds without
-  // task events.
-  const bgCount = (l?: Live) =>
-    Math.max([...(l?.tasks?.values() ?? [])].filter((x) => x.task.status === 'running').length, l?.bgLive ?? 0)
-  // A wait on the human a restart would not keep (openAsks): a secret question, or a call of the turn's still running
-  // besides the asked ones. An agent whose ask ids are not its call ids counts its asked call too: busy, as before.
-  const restartCuts = (l?: Live) =>
-    !!l?.asks.size
-    && ([...l.asks.values()].some((a) => a.qs?.some((q) => q.secret))
-      || [...(l.calls ?? [])].some((c) => !l.asks.has(c)))
   const withTasks = (s: Session): Session => {
     const l = lives.get(s.id),
       ts = l?.tasks,
@@ -279,6 +154,15 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
     return s
   }
+  const {
+    api: outputApi,
+    liveOut,
+    outEnd,
+    liveText,
+    textsEnd,
+    bgCall,
+    callsEnd,
+  } = createOutput(cx, mods, lives, liveSession)
 
   // append and notify stay synchronous together: session.events reads the backlog and subscribes
   // in one tick, so a subscriber can neither miss nor double-see an event.
@@ -355,101 +239,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     db.setTodos(id, e?.type === 'todos' ? e.items : null)
     return e?.type === 'todos'
   }
-  // A running shell's or tool call's (run) output, redacted as it streams, to the chat's subscribers as its tail at most
-  // every OUTPUT_MS; its end drops it (outEnd), a send still pending too.
-  function liveOut(id: SessionId, run: string, chunk: string, secrets?: Record<string, string>) {
-    const l = lives.get(id)
-    if (!l) return
-    const outs = (l.outs ??= new Map())
-    let o = outs.get(run)
-    if (!o) {
-      const x: Out = { buf: '', take: () => {} }
-      x.take = redactStream(
-        () => settings.secretLines({ ...secrets, ...l.secrets }),
-        (d) => {
-          // l.secrets: as it grows (a secret answer)
-          const b = x.buf + d
-          x.cut ||= b.length > 2 * OUTPUT_TAIL
-          x.buf = b.slice(-2 * OUTPUT_TAIL)
-          x.timer ??= setTimeout(() => {
-            x.timer = undefined
-            if (lives.get(id) === l && outs.get(run) === x)
-              broadcast('output', { session: id, id: run, tail: outputTail(x.buf) })
-          }, OUTPUT_MS)
-        },
-        256,
-      ) // a long line without a newline yet (a progress bar) shows too
-      outs.set(run, (o = x))
-    }
-    o.take(chunk)
-  }
-  const outEnd = (l: Live | undefined, run: string) => {
-    clearTimeout(l?.outs?.get(run)?.timer)
-    l?.outs?.delete(run)
-  }
-  // A block the agent is still writing (AdapterEvent delta), redacted as it streams, to the chat's subscribers as what
-  // it gained at most every LIVE_MS, whole every LIVE_FULL_MS. Its completed text or thinking (of its parent: the main
-  // thread's or a sub-agent's) drops it (textsEnd), and so do its sub-agent's result and the turn's end.
-  function liveText(id: SessionId, l: Live, e: Extract<AdapterEvent, { type: 'delta' }>) {
-    const texts = (l.texts ??= new Map())
-    let o = texts.get(e.id)
-    if (!o && l.textsDone?.has(e.id)) return
-    if (!o) {
-      const x: LiveBlock = {
-        kind: e.kind,
-        parent: e.parent,
-        buf: '',
-        take: () => {},
-        send: () => {},
-        end: 0,
-        sent: 0,
-        fullAt: 0,
-      }
-      const p = x.parent && { parent: x.parent }
-      x.send = () => {
-        x.timer = undefined
-        if (lives.get(id) !== l || texts.get(e.id) !== x) return
-        const now = Date.now()
-        // whole when a client may lack it, or its gain is no longer kept; again with today's secrets on the way out:
-        // one set mid-block hides in what went out before it
-        if (now - x.fullAt >= LIVE_FULL_MS || x.end - x.sent > x.buf.length) {
-          const chunk = capRedacted(x.buf, (s) => settings.redactStored(s, l.secrets), LIVE_CAP, 'tail', '')
-          broadcast('live', { session: id, id: e.id, kind: x.kind, at: x.end - chunk.length, chunk, full: true, ...p })
-          x.fullAt = now
-        } else {
-          const chunk = x.buf.slice(x.buf.length - (x.end - x.sent))
-          broadcast('live', { session: id, id: e.id, kind: x.kind, at: x.sent, chunk, ...p })
-        }
-        x.sent = x.end
-      }
-      x.take = redactStream(
-        () => settings.secretLines(l.secrets),
-        (d) => {
-          x.buf = (x.buf + d).slice(-2 * LIVE_CAP)
-          x.end += d.length
-          x.timer ??= setTimeout(x.send, LIVE_MS)
-        },
-        1, // the line still being written goes too
-      )
-      texts.set(e.id, (o = x))
-    }
-    o.take(e.chunk)
-  }
-  // all, or those of a kind and a parent (undefined: the main thread's)
-  const textsEnd = (l: Live, end?: { kind?: LiveKind; parent?: string; id?: string }) => {
-    for (const [k, x] of l.texts ?? [])
-      if (!end || (end.id ? k === end.id : (!end.kind || x.kind === end.kind) && x.parent === end.parent))
-        (clearTimeout(x.timer), l.texts!.delete(k), (l.textsDone ??= new Set()).add(k))
-  }
-  // The agent's calls end with its turn or its process (one interrupted gets no result); shells run on, and so does a
-  // call a running background task carries on (BgTask.tool: a codex terminal), its output session.taskOutput's.
-  const bgCall = (l: Live, run: string) =>
-    [...(l.tasks?.values() ?? [])].some((x) => x.task.status === 'running' && x.task.tool === run)
-  const callsEnd = (l: Live) => {
-    for (const run of l.outs?.keys() ?? []) if (!l.shells?.has(run) && !bgCall(l, run)) outEnd(l, run)
-    textsEnd(l)
-    l.textsDone = undefined
-  }
   const setStatus = (id: SessionId, status: SessionStatus) => {
     db.setStatus(id, status)
     broadcast('session', must(id))
@@ -468,150 +257,42 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       }
     })
   }
-  // A turn still waiting on an approval or question of the chat's, else just running.
-  const turnStatus = (l: Live): SessionStatus => (l.asks.size ? 'needs-approval' : 'working')
   // A turn cut short (a stop, hostd's restart) leaves its chat idle, saying why; quiet: no broadcast (startup, no client yet).
   const cutShort = (s: Session, why: string, quiet = false) => {
     if (!midTurn(s.status)) return
     append(s.id, { type: 'error', message: why })
     ;(quiet ? db.setStatus : setStatus)(s.id, 'idle')
   }
-  // hostd started: the asks the turn its restart cut short left open, read from the log, wait again, dead. A question
-  // with a secret is not: its answer would go to the agent as plain text. true: the chat waits on them.
-  const openAsks = (s: Session) => {
-    if (s.status !== 'needs-approval') return false
-    const start = db.lastEvent(s.id, 'turn_start')
-    const es = start ? db.events(s.id, start.seq - 1) : []
-    const done = new Set(es.flatMap((e) => (e.type === 'approval_resolved' || e.type === 'answered' ? [e.id] : [])))
-    const open = es.filter((e): e is Ask => (e.type === 'approval_request' || e.type === 'question') && !done.has(e.id))
-    if (!open.length || open.some((e) => e.type === 'question' && e.questions.some((q) => q.secret))) return false
-    const l = live(s.id)
-    l.started = start?.ts // the turn goes on: its end's duration counts from its start
-    for (const ev of open) l.asks.set(ev.id, { qs: ev.type === 'question' ? ev.questions : null, ev, dead: true })
-    return true
-  }
-  const deadOf = (l: Live) =>
-    [...l.asks.values()].filter(({ dead, ev }) => dead && !(ev.type === 'approval_request' && ev.tool === CODEX_PLAN)) // a plan cuts no turn
-  const proposalOf = (l: Live) =>
-    [...l.asks.values()].find(({ ev }) => ev.type === 'approval_request' && ev.tool === CODEX_PLAN)
-  function dismissProposal(id: SessionId, l: Live) {
-    const ask = proposalOf(l)
-    if (!ask) return
-    l.asks.delete(ask.ev.id)
-    append(id, { type: 'approval_resolved', id: ask.ev.id, decision: 'deny' })
-    setStatus(id, 'idle')
-  }
-
-  // A plan comment's attachments (session.approve images, files): a message of their own, in the comment's turn.
-  const attsOf = (p: Atts): Atts | undefined =>
-    p.images?.length || p.files?.length ? { images: p.images, files: p.files } : undefined
-  const attached = (a?: Atts) => a && { text: 'Attachments for my comment on the plan.', ...a }
-  async function answerProposal(p: Params<'session.approve'>, l: Live, ev: Extract<Ask, { type: 'approval_request' }>) {
-    const plan = planOf(ev)
-    if (!plan) throw new HostError('stale', 'the full plan is unavailable')
-    const allow = p.decision === 'allow' || p.decision === 'always'
-    const message = p.to ? undefined : p.message
-    l.asks.delete(p.id)
-    append(p.session, {
-      type: 'approval_resolved',
-      id: p.id,
-      decision: allow ? 'allow' : 'deny',
-      ...(p.to && { to: p.to, ...(p.host && { host: p.host }) }),
-      ...(message && { message }),
-    })
-    const told = allow ? [implementPlan(plan), message].filter(Boolean).join('\n\n') : message,
-      atts = attsOf(p)
-    if (!told && !atts) {
-      setStatus(p.session, 'idle')
-      return {}
-    }
-    // The follow-up opens its own turn and holds board wakes until it settles.
-    db.setStatus(p.session, 'idle')
-    if (allow) setPlan(p.session, false) // before the send: an agent it starts starts out of plan mode
-    try {
-      return await api.send(
-        { session: p.session, text: '', ...attached(atts) },
-        { ...(told && { told }), ...(allow && { exitPlan: true }) },
-      )
-    } catch (e) {
-      if (allow) setPlan(p.session, true) // the plan was not sent: the chat keeps planning
-      if (db.get(p.session)?.status === 'idle') setStatus(p.session, 'idle')
-      throw e
-    }
-  }
-  // Answers a dead ask (openAsks): e goes in the log, text waits. Once none is left, what they said is the text the
-  // caller resumes the agent with (resume): the cut turn goes on; with nothing to say it ends. Without e: those left
-  // are declined (a send, an interrupt).
-  async function deadReply(id: SessionId, l: Live, e?: Resolved, text = '') {
-    if (e) (l.asks.delete(e.id), append(id, e))
-    if (text) (l.held ??= []).push(text)
-    const left = deadOf(l)
-    if (e && left.length) return (setStatus(id, turnStatus(l)), '')
-    for (const { ev } of left) closeAsk(id, l, ev)
-    const held = (l.held ?? []).join('\n\n')
-    l.held = undefined
-    if (held) return held
-    track(l, id, endTurn(id)) // a send waits for it (ending): its turn comes after this one's end
-    await l.ending
-    return ''
-  }
-  // The agent resumed in the cut turn, which goes on: no turn_end between, so the factory line judges one end. A send
-  // that fails ends the turn cut short, not left working with no agent.
-  const resume = (p: Params<'session.send'>, via?: Via): Promise<{}> => (
-    setStatus(p.session, 'working'),
-    api.send(p, via).catch((e: Error) => {
-      cutShort(must(p.session), e.message)
-      throw e
-    })
-  )
-  // session.approve of a dead ask: its call never runs, the agent is told. An approved plan leaves plan mode and is
-  // implemented, told as a hand-off's new chat is; a denied one goes on with the message, or ends without (a hand-off).
-  async function deadApprove(p: Params<'session.approve'>, l: Live, ev: Extract<Ask, { type: 'approval_request' }>) {
-    const allow = p.decision === 'allow' || p.decision === 'always', // no rule to keep: the agent asks again
-      plan = planOf(ev),
-      msg = p.message ? `\n\n${p.message}` : ''
-    mcp?.decided?.(p.session, p.id, allow)
-    const text = p.to
-      ? ''
-      : plan !== undefined
-        ? allow
-          ? implementPlan(plan) + msg
-          : (p.message ?? '')
-        : allow
-          ? `hostd restarted before ${ev.tool} ran: the call did not run. Run it again if it is still needed.${msg}`
-          : `hostd restarted while ${ev.tool} waited for approval: the user denied it.${msg}`
-    // a plan comment's attachments go with the resume, so the cut turn must go on with this answer
-    const atts = attsOf(p)
-    if (atts && deadOf(l).length > 1)
-      throw new HostError(
-        'busy',
-        "answer the other requests first: a plan comment's attachments go with the last answer",
-      )
-    if (plan !== undefined && allow) setPlan(p.session, false)
-    const t = await deadReply(
-      p.session,
-      l,
-      {
-        type: 'approval_resolved',
-        id: p.id,
-        decision: allow ? 'allow' : 'deny',
-        ...(p.to && { to: p.to, ...(p.host && { host: p.host }) }),
-        ...(plan !== undefined && !p.to && p.message && { message: p.message }),
-      },
-      text || (atts ? 'See the attachments for my comment on the plan.' : ''),
-    )
-    if (t) await resume({ session: p.session, text: '', ...attached(atts) }, { told: t })
-    return {}
-  }
-  // A plan's hand-off (session.create handed) only while the source's plan waits: a retry, or one whose approve was lost,
-  // runs no plan twice.
-  const planWaits = (id: SessionId, plan: string) => {
-    const s = liveSession(id)
-    if (!api.pending(id).some((a) => planOf(a) === plan))
-      // as the client was given it
-      throw new HostError('stale', `chat ${s.title} has no plan waiting to hand off`)
-    return s
-  }
+  const {
+    api: askApi,
+    turnStatus,
+    openAsks,
+    deadOf,
+    proposalOf,
+    dismissProposal,
+    deadReply,
+    resume,
+    reviewerOf,
+    reviewAsk,
+    askClosed,
+    closedEarly,
+    reviewAgain,
+  } = createAsks(cx, mods, {
+    lives,
+    live,
+    append,
+    setStatus,
+    track,
+    endTurn,
+    setPlan,
+    handle,
+    cutShort,
+    liveSession,
+    removingSessions,
+    stopShells: (id) => stopShells(id),
+    msgQueue,
+    turns: { send: (p, via) => api.send(p, via), interrupt: (p) => api.interrupt(p) },
+  })
   // What its agent's own TUI resumes, where and by what
   const nativeAt = (s: Session) => {
     const exe = settings.exe(s.agent)
@@ -631,25 +312,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       append(id, { type: 'error', message: `checkpoint ${name} failed: ${(e as Error).message}` })
       return null
     }
-  }
-
-  let adapterStarts = 0
-  // agent_session_id cleared, and the id the live chat kept with it: its adapter's next event stores its id again.
-  function resetAgent(id: SessionId) {
-    db.resetAgent(id)
-    const l = lives.get(id)
-    if (l) l.agentId = undefined
-  }
-  // Every event calls it: the row is read only when the adapter's id is not the one this adapter last had here.
-  function syncAgentId(id: SessionId, l: Live, a: Adapter) {
-    if (a.agentSessionId === l.agentId) return
-    const s = db.get(id)
-    if (s && a.agentSessionId && a.agentSessionId !== s.agentSessionId) {
-      db.setAgentSessionId(id, a.agentSessionId)
-      broadcast('session', must(id))
-      nameAgent(id) // a chat renamed before its agent had a session
-    }
-    l.agentId = a.agentSessionId
   }
 
   // Live.queued: an ask goes behind the queue, its record kept by its run; it comes up, the record goes
@@ -723,98 +385,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         if (l.ending === q) l.ending = undefined
       })
     l.ending = q
-  }
-
-  // The host's reviewer model for an auto chat's asks; none while it is stopped there (Session.autoStop).
-  const reviewerOf = (id: SessionId, l: Live) => {
-    if (must(id).permission !== 'auto' || l.autoStop) return undefined
-    const v = settings.get({})
-    return permissionsOf(v.app, v.host).reviewer
-  }
-  async function reviewAsk(
-    id: SessionId,
-    l: Live,
-    e: Extract<AdapterEvent, { type: 'approval_request' }>,
-    gate: GateConfig,
-  ) {
-    const gen = l.gen,
-      s = must(id),
-      env = gateEnv(settings, db, db.raw, s.workspace.projectId, 'approvals: review', REVIEW_MS)
-    ;(l.reviewing ??= new Map()).set(e.id, e)
-    const r = await review(
-      () => reviewState(liveEvents(db.events(id, 0)), s.workspace.dir, e.tool, redact(e.input, l.secrets)),
-      (stopped, signal) => askerOf(gate, { ...env, signal }, 1, { stopped }),
-      settings.redact,
-    )
-    // its adapter stopped or its turn ended meanwhile: the ask went with them
-    if (lives.get(id) !== l || l.gen !== gen || l.reviewing.get(e.id) !== e) return
-    l.reviewing.delete(e.id)
-    // stopped meanwhile, the reviewer or auto turned off: the human's, as any ask now
-    if (!reviewerOf(id, l)) return handle(id, l, e)
-    if ('failed' in r) return handle(id, l, { ...e, review: r })
-    const d = reviewVerdict(r.risk, r.asked)
-    if (d === 'ask') return handle(id, l, { ...e, review: { risk: r.risk, why: r.why } })
-    l.reviews = [...(l.reviews ?? []), d === 'deny'].slice(-REVIEW_STOP.last) // its own answers: an ask counts neither way
-    append(id, e)
-    append(id, {
-      type: 'approval_resolved',
-      id: e.id,
-      decision: d,
-      by: 'reviewer',
-      risk: r.risk,
-      ...(r.why && { message: r.why }),
-    })
-    if ((l.autoStop = stopOf(l.reviews))) broadcast('session', must(id))
-    // its risk alone: its why, in the human's log, would tell the agent what to word otherwise
-    void l.adapter?.then((a) =>
-      a.approve(e.id, d, d === 'deny' ? `denied by the human's reviewer: risk ${r.risk}` : undefined),
-    )
-  }
-  // The agent closed an open ask: it closes as the agent's answer. One under review goes in the log with its close (its
-  // verdict then answers nothing); one the human answered meanwhile is gone already.
-  function askClosed(id: SessionId, l: Live, ask: string, allowed: boolean) {
-    const by = allowed || !l.interrupted?.has(ask) ? 'agent' : undefined
-    const r = l.reviewing?.get(ask)
-    if (r) {
-      l.reviewing!.delete(ask)
-      const ev = append(id, r)
-      return void (ev.type === 'approval_request' && closeAsk(id, l, ev, by, allowed))
-    }
-    const a = l.asks.get(ask)
-    if (!a || a.dead) return
-    closeAsk(id, l, a.ev, by, allowed)
-    setStatus(id, turnStatus(l))
-  }
-  // A queued ask the agent closed before it came up (its Live.queued record): never open. An approval goes in the log
-  // with its close (the decision taken); a question decided nothing and goes nowhere.
-  function closedEarly(
-    id: SessionId,
-    l: Live,
-    e: Extract<AdapterEvent, { type: 'approval_request' | 'question' }>,
-    allowed: boolean,
-  ) {
-    if (e.type === 'question') return
-    const ev = append(id, e)
-    if (ev.type === 'approval_request') closeAsk(id, l, ev, 'agent', allowed)
-  }
-  // An open ask closed without the human's answer: denied (allow: allowed on the agent's side) or declined. by: who
-  // closed it, when not the human.
-  function closeAsk(id: SessionId, l: Live, ev: Ask, by?: 'agent', allow = false) {
-    l.asks.delete(ev.id)
-    if (l.edits?.delete(ev.id)) mcp?.decided?.(id, ev.id, allow)
-    append(
-      id,
-      ev.type === 'question'
-        ? { type: 'answered', id: ev.id, answers: null, ...(by && { by }) }
-        : { type: 'approval_resolved', id: ev.id, decision: allow ? 'allow' : 'deny', ...(by && { by }) },
-    )
-  }
-  // The human's own message or allow starts the reviewer again where it stopped.
-  const reviewAgain = (id: SessionId, l: Live | undefined) => {
-    if (!l?.reviews) return
-    const stopped = !!l.autoStop
-    l.reviews = l.autoStop = undefined
-    if (stopped) broadcast('session', must(id))
   }
 
   // q: a queued ask's record (Live.queued), the agent's close of it with it
@@ -980,38 +550,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
   }
 
-  // The agent could not take its stored session back. Only a session the agent says is gone is forgotten, so the next
-  // send starts a new one; one it still has (a broken binary, a bad hook, OOM), or one it cannot be asked about, is an
-  // ordinary failure and the id stays. Asked with the host layers' env, not a project's. An agent whose sessions
-  // cannot be read (importer.session null) is not asked: its own resume failure (resume: true) says the session is gone.
-  // starts: the failed adapter's start (Live.starts); one started since makes the failure moot, its id is the row's now.
-  async function resumeFailed(
-    id: SessionId,
-    agent: AgentKind,
-    agentSessionId: string,
-    message: string,
-    starts: number,
-  ) {
-    const kept = await import('../adapters/import.ts')
-      .then(async (m) =>
-        (await (await import('../adapters/index.ts')).modules[agent]()).importer.session
-          ? m.agentSession(agent, agentSessionId, settings.listEnv(agent), false)
-          : null,
-      )
-      .catch(() => true)
-    if (!db.has(id) || lives.get(id)?.starts !== starts) return
-    if (kept) {
-      append(id, { type: 'error', message })
-      return setStatus(id, 'error')
-    }
-    resetAgent(id)
-    append(id, {
-      type: 'error',
-      message: `cannot resume agent session ${agentSessionId}: ${message}; the next message starts a new one, without this chat's earlier context`,
-    })
-    setStatus(id, 'error')
-  }
-
   function hitLimit(id: SessionId, live: Live, e: Extract<AdapterEvent, { type: 'usage_limit' }>) {
     if (live.limitHit || !midTurn(must(id).status)) return
     live.limitHit = true
@@ -1146,249 +684,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     setStatus(id, 'working')
   }
 
-  // quiet: a failed start is recorded only if a turn began meanwhile (session.commands starts one unasked).
-  function adapterFor(was: Session, quiet = false): Promise<Adapter> {
-    const s = must(was.id) // the row as it is now: a configure may have changed its agent or permission since
-    mods().liveWs(liveSession(s.id).workspace.id)
-    const l = live(s.id)
-    l.last = Date.now()
-    if (l.adapter) return l.adapter
-    const gen = (l.gen = {}),
-      starts = (l.starts = ++adapterStarts)
-    const resumed = s.agentSessionId
-    // async: a settings failure (missing secret, broken project file) takes the start-failed path.
-    const p = (async () => {
-      const { secrets, ...start } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))
-      l.secrets = secretsNow(l, secrets) // before the factory runs: its errors are redacted too
-      l.trusted = start.trusted
-      l.envKey = envKeyOf(start)
-      const inFeed = (l.inFeed = !mods().feedOff(s))
-      // The env the agent process gets (the adapters spread hostd's own under it).
-      const acc = (l.account = resolveAccount(s.agent, { ...process.env, ...start.env } as Record<string, string>))
-      acc.then(
-        (a) => knownAccounts.set(acc, a),
-        () => {},
-      )
-      const agentPid = (pid: number) => void (l.gen === gen && (l.pid ??= pid)) // the first: a later child is not the agent
-      const o = db.sessionOpts(s.id)
-      const server = mcp?.spec(s.id, start.trusted, inFeed, mods().artifactsFor(s))
-      const servers = server && mcp?.servers?.(s.id, server)
-      return factory(s.agent)({
-        ...(server && { mcp: server }),
-        ...(servers && { servers }),
-        ...((o.role || o.reviewOf || o.readOnly) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer, a read-only subchat
-        ...((o.reviewOf || o.readOnly) && { readOnly: true }),
-        ...(settings.get({}).host.permissions?.codexServer && { shared: true }),
-        cwd: s.workspace.dir,
-        permission: s.permission === 'auto' ? 'ask' : s.permission, // hostd answers an auto chat's asks first
-        resume: resumed ?? undefined,
-        ...(resumed && { costUsd: db.cost(s.id) }),
-        ...start,
-        instructions: [start.instructions, server && mods().boardRules(s.id)].filter(Boolean).join('\n\n'),
-        // an adapter's long-lived child is its agent (codex app-server, opencode serve, agy acp)
-        spawned: (pid) => (agentPid(pid), scripts.track(pid)),
-        agentPid,
-        emit: (e) => {
-          if (l.gen !== gen) return
-          // An agent that resumes lazily (claude) exits saying so.
-          if (e.type === 'exit' && e.resume && resumed && !usageLimit(e.message))
-            return void (stopAdapter(s.id, 'exited'), resumeFailed(s.id, s.agent, resumed, e.message, starts))
-          onEvent(s.id, e)
-        },
-        beforeTool: async () => {
-          await l.ending // a turn begun behind the last one's end: its turn_start first, so this is its checkpoint
-          if (l.gen !== gen || l.startTaken) return
-          l.startTaken = true
-          await safeCheckpoint(s.id, ref(s.id, l.turn, 'start'))
-        },
-      })
-    })().then(
-      (a) => {
-        l.instance = a
-        l.quietFailed = false
-        syncAgentId(s.id, l, a)
-        return a
-      },
-      async (e) => {
-        l.adapter = l.gen = undefined
-        mcp?.drop(s.id)
-        const message = redact((e as Error).message, l.secrets)
-        // Reported before the rejection: a caller (the factory's outage) reads the chat's error as it catches it.
-        const limit = usageLimit(`agent start failed: ${message}`, { retry: true })
-        if (limit && midTurn(must(s.id).status)) {
-          hitLimit(s.id, l, limit)
-          await endTurn(s.id)
-        } else if (resumed && (e as { resume?: unknown }).resume === true)
-          await resumeFailed(s.id, s.agent, resumed, `agent start failed: ${message}`, starts)
-        else if (!quiet || must(s.id).status !== 'idle') {
-          append(s.id, { type: 'error', message: `agent start failed: ${message}` })
-          setStatus(s.id, 'error')
-        }
-        throw new Error(message)
-      },
-    )
-    return (l.adapter = p)
-  }
-
-  const RESTARTS = 'project trust changed: the agent restarts with it'
-  // What an agent's env comes from, hashed (it holds secret values): its env and binary, every settings layer's and
-  // the secrets' part in them.
-  const envKeyOf = (x: { env: Record<string, string>; binary?: string }) =>
-    sha256(JSON.stringify([x.env, x.binary ?? null]))
-  // The settings this agent's env comes from moved since its start. A start that fails now (a broken secrets.json)
-  // moves nothing: the agent keeps running on what it has.
-  const envMoved = (s: Session, l: Live) => {
-    if (!l.envKey) return false
-    try {
-      return envKeyOf(settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))) !== l.envKey
-    } catch {
-      return false
-    }
-  }
-  // The chat went out of the feed or came back since this agent's start: its tools and rules are as they were.
-  const feedMoved = (s: Session, l: Live) => l.inFeed !== undefined && l.inFeed === !!mods().feedOff(s)
-  // The project's trust moved since this agent's start. Settings that do not read now (kind settings) move nothing, as
-  // envMoved: the agent keeps running with its trust.
-  const trustMoved = (s: Session, l: Live) => {
-    try {
-      return l.trusted !== settings.trusted(s.workspace.projectId)
-    } catch {
-      return false
-    }
-  }
-  // A settings write (settings.ts writes): a held agent whose env's settings moved shows it; an idle one restarts at its
-  // next send (retrust).
-  settings.writes.after = () => {
-    for (const [id, l] of lives) {
-      const s = l.adapter && db.get(id)
-      if (s) setStale(id, l, (midTurn(s.status) || !!bgCount(l)) && (envMoved(s, l) || feedMoved(s, l)))
-    }
-  }
-  // A chat's secrets as its agent starts: those it starts with and its secret answers, and each value an earlier start
-  // had that these lack (a rotated one): the transcript and the human may still show it. Kept as NAME:n, a name no
-  // stored secret has.
-  const secretsNow = (l: Live, fresh: Record<string, string>) => {
-    const now = { ...fresh, ...l.answers },
-      vals = new Set(Object.values(now))
-    const was = Object.entries(l.secrets ?? {}).filter(([, v]) => !vals.has(v))
-    // the earlier ones keep their NAME:n, so a transcript's label stays; a value just left behind takes the next n
-    for (const [n, v] of was) if (n.includes(':')) ((now[n] = v), vals.add(v))
-    for (const [n, v] of was) {
-      if (n.includes(':') || vals.has(v)) continue
-      let i = 0
-      while (Object.hasOwn(now, `${n}:${i}`)) i++
-      now[`${n}:${i}`] = v
-      vals.add(v)
-    }
-    return now
-  }
-  // Session.newSettings, broadcast when it flips.
-  const setStale = (id: SessionId, l: Live, on: boolean) => {
-    if (!!l.stale === on) return
-    l.stale = on
-    if (db.has(id)) broadcast('session', must(id))
-  }
-  // The project's trust or the settings the agent's env comes from moved since this idle chat's agent started, or
-  // configure set options it can't take live (l.restart): it stops, to start with them as now, unless background tasks
-  // run (they would die with it, a dev server say); then it waits for them, said once. A turn or background tasks
-  // holding a settings restart: the chat shows it (Session.newSettings) till it runs.
-  async function retrust(s: Session) {
-    const l = lives.get(s.id)
-    if (!l?.adapter) return
-    const trust = trustMoved(s, l),
-      env = !trust && (envMoved(s, l) || feedMoved(s, l))
-    if (midTurn(s.status)) return setStale(s.id, l, env)
-    if (!trust && !env && !l.restart) return void ((l.retrustSaid = false), setStale(s.id, l, false)) // changed back
-    if (bgCount(l)) {
-      if (!l.retrustSaid)
-        append(s.id, {
-          type: 'error',
-          message: trust
-            ? 'project trust changed: the agent keeps the old trust until its background tasks end'
-            : env
-              ? "settings changed: they apply once the agent's background tasks end"
-              : "agent options changed: they apply once the agent's background tasks end",
-        })
-      l.retrustSaid = true
-      setStale(s.id, l, env)
-      return
-    }
-    l.retrustSaid = false
-    await stopAdapter(s.id, 'trust')
-    append(s.id, {
-      type: 'error',
-      message: trust
-        ? RESTARTS
-        : env
-          ? 'settings changed: the agent restarts with them'
-          : 'agent options changed: the agent restarts with them',
-    })
-  }
-
-  // reason: said in the chat when background work ends with the agent.
-  async function stopAdapter(id: SessionId, reason: StopReason) {
-    const l = lives.get(id)
-    l?.asks.clear() // dead ones too, no adapter holding them
-    // its reviews went with it: a later adapter's ask under the same id is its own (a queued ask's record stays with
-    // its run, so a close the agent made of it is logged when it comes up)
-    l?.reviewing?.clear()
-    const p = l?.adapter
-    if (!l || !p) return
-    const n = bgCount(l)
-    const had = !!l.mcp
-    l.adapter = l.instance = l.gen = l.bgLive = l.restart = l.agentId = l.envKey = l.inFeed = l.pid = l.mcp = undefined
-    l.stale = false
-    callsEnd(l)
-    mcp?.drop(id)
-    // Its background tasks die with the agent process.
-    const running = [...(l.tasks?.values() ?? [])].filter((x) => x.task.status === 'running')
-    for (const x of running) x.task = { ...x.task, status: 'stopped', endedAt: Date.now() }
-    if (n && db.has(id)) append(id, { type: 'agent_stopped', reason, tasks: n })
-    if ((n || had) && db.has(id)) broadcast('session', must(id)) // its tasks stopped, Session.bg and .mcp gone
-    if (n) mods().bgEnded(id)
-    await (await p.catch(() => null))?.stop()
-  }
-
-  // The fork's agent session at its cut (handoff.ts nativeCut, AdapterFactory.fork), the chat's to resume; the agent
-  // its create started stops; returns its id. Undefined: no such cut, no fork, or it failed: the chat takes the
-  // transcript instead.
-  async function nativeFork(s: Session) {
-    const fork = factory(s.agent).fork
-    const at = fork && nativeCut(db.events(s.id, 0))
-    if (!at) return undefined
-    const was = db.get(s.id)?.agentSessionId
-    const stop = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    try {
-      const opts = db.sessionOpts(s.id)
-      const { binary, env } = settings.spawn(s.agent, s.workspace.projectId, opts)
-      const { resume } = await Promise.race([
-        fork(at, { cwd: s.workspace.dir, binary, env, signal: stop.signal, ...(opts.aside && { aside: true }) }),
-        new Promise<never>(
-          (_, no) => (timer = setTimeout(() => (stop.abort(), no(new Error('fork timed out'))), FORK_MS)),
-        ),
-      ])
-      // a configure or another start meanwhile: that agent stays, the transcript goes
-      if (liveSession(s.id).agent !== s.agent || db.get(s.id)?.agentSessionId !== was) return undefined
-      await stopAdapter(s.id, 'switched')
-      db.setAgentSessionId(s.id, resume)
-      broadcast('session', must(s.id))
-      return resume
-    } catch {
-      return undefined
-    } finally {
-      clearTimeout(timer)
-    }
-  }
-
-  function newId() {
-    let id: SessionId
-    do id = newSessionId()
-    while (db.has(id) || lives.has(id) || db.list().some((s) => s.handle === id || s.aliases?.includes(id)))
-    live(id) // reserve while create awaits git
-    return id
-  }
-
   // A spawn failure (missing secret) surfaces where the agent starts.
   const secretsOf = (a: AgentKind, project: ProjectId, o: object) => {
     try {
@@ -1397,117 +692,54 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return {}
     }
   }
-  // A rename in duckdock names the agent's session too: through the running agent (one without rename is left alone),
-  // else as import reads it. Without an agent session yet, the first one takes it (syncAgentId). Best-effort: a failure
-  // is only logged, and the agent's names keep waiting (agentTitle) until a later rename gets through.
-  function nameAgent(id: SessionId) {
-    const l = live(id)
-    l.naming = (l.naming ?? Promise.resolve()).then(async () => {
-      const s = db.get(id)
-      if (!s?.agentSessionId || !db.renamed(id)) return
-      const o = settings.listEnv(s.agent) // host layers only, as import
-      try {
-        const a = l.instance
-        if (a?.agentSessionId === s.agentSessionId) {
-          if (!a.rename) return
-          await a.rename(s.title)
-        } else await (await import('../adapters/import.ts')).renameAgentSession(s.agent, s.agentSessionId, s.title, o)
-        if (db.get(id)?.title === s.title) db.setRenamed(id, false)
-      } catch (e) {
-        console.warn(
-          `duckdock hostd: agent rename for ${id}: ${capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, { ...o.secrets, ...l.secrets }), 2000, 'head')}`,
-        )
-      }
-    })
-  }
 
-  async function insert(
-    id: SessionId,
-    agent: AgentKind,
-    permission: Session['permission'],
-    workspace: WorkspaceId,
-    title: string,
-    agentSessionId: string | null,
-    opts?: object,
-  ) {
-    let w = db.workspace(workspace)!
-    const got = await fromHub(w.projectId, { chat: id, ws: w.name, key: handleIn(w.projectId, w.name), aliases: [] })
-    w = mods().liveWs(workspace) // still there after the hub's answer
-    // the hub's, unless this host took it meanwhile (a concurrent start, a post's name): then a local one, sent after
-    const handle = got && !heldIn(w.projectId).has(got) ? got : handleIn(w.projectId, w.name)
-    db.insert(
-      { id, agent, agentSessionId, status: 'idle', permission, title, createdAt: Date.now(), handle },
-      workspace,
-      opts,
-    )
-    if (got && got !== handle) void syncHandle(id)
-    const s = must(id)
-    broadcast('session', s)
-    if (!s.parent) mods().boardChat(s, 'hatch')
-    return s
-  }
-  const chatsIn = (project: ProjectId) => db.list().filter((x) => x.workspace.projectId === project)
-  // What a project's chats but one hold (ducks.ts heldHandles): their handles and aliases, their ids (a handle never
-  // shadows an id), and the names the board's posts of the last week carry (a removed chat's too).
-  const heldIn = (project: ProjectId, but?: SessionId) => {
-    const now = Date.now(),
-      cs = chatsIn(project).filter((x) => x.id !== but),
-      held = heldHandles(cs, now)
-    for (const c of cs) held.add(c.id)
-    for (const h of mods().boardHandles(project, now - HANDLE_HELD_MS, but)) held.add(h)
-    return held
-  }
-  // A handle for a chat coming to a project: want (a moved chat's) if free, else its workspace's breed or the next.
-  const handleIn = (project: ProjectId, ws: string, want?: string) => {
-    const held = heldIn(project)
-    return want && !held.has(want) ? want : handleFor(ws, held)
-  }
-  // A chat back from its archive whose handle another took meanwhile: a new one, less the aliases others hold now.
-  function rehome(id: SessionId) {
-    const s = must(id)
-    const held = heldIn(s.workspace.projectId, id)
-    if (s.handle && held.has(s.handle)) {
-      db.setHandle(
-        id,
-        handleFor(s.workspace.name, held),
-        (s.aliases ?? []).filter((a) => !held.has(a)),
-      )
-      broadcast('session', must(id))
-    }
-    void syncHandle(id) // live again on the hub too
-  }
-  // The handles of a project's origin, one set across its hosts (DD-237): the hub's answer to a chat's ask (server.ts
-  // handlesVia). null: no origin, no hub, or none answering (the local one stands till the next join). A rename's
-  // (fixed) refusal is thrown.
-  let viaHub: (q: HandleAsk) => Promise<string> | null = () => null
-  async function fromHub(project: ProjectId, q: Omit<HandleAsk, 'origin'>) {
-    const origin = mods().boardOrigin(project),
-      r = origin && viaHub({ ...q, origin })
-    if (!r) return null
-    return r.catch((e: unknown) => {
-      if (q.fixed && isKind(e, 'refused')) throw e
-      return null
-    })
-  }
-  // A chat's handle and aliases to its origin's hub (a join, a restore, a move): one the hub gives another is renamed
-  // here, its old one kept as an alias (the hub learns it at the next sync).
-  async function syncHandle(id: SessionId) {
-    const s = db.get(id)
-    if (!s?.handle) return
-    const gone = s.archivedAt ?? s.workspace.archivedAt
-    const got = await fromHub(s.workspace.projectId, {
-      chat: id,
-      ws: s.workspace.name,
-      key: s.handle,
-      aliases: s.aliases ?? [],
-      ...(gone !== undefined && { gone }),
-    })
-    const now = db.get(id)
-    if (!got || !now || got === now.handle || heldIn(now.workspace.projectId, id).has(got)) return
-    const r = renamed(now, new Set(), got)
-    db.setHandle(id, r.handle, r.aliases)
-    broadcast('session', must(id))
-  }
+  const {
+    api: agentApi,
+    configuring,
+    adapterFor,
+    stopAdapter,
+    resetAgent,
+    syncAgentId,
+    nativeFork,
+    nameAgent,
+    retrust,
+    secretsNow,
+    trustMoved,
+    RESTARTS,
+  } = createAgent(cx, mods, {
+    lives,
+    live,
+    append,
+    onEvent,
+    hitLimit,
+    endTurn,
+    setStatus,
+    safeCheckpoint,
+    callsEnd,
+    liveSession,
+    secretsOf,
+  })
+  const { api: handlesApi, heldIn, handleIn, rehome, fromHub, syncHandle } = createHandles(cx, mods)
+  const { api: startsApi, newId } = createStarts(cx, mods, {
+    lives,
+    live,
+    append,
+    liveSession,
+    syncTodos,
+    adapterFor,
+    attachmentsOf,
+    firstTitle,
+    heldIn,
+    handleIn,
+    fromHub,
+    syncHandle,
+    turns: {
+      send: (p, via) => api.send(p, via),
+      remove: (p) => api.remove(p),
+      restore: (p) => api.restore(p),
+      pending: (id) => api.pending(id),
+    },
+  })
 
   // session.shell, see protocol.ts.
   function runShell(p: Params<'session.shell'>): Result<'session.shell'> {
@@ -1615,134 +847,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       throw new Error(`event ${n} of session ${s.id} was rewound away`)
   }
 
-  const configuring = new Map<string, Promise<Session>>() // session.configure calls in flight, by chat
-  async function configureNow(
-    p: Params<'session.configure'>,
-    check: (
-      agent: AgentKind,
-      project: ProjectId,
-      model?: string,
-      effort?: string,
-      fast?: boolean,
-      options?: Record<string, string>,
-    ) => void | Promise<void>,
-  ) {
-    const s = liveSession(p.session)
-    if (p.aside === false) {
-      // Keep: only the aside's flag, its agent untouched
-      if (Object.keys(p).some((k) => k !== 'session' && k !== 'aside')) throw new Error('aside changes alone')
-      const opts = db.sessionOpts(s.id)
-      delete opts.aside
-      db.setSessionOpts(s.id, opts)
-      broadcast('session', must(s.id))
-      return must(s.id)
-    }
-    if (p.permission && !p.agent) throw new Error('permission changes only with agent')
-    if (p.agent && !s.agentOpen)
-      throw new HostError('refused', "a chat's agent changes only before its first message after a fork")
-    // A new agent: its own picks from p alone, plan as session.create sets it.
-    const to = p.agent && p.agent !== s.agent ? p.agent : undefined
-    const agent = to ?? s.agent
-    if (to && !settings.agentOn(to)) throw new HostError('refused', agentOffText(to))
-    const fresh = (opts: ReturnType<typeof db.sessionOpts>) => {
-      if (!to) return
-      for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete opts[k]
-      if (AGENT_TRAITS[to].plan && planOn(settings.effective(s.workspace.projectId).plan)) opts.plan = true
-    }
-    // p's changes, applied to the opts as read now and again, at the end, to the opts as they are then (the agent may
-    // have ended plan mode meanwhile)
-    const change = (opts: ReturnType<typeof db.sessionOpts>) => {
-      fresh(opts)
-      for (const k of ['model', 'effort'] as const) {
-        const v = p[k]
-        if (v === null) delete opts[k]
-        else if (v !== undefined) opts[k] = v
-      }
-      if (p.fast === null || p.fast === false) delete opts.fast
-      else if (p.fast) opts.fast = true
-      if (p.plan === null || p.plan === false) delete opts.plan
-      else if (p.plan) {
-        if (!AGENT_TRAITS[agent].plan) throw new Error(`${agent} has no plan mode`)
-        opts.plan = true
-      }
-      if (p.readOnly === false) {
-        delete opts.readOnly
-        if (!p.plan) delete opts.plan // the plan mode read-only put on (antigravity's)
-      } else if (p.readOnly) {
-        if (!s.parent) throw new Error('only a subchat is made read-only')
-        opts.readOnly = true
-      }
-      if (p.options !== undefined) {
-        const o: Record<string, string> = { ...opts.options }
-        for (const [k, v] of Object.entries(p.options)) {
-          if (v === null) delete o[k]
-          else o[k] = v
-        }
-        if (Object.keys(o).length) opts.options = o
-        else delete opts.options
-      }
-    }
-    const opts = db.sessionOpts(s.id)
-    change(opts)
-    if (AGENT_TRAITS[agent].providers && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model))
-      throw new Error(`${agent} model must be provider/model, got ${opts.model}`)
-    const v = settings.spawn(agent, s.workspace.projectId, opts)
-    await check(agent, s.workspace.projectId, v.model, v.effort, v.fast, v.options)
-    // after an await: still before the chat's first message, and no other agent took it meanwhile
-    const open = () => {
-      const n = liveSession(s.id)
-      if (!n.agentOpen || n.agent !== s.agent)
-        throw new HostError('refused', "a chat's agent changes only before its first message after a fork")
-      return n
-    }
-    if (p.agent && !to && p.permission) {
-      open()
-      await stopAdapter(s.id, 'idle') // one session.commands started runs with the old permission
-      const n = open()
-      db.setAgent(s.id, n.agent, p.permission, n.title) // the agent as it is: its permission alone
-    }
-    if (to) {
-      open()
-      await stopAdapter(s.id, 'idle') // one session.commands started: it is the old agent's
-      open() // synchronously from here to setAgent: a send waits for this configure (configuring)
-      resetAgent(s.id)
-      const l = lives.get(s.id)
-      if (l) l.secrets = secretsNow(l, secretsOf(to, s.workspace.projectId, db.sessionOpts(s.id))) // the old ones kept
-      db.setAgent(
-        s.id,
-        to,
-        p.permission ?? settings.defaultPermission(to, s.workspace.projectId) ?? 'bypass',
-        handoffTitle(s, to),
-      )
-      const opts = db.sessionOpts(s.id)
-      change(opts)
-      db.setSessionOpts(s.id, opts)
-      broadcast('session', must(s.id))
-      return must(s.id)
-    }
-    // after the awaited check: the opts as they are now (plan may have ended), with p's changes
-    let now = db.sessionOpts(s.id)
-    change(now)
-    const { model, effort, fast, options, plan } = settings.spawn(s.agent, s.workspace.projectId, now)
-    const l = lives.get(s.id),
-      started = l?.adapter
-    const a = await started?.catch(() => null)
-    const r = await a
-      ?.configure?.({ model, effort, ...(fast && { fast }), ...(options && { options }), ...(plan && { plan }) })
-      .catch((e: Error) => {
-        throw new Error(redact(e.message, l?.secrets))
-      })
-    const after = lives.get(s.id)
-    // An adapter started meanwhile took the opts stored before this: it restarts with these before the next turn. Its
-    // read-only switch is the agent's start: it restarts too.
-    const flipped = p.readOnly !== undefined && !!p.readOnly !== !!s.readOnly
-    if (after?.adapter && (r === 'restart' || after.adapter !== started || flipped)) after.restart = true
-    change((now = db.sessionOpts(s.id)))
-    db.setSessionOpts(s.id, now)
-    broadcast('session', must(s.id))
-    return must(s.id)
-  }
-
   const subchatsOf = (id: SessionId) => db.list().filter((c) => c.parent === id)
   const liveSecrets = (id: SessionId) => lives.get(id)?.secrets
   const bgOf = (id: SessionId) => bgCount(lives.get(id))
@@ -1758,13 +862,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   const api = {
-    // The chat's pending asks, oldest first: a question's id and questions, or an approval's id and null (the factory's).
-    // Redacted as its event was: a question may repeat an earlier secret answer.
     secrets: (id: SessionId) => lives.get(id)?.secrets ?? {}, // the chat's resolved ones, as its events are redacted with
-    asks: (id: SessionId) => {
-      const l = lives.get(id)
-      return [...(l?.asks ?? [])].map(([k, { qs }]): [string, Question[] | null] => [k, qs && redact(qs, l!.secrets)])
-    },
     list: () => db.list().map(withTasks),
     // The live chat's account, as its adapter's start resolves it; none before its first start.
     account: (id: SessionId) => lives.get(id)?.account,
@@ -1773,103 +871,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // Chats a hostd replace would cut short: a turn under way, or background work.
     busy: () => db.list().map(withTasks).filter(atWork).length,
 
-    // check: as configure's. link: a plan's hand-off's and fork's; factory: the line's, kept in the chat's own row (its
-    // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
-    async create(
-      p: Params<'session.create'>,
-      check: (
-        agent: AgentKind,
-        project: ProjectId,
-        model?: string,
-        effort?: string,
-        fast?: boolean,
-        options?: Record<string, string>,
-      ) => void | Promise<void> = () => {},
-      link?: {
-        handoffFrom?: SessionId
-        title?: string
-        factory?: boolean
-        reviewer?: boolean
-        role?: string
-        product?: boolean
-        startedBy?: SessionId
-        reviewOf?: SessionId
-        itemReviewOf?: SessionId
-        parent?: SessionId
-        readOnly?: boolean
-        aside?: boolean
-      },
-    ) {
-      if (!settings.agentOn(p.agent)) throw new HostError('refused', agentOffText(p.agent))
-      const w = mods().liveWs(p.workspace)
-      // a plan's hand-off; its chat on another host (title) is not here to check or link
-      const { handed } = p,
-        src = p.from && handed && handed.title === undefined ? planWaits(p.from, handed.plan) : undefined // checked before the chat is made
-      const { plan, ...opts } = checkSessionOpts(p)
-      if (plan && !AGENT_TRAITS[p.agent].plan) throw new Error(`${p.agent} has no plan mode`)
-      if (AGENT_TRAITS[p.agent].plan && (plan ?? planOn(settings.effective(w.projectId).plan)))
-        Object.assign(opts, { plan: true })
-      const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts) // fail now, naming a missing secret, rather than on first send
-      await check(p.agent, w.projectId, model, effort, fast, options)
-      mods().liveWs(p.workspace) // still there after a check that listed the agent's models
-      if (src && handed) planWaits(src.id, handed.plan) // the source too
-      const [pics, docs] = attachmentsOf(p)
-      const comment = handed && p.prompt?.trim(),
-        text = handed ? [implementPlan(handed.plan), comment].filter(Boolean).join('\n\n') : (p.prompt ?? '')
-      if (handed && text.length > MAX_SEND)
-        throw new Error(`message too long (${text.length} characters, at most ${MAX_SEND})`)
-      if ((pics.length || docs.length) && text.startsWith('/'))
-        throw new Error('a slash command takes no images or files') // as send would, after the chat was made
-      const id = newId()
-      const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? 'bypass'
-      await insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
-        ...opts,
-        ...((src || link?.handoffFrom) && { handoffFrom: src?.id ?? link?.handoffFrom }),
-        ...(link?.factory && { factory: true }),
-        ...(link?.reviewer && { reviewer: true }),
-        ...(link?.role && { role: link.role }),
-        ...(link?.product && { product: true }),
-        ...(link?.startedBy && { startedBy: link.startedBy }),
-        ...(link?.reviewOf && { reviewOf: link.reviewOf }),
-        ...(link?.itemReviewOf && { itemReviewOf: link.itemReviewOf }),
-        ...(link?.parent && { parent: link.parent }),
-        ...(link?.readOnly && { readOnly: true }),
-        ...(link?.aside && { aside: true }),
-      }) // send titles it
-      // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
-      // unless its source was untitled (still named as its workspace).
-      const from = link?.handoffFrom ? db.get(link.handoffFrom) : undefined
-      if (link?.title && from && from.title !== from.workspace.name && !w.label && defaultNamed(w))
-        (db.setLabel(w.id, link.title), mods().wsChanged(w.id))
-      // the bytes read above, inline: a blob is read once
-      const images = pics.map((x) => ({
-        mime: x.mime,
-        data: x.buf.toString('base64'),
-        ...(x.name && { name: x.name }),
-        ...(x.n && { n: x.n }),
-      }))
-      const files = docs.map((x) => ({ name: x.name, data: x.buf.toString('base64'), ...(x.n && { n: x.n }) }))
-      if (text || images.length || files.length)
-        try {
-          await api.send(
-            { session: id, text, ...(images.length && { images }), ...(files.length && { files }) },
-            handed
-              ? {
-                  handed: {
-                    planFrom: p.from,
-                    ...(handed.title && { planTitle: handed.title }),
-                    ...(comment && { planComment: comment }),
-                  },
-                }
-              : {},
-          )
-        } catch (e) {
-          if (handed) await api.remove({ session: id }).catch(() => {}) // e is the one to tell; the plan still waits: a second try makes the one chat
-          throw e
-        }
-      if (src && db.has(src.id)) append(src.id, { type: 'handoff', to: id, agent: p.agent })
-      return must(id)
-    },
     // session.rewind, see protocol.ts.
     async rewind(p: Params<'session.rewind'>) {
       await lives.get(p.session)?.ending
@@ -1886,71 +887,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       syncTodos(s.id)
       await stopped
       return api.changed(s.id)
-    },
-    async import(p: Params<'session.import'>) {
-      // An archived chat's transcript (workspace.history lists it): that chat comes back, its events with it.
-      const archived = db
-        .list()
-        .find((s) => s.archivedAt && s.agent === p.agent && s.agentSessionId === p.agentSessionId)
-      if (archived) return api.restore({ session: archived.id })
-      const { agentSession } = await import('../adapters/import.ts')
-      const o = settings.listEnv(p.agent) // the host layers: there is no project yet
-      const found = await agentSession(p.agent, p.agentSessionId, o).catch((e: Error) => {
-        throw new Error(redact(e.message, o.secrets))
-      })
-      if (!found) throw new Error(`${p.agent} session ${p.agentSessionId} not found`)
-      const history = found.events
-      const canAutoTitle = AGENT_TRAITS[p.agent].autoTitle
-      const into = p.workspace === undefined ? null : mods().liveWs(p.workspace)
-      const proj = into ? mods().mustProject(into.projectId) : await mods().addProject(found.cwd)
-      const folder = () => db.workspaces(proj.id).find((x) => x.mode === 'folder')
-      // A concurrent import may create the folder workspace first: use theirs.
-      const created =
-        into
-        ?? folder()
-        ?? (await mods()
-          .createWorkspace({ project: proj.id, mode: 'folder' })
-          .catch((e) => {
-            const w = folder()
-            if (!w || mods().projectRemoving(proj.id)) throw e
-            return w
-          }))
-      const w = mods().liveWs(created.id)
-      const id = newId()
-      const s = await insert(
-        id,
-        p.agent,
-        p.permission ?? settings.defaultPermission(p.agent, proj.id) ?? 'bypass',
-        w.id,
-        canAutoTitle ? w.name : `${p.agent} ${p.agentSessionId.slice(0, 8)}`,
-        p.agentSessionId,
-      )
-      // Stored as the agent's live output is (append redacts and caps), with the secrets it will start with; a
-      // failing lookup fails adapterFor below, as for any chat, and the stored secrets still apply.
-      try {
-        live(id).secrets = settings.spawn(p.agent, proj.id, {}).secrets
-      } catch {}
-      if (history instanceof Error)
-        append(id, {
-          type: 'error',
-          message: `could not read the ${p.agent} session's history: ${redact(history.message, o.secrets)}`,
-        })
-      else for (const e of history) append(id, e)
-      if (syncTodos(id)) broadcast('session', must(id))
-      // The agent's own name for it; else titled as a send would title it, from its first message.
-      const secrets = live(id).secrets
-      const named = found.title && titleOf(redact(found.title, secrets))
-      const first = !named && !(history instanceof Error) && history.find(ordinaryTitleMessage)
-      if (first && canAutoTitle) firstTitle(id, first.text, secrets, false)
-      else {
-        const title = named || (first && titleOf(redact(first.text, secrets)))
-        if (title) {
-          db.setTitle(id, title)
-          broadcast('session', must(id))
-        }
-      }
-      await adapterFor(s)
-      return must(id)
     },
     // via: hostd's own (Via); a relay's send the agent never took rejects. still is asked after the awaits below.
     // queue: queued while msgQueue.holds, at once and again at the commit below (a turn may have begun meanwhile).
@@ -2140,6 +1076,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return {}
     },
 
+    ...askApi,
+    ...agentApi,
+    ...handlesApi,
+    ...startsApi,
+    ...outputApi,
     ...limits.api,
     ...msgQueue.api,
     async compact(p: Params<'session.compact'>) {
@@ -2186,200 +1127,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return {}
     },
 
-    async taskOutput(p: Params<'session.taskOutput'>) {
-      must(p.session)
-      const l = lives.get(p.session)
-      const x = l?.tasks?.get(p.task)
-      if (!x) throw new Error(`no task ${p.task} in session ${p.session}`)
-      if (!x.out) {
-        // no file: its call's output as it streamed (liveOut), redacted, while the task runs (a codex terminal)
-        const o = x.task.tool ? l?.outs?.get(x.task.tool) : undefined
-        return { text: o?.buf ?? '', truncated: !!o?.cut }
-      }
-      // The path is the agent's: never duckdock's own files, also not through a link or a parent swapped for one.
-      const own = new Error(`task ${p.task} output is one of duckdock's own files`)
-      let fd: number, real: string
-      try {
-        real = realpathSync(x.out)
-        if (mods().ownFile(real)) throw own
-        fd = openSync(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK) // a FIFO can't block us
-      } catch (e) {
-        if (e === own) throw e
-        return { text: '', truncated: false } // not written yet, or cleaned up
-      }
-      try {
-        const st = fstatSync(fd)
-        let again: string, st2
-        try {
-          again = realpathSync(x.out)
-          st2 = statSync(again)
-        } catch {
-          return { text: '', truncated: false }
-        }
-        if (mods().ownFile(again) || st2.dev !== st.dev || st2.ino !== st.ino) throw own
-        if (!st.isFile()) throw new Error(`task ${p.task} output is not a file`)
-        // A secret's length more is read before the tail, and the tail starts where no secret runs (redact.ts): a
-        // secret its start falls in is dropped whole, and the part of one begun before the read is in what is dropped.
-        // An agent's is its transcript: a longer tail, shown as a chat (whole lines only, redacted once parsed). ponytail:
-        // parsed again on every read; keep the chat by offset if a poll of a long transcript shows.
-        const agent = x.task.kind === 'agent',
-          tail = agent ? AGENT_TAIL : TASK_TAIL
-        const lines = settings.secretLines(l!.secrets)
-        const more = Math.max(0, Math.min(Math.max(0, ...lines.map(([, v]) => Buffer.byteLength(v))), st.size - tail))
-        const buf = Buffer.alloc(Math.min(st.size, tail + more))
-        let n = 0
-        for (let r; n < buf.length && (r = readSync(fd, buf, n, buf.length - n, st.size - buf.length + n));) n += r
-        // A cut tail may start mid-character: drop its continuation bytes.
-        let i = 0
-        if (st.size > buf.length) while (i < 3 && i < n && (buf[i]! & 0xc0) === 0x80) i++
-        const raw = buf.subarray(i, n).toString('utf8')
-        if (agent) {
-          const chat = (await import('../adapters/claude.ts')).agentChat(raw)
-          return {
-            text: capRedacted(chat, (s) => redact(s, l!.secrets), TASK_TAIL, 'tail'),
-            truncated: st.size > tail || chat.length > TASK_TAIL,
-          }
-        }
-        const at = safeAt(raw, lines, more > i ? buf.subarray(i, more).toString('utf8').length : 0, 'forward')
-        return { text: redact(raw.slice(at), l!.secrets), truncated: st.size > TASK_TAIL }
-      } finally {
-        closeSync(fd)
-      }
-    },
-
-    async stopTask(p: Params<'session.stopTask'>) {
-      liveSession(p.session)
-      const l = lives.get(p.session)
-      if (l?.tasks?.get(p.task)?.task.status !== 'running')
-        throw new Error(`no running task ${p.task} in session ${p.session}`)
-      const a = await l.adapter
-      if (!a?.stopTask) throw new Error(`session ${p.session} cannot stop a task`)
-      await a.stopTask(p.task)
-      return {}
-    },
-
-    async mcpRestart(p: Params<'session.mcpRestart'>) {
-      liveSession(p.session)
-      const a = await lives.get(p.session)?.adapter
-      if (!a?.mcpRestart) throw new Error(`session ${p.session} cannot restart an MCP server`)
-      await a.mcpRestart(p.server)
-      return {}
-    },
-
-    async approve(p: Params<'session.approve'>) {
-      liveSession(p.session)
-      const l = lives.get(p.session),
-        ask = l?.asks.get(p.id),
-        none = new Error(`no pending approval ${p.id} in session ${p.session}`)
-      // Pending requests die with their adapter (stop, exit); a hostd restart's are dead until answered (openAsks).
-      if (!l || ask?.ev.type !== 'approval_request') throw none
-      if (
-        p.to
-        && (planOf(ask.ev) === undefined
-          || removingSessions.has(p.to)
-          || !handOffOk(p.session, p.decision, db.get(p.to) ?? undefined, p.host))
-      )
-        throw new HostError('stale', `session ${p.to} is no chat this plan was handed off to`)
-      if (p.stop && (p.decision !== 'deny' || p.to || planOf(ask.ev) !== undefined))
-        throw new Error('stop goes with deny, on a request that is no plan')
-      if ((p.images?.length || p.files?.length) && (p.decision !== 'deny' || p.to || planOf(ask.ev) === undefined))
-        throw new Error('attachments go with a plan comment: deny, no hand-off')
-      if (ask.ev.tool === CODEX_PLAN) return answerProposal(p, l, ask.ev)
-      if (ask.dead && p.stop) {
-        // a restart's ask the human denies and stops on: the cut turn ends, never resumed, the rest declined with it
-        l.asks.delete(p.id)
-        append(p.session, { type: 'approval_resolved', id: p.id, decision: 'deny', stop: true })
-        mcp?.decided?.(p.session, p.id, false)
-        msgQueue.pause(p.session)
-        l.held = undefined
-        await deadReply(p.session, l)
-        return {}
-      }
-      if (ask.dead) return deadApprove(p, l, ask.ev)
-      if (!l.adapter) throw none
-      l.asks.delete(p.id)
-      const edit = !!l.edits?.delete(p.id),
-        decision = edit && p.decision === 'always' ? 'allow' : p.decision, // an edit: this one only
-        said = !p.to && p.message, // a hand-off's message is the agent's alone
-        plan = planOf(ask.ev) !== undefined,
-        reason = said && decision === 'deny' && plan, // a plan's deny: on its block
-        // A plan's allow: the agent goes on in this turn. Its message is sent after, to steer into that turn.
-        steer = said && plan && (decision === 'allow' || decision === 'always') ? said : undefined
-      append(p.session, {
-        type: 'approval_resolved',
-        id: p.id,
-        decision,
-        ...(p.to && { to: p.to, ...(p.host && { host: p.host }) }),
-        ...(reason && { message: said }),
-        ...(p.stop && { stop: true }),
-      })
-      mcp?.decided?.(p.session, p.id, decision === 'allow')
-      if (decision === 'allow' || decision === 'always') reviewAgain(p.session, l)
-      if (said && !reason && !steer) append(p.session, { type: 'user', text: said })
-      setStatus(p.session, turnStatus(l)) // others still wait
-      const a = await l.adapter
-      a.approve(p.id, decision, steer ? undefined : p.message, p.to || p.stop ? true : undefined)
-      if (p.to) (stopShells(p.session), (l.interrupted = new Set(l.asks.keys())), await a.interrupt())
-      if (p.stop) await api.interrupt({ session: p.session }) // as the human's interrupt: queue, shells, the other asks
-      // A plan's allow message or its comment's attachments go into the turn the answer goes on with; an agent that
-      // takes no message mid-turn gets them after the turn, from the queue.
-      const later = steer ? { text: steer } : attached(attsOf(p))
-      if (later) {
-        const s = db.get(p.session)
-        const via: Via = s && !AGENT_TRAITS[s.agent].steersMidTurn ? { queue: true } : {}
-        await api.send({ session: p.session, ...later }, via)
-      }
-      return {}
-    },
-
-    async answer(p: Params<'session.answer'>) {
-      liveSession(p.session)
-      const l = lives.get(p.session),
-        ask = l?.asks.get(p.id),
-        adapter = l?.adapter
-      if (!l || !ask?.qs || (!ask.dead && !adapter))
-        throw new Error(`no pending question ${p.id} in session ${p.session}`)
-      const qs = ask.qs
-      const bad = (m: string) => new Error(`answers ${m}`)
-      if (p.answers !== null) {
-        if (!Array.isArray(p.answers) || p.answers.length !== qs.length)
-          throw bad(`must be null or one array per question (${qs.length})`)
-        qs.forEach((q, i) => {
-          // over the questions, not the answers: a sparse array's holes are checked too
-          const a = p.answers![i]
-          if (!Array.isArray(a) || !a.every((x) => typeof x === 'string' && x.length > 0 && x.length <= MAX_SEND))
-            throw bad(`[${i}] must be an array of non-empty strings of at most ${MAX_SEND} characters`)
-          if (!a.length || (!q.multi && a.length > 1))
-            throw bad(`[${i}] must hold ${q.multi ? 'one answer at least' : 'one answer'}`)
-          const typed = a.filter((x) => !q.options.some((o) => o.label === x)).length // multi: its options and one typed answer
-          if (typed > (q.custom ? 1 : 0) || new Set(a).size < a.length)
-            throw bad(
-              `[${i}] must be among the question's options${q.custom ? ', or one typed answer' : ''}, each once`,
-            )
-        })
-        // A secret answer the agent repeats (its text, a command's output) is redacted like a configured secret, for as
-        // long as the chat lives: stored with it, an adapter's idle stop and resume and a hostd restart keep it.
-        const secret = qs.flatMap((q, i) => (q.secret ? p.answers![i]! : []))
-        for (const x of secret) {
-          l.answers = { ...l.answers, [`ANSWER_${Object.keys(l.answers ?? {}).length}`]: x }
-          l.secrets = { ...l.secrets, ...l.answers }
-        }
-        if (secret.length) db.setAnswers(p.session, l.answers!)
-      }
-      if (ask.dead) {
-        // each question, then its answers: what the agent's own call would have got
-        const text = p.answers ? qs.map((q, i) => `${q.text}\n${p.answers![i]!.join(', ')}`).join('\n') : ''
-        const answers = p.answers && maskAnswers(qs, p.answers)
-        const t = await deadReply(p.session, l, { type: 'answered', id: p.id, answers }, text)
-        if (t) await resume({ session: p.session, text: '' }, { told: t })
-        return {}
-      }
-      l.asks.delete(p.id)
-      append(p.session, { type: 'answered', id: p.id, answers: p.answers && maskAnswers(qs, p.answers) })
-      setStatus(p.session, turnStatus(l))
-      ;(await adapter)?.answer?.(p.id, p.answers)
-      return {}
-    },
     // check: refuses a model/effort pair (resolved: undefined is the agent's default). A running adapter
     // takes it before it is persisted, so a refusal there changes nothing.
     // A new title, a new handle (its old one kept as an alias, still tagged), or both.
@@ -2402,36 +1149,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return must(s.id)
     },
 
-    // One at a time per chat: each reads, checks, applies and stores the opts the last one left (options merge per id).
-    async configure(
-      p: Params<'session.configure'>,
-      check: (
-        agent: AgentKind,
-        project: ProjectId,
-        model?: string,
-        effort?: string,
-        fast?: boolean,
-        options?: Record<string, string>,
-      ) => void | Promise<void> = () => {},
-    ) {
-      const run = (configuring.get(p.session) ?? Promise.resolve()).catch(() => {}).then(() => configureNow(p, check))
-      configuring.set(p.session, run)
-      try {
-        return await run
-      } finally {
-        if (configuring.get(p.session) === run) configuring.delete(p.session)
-      }
-    },
-
     // For Remote Control (remote.ts): what goes to claude.ai redacted with today's secrets and the chat's own, an error
     // line in the chat, and its row sent out again.
     redactFor: <T>(id: SessionId, v: T) => settings.redactStored(v, lives.get(id)?.secrets),
-    // Approvals still waiting (requests die with their adapter), as session.events gives them.
-    pending(id: SessionId) {
-      const l = lives.get(id),
-        asks = [...(l?.asks.values() ?? [])].flatMap(({ ev }) => (ev.type === 'approval_request' ? [ev] : []))
-      return settings.redactStored(asks, l?.secrets)
-    },
     note: (id: SessionId, message: string) => void (db.has(id) && append(id, { type: 'error', message })),
     post: (id: SessionId, e: AgentEvent) => void (db.has(id) && append(id, e)), // hostd's own event in a chat (a review card)
     changed(id: SessionId) {
@@ -2544,20 +1264,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // one, or one with background tasks, at a later send; see retrust).
     trustChanged(project: ProjectId) {
       for (const s of db.list()) if (s.workspace.projectId === project) void retrust(s)
-    },
-    // A client subscribed to the chat (session.events): its open blocks go whole, past the reply, not at the next
-    // LIVE_FULL_MS. Till then it drops their gains (store.ts): it joined mid-block.
-    liveAgain(id: SessionId) {
-      for (const x of lives.get(id)?.texts?.values() ?? []) ((x.fullAt = 0), (x.timer ??= setTimeout(x.send, LIVE_MS)))
-    },
-    // Where a chat's handle is asked (server.ts: the hub in process, else this host's hub, else none).
-    handlesVia(f: typeof viaHub) {
-      viaHub = f
-    },
-    // A join of this host's hub taken: each chat whose handle is still held goes to it again, a clash renamed here.
-    handlesAgain() {
-      const now = Date.now()
-      for (const s of db.list()) if (heldHandles([s], now).size) void syncHandle(s.id)
     },
     // This hostd's latest turn start of a chat (the usage scan's, for a turn running now).
     turnStarted: (id: SessionId) => lives.get(id)?.started,

@@ -29,7 +29,7 @@ import {
   tryGit,
 } from './git.ts'
 import { capRedacted } from './redact.ts'
-import { ref } from './sessions-turns.ts'
+import { ref } from './sessions-live.ts'
 import { MAX_READ } from './sessions-workspaces.ts'
 import type { Ctx, Deps } from './sessions.ts'
 

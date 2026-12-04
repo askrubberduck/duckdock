@@ -64,7 +64,7 @@ export function createArtifacts(cx: Deps, mods: () => Ctx) {
       await appendFile(resolve(root, file), `${has && !has.endsWith('\n') ? '\n' : ''}${line}\n`)
   }
 
-  // At an agent's start (sessions-turns' MCP spec): the Labs' artifacts off, none; on, its Claude Doc copies' folder
+  // At an agent's start (sessions-agent.ts MCP spec): the Labs' artifacts off, none; on, its Claude Doc copies' folder
   // unless artifactCopy is off.
   function artifactsFor(s: Session): false | { copy?: string } {
     if (!settings.artifactsOn()) return false
