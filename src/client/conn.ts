@@ -10,6 +10,7 @@ import { ttlCache } from '../cache.ts'
 import { connectHostd, shutdownHeld } from '../hostd/bridge.ts'
 import { exitOf, runFile } from '../hostd/proc.ts'
 import { redact } from '../hostd/redact.ts'
+import { t as tr } from '../i18n/index.ts'
 import { lifetime } from '../lifetime.ts'
 import {
   ALIVE,
@@ -38,7 +39,7 @@ import { applyRow } from './host-rows.ts'
 import { interactiveLogin } from './hostlogin.ts'
 import { blocks, remoteBin } from './hosts.ts'
 import { sharedLabs } from './labs.ts'
-import { readHubTook, readLabs, readOff, writeHubTook } from './prefs.ts'
+import { dockCopied, readHubTook, readLabs, readOff, writeHubTook } from './prefs.ts'
 import { routeOf } from './route.ts'
 import { DEFAULT_BIN, extra } from './sshconfig.ts'
 import { hostTerm } from './terms.ts'
@@ -738,7 +739,12 @@ export function createClient(
       return () => listeners.delete(fn)
     },
     // async: an unknown host rejects, as every other failure does
-    call: async (host, method, params) => byName(host).call(method, params),
+    call: async (host, method, params) => {
+      // a moved panel's copy: the shared list (dock.json and the vault's secrets) is read-only here
+      if ((method === 'vault.set' || method === 'vault.delete') && dockCopied())
+        throw new HostError('copy', tr('settings.dockCopy'))
+      return byName(host).call(method, params)
+    },
     async interactive(host, argv, relay) {
       if (relay) return interactiveLogin(host, argv, undefined, undefined, loginLog, relay)
       return (

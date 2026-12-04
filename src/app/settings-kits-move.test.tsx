@@ -62,7 +62,7 @@ test('Kits: a frozen source offers Stop the move, after a confirmation, and no S
   })
   // Both hold kits: Start again is offered on either, after a confirmation that names it.
   await c.call(hub, 'kit.pending', { from: null, seen: { pending: 'local' } })
-  await c.call(hub, 'vault.set', { kind: 'secret', name: 'TOK', value: 'tok-value', hosts: null })
+  await c.call(hub, 'vault.set', { kind: 'secret', name: 'TOK', value: 'tok-value', hosts: 'all' })
   await c.call('local', 'kit.assign', { name: 'notes', hosts: 'all' }) // the page looks again
   // no banner till a move was refused
   await shown(() => held)

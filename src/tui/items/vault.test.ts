@@ -1,68 +1,116 @@
 import { expect, test } from 'bun:test'
 
 import { t } from '../../i18n/index.ts'
+import { pasteActs } from '../paste.ts'
 import type { Pop } from './pop.ts'
 import { envItems } from './vault.ts'
 
-test("/env: a host's variables first (e edits, d removes, a adds), the vault after, tagged experimental", async () => {
-  const set: unknown[][] = []
+const h = (name: string) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] })
+const sha = 'a'.repeat(64)
+
+test("/env: All hosts first (a secret's value typed hidden, space into all chats), then each host's own over them and its variables", async () => {
+  const did: unknown[][] = []
   const at: { pop: Pop | null } = { pop: null } // set by the rows' keys
-  const rows = envItems(
-    {
-      source: 'local',
-      v: { entries: [] },
-      st: {},
-      hosts: [{ name: 'vps', connected: true, projects: [], workspaces: [], sessions: [] }],
-      env: { vps: { B: '2', A: '1' } },
-      lab: true,
+  const rec =
+    (k: string) =>
+    async (...x: unknown[]) =>
+      void did.push([k, ...x])
+  const model = (copy: boolean) => ({
+    source: 'local',
+    v: {
+      entries: [
+        { id: 's1', kind: 'secret' as const, name: 'GH_TOKEN', sha256: sha, hosts: 'all' as const, at: 1 },
+        { id: 's2', kind: 'secret' as const, name: 'OLD', sha256: sha, hosts: null, at: 1 }, // held, dock.env's name too
+      ],
     },
-    {
-      setEnv: async (...x) => void set.push(x),
-      addSecret: async () => {},
-      addFile: async () => {},
-      assign: async () => {},
-      remove: async () => {},
-      take: async () => {},
-      keep: async () => {},
-      clock: () => 0,
-      run: (p) => p,
-      setPop: (p) => void (at.pop = typeof p === 'function' ? p(at.pop) : p),
+    st: { vps: { secrets: { GH_TOKEN: { sha256: sha } }, files: {}, owned: { secrets: ['GH_TOKEN'], files: [] } } },
+    hosts: [h('vps')],
+    dock: { NODE_ENV: 'development', OLD: 'literal' },
+    copy,
+    views: { vps: { env: { NODE_ENV: 'production', B: '2' }, app: {} } },
+    secrets: { vps: [] },
+    lab: false,
+  })
+  const acts = {
+    setEnv: rec('setEnv'),
+    setOwnSecret: rec('setOwnSecret'),
+    write: {
+      setVar: rec('setVar'),
+      allChats: rec('allChats'),
+      setSecret: rec('setSecret'),
+      removeSecret: rec('removeSecret'),
+      send: rec('send'),
+      dropCopy: rec('dropCopy'),
     },
-  )
+    addFile: rec('addFile'),
+    assign: rec('assign'),
+    remove: rec('remove'),
+    take: rec('take'),
+    keep: rec('keep'),
+    clock: () => 0,
+    run: (p: Promise<unknown>) => p,
+    setPop: (p: Pop | null | ((m: Pop | null) => Pop | null)) =>
+      void (at.pop = typeof p === 'function' ? p(at.pop) : p),
+  }
   const rename = () => {
     const p = at.pop
     if (p?.k !== 'rename') throw new Error('no prompt')
     return p
   }
-  const choose = () => {
-    const p = at.pop
-    if (p?.k !== 'choose') throw new Error('no question')
-    return p
-  }
-  expect(rows.map((r) => r.left).slice(0, 4)).toEqual([
-    t('tui.env.host', { host: 'vps', n: 2 }),
-    '  A = 1',
-    '  B = 2',
-    `${t('settings.page.vault')} · ${t('settings.experimental')}`,
+  const rows = envItems(model(false), acts)
+  expect(rows.map((r) => [r.left, r.right])).toEqual([
+    [t('settings.allHosts'), ''],
+    ['GH_TOKEN', ''],
+    ['OLD', ''],
+    ['NODE_ENV', ''],
+    ['OLD', ''],
+    [`vps · ${t('env.ownCount', { n: 1 })}`, ''],
+    ['  NODE_ENV = production', t('env.over')],
+    ['  B = 2', ''],
   ])
   rows[1]!.keys!.e!()
-  await rename().save('9')
+  expect(rename().hide).toBe(true)
+  await expect(rename().save('')).rejects.toThrow() // no empty value
+  // the hidden prompt has no input of its own: a terminal's paste goes into its value; more lines are refused
+  const paste = pasteActs({
+    mode: { current: { escAt: 0 } },
+    prompt: { current: {} },
+    qRef: { current: {} },
+    popRef: { current: at.pop },
+    setPop: acts.setPop,
+  } as never)
+  const put = (s: string) => paste.onPaste({ bytes: new TextEncoder().encode(s) } as never)
+  expect([put('new-\r\ntoken'), rename().q]).toEqual([true, ''])
+  expect([put('new-token\r\n'), rename().q]).toEqual([true, 'new-token'])
+  await rename().save(rename().q)
+  rows[1]!.keys!.space!()
+  // a held one whose name dock.env holds: s sends it, no «Into all chats»; a new value keeps it held, and says so
+  expect(Object.keys(rows[2]!.keys!)).toEqual(['a', 'e', 's', 'd', 'o'])
+  rows[2]!.keys!.s!()
+  at.pop = null
+  rows[2]!.keys!.e!()
+  await rename().save('old-value')
+  const p = at.pop as Pop | null
+  if (p?.k !== 'choose') throw new Error('no question')
+  expect(p.text).toBe(t('env.heldSaved', { name: 'OLD' }))
+  p.opts.y!()
+  at.pop = null
   rows[0]!.keys!.a!()
-  await rename().save('C=x=y')
-  rows[2]!.keys!.d!()
-  choose().opts.y!()
-  expect(set).toEqual([
-    ['vps', 'A', '9'],
-    ['vps', 'C', 'x=y'],
-    ['vps', 'B', null],
+  await rename().save('LOG=info')
+  rows[0]!.keys!.a!()
+  await rename().save('NPM_TOKEN') // a name alone: a secret, its value asked hidden next
+  expect(rename().hide).toBe(true)
+  await rename().save('npm-value')
+  expect(did).toEqual([
+    ['setSecret', 'GH_TOKEN', 'new-token'],
+    ['allChats', 'GH_TOKEN', true],
+    ['send', 'OLD'],
+    ['setSecret', 'OLD', 'old-value'],
+    ['send', 'OLD'],
+    ['setVar', 'LOG', 'info'],
+    ['setSecret', 'NPM_TOKEN', 'npm-value'],
   ])
-})
-
-test('/env: no vault rows without the vault lab', () => {
-  const h = { name: 'vps', connected: true, projects: [], workspaces: [], sessions: [] }
-  const rows = envItems(
-    { source: 'local', v: { entries: [] }, st: {}, hosts: [h], env: { vps: { A: '1' } }, lab: false },
-    {} as Parameters<typeof envItems>[1],
-  )
-  expect(rows.map((r) => r.left)).toEqual([t('tui.env.host', { host: 'vps', n: 1 }), '  A = 1'])
+  // a moved panel's copy: All hosts takes no edit
+  const ro = envItems(model(true), acts)
+  expect([ro[0]!.keys, Object.keys(ro[1]!.keys!), Object.keys(ro[2]!.keys!)]).toEqual([{}, ['o'], ['o']])
 })

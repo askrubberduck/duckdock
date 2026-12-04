@@ -23,7 +23,8 @@ paths:
 - `HostState.dockWait`: the hub has not taken the last edit. `conn.ts` derives it, and both frontends read it through
   `dockWaits` (`src/client/store.ts`).
 - A moved panel carries `dock.json` and the mark `dock.json.copy`. No client root sends that copy (`dockToSend`,
-  `src/client/prefs.ts`), and `patchDock` refuses an edit. The mark is a file of its own, so a `prefs.json` that does
+  `src/client/prefs.ts`), and `patchDock` refuses an edit. `conn.ts` refuses `vault.set` and `vault.delete` there:
+  the whole shared list is read-only (the human, 2026-12-04). The mark is a file of its own, so a `prefs.json` that does
   not parse cannot undo it. The shared Labs (`sharedLabs`) are read-only there too. If the human deletes the copied
   `dock.json`, read-only ends, and that machine then sends its Labs.
 - What a hub took last lives in `hub-took.json`, one hash for each hub. Nothing watches it. Never keep client state

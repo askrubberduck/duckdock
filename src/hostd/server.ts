@@ -1618,7 +1618,8 @@ export async function startServer(
     'settings.approveOrigin': settings.approveOrigin,
     // a server's secret: it runs now, or no longer; factory.list's text is redacted with it
     'secret.set': (p) => ((r) => (factorySeen(true), r))(mcpChanged(settings.secretSet(p), p.name)),
-    'secret.delete': (p) => ((r) => (factorySeen(true), r))(mcpChanged(settings.secretDelete(p), p.name)),
+    'secret.delete': (p) =>
+      ((r) => (factorySeen(true), r))(mcpChanged(settings.secretDelete(p, member.down()), p.name)),
     'secret.list': settings.secretList,
     'hub.set': async (p) => {
       const first = !hub.members().length // a hub already: the lines here may be the next hub's
@@ -1833,7 +1834,8 @@ export async function startServer(
     'vault.put': vault.put,
     'vault.secrets': (p) => {
       const moved = settings.secretShare(p)
-      if (moved.length) (mcpChanged({}, ...moved), factorySeen(true))
+      // kits: a client waits for the host's copy (env-list.ts saveKey)
+      if (moved.length) (mcpChanged({}, ...moved), factorySeen(true), broadcast('kits', { library: false }))
       return {}
     },
     'vault.take': (p) => hub.put(p.host, vault.fileFor(p)),

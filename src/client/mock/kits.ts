@@ -612,6 +612,8 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       const v = vaultOf(host)
       const was = [...v.values()].find((x) => x.e.kind === p.kind && x.e.name === p.name)
       if (!was && p.value === undefined) throw new Error(`${p.name}: a new entry needs its value`)
+      if (p.kind === 'secret' && p.hosts === null)
+        throw new Error(`${p.name}: a secret goes to every host, none is held`)
       if (p.kind === 'file' && p.value !== undefined && Buffer.from(p.value, 'base64').length > VAULT_FILE)
         throw new Error(`${p.name}: a vault file is at most ${VAULT_FILE >> 20} MB`)
       const value = p.value ?? was!.value
@@ -621,7 +623,15 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         name: p.name,
         ...(p.kind === 'file' && { mode: p.mode ?? was?.e.mode ?? 0o600 }),
         sha256: hash(p.kind === 'secret' ? value : Buffer.from(value, 'base64')),
-        hosts: p.hosts === undefined ? (was?.e.hosts ?? null) : p.hosts,
+        // as hostd's: a secret on every host, an older held one held till it is sent
+        hosts:
+          p.kind === 'secret'
+            ? !was || p.hosts !== undefined
+              ? ('all' as const)
+              : was.e.hosts && ('all' as const)
+            : p.hosts === undefined
+              ? (was?.e.hosts ?? null)
+              : p.hosts,
         at: p.value === undefined && was ? was.e.at : Date.now(),
       }
       v.set(e.id, { e, value })
@@ -651,6 +661,9 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         if (v !== null) s.set(n, was?.sha === hash(v) ? was : { at: Date.now(), sha: hash(v) })
         else if (was) s.set(n, was)
       }
+      // as hostd's: kits when the host's shared copies moved
+      if ([...new Set([...had.keys(), ...s.keys()])].some((n) => had.get(n)?.sha !== s.get(n)?.sha))
+        changed(host, false)
       return {}
     },
     // the mock's hub is in the same call: the member's fromHub is not asked

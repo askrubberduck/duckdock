@@ -1,3 +1,4 @@
+import { canDropCopy, envCan, envList, type EnvRow, type HostEnv, hostSum } from '../../client/env-list.ts'
 import { vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -10,12 +11,23 @@ type VaultModel = {
   v: Result<'vault.list'> | undefined
   st: Record<string, VaultHostState>
   hosts: HostState[]
-  env: Record<string, Record<string, string>> // each connected host's variables (its layer's env)
-  lab: boolean // the "vault" lab: off, no vault rows
+  dock: Record<string, string> // dock.env
+  copy: boolean // dock.json is a moved panel's copy (or does not parse): the shared list is read-only
+  views: Record<string, HostEnv> // each connected host's own variables and the secrets it lacks
+  secrets: Record<string, Result<'secret.list'>> // each connected host's
+  lab: boolean // the "vault" lab: off, no file rows
 }
 type VaultActions = {
   setEnv: (host: string, key: string, value: string | null) => Promise<unknown> // null: removed
-  addSecret: (line: string) => Promise<unknown>
+  setOwnSecret: (host: string, name: string, value: string | null) => Promise<unknown> // null: the shared one acts
+  write: {
+    setVar: (name: string, value: string | null) => Promise<unknown>
+    allChats: (name: string, on: boolean) => Promise<unknown>
+    setSecret: (name: string, value: string) => Promise<unknown>
+    removeSecret: (r: EnvRow & { kind: 'secret' }, dock: boolean) => Promise<unknown>
+    send: (name: string) => Promise<unknown>
+    dropCopy: (host: string, name: string) => Promise<unknown>
+  }
   addFile: (line: string) => Promise<unknown>
   assign: (e: VaultEntry, hosts: 'all' | null) => Promise<unknown>
   remove: (e: VaultEntry) => Promise<unknown>
@@ -26,84 +38,211 @@ type VaultActions = {
   setPop: SetPop
 }
 
-// /env, as the app's Environment: each connected host's variables (a: add NAME=value on its row or one of them, e:
-// edit, d: remove), then the vault, experimental: a row per entry, its hosts' states under it. space: all hosts or
-// none; r: a host's own in the way, by number, then t (the vault's) or k (the host's); d: delete (y); s and f on any
-// vault row: add a secret (NAME=value) or a file (~/path < /local/file).
-export function envItems({ source, v, st, hosts, env, lab }: VaultModel, a: VaultActions): Item[] {
-  const envRows = hosts
-    .filter((h) => h.connected)
-    .flatMap((h): Item[] => {
-      const add = () =>
-        a.setPop((m) => ({
-          k: 'rename',
-          text: t('tui.env.addPrompt', { host: h.name }),
-          q: '',
-          up: m ?? undefined,
-          save: async (line) => {
-            const i = line.indexOf('=')
-            const key = line.slice(0, i).trim()
-            if (i < 1 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
-              throw new Error(t('tui.env.addPrompt', { host: h.name }))
-            await a.setEnv(h.name, key, line.slice(i + 1).trimStart() || null) // an empty value removes it
-          },
+const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+// /env, as the app's Environment: All hosts (dock.env's variables, the vault's secrets: a add NAME=value or a secret's
+// NAME, e edit, d remove, space into all chats, o own for a host, x delete a host's copy while the source does not
+// answer), then each host's own values (over the shared ones first), then the vault's files, experimental. A secret's
+// value is typed in hidden.
+export function envItems(m: VaultModel, a: VaultActions): Item[] {
+  const rows = envList({ entries: m.v?.entries ?? [], env: m.dock, hosts: m.hosts, st: m.st, views: m.views })
+  const can = envCan({ copy: m.copy, remote: false })
+  const ask = (text: string, save: (x: string) => Promise<unknown>, hide = false, q = '') =>
+    a.setPop((p) => ({ k: 'rename', text, q, up: p ?? undefined, save, ...(hide && { hide }) }))
+  const confirm = (text: string, y: () => Promise<unknown>) =>
+    a.setPop((p) => ({ k: 'choose', at: a.clock(), text, up: p ?? undefined, opts: { y: () => void a.run(y()) } }))
+  // no empty value: enter on nothing typed saves none
+  const secretAsk = (name: string, scope: string, save: (v: string) => Promise<unknown>) =>
+    ask(
+      t('tui.env.secretPrompt', { name, scope }),
+      (v) => (v ? save(v) : Promise.reject(new Error(t('tui.env.secretPrompt', { name, scope })))),
+      true,
+    )
+  // a host picked by its number (at most nine), then f(host)
+  const pickHost = (text: string, hs: HostState[], f: (h: string) => unknown) =>
+    hs.length === 1
+      ? f(hs[0]!.name)
+      : a.setPop((p) => ({
+          k: 'choose',
+          at: a.clock(),
+          text: [text, ...hs.slice(0, 9).map((h, i) => `${i + 1} ${h.name}`)].join('\n'),
+          up: p ?? undefined,
+          opts: Object.fromEntries(hs.slice(0, 9).map((h, i) => [String(i + 1), () => f(h.name)])),
         }))
-      const vars = Object.entries(env[h.name] ?? {}).toSorted(([x], [y]) => (x < y ? -1 : 1))
-      return [
-        {
-          left: t('tui.env.host', { host: h.name, n: vars.length }),
-          right: '',
-          fg: C.dim,
-          keep: true,
-          keys: { a: add },
-        },
-        ...vars.map(([k, val]): Item => ({
-          left: `  ${k} = ${val}`,
-          right: '',
+  // a held one's new value keeps it held: said, with its send asked
+  const putShared = (name: string, v: string) =>
+    a.write
+      .setSecret(name, v)
+      .then(
+        () =>
+          rows.some((x) => x.kind === 'secret' && x.name === name && x.held)
+          && confirm(t('env.heldSaved', { name }), () => a.write.send(name)),
+      )
+  const addShared = () =>
+    ask(t('tui.env.addShared'), async (line) => {
+      const i = line.indexOf('='),
+        name = (i < 0 ? line : line.slice(0, i)).trim()
+      if (!NAME.test(name)) throw new Error(t('tui.env.addShared'))
+      if (i < 0) return secretAsk(name, t('env.forAll').toLowerCase(), (v) => putShared(name, v))
+      if (!can.vars) throw new Error(t('settings.dockCopy'))
+      return a.write.setVar(name, line.slice(i + 1).trimStart())
+    })
+  const shared = (r: EnvRow): Item => {
+    const drop =
+      r.kind === 'secret'
+        ? m.hosts.filter((h) => canDropCopy(h, r.looks.find((x) => x.host === h.name)!.l, m.hosts))
+        : []
+    const lines: Cell[][] = [
+      r.kind === 'secret'
+        ? [
+            [r.name, C.text],
+            [`  ${t('vault.secret')}${r.agent ? ` · ${t('env.agentKey', { agent: r.agent })}` : ''}`, C.dim],
+            [`  ${r.allChats ? `● ${t('env.allChats')}` : '○'}`, r.allChats ? C.text : C.dim],
+            [`  ${r.word}`, C[r.role]],
+          ]
+        : [
+            [`${r.name} = ${r.value}`, C.text],
+            [`  ${r.word}`, C[r.role]],
+          ],
+      r.looks
+        .filter((x) => x.l.k !== 'none')
+        .flatMap((x): Cell[] => [
+          [`  ${x.host} `, C.dim],
+          [vaultWord(x.l), C[vaultRole(x.l)]],
+          ...(drop.some((h) => h.name === x.host)
+            ? ([[`  ${t('tui.env.dropKey', { host: x.host })}`, C.dim]] as Cell[])
+            : []),
+        ]),
+    ]
+    const own = (host: string) =>
+      r.kind === 'var'
+        ? ask(`${host} ${r.name} = `, (x) => a.setEnv(host, r.name, x || null), false, r.value)
+        : secretAsk(r.name, host, (v) => a.setOwnSecret(host, r.name, v))
+    return {
+      lines,
+      left: r.name,
+      right: '',
+      keep: true,
+      keys: {
+        ...(can.secrets && { a: addShared }),
+        ...(r.kind === 'secret'
+          ? {
+              ...(can.secrets && {
+                e: () => secretAsk(r.name, t('env.forAll').toLowerCase(), (v) => putShared(r.name, v)),
+              }),
+              // a held one: s sends it to every host; one whose name dock.env holds as its own: no «Into all chats»
+              ...(can.vars && r.held && { s: () => void a.run(a.write.send(r.name)) }),
+              ...(can.vars
+                && !r.taken
+                && !r.held && { space: () => void a.run(a.write.allChats(r.name, !r.allChats)) }),
+              ...(can.remove && {
+                d: () => confirm(t('confirm.removeSecret', { name: r.name }), () => a.write.removeSecret(r, can.vars)),
+              }),
+            }
+          : can.vars && {
+              e: () => ask(`${r.name} = `, (x) => a.write.setVar(r.name, x), false, r.value),
+              d: () =>
+                confirm(t('tui.env.removeAsk', { name: r.name, host: t('settings.allHosts') }), () =>
+                  a.write.setVar(r.name, null),
+                ),
+            }),
+        o: () =>
+          pickHost(
+            t('env.own'),
+            m.hosts.filter((h) => h.connected),
+            own,
+          ),
+        ...(drop.length && {
+          x: () =>
+            pickHost(t('env.dropCopy', { host: '…' }), drop, (host) =>
+              confirm(t('env.dropCopyAsk', { name: r.name, host }), () => a.write.dropCopy(host, r.name)),
+            ),
+        }),
+      },
+    }
+  }
+  const head: Item = {
+    left: t('settings.allHosts'),
+    right: '',
+    fg: C.text,
+    keep: true,
+    keys: can.secrets ? { a: addShared } : {},
+  }
+  const hostRows = m.hosts.flatMap((h): Item[] => {
+    if (!h.connected) return [{ left: `${h.name} · ${t('vault.state.off')}`, right: '', fg: C.dim, keep: true }]
+    const add = () =>
+      ask(t('tui.env.addPrompt', { host: h.name }), async (line) => {
+        const i = line.indexOf('=')
+        const key = line.slice(0, i).trim()
+        if (i < 1 || !NAME.test(key)) throw new Error(t('tui.env.addPrompt', { host: h.name }))
+        await a.setEnv(h.name, key, line.slice(i + 1).trimStart() || null) // an empty value removes it
+      })
+    const names = new Set(rows.map((r) => r.name))
+    const vars = Object.entries(m.views[h.name]?.env ?? {})
+      .filter(([k]) => !names.has(k))
+      .toSorted(([x], [y]) => (x < y ? -1 : 1))
+    const over = rows.filter((r) => r.looks.some((x) => x.host === h.name && x.l.k === 'own'))
+    const sum = hostSum(rows, h.name)
+    return [
+      {
+        left: sum ? `${h.name} · ${sum}` : t('tui.env.host', { host: h.name, n: vars.length }),
+        right: '',
+        fg: C.dim,
+        keep: true,
+        keys: { a: add },
+      },
+      ...over.map((r): Item => {
+        const at = m.secrets[h.name]?.find((x) => x.name === r.name)
+        return {
+          left:
+            r.kind === 'var'
+              ? `  ${r.name} = ${m.views[h.name]?.env?.[r.name] ?? ''}`
+              : `  ${r.name}  ${t('vault.secret')}${at ? ` · ${t('settings.secrets.updated', { date: new Date(at.updatedAt).toLocaleDateString() })}` : ''}`,
+          right: t('env.over'),
           keep: true,
           keys: {
             a: add,
             e: () =>
-              a.setPop((m) => ({
-                k: 'rename',
-                text: `${h.name} ${k} = `,
-                q: val,
-                up: m ?? undefined,
-                save: (x) => a.setEnv(h.name, k, x || null),
-              })),
+              r.kind === 'var'
+                ? ask(
+                    `${h.name} ${r.name} = `,
+                    (x) => a.setEnv(h.name, r.name, x || null),
+                    false,
+                    m.views[h.name]?.env?.[r.name] ?? '',
+                  )
+                : secretAsk(r.name, h.name, (v) => a.setOwnSecret(h.name, r.name, v)),
             d: () =>
-              a.setPop((m) => ({
-                k: 'choose',
-                at: a.clock(),
-                text: t('tui.env.removeAsk', { name: k, host: h.name }),
-                up: m ?? undefined,
-                opts: { y: () => void a.run(a.setEnv(h.name, k, null)) },
-              })),
+              confirm(t('tui.env.removeAsk', { name: r.name, host: h.name }), () =>
+                r.kind === 'var' ? a.setEnv(h.name, r.name, null) : a.setOwnSecret(h.name, r.name, null),
+              ),
           },
-        })),
-      ]
-    })
-  return lab ? [...envRows, ...vaultRows({ source, v, st, hosts, env, lab }, a)] : envRows
+        }
+      }),
+      ...vars.map(([k, val]): Item => ({
+        left: `  ${k} = ${val}`,
+        right: '',
+        keep: true,
+        keys: {
+          a: add,
+          e: () => ask(`${h.name} ${k} = `, (x) => a.setEnv(h.name, k, x || null), false, val),
+          d: () => confirm(t('tui.env.removeAsk', { name: k, host: h.name }), () => a.setEnv(h.name, k, null)),
+        },
+      })),
+    ]
+  })
+  return [head, ...rows.map(shared), ...hostRows, ...(m.lab ? fileRows(m, a) : [])]
 }
 
-function vaultRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[] {
-  const prompt = (text: string, save: (x: string) => Promise<unknown>) =>
-    a.setPop((m) => ({ k: 'rename', text, q: '', up: m ?? undefined, save }))
+function fileRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[] {
   const keys = {
-    s: () => prompt(t('tui.vault.secretPrompt'), a.addSecret),
-    f: () => prompt(t('tui.vault.filePrompt'), a.addFile),
+    f: () =>
+      a.setPop((p) => ({ k: 'rename', text: t('tui.vault.filePrompt'), q: '', up: p ?? undefined, save: a.addFile })),
   }
   const head: Item[] = [
-    { left: `${t('settings.page.vault')} · ${t('settings.experimental')}`, right: '', fg: C.text, keep: true, keys },
-    {
-      left: `${source === 'local' ? t('kits.sourceLocal') : t('kits.sourceHub', { host: source })} · ${t('vault.plain', { host: source })}`,
-      right: '',
-      fg: C.warn,
-      keep: true,
-      keys,
-    },
+    { left: `${t('vault.files')} · ${t('settings.experimental')}`, right: '', fg: C.text, keep: true, keys },
+    { left: t('vault.plain', { host: source }), right: '', fg: C.warn, keep: true, keys },
   ]
-  if (!v) return head
+  const files = (v?.entries ?? []).filter((e) => e.kind === 'file')
   const row = (e: VaultEntry): Item => {
     const per = hosts.map((h) => ({ h, l: vaultLook(e, h, st[h.name]) }))
     const own = per.filter((x) => x.l.k === 'conflict')
@@ -114,10 +253,7 @@ function vaultRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[
     const lines: Cell[][] = [
       [
         [e.name, C.text],
-        [
-          `  ${e.kind === 'secret' ? t('vault.secret') : t('vault.file', { mode: (e.mode ?? 0o600).toString(8).padStart(4, '0') })}`,
-          C.dim,
-        ],
+        [`  ${t('vault.file', { mode: (e.mode ?? 0o600).toString(8).padStart(4, '0') })}`, C.dim],
         [`  ${status.word}`, C[status.role]],
       ],
       ...(per.some((x) => x.l.k !== 'none')
@@ -180,6 +316,6 @@ function vaultRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[
   }
   return [
     ...head,
-    ...(v.entries.length ? v.entries.map(row) : [{ left: t('vault.none'), right: '', fg: C.dim, keep: true, keys }]),
+    ...(files.length ? files.map(row) : [{ left: t('vault.none'), right: '', fg: C.dim, keep: true, keys }]),
   ]
 }

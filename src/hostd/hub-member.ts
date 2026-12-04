@@ -206,6 +206,7 @@ export function createHubMember<S>(o: {
       o.outbox.add(p)
       flush()
     },
+    down: () => !!cur().name && !sock, // a hub named, its connection gone: the source of the shared secrets does not answer
     joined: (s: S) => s === sock && !!cur().name, // the joined hub's connection in its epoch: its trackers asked first
     closed: (s: S) => void (s === sock && (sock = null)), // its asks wait for a rejoin, HUB_ASK_MS at most
     // The hub's claim on key before a put: its epoch, to check again just before the put; null: no hub, no claim.

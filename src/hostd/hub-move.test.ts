@@ -88,7 +88,7 @@ function dockOf(at: Awaited<ReturnType<typeof world>>, own = 'local') {
     return () => fns.forEach((f) => f({ type: 'hosts' } as ClientUpdate))
   }
   const put = (h: string, name: string, value = `${name}-value`) =>
-    call(h, 'vault.set', { kind: 'secret', name, value, hosts: null })
+    call(h, 'vault.set', { kind: 'secret', name, value, hosts: 'all' })
   const kept = (h: string) => {
     const f = join(at[real(h)]!.home, 'vault/secrets.json')
     return existsSync(f) ? Object.keys(JSON.parse(readFileSync(f, 'utf8'))).toSorted() : []

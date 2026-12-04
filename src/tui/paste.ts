@@ -12,7 +12,7 @@ import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
 import { run } from './nav.ts'
 
-type PasteActsModel = Pick<Nav, 'cur' | 'filter' | 'focusRef' | 'mode' | 'popRef'>
+type PasteActsModel = Pick<Nav, 'cur' | 'filter' | 'focusRef' | 'mode' | 'popRef' | 'setPop'>
   & Pick<Prompts, 'prompt' | 'qRef' | 'setQ'>
   & Pick<Composer, 'attach' | 'attachPath' | 'compose' | 'inputRef' | 'pasteIn'>
   & Pick<Board, 'boardPaste'>
@@ -35,6 +35,7 @@ export function pasteActs(m: PasteActsModel) {
     popRef,
     prompt,
     qRef,
+    setPop,
     setQ,
   } = m
   // ctrl+v: the clipboard's image or copied file, else its text (a terminal's own paste is a bracketed one, below).
@@ -68,6 +69,15 @@ export function pasteActs(m: PasteActsModel) {
     if (prompt.current.id && !popRef.current) return ((prompt.current.at = Date.now()), true)
     if (qRef.current.id && !popRef.current) return qRef.current.other ? false : ((qRef.current.at = Date.now()), true) // "Other…": its field's
     const text = stripAnsiSequences(decodePasteBytes(e.bytes))
+    // a hidden prompt (a secret's value) has no input of its own: the paste goes into its value, one line (a line break
+    // at its end dropped); more lines are refused, not joined
+    const p = popRef.current
+    if (p?.k === 'rename' && p.hide) {
+      const s = text.replace(/[\r\n]+$/, '')
+      if (/[\r\n]/.test(s)) notify(`✕ ${t('tui.env.oneLine')}`)
+      else setPop((x) => (x?.k === 'rename' ? { ...x, q: x.q + s } : x))
+      return true
+    }
     const free = !popRef.current && !filter?.typing // the composer's, focused or not
     if (free && attachPath(text)) return true // dragged files' paths, the composer focused or no input
     if (boardPaste(text) || addPaste(text)) return true

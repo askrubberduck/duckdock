@@ -2,14 +2,14 @@
 // The providers an agent with providers (opencode) runs: the connected ones as a list, and a picker over its whole
 // catalog (agent.providers). A key is a hostd secret <AGENT>_<VAR> behind the agent's env reference, which the agent
 // reads; a provider's own sign-in (a browser, a device code) runs in a terminal and the agent keeps it.
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { secretRef, type AgentKind, type AgentProvider } from '../protocol.ts'
-import { Err, useLoad } from './settings-kit.tsx'
+import { Ctx, Err, useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
-import { MenuButton } from './ui/menu.tsx'
+import { MenuButton, Seg } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
 
 const providerSecret = (a: AgentKind, v: string) => `${a.toUpperCase()}_${v}`
@@ -20,7 +20,10 @@ export const providerRefs = (a: AgentKind, env: Record<string, string> | undefin
 // Shown first when the picker opens with no search: the ones most people add.
 const FREQUENT = ['openrouter', 'anthropic', 'openai', 'deepseek', 'moonshotai', 'zai', 'alibaba', 'github-copilot']
 
-type Save = (envVar: string, name: string) => (value: string | null | undefined, use: boolean) => Promise<boolean>
+type Save = (
+  envVar: string,
+  name: string,
+) => (value: string | null | undefined, use: boolean, all?: boolean) => Promise<boolean>
 type Props = {
   client: Client
   host: string
@@ -33,6 +36,26 @@ type Props = {
 
 const Mark = ({ name }: { name: string }) => <span className="prov-mark">{name.slice(0, 1).toUpperCase()}</span>
 
+// Where a key goes: the shared list (every host) or this host's own (client/env-list.ts saveKey). A moved panel's copy
+// of dock.json (Ctx.copy) takes this host's alone: the shared list is read-only there.
+export function useKeyScope() {
+  const copy = !!useContext(Ctx)?.copy
+  const [want, set] = useState(true)
+  const all = want && !copy
+  const el = (
+    <Seg
+      name="key-scope"
+      value={all ? 'all' : 'host'}
+      onChange={(x) => set(x === 'all')}
+      options={[
+        { value: 'all', label: t('env.forAll'), disabled: copy, ...(copy && { title: t('settings.dockCopy') }) },
+        { value: 'host', label: t('env.forHost') },
+      ]}
+    />
+  )
+  return { all, el }
+}
+
 // A key's form: one password field and Save; done runs after a save that went through.
 function KeyForm({
   envVar,
@@ -41,15 +64,16 @@ function KeyForm({
   cancel,
 }: {
   envVar: string
-  save: (v: string) => Promise<boolean>
+  save: (v: string, all: boolean) => Promise<boolean>
   done?: () => void
   cancel?: () => void
 }) {
   const [v, setV] = useState('')
+  const scope = useKeyScope()
   return (
     <form
       className="key-row"
-      onSubmit={(e) => (e.preventDefault(), void save(v).then((ok) => ok && (setV(''), done?.())))}
+      onSubmit={(e) => (e.preventDefault(), void save(v, scope.all).then((ok) => ok && (setV(''), done?.())))}
     >
       <input
         type="password"
@@ -61,6 +85,7 @@ function KeyForm({
         onChange={(e) => setV(e.target.value)}
         required
       />
+      {scope.el}
       <button className="primary">{t('common.save')}</button>
       {cancel && (
         <button
@@ -84,8 +109,8 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
   const [edit, setEdit] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const ours = (p: AgentProvider) => p.env.find((v) => env?.[v] === secretRef(providerSecret(a, v)))
-  const keep = (envVar: string) => (v: string | null | undefined, use: boolean) =>
-    save(envVar, providerSecret(a, envVar))(v, use).then((ok) => (ok && void reload(), ok))
+  const keep = (envVar: string) => (v: string | null | undefined, use: boolean, all?: boolean) =>
+    save(envVar, providerSecret(a, envVar))(v, use, all).then((ok) => (ok && void reload(), ok))
   const shown = (list ?? []).filter((p) => ours(p) || p.via || p.saved)
   return (
     <>
@@ -147,7 +172,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
                   <div className="prov-edit">
                     <KeyForm
                       envVar={key}
-                      save={(v) => keep(key)(v, true)}
+                      save={(v, all) => keep(key)(v, true, all)}
                       done={() => setEdit(null)}
                       cancel={() => setEdit(null)}
                     />
@@ -199,7 +224,7 @@ function AddProvider({
   host: string
   list: AgentProvider[]
   on: (p: AgentProvider) => boolean
-  keep: (envVar: string) => (v: string, use: boolean) => Promise<boolean>
+  keep: (envVar: string) => (v: string, use: boolean, all?: boolean) => Promise<boolean>
   login: (target: string) => void
   close: () => void
 }) {
@@ -249,7 +274,7 @@ function AddProvider({
                 <b>{t('providers.key')}</b>
                 <KeyForm
                   envVar={p.env[0]}
-                  save={(v) => keep(p.env[0]!)(v, true)}
+                  save={(v, all) => keep(p.env[0]!)(v, true, all)}
                   done={close}
                 />
                 <small className="dim">{t('providers.keyNote', { host, env: p.env[0] })}</small>

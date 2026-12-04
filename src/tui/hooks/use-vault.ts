@@ -3,8 +3,10 @@ import { resolve } from 'node:path'
 
 import { useEffect, useState } from 'react'
 
+import { envWrite, type HostEnv } from '../../client/env-list.ts'
 import { kitSource } from '../../client/kit-look.ts'
 import { takeFile } from '../../client/kit-sync.ts'
+import { dockRead } from '../../client/prefs.ts'
 import { readSettings } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
@@ -13,29 +15,40 @@ import type { Result, VaultEntry, VaultHostState } from '../../protocol.ts'
 // The kits' source; '' while it is not known: its calls fail, saying so.
 const src = () => kitSource() ?? ''
 
-// /env while open: each connected host's variables (settings.get), the vault's entries (vault.list) and each connected host's state of them (vault.state), read
-// again on a kits notification and after each action.
+// /env while open: dock.json's shared variables, the vault's entries (vault.list), each connected host's state of them
+// (vault.state), its own variables and the secrets it lacks (settings.get) and its secrets (secret.list); read again on
+// a kits notification and after each action. dock: an All hosts edit (use-factory-settings.ts).
 export function useVault({
   call,
   client,
   open,
   hosts,
+  dock,
 }: {
   call: Client['call']
   client: Client
   open: boolean
   hosts: string[]
+  dock: (patch: unknown) => Promise<unknown>
 }) {
   const [v, setV] = useState<Result<'vault.list'>>()
   const [st, setSt] = useState<Record<string, VaultHostState>>({})
-  const [env, setEnvs] = useState<Record<string, Record<string, string>>>({})
-  const loadEnv = (h: string) =>
-    readSettings(call, h).then(
-      (r) => setEnvs((m) => ({ ...m, [h]: r.host.env ?? {} })),
+  const [views, setViews] = useState<Record<string, HostEnv>>({})
+  const [secrets, setSecrets] = useState<Record<string, Result<'secret.list'>>>({})
+  const [file, setFile] = useState(dockRead)
+  const loadHost = (h: string) => {
+    void readSettings(call, h).then(
+      (r) => setViews((m) => ({ ...m, [h]: { env: r.host.env, app: r.app?.env, missing: r.sharedMissing } })),
       () => {},
     )
+    void call(h, 'secret.list', {}).then(
+      (r) => setSecrets((m) => ({ ...m, [h]: r })),
+      () => {},
+    )
+  }
   const load = async () => {
-    for (const h of hosts) void loadEnv(h)
+    setFile(dockRead())
+    for (const h of hosts) loadHost(h)
     const x = await call(src(), 'vault.list', {}).catch(() => undefined)
     setV(x)
     for (const h of hosts)
@@ -53,22 +66,30 @@ export function useVault({
     return client.on((u) => void (u.type === 'kits' && load()))
   }, [open, hosts.join()])
   const seen = (e: VaultEntry, host: string) => st[host]?.files[e.name]?.sha256 ?? ''
+  const w = envWrite(call, dock)
+  const then =
+    <A extends unknown[]>(f: (...a: A) => Promise<unknown>) =>
+    (...a: A) =>
+      f(...a).then(load)
   return {
-    env,
-    setEnv: (h: string, key: string, value: string | null) =>
-      call(h, 'settings.setHost', { patch: { env: { [key]: value } } }).then(() => loadEnv(h)),
+    dock: 'dock' in file ? (file.dock.env ?? {}) : {},
+    copy: 'error' in file || !!file.copy,
+    views,
+    secrets,
     v,
     st,
-    // NAME=value: a secret for every host.
-    addSecret: (line: string) => {
-      const i = line.indexOf('=')
-      if (i < 1) return Promise.reject(new Error('NAME=value'))
-      return call(src(), 'vault.set', {
-        kind: 'secret',
-        name: line.slice(0, i).trim(),
-        value: line.slice(i + 1),
-        hosts: 'all',
-      }).then(load)
+    // a host's own: its variable, its secret (null: gone, the shared one acts)
+    setEnv: (h: string, key: string, value: string | null) =>
+      call(h, 'settings.setHost', { patch: { env: { [key]: value } } }).then(load),
+    setOwnSecret: (h: string, name: string, value: string | null) =>
+      (value === null ? call(h, 'secret.delete', { name }) : call(h, 'secret.set', { name, value })).then(load),
+    write: {
+      setVar: then(w.setVar),
+      allChats: then(w.allChats),
+      setSecret: then(w.setSecret),
+      removeSecret: then(w.removeSecret),
+      send: then(w.send),
+      dropCopy: then(w.dropCopy),
     },
     // ~/path < /local/file: a file of this machine's for every host, 0600.
     addFile: (line: string) => {

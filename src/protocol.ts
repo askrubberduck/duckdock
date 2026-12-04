@@ -3373,10 +3373,11 @@ interface Methods {
   // placing and releases follow it. now: the origin shown; one that moved again since is refused with kind stale.
   'settings.approveOrigin': [ParamsOf['settings.approveOrigin'], {}]
   // The host's own secrets: write-only, no call returns a value. list: the shared ones (vault.secrets) too, from vault,
-  // where the host has none of its own by the name; delete refuses one of those.
+  // where the host has none of its own by the name; over: an own one over a shared one. delete: of a shared one, the
+  // host's copy, only while this host's hub does not answer (its source sends it again later); else refused.
   'secret.set': [ParamsOf['secret.set'], {}]
   'secret.delete': [ParamsOf['secret.delete'], {}]
-  'secret.list': [ParamsOf['secret.list'], { name: string; updatedAt: number; from?: 'vault' }[]]
+  'secret.list': [ParamsOf['secret.list'], { name: string; updatedAt: number; from?: 'vault'; over?: true }[]]
   // This host becomes the hub of members (none: not a hub): it keeps a connection to each, as a client does, without
   // a client open. key: its public ssh key, for each member's authorized_keys.
   // A member it drops gets hub.leave, at once or, off line, once it is back (the hub keeps it till then).
@@ -3868,7 +3869,8 @@ export type HostOp = {
 export const OP_DONE: ReadonlySet<HostOp['state']> = new Set(['ok', 'failed', 'missing', 'password'])
 export const VAULT_FILE = 1 << 20
 // A vault entry. A secret by its name, a file by its path under the host's home (~/…) and mode; sha256: its value's or
-// data's, to tell a host's copy from it.
+// data's, to tell a host's copy from it. A secret goes to every host ('all'); an older one held (null) goes to none
+// till the human sends it (hosts 'all') or deletes it. No new secret is held.
 export type VaultEntry = {
   id: string
   kind: 'secret' | 'file'
@@ -4185,8 +4187,10 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'settings.dock',
   'settings.labs',
   'pong',
-  // Secret values never reach a device: the vault's value, a host's state.db (archive.read serves it).
+  // Secret values never reach a device: the vault's value, a host's state.db (archive.read serves it). Nor does a
+  // device delete a vault entry: it replaces a secret's value alone.
   'vault.get',
+  'vault.delete',
   'archive.list',
   'archive.read',
   // No terminal on a device (but term.kill with its terminals on: REMOTE_TERM, wire.ts): a shell, nor a tool's install held for one (its queue would wait for no terminal).
@@ -4334,6 +4338,8 @@ export type ErrorKind =
   | 'gh'
   // a private channel refused it: a judge called in, a tag of a chat not in it, the human posting uncalled
   | 'channel'
+  // this machine's dock.json is a moved panel's copy: the shared list (dock.json, the vault) is not changed from here
+  | 'copy'
 // host: kind claimed's holder; kind choose's source that does not answer (moveHub's own goes on), none: both hold
 // (the wire carries it).
 export class HostError extends Error {

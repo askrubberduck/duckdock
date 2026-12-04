@@ -39,6 +39,12 @@ paths:
   ones. The hub answers no ask of that host again. The host takes `hub.leave` with `removed` when it is back, and drops
   the items it had not started.
 - No shared secret has a `reservedSecret` name (`src/protocol.ts`). kit-sync leaves one out, so the others still go.
+- A vault secret goes to every host: `vault.list` shows its hosts as `all`, an older entry's list too (the human,
+  2026-12-04). A secret for one host is that host's own; for one repository, its variables. Files keep their hosts.
+  An older entry on no host (`null`) is held: no host gets it till the human sends it (`all`) or deletes it. No new
+  secret is held. A phone never deletes from the vault (`REMOTE_DENIED`).
+- A host deletes its copy of a shared secret only while its hub does not answer (`member.down`, `secret.delete`).
+  The source sends it again. Settings › Environment's shared list lives in `src/client/env-list.ts`.
 - Only `src/hostd/kits.ts` writes a kit's file, one owner for each path. Release a file that the kit found and never
   wrote. Never remove it.
 - What a version can run is its `exec` (`execOf`). For install.sh, MCP or frontmatter hooks it is the whole version.

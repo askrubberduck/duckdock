@@ -8,7 +8,7 @@ import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { VaultEntry } from '../protocol.ts'
 import { all, label, settle } from './factory-harness.tsx'
-import { VaultPage } from './settings-vault.tsx'
+import { useVault, VaultPage } from './settings-vault.tsx'
 
 const e: VaultEntry = {
   id: 'v1',
@@ -43,7 +43,7 @@ test("Vault: a member's own file in the way is shown, and replaced through its h
   } as never
   let el: ReactNode
   function Host() {
-    el = VaultPage({ client })
+    el = VaultPage({ client, vault: useVault(client) })
     return <text>page</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })

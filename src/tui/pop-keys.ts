@@ -192,7 +192,10 @@ export function popKeys(m: PopKeysModel) {
         const n = pop.picks.length,
           i = pop.picks.indexOf(pop.q)
         setPop({ ...pop, q: pop.picks[(i + (id === 'left' ? n - 1 : 1) + (i < 0 && id === 'left' ? 1 : 0)) % n]! })
-      } else return false // the input's
+      } else if (pop.hide && id === 'backspace') setPop((m) => (m?.k === 'rename' ? { ...m, q: m.q.slice(0, -1) } : m))
+      else if (pop.hide && k.sequence.length >= 1 && !/[\x00-\x1f\x7f]/.test(k.sequence) && !k.ctrl && !k.meta)
+        setPop((m) => (m?.k === 'rename' ? { ...m, q: m.q + k.sequence } : m)) // typed, or pasted in one burst
+      else return false // the input's
       return true
     }
     if (pop.k === 'tasks') {

@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { allows, deviceRow, policyNote } from '../client/agent-login.ts'
+import { saveKey } from '../client/env-list.ts'
 import { toInstall } from '../client/installs.ts'
 import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
@@ -36,7 +37,7 @@ import {
   type ToolStatus,
   STYLE_DEFAULT,
 } from '../protocol.ts'
-import { providerRefs, Providers } from './agent-providers.tsx'
+import { providerRefs, Providers, useKeyScope } from './agent-providers.tsx'
 import { HostWarning, useHostSettings } from './settings-host.tsx'
 import {
   AutoField,
@@ -96,11 +97,13 @@ function KeyField({
   secrets: Result<'secret.list'> | null
   used: boolean
   noRef?: boolean // read by its name: no env reference to it
-  save: (value: string | null | undefined, use: boolean) => Promise<boolean> // value undefined: the secret stays as it is
+  // value undefined: the secret stays as it is; all: into the shared list, else this host's own
+  save: (value: string | null | undefined, use: boolean, all?: boolean) => Promise<boolean>
 }) {
   const [v, setV] = useState('')
   const [edit, setEdit] = useState(false)
   const [ask, setAsk] = useState(false)
+  const scope = useKeyScope()
   const set = secrets?.find((x) => x.name === name)
   // The vault's secret is not this host's to remove: only the reference to it goes.
   const shared = set?.from === 'vault'
@@ -127,52 +130,57 @@ function KeyField({
       <div className="key-row">
         <span className="mono">{envVar}</span>
         <span className="dim small grow">
-          {t('agents.keySet', { date: new Date(set.updatedAt).toLocaleDateString(locale()) })}
+          {`${t('agents.keySet', { date: new Date(set.updatedAt).toLocaleDateString(locale()) })} · ${t(shared ? 'env.forAll' : 'env.forHost').toLowerCase()}`}
         </span>
+        {set.over && <span className="badge accent">{t('env.over')}</span>}
         <button onClick={() => setEdit(true)}>{t('settings.secrets.replace')}</button>
         {del}
       </div>
     )
   }
   return (
-    <form
-      className="key-row"
-      onSubmit={(e) => (e.preventDefault(), save(v, true).then((ok) => ok && (setV(''), setEdit(false))))}
-    >
-      <span className="mono">{envVar}</span>
-      <input
-        type="password"
-        className="grow"
-        autoComplete="new-password"
-        name={`key-${envVar}`}
-        placeholder={t('agents.keyPlaceholder')}
-        value={v}
-        onChange={(e) => setV(e.target.value)}
-        required={!set || used}
-      />
-      {set && !used && !v ? (
-        <>
+    <>
+      <form
+        className="key-row"
+        onSubmit={(e) => (e.preventDefault(), save(v, true, scope.all).then((ok) => ok && (setV(''), setEdit(false))))}
+      >
+        <span className="mono">{envVar}</span>
+        <input
+          type="password"
+          className="grow"
+          autoComplete="new-password"
+          name={`key-${envVar}`}
+          placeholder={t('agents.keyPlaceholder')}
+          value={v}
+          onChange={(e) => setV(e.target.value)}
+          required={!set || used}
+        />
+        {scope.el}
+        {set && !used && !v ? (
+          <>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => save(undefined, true)}
+            >
+              {t('agents.useSaved')}
+            </button>
+            {del}
+          </>
+        ) : (
+          <button className="primary">{t('common.save')}</button>
+        )}
+        {edit && (
           <button
             type="button"
-            className="primary"
-            onClick={() => save(undefined, true)}
+            onClick={() => setEdit(false)}
           >
-            {t('agents.useSaved')}
+            {t('common.cancel')}
           </button>
-          {del}
-        </>
-      ) : (
-        <button className="primary">{t('common.save')}</button>
-      )}
-      {edit && (
-        <button
-          type="button"
-          onClick={() => setEdit(false)}
-        >
-          {t('common.cancel')}
-        </button>
-      )}
-    </form>
+        )}
+      </form>
+      <p className="dim small">{t('env.keyHint')}</p>
+    </>
   )
 }
 
@@ -255,9 +263,9 @@ export function AgentBody({
     })
   // Secret and env entry in one action. The reference goes before its secret does: an env never points at a
   // deleted secret, and a failed delete leaves an unused key that Remove clears again.
-  const key = (envVar: string, name: string) => (value: string | null | undefined, use: boolean) =>
+  const key = (envVar: string, name: string) => (value: string | null | undefined, use: boolean, all?: boolean) =>
     sign.go(async () => {
-      if (value) await client.call(host, 'secret.set', { name, value })
+      if (value) await saveKey(client.call, client.on, host, name, value, all ?? true)
       await setHost({ agents: { [a]: { env: { [envVar]: use ? secretRef(name) : null } } } })
       inDraft(envVar, use ? secretRef(name) : null)
       // the vault's: hostd refuses it
@@ -1331,9 +1339,9 @@ function TypeSafe({
   const host = h.name,
     s = useSave(),
     sign = useSave()
-  const save = (value: string | null | undefined) =>
+  const save = (value: string | null | undefined, all?: boolean) =>
     sign.go(async () => {
-      if (value) await client.call(host, 'secret.set', { name: TYPESAFE_KEY, value })
+      if (value) await saveKey(client.call, client.on, host, TYPESAFE_KEY, value, all ?? true)
       if (value === null) await client.call(host, 'secret.delete', { name: TYPESAFE_KEY })
       await reloadSecrets()
     })
@@ -1377,7 +1385,7 @@ function TypeSafe({
         secrets={secrets}
         used={set}
         noRef
-        save={(v) => save(v)}
+        save={(v, _, all) => save(v, all)}
       />
       {names.length ? (
         <div className="field">

@@ -679,13 +679,22 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       return (secretsOf(host).set(p.name, { at: Date.now(), sha }), {})
     },
     'secret.delete': (host, p) => {
-      if (!secretsOf(host).has(p.name) && sharedOf(host).has(p.name))
-        throw new Error(`${p.name} is the vault's: delete it there`)
+      if (!secretsOf(host).has(p.name) && sharedOf(host).has(p.name)) {
+        // as hostd's: the shared copy only while the host's hub does not answer
+        const hub = hostSettings.get(host)?.hub?.name
+        if (!hub || cx.hosts.find((h) => h.name === hub)?.connected)
+          throw new Error(`${p.name} is the vault's: delete it there`)
+        sharedOf(host).delete(p.name)
+      }
       secretsOf(host).delete(p.name)
       return {}
     },
     'secret.list': (host) => [
-      ...[...secretsOf(host)].map(([name, s]) => ({ name, updatedAt: s.at })),
+      ...[...secretsOf(host)].map(([name, s]) => ({
+        name,
+        updatedAt: s.at,
+        ...(sharedOf(host).has(name) && { over: true as const }),
+      })),
       ...[...sharedOf(host)].flatMap(([name, s]) =>
         secretsOf(host).has(name) ? [] : [{ name, updatedAt: s.at, from: 'vault' as const }],
       ),

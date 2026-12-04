@@ -733,19 +733,23 @@ export function secretLayers(home: string) {
   const current = () => ({ ...shared.current(), ...own.current() })
   return {
     set: own.set,
-    delete(p: Params<'secret.delete'>) {
+    // A shared one alone: its copy goes only while the source does not answer (sourceDown); it sends it again later.
+    delete(p: Params<'secret.delete'>, sourceDown = false) {
       const has = (s: typeof own) => Object.hasOwn(s.values(), p.name)
-      if (!has(own) && has(shared)) throw new Error(`${p.name} is the vault's: delete it there`)
-      return own.delete(p)
+      if (has(own) || !has(shared)) return own.delete(p)
+      if (!sourceDown) throw new Error(`${p.name} is the vault's: delete it there`)
+      shared.replace(Object.fromEntries(Object.keys(shared.values()).flatMap((n) => (n === p.name ? [] : [[n, null]]))))
+      return {}
     },
     share: shared.replace,
     unshare: () => shared.wipe(),
     hashes: shared.hashes,
     isOwn: (n: string) => Object.hasOwn(own.values(), n),
     list: (): Result<'secret.list'> => {
-      const mine = own.list()
+      const mine = own.list(),
+        both = shared.values()
       return [
-        ...mine,
+        ...mine.map((m) => (Object.hasOwn(both, m.name) ? { ...m, over: true as const } : m)),
         ...shared
           .list()
           .filter((s) => !mine.some((m) => m.name === s.name))
@@ -1177,7 +1181,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     secrets, // this host's secrets, own and shared (the vault's host)
     writes,
     secretSet: (p: Params<'secret.set'>) => (secrets.set(p), wrote(), {}),
-    secretDelete: (p: Params<'secret.delete'>) => (secrets.delete(p), wrote(), {}),
+    secretDelete: (p: Params<'secret.delete'>, sourceDown?: boolean) => (secrets.delete(p, sourceDown), wrote(), {}),
     // vault.secrets: the names that changed
     secretShare: (p: Params<'vault.secrets'>) => {
       const moved = secrets.share(p.values)
