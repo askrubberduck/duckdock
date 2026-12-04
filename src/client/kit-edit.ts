@@ -6,6 +6,7 @@ import { AGENT_TRAITS, type AgentTraits, PLUGIN_AGENTS } from '../agents.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, KitShow, LibraryKit, Marketplace, Method, Params, Result } from '../protocol.ts'
 import { download, uploaded } from './attach.ts'
+import { hubPlaced } from './kit-look.ts'
 import {
   installLine,
   type KitPlugin,
@@ -18,10 +19,11 @@ import {
   setupLine,
   toolsWith,
 } from './setup-kit.ts'
+import type { HostState } from './types.ts'
 
 // The hosts a capture may come from: connected, no hub's member (its hub is the source).
-export const captureHosts = (hosts: { name: string; connected: boolean; member?: { name?: string } }[]) =>
-  hosts.filter((h) => h.connected && !h.member?.name).map((h) => h.name)
+export const captureHosts = (hosts: Pick<HostState, 'name' | 'connected' | 'hub' | 'member'>[]) =>
+  hosts.filter((h) => h.connected && !hubPlaced(h)).map((h) => h.name)
 export type PartGroup = 'skills' | 'agents' | 'commands' | 'mcp'
 export type Picks = Record<PartGroup, string[]>
 export const NO_PICKS: Picks = { skills: [], agents: [], commands: [], mcp: [] }

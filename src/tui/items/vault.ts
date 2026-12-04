@@ -1,4 +1,4 @@
-import { canDropCopy, envCan, envList, type EnvRow, type HostEnv, hostSum } from '../../client/env-list.ts'
+import { canDropCopy, envCan, envList, type EnvRow, type HostEnv, hostSum, rowCan } from '../../client/env-list.ts'
 import { vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -123,14 +123,13 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
         ...(can.secrets && { a: addShared }),
         ...(r.kind === 'secret'
           ? {
-              ...(can.secrets && {
-                e: () => secretAsk(r.name, t('env.forAll').toLowerCase(), (v) => putShared(r.name, v)),
-              }),
+              ...(can.secrets
+                && rowCan(r).replace && {
+                  e: () => secretAsk(r.name, t('env.forAll').toLowerCase(), (v) => putShared(r.name, v)),
+                }),
               // a held one: s sends it to every host; one whose name dock.env holds as its own: no «Into all chats»
-              ...(can.vars && r.held && { s: () => void a.run(a.write.send(r.name)) }),
-              ...(can.vars
-                && !r.taken
-                && !r.held && { space: () => void a.run(a.write.allChats(r.name, !r.allChats)) }),
+              ...(can.vars && rowCan(r).send && { s: () => void a.run(a.write.send(r.name)) }),
+              ...(can.vars && rowCan(r).allChats && { space: () => void a.run(a.write.allChats(r.name, !r.allChats)) }),
               ...(can.remove && {
                 d: () => confirm(t('confirm.removeSecret', { name: r.name }), () => a.write.removeSecret(r, can.vars)),
               }),
@@ -142,12 +141,14 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
                   a.write.setVar(r.name, null),
                 ),
             }),
-        o: () =>
-          pickHost(
-            t('env.own'),
-            m.hosts.filter((h) => h.connected),
-            own,
-          ),
+        ...(rowCan(r).own && {
+          o: () =>
+            pickHost(
+              t('env.own'),
+              m.hosts.filter((h) => h.connected),
+              own,
+            ),
+        }),
         ...(drop.length && {
           x: () =>
             pickHost(t('env.dropCopy', { host: '…' }), drop, (host) =>

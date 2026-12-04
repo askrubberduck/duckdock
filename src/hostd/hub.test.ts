@@ -156,7 +156,7 @@ test("the hub places its library's kits on its members, from its own connection"
   await until(async () => existsSync(join(muser, 'claude/skills/x/SKILL.md')), 20_000)
   await until(async () => existsSync(join(own, 'skills/x/SKILL.md')), 20_000)
   // and its vault's secret, in the member's shared layer
-  await c.call('vault.set', { kind: 'secret', name: 'VAULT_T', value: 'tok', hosts: ['m3'] })
+  await c.call('vault.set', { kind: 'secret', name: 'VAULT_T', value: 'tok' })
   const m = await client(join(mhome, 'hostd.sock'))
   await until(
     async () =>

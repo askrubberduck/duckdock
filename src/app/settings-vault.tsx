@@ -14,6 +14,7 @@ import {
   type HostEnv,
   hostEnv,
   hostSum,
+  rowCan,
   sourceDown,
 } from '../client/env-list.ts'
 import { kitSource, vaultLook, vaultRole, vaultRow, vaultWord } from '../client/kit-look.ts'
@@ -133,7 +134,7 @@ export function EnvAll({
               key={o.name}
               client={client}
               h={o}
-              shared={rows.filter((r) => !(r.kind === 'secret' && r.held))} // a held one is on no host
+              shared={rows.filter((r) => rowCan(r).own)}
               changed={reload}
             />
           </>
@@ -287,7 +288,7 @@ function Shared({
                         aria-label={`${t('env.allChats')}: ${r.name}`}
                         checked={r.allChats}
                         // taken: dock.env has a variable of its own by the name, which it would replace
-                        disabled={!can.vars || s.busy || !!r.taken || !!r.held}
+                        disabled={!can.vars || s.busy || !rowCan(r).allChats}
                         title={r.taken ? t('env.allChatsHint') : undefined}
                         onChange={(e) => void go(() => w.allChats(r.name, e.target.checked))}
                       />
@@ -367,7 +368,7 @@ function Shared({
                       ) : (
                         <div className="ls-acts">
                           <span className="dim small grow">{r.kind === 'secret' && t('env.allChatsHint')}</span>
-                          {r.kind === 'secret' && r.held && can.vars && (
+                          {r.kind === 'secret' && rowCan(r).send && can.vars && (
                             <button
                               disabled={!srcUp}
                               onClick={() => void go(() => w.send(r.name))}
@@ -375,7 +376,7 @@ function Shared({
                               {t('vault.toAll')}
                             </button>
                           )}
-                          {r.kind === 'secret' && !r.held && can.secrets && (
+                          {r.kind === 'secret' && rowCan(r).replace && can.secrets && (
                             <button
                               disabled={!srcUp}
                               onClick={() => (setEdit(r.name), setValue(''))}
