@@ -2,7 +2,7 @@
 // Parts of the transcript quoted in the composer (sel-pop.tsx picks them): Add to chat puts a chip at the cursor, its
 // tag in the text (client/quotes.ts). It goes out as a markdown quote. A long paste is a chip the same way and goes out
 // as a fenced block. A line comment is a chip at the draft's end, its card on its lines until it goes (main.tsx).
-import { createContext, type RefObject, useContext, useRef, useSyncExternalStore } from 'react'
+import { createContext, type RefObject, useContext, useRef } from 'react'
 
 import {
   type Chip,
@@ -15,6 +15,7 @@ import {
   type Quotes,
   quotesOut,
 } from '../client/quotes.ts'
+import { report, scope, useDomainValue } from '../client/scope.ts'
 import { tn } from '../i18n/index.ts'
 import type { TextBox } from './chip-text.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -55,37 +56,37 @@ function chipOk(x: unknown): x is Chip {
   }
 }
 function loadChips() {
-  const m = new Map<string, Quotes>()
+  const m: Record<string, Quotes> = {}
   try {
     const v: unknown = JSON.parse(localStorage.getItem(STORE) ?? '{}')
     if (isObj(v))
       for (const [k, q] of Object.entries(v)) {
         const chips = isObj(q) && Array.isArray(q.chips) ? q.chips.filter(chipOk) : []
-        if (chips.length) m.set(k, { chips })
+        if (chips.length) m[k] = { chips }
       }
   } catch {} // none, or not this shape: no chips
   return m
 }
-const saveChips = (m: Map<string, Quotes>) => {
+const saveChips = (m: Record<string, Quotes>) => {
   try {
-    localStorage.setItem(STORE, JSON.stringify(Object.fromEntries([...m].map(([k, q]) => [k, { chips: q.chips }]))))
+    localStorage.setItem(
+      STORE,
+      JSON.stringify(Object.fromEntries(Object.entries(m).map(([k, q]) => [k, { chips: q.chips }]))),
+    )
   } catch {} // no storage (a test, a full quota): the chips live until a reload
 }
 
 // The page's one chip map, every composer's (a chat's, a subchat's): each reads it and writes through setChips, so
 // none saves an old copy over another's chips.
-let chips: Map<string, Quotes> | null = null
-const subs = new Set<() => void>()
-const chipMap = () => (chips ??= loadChips())
-function setChips(f: (m: Map<string, Quotes>) => Map<string, Quotes>) {
+const chipMap = () => scope.read('chips').by
+function setChips(f: (m: Record<string, Quotes>) => Record<string, Quotes>) {
   const was = chipMap(),
     next = f(was)
   if (next === was) return
-  chips = next
+  void scope.emit('chips.set', next).catch(report)
   saveChips(next)
-  for (const s of subs) s()
 }
-const watch = (s: () => void) => (subs.add(s), () => void subs.delete(s))
+void scope.emit('chips.set', loadChips()).catch(report)
 
 const hasLiveQuotes = (s: string, q?: Quotes) => !!q && (q.chips.some((c) => s.includes(chipTag(c))) || !!q.reply)
 
@@ -97,18 +98,18 @@ export function useQuotes(
   edit: (k: string, f: (was: string) => string) => void, // k's draft
   readDraft: (key: string) => string = () => '',
 ) {
-  const all = useSyncExternalStore(watch, chipMap)
-  const live = ((k && all.get(k)?.chips) || []).filter((c) => text.includes(chipTag(c)))
+  const all = useDomainValue('chips', (s) => s.by)
+  const live = ((k && all[k]?.chips) || []).filter((c) => text.includes(chipTag(c)))
   const now = useRef({ k, text })
   now.current = { k, text }
   // body as a chip of to's draft (the composer's chat by default)
   const put = (body: ChipBody, to = now.current.k) => {
     if (!to) return
     const was = to === now.current.k ? now.current.text : readDraft(to)
-    const c: Chip = { ...body, n: nextChip(body.kind, chipMap().get(to)?.chips ?? [], was) }
+    const c: Chip = { ...body, n: nextChip(body.kind, chipMap()[to]?.chips ?? [], was) }
     setChips((x) => {
-      const q = x.get(to) ?? { chips: [] }
-      return new Map(x).set(to, { ...q, chips: [...q.chips, c] })
+      const q = x[to] ?? { chips: [] }
+      return { ...x, [to]: { ...q, chips: [...q.chips, c] } }
     })
     return c
   }
@@ -124,10 +125,8 @@ export function useQuotes(
     const to = now.current.k
     if (!to) return
     setChips((m) => {
-      const q = m.get(to)
-      return q
-        ? new Map(m).set(to, { ...q, chips: q.chips.map((x) => (x.kind === c.kind && x.n === c.n ? f(x) : x)) })
-        : m
+      const q = m[to]
+      return q ? { ...m, [to]: { ...q, chips: q.chips.map((x) => (x.kind === c.kind && x.n === c.n ? f(x) : x)) } } : m
     })
   }
   return {
@@ -159,25 +158,25 @@ export function useQuotes(
     out: (s: string) => quotesOut({ chips: live }, s),
     save: (): Quotes => ({ chips: [...live] }),
     // each chip of a snapshot still as it was (an edit replaces its object)
-    kept: (q: Quotes, to = k) => !!to && q.chips.every((c) => chipMap().get(to)?.chips.includes(c)),
+    kept: (q: Quotes, to = k) => !!to && q.chips.every((c) => chipMap()[to]?.chips.includes(c)),
     // to's chips gone (sent); only: those of a snapshot (save), the ones added since stay
     clear: (to = k, only?: Quotes) =>
       to
       && setChips((m) => {
-        const q = m.get(to)
-        if (only && q) return new Map(m).set(to, { ...q, chips: q.chips.filter((c) => !only.chips.includes(c)) })
-        return new Map([...m].filter(([x]) => x !== to))
+        const q = m[to]
+        if (only && q) return { ...m, [to]: { ...q, chips: q.chips.filter((c) => !only.chips.includes(c)) } }
+        const { [to]: _, ...rest } = m
+        return rest
       }),
     restore: (q: Quotes, to = k) => {
       if (!to) return
       const draft = readDraft(to)
       setChips((m) => {
-        if (hasLiveQuotes(draft, m.get(to))) return m
-        if (q.chips.length || q.reply) return new Map(m).set(to, q)
-        if (!m.has(to)) return m
-        const n = new Map(m)
-        n.delete(to)
-        return n
+        if (hasLiveQuotes(draft, m[to])) return m
+        if (q.chips.length || q.reply) return { ...m, [to]: q }
+        if (!Object.hasOwn(m, to)) return m
+        const { [to]: _, ...rest } = m
+        return rest
       })
     },
   }
