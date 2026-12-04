@@ -1,4 +1,5 @@
 import { wsFeedOff } from '../client/board.ts'
+import { findBrowsers } from '../client/browser.ts'
 import { renameChat, renameValue } from '../client/ducks.ts'
 import { readDock, readLabs } from '../client/prefs.ts'
 import { dockHub, loadTickets, notify, wsLabel } from '../client/store.ts'
@@ -131,6 +132,7 @@ export function wsActs(m: WsActsModel) {
     },
     kits: () => setPop({ k: 'menu', kind: 'kits', q: '', idx: 0, title: t('settings.page.kits') }),
     env: () => setPop({ k: 'menu', kind: 'env', q: '', idx: 0, title: t('settings.page.env') }),
+    prefs: () => setPop({ k: 'menu', kind: 'prefs', q: '', idx: 0, browsers: findBrowsers() }),
     statusline: () => setPop({ k: 'menu', kind: 'statusline', q: '', idx: 0, title: t('statusline.title') }),
     permissions: () => setPop({ k: 'menu', kind: 'permissions', q: '', idx: 0, title: t('settings.page.permissions') }),
     archive: () =>

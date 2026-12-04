@@ -1,7 +1,7 @@
 import type { CheckStep, SshKey } from '../client/deploy.ts'
 import type { StateMsg } from '../client/journal.ts'
 import type { Slot } from '../client/models.ts'
-import type { BrowserProfile, DockRead, Lab, OpenLinks } from '../client/prefs.ts'
+import type { BrowserProfile, DockRead, Lab, OpenLinks, PrefLang } from '../client/prefs.ts'
 import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
@@ -125,6 +125,8 @@ export type FromServe =
   | {
       type: 'loadout'
       loadout?: Slot[]
+      lang?: PrefLang
+      tips?: boolean
       openLinks?: OpenLinks
       openGitLinks?: OpenLinks
       hostBrowser?: string

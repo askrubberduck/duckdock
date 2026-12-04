@@ -1,6 +1,8 @@
-// The app's preferences (localStorage), read once and cached; the language and theme follow them. And last.ts's store.
+// The app's preferences (localStorage), read once and cached; the theme follows them. The language: serve's prefs file
+// (models.tsx links), applied here. And last.ts's store.
 import type { BoardMarks } from '../client/board.ts'
 import type { LastStore } from '../client/last.ts'
+import type { PrefLang } from '../client/prefs.ts'
 import { changed } from '../client/store.ts'
 import { langOf, setLang } from '../i18n/index.ts'
 import type { AddMode } from './add-project.tsx'
@@ -13,13 +15,11 @@ export interface Prefs {
   editor: 'code' | 'zed' | 'custom'
   editorTemplate: string // custom: argv words, {dir} {file} {host} substituted by serve
   notify: { approval: boolean; turn: boolean; error: boolean; script: boolean; board: boolean }
-  lang: 'auto' | 'en' | 'ru' // auto: the browser's language
   theme: 'system' | 'light' | 'dark' // system: the OS scheme
   chatWidth: 'narrow' | 'medium' | 'full' // the chat column (Settings › Appearance)
   zoom: number // %, the desktop window's (one of ZOOMS); a browser zooms itself
   lineNumbers: boolean // the file tab's and the diff's (Settings › App, under Open with)
   showCost: boolean // turn cost in chat and the Status panel (an API-equivalent estimate)
-  tips?: boolean // a tip under the working line; absent: on (look.ts tipsOn)
   recent: string[] // "host/workspaceId", last picked first (palette)
   host?: string // the host the sidebar shows (main.tsx); absent or no longer configured: local
   lastWs: Record<string, string> // host -> the workspace open there last (acts/workspace.ts switchHost)
@@ -67,7 +67,6 @@ const DEFAULTS: Prefs = {
   editor: 'code',
   editorTemplate: 'subl {file}',
   notify: { approval: true, turn: true, error: true, script: true, board: true },
-  lang: 'auto',
   theme: 'system',
   chatWidth: 'full',
   zoom: 100,
@@ -101,12 +100,22 @@ export function setPrefs(p: Partial<Prefs>) {
   changed()
 }
 
-function apply(p: Prefs) {
-  const l = p.lang === 'auto' ? langOf(globalThis.navigator?.language) : p.lang
+// The language applied last: only the first paint's, until serve's prefs file comes again (models.tsx syncLoadout).
+const LANG_KEY = 'duckdock.lang'
+// auto: the browser's language. The caller re-renders (changed).
+export function applyLang(lang: PrefLang) {
+  const l = lang === 'auto' ? langOf(globalThis.navigator?.language) : lang
   setLang(l)
+  const el = globalThis.document?.documentElement // a test's document may have none
+  if (el) el.lang = l
+  try {
+    localStorage.setItem(LANG_KEY, l)
+  } catch {}
+}
+
+function apply(p: Prefs) {
   if (typeof document !== 'undefined') {
     const el = document.documentElement
-    el.lang = l
     if (p.theme === 'system') delete el.dataset.theme
     else el.dataset.theme = p.theme
     el.dataset.chatWidth = p.chatWidth
@@ -121,7 +130,12 @@ export const ZOOMS = [80, 90, 100, 110, 125, 150]
 // ⌘= / ⌘−: the next step up or down from the current zoom, kept within ZOOMS.
 export const stepZoom = (cur: number, dir: 1 | -1) =>
   dir > 0 ? (ZOOMS.find((z) => z > cur) ?? ZOOMS.at(-1)!) : (ZOOMS.findLast((z) => z < cur) ?? ZOOMS[0]!)
-prefs() // the language and theme are set before the first render
+let hint: string | null = null
+try {
+  hint = localStorage.getItem(LANG_KEY)
+} catch {}
+applyLang(hint ? langOf(hint) : 'auto')
+prefs() // the theme is set before the first render
 
 // The system's prefers-reduced-motion: ui.css stops the CSS motion, script motion (diff.tsx, use-flip.ts) asks this.
 export const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches

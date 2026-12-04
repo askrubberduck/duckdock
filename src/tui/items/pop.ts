@@ -103,6 +103,7 @@ export type Pop = { up?: Pop } & (
         | 'env'
         | 'permissions'
         | 'statusline'
+        | 'prefs'
         | 'findings'
         | 'statuses'
         | 'views'
@@ -128,6 +129,7 @@ export type Pop = { up?: Pop } & (
       bl?: true // the board's list of views has the keys (tab), not its feed
       untag?: true // the board's prompt without its view's tag (x took it off)
       reply?: PostId
+      browsers?: { id: string; name: string }[] // /prefs: those installed here, looked for as it opens
       all?: true // the board of all projects (DD-239); host and project: the open one's, where a post goes by default
       only?: string // all projects' view of one project (its FeedScope key)
       to?: string // all projects': the project a post goes to (ctrl+p cycles); none: the open one

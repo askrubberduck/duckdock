@@ -152,6 +152,7 @@ export const KEYS: Binding[] = [
   { id: 'kits', ctx: G, keys: [], label: 'settings.page.kits', desc: 'tui.d.kits' }, // the kit library and the hosts' kits
   { id: 'env', ctx: G, keys: [], label: 'settings.page.env', desc: 'tui.d.env' }, // the hosts' variables and the vault
   { id: 'permissions', ctx: G, keys: [], label: 'settings.page.permissions', desc: 'tui.d.permissions' }, // the hosts' rules
+  { id: 'prefs', ctx: G, keys: [], label: 'settings.title', desc: 'prefs.cmd' }, // prefs.json: Settings › General's
   { id: 'statusline', ctx: G, keys: [], label: 'statusline.title', desc: 'statusline.cmd' }, // the chat's status line fields
   { id: 'archive', ctx: G, keys: [], label: 'settings.page.archive', desc: 'tui.d.archive' }, // the hosts' archive on this machine
   { id: 'fold', ctx: ['changes'], keys: ['return', 'space'], label: 'tui.k.fold', footer: true },
@@ -244,6 +245,7 @@ export const SLASH: Record<string, string> = {
   env: 'env',
   permissions: 'permissions',
   statusline: 'statusline',
+  prefs: 'prefs',
   views: 'views',
   top: 'top',
   search: 'search',

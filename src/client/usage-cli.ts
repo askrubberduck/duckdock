@@ -1,6 +1,7 @@
 // `duckdock usage`: the report of every host as a table (or JSON). Apart from usage.ts, which the app bundles:
 // its host connections are no browser code.
-import { langOf, setLang, t } from '../i18n/index.ts'
+import { setLang, t } from '../i18n/index.ts'
+import { tuiLang } from './prefs.ts'
 import { fetchReport, notes, table, type By } from './usage.ts'
 
 const day = (s: string, flag: string, plus = 0) => {
@@ -9,8 +10,7 @@ const day = (s: string, flag: string, plus = 0) => {
 }
 
 export async function main(argv: string[]) {
-  const env = process.env
-  setLang(langOf(env.DUCKDOCK_LANG || env.LC_ALL || env.LC_MESSAGES || env.LANG)) // as the TUI picks it
+  setLang(tuiLang())
   const a: Record<string, string> = {}
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]!

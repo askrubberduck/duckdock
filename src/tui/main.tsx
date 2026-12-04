@@ -16,13 +16,14 @@ import {
   TRACKERS,
   lastFile,
   dockToSend,
+  tuiLang,
 } from '../client/prefs.ts'
 import { openState } from '../client/state.ts'
 import { changed, subscribe, connect, notify, flushSeen } from '../client/store.ts'
 import { setTicketRepos } from '../client/ticket-links.ts'
 import { type Client } from '../client/types.ts'
 import { procStats } from '../hostd/proc.ts'
-import { t, setLang, langOf, tn } from '../i18n/index.ts'
+import { t, setLang, tn } from '../i18n/index.ts'
 import { panel } from '../serve/panel.ts'
 import { type Tickets, createTickets } from '../tickets.ts'
 import { App } from './app.tsx'
@@ -48,9 +49,8 @@ function logActivity(line: string) {
 }
 subscribe(() => take(pushActivity))
 
-// POSIX order: LC_ALL, then LC_MESSAGES, then LANG; DUCKDOCK_LANG overrides.
-const env = process.env
-setLang(langOf(env.DUCKDOCK_LANG || env.LC_ALL || env.LC_MESSAGES || env.LANG))
+setLang(tuiLang())
+watchLoadout(() => (setLang(tuiLang()), changed())) // a language picked in the app (or /prefs) applies here too
 let client: Client, tickets: Tickets
 if (process.env.DUCKDOCK_MOCK) {
   const mock = await import('../client/mock.ts')

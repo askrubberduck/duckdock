@@ -556,3 +556,19 @@ test('/kits: n opens the form of a chat that makes a kit; esc goes back, an empt
     prompt: expect.stringMatching(/^uv and ruff\n\n.*kit_list.*kit_save/),
   })
 })
+
+// /prefs: the app's Settings › General in the prefs file both share; enter writes a row's next value at once, and a
+// language picked applies to the TUI at once.
+test('/prefs: enter on Language and Tips writes prefs.json and the popup shows the new values', async () => {
+  const h = await appHarness({ prefs: { lang: 'en' } })
+  await h.until('the workspaces', (s) => s.includes('Request logging'))
+  await h.keys('C-k')
+  await h.type('/prefs')
+  await h.keys('Enter')
+  await h.until('the popup', (s) => /│› Language\s+English│/.test(s) && /Tips\s+on│/.test(s))
+  await h.keys('Enter')
+  await h.until('Russian, at once', (s) => s.includes('Настройки') && /│› Язык\s+Русский│/.test(s))
+  await h.keys('Down', 'Enter')
+  await h.until('tips off', (s) => /│› Советы\s+выкл│/.test(s))
+  expect(JSON.parse(readFileSync(join(PREFS_DIR, 'prefs.json'), 'utf8'))).toMatchObject({ lang: 'ru', tips: false })
+})

@@ -18,11 +18,11 @@ import {
   windowLabel,
   type Slot,
 } from '../client/models.ts'
-import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
+import type { BrowserProfile, Lab, Links, OpenLinks, PrefLang } from '../client/prefs.ts'
 import { loadModels, loadUsage, needStatus, peekModels, peekStatus, useDomainValue, useUp } from '../client/scope.ts'
 import { changed, notify, msg, notifyError } from '../client/store.ts'
 import type { Client, HostState, SelfUpdate } from '../client/types.ts'
-import { optionName, t } from '../i18n/index.ts'
+import { locale, optionName, t } from '../i18n/index.ts'
 import {
   AGENTS,
   type AgentKind,
@@ -34,6 +34,7 @@ import {
 } from '../protocol.ts'
 import { ALT, kbd, MAC } from './keys.ts'
 import { usePhone } from './phone.tsx'
+import { applyLang } from './prefs.ts'
 import { isRemote } from './tauri.ts'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
 import { Menu, PickList, Popover, Seg, type MenuItems, type PickItem } from './ui/menu.tsx'
@@ -52,9 +53,11 @@ export function setLoadout(l: Slot[]) {
   changed()
   save(shared)
 }
-// Settings › Links and the browser through the host, in the same file (serve sends them with the loadout, and
-// the browsers installed on its machine).
+// Settings › General's language, tips, links and browser through the host, in the same file (serve sends them with the
+// loadout, and the browsers installed on its machine).
 type LinksState = {
+  lang: PrefLang
+  tips: boolean // a tip under the working line
   openLinks: OpenLinks
   openGitLinks: OpenLinks
   hostBrowser?: string
@@ -70,6 +73,8 @@ type LinksState = {
   update?: SelfUpdate | null // a newer duckdock, serve's check
 }
 let links: LinksState = {
+  lang: 'auto',
+  tips: true,
   openLinks: 'ask',
   openGitLinks: 'ask',
   browserProfile: 'host',
@@ -90,20 +95,25 @@ export const groupSteps = () => links.groupSteps
 export const offHosts = () => links.off
 export function setLinks(v: Links) {
   links = { ...links, ...v }
+  applyLang(links.lang)
   changed()
   saveLinks(v)
 }
+// langSet: the language that the file's lang resolves to changed (serve --remote's push phrase follows it, pushLang).
 export function syncLoadout(
   client: Pick<Client, 'on'> & {
     setLoadout(l: Slot[]): Promise<unknown>
     setLinks?(v: Links): Promise<unknown>
   },
+  langSet?: () => unknown,
 ) {
   save = (l) => void client.setLoadout(l).catch((e) => notify(t('loadout.notSaved', { err: msg(e) })))
   saveLinks = (v) => void client.setLinks?.(v).catch((e) => notifyError(e))
   return client.on((u) => {
     if (u.type !== 'loadout') return
     links = {
+      lang: u.lang ?? 'auto',
+      tips: u.tips ?? true,
       openLinks: u.openLinks ?? 'ask',
       openGitLinks: u.openGitLinks ?? 'ask',
       hostBrowser: u.hostBrowser,
@@ -119,6 +129,9 @@ export function syncLoadout(
       update: u.update,
     }
     shared = u.loadout
+    const was = locale()
+    applyLang(links.lang)
+    if (locale() !== was) langSet?.()
     changed()
   })
 }

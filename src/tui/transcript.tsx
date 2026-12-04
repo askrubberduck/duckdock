@@ -85,7 +85,7 @@ import {
   planItem,
   verdictCall,
 } from '../client/transcript.ts'
-import { t, tn } from '../i18n/index.ts'
+import { locale, t, tn } from '../i18n/index.ts'
 import { type FactoryItem, type Session, type SessionEvent, type SessionId, type UserOrigin } from '../protocol.ts'
 import { LineQuestion, Verdict, Diff, Approval, QChip, ReviewCard } from './cards.tsx'
 import { cut, spinFrame, width as cols } from './keys.ts'
@@ -412,6 +412,7 @@ function GroupBody({
               flexShrink={0}
             >
               <Entry
+                lang={locale()}
                 i={preview.tool}
                 pending={false}
                 open={false}
@@ -434,6 +435,7 @@ function GroupBody({
               flexShrink={0}
             >
               <Entry
+                lang={locale()}
                 i={k}
                 pending={false}
                 open={opens?.get(openKey(k)) ?? !opens}
@@ -609,6 +611,7 @@ export const Entry = memo(
     refsOpen,
     planOpen,
   }: {
+    lang?: string // locale(): a language switch renders the entry again
     i: Shown
     pending: boolean
     open: boolean
@@ -657,6 +660,7 @@ export const Entry = memo(
       )
       const one = (k: Item) => (
         <Entry
+          lang={locale()}
           key={k.seq}
           i={k}
           pending={false}
@@ -1099,6 +1103,7 @@ export const Entry = memo(
               >
                 {kids.map((k) => (
                   <Entry
+                    lang={locale()}
                     key={k.seq}
                     i={k}
                     pending={false}
@@ -1807,7 +1812,8 @@ export const Entry = memo(
     && Bun.deepEquals(a.sub, b.sub) // a sub-agent's blocks being written
     && a.ctxOpen === b.ctxOpen
     && a.refsOpen === b.refsOpen
-    && a.planOpen === b.planOpen,
+    && a.planOpen === b.planOpen
+    && a.lang === b.lang,
 )
 
 // Under an entry, a line for each of its events with a part not shown (omittedIn); a click opens it (dump).

@@ -392,8 +392,29 @@ export const providerOut = (p: ProviderOut) => ({
 export const PROBE = '┆'
 export const fullTime = (ts: number) => fmt({ dateStyle: 'full', timeStyle: 'medium' }, ts)
 
-// The working line's tip: on unless the human turned it off (tips: false; the app's prefs, the TUI's prefs.json).
-export const tipsOn = (tips: unknown) => tips !== false
+// Settings › General's choices in prefs.json (prefs.ts reads them), and their words in the app and the TUI.
+// lang auto: the system's (the browser's, the TUI's locale env). openLinks: asked each time, the system browser, or
+// through the link's host. A browser profile through the host: one-time, per host, or one shared by every host.
+export type PrefLang = 'auto' | 'en' | 'ru'
+export const PREF_LANGS: PrefLang[] = ['auto', 'en', 'ru']
+export const langLabel = (l: PrefLang) =>
+  l === 'auto' ? t('settings.app.langAuto') : l === 'en' ? 'English' : 'Русский' // each in its own language
+export type OpenLinks = 'ask' | 'system' | 'host'
+export const OPEN_LINKS: OpenLinks[] = ['ask', 'system', 'host']
+const LINKS_KEY: Record<OpenLinks, MsgKey> = {
+  ask: 'settings.app.linksAsk',
+  system: 'settings.app.linksSystem',
+  host: 'settings.app.linksHost',
+}
+export const linksLabel = (v: OpenLinks) => t(LINKS_KEY[v])
+export type BrowserProfile = 'once' | 'host' | 'shared'
+export const BROWSER_PROFILES: BrowserProfile[] = ['once', 'host', 'shared']
+const PROFILE_KEY: Record<BrowserProfile, MsgKey> = {
+  once: 'settings.app.profileOnce',
+  host: 'settings.app.profileHost',
+  shared: 'settings.app.profileShared',
+}
+export const profileLabel = (v: BrowserProfile) => t(PROFILE_KEY[v])
 
 // Dollars as the app writes them: $2.32; a cost below a cent, <$0.01.
 export const usd = (x: number) => (x > 0 && x < 0.01 ? '<$0.01' : `$${x.toFixed(2)}`)

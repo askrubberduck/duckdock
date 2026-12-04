@@ -16,7 +16,7 @@ import type { ArchiveStatus } from '../protocol.ts'
 import type { Ask } from './hostlogin.ts'
 import type { StateMsg } from './journal.ts'
 import type { Slot } from './models.ts'
-import type { BrowserProfile, DockRead, Lab, OpenLinks } from './prefs.ts'
+import type { BrowserProfile, DockRead, Lab, OpenLinks, PrefLang } from './prefs.ts'
 
 // A refusal's text: an Error's message, else the value itself.
 export const msg = (e: unknown) => String((e as Error)?.message ?? e)
@@ -102,6 +102,8 @@ export type ClientUpdate =
   | {
       type: 'loadout'
       loadout?: Slot[]
+      lang?: PrefLang
+      tips?: boolean
       openLinks?: OpenLinks
       openGitLinks?: OpenLinks
       hostBrowser?: string
