@@ -690,8 +690,8 @@ test("settings.dock's repos: one origin's layer on every host's trusted copy, an
   for (const h of [a, b]) await h.call('settings.dock', { dock })
   // Untrusted: defaults < app < host < local, the repo layer held.
   const held = await a.call<SettingsView>('settings.get', { project: pa.id })
-  const base = { ...UNSET, plan: false, branchPrefix: 'app/', scripts: {} },
-    local = { ...UNSET, plan: true, branchPrefix: 'x/', scripts: { setup: 'make' } }
+  const base = { ...UNSET, plan: false, branchPrefix: 'app/', scripts: { runMode: 'concurrent' } },
+    local = { ...UNSET, plan: true, branchPrefix: 'x/', scripts: { setup: 'make', runMode: 'concurrent' } }
   expect(held).toMatchObject({
     repo: x,
     repoHeld: true,

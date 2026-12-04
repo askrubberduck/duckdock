@@ -64,6 +64,7 @@ import {
   planOn,
   type Inherited,
   type InheritedText,
+  RUN_MODE_DEFAULT,
 } from '../protocol.ts'
 import { REPO_ALLOW } from '../rules.ts'
 import {
@@ -446,7 +447,11 @@ export const underOf = (
     artifactDir: e.artifactDir ?? ARTIFACT_DIR,
     files: e.files,
     layout: e.layout,
-    scripts: { setup: e.scripts?.setup, teardown: e.scripts?.teardown, runMode: e.scripts?.runMode },
+    scripts: {
+      setup: e.scripts?.setup,
+      teardown: e.scripts?.teardown,
+      runMode: e.scripts?.runMode ?? RUN_MODE_DEFAULT,
+    },
   })
   return { repo: of(effective(host, null, undefined, app)), local: of(effective(host, project, undefined, app, repo)) }
 }

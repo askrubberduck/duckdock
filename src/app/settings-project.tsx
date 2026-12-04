@@ -30,6 +30,7 @@ import {
   repoKey,
   STYLES,
   DEFAULT_REMOTE,
+  RUN_MODE_DEFAULT,
 } from '../protocol.ts'
 import { lab } from './models.tsx'
 import { viewDraft, viewsNext, viewsBad, ViewsSec } from './settings-factory.tsx'
@@ -170,7 +171,7 @@ export function LocalForm({
   s: sv,
   host,
   toEnv,
-  effective,
+  effective: eff,
   under,
   layer,
   origin,
@@ -191,7 +192,7 @@ export function LocalForm({
   s: Save
   host: string
   toEnv: () => void
-  effective: unknown
+  effective: EffectiveSettings
   under: NonNullable<SettingsView['under']>
   layer: keyof NonNullable<SettingsView['under']> // the one this form edits
   origin: boolean // the copy has a repository: its local layer inherits from it
@@ -216,7 +217,6 @@ export function LocalForm({
     artifactDir: cur.artifactDir ?? '',
     files: (cur.files ?? []).join('\n'),
   })
-  const eff = effective as EffectiveSettings
   const [layout, setLayout] = useState<'' | ProjectLayout>(cur.layout ?? '')
   // undefined: this layer leaves it to the layers under it
   const [own, setOwn] = useState<Partial<Inherited>>({
@@ -311,8 +311,14 @@ export function LocalForm({
   const u = under[layer],
     // what an empty text field gives: a layer's over this one as it applies, else the one's under it
     below = (k: string): typeof u =>
-      layer === 'repo' && ['file', 'local'].includes(from?.[k] ?? '') ? { ...u, ...eff } : u,
-    inheritedMode = u.scripts.runMode ?? 'concurrent'
+      layer === 'repo' && ['file', 'local'].includes(from?.[k] ?? '')
+        ? {
+            ...u,
+            ...eff,
+            scripts: eff.scripts ? { ...eff.scripts, runMode: eff.scripts.runMode ?? u.scripts.runMode } : u.scripts,
+          }
+        : u,
+    inheritedMode = u.scripts.runMode
   const over = <K extends keyof Inherited>(
     id: string,
     k: K,
@@ -519,7 +525,7 @@ export function LocalForm({
                 value={f.runMode || inheritedMode}
                 onChange={(m) => s('runMode')(m === inheritedMode ? '' : m)}
                 options={[
-                  { value: 'concurrent', label: t('settings.project.runModeDefault') },
+                  { value: RUN_MODE_DEFAULT, label: t('settings.project.runModeDefault') },
                   { value: 'nonconcurrent', label: t('settings.project.nonconcurrent') },
                 ]}
               />
@@ -766,7 +772,7 @@ export function LocalForm({
               <b>{t('settings.project.effective')}</b>{' '}
               <span className="dim small">{t('settings.project.effectiveNote')}</span>
             </summary>
-            <pre className="log">{JSON.stringify(effective, null, 2)}</pre>
+            <pre className="log">{JSON.stringify(eff, null, 2)}</pre>
           </details>
         </>
       )}

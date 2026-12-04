@@ -2781,8 +2781,9 @@ export type Inherited = Required<
 // The text fields' inherited values, their placeholders on the project page; never the env.
 export type InheritedText = Pick<EffectiveSettings, 'branchPrefix' | 'baseBranch' | 'files' | 'layout'> & {
   artifactDir: string
-  scripts: Pick<NonNullable<ProjectSettings['scripts']>, 'setup' | 'teardown' | 'runMode'>
+  scripts: Pick<NonNullable<ProjectSettings['scripts']>, 'setup' | 'teardown'> & { runMode: string }
 }
+export const RUN_MODE_DEFAULT = 'concurrent' // scripts.runMode unset; the other value is 'nonconcurrent'
 export type SettingsSource = 'duckdock' | 'conductor' | 'conductor.json' | null
 export type SettingsLayer = 'app' | 'host' | 'repo' | 'file' | 'local'
 // The project file is repo content. Its env, prompt, files and scripts apply only while "trusted":
