@@ -41,7 +41,7 @@ test('models of two hosts: merged, filtered, the gaps named, a slot pale on no s
   expect(rows()).toEqual([`shared${t('accounts.scope')}`, 'farserver-1'])
   expect(slot().className).toBe('slot')
   expect(slot().title).toBe('server-1')
-  const btn = s.find((e) => e.props['aria-label'] === t('loadout.setupOn', { agent: 'claude', host: 'local' }))[0]!
+  const btn = s.find((e) => e.props['aria-label'] === t('loadout.setupOn', { agent: 'Claude Code', host: 'local' }))[0]!
   btn.props.onClick()
   expect(setup).toEqual([['claude', 'local']])
   await act(async () => s.find((e) => e.props.name === 'models-host')[0]!.props.onChange('local'))

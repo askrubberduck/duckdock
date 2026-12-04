@@ -1,6 +1,6 @@
 import { artName } from '../client/artifacts.ts'
 import type { ChangedFile } from '../client/changes.ts'
-import { hostLook, prState, syncState, TRUST_LOOK, usd } from '../client/look.ts'
+import { AGENT_NAME, hostLook, prState, syncState, TRUST_LOOK, usd } from '../client/look.ts'
 import { portWho } from '../client/ports.ts'
 import { holderOf, prOf, stackOf } from '../client/prs.ts'
 import { peekPrs, usePorts } from '../client/scope.ts'
@@ -930,7 +930,7 @@ export function WsInfo({
             {'  '}
             <span fg={fg}>{g}</span> {s.id} {s.title}{' '}
             <span fg={C.dim}>
-              {s.agent}
+              {AGENT_NAME[s.agent]}
               {cost ? ` · ${usd(cost)}` : ''}
             </span>
           </text>

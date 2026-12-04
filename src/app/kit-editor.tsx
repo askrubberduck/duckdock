@@ -31,6 +31,7 @@ import {
   toggleMarketSkill,
   togglePlugin,
 } from '../client/kit-edit.ts'
+import { AGENT_NAME } from '../client/look.ts'
 import {
   dropped,
   inScript,
@@ -261,7 +262,7 @@ export function KitEditor(p: KitEditorProps) {
                 checked={d.agents.includes(g)}
                 onChange={() => set((x) => toggleAgent(x, g))}
               />
-              <span>{g}</span>
+              <span>{AGENT_NAME[g]}</span>
             </label>
           ))}
         </span>
@@ -602,7 +603,7 @@ function PlugSec({
         name={
           <>
             {m.name}
-            <span className="dim small mono trunc">{m.source ?? t('ke.mp.withAgent', { agent: a })}</span>
+            <span className="dim small mono trunc">{m.source ?? t('ke.mp.withAgent', { agent: AGENT_NAME[a] })}</span>
             {mk.added(m.name) && <span className="badge ok">{t('ke.mp.added')}</span>}
           </>
         }
@@ -669,9 +670,9 @@ function PlugSec({
           onChange={setAg}
           options={KIT_AGENTS.map((g) => ({
             value: g,
-            label: agentPicks(d, g) ? `${g} · ${agentPicks(d, g)}` : g,
+            label: agentPicks(d, g) ? `${AGENT_NAME[g]} · ${agentPicks(d, g)}` : AGENT_NAME[g],
             disabled: !d.agents.includes(g),
-            ...(!d.agents.includes(g) && { title: t('ke.notFor', { agent: g }) }),
+            ...(!d.agents.includes(g) && { title: t('ke.notFor', { agent: AGENT_NAME[g] }) }),
           }))}
         />
         <span className="grow" />

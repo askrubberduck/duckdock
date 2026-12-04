@@ -142,7 +142,7 @@ test('the head: key · kind → state · pips, why it exists; its facts a row ea
   expect(h.kv.map((r) => r.label)).toEqual(Object.values(K))
   const v = (k: keyof typeof K) => h.kv.find((r) => r.label === K[k])!
   expect([v('agent').text, v('agent').agent, v('inspector').agent]).toEqual(['sonnet', 'claude', 'codex'])
-  expect(v('reviewer').text).toBe(t('factory.insp.pool', { pool: 'codex' })) // the off one left out
+  expect(v('reviewer').text).toBe(t('factory.insp.pool', { pool: 'Codex' })) // the off one left out
   expect(v('blockedBy')).toMatchObject({ text: `ENG-2 ${t('factory.insp.isOpen')}`, tone: 'err' })
   expect(v('acceptor').text).toBe(`${t('factory.human')} · https://github.com/o/r/pull/41 · a81f3c9e5d2b`)
   // a bare one: no builder, inspector, pool, blockers or release

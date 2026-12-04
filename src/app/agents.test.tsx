@@ -252,13 +252,13 @@ test('codex sign-in: only the way its config allows, with the reason', async () 
     cli: true,
     api: false,
     advKey: false,
-    note: `${t('agents.policy.login', { agent: 'codex' })} ${t('agents.policy.workspace', { agent: 'codex', ws: 'ws-example' })}`,
+    note: `${t('agents.policy.login', { agent: 'Codex' })} ${t('agents.policy.workspace', { agent: 'Codex', ws: 'ws-example' })}`,
   })
   expect(await shown(apiOnly)).toEqual({
     cli: false,
     api: true,
     advKey: true,
-    note: t('agents.policy.key', { agent: 'codex' }),
+    note: t('agents.policy.key', { agent: 'Codex' }),
   })
 })
 

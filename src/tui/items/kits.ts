@@ -15,6 +15,7 @@ import {
 } from '../../client/kit-look.ts'
 import type { Seen } from '../../client/kit-reads.ts'
 import type { Stuck } from '../../client/kit-sync.ts'
+import { AGENT_NAME } from '../../client/look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { HostKit, KitConflict, KitReview, LibraryKit, Result } from '../../protocol.ts'
@@ -126,7 +127,11 @@ export function kitsItems({ source, lib, moves, have, hosts }: KitsModel, a: Kit
           ...split.open.flatMap((x): Cell[][] => {
             const l = kitToolLook(x)
             return [
-              [[`    ${h.name} ${x.agent ? `${x.agent} ` : ''}${x.name} `, C.dim], [l.word, C[l.role]], ...since(l)],
+              [
+                [`    ${h.name} ${x.agent ? `${AGENT_NAME[x.agent]} ` : ''}${x.name} `, C.dim],
+                [l.word, C[l.role]],
+                ...since(l),
+              ],
               ...(x.state === 'failed' && x.why ? [[[`      ${x.why}`, C.err] as Cell]] : []),
             ]
           }),

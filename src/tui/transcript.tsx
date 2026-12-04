@@ -14,6 +14,7 @@ import { boardRuns, fromOf, quoteOf, who } from '../client/board.ts'
 import { useElapsed } from '../client/clock.ts'
 import { sentRefs } from '../client/complete.ts'
 import {
+  AGENT_NAME,
   ctxSize,
   FROM_LOOK,
   fmtTime,
@@ -1280,7 +1281,7 @@ export const Entry = memo(
             marginTop={1}
             flexShrink={0}
           >
-            {e.native && <text fg={C.dim}>{t('fork.native', { agent: e.native })}</text>}
+            {e.native && <text fg={C.dim}>{t('fork.native', { agent: AGENT_NAME[e.native] })}</text>}
             {parts
               // the context a fork's first message took to its agent, then its tags' snapshots: a line each a click
               // opens
@@ -1615,7 +1616,7 @@ export const Entry = memo(
             fg={C.dim}
             marginTop={1}
           >
-            ↪ {t('handoff.to', { title: chatNear(e.session, e.to)?.title || e.to, agent: e.agent })}
+            ↪ {t('handoff.to', { title: chatNear(e.session, e.to)?.title || e.to, agent: AGENT_NAME[e.agent] })}
           </text>
         )
       case 'branch_switch':

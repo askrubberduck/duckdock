@@ -2,7 +2,7 @@
 // The bounds of a chat's subchats (SpawnSettings): all hosts', a host's and a project's, each key over the layers under it.
 import type { ReactNode } from 'react'
 
-import { configOf, slotOf } from '../client/models.ts'
+import { configName, configOf, slotOf } from '../client/models.ts'
 import { SPAWN_MODES, spawnPatch, spawnWord, type SpawnKey } from '../client/spawn.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -116,7 +116,7 @@ export function SpawnSec({
               )}
               <IconButton
                 icon="x"
-                label={`${t('factorySettings.pool.remove')}: ${configText(c)}`}
+                label={`${t('factorySettings.pool.remove')}: ${configName(c)}`}
                 onClick={() =>
                   void put(
                     'agents',

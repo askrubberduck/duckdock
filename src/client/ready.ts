@@ -3,6 +3,8 @@ import { kindName, t } from '../i18n/index.ts'
 // or what to fix in the ticket (open blockers: what it waits for, nothing to fix), the gate's judgment, the prompt's
 // parts (the factory's and the ticket's), and the line's settings as tags.
 import type { FactoryFact, FactoryJudgment, FactoryReady, FactoryReadyRow, FactoryState } from '../protocol.ts'
+import { AGENT_NAME } from './look.ts'
+import { configName } from './models.ts'
 
 export function factText(f: FactoryFact): { label: string; text: string } {
   if (f.id === 'tracker' || f.id === 'factory') return { label: t(`factory.ready.${f.id}`), text: f.detail }
@@ -100,11 +102,11 @@ export function lineTags(r: FactoryReady, where: string): { text: string; warn?:
     {
       text: l.route
         ? t('factory.ready.router')
-        : t('factory.ready.builder', { agent: [l.agent, l.model].filter(Boolean).join(' ') }),
+        : t('factory.ready.builder', { agent: [AGENT_NAME[l.agent], l.model].filter(Boolean).join(' ') }),
     },
     {
       text: l.reviewers.length
-        ? t('factory.ready.reviewers', { agents: l.reviewers.join(', ') })
+        ? t('factory.ready.reviewers', { agents: l.reviewers.map(configName).join(', ') })
         : t('factory.ready.noReviewer'),
     },
     { text: t('factory.ready.limits', { turns: l.maxTurns, usd: l.maxUsd }) },

@@ -3,6 +3,7 @@ import { useRef } from 'react'
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { startHandoff } from '../../client/handoff.ts'
 import { kitProjects, kitSourceName, startKitChat } from '../../client/kit-chat.ts'
+import { AGENT_NAME } from '../../client/look.ts'
 import { unavailable } from '../../client/models.ts'
 import { loadStatus, peekModels, peekStatus } from '../../client/scope.ts'
 import { newChat, notify, select, key, startChat } from '../../client/store.ts'
@@ -56,7 +57,7 @@ export function useForm(m: FormModel) {
   }
   function formFields(m: FormPop): Field[] {
     const host = { key: 'host', label: t('common.host'), choices: connectedHosts() }
-    const agent = { key: 'agent', label: t('common.agent'), choices: [...AGENTS] }
+    const agent = { key: 'agent', label: t('common.agent'), choices: [...AGENTS], names: AGENT_NAME }
     const permission = {
       key: 'permission',
       label: t('common.permission'),
@@ -81,7 +82,7 @@ export function useForm(m: FormModel) {
     const model = {
       key: 'model',
       label: t('models.model'),
-      shown: `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}`,
+      shown: `${AGENT_NAME[tg.slot.agent]} · ${slotLabel(tg.host, tg.slot, tg.project)}`,
     }
     // The first message: multi-line, with the composer's keys and slash menu.
     const prompt = {

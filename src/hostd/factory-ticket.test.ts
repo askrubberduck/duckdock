@@ -340,7 +340,7 @@ describe('the readiness card', () => {
       epic: false,
       line: {
         agent: 'claude',
-        reviewers: ['codex', 'claude'],
+        reviewers: [{ agent: 'codex' }, { agent: 'claude' }],
         maxTurns: 30,
         maxUsd: 10,
         wip: 1,

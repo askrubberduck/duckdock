@@ -1,7 +1,8 @@
 // The bounds of a chat's subchats (SpawnSettings) as the app's and the TUI's settings show them, layer over layer.
 import { t } from '../i18n/index.ts'
-import { configText, MAX_STARTS } from '../protocol.ts'
+import { MAX_STARTS } from '../protocol.ts'
 import type { SpawnSettings } from '../settings-schema.ts'
+import { configName } from './models.ts'
 
 export const SPAWN_MODES = ['off', 'ask', 'on'] as const
 export type SpawnKey = keyof SpawnSettings
@@ -19,7 +20,7 @@ export const spawnWord = (k: SpawnKey, s: SpawnSettings): string =>
     ? t(`spawn.mode.${s.mode ?? 'on'}`)
     : k === 'agents'
       ? s.agents?.length
-        ? s.agents.map(configText).join(', ')
+        ? s.agents.map(configName).join(', ')
         : t('spawn.agentsAll')
       : k === 'write'
         ? t(s.write ? 'tui.on' : 'tui.off')

@@ -7,6 +7,7 @@ import { artName } from '../client/artifacts.ts'
 import { type BoardSay, fromOf, quoteOf, who } from '../client/board.ts'
 import { sentRefs } from '../client/complete.ts'
 import {
+  AGENT_NAME,
   ctxSize,
   FINDING_GLYPH,
   FROM_LOOK,
@@ -915,7 +916,7 @@ function ReviewCard({ v, link }: { v: Review; link?: Link }) {
   return (
     <div className={`review-card${last.pass === false ? ' bad' : last.pass ? ' ok' : ''}`}>
       <div className="review-head">
-        <b>{verdictOf(last)}</b> · {t('review.by', { agent: last.agent })}
+        <b>{verdictOf(last)}</b> · {t('review.by', { agent: AGENT_NAME[last.agent] })}
         {l?.open && (
           <>
             {' '}
@@ -1282,7 +1283,9 @@ function ItemBody({
       )
       // a mirror's own words: the human's after the plan (a copy's send), as a bubble below it
       const said = mirror ? (i.plan?.comment ?? '') : i.e.text
-      const line = i.e.native && <div className="handoff-row dim small">{t('fork.native', { agent: i.e.native })}</div>
+      const line = i.e.native && (
+        <div className="handoff-row dim small">{t('fork.native', { agent: AGENT_NAME[i.e.native] })}</div>
+      )
       const parts = i.e.context ? ctxParts(i.e.context) : undefined
       const card = (line || i.e.context || mirror) && (
         <>
@@ -1398,7 +1401,7 @@ function ItemBody({
               ? i.e.fromHost
                 ? t('fork.fromHost', { title: i.e.title ?? '', host: i.e.fromHost })
                 : t('fork.from', { title: l.title })
-              : t('handoff.to', { title: l.title, agent: i.e.agent })
+              : t('handoff.to', { title: l.title, agent: AGENT_NAME[i.e.agent] })
           }
           open={l.open}
         />

@@ -177,7 +177,7 @@ test('an out provider: its cell CLAUDE OUT, its next probe the tip; a click brin
   try {
     const cell = () => m.find((e) => e.props['data-cell'] === 'out')
     expect(label(cell()!)).toBe('CLAUDE OUT')
-    expect(cell()!.props.title).toContain('claude me@x.io out · next probe')
+    expect(cell()!.props.title).toContain('Claude Code me@x.io out · next probe')
     await act(async () => cell()!.props.onClick())
     await m.settle()
     expect(cell()).toBeUndefined()

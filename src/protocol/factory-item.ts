@@ -1,6 +1,6 @@
 // A factory item as hostd puts it on the wire, its counts, metrics, reviews, logs and events. Free of zod and node imports: the app bundles it.
 import type { AskOption, ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
-import type { FactoryAcceptor } from '../settings-schema.ts'
+import type { AgentConfig, FactoryAcceptor } from '../settings-schema.ts'
 import { wilson } from '../stats.ts'
 import type { AgentKind } from './base.ts'
 import type { ViewState } from './board.ts'
@@ -366,7 +366,7 @@ export interface FactoryReady {
     agent: AgentKind
     model: string | null
     route: boolean
-    reviewers: string[] // each "agent" or "agent model"
+    reviewers: AgentConfig[]
     maxTurns: number
     maxUsd: number
     wip: number

@@ -192,8 +192,9 @@ export const reviewerOrder = (c: Pick<FactorySettings, 'tasks'> | null | undefin
 // An agent's config (a line's, a bound's) as words: "claude opus high fast".
 export const configText = (c: Omit<AgentConfig, 'agent'> & { agent: string }) =>
   [c.agent, c.model, c.effort, c.fast && 'fast'].filter(Boolean).join(' ')
-export const reviewerNames = (c: Pick<FactorySettings, 'tasks'> | null | undefined, builder: AgentKind) =>
-  reviewerOrder(c, builder).map(configText)
+// The reviewers' pool as configs, in reviewerOrder's order (FactoryReady.line.reviewers).
+export const reviewerPool = (c: Pick<FactorySettings, 'tasks'> | null | undefined, builder: AgentKind): AgentConfig[] =>
+  reviewerOrder(c, builder).map(({ off: _, ...e }) => e)
 // A project's classes: FACTORY_CLASSES under its own (FactorySettings.classes), key by key, in that order (a raise
 // goes up it); hostd's limits and both clients' choices.
 export const factoryClasses = (c?: Pick<FactorySettings, 'classes'> | null) => {

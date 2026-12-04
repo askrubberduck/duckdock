@@ -2,7 +2,7 @@
 // The matrix (Labs): what a subchat that a chat starts by a task name runs. All hosts', a host's and a project's.
 import { useState } from 'react'
 
-import { configOf, slotOf } from '../client/models.ts'
+import { configName, configOf, slotOf } from '../client/models.ts'
 import { taskName, taskPatch, tasksUnder, type Tasks } from '../client/tasks.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -104,7 +104,7 @@ export function TasksSec({
                           {menu(c, (x) => void put(k, { models: models.map((y, j) => (j === i ? x : y)) }), label)}
                           <IconButton
                             icon="x"
-                            label={`${t('factorySettings.pool.remove')}: ${configText(c)}`}
+                            label={`${t('factorySettings.pool.remove')}: ${configName(c)}`}
                             onClick={() => void put(k, { models: models.filter((_, j) => j !== i) })}
                           />
                         </span>

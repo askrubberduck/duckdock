@@ -1,5 +1,5 @@
 import type { InspectRow, InspectSection } from '../../client/inspect.ts'
-import { CRITERION_LOOK, fmtTime } from '../../client/look.ts'
+import { AGENT_NAME, CRITERION_LOOK, fmtTime } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { cut, width } from '../keys.ts'
 import { C } from '../views.tsx'
@@ -21,8 +21,8 @@ export function inspectLines(x: InspectSection[], w: number, head: InspectHead =
     return [
       ...(r.mark ? [[`${r.mark} `, fg(r)] satisfies Cell] : []),
       ...(r.label ? [[`${r.label} `, C.dim] satisfies Cell] : []),
-      [cut(r.text, Math.max(4, room - width(lead) - (r.agent ? width(r.agent) + 1 : 0))), fg(r)],
-      ...(r.agent ? [[` ${r.agent}`, C[`agent-${r.agent}`]] satisfies Cell] : []),
+      [cut(r.text, Math.max(4, room - width(lead) - (r.agent ? width(AGENT_NAME[r.agent]) + 1 : 0))), fg(r)],
+      ...(r.agent ? [[` ${AGENT_NAME[r.agent]}`, C[`agent-${r.agent}`]] satisfies Cell] : []),
     ]
   }
   const room = Math.max(8, w - LW)
@@ -89,7 +89,7 @@ export function inspectLines(x: InspectSection[], w: number, head: InspectHead =
           : s.id === 'reviewer'
             ? rows.map((r): Cell[] => [
                 [`→ ${t('factory.insp.inspector')} `, C.dim],
-                ...(r.agent ? [[r.agent, C[`agent-${r.agent}`]] satisfies Cell] : []),
+                ...(r.agent ? [[AGENT_NAME[r.agent], C[`agent-${r.agent}`]] satisfies Cell] : []),
                 [` ${t('factory.insp.readOnly')}`, C.faint],
                 ...(r.text ? [[`  ${r.text}`, fg(r)] satisfies Cell] : []),
               ])

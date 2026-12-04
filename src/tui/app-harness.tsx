@@ -246,7 +246,7 @@ export async function appHarness(
 export async function fresh(o?: Parameters<typeof appHarness>[0]) {
   const h = await appHarness(o)
   await h.until("the other chat's approval", (s) =>
-    s.includes('clean build dir: Claude wants to run: rm -rf build — M-! answers it'),
+    s.includes('clean build dir: Claude Code wants to run: rm -rf build — M-! answers it'),
   )
   return h
 }

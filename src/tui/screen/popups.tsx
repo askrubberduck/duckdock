@@ -4,6 +4,7 @@ import { type ReactNode } from 'react'
 import { canSteerQueued } from '../../agents.ts'
 import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
 import { installOf, logText } from '../../client/installs.ts'
+import { AGENT_NAME } from '../../client/look.ts'
 import { GROUP } from '../../client/running.ts'
 import { todoCount } from '../../client/steps.ts'
 import { lastLines } from '../../client/store.ts'
@@ -136,7 +137,7 @@ export function popupView(m: PopupViewModel) {
     return p.kind === 'help'
       ? t('tui.helpTitle', { panel: ctx === 'chats' ? t('tui.chatView') : t(`tui.p.${ctx}`) })
       : p.kind === 'models'
-        ? `${t('models.model')} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ''}`
+        ? `${t('models.model')} · ${tg ? `${AGENT_NAME[tg.slot.agent]} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ''}`
         : p.kind === 'add'
           ? `${t('modal.addProject')} · ${ADD_MODES.map((x) => (x === (p.mode ?? 'folder') ? `[${t(`tui.add.mode.${x}`)}]` : t(`tui.add.mode.${x}`))).join(' ')}`
           : p.kind === 'palette'
@@ -146,7 +147,7 @@ export function popupView(m: PopupViewModel) {
               : p.kind === 'host'
                 ? t('tui.hostTitle', { host: p.host! })
                 : p.kind === 'usage' && cur
-                  ? t('tui.usageTitle', { agent: cur.session.agent, host: cur.host.name })
+                  ? t('tui.usageTitle', { agent: AGENT_NAME[cur.session.agent], host: cur.host.name })
                   : p.kind === 'findings'
                     ? t('review.findingsTitle')
                     : p.kind === 'todos'

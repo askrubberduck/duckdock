@@ -1,4 +1,5 @@
 import { accountsOf, billingParts, billingText, setCharge, tierText, ymd } from '../../client/accounts.ts'
+import { AGENT_NAME } from '../../client/look.ts'
 import { spentText } from '../../client/models.ts'
 import { loadUsage } from '../../client/scope.ts'
 import type { Client, HostState } from '../../client/types.ts'
@@ -99,7 +100,7 @@ export function accountsItems(
                   const own = hs.agents?.[agent]?.limitMode
                   const resolved = t(`usageLimit.mode.${limitModeOf({ limitMode: limits.dock }, hs, agent)}`)
                   return {
-                    left: `  ${agent} · ${name}`,
+                    left: `  ${AGENT_NAME[agent]} · ${name}`,
                     right: own ? resolved : `${t('settings.asAllHosts')} · ${resolved}`,
                     keep: true,
                     run: () =>

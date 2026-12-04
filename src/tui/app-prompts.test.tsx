@@ -49,7 +49,7 @@ test('! answers the approval on the notice line without opening its chat, then g
   const s = await h.until(
     'the approval on the notice line',
     (s) =>
-      s.includes(' ! clean build dir · Claude wants to run: rm -rf build')
+      s.includes(' ! clean build dir · Claude Code wants to run: rm -rf build')
       && s.includes('y allow  n deny  s deny and stop  a always…  N never (this session)'),
   )
   expect(s).toMatch(/ 1 \S? ?add request logging │/) // the chat on screen stays
@@ -297,7 +297,7 @@ test("a on the notice line asks which Always, as the chat's prompt; 1 grants the
   const h = await fresh()
   await h.keys('Tab', '!')
   await h.until('the approval on the notice line', (s) =>
-    s.includes(' ! clean build dir · Claude wants to run: rm -rf build'),
+    s.includes(' ! clean build dir · Claude Code wants to run: rm -rf build'),
   )
   h.later(400)
   await h.keys('a')
@@ -381,7 +381,7 @@ test('stray input answers nothing: a bare enter, a paste, a held key, slow typin
         await h.burst('\ry')
         await h.until('the other chat open', (s) => / 1 \S? ?add request logging │/.test(s))
         h.later(1000)
-        expect(await h.settled()).toContain('clean build dir: Claude wants to run: rm -rf build — M-! answers it') // still waiting
+        expect(await h.settled()).toContain('clean build dir: Claude Code wants to run: rm -rf build — M-! answers it') // still waiting
         expect(approvals(h)).toEqual([])
       },
       true,
@@ -391,7 +391,7 @@ test('stray input answers nothing: a bare enter, a paste, a held key, slow typin
       async (h) => {
         await h.burst('\t\ty')
         // Still waiting: its prompt (the y typed into the composer brings it back) or, from a list, the ask line.
-        expect(await h.settled()).toMatch(/1 yes|clean build dir: Claude wants to run: rm -rf build/)
+        expect(await h.settled()).toMatch(/1 yes|clean build dir: Claude Code wants to run: rm -rf build/)
         expect(approvals(h)).toEqual([])
       },
       true,
@@ -421,10 +421,10 @@ test('! ignores a held y on the notice line; a lone y after the pause answers', 
   const h = await fresh()
   await h.keys('Tab', '!')
   await h.until('the approval on the notice line', (s) =>
-    s.includes(' ! clean build dir · Claude wants to run: rm -rf build'),
+    s.includes(' ! clean build dir · Claude Code wants to run: rm -rf build'),
   )
   for (let i = 0; i < 20; i++) (h.later(50), await h.keys('y')) // ~1 s of y, back to back
-  expect(await h.frame()).toContain(' ! clean build dir · Claude wants to run: rm -rf build')
+  expect(await h.frame()).toContain(' ! clean build dir · Claude Code wants to run: rm -rf build')
   expect(approvals(h)).toEqual([])
   h.later(400)
   await h.keys('y')
@@ -438,7 +438,7 @@ test("duckdock's own commands in the / menu run from the composer", async () => 
   await h.keys('BSpace', 'BSpace')
   await h.type('usage')
   await h.keys('Enter')
-  await h.until('the usage popup', (s) => s.includes('usage · claude · local'))
+  await h.until('the usage popup', (s) => s.includes('usage · Claude Code · local'))
   await h.keys('Escape')
   expect(await h.until('the composer empty again', (s) => s.includes('› message (enter to send)'))).not.toContain(
     '❯ /usage',

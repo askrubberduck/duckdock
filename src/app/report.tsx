@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { ymd } from '../client/accounts.ts'
-import { usd } from '../client/look.ts'
+import { AGENT_NAME, TYPESAFE_NAME, usd } from '../client/look.ts'
 import { msg } from '../client/store.ts'
 import {
   accountKey,
@@ -176,7 +176,7 @@ export function Report({
       && (!f.host || r.host === f.host)
       && (!f.state || r.state === f.state),
   )
-  const uniq = (xs: string[]) => [...new Set(xs)].sort()
+  const uniq = <T extends string>(xs: T[]) => [...new Set(xs)].sort()
   const sum = totals(rows)
   const stale = !!m && got !== asked // the old range's numbers stay, dimmed, until the new one comes
 
@@ -350,9 +350,11 @@ export function Report({
             {uniq((m?.accounts ?? []).map((a) => a.agent)).map((ag) => (
               <optgroup
                 key={ag}
-                label={ag}
+                label={ag === 'typesafe' ? TYPESAFE_NAME : AGENT_NAME[ag]}
               >
-                <option value={ag}>{t('report.allOf', { agent: ag })}</option>
+                <option value={ag}>
+                  {t('report.allOf', { agent: ag === 'typesafe' ? TYPESAFE_NAME : AGENT_NAME[ag] })}
+                </option>
                 {m!.accounts
                   .filter((a) => a.agent === ag)
                   .map((a) => (

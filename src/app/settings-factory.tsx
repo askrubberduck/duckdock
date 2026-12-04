@@ -2,6 +2,7 @@
 // Settings › a project's Views section: the project's views, as drafts.
 import { useState, type ReactNode } from 'react'
 
+import { AGENT_NAME } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, ViewSettings } from '../protocol.ts'
 import { Sec, Field } from './settings-kit.tsx'
@@ -216,7 +217,7 @@ export function ViewsSec({
               name="view-agent"
               value={v.agent || 'claude'}
               onChange={(agent) => edit({ agent })}
-              options={(['claude', 'codex'] as const).map((a) => ({ value: a, label: a }))}
+              options={(['claude', 'codex'] as const).map((a) => ({ value: a, label: AGENT_NAME[a] }))}
             />
           </div>
           <Field

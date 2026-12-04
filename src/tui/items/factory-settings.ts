@@ -28,8 +28,8 @@ import {
   type FacKey,
   type From,
 } from '../../client/factory-keys.ts'
-import { fmtTime } from '../../client/look.ts'
-import { configOf, nextEffort, slotOf, type Slot } from '../../client/models.ts'
+import { AGENT_NAME, fmtTime } from '../../client/look.ts'
+import { configName, configOf, nextEffort, slotOf, type Slot } from '../../client/models.ts'
 import { lacking } from '../../client/rules-edit.ts'
 import { modelsOf } from '../../client/scope.ts'
 import { dockWaits } from '../../client/store.ts'
@@ -45,7 +45,6 @@ import {
   type ProviderOut,
   type LineModel,
   type LineTask,
-  configText,
   isKind,
   type SettingsView,
   editableIn,
@@ -325,7 +324,7 @@ export function factorySettingsItems(
       // a host's out providers: not the app layer's
       ...(app || k === 'code' ? [] : providers).map((x): Item => ({
         id: `provider/${x.key}`,
-        left: `${x.agent} ${x.label ?? x.account} · ${t('factorySettings.pool.out', { time: fmtTime(x.until) })}`,
+        left: `${AGENT_NAME[x.agent]} ${x.label ?? x.account} · ${t('factorySettings.pool.out', { time: fmtTime(x.until) })}`,
         right: t('factory.providerResume'),
         fg: C.warn,
         keep: true,
@@ -335,7 +334,7 @@ export function factorySettingsItems(
       ...list.map((e, i): Item => ({
         id: `${k}/${i}`,
         glyph: ['●', LAYER[poolFrom]],
-        left: `${i + 1}. ${configText(e)}`,
+        left: `${i + 1}. ${configName(e)}`,
         right: [
           t(e.off ? 'factorySettings.pool.off' : 'factorySettings.pool.on'),
           poolFrom === 'default' && pool.row ? t('task.title') : from(poolFrom),
@@ -346,7 +345,7 @@ export function factorySettingsItems(
         fg: e.off ? C.dim : undefined,
         shift: (d) => run(putPool(moved(list, i, d))),
         run: () =>
-          choose(`${i + 1}. ${configText(e)}`, [
+          choose(`${i + 1}. ${configName(e)}`, [
             [
               'o',
               t(e.off ? 'factorySettings.pool.on' : 'factorySettings.pool.off'),
@@ -359,7 +358,7 @@ export function factorySettingsItems(
               'm',
               t('factorySettings.pool.model'),
               () =>
-                pickModel(`${i + 1}. ${configText(e)}`, {
+                pickModel(`${i + 1}. ${configName(e)}`, {
                   agents: AGENTS,
                   cur: e,
                   set: (c) => putPool(list.map((x, j) => (j === i ? { ...c, ...(e.off && { off: true }) } : x))),
@@ -715,18 +714,24 @@ export function modelPickItems(
     ...(p.slots ?? [])
       .filter((s) => p.agents.includes(s.agent))
       .map((s) =>
-        row(configOf(s), `★ ${s.agent} · ${[s.model, s.effort, s.fast && 'fast'].filter(Boolean).join(' ')}`),
+        row(
+          configOf(s),
+          `★ ${AGENT_NAME[s.agent]} · ${[s.model, s.effort, s.fast && 'fast'].filter(Boolean).join(' ')}`,
+        ),
       ),
     ...p.agents.flatMap((a) => {
       const models = modelsOf(call, host, a, project)
       return [
-        row({ agent: a }, `${a} · ${t('common.default')}`),
+        row({ agent: a }, `${AGENT_NAME[a]} · ${t('common.default')}`),
         ...models.map((m) => ({
-          ...row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, `${a} · ${m.name}`),
+          ...row(
+            { agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) },
+            `${AGENT_NAME[a]} · ${m.name}`,
+          ),
           right: [now?.agent === a && now.model === m.id && '✓', m.name !== m.id && m.id].filter(Boolean).join(' '),
         })),
         ...(typed && !models.some((m) => m.id === typed)
-          ? [row({ agent: a, model: typed }, `${a} · ${t('models.use', { id: typed })}`)]
+          ? [row({ agent: a, model: typed }, `${AGENT_NAME[a]} · ${t('models.use', { id: typed })}`)]
           : []),
       ]
     }),

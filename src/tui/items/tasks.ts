@@ -1,7 +1,7 @@
-import { same, slotOf } from '../../client/models.ts'
+import { configName, same, slotOf } from '../../client/models.ts'
 import { taskModels, taskName, taskPatch, tasksUnder, type Tasks } from '../../client/tasks.ts'
 import { t } from '../../i18n/index.ts'
-import { AGENTS, configText, type ProjectId } from '../../protocol.ts'
+import { AGENTS, type ProjectId } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import type { Item, Run, SetPop } from './pop.ts'
 
@@ -59,7 +59,7 @@ export function taskItems(
                     ]
                   : []),
                 ...models.map((c) => ({
-                  label: `${t('factorySettings.pool.remove')}: ${configText(c)}`,
+                  label: `${t('factorySettings.pool.remove')}: ${configName(c)}`,
                   checked: false,
                   pick: () => put(k, { models: models.filter((x) => x !== c) }),
                 })),

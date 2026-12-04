@@ -19,7 +19,7 @@ import {
   type VaultHostState,
 } from '../protocol.ts'
 import type { Stuck } from './kit-sync.ts'
-import type { Role } from './look.ts'
+import { AGENT_NAME, type Role } from './look.ts'
 import { dockHub, state, timer } from './store.ts'
 import type { HostState } from './types.ts'
 
@@ -267,7 +267,7 @@ export function kitToolLook(x: {
   from?: number
 } {
   if (x.kind === 'plugin' && x.state === 'missing')
-    return { role: 'warn', word: t('kits.tool.needscli', { agent: x.agent ?? '' }) }
+    return { role: 'warn', word: t('kits.tool.needscli', { agent: x.agent ? AGENT_NAME[x.agent] : '' }) }
   const role: Role =
     x.state === 'ok'
       ? 'ok'

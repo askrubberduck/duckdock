@@ -13,6 +13,7 @@ import {
   toggleMarketSkill,
   togglePlugin,
 } from '../../client/kit-edit.ts'
+import { AGENT_NAME } from '../../client/look.ts'
 import {
   dropped,
   inScript,
@@ -166,7 +167,7 @@ export function kitPlugItems(m: PlugModel, a: PlugActs): Item[] {
     return [
       row({
         left: `${shown ? '▾' : '▸'} ${mp.name}`,
-        right: `${mp.source ?? t('ke.mp.withAgent', { agent: ag })}  ${t('prep.kit.count', { n: pls.filter((x) => pluginOn(d, ag, mp.name, x.name)).length, m: pls.length })}`,
+        right: `${mp.source ?? t('ke.mp.withAgent', { agent: AGENT_NAME[ag] })}  ${t('prep.kit.count', { n: pls.filter((x) => pluginOn(d, ag, mp.name, x.name)).length, m: pls.length })}`,
         run: () => (!shown && mp.plugins === null && !mp.error && a.read(mp), a.fold(k)),
       }),
       ...(!shown
@@ -204,7 +205,7 @@ export function kitPlugItems(m: PlugModel, a: PlugActs): Item[] {
       left: KIT_AGENTS.filter((g) => d.agents.includes(g))
         .map((g) => {
           const n = agentPicks(d, g)
-          return g === ag ? `[${g}${n ? ` · ${n}` : ''}]` : `${g}${n ? ` · ${n}` : ''}`
+          return g === ag ? `[${AGENT_NAME[g]}${n ? ` · ${n}` : ''}]` : `${AGENT_NAME[g]}${n ? ` · ${n}` : ''}`
         })
         .join('  '),
       right: t('ke.readOnFixed', { host: d.read }),

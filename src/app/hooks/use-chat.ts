@@ -1,5 +1,6 @@
 import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
+import { AGENT_NAME } from '../../client/look.ts'
 import { peekStatus } from '../../client/scope.ts'
 import { canInterrupt, pendingApproval, pendingQuestion, state, type Slice } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -154,7 +155,7 @@ export function useChat({
     : hostDown
       ? t('chat.sendHostDown', { host: wsRow!.host.name })
       : noSend
-        ? t('loadout.notInstalled', { agent: sendAgent!, host: wsRow!.host.name })
+        ? t('loadout.notInstalled', { agent: AGENT_NAME[sendAgent!], host: wsRow!.host.name })
         : undefined
   return {
     composing,

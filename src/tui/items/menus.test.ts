@@ -92,17 +92,17 @@ test("the host popup: every host's answer style and steer write dock.json, a def
   expect(auth(rows()).every(([l]) => l!.startsWith('log in '))).toBe(true)
   const st = await d.mock.call('local', 'host.status', {})
   expect(auth(rows({ host: 'local', tools: [], st }))).toEqual([
-    ['log out claude', 'me@example.com'],
-    ['log out codex', st.agents.codex!.detail],
-    ['log in opencode', ''],
-    ['log out grok', 'signed in'],
+    ['log out Claude Code', 'me@example.com'],
+    ['log out Codex', st.agents.codex!.detail],
+    ['log in OpenCode', ''],
+    ['log out Grok', 'signed in'],
     ['log out GitHub', 'octocat'],
   ])
   // a sign-in hostd runs, its popup hidden (esc): its row shows it again, its code beside it
   let shown = 0
   const going = new Map([['local/codex', { code: 'K7QF-29LM', show: () => void shown++ }]])
-  const row = rows({ host: 'local', tools: [], st }, going).find((x) => x.left.includes('codex'))!
-  expect([row.left, row.right]).toEqual(['sign-in to codex runs — show', 'K7QF-29LM'])
+  const row = rows({ host: 'local', tools: [], st }, going).find((x) => x.left.includes('Codex'))!
+  expect([row.left, row.right]).toEqual(['sign-in to Codex runs — show', 'K7QF-29LM'])
   row.run!()
   expect(shown).toBe(1)
   // hostd's warnings on the agents show after the sign-in rows, each once, as the app's banners
@@ -195,8 +195,8 @@ test('a query ranks a waiting chat above its workspace of the same name', async 
     },
   ).map((r) => `${r.left} ${r.right}`)
   const at = (re: RegExp) => rows.findIndex((r) => re.test(r))
-  expect(at(/app › clean build dir claude/)).toBeGreaterThan(-1)
-  expect(at(/app › clean build dir claude/)).toBeLessThan(at(/app › clean build dir workspace/))
+  expect(at(/app › clean build dir Claude Code/)).toBeGreaterThan(-1)
+  expect(at(/app › clean build dir Claude Code/)).toBeLessThan(at(/app › clean build dir workspace/))
 })
 
 test("the host popup's history row: every host's, then 180 and 365 days, then back to every host's", async () => {
@@ -288,7 +288,7 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
     },
   )
   const runs = host.filter((r) => r.run).map((r) => r.left)
-  expect(runs[0]).toBe('log in claude') // the first a row selects
+  expect(runs[0]).toBe('log in Claude Code') // the first a row selects
   expect(runs).toContain('log in GitHub')
   expect(host.some((r) => r.left.startsWith('Resources: CPU 6% 42% · MEM'))).toBe(true)
   expect(host.some((r) => r.left.includes('■ DD  OVERALL'))).toBe(true)
@@ -533,10 +533,10 @@ test("the host popup's sign-in: a key asked for on first use, then on and off by
       },
     )
   const fresh = rows({ host: 'local', env: { codex: {} }, secrets: [] })
-  expect(by(fresh, 'codex: sign in with').right).toBe('CLI login')
+  expect(by(fresh, 'Codex: sign in with').right).toBe('CLI login')
   expect(fresh.some((r) => r.left.includes('replace the CODEX_API_KEY'))).toBe(false)
-  by(fresh, 'codex: sign in with').run!()
-  expect(pop).toMatchObject({ k: 'rename', text: 'codex API key (CODEX_API_KEY), kept as a host secret:' })
+  by(fresh, 'Codex: sign in with').run!()
+  expect(pop).toMatchObject({ k: 'rename', text: 'Codex API key (CODEX_API_KEY), kept as a host secret:' })
   const save = (pop as unknown as { save: (v: string) => Promise<unknown> }).save
   expect(save('  ')).rejects.toThrow('Type the key.')
   await save(' sk-new ')
@@ -554,8 +554,8 @@ test("the host popup's sign-in: a key asked for on first use, then on and off by
     env: { codex: { CODEX_API_KEY: '${secret:CODEX_API_KEY}' } },
     secrets: ['CODEX_API_KEY'],
   })
-  expect(by(on, 'codex: sign in with').right).toBe('API key')
-  by(on, 'codex: sign in with').run!()
+  expect(by(on, 'Codex: sign in with').right).toBe('API key')
+  by(on, 'Codex: sign in with').run!()
   await d.ran()
   expect(d.calls).toEqual([
     ['local', 'settings.setHost', { patch: { agents: { codex: { env: { CODEX_API_KEY: null } } } } }],
@@ -602,10 +602,10 @@ test("the host popup's sign-in choice: a codex config that allows only an API ke
         setMcpOpen: () => {},
       },
     )
-  by(rows(true), 'codex: sign in with').run!()
+  by(rows(true), 'Codex: sign in with').run!()
   await d.ran()
   expect(d.calls.filter(([, m]) => m === 'settings.setHost')).toEqual([]) // the key stays: no CODEX_API_KEY: null
-  by(rows(false), 'codex: sign in with').run!() // a saved key not in use: ⏎ uses it
+  by(rows(false), 'Codex: sign in with').run!() // a saved key not in use: ⏎ uses it
   await d.ran()
   expect(d.calls.filter(([, m]) => m === 'settings.setHost')).toEqual([
     [
@@ -614,5 +614,5 @@ test("the host popup's sign-in choice: a codex config that allows only an API ke
       { patch: { agents: { codex: { env: { CODEX_API_KEY: secretRef('CODEX_API_KEY') } } } } },
     ],
   ])
-  expect(rows(true).some((r) => r.left.includes(t('agents.policy.key', { agent: 'codex' })))).toBe(true) // and why
+  expect(rows(true).some((r) => r.left.includes(t('agents.policy.key', { agent: 'Codex' })))).toBe(true) // and why
 })

@@ -58,7 +58,7 @@ const card = (epic: boolean, rows: FactoryReadyRow[], gate: string | null = null
     agent: 'claude',
     model: null,
     route: false,
-    reviewers: ['codex'],
+    reviewers: [{ agent: 'codex' }],
     maxTurns: 30,
     maxUsd: 10,
     wip: 1,
@@ -84,7 +84,7 @@ test("fact rows: green with the detail, red with what to fix; the judgment the g
       + "_from the tracker · read again at every run start_\n\n````text\nENG-1: brief\n````\n\n_the factory's · similar past tasks_",
   )
   expect(d).toContain(
-    'demo · local · builder claude · reviewers in turn from codex · ≤ 30 turns · ≤ $10 · `protected .github/**, .duckdock/** → your accept`',
+    'demo · local · builder Claude Code · reviewers in turn from Codex · ≤ 30 turns · ≤ $10 · `protected .github/**, .duckdock/** → your accept`',
   )
   expect(d).toContain('_from [factory], not the ticket_ · position 2 · wip 1')
   expect(d).not.toContain('Fix in the ticket')

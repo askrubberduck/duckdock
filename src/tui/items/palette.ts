@@ -1,5 +1,5 @@
 import { decisionRow, type journal } from '../../client/decisions.ts'
-import { MARK_LOOK } from '../../client/look.ts'
+import { AGENT_NAME, MARK_LOOK } from '../../client/look.ts'
 import { mcpText } from '../../client/look.ts'
 import { portUrl } from '../../client/ports.ts'
 import { peekPorts } from '../../client/scope.ts'
@@ -69,7 +69,9 @@ export function paletteItems(
   const found = find(q.toLowerCase())
   const hits = (q ? found : [...found.filter((x) => x.session), ...found.filter((x) => !x.session)]).map((x): Item => ({
     left: `${x.mark ? MARK_LOOK[x.mark].glyph : ' '} ${hitPath(x)}`,
-    right: x.session ? `${x.session.agent} ${ago(now - lastActive(x.host.name, x.session))}` : t('common.workspace'),
+    right: x.session
+      ? `${AGENT_NAME[x.session.agent]} ${ago(now - lastActive(x.host.name, x.session))}`
+      : t('common.workspace'),
     fg: x.mark === 'input' ? C[MARK_LOOK.input.role] : undefined,
     run: () => (setFilter(null), x.session ? tabTo(x.key) : (pickWs(wsId(x.host.name, x.ws.id)), focusOn('ws'))),
   }))

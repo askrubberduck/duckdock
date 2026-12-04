@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from 'react'
 
 import { installOf } from '../client/installs.ts'
 import { isSharedLab, type Lab, LABS } from '../client/labs.ts'
+import { AGENT_NAME } from '../client/look.ts'
 import { fixRoot, type RootFix } from '../client/rules-edit.ts'
 import { readSettings } from '../client/scope.ts'
 import { cloneDir } from '../client/sidebar.ts'
@@ -258,7 +259,7 @@ export const PlanBadge = ({ on, set }: PlanToggle) =>
   )
 export const planKey = (e: React.KeyboardEvent, flip: () => void) =>
   e.key === 'Tab' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && (e.preventDefault(), flip(), true)
-const AGENT_CHOICES = AGENTS.map((a) => ({ value: a, label: a }))
+const AGENT_CHOICES = AGENTS.map((a) => ({ value: a, label: AGENT_NAME[a] }))
 
 export function ImportModal({
   call,

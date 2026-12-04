@@ -2,7 +2,7 @@
 // The panel's Status tab: the workspace's git sync, its upstream and the last commit (hooks/use-workspace-git.ts reads workspace.status).
 import { useEffect, useState } from 'react'
 
-import { syncState, usd } from '../client/look.ts'
+import { AGENT_NAME, syncState, usd } from '../client/look.ts'
 import { ago, state, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -223,7 +223,7 @@ export function Status({
             <span className="sid">{s.id}</span> {s.title}
           </span>
           <span className="dim small">
-            {s.agent} · {t(`status.${s.status}`)}
+            {AGENT_NAME[s.agent]} · {t(`status.${s.status}`)}
             {prefs().showCost ? ` · ${usd(st.sessions.find((x) => x.id === s.id)?.costUsd ?? 0)}` : ''}
           </span>
         </div>

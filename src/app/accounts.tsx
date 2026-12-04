@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 
 import { accountsOf, setCharge, type AccountEntry, type Reading } from '../client/accounts.ts'
+import { AGENT_NAME } from '../client/look.ts'
 import { windowLevel as level } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -66,7 +67,7 @@ export function Accounts({
               key={key}
               className={`level ${level(w)}`}
             >
-              {agent} <Lcd pct={w.usedPercent} />
+              {AGENT_NAME[agent]} <Lcd pct={w.usedPercent} />
             </span>
           ))}
         </span>
@@ -117,7 +118,9 @@ export function Accounts({
           <div className="dim small report-notes">
             {offline.length > 0 && <div>{t('accounts.offline', { hosts: offline.join(', ') })}</div>}
             {none.length > 0 && (
-              <div>{t('accounts.none', { list: none.map((r) => `${r.agent} (${r.host})`).join(', ') })}</div>
+              <div>
+                {t('accounts.none', { list: none.map((r) => `${AGENT_NAME[r.agent]} (${r.host})`).join(', ') })}
+              </div>
             )}
           </div>
         )}

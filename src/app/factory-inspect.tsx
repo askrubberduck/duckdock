@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom'
 import { useReady, useReviews } from '../client/factory-reads.ts'
 import { inspectHead, inspectOf, inspectReads, type InspectRow } from '../client/inspect.ts'
 import { candidateFacts, candidateOf, factGlyph, factRole, releaseLine, short, titleOf } from '../client/lane.ts'
+import { AGENT_NAME } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryItem } from '../protocol.ts'
 import { Stages, type FactoryProject } from './factory-parts.tsx'
@@ -55,7 +56,7 @@ const Row = ({ r }: { r: InspectRow }) => (
     <span className="dim">{r.label}</span>
     <span className={r.tone}>
       {r.mark && <b>{r.mark} </b>}
-      {r.agent && <span className={`agent-glyph a-${r.agent}`}>{`◆ ${r.agent} `}</span>}
+      {r.agent && <span className={`agent-glyph a-${r.agent}`}>{`◆ ${AGENT_NAME[r.agent]} `}</span>}
       {r.text}
     </span>
   </>
@@ -156,7 +157,7 @@ export function InspectBody({
                   {r.label && <span className="dim">{r.label}</span>}
                   <span>
                     {r.text}
-                    {r.agent && <span className={`agent-glyph a-${r.agent}`}>{` ${r.agent}`}</span>}
+                    {r.agent && <span className={`agent-glyph a-${r.agent}`}>{` ${AGENT_NAME[r.agent]}`}</span>}
                   </span>
                 </div>
               ))

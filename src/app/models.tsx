@@ -4,6 +4,7 @@
 // per host (and agent) and kept (host.status until a refresh); a slot a host cannot run is shown greyed with the reason.
 import { Fragment, useEffect, useRef, useState } from 'react'
 
+import { AGENT_NAME } from '../client/look.ts'
 import {
   agentGap,
   configLabel,
@@ -229,8 +230,8 @@ function ModelPicker({
       return {
         id: `${a}\0${m.id}`,
         label: m.name,
-        group: m.provider ? `${a} · ${m.provider}` : a,
-        keywords: `${m.id} ${a}`,
+        group: m.provider ? `${AGENT_NAME[a]} · ${m.provider}` : AGENT_NAME[a],
+        keywords: `${m.id} ${a} ${AGENT_NAME[a]}`,
         slot,
         hint: m.name !== m.id ? m.id : undefined,
         glyph: <AgentGlyph agent={a} />,
@@ -479,7 +480,7 @@ function MenuPanel({
       id: i === undefined ? `${s.agent}\0${s.model}` : `slot${i}`,
       slot: s,
       label: nameOf(host, s, project),
-      keywords: `${s.model} ${s.agent}`,
+      keywords: `${s.model} ${s.agent} ${AGENT_NAME[s.agent]}`,
       glyph: <AgentGlyph agent={s.agent} />,
       hint: [s.effort, s.fast && t('models.fast')].filter(Boolean).join(' ') || undefined,
       extra: !bare && same(s, value) && (
@@ -495,8 +496,8 @@ function MenuPanel({
       group:
         i === undefined
           ? modelOf(host, s, project)?.provider
-            ? `${s.agent} · ${modelOf(host, s, project)!.provider}`
-            : s.agent
+            ? `${AGENT_NAME[s.agent]} · ${modelOf(host, s, project)!.provider}`
+            : AGENT_NAME[s.agent]
           : undefined,
       ...(away(s) && {
         hint: t('models.newChatHint'),
@@ -629,7 +630,7 @@ function MenuPanel({
           className="ghost usage-line small"
           onClick={() => (close(), openAgent(value.agent))}
         >
-          {value.agent} · {usage}
+          {AGENT_NAME[value.agent]} · {usage}
         </button>
       )}
       {sub && (
@@ -910,7 +911,7 @@ export function Loadout({
               >
                 <div className="model-col-head">
                   <AgentGlyph agent={a} />
-                  {a}
+                  {AGENT_NAME[a]}
                 </div>
                 {ms.map(({ m, hosts: on }, n) => {
                   const s: Slot = { agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }
@@ -965,7 +966,7 @@ export function Loadout({
                       {t(`loadout.gap.${gap}`, { host })}{' '}
                       <button
                         className="link"
-                        aria-label={t('loadout.setupOn', { agent: a, host })}
+                        aria-label={t('loadout.setupOn', { agent: AGENT_NAME[a], host })}
                         onClick={() => setup(a, host)}
                       >
                         {t('loadout.setup')}
@@ -981,7 +982,7 @@ export function Loadout({
                         {t('loadout.gap.failed', { host, err: l.error })}{' '}
                         <button
                           className="link"
-                          aria-label={t('loadout.retryOn', { agent: a, host })}
+                          aria-label={t('loadout.retryOn', { agent: AGENT_NAME[a], host })}
                           disabled={l.asking}
                           onClick={() => loadModels(call, host, a, undefined, Infinity)}
                         >

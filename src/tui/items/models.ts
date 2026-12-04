@@ -1,4 +1,5 @@
 import { AGENT_TRAITS } from '../../agents.ts'
+import { AGENT_NAME } from '../../client/look.ts'
 import { type Slot, same, nextEffort } from '../../client/models.ts'
 import { modelsOf, optionsOf } from '../../client/scope.ts'
 import { type Client } from '../../client/types.ts'
@@ -33,7 +34,7 @@ export function modelItems(
   const fixed = back || cur?.session.agentOpen ? undefined : slot.agent
   const away = fixed ? (slots ?? []).filter((s) => s.agent !== fixed && !off.includes(s.agent)) : []
   const row = (s: Slot, star: boolean): Item => ({
-    left: `${star ? '★' : ' '} ${s.agent} · ${slotLabel(host, s, project)}`,
+    left: `${star ? '★' : ' '} ${AGENT_NAME[s.agent]} · ${slotLabel(host, s, project)}`,
     right: same(s, now) ? '✓' : '',
     ...pick(s),
   })

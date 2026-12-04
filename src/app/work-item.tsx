@@ -19,7 +19,7 @@ import {
   whyLine,
   roundLine,
 } from '../client/lane.ts'
-import { CRITERION_LOOK, REVIEW_ROLE, spent, usd } from '../client/look.ts'
+import { AGENT_NAME, CRITERION_LOOK, REVIEW_ROLE, spent, usd } from '../client/look.ts'
 import { peekLists } from '../client/scope.ts'
 import { currentTodo, todoCount } from '../client/steps.ts'
 import { chatMark, state, notifyError } from '../client/store.ts'
@@ -161,7 +161,7 @@ export function Item({
         />
         <span className="name trunc">{s.title || s.id}</span>
         <span className="dim small">
-          {s.agent} · {t(`status.${s.status}`)}
+          {AGENT_NAME[s.agent]} · {t(`status.${s.status}`)}
         </span>
         <Icon
           name="chevronRight"
