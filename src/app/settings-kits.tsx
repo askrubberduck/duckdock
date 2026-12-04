@@ -21,6 +21,7 @@ import {
   kitToolSplit,
   kitToolsLine,
   kitWord,
+  stopAsk,
 } from '../client/kit-look.ts'
 import { kitActs, useKitLog, useKitReads } from '../client/kit-reads.ts'
 import type { Stuck } from '../client/kit-sync.ts'
@@ -555,7 +556,7 @@ export function KitsPage({
       )}
       {stop && (
         <ConfirmDialog
-          text={t(stop.dead ? 'kits.stopAskDead' : 'kits.stopAsk', { from: stop.host, to: stop.to })}
+          text={stopAsk(stop)}
           label={t('kits.stop')}
           close={() => setStop(null)}
           act={() => s.go(() => acts.stop(stop))}

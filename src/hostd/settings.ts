@@ -56,6 +56,8 @@ import {
   type Inherited,
   type InheritedText,
   RUN_MODE_DEFAULT,
+  SECRET_REF,
+  usesSecret,
 } from '../protocol.ts'
 import { REPO_ALLOW } from '../rules.ts'
 import {
@@ -76,7 +78,7 @@ import type { Db, ProjectRow } from './db.ts'
 import { cleanOrigin } from './git.ts'
 import { which } from './proc.ts'
 import { redact, redactStored, secretLines } from './redact.ts'
-import { SECRET_REF, secretLayers, usesSecret } from './secrets.ts'
+import { secretLayers } from './secrets.ts'
 
 const MAX_PROJECT_FILE = 256 << 10
 
@@ -849,11 +851,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   // The one redactor for what leaves hostd: every stored secret, plus extra (values resolved for a chat, which may
   // since have been rotated or deleted from the store).
-  const redactAll = <T>(v: T, ...extra: Record<string, string>[]): T =>
-    redact(v, ...secrets.layers(), secrets.strays(), vault.strays(), vault.values(), ...extra)
+  const known = () => [...secrets.layers(), secrets.strays(), vault.strays(), vault.values()]
+  const redactAll = <T>(v: T, ...extra: Record<string, string>[]): T => redact(v, ...known(), ...extra)
   // Text hostd stored redacted, redacted again on its way out (redact.ts).
-  const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T =>
-    redactStored(v, ...secrets.layers(), secrets.strays(), vault.strays(), vault.values(), extra)
+  const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T => redactStored(v, ...known(), extra)
   const gatedOf = (projectId: ProjectId) => {
     const l = strict(projectId)
     return effective(l.host, l.gated, l.local, l.app, l.repo)

@@ -3,11 +3,10 @@ import { resolve } from 'node:path'
 
 import { useEffect, useState } from 'react'
 
-import { envWrite, type HostEnv } from '../../client/env-list.ts'
+import { envWrite, type HostEnv, hostEnv } from '../../client/env-list.ts'
 import { kitSource } from '../../client/kit-look.ts'
 import { takeFile } from '../../client/kit-sync.ts'
 import { dockRead } from '../../client/prefs.ts'
-import { readSettings } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { vaultState } from '../../client/vault.ts'
@@ -38,8 +37,8 @@ export function useVault({
   const [secrets, setSecrets] = useState<Record<string, Result<'secret.list'>>>({})
   const [file, setFile] = useState(dockRead)
   const loadHost = (h: string) => {
-    void readSettings(call, h).then(
-      (r) => setViews((m) => ({ ...m, [h]: { env: r.host.env, app: r.app?.env, missing: r.sharedMissing } })),
+    void hostEnv(call, h).then(
+      (r) => setViews((m) => ({ ...m, [h]: r })),
       () => {},
     )
     void call(h, 'secret.list', {}).then(
@@ -84,7 +83,7 @@ export function useVault({
     write: {
       setVar: then(w.setVar),
       allChats: then(w.allChats),
-      setSecret: then(w.setSecret),
+      setSecret: (name: string, value: string) => w.setSecret(name, value).then(async (e) => (await load(), e)),
       removeSecret: then(w.removeSecret),
       send: then(w.send),
       dropCopy: then(w.dropCopy),

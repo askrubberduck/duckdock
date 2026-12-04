@@ -12,9 +12,10 @@ import {
   kitWord,
   moveBanner,
   reviewText,
+  stopAsk,
 } from '../../client/kit-look.ts'
 import type { Seen } from '../../client/kit-reads.ts'
-import type { Stuck } from '../../client/kit-sync.ts'
+import type { Moves, Stuck } from '../../client/kit-sync.ts'
 import { AGENT_NAME } from '../../client/look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -25,7 +26,7 @@ import type { Cell, Item, Run, SetPop } from './pop.ts'
 type KitsModel = {
   source: string // the kits' source (kitSource)
   lib: Result<'kit.list'> | undefined
-  moves: { stuck: Stuck | null; other: string | null }
+  moves: Moves
   have: Record<string, HostKit[]>
   hosts: HostState[]
 }
@@ -375,7 +376,7 @@ export function kitsItems({ source, lib, moves, have, hosts }: KitsModel, a: Kit
                   a.setPop((m) => ({
                     k: 'choose',
                     at: a.clock(),
-                    text: t(stuck.dead ? 'kits.stopAskDead' : 'kits.stopAsk', { from: stuck.host, to: stuck.to }),
+                    text: stopAsk(stuck),
                     up: m ?? undefined,
                     opts: { y: () => void a.run(a.stop(stuck)) },
                   })),

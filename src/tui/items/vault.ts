@@ -23,7 +23,7 @@ type VaultActions = {
   write: {
     setVar: (name: string, value: string | null) => Promise<unknown>
     allChats: (name: string, on: boolean) => Promise<unknown>
-    setSecret: (name: string, value: string) => Promise<unknown>
+    setSecret: (name: string, value: string) => Promise<Pick<VaultEntry, 'hosts'>>
     removeSecret: (r: EnvRow & { kind: 'secret' }, dock: boolean) => Promise<unknown>
     send: (name: string) => Promise<unknown>
     dropCopy: (host: string, name: string) => Promise<unknown>
@@ -73,11 +73,7 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
   const putShared = (name: string, v: string) =>
     a.write
       .setSecret(name, v)
-      .then(
-        () =>
-          rows.some((x) => x.kind === 'secret' && x.name === name && x.held)
-          && confirm(t('env.heldSaved', { name }), () => a.write.send(name)),
-      )
+      .then((e) => e.hosts === null && confirm(t('env.heldSaved', { name }), () => a.write.send(name)))
   const addShared = () =>
     ask(t('tui.env.addShared'), async (line) => {
       const i = line.indexOf('='),

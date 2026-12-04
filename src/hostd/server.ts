@@ -36,6 +36,7 @@ import {
   type Workspace,
   type WorkspaceId,
   type ProjectId,
+  usesSecret,
 } from '../protocol.ts'
 import { isObj, parse } from '../settings-schema.ts'
 import type { TicketView } from '../tickets.ts'
@@ -75,7 +76,6 @@ import { createRemote, homeOverride, type Remote } from './remote.ts'
 import { createRestore, restoreTrees, takeRestore } from './restore.ts'
 import { createReview } from './review.ts'
 import { createScripts } from './scripts.ts'
-import { usesSecret } from './secrets.ts'
 import { BOARD_TOOLS } from './sessions-board.ts'
 import { listDirs } from './sessions-workspaces.ts'
 import { createSessions } from './sessions.ts'
@@ -350,7 +350,7 @@ export async function startServer(
     home,
     host: () => db.settings('host'),
     env: () => settings.hostEnv().env,
-    redact: (s) => settings.redact(s),
+    redact: settings.redact,
   })
   const kits = createKits({
     home,

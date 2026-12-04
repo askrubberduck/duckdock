@@ -5,7 +5,7 @@ import { HostError, HUB_KEY, isKind, type Method, type Params, type Result } fro
 import { ssh } from './deploy.ts'
 import { remoteBin, removeAlias, restoreBlock } from './hosts.ts'
 import { kitSource, refuseHub } from './kit-look.ts'
-import { moveLibrary, wipeOld } from './kit-sync.ts'
+import { moveLibrary, stateAt, wipeOld } from './kit-sync.ts'
 import { readOff, writeHubTook } from './prefs.ts'
 import { resolved } from './sshconfig.ts'
 import type { Client, HostState } from './types.ts'
@@ -102,7 +102,7 @@ export async function moveHub(
   const was = kitSource(hosts),
     to = hub ?? 'local'
   if (!hub && !was) throw new Error('the hub is out of view: where the kit library is, is not known; try again')
-  const state = (h: string) => call(h, 'library.state', {})
+  const state = (h: string) => stateAt(call, h)
   const gone = (e: unknown) => isKind(e, 'disconnected')
   const read = (h: string) =>
     state(h).catch((e) => {
@@ -112,9 +112,9 @@ export async function moveHub(
   let src = was,
     lib = src ? await read(src) : null
   for (const _ of hosts) {
-    if (!lib?.frozen || !lib.wiped) break
+    if (!lib?.frozen || !lib.wiped || !lib.pending) break
     // no source: the one its vault moved to is
-    const { pending, pendingId } = lib as { pending: string; pendingId?: string }
+    const { pending, pendingId } = lib
     const next = await read(pending)
     src = !next || next.id === pendingId ? pending : null // another computer's "local"
     lib = src ? next : null

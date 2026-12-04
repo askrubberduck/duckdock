@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { t } from '../i18n/index.ts'
 import {
   isKind,
+  silentSource,
   type AgentKind,
   type AgentOption,
   type AgentUsage,
@@ -61,9 +62,6 @@ export const hubMove = async (to: string | null, go: () => Promise<unknown>) => 
   })
   setRefused(null)
 }
-// The source that did not answer, of a refusal that the human may confirm.
-export const silentSource = (e: unknown) =>
-  isKind(e, 'choose') && e instanceof Error && 'host' in e && typeof e.host === 'string' ? e.host : null
 export const silentAsk = (from: string, to: string | null) =>
   t(from === 'unknown' ? 'hub.unknownAsk' : 'hub.silentAsk', { from, to: to ?? 'local' })
 

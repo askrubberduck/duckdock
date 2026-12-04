@@ -5,10 +5,19 @@
 // the vault's (takeFile) or keep the host's (vault.keep), by the sha256 shown.
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { canDropCopy, envCan, envList, envWrite, type EnvRow, type HostEnv, hostSum } from '../client/env-list.ts'
+import {
+  canDropCopy,
+  envCan,
+  envList,
+  envWrite,
+  type EnvRow,
+  type HostEnv,
+  hostEnv,
+  hostSum,
+  sourceDown,
+} from '../client/env-list.ts'
 import { kitSource, vaultLook, vaultRole, vaultRow, vaultWord } from '../client/kit-look.ts'
 import { takeFile } from '../client/kit-sync.ts'
-import { readSettings } from '../client/scope.ts'
 import { state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { vaultState } from '../client/vault.ts'
@@ -87,8 +96,8 @@ export function EnvAll({
   const loadViews = () =>
     live.forEach(
       (host) =>
-        void readSettings(client.call, host).then(
-          (x) => setViews((m) => ({ ...m, [host]: { env: x.host.env, app: x.app?.env, missing: x.sharedMissing } })),
+        void hostEnv(client.call, host).then(
+          (x) => setViews((m) => ({ ...m, [host]: x })),
           () => {},
         ),
     )
@@ -174,14 +183,14 @@ function Shared({
   const [ask, setAsk] = useState<{ text: string; act: () => Promise<unknown> } | null>(null)
   const go = (p: () => Promise<unknown>) => s.go(p).then((ok) => (reload(), ok))
   const srcUp = state.hosts.some((h) => h.name === src && h.connected)
-  const down = !!src && !srcUp && state.hosts.some((h) => h.member?.name === src)
+  const down = sourceDown(state.hosts)
   const [held, setHeld] = useState<string | null>(null) // a held one's new value: saved, still not sent
   const add = () => {
-    const n = name.trim(),
-      was = kind === 'secret' && rows.some((r) => r.kind === 'secret' && r.name === n && r.held)
-    return go(() => (kind === 'var' ? w.setVar(n, value) : w.setSecret(n, value))).then(
-      (ok) => ok && (setName(''), setValue(''), setHeld(was ? n : null)),
-    )
+    const n = name.trim()
+    let was = false
+    return go(() =>
+      kind === 'var' ? w.setVar(n, value) : w.setSecret(n, value).then((e) => (was = e.hosts === null)),
+    ).then((ok) => ok && (setName(''), setValue(''), setHeld(was ? n : null)))
   }
   const host = (n: string) => state.hosts.find((h) => h.name === n)!
   return (

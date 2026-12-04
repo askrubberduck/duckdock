@@ -18,7 +18,7 @@ import {
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
-import type { Stuck } from './kit-sync.ts'
+import type { Moves, Stuck } from './kit-sync.ts'
 import { AGENT_NAME, type Role } from './look.ts'
 import { dockHub, state, timer } from './store.ts'
 import type { HostState } from './types.ts'
@@ -39,7 +39,7 @@ export function refuseHub(hosts: Pick<HostState, 'name' | 'connected' | 'hub'>[]
 export const moveBanner = (
   lib: LibraryState | null | undefined,
   src: string,
-  { stuck, other }: { stuck: Stuck | null; other: string | null },
+  { stuck, other }: Moves,
 ): { text: string; fresh: string[] } => {
   if (!lib?.pending) {
     if (stuck) return { text: t('kits.stuck', { from: stuck.host, to: stuck.to }), fresh: [] }
@@ -49,6 +49,9 @@ export const moveBanner = (
   if (!lib.frozen) return { text: t(lib.move ? 'kits.pending' : 'kits.stopped', at), fresh: [src] }
   return { text: t(lib.wiped ? 'kits.wiped' : 'kits.frozen', { from: src, to: lib.pending }), fresh: [] }
 }
+
+// Stop the move's confirm.
+export const stopAsk = (x: Stuck) => t(x.dead ? 'kits.stopAskDead' : 'kits.stopAsk', { from: x.host, to: x.to })
 
 // Start again's confirm on host: the text, and the marks it was shown for (hostd refuses it once they changed). Only the
 // source's own takes kits and secrets off the hosts.

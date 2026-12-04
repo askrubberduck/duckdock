@@ -8,7 +8,6 @@ import { modules } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
-import { envOver } from '../env-over.ts'
 import { claudeAuthStatus, claudePlugins } from '../external-schema.ts'
 import { sha256 } from '../kit.ts'
 import {
@@ -26,12 +25,12 @@ import {
   type ReadLoginPolicy,
   type Tool,
   type ToolStatus,
+  usesSecret,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { authProbe } from './auth-probe.ts'
 import { agentHome, runFile, which } from './proc.ts'
-import { claudeHome, homeOverride } from './remote.ts'
-import { usesSecret } from './secrets.ts'
+import { claudeHome, envOf, homeOverride } from './remote.ts'
 import { viaOf } from './updates.ts'
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
@@ -327,7 +326,7 @@ function keySet(name: string, env: () => Record<string, string>) {
 }
 const AUTHS: Record<AgentKind, (o: AuthIn, s: HostSettings, refresh: boolean) => Promise<AuthOut>> = {
   claude: async ({ tool, home, shared }, s) => {
-    const keySet = 'ANTHROPIC_API_KEY' in envOver({ process: process.env, shared, host: s, agent: 'claude' })
+    const keySet = 'ANTHROPIC_API_KEY' in envOf(s, 'claude', shared)
     return { auth: await asked(() => claudeAuth(tool?.path ?? null, keySet, home)) }
   },
   codex: async ({ tool, home, env }) => {
@@ -393,7 +392,7 @@ export async function hostStatus(
     AGENTS.map((a, i) => {
       const x = current[i]!.auth
       const v = tools[a]?.version
-      const configFile = x.configFile ?? configFiles(envOver({ process: process.env, shared, host: s, agent: a }))[a]
+      const configFile = x.configFile ?? configFiles(envOf(s, a, shared))[a]
       return [
         a,
         {

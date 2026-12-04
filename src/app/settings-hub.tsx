@@ -4,10 +4,11 @@
 import { useEffect, useState } from 'react'
 
 import { fmtTime } from '../client/look.ts'
-import { hubMove, readSettings, silentAsk, silentSource, useHostLoad } from '../client/scope.ts'
+import { hubMove, readSettings, silentAsk, useHostLoad } from '../client/scope.ts'
 import { dockHub, state } from '../client/store.ts'
 import { downText } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
+import { silentSource } from '../protocol.ts'
 import { Err, Mark, Row, Sec, useLoad, useSave, type WsClient } from './settings-kit.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'

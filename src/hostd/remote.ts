@@ -28,14 +28,14 @@ import {
   type SessionEvent,
   type SessionId,
   type WorkspaceId,
+  usesSecret,
 } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { usesSecret } from './secrets.ts'
 
 const BASE = 'https://api.anthropic.com'
 
 // The env an agent's chats get, as far as its home goes (dock.env names no home: none of it for one).
-const envOf = (
+export const envOf = (
   s: HostSettings,
   a: AgentKind,
   shared: Record<string, string> = {},

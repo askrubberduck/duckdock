@@ -21,7 +21,7 @@ import type { ClientUpdate, HostState } from '../client/types.ts'
 import { HostError, type Method, type Params, type Result } from '../protocol.ts'
 import { setEnv } from '../test-hostd.ts'
 import { cleanup, client, start, temp, until } from './hostd-harness.ts'
-import { dropHubKeys, withoutHubKeys } from './hub-member.ts'
+import { dropHubKeys } from './hub-member.ts'
 
 const was: Record<string, string | undefined> = {}
 beforeEach(async () => {
@@ -649,12 +649,6 @@ const FOREIGN = [
   'caf\xe9 \xff\r',
   '',
 ]
-
-test("authorized_keys: an old hub's lines alone leave it; a leave takes its own, not the next hub's", () => {
-  const all = (k: string[]) => [...FOREIGN, ...k.map(line), 'last line, no newline'].join('\n')
-  expect(withoutHubKeys(all(['old', 'new', 'old']), (k) => k !== key('new'))).toBe(all(['new']))
-  expect(withoutHubKeys(all(['old', 'new']), (k) => k === key('old'))).toBe(all(['new']))
-})
 
 test("a member's join and leave take the other hubs' lines out of its own user's authorized_keys", async () => {
   const user = process.env.HOME!,

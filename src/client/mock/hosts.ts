@@ -42,6 +42,7 @@ import {
   keyMoved,
   keyPatch,
   layoutOf,
+  SECRET_REF,
   withCharge,
 } from '../../protocol.ts'
 import { dockSettings, parse, quoted } from '../../settings-schema.ts'
@@ -183,7 +184,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         host: hostSettings.get(host),
         agent: a,
       }),
-    ).every((v) => [...v.matchAll(/\$\{secret:([^}]+)\}/g)].every((m) => hasSecret(host, m[1]!)))
+    ).every((v) => [...v.matchAll(SECRET_REF)].every((m) => hasSecret(host, m[1]!)))
   // As hostd's host-ops.ts: one queue a host, each op's change to the clients (hostOps). put: what an op installed,
   // found by host.status after it.
   const ops = new Map<string, Map<string, { op: HostOp; log: string }>>()

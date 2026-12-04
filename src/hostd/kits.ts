@@ -47,12 +47,12 @@ import {
   type KitConflict,
   type KitRef,
   type Params,
+  usesSecret,
 } from '../protocol.ts'
 import type { HostOps } from './host-ops.ts'
 import type { KitRun } from './kit-run.ts'
 import type { Marketplaces } from './marketplaces.ts'
 import { table } from './schema.ts'
-import { usesSecret } from './secrets.ts'
 
 type Row = {
   kit: string

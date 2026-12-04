@@ -139,7 +139,7 @@ export async function takeFile(call: Call, src: string, h: HostState, e: VaultEn
   return call(h.name, 'vault.put', { path: e.name, mode: e.mode ?? 0o600, data: value, over: seen })
 }
 
-const stateAt = (call: Call, host: string) => call(host, 'library.state', {})
+export const stateAt = (call: Call, host: string) => call(host, 'library.state', {})
 
 const scan = (call: Call, hosts: string[]) =>
   Promise.all(hosts.map(async (h) => ({ h, s: await stateAt(call, h).catch(() => null) })))
@@ -193,6 +193,7 @@ export async function wipeOld(call: Call, source: string, w: { host: string; id:
 // answer). other: refused, the host a move was refused to as both hold (hub-domain.ts), while both still do; settled:
 // they answer and do not.
 export type Stuck = { host: string; id: string; to: string; toId: string; move: string; dead: boolean }
+export type Moves = { stuck: Stuck | null; other: string | null }
 export async function stuckLibrary(call: Call, hosts: string[], src: string, refused: string | null) {
   const states = await scan(call, hosts)
   let stuck: Stuck | null = null

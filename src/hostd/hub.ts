@@ -25,13 +25,13 @@ import type { HandleAsk } from './hub-member.ts'
 import { limits } from './limits.ts'
 import type { McpRunner } from './mcp-run.ts'
 import { runFile } from './proc.ts'
+import type { Settings } from './settings.ts'
 
 // What a member's block may say: where it is and as whom. Anything else (ProxyCommand, LocalCommand, …) would run here.
 const KEYS = new Set(['host', 'hostname', 'user', 'port'])
 // The hub itself among its kits' targets: no member's alias (an alias has no NUL).
 const SELF = '\0hub'
 
-type Copy = { dock?: DockSettings; labs?: Params<'settings.labs'> }
 // run: this host's MCP servers, offered to the members and run here for their chats.
 // raw: this host's db (the claims); lines: hub.lines changed. dock: the app layer, whose archive to "hub" this hub pulls
 // its members for, into <home>/archive: the last client's push of it (one human, one dock.json).
@@ -42,13 +42,13 @@ export function createHub(
   raw: Database,
   lines: (l: HubLines) => void,
   dock: () => DockSettings | undefined,
-  run?: McpRunner,
+  run: McpRunner,
   // This hostd's own kit methods, in process: as the kits' source it places them on itself and its members.
-  own?: <M extends Method>(method: M, params: Params<M>) => Promise<Result<M>>,
+  own: <M extends Method>(method: M, params: Params<M>) => Promise<Result<M>>,
   // This hostd's own board, for the posts its members relay (hub-feed.ts).
-  board: (p: Params<'board.relay'>) => void = () => {},
+  board: (p: Params<'board.relay'>) => void,
   // The shared settings a client sent here last, for the members (Settings.copy).
-  copy: () => Copy = () => ({}),
+  copy: Settings['copy'],
 ) {
   const dir = join(home, 'hub'),
     config = join(dir, 'ssh_config'),
