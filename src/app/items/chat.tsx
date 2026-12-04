@@ -9,7 +9,7 @@ import type { TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import { kbd } from '../keys.ts'
 import { links } from '../markdown.tsx'
-import { type Row, run } from '../modals.tsx'
+import { type Row, run } from '../overlay.ts'
 import { copy, isRemote } from '../tauri.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 

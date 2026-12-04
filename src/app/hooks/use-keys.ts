@@ -12,7 +12,7 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { TextBox } from '../chip-text.tsx'
 import type { Cmd } from '../items/palette.tsx'
 import { approvalKey, imeKey, isMod, keyChar, keyOf, MAC } from '../keys.ts'
-import { boardDialogEsc, run, type Overlay, type Row, type Client } from '../modals.tsx'
+import { boardDialogEsc, run, type Overlay, type Row, type Client } from '../overlay.ts'
 import { focusComposer } from '../phone.tsx'
 export type KeysModel = {
   view: string

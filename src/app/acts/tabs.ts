@@ -10,7 +10,7 @@ import { t } from '../../i18n/index.ts'
 import type { ProjectId, WorkspaceId } from '../../protocol.ts'
 import type { TabFile } from '../file-view.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
-import { run, type Client } from '../modals.tsx'
+import { run, type Client } from '../overlay.ts'
 import { viewKey, type ShownView } from '../view.tsx'
 
 // What tabActs reads from App.

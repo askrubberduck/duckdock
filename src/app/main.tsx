@@ -105,9 +105,9 @@ import {
   type DialogsActions,
   type DialogsModel,
 } from './menus/overlays.tsx'
-import { type Client, type Overlay, type PlanPick, type Row, type SignInAsk } from './modals.tsx'
 import { hostBrowsing, lab, offHosts, type Slot, syncLoadout, terminals } from './models.tsx'
 import { ok } from './notices.ts'
+import type { Client, Overlay, Row, SignInAsk } from './overlay.ts'
 import { remoteBoot, stillPairs } from './pair.tsx'
 import type { PanelTab } from './panel.tsx'
 import { asideCards } from './panes/aside.tsx'
@@ -127,6 +127,7 @@ import { agentMissing, composerOf } from './panes/composer.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
 import { subButton, subChat, subPane } from './panes/sub.tsx'
+import type { PlanPick } from './perm-plan.tsx'
 import { focusComposer, phoneDoc, useDevice } from './phone.tsx'
 import { lastPref, prefs, setPrefs } from './prefs.ts'
 import { ChipGo } from './quote.tsx'

@@ -46,7 +46,7 @@ import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './c
 import { ItemVerdict } from './factory-parts.tsx'
 import { Link } from './markdown.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
-import type { Client } from './modals.tsx'
+import type { Client } from './overlay.ts'
 import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Fold } from './ui/ui.tsx'

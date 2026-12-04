@@ -10,7 +10,7 @@ import { midTurn, type Session } from '../../protocol.ts'
 import { since } from '../chat-rows.tsx'
 import { useRow } from '../hooks/use-slice.ts'
 import { Markdown } from '../markdown.tsx'
-import { run, type Client } from '../modals.tsx'
+import { run, type Client } from '../overlay.ts'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { IconButton } from '../ui/ui.tsx'
 

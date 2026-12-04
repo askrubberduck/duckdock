@@ -7,7 +7,7 @@ import type { Project, ProjectId, Workspace, WorkspaceStatus } from '../../proto
 import { keyOf as ticketKey } from '../../tickets-shared.ts'
 import { type Confirm, useChanges, loadDiff } from '../changes.tsx'
 import { useLane } from '../lane.tsx'
-import type { Client, Overlay, Row } from '../modals.tsx'
+import type { Client, Overlay, Row } from '../overlay.ts'
 import { useLoad } from '../settings-kit.tsx'
 // The open workspace's git as the panel and All changes show it: its status kept current, its PR and stack, the
 // ticket lane, and the changes.

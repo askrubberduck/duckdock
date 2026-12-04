@@ -8,7 +8,7 @@ import { TICKET_KEY } from '../client/ticket-links.ts'
 import { kindName, t } from '../i18n/index.ts'
 import { readyRowOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { factRows } from './fact-list.tsx'
-import type { Client } from './modals.tsx'
+import type { Client } from './overlay.ts'
 import { useLoad } from './settings-kit.tsx'
 import { IconButton } from './ui/ui.tsx'
 

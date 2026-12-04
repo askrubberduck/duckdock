@@ -8,7 +8,7 @@ import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { ViewAt, WorkspaceId } from '../protocol.ts'
 import { links } from './markdown.tsx'
-import type { Client } from './modals.tsx'
+import type { Client } from './overlay.ts'
 import { Empty, IconButton } from './ui/ui.tsx'
 
 // Which view: at is view.open's and view.run's params besides its name; target, the item's key or the workspace's label;

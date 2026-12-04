@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Where a new workspace comes from, picked from a filtered list: a new branch, an existing branch (local or origin's,
-// fetched first), an open PR or a ticket. New workspace's dialog (modals.tsx) and New chat's (new-chat.tsx) share it.
+// fetched first), an open PR or a ticket. New workspace's dialog (new-workspace.tsx) and New chat's (new-chat.tsx) share it.
 import { useEffect, useRef, useState } from 'react'
 
 import { branchRows, liveWss, prRows, ticketParams } from '../client/new-ws.ts'
@@ -9,7 +9,8 @@ import { loadPrs, loadTickets, msg, wsLabel } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { Project, PullRequest, Result, Workspace } from '../protocol.ts'
 import { keyOf as ticketKey, type Ticket } from '../tickets-shared.ts'
-import type { Client, WsParams } from './modals.tsx'
+import type { WsParams } from './new-workspace.tsx'
+import type { Client } from './overlay.ts'
 import { PickList, Seg } from './ui/menu.tsx'
 
 export type Src = 'new' | 'branch' | 'pr' | 'ticket'

@@ -10,7 +10,7 @@ import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { HostLoad as HostLoadData } from '../protocol.ts'
 import type { FactoryProject } from './factory-parts.tsx'
-import type { Client } from './modals.tsx'
+import type { Client } from './overlay.ts'
 import { useHostProcs } from './procs.tsx'
 import { HostLoad } from './ui/host-load.tsx'
 

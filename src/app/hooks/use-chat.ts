@@ -7,18 +7,9 @@ import { t } from '../../i18n/index.ts'
 import { canSubchat, planOn, type PermissionMode, type Project } from '../../protocol.ts'
 import { retryOf, retrySend } from '../chat-turns.ts'
 import type { TextBox } from '../chip-text.tsx'
-import {
-  type Client,
-  defaultPerm,
-  type Overlay,
-  type PlanPick,
-  type Row,
-  run,
-  useHostSettingsValue,
-  hasReviewer,
-  usePlanDefault,
-} from '../modals.tsx'
 import { loadout, type Slot, useAvailability } from '../models.tsx'
+import { type Client, type Overlay, type Row, run } from '../overlay.ts'
+import { defaultPerm, type PlanPick, useHostSettingsValue, hasReviewer, usePlanDefault } from '../perm-plan.tsx'
 import { useSlash } from '../slash.tsx'
 import { useComposer } from './use-composer.ts'
 import { heldOf, useSelect } from './use-slice.ts'

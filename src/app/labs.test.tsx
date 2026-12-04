@@ -6,7 +6,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import type { Links } from '../client/prefs.ts'
 import { t } from '../i18n/index.ts'
 import { fakeDocument } from './fake-dom.ts'
-import { Labs } from './modals.tsx'
+import { Labs } from './labs.tsx'
 import { lab, syncLoadout } from './models.tsx'
 import { Sidebar } from './side.tsx'
 
