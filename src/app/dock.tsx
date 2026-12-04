@@ -8,7 +8,7 @@ import { useSlowTick, useTick } from '../client/clock.ts'
 import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
 import { macUrl } from '../client/loopback.ts'
 import { portUrl, portWho } from '../client/ports.ts'
-import { freeTerm, waitPort } from '../client/scope.ts'
+import { clearEnds, dyingUntil, freeTerm, goneUntil, setDying, setGone, waitPort } from '../client/scope.ts'
 import { readScripts, useScriptList } from '../client/scripts.ts'
 import { ago, ANSI, key, timer, setupText, tail, notifyError, wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -64,19 +64,18 @@ export function useDock(
   useEffect(() => void (!ports && setTab((v) => (v === 'ports' ? 'run' : v))), [ports])
   const [terms, setTerms] = useState<DockTerm[]>([])
   const next = useRef(1)
-  const gone = useRef(new Map<string, number>()) // ended here, till when its name in a list is stale; Infinity: ending
   const [again, setAgain] = useState(0) // the list is looked at again: a name it was stale for is not any more
   const stale = (k: string) => {
-    gone.current.set(k, Date.now() + GONE_MS)
+    setGone(k, Date.now() + GONE_MS)
     setTimeout(() => setAgain((n) => n + 1), GONE_MS + 100)
   }
-  const dying = useRef(new Map<string, number>()) // ended by itself: tmux keeps its session a moment (tmux.ts), its number is not free
+  useEffect(() => clearEnds, [])
   const id = (x: DockWs & { n: number }) => `${key(x.host, x.id)}/${x.n}`
   useEffect(() => {
     if (!ws || !list) return
     const here = (x: DockTerm) => x.host === ws.host && x.id === ws.id
     const now = Date.now()
-    const names = list.filter((l) => now >= (gone.current.get(id({ ...ws, n: l.n })) ?? 0))
+    const names = list.filter((l) => now >= goneUntil(id({ ...ws, n: l.n })))
     setTerms((ts) => {
       // an opened one that ended elsewhere says so itself: its attach exits
       const kept = ts.filter((x) => !here(x) || x.opened || names.some((l) => l.n === x.n))
@@ -113,16 +112,16 @@ export function useDock(
       const tid = next.current++
       setTerms((ts) => {
         const used = new Set(ts.filter((x) => x.host === at.host && x.id === at.id).map((x) => x.n))
-        const taken = (k: string) => gone.current.get(k) === Infinity || Date.now() < (dying.current.get(k) ?? 0)
+        const taken = (k: string) => goneUntil(k) === Infinity || Date.now() < dyingUntil(k)
         const n = freeTerm((n) => used.has(n) || there.has(n) || taken(id({ ...at, n })))
-        gone.current.delete(id({ ...at, n }))
+        setGone(id({ ...at, n }), null)
         return [...ts, { ...at, tid, n, opened: true }]
       })
       show(tid)
     },
     // its terminal ended with an error
     end: (x: DockTerm) => {
-      dying.current.set(id(x), Date.now() + DYING_MS)
+      setDying(id(x), Date.now() + DYING_MS)
       setTerms((ts) => ts.map((y) => (y.tid === x.tid ? { ...y, ended: true } : y)))
     },
     nameOf,
@@ -136,16 +135,16 @@ export function useDock(
       if (x.ended) return (setAgain((n) => n + 1), drop()) // its number may be another terminal's by now
       if (exited) {
         stale(id(x))
-        dying.current.set(id(x), Date.now() + DYING_MS)
+        setDying(id(x), Date.now() + DYING_MS)
         return drop()
       }
-      if (gone.current.get(id(x)) === Infinity) return // ending
+      if (goneUntil(id(x)) === Infinity) return // ending
       const end = (force: boolean): Promise<unknown> => {
-        gone.current.set(id(x), Infinity)
+        setGone(id(x), Infinity)
         return client.call(x.host, 'term.kill', { workspace: x.id, n: x.n, ...(force && { force }) }).then(
           () => (stale(id(x)), drop()),
           (e) => {
-            gone.current.delete(id(x))
+            setGone(id(x), null)
             if (isKind(e, 'busy')) return ask(nameOf(x), () => end(true))
             notifyError(e)
             if (isKind(e, 'disconnected')) drop() // the host is away: the tab goes here, and comes back with its list

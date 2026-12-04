@@ -24,7 +24,7 @@ import { createFactory } from './factory.ts'
 import { createHosts } from './hosts.ts'
 import { createHub } from './hub.ts'
 import { createKits } from './kits.ts'
-import { mockLimits, seedHosts, type Step } from './seed.ts'
+import { HOME, mockLimits, seedHosts, type Step } from './seed.ts'
 import { createSessions } from './sessions.ts'
 import { createWorkspaces } from './workspaces.ts'
 
@@ -294,7 +294,7 @@ export function createMockClient(dock?: () => DockSettings | undefined | null): 
     },
     async addHost(name) {
       if (!hosts.some((h) => h.name === name))
-        hosts.push({ name, connected: true, projects: [], workspaces: [], sessions: [] })
+        hosts.push({ name, home: HOME(name), connected: true, projects: [], workspaces: [], sessions: [] })
       cx.emit({ type: 'hosts' })
     },
     async removeHost(name) {

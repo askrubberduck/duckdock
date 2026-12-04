@@ -232,8 +232,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const putOf = (host: string) => put.get(host) ?? put.set(host, new Set()).get(host)!
 
   const api = {
-    'host.info': () => ({
+    'host.info': (host) => ({
       version: 'mock',
+      home: HOME(host),
       platform: process.platform,
       tools: {
         git: '2',
