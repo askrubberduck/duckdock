@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction } from 'react'
 
 import type { Op } from '../../client/journal.ts'
 import { reopen } from '../../client/last.ts'
-import { holderOf } from '../../client/prs.ts'
+import { switchPr as switchPrFlow } from '../../client/prs.ts'
 import { addToHost, landing, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
 import {
   chatMark,
@@ -91,44 +91,24 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.setProjSel(null)
     deps.resetComposer()
   }
-  // In place, always asked first (or a new workspace on the PR instead); a dirty tree is saved to a checkpoint (force).
-  // A PR another workspace has opens that one.
-  async function switchPr(h: HostState, w: Workspace, pr: PullRequest) {
-    const holder = holderOf(pr, w.projectId, h.workspaces, w.id)
-    if (holder?.id === w.id) return notify(`#${pr.number} · ${t('pr.here')}`)
-    if (holder) return pickWs(h.name, holder.id)
-    if (pr.state !== 'open') return notify(t('pr.mergedRow', { n: pr.number }), 'error')
-    const branch = pr.crossRepo ? `pr/${pr.number}` : pr.head
-    const go = (force: boolean) =>
-      deps.call(h.name, 'workspace.switch', { id: w.id, pr: pr.number, ...(force && { force }) }).then((r) => {
-        if (r.existing) return (notify(t('pr.existing', { branch, name: wsLabel(r) })), pickWs(h.name, r.id))
-        ok(t('pr.switched', { name: wsLabel(w), branch: r.branch ?? branch }))
-        deps.setTick((n) => n + 1)
-      })
-    const p = h.projects.find((x) => x.id === w.projectId)
-    const alt = p && {
-      label: t('pr.newWs', { n: pr.number }),
-      act: () => createWs(h.name, p, { mode: 'worktree', pr: pr.number }),
-    }
-    const ask = () =>
-      deps.setOverlay({
-        k: 'confirm',
-        text: t('pr.dirty', { name: wsLabel(w), n: pr.number, branch }),
-        label: t('pr.switchForce'),
-        act: () => go(true),
-        alt,
-      })
-    if ((await deps.call(h.name, 'workspace.status', { id: w.id })).dirty) return ask()
-    deps.setOverlay({
-      k: 'confirm',
-      text: t('pr.switchConfirm', { name: wsLabel(w), n: pr.number, branch }),
-      label: t('pr.switch'),
-      danger: false,
-      // the tree changed since: hostd's refusal asks the dirty question
-      act: () => go(false).catch((e: Error) => (isKind(e, 'dirty') ? ask() : Promise.reject(e))),
-      alt,
-    })
-  }
+  const switchPr = (h: HostState, w: Workspace, pr: PullRequest) =>
+    switchPrFlow(
+      {
+        call: deps.call,
+        notify,
+        pickWs: (id) => pickWs(h.name, id),
+        ask: (c) => deps.setOverlay({ k: 'confirm', ...c }),
+        newWs: (project, pr) =>
+          deps.call(h.name, 'workspace.create', { project, mode: 'worktree', pr }).then((n) => {
+            deps.flashWs(key(h.name, n.id))
+            return n
+          }),
+        refresh: (why) => why === 'switched' && deps.setTick((n) => n + 1),
+      },
+      h,
+      w,
+      pr,
+    )
   async function createWs(host: string, p: Pick<Project, 'id'>, v: WsParams) {
     const w = await deps.call(host, 'workspace.create', { project: p.id, ...v })
     if (w.existing) notify(t('pr.existing', { branch: w.branch ?? '', name: wsLabel(w) }))

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 
 import { restartText } from '../../client/look.ts'
 import { moveWorkspace } from '../../client/move.ts'
-import { holderOf } from '../../client/prs.ts'
+import { switchPr } from '../../client/prs.ts'
 import { removeProjectText, removeWsText, msg, wsLabel, notify, runningSubs, state, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -237,8 +237,7 @@ export function useWsOps(m: WsOpsModel) {
         .finally(() => setGitBusy(null)),
     )
   }
-  // [ ]: the PR below or above in the stack, checked out here after a y (force, with a checkpoint, when dirty).
-  // One that another workspace has opens that workspace instead; one that this one has too: nothing.
+  // [ ]: the PR below or above in the stack, checked out here (client/prs.ts switchPr).
   function stackStep(d: number) {
     if (!at || !w || !onWs()) return false
     const { pr, stack } = wsStack(at.h, w, st)
@@ -247,36 +246,29 @@ export function useWsOps(m: WsOpsModel) {
     const to = stack[stack.indexOf(pr) + d]
     if (!to) return void notify(t('tui.stackEnd'))
     const host = at.h.name,
-      ws = w
-    const holder = holderOf(to, ws.projectId, at.h.workspaces, ws.id)
-    // the status shown is behind the workspace's branch (an agent switched it): read again, so the next step goes on
-    if (holder?.id === ws.id) {
-      notify(`#${to.number} · ${t('pr.here')}`)
-      return void run(
-        call(host, 'workspace.status', { id: ws.id }).then((s) => setWsStatus({ for: `${host}/${ws.id}`, st: s })),
-      )
-    }
-    if (holder) return pickWs(wsId(host, holder.id))
+      ws = w,
+      refresh = () =>
+        run(call(host, 'workspace.status', { id: ws.id }).then((s) => setWsStatus({ for: `${host}/${ws.id}`, st: s })))
     void run(
-      call(host, 'workspace.status', { id: ws.id }).then((s) =>
-        setPop({
-          k: 'choose',
-          at: Date.now(),
-          text:
-            t('tui.switchPr', { n: to.number, branch: to.crossRepo ? `pr/${to.number}` : to.head, name: wsLabel(ws) })
-            + (s.dirty ? t('tui.switchDirty') : ''),
-          opts: {
-            y: () =>
-              call(host, 'workspace.switch', { id: ws.id, pr: to.number, ...(s.dirty && { force: true }) }).then(
-                (r) => {
-                  if (r.existing) return pickWs(wsId(host, r.id))
-                  return call(host, 'workspace.status', { id: ws.id }).then((st) =>
-                    setWsStatus({ for: `${host}/${ws.id}`, st }),
-                  )
-                },
-              ),
-          },
-        }),
+      switchPr(
+        {
+          call,
+          notify,
+          pickWs: (id) => pickWs(wsId(host, id)),
+          ask: (c) =>
+            setPop({
+              k: 'choose',
+              at: Date.now(),
+              text: c.text,
+              ...(c.alt && { hint: t('tui.prSwitchKeys', { label: c.label, alt: c.alt.label }) }),
+              opts: { y: c.act, ...(c.alt && { w: c.alt.act }) },
+            }),
+          newWs: (project, pr) => call(host, 'workspace.create', { project, mode: 'worktree', pr }),
+          refresh: () => void refresh(),
+        },
+        at.h,
+        ws,
+        to,
       ),
     )
   }

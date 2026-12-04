@@ -1,7 +1,15 @@
 // pr.list rows as the app and TUI show them: a workspace's PR and the stack around it.
 import { t } from '../i18n/index.ts'
-import type { PrCheck, ProjectId, PullRequest, Workspace, WorkspaceId } from '../protocol.ts'
+import {
+  isKind,
+  type PrCheck,
+  type ProjectId,
+  type PullRequest,
+  type Workspace,
+  type WorkspaceId,
+} from '../protocol.ts'
 import type { ElapsedTime } from './clock.ts'
+import { wsLabel, type Client, type HostState } from './types.ts'
 
 // The PR of a branch: pass the live one (workspace.status) once loaded, else Workspace.branch. An open PR wins,
 // else the latest merged one, unless merged before since (Workspace.createdAt: a reused name's earlier PR). A fork PR
@@ -59,6 +67,59 @@ export function stackOf(prs: PullRequest[], pr: PullRequest): PullRequest[] | nu
 export function holderOf(p: PullRequest, project: ProjectId, workspaces: Workspace[], own?: WorkspaceId) {
   const has = workspaces.filter((w) => !w.archivedAt && w.projectId === project && prOf([p], w.branch, w.createdAt))
   return has.find((w) => w.id === own) ?? has[0]
+}
+
+// What switchPr needs of a frontend: its asking (a dialog, a popup), its toasts, its way to open a workspace.
+export interface PrSwitchDeps {
+  call: Client['call']
+  notify: (text: string, level?: 'ok' | 'error') => void
+  pickWs: (id: WorkspaceId) => void
+  ask: (c: { text: string; label: string; danger?: false; act: () => Promise<unknown>; alt?: PrSwitchAlt }) => void
+  newWs: (project: ProjectId, pr: number) => Promise<Workspace & { existing?: true }> // creates only
+  refresh: (why: 'here' | 'switched') => void // the status shown is behind the workspace's branch
+}
+type PrSwitchAlt = { label: string; act: () => Promise<unknown> }
+
+// Check pr out in place in w, always asked first (or a new workspace on the PR instead); a dirty tree is saved to a
+// checkpoint (force). A PR another workspace has opens that one.
+export async function switchPr(d: PrSwitchDeps, h: HostState, w: Workspace, pr: PullRequest) {
+  const holder = holderOf(pr, w.projectId, h.workspaces, w.id)
+  if (holder?.id === w.id) return (d.notify(`#${pr.number} · ${t('pr.here')}`), d.refresh('here'))
+  if (holder) return d.pickWs(holder.id)
+  if (pr.state !== 'open') return d.notify(t('pr.mergedRow', { n: pr.number }), 'error')
+  const branch = pr.crossRepo ? `pr/${pr.number}` : pr.head
+  const go = (force: boolean) =>
+    d.call(h.name, 'workspace.switch', { id: w.id, pr: pr.number, ...(force && { force }) }).then((r) => {
+      if (r.existing) return (d.notify(t('pr.existing', { branch, name: wsLabel(r) })), d.pickWs(r.id))
+      d.notify(t('pr.switched', { name: wsLabel(w), branch: r.branch ?? branch }), 'ok')
+      d.refresh('switched')
+    })
+  const alt = h.projects.some((x) => x.id === w.projectId)
+    ? {
+        label: t('pr.newWs', { n: pr.number }),
+        act: () =>
+          d.newWs(w.projectId, pr.number).then((n) => {
+            if (n.existing) d.notify(t('pr.existing', { branch: n.branch ?? '', name: wsLabel(n) }))
+            d.pickWs(n.id)
+          }),
+      }
+    : undefined
+  const ask = () =>
+    d.ask({
+      text: t('pr.dirty', { name: wsLabel(w), n: pr.number, branch }),
+      label: t('pr.switchForce'),
+      act: () => go(true),
+      alt,
+    })
+  if ((await d.call(h.name, 'workspace.status', { id: w.id })).dirty) return ask()
+  d.ask({
+    text: t('pr.switchConfirm', { name: wsLabel(w), n: pr.number, branch }),
+    label: t('pr.switch'),
+    danger: false,
+    // the tree changed since: hostd's refusal asks the dirty question
+    act: () => go(false).catch((e: Error) => (isKind(e, 'dirty') ? ask() : Promise.reject(e))),
+    alt,
+  })
 }
 
 export function checkTiming(c: PrCheck): ElapsedTime | undefined {

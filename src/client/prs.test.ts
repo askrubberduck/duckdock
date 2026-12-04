@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import type { PullRequest } from '../protocol.ts'
-import { prOf, stackOf } from './prs.ts'
+import { HostError, type PullRequest, type Workspace } from '../protocol.ts'
+import { prOf, stackOf, switchPr, type PrSwitchDeps } from './prs.ts'
+import type { HostState } from './types.ts'
 
 const pr = (number: number, head: string, base: string, o: Partial<PullRequest> = {}): PullRequest => ({
   number,
@@ -86,4 +87,50 @@ test('prOf: open before the latest merged; fork PRs only by pr/<n>; no branch, n
   expect(prOf(prs, 'feat', Date.parse('2026-02-01T00:00:00Z'))?.number).toBe(2)
   expect(prOf(prs, 'feat', Date.parse('2026-04-01T00:00:00Z'))).toBeUndefined()
   expect(prOf([...prs, pr(5, 'feat', 'main')], 'feat', Date.parse('2026-04-01T00:00:00Z'))?.number).toBe(5)
+})
+
+// A frontend that skipped these gave a merged PR a switch, or lost a dirty tree's checkpoint.
+function rig(o: { dirty: boolean; switchFails?: boolean }) {
+  const w = { id: 'w1', projectId: 'p1', name: 'w', branch: 'x' } as Workspace
+  const h = { name: 'h', workspaces: [w], projects: [{ id: 'p1' }] } as HostState
+  const calls: { op: string; force?: boolean }[] = []
+  const asked: { act: () => Promise<unknown> }[] = []
+  const toasts: [string, string?][] = []
+  const d = {
+    call: async (_h: string, op: string, p: { force?: boolean }) => {
+      calls.push({ op, force: p.force })
+      if (op === 'workspace.switch' && o.switchFails && !p.force) throw new HostError('dirty', 'dirty')
+      return op === 'workspace.status' ? { dirty: o.dirty } : w
+    },
+    notify: (x: string, l?: string) => void toasts.push([x, l]),
+    pickWs: () => {},
+    ask: (c: { act: () => Promise<unknown> }) => void asked.push(c),
+    newWs: async () => w,
+    refresh: () => {},
+  } satisfies Partial<PrSwitchDeps>
+  return { w, h, calls, asked, toasts, d: d as unknown as PrSwitchDeps }
+}
+
+test('switchPr: a merged PR is refused before any call', async () => {
+  const r = rig({ dirty: false })
+  await switchPr(r.d, r.h, r.w, pr(7, 'z', 'main', { state: 'merged' }))
+  expect(r.calls).toEqual([])
+  expect(r.toasts[0]![1]).toBe('error')
+})
+
+test('switchPr: a dirty tree asks, then forces', async () => {
+  const r = rig({ dirty: true })
+  await switchPr(r.d, r.h, r.w, pr(8, 'y', 'main'))
+  expect(r.asked).toHaveLength(1)
+  await r.asked[0]!.act()
+  expect(r.calls).toEqual([{ op: 'workspace.status' }, { op: 'workspace.switch', force: true }])
+})
+
+test('switchPr: a tree that turned dirty after the confirm gets the dirty question, then forces', async () => {
+  const r = rig({ dirty: false, switchFails: true })
+  await switchPr(r.d, r.h, r.w, pr(8, 'y', 'main'))
+  await r.asked[0]!.act()
+  expect(r.asked).toHaveLength(2)
+  await r.asked[1]!.act()
+  expect(r.calls.at(-1)).toEqual({ op: 'workspace.switch', force: true })
 })

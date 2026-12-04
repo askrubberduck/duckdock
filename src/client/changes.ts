@@ -41,6 +41,9 @@ export const diffParams = (pick: string, chat?: SessionId) =>
             ? { sessionId: chat, turn: Number(pick.slice(2)) }
             : {}
 
+// A chat switch drops a picked turn (it was that chat's) for the default pick; any other pick stays.
+export const pickOnChatSwitch = (pick: string, def: string) => (pick.startsWith('t:') ? def : pick)
+
 // The running turn whose files hostd names (Session.turnStat): the one a changes view can open, its key and hint live.
 export const liveTurn = (s?: Session) => (s?.turnStat?.stat.length ? s.turnStat.turn : undefined)
 // The picks a changes view offers, in order: a merged PR's own changes (def, client/prs.ts defaultPick), the branch
