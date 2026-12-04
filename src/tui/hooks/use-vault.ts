@@ -10,6 +10,7 @@ import { dockRead } from '../../client/prefs.ts'
 import { readSettings } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
+import { vaultState } from '../../client/vault.ts'
 import type { Result, VaultEntry, VaultHostState } from '../../protocol.ts'
 
 // The kits' source; '' while it is not known: its calls fail, saying so.
@@ -52,10 +53,7 @@ export function useVault({
     const x = await call(src(), 'vault.list', {}).catch(() => undefined)
     setV(x)
     for (const h of hosts)
-      void call(h, 'vault.state', {
-        secrets: (x?.entries ?? []).filter((e) => e.kind === 'secret').map((e) => e.name),
-        files: (x?.entries ?? []).filter((e) => e.kind === 'file').map((e) => e.name),
-      }).then(
+      void vaultState(call, h, x?.entries ?? []).then(
         (r) => setSt((m) => ({ ...m, [h]: r })),
         () => {},
       )

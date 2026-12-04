@@ -6,6 +6,7 @@ import type {
   AgentEvent,
   AgentAuth,
   AgentKind,
+  ContextUsage,
   ArchiveStatus,
   UsageLimit,
   BgTask,
@@ -35,7 +36,7 @@ import type { ArchiveSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
 import type { Rework } from './lane.ts'
 import type { Step, StepKind } from './steps.ts'
-import { ago, subchatAsks, timer, type Mark } from './store.ts'
+import { ago, subchatAsks, timer, tokens, type Mark } from './store.ts'
 import type { HostState } from './types.ts'
 
 export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
@@ -138,9 +139,16 @@ export const workState = (
     : s.restartCuts
       ? t('selfUpdate.chatTool')
       : tn('selfUpdate.chatBg', s.bg ?? 0)
-// What a factory item spent: "12 turns · $3.10"; short (a TUI row): "12t · $3.10".
+// A chat's context in words: what is left until it compacts, or until the window is full.
+export const ctxHint = (c: ContextUsage | undefined) =>
+  !c
+    ? t('ctx.none')
+    : c.compactAt
+      ? t('ctx.untilCompact', { n: tokens(Math.max(0, c.compactAt - c.used)) })
+      : t('ctx.left', { n: tokens(Math.max(0, c.window - c.used)) })
 // A fork's context card (its user event's context): its size, in thousands of characters.
 export const ctxSize = (context: string) => t('handoff.ctxSize', { k: Math.max(1, Math.round(context.length / 1000)) })
+// What a factory item spent: "12 turns · $3.10"; short (a TUI row): "12t · $3.10".
 export const spent = (turns: number, cost: number, short = false) =>
   `${short ? t('count.turnsShort', { n: turns }) : tn('count.turns', turns)} · ${usd(cost)}`
 

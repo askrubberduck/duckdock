@@ -1,3 +1,4 @@
+import { ctxHint } from '../../client/look.ts'
 import {
   creditsText,
   gaugeTicks,
@@ -107,10 +108,7 @@ export function usageItems(
           ],
         }
       : L(`${t('ctx.title')}  —`),
-    L(
-      `${!c ? t('ctx.none') : c.compactAt ? t('ctx.untilCompact', { n: tokens(Math.max(0, c.compactAt - c.used)) }) : t('ctx.left', { n: tokens(Math.max(0, c.window - c.used)) })} · ${t('ctx.age', { d: span(now - cur.session.createdAt) })}`,
-      C.dim,
-    ),
+    L(`${ctxHint(c)} · ${t('ctx.age', { d: span(now - cur.session.createdAt) })}`, C.dim),
     L(`${t('ctx.limits')}${u?.account?.plan ? ` · ${u.account.plan}` : ''}`),
     ...(!u
       ? [L(t('common.loading'), C.dim)]
