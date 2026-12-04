@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 
-import { dockNone, takeFrom } from '../../client/dock-take.ts'
 import { dockRead } from '../../client/prefs.ts'
 import {
   dockRulesOf,
@@ -11,11 +10,11 @@ import {
   setCodexServer,
   type HostRules,
 } from '../../client/rules-edit.ts'
-import { readSettings } from '../../client/scope.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { GateConfig } from '../../protocol.ts'
 import type { PermissionRule } from '../../settings-schema.ts'
+import { dockKeeps } from './use-factory-settings.ts'
 
 // /permissions: every host's rules (dock.json; all, locked while it does not parse, or
 // it is none here and a host keeps, or may keep, a copy that a save would replace) and each connected host's
@@ -43,20 +42,7 @@ export function usePermissions({
   const loadAll = async () => {
     const d = dockRead()
     if (!('dock' in d)) return setAll({ locked: t('settings.dockBad', d) })
-    const apps = dockNone(d)
-      ? await Promise.all(
-          up.map((h) =>
-            readSettings(call, h.name).then(
-              (v) => ({ host: h.name, app: v.app }),
-              () => ({ host: h.name, failed: true }),
-            ),
-          ),
-        )
-      : []
-    const keeps = [
-      ...takeFrom(d, apps).flatMap((x) => x.hosts),
-      ...apps.filter((x) => 'failed' in x).map((x) => x.host),
-    ]
+    const keeps = await dockKeeps(call, hosts)
     setAll(keeps.length ? { locked: t('settings.dockNone', { host: keeps.join(', ') }) } : dockRulesOf(d.dock))
   }
   useEffect(

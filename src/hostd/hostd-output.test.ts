@@ -54,7 +54,7 @@ test("live: the answer as it is written goes to the chat's subscribers alone, wh
   const { path } = await start(await temp())
   const c = await client(path)
   await c.call('secret.set', { name: 'TOK', value: 'tok-value-123' })
-  await c.call('settings.setHost', { patch: { stream: true } }) // live text, off by default
+  await c.call('settings.dock', { dock: { stream: true } }) // live text, off by default
   const s = await chat(c, await temp(), 'folder', { env: { TOK: '${secret:TOK}' } } as any)
   const other = await client(path)
   await c.call('session.events', { session: s.id, since: 0 }) // subscribes
@@ -76,7 +76,7 @@ test("live: the answer as it is written goes to the chat's subscribers alone, wh
 test('live: a late subscriber gets the open block whole', async () => {
   const { path } = await start(await temp())
   const c = await client(path)
-  await c.call('settings.setHost', { patch: { stream: true } })
+  await c.call('settings.dock', { dock: { stream: true } })
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.events', { session: s.id, since: 0 })
   const late = await client(path)
@@ -94,7 +94,7 @@ test('live: a late subscriber gets the open block whole', async () => {
 test('live: a catch-up read by a subscriber sends no block whole again', async () => {
   const { path } = await start(await temp())
   const c = await client(path)
-  await c.call('settings.setHost', { patch: { stream: true } })
+  await c.call('settings.dock', { dock: { stream: true } })
   const s = await chat(c, await temp(), 'folder')
   await c.call('session.events', { session: s.id, since: 0 })
   await c.call('session.send', { session: s.id, text: '!stream the quick brown fox jumps over the lazy dog again' })

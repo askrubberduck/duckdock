@@ -1377,10 +1377,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
 
     // Gated by trust: what workspace setup and (later) scripts may use.
     effective: gatedOf,
-    // Live text (Notifications.live): the host's own, else every host's; off by default.
-    stream: () => host().stream ?? app().stream ?? false,
-    // The human's send mid-turn: a steer (true) or a queued message; the host's own, else every host's; queued by default.
-    steer: () => host().steer ?? app().steer ?? false,
+    // Live text (Notifications.live): off by default.
+    stream: () => app().stream ?? false,
+    // The human's send mid-turn: a steer (true) or a queued message; queued by default.
+    steer: () => app().steer ?? false,
     // Checkpoints to origin: the host's own table whole, else every host's; off by default.
     checkpoints: () => host().checkpoints ?? app().checkpoints,
     // How long the host keeps a ONCE row and a chat's events: the host's own, else every host's, else RETENTION_DAYS.

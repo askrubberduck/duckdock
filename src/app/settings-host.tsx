@@ -10,14 +10,7 @@ import { systemFacts } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
-import {
-  CHECKPOINT_EVERY,
-  RETENTION_DAYS,
-  STYLE_DEFAULT,
-  STYLES,
-  type DockSettings,
-  type ToolStatus,
-} from '../protocol.ts'
+import { CHECKPOINT_EVERY, RETENTION_DAYS, type DockSettings, type ToolStatus } from '../protocol.ts'
 import { checkState, checkLabel, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { PrepAdded } from './prep-host.tsx'
@@ -50,7 +43,6 @@ import { isRemote } from './tauri.ts'
 import { HostLoad } from './ui/host-load.tsx'
 import { Icon } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
-import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
 
@@ -370,95 +362,13 @@ function SystemSec({ h }: { h: HostState }) {
   )
 }
 
-// The host's own plan mode, steer and writing style, over every host's (Settings › Agents, the app layer): unset follows it.
-export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
-  const { v, hs, err, setHost } = useHostSettings(client, h)
-  const planS = useSave(),
-    streamS = useSave(),
-    steerS = useSave(),
-    styleS = useSave()
-  const eff = v?.effective
-  const onOff = [
-    { value: 'on', label: t('tui.on') },
-    { value: 'off', label: t('tui.off') },
-  ]
-  const bool = (k: 'plan' | 'stream' | 'steer') => (x: string | null) =>
-    setHost({ [k]: x === null ? null : x === 'on' })
-  // A value of its own over every host's (Over). now: the value in force, the host's own when set (effective); unset
-  // shows it as text, and own writes it, so a click alone changes nothing.
-  const own = (
-    k: 'plan' | 'stream' | 'steer' | 'style',
-    s: ReturnType<typeof useSave>,
-    now: string,
-    options: { value: string; label: string; title?: string }[],
-    put: (x: string | null) => Promise<unknown>,
-  ) => (
-    <>
-      <Row
-        id={`host-${k}`}
-        title={t(`settings.${k}`)}
-        desc={t('settings.hostOver')}
-        mark={<Mark s={s} />}
-      >
-        <Over
-          own={hs?.[k] !== undefined}
-          inherited={options.find((o) => o.value === now)?.label ?? now}
-          onOwn={() => void s.go(() => put(now))}
-          onInherit={() => void s.go(() => put(null))}
-        >
-          <Seg
-            name={`host-${k}`}
-            label={t(`settings.${k}`)}
-            value={now}
-            onChange={(x) => s.go(() => put(x))}
-            options={options}
-          />
-        </Over>
-      </Row>
-      <Err e={s.err} />
-    </>
-  )
-  return (
-    <fieldset
-      className="host-page"
-      disabled={!h.connected || !hs}
-    >
-      <Err e={err} />
-      {own('plan', planS, eff?.plan ? 'on' : 'off', onOff, bool('plan'))}
-      {own('stream', streamS, eff?.stream ? 'on' : 'off', onOff, bool('stream'))}
-      {own(
-        'steer',
-        steerS,
-        eff?.steer ? 'steer' : 'queue',
-        (['steer', 'queue'] as const).map((value) => ({ value, label: t(`settings.steer.${value}`) })),
-        (x) => setHost({ steer: x === null ? null : x === 'steer' }),
-      )}
-      {own(
-        'style',
-        styleS,
-        eff?.style ?? STYLE_DEFAULT,
-        STYLES.map((x) => ({ value: x, label: t(`settings.style.${x}`), title: t(`settings.style.${x}Hint`) })),
-        (x) => setHost({ style: x }),
-      )}
-    </fieldset>
-  )
-}
-
 // The host tab's system tools: the agents have their own page, the kit's tools install through Prepare the server.
 const HOST_TOOLS = ['git', 'gh', 'tmux'] as const
 
 // A host's tabs: its overview (system, hostd, tools, danger), its ssh (ConnectionPage) and its behaviour (EnvTab).
 export type HostTab = 'overview' | 'ssh' | 'env'
 // The tab that holds a deep link's section; else the overview.
-const ENV_SECS: readonly string[] = [
-  'host-plan',
-  'host-stream',
-  'host-style',
-  'shell',
-  'clean',
-  'retention',
-  'checkpoints',
-]
+const ENV_SECS: readonly string[] = ['shell', 'clean', 'retention', 'checkpoints']
 export const hostTabOf = (sec?: string): HostTab => (sec && ENV_SECS.includes(sec) ? 'env' : 'overview')
 
 export function OverviewTab({
@@ -689,8 +599,8 @@ export function OverviewTab({
   )
 }
 
-// The host's behaviour: its chats' defaults over every host's, its scripts' shell, and its cleanup and checkpoints
-// over every host's (HostKeep). dock, saveDock: dock.json, for the archive's cleanup (absent in a remote app).
+// The host's behaviour: its scripts' shell, and its cleanup and checkpoints over every host's (HostKeep). dock,
+// saveDock: dock.json, for the archive's cleanup (absent in a remote app).
 export function EnvTab({
   client,
   h,
@@ -707,10 +617,6 @@ export function EnvTab({
   if (!h.connected && !v) return <p className="dim">{t('settings.host.noData')}</p>
   return (
     <>
-      <HostDefaults
-        client={client}
-        h={h}
-      />
       <Sec
         id="shell"
         title={t('settings.adv.shell')}

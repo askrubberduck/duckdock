@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { appHarness, fresh, onPr42, PREFS_DIR } from './app-harness.tsx'
@@ -511,6 +511,21 @@ test("the host popup's artifact row writes dock.json, its default as none, and f
   await h.keys('Enter')
   await h.until('on again', (s) => s.includes('Claude Doc copy: on (all hosts)'))
   expect(dock()).toEqual({})
+})
+
+test("the host popup's row for every host writes nothing while dock.json is missing and a host keeps a copy", async () => {
+  rmSync(join(PREFS_DIR, 'dock.json'), { force: true }) // the test before left an empty one
+  const client = (await import('../client/mock.ts')).createMockClient()
+  const h = await appHarness({ client })
+  await client.call('server-1', 'settings.dock', { dock: { branchPrefix: 'kept/' } })
+  await h.type('/host')
+  await h.keys('Enter')
+  await h.until('the host popup', (s) => s.includes('host · local'))
+  await h.type('Answer text')
+  await h.until('its row', (s) => s.includes('Answer text style: askrubberduck (STE) (all hosts)'))
+  await h.keys('Enter')
+  await h.until('refused', (s) => s.includes('has no app settings file'))
+  expect(existsSync(join(PREFS_DIR, 'dock.json'))).toBe(false)
 })
 
 // The kits' n: a chat on the kits' source, in its project's folder, whose first message asks for a kit.

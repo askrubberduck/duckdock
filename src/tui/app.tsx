@@ -576,11 +576,9 @@ export function App({ deps }: { deps: AppDeps }) {
     missing: host.missing,
     signin: host.signin,
     loadSignin: host.loadSignin,
-    setStyle: host.setStyle,
-    style: host.style,
     setKeep: host.setKeep,
     keep: host.keep,
-    arts: host.arts,
+    dock: host.dock,
     blocked: host.blocked,
     setBlocked: host.setBlocked,
     sys: host.sys,
@@ -600,7 +598,7 @@ export function App({ deps }: { deps: AppDeps }) {
     check: selfUp.check,
     openFacSettings: facSettings.openFacSettings,
     groupSteps: chat.groupSteps,
-    saveDock: facSettings.dock,
+    saveDock: facSettings.saveDock,
   })
   const { hostRows, helpRows } = act
   // n's rows: its source's (items/new-ws.ts); a ticket's are T's. A new chat's (chat): each pick opens the new-chat

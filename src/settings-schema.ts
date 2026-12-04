@@ -502,10 +502,6 @@ export const hostSettings = table({
     ),
     TABLE,
   ),
-  plan: bool, // new chats start in plan mode (AGENT_TRAITS plan); default true
-  stream: bool, // chats show the agent's text as it writes it (Notifications.live); default false
-  steer: bool, // the human's send mid-turn goes into the turn (steer), else waits in the queue; default false
-  style, // the writing style before the prompt (STYLES); default "askrubberduck"
   // Under every project's own [factory] (file, local), merged key by key; its on (FactorySettings) turns the line on everywhere.
   // Its wip is no project's: the places all projects' items share on this host (none: no host limit, each project's own).
   factory: factorySettings,
@@ -649,9 +645,9 @@ export const projectSettings = table({
   deleteBranchOnArchive: bool,
   // A new worktree's own git config sets push.autoSetupRemote: a plain git push sets its upstream. Default true.
   pushUpstream: bool,
-  plan: bool, // over the host's plan
+  plan: bool, // over every host's plan
   ...artifactKeys,
-  style, // over the host's style
+  style, // over every host's style
   layout: oneOf(LAYOUTS), // Project.layout: the sidebar lists its chats or its workspaces; unset, by git (layoutOf)
   subchats: bool, // Project.subchats: a chats layout lists a chat's subchats under it; unset, off
   feed: bool, // Project.feed: false, its chats are out of the feed (Session.feedOff 'project'); unset, on
@@ -713,12 +709,12 @@ export type ArchiveSettings = z.infer<typeof archiveSettings>
 // apart from HostSettings, as SyncedTrackers.
 export const dockSettings = table({
   limitMode,
-  plan: bool, // new chats start in plan mode, on every host (under each host's own plan); default true
+  plan: bool, // new chats start in plan mode on every host; default true
   ...artifactKeys,
-  stream: bool, // live text on every host (under each host's own stream); default false
-  steer: bool, // steer mid-turn on every host (under each host's own steer); default false
+  stream: bool, // live text on every host; default false
+  steer: bool, // steer mid-turn on every host; default false
   groupSteps: bool, // a chat folds back-to-back steps into one line, in every client; default true (prefs.ts readGroupSteps)
-  style, // the writing style on every host (under each host's own); default "askrubberduck"
+  style, // the writing style on every host; default "askrubberduck"
   checkpoints, // every host's, under each host's own whole (hostd/settings.ts checkpoints)
   retentionDays, // every host's, under each host's own (hostd/settings.ts retentionDays)
   permissions: dockPermissions, // every host's, under each host's own (protocol.ts permissionsOf)

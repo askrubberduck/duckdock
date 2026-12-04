@@ -519,7 +519,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       pausedQueues.delete(s.id)
       syncQueue(host, s)
       // hostd's steer setting: alone in the queue, it goes into the running turn
-      const steer = mods().hostOf(host)?.steer ?? mods().dockOf(host)?.steer ?? false
+      const steer = mods().dockOf(host)?.steer ?? false
       if (
         steer
         && qOf(s.id).length === 1

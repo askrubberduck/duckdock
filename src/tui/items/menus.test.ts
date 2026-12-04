@@ -6,7 +6,7 @@ import { modelsOf } from '../../client/scope.ts'
 import { connect, key, sessionOf, state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { secretRef } from '../../protocol.ts'
+import { type DockSettings, secretRef } from '../../protocol.ts'
 import type { Away } from '../hooks/use-away.ts'
 import type { HostInfo } from '../hooks/use-host-info.ts'
 import { hostItems, updateItems } from './host.ts'
@@ -38,23 +38,16 @@ function demo() {
 }
 const by = (rows: Item[], left: string) => rows.find((r) => r.left.startsWith(left))!
 
-test("the host popup's writing style: as on all hosts by default, enter pins askrubberduck, read back from the host", async () => {
+test("the host popup: every host's writing style and steer write dock.json, a default as none; its sign-in rows", async () => {
   const d = demo()
-  const style = async () => {
-    const v = await d.mock.call('local', 'settings.get', {})
-    return { host: 'local', own: v.host.style, eff: v.effective.style ?? 'askrubberduck' }
-  }
-  const rows = (
-    s: NonNullable<HostInfo['style']>,
-    setStyle: HostInfo['setStyle'] = none,
-    missing: HostInfo['missing'] = null,
-    signing: Away['signing'] = new Map(),
-  ) =>
+  let dock: DockSettings = {}
+  const saved: unknown[] = []
+  const rows = (missing: HostInfo['missing'] = null, signing: Away['signing'] = new Map()) =>
     hostItems(
       {
         host: 'local',
         sys: null,
-        style: s,
+        dock,
         keep: null,
         missing,
         signin: null,
@@ -73,7 +66,7 @@ test("the host popup's writing style: as on all hosts by default, enter pins ask
         signing,
         selfUpdate: async () => {},
         check: async () => {},
-        setStyle,
+        saveDock: async (p) => void saved.push(p),
         setKeep: none,
         openFacSettings: none,
         setHub: async () => {},
@@ -81,24 +74,24 @@ test("the host popup's writing style: as on all hosts by default, enter pins ask
         setMcpOpen: none,
       },
     )
-  const set: unknown[] = []
-  const r = by(
-    rows(await style(), (s) => void set.push(s)),
-    'Answer text style',
-  )
-  expect(r.left).toBe('Answer text style: Same as all hosts (askrubberduck (STE))')
-  r.run!()
-  await d.ran()
-  expect(d.calls).toEqual([['local', 'settings.setHost', { patch: { style: 'askrubberduck' } }]])
-  expect(set).toEqual([{ host: 'local', own: 'askrubberduck', eff: 'askrubberduck' }])
-  expect(by(rows(await style()), 'Answer text style').left).toStartWith(
-    'Answer text style: askrubberduck (STE) · Short, plain sentences',
-  )
+  const press = async (left: string) => {
+    by(rows(), left).run!()
+    await d.ran()
+    return saved.pop()
+  }
+  const style = 'Answer text style: '
+  const steer = "Messages during the agent's turn: "
+  expect(await press(`${style}askrubberduck (STE) (all hosts)`)).toEqual({ style: 'none' })
+  expect(await press(steer)).toEqual({ steer: true })
+  dock = { style: 'none', steer: true }
+  expect(await press(style)).toEqual({ style: null })
+  expect(await press(steer)).toEqual({ steer: null })
+  expect(d.calls).toEqual([]) // none is this host's own
   // Sign-in rows: before the status, log in each; then one row a tool, log out (the account beside it) or log in.
   const auth = (xs: Item[]) => xs.filter((x) => /^log (in|out) /.test(x.left)).map((x) => [x.left, x.right])
-  expect(auth(rows(await style())).every(([l]) => l!.startsWith('log in '))).toBe(true)
+  expect(auth(rows()).every(([l]) => l!.startsWith('log in '))).toBe(true)
   const st = await d.mock.call('local', 'host.status', {})
-  expect(auth(rows(await style(), none, { host: 'local', tools: [], st }))).toEqual([
+  expect(auth(rows({ host: 'local', tools: [], st }))).toEqual([
     ['log out claude', 'me@example.com'],
     ['log out codex', st.agents.codex!.detail],
     ['log in opencode', ''],
@@ -108,7 +101,7 @@ test("the host popup's writing style: as on all hosts by default, enter pins ask
   // a sign-in hostd runs, its popup hidden (esc): its row shows it again, its code beside it
   let shown = 0
   const going = new Map([['local/codex', { code: 'K7QF-29LM', show: () => void shown++ }]])
-  const row = rows(await style(), none, { host: 'local', tools: [], st }, going).find((x) => x.left.includes('codex'))!
+  const row = rows({ host: 'local', tools: [], st }, going).find((x) => x.left.includes('codex'))!
   expect([row.left, row.right]).toEqual(['sign-in to codex runs — show', 'K7QF-29LM'])
   row.run!()
   expect(shown).toBe(1)
@@ -122,7 +115,7 @@ test("the host popup's writing style: as on all hosts by default, enter pins ask
       codex: { ...st.agents.codex!, warning: bad },
     },
   }
-  const xs = rows(await style(), none, { host: 'local', tools: [], st: warned })
+  const xs = rows({ host: 'local', tools: [], st: warned })
   expect(xs[xs.findIndex((x) => x.left === 'log out GitHub') + 1]!.left).toBe(`  ${bad}`)
   expect(xs.filter((x) => x.left === `  ${bad}`)).toHaveLength(1)
 })
@@ -215,7 +208,6 @@ test("the host popup's history row: every host's, then 180 and 365 days, then ba
         {
           host: 'local',
           sys: null,
-          style: null,
           keep,
           missing: null,
           signin: null,
@@ -234,7 +226,6 @@ test("the host popup's history row: every host's, then 180 and 365 days, then ba
           signing: new Map(),
           selfUpdate: async () => {},
           check: async () => {},
-          setStyle: none,
           setKeep: (k) => void (keep = typeof k === 'function' ? k(keep) : k),
           openFacSettings: none,
           setHub: async () => {},
@@ -270,7 +261,6 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       host: 'local',
       sys: { host: 'local', s: await d.mock.call('local', 'host.system', {}) },
       procs: { open: true, view: 'tree', closed: new Set(), host: 'local', p: procs },
-      style: null,
       keep: null,
       signin: null,
       missing: null,
@@ -289,7 +279,6 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       signing: new Map(),
       selfUpdate: async () => {},
       check: async () => {},
-      setStyle: none,
       setKeep: none,
       openFacSettings: none,
       setHub: async () => {},
@@ -437,7 +426,6 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
       {
         host,
         sys: null,
-        style: null,
         keep: null,
         signin: null,
         missing: null,
@@ -456,7 +444,6 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
         signing: new Map(),
         selfUpdate: async () => {},
         check: async () => {},
-        setStyle: none,
         setKeep: none,
         openFacSettings: none,
         setHub: async (x) => void hubs.push(x),
@@ -520,7 +507,6 @@ test("the host popup's sign-in: a key asked for on first use, then on and off by
       {
         host: 'local',
         sys: null,
-        style: null,
         keep: null,
         missing: null,
         signin,
@@ -539,7 +525,6 @@ test("the host popup's sign-in: a key asked for on first use, then on and off by
         signing: new Map(),
         selfUpdate: async () => {},
         check: async () => {},
-        setStyle: none,
         setKeep: none,
         openFacSettings: none,
         setHub: async () => {},
@@ -588,7 +573,6 @@ test("the host popup's sign-in choice: a codex config that allows only an API ke
       {
         host: 'local',
         sys: null,
-        style: null,
         keep: null,
         missing: { host: 'local', tools: [], st: { ...st, agents: { ...st.agents, codex } } },
         signin: {
@@ -611,7 +595,6 @@ test("the host popup's sign-in choice: a codex config that allows only an API ke
         signing: new Map(),
         selfUpdate: async () => {},
         check: async () => {},
-        setStyle: () => {},
         setKeep: () => {},
         openFacSettings: () => {},
         setHub: async () => {},
