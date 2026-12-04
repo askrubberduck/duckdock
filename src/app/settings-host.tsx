@@ -18,7 +18,7 @@ import {
   type DockSettings,
   type ToolStatus,
 } from '../protocol.ts'
-import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
+import { checkState, checkLabel, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { PrepAdded } from './prep-host.tsx'
 import { chip } from './settings-host-factory.tsx'
@@ -999,20 +999,7 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
                 disabled={running || bad}
                 onClick={runCheck}
               >
-                {running ? (
-                  <>
-                    <span className="spin" />
-                    {t('host.checking')}
-                  </>
-                ) : (
-                  <>
-                    <Icon
-                      name="refresh"
-                      size={12}
-                    />
-                    {t('host.check')}
-                  </>
-                )}
+                {checkLabel(running)}
               </button>
             </>
           }

@@ -208,7 +208,7 @@ export function ArchivePage({
         <List
           label={t('archive.hosts')}
           className="archive-hosts"
-          cols="minmax(120px, 1fr) minmax(160px, 1.6fr) 110px"
+          cols="minmax(120px, 1fr) minmax(160px, 1.6fr) 112px"
           act="300px"
           head={[t('archive.hostOnly'), t('archive.last'), t('archive.size')]}
           open={open ?? undefined}

@@ -24,7 +24,7 @@ export const DiffLines = ({ ch }: { ch: Change }) => {
           {l.n ? String(l.n).padStart(w) : ' '.repeat(w)} {l.k} {l.s}
         </div>
       ))}
-      {ch.capped && <div className="faint">… {t('tool.capped')}</div>}
+      {ch.capped && <div className="dim">… {t('tool.capped')}</div>}
     </pre>
   )
 }

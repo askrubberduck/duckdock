@@ -2,12 +2,12 @@
 // A ticket's acts and its edit form, on the Work item page and the phone.
 import { useState, type KeyboardEvent } from 'react'
 
-import { factMark, factText } from '../client/ready.ts'
 import { notify, notifyError } from '../client/store.ts'
 import { bodyOf, linksOfView, saveTicket, splitBody, type Changed, type Rel } from '../client/ticket-edit.ts'
 import { TICKET_KEY } from '../client/ticket-links.ts'
 import { kindName, t } from '../i18n/index.ts'
 import { readyRowOf, type Ticket, type TicketView } from '../tickets-shared.ts'
+import { factRows } from './fact-list.tsx'
 import type { Client } from './modals.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { IconButton } from './ui/ui.tsx'
@@ -432,25 +432,7 @@ export function TicketEdit({
         data-readiness
       >
         <span className="lab">{t('ticket.readiness')}</span>
-        <ul className="fac-dor">
-          {row.facts
-            .filter((f) => f.id !== 'factory')
-            .map((f) => {
-              const x = factText(f)
-              return (
-                <li
-                  key={f.id}
-                  data-fact={f.id}
-                  data-ok={f.ok}
-                  data-wait={factMark(f) === '⧗' || undefined}
-                >
-                  <b>{factMark(f)}</b>
-                  <span>{x.label}</span>
-                  <span className="dim">{x.text}</span>
-                </li>
-              )
-            })}
-        </ul>
+        {factRows(row.facts.filter((f) => f.id !== 'factory'))}
       </div>
     </div>
   )

@@ -38,6 +38,7 @@ import {
   cmdOf,
   formErrors,
   formOf,
+  checkLabel,
   HostForm,
   KeyFileField,
   keyFileError,
@@ -1295,20 +1296,7 @@ function AddHostForm({
           disabled={!ok || st === 'run' || busy || making}
           onClick={() => void runCheck()}
         >
-          {st === 'run' ? (
-            <>
-              <span className="spin" />
-              {t('host.checking')}
-            </>
-          ) : (
-            <>
-              <Icon
-                name="refresh"
-                size={12}
-              />
-              {t('host.check')}
-            </>
-          )}
+          {checkLabel(st === 'run')}
         </button>
         {st === 'ok' && (
           <button

@@ -240,7 +240,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
           <List
             label={t('devices.paired')}
             cols="minmax(120px, 1fr) minmax(120px, 1fr) minmax(140px, 1.2fr) 120px"
-            act="110px"
+            act="112px"
           >
             {list.map((d) => (
               <ListRow
