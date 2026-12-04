@@ -54,8 +54,9 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 - `src/protocol.ts` is the wire contract. Change it first, then all its users. A type with a schema changes in its
   schema, and `protocol.ts` re-exports it.
 - hostd must not import `src/tui/` (headless hosts). `src/main.ts` loads modes lazily.
-- No backward compatibility: one human, always on the latest build. No migrations or shims for old rows, old
-  hostd or client versions, rollback or mixed-version moves. Dismiss review findings that rest only on them.
+- Compatibility covers the previous minor release only. At 0.9.x, a 0.8.x hostd, client, DB row or setting still
+  works. Older versions get no guarantee: delete their shims, and dismiss review findings that rest only on them.
+  Rollback gets no support. A shim's comment names its release (`before 0.9.0`), so it goes with that minor.
 
 ## Type contracts
 
