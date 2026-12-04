@@ -87,7 +87,6 @@ export function prefs(): Prefs {
   try {
     saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') ?? {}
   } catch {}
-  if ((saved as { dockOpen?: boolean }).dockOpen === false) saved.dockMin ??= true // before 0.2.69 the dock hid apart: it stays out of the way, folded
   return apply((cached = { ...DEFAULTS, ...saved, notify: { ...DEFAULTS.notify, ...saved.notify } }))
 }
 

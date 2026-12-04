@@ -12,7 +12,8 @@ import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from './client/look.ts'
 import type { CopyOpts, MoveOpts } from './client/move.ts'
 import { BROWSER_IDS, type Links } from './client/prefs.ts'
 import { SETUP_ITEMS, type SetupId, type SetupSelection } from './client/setup-kit.ts'
-import { projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
+import { PARAMS, projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
+import type { Method } from './protocol.ts'
 import type { Prep } from './serve/prep.ts'
 import { bool, isStr, oneOf, rule, str, tracker, trackersPatch } from './settings-schema.ts'
 
@@ -68,13 +69,14 @@ const links = z.object({
   labs: z.array(oneOf(LABS)).optional(),
 }) satisfies z.ZodType<Links>
 
+const method = str.refine((m): m is Method => Object.hasOwn(PARAMS, m), { error: 'a known method' })
 const req = <const O extends string, S extends z.ZodRawShape>(op: O, shape: S) =>
   z.object({ op: z.literal(op), ...shape })
 // Requests: each gets exactly one {id, result} | {id, error}.
 const request = z.discriminatedUnion(
   'op',
   [
-    req('call', { host: str, method: str, params: z.unknown().optional() }),
+    req('call', { host: str, method: method, params: z.unknown().optional() }),
     // host.add deploys (log frames), then saves and connects; raw: its block, saved first (as ssh.host.set); user: into
     // ~/.ssh/config, marked as duckdock's.
     req('host.add', { alias: str, raw: str.optional(), user: bool.optional() }),

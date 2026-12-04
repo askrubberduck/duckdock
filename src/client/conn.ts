@@ -5,7 +5,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { AGENT_TRAITS } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
 import { connectHostd, shutdownHeld } from '../hostd/bridge.ts'
 import { exitOf, runFile } from '../hostd/proc.ts'
@@ -158,16 +157,6 @@ const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0) // 0: unstamp
 // What a client at `self` does about a hostd at `version` (unless it's busy): nothing, replace it,
 // or leave it alone as newer than the client. Only older builds are replaced, so two clients (app,
 // CLI, or from source, which main.ts stamps too) never take turns replacing one hostd.
-// A hostd before 0.2.68 drops `plan` and starts the chat in bypass with its prompt sent: a plan chat there must fail, not
-// run unrestricted under a plan badge. Unplanned is a plan create (asked for, or by default) or a plan switch-on.
-const hasPlan = (version: string) => version.split('+')[0]!.localeCompare('0.2.68', undefined, { numeric: true }) >= 0
-export const unplanned = <M extends Method>(version: string, method: M, p: Params<M>) => {
-  if (hasPlan(version)) return false
-  if (method === 'session.create')
-    return AGENT_TRAITS[(p as Params<'session.create'>).agent].plan && (p as Params<'session.create'>).plan !== false
-  return method === 'session.configure' && (p as Params<'session.configure'>).plan === true
-}
-
 export function verdict(version: string, self = VERSION): 'ok' | 'restart' | 'newer' {
   if (version === self) return 'ok'
   return built(version) < built(self) ? 'restart' : 'newer'
@@ -677,10 +666,6 @@ export function createClient(
           return (shutdown ??= restartHostd(!!(params as Params<'host.shutdown'>).force).finally(
             () => (shutdown = null),
           )) as Promise<Result<M>>
-        if (unplanned(info!.version, method, params))
-          throw new Error(
-            `${name}: hostd ${info!.version.split('+')[0]} has no plan mode; restart it, or turn plan mode off`,
-          )
         if (!ONCE.includes(method)) return rpc(method, params)
         // Its answer lost to a disconnect, it may have run: sent again with its rid, hostd answers as the first run did.
         const p = { rid: crypto.randomUUID(), ...params }
