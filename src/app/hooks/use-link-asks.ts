@@ -4,8 +4,9 @@ import { linkWay } from '../../client/links.ts'
 import type { TextBox } from '../chip-text.tsx'
 import { links } from '../markdown.tsx'
 import { sysOpen } from '../menus/overlays.tsx'
-import { type Client, type Overlay, run, linkVia } from '../modals.tsx'
 import { openGitLinks, openLinks } from '../models.tsx'
+import { linkVia } from '../open-ask.tsx'
+import { type Client, type Overlay, run } from '../overlay.ts'
 import { focusComposer } from '../phone.tsx'
 // Links App opens: by Settings › Links, else asked; the asks wait in turn, a login's close with its pty.
 

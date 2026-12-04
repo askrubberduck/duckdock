@@ -1,0 +1,270 @@
+/** @jsxImportSource react */
+// Move a worktree workspace to another connected host.
+import { useEffect, useState } from 'react'
+
+import { cloneDir } from '../client/sidebar.ts'
+import { state, wsLabel, msg } from '../client/store.ts'
+import { t } from '../i18n/index.ts'
+import { type Project, secretNames, type Workspace, type ProjectId } from '../protocol.ts'
+import { FolderPick } from './folders.tsx'
+import { type Client, tilde } from './overlay.ts'
+import { LogView } from './term.tsx'
+import { Chip, Seg } from './ui/menu.tsx'
+import { Confirm, Dialog } from './ui/ui.tsx'
+
+// Move a worktree workspace to another connected host (serve runs move.ts). The project there: one with the same
+// origin, a clone, or a folder added as a project; a branch that diverged there can be overwritten or renamed.
+// done's warnings: what the copy lacks there (secrets, chat env left behind), for the toast.
+export function MoveModal({
+  client,
+  host,
+  w,
+  to: init,
+  close,
+  done,
+}: {
+  client: Client
+  host: string
+  w: Workspace
+  to?: string
+  close: () => void
+  done: (host: string, w: Workspace, warnings: string[]) => void
+}) {
+  const others = state.hosts.filter((x) => x.connected && x.name !== host).map((x) => x.name)
+  const [to, setTo] = useState(init ?? others[0] ?? '')
+  const [info, setInfo] = useState<{ to: string; origin: string | null; matches: Project[]; missing: string[] } | null>(
+    null,
+  )
+  const [how, setHow] = useState<'match' | 'clone' | 'add'>('match')
+  const [pick, setPick] = useState<ProjectId | ''>('')
+  const [url, setUrl] = useState('')
+  const [path, setPath] = useState('')
+  const [chats, setChats] = useState(true)
+  const [browse, setBrowse] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [log, setLog] = useState('')
+  const [err, setErr] = useState('')
+  const [diverged, setDiverged] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    setInfo(null)
+    setDiverged(null)
+    // The source project's approved origin: what it clones and matches, never an agent's set-url.
+    const approved = state.hosts
+      .find((x) => x.name === host)
+      ?.projects.find((p) => p.id === w.projectId)?.approvedOrigin
+    void Promise.all([
+      Promise.resolve(approved ?? null),
+      client.call(host, 'settings.get', { project: w.projectId }).then(
+        (v) => secretNames(v.effective),
+        (): string[] => [],
+      ),
+      client.call(to, 'secret.list', {}).then(
+        (l) => l.map((x) => x.name),
+        (): string[] => [],
+      ),
+    ]).then(async ([origin, names, have]) => {
+      const matches = origin ? await client.call(to, 'project.match', { origin }).catch((): Project[] => []) : []
+      if (!live) return
+      setInfo({ to, origin, matches, missing: names.filter((n) => !have.includes(n)) })
+      setHow(matches.length ? 'match' : origin ? 'clone' : 'add')
+      setPick(matches.length === 1 ? matches[0]!.id : '')
+      setUrl(origin ?? '')
+      setPath(
+        cloneDir(
+          origin
+            ?.replace(/\.git$/, '')
+            .split(/[/:]/)
+            .pop() || w.name,
+        ),
+      )
+    })
+    return () => void (live = false)
+  }, [to])
+  const cur = info?.to === to ? info : null
+  async function go(onDiverged?: 'overwrite' | 'rename') {
+    setBusy(true)
+    setLog('')
+    setErr('')
+    if (!onDiverged) setDiverged(null) // a refused overwrite still offers rename
+    try {
+      let project = pick
+      const dest = path.replace(/(.)\/$/, '$1') // picked folders end in /
+      if (how !== 'match') {
+        // Kept as a match: a retry after a diverged branch must not clone again.
+        const p =
+          how === 'clone'
+            ? await client.call(to, 'project.clone', { url, path: dest })
+            : await client.call(to, 'project.add', { path: dest })
+        setInfo((x) => x && { ...x, matches: [...x.matches.filter((m) => m.id !== p.id), p] })
+        setHow('match')
+        setPick((project = p.id))
+      }
+      if (!project) throw new Error('no project picked') // ready requires one: never thrown
+      const r = await client.moveWorkspace(
+        host,
+        to,
+        { workspace: w.id, project, chats, ...(onDiverged && { onDiverged }) },
+        setLog,
+      )
+      if ('diverged' in r) setDiverged(r.diverged)
+      else
+        return done(to, r.workspace, [
+          ...(r.missingSecrets.length
+            ? [t('move.secretsShort', { host: to, names: r.missingSecrets.join(', ') })]
+            : []),
+          ...(r.envDropped.length ? [t('move.envDropped', { names: r.envDropped.join(', ') })] : []),
+        ])
+    } catch (e) {
+      setErr(msg(e))
+    }
+    setBusy(false)
+  }
+  const ready = !!cur && (how === 'match' ? !!pick : how === 'clone' ? !!url && !!path : !!path)
+  return (
+    <Dialog
+      className="form-modal move"
+      aria-busy={busy}
+    >
+      <h3>{t('move.title', { name: wsLabel(w) })}</h3>
+      <div className="frow">
+        {t('move.host')}{' '}
+        <span className="chips">
+          <Chip
+            value={to}
+            onChange={setTo}
+            options={others.map((h) => ({ value: h, label: h }))}
+          />
+        </span>
+      </div>
+      {!cur ? (
+        <div className="dim">{t('common.loading')}</div>
+      ) : (
+        <>
+          <div className="frow">
+            {t('move.project')}
+            <Seg
+              value={how}
+              onChange={setHow}
+              options={[
+                { value: 'match', label: t('move.how.match'), disabled: !cur.matches.length },
+                { value: 'clone', label: t('move.how.clone'), disabled: !cur.origin },
+                { value: 'add', label: t('move.how.add') },
+              ]}
+            />
+          </div>
+          {!cur.matches.length && (
+            <div className="dim small">
+              {cur.origin ? t('move.noMatch', { host: to, origin: cur.origin }) : t('move.noOrigin', { host: to })}
+            </div>
+          )}
+          {how === 'match' && (
+            <span className="chips">
+              {cur.matches.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`chip${p.id === pick ? ' on' : ''}`}
+                  onClick={() => setPick(p.id)}
+                  title={p.path}
+                >
+                  {p.name} <span className="dim">{tilde(to, p.path)}</span>
+                </button>
+              ))}
+            </span>
+          )}
+          {how === 'clone' && (
+            <label>
+              {t('move.url')}{' '}
+              <input
+                className="mono"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+              />
+            </label>
+          )}
+          {how !== 'match' && (
+            <div className="frow">
+              {t('move.path', { host: to })}
+              <button
+                type="button"
+                className="small"
+                aria-expanded={browse}
+                onClick={() => setBrowse(!browse)}
+              >
+                {t(browse ? 'move.browseHide' : 'move.browse')}
+              </button>
+            </div>
+          )}
+          {how !== 'match'
+            && (browse ? (
+              <FolderPick
+                call={client.call}
+                host={to}
+                q={path}
+                set={setPath}
+              />
+            ) : (
+              <input
+                className="mono"
+                value={path}
+                onChange={(e) => setPath(e.target.value)}
+                placeholder="~/code/repo"
+                aria-label={t('move.path', { host: to })}
+              />
+            ))}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={chats}
+              onChange={(e) => setChats(e.target.checked)}
+            />{' '}
+            {t('move.chats')}
+          </label>
+          {cur.missing.length > 0 && (
+            <div className="banner warn">{t('move.secrets', { host: to, names: cur.missing.join(', ') })}</div>
+          )}
+          <p className="dim small">{t('move.note')}</p>
+        </>
+      )}
+      {diverged && (
+        <div className="banner warn stack">
+          {t('move.diverged', { branch: diverged, host: to })}
+          <div className="actions">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => go('rename')}
+            >
+              {t('move.rename', { branch: diverged })}
+            </button>
+            <Confirm
+              label={t('move.overwrite')}
+              danger
+              act={() => go('overwrite')}
+            />
+          </div>
+        </div>
+      )}
+      {log && <LogView text={log} />}
+      {err && <div className="banner err">{err}</div>}
+      <div className="actions">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={close}
+        >
+          {t('common.cancel')}
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || !ready || !!diverged}
+          onClick={() => go()}
+        >
+          {busy ? '…' : t('move.go')}
+        </button>
+      </div>
+    </Dialog>
+  )
+}

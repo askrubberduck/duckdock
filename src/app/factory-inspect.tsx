@@ -11,7 +11,7 @@ import { AGENT_NAME } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryItem } from '../protocol.ts'
 import { Stages, type FactoryProject } from './factory-parts.tsx'
-import type { Client } from './modals.tsx'
+import type { Client } from './overlay.ts'
 import { Popover } from './ui/menu.tsx'
 
 // An act on a ticket (its card's buttons, its chip's menu) or a release (its panel's).

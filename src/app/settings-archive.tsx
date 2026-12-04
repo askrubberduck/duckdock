@@ -13,7 +13,7 @@ import { archiveLook, cpWord, daysWord } from '../client/look.ts'
 import { dockHub, hubOf, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { RETENTION_DAYS, type DockSettings } from '../protocol.ts'
-import { FolderPick } from './modals.tsx'
+import { FolderPick } from './folders.tsx'
 import { CheckpointsField, HostKeep } from './settings-host.tsx'
 import {
   AutoField,

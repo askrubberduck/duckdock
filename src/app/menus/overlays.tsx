@@ -11,36 +11,27 @@ import type { Workspace, Project, ProjectId, PullRequest } from '../../protocol.
 import type { LinkActs } from '../acts/links.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
+import { AddHost } from '../add-host.tsx'
 import { AddProject } from '../add-project.tsx'
 import { BoardAll } from '../board-all.tsx'
 import { Board } from '../board.tsx'
 import { Factory, type FactoryCounts } from '../factory.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
+import { ImportModal } from '../import-modal.tsx'
 import type { FileMenus } from '../items/files.tsx'
 import { paletteItems, type Cmd } from '../items/palette.tsx'
+import { Keymap } from '../keymap.tsx'
+import { Labs } from '../labs.tsx'
+import { Notices, InstallLog, ViewLog } from '../log-dialogs.tsx'
 import type { AddProject as AddProjectAct, MenuOn, OpenFactory, OpenSettings } from '../main.tsx'
 import { links } from '../markdown.tsx'
-import {
-  AddHost,
-  ImportModal,
-  Keymap,
-  Labs,
-  MoveModal,
-  NewWorkspace,
-  Notices,
-  OpenAsk,
-  InstallLog,
-  linkVia,
-  ViewLog,
-  run,
-  type Client,
-  type Overlay,
-  type SignInAsk,
-  split,
-} from '../modals.tsx'
 import { lab } from '../models.tsx'
+import { MoveModal } from '../move-modal.tsx'
 import { NewChat } from '../new-chat.tsx'
+import { NewWorkspace } from '../new-workspace.tsx'
 import { ok } from '../notices.ts'
+import { OpenAsk, linkVia } from '../open-ask.tsx'
+import { run, type Client, type Overlay, type SignInAsk, split } from '../overlay.ts'
 import { AllMatches, Decisions, Palette } from '../palette.tsx'
 import { Settings } from '../settings.tsx'
 import { shelfOp } from '../shared.ts'

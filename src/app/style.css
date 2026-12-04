@@ -7806,7 +7806,7 @@ html.phone .fac-stages-in.strip {
   }
 }
 
-/* Add host (modals.tsx) and Settings › host › Connection: the host form and Check connection (hostform.tsx) */
+/* Add host (add-host.tsx) and Settings › host › Connection: the host form and Check connection (hostform.tsx) */
 .modal.add-host {
   width: min(600px, 92vw);
   max-height: 84vh;

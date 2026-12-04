@@ -12,8 +12,8 @@ import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { until } from '../test-hostd.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { all } from './factory-harness.tsx'
-import { boardDialogEsc } from './modals.tsx'
 import { setLinks } from './models.tsx'
+import { boardDialogEsc } from './overlay.ts'
 import { Pips, Work } from './work.tsx'
 
 // The board's hooks run in OpenTUI's test renderer (as strip.test's); its tree is read, and its rows pressed, without a

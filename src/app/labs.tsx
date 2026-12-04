@@ -1,0 +1,51 @@
+/** @jsxImportSource react */
+// The Labs dialog: features in testing.
+import { isSharedLab, type Lab, LABS } from '../client/labs.ts'
+import { t } from '../i18n/index.ts'
+import { hostBrowsing, setLinks } from './models.tsx'
+import { Dialog, Switch } from './ui/ui.tsx'
+
+// Each switch saves at once, into the prefs file the TUI shares.
+export function Labs({ close }: { close: () => void }) {
+  const on = hostBrowsing().labs
+  const locked = (id: Lab) => !!hostBrowsing().dockCopy && isSharedLab(id)
+  return (
+    <Dialog
+      className="labs"
+      onClose={close}
+    >
+      <h3>{t('labs.title')}</h3>
+      <p className="dim">{t('labs.note')}</p>
+      <div className="labs-list">
+        {LABS.filter((id) => id !== 'board' && id !== 'artifacts').map((id) => (
+          <div
+            key={id}
+            className="lab-row"
+          >
+            <div className="grow">
+              <b>{t(`labs.${id}`)}</b> <span className="lab-tag">{t('settings.experimental')}</span>
+              <small className="dim">{locked(id) ? t('settings.dockCopy') : t(`labs.${id}.note`)}</small>
+            </div>
+            <Switch
+              name={`lab-${id}`}
+              aria-label={t(`labs.${id}`)}
+              checked={on.includes(id)}
+              disabled={locked(id)}
+              onChange={(e) => setLinks({ labs: e.target.checked ? [...on, id] : on.filter((x) => x !== id) })}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="actions">
+        <button
+          type="button"
+          className="primary"
+          autoFocus
+          onClick={close}
+        >
+          {t('labs.done')} <kbd>esc</kbd>
+        </button>
+      </div>
+    </Dialog>
+  )
+}

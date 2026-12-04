@@ -18,7 +18,7 @@ import { ann } from './factory-floor.tsx'
 import { InspectBody, type InspectAct } from './factory-inspect.tsx'
 import type { FactoryProject } from './factory-parts.tsx'
 import { links } from './markdown.tsx'
-import type { Client } from './modals.tsx'
+import type { Client } from './overlay.ts'
 import { Empty } from './ui/ui.tsx'
 
 // The drawer, in body (an ancestor's transform clips even a fixed box); no document: a server render (tests).

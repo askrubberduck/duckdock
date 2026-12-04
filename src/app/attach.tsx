@@ -20,7 +20,7 @@ import {
   MAX_IMAGE_BYTES,
 } from '../protocol.ts'
 import type { TextBox } from './chip-text.tsx'
-import type { PlanToggle } from './modals.tsx'
+import type { PlanToggle } from './perm-plan.tsx'
 import { ChipView } from './quote.tsx'
 import { macClipboard } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'

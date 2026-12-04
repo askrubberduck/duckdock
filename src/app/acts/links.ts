@@ -3,7 +3,7 @@ import { notify, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Workspace } from '../../protocol.ts'
 import { links } from '../markdown.tsx'
-import { run, type Client } from '../modals.tsx'
+import { run, type Client } from '../overlay.ts'
 import { prefs } from '../prefs.ts'
 
 // What linkActs reads from App.

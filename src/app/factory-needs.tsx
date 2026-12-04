@@ -10,7 +10,7 @@ import { AskCard, Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { lessonActs } from './factory-lessons.tsx'
 import { ItemVerdict, pct, ViewButtons, type FactoryProject } from './factory-parts.tsx'
-import type { Client } from './modals.tsx'
+import type { Client } from './overlay.ts'
 
 // A Needs you entry: why it is here, where, and its body.
 export type NeedEntry = {

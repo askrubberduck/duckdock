@@ -12,7 +12,7 @@ import { DiffLines } from './chat-cards.tsx'
 import { factRows } from './fact-list.tsx'
 import type { Enqueue, Lists, SetUp } from './factory.tsx'
 import { Link } from './markdown.tsx'
-import type { Client } from './modals.tsx'
+import type { Client } from './overlay.ts'
 
 // project: "host/projectId" of a connected host's git project. The readiness card (factory.ready): a key read from the
 // tracker by its host, its facts green or red with what to fix in the ticket (open blockers: what it waits for, the
