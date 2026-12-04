@@ -623,7 +623,7 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
     call: async () => [],
   } as unknown as Client
   const send = (u: ClientUpdate) => fns.forEach((fn) => fn(u))
-  const all: Slice[] = ['tree', 'notices', 'app', 'chat:sl/a', 'row:sl/a', 'chat:sl/b', 'row:sl/b']
+  const all: Slice[] = ['tree', 'notices', 'app', 'chat:sl/a', 'row:sl/a', 'chat:sl/b', 'row:sl/b', 'live:sl/a']
   const moved = (f: () => void) => {
     const was = all.map((s) => versionOf((x) => x === s))
     f()
@@ -668,7 +668,7 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
     expect(moved(row('b', o))).toEqual(['tree', 'row:sl/b'])
   expect(moved(() => see('sl/b'))).toEqual(['tree'])
   expect(moved(() => send({ type: 'output', host: h, session: 'a', id: 'x', tail: 'out' } as never))).toEqual([
-    'chat:sl/a',
+    'live:sl/a',
   ])
   expect(moved(() => send({ type: 'pending', host: h, session: 'a', id: 'y', name: 'Bash' } as never))).toEqual([
     'chat:sl/a',

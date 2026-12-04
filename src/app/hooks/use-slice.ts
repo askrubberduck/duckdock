@@ -21,8 +21,9 @@ export function useSelect<T>(slice: Slice, get: () => T): T {
 }
 
 // Everything but one chat's transcript, row or streaming blocks, and the drafts: App, whose tree re-renders with it. A
-// reply to the open chat moves chat:k and row:k only (store.ts sync), and a streamed chunk live:k only, so App does not
-// re-render for them; a status, mark or unread moves the tree. App reads the open draft alone (drafts.ts useDrafts).
+// reply to the open chat moves chat:k and row:k only (store.ts sync), and a streamed chunk or command tail live:k
+// only, so App does not re-render for them; a status, mark or unread moves the tree. App reads the open draft alone
+// (drafts.ts useDrafts).
 export const COLD = (s: Slice) =>
   s !== 'drafts' && !s.startsWith('chat:') && !s.startsWith('row:') && !s.startsWith('live:')
 

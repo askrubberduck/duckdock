@@ -71,7 +71,7 @@ export interface Workspace {
   movedTo?: { host: string; workspace: WorkspaceId } // archived by a move to there; workspace.restore drops it
   running?: number // run scripts going now (hostd's memory, not setup or teardown); absent: none
   // Lines of workspace.diff's default view (the whole branch, uncommitted and untracked too), as of hostd's last look:
-  // its start, a create, restore or switch, a chat's turn end or a workspace.status (a few seconds after), and every 2 min. Absent outside git, archived, older hostds.
+  // its start, a create, restore or switch, a chat's turn end, and every 2 min. Absent outside git, archived, older hostds.
   // ahead: commits since its own base (WorkspaceStatus.ahead), 0 on the base branch itself.
   diff?: { added: number; removed: number; ahead: number }
   review?: { session: SessionId; round: number; pass: boolean | null } // its latest review round (workspace.review): the reviewed chat's
