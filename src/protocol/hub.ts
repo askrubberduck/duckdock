@@ -1,0 +1,28 @@
+// Hubs and kit libraries: epochs, join and leave rules, library marks. Free of zod and node imports: the app bundles it.
+
+// A member's hub as it keeps it (HostSettings.hub): its name (none: no hub) and its epoch, the newest a join or a
+// leave brought. moveHub (client/hub.ts) gives each move the hosts' greatest epoch + 1.
+export type HubEpoch = { name?: string; epoch: number }
+// hub.join's rule (hostd and the mock): a greater epoch, or the same one from its hub (or, left in it, from any): an old
+// hub's join, its reconnect or restart, takes nothing back. hub.leave's: a greater epoch, or its own hub's.
+export const hubJoins = (h: HubEpoch | undefined, p: { hub: string; epoch: number }) =>
+  p.epoch > (h?.epoch ?? 0) || (p.epoch === (h?.epoch ?? 0) && (!h?.name || h.name === p.hub))
+export const hubLeaves = (h: HubEpoch | undefined, p: { hub: string; epoch: number }) =>
+  p.epoch > (h?.epoch ?? 0) || (!!h?.name && h.name === p.hub && p.epoch >= h.epoch)
+// A kit library's id and marks (hostd/library-marks.ts): pending, the host it waits for, or with frozen the one it moves
+// to; pendingId, that library's id (none: a source off line, or 'unknown'). move: the move's id; a library that waits
+// without one takes no copy. wiped: its vault is erased. wipe: the sources before it still to be erased, each with the
+// move it was frozen for. holds: kits or secrets are kept here.
+export type LibraryState = {
+  id: string
+  pending?: string
+  pendingId?: string
+  frozen?: true
+  move?: string
+  wiped?: true
+  wipe?: { host: string; id: string; move: string }[]
+  holds?: true
+}
+// A hub's public key, as its members' authorized_keys name it.
+export const HUB_KEY = /^ssh-ed25519 [A-Za-z0-9+/]+=* duckdock-hub$/
+export const HUB_ASK_MS = 30_000 // a member's hub.ask unanswered this long: its put refused, kind hub

@@ -13,7 +13,7 @@ Run the tests of the zone that you edited, not the full set:
 | `src/hostd/**`                                                      | `bun run test:hostd`                      |
 | `src/client/**`, `src/serve/**`, `src/adapters/**`, root `src/*.ts` | `bun run test:core`                       |
 | More than one zone                                                  | `bun run test`                            |
-| `src/protocol.ts`, `src/test-setup.ts`, a harness, `package.json`   | `bun run test:all`                        |
+| `src/protocol.ts`, `src/protocol/**`, `src/test-setup.ts`, a harness, `package.json`   | `bun run test:all`                        |
 
 - `bun run test` runs all tests but the TUI's tmux tests (`tuiHarness`). `bun run test:slow` runs those.
   `bun run test:all` runs both.
@@ -39,19 +39,19 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
 | `.agents/rules/tests.md`          | `**/*.test.{ts,tsx}`, `src/**/*-harness.{ts,tsx}`, `src/**/*-fixture.ts`, `src/test-setup.ts`, `scripts/test.sh`                                                                                                                                                                                            |
 | `.agents/rules/sql.md`            | `src/hostd/schema.ts`, `src/hostd/*-store.ts`, `src/hostd/*-store-*.ts`, `src/hostd/db.ts`                                                                                                                                                                                                                                            |
 | `.agents/rules/settings.md`       | `src/settings-schema.ts`, `src/hostd/settings.ts`                                                                                                                                                                                                                                                           |
-| `.agents/rules/schemas.md`        | `src/*-schema.ts`, `src/mcp.ts`, `src/hostd/server.ts`                                                                                                                                                                                                                                                      |
-| `.agents/rules/agent-adapters.md` | `src/adapters/**`, `src/agents.ts`, `src/install-cmd.ts`, `src/hostd/accounts.ts`, `src/hostd/updates.ts`, `src/hostd/usage-scan.ts`, `src/client/native.ts`, `src/native-cmd.ts`                                                                                                                           |
+| `.agents/rules/schemas.md`        | `src/*-schema.ts`, `src/mcp.ts`, `src/hostd/server.ts`, `src/protocol/rpc.ts` |
+| `.agents/rules/agent-adapters.md` | `src/adapters/**`, `src/agents.ts`, `src/install-cmd.ts`, `src/hostd/accounts.ts`, `src/hostd/updates.ts`, `src/hostd/usage-scan.ts`, `src/client/native.ts`, `src/native-cmd.ts`, `src/protocol/adapter.ts`, `src/protocol/base.ts` |
 | `.agents/rules/composition.md`    | `src/hostd/factory*.ts`, `src/hostd/sessions*.ts`, `src/hostd/server.ts`, `src/client/mock.ts`, `src/client/mock/**`, `src/client/conn.ts`, `src/lifetime.ts`, `src/serve/main.ts`, `src/serve/remote.ts`                                                                                                   |
-| `.agents/rules/factory.md`        | `src/hostd/factory*.ts`, `src/hostd/scripts.ts`, `src/client/lane*.ts`                                                                                                                                                                                                                                      |
-| `.agents/rules/board.md`          | `src/hostd/sessions-board.ts`, `src/hostd/sessions-peers.ts`, `src/client/spawn.ts`, `src/hostd/board-store.ts`, `src/ducks.ts`, `src/client/board*.ts`, `src/client/mock.ts`, `src/client/mock/**`, `src/app/board*.tsx`, `src/app/items/board.ts`, `src/tui/hooks/use-board.ts`, `src/tui/items/board.ts` |
-| `.agents/rules/kits-hub.md`       | `src/kit*.ts`, `src/hostd/kits.ts`, `src/hostd/vault.ts`, `src/hostd/hub*.ts`, `src/client/hub*.ts`, `src/client/kit-*.ts`                                                                                                                                                                                  |
+| `.agents/rules/factory.md`        | `src/hostd/factory*.ts`, `src/hostd/scripts.ts`, `src/client/lane*.ts`, `src/protocol/factory.ts`, `src/protocol/factory-item.ts`, `src/protocol/factory-why.ts` |
+| `.agents/rules/board.md`          | `src/hostd/sessions-board.ts`, `src/hostd/sessions-peers.ts`, `src/client/spawn.ts`, `src/hostd/board-store.ts`, `src/ducks.ts`, `src/client/board*.ts`, `src/client/mock.ts`, `src/client/mock/**`, `src/app/board*.tsx`, `src/app/items/board.ts`, `src/tui/hooks/use-board.ts`, `src/tui/items/board.ts`, `src/protocol/board.ts` |
+| `.agents/rules/kits-hub.md`       | `src/kit*.ts`, `src/hostd/kits.ts`, `src/hostd/vault.ts`, `src/hostd/hub*.ts`, `src/client/hub*.ts`, `src/client/kit-*.ts`, `src/protocol/kits.ts`, `src/protocol/tracker.ts` |
 | `.agents/rules/delivery-ops.md`   | `src/hostd/once.ts`, `src/hostd/host-ops.ts`, `src/hostd/sessions-turns.ts`, `src/hostd/trackers.ts`, `src/client/installs.ts`                                                                                                                                                                              |
 | `.agents/rules/frontends.md`      | `src/app/**`, `src/tui/**`, `src/i18n/**`, `**/*.tsx`                                                                                                                                                                                                                                                       |
 | `.agents/rules/release.md`        | `release/**`, `scripts/release.sh`, `scripts/brew-release.sh`, `.github/workflows/brew.yml`                                                                                                                                                                                                                 |
 
 ## Code rules
 
-- `src/protocol.ts` is the wire contract. Change it first, then all its users. A type with a schema changes in its
+- `src/protocol.ts` and its modules in `src/protocol/` are the wire contract. Change them first, then all users. A type with a schema changes in its
   schema, and `protocol.ts` re-exports it.
 - hostd must not import `src/tui/` (headless hosts). `src/main.ts` loads modes lazily.
 - Compatibility covers the previous minor release only. At 0.9.x, a 0.8.x hostd, client, DB row or setting still
@@ -78,7 +78,7 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
   `db.ts`, the mock's, a client's own composite key, a test's literal. Type an id field or parameter with its brand,
   never `string`. Never use `as` to put a brand in place.
 - Shared code branches on an error's `kind` (`isKind(e, 'busy')`), never on its text. A new branch needs a kind in
-  `ErrorKind` (`src/protocol.ts`). hostd throws a `HostError` with it, the wire and each transport carry it, and the
+  `ErrorKind` (`src/protocol/rpc.ts`). hostd throws a `HostError` with it, the wire and each transport carry it, and the
   mock throws it too. Match only the text of an external tool (git, gh, ssh stderr).
 
 ## One owner per rule
@@ -87,9 +87,9 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
   you write a helper, a state list or a status word, grep for the one that exists.
 - If you find two copies that disagree, do not select one yourself. Ask the human which behaviour is correct. Then pin
   it with a test.
-- A rule that hostd and the clients share goes to `src/protocol.ts`. Examples: the factory move table (`canMove`),
+- A rule that hostd and the clients share goes to its module in `src/protocol/`. Examples: the factory move table (`canMove`),
   the state sets (`GATE`, `RUNNING`, `OFF_LINE`, `HELD`…), `landed`, the session predicates `midTurn` and `settled`. Keep
-  `protocol.ts` free of zod and node imports, because the app bundles it.
+  `src/protocol/**` free of zod and node imports, because the app bundles it.
 - A factory item changes state only through hostd's `move()`, which checks `canMove`. Add a new state or edge to the
   table first. Never write a state list inline, in TypeScript or SQL. Use the exported set (`sqlIn` builds an SQL
   `IN` from a constant).
@@ -122,7 +122,7 @@ them by itself through the `.claude/rules` link to `.agents/rules`.
   make it larger. Put new code into the module that owns its context, not into the composition root.
 - An external system is behind a port: an interface with one implementation for each system.
   - Trackers: `TrackerPort` in `src/tickets.ts`, implemented in `src/tickets-linear.ts` and `src/tickets-jira.ts`.
-  - Agents: `AdapterFactory` in `src/protocol.ts`, implemented in `src/adapters/`.
+  - Agents: `AdapterFactory` in `src/protocol/adapter.ts`, implemented in `src/adapters/`.
   - Shared code (requests, redaction, cache, errors) stays in the module that owns the port.
   - A new operation is a port method in each implementation, never a `tracker === '…'` or `agent === '…'` branch in
     shared code.

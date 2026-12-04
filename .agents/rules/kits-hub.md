@@ -1,5 +1,7 @@
 ---
 paths:
+  - "src/protocol/kits.ts"
+  - "src/protocol/tracker.ts"
   - "src/kit*.ts"
   - "src/hostd/kits.ts"
   - "src/hostd/vault.ts"

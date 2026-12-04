@@ -1,0 +1,155 @@
+// Projects, workspaces, their setup and status, and secret references. Free of zod and node imports: the app bundles it.
+import type { ProjectId, SessionId, WorkspaceId } from '../params-schema.ts'
+import type { HostSettings, ProjectSettings } from '../settings-schema.ts'
+import type { AgentKind, WorkspaceMode } from './base.ts'
+import type { ViewState } from './board.ts'
+import type { PermissionMode, SessionEvent } from './session.ts'
+import type { SessionStatus } from './turn.ts'
+
+// Project.layout: what the sidebar lists under a project, its chats or its workspaces. set: the effective setting
+// (ProjectSettings.layout); unset, a git project's are workspaces, a folder's chats. hostd's and the mock's.
+export const LAYOUTS = ['chats', 'workspaces'] as const
+export type ProjectLayout = (typeof LAYOUTS)[number]
+export const layoutOf = (git: boolean, set?: ProjectLayout): ProjectLayout => set ?? (git ? 'workspaces' : 'chats')
+// A path on one host the user added. git: the path is a git repo root (worktrees allowed).
+export interface Project {
+  id: ProjectId
+  path: string // realpath, unique per host
+  name: string
+  git: boolean
+  createdAt: number
+  trustMode: TrustMode
+  // green: trusted mode, or ask with the file approved; yellow: ask with the file not (or no longer)
+  // approved; red: unsafe; grey: no project file. Recomputed when hostd next reads the file
+  // (settings.get, chat start, workspace.create); a change is sent as a project notification.
+  trustColor: 'green' | 'yellow' | 'red' | 'grey'
+  origin: string | null // git origin URL, credentials stripped; null: none or not git
+  // The origin the human approved for this copy (hostd's settings.approvedOrigin): its tracker scope, MCP servers, hub
+  // placing and clones follow it; origin is for display. Differs from origin's repository while SettingsView.originChanged.
+  approvedOrigin: string | null
+  // The git remote this copy fetches, pushes and opens PRs on, and whose URL is its origin (project.setRemote);
+  // absent: origin.
+  remote?: string
+  layout: ProjectLayout // hostd's layoutOf of the gated layers' layout, as views; a change is sent as a project notification
+  views?: string[] // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
+  subchats?: true // ProjectSettings.subchats as the gated layers give it: a chats layout nests subchats under their parent
+  // ProjectSettings.feed as the gated layers give it: false, its chats are out of the feed
+  feed?: false
+  boardYou?: number // board posts tagging @human since the human last opened the board (board.seen); absent: none
+  rank?: number // its place among the host's projects as the human dragged them (project.order); absent: after those, by creation
+}
+// How the project file is gated. ask (default): applies once the user approved this exact content
+// (settings.trust). trusted: applies as is, edits included; a file that fails validation blocks
+// workspace creation and chat starts. unsafe: ignored entirely (branchPrefix too), and chats default
+// to permission "ask" whatever the agent's defaultPermission.
+// In this order wherever they are listed (the human, 2026-11-30).
+export const TRUST_MODES = ['trusted', 'ask', 'unsafe'] as const
+export type TrustMode = (typeof TRUST_MODES)[number]
+
+// Where chats run. A project has any number of worktree workspaces and at most one folder
+// workspace (dir = the project path itself).
+export interface Workspace {
+  id: WorkspaceId
+  projectId: ProjectId
+  name: string
+  // workspace.rename's, else its first titled chat's while name is the default (a duck name, optionally -N, or the id on older workspaces). Absent: show name (older hostds too).
+  label?: string
+  repoPath: string // the project path
+  dir: string // where the agents run
+  mode: WorkspaceMode
+  branch: string | null // checked out in dir as hostd last looked (a turn's end, workspace.list/status); a duck worktree's placeholder may be renamed once, see session.rename
+  // Its own base is where HEAD left this branch, computed each time (workspace.diff): a PR's base for one made from or
+  // switched to a PR, else the project path's branch a new one was cut from; null (an adopted branch, older rows): the
+  // repo's default (origin/HEAD, else main or master, else the project path's branch). Older hostds sent baseSha instead.
+  baseBranch: string | null
+  port?: number // first of 10 consecutive ports (DUCKDOCK_PORT..+9) reserved for its scripts
+  setup?: SetupState // absent: no setup script ran (folder workspace, none set, or project file not trusted)
+  createdAt?: number // hostd's clock (ms); a merged PR on its branch before this is an earlier workspace's. Absent: older rows and hostds.
+  archivedAt?: number // workspace.archive: worktree deleted, branch and chats kept, no port; workspace.restore undoes it
+  feedOff?: true // board.workspaceOff: its chats are out of the feed
+  movedFrom?: { host: string; workspace: WorkspaceId } // created by workspace.import; host: the client's name for it
+  movedTo?: { host: string; workspace: WorkspaceId } // archived by a move to there; workspace.restore drops it
+  running?: number // run scripts going now (hostd's memory, not setup or teardown); absent: none
+  // Lines of workspace.diff's default view (the whole branch, uncommitted and untracked too), as of hostd's last look:
+  // its start, a create, restore or switch, a chat's turn end or a workspace.status (a few seconds after), and every 2 min. Absent outside git, archived, older hostds.
+  // ahead: commits since its own base (WorkspaceStatus.ahead), 0 on the base branch itself.
+  diff?: { added: number; removed: number; ahead: number }
+  review?: { session: SessionId; round: number; pass: boolean | null } // its latest review round (workspace.review): the reviewed chat's
+  views?: ViewState[] // the last builds of views in its dir, this hostd run's (building while one runs); absent: none ran
+}
+// code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
+export interface SetupState {
+  state: 'running' | 'ok' | 'failed'
+  code?: number | null
+}
+// startedAt/endedAt: hostd's clock (ms), of the last run since hostd started.
+export interface ScriptState {
+  name: string
+  title?: string // display name; name stays the key
+  command: string
+  default: boolean
+  running: boolean
+  code?: number | null // last exit, once one ran
+  startedAt?: number
+  endedAt?: number
+}
+
+export interface WorkspaceStatus {
+  branch: string | null // checked out in dir now
+  baseBranch: string | null // the workspace's base branch (Workspace.baseBranch, the default resolved); null when baseSha is
+  baseSha: string | null // where HEAD left baseBranch now, the nearer of its local and origin copies (workspace.diff's own base); null on baseBranch itself, outside git
+  ahead: number | null // commits since baseSha; null when it is
+  behind: number | null // baseBranch's (origin's copy first) not in HEAD
+  dirty: number | null // changed + untracked paths; null outside git
+  sessions: { id: SessionId; agent: AgentKind; title: string; status: SessionStatus; costUsd: number }[]
+  origin?: string | null // the project's origin URL, credentials stripped; null: none
+  // Against the branch's upstream as of the last fetch (git's own refs; workspace.git fetch moves them). upstream: its
+  // name (origin/x); null: none set (push publishes the branch). Absent outside git, detached, older hostds.
+  upstream?: string | null
+  sync?: { ahead: number; behind: number } | null // null: no upstream, or it is gone on the remote
+  fetchedAt?: number | null // hostd's clock (ms), the repo's last fetch by anyone; null: never
+  head?: { sha: string; subject: string; at: number } | null // the commit checked out; at: committer time (ms)
+  op?: 'merge' | 'rebase' | 'cherry-pick' | 'revert' | null // under way in dir; workspace.git abort ends it
+  conflicts?: string[] // unmerged paths, at most 200
+}
+
+// One carried chat in the chats blob: its row and every event as stored (seq and ts kept).
+export interface MovedChat {
+  id: SessionId
+  handle?: string // kept on the target unless one of its chats holds it
+  agent: AgentKind
+  permission: PermissionMode
+  title: string
+  createdAt: number
+  opts: {
+    model?: string
+    effort?: string
+    fast?: boolean
+    options?: Record<string, string>
+    plan?: boolean
+    env?: Record<string, string>
+    handoffFrom?: SessionId
+    factory?: boolean
+    reviewer?: boolean
+    role?: string
+    product?: boolean
+    reviewOf?: SessionId
+    itemReviewOf?: SessionId
+    parent?: SessionId
+    readOnly?: boolean
+    aside?: boolean
+  } // parent, readOnly, aside: a subchat's (Session.parent, Session.aside), kept when its parent moves with it; itemReviewOf: a factory reviewer of that session; reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; reviewer: as its reviewer; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
+  movedFrom?: { host: string; session: SessionId }
+  events: SessionEvent[]
+}
+// An env value that names host secret NAME: hostd puts the secret's value in its place.
+export const secretRef = (name: string) => `\${secret:${name}}`
+// The ${secret:NAME} names env values of these settings use: host, every agent's, project and local layers.
+export const secretNames = (s: Pick<HostSettings & ProjectSettings, 'env' | 'agents'>): string[] =>
+  [
+    ...new Set(
+      [s.env, ...Object.values(s.agents ?? {}).map((a) => a?.env)]
+        .flatMap((e) => Object.values(e ?? {}))
+        .flatMap((v) => [...String(v).matchAll(/\$\{secret:([^}]*)\}/g)].map((m) => m[1]!)),
+    ),
+  ].sort()
