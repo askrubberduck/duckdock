@@ -654,7 +654,7 @@ export function LocalForm({
               t('settings.project.plan'),
               t('settings.project.planHint'),
               onOff,
-              t('settings.project.planHost'),
+              t('settings.asAllHosts'),
             )}
             {over(
               'style',
@@ -666,7 +666,7 @@ export function LocalForm({
                 label: v === 'none' ? t('settings.style.none') : v,
                 title: t(`settings.style.${v}Hint`),
               })),
-              t('settings.project.planHost'),
+              t('settings.asAllHosts'),
             )}
           </section>
           <Sec

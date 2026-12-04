@@ -297,10 +297,6 @@ const HOST_TERMS: Record<HostTab, () => string[]> = {
     t('host.ex.bin'),
   ],
   env: () => [
-    t('settings.plan'),
-    t('settings.stream'),
-    t('settings.steer'),
-    t('settings.style'),
     t('settings.adv.shell'),
     t('archive.cleanOne'),
     t('archive.historyOne'),

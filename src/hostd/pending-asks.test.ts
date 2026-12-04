@@ -310,7 +310,7 @@ describe('a plan', () => {
   test('a Codex plan as it is written goes live, and its approval ends it', async () => {
     const m = manual(),
       c = await client((await start(await temp(), m.factory)).path)
-    await c.call('settings.setHost', { patch: { stream: true } })
+    await c.call('settings.dock', { dock: { stream: true } })
     const s = await chat(c, await temp(), 'folder', { agent: 'codex' })
     await c.call('session.events', { session: s.id, since: 0 }) // subscribes
     await c.call('session.send', { session: s.id, text: 'plan it' })
@@ -325,7 +325,7 @@ describe('a plan', () => {
     c.close()
   })
 
-  test('plan mode: on by default, host setting and project override, configure, and the agent leaving it', async () => {
+  test('plan mode: on by default, a setting for all hosts and project override, configure, and the agent leaving it', async () => {
     const c = await client((await start(await temp())).path)
     const project = await c.call<Project>('project.add', { path: await temp() })
     const ws = await c.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
@@ -339,7 +339,7 @@ describe('a plan', () => {
     await expect(make({ agent: 'opencode', plan: true })).rejects.toThrow('opencode has no plan mode')
     await expect(make({ plan: 'yes' })).rejects.toThrow('plan')
 
-    await c.call('settings.setHost', { patch: { plan: false } })
+    await c.call('settings.dock', { dock: { plan: false } })
     expect((await make()).plan).toBeUndefined()
     await c.call('settings.setLocal', { project: project.id, patch: { plan: true } })
     expect((await make()).plan).toBe(true)

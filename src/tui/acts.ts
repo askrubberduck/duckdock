@@ -33,11 +33,9 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'missing'
     | 'signin'
     | 'loadSignin'
-    | 'setStyle'
-    | 'style'
     | 'keep'
     | 'setKeep'
-    | 'arts'
+    | 'dock'
     | 'blocked'
     | 'setBlocked'
     | 'sys'
@@ -55,7 +53,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
   & Pick<Ver, 'update'>
   & Pick<VerActs, 'check'> & {
     call: Client['call']
-    saveDock: FactorySettingsHook['dock']
+    saveDock: FactorySettingsHook['saveDock']
     chatACT: ChatActs['ACT']
     navACT: NavActs['ACT']
     wsACT: WsActs['ACT']
@@ -87,14 +85,12 @@ export function acts(m: ActsModel) {
     openFacSettings,
     pendList,
     setPop,
-    setStyle,
     setKeep,
     keep,
-    arts,
+    dock,
     blocked,
     setBlocked,
     st,
-    style,
     sys,
     wsACT,
     mcp,
@@ -217,7 +213,6 @@ export function acts(m: ActsModel) {
       {
         host: h,
         sys,
-        style,
         keep,
         blocked,
         missing,
@@ -229,7 +224,8 @@ export function acts(m: ActsModel) {
         update,
         procs,
         groupSteps,
-        arts: readLabs().includes('artifacts') ? arts : null,
+        dock,
+        arts: readLabs().includes('artifacts'),
       },
       {
         call,
@@ -240,7 +236,6 @@ export function acts(m: ActsModel) {
         logout,
         install,
         signing,
-        setStyle,
         setKeep,
         setBlocked,
         openFacSettings,

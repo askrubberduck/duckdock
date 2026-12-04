@@ -24,8 +24,6 @@ import {
   type HostStatus,
   type HostProcs,
   type HostSystem,
-  type Style,
-  STYLE_DEFAULT,
 } from '../../protocol.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -38,8 +36,8 @@ export type Procs = {
   err?: string
 }
 type HostInfoModel = Pick<Nav, 'cur' | 'pop'> & { call: Client['call']; client: Client }
-// The chat's agent's plan limits, and the host popup's machine, missing tools and writing style.
-const readArts = () => {
+// The chat's agent's plan limits, and the host popup's machine, missing tools and every host's settings.
+const readDock = () => {
   const file = dockRead()
   return file && 'dock' in file ? file.dock : null
 }
@@ -76,24 +74,15 @@ export function useHostInfo(m: HostInfoModel) {
     if (!accountsOpen) return
     for (const h of state.hosts.filter((h) => h.connected)) for (const a of AGENTS) void loadUsage(call, h.name, a)
   }, [accountsOpen])
-  // the host popup's writing style row: the host's own (none: as on every host) and the one its chats get
-  // and its steer row: the host's own (none: as on every host) and every host's
-  const [style, setStyle] = useState<{
-    host: string
-    own?: Style
-    eff: Style
-    steer?: boolean
-    steerApp?: boolean
-  } | null>(null)
-  // its history row: the host's own retentionDays, and every host's (app; none: RETENTION_DAYS)
+  // the host popup's history row: the host's own retentionDays, and every host's (app; none: RETENTION_DAYS)
   const [keep, setKeep] = useState<{
     host: string
     own: HostSettings['retentionDays']
     app?: HostSettings['retentionDays']
   } | null>(null)
-  // its rows of every project's artifacts: dock.json's, read again on each change; null: it does not parse
-  const [arts, setArts] = useState(readArts)
-  useEffect(() => watchLoadout(() => setArts(readArts()), DOCK), [])
+  // its rows of every host's dock.json (chats, artifacts), read again on each change; null: it does not parse
+  const [dock, setDock] = useState(readDock)
+  useEffect(() => watchLoadout(() => setDock(readDock()), DOCK), [])
   // its root row: the agents a root hostd would not start in bypass (rootBlocked)
   const [blocked, setBlocked] = useState<{ host: string; agents: AgentKind[] } | null>(null)
   // The host popup's hub and MCP rows: its own servers, the app's beside them, the incomplete ones
@@ -194,14 +183,7 @@ export function useHostInfo(m: HostInfoModel) {
     void readSettings(call, sysHost).then(
       (v) =>
         on
-        && (setStyle({
-          host: sysHost,
-          own: v.host.style,
-          eff: v.effective.style ?? STYLE_DEFAULT,
-          steer: v.host.steer,
-          steerApp: v.app?.steer ?? false,
-        }),
-        setKeep({ host: sysHost, own: v.host.retentionDays, app: v.app?.retentionDays }),
+        && (setKeep({ host: sysHost, own: v.host.retentionDays, app: v.app?.retentionDays }),
         setBlocked({ host: sysHost, agents: rootBlocked(v.host) }),
         put({ own: v.host.mcp ?? {}, app: v.app?.mcp ?? {}, missing: v.mcpMissing ?? {} })),
       () => {},
@@ -218,11 +200,9 @@ export function useHostInfo(m: HostInfoModel) {
     loadLimitDock,
     sys,
     missing,
-    style,
-    setStyle,
     keep,
     setKeep,
-    arts,
+    dock,
     blocked,
     setBlocked,
     signin,

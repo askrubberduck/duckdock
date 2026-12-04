@@ -16,7 +16,7 @@ import { setLinks } from './models.tsx'
 import { host, noDock, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
-import { ConnectionPage, EnvTab, HostDefaults, OverviewTab } from './settings-host.tsx'
+import { ConnectionPage, EnvTab, OverviewTab } from './settings-host.tsx'
 import { Ctx, Dirty, HostRows, KV, Over } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { Settings } from './settings.tsx'
@@ -380,38 +380,12 @@ test('an offline host: its overview acts, its behaviour tab says it has no data'
     e.done()
     // the hosts domain holds no settings for a host that dropped (#831): one line, not inherited values or an error
     const b = await host(() => EnvTab(env))
-    expect(b.find((x) => x.type === HostDefaults)).toHaveLength(0)
+    expect(b.find((x) => x.type === Over)).toHaveLength(0)
     expect(b.find((x) => x.type === 'p').map((x) => text(x.props.children))).toEqual([t('settings.host.noData')])
     b.done()
   } finally {
     await seen(true, 2) // server-1 back for the next tests
   }
-})
-
-// A host's chat defaults over every host's: unset shows theirs as text; own writes the value in force, inherit clears it.
-test("a host's plan, live text, steer and style: every host's as text, own over it, back to every host's", async () => {
-  const mock = createMockClient()
-  // every host's values, none the default: own must take these, not the defaults
-  await mock.call('server-1', 'settings.dock', { dock: { plan: true, stream: true, steer: true, style: 'none' } })
-  const h = mock.hosts().find((x) => x.name === 'server-1')!
-  const r = await host(() => HostDefaults({ client: { call: mock.call } as never, h }))
-  const overs = () => r.find((e) => e.type === Over).map((e) => e.props)
-  const own = async () => (await mock.call('server-1', 'settings.get', {})).host
-  expect(overs().map((o) => [o.own, o.inherited])).toEqual([
-    [false, t('tui.on')],
-    [false, t('tui.on')],
-    [false, t('settings.steer.steer')],
-    [false, t('settings.style.none')],
-  ])
-  await act(async () => overs().forEach((o) => o.onOwn()))
-  await r.settle()
-  expect(await own()).toMatchObject({ plan: true, stream: true, steer: true, style: 'none' })
-  expect(overs().map((o) => o.own)).toEqual([true, true, true, true])
-  await act(async () => overs().forEach((o) => o.onInherit()))
-  await r.settle()
-  const back = await own()
-  expect([back.plan, back.stream, back.steer, back.style]).toEqual([undefined, undefined, undefined, undefined])
-  r.done()
 })
 
 // Settings opened by a deep link (init): the repositories' nav, a repo's tabs and a host's tabs.
@@ -725,7 +699,7 @@ test("a repo's setting: own on the repository, over it on the copy, named there;
     await save()
     expect([sent.at(-1), plan().words.inherit, note()]).toEqual([
       { repos: { 'github.com/me/demo': { plan: true } } },
-      t('settings.project.planHost'),
+      t('settings.asAllHosts'),
       undefined,
     ])
     // The copy inherits the repository's, and takes its own over it.

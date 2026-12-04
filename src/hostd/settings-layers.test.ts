@@ -206,7 +206,7 @@ test('adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   )
 })
 
-test("style: askrubberduck by default, none prepends nothing, the project's over the host's", async () => {
+test("style: askrubberduck by default, none prepends nothing, the project's over every host's", async () => {
   const src = await repo()
   const h = await hostd()
   const project = await h.call<Project>('project.add', { path: src })
@@ -216,13 +216,13 @@ test("style: askrubberduck by default, none prepends nothing, the project's over
     h.starts.at(-1)!.instructions
   )
   expect(await start()).toBe(ins(STYLE_TEXT.askrubberduck))
-  await h.call('settings.setHost', { patch: { style: 'none' } })
+  await h.call('settings.dock', { dock: { style: 'none' } })
   expect(await start()).toBe(BOARD_RULES)
   await h.call('settings.setLocal', { project: project.id, patch: { style: 'askrubberduck', prompt: 'be brief' } })
   expect(await start()).toBe(ins(`${STYLE_TEXT.askrubberduck}\n\nbe brief`))
   await h.call('settings.setLocal', { project: project.id, patch: { style: 'none' } })
   expect(await start()).toBe(ins('be brief'))
-  await expect(h.call('settings.setHost', { patch: { style: 'loud' } })).rejects.toThrow('askrubberduck, none')
+  await expect(h.call('settings.dock', { dock: { style: 'loud' as never } })).rejects.toThrow('askrubberduck, none')
 })
 
 test('conductor fallbacks: .conductor/settings.toml, then conductor.json', async () => {
@@ -621,10 +621,10 @@ test('layers: each value from its highest layer, and from names that layer; a re
   }
   {
     // from: the layer of env, its names, scripts, files, prompt, plan and style
-    const host = checkHost({ env: { H: 'h' }, plan: false })
+    const host = checkHost({ env: { H: 'h' } })
     const repo = { env: { R: 'r' }, scripts: { setup: 's' }, files: ['.env'], style: 'none' as const }
     expect(
-      layersFrom(host, { prompt: 'p' }, { scripts: { run: { dev: { command: 'd' } } }, plan: true }, {}, repo),
+      layersFrom(host, { prompt: 'p' }, { scripts: { run: { dev: { command: 'd' } } } }, { plan: false }, repo),
     ).toEqual({
       env: 'repo',
       'env.H': 'host',
@@ -636,7 +636,7 @@ test('layers: each value from its highest layer, and from names that layer; a re
       'scripts.run.dev.command': 'local',
       files: 'repo',
       prompt: 'file',
-      plan: 'local',
+      plan: 'app',
       style: 'repo',
     })
   }

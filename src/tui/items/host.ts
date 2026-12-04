@@ -22,6 +22,7 @@ import {
   COMMENT_WAKE,
   RETENTION_DAYS,
   VERSION,
+  STYLE_DEFAULT,
   STYLES,
   secretRef,
   type HostSettings,
@@ -380,8 +381,8 @@ function installRow(
 }
 // Every project's artifact values (dock.json).
 const artItems = (
-  app: NonNullable<HostInfo['arts']>,
-  { run, saveDock }: { run: Run; saveDock: FactorySettingsHook['dock'] },
+  app: NonNullable<HostInfo['dock']>,
+  { run, saveDock }: { run: Run; saveDock: FactorySettingsHook['saveDock'] },
 ): Item[] => {
   const copy = app.artifactCopy ?? ARTIFACT_COPY,
     wake = app.commentWake ?? COMMENT_WAKE,
@@ -411,13 +412,34 @@ const artItems = (
     },
   ]
 }
+// Every host's chats (dock.json): the writing style, each in turn, and the human's send mid-turn.
+const chatItems = (
+  app: NonNullable<HostInfo['dock']>,
+  { run, saveDock }: { run: Run; saveDock: FactorySettingsHook['saveDock'] },
+): Item[] => {
+  const style = app.style ?? STYLE_DEFAULT,
+    next = STYLES[(STYLES.indexOf(style) + 1) % STYLES.length]!
+  return [
+    {
+      left: `${t('settings.style')}: ${t(`settings.style.${style}`)} (${t('accounts.scope')})`,
+      right: '↻',
+      keep: true,
+      run: () => void run(saveDock({ style: next === STYLE_DEFAULT ? null : next })),
+    },
+    {
+      left: `${t('settings.steer')}: ${t(`settings.steer.${app.steer ? 'steer' : 'queue'}`)} (${t('accounts.scope')})`,
+      right: '↻',
+      keep: true,
+      run: () => void run(saveDock({ steer: !app.steer || null })),
+    },
+  ]
+}
 // The host popup's rows: a browser through a remote host, its sign-in rows, install what is missing, update what is old,
 // its hub and MCP servers, its factory settings (the factory's lab on), then the machine's facts.
 export function hostItems(
   {
     host,
     sys,
-    style,
     keep,
     blocked,
     missing,
@@ -429,10 +451,11 @@ export function hostItems(
     update,
     procs,
     groupSteps,
+    dock,
     arts,
-  }: { host: string; lab?: boolean; procs?: Procs; groupSteps?: boolean } & Pick<Ver, 'update'>
-    & Pick<HostInfo, 'sys' | 'style' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked' | 'arts'>>,
+  }: { host: string; lab?: boolean; procs?: Procs; groupSteps?: boolean; arts?: boolean } & Pick<Ver, 'update'>
+    & Pick<HostInfo, 'sys' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
+    & Partial<Pick<HostInfo, 'blocked' | 'dock'>>,
   {
     call,
     run,
@@ -442,7 +465,6 @@ export function hostItems(
     logout,
     install,
     signing,
-    setStyle,
     setKeep,
     setBlocked,
     openFacSettings,
@@ -458,9 +480,8 @@ export function hostItems(
     setPop: SetPop
     loadSignin: HostInfo['loadSignin']
     setProcs?: HostInfo['setProcs']
-    saveDock?: FactorySettingsHook['dock']
+    saveDock?: FactorySettingsHook['saveDock']
     run: Run
-    setStyle: HostInfo['setStyle']
     setKeep: HostInfo['setKeep']
     setBlocked?: HostInfo['setBlocked']
     setHub: (hub: string | null) => Promise<unknown>
@@ -480,47 +501,7 @@ export function hostItems(
     ...rootItems({ host, blocked }, { call, run, setBlocked }),
     ...authItems({ host, missing }, { run, login, logout, signing }),
     ...signinItems({ host, signin, missing }, { call, run, setPop, loadSignin }),
-    ...(style?.host === host
-      ? [
-          {
-            left: `${t('settings.style')}: ${
-              style.own
-                ? `${t(`settings.style.${style.own}`)} · ${t(`settings.style.${style.own}Hint`)}`
-                : `${t('settings.asAllHosts')} (${t(`settings.style.${style.eff}`)})`
-            }`,
-            right: '↻',
-            keep: true,
-            // as on every host, then each style, then back
-            run: () => {
-              const i = style.own ? STYLES.indexOf(style.own) + 1 : 0
-              const own = STYLES[i]
-              void run(
-                call(host, 'settings.setHost', { patch: { style: own ?? null } }).then(() =>
-                  setStyle({ ...style, own, eff: own ?? style.eff }),
-                ),
-              )
-            },
-          },
-          {
-            left: `${t('settings.steer')}: ${
-              style.steer === undefined
-                ? `${t('settings.asAllHosts')} (${t(`settings.steer.${style.steerApp ? 'steer' : 'queue'}`)})`
-                : t(`settings.steer.${style.steer ? 'steer' : 'queue'}`)
-            }`,
-            right: '↻',
-            keep: true,
-            // as on every host, then steer, then queue, then back
-            run: () => {
-              const steer = style.steer === undefined ? true : style.steer ? false : undefined
-              void run(
-                call(host, 'settings.setHost', { patch: { steer: steer ?? null } }).then(() =>
-                  setStyle({ ...style, steer }),
-                ),
-              )
-            },
-          },
-        ]
-      : []),
+    ...(dock && saveDock ? chatItems(dock, { run, saveDock }) : []),
     // every host's (dock.json): this client's chats fold steps
     ...(groupSteps !== undefined && saveDock
       ? [
@@ -533,7 +514,7 @@ export function hostItems(
         ]
       : []),
     // every project's artifacts (dock.json), the Labs' artifacts on; a project's own are in its trust popup
-    ...(arts && saveDock ? artItems(arts, { run, saveDock }) : []),
+    ...(arts && dock && saveDock ? artItems(dock, { run, saveDock }) : []),
     ...(keep?.host === host
       ? [
           {
