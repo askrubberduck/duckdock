@@ -1,19 +1,22 @@
+/** @jsxImportSource react */
+// App's window keys: the keymap's commands, ⌘1…9 (workspaces, a chats-layout project's chats), the loadout's slots,
+// Esc, ⌥↑/↓ and the approval keys.
 import { useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react'
 
 import { rows, state } from '../../client/store.ts'
+import { planOf } from '../../client/tools.ts'
 import type { Ev } from '../../client/transcript.ts'
 import type { HostState } from '../../client/types.ts'
 import type { Project, Session, Workspace } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
-/** @jsxImportSource react */
-// App's window keys: the keymap's commands, ⌘1…9 (workspaces, a chats-layout project's chats), the loadout's slots,
-// Esc, ⌥↑/↓ and the approval keys.
 import type { TextBox } from '../chip-text.tsx'
 import type { Cmd } from '../items/palette.tsx'
 import { approvalKey, imeKey, isMod, keyChar, keyOf, MAC } from '../keys.ts'
 import { boardDialogEsc, run, type Overlay, type Row, type Client } from '../overlay.ts'
 import { focusComposer } from '../phone.tsx'
+import type { ChatState } from './use-chat.ts'
+import type { useSub } from './use-sub.ts'
 export type KeysModel = {
   view: string
   onChanges: boolean
@@ -46,7 +49,7 @@ export type KeysActions = {
   cmd: (id: string) => Cmd
 }
 
-export function useAppKeys(
+function useKeys(
   {
     view,
     onChanges,
@@ -176,4 +179,38 @@ export function useAppKeys(
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   })
+}
+
+// The panel focused: y, n and a answer what waits in the subchat.
+export function useAppKeys(
+  model: KeysModel,
+  acts: KeysActions,
+  sub: Pick<ReturnType<typeof useSub>, 'row' | 'focus' | 'input'>,
+  subState: Pick<ChatState, 'text' | 'pending' | 'held' | 'hostDown' | 'retry'>,
+  subActs: Pick<ChatActs, 'approve' | 'askAlways' | 'planAct'>,
+) {
+  const subKeys = sub.focus && sub.row
+  useKeys(
+    subKeys
+      ? {
+          ...model,
+          input: sub.input,
+          cur: sub.row,
+          text: subState.text,
+          pending: subState.pending,
+          held: subState.held,
+          hostDown: subState.hostDown,
+          thePlan: planOf(subState.pending),
+        }
+      : model,
+    subKeys
+      ? {
+          ...acts,
+          retry: subState.retry,
+          approve: subActs.approve,
+          askAlways: subActs.askAlways,
+          planAct: subActs.planAct,
+        }
+      : acts,
+  )
 }
