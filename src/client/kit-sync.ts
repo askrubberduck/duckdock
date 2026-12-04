@@ -235,7 +235,7 @@ export function kitSyncClient(o: { client: Client; log: (s: string) => void }) {
     const s = kitSource(c.hosts())
     return s && c.hosts().find((h) => h.name === s)?.connected ? s : null
   }
-  const mine = (h: HostState) => h.connected && !hubPlaced(h) && !h.hub?.length
+  const mine = (h: HostState) => h.connected && !h.member?.name && !h.hub?.length
   const s = kitSync({
     call: (h, m, p) => c.call(h, m, p),
     targets: () =>
