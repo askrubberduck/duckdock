@@ -1,5 +1,6 @@
 ---
 paths:
+  - "src/protocol/rpc.ts"
   - "src/*-schema.ts"
   - "src/mcp.ts"
   - "src/hostd/server.ts"

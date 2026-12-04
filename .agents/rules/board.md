@@ -1,5 +1,6 @@
 ---
 paths:
+  - 'src/protocol/board.ts'
   - 'src/hostd/sessions-board.ts'
   - 'src/hostd/sessions-peers.ts'
   - 'src/client/spawn.ts'

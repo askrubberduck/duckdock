@@ -1,8 +1,9 @@
 // What shared code knows of each agent, as data: hostd and the clients ask these, never `agent === '…'`. Behaviour
-// that needs node lives in the agent's adapter (src/adapters/). Free of zod and node imports, as protocol.ts: the app
+// that needs node lives in the agent's adapter (src/adapters/). Free of zod and node imports, as src/protocol/: the app
 // bundles it.
 import type { MsgKey } from './i18n/index.ts'
-import { midTurn, type AgentKind, type Session } from './protocol.ts'
+import type { AgentKind, Session } from './protocol.ts'
+import { midTurn } from './protocol/turn.ts'
 
 // askrubberduck's own marketplace (src/marketplaces.ts orders it first).
 export const DUCK_MARKET = 'askrubberduck'

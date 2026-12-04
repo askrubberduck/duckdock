@@ -1,0 +1,74 @@
+// Tickets trackers, the agents' duckdock MCP tools and what they ask of a tracker. Free of zod and node imports: the app bundles it.
+import type { Created, TicketList, TicketView, Tracker } from '../tickets-shared.ts'
+import { planOf } from './session.ts'
+
+// Linear's API key and Jira's API token on a host, as secrets (sync mode).
+export const TRACKER_SECRETS = { linear: 'DUCKDOCK_LINEAR_KEY', jira: 'DUCKDOCK_JIRA_TOKEN' } as const
+// A name that no shared secret has (vault.set, vault.secrets, kit-sync): duckdock's own, the trackers' among them.
+export const reservedSecret = (name: string) => name.startsWith('DUCKDOCK_')
+// What an agent's duckdock MCP server (`duckdock mcp`) asks of a tracker: read a ticket, search mine, comment, move to
+// started or done, create tickets, link them, edit one's title and description; release: the factory line's own (no tool), a ticket's release version.
+// key: absent, the ticket the workspace branch names. origin: the project's (set by hostd).
+export const TRACKER_OPS = ['get', 'search', 'comment', 'move', 'create', 'link', 'edit', 'release'] as const
+export type TrackerOp = (typeof TRACKER_OPS)[number]
+export const TRACKER_WRITES: readonly TrackerOp[] = ['comment', 'move', 'create', 'link', 'edit', 'release']
+// A ticket's title and description (markdown) as read for a ticket_edit's question (approval_request.before), and the
+// tracker it was read from (absent: a factory write's, read at its proposal).
+export interface TicketBefore {
+  key: string
+  title: string
+  body: string
+  tracker?: Tracker
+}
+// A duckdock MCP tool's own name (ticket_edit) as each agent names it: claude mcp__duckdock__x, codex duckdock.x,
+// opencode duckdock_x; undefined: no duckdock tool.
+export const bareToolName = (name: string) => /^(?:mcp__duckdock__|duckdock[._])(\w+)$/.exec(name)?.[1]
+export const canAutoAnswerApproval = (ask: { tool: string; input: unknown; human?: true; hidden?: number }) =>
+  !ask.human && planOf(ask) === undefined && bareToolName(ask.tool) !== 'ticket_edit'
+// A ticket_create's result, a line a ticket made (mcp.ts writes it, the clients read its key back).
+export const createdLine = (x: { ref: string; key: string; url: string }) => `${x.ref}: ${x.key} ${x.url}`
+// A factory_propose's result (mcp.ts writes it, the clients read its key back).
+export const proposedText = (key: string) => `Proposed as ${key}; a human decides on it. Carry on with your own task.`
+export const proposedKey = (text: string) => /^Proposed as (\S+); /.exec(text)?.[1]
+// The verdict on a criterion a builder disputed (factory_dispute), as its chat is told it.
+export type Disputed = { criterion: string; verdict: 'keep' | 'drop' }
+export const createdKeys = (text: string) =>
+  new Map([...text.matchAll(/^(.+?): ([A-Z][A-Z0-9]*-\d+) \S+$/gm)].map((m) => [m[1]!, m[2]!]))
+// The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.
+// feed_post counts as one: the human chose an ungated board (2026-11-15); its post reaches another agent only framed as
+// untrusted input. artifact_publish too: it marks a file of the chat's own workspace on its own chat; artifact_threads
+// and artifact_reply read and answer its own chat's threads. The subchat
+// tools (session_start, session_send, session_stop, session_options) count too: the human's bounds (SpawnBounds) gate
+// them, in hostd, and mode ask holds each message for the human's Deliver. factory_enqueue, review_request and kit_save are not: the chat's user approves each.
+export const MCP_READ_TOOLS = [
+  'ticket_get',
+  'ticket_search',
+  'session_list',
+  'feed_post',
+  'feed_read',
+  'channel_create',
+  'channel_invite',
+  'channel_leave',
+  'session_read',
+  'session_start',
+  'session_send',
+  'session_stop',
+  'session_options',
+  'review_read',
+  'artifact_publish',
+  'artifact_threads',
+  'artifact_reply',
+  'kit_list',
+  'kit_read',
+] as const
+// tracker.call's answer by op (tickets.ts runOp; a line chat's write answers { proposed, why } or its rule's write).
+export type TrackerReply =
+  | TicketView
+  | TicketList
+  | { created: Created[]; error?: string }
+  | { proposed: string; why: string }
+  | { id: string }
+  | { state: string }
+  | { version: string }
+  | {}
+  | null

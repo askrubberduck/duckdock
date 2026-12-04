@@ -1,5 +1,7 @@
 ---
 paths:
+  - "src/protocol/adapter.ts"
+  - "src/protocol/base.ts"
   - "src/adapters/**"
   - "src/agents.ts"
   - "src/install-cmd.ts"
@@ -20,7 +22,7 @@ paths:
 
 ## Add an agent
 
-1. Add its name to `AGENTS` (`src/protocol.ts`). `bun run typecheck` then lists each place below.
+1. Add its name to `AGENTS` (`src/protocol/base.ts`). `bun run typecheck` then lists each place below.
 2. Fill its `AgentTraits` (`src/agents.ts`).
 3. Write its module (`src/adapters/<agent>.ts`, `export const module: AgentModule`) and its entry in `modules`
    (`src/adapters/index.ts`). An ACP agent passes `AcpHooks` to `acpAdapter` (`src/adapters/acp.ts`).

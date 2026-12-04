@@ -1,5 +1,8 @@
 ---
 paths:
+  - "src/protocol/factory.ts"
+  - "src/protocol/factory-item.ts"
+  - "src/protocol/factory-why.ts"
   - "src/hostd/factory*.ts"
   - "src/hostd/scripts.ts"
   - "src/client/lane*.ts"

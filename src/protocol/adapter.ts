@@ -1,0 +1,231 @@
+// The adapter port: what an agent's adapter emits, takes and exports. Free of zod and node imports: the app bundles it.
+import type { AgentImport } from '../adapters/import.ts'
+import type { AgentUsage, LoginPolicy, UsageWindow } from './host.ts'
+import type { AgentEvent, AgentPermission, ApprovalDecision, BgTask, ImageMime } from './session.ts'
+import type { LiveKind } from './turn.ts'
+import type { AgentOption, ContextUsage, ModelInfo, TurnUsage } from './usage.ts'
+
+// What adapters emit. hostd owns turn numbering, checkpoints and status, so an adapter only
+// reports that the agent finished its turn.
+export type AdapterEvent =
+  | Extract<
+      AgentEvent,
+      {
+        type:
+          | 'assistant_text'
+          | 'thinking'
+          | 'tool_call'
+          | 'tool_result'
+          | 'progress'
+          | 'approval_request'
+          | 'question'
+          | 'error'
+          | 'notice'
+          | 'cleared'
+          | 'todos'
+          | 'artifact' // a Claude Doc the agent made (doc): the claude adapter's
+      }
+    >
+  | {
+      type: 'turn_complete'
+      costUsd?: number
+      model?: string
+      usage?: TurnUsage[]
+      proposal?: { id: string; text: string }
+      native?: NativeAt
+    }
+  // A running tool call's output as it comes, raw (codex's commandExecution, its MCP calls' progress); hostd sends it on
+  // as Notifications.output.
+  | { type: 'output'; id: string; chunk: string }
+  // The agent's text or thinking as it writes it, raw: id names the block it grows (its completed assistant_text or
+  // thinking replaces it); hostd sends the block so far on as Notifications.live and stores none of it. parent: a
+  // sub-agent's, as assistant_text's (its call's id); its own completed text or thinking replaces it.
+  | { type: 'delta'; kind: LiveKind; id: string; chunk: string; parent?: string }
+  // A tool call whose input is still coming; hostd sends it on as Notifications.pending.
+  | { type: 'pending'; id: string; name: string }
+  // retry: the adapter can confirm that the agent never took the prompt.
+  | ({ type: 'usage_limit'; retry?: true } & Pick<Extract<AgentEvent, { type: 'usage_limit' }>, 'message' | 'resetAt'>)
+  // The agent withdrew an ask it emitted (codex's serverRequest/resolved, claude's aborted call, opencode's reply from
+  // elsewhere, antigravity's cancel); hostd closes it as answered by the agent. One already answered is no-op.
+  // allowed: an approval the agent's side allowed (opencode's own TUI): the call runs.
+  | { type: 'ask_closed'; id: string; allowed?: true }
+  // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.
+  | { type: 'turn_started' }
+  // Plan limit windows (merged by label) and credits as the agent reported them mid-chat.
+  | { type: 'usage'; windows: UsageWindow[]; credits?: AgentUsage['credits'] }
+  // The context window's fill after the agent's last model response; hostd keeps the latest as Session.context.
+  | ({ type: 'context' } & ContextUsage)
+  // A background task started or changed. outputFile: where the agent says it writes the output; hostd keeps it.
+  | { type: 'task'; task: BgTask; outputFile?: string }
+  // How many background tasks of any kind the agent process runs now (claude's background_tasks_changed), task
+  // events or not: hostd keeps such an agent loaded.
+  | { type: 'background'; live: number }
+  // The agent left or entered plan mode on its own (claude, once its plan is approved); hostd keeps it as Session.plan.
+  | { type: 'plan'; on: boolean }
+  // The agent's own name for its session, as it makes or changes one; hostd retitles the chat unless renamed there.
+  | { type: 'title'; title: string }
+  // The agent's guess at the user's next message, after a turn (claude's prompt suggestions); hostd keeps it as
+  // Session.suggestion till the next turn starts.
+  | { type: 'suggestion'; text: string }
+  // The agent's MCP servers as it reports them, whole each time (claude's init and mcpServerStatus, codex's startup
+  // status, opencode's /api/mcp); hostd keeps the troubled ones as Session.mcp.
+  | { type: 'mcp'; servers: McpServer[] }
+  // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
+  // `error` events, by contrast, are logged and the session keeps going.
+  // resume: it exited before taking the resumed session back (the id is gone, say); hostd then forgets that id.
+  | { type: 'exit'; message: string; resume?: true }
+
+// Agent adapter. One instance per running agent session.
+export interface SlashCommand {
+  name: string
+  description: string
+  argumentHint?: string
+}
+export interface AdapterStart {
+  cwd: string
+  permission: AgentPermission
+  env?: Record<string, string> // merged and secret-resolved; added on top of hostd's own env
+  binary?: string
+  model?: string
+  effort?: string
+  fast?: boolean
+  options?: Record<string, string>
+  plan?: boolean
+  disallowedTools?: string[] // tools the agent never gets (claude): a factory role chat's writes
+  readOnly?: boolean // a reviewer chat's, a read-only subchat's: codex in a read-only sandbox, opencode's writes denied, antigravity in plan mode; with duckdock's MCP server alone
+  shared?: boolean // codex: one app-server for the host's chats of the same binary and env (permissions.codexServer)
+  instructions?: string // project prompt
+  trusted?: boolean // the project file is trusted: the agent may load the project's own settings and hooks
+  costUsd?: number // the chat's stored cost, for an agent whose cost total resumes from its transcript
+  // duckdock's own MCP server (`duckdock mcp`, stdio), named "duckdock", added beside the user's: present when hostd
+  // can serve its calls. env: on top of what the agent gives a stdio server.
+  mcp?: { command: string; args: string[]; env: Record<string, string> }
+  // Project MCP servers (`duckdock mcp --relay <name>`), by name, beside it: none in a read-only chat.
+  servers?: Record<string, { command: string; args: string[]; env: Record<string, string> }>
+  // A long-lived child the adapter spawned in its own process group; hostd kills the group on its next start if it
+  // outlives a crash. Returns what to call once the child is gone.
+  spawned?: (pid: number) => () => void
+  // The agent's own process as it starts, where it is not a spawned child (claude): host.procs links it to its chat.
+  agentPid?: (pid: number) => void
+
+  resume?: string // agent session id; a start that fails because it cannot be resumed throws an error with resume: true
+  emit: (e: AdapterEvent) => void
+  // Awaited before each tool runs; hostd takes the turn's start checkpoint on the first call.
+  beforeTool: () => Promise<void>
+}
+// A sent image as an adapter gets it: path is hostd's stored copy (codex reads it from there).
+export interface AdapterImage {
+  mime: ImageMime
+  data: string
+  path: string
+}
+export interface Adapter {
+  readonly agentSessionId: string | null
+  // Resolves once the agent itself took the text (claude: handed to its CLI; codex: turn/start or turn/steer
+  // answered; opencode: the prompt posted; antigravity: the first update of its prompt's turn), rejects if it never will
+  // (a stop, an exit, a failure: also reported as events); void: taken at once. session.deliver resolves a message
+  // on it. exitPlan starts a new turn in work mode after approval of a completed plan.
+  send(text: string, images?: AdapterImage[], exitPlan?: true): void | Promise<void>
+  interrupt(): Promise<void>
+  // stop: the turn stops next (session.approve's to: a hand-off, or its stop: "Deny and stop"); a hand-off's message goes as
+  // it is. hostd interrupts the turn after it too, so an adapter whose agent has no such answer needs nothing.
+  approve(id: string, decision: ApprovalDecision, message?: string, stop?: boolean): void
+  // Answers a question event it emitted (null: declined); absent on adapters that never ask.
+  answer?(id: string, answers: string[][] | null): void
+  // The resolved model/effort/fast/options for the next turns (undefined: the agent's own default; fast, plan: off).
+  // "restart": it can't take these options live; hostd restarts it before the next turn.
+  configure?(c: {
+    model?: string
+    effort?: string
+    fast?: boolean
+    options?: Record<string, string>
+    plan?: boolean
+  }): Promise<void | 'restart'>
+  // Starts a compaction, reported like a turn: it ends with turn_complete.
+  compact?(): void
+  commands?(): Promise<SlashCommand[]>
+  stopTask?(id: string): Promise<void>
+  // Starts an MCP server of its again (session.mcpRestart); its status comes as an mcp event.
+  mcpRestart?(name: string): Promise<void>
+  // Names the agent's session, through the running agent (without it: import.ts renameAgentSession).
+  rename?(title: string): Promise<void>
+  stop(): Promise<void>
+}
+// An agent's MCP server: ok (connected or off), starting, failed (error: the agent's words) or auth (waits for a sign-in,
+// `<agent> mcp login <name>`, src/client/native.ts mcpLoginCmd).
+export type McpServer = { name: string; state: 'ok' | 'starting' | 'failed' | 'auth'; error?: string }
+export type McpTrouble = McpServer & { state: 'failed' | 'auth' }
+export const mcpTrouble = (ss: McpServer[]): McpTrouble[] =>
+  ss.filter((x): x is McpTrouble => x.state === 'failed' || x.state === 'auth')
+// A turn's end in the agent's own session (resume: its id, as AdapterStart's): at, what AdapterFactory.fork cuts after
+// (claude: the turn's last transcript entry, codex: the turn's id, opencode: its last assistant message).
+export interface NativeAt {
+  resume: string
+  at: string
+}
+// fork: a new agent session of src's up to and with its turn at, src left as it is; its id resumes as AdapterStart's.
+// signal: the caller gave up (a timeout); the fork stops what it spawned. aside: an aside's fork (Session.aside),
+// kept out of the agent's own lists where it can (codex attachToSource).
+export type AdapterFactory = {
+  (opts: AdapterStart): Promise<Adapter>
+  fork?(
+    src: NativeAt,
+    o: { cwd: string; binary?: string; env?: Record<string, string>; signal?: AbortSignal; aside?: boolean },
+  ): Promise<{ resume: string }>
+}
+// Each adapter module exports one as listModels. Must not call a model; dies with signal. untrusted: cwd is
+// not a trusted project, read no project-level agent config (claude: user settings only; opencode: as at start).
+export type ListModels = (o: {
+  binary?: string
+  env?: Record<string, string>
+  cwd: string
+  signal?: AbortSignal
+  untrusted?: boolean
+}) => Promise<{ models: ModelInfo[]; options?: AgentOption[] }>
+// Each adapter module exports one as listCommands, under the same rules as ListModels.
+export type ListCommands = (o: Parameters<ListModels>[0]) => Promise<SlashCommand[]>
+// A provider of an agent that runs other providers' models (AGENT_TRAITS.providers: opencode), from its catalog. env:
+// the variables it reads a key from; login: a sign-in of its own (a browser, a device code, a cloud profile) through
+// its CLI; via: the variable it found a key in on this host; saved: a credential the agent keeps itself.
+export interface AgentProvider {
+  id: string
+  name: string
+  env: string[]
+  login: boolean
+  via?: string
+  saved?: boolean
+}
+// Each adapter module of such an agent exports one as listProviders, under the same rules as ListUsage.
+export type ListProviders = (o: Parameters<ListUsage>[0]) => Promise<AgentProvider[]>
+// Each adapter module exports one as listUsage, under the same rules as ListModels (always untrusted).
+// A sign-in hostd runs on its host for the human (codex's app-server login): browser, a page whose callback listens on
+// the host's localhost (so only a client on that machine opens it); device, a page anywhere and the code to type
+// there. done: how it ended; cancel ends it. Each adapter module with one exports it as login.
+export type AgentLoginHow = 'browser' | 'device'
+export type AgentLogin = (
+  o: Parameters<ListUsage>[0],
+  how: AgentLoginHow,
+) => Promise<{ url: string; code?: string; done: Promise<{ ok: boolean; error?: string }>; cancel: () => void }>
+// Reads the agent's LoginPolicy where its config is; null: none. Each adapter module with one exports it as loginPolicy.
+export type ReadLoginPolicy = (o: Parameters<ListUsage>[0]) => Promise<LoginPolicy | null>
+export type ListUsage = (o: {
+  binary?: string
+  env?: Record<string, string>
+  cwd: string
+  signal?: AbortSignal
+}) => Promise<Omit<AgentUsage, 'fetchedAt'>>
+// An agent's adapter module (src/adapters/<agent>.ts exports it as module, adapters/index.ts loads it lazily): its
+// chats, lists, usage and own stored sessions. fork: its own session forks at a turn; login: hostd runs its sign-in
+// (AGENT_TRAITS.hostLogin); loginPolicy: its config can limit its sign-in ways (AGENT_TRAITS.loginPolicy); providers:
+// it runs other providers' models (AGENT_TRAITS.providers).
+export interface AgentModule {
+  start: (opts: AdapterStart) => Promise<Adapter>
+  fork?: NonNullable<AdapterFactory['fork']>
+  listModels: ListModels
+  listCommands: ListCommands
+  usage: ListUsage
+  login?: AgentLogin
+  loginPolicy?: ReadLoginPolicy
+  providers?: ListProviders
+  importer: AgentImport
+}

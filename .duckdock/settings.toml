@@ -78,7 +78,7 @@ maxUsd = 5
 # Autopass (TypeSafe, rules) has no week cap.
 weekUsd = false
 check = ["check"]
-protected = ["src/protocol.ts", "AGENTS.md", "package.json", "scripts/**", ".github/**", ".duckdock/**"]
+protected = ["src/protocol.ts", "src/protocol/**", "AGENTS.md", "package.json", "scripts/**", ".github/**", ".duckdock/**"]
 
 # Merged by hostd once M1–M9 hold; protected paths wait for the human's accept. The org ruleset admits only admins.
 # A head behind main is updated from it; one in conflict goes back to its builder.

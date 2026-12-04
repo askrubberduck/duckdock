@@ -1,0 +1,484 @@
+// The factory line: its rules, states, the move table, the config and the queue order. Free of zod and node imports: the app bundles it.
+import { AGENT_TRAITS } from '../agents.ts'
+import type { ProjectId, TrackerArgs } from '../params-schema.ts'
+import type { AgentConfig, FactorySettings, GateConfig } from '../settings-schema.ts'
+import { AGENTS, type AgentKind } from './base.ts'
+import { taskRows } from './board.ts'
+import type { Params } from './rpc.ts'
+import type { EffectiveSettings } from './settings.ts'
+
+export const ROLE_DENIED_TOOLS = ['Bash', 'Edit', 'Write', 'NotebookEdit'] // claude's write tools, never a role's: plan mode only asks before them
+export const MAX_ROLE_BRIEF = 4000,
+  MAX_ASK = 4000,
+  MAX_ASKS = 3,
+  MAX_ASK_OPTIONS = 6 // a brief's and a question's characters; questions an attempt
+export const FACTORY_KIND = /^[a-z][a-z0-9-]{1,30}$/
+export const MAX_KIND_INSTRUCTION = 2000,
+  MAX_KIND_CRITERIA = 10,
+  MAX_KIND_CRITERION = 500
+export const FACTORY_ROUTE = { minN: 5, days: 30 }
+// watch.model and decide.model (GateConfig): claude (one SDK turn, tools [], a call per question, its effort and fast) |
+// typesafe (the System One decisions API, POST <HostSettings.typesafe.url>/systemone, all the questions in one call; its model
+// over the host's; its key the host secret TYPESAFE_KEY; each call a usage row, agent typesafe). Never codex: codex exec runs
+// an agent with shell and file tools, a read-only sandbox only limits what they write; the watch must have none.
+// false: a settings layer's way to turn off a lower layer's watch or decide model (null in a patch deletes only its
+// own); the effective factory settings never carry it.
+const dropOff = <T extends { model?: unknown }>(x?: T) =>
+  x?.model === false ? ((({ model: _, ...r }) => r)(x) as T) : x
+export const factoryOf = <F extends FactorySettings>(f: F): F => ({
+  ...f,
+  watch: dropOff(f.watch),
+  decide: dropOff(f.decide),
+})
+// A gate's model as one word (claude:<model>, typesafe, typesafe:<model>): what its evals, admissions and journal (by decide:<spec>) key on.
+export const gateSpec = (c: GateConfig) =>
+  c.agent === 'claude' ? `claude:${c.model ?? 'default'}` : c.model ? `typesafe:${c.model}` : 'typesafe'
+export const TYPESAFE_MODEL = 'jev-latest',
+  TYPESAFE_URL = 'https://api.typesafe.ai/v1/',
+  TYPESAFE_KEY = 'TYPESAFE_API_KEY'
+// ponytail: the Builder pack's rate ($19.99 / 20,000 credits); another pack prices a credit apart.
+export const TYPESAFE_CREDIT_USD = 0.001
+export const DECIDE_QUESTIONS = [
+  'one_task',
+  'clear',
+  'fits',
+  'injected',
+  'duplicate',
+  'class',
+  'keep',
+  'route',
+] as const
+export type DecideQuestion = (typeof DECIDE_QUESTIONS)[number]
+export const FACTORY_DECIDE = { pass: 0.9, admit: 0.9, admitN: 10, votes: 5 }
+// The probability an answer needs to take effect: a decide question's, the watch's.
+export const decidePass = (c: FactorySettings | null | undefined, q: DecideQuestion) =>
+  c?.decide?.pass?.[q] ?? FACTORY_DECIDE.pass
+export const watchPass = (c: FactorySettings | null | undefined) => c?.watch?.pass ?? FACTORY_WATCH.pass
+// A product's verdicts, by what it decides on; escalate leaves the matter to the human.
+export const DECIDE_VERDICTS = {
+  gate: ['go', 'clarify', 'defer', 'kill', 'research', 'escalate'],
+  dispute: ['keep', 'drop', 'escalate'],
+  question: ['answer', 'escalate'],
+} as const
+export type FactorySubject = keyof typeof DECIDE_VERDICTS
+// What factory.list's decisions carry: the human's, those under way, and decide's answers; hostd keeps those of a
+// matter still open (openOf).
+export const LISTED_OUTCOMES: readonly FactoryDecision['outcome'][] = ['asked', 'watching']
+export const listed = (d: Pick<FactoryDecision, 'pending' | 'outcome' | 'question'>) =>
+  d.pending || LISTED_OUTCOMES.includes(d.outcome) || !!d.question
+// One decision of the product, journaled (factory.decisions). key, run: the item it is on; matter: what it was asked
+// (the proposal, the criterion and why, the question: agents' text, untrusted); verdict, reason, text (a question's
+// answer): the product's, untrusted, null till it decides. watch: the watch's answer on its first point not in order
+// with p ≥ pass (or its last: all in order), null unwatched. outcome: asked (the product's to decide), watching,
+// applied (in effect), blocked (the watch said no), unsure (the watch was not sure), confirm (no watch, or the
+// autopass paused: the human's to confirm), confirmed, rejected (the human said no), escalated (the product left it
+// to the human, or gave none), void (the matter was settled meanwhile). pending: in Needs you, the human's now.
+// watchUsd: the watch's dollars on it (the project's watch spend). revises: the decision of the product's it revises
+// (factory.revise; subject, key, run and matter are that one's), null for a decision on a matter put to it.
+// subject write: a line chat's tracker write a [[factory.writes]] rule applied (by rule <n>, outcome applied), on the item
+// whose chat wrote; matter what it did.
+// A fast decision (by decide:<model>): one question's answer (verdict) and p; matter the state it was asked on, watchUsd
+// its dollars; outcome applied (in effect), shadow (not admitted, or advice on the human's own enqueue: journaled only)
+// or unsure (gone on to the product or human).
+export interface FactoryDecision {
+  id: number
+  project: ProjectId
+  key: string
+  run: number
+  subject: FactorySubject | 'write'
+  matter: string
+  verdict: string | null
+  reason: string | null
+  text: string | null
+  by: string
+  watch: { point: string; answer: string; p: number; reason: string; model: string } | null
+  outcome:
+    | 'asked'
+    | 'watching'
+    | 'applied'
+    | 'blocked'
+    | 'unsure'
+    | 'confirm'
+    | 'confirmed'
+    | 'rejected'
+    | 'escalated'
+    | 'void'
+    | 'shadow'
+  pending: boolean
+  watchUsd: number
+  ts: number
+  updatedAt: number
+  revises: number | null
+  question?: DecideQuestion
+  p?: number
+}
+// One run of the watch over the recorded set (factory.watch_eval): the product's decisions the human answered
+// (confirmed, rejected, or blocked or doubted and then decided by the human), the latest 50, each asked as it was live
+// with the journal as it stood then; agree: those where the watch was sure of the human's answer (four sure oks for an ok, a
+// sure no for a no; a failure or a doubt agrees with nothing). weekly: hostd's own
+// run, once a week for an admitted model (a fall below the bar takes its admission).
+// question: a decide model's run on that question (factory.decide_eval): its fast decisions the human then answered
+// in kind (the gate's go a yes to all, a clarify whose note starts with J1–J5 or a question's name that one's no; a
+// dispute's keep or drop), each asked again on its state; agree: a sure answer the human's.
+export interface FactoryWatchEval {
+  model: string
+  n: number
+  agree: number
+  at: number
+  weekly: boolean
+  question?: DecideQuestion
+}
+// A project's watch admission (factory.list), while it has watch.model: eval its latest; lost: a weekly run took it.
+export interface FactoryAdmission {
+  model: string
+  eval: FactoryWatchEval | null
+  admitted: boolean
+  lost: boolean
+}
+export const FACTORY_DEFAULTS = {
+  wip: 1,
+  maxTurns: 30,
+  maxUsd: 10,
+  retries: 2,
+  stallTurns: 3,
+  heldDays: 7,
+  weekUsd: 20 as number | false,
+}
+export const FACTORY_PROTECTED = ['.github/**', '.duckdock/**'] // FactorySettings.protected when unset
+// FactorySettings.classes under the settings' own, key by key; standard has the project's maxUsd and maxTurns.
+export const FACTORY_CLASSES: Record<string, { maxUsd?: number; maxTurns?: number; reviewers?: number }> = {
+  light: { maxUsd: 3, maxTurns: 10, reviewers: 1 },
+  standard: { reviewers: 2 },
+  deep: { maxUsd: 25, maxTurns: 60, reviewers: 3 },
+}
+// A project's reviewers when neither its line nor the matrix names any.
+const FACTORY_REVIEWERS: LineModel[] = [{ agent: 'codex' }, { agent: 'claude' }]
+export type LineTask = keyof NonNullable<FactorySettings['tasks']>
+export type LineModel = NonNullable<NonNullable<FactorySettings['tasks']>[LineTask]>[number]
+// The models the line runs a task on: its own, else the matrix row's, else FACTORY_REVIEWERS for a review; code: [], any
+// agent that is on (lineBuilder).
+export const lineModels = (s: Pick<EffectiveSettings, 'factory' | 'tasks'>, k: LineTask): LineModel[] => {
+  const own = s.factory?.tasks?.[k],
+    row = taskRows(s.tasks)[k]!.models
+  return own?.length ? own : row?.length ? row : k === 'review' ? FACTORY_REVIEWERS : []
+}
+// A project's factory with its tasks resolved so: what the line reads.
+export const lineConfig = <F extends FactorySettings>(f: F, tasks: EffectiveSettings['tasks']) => ({
+  ...f,
+  tasks: { code: lineModels({ factory: f, tasks }, 'code'), review: lineModels({ factory: f, tasks }, 'review') },
+})
+// A new builder's of a resolved factory: the list's first whose agent is on and not out, else is on (it waits); no list:
+// the first agent that is on. null: every entry is off.
+export const lineBuilder = (
+  c: Pick<FactorySettings, 'tasks'> | null | undefined,
+  on: (a: AgentKind) => boolean,
+  out: ReadonlySet<AgentKind> = new Set(),
+): AgentConfig | null => {
+  const own = c?.tasks?.code ?? []
+  const xs: LineModel[] = own.length ? own.filter((e) => !e.off) : AGENTS.map((agent) => ({ agent }))
+  const up = xs.filter((x) => on(x.agent))
+  const e = (own.length ? up.find((x) => !out.has(x.agent)) : undefined) ?? up[0] ?? xs[0]
+  if (!e) return null
+  const { off: _, ...pick } = e
+  return pick
+}
+// The review entries of a resolved factory a reviewer may come from, in the order seats take them: not off, the builder's other family first
+// (each family in the list's order).
+export const reviewerOrder = (c: Pick<FactorySettings, 'tasks'> | null | undefined, builder: AgentKind) => {
+  const on = lineModels({ factory: c ?? {} }, 'review').filter((e) => !e.off),
+    same = (e: LineModel) => AGENT_TRAITS[e.agent].anthropic === AGENT_TRAITS[builder].anthropic
+  return [...on.filter((e) => !same(e)), ...on.filter(same)]
+}
+// An agent's config (a line's, a bound's) as words: "claude opus high fast".
+export const configText = (c: Omit<AgentConfig, 'agent'> & { agent: string }) =>
+  [c.agent, c.model, c.effort, c.fast && 'fast'].filter(Boolean).join(' ')
+export const reviewerNames = (c: Pick<FactorySettings, 'tasks'> | null | undefined, builder: AgentKind) =>
+  reviewerOrder(c, builder).map(configText)
+// A project's classes: FACTORY_CLASSES under its own (FactorySettings.classes), key by key, in that order (a raise
+// goes up it); hostd's limits and both clients' choices.
+export const factoryClasses = (c?: Pick<FactorySettings, 'classes'> | null) => {
+  const own = c?.classes ?? {}
+  return Object.fromEntries(
+    [...new Set([...Object.keys(FACTORY_CLASSES), ...Object.keys(own)])].map((k) => [
+      k,
+      { ...FACTORY_CLASSES[k], ...own[k] },
+    ]),
+  )
+}
+// A class's limits: its own, else the project's (FACTORY_DEFAULTS under its settings); an unknown class: the project's.
+export const classLimits = (cls: string, c: Pick<FactorySettings, 'classes' | 'maxUsd' | 'maxTurns'> | null = null) => {
+  const k = factoryClasses(c)[cls] ?? {}
+  return {
+    maxUsd: k.maxUsd ?? c?.maxUsd ?? FACTORY_DEFAULTS.maxUsd,
+    maxTurns: k.maxTurns ?? c?.maxTurns ?? FACTORY_DEFAULTS.maxTurns,
+    reviewers: k.reviewers ?? 1,
+  }
+}
+// An item's reviewer seats from its class's reviewers: a document always has one (no review, no delivery).
+export const seatsFor = (reviewers: number, doc: boolean) => Math.max(doc ? 1 : 0, reviewers)
+export const FACTORY_CLASS = 'standard', // FactorySettings.class when unset
+  FACTORY_PROTECTED_CLASS = 'deep' // FactorySettings.protectedClass when unset
+export const FACTORY_WATCH = {
+  silentMin: 15,
+  turnMin: 60,
+  repeats: 5,
+  pass: 0.9,
+  blocks: 3,
+  votes: 5,
+  admit: 0.9,
+  admitN: 10,
+}
+export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 }
+// queued → working → claimed (commits, clean tree) → reviewing (the reviewer chat's factory_verdict; a fail goes
+// back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub) → (merged, in its held window)
+// kept | escaped (a revert of its landed SHA on the base branch within the window, or factory.escape). Only hostd
+// moves an item, by its artifacts; waiting-human leaves only by factory.resolve (to queued, dropped, pr, already or working: a rework), and a pr item may be dropped by it.
+// merged and after it, closed and dropped are off the line: the key can be enqueued again, as a new run. proposed (a
+// line agent's factory.propose) waits in the gate: factory.gate's go (or an auto rule) queues it, defer parks it in
+// deferred (go later), kill drops it; neither proposed nor deferred holds a wip place or starts. A kind other than
+// code (FactoryKind) ends in a document, not a PR: working → claimed (its factory.result) → reviewing → delivered
+// (waits for its acceptor: factory.accept, or a role's factory_accept_verdict) → accepted (off the line). delivered
+// holds no wip place (the work is done). Accepted by a role, it is held heldDays: escaped by factory.escape, or by the
+// role's own revert, within them. applied: a batch of tracker writes (FactoryItem.writes) let go, its checked rows
+// written in the tracker on its go, never run on the line (off the line). already: a code item whose builder found the
+// task done on the base (factory.already, no commits), its review passed on the base: off the line, landed, no PR.
+export type FactoryState =
+  | 'proposed'
+  | 'deferred'
+  | 'queued'
+  | 'working'
+  | 'claimed'
+  | 'reviewing'
+  | 'pr'
+  | 'merged'
+  | 'kept'
+  | 'escaped'
+  | 'closed'
+  | 'waiting-human'
+  | 'dropped'
+  | 'delivered'
+  | 'accepted'
+  | 'applied'
+  | 'already'
+// Every move an item can make (hostd's move refuses any other: a bug, not an input). merged from a run's state before
+// pr: its work landed outside the line, a PR from its branch the human merged (prPoll's landed check).
+const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
+  proposed: ['queued', 'deferred', 'dropped'],
+  deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
+  queued: ['working', 'waiting-human', 'dropped', 'applied', 'proposed', 'merged'], // dropped: a product's go revised to kill before it starts; applied: a write batch; proposed: its kind changed at its start
+  applied: [],
+  already: [],
+  working: ['claimed', 'waiting-human', 'merged'],
+  claimed: ['reviewing', 'pr', 'waiting-human', 'merged'],
+  reviewing: ['pr', 'delivered', 'working', 'waiting-human', 'already', 'merged'], // already: a pass on a factory_already claim
+  delivered: ['accepted', 'working', 'waiting-human'],
+  accepted: ['escaped'], // a role's acceptance, in its held window
+  'waiting-human': ['queued', 'dropped', 'pr', 'already', 'working', 'merged'], // pr: the human's, over the reviewer (factory.resolve); already: the human's accept of a done-already claim; working: the human's rework of a failed review
+  pr: ['merged', 'closed', 'dropped', 'reviewing', 'working'], // reviewing: its PR's head moved past the reviewed commit (rereview); working: its PR conflicts with the base, the builder's to merge
+  merged: ['kept', 'escaped'],
+  kept: [],
+  escaped: [],
+  closed: [],
+  dropped: ['queued'], // a product's kill revised to go (factory.revise)
+}
+export const canMove = (from: FactoryState, to: FactoryState) => FACTORY_MOVES[from].includes(to)
+// factory.resolve takes only a waiting-human item, or a pr one dropped (its PR taken over outside the line: merged and
+// closed come from GitHub alone). The refusal's text, or undefined when the item may be resolved.
+export const resolveRefusal = (key: string, state: FactoryState, to: Params<'factory.resolve'>['to']) =>
+  state === 'waiting-human' || (state === 'pr' && to === 'dropped')
+    ? undefined
+    : `${key} is ${state}; only a waiting-human item is resolved, or a pr one dropped`
+// The states by group. OFF_LINE: the key is free for a new run; ENDS: a run's end (merged still waits on its window).
+export const OFF_LINE: readonly FactoryState[] = [
+  'merged',
+  'kept',
+  'escaped',
+  'closed',
+  'dropped',
+  'accepted',
+  'applied',
+  'already',
+]
+export const ENDS: readonly FactoryState[] = ['kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied', 'already']
+export const GATE: readonly FactoryState[] = ['proposed', 'deferred'] // at the gate: no wip place, never starts
+// Not started: kept as the tracker has it (sync), and what a hub may move (factory.release).
+export const SYNCED: readonly FactoryState[] = ['proposed', 'deferred', 'queued']
+export const RUNNING: readonly FactoryState[] = ['working', 'claimed', 'reviewing']
+// The line judges or lands its builder's commit: the builder's board wakes wait (it would move its tree).
+export const TREE_HELD: readonly FactoryState[] = ['claimed', 'reviewing', 'pr']
+// A chat bound to an item in one of these may write to the tracker (FactoryWrite) and propose.
+export const LIVE: readonly FactoryState[] = ['working', 'claimed', 'reviewing', 'pr', 'waiting-human']
+export const STARTED: readonly FactoryState[] = [...LIVE, 'delivered'] // a blocker then holds its merge, not its start
+export const HELD: readonly FactoryState[] = ['merged', 'accepted'] // its held window may be open (factory.escape)
+export const AFTER_MERGE: readonly FactoryState[] = ['merged', 'kept', 'escaped'] // a landed run's release may wait
+// Landed: a document accepted, code merged (or kept past its window); doc: its kind is done by a document.
+export const landed = (s: FactoryState, doc: boolean) =>
+  doc ? s === 'accepted' : s === 'merged' || s === 'kept' || s === 'already'
+// A project's queue (tick's starts, factory.rank, its position): its queued items not blocked, by rank, then as put
+// on (at: an item's put-on time, a row's created_at or a FactoryItem's createdAt).
+const rankThen =
+  <T extends { rank: number }>(at: (x: T) => number) =>
+  (a: T, b: T) =>
+    a.rank - b.rank || at(a) - at(b)
+// An item in its project's queue: queued and not blocked. Only such an item moves in it (factory.rank).
+export const rankable = (x: { state: FactoryState; blocked: unknown }) => x.state === 'queued' && !x.blocked
+export const queueOf = <T extends { state: FactoryState; blocked: unknown; rank: number }>(
+  items: readonly T[],
+  at: (x: T) => number,
+) => items.filter(rankable).sort(rankThen(at))
+// The merge queue ([factory.merge]: hostd merges a project's PRs one at a time, its head first): each project's pr
+// keys, by rank, then as put on (at, as queueOf's).
+export const mergeQueueOf = <T extends { project: ProjectId; key: string; state: FactoryState; rank: number }>(
+  items: readonly T[],
+  at: (x: T) => number,
+) => {
+  const q: Partial<Record<ProjectId, string[]>> = {}
+  for (const x of items.filter((x) => x.state === 'pr').sort(rankThen(at))) (q[x.project] ??= []).push(x.key)
+  return q
+}
+// factory.rank's new ranks: queue, a project's (queueOf); key goes before the one keyed before (null: last). Between
+// two ranks: the middle; two of one rank: those of it from there on go halfway to the next rank, key halfway to them.
+// Ranks too close to split (a float's end): the whole queue renumbered 1..n. null: before is not in the queue.
+// factory.enqueue before: a ticket that did not take the place asked, and why: the key it was to go before left the
+// queue meanwhile (it went last), or it waits at the gate or on its blockers (no place in the queue kept). The clients
+// word it.
+export type PlaceNote = { key: string; why: 'gone' | 'gate' | 'blocked'; before?: string }
+export const rerank = (queue: readonly { key: string; rank: number }[], key: string, before: string | null) => {
+  if (before === key) return []
+  const q = queue.filter((x) => x.key !== key),
+    i = before === null ? q.length : q.findIndex((x) => x.key === before)
+  if (i < 0) return null
+  const lo = q[i - 1]?.rank,
+    hi = q[i]?.rank
+  if (lo === undefined && hi === undefined) return []
+  const up =
+    lo === undefined || hi === undefined || lo < hi
+      ? hi
+      : (hi + (q.slice(i).find((x) => x.rank > hi)?.rank ?? hi + 2)) / 2
+  const out = [
+    { key, rank: lo === undefined ? hi! - 1 : up === undefined ? lo + 1 : (lo + up) / 2 },
+    ...(up === hi ? [] : q.slice(i).flatMap((x) => (x.rank === hi ? [{ key: x.key, rank: up! }] : []))),
+  ]
+  // In order after it: each rank over the one before, or equal to it where both were equal and neither is key.
+  const to = new Map(out.map((x) => [x.key, x.rank])),
+    line = [...q.slice(0, i), { key, rank: NaN }, ...q.slice(i)],
+    rs = line.map((x) => to.get(x.key) ?? x.rank)
+  const fine = rs.every(
+    (r, j) =>
+      j === 0
+      || r > rs[j - 1]!
+      || (r === rs[j - 1] && line[j]!.key !== key && line[j - 1]!.key !== key && line[j]!.rank === line[j - 1]!.rank),
+  )
+  return fine ? out : line.map((x, j) => ({ key: x.key, rank: j + 1 }))
+}
+// A line chat's tracker write (tracker.call from the chat of an item in working, claimed, reviewing, pr or
+// waiting-human): applied at once when a [[factory.writes]] rule (FactoryWriteRule) covers it, else a row of its item's
+// open write batch, one FP-<n> in proposed (a new one when none waits). args: as tracker.call passed them (key resolved,
+// no origin). was: its ticket as read at the proposal (a keyed op's): at its updatedAt, title and body (an edit's
+// diff), moved on past each of the line's own writes to it (its status comment, this batch's rows); a row whose ticket's
+// updatedAt differs at the go, or as the go reaches it, is changed and can't be applied. parts: an edit's changed parts.
+// why: what put it at the gate. done: applied, what it did ("edited DD-74").
+export const FACTORY_WRITE_OPS = ['edit', 'comment', 'link', 'move', 'create'] as const
+export type FactoryWriteOp = (typeof FACTORY_WRITE_OPS)[number]
+export const FACTORY_WRITE_PARTS = ['kind', 'criteria', 'title', 'body'] as const
+export type FactoryWritePart = (typeof FACTORY_WRITE_PARTS)[number]
+// Where a proposal comes from, as an auto-pass rule ([[factory.auto]]) names it.
+export const FACTORY_AUTO_FROM = ['agent', 'chat', 'tracker'] as const
+export interface FactoryWrite {
+  op: FactoryWriteOp
+  args: TrackerArgs
+  was?: { at: string; title: string; body: string }
+  parts?: FactoryWritePart[]
+  why: string
+  changed?: true
+  done?: string
+}
+// What the work makes: code (commits, a PR) or a markdown document (factory.result); a kind of [factory.kinds] says
+// which by its done. A ticket's is its description's "Kind: <name>" line (read with its text); an FP-<n>
+// proposal's is suggested by it and set by the human at the gate. A kind neither built in nor configured is refused.
+export type FactoryKind = string
+export const FACTORY_KINDS = ['code', 'research', 'analytics', 'experiment', 'plan'] as const // built in: code by commits, the rest documents
+export const MAX_FACTORY_RESULT = 100_000 // a document's characters
+// One criterion's answer; text: the criterion, as hostd put it to the reviewer.
+export interface FactoryCriterion {
+  id: string
+  text: string
+  pass: boolean
+  evidence: string
+}
+// A review's answer for one round (each claimed → reviewing is one); sha: the HEAD it reviewed.
+export interface FactoryVerdict {
+  run: number
+  round: number
+  sha: string | null
+  pass: boolean
+  criteria: FactoryCriterion[]
+  notes: string
+  ts: number
+}
+export type FactoryClassBy = 'decide' | 'default' | 'kind' | 'protected' | 'human'
+// The other agent family: a reviewer's (review or factory) by default, and the factory's fallback while one is out.
+export const otherAgent = (a: AgentKind): AgentKind => (AGENT_TRAITS[a].anthropic ? 'codex' : 'claude')
+// A provider (agent + account, key "agent:account") out for the whole host after an outage: its items wait till a
+// probe or the human (factory.providerResume) brings it back. until: the next probe (a backoff, or
+// the full usage window's reset); account: the account's id; waits: its outages and failed probes in a row.
+// A member's room (factory.room), as its hub reads it each tick: by git project with an origin (originKey). wip: the
+// cap (host: null none); held: the wip places held now (factory.list slots); queued: those waiting for one; keys: the
+// line's (not off it, the gate's too); builder: the project's builder agent and its account as resolved (null: no
+// working one); out: the host's providers out. hub: the hub this host joined and its epoch (null none).
+export interface FactoryRoom {
+  hub: { name: string; epoch: number } | null
+  wip: number | null
+  held: number
+  queued: number
+  out: { agent: AgentKind; account: string }[]
+  projects: RoomProject[]
+}
+export interface RoomProject {
+  project: ProjectId
+  origin: string
+  factory: boolean
+  intake: string | null
+  wip: number
+  held: number
+  queued: number
+  halted: boolean
+  keys: string[]
+  builder: { agent: AgentKind; account: string | null }
+}
+// A hub's claim on a ticket of an origin in its epoch (hub_claims, hub-line.ts): held (by host: only it may put the
+// key), releasing (hub.move's factory.release sent to from: refused to all), moving (released, its enqueue sent to to:
+// granted to to alone), conflict (on hosts' lines at once when the epoch began: refused to all till hub.resolve), free
+// (no host; why: what its placing waits for). epoch: the hub's epoch it was decided in.
+export type HubClaimState = 'held' | 'releasing' | 'moving' | 'conflict' | 'free'
+export interface HubClaim {
+  origin: string
+  key: string
+  host: string | null
+  hosts: string[]
+  state: HubClaimState
+  from: string | null
+  to: string | null
+  epoch: number
+  at: number
+  why: string | null
+}
+// hub.lines: the hub's epoch, the origins active in it (each host that may have one joined it), the claims, the
+// members' rooms (online: on line with a report under 60 s; at: its time), and the conflict claims' keys and hosts.
+export interface HubLines {
+  epoch: number
+  active: string[]
+  claims: HubClaim[]
+  rooms: (FactoryRoom & { host: string; online: boolean; at: number })[]
+  conflicts: { origin: string; key: string; hosts: string[] }[]
+}
+
+export interface ProviderOut {
+  key: string
+  agent: AgentKind
+  account: string
+  label?: string // the account's email, else its plan or key provider
+  until: number
+  reason: string
+  waits: number
+}
