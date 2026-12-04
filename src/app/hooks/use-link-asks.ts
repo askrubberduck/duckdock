@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
 import { linkWay } from '../../client/links.ts'
+import { run } from '../../client/store.ts'
+import type { Client } from '../app-types.ts'
 import type { TextBox } from '../chip-text.tsx'
 import { links } from '../markdown.tsx'
 import { sysOpen } from '../menus/overlays.tsx'
 import { openGitLinks, openLinks } from '../models.tsx'
 import { linkVia } from '../open-ask.tsx'
-import { type Client, type Overlay, run } from '../overlay.ts'
+import type { Overlay } from '../overlay.ts'
 import { focusComposer } from '../phone.tsx'
 // Links App opens: by Settings › Links, else asked; the asks wait in turn, a login's close with its pty.
 

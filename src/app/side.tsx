@@ -35,17 +35,18 @@ import {
   wsActive,
   wsLabel,
   type Mark,
+  run,
 } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { ChatKind, Project, ProjectId, PullRequest, Session, Workspace } from '../protocol.ts'
+import type { Client } from './app-types.ts'
 import { ChatHistory } from './chat-history.tsx'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
 import { useRow } from './hooks/use-slice.ts'
 import type { ChatRow } from './items/sidebar.tsx'
 import { kbd } from './keys.ts'
 import { lab } from './models.tsx'
-import { type Client, run } from './overlay.ts'
 import { TicketBadge } from './panel-ticket.tsx'
 import { PrBadge } from './pr-parts.tsx'
 import { prefs, setPrefs } from './prefs.ts'

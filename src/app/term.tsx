@@ -6,11 +6,12 @@ import { type ITerminalInitOnlyOptions, type ITerminalOptions, Terminal } from '
 import { useEffect, useRef, useState } from 'react'
 
 import { notify } from '../client/store.ts'
-import type { createWsClient, Pty } from '../client/ws.ts'
+import type { Pty } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { isKind } from '../protocol.ts'
 import { typed } from '../term-control.ts'
 import { tmuxAttach } from '../tmux.ts'
+import type { Client } from './app-types.ts'
 import { MAC } from './keys.ts'
 import { usePhone } from './phone.tsx'
 import { prefs } from './prefs.ts'
@@ -290,7 +291,7 @@ export function Term({
   onText,
   keys,
 }: {
-  client: ReturnType<typeof createWsClient>
+  client: Client
   host: string
   argv: string[]
   relay?: boolean

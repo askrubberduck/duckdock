@@ -5,8 +5,8 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 
 import type { UsageReport } from '../protocol.ts'
 import { Accounts, planSummary } from './accounts.tsx'
+import type { Client } from './app-types.ts'
 import { fakeDocument } from './fake-dom.ts'
-import type { Client } from './overlay.ts'
 import { days, periods, Report, series } from './report.tsx'
 import { UsagePage, type UsageTab } from './usage-page.tsx'
 

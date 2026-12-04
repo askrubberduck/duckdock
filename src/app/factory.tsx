@@ -45,6 +45,7 @@ import {
   type Session,
   needsHuman,
 } from '../protocol.ts'
+import type { Client } from './app-types.ts'
 import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
 import { EnqueueForm, flipId } from './factory-enqueue.tsx'
 import { board as boardView, BOARD_UI, floor, useMoves, type Back, type BoardUi, type Tok } from './factory-floor.tsx'
@@ -57,7 +58,6 @@ import { enqueueAt, fitting, originOf } from './factory-pool.ts'
 import { chipMenu, lineMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
 import { lab, loadout } from './models.tsx'
-import type { Client } from './overlay.ts'
 import { isRemote } from './tauri.ts'
 import { Menu, Popover, type Anchor, type MenuItems } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'

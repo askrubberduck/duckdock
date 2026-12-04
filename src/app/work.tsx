@@ -7,7 +7,7 @@ import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 're
 
 import { peekLists, peekPrs } from '../client/scope.ts'
 import { groups, originOf, urgentChat, type Group } from '../client/sidebar.ts'
-import { loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, notifyError } from '../client/store.ts'
+import { loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, notifyError, run } from '../client/store.ts'
 import { setTicketRepos } from '../client/ticket-links.ts'
 import type { HostState } from '../client/types.ts'
 import {
@@ -24,13 +24,13 @@ import {
 import { t, tn } from '../i18n/index.ts'
 import type { Project, PullRequest, Session, Workspace } from '../protocol.ts'
 import type { RepoMap, Ticket } from '../tickets-shared.ts'
+import type { Client } from './app-types.ts'
 import type { Confirm } from './changes.tsx'
 import type { Enqueue } from './factory.tsx'
 import { startItems } from './items/work-start.ts'
 import { Pips } from './lane.tsx'
 import { links } from './markdown.tsx'
 import { lab } from './models.tsx'
-import { type Client, run } from './overlay.ts'
 import { TicketBadge } from './panel-ticket.tsx'
 import { usePhone } from './phone.tsx'
 import { PrBadge, prAct } from './pr-parts.tsx'

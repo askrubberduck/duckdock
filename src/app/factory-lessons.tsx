@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
 import { MAX_LESSON, type FactoryLesson, type ProjectId } from '../protocol.ts'
-import type { Client } from './overlay.ts'
+import type { Client } from './app-types.ts'
 import { Empty } from './ui/ui.tsx'
 
 type Act = (p: Promise<unknown>) => Promise<unknown>

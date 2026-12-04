@@ -13,12 +13,12 @@ import { itemWorkspace, limitsOf, linkOf, pathText, stepsOf, titleOf, whoOf, typ
 import { fmtTime, REWORK_GLYPH } from '../client/look.ts'
 import { kindName, t } from '../i18n/index.ts'
 import type { FactoryItem, Session, WorkspaceId } from '../protocol.ts'
+import type { Client } from './app-types.ts'
 import { loadDiff, useChanges } from './changes.tsx'
 import { ann } from './factory-floor.tsx'
 import { InspectBody, type InspectAct } from './factory-inspect.tsx'
 import type { FactoryProject } from './factory-parts.tsx'
 import { links } from './markdown.tsx'
-import type { Client } from './overlay.ts'
 import { Empty } from './ui/ui.tsx'
 
 // The drawer, in body (an ancestor's transform clips even a fixed box); no document: a server render (tests).

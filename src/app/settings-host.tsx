@@ -13,6 +13,7 @@ import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import { CHECKPOINT_EVERY, RETENTION_DAYS, type DockSettings, type ToolStatus } from '../protocol.ts'
+import type { Client as WsClient } from './app-types.ts'
 import { checkState, checkLabel, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { PrepAdded } from './prep-host.tsx'
@@ -39,7 +40,6 @@ import {
   Row,
   UnitField,
   useStatus,
-  type WsClient,
 } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { HostLoad } from './ui/host-load.tsx'

@@ -19,6 +19,7 @@ import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protocol.ts'
 import { AgentsPage, type AgentTab } from './agents.tsx'
+import type { Client } from './app-types.ts'
 import { DevicesPage } from './devices.tsx'
 import { keyChar } from './keys.ts'
 import { lab, Loadout, offHosts } from './models.tsx'
@@ -32,7 +33,7 @@ import { McpPage } from './settings-host-mcp.tsx'
 import { ConnectionPage, EnvTab, GitPage, HostWarning, hostTabOf, OverviewTab, type HostTab } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
 import { IntegrationsPage, type TicketsApi } from './settings-integrations.tsx'
-import { Ctx, HostRows, Sec, type WsClient } from './settings-kit.tsx'
+import { Ctx, HostRows, Sec } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { PermFlow, PermissionsPage, usePermSummaries } from './settings-permissions.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
@@ -372,7 +373,7 @@ export function Settings({
   openFile,
   fileItems,
 }: {
-  client: WsClient
+  client: Client
   tickets: TicketsApi
   init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string; row?: true } // row: that host's row on Agents opens; project: "host/projectId"; sec: a section to scroll to
   close: () => void

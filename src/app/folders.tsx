@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react'
 
 import { shownDir, msg } from '../client/store.ts'
+import { parent } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Result } from '../protocol.ts'
-import { type Client, parent } from './overlay.ts'
+import type { Client } from './app-types.ts'
 import { PickList } from './ui/menu.tsx'
 
 // Folders of q's directory part on host (fs.list), filtered by the rest; shared by the add-project and move pickers (add-project.tsx).

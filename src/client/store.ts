@@ -215,6 +215,12 @@ export const shownEvents = <E extends SessionEvent>(es: readonly E[]): readonly 
 export const shownDir = (tail: string, d: { name: string; git: boolean }) =>
   d.git || tail.startsWith('.') || !d.name.startsWith('.')
 
+// A path under the host's home dir (host.info's, in the hosts domain) shown as ~/…
+export const tilde = (host: string, p: string) => {
+  const h = state.hosts.find((x) => x.name === host)?.home
+  return h && (p === h || p.startsWith(`${h}/`)) ? `~${p.slice(h.length)}` : p
+}
+
 export function summary(input: unknown): string {
   if (typeof input === 'string') return input.slice(0, 60)
   if (input && typeof input === 'object') {
@@ -385,6 +391,7 @@ export function notify(msg: string, level?: NoticeLevel, alone = false, down = f
 // A failed call's error notice; one that failed for serve being down (ws.ts offline) counts on its standing notice.
 export const notifyError = (e: unknown, level: NoticeLevel = 'error') =>
   notify(msg(e), level, false, isKind(e, 'disconnected') && serveUp?.() === false)
+export const run = (p: Promise<unknown>) => p.catch((e) => notifyError(e))
 // A notice with an action of its own (the app's toast shows its button): Undo, a view's Open or Log.
 export const noticeActs = new Map<number, { label: string; run: () => void }>()
 export const notifyAct = (msg: string, level: NoticeLevel, label: string, run: () => void) =>

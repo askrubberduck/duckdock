@@ -21,6 +21,7 @@ import {
   type Key,
   waitingAfter,
   state,
+  run,
 } from '../../client/store.ts'
 import { answerParams, answerPlan, type Answer, type PlanAct } from '../../client/tools.ts'
 import type { HostState } from '../../client/types.ts'
@@ -36,6 +37,7 @@ import {
   type SessionId,
   type WorkspaceId,
 } from '../../protocol.ts'
+import type { Row, Client } from '../app-types.ts'
 import { sendable } from '../attach.tsx'
 import type { ForkAt } from '../chat.tsx'
 import type { TextBox } from '../chip-text.tsx'
@@ -44,7 +46,7 @@ import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { imeKey } from '../keys.ts'
 import { fastOf, handOff, loadout, nextEffort, type Slot, switchBy } from '../models.tsx'
 import { ok, undoable } from '../notices.ts'
-import { type Row, run, type Client, type Overlay } from '../overlay.ts'
+import type { Overlay } from '../overlay.ts'
 import type { PlanPick } from '../perm-plan.tsx'
 import { setPrefs } from '../prefs.ts'
 import type { WorkspaceActs } from './workspace.ts'

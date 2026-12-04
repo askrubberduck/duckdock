@@ -7,9 +7,9 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Admin, CheckStep, Step } from '../client/deploy.ts'
 import type { RootFix } from '../client/rules-edit.ts'
 import { aliasOf, blockError, DEFAULT_BIN, extra, kv, validAlias, validKeyFile } from '../client/sshconfig.ts'
-import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import type { SshAlias, SshKey } from '../serve/wire.ts'
+import type { Client } from './app-types.ts'
 import { copy } from './tauri.ts'
 import { Term } from './term.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
@@ -289,15 +289,7 @@ export function KeyFileField({
   )
 }
 // The new key's one password login, in a terminal on this machine: exit 0 (the key is in authorized_keys) calls done.
-export function KeyLogin({
-  client,
-  argv,
-  done,
-}: {
-  client: ReturnType<typeof createWsClient>
-  argv: string[]
-  done: () => void
-}) {
+export function KeyLogin({ client, argv, done }: { client: Client; argv: string[]; done: () => void }) {
   const [n, setN] = useState(0),
     [failed, setFailed] = useState(false)
   return (

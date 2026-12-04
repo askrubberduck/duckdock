@@ -1,9 +1,9 @@
 // How App opens things outside it: an editor, a workspace's view.
-import { msg, notify, wsLabel } from '../../client/store.ts'
+import { msg, notify, wsLabel, run } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Workspace } from '../../protocol.ts'
+import type { Client } from '../app-types.ts'
 import { links } from '../markdown.tsx'
-import { run, type Client } from '../overlay.ts'
 import { prefs } from '../prefs.ts'
 
 // What linkActs reads from App.

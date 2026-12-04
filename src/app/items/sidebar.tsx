@@ -14,7 +14,7 @@ import {
   type Group,
   type UserGroup,
 } from '../../client/sidebar.ts'
-import { key, rows, state, removeWsText } from '../../client/store.ts'
+import { key, rows, state, removeWsText, run, tilde } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
@@ -38,7 +38,7 @@ import { kbd } from '../keys.ts'
 import type { ShowChanges } from '../main.tsx'
 import { links } from '../markdown.tsx'
 import { lab, terminals } from '../models.tsx'
-import { run, tilde, type Overlay } from '../overlay.ts'
+import type { Overlay } from '../overlay.ts'
 import { prefs } from '../prefs.ts'
 import { shelf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'

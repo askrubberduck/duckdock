@@ -21,6 +21,9 @@ import type { BrowserProfile, DockRead, Lab, OpenLinks, PrefLang } from './prefs
 // A refusal's text: an Error's message, else the value itself.
 export const msg = (e: unknown) => String((e as Error)?.message ?? e)
 export type Key = string // "host/sessionId"
+export const parent = (p: string) => p.slice(0, p.lastIndexOf('/')) || '/'
+// A path as the editor takes it: its folder and its name.
+export const split = (path: string) => [parent(path), path.slice(path.lastIndexOf('/') + 1)] as const
 export const key = (host: string, id: string): Key => `${host}/${id}`
 export const wsLabel = (w: Workspace) => w.label || w.name // label: absent from older hostds
 // conn's refusal of a call to a host that is down

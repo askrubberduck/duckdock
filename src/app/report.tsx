@@ -23,7 +23,7 @@ import {
 import { periodOf } from '../hostd/usage.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { UsageState } from '../protocol.ts'
-import type { Client } from './overlay.ts'
+import type { Client } from './app-types.ts'
 import { Icon } from './ui/icons.tsx'
 import { Popover, Seg } from './ui/menu.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'

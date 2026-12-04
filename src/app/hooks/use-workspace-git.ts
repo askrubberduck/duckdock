@@ -5,9 +5,10 @@ import { peekPrs, peekTickets } from '../../client/scope.ts'
 import { key } from '../../client/store.ts'
 import type { Project, ProjectId, Workspace, WorkspaceStatus } from '../../protocol.ts'
 import { keyOf as ticketKey } from '../../tickets-shared.ts'
+import type { Client, Row } from '../app-types.ts'
 import { type Confirm, useChanges, loadDiff } from '../changes.tsx'
 import { useLane } from '../lane.tsx'
-import type { Client, Overlay, Row } from '../overlay.ts'
+import type { Overlay } from '../overlay.ts'
 import { useLoad } from '../settings-kit.tsx'
 // The open workspace's git as the panel and All changes show it: its status kept current, its PR and stack, the
 // ticket lane, and the changes.

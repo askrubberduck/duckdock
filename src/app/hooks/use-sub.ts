@@ -2,8 +2,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { key, rows, select, type Key } from '../../client/store.ts'
+import type { Row } from '../app-types.ts'
 import type { TextBox } from '../chip-text.tsx'
-import type { Row } from '../overlay.ts'
 
 export function useSub(cur: Row | undefined) {
   const [subs, setSubs] = useState<Record<Key, Key>>({})

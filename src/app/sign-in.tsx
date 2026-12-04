@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { accountLine, loginHow, signIn, type SignIn } from '../client/agent-login.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind } from '../protocol.ts'
-import type { Client } from './overlay.ts'
+import type { Client } from './app-types.ts'
 import { copy, isRemote } from './tauri.ts'
 import { Dialog } from './ui/ui.tsx'
 

@@ -9,7 +9,8 @@ import { readSettings } from '../client/scope.ts'
 import { msg, notify, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { DockSettings } from '../protocol.ts'
-import { Err, Mark, useLoad, useSave, type WsClient } from './settings-kit.tsx'
+import type { Client } from './app-types.ts'
+import { Err, Mark, useLoad, useSave } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { ConfirmDialog } from './ui/ui.tsx'
 
@@ -17,7 +18,7 @@ import { ConfirmDialog } from './ui/ui.tsx'
 // connected hosts' copies to take back into a missing or empty one. save: a merge patch into it, asked first while takes
 // are offered (it would replace every host's copy); dialog: that question. take: a copy into it, refused once it has
 // settings. None on a paired device (no form of it there).
-export function useDock(client: Pick<WsClient, 'getDock' | 'on' | 'call' | 'setDock'>) {
+export function useDock(client: Pick<Client, 'getDock' | 'on' | 'call' | 'setDock'>) {
   const [file, setFile] = useState<DockRead>()
   useEffect(() => {
     if (isRemote) return

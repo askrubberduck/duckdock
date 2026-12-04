@@ -12,11 +12,11 @@ import { clearEnds, dyingUntil, freeTerm, goneUntil, setDying, setGone, waitPort
 import { readScripts, useScriptList } from '../client/scripts.ts'
 import { ago, ANSI, key, timer, setupText, tail, notifyError, wsLabel } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import type { ScriptState, SetupState, Workspace, WorkspaceId, WorkspacePort, WorkspaceTerm } from '../protocol.ts'
 import { isKind } from '../protocol.ts'
 import { termName, tmuxNew } from '../tmux.ts'
+import type { Client as WsClient } from './app-types.ts'
 import { links } from './markdown.tsx'
 import { terminals } from './models.tsx'
 import { linkVia } from './open-ask.tsx'
@@ -27,7 +27,6 @@ import { LogView, Term } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Boundary, Empty, IconButton, Resizer, Tab, Tabs } from './ui/ui.tsx'
 
-type WsClient = ReturnType<typeof createWsClient>
 type DockTab = 'run' | 'ports' | 'terms' | number // terms: a phone's list of them; number: a terminal's id
 export interface DockWs {
   host: string

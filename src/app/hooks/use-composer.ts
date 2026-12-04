@@ -1,10 +1,10 @@
 import { type RefObject, useEffect, useRef, useState } from 'react'
 
 import type { Handoff } from '../../client/handoff.ts'
+import type { Client } from '../app-types.ts'
 import { type Att, useAttachments } from '../attach.tsx'
 import type { TextBox } from '../chip-text.tsx'
 import { putDraft, useDrafts } from '../drafts.ts'
-import type { Client } from '../overlay.ts'
 import { useQuotes } from '../quote.tsx'
 import { drafts as currentDrafts } from '../shared.ts'
 import { isRemote } from '../tauri.ts'

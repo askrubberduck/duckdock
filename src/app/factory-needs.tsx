@@ -6,11 +6,11 @@ import type { ReactNode, Dispatch, SetStateAction } from 'react'
 import { chainOf, type Need, needOf, needWhy, refinable, refine, reworkOk, titleOf, toPrOk } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryDecision, FactoryItem, FactoryLesson, ProjectId, Session, SessionId } from '../protocol.ts'
+import type { Client } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { lessonActs } from './factory-lessons.tsx'
 import { ItemVerdict, pct, ViewButtons, type FactoryProject } from './factory-parts.tsx'
-import type { Client } from './overlay.ts'
 
 // A Needs you entry: why it is here, where, and its body.
 export type NeedEntry = {

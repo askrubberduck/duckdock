@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 // Dialogs that show a log or a list: recent notices, a failed install's log, a view's failed build.
 import { installOf } from '../client/installs.ts'
+import { run } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { notices } from './notices.ts'
-import { run } from './overlay.ts'
 import { LogView } from './term.tsx'
 import { Dialog } from './ui/ui.tsx'
 

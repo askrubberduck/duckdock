@@ -22,7 +22,7 @@ import type {
   UsageRow,
   Workspace,
 } from '../../protocol.ts'
-import type { HostState } from '../types.ts'
+import { parent, type HostState } from '../types.ts'
 
 export type Step = [delayMs: number, e: AgentEvent]
 export const todoList = (done: number): AgentEvent => ({
@@ -339,7 +339,7 @@ export const HOME = (host: string) => (host === 'local' ? '/Users/me' : '/home/m
 export const expand = (host: string, p: string) =>
   (p === '~' || p.startsWith('~/') ? HOME(host) + p.slice(1) : p).replace(/(.)\/+$/, '$1')
 export const entry = (t: Record<string, string[]>, p: string) =>
-  (t[p.slice(0, p.lastIndexOf('/')) || '/'] ?? []).find((k) => k.replace('*', '') === p.split('/').pop())
+  (t[parent(p)] ?? []).find((k) => k.replace('*', '') === p.split('/').pop())
 export const isGit = (t: Record<string, string[]>, p: string) => !!entry(t, p)?.endsWith('*')
 let nextPort = 41000
 export const newPort = () => (nextPort += 10)
