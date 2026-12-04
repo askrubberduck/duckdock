@@ -81,8 +81,6 @@ export function useHostInfo(m: HostInfoModel) {
     steer?: boolean
     steerApp?: boolean
   } | null>(null)
-  // its feed row: the host's own feed (HostSettings.feed: unset on, false off, 'local' this host only)
-  const [feed, setFeed] = useState<{ host: string; feed: HostSettings['feed'] } | null>(null)
   // its history row: the host's own retentionDays, and every host's (app; none: RETENTION_DAYS)
   const [keep, setKeep] = useState<{
     host: string
@@ -197,7 +195,6 @@ export function useHostInfo(m: HostInfoModel) {
           steerApp: v.app?.steer ?? false,
         }),
         setKeep({ host: sysHost, own: v.host.retentionDays, app: v.app?.retentionDays }),
-        setFeed({ host: sysHost, feed: v.host.feed }),
         setBlocked({ host: sysHost, agents: rootBlocked(v.host) }),
         put({ own: v.host.mcp ?? {}, app: v.app?.mcp ?? {}, missing: v.mcpMissing ?? {} })),
       () => {},
@@ -218,8 +215,6 @@ export function useHostInfo(m: HostInfoModel) {
     setStyle,
     keep,
     setKeep,
-    feed,
-    setFeed,
     blocked,
     setBlocked,
     signin,

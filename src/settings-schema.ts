@@ -474,9 +474,6 @@ export const hostSettings = table({
   ),
   plan: bool, // new chats start in plan mode (AGENT_TRAITS plan); default true
   ...artifactKeys,
-  // false: this host's chats are out of the feed, whatever a project says (Session.feedOff 'host'); "local": in it on
-  // this host alone (protocol.ts feedRelays); default true
-  feed: z.union([bool, z.literal('local')], { error: 'true, false or "local"' }),
   stream: bool, // chats show the agent's text as it writes it (Notifications.live); default false
   steer: bool, // the human's send mid-turn goes into the turn (steer), else waits in the queue; default false
   style, // the writing style before the prompt (STYLES); default "askrubberduck"

@@ -144,8 +144,7 @@ export function Board({
 
   const h = state.hosts.find((x) => x.name === host)
   const chats = h?.sessions.filter((s) => liveIn(s, project)) ?? [] // the list's, out of the feed ones greyed
-  const projFeed = h?.projects.find((p) => p.id === project)?.feed
-  const feedOff = projFeed === false
+  const feedOff = h?.projects.find((p) => p.id === project)?.feed === false
   const chat = (id: string) => h?.sessions.find((s) => s.id === id)
   const feedThreads = threads(posts, f, marks.muted)
   const thread = open ? threadOf(posts, open) : undefined
@@ -540,7 +539,6 @@ export function Board({
               </div>
             ) : (
               <div className="bd-compose">
-                {projFeed === 'local' && <div className="bd-re">{t('board.local')}</div>}
                 {feedOff && (
                   <div className="bd-re">
                     {t('board.projectOff')}

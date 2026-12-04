@@ -172,7 +172,7 @@ export function LocalForm({
   note = t('settings.project.localNote'),
   git = false,
   branches,
-  hostFeedOff = false,
+  feedLabsOff = false,
 }: {
   sub: Sub
   cur: ProjectSettings
@@ -193,7 +193,7 @@ export function LocalForm({
   note?: string
   git?: boolean // the copy is a git repository: the layout's default (layoutOf)
   branches?: string[] // the project remote's branches (project.branches), the base branch's choices
-  hostFeedOff?: boolean // the Labs' or the host's feed is off: no project turns it on (Session.feedOff)
+  feedLabsOff?: boolean // the Labs' feed is off: no project turns it on (Session.feedOff)
 }) {
   const [base, setBase] = useState(cur) // what the draft started from: only the human's edits differ from it
   const [env, setEnv] = useState(rowsOf(cur.env))
@@ -314,8 +314,8 @@ export function LocalForm({
     const mine = own[k] !== undefined
     const word = (v: unknown) => options.find((o) => o.v === v)?.label ?? String(v)
     const inherited = u[k],
-      hostOff = off && k === 'feed', // the host decides: off, whatever a layer says
-      at = layer === 'repo' && !hostOff ? from?.[k] : undefined,
+      labsOff = off && k === 'feed', // the Labs decide: off, whatever a layer says
+      at = layer === 'repo' && !labsOff ? from?.[k] : undefined,
       set = (v: Inherited[K] | undefined) => setOwn({ ...own, [k]: v })
     const value = word(eff[k])
     const note =
@@ -338,7 +338,7 @@ export function LocalForm({
         tag={src(k)}
       >
         {off && !(mine && k === 'subchats') ? (
-          <span className="dim">{word(hostOff ? false : (own[k] ?? inherited))}</span>
+          <span className="dim">{word(labsOff ? false : (own[k] ?? inherited))}</span>
         ) : (
           <Over
             own={mine}
@@ -697,7 +697,7 @@ export function LocalForm({
               t('settings.project.feedHint'),
               onOff,
               t('settings.project.byDefault'),
-              hostFeedOff && t('settings.project.feedHostOff'),
+              feedLabsOff && t('settings.project.feedLabsOff'),
             )}
           </Sec>
           {lab('artifacts') && (
@@ -1206,7 +1206,7 @@ export function ProjectPage({
             layer={onHost ? 'local' : 'repo'}
             origin={!!repoKey(p.approvedOrigin)}
             copy={copy}
-            hostFeedOff={!lab('board') || v.host.feed === false}
+            feedLabsOff={!lab('board')}
             toChats={toChats}
             git={p.git}
             branches={br?.remote}
