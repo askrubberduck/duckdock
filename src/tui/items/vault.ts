@@ -9,6 +9,7 @@ import type { Cell, Item, Run, SetPop } from './pop.ts'
 type VaultModel = {
   source: string
   v: Result<'vault.list'> | undefined
+  err: string // the last vault.list failure, shown under All hosts as the app shows it; '' when it loaded
   st: Record<string, VaultHostState>
   hosts: HostState[]
   dock: Record<string, string> // dock.env
@@ -227,7 +228,8 @@ export function envItems(m: VaultModel, a: VaultActions): Item[] {
       })),
     ]
   })
-  return [head, ...rows.map(shared), ...hostRows, ...(m.lab ? fileRows(m, a) : [])]
+  const err: Item[] = m.err ? [{ left: m.err, right: '', fg: C.err, keep: true }] : []
+  return [head, ...err, ...rows.map(shared), ...hostRows, ...(m.lab ? fileRows(m, a) : [])]
 }
 
 function fileRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[] {

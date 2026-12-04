@@ -9,7 +9,7 @@ import { takeFile } from '../../client/kit-sync.ts'
 import { dockRead } from '../../client/prefs.ts'
 import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
-import { vaultState } from '../../client/vault.ts'
+import { vaultLoad } from '../../client/vault.ts'
 import type { Result, VaultEntry, VaultHostState } from '../../protocol.ts'
 
 // The kits' source; '' while it is not known: its calls fail, saying so.
@@ -32,6 +32,7 @@ export function useVault({
   dock: (patch: unknown) => Promise<unknown>
 }) {
   const [v, setV] = useState<Result<'vault.list'>>()
+  const [err, setErr] = useState('')
   const [st, setSt] = useState<Record<string, VaultHostState>>({})
   const [views, setViews] = useState<Record<string, HostEnv>>({})
   const [secrets, setSecrets] = useState<Record<string, Result<'secret.list'>>>({})
@@ -49,19 +50,21 @@ export function useVault({
   const load = async () => {
     setFile(dockRead())
     for (const h of hosts) loadHost(h)
-    const x = await call(src(), 'vault.list', {}).catch(() => undefined)
-    setV(x)
-    for (const h of hosts)
-      void vaultState(call, h, x?.entries ?? []).then(
-        (r) => setSt((m) => ({ ...m, [h]: r })),
-        () => {},
-      )
+    await vaultLoad(
+      call,
+      src(),
+      () => hosts,
+      (h, x) => setSt((m) => ({ ...m, [h]: x })),
+    ).then(
+      (x) => (setV(x), setErr('')),
+      (e: Error) => setErr(e.message),
+    )
   }
   useEffect(() => {
     if (!open) return
     void load()
     return client.on((u) => void (u.type === 'kits' && load()))
-  }, [open, hosts.join()])
+  }, [open, src(), hosts.join()])
   const seen = (e: VaultEntry, host: string) => st[host]?.files[e.name]?.sha256 ?? ''
   const w = envWrite(call, dock)
   const then =
@@ -74,6 +77,7 @@ export function useVault({
     views,
     secrets,
     v,
+    err,
     st,
     // a host's own: its variable, its secret (null: gone, the shared one acts)
     setEnv: (h: string, key: string, value: string | null) =>
