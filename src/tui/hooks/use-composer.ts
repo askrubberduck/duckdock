@@ -1,10 +1,10 @@
 import { type TextareaRenderable } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
-import { slashAt } from '../../app/slash.tsx'
 import { uploaded } from '../../client/attach.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { type ChipBody, chipTag, nextChip, type Quotes, quotesOut } from '../../client/quotes.ts'
+import { slashAt } from '../../client/slash.ts'
 import {
   type Key,
   btwOf,

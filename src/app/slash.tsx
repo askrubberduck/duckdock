@@ -4,53 +4,27 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 
 import { complete, mentionAt, pickMention, tagSpans, useMentions, type Mention } from '../client/complete.ts'
+import { askSlash, builtins, peekSlash, slashAt, slashKey, slashMatches, type SlashSrc } from '../client/slash.ts'
 import { msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentKind, ProjectId, Session, SessionId, SlashCommand } from '../protocol.ts'
+import type { Session, SlashCommand } from '../protocol.ts'
 import type { TextBox } from './chip-text.tsx'
 import { imeKey } from './keys.ts'
 import { Popover } from './ui/menu.tsx'
 
-// duckdock's own, run by App's send (acts/chat.ts) instead of being sent as text; they shadow an agent's same name.
-export const builtins = (): SlashCommand[] => [{ name: 'compact', description: t('chat.slashCompact') }]
-
-// Prefix matches first, then substring ones, each in list order (first of a name wins). null: not a name being typed.
-export function slashMatches(cmds: SlashCommand[], text: string): SlashCommand[] | null {
-  const q = /^\/(\S*)$/.exec(text)?.[1]?.toLowerCase()
-  if (q === undefined) return null
-  const all = cmds.filter((c, i) => cmds.findIndex((x) => x.name === c.name) === i)
-  const at = (c: SlashCommand) => c.name.toLowerCase().indexOf(q)
-  return [...all.filter((c) => at(c) === 0), ...all.filter((c) => at(c) > 0)]
-}
-
-// The word at the cursor, at the start or after whitespace, when it is "/" plus a name (the TUI's composer too).
-// q: the name typed; from, to: the word, which a pick replaces; whole: the word is all the text, the only place
-// duckdock's own commands run (a send takes them only as the whole message).
-export function slashAt(text: string, at: number): { q: string; from: number; to: number; whole: boolean } | null {
-  const m = /(^|\s)\/(\S*)$/.exec(text.slice(0, at))
-  if (!m) return null
-  const after = /^\S*/.exec(text.slice(at))![0]
-  const from = m.index + m[1]!.length,
-    to = at + after.length
-  return { q: m[2]! + after, from, to, whole: from === 0 && to === text.length }
-}
-
-const cache = new Map<string, SlashCommand[]>() // by host/session or host/agent/project: shown while a fresh list loads
-
-// src: a chat's own commands (session.commands), or a new chat's (agent.commands: the new-chat composer, before
-// there is a session). duckdock's own act on a chat, so only a chat lists them.
+// src: a chat's own commands, or a new chat's (askSlash). duckdock's own act on a chat, so only a chat lists them.
 // btw: the chat may have an aside (canSubchat), so /btw is listed.
-type SlashSrc = { session: SessionId; btw?: boolean } | { agent: AgentKind; project?: ProjectId }
+type Src = SlashSrc & { btw?: boolean }
 export function useSlash(
   call: Client['call'],
   host: string | undefined,
-  src: SlashSrc | undefined,
+  src: Src | undefined,
   text: string,
   setText: (s: string) => void,
   chat?: Session, // the chat whose composer this is: @ and # complete
 ) {
-  const key = host && src ? `${host}/${'session' in src ? src.session : `${src.agent}/${src.project ?? ''}`}` : ''
+  const key = host && src ? slashKey(host, src) : ''
   const [cmds, setCmds] = useState<SlashCommand[]>([])
   const [err, setErr] = useState('') // why the agent's list is missing
   const [idx, setIdx] = useState(0)
@@ -64,16 +38,10 @@ export function useSlash(
   useEffect(() => {
     if (!typing) return
     let live = true
-    setCmds(cache.get(key) ?? [])
+    setCmds(peekSlash(key) ?? [])
     setErr('')
-    const asked =
-      'session' in src!
-        ? call(host!, 'session.commands', { session: src.session }).then((r) => r.commands)
-        : call(host!, 'agent.commands', { agent: src!.agent, ...(src!.project && { project: src!.project }) }).then(
-            (r) => (r.error ? Promise.reject(new Error(r.error)) : r.commands),
-          )
-    asked.then(
-      (cs) => (cache.set(key, cs), live && setCmds(cs)),
+    askSlash(call, host!, src!).then(
+      (cs) => live && setCmds(cs),
       (e) => live && setErr(msg(e).slice(0, 80)),
     )
     return () => void (live = false)
