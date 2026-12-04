@@ -32,6 +32,7 @@ import {
   type SessionId,
   type ProjectId,
   rankable,
+  resolveRefusal,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { resolveAccount } from './accounts.ts'
@@ -1354,9 +1355,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           if (p.to === 'pr') return going
           throw new Error(`${r.key} is going to PR`)
         }
-        // pr: only dropped (its PR taken over outside the line); merged and closed come from GitHub alone.
-        if (r.state !== 'waiting-human' && !(r.state === 'pr' && p.to === 'dropped'))
-          throw new Error(`${r.key} is ${r.state}; only a waiting-human item is resolved, or a pr one dropped`)
+        const refusal = resolveRefusal(r.key, r.state, p.to)
+        if (refusal) throw new Error(refusal)
         if (p.to === 'pr') {
           // The artifacts as the claim's are judged (commits ahead, a clean tree); the verdict is the human's to override.
           const v = (async () => {

@@ -5,6 +5,7 @@ import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import {
   because,
   canMove,
+  resolveRefusal,
   queueOf,
   whyText,
   mergeQueueOf,
@@ -848,8 +849,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     },
     'factory.resolve': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (!i || !(i.state === 'waiting-human' || (i.state === 'pr' && p.to === 'dropped')))
-        throw new Error(`${p.key} is not waiting for you`)
+      if (!i) throw new Error(`${p.key} is not waiting for you`)
+      const refusal = resolveRefusal(i.key, i.state, p.to)
+      if (refusal) throw new Error(refusal)
       if (p.to === 'already' && i.why?.code !== 'already') throw new Error(`${p.key} claims nothing done already`)
       if (p.to === 'rework' && !reworkOk(i))
         throw new Error(`${p.key} is not parked on a failed review: queue it again`)

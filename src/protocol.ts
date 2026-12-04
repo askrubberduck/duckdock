@@ -1917,6 +1917,12 @@ const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   dropped: ['queued'], // a product's kill revised to go (factory.revise)
 }
 export const canMove = (from: FactoryState, to: FactoryState) => FACTORY_MOVES[from].includes(to)
+// factory.resolve takes only a waiting-human item, or a pr one dropped (its PR taken over outside the line: merged and
+// closed come from GitHub alone). The refusal's text, or undefined when the item may be resolved.
+export const resolveRefusal = (key: string, state: FactoryState, to: Params<'factory.resolve'>['to']) =>
+  state === 'waiting-human' || (state === 'pr' && to === 'dropped')
+    ? undefined
+    : `${key} is ${state}; only a waiting-human item is resolved, or a pr one dropped`
 // The states by group. OFF_LINE: the key is free for a new run; ENDS: a run's end (merged still waits on its window).
 export const OFF_LINE: readonly FactoryState[] = [
   'merged',
