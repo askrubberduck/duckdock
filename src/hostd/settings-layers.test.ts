@@ -23,6 +23,7 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { dockSettings, parse } from '../settings-schema.ts'
+import { copyIgnored } from './copy-ignored.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, repo, start, temp } from './hostd-harness.ts'
@@ -30,7 +31,6 @@ import { BOARD_RULES } from './sessions-board.ts'
 import {
   checkHost,
   checkProject,
-  copyIgnored,
   createSettings,
   effective,
   layersFrom,

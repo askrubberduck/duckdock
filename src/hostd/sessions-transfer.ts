@@ -25,8 +25,9 @@ import { newWorkspaceId } from './db.ts'
 import { checkBranch, checkpoint, cleanOrigin, GIT_SHA, git, hasRef, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
+import { usesSecret } from './secrets.ts'
 import type { Ctx, Deps } from './sessions.ts'
-import { checkSessionOpts, usesSecret } from './settings.ts'
+import { checkSessionOpts } from './settings.ts'
 
 // session.create's model check (agent-catalog.ts checkModel).
 type Check = (

@@ -38,6 +38,7 @@ import {
   DEFAULT_REMOTE,
 } from '../protocol.ts'
 import { dropAuto } from './checkpoints.ts'
+import { copyIgnored } from './copy-ignored.ts'
 import { defaultNamed, newProjectId, newWorkspaceId, type ProjectRow } from './db.ts'
 import { repoClone, repoCreate, repoList, repoMissing, repoOwners, resolveTarget } from './gh.ts'
 import {
@@ -60,7 +61,7 @@ import {
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
-import { copyIgnored, inside } from './settings.ts'
+import { inside } from './settings.ts'
 import { repoDir } from './views.ts'
 
 const MAX_FILES = 20000

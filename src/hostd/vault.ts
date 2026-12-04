@@ -1,6 +1,6 @@
 // The vault (protocol.ts vault.*): on the kits' source, secrets and files the human puts there for the hosts they
 // name, in <home>/vault (0700): their values in a secretStore of its own, the files' data under files/, vault.json
-// the entries; all 0600, not encrypted. On a host: its secrets are the host's shared layer (settings.ts secretLayers);
+// the entries; all 0600, not encrypted. On a host: its secrets are the host's shared layer (secrets.ts secretLayers);
 // a file is written under $HOME and remembered (vault_files) by its sha256, so a drop removes only the vault's own.
 // The file that the human keeps of their own (vault.keep) stays while it is the sha256 seen. Neither the vault nor its
 // files go into the archive (hidden).
@@ -37,7 +37,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { table } from './schema.ts'
-import { type secretLayers, secretStore, SHARED_SECRETS } from './settings.ts'
+import { type secretLayers, secretStore, SHARED_SECRETS } from './secrets.ts'
 
 type Entry = Omit<VaultEntry, 'sha256' | 'size'>
 

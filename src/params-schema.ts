@@ -663,7 +663,7 @@ export const PARAMS = {
   'settings.untrust': P(project),
   'settings.useRepo': P({ ...project, on: bool }),
   'settings.approveOrigin': P({ ...project, now: str }), // now: the origin shown (SettingsView.originChanged.now)
-  'secret.set': P({ name: str, value: str }), // the name's form: settings.ts
+  'secret.set': P({ name: str, value: str }), // the name's form: secrets.ts
   'secret.delete': P({ name: str }),
   'secret.list': P({}),
   // The hub's members: an ssh_config Host block each (sshconfig.ts blockError), and the known_hosts lines of its host

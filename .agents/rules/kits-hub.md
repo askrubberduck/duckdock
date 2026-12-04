@@ -5,6 +5,7 @@ paths:
   - "src/kit*.ts"
   - "src/hostd/kits.ts"
   - "src/hostd/vault.ts"
+  - "src/hostd/secrets.ts"
   - "src/hostd/hub*.ts"
   - "src/client/hub*.ts"
   - "src/client/kit-*.ts"
@@ -25,7 +26,7 @@ paths:
 - The shared settings (`settings.dock`, `settings.labs`) have the same route. The hub's hostd relays its stored copy
   to each joined member (`relay`, `src/hostd/hub.ts`), and sends nothing if it has none. The Mac sends them to the hub
   and to the hosts outside it.
-- A host has two layers of secrets (`secretLayers`, `src/hostd/settings.ts`): its own (`secrets.json`) over the shared
+- A host has two layers of secrets (`secretLayers`, `src/hostd/secrets.ts`): its own (`secrets.json`) over the shared
   one (`secrets-shared.json`). Only `vault.secrets` writes the shared layer, whole. Redaction and a key scan take both
   values of one name (`layers`). A file of either that does not read fails closed.
 - kit-sync sends the shared layer only when a hash differs, and only with each value read. `null` keeps the host's

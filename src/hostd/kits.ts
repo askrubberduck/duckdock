@@ -52,7 +52,7 @@ import type { HostOps } from './host-ops.ts'
 import type { KitRun } from './kit-run.ts'
 import type { Marketplaces } from './marketplaces.ts'
 import { table } from './schema.ts'
-import { usesSecret } from './settings.ts'
+import { usesSecret } from './secrets.ts'
 
 type Row = {
   kit: string
