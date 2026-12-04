@@ -1,5 +1,5 @@
 // How App opens things outside it: an editor, a workspace's view.
-import { notify, wsLabel } from '../../client/store.ts'
+import { msg, notify, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Workspace } from '../../protocol.ts'
 import { links } from '../markdown.tsx'
@@ -11,8 +11,9 @@ type LinkDeps = {
   client: Client
   call: Client['call']
   viewFailed: (host: string, name: string, key: string, log: string) => void
-  errText: (e: unknown, name: string) => string
 }
+
+const errText = (e: unknown, name: string) => msg(e).replace(`${name} failed: `, '')
 
 export function linkActs(deps: LinkDeps) {
   const openEditor = (host: string, dir: string, file?: string, editor = prefs().editor) =>
@@ -31,7 +32,7 @@ export function linkActs(deps: LinkDeps) {
   const wsViewRun = (host: string, w: Workspace, name: string) =>
     void deps
       .call(host, 'view.run', { workspace: w.id, name })
-      .catch((e: unknown) => deps.viewFailed(host, name, wsLabel(w), deps.errText(e, name)))
+      .catch((e: unknown) => deps.viewFailed(host, name, wsLabel(w), errText(e, name)))
   // In a tab at once: it builds there unless ready, and says there how that went.
   const wsViewOpen = (host: string, w: Workspace, name: string) =>
     links.view({ host, name, target: wsLabel(w), at: { workspace: w.id }, ws: w.id })

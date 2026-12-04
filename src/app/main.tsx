@@ -61,6 +61,7 @@ import { usePrThreads } from './hooks/use-pr-threads.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
 import { useSub } from './hooks/use-sub.ts'
+import { useViews } from './hooks/use-views.ts'
 import { useWatch } from './hooks/use-watch.ts'
 import { useWorkspaceGit } from './hooks/use-workspace-git.ts'
 import { useWorkspace } from './hooks/use-workspace.ts'
@@ -380,23 +381,11 @@ function App({ client }: { client: Client }) {
   // the selected workspace's listening ports (the dock's Ports tab, its host's workspace menus), read while one is
   // selected; none on a paired device, where localhost is its own
   const ports = usePorts(wsRow?.host.name, wsRow?.ws.id, !isRemote)
-  const {
-    settings,
-    facProject,
-    projectSettings,
-    facSetUp,
-    openFactory,
-    facLab,
-    viewsOn,
-    viewFailed,
-    errText,
-    viewsOf,
-    curH,
-    curHost,
-    addProject,
-    addHost,
-    hostCard,
-  } = useOpeners({ wsRow, facN, setOverlay, setHostOpen })
+  // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
+  const facLab = lab('factory')
+  const { viewsOn, viewFailed, viewsOf } = useViews({ setOverlay })
+  const { settings, facProject, projectSettings, facSetUp, openFactory, curH, curHost, addProject, addHost, hostCard } =
+    useOpeners({ wsRow, facN, setOverlay, setHostOpen })
   useWatch({ client, overlay, setOverlay, setFacN, call, connected, facLab, viewsOn, viewFailed })
   const { dock, unfoldSide, showRun, showPanel, defScript } = useDockPanel({
     client,
@@ -413,7 +402,7 @@ function App({ client }: { client: Client }) {
 
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name)
 
-  const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
+  const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed })
   const { openTab, closeTab, openView, openFile, pinTab, openPr, openChanges, native, openEvent, patchTab } = tabActs({
     ...workspace,
     nextTab,

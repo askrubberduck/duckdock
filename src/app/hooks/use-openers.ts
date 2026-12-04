@@ -1,19 +1,14 @@
 // What App opens in the overlay: Settings (a project's, the Factory's), the Factory, the add-project and add-host
-// dialogs and the host's card, with the current host they work on and the views (lab) toasts.
+// dialogs and the host's card, with the current host they work on.
 import type { Dispatch, SetStateAction } from 'react'
 
 import { currentHost } from '../../client/sidebar.ts'
-import { key, msg, notifyAct, state } from '../../client/store.ts'
-import type { HostState } from '../../client/types.ts'
-import { lastLine } from '../../client/views.ts'
-import { t } from '../../i18n/index.ts'
+import { key, state } from '../../client/store.ts'
 import type { Project, ProjectId } from '../../protocol.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import type { AddProject, OpenFactory, OpenSettings } from '../main.tsx'
-import { lab } from '../models.tsx'
 import type { Overlay } from '../overlay.ts'
 import { prefs } from '../prefs.ts'
-import { isRemote } from '../tauri.ts'
 import type { Anchor } from '../ui/menu.tsx'
 import type { WsRow } from './use-workspace.ts'
 
@@ -40,18 +35,6 @@ export function useOpeners({
         ? facSetUp(facN.first.host, facN.first.id)
         : settings('factory')
       : setOverlay({ k: 'factory', fv, pre, ...(item && { item }) })
-  // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
-  const facLab = lab('factory')
-  // Views (the "views" lab): a workspace's from its menu and the palette; their builds' ends as toasts. Not on a
-  // paired device: a view is a port forwarded to the Mac (url.forward).
-  const viewsOn = lab('views') && !isRemote
-  const viewFailed = (host: string, name: string, key: string, log: string) =>
-    notifyAct(t('view.toastFailed', { name, key, line: lastLine(log) }), 'error', t('view.log'), () =>
-      setOverlay({ k: 'viewLog', title: t('view.logTitle', { name, key }), log }),
-    )
-  const errText = (e: unknown, name: string) => msg(e).replace(`${name} failed: `, '')
-  const viewsOf = (h: HostState, projectId: string) =>
-    viewsOn ? (h.projects.find((p) => p.id === projectId)?.views ?? []) : []
   const curH = currentHost(state.hosts, wsRow?.host.name, prefs().host),
     curHost = curH?.name ?? 'local'
   // No host on: Settings, whose Hosts list turns one on.
@@ -72,11 +55,6 @@ export function useOpeners({
     projectSettings,
     facSetUp,
     openFactory,
-    facLab,
-    viewsOn,
-    viewFailed,
-    errText,
-    viewsOf,
     curH,
     curHost,
     addProject,
