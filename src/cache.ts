@@ -57,3 +57,21 @@ export function ttlCache<V>(ms: number, max: number, now = Date.now, sweep = fal
     },
   }
 }
+
+// One run per key at a time, for a result a cache keeps by its own rule (a fetchedAt, a generation) that once() cannot
+// judge: run joins the pending start; drop forgets it (its settle then leaves a newer run alone).
+export function flights<V>() {
+  const m = new Map<string, Promise<V>>()
+  return {
+    run(k: string, start: () => Promise<V>): Promise<V> {
+      let p = m.get(k)
+      if (!p) {
+        const q: Promise<V> = start().finally(() => m.get(k) === q && m.delete(k))
+        m.set(k, (p = q))
+      }
+      return p
+    },
+    has: (k: string) => m.has(k),
+    drop: (k: string) => m.delete(k),
+  }
+}

@@ -22,7 +22,7 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { newWorkspaceId } from './db.ts'
-import { checkBranch, checkpoint, cleanOrigin, git, hasRef, tryGit } from './git.ts'
+import { checkBranch, checkpoint, cleanOrigin, GIT_SHA, git, hasRef, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
@@ -218,7 +218,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     const here = settings.approvedOrigin(proj)
     if (m.origin && here && originKey(m.origin) !== originKey(here))
       throw new Error(`project ${proj.name} here is ${here}, not ${m.origin}; pick the project of that origin`)
-    const sha = (x: string) => /^[0-9a-f]{40,64}$/.test(x)
+    const sha = (x: string) => GIT_SHA.test(x)
     if (!sha(m.headSha) || !sha(m.checkpoint) || !/^[0-9a-z-]{1,64}$/.test(m.workspace))
       throw new Error('invalid move meta')
     const repo = proj.path

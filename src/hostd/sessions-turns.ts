@@ -1,12 +1,14 @@
 import { spawn } from 'node:child_process'
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import { usageLimit } from '../adapters/usage-limit.ts'
 import { AGENT_TRAITS, canSteerQueued } from '../agents.ts'
+import { flights } from '../cache.ts'
 import { HANDLE_HELD_MS, handleFor, heldHandles, renamed } from '../ducks.ts'
+import { sha256 } from '../kit.ts'
 import type { Lifetime } from '../lifetime.ts'
 import { nativeCmd } from '../native-cmd.ts'
 import { MAX_SEND } from '../params-schema.ts'
@@ -79,7 +81,6 @@ import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redac
 import { createUsageLimits } from './sessions-limits.ts'
 import { createMessageQueue } from './sessions-queue.ts'
 import { createSessionTitles, ordinaryTitleMessage } from './sessions-titles.ts'
-import { once } from './sessions-workspaces.ts'
 import type { Ctx, Deps, Via } from './sessions.ts'
 import { checkSessionOpts } from './settings.ts'
 import { recordUsage, settleAccount } from './usage.ts'
@@ -257,7 +258,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     return l
   }
 
-  const removingSessions = new Map<SessionId, Promise<{}>>()
+  const removingSessions = flights<{}>()
   // A message's images and files, decoded and checked; the blobs they came in are removed either way.
   const attachmentsOf = (
     p: Pick<Params<'session.send'>, 'images' | 'files'>,
@@ -1233,9 +1234,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // What an agent's env comes from, hashed (it holds secret values): its env and binary, every settings layer's and
   // the secrets' part in them.
   const envKeyOf = (x: { env: Record<string, string>; binary?: string }) =>
-    createHash('sha256')
-      .update(JSON.stringify([x.env, x.binary ?? null]))
-      .digest('hex')
+    sha256(JSON.stringify([x.env, x.binary ?? null]))
   // The settings this agent's env comes from moved since its start. A start that fails now (a broken secrets.json)
   // moves nothing: the agent keeps running on what it has.
   const envMoved = (s: Session, l: Live) => {
@@ -2495,7 +2494,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
 
     // A chat's subchats go with it, archive and restore too.
     remove(p: Params<'session.remove'>) {
-      return once(removingSessions, p.session, async () => {
+      return removingSessions.run(p.session, async () => {
         const s = must(p.session)
         for (const c of subchatsOf(s.id)) await api.remove({ session: c.id })
         cancelTitle(s.id)
@@ -2510,6 +2509,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         images.drop(s.id)
         attachments.drop(s.workspace.dir, s.id) // a gone dir: nothing to drop
         broadcast('removed', { session: s.id })
+        return {}
       })
     },
     // Flagged first, so liveSession refuses a send from here on; then its agent and shells stop, a turn cut short.

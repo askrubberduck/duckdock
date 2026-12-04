@@ -1,9 +1,8 @@
 // The factory's decisions that need no I/O (factory.ts createFactory reads their inputs and performs what they decide):
 // each takes what it decides on, the time too, and returns the decision; none reads the store, git, gh or the clock.
-import { createHash } from 'node:crypto'
-
 import { AGENT_TRAITS } from '../agents.ts'
 import type { GhLanded } from '../external-schema.ts'
+import { sha256 } from '../kit.ts'
 import {
   AFTER_MERGE,
   because,
@@ -86,16 +85,10 @@ export const byKind = (a: string, b: string) => rank(a) - rank(b) || a.localeCom
 
 // A run's kind and criteria, hashed (its spec): what [factory.merge]'s M7 compares with the ticket's at merge.
 export const specOf = (kind: string | null | undefined, own: string[]) =>
-  createHash('sha256')
-    .update(JSON.stringify([kind, own]))
-    .digest('hex')
-    .slice(0, 16)
+  sha256(JSON.stringify([kind, own])).slice(0, 16)
 // A ticket's title and description, hashed: what an edit of it changes (its comments, its updatedAt aside).
 export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
-  createHash('sha256')
-    .update(JSON.stringify([v.ticket.title, v.body]))
-    .digest('hex')
-    .slice(0, 16)
+  sha256(JSON.stringify([v.ticket.title, v.body])).slice(0, 16)
 
 // How many reviewers pass the item in turn: its class's; a document always gets one.
 export const seatsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns'>, c: FactoryConfig, doc: boolean) =>

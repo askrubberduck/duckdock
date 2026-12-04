@@ -25,6 +25,7 @@ import type { z } from 'zod'
 import { AGENT_TRAITS } from '../agents.ts'
 import { envOver } from '../env-over.ts'
 import { SECRET_NAME, vaultSecrets } from '../kit-schema.ts'
+import { sha256 } from '../kit.ts'
 import { sessionOpts } from '../params-schema.ts'
 import {
   AGENTS,
@@ -92,7 +93,6 @@ import { redact, redactStored, secretLines } from './redact.ts'
 const SECRET_REF = /\$\{secret:([^}]*)\}/g
 export const usesSecret = (v: string) => v.includes('${secret:')
 const MAX_PROJECT_FILE = 256 << 10
-const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex')
 
 type Obj = Record<PropertyKey, unknown>
 export const inside = (root: string, p: string) => p === root || p.startsWith(root + sep)
@@ -698,7 +698,7 @@ export function secretStore(home: string, file = 'secrets.json') {
     },
     list: () => Object.entries(read()).map(([name, s]) => ({ name, updatedAt: s.updatedAt })),
     // Each secret's sha256, by name.
-    hashes: () => Object.fromEntries(Object.entries(read()).map(([n, x]) => [n, sha256Hex(x.value)])),
+    hashes: () => Object.fromEntries(Object.entries(read()).map(([n, x]) => [n, sha256(x.value)])),
     // Every stored value by name, for redaction: an agent can read secrets.json (or any other chat's env) as well
     // as its own. Re-read when the file changes; the last good values while it does not read (error says why).
     values(): Record<string, string> {

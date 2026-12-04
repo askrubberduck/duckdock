@@ -10,8 +10,9 @@
 // and a late answer goes to the first one asked again. Its offerer closed unanswered: the same call is refused unknown
 // while the chat's token lives, as is one whose server answered unknown (mcp-run.ts: sent, never answered); other
 // arguments run. This host's own server's call is held so too.
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 
+import { sha256 } from '../kit.ts'
 import { type AdapterStart, HostError, isKind, type Params, type SessionId } from '../protocol.ts'
 import { lists, mcpLimits, type McpRunner } from './mcp-run.ts'
 
@@ -120,7 +121,7 @@ export function createMcpRelay<S>(o: {
       const ms = mcpLimits.startMs + mcpLimits.callMs + mcpLimits.backMs // the runner's start and call, then the way back
       if (p.method === 'tools/call') {
         for (const [k, c] of calls) if (!o.who(c.token)) calls.delete(k) // its chat's token gone
-        const hash = createHash('sha256').update(sortedJson(p.params)).digest('hex')
+        const hash = sha256(sortedJson(p.params))
         const k = `${p.token}\0${p.server}\0${hash}`
         let c = calls.get(k)
         if (c?.lost)

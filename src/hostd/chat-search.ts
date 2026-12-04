@@ -1,4 +1,4 @@
-import type { Database, SQLQueryBindings } from 'bun:sqlite'
+import type { Database } from 'bun:sqlite'
 
 import {
   HIT_OFF,
@@ -10,8 +10,8 @@ import {
   type SessionEvent,
   type SessionId,
 } from '../protocol.ts'
+import type { Bind } from './schema.ts'
 
-type Bind = SQLQueryBindings[]
 type HitRow = { session: SessionId; seq: number; ts: number; type: SessionEvent['type']; snippet: string }
 
 // The chats' messages searched (session.search): the human's own words and the agent's main-thread replies. A relaying

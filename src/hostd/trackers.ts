@@ -2,9 +2,10 @@
 // hostd serves it with the trackers a client synced here, else relays it as tracker.ask to its hub's connection (the
 // hub of this host's epoch, hub.join), else the last client that offered (it holds the tokens). Tokens of trackers
 // never pass through here in relay mode, and never leave in sync mode.
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 
 import { ttlCache } from '../cache.ts'
+import { sha256 } from '../kit.ts'
 import { trackerArgs } from '../params-schema.ts'
 import {
   HostError,
@@ -81,7 +82,7 @@ export function createTrackers<S>(o: {
   // one once they move: keyed by their hash, as it holds the tokens.
   let client: { key: string; t: ReturnType<typeof createTickets> } | undefined
   const ticketsFor = (c: NonNullable<ReturnType<typeof synced>>) => {
-    const key = createHash('sha256').update(JSON.stringify(c)).digest('hex')
+    const key = sha256(JSON.stringify(c))
     if (client?.key !== key) client = { key, t: createTickets(() => c, o.fetch) }
     return client.t
   }

@@ -3,6 +3,7 @@
 // file:line findings). A verdict counts only while HEAD is still that commit and the tree clean, as the reviewer's.
 // Each chat has one review, its rounds stacked; every change posts the whole of it as the chat's review event (the
 // card), the latest round's verdict goes on the workspace and, as a table, on the branch's PR.
+import { AGENT_TRAITS } from '../agents.ts'
 import {
   permissionsOf,
   midTurn,
@@ -61,7 +62,7 @@ const pickOf = async (
   on: (a: AgentKind) => boolean,
   signedOut: () => Promise<AgentKind[]>,
 ): Promise<AgentConfig> => {
-  const models = row.models?.filter((c) => c.agent === 'claude' || c.agent === 'codex') ?? []
+  const models = row.models?.filter((c) => AGENT_TRAITS[c.agent].reviews) ?? []
   const r =
     models.length
     && taskPick(

@@ -1,9 +1,9 @@
 // Files sent with a message: checked, then written to <dir>/.duckdock/attachments/<session>/<sha8>-<name> until the
 // chat goes. In the worktree so the agent reads them without asking; the directory's own .gitignore keeps git out.
-import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
+import { sha256 } from '../kit.ts'
 import { type FileInput, type FileRef, fileNameOk, MAX_FILE_BYTES } from '../protocol.ts'
 import { bytesOf, type TakeBlob } from './images.ts'
 
@@ -20,7 +20,7 @@ export const checkFiles = (v: FileInput[] | undefined, take: TakeBlob): { name: 
 // agent does to the worktree copy (edits it, puts a symlink there) never comes back through a download or a retry.
 export function createFiles(home: string) {
   const own = (session: string) => join(home, 'files', session)
-  const fileId = (name: string, buf: Buffer) => `${createHash('sha256').update(buf).digest('hex').slice(0, 8)}-${name}`
+  const fileId = (name: string, buf: Buffer) => `${sha256(buf).slice(0, 8)}-${name}`
   const validId = (id: string) => {
     const m = /^[0-9a-f]{8}-([\s\S]+)$/.exec(id)
     return m && fileNameOk(m[1]!) ? m[1]! : null

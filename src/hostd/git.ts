@@ -8,6 +8,8 @@ export { originKey } from '../protocol.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
 
+// A commit id in hex (sha-1 or sha-256).
+export const GIT_SHA = /^[0-9a-f]{40,64}$/
 export async function git(
   dir: string,
   args: string[],

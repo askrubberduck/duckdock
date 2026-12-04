@@ -24,6 +24,10 @@ export interface AgentTraits {
   roles: boolean
   // A factory decision (watch, decide: a claude GateConfig) runs on its models: one turn, no tools.
   decides: boolean
+  // It has a read-only mode (claude without write tools, codex's sandbox), so it may review a factory item.
+  reviews: boolean
+  // hostd reads its usage from its transcripts, so a chat of it with turns and no usage is a missing one.
+  transcripts: boolean
   // It lists slash commands (session.commands).
   commands: boolean
   // A command's context is steered into the command's turn; else it waits for the next plain send.
@@ -99,6 +103,8 @@ export const AGENT_TRAITS = {
     plan: true,
     roles: true,
     decides: true,
+    reviews: true,
+    transcripts: true,
     commands: true,
     steersCommand: false,
     steersMidTurn: true,
@@ -146,6 +152,8 @@ export const AGENT_TRAITS = {
     plan: true,
     roles: false,
     decides: false,
+    reviews: true,
+    transcripts: true,
     commands: true,
     steersCommand: true,
     steersMidTurn: true,
@@ -191,6 +199,8 @@ export const AGENT_TRAITS = {
     plan: false,
     roles: false,
     decides: false,
+    reviews: false,
+    transcripts: false,
     commands: true,
     steersCommand: false,
     steersMidTurn: true,
@@ -236,6 +246,8 @@ export const AGENT_TRAITS = {
     plan: true,
     roles: false,
     decides: false,
+    reviews: false,
+    transcripts: false,
     commands: false,
     steersCommand: false,
     steersMidTurn: false,
@@ -278,6 +290,8 @@ export const AGENT_TRAITS = {
     plan: true,
     roles: false,
     decides: false,
+    reviews: false,
+    transcripts: false,
     commands: false,
     steersCommand: false,
     steersMidTurn: false,

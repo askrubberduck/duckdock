@@ -1,4 +1,4 @@
-import type { Database, SQLQueryBindings } from 'bun:sqlite' // type only: the app bundle imports periodOf from here
+import type { Database } from 'bun:sqlite' // type only: the app bundle imports periodOf from here
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import type {
@@ -16,7 +16,7 @@ import type {
 } from '../protocol.ts'
 import { PENDING_ACCOUNT } from '../protocol.ts'
 import { priceOf } from './prices.ts'
-import { table } from './schema.ts'
+import { type Bind, table } from './schema.ts'
 
 export function usageTables(db: Database): void {
   table(
@@ -233,7 +233,6 @@ export function periodOf(ts: number, by: 'day' | 'week', tz: string): string {
   return d.toISOString().slice(0, 10)
 }
 
-type Bind = SQLQueryBindings[]
 // usage's row (recordUsage writes every token count) with the report's state; accounts' row.
 type UsageDbRow = {
   agent: UsageAgent

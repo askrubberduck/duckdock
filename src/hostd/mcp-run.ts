@@ -2,8 +2,7 @@
 // shared by every chat that calls it (ponytail: one process, its state shared; one a chat when a server needs its own).
 // Only tools/list and tools/call reach it (mcp-relay.ts), each for a chat whose origin the server lists. What comes
 // back has the host's and the server's secrets masked: it lands in a chat's transcript, on this host or a member's.
-import { createHash } from 'node:crypto'
-
+import { sha256 } from '../kit.ts'
 import { HostError, isKind, originKey, type HostSettings } from '../protocol.ts'
 import { capRedacted } from './redact.ts'
 
@@ -116,9 +115,7 @@ export function createMcpRunner(
     const e = env(def.env ?? {})
     return {
       ...e,
-      key: createHash('sha256')
-        .update(JSON.stringify([def, e.env]))
-        .digest('hex'),
+      key: sha256(JSON.stringify([def, e.env])),
     }
   }
   const kill = (name: string) => {

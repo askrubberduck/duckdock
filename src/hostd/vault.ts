@@ -5,7 +5,7 @@
 // The file that the human keeps of their own (vault.keep) stays while it is the sha256 seen. Neither the vault nor its
 // files go into the archive (hidden).
 import type { Database } from 'bun:sqlite'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import {
   chmodSync,
   closeSync,
@@ -24,6 +24,7 @@ import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 
 import { SECRET_NAME, vaultFile, vaultJson } from '../kit-schema.ts'
+import { sha256 } from '../kit.ts'
 import {
   HostError,
   kitOn,
@@ -39,7 +40,6 @@ import { table } from './schema.ts'
 import { type secretLayers, secretStore, SHARED_SECRETS } from './settings.ts'
 
 type Entry = Omit<VaultEntry, 'sha256' | 'size'>
-const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex')
 
 export function createVault(o: {
   home: string // hostd's own home: no vault file goes in it
@@ -98,9 +98,9 @@ export function createVault(o: {
   const view = (e: Entry): VaultEntry => {
     // a secret goes to every host, an older entry's host list as well; an older one on none is held till it is sent
     if (e.kind === 'secret')
-      return { ...e, hosts: e.hosts === null ? null : 'all', sha256: sha(values.values()[e.name] ?? '') }
+      return { ...e, hosts: e.hosts === null ? null : 'all', sha256: sha256(values.values()[e.name] ?? '') }
     const b = readFileSync(fileOf(e.id))
-    return { ...e, sha256: sha(b), size: b.length }
+    return { ...e, sha256: sha256(b), size: b.length }
   }
 
   table(o.raw, 'CREATE TABLE IF NOT EXISTS vault_files (path TEXT PRIMARY KEY, sha TEXT NOT NULL)')
@@ -151,7 +151,7 @@ export function createVault(o: {
   const diskSha = (abs: string) => {
     try {
       const st = lstatSync(abs)
-      return st.isFile() ? sha(readFileSync(abs)) : 'other'
+      return st.isFile() ? sha256(readFileSync(abs)) : 'other'
     } catch {
       return ''
     }
@@ -275,7 +275,7 @@ export function createVault(o: {
         atomic(copy, readFileSync(abs))
       }
       atomic(abs, b, p.mode)
-      q.setFile.run(abs, sha(b))
+      q.setFile.run(abs, sha256(b))
       return {}
     },
     drop(p: Params<'vault.drop'>) {

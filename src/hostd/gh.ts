@@ -16,7 +16,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { unattended } from './checkpoints.ts'
-import { checkBranch, git, hasRef, tryGit } from './git.ts'
+import { checkBranch, GIT_SHA, git, hasRef, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 
 const ghLimits = { timeoutMs: 30_000 }
@@ -284,7 +284,7 @@ const VERDICT: Record<string, FactoryReview['verdict']> = {
 export function reviewRounds(j: GhReviews): Omit<FactoryReview, 'changed'>[] {
   const pr = j.data?.repository?.pullRequest,
     threads = pr?.reviewThreads?.nodes ?? []
-  const sha = (x: unknown) => (typeof x === 'string' && /^[0-9a-f]{40,64}$/.test(x) ? x : null)
+  const sha = (x: unknown) => (typeof x === 'string' && GIT_SHA.test(x) ? x : null)
   return (pr?.reviews?.nodes ?? [])
     .flatMap((r) => (VERDICT[r.state ?? ''] ? [{ ...r, verdict: VERDICT[r.state ?? '']! }] : []))
     .sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)))
@@ -415,7 +415,7 @@ export async function mergedPr(repo: string, n: number, env: Record<string, stri
       'gh pr view',
     )
     if (v.state !== 'MERGED') throw new Error(`PR #${n} is ${String(v.state).toLowerCase()}, not merged`)
-    const sha = (x: unknown) => (typeof x === 'string' && /^[0-9a-f]{40,64}$/.test(x) ? x : null)
+    const sha = (x: unknown) => (typeof x === 'string' && GIT_SHA.test(x) ? x : null)
     const head = sha(v.headRefOid),
       merge = sha(v.mergeCommit?.oid)
     if (!head || !merge) throw new Error(`PR #${n}: gh gave no head or merge commit`)

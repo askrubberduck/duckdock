@@ -15,7 +15,7 @@ import {
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
-import { ttlCache } from '../cache.ts'
+import { flights, ttlCache } from '../cache.ts'
 import { archiveRoot } from '../client/archive-run.ts'
 import { CONFIG } from '../client/hosts.ts'
 import { DUCK_NAMES } from '../ducks.ts'
@@ -125,20 +125,6 @@ export function listDirs(p: Params<'fs.list'>): Result<'fs.list'> {
   return { path: real, home: userHome(), git: existsSync(join(real, '.git')), dirs, truncated }
 }
 
-// In-flight removals by id: a second remove gets the same promise; creates under them are refused.
-// f validates inside, so a repeat never fails on a row the first call is deleting.
-export const once = (m: Map<string, Promise<{}>>, id: string, f: () => Promise<unknown>) => {
-  let p = m.get(id)
-  if (!p)
-    m.set(
-      id,
-      (p = f()
-        .then(() => ({}))
-        .finally(() => m.delete(id))),
-    )
-  return p
-}
-
 // Projects and workspaces: git worktrees, archive, restore, switch and removal, one op at a time per workspace.
 export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, scripts, redact, broadcast } = cx
@@ -153,8 +139,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     return p
   }
 
-  const removingProjects = new Map<string, Promise<{}>>()
-  const removingWorkspaces = new Map<WorkspaceId, Promise<{}>>()
+  const removingProjects = flights<{}>()
+  const removingWorkspaces = flights<{}>()
 
   // Archive, restore, switch and remove of one workspace run one at a time, in call order; liveWs refuses chat
   // starts meanwhile. A branch rename (block false) queues the same way but leaves chats free.
@@ -818,7 +804,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   // ponytail: in memory, so a hostd restart between import and rollback leaves the branch moved.
   const imported = new Map<string, { branch: string; tip: string | null }>()
   function removeWorkspace(id: WorkspaceId, undoImport = false, force = false) {
-    return once(removingWorkspaces, id, () =>
+    return removingWorkspaces.run(id, () =>
       serial(id, async () => {
         const w = mustWs(id)
         const there = w.mode === 'worktree' && !w.archivedAt && existsSync(w.dir)
@@ -860,7 +846,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         db.removeWorkspace(id)
         scripts.forget(id)
         broadcast('workspaceRemoved', { workspace: id })
-      }),
+      }).then(() => ({})),
     )
   }
 
@@ -1015,7 +1001,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       return {}
     },
     projectRemove(p: Params<'project.remove'>) {
-      return once(removingProjects, p.id, async () => {
+      return removingProjects.run(p.id, async () => {
         const proj = mustProject(p.id)
         const n = db.workspaces(proj.id).length
         if (n && !p.force) throw new Error(`project ${proj.name} has ${n} workspace(s); pass force to remove them`)
@@ -1024,6 +1010,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         db.removeProject(proj.id)
         settings.forget(proj.id)
         broadcast('projectRemoved', { project: proj.id })
+        return {}
       })
     },
 

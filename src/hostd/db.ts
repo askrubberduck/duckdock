@@ -1,4 +1,4 @@
-import { Database, type SQLQueryBindings } from 'bun:sqlite'
+import { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -39,7 +39,7 @@ import type {
 } from '../protocol.ts'
 import { chatSearchTables, searchChats } from './chat-search.ts'
 import { waiting } from './handoff.ts'
-import { table } from './schema.ts'
+import { type Bind, sqlIn, table } from './schema.ts'
 import { usageTables } from './usage.ts'
 
 export const duckdockHome = () => process.env.DUCKDOCK_HOME ?? join(homedir(), '.duckdock')
@@ -49,7 +49,6 @@ export function ensureHome(home: string) {
   chmodSync(home, 0o700)
 }
 
-type Bind = SQLQueryBindings[]
 // The tables' rows as the queries select them; JSON columns as text, decoded by toSession, toWorkspace, toEvent.
 type ProjectDbRow = { id: ProjectId; path: string; name: string; git: number; created_at: number; rank: number | null }
 // Without the columns sessionSql leaves out.
@@ -281,7 +280,7 @@ export function openDb(home: string) {
   // A chat's newest event of these types, its col: Session's derived fields. The (session_id, seq) key walks back from
   // the newest, so it reads as far as the last such event. own: the chat's own, not a sub-agent's (parent).
   const lastOf = (types: ReadonlySet<string>, col: string, own = false) => {
-    const of = [...types].map((x) => `'${x}'`).join(', '),
+    const of = sqlIn([...types]),
       mine = own ? ` AND ${OWN}` : ''
     return `SELECT ${col} FROM events e WHERE e.session_id = s.id AND e.type IN (${of})${mine} ORDER BY seq DESC LIMIT 1`
   }
