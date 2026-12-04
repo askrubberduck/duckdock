@@ -29,14 +29,12 @@ import {
   type ViewState,
   reviewerOrder,
   lineBuilder,
-  type Account,
   type SessionId,
   type ProjectId,
   rankable,
   resolveRefusal,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
-import { resolveAccount } from './accounts.ts'
 import { titleOf } from './db.ts'
 import { FP } from './factory-gate.ts'
 import { lessonIds } from './factory-lessons.ts'
@@ -61,11 +59,6 @@ import {
   watchLog,
   watchNote,
   backoff,
-  covers,
-  maybeOut,
-  outEntry,
-  probed,
-  stillProbed,
   isDoc,
   serialHolds,
   type Act,
@@ -82,7 +75,6 @@ import {
   whyOf,
   type By,
   type ItemRow,
-  type Out,
 } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { git, tryGit, worktreeDetach } from './git.ts'
@@ -198,7 +190,6 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     switches,
     verdictOf,
     views,
-    probe,
   } = cx
   // The item's reviewer chat, only while it is the one the line started.
   const reviewerOf = (r: ItemRow) => ownedChat(r.reviewer, r.workspace, (o) => o.reviewer)
@@ -415,11 +406,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     serial(r, async () => {
       const c = config(r.project)
       if (!c || halted(r.project)) return
-      const b = builderAgentOf(r, c, await outsOf(c, r.project))
+      const b = builderAgentOf(r, c, await mods().outsOf(c, r.project))
       if (!b) return park(r, because('builderOff', {}))
       const a = b.agent
       if (off(a)) return park(r, because('agentOff', { agent: a })) // the human turns it on, then resolves the item
-      if (await outFor(a, r.project)) return // its provider out: it starts once back
+      if (await mods().outFor(a, r.project)) return // its provider out: it starts once back
       if (r.state === 'queued') {
         // Started once a run: back from waiting-human, its ticket already is (and Jira may have no transition to it).
         const again = store.startedRun(r)
@@ -486,7 +477,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (s.status !== 'idle' || r.wait_until || must(r.project, r.key).asking || must(r.project, r.key).dispute) return
     // Its prompt not sent yet (a new chat; one kept from a stop or a restart before it went): nothing to judge.
     if (!db.lastEvent(s.id, 'user')) {
-      if (halted(r.project) || (await gated(r, s))) return
+      if (halted(r.project) || (await mods().gated(r, s))) return
       const b = blocksOf(r)
       return void (await send(r, s.id, b.lessons + b.instruction + b.kind + b.why + r.prompt + b.similar, 'task'))
     }
@@ -536,7 +527,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       return step(r)
     }
     if (!retryLeft(r, c) || halted(r.project)) return park(r, because('defect', { text: defect }))
-    if (await gated(r, s)) return
+    if (await mods().gated(r, s)) return
     const retry = said(because('retry', { text: defect }))
     set(r, { attempts: r.attempts + 1, ...retry })
     log(r, r.state, r.state, retry.reason)
@@ -590,7 +581,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       const wait = sessions.limitOf(s.id)
       return !wait?.resuming && !wait?.uncertain
     }
-    if (s && settled(s.status) && !v && canReplace(s) && (await outFor(s.agent, r.project, s.id))) {
+    if (s && settled(s.status) && !v && canReplace(s) && (await mods().outFor(s.agent, r.project, s.id))) {
       const e = await seat(r, c!)
       if (!e || !still(r, 'reviewing') || !canReplace(s)) return
       set(r, { ...NO_REVIEWER, wait_until: null, review_sent: r.review_turns })
@@ -673,7 +664,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       c,
       chat(r)?.agent ?? r.builder_agent ?? lineBuilder(c, (a) => !off(a))?.agent ?? 'claude',
     )
-    const out = await Promise.all(order.map(async (e) => off(e.agent) || !!(await outFor(e.agent, r.project)))),
+    const out = await Promise.all(order.map(async (e) => off(e.agent) || !!(await mods().outFor(e.agent, r.project)))),
       e = seatOf(order, r.seat, out)
     return e && { ...e, fallback: fallbackOf(order, r.seat, out, e) }
   }
@@ -875,142 +866,13 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // all: whatever its state (its turns count on the item even after it moved on).
   const byReviewer = (id: string, all = false) =>
     (all ? store.ofReviewer(id) : store.reviewingWith(id)).find((r) => reviewerOf(r)) ?? null
-  // The host's out providers (kept in factory-store): a restart keeps them. A chat's account (id: a live
-  // one's own), else a new chat's in project, as resolveAccount has it (claude cached); unknown past 10 s. known: the
-  // last one per agent and project, for tick's start, which cannot wait.
-  const known = new Map<string, Account>()
-  const accountOf = async (agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account> => {
-    const unknown: Account = { id: 'unknown', agent, kind: 'other' }
-    const lookup = (async () =>
-      (id && (await sessions.account(id)))
-      || (await resolveAccount(agent, { ...process.env, ...settings.spawn(agent, project, {}).env })))().catch(
-      () => unknown, // a missing secret: the chat would not start either
-    )
-    const a = await Promise.race([lookup, new Promise<Account>((f) => setTimeout(() => f(unknown), 10_000).unref())])
-    if (a.id !== 'unknown') known.set(`${agent}\n${project}`, a) // a slow or failed lookup is asked again
-    return a
-  }
   // An agent the human turned off on this host: no builder starts on it, a review seat skips it.
   const off = (a: AgentKind) => !settings.agentOn(a)
-  // The out provider a chat (or a new one in project) of agent runs on. Throws once hostd stops: no caller goes on.
-  const outFor = async (agent: AgentKind, project: ProjectId, id?: SessionId) => {
-    if (!store.providersOut().some((x) => x.agent === agent)) return null
-    const a = await accountOf(agent, project, id)
-    if (cx.down) throw new Error('hostd stopping')
-    return store.providersOut().find((x) => covers(x, agent, a.id)) ?? null
-  }
-  // The agents of the line's builder list that are out for a new chat.
-  const outsOf = async (c: FactoryConfig, project: ProjectId) => {
-    const out = new Set<AgentKind>()
-    for (const a of new Set(c.tasks?.code?.map((e) => e.agent))) if (await outFor(a, project)) out.add(a)
-    return out
-  }
   // Whether the builder the item would start on is (maybe) out: start asks again for sure.
   const waitsOut = (r: ItemRow, c: FactoryConfig) => {
-    const out = new Set(c.tasks?.code?.map((e) => e.agent).filter((a) => outNow(a, r.project)))
+    const out = new Set(c.tasks?.code?.map((e) => e.agent).filter((a) => mods().outNow(a, r.project)))
     const b = builderAgentOf(r, c, out)
-    return !!b && outNow(b.agent, r.project)
-  }
-  // As outFor for a new chat, at once: out, or maybe (its account not known yet: looked up for the next tick).
-  const looking = new Set<string>()
-  const outNow = (agent: AgentKind, project: ProjectId) => {
-    const k = `${agent}\n${project}`,
-      a = known.get(k)
-    if (!a && !looking.has(k)) {
-      looking.add(k)
-      void accountOf(agent, project).finally(() => looking.delete(k))
-    }
-    return maybeOut(store.providersOut(), agent, a?.id)
-  }
-  // Items whose chat runs on the provider: a working one's builder, a reviewing one's reviewer till its verdict.
-  // A chat with no live account yet is looked up once per agent and project.
-  const riding = async (e: Out) => {
-    const memo = new Map<string, Promise<Account>>()
-    const acc = (s: Session, project: ProjectId) => {
-      const k = `${s.agent}\n${project}\n${sessions.account(s.id) ? s.id : ''}`
-      if (!memo.has(k)) memo.set(k, accountOf(s.agent, project, s.id))
-      return memo.get(k)!
-    }
-    const hit = await Promise.all(
-      store.running().map(async (r) => {
-        const s =
-          r.state === 'working'
-            ? chat(r)
-            : r.state === 'reviewing' && !verdictOf(r, r.round, r.seat)
-              ? reviewerOf(r)
-              : null
-        return s && covers(e, s.agent, (await acc(s, r.project)).id) ? { r, s } : null
-      }),
-    )
-    return hit.filter((x) => x !== null)
-  }
-  // Its items wait till until: those waiting already and those mid-turn (a turn that fails waits by itself, one that
-  // ends well goes on); an idle one waits only once it would send (gated).
-  const hold = async (e: Out) => {
-    for (const { r, s } of await riding(e)) {
-      // As it is now: riding's lookups took a while (its turn may have ended, the item moved on).
-      const now = !cx.down && get(r.project, r.key),
-        c = now && now.state === r.state && (now.state === 'working' ? chat(now) : reviewerOf(now))
-      if (!now || !c || c.id !== s.id || !(now.wait_until || midTurn(c.status))) continue
-      if (!now.wait_until) log(now, now.state, now.state, `provider ${e.key} out`)
-      set(now, { wait_until: e.until })
-    }
-  }
-  // An outage puts its chat's provider out (outEntry), and its items wait with it.
-  const markOut = async (id: SessionId, project: ProjectId, err: string, resetAt?: number | null) => {
-    const s = db.get(id)!,
-      a = await accountOf(s.agent, project, id),
-      key = `${s.agent}:${a.id}`,
-      who = a.email ?? a.label
-    if (cx.down) return
-    const fresh = outEntry(
-      { key, agent: s.agent, account: a.id, ...(who && { label: who }), project, err },
-      store.providerWas(key),
-      Date.now(),
-    )
-    if (fresh) store.putOut(resetAt && resetAt > Date.now() ? { ...fresh, until: resetAt } : fresh)
-    const e = store.providerOut(key)
-    if (e) await hold(e)
-  }
-  // Back (a probe, the human): at once; its waiting items carry on (resume, step), unless it is out again meanwhile.
-  const clearOut = async (key: string, by: string | null = null) => {
-    const e = store.providerOut(key)
-    if (!e) return
-    store.providerBack(key, Date.now())
-    store.putEvent(e.project, 'back', key, by)
-    for (const { r } of await riding(e)) {
-      const now = !cx.down && !store.providerOut(key) && get(r.project, r.key)
-      if (now && now.wait_until) set(now, { wait_until: 1 })
-    }
-    setTimeout(tick)
-  }
-  // One probe at a time per provider whose until is over (no model call): its reading judged (probed), applied only to
-  // the entry it probed (stillProbed).
-  const probing = new Set<string>()
-  const probeOuts = () => {
-    for (const p of store.providersOut())
-      if (p.until <= Date.now() && !probing.has(p.key)) {
-        probing.add(p.key)
-        void probe(p.agent, p.project)
-          .catch((e: unknown) => ({ windows: [], error: String((e as Error)?.message ?? e) }))
-          .then((u) => {
-            const now = cx.down ? null : store.providerOut(p.key)
-            if (!now || !stillProbed(now, p.until)) return
-            const next = probed(now, u, Date.now())
-            if (!next) return clearOut(p.key)
-            store.putOut({ ...now, ...next })
-            if (store.providerEvent(p.key) !== 'probe') store.putEvent(now.project, 'probe', p.key) // the outage's first
-            return hold({ ...now, ...next })
-          })
-          .catch(() => {})
-          .finally(() => probing.delete(p.key))
-      }
-  }
-  // A send to the builder waits while its provider is out: resume takes it up again once back.
-  const gated = async (r: ItemRow, s: Session) => {
-    const o = await outFor(s.agent, r.project, s.id)
-    if (o) set(r, { wait_until: o.until })
-    return !!o
+    return !!b && mods().outNow(b.agent, r.project)
   }
 
   // The provider's error that ended this turn (cost: its dollars) or the chat (error status, cost 0), if that is what
@@ -1028,7 +890,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const why = said(because('outage', { err: err.slice(0, 300) }))
     set(r, { ...(limit ? {} : f), ...paid(r, cost), wait_until: limit?.resetAt ?? backoff(0, Date.now()), ...why }) // till markOut sets the provider's
     log(r, r.state, r.state, why.reason)
-    void markOut(id, r.project, err, limit?.resetAt).catch(() => {})
+    void mods()
+      .markOut(id, r.project, err, limit?.resetAt)
+      .catch(() => {})
     const over = overOf(r, config(r.project))
     if (over) park(r, over)
     return true
@@ -1202,7 +1066,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         || halted(r.project)
       )
         return
-      const o = await outFor(s.agent, r.project, s.id)
+      const o = await mods().outFor(s.agent, r.project, s.id)
       if (o) return void set(r, { wait_until: Math.max(o.until, Date.now() + 60_000) }) // not again each tick
       // Its own turn failed (outage's reason): told to carry on; one held before a send: judged as it would have been.
       const why = whyOf(r.why),
@@ -1216,7 +1080,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   let after: ProjectId | null = null
   function tick() {
     if (cx.down) return
-    probeOuts()
+    mods().probeOuts()
     const items = store.toTick()
     for (const r of store.owingComment()) void serial(r, () => mods().comment(r))
     for (const r of store.roleAccepts()) void serial(r, () => mods().roleStep(r)) // a role accepts: no wip place
@@ -1444,7 +1308,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       },
       async providerResume(p: Params<'factory.providerResume'>) {
         if (!store.providerOut(p.key)) throw new Error(`no provider ${p.key.slice(0, 100)} out`)
-        await clearOut(p.key, 'the human')
+        await mods().clearOut(p.key, 'the human')
         return {}
       },
       // A code builder's claim that the base does its task already (no commits): its turn's end claims the base, a
@@ -1503,8 +1367,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     next,
     serial,
     serving: (r: Pick<ItemRow, 'project' | 'key'>) => busy.has(`${r.project}\n${r.key}`),
-    accountOf,
-    outsOf,
+    reviewerOf,
     dropDir,
     again,
     roundOf,

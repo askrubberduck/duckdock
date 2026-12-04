@@ -62,6 +62,7 @@ import { createGate } from './factory-gate.ts'
 import { createLessons } from './factory-lessons.ts'
 import { createLine } from './factory-line.ts'
 import { createMetrics } from './factory-metrics.ts'
+import { createOutage } from './factory-outage.ts'
 import { askShown, kindsFrom, overOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createProduct } from './factory-product.ts'
 import { createRelease } from './factory-release.ts'
@@ -76,6 +77,7 @@ import {
   type By,
   type ItemRow,
   type LessonRow,
+  type Out,
   type RunRow,
 } from './factory-store.ts'
 import type { HubMember } from './hub-member.ts'
@@ -150,14 +152,22 @@ export type Ctx = Deps & {
   tick(): void
   held(): Record<ProjectId, number>
   next(): FactoryNext
-  accountOf(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account>
+  reviewerOf(r: ItemRow): Session | null
   again(r: ItemRow): void
   midChats(r: ItemRow): Session[]
   view(r: ItemRow): FactoryItem
   lightView(r: ItemRow): FactoryItem // view without the verdict and a document's result (factory.counts)
   bySession(id: string): ItemRow | null
   byChat(id: string): ItemRow | null
+  // factory-outage.ts: the providers out (an outage, a probe, the human's clear), and the waits they put on the line.
+  accountOf(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account>
   outsOf(c: FactoryConfig, project: ProjectId): Promise<Set<AgentKind>>
+  outFor(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Out | null>
+  outNow(agent: AgentKind, project: ProjectId): boolean
+  markOut(id: SessionId, project: ProjectId, err: string, resetAt?: number | null): Promise<void>
+  clearOut(key: string, by?: string | null): Promise<void>
+  probeOuts(): void
+  gated(r: ItemRow, s: Session): Promise<boolean>
   builderOf(r: Pick<ItemRow, 'project' | 'kind'>, c: FactoryConfig): (AgentConfig & { why?: string }) | null
   blocksOf(r: Pick<ItemRow, 'project' | 'key' | 'kind' | 'done' | 'prompt' | 'parent' | 'parent_title'>): {
     lessons: string
@@ -546,13 +556,14 @@ export function createFactory({
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
   const mods = (): Ctx => cx
   const { api: line, judgeNow, gateViews, ...l } = createLine(deps, mods)
+  const out = createOutage(deps, mods)
   const { api: roles, ...o } = createRoles(deps, mods)
   const { api: gate, mine, ...g } = createGate(deps, mods)
   const { api: product, ...pd } = createProduct(deps, mods)
   const { api: release, prPoll, ...rl } = createRelease(deps, mods)
   const { api: lessons, ...ls } = createLessons(deps, mods)
   const { api: metrics, ...m } = createMetrics(deps, mods)
-  const helpers: Omit<Ctx, keyof Deps> = { ...l, ...o, ...g, ...pd, ...rl, ...ls, ...m }
+  const helpers: Omit<Ctx, keyof Deps> = { ...l, ...out, ...o, ...g, ...pd, ...rl, ...ls, ...m }
   const cx: Ctx = Object.assign(deps, helpers)
 
   if (held) for (const p of db.projects()) if (config(p.id) && !halted(p.id)) line.halt({ project: p.id, on: true })
