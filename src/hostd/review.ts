@@ -6,7 +6,7 @@
 import {
   permissionsOf,
   midTurn,
-  otherAgent,
+  anthropicRun,
   type AgentKind,
   type Params,
   type Review,
@@ -46,7 +46,7 @@ const pathOk = (f: string) => !!f && f.length <= 500 && !f.startsWith('/') && !f
 // sandbox); opencode and antigravity have no read-only mode (agy's plan mode is no sandbox), so they never review. A chat runs Anthropic's models when
 // its agent is claude or its model names them (an opencode anthropic/…, say); then codex reviews, else claude.
 const otherOf = (agent: AgentKind, model: string | undefined): AgentKind =>
-  /claude|anthropic/i.test(model ?? '') ? 'codex' : otherAgent(agent)
+  anthropicRun(agent, model) ? 'codex' : 'claude'
 
 export const tableOf = (r: ReviewRound, agent: AgentKind) =>
   [

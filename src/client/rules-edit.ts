@@ -14,7 +14,7 @@ import type {
 // A permission rule as the app's and the TUI's editors hold it (settings › Permissions & runtime, an approval's
 // "Always…"): one line a field, examples a line each. Both editors render this; hostd parses what it saves.
 import { REPO_ALLOW, commandOf, decide, lineOf, prefixOf, ruleMatches, ruleText, type RuleDecision } from '../rules.ts'
-import type { PermissionRule, SpawnSettings } from '../settings-schema.ts'
+import type { PermissionRule, SpawnSettings, TaskRow } from '../settings-schema.ts'
 import { quoted, words } from '../shell-words.ts'
 import { configLabel } from './models.ts'
 import { readSettings } from './scope.ts'
@@ -132,6 +132,8 @@ export type HostRules = {
   agentRounds?: number // the review rounds a chat's agent may start, its layer's own
   spawn?: SpawnSettings // the bounds of a chat's subchats, its layer's own
   appSpawn?: SpawnSettings // every host's, as app
+  tasks?: Record<string, TaskRow> // the matrix, its layer's own
+  appTasks?: Record<string, TaskRow> // every host's, as app
 }
 export async function readHostRules(call: Client['call'], host: string, projects: { id: ProjectId; name: string }[]) {
   const [v, repos] = await Promise.all([
@@ -158,6 +160,8 @@ export const hostRulesOf = ({ app, host: h }: Pick<SettingsView, 'app' | 'host'>
   agentRounds: h.permissions?.review?.agentRounds,
   spawn: h.spawn,
   appSpawn: app?.spawn,
+  tasks: h.tasks,
+  appTasks: app?.tasks,
 })
 // Every host's permissions as HostRules holds them, in the TUI's All hosts rows.
 export const dockRulesOf = (d: DockSettings): HostRules => ({
@@ -165,6 +169,7 @@ export const dockRulesOf = (d: DockSettings): HostRules => ({
   review: d.permissions?.review?.model,
   agentRounds: d.permissions?.review?.agentRounds,
   spawn: d.spawn,
+  tasks: d.tasks,
   repos: [],
 })
 // The rules that hold on a host, every host's first. at: every host's, the host's in its place, or the host's alone.

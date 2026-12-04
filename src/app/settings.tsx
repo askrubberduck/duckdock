@@ -14,6 +14,7 @@ import { fmtTime, hostLook } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
 import { key, notify, state, notifyError } from '../client/store.ts'
+import { tasksUnder } from '../client/tasks.ts'
 import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protocol.ts'
@@ -44,6 +45,7 @@ import { Ctx, HostRows, Sec, type WsClient } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { PermFlow, PermissionsPage, usePermSummaries } from './settings-permissions.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
+import { TasksSec } from './settings-tasks.tsx'
 import { VaultPage } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
@@ -998,6 +1000,16 @@ export function Settings({
                 call={(...x) => client.call(...x)}
                 host={host}
                 setup={(a) => go({ k: 'agents' }, host, a)}
+              />
+            )}
+            {page.k === 'models' && h && layer && !isRemote && lab('tasks') && (
+              <TasksSec
+                call={(...x) => client.call(...x)}
+                host={host}
+                own={layer.tasks}
+                under={tasksUnder([])}
+                write={saveDock}
+                off={bad}
               />
             )}
             {hostPage

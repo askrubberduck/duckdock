@@ -296,3 +296,60 @@ test('an error ends a turn as failed; plan mode stops a chat driving its writer;
   expect(n).toBeGreaterThan(0)
   expect(n).toBeLessThanOrEqual(3)
 }, 30_000)
+
+test("a task's pick: its order, another family, no limited agent; a named agent goes over it, never over the bounds", async () => {
+  const r = await rig()
+  await r.bounds({ max: 20 })
+  const me = await r.chat()
+  const tasks = (t: object) => r.c.call('settings.setHost', { patch: { tasks: t } })
+  const pick = async (task: string, o: object = {}) => {
+    const s = await r.go(me.token, { agent: undefined, task, ...o })
+    return [s.agent, s.model ?? ''].join(' ').trim()
+  }
+  const two = [
+    { agent: 'claude', model: 'opus' },
+    { agent: 'codex', model: 'gpt' },
+  ]
+  // no list: the first agent on; a review: the first of another family than claude
+  expect(await pick('search')).toBe('claude')
+  expect(await pick('review')).toBe('codex')
+  await tasks({ search: { models: two }, review: { models: two }, mine: { models: [two[0]], other: true } })
+  expect(await pick('search')).toBe('claude opus')
+  expect(await pick('review')).toBe('codex gpt')
+  await expect(pick('mine')).rejects.toThrow('another family')
+  await expect(pick('constructor')).rejects.toThrow('no task constructor')
+  // its project's row, key by key, and the bounds over it
+  await r.c.call('settings.setLocal', { project: r.p.id, patch: { tasks: { search: { models: [two[1]] } } } })
+  expect(await pick('search')).toBe('codex gpt')
+  expect(await pick('search', { agent: 'claude' })).toBe('claude')
+  await expect(pick('code')).rejects.toThrow('only read')
+  await r.bounds({ agents: [two[0]] })
+  await expect(pick('search')).rejects.toThrow('bounds')
+  await expect(pick('search', { agent: 'codex' })).rejects.toThrow('not one the human lets')
+  await r.bounds({ agents: null })
+  const opts = await r.c.call<Result<'session.options'>>('session.options', { token: me.token })
+  expect(opts.tasks.find((x) => x.name === 'mine')!.runs).toContain('another family')
+  expect(opts.tasks.find((x) => x.name === 'code')!.runs).toContain('only read')
+  // a default model of any provider is of no known family; a task's name is no key of a pick; a task picks its model
+  await tasks({ mine: { models: [{ agent: 'opencode' }] }, model: { when: 'a', write: false } })
+  await tasks({ model: { other: true } })
+  await expect(pick('mine')).rejects.toThrow('another family')
+  expect((await r.c.call<Result<'settings.get'>>('settings.get', {})).host.tasks!.model!).toEqual({
+    when: 'a',
+    write: false,
+    other: true,
+  })
+  await expect(pick('search', { model: 'x' })).rejects.toThrow('go with an agent')
+  await tasks({ mine: { models: [two[0]] } })
+  // the agent's usage limit: the next of the list, none left is a refusal
+  await r.c.call('settings.setLocal', { project: r.p.id, patch: { tasks: null } })
+  const kid = await r.taken(1)
+  kid.o.emit({ type: 'usage_limit', message: 'Limit', resetAt: Date.now() + 3_600_000 })
+  r.end(kid)
+  await until(async () => ((await pick('search')) === 'codex gpt' ? true : null), 10_000, 'the limit')
+  await expect(pick('search', { agent: undefined, task: 'mine' })).rejects.toThrow('out of usage')
+  // Labs off: no task, a named agent still
+  await r.c.call('settings.labs', { board: true, artifacts: true, tasks: false })
+  await expect(pick('search')).rejects.toThrow('Labs')
+  await r.go(me.token)
+}, 30_000)

@@ -29,6 +29,7 @@ import {
   AGENTS,
   agentOn,
   spawnBounds,
+  taskRows,
   HostError,
   layoutOf,
   originKey,
@@ -107,14 +108,15 @@ export function merge(a: unknown, b: unknown): unknown {
 function mergeAt(a: unknown, b: unknown, at: string): unknown {
   if (!isObj(b)) return b
   const out: Obj = isObj(a) ? { ...a } : {}
-  if ('agent' in b && PICK.some((k) => k in b)) for (const k of PICK) delete out[k]
+  const tasks = at === 'tasks' || (/^repos\..+\.tasks$/.test(at) && !/\.(roles|factory\.kinds)\.tasks$/.test(at)) // keyed by the human's names: none is a pick's key
+  if (!tasks && 'agent' in b && PICK.some((k) => k in b)) for (const k of PICK) delete out[k]
   for (const [k, v] of Object.entries(b)) {
     if (k === '__proto__') continue
     if (v === null) delete out[k]
     // a permission rule is one value too: an edit replaces it, never keeps the old one's tool, why or examples
     else
       out[k] =
-        ATOMIC.has(k) || at === 'permissions.rules' || at.endsWith('.permissions.rules')
+        (!tasks && ATOMIC.has(k)) || at === 'permissions.rules' || at.endsWith('.permissions.rules')
           ? v
           : mergeAt(out[k], v, at ? `${at}.${k}` : k)
   }
@@ -448,13 +450,14 @@ export const underOf = (
   return { repo: of(effective(host, null, undefined, app)), local: of(effective(host, project, undefined, app, repo)) }
 }
 
-// SettingsView.file: the file's factory, roles and permissions, none when it has none of them.
+// SettingsView.file: the file's factory, roles, permissions and tasks, none when it has none of them.
 export const fileLayer = (s: ProjectSettings | null | undefined) =>
-  s?.factory || s?.roles || s?.permissions
+  s?.factory || s?.roles || s?.permissions || s?.tasks
     ? {
         ...(s.factory && { factory: s.factory }),
         ...(s.roles && { roles: s.roles }),
         ...(s.permissions && { permissions: s.permissions }),
+        ...(s.tasks && { tasks: s.tasks }),
       }
     : undefined
 
@@ -1126,6 +1129,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     kits,
     vault,
     spawnOf,
+    tasksOn: () => db.settings('labs').tasks === true, // the Labs' tasks
+    // The matrix in a project, null while off.
+    tasksOf: (projectId: ProjectId) => (db.settings('labs').tasks === true ? taskRows(gatedOf(projectId).tasks) : null),
     agentOn: (a: AgentKind) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
     boardOn: () => db.settings('labs').board === true,
@@ -1214,7 +1220,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     setLabs(p: Params<'settings.labs'>) {
       const was = db.settings('labs').board === true
-      put('labs', { board: p.board, artifacts: p.artifacts })
+      put('labs', { board: p.board, artifacts: p.artifacts, tasks: p.tasks })
       if (p.board && !was) board.on()
       if (p.board !== was) board.moved()
       return {}

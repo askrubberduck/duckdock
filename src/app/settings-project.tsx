@@ -10,6 +10,7 @@ import { FACTORY_SETTINGS } from '../client/factory-keys.ts'
 import { restartText, TRUST_LOOK } from '../client/look.ts'
 import { spawnUnder } from '../client/spawn.ts'
 import { msg, state, removeProjectText, notifyError } from '../client/store.ts'
+import { tasksUnder } from '../client/tasks.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
@@ -53,6 +54,7 @@ import {
   Ctx,
 } from './settings-kit.tsx'
 import { SpawnSec } from './settings-spawn.tsx'
+import { TasksSec } from './settings-tasks.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -107,6 +109,7 @@ export const SUBS = {
     'commentWake',
     'views',
     'spawn',
+    'tasks',
   ],
   factory: [
     'factory-line',
@@ -141,6 +144,7 @@ const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
     'commentWake',
     'views',
     'spawn',
+    'tasks',
   ],
   factory: [...FACTORY_SETTINGS],
 }
@@ -276,6 +280,7 @@ export function LocalForm({
     roles: base.roles,
     permissions: base.permissions,
     spawn: base.spawn,
+    tasks: base.tasks,
   }
   const p = patch(base, next),
     // a row without a name yet is not in the patch, but it is the human's
@@ -1226,7 +1231,29 @@ export function ProjectPage({
             host={host}
             project={p.id}
             own={(onHost ? v.local : layer?.repos?.[repo!])?.spawn}
-            under={spawnUnder([v.app?.spawn, v.host.spawn, onHost ? v.repo?.spawn : undefined])}
+            under={spawnUnder([v.app?.spawn, v.host.spawn, onHost && !v.repoHeld ? v.repo?.spawn : undefined])}
+            write={(patch) =>
+              (onHost
+                ? client.call(host, 'settings.setLocal', { project: p.id, patch: patch as object })
+                : dock!({ repos: { [repo!]: patch } })
+              ).then(reload)
+            }
+            off={!up}
+          />
+        )}
+        {sub === 'chats' && lab('tasks') && v && ready && (
+          <TasksSec
+            key={`tasks${onHost}`}
+            call={client.call}
+            host={host}
+            project={p.id}
+            own={(onHost ? v.local : layer?.repos?.[repo!])?.tasks}
+            under={tasksUnder([
+              v.app?.tasks,
+              v.host.tasks,
+              onHost && !v.repoHeld ? v.repo?.tasks : undefined,
+              onHost && p.trustMode !== 'unsafe' && v.trust?.state === 'trusted' ? v.file?.tasks : undefined,
+            ])}
             write={(patch) =>
               (onHost
                 ? client.call(host, 'settings.setLocal', { project: p.id, patch: patch as object })
