@@ -165,11 +165,11 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   const chatsOff = new Set<string>()
   const refeed = (host: string) => {
     const h = H(host),
-      on = { labs: mods().labsOn(host), host: mods().hostOf(host)?.feed !== false }
+      labs = mods().labsOn(host)
     for (const s of h.sessions) {
       const p = h.projects.find((x) => x.id === s.workspace.projectId)
       const off = feedOffBy(
-        { ...on, project: p?.feed !== false },
+        { labs, project: p?.feed !== false },
         { workspace: s.workspace, ...(chatsOff.has(s.id) && { feedOff: 'chat' as const }) },
       )
       if (off) s.feedOff = off

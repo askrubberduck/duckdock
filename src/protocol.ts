@@ -51,36 +51,27 @@ export const atWork = (s: Pick<Session, 'status' | 'bg' | 'restartCuts'>) =>
 // wake, peer or Remote Control till restored.
 export const shelved = (s: { archivedAt?: number; workspace: { archivedAt?: number } }) =>
   !!s.archivedAt || !!s.workspace.archivedAt
-// Who turned the feed off for a chat (Session.feedOff), the widest first: the Labs (every host), its host's settings
-// (HostSettings.feed, over any project's), its project's (ProjectSettings.feed), its workspace, the chat itself.
-export type FeedOff = 'labs' | 'host' | 'project' | 'workspace' | 'chat'
-// The one rule, hostd's and the mock's: on, the Labs', the host's and the project's feed; s, a chat with its own flag
+// Who turned the feed off for a chat (Session.feedOff), the widest first: the Labs (every host), its project's
+// (ProjectSettings.feed), its workspace, the chat itself.
+export type FeedOff = 'labs' | 'project' | 'workspace' | 'chat'
+// The one rule, hostd's and the mock's: on, the Labs' and the project's feed; s, a chat with its own flag
 // (feedOff 'chat', as stored) and its workspace's.
 export const feedOffBy = (
-  on: { labs: boolean; host: boolean; project: boolean },
+  on: { labs: boolean; project: boolean },
   s: { feedOff?: FeedOff; workspace: { feedOff?: true } },
 ): FeedOff | undefined =>
   !on.labs
     ? 'labs'
-    : !on.host
-      ? 'host'
-      : !on.project
-        ? 'project'
-        : s.workspace.feedOff
-          ? 'workspace'
-          : s.feedOff === 'chat'
-            ? 'chat'
-            : undefined
-// HostSettings.feed (DD-244): unset or true, on; false, off; 'local', on for this host alone: the hub carries none of
-// its posts out, brings none in, and gives its chats no handles. A project's feed cannot lift it.
-type HostFeed = boolean | 'local'
-export const feedRelays = (host: HostFeed | undefined) => host !== 'local'
-// Project.feed as hostd and the mock send it: projectOn, the project's own feed as its layers give it.
-export const projectFeed = (host: HostFeed | undefined, projectOn: boolean): false | 'local' | undefined =>
-  !projectOn ? false : host === 'local' ? 'local' : undefined
+    : !on.project
+      ? 'project'
+      : s.workspace.feedOff
+        ? 'workspace'
+        : s.feedOff === 'chat'
+          ? 'chat'
+          : undefined
 // A post's tags of chats out of the feed, refused (hostd's and the mock's text): name, the chat's @handle or id.
 export const outOfFeed = (out: { name: string; off: FeedOff }[]) =>
-  `${out.map((x) => `${x.name} is out of the feed (${x.off === 'host' ? 'off on this host' : x.off === 'chat' ? 'off for it' : `off for its ${x.off}`})`).join('; ')}: untag it`
+  `${out.map((x) => `${x.name} is out of the feed (${x.off === 'chat' ? 'off for it' : `off for its ${x.off}`})`).join('; ')}: untag it`
 // A live chat of the project: the feed's chat list shows it, greyed while its feed is off.
 export const liveIn = (
   s: { archivedAt?: number; workspace: { projectId: ProjectId; archivedAt?: number } },
@@ -917,9 +908,8 @@ export interface Project {
   layout: ProjectLayout // hostd's layoutOf of the gated layers' layout, as views; a change is sent as a project notification
   views?: string[] // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
   subchats?: true // ProjectSettings.subchats as the gated layers give it: a chats layout nests subchats under their parent
-  // ProjectSettings.feed as the gated layers give it: false, its chats are out of the feed; 'local', its host's feed is
-  // its own (HostSettings.feed, protocol.ts projectFeed): no other host of its origin shares it
-  feed?: false | 'local'
+  // ProjectSettings.feed as the gated layers give it: false, its chats are out of the feed
+  feed?: false
   boardYou?: number // board posts tagging @human since the human last opened the board (board.seen); absent: none
   rank?: number // its place among the host's projects as the human dragged them (project.order); absent: after those, by creation
 }

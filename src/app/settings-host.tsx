@@ -19,7 +19,6 @@ import {
   type ToolStatus,
 } from '../protocol.ts'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
-import { lab } from './models.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { PrepAdded } from './prep-host.tsx'
 import { chip } from './settings-host-factory.tsx'
@@ -377,8 +376,7 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
   const planS = useSave(),
     streamS = useSave(),
     steerS = useSave(),
-    styleS = useSave(),
-    feedS = useSave()
+    styleS = useSave()
   const eff = v?.effective
   const onOff = [
     { value: 'on', label: t('tui.on') },
@@ -442,25 +440,6 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
         STYLES.map((x) => ({ value: x, label: t(`settings.style.${x}`), title: t(`settings.style.${x}Hint`) })),
         (x) => setHost({ style: x }),
       )}
-      <Row
-        id="host-feed"
-        title={t('settings.feed')}
-        desc={t(lab('board') ? 'settings.host.feedHint' : 'settings.host.feedLabsOff')}
-        mark={<Mark s={feedS} />}
-      >
-        <Seg
-          name="host-feed"
-          label={t('settings.feed')}
-          value={hs?.feed === false ? 'off' : hs?.feed === 'local' ? 'local' : 'on'}
-          onChange={(v) => feedS.go(() => setHost({ feed: v === 'on' ? null : v === 'local' ? 'local' : false }))}
-          options={[
-            { value: 'on', label: t('tui.on'), disabled: !lab('board') },
-            { value: 'local', label: t('settings.host.feedLocal'), disabled: !lab('board') },
-            { value: 'off', label: t('tui.off'), disabled: !lab('board') },
-          ]}
-        />
-      </Row>
-      <Err e={feedS.err} />
     </fieldset>
   )
 }
@@ -475,7 +454,6 @@ const ENV_SECS: readonly string[] = [
   'host-plan',
   'host-stream',
   'host-style',
-  'host-feed',
   'shell',
   'clean',
   'retention',

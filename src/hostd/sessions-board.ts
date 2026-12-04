@@ -103,17 +103,14 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   settings.board.on = () => {
     for (const id of queued.keys()) void drain(id) // the wakes queued while off
   }
-  // The Labs, the host's or a project's feed moved: its chats' Session.feedOff with it.
+  // The Labs' or a project's feed moved: its chats' Session.feedOff with it.
   settings.board.moved = (project) => {
     for (const s of db.list()) if (!project || s.workspace.projectId === project) broadcast('session', s)
   }
   // The one rule of who is in the feed (Session.feedOff): the widest level that turned it off, absent while in it.
   const feedOff = (s: Session) =>
-    feedOffBy(
-      { labs: settings.boardOn(), host: settings.hostFeed(), project: settings.projectFeed(s.workspace.projectId) },
-      s,
-    )
-  // Out of the feed by its host, project, workspace or itself: not tagged, woken or read. The Labs' off is every chat's
+    feedOffBy({ labs: settings.boardOn(), project: settings.projectFeed(s.workspace.projectId) }, s)
+  // Out of the feed by its project, workspace or itself: not tagged, woken or read. The Labs' off is every chat's
   // at once: a tag waits for the Labs' on (settings.board.on), as before the levels.
   const outBy = (s: Session) => ((o) => (o === 'labs' ? undefined : o))(feedOff(s))
 
@@ -361,7 +358,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   function relay(post: Post, chat?: Session) {
     const a = post.author,
       origin = boardOrigin(post.project)
-    if (post.channel || a.kind === 'remote' || !origin || !settings.feedRelays()) return
+    if (post.channel || a.kind === 'remote' || !origin) return
     relayTo({
       origin,
       post: {
@@ -725,7 +722,6 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     // again, its hidden alone. Its tags are read here, its wakes by this board's rules; one older than the wake window
     // (a catch-up) is kept and read, and wakes nobody, as boardRedrive's.
     boardRelay(p: Params<'board.relay'>): {} {
-      if (!settings.feedRelays()) return {} // this host's feed is its own (DD-244): taken, kept nowhere, wakes nobody
       // ponytail: the first project of the origin takes it; a second one of that origin on this host gets none.
       const proj = db.projects().find((x) => ((u) => !!u && originKey(u) === p.origin)(settings.approvedOrigin(x)))
       if (!proj) return {}
@@ -822,32 +818,19 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   }
   // A chat of a project came or left: a quiet factory post naming it (its tag wakes nobody), while the board is on.
   // Best effort, as boardTool's.
-  const chatNote = (s: Session, note: 'hatch' | 'gone') => ({
-    project: s.workspace.projectId,
-    author: { kind: 'factory' } as const,
-    parent: null,
-    text: capRedacted(s.title, (x) => redact(x), MAX_MESSAGE, 'head'),
-    tags: [{ kind: 'chat', ref: s.id } as const],
-    depth: 0,
-    note,
-  })
-  // This host's chats came to or left the other hosts of their origins (settings.board.reach): each live one in the
-  // feed's hatch or gone note, for them alone, so their feed_read lists it or not. Back: the local handles go to the
-  // hub, a clash renamed (DD-237).
-  settings.board.reach = (on) => {
-    for (const s of db.list()) {
-      if (!s.parent && !shelved(s) && !feedOff(s) && !s.reviewOf) {
-        const note = { ...chatNote(s, on ? 'hatch' : 'gone'), id: crypto.randomUUID(), ts: Date.now() }
-        relay({ ...note, hidden: false, woke: [], stopped: false }, s)
-      }
-      if (on && s.handle) void mods().syncHandle(s.id)
-    }
-  }
   const boardChat = (s: Session, note: 'hatch' | 'gone') => {
     if (note === 'gone') for (const c of store.channelsOf(s.id)) out(c.id, s.id) // its channels without it
     if (feedOff(s) || s.reviewOf) return // a workspace review's chat reads no board (boardRules)
     try {
-      const post = store.insert(chatNote(s, note))
+      const post = store.insert({
+        project: s.workspace.projectId,
+        author: { kind: 'factory' },
+        parent: null,
+        text: capRedacted(s.title, (x) => redact(x), MAX_MESSAGE, 'head'),
+        tags: [{ kind: 'chat', ref: s.id }],
+        depth: 0,
+        note,
+      })
       broadcast('post', { ...post, new: true })
       relay(post, s)
     } catch (e) {

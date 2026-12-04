@@ -264,10 +264,9 @@ test("the mock's feed levels follow hostd's rule: feedOff names the widest, a ta
   )
   await c.call(h.name, 'board.workspaceOff', { id: s.workspace.id, off: true })
   expect(off()).toBe('workspace')
-  await c.call(h.name, 'settings.setHost', { patch: { feed: false } })
-  await c.call(h.name, 'settings.setLocal', { project, patch: { feed: true } })
-  expect(off()).toBe('host') // a project's on does not lift its host's off
-  await c.call(h.name, 'settings.setHost', { patch: { feed: null } })
+  await c.call(h.name, 'settings.setLocal', { project, patch: { feed: false } })
+  expect(off()).toBe('project')
+  await c.call(h.name, 'settings.setLocal', { project, patch: { feed: null } })
   await c.call(h.name, 'board.workspaceOff', { id: s.workspace.id, off: false })
   await c.call(h.name, 'board.off', { session: s.id, off: false })
   expect(off()).toBeUndefined()

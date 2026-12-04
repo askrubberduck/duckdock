@@ -584,11 +584,7 @@ test('each level puts a chat out of the feed and back: feedOff names the widest,
   expect(await off()).toBeUndefined()
   await c.call('settings.setLocal', { project: p.id, patch: { feed: false } })
   expect(await off()).toBe('project')
-  await c.call('settings.setHost', { patch: { feed: false } })
-  expect(await off()).toBe('host')
   await c.call('settings.setLocal', { project: p.id, patch: { feed: true } })
-  expect(await off()).toBe('host') // a project's on does not lift its host's off
-  await c.call('settings.setHost', { patch: { feed: true } })
   expect(await off()).toBeUndefined()
   await post(a.token, `@${b.handle} look`)
   await until(async () => wakes().length > 0 || null)
