@@ -144,12 +144,15 @@ export interface MovedChat {
 }
 // An env value that names host secret NAME: hostd puts the secret's value in its place.
 export const secretRef = (name: string) => `\${secret:${name}}`
+// Each ${secret:NAME} in an env value; an empty NAME is one no host has.
+export const SECRET_REF = /\$\{secret:([^}]*)\}/g
+export const usesSecret = (v: string) => v.includes('${secret:')
 // The ${secret:NAME} names env values of these settings use: host, every agent's, project and local layers.
 export const secretNames = (s: Pick<HostSettings & ProjectSettings, 'env' | 'agents'>): string[] =>
   [
     ...new Set(
       [s.env, ...Object.values(s.agents ?? {}).map((a) => a?.env)]
         .flatMap((e) => Object.values(e ?? {}))
-        .flatMap((v) => [...String(v).matchAll(/\$\{secret:([^}]*)\}/g)].map((m) => m[1]!)),
+        .flatMap((v) => [...String(v).matchAll(SECRET_REF)].map((m) => m[1]!)),
     ),
   ].sort()

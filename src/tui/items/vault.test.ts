@@ -37,7 +37,10 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
     write: {
       setVar: rec('setVar'),
       allChats: rec('allChats'),
-      setSecret: rec('setSecret'),
+      setSecret: async (...x: [string, string]) => (
+        did.push(['setSecret', ...x]),
+        { hosts: x[0] === 'OLD' ? null : ('all' as const) }
+      ),
       removeSecret: rec('removeSecret'),
       send: rec('send'),
       dropCopy: rec('dropCopy'),

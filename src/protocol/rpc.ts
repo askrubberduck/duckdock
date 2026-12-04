@@ -1211,6 +1211,9 @@ export class HostError extends Error {
 }
 // By the field, not instanceof: a second bundle's HostError is still one.
 export const isKind = (e: unknown, kind: ErrorKind) => e instanceof Error && 'kind' in e && e.kind === kind
+// The source that did not answer, of a hub move's refusal that the human may confirm (client/hub.ts moveHub).
+export const silentSource = (e: unknown) =>
+  isKind(e, 'choose') && e instanceof Error && 'host' in e && typeof e.host === 'string' ? e.host : null
 // A JSON-RPC reply's error as each transport rejects with it.
 export const rpcError = (e: { message: string; kind?: ErrorKind; host?: string }) =>
   e.kind ? new HostError(e.kind, e.message, e.host) : new Error(e.message)

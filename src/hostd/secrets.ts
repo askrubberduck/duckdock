@@ -17,12 +17,9 @@ import type { z } from 'zod'
 
 import { SECRET_NAME, vaultSecrets } from '../kit-schema.ts'
 import { sha256 } from '../kit.ts'
-import { HostError, type Params, type Result } from '../protocol.ts'
+import { HostError, type Params, type Result, SECRET_REF } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { withLockSync } from './flock.ts'
-
-export const SECRET_REF = /\$\{secret:([^}]*)\}/g
-export const usesSecret = (v: string) => v.includes('${secret:')
 
 // What redaction takes from a secrets.json that fails its read, for redaction's own rules (secretLines) to match:
 // every whole JSON string in it, keys too, each decoded alone (its raw text when that fails); and, for a damaged tail
@@ -82,6 +79,7 @@ export function secretStore(home: string, file = 'secrets.json') {
       throw new Error(`${path} is invalid: an entry fails the schema`) // never the schema's message: it quotes a key
     }
   }
+  // An older build's vault rows (from: 'vault', before 0.10.0): never a value of this host's own.
   const held = (d: Data): Data => Object.fromEntries(Object.entries(d).filter(([, x]) => x.from !== 'vault'))
   const read = () => held(strict(textOf()))
   const write = (d: Data) => {
@@ -129,7 +127,7 @@ export function secretStore(home: string, file = 'secrets.json') {
       text = textOf()
       const d = strict(text)
       good = Object.fromEntries(Object.entries(held(d)).map(([n, x]) => [n, x.value]))
-      stray = Object.values(d).flatMap((x) => (x.from === 'vault' ? [x.value] : []))
+      stray = Object.values(d).flatMap((x) => (x.from === 'vault' /* before 0.10.0 */ ? [x.value] : []))
       failed = undefined
     } catch (e) {
       failed = (e as Error).message
@@ -230,8 +228,7 @@ export function secretLayers(home: string) {
       const has = (s: typeof own) => Object.hasOwn(s.values(), p.name)
       if (has(own) || !has(shared)) return own.delete(p)
       if (!sourceDown) throw new Error(`${p.name} is the vault's: delete it there`)
-      shared.replace(Object.fromEntries(Object.keys(shared.values()).flatMap((n) => (n === p.name ? [] : [[n, null]]))))
-      return {}
+      return shared.delete(p)
     },
     share: shared.replace,
     unshare: () => shared.wipe(),

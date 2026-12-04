@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { t } from '../i18n/index.ts'
 import type { HostKit, KitConflict, LibraryKit, Params } from '../protocol.ts'
 import { kitSource } from './kit-look.ts'
-import { type Stuck, stuckLibrary, unfreeze } from './kit-sync.ts'
+import { type Moves, type Stuck, stuckLibrary, unfreeze } from './kit-sync.ts'
 import { readKitLib, readKits, setRefused, useDomainValue } from './scope.ts'
 import { msg, state } from './store.ts'
 import type { Client } from './types.ts'
@@ -32,7 +32,7 @@ export function useKitReads(client: Pick<Client, 'call' | 'on'>, active: boolean
   const s = src()
   const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
   const [scans, scan] = useState(0) // a library changed somewhere: its marks too
-  const [moves, setMoves] = useState<{ stuck: Stuck | null; other: string | null }>({ stuck: null, other: null })
+  const [moves, setMoves] = useState<Moves>({ stuck: null, other: null })
   const refused = useDomainValue('hub', (h) => h.refused)
   useEffect(() => void (active && lib(client.call)), [active, s, live.includes(s)])
   useEffect(() => void (active && live.forEach((h) => void host(client.call, h))), [active, live.join()])

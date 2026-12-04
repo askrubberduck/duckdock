@@ -17,13 +17,16 @@ import { kitSource, vaultLook, type VaultLook, vaultWord } from './kit-look.ts'
 import { AGENT_NAME, TYPESAFE_NAME } from './look.ts'
 import type { Role } from './look.ts'
 import { lacking } from './rules-edit.ts'
-import type { ClientUpdate, HostState } from './types.ts'
+import { readSettings } from './scope.ts'
+import type { Client, ClientUpdate, HostState } from './types.ts'
 
 type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
 
 // A host's side of the list: its own variables (its layer's env) and the secrets that the shared variables name and it
 // lacks (SettingsView.sharedMissing), with the shared variables as it has them (its app layer's env).
 export type HostEnv = { env?: Record<string, string>; app?: Record<string, string>; missing?: string[] }
+export const hostEnv = (call: Client['call'], host: string): Promise<HostEnv> =>
+  readSettings(call, host).then((x) => ({ env: x.host.env, app: x.app?.env, missing: x.sharedMissing }))
 type EnvLook = { host: string; l: VaultLook; lacks?: string[] } // lacks: the secrets it misses there
 export type EnvRow = {
   name: string
@@ -120,14 +123,15 @@ export const envCan = (o: { copy: boolean; remote: boolean }) => ({
   remove: !o.copy && !o.remote,
 })
 
-// The kits' source does not answer, and host is its member with the shared copy: only then may the host's copy go
-// (hostd refuses it otherwise; the source sends it again when it answers).
-export const canDropCopy = (h: HostState, l: VaultLook, hosts: HostState[]) => {
+// The kits' source does not answer, and a host is its member.
+export const sourceDown = (hosts: HostState[]) => {
   const src = kitSource(hosts)
-  return (
-    !!src && h.connected && h.member?.name === src && l.k === 'ok' && !hosts.some((x) => x.name === src && x.connected)
-  )
+  return !!src && hosts.some((h) => h.member?.name === src) && !hosts.some((x) => x.name === src && x.connected)
 }
+// The source is down, and host is its member with the shared copy: only then may the host's copy go (hostd refuses it
+// otherwise; the source sends it again when it answers).
+export const canDropCopy = (h: HostState, l: VaultLook, hosts: HostState[]) =>
+  sourceDown(hosts) && h.connected && h.member?.name === kitSource(hosts) && l.k === 'ok'
 
 // The writes, one place for both frontends.
 const src = () => {

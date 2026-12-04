@@ -42,7 +42,7 @@ type Ask = {
 // The text of an authorized_keys without the lines a hub's setup wrote (client/hub.ts setHub) whose key drop names;
 // every other line as it is.
 const OURS = /^restrict,command="[^"]* hostd --bridge" (ssh-ed25519 [A-Za-z0-9+/]+=* duckdock-hub)\r?\n?$/
-export const withoutHubKeys = (text: string, drop: (key: string) => boolean) =>
+const withoutHubKeys = (text: string, drop: (key: string) => boolean) =>
   text
     .split(/(?<=\n)/)
     .filter((l) => {
@@ -97,8 +97,8 @@ export function createHubMember<S>(o: {
   // The feed's posts for the hub (DD-236): kept in outbox, sent as hub.post on the joined connection.
   post: (s: S, p: Notifications['hub.post']) => void
   outbox: Outbox
-  joined?: () => void // a join taken: the chats' handles go to the hub again (DD-237)
-  keys?: (drop: (key: string) => boolean) => void // the hub keys to take out of this user's authorized_keys
+  joined: () => void // a join taken: the chats' handles go to the hub again (DD-237)
+  keys: (drop: (key: string) => boolean) => void // the hub keys to take out of this user's authorized_keys
 }) {
   let sock: S | null = null
   const asks = new Map<string, Ask>()
@@ -157,20 +157,20 @@ export function createHubMember<S>(o: {
       if (h.name !== p.hub || h.epoch !== p.epoch) {
         // only here: a rejoin of the same hub would take out the line a next hub's setup just added. Before the set: a
         // crash between takes the join again
-        o.keys?.((k) => k !== p.key)
+        o.keys((k) => k !== p.key)
         o.set({ name: p.hub, epoch: p.epoch })
       }
       fail(`the hub moved to ${p.hub} in epoch ${p.epoch}`, p.epoch)
       sock = s
       for (const [id, a] of asks) send(id, a) // a restarted hub: the same ids again
       flush()
-      o.joined?.()
+      o.joined()
       return {}
     },
     leave(p: Params<'hub.leave'>) {
       const h = cur()
       if (hubLeaves(h, p)) {
-        o.keys?.((k) => k === p.key) // its own alone: the next hub's line is there before its join
+        o.keys((k) => k === p.key) // its own alone: the next hub's line is there before its join
         o.set({ name: null, epoch: Math.max(p.epoch, h.epoch) })
         sock = null
         o.outbox.clear() // no hub to take them
@@ -183,7 +183,7 @@ export function createHubMember<S>(o: {
       const h = cur(),
         s = sock
       if (!h.name) return null
-      o.keys?.(() => true)
+      o.keys(() => true)
       o.set({ name: null, epoch: h.epoch + 1 })
       sock = null
       o.outbox.clear()

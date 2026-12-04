@@ -9,6 +9,7 @@ import {
   type HostStatus,
   type Session,
   type SessionId,
+  usesSecret,
 } from '../protocol.ts'
 import { nativeName, tmuxNew } from '../tmux.ts'
 import { AGENT_NAME } from './look.ts'
@@ -85,7 +86,7 @@ export function mcpLoginArgv(
 function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
   const v = AGENT_TRAITS[a].homeEnv,
     home = envOver({ host: s ?? {}, agent: a })[v]
-  return home && !home.includes('${secret:') ? ['env', `${v}=${home}`] : []
+  return home && !usesSecret(home) ? ['env', `${v}=${home}`] : []
 }
 
 // What can be logged in on a host: the agents, and gh (GitHub: git over HTTPS, PRs).

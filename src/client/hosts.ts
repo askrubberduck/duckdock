@@ -15,18 +15,17 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { withLock } from '../hostd/flock.ts'
-import { isKind } from '../protocol.ts'
+import { silentSource } from '../protocol.ts'
 import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, validAlias } from './sshconfig.ts'
 
 export { validAlias }
 export const CONFIG = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'duckdock') // this machine's client config
 export const HOSTS = join(CONFIG, 'hosts')
-const FILE = HOSTS
 export const SSH_CONFIG = join(CONFIG, 'ssh_config')
 
 export const readHosts = () =>
-  existsSync(FILE)
-    ? readFileSync(FILE, 'utf8')
+  existsSync(HOSTS)
+    ? readFileSync(HOSTS, 'utf8')
         .split('\n')
         .map((l) => l.trim())
         .filter((l) => l && l !== 'local')
@@ -34,8 +33,8 @@ export const readHosts = () =>
 
 // Whole or not at all: each client follows the file (prefs.ts followHosts).
 const save = (hosts: string[]) => {
-  mkdirSync(dirname(FILE), { recursive: true })
-  const to = existsSync(FILE) ? realpathSync(FILE) : FILE
+  mkdirSync(dirname(HOSTS), { recursive: true })
+  const to = existsSync(HOSTS) ? realpathSync(HOSTS) : HOSTS
   const tmp = `${to}.${process.pid}.tmp`
   writeFileSync(tmp, hosts.map((h) => h + '\n').join(''))
   renameSync(tmp, to)
@@ -124,7 +123,7 @@ export const addAlias = (alias: string) =>
 export const removeAlias = (alias: string) =>
   editOwn(async () => {
     const hosts = readHosts()
-    if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${FILE}`)
+    if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${HOSTS}`)
     save(hosts.filter((h) => h !== alias))
     await onAgain(alias)
   })
@@ -266,10 +265,7 @@ export async function main([cmd, alias, flag]: string[]) {
       if (!up().some((h) => h.name === alias)) throw new Error(`host ${alias} is not connected`)
       const failed = await moveHub(c.call, c.hosts(), cmd === 'hub' ? alias : null, flag === '--own').then(
         () => '',
-        (e: Error) =>
-          isKind(e, 'choose') && 'host' in e && e.host
-            ? `${e.message}. To go on: duckdock host ${cmd} ${alias} --own`
-            : e.message,
+        (e: Error) => (silentSource(e) ? `${e.message}. To go on: duckdock host ${cmd} ${alias} --own` : e.message),
       )
       await c.trackersChanged?.() // a hub gets the tracker tokens: done before this exits
       // a member not set up fails the command, yet the hub may stand
@@ -281,7 +277,7 @@ export async function main([cmd, alias, flag]: string[]) {
     // A host off or on (prefs.ts setHostOn); a running client sees it once it starts again (serve: at once). Off local:
     // its hostd, if one answers, stopped held.
     if ((cmd === 'off' || cmd === 'on') && named) {
-      if (alias !== 'local' && !hosts.includes(alias)) throw new Error(`${alias} is not in ${FILE}`)
+      if (alias !== 'local' && !hosts.includes(alias)) throw new Error(`${alias} is not in ${HOSTS}`)
       return void (await setHostOn(alias, cmd === 'on'))
     }
     if (!alias || !validAlias(alias) || (cmd !== 'add' && cmd !== 'rm'))
@@ -292,7 +288,7 @@ export async function main([cmd, alias, flag]: string[]) {
       await deploy(alias)
       await addAlias(alias)
     } else {
-      if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${FILE}`)
+      if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${HOSTS}`)
       const { createClient } = await import('./conn.ts'),
         { removeHost, unlistHost } = await import('./hub.ts'),
         { duckdockHome } = await import('../hostd/db.ts')

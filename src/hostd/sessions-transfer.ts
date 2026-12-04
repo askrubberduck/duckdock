@@ -20,12 +20,12 @@ import {
   type Workspace,
   type WorkspaceId,
   type ProjectId,
+  usesSecret,
 } from '../protocol.ts'
 import { newWorkspaceId } from './db.ts'
 import { checkBranch, checkpoint, cleanOrigin, GIT_SHA, git, hasRef, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
-import { usesSecret } from './secrets.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { checkSessionOpts } from './settings.ts'
 
