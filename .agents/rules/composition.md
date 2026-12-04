@@ -42,3 +42,7 @@ hostd's factory and sessions are context modules that a root composes:
   `stopAll`) stays outside it.
 - The mock and the frontends have no stop and live as long as their process. They keep bare timers. React hooks keep
   their `useEffect` cleanups.
+- The mock's `createSessions` (`src/client/mock/sessions.ts`) composes `sessions-board.ts`, `sessions-turns.ts`,
+  `sessions-limits.ts`, `sessions-queue.ts`, `sessions-send.ts`, `sessions-lifecycle.ts`, `sessions-asks.ts` and
+  `sessions-tools.ts`. `sessions-core.ts` holds the chats' shared events, timers and lookups (`Core`). The parts
+  reach `push`, `play` and `start` through the `Later` port, only inside a function body.
