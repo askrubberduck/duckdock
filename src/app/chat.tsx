@@ -66,12 +66,11 @@ import {
   LineAsk,
   LinkRow,
   PendingBubble,
-  ThreadRow,
-  ItemView,
   Opens,
   since,
 } from './chat-rows.tsx'
 import type { PendingSend } from './hooks/use-composer.ts'
+import { ItemView, ThreadRow } from './item-body.tsx'
 import { turnMenu } from './items/turn.tsx'
 import { groupSteps, hostBrowsing } from './models.tsx'
 import { prefs } from './prefs.ts'
