@@ -17,7 +17,6 @@ import { upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
 import { kitSyncClient } from '../client/kit-sync.ts'
 import { mockSsh } from '../client/mock.ts'
-import { copyChat, moveWorkspace } from '../client/move.ts'
 import {
   DOCK,
   dockRead,
@@ -26,7 +25,6 @@ import {
   patchDock,
   followHosts,
   readOff,
-  readTrackers,
   setHostOn,
   watchLoadout,
   writeLinks,
@@ -39,13 +37,11 @@ import { exitOf } from '../hostd/proc.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../install-cmd.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE } from '../protocol.ts'
-import { patchTrackers, trackersView } from '../tickets.ts'
 import { tmuxVerb } from '../tmux.ts'
 // `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
 // plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
 import { localeOf } from './env.ts' // first: fixes PATH before anything spawns
 import {
-  applyState,
   BACKPRESSURE,
   backend,
   hostsFrame,
@@ -53,9 +49,9 @@ import {
   loadoutMsg,
   pageTerm,
   readFrame,
-  saveTrackers,
   sendFrame,
-  ticketOp,
+  isShared,
+  sharedOp,
 } from './handlers.ts'
 import { panel } from './panel.ts'
 import { prepArgv, setupKitFiles, tailnetName } from './prep.ts'
@@ -270,6 +266,7 @@ export async function main() {
   // by: the socket it came from.
   async function handle(m: Extract<ToServe, { id: number }>, by: Sock): Promise<unknown> {
     const log = (text: string) => to(by, { type: 'log', text })
+    if (isShared(m)) return sharedOp({ client, tickets, store }, m, log, stateTo)
     switch (m.op) {
       case 'call':
         known(client, m.host)
@@ -291,26 +288,6 @@ export async function main() {
           return {}
         }).finally(() => adding.delete(m.alias))
       }
-      case 'workspace.move':
-        known(client, m.from)
-        known(client, m.to)
-        return moveWorkspace(
-          (h, method, p) => client.call(h, method, p),
-          m.from,
-          m.to,
-          { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged },
-          log,
-        )
-      case 'chat.copy':
-        known(client, m.from)
-        known(client, m.to)
-        return copyChat(
-          (h, method, p) => client.call(h, method, p),
-          m.from,
-          m.to,
-          { workspace: m.workspace, session: m.session, seq: m.seq, project: m.project },
-          log,
-        )
       case 'ssh.aliases':
         return (await sshOps.hosts()).map((a) => ({ ...a, added: client.hosts().some((h) => h.name === a.alias) }))
       case 'ssh.host.get':
@@ -361,10 +338,6 @@ export async function main() {
       case 'ssh.key.login':
         if (m.raw === undefined) alias(m.alias ?? '')
         return { argv: await sshOps.keyLogin({ alias: m.alias, raw: m.raw }, m.key) }
-      case 'host.reconnect':
-        known(client, m.alias)
-        await client.addHost(m.alias)
-        return {}
       case 'host.rm':
         alias(m.alias)
         return byAlias(m.alias, async () => {
@@ -528,25 +501,8 @@ export async function main() {
         sendLoadout() // its groupSteps now, not a poll later
         return { dock, failed: (await client.dockChanged?.()) ?? [] }
       }
-      case 'trackers.get':
-        return trackersView(readTrackers(undefined, false, console.error))
-      case 'trackers.set':
-        return saveTrackers(patchTrackers(readTrackers(undefined, true, console.error), m.patch), client, tickets)
-      case 'trackers.test':
-        return tickets.test(m.tracker)
-      case 'state.apply':
-        return applyState(store, m, stateTo)
       case 'state.lost':
         return { text: store.lostText(m.lost) ?? null }
-      case 'tickets.list':
-      case 'ticket.view':
-      case 'ticket.statuses':
-      case 'ticket.comment':
-      case 'ticket.move':
-      case 'ticket.create':
-      case 'ticket.edit':
-      case 'ticket.link':
-        return ticketOp(tickets, m)
       case 'hub.check':
         known(client, m.hub)
         return { members: await checkMembers(membersOf(client.hosts(), m.hub)) }

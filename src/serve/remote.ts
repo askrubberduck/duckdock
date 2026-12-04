@@ -23,27 +23,15 @@ import icon192 from '../../assets/icon-192.png' with { type: 'file' }
 import icon512 from '../../assets/icon-512.png' with { type: 'file' }
 import { pushes, watchAttention } from '../client/attention.ts'
 import { delta } from '../client/journal.ts'
-import { copyChat, moveWorkspace } from '../client/move.ts'
-import {
-  DOCK,
-  followHosts,
-  PREFS,
-  readRemote,
-  readTrackers,
-  watchLoadout,
-  writeLinks,
-  writeLoadout,
-} from '../client/prefs.ts'
+import { DOCK, followHosts, PREFS, readRemote, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { Terminal } from '../client/types.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE, REMOTE_DENIED, VERSION } from '../protocol.ts'
 import { requestOp } from '../serve-schema.ts'
-import { patchTrackers, trackersView } from '../tickets.ts'
 import { termName, termOf, tmuxAttach, tmuxName, tmuxNew, tmuxVerb } from '../tmux.ts'
 import { node, openDevices, proxies, whyNotServed } from './devices.ts'
 import {
-  applyState,
   BACKPRESSURE,
   backend,
   hostsFrame,
@@ -51,9 +39,9 @@ import {
   loadoutMsg,
   pageTerm,
   readFrame,
-  saveTrackers,
   sendFrame,
-  ticketOp,
+  isShared,
+  sharedOp,
 } from './handlers.ts'
 import { chatPush, deliver, needsNow, needsPush, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT, nodeWhy } from './remote-cli.ts'
@@ -297,44 +285,15 @@ export async function main() {
   async function handle(m: Extract<ToServe, { id: number }>, ws: Sock): Promise<unknown> {
     if (denied(REMOTE_DENIED_OPS, m.op, ws.data.device)) throw refused(m.op)
     const log = (text: string) => send(ws, { type: 'log', text })
+    if (isShared(m)) return sharedOp({ client, tickets, store }, m, log, (s) => stateTo(ws, s))
     switch (m.op) {
       case 'call':
         if (denied(REMOTE_DENIED, m.method, ws.data.device)) throw refused(m.method)
         known(client, m.host)
         return client.call(m.host, m.method, m.params as never)
-      case 'host.reconnect':
-        known(client, m.alias)
-        await client.addHost(m.alias)
-        return {}
-      case 'workspace.move':
-        known(client, m.from)
-        known(client, m.to)
-        return moveWorkspace(
-          (h, method, p) => client.call(h, method, p),
-          m.from,
-          m.to,
-          { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged },
-          log,
-        )
-      case 'chat.copy':
-        known(client, m.from)
-        known(client, m.to)
-        return copyChat(
-          (h, method, p) => client.call(h, method, p),
-          m.from,
-          m.to,
-          { workspace: m.workspace, session: m.session, seq: m.seq, project: m.project },
-          log,
-        )
       case 'loadout.set':
         writeLoadout(m.loadout)
         return {}
-      case 'trackers.get':
-        return trackersView(readTrackers(undefined, false, console.error))
-      case 'trackers.set':
-        return saveTrackers(patchTrackers(readTrackers(undefined, true, console.error), m.patch), client, tickets)
-      case 'trackers.test':
-        return tickets.test(m.tracker)
       case 'links.set':
         if (m.labs !== undefined) throw refused('links.set labs') // the Mac's Labs (settings.labs)
         writeLinks({
@@ -347,17 +306,6 @@ export async function main() {
         })
         each(loadout)
         return {}
-      case 'tickets.list':
-      case 'ticket.view':
-      case 'ticket.statuses':
-      case 'ticket.comment':
-      case 'ticket.move':
-      case 'ticket.create':
-      case 'ticket.edit':
-      case 'ticket.link':
-        return ticketOp(tickets, m)
-      case 'state.apply':
-        return applyState(store, m, (s) => stateTo(ws, s))
       case 'pty.open': {
         const x = !m.relay && !m.hidden && termAt(m)
         if (!x) throw refused(m.op)

@@ -1,12 +1,10 @@
 import type { CheckStep, SshKey } from '../client/deploy.ts'
 import type { StateMsg } from '../client/journal.ts'
-import type { Slot } from '../client/models.ts'
-import type { BrowserProfile, DockRead, Lab, OpenLinks, PrefLang } from '../client/prefs.ts'
 import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
-import type { ClientUpdate, HostState, Passthrough, RowChange, SelfUpdate } from '../client/types.ts'
-import type { ArchiveStatus, Method } from '../protocol.ts'
+import type { ClientUpdate, HostState, Passthrough, RowChange } from '../client/types.ts'
+import type { Method } from '../protocol.ts'
 import { type ErrorKind, HostError, type SessionEvent } from '../protocol.ts'
 import type { ToServe } from '../serve-schema.ts'
 
@@ -120,31 +118,11 @@ export type FromServe =
   | { type: 'row'; seq: number; host: string; change: RowChange }
   | { type: 'event'; host: string; event: SessionEvent }
   | Extract<ClientUpdate, { type: Passthrough }>
-  // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine. version:
-  // serve's VERSION; prefsFile: that file (Settings › About); update: a newer duckdock (self-update.ts), null: none.
-  | {
-      type: 'loadout'
-      loadout?: Slot[]
-      lang?: PrefLang
-      tips?: boolean
-      openLinks?: OpenLinks
-      openGitLinks?: OpenLinks
-      hostBrowser?: string
-      browserProfile?: BrowserProfile
-      labs?: Lab[]
-      off?: string[] // the hosts turned off
-      groupSteps?: boolean // dock.json's; absent: on
-      dockCopy?: boolean // dock.json is another computer's copy: the shared settings are read-only
-      browsers?: { id: string; name: string }[]
-      version?: string
-      prefsFile?: string
-      update?: SelfUpdate | null
-      term?: boolean // serve --remote's: this device may open terminals
-    }
-  | { type: 'openAsk'; host: string; pty: number; url: string }
-  | ({ type: 'dock' } & DockRead) // dock.get's answer, on connect and on every change of dock.json
-  // each host's archive (archive-run.ts), on connect and change; root: its dir on serve's disk
-  | { type: 'archive'; hosts: Record<string, ArchiveStatus>; root: string }
+  // loadout (client/types.ts): on connect and on every change of the file; absent: never set. browsers: those installed on
+  // serve's machine. version: serve's VERSION; prefsFile: that file (Settings › About); update: a newer duckdock
+  // (self-update.ts), null: none. dock: dock.get's answer, on connect and on every change of dock.json. archive: each
+  // host's archive (archive-run.ts), on connect and change; root: its dir on serve's disk.
+  | Extract<ClientUpdate, { type: 'loadout' | 'openAsk' | 'dock' | 'archive' }>
   | StateMsg
   | { type: 'log'; text: string }
   | ({ type: 'check'; check: number } & CheckStep)
