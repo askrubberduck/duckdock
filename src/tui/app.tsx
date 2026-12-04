@@ -970,6 +970,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                               {
                                                                 source: kitSource() ?? '…',
                                                                 v: vault.v,
+                                                                err: vault.err,
                                                                 st: vault.st,
                                                                 hosts: state.hosts,
                                                                 dock: vault.dock,

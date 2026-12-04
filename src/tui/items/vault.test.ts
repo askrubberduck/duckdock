@@ -17,6 +17,7 @@ test("/env: All hosts first (a secret's value typed hidden, space into all chats
       void did.push([k, ...x])
   const model = (copy: boolean) => ({
     source: 'local',
+    err: '',
     v: {
       entries: [
         { id: 's1', kind: 'secret' as const, name: 'GH_TOKEN', sha256: sha, hosts: 'all' as const, at: 1 },
