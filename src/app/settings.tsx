@@ -17,12 +17,11 @@ import { key, notify, state, notifyError } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protocol.ts'
-import { AgentsPage } from './agents.tsx'
+import { AgentsPage, type AgentTab } from './agents.tsx'
 import { DevicesPage } from './devices.tsx'
 import { keyChar } from './keys.ts'
 import { lab, Loadout, offHosts } from './models.tsx'
 import { prefs } from './prefs.ts'
-import { AccountPage, type TicketsApi } from './settings-account.tsx'
 import { GeneralPage, LabRow, NotificationsPage, AppearancePage } from './settings-app.tsx'
 import { ArchivePage } from './settings-archive.tsx'
 import { ArtifactsPage, ProjectOverrides } from './settings-artifacts.tsx'
@@ -40,6 +39,7 @@ import {
   type HostTab,
 } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
+import { IntegrationsPage, type TicketsApi } from './settings-integrations.tsx'
 import { Ctx, HostRows, Sec, type WsClient } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { PermFlow, PermissionsPage, usePermSummaries } from './settings-permissions.tsx'
@@ -56,7 +56,7 @@ const DOCK = [
   'agents',
   'models',
   'permissions',
-  'account',
+  'integrations',
   'mcp',
   'board',
   'artifacts',
@@ -107,7 +107,7 @@ const ICON = {
   appearance: 'sparkles',
   notifications: 'bell',
   models: 'listChecks',
-  account: 'puzzle',
+  integrations: 'puzzle',
   hub: 'layers',
   board: 'board',
   artifacts: 'file',
@@ -171,10 +171,10 @@ const TERMS: Record<PageK, () => string[]> = {
     'font',
   ],
   models: () => [t('loadout.title'), 'model loadout slot effort fast', t('models.effort'), t('models.fast')],
-  account: () => [
+  integrations: () => [
     'github gh login linear jira atlassian ticket issue token api key',
     'agents mcp relay sync repo repository project team filter',
-    t('account.manage'),
+    t('agents.signin'),
     t('trackers.test'),
     t('trackers.agents'),
     t('trackers.repos'),
@@ -212,7 +212,6 @@ const TERMS: Record<PageK, () => string[]> = {
   ],
   agents: () => [
     AGENTS.join(' '),
-    'github gh git',
     t('settings.plan'),
     'plan mode',
     t('settings.newChats'),
@@ -413,7 +412,7 @@ export function Settings({
   // HOST_ROWS pages: the host whose row is open. A page opens with none; only a link to a host's row opens one.
   const [openHost, setOpenHost] = useState<string | null>(null)
   const sums = usePermSummaries(client, state.hosts, page.k === 'permissions')
-  const [agent, setAgent] = useState<AgentKind | 'gh' | 'typesafe'>(init.agent ?? 'claude') // the open tab on Agents
+  const [agent, setAgent] = useState<AgentTab>(init.agent ?? 'claude') // the open tab on Agents
   const dockFile = useDock(client),
     file = dockFile.file
   const [q, setQ] = useState('')
@@ -427,8 +426,8 @@ export function Settings({
   useEffect(() => void (row.current = undefined), [])
   const search = useRef<HTMLInputElement>(null)
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go())
-  const pickAgent = (a: AgentKind | 'gh' | 'typesafe') => a !== agent && guard(() => setAgent(a)) // the draft is the open agent's
-  const go = (to: Page, toHost = host, a?: AgentKind | 'gh', row?: string) => {
+  const pickAgent = (a: AgentTab) => a !== agent && guard(() => setAgent(a)) // the draft is the open agent's
+  const go = (to: Page, toHost = host, a?: AgentKind, row?: string) => {
     if (JSON.stringify(to) === JSON.stringify(page) && toHost === host)
       return HOST_ROWS.includes(to.k) && row && openHost !== row ? guard(() => setOpenHost(row)) : a && pickAgent(a)
     // another tab of the same copy: its draft is one for all of them, kept
@@ -928,12 +927,13 @@ export function Settings({
             )}
             {page.k === 'notifications' && <NotificationsPage push={isRemote ? client.push : undefined} />}
             {page.k === 'appearance' && <AppearancePage />}
-            {page.k === 'account' && (
-              <AccountPage
+            {page.k === 'integrations' && (
+              <IntegrationsPage
                 api={tickets}
                 client={client}
-                host={cur}
-                toGh={() => go({ k: 'agents' }, cur, 'gh')}
+                login={login}
+                logout={logout}
+                install={install}
               />
             )}
             {page.k === 'board' && (
@@ -955,7 +955,7 @@ export function Settings({
               <HubPage
                 api={client.hub}
                 call={(...x) => client.call(...x)}
-                toTrackers={() => ((sec.current = 'trackerAgents'), go({ k: 'account' }))}
+                toTrackers={() => ((sec.current = 'trackerAgents'), go({ k: 'integrations' }))}
                 toMcp={lab('mcp') ? hostMcp : undefined}
               />
             )}

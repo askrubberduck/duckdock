@@ -281,7 +281,7 @@ export function jiraTracker(c: Trackers, req: Req): TrackerPort {
     // -1 subtask), one under the parent.
     async create(items, m, ext, ids, created) {
       const project = (m?.project ?? ext?.replace(/-\d+$/, ''))?.toUpperCase() // keys are upper case, a mapping may not be
-      if (!project) throw new Error("jira: no project: set this repo's project in Settings › Trackers")
+      if (!project) throw new Error("jira: no project: set this repo's project in Settings › Integrations")
       const j = await jira(JIRA.types, `/rest/api/3/issue/createmeta/${encodeURIComponent(project)}/issuetypes`)
       const types = j.issueTypes ?? j.createMetaIssueType ?? []
       const level = (t: Partial<JiraType>) =>

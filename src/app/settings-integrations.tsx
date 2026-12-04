@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// Settings › Account: the connections as rows (GitHub: gh's sign-in on the app's current host; Linear and Jira: their
-// tokens), then the trackers' agents mode and the repos mapped to their projects.
+// Settings › Integrations: gh's sign-in on every host, Linear's and Jira's tokens, then the trackers' agents mode and
+// the repos mapped to their projects.
 import { useState } from 'react'
 
 import { loadTickets, state } from '../client/store.ts'
@@ -15,48 +15,36 @@ import {
   type Tracker,
   type TrackersPatch,
 } from '../tickets-shared.ts'
-import { useLoad, useSave, useStatus, Row, Sec, Mark, Err, type Save, type WsClient } from './settings-kit.tsx'
+import { HostsTable, useHostStatuses, type AgentsPage } from './agents.tsx'
+import { useLoad, useSave, Row, Sec, Mark, Err, type Save, type WsClient } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 
 export type TicketsApi = WsClient['tickets']
 
-// host: the app's current one; toGh: Agents › GitHub on it (sign-in, the hosts table).
-export function AccountPage({
+export function IntegrationsPage({
   api,
   client,
-  host,
-  toGh,
+  login,
+  logout,
+  install,
 }: {
   api: TicketsApi
-  client: Pick<Client, 'call'>
-  host: string
-  toGh: () => void
-}) {
-  const connected = !!state.hosts.find((h) => h.name === host)?.connected
-  const [st, stErr, refresh] = useStatus(client, host, connected)
-  const gh = st?.gh
-  const [busy, setBusy] = useState(false)
+  client: Client
+} & Pick<Parameters<typeof AgentsPage>[0], 'login' | 'logout' | 'install'>) {
+  const { sts, ask } = useHostStatuses(client)
   return (
     <>
-      <Row
-        id="github"
-        icon="pullRequest"
-        title="GitHub"
-        desc={[stErr || (st ? t(`agents.status.${gh?.auth ?? 'unknown'}`) : t('common.loading')), gh?.detail]
-          .filter(Boolean)
-          .join(' · ')}
-        hint={t('settings.on', { host })}
-      >
-        <span className="row-actions">
-          <button
-            disabled={busy}
-            onClick={() => (setBusy(true), void refresh().finally(() => setBusy(false)))}
-          >
-            {t('common.refresh')}
-          </button>
-          <button onClick={toGh}>{t('account.manage')}</button>
-        </span>
-      </Row>
+      {state.hosts.length > 0 && (
+        <HostsTable
+          id="gh"
+          hosts={state.hosts}
+          sts={sts}
+          recheck={(n) => void ask(n, true)}
+          login={(on, device) => login(on, 'gh', device)}
+          logout={(on) => logout(on, 'gh')}
+          install={install}
+        />
+      )}
       <Trackers api={api} />
     </>
   )
