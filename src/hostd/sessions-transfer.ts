@@ -28,7 +28,7 @@ import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { checkSessionOpts, usesSecret } from './settings.ts'
 
-// session.create's model check (server.ts checkModel).
+// session.create's model check (agent-catalog.ts checkModel).
 type Check = (
   agent: AgentKind,
   project: ProjectId,

@@ -901,7 +901,7 @@ export const oc = {
 export type OpenrouterKey = z.infer<typeof oc.openrouter>
 export type OcIntegration = z.infer<typeof oc.integrations>['data'][number]
 
-// `claude auth status --json` (hostd/accounts.ts, server.ts claudeAuth); codex's auth.json and its id_token's claims.
+// `claude auth status --json` (hostd/accounts.ts, host-status.ts claudeAuth); codex's auth.json and its id_token's claims.
 export const claudeAuthStatus = obj({
   loggedIn: b.nullish(),
   authMethod: s.nullish(),
@@ -912,7 +912,7 @@ export const claudeAuthStatus = obj({
   configDirectory: s.nullish(),
 })
 export type ClaudeAuthStatus = z.infer<typeof claudeAuthStatus>
-// Claude Code's plugins/installed_plugins.json (server.ts findTools): each plugin's installs, by "name@marketplace".
+// Claude Code's plugins/installed_plugins.json (host-status.ts findTools): each plugin's installs, by "name@marketplace".
 export const claudePlugins = obj({
   plugins: z.record(z.string(), list(obj({ installPath: s, version: s.nullish() }))).nullish(),
 })

@@ -1,0 +1,276 @@
+// A host's agent catalog: agent.models, agent.commands, agent.providers, agent.usage and agent.login, with their
+// caches, the effort and option check of a chat's model (checkModel), and a running chat's live usage update.
+
+import { modules } from '../adapters/index.ts'
+import { AGENT_TRAITS } from '../agents.ts'
+import { flights, ttlCache } from '../cache.ts'
+import { sha256 } from '../kit.ts'
+import {
+  HostError,
+  withCharge,
+  type Account,
+  type AdapterEvent,
+  type AgentKind,
+  type AgentLogin,
+  type AgentProvider,
+  type AgentUsage,
+  type ListCommands,
+  type ListModels,
+  type ListUsage,
+  type Params,
+  type ProjectId,
+  type Result,
+  type UsageWindow,
+} from '../protocol.ts'
+import type { Db } from './db.ts'
+import { limits } from './limits.ts'
+import type { Broadcast, Settings } from './settings.ts'
+import { spentOf } from './usage.ts'
+
+const LOGIN_MS = 15 * 60_000 // a device code's life
+
+export function createAgentCatalog(o: {
+  db: Db
+  home: string
+  settings: Settings
+  broadcast: Broadcast
+  hostAccount: (a: AgentKind) => Promise<Account>
+  lister: (a: AgentKind) => ListModels
+  usager: (a: AgentKind) => ListUsage
+  commander: (a: AgentKind) => ListCommands
+  loginer: (a: AgentKind) => AgentLogin | undefined
+  redact: Settings['redact']
+  failure: (e: unknown, secrets: Record<string, string>) => string // an error's text, redacted and capped
+}) {
+  const { db, home, settings, broadcast, hostAccount, lister, usager, commander, loginer, redact, failure } = o
+  // Runs f, aborting it when it takes longer than modelsTimeout.
+  const timed = <T>(agent: AgentKind, f: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+    const ac = new AbortController()
+    let timer: Timer | undefined
+    const timeout = new Promise<never>((_, fail) => {
+      timer = setTimeout(() => {
+        ac.abort()
+        fail(new Error(`no answer from ${agent} within ${limits.modelsTimeout / 1000} s`))
+      }, limits.modelsTimeout)
+    })
+    return Promise.race([f(ac.signal), timeout]).finally(() => clearTimeout(timer))
+  }
+
+  // agent.models: by agent + binary + cwd + env (hashed: it holds secrets). One listing per key at a time.
+  type Models = Result<'agent.models'>
+  // Its ttl is the listing's fetchedAt against limits.modelsTtl, read at each call; the cache bounds the keys.
+  const modelCache = ttlCache<Models>(Infinity, 200)
+  const modelRuns = flights<Models>()
+  const listing = (agent: AgentKind, project?: ProjectId) => {
+    // Not the user's home: an agent started there may look into its Music, Documents… (macOS consent prompts).
+    const path = project === undefined ? home : db.project(project)?.path
+    if (!path) throw new Error(`no project ${project}`)
+    const { env, binary, secrets, trusted } = settings.listEnv(agent, project)
+    const cwd = trusted ? path : home
+    const key = sha256(JSON.stringify([agent, binary, cwd, trusted, Object.entries(env).sort()]))
+    return { env, binary, secrets, cwd, untrusted: !trusted, key }
+  }
+  // An effort (or fast mode) the cached listing says the model lacks is refused; an unlisted model is the CLI's to judge.
+  // So is an option id or value the listing lacks; options are always checked, listing first when nothing is cached.
+  async function checkModel(
+    agent: AgentKind,
+    project: ProjectId,
+    model?: string,
+    effort?: string,
+    fast?: boolean,
+    options?: Record<string, string>,
+  ) {
+    let cached = modelCache.peek(listing(agent, project).key)
+    if (!cached && options && Object.keys(options).length) {
+      const r = await agentModels({ agent, project })
+      if (r.error) throw new Error(`cannot check ${agent}'s options: ${r.error}`)
+      cached = r
+    }
+    for (const [id, v] of Object.entries(options ?? {})) {
+      const o = cached!.options?.find((x) => x.id === id)
+      if (!o) throw new Error(`${agent} has no option ${id}`)
+      if (!o.values.some((x) => x.id === v))
+        throw new Error(`${o.name} has no value ${v}; one of ${o.values.map((x) => x.id).join(', ')}`)
+    }
+    const m = cached?.models.find((x) => (model === undefined ? x.isDefault : x.id === model))
+    if (effort !== undefined && m && !m.efforts.includes(effort)) {
+      throw new Error(`${m.id} takes no effort ${effort}${m.efforts.length ? `; one of ${m.efforts.join(', ')}` : ''}`)
+    }
+    if (fast && m && !m.fast) throw new Error(`${m.id} has no fast mode`)
+  }
+  function agentModels(p: Params<'agent.models'>): Models | Promise<Models> {
+    const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
+    const hit = modelCache.peek(key) // live by fetchedAt, against today's limits
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit
+    return modelRuns.run(key, () =>
+      timed(p.agent, (signal) => lister(p.agent)({ binary, env, cwd, signal, untrusted })).then(
+        (l) => {
+          const r = { ...l, fetchedAt: Date.now() }
+          modelCache.set(key, r)
+          return r
+        },
+        (e) => ({ models: [], error: failure(e, secrets), fetchedAt: Date.now() }),
+      ),
+    )
+  }
+
+  // agent.commands: as agent.models, same key and lifetime.
+  type Commands = Result<'agent.commands'>
+  const commandCache = ttlCache<Commands>(Infinity, 200)
+  const commandRuns = flights<Commands>()
+  function agentCommands(p: Params<'agent.commands'>): Commands | Promise<Commands> {
+    const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
+    const hit = commandCache.peek(key) // live by fetchedAt, against today's limits
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit
+    return commandRuns.run(key, () =>
+      timed(p.agent, (signal) => commander(p.agent)({ binary, env, cwd, signal, untrusted })).then(
+        (commands) => {
+          const r = { commands, fetchedAt: Date.now() }
+          commandCache.set(key, r)
+          return r
+        },
+        (e) => ({ commands: [], error: failure(e, secrets), fetchedAt: Date.now() }),
+      ),
+    )
+  }
+
+  // agent.providers: an agent's provider catalog with this host's connections, from the user's home with the env its
+  // chats get; kept as agent.models is, refresh after a key changes. One without providers of its own (AGENT_TRAITS)
+  // lists none, its module unloaded.
+  const providerCache = ttlCache<Promise<AgentProvider[]>>(limits.modelsTtl, 100)
+  const agentProviders = (p: Params<'agent.providers'>) =>
+    providerCache.once(p.agent, p.refresh, () => {
+      const { env, binary, secrets } = settings.listEnv(p.agent)
+      const list = async (signal: AbortSignal) =>
+        AGENT_TRAITS[p.agent].providers
+          ? ((await (await modules[p.agent]()).providers?.({ binary, env, cwd: home, signal })) ?? [])
+          : []
+      return timed(p.agent, list).catch((e) => {
+        throw new Error(failure(e, secrets))
+      })
+    })
+
+  // agent.usage: per agent (the host's account), from the user's home with the host layers' env.
+  const usageCache = ttlCache<AgentUsage>(Infinity, 50) // by agent; a stale one still carries a live update (peek)
+  const usageRuns = new Map<AgentKind, Promise<AgentUsage>>()
+  // Credits with nothing to show: no balance, nothing used, no limit. A reading carries none then.
+  const blank = (c: NonNullable<AgentUsage['credits']>) =>
+    !c.unlimited && !Number(c.balance ?? 0) && !c.used && !c.limit
+  const shown = (u: AgentUsage): AgentUsage => {
+    if (!u.credits || !blank(u.credits)) return u
+    const { credits: _, ...rest } = u
+    return rest
+  }
+  // An API key's spend, read fresh each time: never in usageCache.
+  const withSpent = (agent: AgentKind, u: AgentUsage): AgentUsage =>
+    u.account?.kind === 'apiKey' && u.account.id ? { ...u, spent: spentOf(db.raw, agent, u.account.id, Date.now()) } : u
+  function agentUsage(p: Params<'agent.usage'>): AgentUsage | Promise<AgentUsage> {
+    const hit = usageCache.peek(p.agent) // live by fetchedAt, against today's limits
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.usageTtl) return withSpent(p.agent, hit)
+    let run = usageRuns.get(p.agent)
+    if (!run) {
+      const { env, binary, secrets } = settings.listEnv(p.agent)
+      const who = hostAccount(p.agent).catch(() => null)
+      run = timed(p.agent, (signal) => usager(p.agent)({ binary, env, cwd: home, signal }))
+        .then(
+          (u) => redact(u, secrets),
+          (e) => ({ windows: [], error: failure(e, secrets) }),
+        )
+        .then(async (u: Omit<AgentUsage, 'fetchedAt'>) => withAccount(u, await who))
+        .then((u) => {
+          const r = shown({ ...u, fetchedAt: Date.now() })
+          usageCache.set(p.agent, r)
+          return r
+        })
+        .finally(() => usageRuns.delete(p.agent))
+      usageRuns.set(p.agent, run)
+    }
+    return run.then((u) => withSpent(p.agent, u))
+  }
+  // agent.login: a sign-in this host runs, with the host layers' env (the home its chats use). Its end goes to every
+  // client; a good one reads the agent's usage again. Given up after LOGIN_MS; a stop ends those still open.
+  const signins = new Map<string, () => void>()
+  async function agentLogin(p: Params<'agent.login'>) {
+    const f = loginer(p.agent)
+    if (!f) throw new HostError('refused', `${p.agent} signs in through its CLI`)
+    const { env, binary, secrets } = settings.listEnv(p.agent)
+    const l = await f({ binary, env, cwd: home }, p.how).catch((e) => {
+      throw new Error(failure(e, secrets))
+    })
+    const id = crypto.randomUUID()
+    const late = setTimeout(l.cancel, LOGIN_MS)
+    signins.set(id, () => (clearTimeout(late), l.cancel()))
+    void l.done.then((r) => {
+      clearTimeout(late)
+      signins.delete(id)
+      broadcast('login', { id, ...redact(r, secrets) })
+      if (r.ok)
+        void Promise.resolve(agentUsage({ agent: p.agent, refresh: true })).then((usage) =>
+          broadcast('usage', { agent: p.agent, usage }),
+        )
+    })
+    return { id, url: l.url, ...(l.code && { code: l.code }) }
+  }
+  // The login's id, name and plan facts onto the adapter's reading: the login's plan name wins over the adapter's
+  // (claude's SDK says "max" for Ultra). Only a subscription's label is a plan; a key's is its provider.
+  function withAccount(u: Omit<AgentUsage, 'fetchedAt'>, a: Account | null): Omit<AgentUsage, 'fetchedAt'> {
+    if (!a || a.id === 'unknown') return u
+    const { id, kind, label, email, tier, org, role } = a
+    const own = settings.get({}).host.accounts?.[`${a.agent}:${id}`],
+      name = own?.name
+    const billing = withCharge(a.billing, own?.charge, Date.now())
+    const plan = kind === 'subscription' ? (label ?? u.account?.plan) : u.account?.plan
+    return {
+      ...u,
+      account: {
+        kind: u.account?.kind ?? kind,
+        ...u.account,
+        id,
+        ...(plan && { plan }),
+        ...((email ?? u.account?.email) && { email: email ?? u.account?.email }),
+        ...(name && { name }),
+        ...(tier && { tier }),
+        ...(org && { org }),
+        ...(role && { role }),
+        ...(billing && { billing }),
+      },
+    }
+  }
+  // A running chat's update: windows replace theirs by label, credits replace; everyone is told.
+  // A live update often has no percentage (claude's rate_limit_event while allowed): the last known one stays, and
+  // with none read yet (hostd just started) the full reading is fetched, else its fresh cache would hide it.
+  function liveUsage(agent: AgentKind, e: Extract<AdapterEvent, { type: 'usage' }>) {
+    const cached = usageCache.peek(agent),
+      old = cached ?? { windows: [], fetchedAt: 0 }
+    if (!cached && !usageRuns.has(agent))
+      void Promise.resolve(agentUsage({ agent, refresh: true })).then((usage) => broadcast('usage', { agent, usage }))
+    const known = (x: UsageWindow) => x.usedPercent ?? old.windows.find((w) => w.label === x.label)?.usedPercent ?? null
+    const windows = [
+      ...old.windows.filter((w) => !e.windows.some((x) => x.label === w.label)),
+      ...e.windows.map((x) => ({ ...x, usedPercent: known(x) })),
+    ]
+    const { error: _, ...rest } = old
+    const usage = shown({
+      ...rest,
+      windows,
+      ...(e.credits && { credits: e.credits }), // blank ones replace the old too, then go
+      fetchedAt: Date.now(),
+      live: true,
+    })
+    usageCache.set(agent, usage)
+    broadcast('usage', { agent, usage: withSpent(agent, usage) })
+  }
+
+  return {
+    timed,
+    checkModel,
+    agentModels,
+    agentCommands,
+    agentProviders,
+    agentUsage,
+    agentLogin,
+    liveUsage,
+    commandCache,
+    signins,
+  }
+}

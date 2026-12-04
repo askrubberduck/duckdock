@@ -1,0 +1,432 @@
+// A host's status: host.status (tools, agents' login state, gh) and host.info, from the CLIs' own status commands.
+import { existsSync, statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+import { modules } from '../adapters/index.ts'
+import { opencodeAuthOf } from '../adapters/opencode.ts'
+import { AGENT_TRAITS, isAgent } from '../agents.ts'
+import { ttlCache } from '../cache.ts'
+import { envOver } from '../env-over.ts'
+import { claudeAuthStatus, claudePlugins } from '../external-schema.ts'
+import { sha256 } from '../kit.ts'
+import {
+  AGENTS,
+  agentOn,
+  isV1,
+  NEEDS_V2,
+  VERSION,
+  type AgentAuth,
+  type AgentKind,
+  type HostInfo,
+  type HostSettings,
+  type HostStatus,
+  type LoginPolicy,
+  type ReadLoginPolicy,
+  type Tool,
+  type ToolStatus,
+} from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
+import { authProbe } from './auth-probe.ts'
+import { agentHome, runFile, which } from './proc.ts'
+import { claudeHome, homeOverride } from './remote.ts'
+import { usesSecret } from './settings.ts'
+import { viaOf } from './updates.ts'
+
+// null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
+async function run(
+  argv: string[],
+  env?: Record<string, string | undefined>,
+  timeoutMs = 15000,
+): Promise<{ code: number | null; out: string } | null> {
+  try {
+    const { code, stdout, stderr } = await runFile(argv, { env, timeoutMs })
+    return { code, out: stdout.trim() || stderr.trim() }
+  } catch {
+    return null
+  }
+}
+const firstLine = (s: string) => s.split('\n')[0] ?? ''
+
+// A tool's version, kept by its binary's path, mtime and size: an update moves the key, so no age is needed. A probe that
+// fails or passes VERSION_MS is not kept: the next status asks again. refresh asks again whole.
+const VERSION_MS = 3000
+const versions = ttlCache<Promise<string | null>>(Infinity, 100)
+async function toolVersion(
+  tool: string,
+  path = isAgent(tool) ? AGENT_TRAITS[tool].exe : tool,
+  refresh = false,
+): Promise<string | null> {
+  // The binary the key names is the one run: a bare name resolves on the current login PATH (which), as findTools does.
+  const bin = path.includes('/') ? path : (which(path) ?? path)
+  const probe = () =>
+    run([bin, tool === 'tmux' ? '-V' : '--version'], undefined, VERSION_MS).then((r) =>
+      r?.code === 0 ? firstLine(r.out) || null : null,
+    )
+  let key: string
+  try {
+    const st = statSync(bin)
+    key = `${tool}\0${bin}\0${st.mtimeMs}\0${st.size}`
+  } catch {
+    return probe()
+  }
+  const v = await versions.once(key, refresh, probe)
+  if (v === null) versions.delete(key)
+  return v
+}
+
+// Login state comes from the CLIs' own status commands; credential files are never opened. info: the
+// details table, configFile: the agent's settings file (only its path: the user opens it in an editor).
+// home: the agent's home-dir override (homeEnv), so a status reads the login its chats use.
+async function claudeAuth(path: string | null, keySet: boolean, home: Record<string, string>): Promise<AgentAuth> {
+  if (!path) return { auth: 'unknown', detail: 'claude not found' }
+  // Without the key, so the result shows the login itself; the key is reported as a warning.
+  const r = await run([path, 'auth', 'status', '--json'], { ANTHROPIC_API_KEY: undefined, ...home })
+  let j
+  try {
+    j = parse(claudeAuthStatus, JSON.parse(r!.out), 'claude auth status')
+  } catch {
+    return { auth: 'unknown', detail: firstLine(r?.out ?? '') || 'claude auth status failed' }
+  }
+  // A key alone signs claude in: its chats get the key.
+  if (!j.loggedIn && keySet) return { auth: 'ok', detail: 'API key', info: [['login', 'ANTHROPIC_API_KEY']] }
+  if (j.loggedIn === false) return { auth: 'missing', detail: 'not logged in; run `claude auth login` on this host' }
+  if (j.loggedIn !== true) return { auth: 'unknown', detail: 'claude auth status did not report a login state' }
+  const sub = j.authMethod === 'claude.ai'
+  const login = `${j.authMethod}${j.subscriptionType ? ` (${j.subscriptionType})` : ''}`
+  const rows: [string, unknown][] = [
+    ['provider', j.apiProvider],
+    ['login', keySet ? 'ANTHROPIC_API_KEY' : login],
+    ['org', j.orgName],
+    ['email', j.email],
+  ]
+  return {
+    auth: 'ok',
+    detail: login,
+    ...(sub
+      && keySet && { warning: 'ANTHROPIC_API_KEY is set; claude will use the API key instead of the subscription' }),
+    info: rows.filter((r): r is [string, string] => typeof r[1] === 'string' && !!r[1]),
+    ...(j.configDirectory && { configFile: join(j.configDirectory, 'settings.json') }),
+  }
+}
+
+// keySet: the human chose an API key for codex here; its chats use it whatever the ChatGPT login says.
+async function codexAuth(path: string | null, keySet: boolean, home: Record<string, string>): Promise<AgentAuth> {
+  if (!path) return { auth: 'unknown', detail: 'codex not found' }
+  if (keySet) return { auth: 'ok', detail: 'API key', info: [['login', AGENT_TRAITS.codex.key.env]] }
+  const r = await run([path, 'login', 'status'], home)
+  if (!r) return { auth: 'unknown', detail: 'codex login status failed' }
+  const detail = r.out.split('\n').findLast(Boolean) ?? '' // skips warnings printed before the status
+  if (r.code === 0) return { auth: 'ok', detail, info: [['login', detail]] }
+  return /^not logged in[.!]?$/i.test(detail.trim())
+    ? { auth: 'missing', detail: `${detail}; run \`codex login\` on this host` }
+    : { auth: 'unknown', detail }
+}
+
+// --standalone: a plain `opencode auth list` starts opencode's background server and leaves it running.
+async function opencodeAuth(
+  path: string | null,
+  version: string | null | undefined,
+  home: Record<string, string>,
+): Promise<AgentAuth> {
+  if (!path) return { auth: 'unknown', detail: 'opencode not found' }
+  if (isV1(version)) return { auth: 'unknown', detail: NEEDS_V2(version!) }
+  const r = await run([path, 'auth', 'list', '--standalone', '--format', 'json'], home, 30_000) // 2.3: up to 20 s
+  if (r?.code === null) return { auth: 'unknown', detail: 'opencode auth list timed out' }
+  return r ? opencodeAuthOf(r.out) : { auth: 'unknown', detail: 'opencode auth list failed' }
+}
+
+// agy has no status command: listing the models (no model call) needs its login.
+async function antigravityAuth(path: string | null, keySet: boolean, home: Record<string, string>): Promise<AgentAuth> {
+  if (!path) return { auth: 'unknown', detail: 'agy not found' }
+  if (keySet) return { auth: 'ok', detail: 'API key', info: [['login', AGENT_TRAITS.antigravity.key.env]] }
+  const r = await run([path, 'models'], home)
+  if (!r) return { auth: 'unknown', detail: 'agy models failed' }
+  return r.code === 0
+    ? { auth: 'ok', detail: 'signed in', info: [['login', 'Google']] }
+    : { auth: 'unknown', detail: r.out.split('\n').findLast(Boolean) ?? 'agy models failed' }
+}
+
+// `grok models` (no model call) says whether it is signed in, and exits 0 either way.
+async function grokAuth(path: string | null, keySet: boolean, home: Record<string, string>): Promise<AgentAuth> {
+  if (!path) return { auth: 'unknown', detail: 'grok not found' }
+  if (keySet) return { auth: 'ok', detail: 'API key', info: [['login', AGENT_TRAITS.grok.key.env]] }
+  const out = (await run([path, 'models'], home))?.out ?? ''
+  const login = /^You are logged in with (.+?)\.?\r?$/m.exec(out)?.[1]
+  if (login) return { auth: 'ok', detail: 'signed in', info: [['login', login]] }
+  return /^You are not authenticated/m.test(out)
+    ? { auth: 'missing', detail: 'not signed in; run `grok login` on this host' }
+    : { auth: 'unknown', detail: out.split('\n').findLast(Boolean) ?? 'grok models failed' }
+}
+
+// github.com only, as the app's login. --json never carries the token (only --show-token would); the jq keeps
+// state, account and where the token lives.
+async function ghAuth(path: string | null, env: Record<string, string>): Promise<AgentAuth> {
+  if (!path) return { auth: 'unknown', detail: 'gh not found' }
+  // It asks GitHub: bounded on its own, so a slow API doesn't hold host.status.
+  const r = await run(
+    [
+      path,
+      'auth',
+      'status',
+      '--active',
+      '--hostname',
+      'github.com',
+      '--json',
+      'hosts',
+      '--jq',
+      '.hosts["github.com"][]? | [.state, .login, .tokenSource] | @tsv',
+    ],
+    env,
+    5000,
+  )
+  if (r && r.code === null) return { auth: 'unknown', detail: 'gh auth status timed out' }
+  if (r?.code !== 0) return { auth: 'unknown', detail: 'gh auth status failed (needs a gh with --json)' } // most likely an old gh
+  const [state, login = '', source = ''] = r.out.includes('\t') ? r.out.split('\n')[0]!.split('\t') : []
+  if (state === 'success')
+    return {
+      auth: 'ok',
+      detail: login,
+      info: [
+        ['account', login],
+        ['credentials', source],
+      ],
+    }
+  return {
+    auth: 'missing',
+    detail: state ? `${login || 'token'}: ${state}` : 'not logged in; run `gh auth login` on this host',
+  }
+}
+const ghLast = ttlCache<Promise<AgentAuth>>(60_000, 1)
+
+// opencode 2.3's `auth list --standalone` takes 5–20 s. Its answer is kept a minute from when it came, per path,
+// version and env (a key set through duckdock is another env); an unknown one is not kept. A plain status waits for a
+// run at most OC_WAIT_MS, then shows the last answer, or "slow"; one run per key at a time. A refresh (a login's check,
+// the Refresh button) runs it again and waits for it whole; only the newest run's answer is kept (one started before a
+// login may end after the check's).
+type AuthReading = { auth: AgentAuth; sample: number }
+const ocDone = ttlCache<AuthReading>(60_000, 100)
+const ocRuns = new Map<string, Promise<AuthReading>>()
+let ocSample = 0
+const OC_WAIT_MS = 3000
+const OC_SLOW: AuthReading = {
+  auth: { auth: 'unknown', detail: 'opencode auth list is slow; it answers on the next status' },
+  sample: 0,
+}
+function ocStatus(key: string, refresh: boolean, ask: () => Promise<AgentAuth>): Promise<AuthReading> {
+  const hit = refresh ? undefined : ocDone.get(key)
+  if (hit) return Promise.resolve(hit)
+  let p = refresh ? undefined : ocRuns.get(key)
+  if (!p) {
+    const sample = ++ocSample
+    const q: Promise<AuthReading> = ask().then((auth) => {
+      const reading = { auth, sample }
+      if (auth.auth !== 'unknown' && ocRuns.get(key) === q) ocDone.set(key, reading)
+      return reading
+    })
+    void q.finally(() => ocRuns.get(key) === q && ocRuns.delete(key))
+    ocRuns.set(key, (p = q))
+  }
+  if (refresh) return p
+  return Promise.race([p, Bun.sleep(OC_WAIT_MS).then(() => ocDone.peek(key) ?? OC_SLOW)])
+}
+
+// A status command, or the tests' one answer (auth-probe.ts).
+const asked = (f: () => Promise<AgentAuth>) => (authProbe.fixed ? Promise.resolve(authProbe.fixed) : f())
+
+const TOOLS: Tool[] = ['git', 'tmux', 'gh', 'codegraph', 'graphify', 'floorplan', ...AGENTS]
+
+// The home-dir override as the agent's chats get it (remote.ts homeOverride), as an env.
+export const homeEnv = (s: HostSettings, a: AgentKind): Record<string, string> =>
+  ((v) => (v ? { [AGENT_TRAITS[a].homeEnv]: v } : {}))(homeOverride(s, a))
+
+// A Claude Code plugin as a tool: its install in the plugins file of the claude home its chats get.
+async function claudePlugin(id: string, s: HostSettings): Promise<ToolStatus | null> {
+  const home = claudeHome(s)
+  const f = join(home, 'plugins', 'installed_plugins.json')
+  try {
+    const i = parse(claudePlugins, JSON.parse(await readFile(f, 'utf8')), f).plugins?.[id]?.[0]
+    return i ? { path: i.installPath, version: i.version ?? null } : null
+  } catch {
+    return null // no file: no plugins
+  }
+}
+
+// Paths only: neither file is read. env: the host env layers over hostd's (secret refs left as they are);
+// a path built from a ${secret:…} value is no path.
+export function configFiles(env: Record<string, string | undefined>): Record<AgentKind, string | undefined> {
+  const home = env.HOME || homedir()
+  const oc = env.OPENCODE_CONFIG_DIR
+    ? join(env.OPENCODE_CONFIG_DIR, 'opencode')
+    : join(env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode', 'opencode')
+  const ok = (p: string) => (usesSecret(p) ? undefined : p)
+  return {
+    claude: undefined,
+    codex: ok(join(env.CODEX_HOME || join(home, '.codex'), 'config.toml')),
+    opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`),
+    antigravity: undefined,
+    grok: ok(join(agentHome('grok', env), 'config.toml')),
+  }
+}
+
+export async function findTools(s: HostSettings, refresh = false): Promise<HostStatus['tools']> {
+  const found = await Promise.all(
+    TOOLS.map(async (name) => {
+      if (name === 'floorplan') return claudePlugin('floorplan@floorplan', s)
+      const path =
+        (isAgent(name) ? s.agents?.[name]?.binary : undefined) ?? which(isAgent(name) ? AGENT_TRAITS[name].exe : name)
+      if (!path) return null
+      const via = viaOf(path)
+      return { path, version: await toolVersion(name, path, refresh), ...(via && { via }) }
+    }),
+  )
+  return Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus['tools']
+}
+
+// An agent's LoginPolicy (its module's loginPolicy), kept a minute per binary and env, as its chats get them; a failed
+// read (a missing secret, an old CLI) is none, asked again next time. Not asked in tests (authProbe).
+const policies = ttlCache<Promise<LoginPolicy | null>>(60_000, 100)
+const POLICY_MS = 10_000
+function policyOf(a: AgentKind, binary: string | undefined, env: () => Record<string, string>, refresh: boolean) {
+  if (!AGENT_TRAITS[a].loginPolicy || !binary || authProbe.fixed) return Promise.resolve(null)
+  const read: ReadLoginPolicy = async (o) => (await (await modules[a]()).loginPolicy?.(o)) ?? null
+  try {
+    const e = env()
+    const key = sha256(JSON.stringify([a, binary, e]))
+    // its own deadline too: a codex that stalls past the abort (SIGTERM ignored) never holds host.status
+    return policies
+      .once(key, refresh, () =>
+        Promise.race([
+          read({ binary, env: e, cwd: homedir(), signal: AbortSignal.timeout(POLICY_MS) }),
+          Bun.sleep(POLICY_MS + 1000).then(() => Promise.reject(new Error(`${a} login policy read timed out`))),
+        ]),
+      )
+      .catch(() => null)
+  } catch {
+    return Promise.resolve(null)
+  }
+}
+
+// An agent's login state (host.status), as its chats would sign in: its binary, its home dir (homeEnv) and its chats'
+// env (env: secrets resolved; a key set there signs it in). read: a reading kept by scope (opencode's).
+type AuthIn = {
+  tool: ToolStatus | null
+  home: Record<string, string>
+  env: () => Record<string, string>
+  shared: Record<string, string> // dock.env as it runs here, secrets not resolved
+}
+type AuthOut = { auth: AgentAuth; read?: { scope: string; sample: number } }
+// Whether an agent's chats have its API key: their env's, a "" there unsets hostd's; a missing secret leaves hostd's.
+function keySet(name: string, env: () => Record<string, string>) {
+  try {
+    return !!(env()[name] ?? process.env[name])
+  } catch {
+    return !!process.env[name]
+  }
+}
+const AUTHS: Record<AgentKind, (o: AuthIn, s: HostSettings, refresh: boolean) => Promise<AuthOut>> = {
+  claude: async ({ tool, home, shared }, s) => {
+    const keySet = 'ANTHROPIC_API_KEY' in envOver({ process: process.env, shared, host: s, agent: 'claude' })
+    return { auth: await asked(() => claudeAuth(tool?.path ?? null, keySet, home)) }
+  },
+  codex: async ({ tool, home, env }) => {
+    let keySet = false // the key codex's chats read, there (a missing secret: none, and its chats fail to start)
+    try {
+      keySet = !!env()[AGENT_TRAITS.codex.key.env]
+    } catch {}
+    return { auth: await asked(() => codexAuth(tool?.path ?? null, keySet, home)) }
+  },
+  opencode: async ({ tool, home, env }, _, refresh) => {
+    let own: Record<string, string> = {}
+    try {
+      own = env() // opencode reads provider keys from it; a missing secret: opencode's own store alone
+    } catch {}
+    const ocHome = { ...home, ...own }
+    const scope = sha256(JSON.stringify([tool?.path, tool?.version, ocHome]))
+    const r = await ocStatus(scope, refresh, () => asked(() => opencodeAuth(tool?.path ?? null, tool?.version, ocHome)))
+    return { auth: r.auth, read: { scope, sample: r.sample } }
+  },
+  antigravity: async ({ tool, home, env }) => {
+    return {
+      auth: await asked(() => antigravityAuth(tool?.path ?? null, keySet(AGENT_TRAITS.antigravity.key.env, env), home)),
+    }
+  },
+  grok: async ({ tool, home, env }) => {
+    return { auth: await asked(() => grokAuth(tool?.path ?? null, keySet(AGENT_TRAITS.grok.key.env, env), home)) }
+  },
+}
+
+// agentEnv: an agent's env as its chats get it, secrets resolved.
+export async function hostStatus(
+  s: HostSettings,
+  env: () => Record<string, string>,
+  agentEnv: (a: AgentKind) => Record<string, string>,
+  shared: Record<string, string>,
+  refresh = false,
+): Promise<HostStatus & { loginReads: Partial<Record<AgentKind, { scope: string; sample: number }>> }> {
+  let ghEnv: Record<string, string> = {}
+  try {
+    ghEnv = env() // GH_TOKEN may be a secret, as for pr.list
+  } catch {}
+  const tools = await findTools(s, refresh)
+  // One gh answer per 60 s: the login poll and every settings load would each wait on GitHub otherwise.
+  let ghP = refresh ? undefined : ghLast.get('gh')
+  if (!ghP) ghLast.set('gh', (ghP = asked(() => ghAuth(tools.gh?.path ?? null, ghEnv))))
+  const policyP = Promise.all(
+    AGENTS.map((a) => policyOf(a, tools[a]?.path, () => ({ ...homeEnv(s, a), ...agentEnv(a) }), refresh)),
+  )
+  const reads = await Promise.all(
+    AGENTS.map((a) => AUTHS[a]({ tool: tools[a], home: homeEnv(s, a), env: () => agentEnv(a), shared }, s, refresh)),
+  )
+  const gh = await ghP
+  // The other agents' checks can outlast a refresh of a kept reading.
+  const current = reads.map((r) => {
+    const { read } = r,
+      cached = read && ocDone.peek(read.scope)
+    return read && cached && cached.sample > read.sample
+      ? { auth: cached.auth, read: { ...read, sample: cached.sample } }
+      : r
+  })
+  const policy = await policyP
+  const agents = Object.fromEntries(
+    AGENTS.map((a, i) => {
+      const x = current[i]!.auth
+      const v = tools[a]?.version
+      const configFile = x.configFile ?? configFiles(envOver({ process: process.env, shared, host: s, agent: a }))[a]
+      return [
+        a,
+        {
+          ...x,
+          info: [...(v ? [['version', v] as [string, string]] : []), ...(x.info ?? [])],
+          ...(configFile && { configFile }),
+          ...(!agentOn(s, a) && { off: true as const }),
+          ...(policy[i] && { policy: policy[i] }),
+        },
+      ]
+    }),
+  ) as HostStatus['agents']
+  return {
+    loginReads: Object.fromEntries(AGENTS.flatMap((a, i) => (current[i]!.read ? [[a, current[i]!.read]] : []))),
+    tools,
+    agents,
+    gh: {
+      ...gh,
+      info: [...(tools.gh?.version ? [['version', tools.gh.version] as [string, string]] : []), ...(gh.info ?? [])],
+    },
+  }
+}
+
+export async function hostInfo(busy: HostInfo['busy']): Promise<HostInfo> {
+  // floorplan is a plugin, no binary: host.status reads its install.
+  const v = await Promise.all(TOOLS.map(async (t) => (t === 'floorplan' ? null : toolVersion(t))))
+  return {
+    version: VERSION,
+    platform: `${process.platform}-${process.arch}`,
+    tools: Object.fromEntries(TOOLS.map((t, i) => [t, v[i] ?? null])) as HostInfo['tools'],
+    pid: process.pid,
+    busy,
+    home: process.env.HOME || homedir(),
+    ...(process.getuid?.() === 0 && { root: true as const }),
+  }
+}

@@ -23,8 +23,9 @@ import type {
 } from '../protocol.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
+import { configFiles } from './host-status.ts'
 import { claudeAs, cleanup, client, servers, temp, until } from './hostd-harness.ts'
-import { configFiles, limits, startServer } from './server.ts'
+import { limits, startServer } from './server.ts'
 
 const saved = { ...limits }
 afterEach(async () => {
