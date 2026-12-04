@@ -12,8 +12,9 @@ import { setLang } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { CODEX_PLAN, REFS_HEAD, type AgentEvent, type BgTask, type SessionEvent } from '../protocol.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
-import { OpenEvent, Deliver, ItemView, Omitted, Opens, PendingBubble } from './chat-rows.tsx'
+import { OpenEvent, Deliver, Omitted, Opens, PendingBubble } from './chat-rows.tsx'
 import { Chat } from './chat.tsx'
+import { ItemView } from './item-body.tsx'
 import { syncLoadout } from './models.tsx'
 
 afterEach(() => setLang('en'))

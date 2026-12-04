@@ -1139,7 +1139,7 @@ button.board-ic .icon {
   line-height: var(--lh-sm);
   color: var(--fg-muted);
 }
-/* Not the user's words, received (chat-rows.tsx From): a strip in its source's colour (--c, set from look.ts
+/* Not the user's words, received (item-body.tsx From): a strip in its source's colour (--c, set from look.ts
    FROM_LOOK), its text folded to 3 lines; one that only reminds or informs a tool row (.recv-line). Sent to another
    chat outlined. */
 .recv {
@@ -1606,7 +1606,7 @@ button.run-line,
 .group-head:hover:not(:disabled) {
   background-image: none;
 }
-/* a run of board posts with one chat (chat-rows.tsx ThreadRow): the group's head, the board's glyph and colour */
+/* a run of board posts with one chat (item-body.tsx ThreadRow): the group's head, the board's glyph and colour */
 /* a title link: a block, as an inline-flex button cuts its text from both sides and draws no … */
 :is(.thread > .group-head, .recv .h) > .link {
   display: block;
@@ -1638,7 +1638,7 @@ button.run-line,
   flex-direction: column;
   gap: var(--sp-2);
 }
-/* a fold of back-to-back steps (chat-rows.tsx GroupRow): a muted head */
+/* a fold of back-to-back steps (chat-group.tsx GroupRow): a muted head */
 .steps-fold > .group-head {
   width: 100%;
   color: var(--fg-muted);

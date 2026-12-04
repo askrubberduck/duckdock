@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { foldCaption, foldHead } from '../client/steps.ts'
 import { foldPreview, type Group } from '../client/transcript.ts'
-import { ItemView, STEP_ICON, ToolRow } from './chat-rows.tsx'
+import { STEP_ICON, ToolRow } from './chat-rows.tsx'
+import { ItemView } from './item-body.tsx'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Stat } from './ui/ui.tsx'
 
