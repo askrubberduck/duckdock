@@ -39,7 +39,6 @@ const byBare =
   }
 // The approval question of duckdock's own dispatcher tools (mcp.ts), in app and TUI alike.
 export const duckdockAsk = byBare({
-  session_start: 'ap.sessionStart',
   factory_enqueue: 'ap.factoryEnqueue',
   ticket_edit: 'ap.ticketEdit',
   kit_save: 'ap.kitSave',

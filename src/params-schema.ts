@@ -774,10 +774,22 @@ export const PARAMS = {
       (e) => z.string(e),
       'a ticket key, like ENG-123',
       (v) => !!v.trim(),
-    ).describe('Ticket key like ENG-123'),
+    )
+      .describe('Ticket key like ENG-123: the subchat reads the ticket itself')
+      .optional(),
     agent,
-    prompt: filled.describe("The new chat's first message: what to do. The chat reads the ticket itself"),
+    model: str.describe("The agent's model id (session_options lists them); its default if unset").optional(),
+    effort: str.optional(),
+    write: bool.describe('It may change files, in a new worktree of its own. Unset: read-only').optional(),
+    workspace: z
+      .enum(['same', 'new'], { error: 'same or new' })
+      .describe('same (default): reads the files in your workspace; new: a fresh worktree')
+      .optional(),
+    prompt: filled.describe("The subchat's first message: all it needs to know, as it does not see this chat"),
   }),
+  'session.tell': P({ ...rid, ...token, ...session, prompt: filled.describe('The message') }),
+  'session.close': P({ ...token, ...session }),
+  'session.options': P(token),
   'session.read': P({ ...token, ...session }),
   'session.review': P({ ...rid, ...token }),
   'session.review_read': P(token),

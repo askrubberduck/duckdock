@@ -36,7 +36,7 @@ export function useRow(k: Key | undefined) {
 export function heldOf(events: SessionEvent[]) {
   const resolved = new Set(events.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
   return events.findLast(
-    (e): e is Extract<SessionEvent, { type: 'message' }> => e.type === 'message' && !resolved.has(e.id),
+    (e): e is Extract<SessionEvent, { type: 'message' }> => e.type === 'message' && !e.auto && !resolved.has(e.id),
   )
 }
 

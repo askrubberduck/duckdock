@@ -4380,6 +4380,18 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on > .lab-tag {
 .unit-in.dis {
   opacity: 0.45;
 }
+.spawn-ctl {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.spawn-agents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
 .days-ctl {
   display: inline-flex;
   gap: var(--sp-2);

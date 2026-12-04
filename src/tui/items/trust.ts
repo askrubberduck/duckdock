@@ -1,3 +1,4 @@
+import { spawnUnder } from '../../client/spawn.ts'
 import { notify } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -15,11 +16,12 @@ import {
 import { type ProjectTrust } from '../hooks/use-trust.ts'
 import { findProject } from '../nav.ts'
 import { type Run, type SetPop, type Item } from './pop.ts'
+import { spawnItems } from './spawn.ts'
 
 // The trust popup's rows: the three modes (trusted and unsafe ask a y first), then approving the exact file; then the
 // project's layout (this copy's own setting, settings.setLocal; default: by git), the picked one ✓ with the layer the
 // layout in effect comes from; with the Labs' artifacts (arts), the Claude Doc copy (enter: as below, on, off) and its
-// folder (the app or the settings file edits it).
+// folder (the app or the settings file edits it). The bounds of its chats' subchats last (spawnItems).
 export function trustItems(
   {
     host,
@@ -104,5 +106,19 @@ export function trustItems(
       run: local({ layout: l }),
     })),
     ...artRows,
+    ...spawnItems(
+      {
+        label: p.name,
+        host,
+        project,
+        own: trustV?.local?.spawn,
+        under: spawnUnder([trustV?.app?.spawn, trustV?.host.spawn, trustV?.repo?.spawn]),
+      },
+      {
+        write: (patch) => call(host, 'settings.setLocal', { project, patch }).then(() => loadTrust(host, project)),
+        run,
+        setPop,
+      },
+    ),
   ]
 }

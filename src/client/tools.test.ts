@@ -55,9 +55,8 @@ test('an MCP tool reads as server - tool (MCP) with its arguments', () => {
 })
 
 test("duckdock's dispatcher asks its own question, under each agent's name for the tool", () => {
-  for (const n of ['mcp__duckdock__session_start', 'duckdock.session_start', 'duckdock_session_start'])
-    expect(duckdockAsk(n)).toBe('ap.sessionStart')
-  expect(duckdockAsk('mcp__duckdock__factory_enqueue')).toBe('ap.factoryEnqueue')
+  for (const n of ['mcp__duckdock__factory_enqueue', 'duckdock.factory_enqueue', 'duckdock_factory_enqueue'])
+    expect(duckdockAsk(n)).toBe('ap.factoryEnqueue')
   expect(duckdockAsk('mcp__duckdock__session_read')).toBeUndefined() // a read: never asked
 })
 

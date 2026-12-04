@@ -154,8 +154,25 @@ const CHAT_TOOLS = [
   {
     name: 'session_start',
     description:
-      "Start work on a ticket of this project, as the app's Start work: its workspace (a new worktree unless one has the ticket's branch) and a new chat of agent there; prompt waits in it as your message, for the human to deliver. Up to 5 chats. Asks the human first.",
+      "Start a subchat of another agent or model on a task of its own. For your own model family use your built-in subagent instead. It sees none of this chat: prompt says all it needs. It only reads unless you set write. Its final answer, an error or its wait for the human comes to you as a message once your turn has ended: do not poll, end your turn. The human's bounds apply: a refusal and session_options name them.",
     args: PARAMS['session.start'].omit(noRid),
+  },
+  {
+    name: 'session_send',
+    description: 'Send one more message to a subchat you started (session: its id). It waits for the end of its turn.',
+    args: PARAMS['session.tell'].omit(noRid),
+  },
+  {
+    name: 'session_stop',
+    description:
+      'Stop a subchat you started and archive it: its turn ends, its place is free. Read its answer first. The human can restore it.',
+    args: PARAMS['session.close'].omit(noToken),
+  },
+  {
+    name: 'session_options',
+    description:
+      'Read the bounds the human set for your subchats: the agents and models you may start, limits and what is used.',
+    args: PARAMS['session.options'].omit(noToken),
   },
   {
     name: 'factory_enqueue',
@@ -322,7 +339,8 @@ export const listed = (
         ? { readOnlyHint: true, openWorldHint: true }
         : { readOnlyHint: false, openWorldHint: true },
     })),
-  // feed_post: ungated, the receiver gets it framed as untrusted; session_start and factory_enqueue: this chat's user
+  // feed_post: ungated, the receiver gets it framed as untrusted; session_start: hostd keeps it in the human's
+  // bounds; factory_enqueue: this chat's user
   // A line's chat: the board alone (hostd lets a reviewer, role or product read it only between its calls).
   ...(reviewer || builder || role || product
     ? CHAT_TOOLS.filter((t) => t.name === 'feed_post' || t.name === 'feed_read')
@@ -677,12 +695,48 @@ export async function main() {
           }
           if (t.name === 'session_start') {
             const a = parse(t.args, raw, '')
-            const s = await rpc('session.start', { token, ticket: a.ticket, agent: a.agent, prompt: a.prompt })
+            const s = await rpc('session.start', { token, ...a })
             return ok({
               content: [
                 {
                   type: 'text',
-                  text: `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : ''}. ${s.queued ? 'Your prompt waits there for the human to deliver' : `Your prompt could not be put there${board ? ': feed_post with @<chat id> sends it' : ''}`}; session_read follows it.`,
+                  text: `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : ''}. ${s.queued ? 'Your prompt waits there for the human to deliver.' : 'Your prompt is on its way.'} Its answer comes to you as a message: end your turn when nothing else is left.`,
+                },
+              ],
+            })
+          }
+          if (t.name === 'session_send') {
+            const r = await rpc('session.tell', { token, ...parse(t.args, raw, '') })
+            return ok({
+              content: [
+                {
+                  type: 'text',
+                  text: r.queued ? 'Your message waits there for the human to deliver.' : 'Your message is on its way.',
+                },
+              ],
+            })
+          }
+          if (t.name === 'session_stop') {
+            await rpc('session.close', { token, ...parse(t.args, raw, '') })
+            return ok({ content: [{ type: 'text', text: 'Stopped and archived.' }] })
+          }
+          if (t.name === 'session_options') {
+            parse(t.args, raw, '')
+            const r = await rpc('session.options', { token })
+            return ok({
+              content: [
+                {
+                  type: 'text',
+                  text: [
+                    r.mode === 'ask'
+                      ? 'Each message to a subchat waits for the human to deliver it.'
+                      : 'Messages go to subchats at once.',
+                    `Write: ${r.write ? 'allowed, in a new worktree' : 'no, subchats only read'}`,
+                    `Subchats: ${r.open} of ${r.max}`,
+                    `Spent: $${r.spentUsd.toFixed(2)}${r.maxUsd === undefined ? '' : ` of $${r.maxUsd}`}`,
+                    `Allowed: ${r.only || 'none'}`,
+                    ...r.agents.map((x) => `- ${x.agent}: ${x.models.join(', ') || 'its default model'}`),
+                  ].join('\n'),
                 },
               ],
             })

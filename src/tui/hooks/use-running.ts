@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 
 import { runningOf, tasksOf, pollTask, type Detail } from '../../client/running.ts'
 import { readScripts, useScriptList } from '../../client/scripts.ts'
-import { state } from '../../client/store.ts'
+import { runningSubs, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { type Chat } from './use-chat.ts'
 import { type Nav } from './use-nav.ts'
@@ -24,7 +24,9 @@ export function useRunning(m: RunningModel) {
   const listed = useScriptList(at?.h.connected ? at.h.name : undefined, w?.id)?.v
   const runNames = (runKey && listed?.filter((s) => s.running)) || []
   // What runs in the open chat: the line above its composer; ↓ (an empty composer) or a click opens /tasks.
-  const runLines = cur ? runningOf(cur.session, evs ?? [], runNames, state.inView.get(cur.key)) : []
+  const runLines = cur
+    ? runningOf(cur.session, evs ?? [], runNames, state.inView.get(cur.key), runningSubs(cur.host, cur.session.id))
+    : []
   const { groups, ended, head } = cur ? tasksOf(cur.session, runLines) : { groups: [], ended: [], head: '' }
   const tp = pop?.k === 'tasks' ? pop : undefined
   // /tasks' rows as ↑↓ walks them: what runs by kind, the ended ones' fold, then those when it is open

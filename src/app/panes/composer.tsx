@@ -7,11 +7,11 @@ import { AGENT_TRAITS, canSteerQueued } from '../../agents.ts'
 import type { Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
 import { mcpName, mcpText } from '../../client/look.ts'
-import { canInterrupt, notifyError, wsLabel, type Key } from '../../client/store.ts'
+import { canInterrupt, notifyError, runningSubs, wsLabel, type Key } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
 import { installable } from '../../install-cmd.ts'
-import { midTurn, type AgentKind, type PermissionMode, type Project } from '../../protocol.ts'
+import { midTurn, type AgentKind, type PermissionMode, type Project, type Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { ToolActs } from '../acts/tools.ts'
 import type { useAttachments } from '../attach.tsx'
@@ -98,6 +98,7 @@ export type ComposerPaneActions = {
   queueAct: ChatActs['queueAct']
   settings: OpenSettings
   mcpLogin: ToolActs['mcpLogin']
+  openSub?: (s: Session) => void // a running subchat, beside the chat
 }
 
 export const agentMissing = (
@@ -304,6 +305,8 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
             connected={cur.host.connected}
             session={cur.session}
             events={events}
+            subs={runningSubs(cur.host, cur.session.id)}
+            openSub={a.openSub}
           />
           <QueueStrip
             items={cur.session.queue ?? []}

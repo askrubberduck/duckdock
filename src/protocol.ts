@@ -354,8 +354,20 @@ export interface Question {
 // that frame. note: the factory message's kind; bad: one that reports a failure; reply: the factory's answer to the
 // chat's factory_ask. remind: the review's reminder of a verdict not given. workspace: the sending chat's. why: what woke
 // this chat, a tag of it, else a reply to its post.
+// A started subchat's news for its parent: its turn ended, failed, or waits on the human's answer. turn: its turn_start's seq, 0: a task
+// it never took.
+export type ChildNews = { turn: number; what: 'done' | 'failed' | 'asks' }
 export type UserOrigin =
-  | { kind: 'chat'; from: SessionId; title: string; workspace: string; task?: true; returned?: true; body: string }
+  | {
+      kind: 'chat'
+      from: SessionId
+      title: string
+      workspace: string
+      task?: true
+      returned?: true
+      auto?: true
+      body: string
+    }
   | { kind: 'board'; post: PostId; author: PostAuthor; why: 'tag' | 'reply'; body: string }
   | {
       kind: 'factory'
@@ -523,7 +535,8 @@ export type AgentEvent =
   // session.start's first task: the chat that started this one (from, its title and workspace name then) wrote it; it
   // waits for the user here (session.deliver) until a message_resolved of its id. The sender's chat logs message_sent,
   // and message_resolved of the same id once resolved. returned: a subchat's answer the human returned to this chat
-  // (session.return), from that subchat.
+  // (session.return), from that subchat. auto: hostd delivers it itself once the chat is settled, no human asked (in
+  // SpawnSettings' bounds): the chat's task or message for its subchat, or the subchat's news for it (returned too).
   | {
       type: 'message'
       id: string
@@ -532,6 +545,7 @@ export type AgentEvent =
       workspace: string
       text: string
       returned?: true
+      auto?: ChildNews | 'task'
     }
   | { type: 'message_sent'; id: string; to: SessionId; toTitle: string; text: string } // text: as the receiver got it (redacted)
   | { type: 'message_resolved'; id: string; delivered: boolean }
@@ -705,6 +719,7 @@ export interface Session {
   // assistant text (redacted as its log), its first ASIDE_REPLY characters, and its seq (session.return's); absent:
   // none yet.
   aside?: true
+  child?: Child // session.start made it: a subchat its parent's agent runs
   reply?: { text: string; seq: number }
   movedFrom?: { host: string; session: SessionId } // copied here by workspace.import; host: the client's name for it
   limit?: UsageLimit
@@ -1279,6 +1294,7 @@ import type {
   GateConfig,
   HostSettings,
   ProjectSettings,
+  SpawnSettings,
 } from './settings-schema.ts'
 export type {
   AskOption,
@@ -1339,8 +1355,9 @@ export const createdKeys = (text: string) =>
 // The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.
 // feed_post counts as one: the human chose an ungated board (2026-11-15); its post reaches another agent only framed as
 // untrusted input. artifact_publish too: it marks a file of the chat's own workspace on its own chat; artifact_threads
-// and artifact_reply read and answer its own chat's threads. session_start,
-// factory_enqueue, review_request and kit_save are not: the chat's user approves each.
+// and artifact_reply read and answer its own chat's threads. The subchat
+// tools (session_start, session_send, session_stop, session_options) count too: the human's bounds (SpawnBounds) gate
+// them, in hostd, and mode ask holds each message for the human's Deliver. factory_enqueue, review_request and kit_save are not: the chat's user approves each.
 export const MCP_READ_TOOLS = [
   'ticket_get',
   'ticket_search',
@@ -1351,6 +1368,10 @@ export const MCP_READ_TOOLS = [
   'channel_invite',
   'channel_leave',
   'session_read',
+  'session_start',
+  'session_send',
+  'session_stop',
+  'session_options',
   'review_read',
   'artifact_publish',
   'artifact_threads',
@@ -1521,6 +1542,55 @@ export const BOARD_DEPTH = 3,
   BOARD_PAGE = 100
 // session.start's cap: chats one caller started that are still there.
 export const MAX_STARTS = 5
+// The bounds of a chat's starts (SpawnSettings), its project's layers folded: each of agents' lists must allow the pick.
+export interface SpawnBounds {
+  mode: 'off' | 'ask' | 'on'
+  agents: AgentConfig[][]
+  write: boolean
+  max: number
+  maxUsd?: number
+}
+const SPAWN_MODES = ['off', 'ask', 'on'] as const
+// own: the human's layers, the lowest first. file: the repo's own, a trust boundary: it only narrows them.
+export function spawnBounds(own: (SpawnSettings | undefined)[], file?: SpawnSettings): SpawnBounds {
+  const o: SpawnSettings = Object.assign({}, ...own)
+  const usd = [o.maxUsd, file?.maxUsd].filter((x) => x !== undefined)
+  return {
+    mode: SPAWN_MODES[Math.min(...[o.mode ?? 'on', file?.mode ?? 'on'].map((m) => SPAWN_MODES.indexOf(m)))]!,
+    agents: [o.agents, file?.agents].filter((x) => !!x?.length) as AgentConfig[][],
+    write: !!o.write && file?.write !== false,
+    max: Math.min(o.max ?? MAX_STARTS, file?.max ?? Infinity),
+    ...(usd.length && { maxUsd: Math.min(...usd) }),
+  }
+}
+const allows = (e: AgentConfig, c: AgentConfig) =>
+  e.agent === c.agent
+  && (e.model === undefined || e.model === c.model)
+  && (e.effort === undefined || e.effort === c.effort)
+  && (e.fast || !c.fast)
+// What a start asking for want runs: want itself, else want with what an allowed entry of its agent sets; null: outside
+// the bounds.
+export function spawnPick(b: SpawnBounds, want: AgentConfig): AgentConfig | null {
+  const fits = (c: AgentConfig) => b.agents.every((l) => l.some((e) => allows(e, c)))
+  const more = b.agents.flat().flatMap((e) => (e.agent === want.agent ? [{ ...e, ...want }] : []))
+  return [want, ...more].find(fits) ?? null
+}
+// A subchat's start in the bounds, as a refusal and session_options say it.
+export const spawnText = (b: SpawnBounds, on: readonly AgentKind[]) =>
+  (b.agents.length
+    ? b.agents[0]!.filter((e) => on.includes(e.agent) && spawnPick(b, e))
+    : on.map((agent) => ({ agent }) as AgentConfig)
+  )
+    .map((e) => [e.agent, e.model, e.effort].filter(Boolean).join(' '))
+    .join(', ')
+// session.start's subchat of a chat (Session.child): it counts against the bounds, and its turns' ends return by themselves.
+export interface Child {
+  costUsd: number
+  model?: string // as its last turn ran it, else as it was asked for
+  from?: number // its last turn's start
+  to?: number // and end, once it ended
+  own?: true // the human wrote to it: its ends return no more by themselves
+}
 export const VIEW_NAME = /^[a-z][a-z0-9-]{0,30}$/
 // A view's last build in a directory; log: its chat's output tail on a failure.
 export interface ViewState {
@@ -3306,16 +3376,28 @@ interface Methods {
   'board.workspaceOff': [ParamsOf['board.workspaceOff'], {}]
   // The human opened the project's board: Project.boardYou drops to none.
   'board.seen': [ParamsOf['board.seen'], {}]
-  // The dispatcher's tools (session_start, session_read, factory_enqueue), token as session.peers', refused to a line's
-  // chat. start: a chat of agent on ticket (a key of the caller's project's tracker) as Start work makes it: in the
-  // workspace whose branch names the ticket (a worktree first; never one of a line chat or an item still on the line),
-  // else a new worktree on the ticket's branch or slug, with the caller's permission; at most MAX_STARTS live per caller.
-  // Nothing is sent: prompt (naming the key, never the ticket's text, untrusted) waits in the new chat as a message
-  // event from the caller, for its user to deliver (framed as the user's task, written by that chat). prompt: at most
-  // MAX_MESSAGE characters. queued false: the chat was made but its prompt could not be put there.
+  // An agent's tools for its subchats, token as session.peers'; a factory chat and a subchat start none (canSubchat).
+  // start: a subchat of agent (any family), in its project's bounds (SpawnBounds), else refused naming them. Read-only
+  // in the caller's workspace unless workspace is new; write: in a new worktree, never with rights above the caller's
+  // (its permission; none from plan mode). ticket: a key of the project's tracker its prompt names, the new worktree on
+  // the ticket's branch or slug. mode on: prompt goes at once as a message event (auto); ask: it waits for the human's
+  // Deliver (queued). tell: one more message to a subchat the caller started, as start's prompt. close: such a subchat archived, which frees its place.
+  // Each turn's end, failure or ask of it returns to the caller by itself once the caller is settled (ChildNews), till
+  // the human writes to it. options: the bounds, the models in them and what is used.
   // read: a chat of the caller's project: its status, its last assistant text, the workspace's diffstat vs its base
   // (null: none could be taken), turns and dollars.
   'session.start': [ParamsOf['session.start'], Session & { queued: boolean }]
+  'session.tell': [ParamsOf['session.tell'], { queued: boolean }]
+  'session.close': [ParamsOf['session.close'], {}]
+  'session.options': [
+    ParamsOf['session.options'],
+    Omit<SpawnBounds, 'agents'> & {
+      agents: { agent: AgentKind; models: string[] }[]
+      only: string // the picks the bounds allow (spawnText)
+      open: number // its subchats not archived
+      spentUsd: number
+    },
+  ]
   'session.read': [
     ParamsOf['session.read'],
     {
@@ -3891,9 +3973,9 @@ export const MAX_MOVE_BYTES = 200 << 20
 export type Method = keyof Methods
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
-// neither approve its own work nor talk to another chat as the user: what these let an agent put in another chat or on
-// the line (session.start's first message, factory.propose, factory.submit) waits for the user's
-// deliver or go (or the owner's auto rule).
+// neither approve its own work nor talk to another chat as the user: what these let an agent put on the line
+// (factory.propose, factory.submit) waits for the user's go (or the owner's auto rule), and what it puts in a subchat
+// (session.start, session.tell) stays in the human's bounds (SpawnBounds).
 export const AGENT_METHODS: readonly Method[] = [
   'mcp.relay',
   'session.peers',
@@ -3903,6 +3985,9 @@ export const AGENT_METHODS: readonly Method[] = [
   'channel.invite',
   'channel.leave',
   'session.start',
+  'session.tell',
+  'session.close',
+  'session.options',
   'session.read',
   'session.review',
   'session.review_read',
@@ -3947,6 +4032,7 @@ export const ONCE: readonly Method[] = [
   'board.say',
   'channel.create',
   'session.start',
+  'session.tell',
   'session.review',
   'workspace.create',
   'workspace.review',

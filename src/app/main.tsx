@@ -888,6 +888,7 @@ function App({ client }: { client: Client }) {
       queueAct,
       settings,
       mcpLogin,
+      openSub: (x) => cur && sub.open(cur.key, key(cur.host.name, x.id)),
     },
   )
   const { editorItems, fileMenu } = fileMenus({ ...workspace, ...git, openEditor })

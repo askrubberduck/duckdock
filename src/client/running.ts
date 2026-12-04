@@ -2,31 +2,36 @@
 // subagents (Agent calls running in the turn, claude's background ones, codex's sub-agents) and its workspace's
 // running run scripts (by title, else id; script: the id). Newest first; scripts last, as hostd gives no start time for them.
 // inView: the calls the transcript shows now (transcript.ts callsInView); a command whose row shows there is not here.
-import { tn, type MsgKey } from '../i18n/index.ts'
+import { t, tn, type MsgKey } from '../i18n/index.ts'
 import { midTurn, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
+import { usd } from './look.ts'
 import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
-import { isAgentTool, taskList } from './store.ts'
+import { isAgentTool, subchatAsks, taskList } from './store.ts'
 
 // text: its name · description; step: an agent's tool uses and what it does now; task: its background task; call: an
 // agent's Agent call
 export interface RunLine {
-  kind: 'bash' | 'agent' | 'script'
+  kind: 'bash' | 'agent' | 'script' | 'sub'
   text: string
   step?: string
   startedAt?: number
   task?: string
   call?: string
   script?: string
+  sub?: Session // a subchat its agent started
 }
 type Kind = RunLine['kind']
 // The kinds in the order the line and the tasks' groups name them.
-const KINDS = ['agent', 'bash', 'script'] as const satisfies Kind[]
-const COUNT = { agent: 'run.agents', bash: 'run.commands', script: 'run.scripts' } as const satisfies Record<
-  Kind,
-  MsgKey
->
+const KINDS = ['sub', 'agent', 'bash', 'script'] as const satisfies Kind[]
+const COUNT = {
+  sub: 'run.subs',
+  agent: 'run.agents',
+  bash: 'run.commands',
+  script: 'run.scripts',
+} as const satisfies Record<Kind, MsgKey>
 // A group's name in the tasks
 export const GROUP = {
+  sub: 'tasks.subs',
   agent: 'tasks.agents',
   bash: 'tasks.commands',
   script: 'tasks.scripts',
@@ -34,17 +39,28 @@ export const GROUP = {
 // The line above the composer: text, the kinds counted with the verb by the last number, plural for two kinds or more
 // ("2 agents · 3 commands running", «1 агент · 1 команда работают»); total, the same as one count (a phone's); since, the oldest start (scripts have none); scripts, only
 // scripts run.
-export function summary(xs: RunLine[]) {
-  const n = { agent: 0, bash: 0, script: 0 }
+export function summary(all: RunLine[]) {
+  const subs = all.flatMap((x) => x.sub ?? []),
+    asks = subs.filter(subchatAsks).length,
+    xs = all.filter((x) => !x.sub)
+  const n = { sub: 0, agent: 0, bash: 0, script: 0 }
   for (const x of xs) n[x.kind]++
   const parts = KINDS.filter((k) => n[k]).map((k) => tn(COUNT[k], n[k])),
     last = n[KINDS.findLast((k) => n[k]) ?? 'agent'],
-    starts = xs.flatMap((x) => (x.startedAt === undefined ? [] : [x.startedAt]))
+    starts = all.flatMap((x) => (x.startedAt === undefined ? [] : [x.startedAt]))
+  const subText = subs.length
+    ? [t('run.waitSubs'), subs.length > asks && tn('run.subsWork', subs.length - asks), asks && tn('run.subsAsk', asks)]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+  const rest = xs.length
+    ? tn('run.running', parts.length > 1 ? Math.max(2, last) : last, { what: parts.join(' · ') })
+    : ''
   return {
-    text: tn('run.running', parts.length > 1 ? Math.max(2, last) : last, { what: parts.join(' · ') }),
-    total: tn('run.running', xs.length, { what: tn('run.tasks', xs.length) }),
+    text: [subText, rest].filter(Boolean).join(' · '),
+    total: xs.length ? tn('run.running', all.length, { what: tn('run.tasks', all.length) }) : subText,
     since: starts.length ? Math.min(...starts) : undefined,
-    scripts: n.script === xs.length,
+    scripts: n.script === all.length,
   }
 }
 
@@ -55,6 +71,7 @@ export function runningOf(
   es: SessionEvent[],
   scripts: { name: string; title?: string }[],
   inView: ReadonlySet<string> = new Set(),
+  subs: Session[] = [], // runningSubs
 ): RunLine[] {
   const tasks = (s.tasks ?? []).filter((x) => x.status === 'running')
   const byCall = new Map(tasks.flatMap((x) => (x.tool ? [[x.tool, x] as const] : [])))
@@ -101,6 +118,19 @@ export function runningOf(
       })
   out.sort((a, b) => b.at - a.at)
   return [
+    ...subs.map((x): RunLine => ({
+      kind: 'sub',
+      sub: x,
+      startedAt: x.child?.from,
+      text: withWho(x.child?.model ?? x.agent, x.title.trim() || x.id),
+      step: [
+        subchatAsks(x) && t('run.subAsks'),
+        t(x.readOnly ? 'sub.readOnly' : 'run.subWrites'),
+        x.child && usd(x.child.costUsd),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    })),
     ...out.map(({ at: _, ...x }) => x),
     ...scripts.map((x): RunLine => ({ kind: 'script', script: x.name, text: x.title ?? x.name })),
   ]
@@ -130,7 +160,7 @@ export function tasksOf(s: Session, lines: RunLine[]) {
     ...lines
       .filter((x) => !x.task)
       .map((line) => ({
-        id: line.call ? `call ${line.call}` : `script ${line.script}`,
+        id: line.sub ? `sub ${line.sub.id}` : line.call ? `call ${line.call}` : `script ${line.script}`,
         kind: line.kind,
         text: line.text,
         line,

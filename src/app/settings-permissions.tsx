@@ -27,6 +27,7 @@ import {
   type RuleRow,
 } from '../client/rules-edit.ts'
 import { readSettings } from '../client/scope.ts'
+import { spawnUnder } from '../client/spawn.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type DockSettings, REVIEW_AGENT_ROUNDS, REVIEW_MS, REVIEW_STOP, RISKS, reviewVerdict } from '../protocol.ts'
@@ -35,6 +36,7 @@ import type { PermissionRule } from '../settings-schema.ts'
 import { gateMenu } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import { AutoField, Err, Loading, Mark, Over, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { SpawnSec } from './settings-spawn.tsx'
 import { isRemote } from './tauri.ts'
 import { Seg } from './ui/menu.tsx'
 
@@ -371,6 +373,16 @@ export function PermissionsPage({
             />,
           )}
         </Sec>
+      )}
+      {hs && (
+        <SpawnSec
+          call={client.call}
+          host={h.name}
+          own={app ? dock?.spawn : hs.spawn}
+          under={spawnUnder([app ? undefined : v?.app?.spawn])}
+          write={write}
+          base={!!app}
+        />
       )}
     </>
   )

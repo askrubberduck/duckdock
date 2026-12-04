@@ -453,6 +453,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     db.setStatus(id, status)
     broadcast('session', must(id))
     if (settled(status) && !limits.has(id)) mods().boardSettled(id)
+    if (status !== 'working') mods().childNews(id)
     if (status === 'error') msgQueue.pause(id)
     // The queue's trigger: every way to idle passes here (a turn's end, a deny, a dismissed plan, a stop); else a limit's end.
     if (status === 'idle') drainSoon(id)
@@ -847,6 +848,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const rev = (was?.task.outputRev ?? 0) + Number(!!was && out !== was.out)
       if (rev) task.outputRev = rev
       ts.set(e.task.id, { task, out })
+      if (task.status !== 'running') mods().bgEnded(id)
       const ended = [...ts.values()].filter((x) => x.task.status !== 'running')
       for (const x of ended.slice(0, Math.max(0, ended.length - KEEP_TASKS))) ts.delete(x.task.id)
       return broadcast('session', must(id))
@@ -854,6 +856,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (e.type === 'background') {
       if (l.bgLive === e.live) return
       l.bgLive = e.live
+      if (!e.live) mods().bgEnded(id)
       return broadcast('session', must(id)) // Session.bg
     }
     if (e.type === 'title') return agentTitle(id, e.title, l.secrets)
@@ -1343,6 +1346,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     for (const x of running) x.task = { ...x.task, status: 'stopped', endedAt: Date.now() }
     if (n && db.has(id)) append(id, { type: 'agent_stopped', reason, tasks: n })
     if ((n || had) && db.has(id)) broadcast('session', must(id)) // its tasks stopped, Session.bg and .mcp gone
+    if (n) mods().bgEnded(id)
     await (await p.catch(() => null))?.stop()
   }
 
@@ -2099,6 +2103,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         if (p.rid) cx.done(p.rid, {})
       })()
       fromQueue?.handed()
+      if (human(said)) mods().holdNews(s.id, false)
       if (!told && human(said)) reviewAgain(s.id, l) // the human's own words start the reviewer again
       if (human(said) && must(s.id).title === s.workspace.name && !db.renamed(s.id)) {
         if (AGENT_TRAITS[s.agent].autoTitle) {
@@ -2172,6 +2177,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       stopShells(p.session)
       const l = lives.get(p.session)
       msgQueue.pause(p.session) // first: the idle it brings drains nothing
+      mods().holdNews(p.session, true)
       if (l) dismissProposal(p.session, l)
       if (l && deadOf(l).length) await deadReply(p.session, l) // declined: their turn ends
       // the live ones: those the adapter's interrupt drops (its ask_closed) are the human's declines; one it keeps (a

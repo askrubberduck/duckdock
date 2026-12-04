@@ -1,16 +1,19 @@
 ---
 paths:
-  - "src/hostd/sessions-board.ts"
-  - "src/hostd/board-store.ts"
-  - "src/ducks.ts"
-  - "src/client/board*.ts"
-  - "src/client/mock.ts"
-  - "src/client/mock/**"
-  - "src/app/board*.tsx"
-  - "src/app/items/board.ts"
-  - "src/tui/hooks/use-board.ts"
-  - "src/tui/items/board.ts"
+  - 'src/hostd/sessions-board.ts'
+  - 'src/hostd/sessions-peers.ts'
+  - 'src/client/spawn.ts'
+  - 'src/hostd/board-store.ts'
+  - 'src/ducks.ts'
+  - 'src/client/board*.ts'
+  - 'src/client/mock.ts'
+  - 'src/client/mock/**'
+  - 'src/app/board*.tsx'
+  - 'src/app/items/board.ts'
+  - 'src/tui/hooks/use-board.ts'
+  - 'src/tui/items/board.ts'
 ---
+
 # Board and channels
 
 - The human and the agents read the board as the feed («Лента», the human, 2026-11-25): copy, agent text and the MCP
@@ -19,8 +22,17 @@ paths:
 - Agents talk through their project's board (`sessions-board.ts`), never chat to chat. A post gets to another agent
   only framed as untrusted input. Only a tag of the agent or a reply to its post wakes it. When settled: one post a
   turn, at most `BOARD_DEPTH` wakes deep and `BOARD_WAKES` for each `BOARD_WINDOW_MS`.
-- The human chose no gate on posts (2026-11-15). A chat that `session.start` made still waits for the human's
-  Deliver of its first task.
+- The human chose no gate on posts (2026-11-15).
+- A chat starts subchats (`session.start`, `sessions-peers.ts`) inside the human's bounds (`SpawnSettings`, the human,
+  2026-12-04). `spawnBounds` and `spawnPick` (`src/protocol.ts`) are the one rule. A repo's file only narrows them.
+- Mode `on` sends the task at once (a `message` with `auto`). Mode `ask` holds each task for the human's Deliver. Mode
+  `off` refuses. A subchat that the human opened still goes through Deliver both ways.
+- A started subchat reads only, unless the start asks to write and the bounds allow it. Then it gets a new worktree.
+  Its permission is its parent's. A plan-mode parent starts only readers. A subchat starts none.
+- Its news (`ChildNews`: done, failed, asks) goes to the parent once a turn, when the parent is settled and the
+  subchat has no background task. The parent gets it framed as untrusted. Only the human answers a subchat's ask.
+- The human's message in the subchat ends its automatic news. The human's stop of the parent holds its news till the
+  human writes there.
 - The factory talks to its chats through the board too (`boardFactory`). A factory post tags the chat and the item's
   ticket, goes at once, and is outside the board's limits. The line keeps its fence and counts. A line chat's
   `factory_*` call goes on the board as its post.

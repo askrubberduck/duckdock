@@ -13,12 +13,14 @@ import {
   type HostRules,
   type RuleDraft,
 } from '../../client/rules-edit.ts'
+import { spawnUnder } from '../../client/spawn.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { GateConfig } from '../../protocol.ts'
 import { ruleText, type RuleDecision } from '../../rules.ts'
 import type { PermissionRule } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
 import { gatePick, type Cell, type Item, type Run, type SetPop } from './pop.ts'
+import { spawnItems } from './spawn.ts'
 
 type PermissionsModel = {
   hosts: { name: string; connected: boolean }[]
@@ -31,6 +33,7 @@ export type PermissionsActions = {
   review: (host: string, c: GateConfig | false | null) => Promise<unknown> // the reviewer (false: off, null: none here)
   codexServer: (host: string, on: boolean) => Promise<unknown> // one codex app-server for the host's chats
   agentRounds: (host: string, n: number | null) => Promise<unknown> // the review rounds a chat's agent may start (null: none here)
+  write: (host: string, patch: object) => Promise<unknown> // a patch of the layer's settings
   say: (s: string) => void
   clock: () => number
   run: Run
@@ -111,7 +114,7 @@ export function editRule(
 // a host shows its own over them, e on one of theirs makes the host's in its place, d gives theirs back.
 export function permissionItems(
   { hosts, rules, all }: PermissionsModel,
-  { save, review, codexServer, agentRounds, say, clock, run, setPop }: PermissionsActions,
+  { save, review, codexServer, agentRounds, write, say, clock, run, setPop }: PermissionsActions,
 ): Item[] {
   const layers = [...(all ? [{ name: '', connected: true }] : []), ...hosts]
   return layers.flatMap((h): Item[] => {
@@ -301,6 +304,15 @@ export function permissionItems(
           ],
         ],
       },
+      ...spawnItems(
+        {
+          label,
+          host: h.name || hosts.find((x) => x.connected)?.name,
+          own: hr.spawn,
+          under: spawnUnder([hr.appSpawn]),
+        },
+        { write: (patch) => write(h.name, patch), run, setPop },
+      ),
     ]
   })
 }

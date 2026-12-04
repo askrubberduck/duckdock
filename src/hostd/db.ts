@@ -11,6 +11,7 @@ import type {
   AgentEvent,
   AgentKind,
   ChatKind,
+  Child,
   ContextUsage,
   FactoryHalt,
   FactoryWhy,
@@ -299,7 +300,7 @@ export function openDb(home: string) {
   `
   const toSession = (r: SessionJoinRow): Session => {
     const o: SessionOpts = JSON.parse(r.opts ?? '{}'),
-      pending = waitingIn(r.id).length
+      pending = waitingIn(r.id).filter((m) => !m.auto).length
     return {
       id: r.id,
       agent: r.agent,
@@ -341,6 +342,7 @@ export function openDb(home: string) {
       ...(o.parent && { parent: o.parent }),
       ...(o.readOnly && { readOnly: true }),
       ...(o.aside && { aside: true }),
+      ...(o.parent && o.startedBy === o.parent && !r.chat_archived_at && { child: childOf(r.id, o.model) }),
       ...(r.context && { context: JSON.parse(r.context) }),
       ...(r.todos && { todos: JSON.parse(r.todos) }),
       ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
@@ -361,6 +363,35 @@ export function openDb(home: string) {
         .all(id)
         .map(toEvent),
     )
+
+  const ownLast = (id: SessionId, type: 'turn_start' | 'turn_end') =>
+    one(
+      db
+        .query<EventRow, Bind>('SELECT * FROM events WHERE session_id = ? AND type = ? ORDER BY seq DESC LIMIT 1')
+        .get(id, type),
+      toEvent,
+    )
+  // Whether the human wrote to the chat themselves: a user event that is no relay and of no origin (approval-review.ts human).
+  const humanWrote = (id: SessionId) =>
+    db
+      .query(
+        "SELECT 1 FROM events WHERE session_id = ? AND type = 'user' AND json_extract(payload, '$.origin') IS NULL AND json_extract(payload, '$.relay') IS NULL LIMIT 1",
+      )
+      .get(id) !== null
+  const costOf = (id: SessionId) =>
+    db.query<{ c: number }, Bind>(`SELECT events_cost + (${COST}) AS c FROM sessions s WHERE id = ?`).get(id)?.c ?? 0
+  const childOf = (id: SessionId, asked?: string): Child => {
+    const start = ownLast(id, 'turn_start'),
+      end = ownLast(id, 'turn_end'),
+      model = (end?.type === 'turn_end' && end.model) || asked
+    return {
+      costUsd: costOf(id),
+      ...(model && { model }),
+      ...(start && { from: start.ts }),
+      ...(start && end && end.seq > start.seq && { to: end.ts }),
+      ...(humanWrote(id) && { own: true as const }),
+    }
+  }
 
   // A chat's next seq: past its events and past events_floor, the last seq a prune dropped (dropIdle): no seq goes back.
   const append = db.transaction((session: SessionId, e: AgentEvent): SessionEvent => {
@@ -387,6 +418,13 @@ export function openDb(home: string) {
     },
     list: () => db.query<SessionJoinRow, Bind>(`${sessionSql} ORDER BY s.created_at`).all().map(toSession),
     waiting: waitingIn,
+    humanWrote,
+    // Every message event a chat got, a rewound one too.
+    messages: (id: SessionId) =>
+      db
+        .query<EventRow, Bind>("SELECT * FROM events WHERE session_id = ? AND type = 'message' ORDER BY seq")
+        .all(id)
+        .map((r) => toEvent(r) as Extract<SessionEvent, { type: 'message' }>),
     insert(
       s: Omit<Session, 'lastSeq' | 'replySeq' | 'workspace' | 'kind'>,
       workspaceId: WorkspaceId,

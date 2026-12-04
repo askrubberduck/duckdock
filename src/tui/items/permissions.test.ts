@@ -18,6 +18,7 @@ function rows() {
     review: async (_h, c) => void reviewed.push(c),
     codexServer: async (_h, on) => void reviewed.push(on),
     agentRounds: async (_h, n) => void reviewed.push(n),
+    write: async (_h, p) => void reviewed.push(p),
     say: (s) => void said.push(s),
     clock: () => 0,
     run: (p) => p,
@@ -44,14 +45,17 @@ function rows() {
 }
 const text = (lines?: unknown[][]) => (lines ?? []).map((l) => l.map((c) => (c as [string])[0]).join('')).join('\n')
 
+// the bounds of a chat's subchats, a key a row
+const spawn = Array.from({ length: 5 }, () => expect.stringContaining('(enter)'))
 test("/permissions: a host's rules, its repo's ignored allow, an off-line host; t tests a command", async () => {
   const { items: every, said, pops } = rows(),
-    items = every.slice(4)
+    items = every.slice(9)
   expect(every.map((x) => text(x.lines))).toEqual([
     'All hosts  1 rule · no reviewer',
     expect.stringContaining('rm …'),
     expect.stringContaining('(m)'),
     expect.stringContaining('(n)'),
+    ...spawn,
     'local  1 own rule · the rest as on all hosts',
     expect.stringMatching(/rm … {2}all hosts$/),
     expect.stringMatching(/git push … {2}Пушит человек$/),
@@ -60,6 +64,7 @@ test("/permissions: a host's rules, its repo's ignored allow, an off-line host; 
     expect.stringContaining('(m)'),
     expect.stringContaining('(o)'),
     expect.stringContaining('(n)'),
+    ...spawn,
     expect.stringContaining('gpu'),
   ])
   // dock.json not safe to write: its row says why, with no key
@@ -72,7 +77,7 @@ test("/permissions: a host's rules, its repo's ignored allow, an off-line host; 
 
 test('/permissions: a adds a rule through its answer, command and why; d deletes one after y', async () => {
   const { items: every, saved, pops } = rows(),
-    items = every.slice(4)
+    items = every.slice(9)
   items[0]!.keys!.a!()
   ;(pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts['1']!() // allow
   await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('bun run test|check')
@@ -87,7 +92,7 @@ test('/permissions: a adds a rule through its answer, command and why; d deletes
 
 test("/permissions: e edits a rule's examples; a failed one is said and its prompt opens again", async () => {
   const { items: every, saved, said, pops } = rows(),
-    items = every.slice(4)
+    items = every.slice(9)
   const save = (v: string) => (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save(v)
   items[2]!.keys!.e!()
   ;(pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts['3']!() // deny
@@ -117,7 +122,7 @@ test("/permissions: e edits a rule's examples; a failed one is said and its prom
 
 test("/permissions: m picks the host's reviewer as a factory gate's model, Off writing false; all hosts' Off none", async () => {
   const { items: every, pops, reviewed } = rows(),
-    items = every.slice(4)
+    items = every.slice(9)
   items.find((x) => text(x.lines).includes('(m)'))!.keys!.m!()
   const pick = (pops.at(-1) as Extract<Pop, { k: 'menu' }>).pick!
   expect(pick.agents).toEqual(['claude'])

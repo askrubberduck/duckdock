@@ -816,10 +816,10 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
     )
   }
   const head = msgHead(e)
-  if (i.end)
+  if (i.end || e.auto)
     return (
       <LinkRow
-        text={`${head} · ${said}`}
+        text={e.auto && !i.end ? head : `${head} · ${said}`}
         open={link?.(e.from).open}
       />
     )

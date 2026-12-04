@@ -1645,9 +1645,15 @@ export async function startServer(
       sessions.start(
         p,
         (key) => trackers.call({ token: p.token, op: 'get', args: { key } }) as Promise<TicketView | null>,
-        line!.busy,
         checkModel,
       ),
+    'session.tell': sessions.tell,
+    'session.close': async (p, s) => {
+      await handlers['session.archive']({ session: sessions.closable(p) }, s)
+      return {}
+    },
+    'session.options': (p) =>
+      sessions.options(p, async (agent, project) => (await agentModels({ agent, project })).models.map((m) => m.id)),
     'session.read': sessions.read,
     'session.review': async (p) => {
       const id = sessions.chatCaller(p.token),
