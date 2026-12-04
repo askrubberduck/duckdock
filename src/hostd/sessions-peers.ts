@@ -8,6 +8,8 @@ import {
   settled,
   spawnPick,
   spawnText,
+  configText,
+  taskPick,
   type AgentConfig,
   type AgentKind,
   type ChildNews,
@@ -38,6 +40,7 @@ export const attr = (s: string) =>
 // was started in. returned: a subchat's answer the human returned here (session.return). news: a started subchat's, which
 // hostd delivers itself.
 type Why = 'task' | 'auto-task' | 'returned' | { child: SessionId; what: ChildNews['what'] }
+const NO_GIT = "this chat's project is not a git repo: its subchats only read, in the same workspace"
 const BG_GRACE_MS = 3000
 const NEWS = {
   done: 'finished its turn',
@@ -294,12 +297,36 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     if (b.mode === 'off') throw new HostError('refused', "the human's settings let no chat start a subchat")
     return b
   }
+  // Why a chat's subchat may not write.
+  const noWrite = (b: SpawnBounds, from: Session) =>
+    !b.write
+      ? "the human's settings let a subchat only read"
+      : from.readOnly
+        ? 'this chat only reads: so do its subchats'
+        : from.plan
+          ? 'this chat is in plan mode: its subchats only read'
+          : db.project(from.workspace.projectId)?.git
+            ? ''
+            : NO_GIT
   const inBudget = (b: SpawnBounds, id: SessionId) => {
     if (b.maxUsd !== undefined && spent(id) >= b.maxUsd)
       throw new HostError(
         'refused',
         `this chat and its subchats have spent their $${b.maxUsd}; the human sets the limit`,
       )
+  }
+  // Whom a task may not pick, and who asks for it: agents signed out or of which a live chat waits out a usage limit, and the chat's
+  // own model as its last turn ran it.
+  // ponytail: the host's logins, not a project's own key; and by agent, not by account: a second account of a limited agent is skipped too till the reset.
+  const runsOf = (from: Session, gone: AgentKind[]) => {
+    const ran = db.lastEvent(from.id, 'turn_end')?.model ?? from.model
+    const out = new Set([
+      ...gone,
+      ...db
+        .list()
+        .flatMap((s) => (!shelved(s) && (db.sessionOpts(s.id).limit?.resetAt ?? 0) > Date.now() ? [s.agent] : [])),
+    ])
+    return { out, author: { agent: from.agent, ...(ran && { model: ran }) } }
   }
   const agentsOn = () => AGENTS.filter(settings.agentOn)
   // A subchat the caller started: no other chat's.
@@ -409,29 +436,47 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         }))
     },
     // session.start (protocol.ts): view reads the ticket as the caller's ticket_get would (trackers.ts call).
-    async start(p: Params<'session.start'>, view: (key: string) => Promise<TicketView | null>, check?: Check) {
+    async start(
+      p: Params<'session.start'>,
+      view: (key: string) => Promise<TicketView | null>,
+      signedOut: () => Promise<AgentKind[]>,
+      check?: Check,
+    ) {
+      if (!p.agent && (p.model !== undefined || p.effort !== undefined))
+        throw new HostError('refused', 'model and effort go with an agent: a task picks its own')
+      // asked first: what follows is checked in one tick, on the rights and the bounds as they are then
+      const gone = p.task !== undefined && !p.agent && settings.tasksOn() ? await signedOut() : []
       const from = must(chatCaller(p.token))
       if (p.prompt.length > MAX_MESSAGE)
         throw new Error(`prompt too long (${p.prompt.length} characters, at most ${MAX_MESSAGE})`)
       const b = boundsOf(from),
         on = agentsOn()
-      const pick = spawnPick(b, {
-        agent: p.agent,
-        ...(p.model !== undefined && { model: p.model }),
-        ...(p.effort !== undefined && { effort: p.effort }),
-      })
-      if (!pick || !on.includes(p.agent))
-        throw new HostError('refused', `not one the human lets chats start: ${spawnText(b, on) || 'none'}`)
-      if (p.write && !b.write) throw new HostError('refused', "the human's settings let a subchat only read")
-      if (p.write && from.readOnly) throw new HostError('refused', 'this chat only reads: so do its subchats')
-      if (p.write && from.plan) throw new HostError('refused', 'this chat is in plan mode: its subchats only read')
-      if (p.write && p.workspace === 'same')
-        throw new HostError('refused', 'a subchat that writes gets a new workspace')
-      if ((p.write || p.workspace === 'new') && !db.project(from.workspace.projectId)?.git)
+      const rows = settings.tasksOf(from.workspace.projectId)
+      const row = p.task !== undefined && rows && Object.hasOwn(rows, p.task) ? rows[p.task] : undefined
+      if (p.task !== undefined && !row)
         throw new HostError(
           'refused',
-          "this chat's project is not a git repo: its subchats only read, in the same workspace",
+          rows ? `no task ${p.task}: ${Object.keys(rows).join(', ')}` : 'tasks are off in Labs',
         )
+      if (!p.agent && !row) throw new HostError('refused', 'session.start needs an agent or a task')
+      // a named agent goes over the matrix, never over the bounds
+      const by = !p.agent && row ? taskPick(row, { bounds: b, on, ...runsOf(from, gone) }) : undefined
+      if (by && 'why' in by) throw new HostError('refused', `task ${p.task}: ${by.why}`)
+      const pick =
+        by?.pick
+        ?? spawnPick(b, {
+          agent: p.agent!,
+          ...(p.model !== undefined && { model: p.model }),
+          ...(p.effort !== undefined && { effort: p.effort }),
+        })
+      const write = p.write ?? !!row?.write
+      if (!pick || !on.includes(pick.agent))
+        throw new HostError('refused', `not one the human lets chats start: ${spawnText(b, on) || 'none'}`)
+      const no = write && noWrite(b, from)
+      if (no) throw new HostError('refused', no)
+      if (write && p.workspace === 'same') throw new HostError('refused', 'a subchat that writes gets a new workspace')
+      if ((write || p.workspace === 'new') && !db.project(from.workspace.projectId)?.git)
+        throw new HostError('refused', NO_GIT)
       inBudget(b, from.id)
       // Live ones and those still being made: checked and counted in one tick, so calls in parallel never pass the cap
       // together.
@@ -440,7 +485,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         throw new HostError('refused', `this chat has ${b.max} subchats already: session_stop one that is done`)
       starting.set(from.id, n + 1)
       try {
-        return await startNow(p, from, b, pick, view, check)
+        return await startNow({ ...p, write }, from, b, pick, view, check)
       } finally {
         const left = starting.get(from.id)! - 1
         if (left) starting.set(from.id, left)
@@ -476,10 +521,14 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     async options(
       p: Params<'session.options'>,
       models: (agent: AgentKind, project: ProjectId) => Promise<string[]>,
+      signedOut: () => Promise<AgentKind[]>,
     ): Promise<Result<'session.options'>> {
+      const gone = settings.tasksOn() ? await signedOut() : []
       const from = must(chatCaller(p.token))
       const { agents: _, ...b } = boundsOf(from),
         full = settings.spawnOf(from.workspace.projectId),
+        rows = settings.tasksOf(from.workspace.projectId),
+        runs = runsOf(from, gone),
         on = agentsOn()
       const agents = await Promise.all(
         on.map(async (agent) => ({
@@ -491,6 +540,16 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         ...b,
         agents: agents.filter((a) => spawnPick(full, { agent: a.agent })),
         only: spawnText(full, on),
+        tasks: Object.entries(rows ?? {}).map(([name, row]) => {
+          const r = taskPick(row, { bounds: full, on, ...runs })
+          const no = row.write && noWrite(full, from)
+          return {
+            name,
+            ...(row.when && { when: row.when }),
+            runs: no ? `nothing that writes: ${no}` : 'pick' in r ? configText(r.pick) : `nothing: ${r.why}`,
+            write: !!row.write,
+          }
+        }),
         open: childrenOf(from.id).filter((s) => !shelved(s)).length,
         spentUsd: spent(from.id),
       }

@@ -25,6 +25,11 @@ paths:
 - The human chose no gate on posts (2026-11-15).
 - A chat starts subchats (`session.start`, `sessions-peers.ts`) inside the human's bounds (`SpawnSettings`, the human,
   2026-12-04). `spawnBounds` and `spawnPick` (`src/protocol.ts`) are the one rule. A repo's file only narrows them.
+- The task matrix (Labs `tasks`) picks the agent of `session.start`'s `task`. `taskPick` (`protocol.ts`) is its one
+  owner. Its rows are `tasks` in `settings-schema.ts`, each key over the layers under it, `TASK_PRESETS` the lowest.
+  A preset names no model. A named agent goes over the matrix, never over the bounds. With the lab off, hostd refuses
+  a task.
+- `anthropicRun` (`protocol.ts`) tells the model family, for the matrix and for a review.
 - Mode `on` sends the task at once (a `message` with `auto`). Mode `ask` holds each task for the human's Deliver. Mode
   `off` refuses. A subchat that the human opened still goes through Deliver both ways.
 - A started subchat reads only, unless the start asks to write and the bounds allow it. Then it gets a new worktree.

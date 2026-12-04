@@ -28,15 +28,17 @@ import {
 } from '../client/rules-edit.ts'
 import { readSettings } from '../client/scope.ts'
 import { spawnUnder } from '../client/spawn.ts'
+import { tasksUnder } from '../client/tasks.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type DockSettings, REVIEW_AGENT_ROUNDS, REVIEW_MS, REVIEW_STOP, RISKS, reviewVerdict } from '../protocol.ts'
 import { ruleText } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
-import { gateMenu } from './models.tsx'
+import { gateMenu, lab } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import { AutoField, Err, Loading, Mark, Over, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { SpawnSec } from './settings-spawn.tsx'
+import { TasksSec } from './settings-tasks.tsx'
 import { isRemote } from './tauri.ts'
 import { Seg } from './ui/menu.tsx'
 
@@ -382,6 +384,15 @@ export function PermissionsPage({
           under={spawnUnder([app ? undefined : v?.app?.spawn])}
           write={write}
           base={!!app}
+        />
+      )}
+      {hs && !app && lab('tasks') && (
+        <TasksSec
+          call={client.call}
+          host={h.name}
+          own={hs.tasks}
+          under={tasksUnder([v?.app?.tasks])}
+          write={write}
         />
       )}
     </>

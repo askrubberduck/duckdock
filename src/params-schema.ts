@@ -651,7 +651,7 @@ export const PARAMS = {
   'settings.get': P({ project: projectId.optional() }),
   'settings.setHost': P({ patch: z.unknown() }),
   'settings.dock': P({ dock: dockSettings }),
-  'settings.labs': P({ board: bool, artifacts: bool }),
+  'settings.labs': P({ board: bool, artifacts: bool, tasks: bool }),
   'settings.setLocal': P({ ...project, patch: z.unknown() }),
   'settings.trust': P({ ...project, hash: str }),
   'settings.untrust': P(project),
@@ -777,10 +777,13 @@ export const PARAMS = {
     )
       .describe('Ticket key like ENG-123: the subchat reads the ticket itself')
       .optional(),
-    agent,
+    agent: agent.describe('The agent; or set task').optional(),
+    task: str.describe('A task of session_options: duckdock picks the agent and model').optional(),
     model: str.describe("The agent's model id (session_options lists them); its default if unset").optional(),
     effort: str.optional(),
-    write: bool.describe('It may change files, in a new worktree of its own. Unset: read-only').optional(),
+    write: bool
+      .describe('It may change files, in a new worktree of its own. Unset: as its task says, else read-only')
+      .optional(),
     workspace: z
       .enum(['same', 'new'], { error: 'same or new' })
       .describe('same (default): reads the files in your workspace; new: a fresh worktree')

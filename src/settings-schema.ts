@@ -202,6 +202,23 @@ const spawn = table({
   maxUsd: limitUsd,
 })
 export type SpawnSettings = z.infer<typeof spawn>
+// A task of the matrix (Labs): session.start's task picks its subchat by it (protocol.ts taskPick). when: when an agent
+// takes it. models: in order (unset or empty: every agent that is on). other: only of another family than the
+// chat's. write: its subchat writes, if the bounds let it. Each key over the lower layers', TASK_PRESETS the lowest.
+const taskRow = table({
+  when: str,
+  models: z.array(agentConfig, { error: 'a list of { agent, model, effort, fast }' }),
+  other: bool,
+  write: bool,
+})
+export type TaskRow = z.infer<typeof taskRow>
+const tasks = z.record(
+  rule<string>(': a task is named in lower case letters, digits and -, 1 to 31 of them', (k) =>
+    VIEW_NAME.test(k as string),
+  ),
+  taskRow,
+  TABLE,
+)
 const gateModel = z.union([z.literal(false), gateConfig])
 // Every host's (dock.json) and each host's own over it (protocol.ts permissionsOf): the rules, and review.model, the gate model that answers an auto chat's asks (protocol.ts reviewVerdict);
 // none or false: auto chats ask the human (a host's false: over every host's model). Never a repo's: its file would pick who allows its own agent's calls.
@@ -505,6 +522,7 @@ export const hostSettings = table({
   // How this host answers its agents' approval requests (rules.ts); a project's own rules add to them.
   permissions: hostPermissions,
   spawn, // over every host's, key by key
+  tasks,
   // the TypeSafe the factory's typesafe gates call (GateConfig); default TYPESAFE_MODEL, TYPESAFE_URL
   typesafe: table({
     model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),
@@ -647,6 +665,7 @@ export const projectSettings = table({
   // builder's worktree. brief: who the role is and what it answers for. Gated as factory is.
   roles,
   permissions, // rules over the host's: a repo's file may only ask or deny
+  tasks, // over the host's
   spawn, // over the host's, key by key; a repo's file only narrows it (spawnBounds)
   // Views (view.run, view.open), by name (VIEW_NAME). Gated as factory is.
   views: z.record(
@@ -703,6 +722,7 @@ export const dockSettings = table({
   retentionDays, // every host's, under each host's own (hostd/settings.ts retentionDays)
   permissions: dockPermissions, // every host's, under each host's own (protocol.ts permissionsOf)
   spawn, // every host's, under each host's own
+  tasks,
   factory: factorySettings.omit({ on: true, wip: true }),
   roles,
   branchPrefix,

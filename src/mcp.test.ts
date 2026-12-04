@@ -725,7 +725,7 @@ test("artifact_publish marks a file of the chat's workspace; workspace.artifacts
   sh(`git reset -q --hard ${head} && rm -r docs page.html notes.txt out.md`)
   expect(await list()).toEqual([])
   // the Labs' artifacts off (their default): hostd refuses a publish
-  await c.call('settings.labs', { board: true, artifacts: false })
+  await c.call('settings.labs', { board: true, artifacts: false, tasks: false })
   expect(me.mcp.env.DUCKDOCK_MCP_ARTIFACTS).toBe('1') // started with the lab on
   const off = await chat('art-off', 'calm', 'Off') // a chat started with it off: hostd gives no artifact_publish
   expect(off.mcp.env.DUCKDOCK_MCP_ARTIFACTS).toBeUndefined()
@@ -735,7 +735,7 @@ test("artifact_publish marks a file of the chat's workspace; workspace.artifacts
   await expect(c.call('artifact.publish', { token: me.mcp.env.DUCKDOCK_MCP_TOKEN, path: 'x.md' })).rejects.toThrow(
     'artifacts are off: turn them on in Labs',
   )
-  await c.call('settings.labs', { board: true, artifacts: true })
+  await c.call('settings.labs', { board: true, artifacts: true, tasks: false })
 })
 
 // The project's Claude Doc copy (artifactCopy, artifactDir; artifacts.html settings): on by default, the agent's
@@ -824,12 +824,12 @@ test("a thread: the human's note reaches the chat, the agent answers and resolve
     expect(await c.call<ArtifactThread[]>('artifact.threads', { id: me.ws.id, path: 'docs/prices.md' })).toEqual([
       again,
     ])
-    await c.call('settings.labs', { board: true, artifacts: false })
+    await c.call('settings.labs', { board: true, artifacts: false, tasks: false })
     await expect(
       c.call('artifact.comment', { id: me.ws.id, path: 'docs/prices.md', session: me.id, text: 'x' }),
     ).rejects.toThrow('artifacts are off: turn them on in Labs')
   } finally {
-    await c.call('settings.labs', { board: true, artifacts: true })
+    await c.call('settings.labs', { board: true, artifacts: true, tasks: false })
     Bun.spawnSync(['rm', '-r', 'docs'], { cwd: dir })
   }
 })

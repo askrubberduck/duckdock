@@ -154,7 +154,7 @@ const CHAT_TOOLS = [
   {
     name: 'session_start',
     description:
-      "Start a subchat of another agent or model on a task of its own. For your own model family use your built-in subagent instead. It sees none of this chat: prompt says all it needs. It only reads unless you set write. Its final answer, an error or its wait for the human comes to you as a message once your turn has ended: do not poll, end your turn. The human's bounds apply: a refusal and session_options name them.",
+      "Start a subchat of another agent or model on a task of its own. For your own model family use your built-in subagent instead. It sees none of this chat: prompt says all it needs. It only reads unless you set write or its task writes. Its final answer, an error or its wait for the human comes to you as a message once your turn has ended: do not poll, end your turn. The human's bounds apply: a refusal and session_options name them. Name the agent, or a task of session_options and let duckdock pick.",
     args: PARAMS['session.start'].omit(noRid),
   },
   {
@@ -736,6 +736,8 @@ export async function main() {
                     `Spent: $${r.spentUsd.toFixed(2)}${r.maxUsd === undefined ? '' : ` of $${r.maxUsd}`}`,
                     `Allowed: ${r.only || 'none'}`,
                     ...r.agents.map((x) => `- ${x.agent}: ${x.models.join(', ') || 'its default model'}`),
+                    ...(r.tasks.length ? ['Tasks (when to take them; what runs now):'] : []),
+                    ...r.tasks.map((x) => `- ${x.name}${x.write ? ' (writes)' : ''}: ${x.when ?? ''} [${x.runs}]`),
                   ].join('\n'),
                 },
               ],

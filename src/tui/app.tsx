@@ -769,6 +769,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                       trustV: trust.trustV,
                                       now: Date.now(),
                                       arts: loadout.artsLab,
+                                      tasks: readLabs().includes('tasks'),
                                     },
                                     { call, run, setPop, loadTrust: trust.loadTrust },
                                   )
@@ -893,7 +894,12 @@ export function App({ deps }: { deps: AppDeps }) {
                                                     )
                                                   : m.kind === 'permissions'
                                                     ? permissionItems(
-                                                        { hosts: state.hosts, rules: perms.rules, all: perms.all },
+                                                        {
+                                                          hosts: state.hosts,
+                                                          rules: perms.rules,
+                                                          all: perms.all,
+                                                          tasks: readLabs().includes('tasks'),
+                                                        },
                                                         {
                                                           save: perms.save,
                                                           review: perms.review,

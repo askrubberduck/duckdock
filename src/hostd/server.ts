@@ -1339,6 +1339,15 @@ export async function startServer(
   }
   const observeLogin = watchLoginLoss()
   let loginCheck = 0
+  // The agents whose login or program is gone (host.status), kept a minute or till a login's check: a task's pick leaves them out.
+  const outLast = ttlCache<Promise<AgentKind[]>>(60_000, 1)
+  const signedOut = () =>
+    outLast.once('', false, async () => {
+      const { agents, tools } = await handlers['host.status']({}, null as never)
+      return AGENTS.filter(
+        (a) => agents[a].auth === 'missing' || (!tools[a]?.version && agents[a].auth === 'unknown' && !authProbe.fixed),
+      )
+    })
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
     'host.info': async () => {
       const members = hub.members()
@@ -1472,6 +1481,7 @@ export async function startServer(
     'host.status': async (p) => {
       const check = ++loginCheck
       if (p?.refresh) await reloadPath(console.error)
+      if (p?.refresh) outLast.clear()
       const host = settings.get({}).host
       const { loginReads, ...st } = await hostStatus(
         host,
@@ -1645,6 +1655,7 @@ export async function startServer(
       sessions.start(
         p,
         (key) => trackers.call({ token: p.token, op: 'get', args: { key } }) as Promise<TicketView | null>,
+        signedOut,
         checkModel,
       ),
     'session.tell': sessions.tell,
@@ -1653,7 +1664,11 @@ export async function startServer(
       return {}
     },
     'session.options': (p) =>
-      sessions.options(p, async (agent, project) => (await agentModels({ agent, project })).models.map((m) => m.id)),
+      sessions.options(
+        p,
+        async (agent, project) => (await agentModels({ agent, project })).models.map((m) => m.id),
+        signedOut,
+      ),
     'session.read': sessions.read,
     'session.review': async (p) => {
       const id = sessions.chatCaller(p.token),

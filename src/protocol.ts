@@ -1295,6 +1295,7 @@ import type {
   HostSettings,
   ProjectSettings,
   SpawnSettings,
+  TaskRow,
 } from './settings-schema.ts'
 export type {
   AskOption,
@@ -1583,6 +1584,47 @@ export const spawnText = (b: SpawnBounds, on: readonly AgentKind[]) =>
   )
     .map((e) => [e.agent, e.model, e.effort].filter(Boolean).join(' '))
     .join(', ')
+// The matrix's own rows, no model in them: the layers' tasks (EffectiveSettings.tasks) go over them, key by key.
+export const TASK_PRESETS: Record<string, TaskRow> = {
+  search: { when: 'Find code, files or facts. The answer is a list or a short summary.' },
+  plan: { when: 'Design a change or weigh options before any code is written.' },
+  code: { when: 'Write or change code for a clear task.', write: true },
+  routine: { when: 'Small mechanical work: renames, formatting, boilerplate, simple docs.', write: true },
+  review: { when: 'Judge finished work against its task, with fresh eyes.', other: true },
+  opinion: { when: 'A second opinion on a decision or a hard problem.', other: true },
+}
+export const taskRows = (own: Record<string, TaskRow> = {}): Record<string, TaskRow> =>
+  Object.fromEntries(
+    [...new Set([...Object.keys(TASK_PRESETS), ...Object.keys(own)])].map((k) => [
+      k,
+      { ...TASK_PRESETS[k], ...own[k] },
+    ]),
+  )
+// Whether an agent's config runs Anthropic's models: claude, or a model that names them (an opencode anthropic/…, say).
+export const anthropicRun = (agent: AgentKind, model?: string) =>
+  /claude|anthropic/i.test(model ?? '') || AGENT_TRAITS[agent].anthropic
+// What a task runs: its first model that is on, in the bounds, not out (not installed, signed out, out of usage) and, if it says so, of another family
+// than the author's; else why there is none.
+export function taskPick(
+  row: TaskRow,
+  x: { bounds: SpawnBounds; on: readonly AgentKind[]; out: ReadonlySet<AgentKind>; author: AgentConfig },
+): { pick: AgentConfig } | { why: string } {
+  const all: AgentConfig[] = row.models?.length ? row.models : x.on.map((agent) => ({ agent }))
+  const on = all.filter((c) => x.on.includes(c.agent))
+  if (!on.length) return { why: 'each of its agents is off' }
+  const fit = on.flatMap((c) => spawnPick(x.bounds, c) ?? [])
+  if (!fit.length) return { why: "none of its models is in the human's bounds" }
+  const left = fit.filter((c) => !x.out.has(c.agent))
+  if (!left.length) return { why: 'each of its agents is not installed, signed out or out of usage' }
+  const anthropic = anthropicRun(x.author.agent, x.author.model)
+  const pick = left.find(
+    (c) =>
+      !row.other
+      // a default model of any provider: its family is not known
+      || ((c.model || !AGENT_TRAITS[c.agent].providers) && anthropicRun(c.agent, c.model) !== anthropic),
+  )
+  return pick ? { pick } : { why: "none of its models is of another family than this chat's" }
+}
 // session.start's subchat of a chat (Session.child): it counts against the bounds, and its turns' ends return by themselves.
 export interface Child {
   costUsd: number
@@ -2747,7 +2789,7 @@ export interface SettingsView {
   trust?: Trust // with project
   fileText?: string // the raw project file, for review before settings.trust
   error?: string // unreadable or invalid project file
-  file?: Pick<ProjectSettings, 'factory' | 'roles' | 'permissions'> // the project file's [factory], [roles] and [permissions], applied or not (trust)
+  file?: Pick<ProjectSettings, 'factory' | 'roles' | 'permissions' | 'tasks'> // the project file's [factory], [roles], [permissions] and [tasks], applied or not (trust)
   // The layer each effective factory.*, roles.*, env.*, scripts.*, branchPrefix, autoArchiveOnMerge, files, prompt, plan,
   // style, layout, subchats, feed and artifact value comes from, by dotted path; an object's path names the last layer that
   // touches it, an array is one value. A path absent here is the default's.
@@ -3377,7 +3419,7 @@ interface Methods {
   // The human opened the project's board: Project.boardYou drops to none.
   'board.seen': [ParamsOf['board.seen'], {}]
   // An agent's tools for its subchats, token as session.peers'; a factory chat and a subchat start none (canSubchat).
-  // start: a subchat of agent (any family), in its project's bounds (SpawnBounds), else refused naming them. Read-only
+  // start: a subchat of agent (any family; or of task, the matrix's pick), in its project's bounds (SpawnBounds), else refused naming them. Read-only
   // in the caller's workspace unless workspace is new; write: in a new worktree, never with rights above the caller's
   // (its permission; none from plan mode). ticket: a key of the project's tracker its prompt names, the new worktree on
   // the ticket's branch or slug. mode on: prompt goes at once as a message event (auto); ask: it waits for the human's
@@ -3394,6 +3436,7 @@ interface Methods {
     Omit<SpawnBounds, 'agents'> & {
       agents: { agent: AgentKind; models: string[] }[]
       only: string // the picks the bounds allow (spawnText)
+      tasks: { name: string; when?: string; runs: string; write: boolean }[] // the matrix (Labs), none while off
       open: number // its subchats not archived
       spentUsd: number
     },

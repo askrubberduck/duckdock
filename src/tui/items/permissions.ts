@@ -14,6 +14,7 @@ import {
   type RuleDraft,
 } from '../../client/rules-edit.ts'
 import { spawnUnder } from '../../client/spawn.ts'
+import { tasksUnder } from '../../client/tasks.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { GateConfig } from '../../protocol.ts'
 import { ruleText, type RuleDecision } from '../../rules.ts'
@@ -21,10 +22,12 @@ import type { PermissionRule } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
 import { gatePick, type Cell, type Item, type Run, type SetPop } from './pop.ts'
 import { spawnItems } from './spawn.ts'
+import { taskItems } from './tasks.ts'
 
 type PermissionsModel = {
   hosts: { name: string; connected: boolean }[]
   rules: Record<string, HostRules | undefined> // each connected host's, once read
+  tasks?: boolean // the Labs' tasks
   all?: HostRules | { locked: string } // every host's (dock.json), over the hosts; locked: why it is not safe to write
 }
 export type PermissionsActions = {
@@ -113,7 +116,7 @@ export function editRule(
 // review rounds a chat's agent may start, n typing the count (empty: every host's). All hosts' rows first, the same but t and o;
 // a host shows its own over them, e on one of theirs makes the host's in its place, d gives theirs back.
 export function permissionItems(
-  { hosts, rules, all }: PermissionsModel,
+  { hosts, rules, all, tasks }: PermissionsModel,
   { save, review, codexServer, agentRounds, write, say, clock, run, setPop }: PermissionsActions,
 ): Item[] {
   const layers = [...(all ? [{ name: '', connected: true }] : []), ...hosts]
@@ -313,6 +316,17 @@ export function permissionItems(
         },
         { write: (patch) => write(h.name, patch), run, setPop },
       ),
+      ...(tasks
+        ? taskItems(
+            {
+              label,
+              host: h.name || hosts.find((x) => x.connected)?.name,
+              own: hr.tasks,
+              under: tasksUnder([hr.appTasks]),
+            },
+            { write: (patch) => write(h.name, patch), run, setPop },
+          )
+        : []),
     ]
   })
 }
