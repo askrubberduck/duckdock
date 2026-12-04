@@ -46,12 +46,11 @@ import {
   unready,
   isDoc,
   landedOutside,
-  SHA,
 } from './factory-policy.ts'
 import { keysOf, said, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { checkList, gh, prOpenReview, prReviews } from './gh.ts'
-import { git, tryGit, worktreeDetach } from './git.ts'
+import { GIT_SHA, git, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
 import { namedRun, runNamed } from './scripts.ts'
@@ -75,7 +74,7 @@ async function detached<T>(dir: string, sha: string, env: Record<string, string>
 // equal: one patch, as a base update that merged clean leaves it.
 async function patchOf(dir: string, base: string, sha: string, env: Record<string, string>) {
   const mb = (await gitRun(dir, ['merge-base', base, sha], env)).stdout.trim()
-  if (!SHA.test(mb)) return null
+  if (!GIT_SHA.test(mb)) return null
   const d = await gitRun(dir, ['diff', mb, sha], env)
   if (d.code !== 0 || !d.stdout) return null
   const p = await runFile(['git', 'patch-id', '--stable'], { cwd: dir, env, stdin: d.stdout, timeoutMs: 60_000 })
@@ -235,7 +234,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   }
   // A landed SHA's release: the first version tag (by version order) of the project that contains it, as fetched.
   const releaseOf = async (r: ItemRow, dir: string, env: Record<string, string>) => {
-    if (r.release || !SHA.test(r.reason ?? '')) return
+    if (r.release || !GIT_SHA.test(r.reason ?? '')) return
     const tag = (await tryGit(dir, ['tag', '--contains', r.reason!, '--sort=version:refname'], env, 30_000))
       ?.split('\n')
       .map((x) => x.trim())
@@ -410,7 +409,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   const decide = (r: ItemRow | RunRow, to: 'kept' | 'escaped', why: FactoryWhy | null, w?: By) => {
     const reason = why && whyText(why)
     const now = get(r.project, r.key),
-      sha = SHA.test(r.reason ?? '') ? r.reason : null // merged's: the landed SHA
+      sha = GIT_SHA.test(r.reason ?? '') ? r.reason : null // merged's: the landed SHA
     const lesson = () =>
       to === 'escaped'
       && void mods().lessonFrom(
@@ -463,7 +462,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const dir = db.project(r.project)?.path
     if (!dir || settings.isMoved(r.project)) return // git's origin off the approved one: undecided till confirmed
     let reverts: string | null = null
-    if (SHA.test(r.reason ?? '')) {
+    if (GIT_SHA.test(r.reason ?? '')) {
       const h = settings.hostEnv(),
         env = gitEnv(h)
       // Undecided till origin is fetched and its history read: a stale or unreadable one would keep a reverted item.
@@ -552,7 +551,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         // Its landed SHA (the merge's log row: kept has none on the item) in the branch the dependent starts from
         // (the project's, else origin's default), as origin has it now.
         const sha = store.movedTo(b, 'merged')
-        if (!dir || !SHA.test(sha ?? '')) {
+        if (!dir || !GIT_SHA.test(sha ?? '')) {
           why.set(k, `${b.state}, no landed SHA`)
           continue
         }
@@ -805,7 +804,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if ((await fetchOf(dir, o, fetched, env)).code !== 0) return
     const base = await headOf(dir, o, heads, env),
       cand = await read(['rev-parse', '-q', '--verify', `refs/remotes/${o}/${base}^{commit}`])
-    if (!cand || !SHA.test(cand)) return
+    if (!cand || !GIT_SHA.test(cand)) return
     // Each tag merged into cand, newest first: its name, its commit (an annotated tag's peeled, a light one's own).
     const refs = await read([
       'for-each-ref',
@@ -1073,7 +1072,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const moved =
           v.state === 'OPEN'
           && typeof v.headRefOid === 'string'
-          && SHA.test(v.headRefOid)
+          && GIT_SHA.test(v.headRefOid)
           && v.headRefOid !== r.sha
           && !halted(r.project)
         // From the merge itself, not from when hostd saw it (a hostd down for days).
