@@ -594,6 +594,9 @@ const acpUpdate = z.discriminatedUnion('sessionUpdate', [
   update('usage_update', { used: n, size: n }),
   update('session_info_update', { title: s.nullish() }),
   update('current_mode_update', { currentModeId: s }),
+  update('available_commands_update', {
+    availableCommands: list(obj({ name: s, description: s.nullish(), input: obj({ hint: s.nullish() }).nullish() })),
+  }),
 ])
 export type AcpUpdate = z.infer<typeof acpUpdate>
 export const acpUpdateParams = obj({ update: acpUpdate })

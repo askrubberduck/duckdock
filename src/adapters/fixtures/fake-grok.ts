@@ -314,7 +314,17 @@ for await (const line of console) {
         subscription_tier: 'SuperGrok',
       },
     })
-  else if (m.method === 'session/new') out({ id: m.id, result: { sessionId: 'g-1', models } })
+  else if (m.method === 'session/new') {
+    // as grok 1.0.98: its slash commands come before the answer
+    update({
+      sessionUpdate: 'available_commands_update',
+      availableCommands: [
+        { name: 'context', description: 'Show context window usage and session stats', input: null },
+        { name: 'always-approve', description: 'Toggle always-approve mode', input: { hint: 'on|off' } },
+      ],
+    })
+    out({ id: m.id, result: { sessionId: 'g-1', models } })
+  }
   else if (m.method === 'session/resume' && m.params.sessionId === 'gone')
     out({ id: m.id, error: { code: -32603, message: 'Path not found.', data: { code: 'FS_NOT_FOUND' } } })
   else out({ id: m.id, result: {} })
