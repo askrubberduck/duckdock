@@ -359,7 +359,7 @@ export function createAgent(cx: Deps, mods: () => Ctx, t: Port) {
         if (db.get(id)?.title === s.title) db.setRenamed(id, false)
       } catch (e) {
         console.warn(
-          `duckdock hostd: agent rename for ${id}: ${capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, { ...o.secrets, ...l.secrets }), 2000, 'head')}`,
+          `duckdock hostd: agent rename for ${id}: ${capRedacted(String((e as Error)?.message ?? e), (x) => settings.redact(x, o.secrets, l.secrets ?? {}), 2000, 'head')}`,
         )
       }
     })

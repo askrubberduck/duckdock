@@ -52,7 +52,7 @@ export function createOutput(
     if (!o) {
       const x: Out = { buf: '', take: () => {} }
       x.take = redactStream(
-        () => settings.secretLines({ ...secrets, ...l.secrets }),
+        () => settings.secretLines(secrets, l.secrets),
         (d) => {
           // l.secrets: as it grows (a secret answer)
           const b = x.buf + d

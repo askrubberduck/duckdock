@@ -952,8 +952,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     errorText,
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).
-    secretLines: (extra: Record<string, string> = {}) =>
-      secretLines(...secrets.layers(), secrets.strays(), vault.strays(), vault.values(), extra),
+    secretLines: (...extra: (Record<string, string> | undefined)[]) =>
+      secretLines(...known(), ...extra.map((e) => e ?? {})),
 
     get(p: Params<'settings.get'>): SettingsView {
       if (p.project === undefined) {
