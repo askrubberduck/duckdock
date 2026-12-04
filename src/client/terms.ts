@@ -1,7 +1,7 @@
 // A duckdock terminal (Client.terminal): tmux's control mode (term-control.ts) over ssh, a hostd connection or here. Its
 // window gets raw output and draws it itself; one that does not keep up is not read for, so tmux pauses the terminal's
 // output and then sends its screen anew.
-import { exitOf } from '../hostd/proc.ts'
+import { exitOf, pipeWrite } from '../hostd/proc.ts'
 import type { Result } from '../protocol.ts'
 import { termControl, typed } from '../term-control.ts'
 import { nativeOf, termGone, termOf, tmuxControl, tmuxHas, tmuxName, tmuxVerb } from '../tmux.ts'
@@ -21,12 +21,7 @@ type Wire = {
 const spawnWire = (argv: string[], env?: Record<string, string | undefined>) => {
   const p = Bun.spawn(argv, { ...(env && { env }), stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
   return {
-    write(s: string) {
-      try {
-        void p.stdin.write(s)
-        void Promise.resolve(p.stdin.flush()).catch(() => {})
-      } catch {} // gone: its stdout ends too
-    },
+    write: (s: string) => pipeWrite(p, s),
     read: p.stdout as AsyncIterable<Uint8Array>,
     err: new Response(p.stderr).text(),
     kill: () => p.kill(),

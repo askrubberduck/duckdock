@@ -581,6 +581,9 @@ type StationKind =
   | 'ws'
 // The station it stands at now: c, or w when it waits for you.
 export const isCurrent = (s: Pick<Station, 'mark'>) => s.mark === 'c' || s.mark === 'w'
+// Who took a step: its agent, who decided it, else the line.
+export const whoOf = (s: Station, i: FactoryItem) =>
+  s.agent ?? s.by ?? (s.kind === 'run' && s.run === i.run ? i.agent : null) ?? t('factory.card.line')
 type GateVerdict = 'go' | 'clarify' | 'defer' | 'kill' | 'research'
 export interface Station {
   kind: StationKind

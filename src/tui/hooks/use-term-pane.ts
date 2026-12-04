@@ -4,7 +4,7 @@ import { type EmbeddedTerminalRenderable, type KeyEvent, type PasteEvent } from 
 import { useEffect, useRef, useState } from 'react'
 
 import { nativeArgv, nativeEnded } from '../../client/native.ts'
-import { useTerms } from '../../client/scope.ts'
+import { freeTerm, useTerms } from '../../client/scope.ts'
 import { msg, notify } from '../../client/store.ts'
 import type { Client, Terminal } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -14,7 +14,7 @@ import { termName, tmuxAttach, tmuxNew } from '../../tmux.ts'
 import { run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
-export const LEAVE = 'ctrl+]'
+const LEAVE = 'ctrl+]'
 const CHROME = 4 // its bar, two rules and the hint
 // the app here is another window; another TUI here is told apart by its size alone
 const ME = `${hostname().replace(/\..*/, '')} (TUI)`
@@ -71,9 +71,11 @@ export function useTermPane(m: { call: Client['call']; client: Client; cur: Nav[
         if (dropped()) return
         const was = last.current.get(`${p.host}/${p.ws}`) ?? 0
         if (how === 'new' || !ns.length) {
-          let n = 1
-          while (ns.includes(n)) n++
-          return show(p, n, true)
+          return show(
+            p,
+            freeTerm((n) => ns.includes(n)),
+            true,
+          )
         }
         show(p, (how === 'last' && ns.includes(was) ? was : ns.find((n) => n > was)) ?? ns[0]!, false)
       }),

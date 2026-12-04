@@ -4,7 +4,7 @@
 import type { PrDetail, PrThread } from '../protocol.ts'
 import type { LineThread } from './line-threads.ts'
 
-export type PrThreadActs = {
+type PrThreadActs = {
   reply: (thread: string, body: string) => Promise<boolean> // true once GitHub took it
   resolve: (thread: string, resolved: boolean) => unknown
 }

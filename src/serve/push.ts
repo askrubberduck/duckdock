@@ -98,7 +98,7 @@ function encrypt(plain: string, p256dh: string, auth: string) {
   return Buffer.concat([head, as, body])
 }
 
-export function vapidAuth(endpoint: string, v: { pub: string; priv: string }, now = Date.now()) {
+function vapidAuth(endpoint: string, v: { pub: string; priv: string }, now = Date.now()) {
   const part = (o: object) => b64u(Buffer.from(JSON.stringify(o)))
   const data = `${part({ typ: 'JWT', alg: 'ES256' })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + 12 * 3600, sub: SUB })}`
   const sig = sign('sha256', Buffer.from(data), {

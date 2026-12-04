@@ -63,7 +63,7 @@ import { errorFrame, type FromServe, ptyFrame, type ToServe } from './wire.ts'
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
 // path with spaces stays one argument and nothing is ever parsed by a shell.
-export function customArgv(template: unknown, vars: Record<'dir' | 'file' | 'host', string>): string[] {
+function customArgv(template: unknown, vars: Record<'dir' | 'file' | 'host', string>): string[] {
   if (typeof template !== 'string' || !template.trim()) throw new Error('custom editor command is empty')
   return template
     .trim()

@@ -7,7 +7,7 @@ import { cp, lstat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 
 import type { AdapterFactory, AgentKind, Notifications, ProjectId, ViewSettings, ViewState } from '../protocol.ts'
-import { killGroup } from './proc.ts'
+import { freePort, killGroup } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Settings } from './settings.ts'
 
@@ -107,13 +107,6 @@ export function createViews(
     return { p, stop }
   }
 
-  // A free port of the OS's.
-  const freePort = () => {
-    const l = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } }),
-      p = l.port
-    l.stop(true)
-    return p
-  }
   const listening = (port: number) =>
     Bun.connect({ hostname: '127.0.0.1', port, socket: { data() {} } }).then(
       (s) => (s.end(), true),

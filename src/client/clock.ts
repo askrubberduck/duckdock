@@ -35,6 +35,16 @@ export function useTick(on: boolean, wholeSeconds = false) {
   }, [on, wholeSeconds])
 }
 
+// A re-render each 30 s, for a "N ago" that moves on by itself. A new restart value restarts the 30 s.
+export function useSlowTick(on = true, restart?: unknown) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!on) return
+    const i = setInterval(() => tick((n) => n + 1), 30_000)
+    return () => clearInterval(i)
+  }, [on, restart])
+}
+
 export type ElapsedTime = { from: number; to?: number }
 
 export function useElapsed(from?: number, to?: number, wholeSeconds = false) {

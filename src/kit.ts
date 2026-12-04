@@ -12,7 +12,7 @@ import type { KitExec, KitParts, KitShow, KitTools, Params } from './protocol.ts
 import { parse } from './settings-schema.ts'
 
 export const KIT_LIMITS = { entries: 2000, bytes: 50 << 20, instructions: 64 << 10 }
-export type KitFile = { data: Uint8Array; x: boolean } // x: executable (0755)
+type KitFile = { data: Uint8Array; x: boolean } // x: executable (0755)
 export type KitFiles = Map<string, KitFile>
 export type Kit = { manifest: KitManifest; files: KitFiles; version: string; exec: string }
 
@@ -21,7 +21,7 @@ const PART = /^[A-Za-z0-9][\w.-]{0,63}$/ // a skill's, agent's or command's name
 const SEG = /^[\w@+.-]{1,100}$/ // a file name below a skill's dir
 
 // Where a path may sit in a kit: an error naming it, or null.
-export function kitPathError(p: string): string | null {
+function kitPathError(p: string): string | null {
   const bad = `${JSON.stringify(p)} has no place in a kit`
   if (p === 'kit.toml' || p === 'instructions.md' || p === 'install.sh') return null
   const s = p.split('/')
@@ -134,7 +134,7 @@ export function unpackTar(tar: Uint8Array): KitFiles {
 // A Markdown file's frontmatter (between its first two --- lines) names hooks: an agent's or a skill's hooks run
 // commands by themselves (Claude Code), so they run what the kit holds as install.sh would.
 const HOOKS = /^hooks\s*:/m
-export const hasHooks = (f: KitFile) => {
+const hasHooks = (f: KitFile) => {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\s*(\r?\n|$)/.exec(new TextDecoder().decode(f.data))
   return !!m && HOOKS.test(m[1]!)
 }

@@ -276,7 +276,7 @@ export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<Remo
   return on ? setRemote(true) : Promise.resolve(remoteStatus())
 }
 // Which of the trackers set can't be reached with their credentials from here: "jira: 401 …" each.
-export async function trackersFail(t: Trackers): Promise<string[]> {
+async function trackersFail(t: Trackers): Promise<string[]> {
   const tk = createTickets(() => t)
   const kinds = (['linear', 'jira'] as const).filter((k) => t[k])
   return (

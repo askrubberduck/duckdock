@@ -8,7 +8,7 @@ import { tmuxName } from './tmux.ts'
 const enc = new TextEncoder(),
   dec = new TextDecoder()
 
-export type ControlEvents = {
+type ControlEvents = {
   // reset: the whole terminal anew (the open's snapshot, one after a pause); else what follows
   data: (b: Uint8Array, reset: boolean) => void
   // the terminal's size and who set it (by, as resize was given it)

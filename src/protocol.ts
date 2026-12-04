@@ -1121,7 +1121,7 @@ export interface PrCommit {
   author: string // login, else the git author's name
   at: string // ISO 8601
 }
-export interface PrFile {
+interface PrFile {
   path: string
   added: number
   removed: number
@@ -1411,10 +1411,9 @@ export const chatNames = (chats: readonly Pick<Session, 'id' | 'handle' | 'alias
     chats.flatMap((s) => [s.id, ...(s.handle ? [s.handle] : []), ...(s.aliases ?? [])].map((n) => [n, s.id] as const)),
   )
 // Each tag word of text where it stands, as tagsIn reads it: m[1] the name of an @, m[2] the key of a #.
-export const tagWords = (text: string) =>
-  text.matchAll(/(?<![\w@#])(?:@([\w-]+)|#([A-Za-z][A-Za-z0-9]*-\d+))(?![\w-])/g)
+const tagWords = (text: string) => text.matchAll(/(?<![\w@#])(?:@([\w-]+)|#([A-Za-z][A-Za-z0-9]*-\d+))(?![\w-])/g)
 // Each @<path> word of text where it stands: m[1] word characters, . / and -, its trailing dots a sentence's.
-export const fileTagWords = (text: string) => text.matchAll(/(?<![\w@#])@([\w./-]*[\w/-])/g)
+const fileTagWords = (text: string) => text.matchAll(/(?<![\w@#])@([\w./-]*[\w/-])/g)
 // A message's @<relative path> tags as hostd reads them (sessions-refs.ts): a fileTagWords path with a slash or a dot;
 // not a name of chats. Each once, in text order.
 export const fileTagsIn = (text: string, chats: ReadonlyMap<string, SessionId>) =>
@@ -1788,7 +1787,7 @@ export const FACTORY_CLASSES: Record<string, { maxUsd?: number; maxTurns?: numbe
   deep: { maxUsd: 25, maxTurns: 60, reviewers: 3 },
 }
 // A project's reviewers when neither its line nor the matrix names any.
-export const FACTORY_REVIEWERS: LineModel[] = [{ agent: 'codex' }, { agent: 'claude' }]
+const FACTORY_REVIEWERS: LineModel[] = [{ agent: 'codex' }, { agent: 'claude' }]
 export type LineTask = keyof NonNullable<FactorySettings['tasks']>
 export type LineModel = NonNullable<NonNullable<FactorySettings['tasks']>[LineTask]>[number]
 // The models the line runs a task on: its own, else the matrix row's, else FACTORY_REVIEWERS for a review; code: [], any

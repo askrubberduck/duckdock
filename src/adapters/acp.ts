@@ -197,7 +197,7 @@ export const acpPrompt = (text: string, images?: AdapterImage[]) => [
 ]
 
 // The chat's MCP servers as ACP's stdio servers: duckdock's, then the project's.
-export const acpServers = (o: Pick<AdapterStart, 'mcp' | 'servers'>) =>
+const acpServers = (o: Pick<AdapterStart, 'mcp' | 'servers'>) =>
   [...(o.mcp ? [['duckdock', o.mcp] as const] : []), ...Object.entries(o.servers ?? {})].map(([name, s]) => ({
     name,
     command: s.command,

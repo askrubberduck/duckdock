@@ -17,6 +17,7 @@ import {
   dropped,
   inScript,
   SETUP_GROUPS,
+  REC,
   SETUP_ITEMS,
   type SetupId,
   setupKit,
@@ -29,7 +30,6 @@ import { C } from '../views.tsx'
 import type { Item } from './pop.ts'
 
 const box = (on: boolean) => (on ? '[x]' : '[ ]')
-const REC = new Set<string>(SETUP_GROUPS.rec)
 const head = (left: string, right: string, fold?: () => void): Item => ({
   left,
   right,

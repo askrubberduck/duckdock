@@ -24,9 +24,9 @@ import {
   stagesOf,
   stepsOf,
   titleOf,
+  whoOf,
   refine,
   reworkOk,
-  type Station,
 } from '../../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
 import { key, notify, state, type Key } from '../../client/store.ts'
@@ -35,7 +35,6 @@ import { kindName, t } from '../../i18n/index.ts'
 import {
   GATE,
   rankable,
-  type FactoryItem,
   type Params,
   type Project,
   type Session,
@@ -320,9 +319,6 @@ export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
 }
 const reload = (a: Pick<FactoryActions, 'call'>, host: string) => () => readFactory(a.call, host)
 
-// Who took a step: its agent, who decided it, else the line (the app's card's).
-const whoOf = (s: Station, i: FactoryItem) =>
-  s.agent ?? s.by ?? (s.kind === 'run' && s.run === i.run ? i.agent : null) ?? t('factory.card.line')
 // Its history, a step a line: time, who, what (a rework ↺), its verdict; its reason or link under it.
 function historyLines({ i, p }: Tok): Cell[][] {
   return stepsOf(i, p.log).flatMap((s): Cell[][] => {

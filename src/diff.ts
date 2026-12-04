@@ -100,7 +100,7 @@ export function lineOf(h?: Hunk): number | undefined {
 // What a tool_result carries: whole hunks up to DIFF_LINES lines in all; past that, patchCut the whole diff's +/-
 // totals, and each file that lost hunks marked cut. A file none of whose hunks fit stays, hunkless, so its path
 // still shows.
-export const DIFF_LINES = 400
+const DIFF_LINES = 400
 export function capDiff(all: FileDiff[]): { diff?: FileDiff[]; patchCut?: { add: number; del: number } } {
   if (!all.length) return {}
   let left = DIFF_LINES,

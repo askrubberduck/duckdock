@@ -18,7 +18,7 @@ export const kitSourceName = (source: string | null) =>
   source === 'local' ? t('kits.agentLocal') : (source ?? t('settings.page.hub'))
 
 // The human's words, then what makes them a kit. The folder's own .gitignore keeps git out.
-export const kitPrompt = (text: string) => `${text.trim()}\n\n${t('kits.agentPrompt')}`
+const kitPrompt = (text: string) => `${text.trim()}\n\n${t('kits.agentPrompt')}`
 
 // Out of plan mode: a plan would wait for the human before the kit, which waits for them itself.
 export const startKitChat = (

@@ -9,7 +9,7 @@ import { lazy, Suspense, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import type { Fmt } from '../client/fmt.ts'
-import { itemWorkspace, limitsOf, linkOf, pathText, stepsOf, titleOf, type Station } from '../client/lane.ts'
+import { itemWorkspace, limitsOf, linkOf, pathText, stepsOf, titleOf, whoOf, type Station } from '../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../client/look.ts'
 import { kindName, t } from '../i18n/index.ts'
 import type { FactoryItem, Session, WorkspaceId } from '../protocol.ts'
@@ -80,10 +80,6 @@ function CardDiff({ client, host, ws }: { client: Client; host: string; ws: Work
   )
 }
 export type CardTab = 'log' | 'diff'
-
-// Who took a step: its agent, who decided it, else the line.
-const whoOf = (s: Station, i: FactoryItem) =>
-  s.agent ?? s.by ?? (s.kind === 'run' && s.run === i.run ? i.agent : null) ?? t('factory.card.line')
 
 export function ticketCard({
   client,

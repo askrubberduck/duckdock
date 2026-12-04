@@ -8,13 +8,6 @@ import { exitOf } from '../hostd/proc.ts'
 
 // What the client holds outside its hosts' connections (logins, browsers through a host, keepers, forwards): one
 // registry that a client exiting ends, and the small helpers they share.
-export function freePort() {
-  const s = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
-  const port = s.port
-  s.stop(true)
-  return port
-}
-
 export const alive = (pid: number) => {
   try {
     return process.kill(pid, 0)

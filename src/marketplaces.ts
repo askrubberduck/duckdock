@@ -23,7 +23,7 @@ export const marketAgent = (a: AgentKind): AgentKind => (AGENT_TRAITS[a].plugins
 export const knownMarkets = (a: AgentKind) => AGENT_TRAITS[marketAgent(a)].markets ?? []
 
 // Recommended: plugins by agent:plugin, skills by name.
-export const REC_PLUGINS = new Set([
+const REC_PLUGINS = new Set([
   'claude:askrubberduck',
   'claude:superpowers',
   'claude:skill-creator',
@@ -42,7 +42,7 @@ export const REC_PLUGINS = new Set([
   'codex:ponytail',
   'codex:floorplan',
 ])
-export const REC_SKILLS = new Set([
+const REC_SKILLS = new Set([
   'commit-authoring',
   'agent-browser',
   'graphify',
