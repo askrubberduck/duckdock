@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   closeSync,
   existsSync,
@@ -19,9 +18,10 @@ import type { Socket } from 'bun'
 import { adapterOf, loginOf, modules } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
-import { ttlCache } from '../cache.ts'
+import { flights, ttlCache } from '../cache.ts'
 import { envOver } from '../env-over.ts'
 import { claudeAuthStatus, claudePlugins } from '../external-schema.ts'
+import { sha256 } from '../kit.ts'
 import { lifetime } from '../lifetime.ts'
 import { PARAMS } from '../params-schema.ts'
 import {
@@ -395,9 +395,7 @@ function policyOf(a: AgentKind, binary: string | undefined, env: () => Record<st
   const read: ReadLoginPolicy = async (o) => (await (await modules[a]()).loginPolicy?.(o)) ?? null
   try {
     const e = env()
-    const key = createHash('sha256')
-      .update(JSON.stringify([a, binary, e]))
-      .digest('hex')
+    const key = sha256(JSON.stringify([a, binary, e]))
     // its own deadline too: a codex that stalls past the abort (SIGTERM ignored) never holds host.status
     return policies
       .once(key, refresh, () =>
@@ -447,9 +445,7 @@ const AUTHS: Record<AgentKind, (o: AuthIn, s: HostSettings, refresh: boolean) =>
       own = env() // opencode reads provider keys from it; a missing secret: opencode's own store alone
     } catch {}
     const ocHome = { ...home, ...own }
-    const scope = createHash('sha256')
-      .update(JSON.stringify([tool?.path, tool?.version, ocHome]))
-      .digest('hex')
+    const scope = sha256(JSON.stringify([tool?.path, tool?.version, ocHome]))
     const r = await ocStatus(scope, refresh, () => asked(() => opencodeAuth(tool?.path ?? null, tool?.version, ocHome)))
     return { auth: r.auth, read: { scope, sample: r.sample } }
   },
@@ -979,7 +975,7 @@ export async function startServer(
   type Models = Result<'agent.models'>
   // Its ttl is the listing's fetchedAt against limits.modelsTtl, read at each call; the cache bounds the keys.
   const modelCache = ttlCache<Models>(Infinity, 200)
-  const modelRuns = new Map<string, Promise<Models>>()
+  const modelRuns = flights<Models>()
   // A trust change stops the project's idle agents, to restart with it (sessions.trustChanged).
   const trusted = <T>(project: ProjectId, r: T) => (sessions.trustChanged(project), r)
   const listing = (agent: AgentKind, project?: ProjectId) => {
@@ -988,9 +984,7 @@ export async function startServer(
     if (!path) throw new Error(`no project ${project}`)
     const { env, binary, secrets, trusted } = settings.listEnv(agent, project)
     const cwd = trusted ? path : home
-    const key = createHash('sha256')
-      .update(JSON.stringify([agent, binary, cwd, trusted, Object.entries(env).sort()]))
-      .digest('hex')
+    const key = sha256(JSON.stringify([agent, binary, cwd, trusted, Object.entries(env).sort()]))
     return { env, binary, secrets, cwd, untrusted: !trusted, key }
   }
   // An effort (or fast mode) the cached listing says the model lacks is refused; an unlisted model is the CLI's to judge.
@@ -1025,46 +1019,36 @@ export async function startServer(
     const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
     const hit = modelCache.peek(key) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit
-    let run = modelRuns.get(key)
-    if (!run) {
-      run = timed(p.agent, (signal) => lister(p.agent)({ binary, env, cwd, signal, untrusted }))
-        .then(
-          (l) => {
-            const r = { ...l, fetchedAt: Date.now() }
-            modelCache.set(key, r)
-            return r
-          },
-          (e) => ({ models: [], error: failure(e, secrets), fetchedAt: Date.now() }),
-        )
-        .finally(() => modelRuns.delete(key))
-      modelRuns.set(key, run)
-    }
-    return run
+    return modelRuns.run(key, () =>
+      timed(p.agent, (signal) => lister(p.agent)({ binary, env, cwd, signal, untrusted })).then(
+        (l) => {
+          const r = { ...l, fetchedAt: Date.now() }
+          modelCache.set(key, r)
+          return r
+        },
+        (e) => ({ models: [], error: failure(e, secrets), fetchedAt: Date.now() }),
+      ),
+    )
   }
 
   // agent.commands: as agent.models, same key and lifetime.
   type Commands = Result<'agent.commands'>
   const commandCache = ttlCache<Commands>(Infinity, 200)
-  const commandRuns = new Map<string, Promise<Commands>>()
+  const commandRuns = flights<Commands>()
   function agentCommands(p: Params<'agent.commands'>): Commands | Promise<Commands> {
     const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
     const hit = commandCache.peek(key) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit
-    let run = commandRuns.get(key)
-    if (!run) {
-      run = timed(p.agent, (signal) => commander(p.agent)({ binary, env, cwd, signal, untrusted }))
-        .then(
-          (commands) => {
-            const r = { commands, fetchedAt: Date.now() }
-            commandCache.set(key, r)
-            return r
-          },
-          (e) => ({ commands: [], error: failure(e, secrets), fetchedAt: Date.now() }),
-        )
-        .finally(() => commandRuns.delete(key))
-      commandRuns.set(key, run)
-    }
-    return run
+    return commandRuns.run(key, () =>
+      timed(p.agent, (signal) => commander(p.agent)({ binary, env, cwd, signal, untrusted })).then(
+        (commands) => {
+          const r = { commands, fetchedAt: Date.now() }
+          commandCache.set(key, r)
+          return r
+        },
+        (e) => ({ commands: [], error: failure(e, secrets), fetchedAt: Date.now() }),
+      ),
+    )
   }
 
   // agent.providers: an agent's provider catalog with this host's connections, from the user's home with the env its

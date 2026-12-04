@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve as absolute } from 'node:path'
@@ -13,13 +12,13 @@ import {
   jwtClaims,
   type ClaudeAuthStatus,
 } from '../external-schema.ts'
+import { sha256 } from '../kit.ts'
 import { nextMonthly, type Account, type AccountPlan, type AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { agentHome, runFile, which } from './proc.ts'
 
-const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 // The only form a key ever takes outside the env: a hash prefix, enough to tell keys apart.
-export const keyId = (key: string) => 'key:' + sha(key).slice(0, 8)
+export const keyId = (key: string) => 'key:' + sha256(key).slice(0, 8)
 
 type Env = Record<string, string | undefined>
 interface Opts {
@@ -194,7 +193,7 @@ export function resolveAccount(agent: AgentKind, env: Env, o: Opts = {}): Promis
     def = AGENT_TRAITS[agent].homeDir
   if (dir && def && absolute(dir) === join(env.HOME || homedir(), def)) env = { ...env, [v]: undefined }
   if (!RESOLVE[agent].cached) return resolve(agent, env, o)
-  const k = sha(JSON.stringify(Object.entries(env).sort(([a], [b]) => (a < b ? -1 : 1))))
+  const k = sha256(JSON.stringify(Object.entries(env).sort(([a], [b]) => (a < b ? -1 : 1))))
   const run = () => {
     const p = resolve(agent, env, o)
     void p.then(

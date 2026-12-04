@@ -2,6 +2,7 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 import { existsSync, rmSync } from 'node:fs'
 
 import { notALimit } from '../adapters/usage-limit.ts'
+import { flights } from '../cache.ts'
 import {
   because,
   whyText,
@@ -283,18 +284,13 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   const viewsOf = (project: ProjectId) => effectiveOr(project, (s) => s.views ?? {}, {})
   // In flight: a gate worktree being made, by project/key/run (one an item's run, however many views ask); origin's fetch, by
   // checkout (one for builds starting together); the gate's builds, a chain a project (one at a time).
-  const dirs = new Map<string, Promise<string | null>>(),
-    fetches = new Map<string, Promise<unknown>>(),
+  const dirs = flights<string | null>(),
+    fetches = flights<unknown>(),
     gateRuns = new Map<string, Promise<unknown>>()
   // At the gate its own worktree of origin's head (detached; the project's checkout is never touched), else its workspace's.
   function viewDir(r: ItemRow): Promise<string | null> {
     if (!inGate(r.state)) return Promise.resolve(r.workspace ? (db.workspace(r.workspace)?.dir ?? null) : null)
-    const k = `${r.project}/${r.key}/${r.run}`,
-      going = dirs.get(k)
-    if (going) return going
-    const p = gateDir(r).finally(() => dirs.delete(k))
-    dirs.set(k, p)
-    return p
+    return dirs.run(`${r.project}/${r.key}/${r.run}`, () => gateDir(r))
   }
   async function gateDir(r: ItemRow): Promise<string | null> {
     const was = get(r.project, r.key)?.view_dir
@@ -302,13 +298,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const main = db.project(r.project)?.path,
       env = gitEnv()
     if (!main) return null
-    await (fetches.get(main)
-      ?? fetches
-        .set(
-          main,
-          tryGit(main, ['fetch', '-q', settings.remote(r.project)], env, 60_000).finally(() => fetches.delete(main)),
-        )
-        .get(main)!)
+    await fetches.run(main, () => tryGit(main, ['fetch', '-q', settings.remote(r.project)], env, 60_000))
     const wt = views.gateDir(main)
     const o = settings.remote(r.project)
     for (const ref of [`${o}/${await mods().headOf(main, o, new Map(), env)}`, 'HEAD']) {

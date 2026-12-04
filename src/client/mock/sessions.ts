@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto'
-
 import { AGENT_TRAITS, canSteerQueued } from '../../agents.ts'
 // The demo's chats: their events, scripted turns and timers, and the session.* calls.
 import { handleFor, heldHandles, renamed } from '../../ducks.ts'
@@ -17,6 +15,7 @@ import {
 } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { asChannelId, asSessionId } from '../../ids.ts'
+import { sha256 } from '../../kit.ts'
 import {
   canSubchat,
   chatNames,
@@ -490,7 +489,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     }
     const refs = checked[0].map(({ mime, buf, name, n }) => {
       const ref = {
-        id: createHash('sha256').update(buf).digest('hex'),
+        id: sha256(buf),
         mime,
         bytes: buf.length,
         ...(name && { name }),
@@ -501,7 +500,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     })
     const docs = checked[1].map(({ name, buf, n }) => {
       const ref = {
-        id: `${createHash('sha256').update(buf).digest('hex').slice(0, 8)}-${name}`,
+        id: `${sha256(buf).slice(0, 8)}-${name}`,
         name,
         bytes: buf.length,
         ...(n && { n }),

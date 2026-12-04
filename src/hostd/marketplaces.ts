@@ -3,7 +3,6 @@
 // clone in <home>/marketplaces. A plugin's skills are the skill dirs of a plugin that lives in its marketplace's repo.
 // Which plugins an agent has (present) reads its files, and codex's and agy's CLI lists as last read: a kit's status
 // asks often.
-import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 
@@ -21,7 +20,7 @@ import {
   marketManifest,
   type MarketManifest,
 } from '../external-schema.ts'
-import { partName } from '../kit.ts'
+import { partName, sha256 } from '../kit.ts'
 import { duckFirst, duckSkillsFirst, knownMarkets, marketAgent, MARKET_NAME, MARKET_SOURCE } from '../marketplaces.ts'
 import type { AgentKind, HostSettings, Marketplace, MarketPlugin, Params } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
@@ -229,7 +228,7 @@ export function createMarketplaces(o: {
         .at(-1)!
         .replace(/[^\w.-]/g, '_')
         .slice(0, 40),
-      dir = join(o.home, 'marketplaces', `${tail}-${createHash('sha256').update(url).digest('hex').slice(0, 10)}`)
+      dir = join(o.home, 'marketplaces', `${tail}-${sha256(url).slice(0, 10)}`)
     return clones.once(url, false, async () => {
       const was = existsSync(join(dir, '.git')) && (await git(['-C', dir, 'remote', 'get-url', 'origin'])).stdout.trim()
       if (was === url) {

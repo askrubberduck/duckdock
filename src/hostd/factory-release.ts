@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
 import { gh as GH, type GhLanded, type GhMerged } from '../external-schema.ts'
+import { sha256 } from '../kit.ts'
 import {
   because,
   HostError,
@@ -732,9 +732,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     const run = namedRun(settings, r.project, names, true)
     const steps = run.steps.map((s) => [s.name, s.command, s.cwd, envOf(s.secrets)])
-    const k = createHash('sha256')
-      .update(JSON.stringify([sha, r.project, run.shell, steps]))
-      .digest('hex')
+    const k = sha256(JSON.stringify([sha, r.project, run.shell, steps]))
     const w = await tested.once(k, undefined, async () => {
       const o = await detached(dir, sha, gitEnv(), (wt) =>
         runNamed(settings, r.project, names, wt, limits.factoryCheckMs, true),

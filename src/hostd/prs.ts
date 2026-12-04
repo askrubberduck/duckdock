@@ -1,7 +1,7 @@
 // A host's PRs: pr.list and pr.view, cached by project, the PR edits (pr.ready, pr.merge, pr.edit…), pr.rerun and
 // pr.checkLog, and the PR
 // poll for autoArchiveOnMerge. gh runs with the host env (GH_TOKEN may be a secret).
-import { ttlCache } from '../cache.ts'
+import { flights, ttlCache } from '../cache.ts'
 import { actionsRun, isKind, type Params, type PrCheck, type ProjectId, rerunPicks, type Result } from '../protocol.ts'
 import type { Db } from './db.ts'
 import { checkLog, gh, listPrs, prChecks, rerunCheck, viewPr } from './gh.ts'
@@ -19,7 +19,7 @@ export function createPrs(o: {
   // pr.list: per project. One listing per project at a time.
   type Prs = Result<'pr.list'>
   const prCache = ttlCache<Prs>(Infinity, 500) // by project
-  const prRuns = new Map<string, Promise<Prs>>()
+  const prRuns = flights<Prs>()
   const ghOff = new Set<ProjectId>() // its last listing failed on gh itself (HostError gh): the PR poll stops there
   // Bumped by pr.ready and pr.merge: a listing or view begun before it is not cached (it may predate the change).
   const prGen = new Map<string, number>()
@@ -29,11 +29,10 @@ export function createPrs(o: {
     if (!proj) throw new Error(`no project ${p.project}`)
     const hit = prCache.peek(proj.id) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit
-    let run = prRuns.get(proj.id)
-    if (!run) {
+    return prRuns.run(proj.id, () => {
       const g = gen(proj.id)
       let secrets: Record<string, string> = {}
-      run = (async () => {
+      return (async () => {
         const h = settings.hostEnv()
         secrets = h.secrets
         return listPrs(proj.path, { ...h.env, ...settings.ghEnv(proj.id) })
@@ -54,16 +53,13 @@ export function createPrs(o: {
           },
         )
         .then((r) => (g === gen(proj.id) && prCache.set(proj.id, r), r))
-        .finally(() => prRuns.get(proj.id) === run && prRuns.delete(proj.id))
-      prRuns.set(proj.id, run)
-    }
-    return run
+    })
   }
 
   // pr.view: per project and PR, cached as pr.list (the UIs ask on open and on refresh).
   type View = Result<'pr.view'>
   const viewCache = ttlCache<View>(Infinity, 500) // by project#number
-  const viewRuns = new Map<string, Promise<View>>()
+  const viewRuns = flights<View>()
   // pr.rerun's checks, by project#number#url (an Actions check has one): the check's startedAt before the rerun. Until GitHub starts the new
   // attempt, gh shows the check failed with that startedAt; pr.view reads it pending meanwhile.
   const reran = ttlCache<string>(10 * 60_000, Infinity, () => performance.now(), true)
@@ -82,11 +78,10 @@ export function createPrs(o: {
     const k = `${proj.id}#${p.number}`
     const hit = viewCache.peek(k) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return rerunning(k, hit)
-    let run = viewRuns.get(k)
-    if (!run) {
+    const run = viewRuns.run(k, () => {
       const h = settings.hostEnv()
       const g = gen(proj.id)
-      run = viewPr(proj.path, p.number, { ...h.env, ...settings.ghEnv(proj.id) })
+      return viewPr(proj.path, p.number, { ...h.env, ...settings.ghEnv(proj.id) })
         .then(
           (v) => ({ ...v, fetchedAt: Date.now() }),
           (e): View => ({
@@ -107,18 +102,16 @@ export function createPrs(o: {
           }),
         )
         .then((r) => (g === gen(proj.id) && viewCache.set(k, r), r))
-        .finally(() => viewRuns.get(k) === run && viewRuns.delete(k))
-      viewRuns.set(k, run)
-    }
+    })
     return run.then((v) => rerunning(k, v))
   }
   // A PR's cached listing and view dropped, after gh changed it.
   function dropPr(id: ProjectId, n: number) {
     prGen.set(id, gen(id) + 1)
     prCache.delete(id)
-    prRuns.delete(id)
+    prRuns.drop(id)
     viewCache.delete(`${id}#${n}`)
-    viewRuns.delete(`${id}#${n}`)
+    viewRuns.drop(`${id}#${n}`)
   }
   // A PR edit: gh with args (stdin: what it reads), then the project's PRs are fetched fresh.
   async function prRun(p: Params<'pr.ready'>, args: string[], stdin?: string) {

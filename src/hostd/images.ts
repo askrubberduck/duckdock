@@ -1,8 +1,8 @@
 // Images sent with a message: checked, then kept at <home>/images/<session>/<sha256>.<ext> until the chat goes.
-import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { sha256 } from '../kit.ts'
 import {
   type AdapterImage,
   IMAGE_MIMES,
@@ -79,7 +79,7 @@ export function createImages(home: string) {
       const refs: ImageRef[] = [],
         images: AdapterImage[] = []
       for (const { mime, buf, name, n } of xs) {
-        const id = createHash('sha256').update(buf).digest('hex')
+        const id = sha256(buf)
         const path = join(dir, `${id}.${EXT[mime]}`)
         if (!existsSync(path)) writeFileSync(path, buf, { mode: 0o600 })
         refs.push({ id, mime, bytes: buf.length, ...(name && { name }), ...(n && { n }) })

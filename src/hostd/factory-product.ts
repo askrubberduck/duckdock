@@ -1,7 +1,7 @@
 import type { SQLQueryBindings } from 'bun:sqlite'
-import { createHash } from 'node:crypto'
 
 import { AGENT_TRAITS } from '../agents.ts'
+import { sha256 } from '../kit.ts'
 import {
   because,
   TYPESAFE_MODEL,
@@ -590,7 +590,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         : openOf({ project: r.project, key: r.key, run: r.run, subject, at }))
     )
       return null
-    const hash = createHash('sha256').update(st).digest('hex').slice(0, 16),
+    const hash = sha256(st).slice(0, 16),
       now = Date.now(),
       took: Record<string, string> = {}
     let p: number | null = null

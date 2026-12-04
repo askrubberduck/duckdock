@@ -1,6 +1,5 @@
 // archive.list / archive.read: the host's archive set for a client's pull (src/archive.ts; see protocol.ts).
 import type { Database } from 'bun:sqlite'
-import { createHash } from 'node:crypto'
 import {
   closeSync,
   existsSync,
@@ -17,6 +16,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { fileShaAsync } from '../archive.ts'
+import { sha256 } from '../kit.ts'
 import { ARCHIVE_BLOCK, type ArchiveFile, type Params, type Result } from '../protocol.ts'
 import { openVendor, vendorData, type TranscriptRoots } from './usage-scan.ts'
 
@@ -117,12 +117,7 @@ export function createArchive(o: {
     if (bytes.length >= 100) bytes[18] = bytes[19] = 1
     writeFileSync(src, bytes, { mode: 0o600 })
     const blocks: string[] = []
-    for (let i = 0; i < bytes.length; i += ARCHIVE_BLOCK)
-      blocks.push(
-        createHash('sha256')
-          .update(bytes.subarray(i, i + ARCHIVE_BLOCK))
-          .digest('hex'),
-      )
+    for (let i = 0; i < bytes.length; i += ARCHIVE_BLOCK) blocks.push(sha256(bytes.subarray(i, i + ARCHIVE_BLOCK)))
     out.set(path, { path, size: bytes.length, mtime: Date.now(), kind: 'blocks', blocks, src })
   }
 

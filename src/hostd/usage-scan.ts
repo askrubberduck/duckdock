@@ -4,7 +4,7 @@
 // key on duckdock's turn numbers and these on the transcript's, so the PK cannot dedupe across sources: a transcript
 // turn inside a live row's span (its start to its end, 5 s either side) is that row's, and a chat gives none from
 // before its last move here.
-import { Database, type SQLQueryBindings } from 'bun:sqlite'
+import { Database } from 'bun:sqlite'
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -22,6 +22,7 @@ import {
   zeroTokens,
   type ClaudeSeen,
 } from '../adapters/turn-usage.ts'
+import { AGENT_TRAITS } from '../agents.ts'
 import {
   claudeLine,
   codexLine,
@@ -32,6 +33,7 @@ import {
   type OpencodeRow,
 } from '../external-schema.ts'
 import {
+  AGENTS,
   midTurn,
   type Account,
   type AgentKind,
@@ -42,6 +44,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { openDb } from './db.ts'
+import { type Bind, sqlIn } from './schema.ts'
 import { recordUsage, type UsageInsert } from './usage.ts'
 import { repoDir } from './views.ts'
 
@@ -527,7 +530,6 @@ const under = (path: string, dir: string) => path === dir || path.startsWith(dir
 
 // The agents' transcript dirs (server.ts agentHomes).
 export type TranscriptRoots = Record<'claude' | 'codex' | 'grok', string[]>
-type Bind = SQLQueryBindings[]
 // A transcript's chat here (own): its session, workspace and project.
 type OwnRow = {
   id: SessionId
@@ -942,7 +944,7 @@ export function createScanner(o: {
       db
         .query<{ n: number }, Bind>(`
           SELECT count(*) AS n FROM sessions s
-          WHERE s.agent IN ('claude', 'codex')
+          WHERE s.agent IN (${sqlIn(AGENTS.filter((a) => AGENT_TRAITS[a].transcripts))})
             AND s.agent_session_id IS NOT NULL
             AND EXISTS (
               SELECT 1 FROM events e

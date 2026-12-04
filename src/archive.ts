@@ -23,6 +23,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 
+import { sha256 } from './kit.ts'
 import {
   ARCHIVE_BLOCK,
   ARCHIVE_CLEAN_MAX,
@@ -40,8 +41,6 @@ const CHUNK = 1 << 20 // archive.read's most
 const DAILY = 7
 const POOL = 8 // files pulled at once
 const DATED = /\.\d{4}-\d\d-\d\d$/ // a dated copy's suffix (daily)
-
-const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
 // The archive's own files, by their path in a host's dir: archive.json and .lock at its top, a dated copy, a .part.
 // No host file is one: a pull refuses it, a restore sends none.
@@ -172,7 +171,7 @@ async function pullBlocks(f: ArchiveFile, to: string, size: number | undefined, 
       const at = i * ARCHIVE_BLOCK
       const b = Buffer.alloc(Math.min(ARCHIVE_BLOCK, f.size - at))
       await read(f.path, at, b.length, (c, o) => c.copy(b, o - at))
-      if (sha(b) !== want[i]) throw new Error('changed during the pull')
+      if (sha256(b) !== want[i]) throw new Error('changed during the pull')
       writeSync(fd, b, 0, b.length, at)
     }
   })
@@ -237,7 +236,7 @@ export function fileSha(f: string) {
 }
 function blocksOf(f: string, size: number) {
   const out: string[] = []
-  for (let at = 0; at < size; at += ARCHIVE_BLOCK) out.push(sha(readAt(f, at, ARCHIVE_BLOCK)))
+  for (let at = 0; at < size; at += ARCHIVE_BLOCK) out.push(sha256(readAt(f, at, ARCHIVE_BLOCK)))
   return out
 }
 const touch = (f: string, mtime: number) => utimesSync(f, new Date(), new Date(mtime))

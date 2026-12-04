@@ -5,7 +5,7 @@
 // the chat's history first when Remote goes on. What comes back goes through the chat's own paths: messages (and
 // their images) as session.send, approval answers as session.approve, an interrupt as session.interrupt, a model as
 // session.configure, a title as session.rename. A permission mode is refused: duckdock sets one when a chat is made.
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { homedir, hostname, userInfo } from 'node:os'
 import { join } from 'node:path'
@@ -15,6 +15,7 @@ import type { BridgeSessionHandle } from '@anthropic-ai/claude-agent-sdk/bridge'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { envOver } from '../env-over.ts'
+import { sha256 } from '../kit.ts'
 import {
   IMAGE_MIMES,
   type AgentKind,
@@ -55,7 +56,7 @@ export function keychainService(env: Record<string, string | undefined>, home: s
   const e = env.CLAUDE_SECURESTORAGE_CONFIG_DIR,
     plain = e !== undefined ? !e : !env.CLAUDE_CONFIG_DIR
   const dir = (e !== undefined ? e : home).normalize('NFC')
-  return `Claude Code-credentials${plain ? '' : `-${createHash('sha256').update(dir).digest('hex').slice(0, 8)}`}`
+  return `Claude Code-credentials${plain ? '' : `-${sha256(dir).slice(0, 8)}`}`
 }
 // The claude login's sources for the host's chats: their home and its keychain service.
 const claudeLogin = (s: HostSettings, shared: Record<string, string>) => {

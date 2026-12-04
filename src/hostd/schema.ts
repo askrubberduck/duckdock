@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite' // type only: usage.ts, which the app bundle imports, calls table
+import type { Database, SQLQueryBindings } from 'bun:sqlite' // type only: usage.ts, which the app bundle imports, calls table
 
 type Col = { name: string; type: string; notnull: number; dflt_value: string | null }
 
@@ -25,5 +25,7 @@ export function table(db: Database, sql: string) {
     db.run('DETACH table_want')
   }
 }
+// A statement's bound values.
+export type Bind = SQLQueryBindings[]
 // An SQL IN list from a constant (a state set, a note set): never from input.
 export const sqlIn = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(', ')

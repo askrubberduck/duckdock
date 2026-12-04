@@ -33,12 +33,11 @@ import {
   whyText,
 } from '../protocol.ts'
 import { isDoc, notReady, unready } from './factory-policy.ts'
-import { sqlIn, table } from './schema.ts'
+import { type Bind, sqlIn, table } from './schema.ts'
 
 // A journal row's matter: its item's run, subject, ask and criterion (journalSince's decision).
 const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' || criterion"
 
-export type Bind = SQLQueryBindings[]
 // The factory tables' rows (createFactoryStore's columns), JSON columns as text: decoded where read.
 export type ItemRow = {
   project: ProjectId
@@ -774,7 +773,7 @@ export function createFactoryStore(conn: Database) {
   const HOLDS = "(state = 'merged' OR (state = 'accepted' AND held_until IS NOT NULL))"
 
   // A row's columns f set, updated_at now; where's ? bound to keys.
-  const update = (table: string, f: Record<string, SQLQueryBindings>, where: string, ...keys: SQLQueryBindings[]) => {
+  const update = (table: string, f: Record<string, SQLQueryBindings>, where: string, ...keys: Bind) => {
     const sets = Object.keys(f)
       .map((k) => `${k} = ?`)
       .join(', ')
@@ -1638,14 +1637,14 @@ export function createFactoryStore(conn: Database) {
         .query(`
           UPDATE factory_decisions
           SET pending = 0,
-            outcome = CASE WHEN outcome IN ('asked', 'watching') THEN 'void' ELSE outcome END,
+            outcome = CASE WHEN outcome IN (${sqlIn(LISTED_OUTCOMES)}) THEN 'void' ELSE outcome END,
             updated_at = ?
           WHERE project = ?
             AND key = ?
             AND run = ?
             AND subject = ?
             AND criterion = ?
-            AND (pending = 1 OR outcome IN ('asked', 'watching'))
+            AND (pending = 1 OR outcome IN (${sqlIn(LISTED_OUTCOMES)}))
         `)
         .run(now, r.project, r.key, r.run, subject, criterion)
       raw
@@ -1774,7 +1773,7 @@ export function createFactoryStore(conn: Database) {
       raw
         .query<Pick<DecisionRow, 'id' | 'project' | 'outcome'>, Bind>(`
           SELECT id, project, outcome FROM factory_decisions
-          WHERE outcome IN ('asked', 'watching')
+          WHERE outcome IN (${sqlIn(LISTED_OUTCOMES)})
         `)
         .all(),
     // The journal's last n verdicts but one, oldest first.
