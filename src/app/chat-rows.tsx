@@ -62,7 +62,13 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
           <Elapsed from={since(from)} />
         </span>
       ) : null,
-    lines: on && k ? <LiveTail k={k} id={id} /> : null,
+    lines:
+      on && k ? (
+        <LiveTail
+          k={k}
+          id={id}
+        />
+      ) : null,
   }
 }
 
