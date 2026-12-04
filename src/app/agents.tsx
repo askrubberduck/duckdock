@@ -1189,16 +1189,7 @@ export function AgentsPage({
         </fieldset>
       </Sec>
       <Tabs>
-        {TABS.map((x) => [
-          x === 'typesafe' && (
-            <span
-              key="services"
-              className="tab-group"
-              aria-hidden="true"
-            >
-              {t('agents.services')}
-            </span>
-          ),
+        {TABS.map((x) => (
           <Tab
             key={x}
             on={agent === x}
@@ -1217,8 +1208,8 @@ export function AgentsPage({
             ) : (
               'TypeSafe'
             )}
-          </Tab>,
-        ])}
+          </Tab>
+        ))}
       </Tabs>
       {agent === 'typesafe' ? (
         <TypeSafeHosts

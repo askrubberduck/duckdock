@@ -1993,7 +1993,6 @@ export const en = {
   'agents.signIn.providers': 'Providers',
   'agents.signIn.lost': 'Sign-in missing · detected {ago} ago',
   'agents.noFile': 'no file',
-  'agents.services': 'Services',
   'agents.onTip': 'Off: new chats and the factory do not use {agent} on {host}. Open chats go on.',
   'agents.hosts': 'Hosts',
   'agents.permissionHint': 'What a new chat of this agent on this host asks before it runs a tool.',

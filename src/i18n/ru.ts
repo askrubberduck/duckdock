@@ -2002,7 +2002,6 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.signIn.providers': 'Провайдеры',
   'agents.signIn.lost': 'Нет входа · обнаружено {ago} назад',
   'agents.noFile': 'нет файла',
-  'agents.services': 'Сервисы',
   'agents.onTip': 'Выключен: новые чаты и фабрика не используют {agent} на {host}. Открытые чаты работают.',
   'agents.hosts': 'Хосты',
   'agents.permissionHint': 'Что новый чат этого агента на этом хосте спрашивает перед запуском инструмента.',
