@@ -2771,6 +2771,7 @@ export const en = {
   'settings.style.noneHint': "The agent's own style",
   'tui.archiveOrRemove':
     '{name}: archive (a) deletes the worktree and keeps the branch and chats; remove (r) deletes all.',
+  'tui.prSwitchKeys': 'y {label}  w {alt}  esc cancel',
   'tui.archiveKeys': 'a archive  r remove  esc cancel',
   'tui.archiveChat': 'archive chat {title}? Its agent stops; r on its archived row restores it.',
   'tui.archiveChatKeys': 'y archive chat  a archive {name}  esc cancel',
@@ -2783,8 +2784,6 @@ export const en = {
   'tui.k.checks': 'PR checks',
   'tui.k.base': 'diff base',
   'tui.noBases': 'no other base: the workspace has no open PR',
-  'tui.switchPr': 'check out #{n} ({branch}) in {name}?',
-  'tui.switchDirty': ' uncommitted changes go to a checkpoint and the tree is reset.',
   'tui.notStacked': "this workspace's PR is not in a stack",
   'tui.stackEnd': 'no PR that way in the stack',
   'tui.prField': 'pr #',

@@ -10,6 +10,7 @@ import {
   fileOrder,
   diffPicks,
   liveTurn,
+  pickOnChatSwitch,
   watchEdits,
   type ChangedFile,
 } from '../client/changes.ts'
@@ -102,7 +103,8 @@ export function useChanges({
   useEffect(() => {
     setPick(def)
     setSel(null)
-  }, [chat?.k, ws, def])
+  }, [ws, def])
+  useEffect(() => setPick((p) => pickOnChatSwitch(p, def)), [chat?.k])
   useEffect(() => setCount(null), [host, ws])
   useEffect(() => setPick((p) => (p.startsWith('b:') ? def : p)), [bases.map((b) => b.value).join('\0')])
   // The workspace's chats editing: the diff asked again (client/changes.ts watchEdits).

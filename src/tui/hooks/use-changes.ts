@@ -8,6 +8,7 @@ import {
   fileOrder,
   diffPicks,
   liveTurn,
+  pickOnChatSwitch,
 } from '../../client/changes.ts'
 import { diffBases, defaultPick } from '../../client/prs.ts'
 import { state, loadPrs, notify } from '../../client/store.ts'
@@ -101,7 +102,7 @@ export function useChanges(m: ChangesModel) {
     () => (diffKey && at && w ? watchEdits(client, at.h.name, w.id, () => setDiffTick((n) => n + 1)) : undefined),
     [diffKey],
   )
-  useEffect(() => void (setDiffPick((p) => (p.startsWith('t:') ? defPick : p)), (mode.current.escAt = 0)), [cur?.key])
+  useEffect(() => void (setDiffPick((p) => pickOnChatSwitch(p, defPick)), (mode.current.escAt = 0)), [cur?.key])
   useEffect(() => void setDiffPick(defPick), [statusKey, defPick])
   useEffect(() => setCommits([]), [statusKey])
   const files = diff?.for === diffKey ? diff.files : null
