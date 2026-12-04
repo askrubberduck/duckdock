@@ -1,9 +1,11 @@
 import { accessBadge, deviceWhere } from '../../client/look.ts'
 import { ago, msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
+import { type RemoteAddr, remoteAddr } from '../../serve-schema.ts'
 import type { Device } from '../../serve/devices.ts'
 import type { panel } from '../../serve/panel.ts'
 import type { RemoteStatus } from '../../serve/remote-cli.ts'
+import { parse } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
 import type { Item, SetPop } from './pop.ts'
 
@@ -52,6 +54,19 @@ export function devicesItems(
   const toggle = () => void remotePanel.setOn(!st?.on).then(setAccess, (e) => setAccess(msg(e)))
   const setTerm = (d: Device, on: boolean) =>
     remotePanel.setTerm(d.id, on).then(refreshDevices, (e) => setAccess(msg(e)))
+  // The address or the port typed into the prompt; empty: unset. Parsed here: the panel's own side trusts it.
+  const edit = (text: string, note: string, q: string, a: (v: string) => RemoteAddr) =>
+    setPop((m) => ({
+      k: 'rename',
+      text,
+      note,
+      q,
+      up: m ?? undefined,
+      save: (v) =>
+        Promise.resolve()
+          .then(() => remotePanel.addr(parse(remoteAddr, a(v.trim()), 'addr')))
+          .then(setAccess, (e) => setAccess(msg(e))),
+    }))
   const where = deviceWhere
   const move = (to: string) => {
     setMoving({ to })
@@ -72,6 +87,27 @@ export function devicesItems(
     ? [
         { left: `── ${t('devices.connection')} · ${t('devices.connection.tailscale')} ──`, right: '', fg: C.dim },
         { left: st.origin ?? t('devices.noAddress'), right: '', fg: C.text },
+        {
+          left: `  ${t('devices.addr')}`,
+          right: st.own.origin ?? t('devices.auto'),
+          keep: true,
+          run: () =>
+            edit(t('devices.addr'), t('devices.addr.hint'), st.own.origin ?? '', (v) => ({ origin: v || null })),
+        },
+        {
+          left: `  ${t('devices.port')}`,
+          right: st.own.port === undefined ? t('devices.auto') : String(st.own.port),
+          keep: true,
+          run: () =>
+            edit(
+              t('devices.port'),
+              t('devices.port.hint'),
+              st.own.port === undefined ? '' : String(st.own.port),
+              (v) => ({
+                port: v ? Number(v) : null,
+              }),
+            ),
+        },
         ...(st.on && st.login
           ? [
               { left: t('devices.access.login'), right: '', fg: C.warn },

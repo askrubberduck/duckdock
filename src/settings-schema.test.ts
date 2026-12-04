@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { remoteAddr } from './serve-schema.ts'
 import { hostSettings, parse, projectSettings } from './settings-schema.ts'
 
 const lenient = (v: object) => {
@@ -66,4 +67,25 @@ test('strict: the first issue, as <at> must be <what>', () => {
     expect(strict({ retentionDays: d })).toThrow(
       'host.retentionDays must be a whole number of days, 30 or more, or "off"',
     )
+})
+
+test('remote.addr: an https origin, lowercase, without a path; null unsets', () => {
+  const error = 'addr.origin must be https://host or https://host:port, lowercase, without a path'
+  for (const [origin, ok] of [
+    ['https://panel.example.ts.net', true],
+    ['https://panel.example.ts.net:8443/', true],
+    ['https://[fd7a:115c::1]:8443', true],
+    [null, true],
+    ['https://panel.example.ts.net/app', false],
+    ['https://panel.example.ts.net?x=1', false],
+    ['http://panel.example.ts.net', false],
+    ['panel.example.ts.net', false],
+    ['https://Panel.example.ts.net', false],
+    ['https://panel_1.example.ts.net', false],
+    ['https://me@panel.example.ts.net', false],
+  ] as const) {
+    const run = () => parse(remoteAddr, { origin }, 'addr')
+    if (ok) expect(run()).toEqual({ origin })
+    else expect(run).toThrow(error)
+  }
 })

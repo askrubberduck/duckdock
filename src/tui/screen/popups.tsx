@@ -516,7 +516,7 @@ export function popupView(m: PopupViewModel) {
         title={popTitle(pop)}
         cols={cols}
         rows={lines}
-        height={4}
+        height={pop.note ? 7 : 4}
         width={72}
         hint={pop.picks?.length ? t('tui.kits.answerKeys', { picks: pop.picks.join(' ') }) : t('tui.renameKeys')}
       >
@@ -529,6 +529,7 @@ export function popupView(m: PopupViewModel) {
             onInput={(v: string) => setPop((m) => (m?.k === 'rename' ? { ...m, q: v } : m))}
           />
         )}
+        {pop.note && <text fg={C.dim}>{pop.note}</text>}
       </Popup>
     )
   } else if (pop?.k === 'log') {

@@ -3,7 +3,8 @@
 // serve's machine. First access itself, on or off (remote-cli.ts setRemote), its state and where it runs in the head,
 // and why it serves no phone while on. Then where it runs: this Mac or one connected host (panel.ts move; what the host
 // lacks listed, then nothing moved). Then the connection: the transport, its address and all that is its own (Tailscale:
-// the node's sign-in link, the tailnet login a phone needs), read-only; another transport would add its fields there. Then the paired devices, last seen, each revocable
+// the node's sign-in link, the tailnet login a phone needs), read-only, and its address and port in the prefs, editable
+// (remote-cli.ts setAddr); another transport would add its fields there. Then the paired devices, last seen, each revocable
 // (its sockets close at once), each with its terminals on or off (off until set); Add device in their head makes a one-time code (one try, five minutes) with the node's
 // address and a QR of both, and the phone types or scans it. The phone's side: pair.tsx.
 import { useEffect, useState } from 'react'
@@ -12,12 +13,13 @@ import { useTick } from '../client/clock.ts'
 import { accessBadge, deviceWhere } from '../client/look.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import type { RemoteAddr } from '../serve-schema.ts'
 import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { Issued } from '../serve/wire.ts'
 import { qr } from './qr.ts'
-import { Err, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { AutoField, Err, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, Switch } from './ui/ui.tsx'
@@ -29,6 +31,7 @@ type DevicesApi = {
   term: (device: string, on: boolean) => Promise<unknown>
   status: () => Promise<RemoteStatus>
   setOn: (on: boolean) => Promise<RemoteStatus>
+  addr: (a: RemoteAddr) => Promise<RemoteStatus>
   move?: (to: string, onLog?: (s: string) => void) => Promise<Moved>
 }
 
@@ -82,6 +85,8 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
   const left = code ? code.expires - Date.now() : 0
   const at = st?.at ?? 'local'
   const mv = useSave()
+  const ad = useSave()
+  const addr = (a: RemoteAddr) => ad.go(() => api.addr(a).then(setSt))
   const [moving, setMoving] = useState<{ to: string; line?: string; missing?: string[] } | null>(null)
   const move = (to: string) =>
     api.move
@@ -164,6 +169,29 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
         >
           <div className="mono pair-addr">{st.origin ?? t('devices.noAddress')}</div>
           <p className="dim small">{t('devices.connection.note')}</p>
+          <AutoField
+            label={t('devices.addr')}
+            name="remote-origin"
+            value={st.own.origin ?? ''}
+            placeholder={st.own.origin ? undefined : st.origin}
+            hint={t('devices.addr.hint')}
+            save={(x) => addr({ origin: x || null })}
+          />
+          <AutoField
+            label={t('devices.port')}
+            name="remote-port"
+            inputMode="numeric"
+            value={st.own.port === undefined ? '' : String(st.own.port)}
+            placeholder="7787"
+            hint={t('devices.port.hint')}
+            // Not a number: refused here, as JSON would send it as null (unset). The rest the server checks.
+            save={(x) =>
+              Number.isNaN(Number(x))
+                ? ad.go(() => Promise.reject(new Error(t('host.err.port'))))
+                : addr({ port: x ? Number(x) : null })
+            }
+          />
+          <Err e={ad.err} />
           {st?.on && st.login && (
             <div className="pair">
               <Qr text={st.login} />

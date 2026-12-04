@@ -10,7 +10,7 @@ import { validOp } from './client/journal.ts'
 import { LABS } from './client/labs.ts'
 import { BROWSER_PROFILES, OPEN_LINKS, PREF_LANGS } from './client/look.ts'
 import type { CopyOpts, MoveOpts } from './client/move.ts'
-import { BROWSER_IDS, type Links } from './client/prefs.ts'
+import { BROWSER_IDS, type Links, remotePortOk } from './client/prefs.ts'
 import { SETUP_ITEMS, type SetupId, type SetupSelection } from './client/setup-kit.ts'
 import { PARAMS, projectId, sessionId, ticketActs, workspaceId } from './params-schema.ts'
 import type { Method } from './protocol.ts'
@@ -68,6 +68,26 @@ const links = z.object({
   browserProfile: oneOf(BROWSER_PROFILES).optional(),
   labs: z.array(oneOf(LABS)).optional(),
 }) satisfies z.ZodType<Links>
+
+// prefs.json's remoteOrigin and remotePort (remote-cli.ts setAddr): remote.addr's, and `duckdock remote addr`'s stdin.
+// The origin as a browser sends it (a trailing / dropped on save); null: the key dropped.
+export const remoteAddr = z.object({
+  origin: rule<string>(
+    'https://host or https://host:port, lowercase, without a path',
+    (v) =>
+      isStr(v)
+      && v.startsWith('https://')
+      && URL.canParse(v)
+      && new URL(v).origin === v.replace(/\/$/, '')
+      && /^([a-z0-9.-]+|\[[0-9a-f:.]+\])$/.test(new URL(v).hostname),
+  )
+    .nullable()
+    .optional(),
+  port: rule<number>('an integer from 1 to 65535', (v) => remotePortOk(v) && v > 0)
+    .nullable()
+    .optional(),
+})
+export type RemoteAddr = z.infer<typeof remoteAddr>
 
 const method = str.refine((m): m is Method => Object.hasOwn(PARAMS, m), { error: 'a known method' })
 const req = <const O extends string, S extends z.ZodRawShape>(op: O, shape: S) =>
@@ -184,6 +204,8 @@ const request = z.discriminatedUnion(
     // Remote access on serve's machine (remote-cli.ts): its RemoteStatus; set turns it on or off, then answers the same.
     req('remote.status', {}),
     req('remote.set', { on: bool }),
+    // Its address and port in that machine's prefs (remoteAddr), then the same status. Denied to a device.
+    req('remote.addr', remoteAddr.shape),
     // Where it runs (panel.ts): "local" or a host alias; checked, then moved (progress as log frames). Result Moved:
     // missing, what the target lacks (then nothing moved), else the status there.
     req('remote.move', { to: str }),

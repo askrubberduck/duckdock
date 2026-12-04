@@ -146,8 +146,17 @@ export const writeLinks = (v: Links, file = PREFS) => {
 // page origin it lets in ("remoteOrigin", https://<node>.ts.net) and the one Tailscale login that may pair
 // ("remoteLogin"); absent: what the panel's own tailnet node reports (serve/tsnode.ts). at ("remoteAt", the client's):
 // the host alias the panel runs on (serve/panel.ts), absent: this machine. name ("remoteNode"): that node's hostname,
-// the one address phones keep wherever it runs; absent: duckdock-<user>.
-export function readRemote(file = PREFS): { port: number; origin?: string; login?: string; at?: string; name: string } {
+// the one address phones keep wherever it runs; absent: duckdock-<user>. ownPort: remotePort as set, absent: not set.
+// remotePort's range; 0, the system's pick, only by hand (tests): remote.addr takes 1 and up (serve-schema.ts remoteAddr).
+export const remotePortOk = (v: unknown): v is number => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 65535
+export function readRemote(file = PREFS): {
+  port: number
+  ownPort?: number
+  origin?: string
+  login?: string
+  at?: string
+  name: string
+} {
   const p = prefs(file),
     s = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
   const name =
@@ -160,8 +169,10 @@ export function readRemote(file = PREFS): { port: number; origin?: string; login
             .replace(/^-+|-+$/g, '')
             .slice(0, 50) || 'panel'
         }`
+  const ownPort = remotePortOk(p.remotePort) ? p.remotePort : undefined
   return {
-    port: Number.isInteger(p.remotePort) && p.remotePort >= 0 && p.remotePort < 65536 ? p.remotePort : 7787,
+    port: ownPort ?? 7787,
+    ownPort,
     origin: s(p.remoteOrigin),
     login: s(p.remoteLogin),
     at: s(p.remoteAt),

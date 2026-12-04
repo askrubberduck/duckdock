@@ -5,6 +5,7 @@ import { t } from '../i18n/index.ts'
 // meanwhile its store reads again (store.ts).
 import { type DockSettings, HostError, type Method, type Params, type Result } from '../protocol.ts'
 import type { ArchiveStatus } from '../protocol.ts'
+import type { RemoteAddr } from '../serve-schema.ts'
 import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
 import type { Prep } from '../serve/prep.ts'
@@ -379,6 +380,7 @@ export function createWsClient(
       term: (device: string, on: boolean): Promise<unknown> => rpc({ op: 'devices.term', device, on }),
       status: (): Promise<RemoteStatus> => rpc({ op: 'remote.status' }),
       setOn: (on: boolean): Promise<RemoteStatus> => rpc({ op: 'remote.set', on }),
+      addr: (a: RemoteAddr): Promise<RemoteStatus> => rpc({ op: 'remote.addr', ...a }),
       move: (to: string, onLog: (s: string) => void = () => {}): Promise<Moved> => (
         (log = onLog),
         rpc({ op: 'remote.move', to })

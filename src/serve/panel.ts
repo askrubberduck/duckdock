@@ -18,6 +18,7 @@ import type { HostState } from '../client/types.ts'
 import { withLock } from '../hostd/flock.ts'
 import { runFile } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
+import type { RemoteAddr } from '../serve-schema.ts'
 import { type Device, noHttps, openDevices, systemTailscale, tailscale } from './devices.ts'
 import {
   type Bundle,
@@ -26,6 +27,7 @@ import {
   kept,
   type RemoteStatus,
   remoteStatus,
+  setAddr,
   setRemote,
   take,
   untake,
@@ -113,6 +115,7 @@ export function panel(
       ? {
           status: async () => remoteStatus(),
           setOn: async (v: boolean) => setRemote(v),
+          addr: async (a: RemoteAddr) => setAddr(a),
           export: async () => exportPanel(),
           take: (b: Bundle, v: boolean) => take(b, v),
           untake: async () => untake(),
@@ -122,6 +125,7 @@ export function panel(
       : {
           status: () => json<RemoteStatus>(m, 'status --json'),
           setOn: (v: boolean) => json<RemoteStatus>(m, `${v ? 'enable' : 'disable'} --json`),
+          addr: (a: RemoteAddr) => json<RemoteStatus>(m, 'addr --json', JSON.stringify(a)),
           export: () => json<Pick<Bundle, 'devices' | 'node' | 'vapid'>>(m, 'export'),
           take: (b: Bundle, v: boolean) => json<RemoteStatus>(m, `take${v ? ' --on' : ''}`, JSON.stringify(b)),
           untake: () => on(m, 'untake').then(() => {}),
@@ -372,6 +376,7 @@ export function panel(
     },
     status: async (): Promise<RemoteStatus> => ({ ...(await side(at()).status()), at: at() }),
     setOn: async (v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).setOn(v)), at: at() }),
+    addr: async (a: RemoteAddr): Promise<RemoteStatus> => ({ ...(await side(at()).addr(a)), at: at() }),
     pair: (name: string): Promise<Issued> =>
       at() === 'local' ? Promise.resolve(issue(name)) : json<Issued>(at(), `pair ${q(name.slice(0, 64))} --json`),
     list,

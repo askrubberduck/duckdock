@@ -174,7 +174,15 @@ export type Pop = { up?: Pop } & (
   | { k: 'tasks'; at?: string; open?: string; ended?: boolean } // /tasks: the chat's background tasks; at: the selected row's id (use-running.ts rowId), open: the row opened under itself, ended: the ended ones unfolded
   | { k: 'log'; key: string } // a failed hidden install's log (client/installs.ts), by its key: r retry, t terminal
   // l: a workspace label or chat title; picks: answers ←→ puts in (a kit's question, kitAsk); hide: a secret, shown as dots
-  | { k: 'rename'; text: string; q: string; save: (v: string) => Promise<unknown>; picks?: string[]; hide?: boolean }
+  | {
+      k: 'rename'
+      text: string
+      q: string
+      save: (v: string) => Promise<unknown>
+      picks?: string[]
+      hide?: boolean
+      note?: string // a hint under the input
+    }
   | { k: 'approve'; key: Key; id: string; at: number }
 ) // !: a chat's approval on the notice line (no popup)
 // A menu row; keep: running it leaves the menu open (effort, fast). id: a live list's row, which the selection
