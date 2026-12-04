@@ -3,6 +3,7 @@
 import { AGENT_TRAITS } from '../agents.ts'
 import type { ScreenProject } from '../client/factory-screen.ts'
 import { answerWord, byText, decidingOf, fp, type stagesOf } from '../client/lane.ts'
+import { AGENT_NAME } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import { decidePass, watchPass, type FactoryItem, type FactorySettings, type Session } from '../protocol.ts'
 import { Verdict } from './chat-cards.tsx'
@@ -130,7 +131,7 @@ export const ItemVerdict = ({
   <Verdict
     criteria={v.criteria}
     notes={v.notes}
-    by={by && `${by.agent} ${by.model ?? t('common.default')}`}
+    by={by && `${AGENT_NAME[by.agent]} ${by.model ?? t('common.default')}`}
     open={open}
   />
 )

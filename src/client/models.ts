@@ -17,7 +17,7 @@ import {
   type SessionEvent,
   type UsageWindow,
 } from '../protocol.ts'
-import { usd } from './look.ts'
+import { AGENT_NAME, TYPESAFE_NAME, usd } from './look.ts'
 import { type Call } from './move.ts'
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
@@ -45,7 +45,7 @@ export function unavailable(
   keep?: AgentKind,
 ): string | null {
   const gap = agentGap(s.agent, st, keep)
-  if (gap) return t(`loadout.${gap}`, { agent: s.agent, host })
+  if (gap) return t(`loadout.${gap}`, { agent: AGENT_NAME[s.agent], host })
   if (list && !list.error && !list.models.some((m) => m.id === s.model)) return t('loadout.notOffered', { host })
   return null
 }
@@ -227,7 +227,13 @@ export function spentText(s: NonNullable<AgentUsage['spent']>) {
 // An agent's or a gate's config as words: "claude opus high fast", "TypeSafe (<model>)" (typesafe: the host's model,
 // HostSettings.typesafe, else TYPESAFE_MODEL), off when none or false.
 export const configLabel = (c: AgentConfig | GateConfig | false | null | undefined, typesafe = TYPESAFE_MODEL) =>
-  !c ? t('factory.modelOff') : c.agent === 'typesafe' ? `TypeSafe (${c.model ?? typesafe})` : configText(c)
+  !c
+    ? t('factory.modelOff')
+    : c.agent === 'typesafe'
+      ? `${TYPESAFE_NAME} (${c.model ?? typesafe})`
+      : configName({ ...c, agent: c.agent }) // the spread narrows agent past typesafe
+// An agent's config as its words (protocol.ts configText) with the agent's name in place of its id.
+export const configName = (c: AgentConfig) => configText({ ...c, agent: AGENT_NAME[c.agent] })
 // A gate's pick (protocol.ts GateConfig): Off and TypeSafe above claude's models, never an agent with tools; claude:
 // cur as claude's model menus take it, null when it is off or TypeSafe. The app's GateMenu and the TUI's gatePick.
 export const gateHead = <R>(

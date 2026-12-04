@@ -46,7 +46,9 @@ const lc = (txt: string, bg: string) => {
 const MIN: [RegExp, number][] = [
   [/^--fg$/, 90],
   [/^--fg-muted$/, 60],
-  [/^--(accent-text|ok|warn|err|agent-[\w-]+)$/, 60],
+  [/^--(accent-text|ok|warn|err)$/, 60],
+  // Agents keep their official brand colors (the human, 2026-12-04), so they get the non-text floor.
+  [/^--agent-[\w-]+$/, 30],
   [/^--fg-faint$/, 30],
   [/^--border-strong$/, 30],
 ]

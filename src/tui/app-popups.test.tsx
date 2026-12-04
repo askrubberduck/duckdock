@@ -16,7 +16,7 @@ test('popups stack: palette → host shows its path, esc goes back with the quer
     await h.keys('Enter')
     return h.until(
       'the host popup from the palette',
-      (s) => s.includes('palette › host · local') && /│› log out claude\s/.test(s) && s.includes('enter run'),
+      (s) => s.includes('palette › host · local') && /│› log out Claude Code\s/.test(s) && s.includes('enter run'),
     )
   }
   const s = await toHost()
@@ -33,11 +33,11 @@ test('popups stack: palette → host shows its path, esc goes back with the quer
   // the host popup: esc goes back one.
   await toHost()
   await h.keys('Down', 'Down')
-  await h.until('log in opencode picked', (s) => /│› log in opencode\s/.test(s))
+  await h.until('log in OpenCode picked', (s) => /│› log in OpenCode\s/.test(s))
   await h.keys('Enter')
   await h.until('the login ask under the host popup', (s) => s.includes('where should its page open?'))
   await h.keys('Escape')
-  await h.until('the host popup again', (s) => s.includes('palette › host · local') && /│› log in opencode\s/.test(s))
+  await h.until('the host popup again', (s) => s.includes('palette › host · local') && /│› log in OpenCode\s/.test(s))
   h.later(1100)
   await h.keys('Escape')
   await h.until('the palette again', (s) => s.includes('chats · workspaces · actions') && !s.includes('host · local'))
@@ -308,7 +308,7 @@ test('^k is one palette, from the composer too: a chat, a workspace, an action, 
   await h.type('usage')
   await h.until('the usage action first', (s) => /│› context window and plan limits\s+\/usage│/.test(s))
   await h.keys('Enter')
-  await h.until('the usage popup', (s) => s.includes('usage · claude · local'))
+  await h.until('the usage popup', (s) => s.includes('usage · Claude Code · local'))
   h.later(1100) // not an esc esc
   await h.keys('Escape')
   h.later(1100)
@@ -329,8 +329,8 @@ test('the host popup is a list: a digit types its filter; usage and trust name t
   const h = await fresh()
   await h.type('/host')
   await h.keys('Enter')
-  // host.status in: row 1 is then log out claude (before it, log in claude)
-  await h.until("the host's rows", (s) => s.includes('host · local') && /│› log out claude\s/.test(s))
+  // host.status in: row 1 is then log out Claude Code (before it, log in Claude Code)
+  await h.until("the host's rows", (s) => s.includes('host · local') && /│› log out Claude Code\s/.test(s))
   await h.settled()
   const before = h.calls.length
   await h.keys('1') // was: run row 1
@@ -340,7 +340,7 @@ test('the host popup is a list: a digit types its filter; usage and trust name t
   await h.keys('Escape')
   await h.type('/usage')
   await h.keys('Enter')
-  await h.until('the usage popup', (s) => s.includes('usage · claude · local'))
+  await h.until('the usage popup', (s) => s.includes('usage · Claude Code · local'))
   await h.keys('Escape')
   await h.type('/trust')
   await h.keys('Enter')
@@ -442,12 +442,12 @@ test('diff and scripts load when their tab shows', async () => {
 test('/statusline: host on and moved first leads the line, prefs keep it, r restores it', async () => {
   const h = await fresh()
   const line = (s: string) => s.split('\n').findLast((l) => l.includes('┘')) ?? ''
-  const today = (s: string) => line(s).includes('─ claude · ◑ 2 bg · ctx') // the default: model first, no host
+  const today = (s: string) => line(s).includes('─ Claude Code · ◑ 2 bg · ctx') // the default: model first, no host
   expect(today(await h.frame())).toBe(true)
   await h.keys('C-k')
   await h.type('/statusline')
   await h.keys('Enter')
-  await h.until('the menu', (s) => /│› \[x\] Model and effort\s+claude│/.test(s) && /\[ \] Host\s+local│/.test(s))
+  await h.until('the menu', (s) => /│› \[x\] Model and effort\s+Claude Code│/.test(s) && /\[ \] Host\s+local│/.test(s))
   for (let i = 0; i < 8; i++) await h.keys('Down')
   await h.until('host selected', (s) => s.includes('│› [ ] Host'))
   await h.keys('Space')
@@ -464,7 +464,7 @@ test('/statusline: host on and moved first leads the line, prefs keep it, r rest
     'cost',
     'age',
   ])
-  await h.until('the line led by the host', (s) => line(s).includes('─ local · claude · ◑ 2 bg'))
+  await h.until('the line led by the host', (s) => line(s).includes('─ local · Claude Code · ◑ 2 bg'))
   await h.keys('r')
   await h.until('the default again', today)
 })

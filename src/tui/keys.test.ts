@@ -226,17 +226,17 @@ test("caret: the textarea's cursor as a plainText index, past Cyrillic, CJK and 
 
 test("approval line: what runs (the prompt's question); another chat's names it and how to get there", () => {
   expect(asks({ agent: 'claude', tool: 'Bash', input: { command: 'npm test\nrm -rf x' } })).toBe(
-    '! Claude wants to run: npm test',
+    '! Claude Code wants to run: npm test',
   )
   expect(asks({ agent: 'codex', tool: 'Edit', input: { file_path: 'a.ts' } })).toBe('! Codex wants to use Edit: a.ts')
   expect(asks({ agent: 'claude', tool: 'Bash', input: { command: 'ls' }, chat: 'fix tests', more: 2 })).toBe(
-    '! fix tests: Claude wants to run: ls — ! answers it (+2)',
+    '! fix tests: Claude Code wants to run: ls — ! answers it (+2)',
   )
   expect(asks({ agent: 'claude', tool: 'Bash', input: { command: 'ls' }, chat: 'fix tests', key: 'M-!' })).toBe(
-    '! fix tests: Claude wants to run: ls — M-! answers it',
+    '! fix tests: Claude Code wants to run: ls — M-! answers it',
   )
   expect(asks({ agent: 'claude', tool: 'Bash', input: { command: 'ls' }, chat: 'fix tests', here: true })).toBe(
-    '! fix tests: Claude wants to run: ls — enter to answer',
+    '! fix tests: Claude Code wants to run: ls — enter to answer',
   )
 })
 

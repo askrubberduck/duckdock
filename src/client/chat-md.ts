@@ -5,6 +5,7 @@ import { liveEvents } from '../hostd/handoff.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { ApprovalDecision, Session, SessionEvent, SessionId } from '../protocol.ts'
 import { artName } from './artifacts.ts'
+import { AGENT_NAME } from './look.ts'
 import { allEvents } from './store.ts'
 import { toolArg, toolLabel } from './tools.ts'
 import { callOf, groupTurns, omittedIn, toolName, type Ev, type Item } from './transcript.ts'
@@ -81,7 +82,7 @@ function itemLines(i: Item, m: ChatMeta): string[] {
       const e = i.e
       return quote(
         e.type === 'handoff'
-          ? `↪ ${t('handoff.to', { title: m.titleOf?.(e.to) || e.to, agent: e.agent })}`
+          ? `↪ ${t('handoff.to', { title: m.titleOf?.(e.to) || e.to, agent: AGENT_NAME[e.agent] })}`
           : `↪ ${
               e.fromHost
                 ? t('fork.fromHost', { title: e.title ?? e.from, host: e.fromHost })
@@ -199,7 +200,7 @@ export async function exportChat(host: Pick<HostState, 'name' | 'sessions'>, s: 
   const md = chatMarkdown(
     {
       title: s.title,
-      agent: s.agent,
+      agent: AGENT_NAME[s.agent],
       model: s.model,
       host: host.name,
       workspace: s.workspace.name,

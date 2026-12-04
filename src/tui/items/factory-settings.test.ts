@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { AGENT_NAME } from '../../client/look.ts'
 import { scope } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -175,9 +176,9 @@ test("a gate: Off and TypeSafe over claude's models; off writes false on the hos
   expect(rows.slice(0, 3).map((x) => x.left)).toEqual([
     'Off',
     'TypeSafe (jev-latest)',
-    `claude · ${t('common.default')}`,
+    `Claude Code · ${t('common.default')}`,
   ])
-  expect(rows.some((x) => x.left.startsWith('codex'))).toBe(false) // never an agent with tools
+  expect(rows.some((x) => x.left.startsWith(AGENT_NAME.codex))).toBe(false) // never an agent with tools
   await rows[0]!.run!()
   expect(calls.at(-1)).toEqual([
     'box',
@@ -217,8 +218,8 @@ test('add reviewer picks from the listed models (default, listed, typed) and app
   if (m.k !== 'menu' || m.kind !== 'modelPick') throw new Error('the model menu')
   const rows = (q: string) =>
     modelPickItems({ host: 'box', project: p1, q, pop: { ...m, q } }, { ...acts(pops, calls) })
-  const claude = rows('').filter((x) => x.left.startsWith('claude'))
-  expect(claude.map((x) => x.left)).toEqual([`claude · ${t('common.default')}`, 'claude · Sonnet 5'])
+  const claude = rows('').filter((x) => x.left.startsWith('Claude Code'))
+  expect(claude.map((x) => x.left)).toEqual([`Claude Code · ${t('common.default')}`, 'Claude Code · Sonnet 5'])
   calls.length = 0
   await claude[1]!.run!()
   expect(calls).toEqual([
@@ -237,7 +238,7 @@ test('add reviewer picks from the listed models (default, listed, typed) and app
       },
     ],
   ])
-  expect(rows('gpt-x').some((x) => x.left === `codex · ${t('models.use', { id: 'gpt-x' })}`)).toBe(true)
+  expect(rows('gpt-x').some((x) => x.left === `Codex · ${t('models.use', { id: 'gpt-x' })}`)).toBe(true)
   listings.clear()
 })
 

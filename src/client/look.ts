@@ -43,6 +43,17 @@ export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh
 // text: the foreground (bold where a screen marks it).
 export type Role = 'accent' | 'ok' | 'warn' | 'err' | 'dim' | 'text' | GhRole
 
+// An agent's name where a person reads it; its id (AgentKind) stays in keys, classes and RPC.
+export const AGENT_NAME: Record<AgentKind, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  opencode: 'OpenCode',
+  antigravity: 'Antigravity',
+  grok: 'Grok',
+}
+// TypeSafe's name: the factory's decide and watch model, a usage row's maker beside the agents.
+export const TYPESAFE_NAME = 'TypeSafe'
+
 // A chat's mark (store.ts MARKS): its text glyph (the TUI's, where text cannot spin; working and bg spin in both, in their own colours) and role.
 export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
   input: { glyph: '!', role: 'accent' },
@@ -393,7 +404,7 @@ export function usageLimitText(limit: UsageLimit) {
 // An out provider on the factory page (ProviderOut): who and its next probe; in warn. probes: those failed since it went
 // out (its waits less the outage), a mark (PROBE) each.
 export const providerOut = (p: ProviderOut) => ({
-  text: t('factory.providerOut', { who: `${p.agent} ${p.label ?? p.account}`, at: fmtTime(p.until) }),
+  text: t('factory.providerOut', { who: `${AGENT_NAME[p.agent]} ${p.label ?? p.account}`, at: fmtTime(p.until) }),
   role: 'warn' as Role,
   probes: Math.max(0, p.waits - 1),
 })

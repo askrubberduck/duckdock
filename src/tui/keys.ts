@@ -1,5 +1,5 @@
 import { TICK_MS } from '../client/clock.ts'
-import { MARK_LOOK, usd } from '../client/look.ts'
+import { AGENT_NAME, MARK_LOOK, usd } from '../client/look.ts'
 import { primaryWindows, windowLabel } from '../client/models.ts'
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { type StatusField } from '../client/prefs.ts'
@@ -7,7 +7,14 @@ import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { ctxLevel, ctxPct, MARKS, span, summary, tokens, windowLevel, type Mark } from '../client/store.ts'
 import { changeOf, toolLabel, type Answer } from '../client/tools.ts'
 import { t, tn, type MsgKey } from '../i18n/index.ts'
-import { VERSION, type ContextUsage, type PermissionMode, type TodoItem, type UsageWindow } from '../protocol.ts'
+import {
+  VERSION,
+  type AgentKind,
+  type ContextUsage,
+  type PermissionMode,
+  type TodoItem,
+  type UsageWindow,
+} from '../protocol.ts'
 
 // Two zones: the workspaces list on the left; the main view's tabs for the selected workspace on the right: its chats
 // (the composer), changes (file list and diff) and scripts (list and log). ws: also the main view on a workspaces
@@ -402,15 +409,15 @@ export const ASK_WORD = {
 // Who asks for what: the approval prompt's question. chat: another chat's request, with the key that answers it (key:
 // ! from a list, M-! from the composer; here: the one on screen under the workspaces panel, with enter); more: how
 // many others wait besides it.
-export function question(o: { agent: string; tool: string; input: unknown }): string {
-  const agent = o.agent.charAt(0).toUpperCase() + o.agent.slice(1),
+export function question(o: { agent: AgentKind; tool: string; input: unknown }): string {
+  const agent = AGENT_NAME[o.agent],
     what = summary(o.input)
   return o.tool === 'Bash'
     ? t('tui.ask.run', { agent, what })
     : t('tui.ask.use', { agent, tool: toolLabel(o.tool), what })
 }
 export function asks(o: {
-  agent: string
+  agent: AgentKind
   tool: string
   input: unknown
   text?: string
@@ -674,8 +681,14 @@ function tabBar(tabs: { title: string; mark?: Mark }[], open: number, w: number)
 
 // A form's choices on one line, ` a  [b]  c `, w columns: too many, a window around the picked one, `‹ ` / ` ›` where
 // some are hidden, so the pick always shows.
-export function choiceLine(choices: string[], sel: string | undefined, w: number): string {
-  const tok = choices.map((c) => (c === sel ? `[${c}]` : ` ${c} `))
+// names: a choice's shown word, where it differs from its value.
+export function choiceLine(
+  choices: string[],
+  sel: string | undefined,
+  w: number,
+  names?: Record<string, string>,
+): string {
+  const tok = choices.map((c) => (c === sel ? `[${names?.[c] ?? c}]` : ` ${names?.[c] ?? c} `))
   const line = (from: number, to: number) =>
     `${from ? '‹ ' : ''}${tok.slice(from, to).join(' ')}${to < tok.length ? ' ›' : ''}`
   if (width(line(0, tok.length)) <= w) return line(0, tok.length)

@@ -4,7 +4,7 @@
 import { useState } from 'react'
 
 import { renameChat, renameValue } from '../client/ducks.ts'
-import { hostLook } from '../client/look.ts'
+import { AGENT_NAME, hostLook } from '../client/look.ts'
 import {
   type ArchivedRow,
   archivedRows,
@@ -180,7 +180,7 @@ export function WsPeek({
         <div className="peek-head">
           {s && (
             <span>
-              {m ? t(`mark.${m}`) : t(`status.${s.status}`)} · {s.agent}
+              {m ? t(`mark.${m}`) : t(`status.${s.status}`)} · {AGENT_NAME[s.agent]}
               {active ? ` · ${ago(Date.now() - active)}` : ''}
             </span>
           )}
@@ -594,7 +594,7 @@ export function Sidebar({
         onClick={open}
         {...pressKeys(open)}
         {...menuOn(() => chatRowMenu(r))}
-        title={`${title}\n${s.agent} · ${t(`status.${s.status}`)}`}
+        title={`${title}\n${AGENT_NAME[s.agent]} · ${t(`status.${s.status}`)}`}
       >
         <MarkGlyph
           m={m}
@@ -1149,7 +1149,7 @@ export function Sidebar({
                       onClick={() => pickChat(h.name, s)}
                       {...pressKeys(() => pickChat(h.name, s))}
                       {...menuOn(() => archivedChatMenu({ h, p, w, at, s }))}
-                      title={`${s.title}\n${s.agent} · ${h.name} · ${w.branch ?? wsLabel(w)}`}
+                      title={`${s.title}\n${AGENT_NAME[s.agent]} · ${h.name} · ${w.branch ?? wsLabel(w)}`}
                     >
                       <StatusDot idle />
                       <span className="name trunc">{s.title.replace(/\s+/g, ' ').trim() || s.id}</span>

@@ -14,6 +14,7 @@ import {
   type VaultHostState,
 } from '../protocol.ts'
 import { kitSource, vaultLook, type VaultLook, vaultWord } from './kit-look.ts'
+import { AGENT_NAME, TYPESAFE_NAME } from './look.ts'
 import type { Role } from './look.ts'
 import { lacking } from './rules-edit.ts'
 import type { ClientUpdate, HostState } from './types.ts'
@@ -30,7 +31,7 @@ export type EnvRow = {
   word: string
   role: Role
 }
-  // agent: whose key it is; held: an older entry on no host, not sent till the human sends it; taken: dock.env holds a
+  // agent: whose key it is, by its name; held: an older entry on no host, not sent till the human sends it; taken: dock.env holds a
   // variable of its own by the name, so «Into all chats» would replace it
   & (
     | { kind: 'secret'; e: VaultEntry; allChats: boolean; agent?: string; held?: true; taken?: true }
@@ -38,8 +39,10 @@ export type EnvRow = {
   )
 
 const KEY_OF: Record<string, string> = {
-  ...Object.fromEntries(AGENTS.flatMap((a) => (AGENT_TRAITS[a].key ? [[AGENT_TRAITS[a].key.secret, a]] : []))),
-  [TYPESAFE_KEY]: 'typesafe',
+  ...Object.fromEntries(
+    AGENTS.flatMap((a) => (AGENT_TRAITS[a].key ? [[AGENT_TRAITS[a].key.secret, AGENT_NAME[a]]] : [])),
+  ),
+  [TYPESAFE_KEY]: TYPESAFE_NAME,
 }
 
 // A variable on a host: off line; not read yet; a secret it names missing there; the host's own over it; else as shared.

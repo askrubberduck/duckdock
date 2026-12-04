@@ -21,6 +21,7 @@ import {
   setCmd,
   textPath,
 } from '../../client/kit-edit.ts'
+import { AGENT_NAME } from '../../client/look.ts'
 import { type SetupId, setupKit } from '../../client/setup-kit.ts'
 import { t } from '../../i18n/index.ts'
 import { marketOfSource } from '../../marketplaces.ts'
@@ -255,12 +256,16 @@ export function kitEditItems({ kit, show, d, lib }: KitEditModel, a: Acts): Item
     row(`${t('kits.editDesc')}: ${d.desc || '—'}`, () =>
       prompt(t('kits.editDesc'), d.desc, (x) => a.set((c) => ({ ...c, desc: x }))),
     ),
-    row(`${t('kits.newFor')}: ${KIT_AGENTS.map((g) => `[${d.agents.includes(g) ? 'x' : ' '}] ${g}`).join('  ')}`, () =>
-      prompt(t('kits.newFor'), d.agents.join(', '), (x) => {
-        const agents = KIT_AGENTS.filter((g) => x.split(/[\s,]+/).includes(g))
-        if (agents.length) a.set((c) => ({ ...c, agents }))
-        else a.note(t('tui.kits.agentsBad', { agents: KIT_AGENTS.join(', ') }))
-      }),
+    row(
+      `${t('kits.newFor')}: ${KIT_AGENTS.map((g) => `[${d.agents.includes(g) ? 'x' : ' '}] ${AGENT_NAME[g]}`).join('  ')}`,
+      () =>
+        prompt(t('kits.newFor'), d.agents.map((g) => AGENT_NAME[g]).join(', '), (x) => {
+          // ids or names, any case: each name holds its id as a word ("Claude Code" has "claude")
+          const words = x.toLowerCase().split(/[\s,]+/)
+          const agents = KIT_AGENTS.filter((g) => words.includes(g))
+          if (agents.length) a.set((c) => ({ ...c, agents }))
+          else a.note(t('tui.kits.agentsBad', { agents: KIT_AGENTS.map((g) => AGENT_NAME[g]).join(', ') }))
+        }),
     ),
     ...SECS.map((s): Item => ({ left: t(SEC_NAME[s]), right: `${n[s]}  ›`, run: () => a.sec(s), keep: true })),
     row('kit.toml', () => text('kit.toml'), C.accent),
@@ -311,7 +316,7 @@ export function kitPartsItems({ kit, show, d, lib }: KitEditModel, a: Omit<Acts,
       a.setPop((p) => ({
         k: 'choose',
         at: a.clock(),
-        text: KIT_AGENTS.map((g, i) => `${i + 1} ${g}`).join('  '),
+        text: KIT_AGENTS.map((g, i) => `${i + 1} ${AGENT_NAME[g]}`).join('  '),
         up: p ?? undefined,
         opts: Object.fromEntries(
           KIT_AGENTS.map((g, i) => [

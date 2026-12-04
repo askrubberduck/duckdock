@@ -861,11 +861,11 @@ test('Watch and Decide pickers write factory.<k>.model to the local settings', a
   expect((await picker('Watch')).map((x) => x!.label)).toEqual([
     'Off',
     'TypeSafe (jev-9)',
-    ...['opus', 'sonnet', 'haiku'].map((x) => `claude ${x}`),
+    ...['opus', 'sonnet', 'haiku'].map((x) => `Claude Code ${x}`),
   ])
   await m.lineMenu('demo · local › Decide › TypeSafe (jev-9)')
   expect(await set('Decide')).toBe('TypeSafe (jev-9)')
-  await m.lineMenu('demo · local › Watch › claude haiku')
+  await m.lineMenu('demo · local › Watch › Claude Code haiku')
   await m.lineMenu('demo · local › Decide › Off')
   expect(calls).toEqual([
     ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: { agent: 'typesafe' } } } } }],
@@ -875,7 +875,7 @@ test('Watch and Decide pickers write factory.<k>.model to the local settings', a
     ],
     ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: false } } } }],
   ])
-  expect([await set('Watch'), await set('Decide')]).toEqual(['claude haiku', 'Off'])
+  expect([await set('Watch'), await set('Decide')]).toEqual(['Claude Code haiku', 'Off'])
   m.done()
 })
 

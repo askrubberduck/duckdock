@@ -129,7 +129,7 @@ test("a builder's kind line in its pin's place; ^a answers its needs-you", async
   const h = await fresh()
   await h.keys('C-k')
   await h.type('Review the session cookie flags')
-  await h.until('the chat in the palette', (s) => /›   demo › Fix the login redirect loop › Review the session/.test(s))
+  await h.until('the chat in the palette', (s) => /›   demo › Fix the login redirect loop › Review the ses/.test(s))
   await h.keys('Enter')
   const s = await h.until('the kind line', (s) =>
     /⚙ builder ENG-166\s+● working\s+needs you: a question to you {2}\^a/.test(s),

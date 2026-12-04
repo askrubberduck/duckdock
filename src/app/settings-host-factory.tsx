@@ -36,7 +36,7 @@ import {
 } from '../client/factory-keys.ts'
 import { readFactory, useFactoryList } from '../client/factory-reads.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
-import { configOf, slotOf } from '../client/models.ts'
+import { configName, configOf, slotOf } from '../client/models.ts'
 import { usePageRead } from '../client/scope.ts'
 import { hostProjects } from '../client/sidebar.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -450,7 +450,7 @@ export function FactoryPage({
         </td>
         <td>
           <Switch
-            aria-label={`${configText(e)} ${t('factorySettings.pool.on')}`}
+            aria-label={`${configName(e)} ${t('factorySettings.pool.on')}`}
             checked={!e.off}
             onChange={(ev) => {
               const { off: _, ...rest } = e
@@ -566,7 +566,7 @@ export function FactoryPage({
         {pid && edited === 'local' && pool.from === 'local' && (
           <small className="dim">
             {t('factorySettings.pool.hostList', {
-              list: pool.under.map(configText).join(', '),
+              list: pool.under.map(configName).join(', '),
             })}
           </small>
         )}

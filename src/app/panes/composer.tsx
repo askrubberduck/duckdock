@@ -6,7 +6,7 @@ import { Fragment, type Dispatch, type SetStateAction } from 'react'
 import { AGENT_TRAITS, canSteerQueued } from '../../agents.ts'
 import type { Handoff } from '../../client/handoff.ts'
 import { installing, installKey, installOf } from '../../client/installs.ts'
-import { mcpName, mcpText } from '../../client/look.ts'
+import { AGENT_NAME, mcpName, mcpText } from '../../client/look.ts'
 import { canInterrupt, notifyError, runningSubs, wsLabel, type Key } from '../../client/store.ts'
 import type { Ev } from '../../client/transcript.ts'
 import { t } from '../../i18n/index.ts'
@@ -113,7 +113,7 @@ export const agentMissing = (
       className="banner warn agent-missing"
       role="alert"
     >
-      <span className="grow">{t('chat.agentMissing', { agent: sendAgent, host: wsRow.host.name })}</span>
+      <span className="grow">{t('chat.agentMissing', { agent: AGENT_NAME[sendAgent], host: wsRow.host.name })}</span>
       {installable(sendAgent)
         && (installing(installKey(wsRow.host.name, sendAgent)) ? (
           <button disabled>
@@ -260,7 +260,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
               : cur.session.suggestion
                 ? t('chat.suggestion', { text: cur.session.suggestion })
                 : cur.session.plan
-                  ? t('chat.planPlaceholder', { agent: cur.session.agent })
+                  ? t('chat.planPlaceholder', { agent: AGENT_NAME[cur.session.agent] })
                   : t('chat.placeholder')
       }
       mode={bang ? 'shell' : cur.session.plan ? 'plan' : undefined}

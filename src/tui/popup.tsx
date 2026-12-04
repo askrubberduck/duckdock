@@ -12,6 +12,7 @@ export interface Field {
   key: string
   label: string
   choices?: string[] // cycled with left/right
+  names?: Record<string, string> // a choice's shown word, where it is not its value
   shown?: string // read-only text; enter opens a menu for it
   node?: (focused: boolean) => ReactNode // its own editor in place of the one-line input (rows tall)
   rows?: number
@@ -76,7 +77,7 @@ export function Form({
               fg={C.text}
               wrapMode="none"
             >
-              {choiceLine(f.choices, values[f.key], width - lw)}
+              {choiceLine(f.choices, values[f.key], width - lw, f.names)}
             </text>
           ) : (
             <input

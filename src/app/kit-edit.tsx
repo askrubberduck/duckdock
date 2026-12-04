@@ -14,6 +14,7 @@ import {
   type Picks,
   picksPaths,
 } from '../client/kit-edit.ts'
+import { AGENT_NAME } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, KitShow, LibraryKit, Result } from '../protocol.ts'
@@ -162,7 +163,7 @@ export function FromHost({
           name="kit-add-agent"
           value={agent}
           onChange={(a) => (setAgent(a), setPicks(NO_PICKS))}
-          options={KIT_AGENTS.map((a) => ({ value: a, label: a }))}
+          options={KIT_AGENTS.map((a) => ({ value: a, label: AGENT_NAME[a] }))}
         />
       </div>
       {what && <p className="dim small mono">{what.dir}</p>}

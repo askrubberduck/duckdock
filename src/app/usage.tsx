@@ -5,7 +5,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AGENT_TRAITS } from '../agents.ts'
 import { billingParts, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
 import { goodUsage } from '../client/host-domain.ts'
-import { ctxHint, usd } from '../client/look.ts'
+import { AGENT_NAME, ctxHint, usd } from '../client/look.ts'
 import {
   BAR_TICKS,
   creditsText,
@@ -390,7 +390,7 @@ export function Usage({
   const desc: ReactNode =
     off
     ?? (AGENT_TRAITS[a].usage === null ? (
-      t('usage.none', { agent: a })
+      t('usage.none', { agent: AGENT_NAME[a] })
     ) : !u ? (
       t('common.loading')
     ) : AGENT_TRAITS[a].usage === 'key' && !u.credits ? (
@@ -495,7 +495,7 @@ export function AccountCard({
   return (
     <div className="plan-card">
       <div className="plan-card-head">
-        <b>{e.agent}</b>
+        <b>{AGENT_NAME[e.agent]}</b>
         {a?.plan && <span className="badge">{a.plan}</span>}
         <span className="dim trunc">{a?.name ?? a?.email ?? ''}</span>
         <span className="grow" />
@@ -516,7 +516,7 @@ export function AccountCard({
             <button
               type="button"
               className="link mono"
-              title={t('accounts.toAgent', { agent: e.agent, host: h })}
+              title={t('accounts.toAgent', { agent: AGENT_NAME[e.agent], host: h })}
               onClick={() => toHost(h)}
             >
               {h}

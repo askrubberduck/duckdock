@@ -10,8 +10,8 @@ import { allows, deviceRow, policyNote } from '../client/agent-login.ts'
 import { useSlowTick } from '../client/clock.ts'
 import { saveKey } from '../client/env-list.ts'
 import { toInstall } from '../client/installs.ts'
-import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
-import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
+import { AGENT_NAME, TYPESAFE_NAME, agentHostLook, hostLook, signInLook } from '../client/look.ts'
+import { canLogout, loginCmd, loginName, logoutCmd, type LoginKind } from '../client/native.ts'
 import { rootBlocked, rootPatch, setCodexServer, type RootFix } from '../client/rules-edit.ts'
 import { loadModels, loadStatus, useDomainValue, usePageRead, loadUpdates } from '../client/scope.ts'
 import { ago, msg, state } from '../client/store.ts'
@@ -401,7 +401,7 @@ export function AgentBody({
               !h.connected
                 ? t('usage.offline', { host })
                 : st && !tool
-                  ? t('agents.notInstalled', { agent: a })
+                  ? t('agents.notInstalled', { agent: AGENT_NAME[a] })
                   : undefined
             }
           />
@@ -549,7 +549,7 @@ export function AgentBody({
           >
             <summary>
               <Chev />
-              <b>{t('agents.envFor', { agent: a })}</b>
+              <b>{t('agents.envFor', { agent: AGENT_NAME[a] })}</b>
               <span className="dim small">{t('agents.envNote')}</span>
               <Mark s={envSave} />
             </summary>
@@ -616,7 +616,7 @@ function HostLogin({
   const more = [
     id !== 'gh' && deviceRow(h.name, id)
       ? {
-          label: t('menu.loginDevice', { agent: id }),
+          label: t('menu.loginDevice', { agent: loginName(id) }),
           hint: loginCmd(id, tool?.path, true).join(' '),
           act: () => login(true),
         }
@@ -706,7 +706,7 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
             )}
           </div>
           {auth && setOn && (
-            <p className="dim small agent-host-effect">{t('agents.onTip', { agent: id, host: h.name })}</p>
+            <p className="dim small agent-host-effect">{t('agents.onTip', { agent: loginName(id), host: h.name })}</p>
           )}
           <Err e={save.err || known?.err || ''} />
         </>
@@ -740,7 +740,11 @@ function AgentHostRow(props: AgentHostProps) {
         h.name,
         <span
           key="status"
-          title={h.error || known?.err || (known?.st && !tool ? t('agents.notInstalled', { agent: id }) : undefined)}
+          title={
+            h.error
+            || known?.err
+            || (known?.st && !tool ? t('agents.notInstalled', { agent: loginName(id) }) : undefined)
+          }
         >
           <ListStatus {...look} />
         </span>,
@@ -1206,10 +1210,10 @@ export function AgentsPage({
                   agent={x}
                   size={14}
                 />{' '}
-                {x}
+                {AGENT_NAME[x]}
               </>
             ) : (
-              'TypeSafe'
+              TYPESAFE_NAME
             )}
           </Tab>
         ))}

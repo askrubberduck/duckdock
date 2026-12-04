@@ -24,6 +24,7 @@ import {
 } from '../client/kit-look.ts'
 import { kitActs, useKitLog, useKitReads } from '../client/kit-reads.ts'
 import type { Stuck } from '../client/kit-sync.ts'
+import { AGENT_NAME } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type HostKit, type KitConflict, kitOn, type KitTool, type LibraryKit, type Session } from '../protocol.ts'
@@ -427,7 +428,9 @@ export function KitsPage({
                                 </div>
                               ))}
                               {skipped && (
-                                <p className="dim small">{t('kits.skipped', { agents: mine!.skipped.join(', ') })}</p>
+                                <p className="dim small">
+                                  {t('kits.skipped', { agents: mine!.skipped.map((a) => AGENT_NAME[a]).join(', ') })}
+                                </p>
                               )}
                               <div className="ls-acts">
                                 {logs && (
@@ -622,7 +625,7 @@ function HostTools({ mine, tail }: { mine: HostKit; tail: ReactNode }) {
             {x.kind === 'plugin' && (
               <span className="badge">
                 {t('ke.plugin')}
-                {x.agent && ` · ${x.agent}`}
+                {x.agent && ` · ${AGENT_NAME[x.agent]}`}
               </span>
             )}{' '}
             {x.name}

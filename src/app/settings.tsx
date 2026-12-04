@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { kitSource } from '../client/kit-look.ts'
-import { fmtTime, hostLook } from '../client/look.ts'
+import { AGENT_NAME, fmtTime, hostLook } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
 import { dockWaits, key, notify, state, notifyError } from '../client/store.ts'
@@ -528,7 +528,7 @@ export function Settings({
         page: { k: 'agents' } as Page,
         host: x.name,
         agent: a,
-        path: `${pageTitle('agents')} › ${a} · ${x.name}`,
+        path: `${pageTitle('agents')} › ${AGENT_NAME[a]} · ${x.name}`,
         terms: TERMS.agents().join(' '),
       })),
       ...shown(PER_HOST)

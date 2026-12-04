@@ -11,6 +11,7 @@ import {
   type SessionId,
 } from '../protocol.ts'
 import { nativeName, tmuxNew } from '../tmux.ts'
+import { AGENT_NAME } from './look.ts'
 import type { Client } from './types.ts'
 
 // exe: host.status's path for the agent (its settings path, else hostd's PATH lookup); the bare name when unknown.
@@ -90,7 +91,7 @@ function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
 // What can be logged in on a host: the agents, and gh (GitHub: git over HTTPS, PRs).
 export type LoginKind = AgentKind | 'gh'
 export const LOGINS: LoginKind[] = [...AGENTS, 'gh']
-export const loginName = (k: LoginKind) => (k === 'gh' ? 'GitHub' : k)
+export const loginName = (k: LoginKind) => (k === 'gh' ? 'GitHub' : AGENT_NAME[k])
 export const loginAuth = (st: HostStatus | null | undefined, k: LoginKind) => (k === 'gh' ? st?.gh : st?.agents[k])
 
 // Releases the chat: the argv of its agent's TUI, in a terminal of its own.

@@ -3,7 +3,7 @@ import { type ReactNode, Fragment } from 'react'
 
 import { useElapsed, useTick } from '../../client/clock.ts'
 import { kindLine } from '../../client/kind-line.ts'
-import { mcpName, shortModel, usageLimitText } from '../../client/look.ts'
+import { AGENT_NAME, mcpName, shortModel, usageLimitText } from '../../client/look.ts'
 import { type StatusField } from '../../client/prefs.ts'
 import { prOf } from '../../client/prs.ts'
 import { chipTag } from '../../client/quotes.ts'
@@ -331,7 +331,11 @@ export function transcriptView(m: TranscriptViewModel) {
         onMouseScroll={scrolled}
         {...links}
       >
-        {from && <text fg={C.dim}>↩ {t('handoff.from', { title: src?.title || from, agent: src?.agent ?? '?' })}</text>}
+        {from && (
+          <text fg={C.dim}>
+            ↩ {t('handoff.from', { title: src?.title || from, agent: src?.agent ? AGENT_NAME[src.agent] : '?' })}
+          </text>
+        )}
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
         {cleared.hidden > 0 && (
           <Click
@@ -963,7 +967,9 @@ export function composerView(m: ComposerViewModel) {
                     : typing
                       ? cur.session.suggestion
                         ? t('chat.suggestion', { text: cur.session.suggestion })
-                        : t(plan ? 'tui.planPlaceholder' : 'tui.messagePlaceholder', { agent: cur.session.agent })
+                        : t(plan ? 'tui.planPlaceholder' : 'tui.messagePlaceholder', {
+                            agent: AGENT_NAME[cur.session.agent],
+                          })
                       : t('tui.composeHint')
               }
               placeholderColor={C.dim}
@@ -1045,14 +1051,14 @@ export function statusInput(cur: Cur, model: string | undefined, effort: string,
     at = place(chatId(cur.host.name, s.id)),
     spent = spentOf(state.events.get(cur.key) ?? [])
   return {
-    model: model ?? s.agent,
+    model: model ?? AGENT_NAME[s.agent],
     effort: effort || undefined,
     windows,
     createdAt: s.createdAt,
     context: s.context,
     cost: spent.cost,
     tokens: spent.used,
-    agent: s.agent,
+    agent: AGENT_NAME[s.agent],
     host: cur.host.name,
     permission: s.permission,
     branch: at && wsInfo(at),

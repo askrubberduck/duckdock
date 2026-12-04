@@ -17,6 +17,7 @@ import {
   setupCmds,
 } from '../client/kit-edit.ts'
 import { kitSlug } from '../client/kit-look.ts'
+import { AGENT_NAME } from '../client/look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { KitShow, LibraryKit, Result } from '../protocol.ts'
@@ -79,7 +80,11 @@ export function KitImport({
             )}
           </div>
           <p className="dim small">
-            {t('kits.importMeta', { name: k.name, v: short(k.version), agents: k.agents.join(', ') })}
+            {t('kits.importMeta', {
+              name: k.name,
+              v: short(k.version),
+              agents: k.agents.map((a) => AGENT_NAME[a]).join(', '),
+            })}
           </p>
           {!!k.exec && <p className="dim small">{t('kits.execHint')}</p>}
           {k.replaces && (

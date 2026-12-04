@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { labsTyped } from '../../client/labs.ts'
-import { prRole } from '../../client/look.ts'
+import { AGENT_NAME, prRole } from '../../client/look.ts'
 import { loginName, type LoginKind } from '../../client/native.ts'
 import { holderOf } from '../../client/prs.ts'
 import { peekStatus } from '../../client/scope.ts'
@@ -123,7 +123,7 @@ export function paletteItems(
               id: `c${x.key}`,
               group: t('pal.chats'),
               label: hitPath(x),
-              hint: `${x.host.name} · ${x.session.agent} · ${ago(now - x.at)}`,
+              hint: `${x.host.name} · ${AGENT_NAME[x.session.agent]} · ${ago(now - x.at)}`,
               glyph: (
                 <MarkGlyph
                   m={x.mark}

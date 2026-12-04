@@ -3,6 +3,7 @@
 import { AGENT_TRAITS } from '../agents.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentAuth, AgentKind, AgentLoginHow, AgentUsage } from '../protocol.ts'
+import { AGENT_NAME } from './look.ts'
 import { refreshStatus } from './scope.ts'
 import type { Client } from './types.ts'
 
@@ -39,8 +40,8 @@ export function policyNote(a: AgentKind, auth: Pick<AgentAuth, 'policy'> | undef
   const p = auth?.policy
   if (!p) return null
   return [
-    p.only && t(p.only === 'key' ? 'agents.policy.key' : 'agents.policy.login', { agent: a }),
-    p.workspaces?.length && t('agents.policy.workspace', { agent: a, ws: p.workspaces.join(', ') }),
+    p.only && t(p.only === 'key' ? 'agents.policy.key' : 'agents.policy.login', { agent: AGENT_NAME[a] }),
+    p.workspaces?.length && t('agents.policy.workspace', { agent: AGENT_NAME[a], ws: p.workspaces.join(', ') }),
   ]
     .filter(Boolean)
     .join(' ')

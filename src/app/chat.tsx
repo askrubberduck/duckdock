@@ -5,7 +5,7 @@ import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMe
 
 import { boardRuns } from '../client/board.ts'
 import { useCleared } from '../client/cleared.ts'
-import { type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot } from '../client/look.ts'
+import { AGENT_NAME, type copyHosts, fmtTime, fullTime, prevModels, statFoot, turnFoot } from '../client/look.ts'
 import { nowStep, omittedOf } from '../client/steps.ts'
 import {
   hasOlder as olderOf,
@@ -505,7 +505,7 @@ export function Chat({
                 )}
                 {src && (
                   <LinkRow
-                    text={t('handoff.from', { title: src.title, agent: src.agent ?? '?' })}
+                    text={t('handoff.from', { title: src.title, agent: src.agent ? AGENT_NAME[src.agent] : '?' })}
                     open={src.open}
                   />
                 )}
@@ -526,9 +526,9 @@ export function Chat({
                       aria-label="duckdock"
                     />
                     <h2>
-                      {agent} · {ws}
+                      {AGENT_NAME[agent]} · {ws}
                     </h2>
-                    <p className="dim">{t('chat.start', { agent, dir })}</p>
+                    <p className="dim">{t('chat.start', { agent: AGENT_NAME[agent], dir })}</p>
                   </div>
                 )}
                 {lane?.head}

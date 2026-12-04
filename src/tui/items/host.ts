@@ -4,7 +4,7 @@ import { hostBrowse } from '../../client/browse.ts'
 import { loginLog } from '../../client/held.ts'
 import { membersOf } from '../../client/hub.ts'
 import { versionLook } from '../../client/installs.ts'
-import { daysWord, fmtTime } from '../../client/look.ts'
+import { AGENT_NAME, daysWord, fmtTime } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { cpuText, memText, procNames, procRows } from '../../client/procs.ts'
 import { fixRoot, type RootFix } from '../../client/rules-edit.ts'
@@ -254,7 +254,7 @@ function authItems(
     return [
       { left: t('tui.loginRow', { agent: loginName(kind) }), right: '', run: () => run(login(host, kind)) },
       ...(kind !== 'gh' && deviceRow(host, kind)
-        ? [{ left: t('tui.deviceRow', { agent: kind }), right: '', run: () => run(login(host, kind, true)) }]
+        ? [{ left: t('tui.deviceRow', { agent: loginName(kind) }), right: '', run: () => run(login(host, kind, true)) }]
         : []),
       ...why,
     ]
@@ -293,7 +293,7 @@ function signinItems(
       keyOnly = !allows(st?.agents[a], 'login') // the config forbids the CLI login: the key stays
     return [
       {
-        left: t('tui.signinRow', { agent: a }),
+        left: t('tui.signinRow', { agent: AGENT_NAME[a] }),
         right: t(used ? 'agents.api' : 'agents.cli'),
         keep: true,
         run: () =>
@@ -301,7 +301,7 @@ function signinItems(
             ? undefined
             : used || saved
               ? run(use(!used).then(() => loadSignin(host)))
-              : ask(t('tui.keyPrompt', { agent: a, env: key.env }), setKey),
+              : ask(t('tui.keyPrompt', { agent: AGENT_NAME[a], env: key.env }), setKey),
       },
       ...(saved
         ? [
@@ -309,7 +309,7 @@ function signinItems(
               left: `  ${t('tui.keyReplace', { env: key.env })}`,
               right: used ? '' : t('tui.keyUnused'),
               fg: C.dim,
-              run: () => ask(t('tui.keyPrompt', { agent: a, env: key.env }), setKey),
+              run: () => ask(t('tui.keyPrompt', { agent: AGENT_NAME[a], env: key.env }), setKey),
             },
           ]
         : []),

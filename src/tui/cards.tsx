@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react'
 
 import {
+  AGENT_NAME,
   CRITERION_LOOK,
   DISPUTE_GLYPH,
   FINDING_GLYPH,
@@ -400,7 +401,7 @@ export function ReviewCard({ v }: { v: Review }) {
     >
       <text fg={C.dim}>
         <span fg={fg}>
-          ◆ {t('review.action')} · {last.agent} · <b>{verdict(last)}</b>
+          ◆ {t('review.action')} · {AGENT_NAME[last.agent]} · <b>{verdict(last)}</b>
         </span>
       </text>
       <text fg={C.dim}>

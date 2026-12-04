@@ -37,7 +37,16 @@ import {
   standing,
   whyLine,
 } from './lane.ts'
-import { CRITERION_LOOK, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role, VIEW_LOOK, WAIT_GLYPH } from './look.ts'
+import {
+  AGENT_NAME,
+  CRITERION_LOOK,
+  fmtTime,
+  REVIEW_ROLE,
+  REWORK_GLYPH,
+  type Role,
+  VIEW_LOOK,
+  WAIT_GLYPH,
+} from './look.ts'
 import { factMark, factText } from './ready.ts'
 
 const INSPECT = [
@@ -95,7 +104,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
   const here = [
     w?.mark === 'wait' && WAIT_GLYPH,
     w?.mark === 'ask' && `? ${t('factory.path.you')}`,
-    w?.fallback && t('factory.fallback', { agent: w.fallback }),
+    w?.fallback && t('factory.fallback', { agent: AGENT_NAME[w.fallback] }),
   ].filter(Boolean)
   const facts = (d.facts ?? []).filter((f) => f.id !== 'line' && f.id !== 'factory')
   const bl = blockersOf(undefined, i).list
@@ -159,7 +168,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
       rows: i.reviewerAgent
         ? [
             {
-              text: i.fallback ? t('factory.fallback', { agent: i.fallback }) : '',
+              text: i.fallback ? t('factory.fallback', { agent: AGENT_NAME[i.fallback] }) : '',
               agent: i.reviewerAgent,
               ...(i.fallback && { tone: 'warn' as const }),
             },
@@ -247,7 +256,7 @@ export function inspectHead(
       : `${t('factory.ways.tracker')} · ${i.source.slice('tracker:'.length)}`
   const pool = (d.config?.tasks?.review ?? [])
     .filter((x) => !x.off)
-    .map((x) => [x.agent, x.model].filter(Boolean).join(' '))
+    .map((x) => [AGENT_NAME[x.agent], x.model].filter(Boolean).join(' '))
   const bl = blockersOf(undefined, i).list
   const pr = prOfItem(i)?.url
   const kv: (InspectRow | false)[] = [
@@ -267,7 +276,7 @@ export function inspectHead(
       label: t('factory.insp.reviewer'),
       text: [
         pool.length && t('factory.insp.pool', { pool: pool.join(' → ') }),
-        i.fallback && t('factory.fallback', { agent: i.fallback }),
+        i.fallback && t('factory.fallback', { agent: AGENT_NAME[i.fallback] }),
       ]
         .filter(Boolean)
         .join(' · '),

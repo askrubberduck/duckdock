@@ -1,4 +1,4 @@
-import { MARK_LOOK } from '../../client/look.ts'
+import { AGENT_NAME, MARK_LOOK } from '../../client/look.ts'
 import { authorOf, searchable, snippetParts, type Found, type MsgRow } from '../../client/search.ts'
 import { ago, hitPath } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -9,7 +9,7 @@ import type { Cell, Item } from './pop.ts'
 // agent and age. sticky: the host matched it, the menu's filter does not.
 function hitRow(x: MsgRow, open: (x: MsgRow) => void, now: number): Item {
   const mk = x.x.mark && MARK_LOOK[x.x.mark]
-  const right = `${x.x.session.agent} ${ago(now - x.m.ts)}${x.archived ? ` ${t('tui.archived')}` : ''}`
+  const right = `${AGENT_NAME[x.x.session.agent]} ${ago(now - x.m.ts)}${x.archived ? ` ${t('tui.archived')}` : ''}`
   const cells: Cell[] = [
     [`${mk ? mk.glyph : ' '} `, mk ? C[mk.role] : C.dim],
     [hitPath(x.x), C.text],
