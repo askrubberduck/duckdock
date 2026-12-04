@@ -6,7 +6,7 @@ paths:
 ---
 # Factory
 
-- Factory persistence lives in `src/hostd/factory-store.ts` (`createFactoryStore`). It owns the schema, the row
+- Factory persistence lives in `src/hostd/factory-store.ts` (`createFactoryStore`) and its parts `src/hostd/factory-store-*.ts`, the one place that holds factory SQL. They own the schema, the row
   types, the decoders and each query, named by what it means (`itemsIn`, `setItem`, `reholdAll`). The factory
   modules hold no SQL and no table names. They keep the decisions and the `raw.transaction` boundaries. `move()`
   stays in `factory.ts`.

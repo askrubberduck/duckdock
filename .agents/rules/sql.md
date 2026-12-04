@@ -2,6 +2,7 @@
 paths:
   - "src/hostd/schema.ts"
   - "src/hostd/*-store.ts"
+  - "src/hostd/*-store-*.ts"
   - "src/hostd/db.ts"
 ---
 # SQL and schema
