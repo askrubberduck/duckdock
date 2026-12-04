@@ -69,8 +69,8 @@ const DOCK = [
 // Below the host list, in its group.
 const INFRA = ['hub', 'devices', 'kits', 'archive'] as const
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay and Factory experimental, the rest beta.
-const BETA: readonly string[] = ['board', 'kits', 'archive', 'devices']
-const EXPERIMENTAL: readonly string[] = ['mcp', 'artifacts', 'factory']
+const BETA: readonly string[] = ['board', 'artifacts', 'kits', 'archive', 'devices']
+const EXPERIMENTAL: readonly string[] = ['mcp', 'factory']
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof INFRA)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'mcp', 'factory', 'git']

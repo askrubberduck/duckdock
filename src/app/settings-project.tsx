@@ -715,7 +715,7 @@ export function LocalForm({
             <Sec
               id="artifacts"
               title={t('labs.artifacts')}
-              head={<span className="lab-tag">{t('settings.experimental')}</span>}
+              head={<span className="lab-tag beta">{t('settings.beta')}</span>}
             >
               {over(
                 'artifactCopy',
