@@ -795,7 +795,7 @@ export function MoveModal({
   )
 }
 
-// The host a link may open through (OpenAsk's first choice, Open links' "host"): a remote one; none from a paired
+// The host a link may open through (OpenAsk's first choice, the Links setting's "host"): a remote one; none from a paired
 // device, which opens links in its own browser.
 export const linkVia = (host?: string) => (host && host !== 'local' && !isRemote ? host : undefined)
 // The ask before a link opens: through its host (remote only), the system browser, or onto the clipboard. Each choice

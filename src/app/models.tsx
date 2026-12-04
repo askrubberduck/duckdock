@@ -52,7 +52,7 @@ export function setLoadout(l: Slot[]) {
   changed()
   save(shared)
 }
-// Settings › Open links and the browser through the host, in the same file (serve sends them with the loadout, and
+// Settings › Links and the browser through the host, in the same file (serve sends them with the loadout, and
 // the browsers installed on its machine).
 type LinksState = {
   openLinks: OpenLinks

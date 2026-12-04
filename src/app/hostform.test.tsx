@@ -246,7 +246,7 @@ test('the key menu offers a new key; an existing key picked after it ends it', a
     fresh: { on: true, path: '~/.ssh/b_ed25519', set: (v) => void on.push(v) },
   })
   const items = () => f.find((e) => typeof e.props.items === 'function').props.items()
-  expect(items().at(-1)).toMatchObject({ label: 'Create a new ed25519 key', hint: '~/.ssh/b_ed25519', checked: true })
+  expect(items().at(-1)).toMatchObject({ label: 'New ed25519 key', hint: '~/.ssh/b_ed25519', checked: true })
   expect(f.byId('hf-key').props.readOnly).toBe(true)
   await act(async () =>
     items()

@@ -984,7 +984,7 @@ export function useHostStatuses(client: Client) {
   return { sts, ask }
 }
 
-// Settings › Agents: plan mode and writing style for every host (the app layer, dock.json), then a tab per
+// Settings › Agents: plan mode and answer style for every host (the app layer, dock.json), then a tab per
 // agent and TypeSafe. An agent's tab lists every host; a click on a row opens that host's sections under it, one host at
 // a time. TypeSafe lists every host too. A tool on no host, or an agent off on all of them, dims its tab.
 export function AgentsPage({

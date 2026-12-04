@@ -7,7 +7,7 @@ import { sysOpen } from '../menus/overlays.tsx'
 import { type Client, type Overlay, run, linkVia } from '../modals.tsx'
 import { openGitLinks, openLinks } from '../models.tsx'
 import { focusComposer } from '../phone.tsx'
-// Links App opens: by Settings › Open links, else asked; the asks wait in turn, a login's close with its pty.
+// Links App opens: by Settings › Links, else asked; the asks wait in turn, a login's close with its pty.
 
 export function useLinkAsks({
   client,
@@ -22,7 +22,7 @@ export function useLinkAsks({
   input: RefObject<TextBox | null>
   composing: boolean
 }) {
-  // A link, as its setting says (Settings › Open links, a git or ticket link's own), else asked. host: the one it can
+  // A link, as its setting says (Settings › Links, a git or ticket link's own), else asked. host: the one it can
   // go through (none: an app link); pty: a login's, through its own tunnel.
   function openLink(url: string, host?: string, pty?: number, m = openLinks()) {
     const via = linkVia(host)

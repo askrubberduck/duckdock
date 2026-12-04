@@ -160,28 +160,28 @@ export function ArchivePage({
           <Err e={ds.err} />
           <Row
             id="archive-clean"
-            title={t('archive.cleanAll')}
+            title={t('archive.clean')}
             desc={[t('archive.cleanHint'), !a?.on && t('archive.cleanOff')].filter(Boolean).join(' ')}
           >
             <span className="days-ctl">
               <DaysField
                 value={a?.clean ?? 'off'}
                 min={1}
-                label={t('archive.cleanAll')}
+                label={t('archive.clean')}
                 save={(x) => ds.go(() => save({ archive: { clean: x === 'off' ? null : x } }))}
               />
             </span>
           </Row>
           <Row
             id="archive-retention"
-            title={t('archive.historyAll')}
+            title={t('archive.history')}
             desc={t('archive.historyHint')}
           >
             <span className="days-ctl">
               <DaysField
                 value={keep}
                 min={30}
-                label={t('archive.historyAll')}
+                label={t('archive.history')}
                 save={(x) => ds.go(() => save({ retentionDays: x }))}
               />
             </span>

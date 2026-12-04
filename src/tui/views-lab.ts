@@ -12,7 +12,7 @@ type ViewsLabModel = Pick<Nav, 'cur' | 'setPop'> & { call: Client['call']; openL
 // The views lab: a view's open and rebuild, its chooser, and the open chat's workspace's views.
 export function viewsLab(m: ViewsLabModel) {
   const { call, cur, setPop, openLink } = m
-  // A view (ViewSettings): view.open builds it unless ready, then its port opens as a host link (Open links).
+  // A view (ViewSettings): view.open builds it unless ready, then its port opens as a host link (Settings › Links).
   // The "views" lab: off, no view shows anywhere (glyphs, v, /views, the palette's).
   const viewsOn = () => readLabs().includes('views')
   const viewsOf = (host: string, project: string) => (viewsOn() ? (findProject(host, project)?.views ?? []) : [])
