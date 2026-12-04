@@ -3689,8 +3689,7 @@ export const ru: Record<keyof typeof en, string> = {
   'devices.step': 'На телефоне отсканируйте QR или откройте адрес из «Подключения». Затем введите код.',
   'devices.code': 'Код',
   'devices.qr': 'QR-код с адресом и кодом',
-  'devices.noAddress':
-    'Нет адреса в tailnet. Проверьте, что Tailscale работает, или задайте remoteOrigin в prefs.json.',
+  'devices.noAddress': 'Нет адреса в tailnet. Проверьте, что Tailscale работает, или задайте адрес ниже.',
   'devices.left': 'одна попытка · истекает через {left}',
   'devices.expired': 'истёк: создайте новый код',
   'devices.login': 'Телефон должен войти в tailnet как {login}.',
@@ -3720,6 +3719,12 @@ export const ru: Record<keyof typeof en, string> = {
   'devices.state.off': 'выкл',
   'devices.connection': 'Подключение',
   'devices.connection.tailscale': 'Tailscale',
+  'devices.addr': 'Адрес',
+  'devices.addr.hint':
+    'Пусто: адрес узла в tailnet. Свой адрес нужен, только если Tailscale его не сообщает. Доступ перезапустится, когда вы его смените.',
+  'devices.port': 'Порт',
+  'devices.port.hint': 'Порт панели на 127.0.0.1 за tailscale serve. Доступ перезапустится, когда вы его смените.',
+  'devices.auto': 'авто',
   'devices.connection.note':
     'У панели свой узел в tailnet, за его tailscale serve: панель видна только из tailnet. Узел переезжает с панелью, поэтому адрес не меняется.',
   'devices.access.why': 'Не работает: {why}',

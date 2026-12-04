@@ -3679,7 +3679,7 @@ export const en = {
   'devices.step': 'On the phone, scan the QR or open the address from Connection. Then type the code.',
   'devices.code': 'Code',
   'devices.qr': 'QR code of the address and the code',
-  'devices.noAddress': 'No tailnet address. Check that Tailscale runs, or set remoteOrigin in prefs.json.',
+  'devices.noAddress': 'No tailnet address. Check that Tailscale runs, or set the address below.',
   'devices.left': 'one try · expires in {left}',
   'devices.expired': 'expired: make a new code',
   'devices.login': 'A phone must be signed in to the tailnet as {login}.',
@@ -3707,6 +3707,12 @@ export const en = {
   'devices.state.off': 'off',
   'devices.connection': 'Connection',
   'devices.connection.tailscale': 'Tailscale',
+  'devices.addr': 'Address',
+  'devices.addr.hint':
+    "Empty: the node's tailnet address. Set your own only when Tailscale does not report it. The access restarts when you change it.",
+  'devices.port': 'Port',
+  'devices.port.hint': "The panel's port on 127.0.0.1 behind tailscale serve. The access restarts when you change it.",
+  'devices.auto': 'auto',
   'devices.connection.note':
     'The panel has a tailnet node of its own, behind its tailscale serve: only the tailnet reaches it. The node moves with the panel, so the address stays.',
   'devices.access.why': 'Not serving: {why}',

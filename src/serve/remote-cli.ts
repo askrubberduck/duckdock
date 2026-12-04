@@ -10,6 +10,8 @@ import { dirname, join } from 'node:path'
 import { PREFS, dockCopied, dockCopyMark, readRemote, writePrefs } from '../client/prefs.ts'
 import { self } from '../hostd/bridge.ts'
 import { VERSION } from '../protocol.ts'
+import { type RemoteAddr, remoteAddr } from '../serve-schema.ts'
+import { parse } from '../settings-schema.ts'
 import { createTickets, type Trackers } from '../tickets.ts'
 import { CODE_MS, node, openDevices, tailscale, whyNotServed } from './devices.ts'
 import { dropVapid, keepVapid, vapidSecret } from './push.ts'
@@ -75,12 +77,13 @@ WantedBy=default.target
 // Remote access as Settings › Devices shows it: on, its service file written; running, launchd or systemd runs it; why,
 // the reason it serves no phone while on (not running, its node not signed in or not approved, no HTTPS certificates,
 // tailscale serve not in front); login, the node's sign-in link while it waits for one; at, the machine it runs on
-// (panel.ts: "local" or a host alias).
+// (panel.ts: "local" or a host alias). port and origin: the ones in use; own: the prefs' own (setAddr), absent: not set.
 export type RemoteStatus = {
   on: boolean
   running: boolean
   port: number
   origin?: string
+  own: { origin?: string; port?: number }
   why?: string
   login?: string
   at?: string
@@ -92,6 +95,7 @@ const spawn = (argv: string[]) => {
 }
 const launchctl = (...args: string[]) => spawn(['launchctl', ...args])
 const systemctl = (...args: string[]) => spawn(['systemctl', '--user', ...args])
+const restart = () => (LINUX ? systemctl('restart', UNIT) : launchctl('kickstart', '-k', `${gui()}/${LABEL}`))
 function running() {
   if (LINUX) return systemctl('is-active', UNIT).out === 'active'
   const agent = launchctl('print', `${gui()}/${LABEL}`)
@@ -115,12 +119,14 @@ const ours = () => {
 }
 export function remoteStatus(): RemoteStatus {
   const on = ours(),
-    { port, name } = readRemote(),
-    { origin } = node()
-  if (process.env.DUCKDOCK_MOCK) return { on, running: on, port, origin }
+    r = readRemote(),
+    { port, name } = r,
+    { origin } = node(),
+    own = { origin: r.origin, port: r.ownPort }
+  if (process.env.DUCKDOCK_MOCK) return { on, running: on, port, origin, own }
   const up = on && running()
-  if (!on) return { on, running: false, port, origin }
-  if (!up) return { on, running: false, port, origin, why: `not running: see ${LOG()}` }
+  if (!on) return { on, running: false, port, origin, own }
+  if (!up) return { on, running: false, port, origin, own, why: `not running: see ${LOG()}` }
   const n = nodeState(),
     why = nodeWhy(n.state, n.out, name)
   return {
@@ -128,6 +134,7 @@ export function remoteStatus(): RemoteStatus {
     running: up,
     port,
     origin,
+    own,
     why: why ?? whyNotServed(tailscale('status', '--json'), tailscale('serve', 'status'), port),
     login: n.state === 'NeedsLogin' ? n.url : undefined,
   }
@@ -155,11 +162,11 @@ export async function setRemote(on: boolean): Promise<RemoteStatus> {
       systemctl('daemon-reload')
       const r = systemctl('enable', '--now', UNIT)
       if (!r.ok) throw new Error(`systemctl --user enable --now ${UNIT}: ${r.out}`)
-      if (active && stale) systemctl('restart', UNIT)
+      if (active && stale) restart()
     } else if (!mock) {
       const loaded = launchctl('print', `${gui()}/${LABEL}`).ok
       if (loaded && was !== text) launchctl('bootout', `${gui()}/${LABEL}`) // its arguments are read at bootstrap only
-      else if (loaded && stale) launchctl('kickstart', '-k', `${gui()}/${LABEL}`)
+      else if (loaded && stale) restart()
       if (!loaded || was !== text) {
         // bootout returns before the job is gone: bootstrap fails (EIO) until it is.
         let r = launchctl('bootstrap', gui(), f)
@@ -177,6 +184,18 @@ export async function setRemote(on: boolean): Promise<RemoteStatus> {
     rmSync(f, { force: true })
     if (!mock && LINUX) systemctl('daemon-reload')
   }
+  return remoteStatus()
+}
+// The panel's address and port in the prefs: only the keys given, null drops one. serve --remote reads both at its
+// start: a running one restarts when either changed, so it serves and checks what the status shows.
+export function setAddr(a: RemoteAddr): RemoteStatus {
+  const v: Record<string, unknown> = {},
+    was = readRemote()
+  if (a.origin !== undefined) v.remoteOrigin = a.origin?.replace(/\/$/, '') ?? null
+  if (a.port !== undefined) v.remotePort = a.port
+  writePrefs(v)
+  const now = readRemote()
+  if ((now.origin !== was.origin || now.port !== was.port) && ours() && !process.env.DUCKDOCK_MOCK) restart()
   return remoteStatus()
 }
 // A new pairing code (devices.ts) with this node's address and owner.
@@ -298,7 +317,7 @@ const say = (s: RemoteStatus) =>
   )
 
 const USAGE =
-  'usage: duckdock remote pair [name] | devices | revoke <id> | terminal <id> on|off | log [id] | enable | disable | status  [--json]'
+  'usage: duckdock remote pair [name] | devices | revoke <id> | terminal <id> on|off | log [id] | enable | disable | status | addr (JSON on stdin: {origin?, port?}, null: unset)  [--json]'
 const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : 'never')
 
 export async function main(argv: string[]) {
@@ -352,6 +371,10 @@ export async function main(argv: string[]) {
     }
     case 'status': {
       const s = remoteStatus()
+      return out(s, () => say(s))
+    }
+    case 'addr': {
+      const s = setAddr(parse(remoteAddr, JSON.parse(await Bun.stdin.text()), 'addr'))
       return out(s, () => say(s))
     }
     // panel.ts's, over ssh: a stopped panel's devices and node; the bundle on stdin, then put back or kept; trackers.json

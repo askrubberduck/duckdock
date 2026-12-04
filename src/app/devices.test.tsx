@@ -5,6 +5,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 
 import { t } from '../i18n/index.ts'
 import type { Device } from '../serve/devices.ts'
+import type { RemoteStatus } from '../serve/remote-cli.ts'
 import { until } from '../test-hostd.ts'
 import { DevicesPage, pairUrl, Qr } from './devices.tsx'
 import { Pair, remoteBoot, stillPairs, TOKEN, type Who } from './pair.tsx'
@@ -82,8 +83,9 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
     ),
     revoke: async (id: string) => void (revoked.push(id), (devs = devs.filter((d) => d.id !== id))),
     term: async () => {},
-    status: async () => ({ on: true, running: true, port: 7787, origin: ORIGIN }),
-    setOn: async (on: boolean) => ({ on, running: on, port: 7787, origin: ORIGIN }),
+    status: async () => ({ on: true, running: true, port: 7787, origin: ORIGIN, own: {} }),
+    setOn: async (on: boolean) => ({ on, running: on, port: 7787, origin: ORIGIN, own: {} }),
+    addr: async () => ({ on: true, running: true, port: 7787, origin: ORIGIN, own: {} }),
   }
   const p = await host(() => DevicesPage({ api }))
   const rows = () => p.find((e) => e.type === ListRow).map((e) => e.props.cells.slice(0, 3).join(' | '))
@@ -146,13 +148,7 @@ test('Settings › Remote access: a code with its address, countdown and QR; the
 
 test('Settings › Remote access: remote access off hides pairing; on shows it; on but not serving says why', async () => {
   const ORIGIN = 'https://mac.example.ts.net'
-  let st = { on: false, running: false, port: 7787, origin: ORIGIN } as {
-    on: boolean
-    running: boolean
-    port: number
-    origin?: string
-    why?: string
-  }
+  let st: RemoteStatus = { on: false, running: false, port: 7787, origin: ORIGIN, own: {} }
   const sets: boolean[] = []
   const api = {
     list: async () => [],
@@ -164,6 +160,7 @@ test('Settings › Remote access: remote access off hides pairing; on shows it; 
       sets.push(on),
       (st = { ...st, on, running: on, why: on ? 'not running: see remote.log' : undefined })
     ),
+    addr: async () => st,
   }
   const p = await host(() => DevicesPage({ api }))
   const sw = () =>
@@ -331,13 +328,7 @@ test('remoteBoot: a token that pairs starts the app; one that no longer does, no
 
 test('Settings › Devices › Runs on: a host that lacks something lists it and stays; a move answers the status there', async () => {
   const ORIGIN = 'https://mac.example.ts.net'
-  let st = { on: true, running: true, port: 7787, origin: ORIGIN, at: 'local' } as {
-    on: boolean
-    running: boolean
-    port: number
-    origin?: string
-    at?: string
-  }
+  let st: RemoteStatus = { on: true, running: true, port: 7787, origin: ORIGIN, own: {}, at: 'local' }
   const moves: string[] = []
   const api = {
     list: async () => [],
@@ -346,6 +337,7 @@ test('Settings › Devices › Runs on: a host that lacks something lists it and
     term: async () => {},
     status: async () => st,
     setOn: async () => st,
+    addr: async () => st,
     move: async (to: string, log?: (s: string) => void) => {
       moves.push(to)
       log?.(`checking ${to}`)
