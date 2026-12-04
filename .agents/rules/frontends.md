@@ -25,7 +25,8 @@ paths:
   only what its callers read.
 - The key bindings' acts are factories by context (`acts-nav.ts`, `acts-ws.ts`, `acts-chat.ts`, joined in
   `acts.ts`). The screen is plain render functions in `src/tui/screen/`. The shared components are `views.tsx`
-  (palette, marks, `Click`), `panel.tsx`, `transcript.tsx`, `cards.tsx` and `popup.tsx`.
+  (palette, marks, `Click`), `panel.tsx`, `transcript.tsx` (with `transcript-text.tsx`, `transcript-parts.tsx`,
+  `transcript-event.tsx`), `cards.tsx` and `popup.tsx`.
 - A hook that calls a thing composed further down (a cycle that the effects' order fixes) takes it as a `late` arrow.
 - oxfmt collapses runs of spaces in JSX text, as HTML does, and the TUI prints them. Write padded text as a string:
   `<text>{'  ⎿  '}{x}</text>`, never `<text>  ⎿  {x}</text>`.

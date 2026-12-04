@@ -10,7 +10,7 @@ import { TICKET_KEY } from '../../client/ticket-links.ts'
 import { t } from '../../i18n/index.ts'
 import { openUrl, copyText } from '../clip.ts'
 import { chatOrigin, run } from '../nav.ts'
-import { useLinkClick } from '../transcript.tsx'
+import { useLinkClick } from '../transcript-text.tsx'
 import { type Nav } from './use-nav.ts'
 
 bindForwards(hostUnforward) // a workspace port's forward, given back once it stops listening
@@ -23,7 +23,7 @@ export function useLinks(m: LinksModel) {
   const { cur, setPop, late } = m
   // A link, as its kind's prefs key says (openLinks, a git or ticket link's openGitLinks), else asked; through the
   // host: at, else the open chat's, when remote (an app link: never). A ticket key's (md.ts ticketMd, TicketText): its
-  // popup, read in the chat's project. A message's tag (transcript.tsx RefText): its chat or file.
+  // popup, read in the chat's project. A message's tag (transcript-text.tsx RefText): its chat or file.
   function openLink(u: string, kind: LinkKind, at?: string) {
     if (TICKET_KEY.test(u)) return late.showTicket(u, cur && chatOrigin(cur))
     if (u.startsWith('@')) return late.openTag(u)

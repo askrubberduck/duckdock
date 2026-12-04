@@ -13,7 +13,7 @@ import { t } from '../i18n/index.ts'
 import type { SessionId, TodoItem } from '../protocol.ts'
 import { Verdict } from './cards.tsx'
 import { cut } from './keys.ts'
-import { TicketText } from './transcript.tsx'
+import { TicketText } from './transcript-text.tsx'
 import { C, Click } from './views.tsx'
 
 // The pin's needs-you and its key (^a answers it, main.tsx laneAnswer); null: none.

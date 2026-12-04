@@ -7,7 +7,7 @@ import { liveEvents } from '../../hostd/handoff.ts'
 import { t } from '../../i18n/index.ts'
 import { type Chat } from '../hooks/use-chat.ts'
 import { type Nav } from '../hooks/use-nav.ts'
-import { TODO_FG } from '../transcript.tsx'
+import { TODO_FG } from '../transcript-parts.tsx'
 import { C } from '../views.tsx'
 import { type Item, type Cur, type SetPop, type Run, type TurnsHow } from './pop.ts'
 

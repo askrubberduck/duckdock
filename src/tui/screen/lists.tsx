@@ -17,7 +17,7 @@ import { windowStart, cut } from '../keys.ts'
 import { type Place } from '../nav.ts'
 import { WsInfo, FileLine } from '../panel.tsx'
 import { Trust } from '../popup.tsx'
-import { Md } from '../transcript.tsx'
+import { Md } from '../transcript-text.tsx'
 import { C, Click, type Row, textRow } from '../views.tsx'
 
 type WsViewModel = Pick<Nav, 'mainRef' | 'wsCur'>
