@@ -1,5 +1,6 @@
 // Real Client: one NDJSON connection per host (local socket, or ssh running `hostd --bridge`).
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
+
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -11,6 +12,7 @@ import { exitOf, runFile } from '../hostd/proc.ts'
 import { redact } from '../hostd/redact.ts'
 import { t as tr } from '../i18n/index.ts'
 import { lifetime } from '../lifetime.ts'
+import { lineBuffer, rpcLine } from '../lines.ts'
 import {
   ALIVE,
   type DockSettings,
@@ -256,22 +258,19 @@ export function createClient(
           res: (r) => (done(), apply?.(r as Result<M>), res(r as Result<M>)),
           rej: (e) => (done(), rej(e)),
         })
-        t.write(JSON.stringify({ id, method, params }) + '\n')
+        t.write(rpcLine({ id, method, params }))
       })
 
     let deadline: Timer | undefined // a connect's init stalled: data arriving restarts it (a big reply is coming in)
     let silence: Timer | undefined // ALIVE: no line from hostd for deadMs (it pings), a hung hostd: closed, reconnected
     const undeadline = () => (clearTimeout(deadline), (deadline = undefined))
-    let buf = ''
+    const buf = lineBuffer()
     const row = (change: RowChange) => ((state = applyRow(state, change)), emit({ type: 'hosts', host: name, change }))
     const onData = (chunk: string) => {
       deadline?.refresh()
       silence?.refresh()
       if (skip) return
-      if (!chunk.includes('\n')) return void (buf += chunk) // a big line (session.image) comes in many chunks: split once
-      const lines = (buf + chunk).split('\n')
-      buf = lines.pop()!
-      for (const l of lines) {
+      for (const l of buf.push(chunk)) {
         if (!l.trim()) continue
         let m: RpcResponse | Note
         try {
@@ -281,7 +280,7 @@ export function createClient(
           // Not hostd talking (a shell banner over ssh, a cut line): drop this connection, not the process.
           void failed(`unreadable reply from hostd (${l.slice(0, 80)})`) // the close then says nothing more
           skip = true
-          buf = ''
+          buf.clear()
           t?.close() // -> onClose -> retry with backoff
           return
         }
@@ -482,7 +481,7 @@ export function createClient(
         `${name}: connection closed${upAt ? ` after ${Math.round((Date.now() - upAt) / 1000)} s` : ''}, ${pending.size} calls pending`,
       )
       t = null
-      buf = ''
+      buf.clear()
       skip = false
       if (delay && upAt && Date.now() - upAt > 10_000) delay = connLimits.retryMs // 0: replace() wants it back at once
       upAt = 0

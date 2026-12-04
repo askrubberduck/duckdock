@@ -6,6 +6,7 @@ import { findBrowsers } from '../client/browser.ts'
 import { createClient } from '../client/conn.ts'
 import { validBatch } from '../client/journal.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
+import { copyChat, moveWorkspace } from '../client/move.ts'
 import {
   DOCK,
   dockCopied,
@@ -31,7 +32,7 @@ import type { Client, ClientUpdate, TerminalOpts } from '../client/types.ts'
 import { VERSION } from '../protocol.ts'
 import { toServe } from '../serve-schema.ts'
 import { isObj, parse } from '../settings-schema.ts'
-import { createTickets, type TicketAct, ticketAct, type Tickets, trackersView } from '../tickets.ts'
+import { createTickets, patchTrackers, type TicketAct, ticketAct, type Tickets, trackersView } from '../tickets.ts'
 import { localeOf } from './env.ts'
 import { type FromServe, ptyFrame, type ToServe } from './wire.ts'
 
@@ -151,14 +152,14 @@ export function readFrame(
 }
 
 // trackers.set's tail, once the patch is applied.
-export function saveTrackers(c: ReturnType<typeof readTrackers>, client: Client, tickets: Tickets) {
+function saveTrackers(c: ReturnType<typeof readTrackers>, client: Client, tickets: Tickets) {
   writeTrackers(c)
   tickets.clear()
   void client.trackersChanged?.()
   return trackersView(c)
 }
 
-export function ticketOp(
+function ticketOp(
   tickets: Tickets,
   m: Extract<ToServe, { op: 'tickets.list' | 'ticket.view' | TicketAct['op'] }>,
 ): Promise<unknown> {
@@ -168,11 +169,7 @@ export function ticketOp(
 }
 
 // stateTo: the socket's delta of the snapshot.
-export async function applyState(
-  store: State,
-  m: Extract<ToServe, { op: 'state.apply' }>,
-  stateTo: (s: Snapshot) => void,
-) {
+async function applyState(store: State, m: Extract<ToServe, { op: 'state.apply' }>, stateTo: (s: Snapshot) => void) {
   if (!validBatch(m.by, m.ops)) throw new Error('invalid state ops')
   const revs: Record<string, number> = {}
   let hi: number
@@ -190,5 +187,72 @@ export async function applyState(
     } catch (e) {
       if (!busy(e) || Date.now() > end) return { hi, revs }
     }
+  }
+}
+
+// The ops serve and serve --remote answer alike: each side checks its own first (remote.ts's denials), then calls sharedOp.
+const SHARED_OPS = [
+  'host.reconnect',
+  'workspace.move',
+  'chat.copy',
+  'trackers.get',
+  'trackers.set',
+  'trackers.test',
+  'tickets.list',
+  'ticket.view',
+  'ticket.statuses',
+  'ticket.comment',
+  'ticket.move',
+  'ticket.create',
+  'ticket.edit',
+  'ticket.link',
+  'state.apply',
+] as const satisfies readonly ToServe['op'][]
+type SharedOp = (typeof SHARED_OPS)[number]
+const shared: ReadonlySet<string> = new Set(SHARED_OPS)
+export const isShared = (m: Extract<ToServe, { id: number }>): m is Extract<ToServe, { op: SharedOp }> =>
+  shared.has(m.op)
+
+// stateTo: the socket's delta of the snapshot; log: a progress line to the socket.
+export function sharedOp(
+  { client, tickets, store }: { client: Client; tickets: Tickets; store: State },
+  m: Extract<ToServe, { op: SharedOp }>,
+  log: (text: string) => void,
+  stateTo: (s: Snapshot) => void,
+): Promise<unknown> | unknown {
+  switch (m.op) {
+    case 'host.reconnect':
+      known(client, m.alias)
+      return client.addHost(m.alias).then(() => ({}))
+    case 'workspace.move':
+      known(client, m.from)
+      known(client, m.to)
+      return moveWorkspace(
+        (h, method, p) => client.call(h, method, p),
+        m.from,
+        m.to,
+        { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged },
+        log,
+      )
+    case 'chat.copy':
+      known(client, m.from)
+      known(client, m.to)
+      return copyChat(
+        (h, method, p) => client.call(h, method, p),
+        m.from,
+        m.to,
+        { workspace: m.workspace, session: m.session, seq: m.seq, project: m.project },
+        log,
+      )
+    case 'trackers.get':
+      return trackersView(readTrackers(undefined, false, console.error))
+    case 'trackers.set':
+      return saveTrackers(patchTrackers(readTrackers(undefined, true, console.error), m.patch), client, tickets)
+    case 'trackers.test':
+      return tickets.test(m.tracker)
+    case 'state.apply':
+      return applyState(store, m, stateTo)
+    default:
+      return ticketOp(tickets, m)
   }
 }

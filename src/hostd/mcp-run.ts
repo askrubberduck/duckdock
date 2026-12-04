@@ -2,7 +2,9 @@
 // shared by every chat that calls it (ponytail: one process, its state shared; one a chat when a server needs its own).
 // Only tools/list and tools/call reach it (mcp-relay.ts), each for a chat whose origin the server lists. What comes
 // back has the host's and the server's secrets masked: it lands in a chat's transcript, on this host or a member's.
+
 import { sha256 } from '../kit.ts'
+import { lineBuffer, rpcLine } from '../lines.ts'
 import { HostError, isKind, originKey, type HostSettings } from '../protocol.ts'
 import { capRedacted } from './redact.ts'
 
@@ -40,11 +42,9 @@ async function open(
   })()
   void (async () => {
     const dec = new TextDecoder()
-    let buf = ''
+    const buf = lineBuffer()
     for await (const c of p.stdout) {
-      const lines = (buf + dec.decode(c, { stream: true })).split('\n')
-      buf = lines.pop()!
-      for (const l of lines) {
+      for (const l of buf.push(dec.decode(c, { stream: true }))) {
         let m: { id?: unknown; result?: unknown; error?: { message?: unknown } }
         try {
           m = JSON.parse(l)
@@ -68,7 +68,7 @@ async function open(
     pending.clear()
   })
   const write = (m: object) => {
-    void p.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
+    void p.stdin.write(rpcLine({ jsonrpc: '2.0', ...m }))
     void Promise.resolve(p.stdin.flush()).catch(() => {})
   }
   const req = (method: string, params: unknown, ms = mcpLimits.callMs) =>

@@ -4,11 +4,13 @@
 // factory line's chats: session.peers, board.post, board.read (its live chats too), session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review), artifact.publish (a file of its workspace), kit.agent_* (the kit library) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_already in any other, factory_answer and factory_accept_verdict in a role's chat (DUCKDOCK_MCP_ROLE), factory_decide and factory_revise alone in a project's product chat (DUCKDOCK_MCP_PRODUCT). MCP's legacy stdio framing (initialize handshake,
 // newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
 // back to it. Never starts hostd.
+
 import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 
 import { z } from 'zod'
 
+import { lineBuffer, rpcLine } from './lines.ts'
 import { PARAMS, trackerArgs } from './params-schema.ts'
 import {
   type ArtifactThread,
@@ -491,7 +493,7 @@ function hostd(path: string) {
     const c: Promise<Conn> = new Promise((res, rej) => {
       const x = connect(path),
         pending: Conn['pending'] = new Map()
-      let buf = ''
+      const buf = lineBuffer()
       const fail = (e: Error) => {
         for (const p of pending.values()) p.rej(e)
         pending.clear()
@@ -512,9 +514,7 @@ function hostd(path: string) {
       })
       x.on('data', (chunk: string) => {
         silence.refresh()
-        const lines = (buf + chunk).split('\n')
-        buf = lines.pop()!
-        for (const l of lines) {
+        for (const l of buf.push(chunk)) {
           if (!l.trim()) continue
           let m: Reply | null
           try {
@@ -524,7 +524,7 @@ function hostd(path: string) {
             return void x.destroy()
           }
           if (m?.method === 'ping') {
-            x.write(JSON.stringify({ id: ++id, method: 'pong', params: m.params }) + '\n')
+            x.write(rpcLine({ id: ++id, method: 'pong', params: m.params }))
             continue
           }
           if (m?.id === undefined) continue // no call of this connection's
@@ -542,7 +542,7 @@ function hostd(path: string) {
     const n = ++id
     return new Promise<Result<M>>((res, rej) => {
       pending.set(n, { res: (v) => res(v as Result<M>), rej }) // hostd's answer to method: its own data, typed
-      x.write(JSON.stringify({ id: n, method, params }) + '\n')
+      x.write(rpcLine({ id: n, method, params }))
     })
   }
 }
@@ -561,7 +561,7 @@ export async function main() {
     artifacts = process.env.DUCKDOCK_MCP_ARTIFACTS === '1' && { ...(copy && { copy }) }
   const home = process.env.DUCKDOCK_HOME ?? (await import('./hostd/db.ts')).duckdockHome()
   const rpc = hostd(join(home, 'hostd.sock'))
-  const out = (m: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
+  const out = (m: object) => process.stdout.write(rpcLine({ jsonrpc: '2.0', ...m }))
   // --relay <name>: a project MCP server (hostd/mcp-relay.ts), its tools/list and tools/call forwarded as mcp.relay.
   const at = process.argv.indexOf('--relay'),
     relayed = at > 0 ? process.argv[at + 1] : undefined
@@ -921,13 +921,11 @@ export async function main() {
     out({ id: m.id, error: { code: -32601, message: `method not found: ${m.method}` } })
   }
 
-  let buf = ''
+  const buf = lineBuffer()
   const inflight = new Set<Promise<unknown>>()
   process.stdin.setEncoding('utf8')
   process.stdin.on('data', (chunk: string) => {
-    const lines = (buf + chunk).split('\n')
-    buf = lines.pop()!
-    for (const l of lines) {
+    for (const l of buf.push(chunk)) {
       if (!l.trim()) continue
       let m: unknown
       try {

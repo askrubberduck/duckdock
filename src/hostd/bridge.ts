@@ -3,6 +3,7 @@ import { openSync, readFileSync, statSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 
+import { lineBuffer, rpcLine } from '../lines.ts'
 import { duckdockHome, ensureHome } from './db.ts'
 import { loginPath, PATH_STALE, withUserBin } from './proc.ts'
 
@@ -55,13 +56,11 @@ export async function shutdownHeld(): Promise<boolean> {
   const s = await tryConnect(join(duckdockHome(), 'hostd.sock'))
   if (!s) return false
   s.setEncoding('utf8')
-  s.write(JSON.stringify({ id: 1, method: 'host.shutdown', params: { force: true, hold: true } }) + '\n')
-  let buf = ''
+  s.write(rpcLine({ id: 1, method: 'host.shutdown', params: { force: true, hold: true } }))
+  const buf = lineBuffer()
   const m = await new Promise<{ error?: { message?: string } } | null>((res) => {
     s.on('data', (c: string) => {
-      const lines = (buf += c).split('\n')
-      buf = lines.pop()!
-      for (const l of lines) {
+      for (const l of buf.push(c)) {
         const x = JSON.parse(l)
         if (x?.id === 1) res(x) // a ping or a notification: not the reply
       }
