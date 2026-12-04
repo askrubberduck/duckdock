@@ -79,7 +79,7 @@ test("a save on the project page leaves what it has no field for alone: [factory
       s,
       host: 'local',
       toEnv() {},
-      effective: {},
+      effective: {} as never,
     })
     return <text>form</text>
   }
@@ -189,7 +189,7 @@ test("Views: the section only with its lab on; the file's read only, a preset ad
       s,
       host: 'local',
       toEnv() {},
-      effective: { views: { floorplan: file, mine } },
+      effective: { views: { floorplan: file, mine } } as never,
     })
     return <text>form</text>
   }
@@ -239,7 +239,7 @@ test("the project's writing style: the host's by default; a pick saves it, the h
       s,
       host: 'local',
       toEnv() {},
-      effective: {},
+      effective: {} as never,
     } as never)
     return <text>form</text>
   }
@@ -308,7 +308,7 @@ test("the project's auto-archive: off saves false over the app layer's on; a sav
       s,
       host: 'local',
       toEnv() {},
-      effective: { autoArchiveOnMerge: cur.autoArchiveOnMerge ?? true },
+      effective: { autoArchiveOnMerge: cur.autoArchiveOnMerge ?? true } as never,
     })
     return <text>form</text>
   }
@@ -1277,7 +1277,7 @@ test("Chats: the Claude Doc copy and its folder with the artifacts lab on; they 
       s,
       host: 'local',
       toEnv() {},
-      effective: {},
+      effective: {} as never,
     } as never)
     return <text>form</text>
   }
