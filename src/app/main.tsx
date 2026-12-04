@@ -4,32 +4,16 @@
 // a workspace's chats | the panel over the dock.
 // Keys: ⌘ on a Mac (Ctrl keeps its emacs/terminal meaning), Ctrl elsewhere outside a terminal; the command
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { createRoot } from 'react-dom/client'
+import { useEffect, useRef, useState } from 'react'
 
-import { type Attention, noteOf, watchAttention } from '../client/attention.ts'
 import { inWorkspace } from '../client/file-links.ts'
 import { followOps } from '../client/installs.ts'
 import { useLastOpen } from '../client/last.ts'
-import type { LineRange } from '../client/line-threads.ts'
 import { bindForwards } from '../client/port-forwards.ts'
 import { defaultPick } from '../client/prs.ts'
-import type { Chip } from '../client/quotes.ts'
+import { peekPorts, peekStatus, useHostReads, useListReads, usePorts, useScriptPorts } from '../client/scope.ts'
 import {
-  peekPorts,
-  peekStatus,
-  useHostReads,
-  useListReads,
-  usePorts,
-  useScriptPorts,
-  useTerms,
-} from '../client/scope.ts'
-import { currentHost } from '../client/sidebar.ts'
-import {
-  connect,
-  flushSeen,
   key,
-  loadPrs,
   marksOf,
   notify,
   notifyAct,
@@ -39,28 +23,18 @@ import {
   subagentBrief,
   subchatsOf,
   asidesOf,
-  wsLabel,
   type Key,
-  msg,
 } from '../client/store.ts'
-import { setTicketRepos } from '../client/ticket-links.ts'
 import { planOf } from '../client/tools.ts'
-import type { HostState } from '../client/types.ts'
 import { due } from '../client/update-offer.ts'
-import { useListsPoll } from '../client/use-lists-poll.ts'
-import { lastLine } from '../client/views.ts'
-import { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
   canSubchat,
   type AgentKind,
   type PermissionMode,
   type Project,
-  type ProjectId,
   type WorkspaceId,
   type ProjectLayout,
-  type Session,
-  type SessionId,
   type TrustMode,
 } from '../protocol.ts'
 import { chatActs } from './acts/chat.ts'
@@ -69,18 +43,20 @@ import { prActs } from './acts/pr.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
 import { toolActs } from './acts/tools.ts'
 import { workspaceActs } from './acts/workspace.ts'
+import { startApp } from './boot.tsx'
 import { openTool } from './chat.tsx'
 import type { TextBox } from './chip-text.tsx'
-import type { Focus } from './diff.tsx'
-import { scriptDone, useDock, useScripts } from './dock.tsx'
 import type { Enqueue, FactoryCounts, FactoryView } from './factory.tsx'
 import type { TabFile } from './file-view.tsx'
 import { useChat } from './hooks/use-chat.ts'
-import { draftId, useDraftThreads } from './hooks/use-draft-threads.ts'
-import { onResize, useDrawers } from './hooks/use-drawers.ts'
+import { useChipGo } from './hooks/use-chip-go.ts'
+import { useDockPanel } from './hooks/use-dock-panel.ts'
+import { useDraftThreads } from './hooks/use-draft-threads.ts'
 import { useHostSync } from './hooks/use-host-sync.ts'
 import { type KeysActions, type KeysModel, useAppKeys } from './hooks/use-keys.ts'
+import { useLayout } from './hooks/use-layout.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
+import { useOpeners } from './hooks/use-openers.ts'
 import { usePrThreads } from './hooks/use-pr-threads.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
@@ -88,6 +64,7 @@ import { useSub } from './hooks/use-sub.ts'
 import { useWatch } from './hooks/use-watch.ts'
 import { useWorkspaceGit } from './hooks/use-workspace-git.ts'
 import { useWorkspace } from './hooks/use-workspace.ts'
+import { useWsEvents } from './hooks/use-ws-events.ts'
 import { chatMenu, type ChatMenuActions } from './items/chat.tsx'
 import { commandItems } from './items/commands.tsx'
 import { fileMenus } from './items/files.tsx'
@@ -95,7 +72,6 @@ import { hostActs as hostActsOf, switcherItems } from './items/host.tsx'
 import { canAddWs } from './items/palette.tsx'
 import { addable, sidebarMenus, type SidebarMenuDeps } from './items/sidebar.tsx'
 import { subchatMenu } from './items/subchats.tsx'
-import { imeKey } from './keys.ts'
 import { links } from './markdown.tsx'
 import {
   boards,
@@ -105,10 +81,8 @@ import {
   type DialogsActions,
   type DialogsModel,
 } from './menus/overlays.tsx'
-import { hostBrowsing, lab, offHosts, type Slot, syncLoadout, terminals } from './models.tsx'
-import { ok } from './notices.ts'
+import { hostBrowsing, lab, offHosts, type Slot } from './models.tsx'
 import type { Client, Overlay, Row, SignInAsk } from './overlay.ts'
-import { remoteBoot, stillPairs } from './pair.tsx'
 import type { PanelTab } from './panel.tsx'
 import { asideCards } from './panes/aside.tsx'
 import { type BarActions, type BarModel, mainBar } from './panes/bar.tsx'
@@ -128,18 +102,15 @@ import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } 
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
 import { subButton, subChat, subPane } from './panes/sub.tsx'
 import type { PlanPick } from './perm-plan.tsx'
-import { focusComposer, phoneDoc, useDevice } from './phone.tsx'
-import { lastPref, prefs, setPrefs } from './prefs.ts'
+import { focusComposer } from './phone.tsx'
+import { lastPref, prefs } from './prefs.ts'
 import { ChipGo } from './quote.tsx'
-import type { QuoteActs } from './sel-pop.tsx'
-import { pushLang } from './settings-app.tsx'
 import type { SettingsTab } from './settings.tsx'
-import { startShared } from './shared.ts'
 import { type SideActions, Sidebar } from './side.tsx'
-import { endpoint, invoke, isRemote, tauri } from './tauri.ts'
+import { invoke, isRemote, tauri } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import type { Anchor, MenuItems } from './ui/menu.tsx'
-import { Boundary, IconButton } from './ui/ui.tsx'
+import { IconButton } from './ui/ui.tsx'
 
 // The macOS desktop app draws in its title bar (tauri.conf.json titleBarStyle Overlay; Linux keeps native decorations):
 // style.css makes room for the window buttons. Full screen hides them: the shell calls ddFull (main.rs on_window_event),
@@ -152,25 +123,6 @@ if (tauri && /Mac/.test(navigator.userAgent)) {
 
 let clicked: Key | null = null // the chat of a clicked notification, until App opens it
 ;(globalThis as { ddNotify?: (k: Key) => void }).ddNotify = (k) => void (clicked = k) // until App's own
-// Desktop notification for what a chat tells (attention.ts) the human isn't looking at, as
-// enabled in app prefs (no-op in a browser).
-function onAttention(host: string, s: Session, kind: Attention) {
-  // a question and another chat's message (it waits for Deliver) go by the approvals' switch
-  if (!prefs().notify[kind === 'question' || kind === 'message' ? 'approval' : kind]) return
-  if (key(host, s.id) === state.selected && document.hasFocus()) return
-  // its key: the chat a click opens, also after an app restart (desktop notes.rs, App's ddNotify)
-  invoke('notify', noteOf(host, s, kind))
-}
-
-// A run script ending (dock.tsx scriptDone) while the window is in the background: its title where known (the selected
-// workspace's scripts), else its name.
-function onScriptExit(u: Parameters<typeof scriptDone>[0] & { host: string; workspace: string }, title: string) {
-  const body = scriptDone(u, title)
-  if (!body || document.hasFocus()) return
-  const w = state.hosts.find((h) => h.name === u.host)?.workspaces.find((x) => x.id === u.workspace)
-  invoke('notify', { title: `${w ? wsLabel(w) : u.workspace} · ${u.host}`, body })
-}
-
 // App's own helpers, typed once for the modules it hands them to.
 export type OpenSettings = (
   tab?: SettingsTab,
@@ -206,25 +158,8 @@ function App({ client }: { client: Client }) {
   const [projSel, setProjSel] = useState<string | null>(null) // "host/projectId": a project picked without a workspace
   const [remoteBusy, setRemoteBusy] = useState(new Set<Key>()) // chats whose Remote Control switch is in flight
   const [panel, setPanel] = useState<PanelTab>('changes')
-  // At or below NARROW px the right column folds by itself (prefs untouched), so the chat keeps its room; the toggle, ⌘D,
-  // ⌘J, a panel tab or a dock tab opened shows it again until the width crosses back.
-  const narrow = useSyncExternalStore(onResize, () => innerWidth <= NARROW)
-  const [unfold, setUnfold] = useState(false)
-  useEffect(() => setUnfold(false), [narrow])
-  const folded = narrow && !unfold
-  // A phone (phone.tsx): the chat is primary, the sidebar slides over as a left drawer and the right column opens as a
-  // full-screen pane. A tablet: the columns, as drawers (useDrawers).
-  const device = useDevice(),
-    phone = device === 'phone',
-    tablet = device === 'tablet'
-  useLayoutEffect(() => phoneDoc(device), [device]) // before the first paint: no desktop flash on a phone
-  const drawers = useDrawers(device, overlay)
-  const leftOpen = drawers.leftOpen // the sidebar (⌘B)
-  const rightOpen = tablet || phone ? drawers.right : !folded && prefs().sideOpen // the right column shows (dock.tsx Side)
-  const toggleSide =
-    tablet || phone
-      ? drawers.toggleRight
-      : () => (narrow ? (setUnfold(!rightOpen), setPrefs({ sideOpen: true })) : setPrefs({ sideOpen: !rightOpen }))
+  const layout = useLayout(overlay)
+  const { phone, tablet, drawers, leftOpen, rightOpen, toggleSide } = layout
   const [tick, setTick] = useState(0)
   const [prHard, setPrHard] = useState(0) // the PR views' explicit refreshes (acts/pr.ts): pr.view past hostd's cache
   // The selected workspace's status and diff asked again: the window back (an editor or shell elsewhere), a dock
@@ -381,50 +316,7 @@ function App({ client }: { client: Client }) {
     () => void document.querySelector('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
     [view, state.selected, composing],
   )
-  useEffect(() => {
-    const off = client.on((u) => {
-      if (u.type === 'scriptExit') {
-        const mine = key(u.host, u.workspace) === wsRef.current,
-          s = mine ? scriptsRef.current.find((x) => x.name === u.name) : undefined
-        onScriptExit(u, s?.title ?? u.name)
-        return void (mine && setTick((n) => n + 1))
-      }
-      if (u.type !== 'event') return
-      const k = key(u.host, u.event.session)
-      if (u.event.type === 'turn_start') return setNoted((x) => (x === k ? null : x)) // the turn that runs the new model
-      if (u.event.type !== 'turn_end') return
-      const row = rows().find((r) => r.key === k)
-      if (row && key(u.host, row.session.workspace.id) === wsRef.current) setTick((n) => n + 1)
-    })
-    return () => void off()
-  }, [])
-  useEffect(() => {
-    const off = watchAttention(client, onAttention)
-    return () => void off()
-  }, [])
-  // tick also moves on a script exit here, after run/stop, and as the project's trust changes (its file's scripts appear or go)
-  useEffect(() => setTick((n) => n + 1), [project?.trustColor, project?.trustMode])
-  const wsHost = wsRow?.host.connected ? wsRow.host.name : null
-  const scripts = useScripts(
-    client,
-    wsHost && wsRow ? { host: wsHost, id: wsRow.ws.id, running: wsRow.ws.running } : null,
-    tick,
-  )
-  const scriptsRef = useRef(scripts)
-  scriptsRef.current = scripts
-  // PRs and tickets of every connected project (client/use-lists-poll.ts), each 60 s while the window has focus; picking a
-  // workspace reads its PRs at once (hostd caches 60 s); the panel's refresh skips that cache.
-  useListsPoll(client, client.tickets.list, true, () => document.hasFocus())
-  useEffect(() => void (wsHost && project?.git && loadPrs(client, wsHost, project.id)), [wsKey])
-  // The trackers' repo map, for the ticket keys that link (ticket-links.ts); the Work board sets it again as it reads it.
-  useEffect(
-    () =>
-      void client.tickets.config().then(
-        (v) => setTicketRepos(v.repos),
-        () => {},
-      ),
-    [],
-  )
+  const { scripts } = useWsEvents({ client, wsRef, wsKey, wsRow, project, tick, setTick, setNoted })
   const git = useWorkspaceGit({
     client,
     onChanges,
@@ -465,34 +357,17 @@ function App({ client }: { client: Client }) {
         ), // a phone's right pane hides the main area
     at && openChanges(at.host, at.ws)
   )
-  // A line comment: a chip in the chat's draft (a new chat's when composing), after what is typed there; its card stays
-  // on its lines until it goes (file: the file view's, else the diff's).
-  const comment = (path: string, range: LineRange, text: string, file?: true) => {
-    quotes.comment({ path, range, text, ...(file && { file }) })
-    ok(t('diff.commentAdded'))
-  }
   const drafts = useDraftThreads(quotes, draftFor, t('thread.you'))
-  // A comment chip's click: its diff or file, scrolled to its card, the card open to edit (n: each click's own).
-  const [focus, setFocus] = useState<Focus>(null)
-  // A reply chip's click: the chat, its mark, the field over it to edit (the open chat's composer only).
-  // k: the composer the chip is in, the chat's or the subchat's; a chat switch drops it.
-  const [replyEdit, setReplyEdit] = useState<(NonNullable<QuoteActs['editing']> & { k: string }) | null>(null)
-  useEffect(() => setReplyEdit(null), [draftFor])
-  const goChip = (c: Chip) => {
-    if (c.kind === 'reply') {
-      const k = quotes.replies.includes(c)
-        ? draftFor
-        : subState.quotes.replies.includes(c)
-          ? subState.draftFor
-          : undefined
-      if (k === draftFor) setView('chat')
-      return void (k && setReplyEdit((e) => ({ c, n: (e?.n ?? 0) + 1, k })))
-    }
-    if (c.kind !== 'comment') return
-    if (c.file) openWsFile({ path: c.path, art: undefined }, true) // as a file: an artifact's tab shows no drafts
-    else showChanges(c.path)
-    setFocus((f) => ({ id: draftId(draftFor ?? '', c), n: (f?.n ?? 0) + 1 }))
-  }
+  const { comment, goChip, focus, replyEdit, setReplyEdit, artComment } = useChipGo({
+    quotes,
+    draftFor,
+    subState,
+    wsRow,
+    cur,
+    setView,
+    showChanges,
+    late: { openWsFile: (f, pin) => openWsFile(f, pin) },
+  })
 
   // Other chats waiting for an approval; nextWaiting opens the next one after this chat.
   const waiting = rows().filter((r) => r.key !== cur?.key && r.session.status === 'needs-approval')
@@ -505,70 +380,38 @@ function App({ client }: { client: Client }) {
   // the selected workspace's listening ports (the dock's Ports tab, its host's workspace menus), read while one is
   // selected; none on a paired device, where localhost is its own
   const ports = usePorts(wsRow?.host.name, wsRow?.ws.id, !isRemote)
-  const settings: OpenSettings = (tab = 'general', extra = {}) =>
-    setOverlay({ k: 'settings', tab, host: extra.host ?? wsRow?.host.name, ...extra })
-  const facProject = (host: string, id: ProjectId) => settings('project', { host, project: key(host, id) })
-  const projectSettings = (host: string, p: Project) => facProject(host, p.id)
-  const facSetUp = (host: string, id?: string) => settings('factory', { host, ...(id && { project: key(host, id) }) })
-  // The Factory in a view; settings: the host's Factory page, on the first set-up project if one is.
-  const openFactory: OpenFactory = (fv, pre, item) =>
-    fv === 'settings'
-      ? facN.first
-        ? facSetUp(facN.first.host, facN.first.id)
-        : settings('factory')
-      : setOverlay({ k: 'factory', fv, pre, ...(item && { item }) })
-  // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
-  const facLab = lab('factory')
-  // Views (the "views" lab): a workspace's from its menu and the palette; their builds' ends as toasts. Not on a
-  // paired device: a view is a port forwarded to the Mac (url.forward).
-  const viewsOn = lab('views') && !isRemote
-  const viewFailed = (host: string, name: string, key: string, log: string) =>
-    notifyAct(t('view.toastFailed', { name, key, line: lastLine(log) }), 'error', t('view.log'), () =>
-      setOverlay({ k: 'viewLog', title: t('view.logTitle', { name, key }), log }),
-    )
-  const errText = (e: unknown, name: string) => msg(e).replace(`${name} failed: `, '')
-  const viewsOf = (h: HostState, projectId: string) =>
-    viewsOn ? (h.projects.find((p) => p.id === projectId)?.views ?? []) : []
+  const {
+    settings,
+    facProject,
+    projectSettings,
+    facSetUp,
+    openFactory,
+    facLab,
+    viewsOn,
+    viewFailed,
+    errText,
+    viewsOf,
+    curH,
+    curHost,
+    addProject,
+    addHost,
+    hostCard,
+  } = useOpeners({ wsRow, facN, setOverlay, setHostOpen })
   useWatch({ client, overlay, setOverlay, setFacN, call, connected, facLab, viewsOn, viewFailed })
-  const dock = useDock(
+  const { dock, unfoldSide, showRun, showPanel, defScript } = useDockPanel({
     client,
-    wsRow ? { host: wsRow.host.name, id: wsRow.ws.id, dir: wsRow.ws.dir } : null,
-    () => setTick((n) => n + 1),
-    () => setSeen((n) => n + 1),
-    ports.length,
-    useTerms(wsRow?.host.name, wsRow?.ws.id, terminals()),
-    (name, end) =>
-      setOverlay({
-        k: 'confirm',
-        text: t('term.endAsk', { name }),
-        label: t('term.end'),
-        act: () => (unfoldSide(), end()), // the question closed a phone's pane
-      }),
-  )
-  const shown = useRef(false)
-  useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [panel, dock.tab])
-  // the right column shown though a narrow window folded it; a phone or tablet's: its right pane/drawer opened
-  const unfoldSide = () => (tablet || phone ? drawers.showRight() : setUnfold(true))
-  const showRun = () => (unfoldSide(), dock.show('run'))
-  // a panel tab asked for from outside the column (sidebar badges, All changes) shows the column too
-  const showPanel = (x: PanelTab) => {
-    if (phone && typeof dock.tab === 'number') dock.show('terms') // it covers the panel there
-    setPanel(x)
-    unfoldSide()
-    setPrefs({ sideOpen: true })
-  }
-  const defScript = scripts.find((s) => s.default) ?? scripts[0]
+    wsRow,
+    ports,
+    scripts,
+    panel,
+    setPanel,
+    setTick,
+    setSeen,
+    setOverlay,
+    layout,
+  })
 
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name)
-  const curH = currentHost(state.hosts, wsRow?.host.name, prefs().host),
-    curHost = curH?.name ?? 'local'
-  // No host on: Settings, whose Hosts list turns one on.
-  // A path given (the palette's, a folder asked for) opens the Folder tab at it; else the tab used last.
-  const addProject: AddProject = (host = curH?.name, q) =>
-    host
-      ? setOverlay({ k: 'project', host, q: q ?? '~/', mode: q ? 'folder' : (prefs().addMode ?? 'folder') })
-      : settings()
-  const addHost = () => setOverlay({ k: 'host' })
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
   const { openTab, closeTab, openView, openFile, pinTab, openPr, openChanges, native, openEvent, patchTab } = tabActs({
@@ -783,11 +626,6 @@ function App({ client }: { client: Client }) {
   )
   const hostActs = { client, setOverlay, addProject, settings }
   const hostItems = () => switcherItems({ curHost, curH }, { ...hostActs, switchHost, addHost })
-  // the palette's: the current host's card, at its chip
-  const hostCard = () => {
-    const b = document.querySelector(`.statusbar [data-host="${CSS.escape(curHost)}"]`)
-    if (b) setHostOpen({ host: curHost, at: b.getBoundingClientRect() })
-  }
   // One line per other host with chats waiting: a click switches there and opens the first (an asking one first).
   const waitingLine = ({ h, w }: (typeof others)[number], cls: string) => {
     const failed = w.every((x) => x.m === 'error')
@@ -1244,20 +1082,6 @@ function App({ client }: { client: Client }) {
     prThreads,
     focus,
   }
-  // An artifact's comment (artifacts.html step 4) goes to the chat that published it, else the open chat of its
-  // workspace; Add to chat only when that chat is the open one.
-  const artComment = (a: { session?: SessionId }): (QuoteActs & { session: SessionId }) | undefined => {
-    if (!wsRow) return
-    const host = wsRow.host.name
-    const to = a.session ?? (cur?.session.workspace.id === wsRow.ws.id ? cur.session.id : undefined)
-    if (!to || !wsRow.host.sessions.some((s) => s.id === to)) return
-    const open = cur?.host.name === host && cur.session.id === to
-    return {
-      session: to,
-      ...(open && { add: quotes.add }),
-      reply: (quote, text) => (quotes.reply({ quote, text }, key(host, to)), open || ok(t('chat.replyAdded'))),
-    }
-  }
   const changesAndTermsActs: ChangesAndTermsActions = {
     comment,
     artComment,
@@ -1399,31 +1223,7 @@ function App({ client }: { client: Client }) {
     planAct,
     cmd,
   }
-  // The panel focused: y, n and a answer what waits in the subchat.
-  const subKeys = sub.focus && sub.row
-  useAppKeys(
-    subKeys
-      ? {
-          ...keysModel,
-          input: sub.input,
-          cur: sub.row,
-          text: subState.text,
-          pending: subState.pending,
-          held: subState.held,
-          hostDown: subState.hostDown,
-          thePlan: planOf(subState.pending),
-        }
-      : keysModel,
-    subKeys
-      ? {
-          ...keysActs,
-          retry: subState.retry,
-          approve: subActs.approve,
-          askAlways: subActs.askAlways,
-          planAct: subActs.planAct,
-        }
-      : keysActs,
-  )
+  useAppKeys(keysModel, keysActs, sub, subState, subActs)
   const page =
     working
     || overlay?.k === 'report'
@@ -1499,68 +1299,4 @@ function App({ client }: { client: Client }) {
   )
 }
 
-const NARROW = 1024
-
-const root = createRoot(document.getElementById('root')!)
-const boot = (client: ReturnType<typeof createWsClient>) => {
-  client.ready.catch(() => client.reconnect()) // serve not up yet: keep retrying
-  void startShared(client).then((seen) => connect(client, seen)) // the seen seqs from serve's state.db
-  addEventListener('pagehide', flushSeen) // also fires on close and reload
-  // Hidden, the window keeps its events (approval notifications; tauri.conf.json throttles, never suspends) but no
-  // spinner or pulse runs.
-  const hidden = () => document.documentElement.toggleAttribute('data-hidden', document.hidden)
-  document.addEventListener('visibilitychange', hidden)
-  // The desktop's WKWebView hands an Esc the page left alone to the window, whose cancelOperation leaves native full
-  // screen. So the page takes every Esc, after its own handlers: a bubble listener added while the event is in its
-  // capture phase runs after every other (settings and the factory skip a prevented Esc). An IME's Esc and a search
-  // field's clear keep theirs. A propagation stopped before it leaves it for the next key, which only removes it.
-  window.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key !== 'Escape' || imeKey(e)) return
-      const last = (x: KeyboardEvent) => {
-        window.removeEventListener('keydown', last)
-        const search = e.target instanceof HTMLInputElement && e.target.type === 'search' && e.target.value
-        if (x === e && !search) e.preventDefault()
-      }
-      window.addEventListener('keydown', last)
-    },
-    true,
-  )
-  syncLoadout(client, isRemote ? () => void pushLang(client.push).catch(() => {}) : undefined)
-  root.render(
-    <Boundary>
-      <App client={client} />
-    </Boundary>,
-  )
-}
-// Served by serve --remote over the tailnet (https; the desktop's webview and dev pages are not): a paired device's
-// socket on this origin, else the pairing screen (pair.tsx).
-// The pairing screen keeps the phone's page state as App does (phoneDoc: the keyboard leaves its button in sight).
-function PhonePage({ children }: { children: React.ReactNode }) {
-  const device = useDevice()
-  useLayoutEffect(() => phoneDoc(device), [device])
-  return children
-}
-const remote = (revoked = false) =>
-  void remoteBoot(
-    (el) => root.render(<PhonePage>{el}</PhonePage>),
-    (token) => {
-      // the push phrase's language told again on every connect: one picked while the socket was down, or a browser's
-      // own under "auto", reaches serve once it is back
-      const c = createWsClient(`wss://${location.host}/ws`, {
-        token,
-        revoked: () => remote(true),
-        paired: () => stillPairs(token),
-        up: () => void pushLang(c.push).catch(() => {}),
-      })
-      boot(c)
-    },
-    revoked,
-  )
-if (isRemote) remote()
-else
-  endpoint().then(
-    ({ port, token }) => boot(createWsClient(`ws://127.0.0.1:${port}/?token=${token}`)),
-    (e) => root.render(<div className="pad err">{t('err.serve', { err: msg(e) })}</div>),
-  )
+startApp(App)
