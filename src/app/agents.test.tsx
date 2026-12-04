@@ -43,7 +43,7 @@ test('TypeSafe tab: key set by secret.set, model and base URL by setHost typesaf
   await settle(r, 30)
   const chip = () => find((e) => String(e.props.className).startsWith('badge')).props.children
   expect([chip(), all(el).some((e) => e.props.children === 'jev-latest')]).toEqual([t('agents.chip.noKey'), true])
-  await act(async () => void (await find((e) => e.props.name === TYPESAFE_KEY).props.save('sk-1', true)))
+  await act(async () => void (await find((e) => e.props.name === TYPESAFE_KEY).props.save('sk-1', true, false)))
   await settle(r, 30)
   expect(chip()).toBe(t('agents.chip.keySet'))
   expect((await mock.call('local', 'secret.list', {})).map((x) => x.name)).toContain(TYPESAFE_KEY)

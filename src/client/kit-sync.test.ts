@@ -108,7 +108,11 @@ test("kit-sync puts the vault's secrets and files on their hosts, leaves a host'
     async () =>
       !!(await c.call('server-1', 'vault.state', { secrets: [], files: ['~/.netrc'] })).files['~/.netrc']?.ours,
   )
-  await c.call('local', 'vault.set', { kind: 'secret', name: 'TOK', hosts: null })
+  // a secret goes to every host (the human, 2026-12-04): none is held anew; its delete takes it off
+  await expect(c.call('local', 'vault.set', { kind: 'secret', name: 'TOK', hosts: null })).rejects.toThrow(
+    'none is held',
+  )
+  await c.call('local', 'vault.delete', { id: a.id })
   await until(async () => !(await secrets()).includes('TOK:vault'))
   expect(a.sha256).toMatch(/^[0-9a-f]{64}$/)
   expect(await secrets()).toContain('OWN:vault')

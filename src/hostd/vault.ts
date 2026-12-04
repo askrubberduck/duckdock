@@ -96,7 +96,9 @@ export function createVault(o: {
     return v
   }
   const view = (e: Entry): VaultEntry => {
-    if (e.kind === 'secret') return { ...e, sha256: sha(values.values()[e.name] ?? '') }
+    // a secret goes to every host, an older entry's host list as well; an older one on none is held till it is sent
+    if (e.kind === 'secret')
+      return { ...e, hosts: e.hosts === null ? null : 'all', sha256: sha(values.values()[e.name] ?? '') }
     const b = readFileSync(fileOf(e.id))
     return { ...e, sha256: sha(b), size: b.length }
   }
@@ -212,9 +214,14 @@ export function createVault(o: {
         if (reservedSecret(p.name)) throw new Error(`${p.name} is duckdock's own name: not for the vault`)
       } else form(p.name) // its form; the source's own disk is not where it goes
       if (!e && p.value === undefined) throw new Error(`${p.name}: a new entry needs its value`)
+      if (p.kind === 'secret' && p.hosts === null)
+        throw new Error(`${p.name}: a secret goes to every host, none is held`)
+      const fresh = !e
       if (!e) es.push((e = { id: randomUUID(), kind: p.kind, name: p.name, hosts: null, at: Date.now() }))
       if (p.kind === 'file') e.mode = p.mode ?? e.mode ?? 0o600
-      if (p.hosts !== undefined) e.hosts = p.hosts
+      // a secret: every host; an older held one stays held till it is sent (hosts given)
+      if (p.kind === 'secret') e.hosts = fresh || p.hosts !== undefined ? 'all' : e.hosts
+      else if (p.hosts !== undefined) e.hosts = p.hosts
       if (p.value !== undefined) {
         if (p.kind === 'secret') values.set({ name: p.name, value: p.value })
         else {

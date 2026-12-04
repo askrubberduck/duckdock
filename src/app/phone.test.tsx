@@ -21,6 +21,7 @@ import { setLinks, syncLoadout } from './models.tsx'
 import { board, host, html, text, noDock, width } from './phone-harness.tsx'
 import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
+import { EnvAll } from './settings-vault.tsx'
 import { Settings } from './settings.tsx'
 import { asRemote } from './tauri.ts'
 import { ctrled } from './term.tsx'
@@ -194,6 +195,36 @@ test("settings on a paired phone: every page but the Mac's and the hub's, no Add
   const nd = await host(notif)
   expect(html(nd.el())).not.toContain('name="push"')
   nd.done()
+})
+
+test("Environment's shared list on a paired phone: the mockup's three columns, a secret replaced, nothing else changed", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  await mock.call('local', 'vault.set', { kind: 'secret', name: 'GH_TOKEN', value: 'gh-value' })
+  ;(width(390), asRemote(true))
+  const r = await host(() =>
+    EnvAll({
+      client: { call: mock.call, on: mock.on } as never,
+      dock: undefined,
+      saveDock: undefined,
+      copy: false,
+      files: false,
+      open: null,
+      setOpen() {},
+      guard: (go) => go(),
+    }),
+  )
+  await r.settle()
+  const page = html(r.el())
+  expect(page).toContain('--cols:16px minmax(0, 1.3fr) minmax(0, 1fr) 44px') // the mockup's three columns
+  expect(page).not.toContain('ls-head')
+  // the badge in the name's cell; «Into all chats» off: dock.json is the computer's
+  expect(page).toMatch(/ls-name"><span class="trunc"><span class="mono">GH_TOKEN<\/span> <span class="badge">/)
+  expect(page).toMatch(/<input(?=[^>]*role="switch")(?=[^>]*disabled)/)
+  expect(page).not.toContain(t('vault.deleteGo'))
+  expect(page).toContain(t('env.phone').replaceAll("'", '&#x27;'))
+  expect(page).toContain(`disabled="">${t('env.kindVar')}</button>`) // a variable is the computer's to add
+  r.done()
 })
 
 test('the factory at 390 px: its views as tabs, the YOU strip on top; the board a column at a time', async () => {

@@ -29,16 +29,7 @@ import { ArtifactsPage, ProjectOverrides } from './settings-artifacts.tsx'
 import { DockBanner, useDock } from './settings-dock.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
-import {
-  ConnectionPage,
-  EnvPage,
-  EnvTab,
-  GitPage,
-  HostWarning,
-  hostTabOf,
-  OverviewTab,
-  type HostTab,
-} from './settings-host.tsx'
+import { ConnectionPage, EnvTab, GitPage, HostWarning, hostTabOf, OverviewTab, type HostTab } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
 import { IntegrationsPage, type TicketsApi } from './settings-integrations.tsx'
 import { Ctx, HostRows, Sec, type WsClient } from './settings-kit.tsx'
@@ -46,7 +37,7 @@ import { KitsPage } from './settings-kits.tsx'
 import { PermFlow, PermissionsPage, usePermSummaries } from './settings-permissions.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
 import { TasksSec } from './settings-tasks.tsx'
-import { VaultPage } from './settings-vault.tsx'
+import { EnvAll } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { StatusDot } from './ui/list.tsx'
@@ -240,7 +231,10 @@ const TERMS: Record<PageK, () => string[]> = {
     'environment variables PATH secret token key password ssh netrc',
     t('settings.tab.secrets'),
     t('settings.secrets.value'),
-    ...(lab('vault') ? ['vault file files', t('vault.add'), t('vault.entries')] : []),
+    t('settings.allHosts'),
+    t('env.allChats'),
+    t('env.own'),
+    ...(lab('vault') ? ['vault file files', t('vault.files')] : []),
   ],
   permissions: () => [
     t('perm.rules'),
@@ -833,7 +827,18 @@ export function Settings({
           />
         </div>
         <Ctx.Provider
-          value={{ foot, dirty, setDirty, save, leaving: !!leaving, stay: () => setLeaving(null), leave, sec, guard }}
+          value={{
+            foot,
+            dirty,
+            setDirty,
+            save,
+            leaving: !!leaving,
+            stay: () => setLeaving(null),
+            leave,
+            sec,
+            guard,
+            copy: !!file && 'copy' in file,
+          }}
         >
           <div className="settings-body">
             {repo && page.k === 'repo' && (
@@ -1100,6 +1105,17 @@ export function Settings({
                     guard={guard}
                   />
                 </>
+              ) : page.k === 'env' ? (
+                <EnvAll
+                  client={client}
+                  dock={layer}
+                  saveDock={isRemote || locked ? undefined : saveDock}
+                  copy={locked}
+                  files={lab('vault')}
+                  open={openHost}
+                  setOpen={setOpenHost}
+                  guard={guard}
+                />
               ) : HOST_ROWS.includes(page.k) ? (
                 <>
                   {page.k === 'permissions' && <PermFlow />}
@@ -1165,12 +1181,6 @@ export function Settings({
                             h={o}
                             saved={() => sums.saved(o.name)}
                           />
-                        ) : page.k === 'env' ? (
-                          <EnvPage
-                            key={o.name}
-                            client={client}
-                            h={o}
-                          />
                         ) : page.k === 'git' ? (
                           <GitPage
                             key={o.name}
@@ -1230,8 +1240,6 @@ export function Settings({
                   )}
                 </fieldset>
               ))}
-            {/* the vault: Environment's last part, all its hosts' */}
-            {page.k === 'env' && lab('vault') && <VaultPage client={client} />}
           </div>
           <div
             className="settings-foot"

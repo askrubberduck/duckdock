@@ -1,0 +1,188 @@
+// Settings › Environment's shared list, for the app and the TUI: dock.env's variables and the vault's secrets (each on
+// every host), and each one's state on each host. A host's own value of a name acts over the shared one. A dock.env line
+// NAME=${secret:NAME} of a vault secret is that secret's «Into all chats», not a row of its own.
+import { AGENT_TRAITS } from '../agents.ts'
+import { t } from '../i18n/index.ts'
+import {
+  AGENTS,
+  type Method,
+  type Params,
+  type Result,
+  secretRef,
+  TYPESAFE_KEY,
+  type VaultEntry,
+  type VaultHostState,
+} from '../protocol.ts'
+import { kitSource, vaultLook, type VaultLook, vaultWord } from './kit-look.ts'
+import type { Role } from './look.ts'
+import { lacking } from './rules-edit.ts'
+import type { ClientUpdate, HostState } from './types.ts'
+
+type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
+
+// A host's side of the list: its own variables (its layer's env) and the secrets that the shared variables name and it
+// lacks (SettingsView.sharedMissing), with the shared variables as it has them (its app layer's env).
+export type HostEnv = { env?: Record<string, string>; app?: Record<string, string>; missing?: string[] }
+export type EnvLook = { host: string; l: VaultLook; lacks?: string[] } // lacks: the secrets it misses there
+export type EnvRow = {
+  name: string
+  looks: EnvLook[]
+  word: string
+  role: Role
+}
+  // agent: whose key it is; held: an older entry on no host, not sent till the human sends it; taken: dock.env holds a
+  // variable of its own by the name, so «Into all chats» would replace it
+  & (
+    | { kind: 'secret'; e: VaultEntry; allChats: boolean; agent?: string; held?: true; taken?: true }
+    | { kind: 'var'; value: string }
+  )
+
+const KEY_OF: Record<string, string> = {
+  ...Object.fromEntries(AGENTS.flatMap((a) => (AGENT_TRAITS[a].key ? [[AGENT_TRAITS[a].key.secret, a]] : []))),
+  [TYPESAFE_KEY]: 'typesafe',
+}
+
+// A variable on a host: off line; not read yet; a secret it names missing there; the host's own over it; else as shared.
+function varLook(name: string, h: HostState, x: HostEnv | undefined): VaultLook {
+  if (!h.connected) return { k: 'off' }
+  if (!x) return { k: 'pending' }
+  if (lacking(x.app, x.missing).includes(name)) return { k: 'missing' }
+  return { k: x.env && Object.hasOwn(x.env, name) ? 'own' : 'ok' }
+}
+
+// The row's word: the first host that lacks a secret, else on how many of the hosts it acts (its own value counts).
+function rowWord(looks: EnvLook[]): { word: string; role: Role } {
+  const m = looks.find((x) => x.l.k === 'missing')
+  if (m) return { word: `${vaultWord(m.l)} · ${m.host}`, role: 'warn' }
+  const on = looks.filter((x) => x.l.k !== 'none'),
+    ok = on.filter((x) => x.l.k === 'ok' || x.l.k === 'own').length
+  return { word: t('kits.onOf', { n: ok, of: on.length }), role: ok === on.length ? 'ok' : 'text' }
+}
+
+export function envList(o: {
+  entries: VaultEntry[]
+  env: Record<string, string> // dock.env
+  hosts: HostState[]
+  st: Record<string, VaultHostState>
+  views: Record<string, HostEnv>
+}): EnvRow[] {
+  const secrets = o.entries.filter((e) => e.kind === 'secret')
+  const names = new Set(secrets.map((e) => e.name))
+  return [
+    ...secrets.map((e): EnvRow => {
+      const looks = o.hosts.map((h) => ({ host: h.name, l: vaultLook(e, h, o.st[h.name]) })),
+        mine = o.env[e.name]
+      return {
+        kind: 'secret',
+        name: e.name,
+        e,
+        allChats: mine === secretRef(e.name),
+        ...(KEY_OF[e.name] && { agent: KEY_OF[e.name] }),
+        ...(mine !== undefined && mine !== secretRef(e.name) && { taken: true as const }),
+        looks,
+        ...(e.hosts === null ? { held: true as const, word: t('vault.held'), role: 'dim' as Role } : rowWord(looks)),
+      }
+    }),
+    ...Object.entries(o.env)
+      .filter(([k, v]) => !(names.has(k) && v === secretRef(k)))
+      .map(([name, value]): EnvRow => {
+        const looks = o.hosts.map((h): EnvLook => {
+          const x = o.views[h.name],
+            l = varLook(name, h, x)
+          return l.k === 'missing'
+            ? { host: h.name, l, lacks: x!.missing!.filter((n) => value.includes(secretRef(n))) }
+            : { host: h.name, l }
+        })
+        return { kind: 'var', name, value, looks, ...rowWord(looks) }
+      }),
+  ]
+}
+
+// A host's row in one line: how many shared names it holds its own value of, how many secrets it lacks.
+export function hostSum(rows: EnvRow[], host: string) {
+  const n = (k: VaultLook['k']) => rows.filter((r) => r.looks.some((x) => x.host === host && x.l.k === k)).length
+  return (
+    [n('own') && t('env.ownCount', { n: n('own') }), n('missing') && t('env.missingCount', { n: n('missing') })]
+      .filter(Boolean)
+      .join(' · ') || null
+  )
+}
+
+// What a frontend may change of the shared list. copy: dock.json here is a moved panel's copy (all of it read-only,
+// conn.ts refuses the vault's writes too); remote: a paired device, which replaces a secret's value and no more (serve
+// denies it dock.json and the vault's values).
+export const envCan = (o: { copy: boolean; remote: boolean }) => ({
+  vars: !o.copy && !o.remote, // dock.env: a variable, «Into all chats»
+  secrets: !o.copy, // add a secret, replace its value
+  remove: !o.copy && !o.remote,
+})
+
+// The kits' source does not answer, and host is its member with the shared copy: only then may the host's copy go
+// (hostd refuses it otherwise; the source sends it again when it answers).
+export const canDropCopy = (h: HostState, l: VaultLook, hosts: HostState[]) => {
+  const src = kitSource(hosts)
+  return (
+    !!src && h.connected && h.member?.name === src && l.k === 'ok' && !hosts.some((x) => x.name === src && x.connected)
+  )
+}
+
+// The writes, one place for both frontends.
+const src = () => {
+  const s = kitSource()
+  if (!s) throw new Error(t('kits.sourceUnknown'))
+  return s
+}
+export const envWrite = (call: Call, saveDock: (patch: unknown) => Promise<unknown>) => ({
+  setVar: (name: string, value: string | null) => saveDock({ env: { [name]: value } }),
+  allChats: (name: string, on: boolean) => saveDock({ env: { [name]: on ? secretRef(name) : null } }),
+  setSecret: (name: string, value: string) => call(src(), 'vault.set', { kind: 'secret', name, value }), // a held one stays held
+  send: (name: string) => call(src(), 'vault.set', { kind: 'secret', name, hosts: 'all' }),
+  // its «Into all chats» line goes with it, if the dock may be changed here
+  removeSecret: async (r: EnvRow & { kind: 'secret' }, dock: boolean) => {
+    await call(src(), 'vault.delete', { id: r.e.id })
+    if (dock && r.allChats) await saveDock({ env: { [r.name]: null } })
+  },
+  dropCopy: (host: string, name: string) => call(host, 'secret.delete', { name }),
+})
+
+// An agent's key (and TypeSafe's): for all hosts into the vault, over which this host's own one would act, so the own
+// one goes, but only once the host holds the shared copy (vault.state): till then it is checked on each of the host's
+// kits notifications. An own value saved since, or a shared value from another save, keeps it; a later save for all hosts
+// takes the wait over (one for each host and name). For this host, the host's own secret.
+const pending = new Map<string, () => unknown>()
+export async function saveKey(
+  call: Call,
+  on: (fn: (u: ClientUpdate) => void) => () => unknown,
+  host: string,
+  name: string,
+  value: string,
+  all: boolean,
+) {
+  const key = `${host}/${name}`
+  pending.get(key)?.()
+  if (!all) return call(host, 'secret.set', { name, value })
+  const shared = async () => (await call(host, 'vault.state', { secrets: [name], files: [] })).secrets[name]?.sha256
+  const ownAt = async () =>
+    (await call(host, 'secret.list', {})).find((x) => x.name === name && x.from !== 'vault')?.updatedAt
+  const was = await shared() // '': none there yet
+  const e = await call(src(), 'vault.set', { kind: 'secret', name, value, hosts: 'all' })
+  const at = await ownAt()
+  if (at === undefined) return
+  let done = false
+  const stop = () => {
+    done = true
+    off()
+    if (pending.get(key) === stop) pending.delete(key)
+  }
+  const drop = async () => {
+    if (done) return
+    const sha = await shared(),
+      now = await ownAt()
+    if (done || (sha !== e.sha256 && sha === was && now === at)) return // the copy from before the save still there
+    stop()
+    if (sha === e.sha256 && now === at) await call(host, 'secret.delete', { name })
+  }
+  const off = on((u) => void (u.type === 'kits' && u.host === host && drop().catch(() => {})))
+  pending.set(key, stop)
+  await drop()
+}

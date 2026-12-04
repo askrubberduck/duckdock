@@ -353,9 +353,22 @@ export function reviewText(r: KitReview) {
 // A vault entry on a host, the app's and the TUI's word: none: not for it; off; hub: its hub puts it; pending: not
 // there yet; conflict: the host's own file is there (take or keep); kept: the human kept it; edited: the vault's
 // changed there by hand (left as it is); own: the host's own secret acts over it; reserved: a name of duckdock's, on no
-// host; ok: as the vault has it. refused: a path this host refuses (a link on its way, a folder there).
-type VaultLook = {
-  k: 'none' | 'off' | 'hub' | 'pending' | 'conflict' | 'kept' | 'edited' | 'own' | 'reserved' | 'refused' | 'ok'
+// host; ok: as the vault has it. refused: a path this host refuses (a link on its way, a folder there). missing: a shared
+// variable names a secret the host lacks (env-list.ts).
+export type VaultLook = {
+  k:
+    | 'none'
+    | 'off'
+    | 'hub'
+    | 'pending'
+    | 'conflict'
+    | 'kept'
+    | 'edited'
+    | 'own'
+    | 'reserved'
+    | 'refused'
+    | 'ok'
+    | 'missing'
 }
 export function vaultLook(e: VaultEntry, h: HostState, st: VaultHostState | undefined): VaultLook {
   if (!kitOn(e.hosts, h.name)) return { k: 'none' }
@@ -376,7 +389,13 @@ export function vaultLook(e: VaultEntry, h: HostState, st: VaultHostState | unde
 }
 export const vaultWord = (l: VaultLook) => t(`vault.state.${l.k}`)
 export const vaultRole = (l: VaultLook): Role =>
-  l.k === 'ok' ? 'ok' : l.k === 'conflict' || l.k === 'edited' ? 'warn' : l.k === 'pending' ? 'text' : 'dim'
+  l.k === 'ok'
+    ? 'ok'
+    : l.k === 'conflict' || l.k === 'edited' || l.k === 'missing'
+      ? 'warn'
+      : l.k === 'pending'
+        ? 'text'
+        : 'dim'
 // A vault entry's row: a host's conflict first (host: its name), then where it is.
 export function vaultRow(e: VaultEntry, looks: { host: string; l: VaultLook }[]) {
   const on = looks.filter((x) => x.l.k !== 'none')

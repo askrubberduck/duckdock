@@ -300,6 +300,7 @@ export const Ctx = createContext<{
   leave: () => void
   guard: (go: () => void) => void
   sec: { current?: string }
+  copy?: boolean // dock.json here is a moved panel's copy: the shared list is read-only
 }>(null!)
 
 // The element a deep link's sec scrolls to.

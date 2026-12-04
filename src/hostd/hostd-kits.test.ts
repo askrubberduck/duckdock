@@ -9,7 +9,7 @@ import { kitSync, moveLibrary } from '../client/kit-sync.ts'
 import type { Call } from '../client/move.ts'
 import { setupKit } from '../client/setup-kit.ts'
 import { encodeKit, type KitFiles, packTar } from '../kit.ts'
-import type { AdapterStart, HostOp, KitTool, Session, Workspace } from '../protocol.ts'
+import type { AdapterStart, HostOp, KitTool, Session, VaultEntry, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { cleanup, client, repo, sha256, start, temp, until, waitStatus } from './hostd-harness.ts'
 
@@ -785,7 +785,7 @@ test('a library snapshot carries its kits, ready versions, hosts and approvals; 
     expect.objectContaining({ name: 'vk-base', hosts: ['vps'], ready: { version: a.version, exec: a.exec } }),
   ])
   // start again: empty, the vault too
-  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 'tok-value', hosts: null })
+  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 'tok-value', hosts: 'all' })
   await c.call('kit.pending', { from: null })
   expect(existsSync(join(user, '.duckdock/vault/secrets.json'))).toBe(false)
   expect((await c.call<any>('vault.list')).entries).toEqual([])
@@ -1199,4 +1199,39 @@ test("a chat's agent reads, makes and edits a kit; its version goes to no host t
   await expect(call('save', pend)).rejects.toThrow('moves to old-hub')
   await c.call('settings.setHost', { patch: { hub: { name: 'build-box', epoch: 1 } } })
   for (const m of ['list', 'read', 'save'] as const) await expect(call(m, pend)).rejects.toMatchObject({ kind: 'hub' })
+})
+
+test("an older vault's secret with a host list goes to every host; one on none is held till it is sent (the human, 2026-12-04)", async () => {
+  const { c, home } = await rig()
+  await c.call('vault.set', { kind: 'secret', name: 'NONE', value: 'none-value' })
+  await c.call('vault.set', { kind: 'secret', name: 'SOME', value: 'some-value' })
+  await expect(c.call('vault.set', { kind: 'secret', name: 'NEW', value: 'v', hosts: null })).rejects.toThrow(
+    'none is held',
+  )
+  const index = join(home, 'vault/vault.json'),
+    j = JSON.parse(readFileSync(index, 'utf8'))
+  writeFileSync(
+    index,
+    JSON.stringify({
+      entries: j.entries.map((e: { name: string }) => ({ ...e, hosts: e.name === 'NONE' ? null : ['other'] })),
+    }),
+  )
+  const hosts = async () => (await c.call<any>('vault.list')).entries.map((e: VaultEntry) => `${e.name}:${e.hosts}`)
+  expect(await hosts()).toEqual(['NONE:null', 'SOME:all'])
+  await c.call('vault.set', { kind: 'secret', name: 'NONE', value: 'none-second' }) // a new value: still held
+  expect(await hosts()).toEqual(['NONE:null', 'SOME:all'])
+  const s = kitSync({
+    call: ((_: string, m: string, p: unknown) => c.call(m, p)) as Call,
+    targets: () => ['c'],
+    source: () => 'c',
+    log: () => {},
+  })
+  const shared = async () =>
+    (await c.call<{ name: string; from?: string }[]>('secret.list')).filter((x) => x.from).map((x) => x.name)
+  s.sync('c')
+  await until(async () => (await shared()).length === 1)
+  expect(await shared()).toEqual(['SOME'])
+  await c.call('vault.set', { kind: 'secret', name: 'NONE', hosts: 'all' }) // sent
+  s.sync('c')
+  await until(async () => (await shared()).length === 2)
 })

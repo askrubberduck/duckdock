@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { archivedHost, ownOr } from '../client/archive-rule.ts'
+import type { EnvRow } from '../client/env-list.ts'
 import { cpWord, daysWord, hostToolLook, restartText } from '../client/look.ts'
 import { lacking } from '../client/rules-edit.ts'
 import { readSettings, useHostLoad, usePageRead, useSettings, loadUpdates } from '../client/scope.ts'
@@ -47,8 +48,10 @@ import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
 
-function Secrets({ client, host }: { client: Client; host: string }) {
-  const { v: list, err, reload } = usePageRead(client.call, host, 'secrets')
+// hide: the names of the shared list (each name has one place: its own value is under «Own for this host»).
+function Secrets({ client, host, hide }: { client: Client; host: string; hide: Set<string> }) {
+  const { v: all, err, reload } = usePageRead(client.call, host, 'secrets')
+  const list = all?.filter((x) => !hide.has(x.name) && x.from !== 'vault')
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
   const [del, setDel] = useState<string | null>(null)
@@ -113,14 +116,13 @@ function Secrets({ client, host }: { client: Client; host: string }) {
           className="secret-row"
         >
           <span className="mono">{x.name}</span>
-          {x.from === 'vault' && <span className="badge accent">{t('vault.fromVault')}</span>}
           <span className="dim small grow">
             {t('settings.secrets.updated', { date: new Date(x.updatedAt).toLocaleString(locale()) })}
           </span>
           <button onClick={() => (setName(x.name), setValue(''), valueField.current?.focus())}>
             {t('settings.secrets.replace')}
           </button>
-          {x.from !== 'vault' && <button onClick={() => setDel(x.name)}>{t('common.remove')}</button>}
+          <button onClick={() => setDel(x.name)}>{t('common.remove')}</button>
         </div>
       ))}
       {del && (
@@ -166,15 +168,153 @@ export function HostWarning({ client, h }: { client: Client; h: HostState }) {
   )
 }
 
-export function EnvPage({ client, h }: { client: Client; h: HostState }) {
+// «Own for this host»: each shared name, its shared value as text and «Own for this host», or the host's own value
+// and «Same as all hosts». A secret's own value is typed in; the shared one is never shown.
+function OwnFold({
+  client,
+  host,
+  shared,
+  env,
+  setHost,
+  changed,
+}: {
+  client: Client
+  host: string
+  shared: EnvRow[]
+  env: Record<string, string>
+  setHost: (p: unknown) => Promise<unknown>
+  changed: () => void
+}) {
+  const s = useSave()
+  const { v: secrets, reload } = usePageRead(client.call, host, 'secrets')
+  const [typing, setTyping] = useState<string | null>(null) // a secret whose own value is typed in
+  const [value, setValue] = useState('')
+  const ownOf = (r: EnvRow) =>
+    r.kind === 'var' ? Object.hasOwn(env, r.name) : !!secrets?.some((x) => x.name === r.name && x.from !== 'vault')
+  const setSecret = (n: string) =>
+    s
+      .go(() => client.call(host, 'secret.set', { name: n, value }).then(reload).then(changed))
+      .then((ok) => ok && (setTyping(null), setValue('')))
+  const dropSecret = (n: string) =>
+    s.go(() => client.call(host, 'secret.delete', { name: n }).then(reload).then(changed))
+  return (
+    <ChipFold
+      title={t('env.own')}
+      chips={shared.filter(ownOf).map((r) => r.name)}
+      empty={t('panel.none')}
+      mark={<Mark s={s} />}
+    >
+      <Err e={s.err} />
+      {shared.map((r) => {
+        const own = ownOf(r),
+          at = secrets?.find((x) => x.name === r.name)
+        return (
+          <Sec
+            key={`${r.kind}/${r.name}`}
+            id={`own-${r.kind}-${r.name}`}
+            title={
+              <>
+                <span className="mono">{r.name}</span> {own && <span className="badge accent">{t('env.over')}</span>}
+              </>
+            }
+            note={
+              own
+                ? r.kind === 'var'
+                  ? t('env.sharedWas', { value: r.value })
+                  : at && t('settings.secrets.updated', { date: new Date(at.updatedAt).toLocaleString(locale()) })
+                : undefined
+            }
+          >
+            {r.kind === 'secret' && typing === r.name ? (
+              <form
+                className="secret-add"
+                onSubmit={(e) => (e.preventDefault(), void setSecret(r.name))}
+              >
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  aria-label={t('settings.secrets.newValue')}
+                  placeholder={t('settings.secrets.newValue')}
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  required
+                />
+                <button
+                  className="primary"
+                  disabled={s.busy}
+                >
+                  {t('settings.secrets.save')}
+                </button>
+              </form>
+            ) : (
+              <Over
+                own={own}
+                inherited={r.kind === 'var' ? r.value : t('env.sharedSecret')}
+                label={r.name}
+                words={{ own: t('env.own'), inherit: t('archive.inherit') }}
+                onOwn={() =>
+                  r.kind === 'var' ? void s.go(() => setHost({ env: { [r.name]: r.value } })) : setTyping(r.name)
+                }
+                onInherit={() =>
+                  r.kind === 'var' ? void s.go(() => setHost({ env: { [r.name]: null } })) : void dropSecret(r.name)
+                }
+              >
+                {r.kind === 'var' ? (
+                  <AutoField
+                    label=""
+                    aria-label={r.name}
+                    className="mono"
+                    value={env[r.name] ?? ''}
+                    save={(v) => s.go(() => setHost({ env: { [r.name]: v || null } }))}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => (setTyping(r.name), setValue(''))}
+                  >
+                    {t('settings.secrets.replace')}
+                  </button>
+                )}
+              </Over>
+            )}
+          </Sec>
+        )
+      })}
+    </ChipFold>
+  )
+}
+
+// A host's own values: over each name of the shared list («Own for this host», Over), then its variables and secrets
+// of the names the shared list has not. changed: the shared list's states read again.
+export function EnvPage({
+  client,
+  h,
+  shared,
+  changed,
+}: {
+  client: Client
+  h: HostState
+  shared: EnvRow[]
+  changed: () => void
+}) {
   const host = h.name
   const { hs, err, setHost, reload, loading } = useHostSettings(client, h)
   const [draft, setDraft] = useState<Rows | null>(null)
   const save = useSave()
-  const rows = draft ?? rowsOf(hs?.env)
-  const p = patch(hs?.env, objOf(rows))
+  const names = new Set(shared.map((r) => r.name))
+  const mine = Object.fromEntries(Object.entries(hs?.env ?? {}).filter(([k]) => !names.has(k)))
+  const rows = draft ?? rowsOf(mine)
+  const p = patch(mine, objOf(rows))
   return (
     <>
+      <OwnFold
+        client={client}
+        host={host}
+        shared={shared}
+        env={hs?.env ?? {}}
+        setHost={(x) => setHost(x).then(changed)}
+        changed={changed}
+      />
       <Sec
         id="env"
         title={t('settings.env.title')}
@@ -204,6 +344,7 @@ export function EnvPage({ client, h }: { client: Client; h: HostState }) {
       <Secrets
         client={client}
         host={host}
+        hide={names}
       />
       <Dirty
         on={!empty(p)}

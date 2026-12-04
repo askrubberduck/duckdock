@@ -642,3 +642,28 @@ test('dock.env refuses the names that run code or move an agent home; a dock.jso
   }
   expect((await h.call<SettingsView>('settings.get')).app?.env).toEqual({ KEEP: 'x' })
 })
+
+test('a member deletes its copy of a shared secret only while its hub does not answer; the hub sends it again', async () => {
+  const path = (await start(await temp())).path
+  const join_ = { hub: 'h', epoch: 1, key: 'ssh-ed25519 AAAAtest duckdock-hub' }
+  const hub = await client(path)
+  await hub.call('hub.join', join_)
+  await hub.call('vault.secrets', { values: { S: 'shared-value-1234' } })
+  const app = await client(path)
+  const list = async () => (await app.call<{ name: string; from?: string }[]>('secret.list')).map((x) => x.name)
+  // the hub answers: the copy is the source's to change
+  await expect(app.call('secret.delete', { name: 'S' })).rejects.toThrow("the vault's")
+  hub.close()
+  await until(() =>
+    app.call('secret.delete', { name: 'S' }).then(
+      () => true,
+      () => false,
+    ),
+  )
+  expect(await list()).toEqual([])
+  const back = await client(path)
+  await back.call('hub.join', join_)
+  await back.call('vault.secrets', { values: { S: 'shared-value-1234' } })
+  expect(await list()).toEqual(['S'])
+  await expect(app.call('secret.delete', { name: 'S' })).rejects.toThrow("the vault's")
+})

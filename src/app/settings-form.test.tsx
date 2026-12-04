@@ -20,6 +20,7 @@ import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage, EnvTab, OverviewTab } from './settings-host.tsx'
 import { Ctx, Dirty, HostRows, KV, Over } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
+import { EnvAll } from './settings-vault.tsx'
 import { Settings } from './settings.tsx'
 import { ConfirmDialog, Switch, Tab } from './ui/ui.tsx'
 
@@ -1247,7 +1248,7 @@ test('env and git pages open with no host row open', async () => {
           fileItems: () => [],
         }),
       )
-      const rows = r.find((e) => e.type === HostRows)
+      const rows = r.find((e) => e.type === HostRows || e.type === EnvAll) // env's are under its own page
       expect(rows.length).toBeGreaterThan(0)
       expect(rows.map((e) => e.props.open)).toEqual(rows.map(() => null))
       r.done()

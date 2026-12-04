@@ -222,6 +222,8 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   expect((await call('project.list', {})).result.length).toBeGreaterThan(0)
   // A secret's value never reaches a device; no terminal.
   await refused({ op: 'call', host: 'local', method: 'vault.get', params: { id: 'x' } })
+  // nor does a vault's entry go from one: it replaces a secret's value alone (the human, 2026-12-04)
+  await refused({ op: 'call', host: 'local', method: 'vault.delete', params: { id: 'x' } })
   await refused({ op: 'call', host: 'local', method: 'session.shell', params: {} })
   await refused({ op: 'pty.open', host: 'local', argv: ['sh'], cols: 80, rows: 24 })
   // Terminal frames carry no id: each answered with a refusal frame, journaled.

@@ -516,11 +516,15 @@ export function popupView(m: PopupViewModel) {
         width={72}
         hint={pop.picks?.length ? t('tui.kits.answerKeys', { picks: pop.picks.join(' ') }) : t('tui.renameKeys')}
       >
-        <input
-          focused
-          value={pop.q}
-          onInput={(v: string) => setPop((m) => (m?.k === 'rename' ? { ...m, q: v } : m))}
-        />
+        {pop.hide ? (
+          <text fg={C.text}>{`${'•'.repeat(pop.q.length)}▏`}</text>
+        ) : (
+          <input
+            focused
+            value={pop.q}
+            onInput={(v: string) => setPop((m) => (m?.k === 'rename' ? { ...m, q: v } : m))}
+          />
+        )}
       </Popup>
     )
   } else if (pop?.k === 'log') {
