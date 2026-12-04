@@ -45,7 +45,7 @@ export type Deps = {
   wire<M extends Method>(host: string, m: M, p: Params<M>): Answer<M> // a call from off the host (client, hub): once
 }
 export type Ctx = Deps & {
-  // sessions.ts: the chats' events, their scripted turns and timers.
+  // sessions.ts and its sessions-*.ts: the chats' events, their scripted turns and timers.
   find(host: string, id: string): { h: HostState; s: Session }
   push(host: string, id: string, e: AgentEvent): void
   play(host: string, id: string, steps: Step[]): void
