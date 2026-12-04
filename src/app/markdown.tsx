@@ -4,7 +4,18 @@
 // links (nothing remote loads). Code fences are CodeBlocks, highlighted lazily by the Shiki instance
 // @pierre/diffs already ships.
 import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked'
-import { Component, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Component,
+  createContext,
+  Fragment,
+  memo,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 
 import { fileRef, fileSpans, linkRef } from '../client/file-links.ts'
 import type { LinkKind } from '../client/links.ts'
@@ -482,6 +493,54 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 function Prose({ text }: { text: string }) {
   const tokens = useMemo(() => lex(text), [text])
   return tokens ? <div className="prose">{blocks(tokens)}</div> : plain(text)
+}
+
+// Text the agent is still writing: it grows ~10 times a second. Blocks before the last two are final, so they lex and
+// render once and keep their elements; each chunk lexes only from there on. Text that does not extend the last one
+// (cut at LIVE_CAP, replaced) starts again. A reference definition ([r]: url) links blocks before it, so text with one
+// lexes whole each time, as Markdown does.
+export function LiveMarkdown({ text }: { text: string }) {
+  return (
+    <Fallback text={text}>
+      <LiveProse text={text} />
+    </Fallback>
+  )
+}
+function LiveProse({ text }: { text: string }) {
+  return liveProse(useRef<Live>({ head: '', done: [] }).current, text)
+}
+// head: the text of the final blocks, done: their elements. Exported for its test: no DOM keeps a ref there.
+export type Live = { head: string; done: ReactNode[] }
+const DEF = /^ {0,3}\[[^\]\n]+\]:/m
+export function liveProse(k: Live, text: string) {
+  const all = text.replace(/\r\n|\r/g, '\n') // as lex reads it, so the kept blocks' raw text matches it
+  if (all.length > LIMIT.text || DEEP.test(all)) return plain(text) // lex's own refusal, on the whole text
+  if (!all.startsWith(k.head)) ((k.head = ''), (k.done = []))
+  if (DEF.test(all)) {
+    ;((k.head = ''), (k.done = []))
+    const whole = lex(all)
+    return whole ? <div className="prose">{blocks(whole)}</div> : plain(text)
+  }
+  const src = all.slice(k.head.length),
+    tokens = lex(src)
+  if (!tokens) return plain(text)
+  const cut = Math.max(0, tokens.length - 2),
+    raw = tokens
+      .slice(0, cut)
+      .map((x) => x.raw)
+      .join('')
+  let rest = tokens
+  if (cut && src.startsWith(raw)) {
+    k.done = [...k.done, <Fragment key={k.done.length}>{blocks(tokens.slice(0, cut))}</Fragment>]
+    k.head += raw
+    rest = tokens.slice(cut)
+  }
+  return (
+    <div className="prose">
+      {k.done}
+      <Fragment key="tail">{blocks(rest)}</Fragment>
+    </div>
+  )
 }
 
 // A render that still throws shows the source instead of unmounting the app; new text tries again.

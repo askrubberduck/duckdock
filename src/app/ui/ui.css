@@ -814,6 +814,12 @@ html[data-hidden] *::after {
 html:has(.settings-screen) :not(.settings-screen, .settings-screen *) {
   animation-play-state: paused !important;
 }
+/* The closed phone or slim tablet drawer: hidden, its rows' pulses run on every frame for nobody. */
+html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *,
+html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::before,
+html:is(.phone, .tablet.slim) .app:not(.l-open) > .side *::after {
+  animation-play-state: paused !important;
+}
 
 /* Dialog (ui.tsx) */
 .modal-bg {
