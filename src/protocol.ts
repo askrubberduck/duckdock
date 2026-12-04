@@ -1316,7 +1316,7 @@ export type {
 export type * from './settings-schema.ts'
 import type { HostGpu } from './external-schema.ts'
 import type { KitManifest } from './kit-schema.ts'
-import type { Tracker } from './tickets-shared.ts'
+import type { Created, TicketList, TicketView, Tracker } from './tickets-shared.ts'
 // Writing styles: a rule hostd puts before every agent's prompt (settings.ts STYLE_TEXT); none: the agent's own.
 export const STYLES = ['askrubberduck', 'none'] as const
 export type Style = (typeof STYLES)[number]
@@ -3039,6 +3039,18 @@ export interface GitSigning {
   key: string | null
 }
 
+// tracker.call's answer by op (tickets.ts runOp; a line chat's write answers { proposed, why } or its rule's write).
+export type TrackerReply =
+  | TicketView
+  | TicketList
+  | { created: Created[]; error?: string }
+  | { proposed: string; why: string }
+  | { id: string }
+  | { state: string }
+  | { version: string }
+  | {}
+  | null
+
 // JSON-RPC methods: name -> [params, result].
 interface Methods {
   'host.info': [ParamsOf['host.info'], HostInfo]
@@ -3508,7 +3520,7 @@ interface Methods {
   // the host's synced trackers when set, else asked of the last connection that offered (an error when none did,
   // or no answer in 30 s). comment and move are refused in a project whose file is not trusted. A line chat's write
   // (FactoryWrite): its result when a [[factory.writes]] rule applied it, else { proposed: the batch's key, why }.
-  'tracker.call': [ParamsOf['tracker.call'], unknown]
+  'tracker.call': [ParamsOf['tracker.call'], TrackerReply]
   // The answer to hostd's ping, n as it came. Any line from a connection shows it alive (ALIVE).
   pong: [ParamsOf['pong'], {}]
   // The MCP server's chat tools, token as tracker.call's. peers: this host's other chats outside archived workspaces.

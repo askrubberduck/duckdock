@@ -37,7 +37,7 @@ import {
   type TrackerOp,
 } from './protocol.ts'
 import { isObj, parse, str } from './settings-schema.ts'
-import { draftOf, type TicketList, type TicketView } from './tickets.ts'
+import { draftOf } from './tickets.ts'
 
 const VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']
 // A JSON-RPC request from the agent: an id and a method (none: a notification or a reply, not answered). A field of
@@ -446,10 +446,11 @@ const peerLine = (p: Peer) =>
   `${p.id} [${p.status}] ${p.title} (workspace ${p.workspace}${p.branch ? `, branch ${p.branch}` : ''})`
 
 export function textOf(op: TrackerOp, r: Result<'tracker.call'>): string {
-  if (isObj(r) && typeof r.proposed === 'string')
+  if (r && 'proposed' in r)
     return `Proposed in ${r.proposed} at the factory gate (${String(r.why)}): it is written on the human's go; carry on with your task.`
   if (op === 'get') {
-    const v = r as TicketView,
+    if (!r || !('ticket' in r)) throw new Error('no ticket in the answer')
+    const v = r,
       t = v.ticket
     const kids = v.children?.map((x) => `- ${x.key} [${x.state}] ${x.title}`) ?? []
     return [
@@ -459,7 +460,8 @@ export function textOf(op: TrackerOp, r: Result<'tracker.call'>): string {
     ].join('\n\n')
   }
   if (op === 'search') {
-    const l = r as TicketList
+    if (!r || !('tickets' in r)) throw new Error('no tickets in the answer')
+    const l = r
     if (l.unset) return 'No tracker is set up in duckdock.'
     const lines = l.tickets.map(
       (t) => `${t.key} [${t.state}] ${t.title} ${t.url}${t.assignee ? `, assignee ${t.assignee}` : ', unassigned'}`,
@@ -467,10 +469,11 @@ export function textOf(op: TrackerOp, r: Result<'tracker.call'>): string {
     return [...(lines.length ? lines : ['No open tickets.']), ...(l.error ? [`Error: ${l.error}`] : [])].join('\n')
   }
   if (op === 'create') {
-    const { created, error } = r as { created: { ref: string; key: string; url: string }[]; error?: string }
+    if (!r || !('created' in r)) throw new Error('no created tickets in the answer')
+    const { created, error } = r
     return [...created.map(createdLine), ...(error ? [`Stopped there: ${error}`] : [])].join('\n')
   }
-  if (op === 'move') return `Moved to ${String((isObj(r) ? r.state : undefined) ?? 'the new status')}.`
+  if (op === 'move') return `Moved to ${String((r && 'state' in r ? r.state : undefined) ?? 'the new status')}.`
   if (op === 'link') return 'Links updated.'
   if (op === 'edit') return 'Ticket edited.'
   return 'Comment posted.'
@@ -911,7 +914,7 @@ export async function main() {
           const r = await rpc('tracker.call', { token, op, args, ...(id && { rid: id }) })
           return ok({
             content: [{ type: 'text', text: textOf(op, r) }],
-            ...(op === 'create' && (r as { error?: string }).error && { isError: true }),
+            ...(op === 'create' && r && 'error' in r && r.error && { isError: true }),
           })
         } catch (e) {
           return ok({ content: [{ type: 'text', text: (e as Error).message }], isError: true })

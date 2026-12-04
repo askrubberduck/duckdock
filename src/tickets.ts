@@ -7,7 +7,7 @@ import { trackerError, type TrackerError } from './external-schema.ts'
 // (client/prefs.ts). No UI imports: hostd uses it too.
 import { redact } from './hostd/redact.ts'
 import { KEY, OP_ARGS, ticketDrafts, type TicketAct } from './params-schema.ts'
-import { originKey, type TicketDraft, type TrackerArgs, type TrackerOp } from './protocol.ts'
+import { originKey, type TicketDraft, type TrackerArgs, type TrackerOp, type TrackerReply } from './protocol.ts'
 import { parse, trackersPatch } from './settings-schema.ts'
 import { jiraTracker } from './tickets-jira.ts'
 import { linearTracker } from './tickets-linear.ts'
@@ -460,7 +460,7 @@ export function linkOf(a: z.output<typeof OP_ARGS.link>) {
 
 // One tracker op for an agent (hostd's synced trackers, or a client answering tracker.ask). args come from hostd,
 // which filled key and origin; parsed again here, by the op's own schema (OP_ARGS).
-export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promise<unknown> {
+export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promise<TrackerReply> {
   switch (op) {
     case 'get': {
       const a = parse(OP_ARGS.get, raw, ''),
