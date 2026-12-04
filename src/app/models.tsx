@@ -5,6 +5,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 
 import {
+  agentGap,
   configLabel,
   configOf,
   gateClaude,
@@ -20,7 +21,7 @@ import {
 import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
 import { loadModels, loadUsage, needStatus, peekModels, peekStatus, useDomainValue, useUp } from '../client/scope.ts'
 import { changed, notify, msg, notifyError } from '../client/store.ts'
-import type { Client, SelfUpdate } from '../client/types.ts'
+import type { Client, HostState, SelfUpdate } from '../client/types.ts'
 import { optionName, t } from '../i18n/index.ts'
 import {
   AGENTS,
@@ -32,9 +33,10 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { ALT, kbd, MAC } from './keys.ts'
+import { usePhone } from './phone.tsx'
 import { isRemote } from './tauri.ts'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
-import { Menu, PickList, Popover, type MenuItems, type PickItem } from './ui/menu.tsx'
+import { Menu, PickList, Popover, Seg, type MenuItems, type PickItem } from './ui/menu.tsx'
 import { Dialog, Switch } from './ui/ui.tsx'
 
 type Call = Client['call']
@@ -629,17 +631,72 @@ function MenuPanel({
 
 export const SLOT_KEY = MAC ? '^⌘' : 'Ctrl+Alt+'
 
-// Settings › Default models: the slots row and one column per agent on the switched host. Native drag and
-// drop; every drop has a keyboard and menu equivalent.
-export function Loadout({ call, host, setup }: { call: Call; host: string; setup: (a: AgentKind) => void }) {
+// A model on the hosts shown: their rows merged by agent and id, the first host's name and effort; its providers'
+// models together, so each provider heads one group.
+export function mergeModels(on: { host: string; models: ModelInfo[] }[]): { m: ModelInfo; hosts: string[] }[] {
+  const by = new Map<string, { m: ModelInfo; hosts: string[] }>()
+  for (const { host, models } of on)
+    for (const m of models) {
+      const x = by.get(m.id)
+      if (x) x.hosts.push(host)
+      else by.set(m.id, { m, hosts: [host] })
+    }
+  const groups = new Map<string | undefined, { m: ModelInfo; hosts: string[] }[]>()
+  for (const x of by.values()) groups.set(x.m.provider, [...(groups.get(x.m.provider) ?? []), x])
+  return [...groups.values()].flat()
+}
+
+const SEG_HOSTS = 4 // more hosts than this: a select
+// Settings › Models: the slots row and one column per agent, every connected host's models or one host's. Native drag
+// and drop; every drop has a keyboard and menu equivalent. setup: that agent's settings on that host.
+export function Loadout({
+  call,
+  hosts,
+  setup,
+}: {
+  call: Call
+  hosts: HostState[]
+  setup: (a: AgentKind, host: string) => void
+}) {
   const slots = loadout()
   const [q, setQ] = useState('')
+  const [only, setOnly] = useState('') // the one host shown; '': all
   const [drag, setDrag] = useState(false)
   const left = useRef(false) // the dragged slot's pointer is out of the slots row
   const [menu, setMenu] = useState<{ at: DOMRect; items: MenuItems } | null>(null)
-  const why = useAvailability(call, host)
-  const st = peekStatus(host)
-  useEffect(() => AGENTS.forEach((a) => loadModels(call, host, a)), [host])
+  const phone = usePhone()
+  const up = hosts.filter((h) => h.connected).map((h) => h.name)
+  const down = hosts.filter((h) => !h.connected).map((h) => h.name)
+  const one = up.includes(only) ? only : '' // a host that dropped: all again
+  const at = one ? [one] : up
+  const ups = up.join()
+  useEffect(() => {
+    for (const h of up) {
+      needStatus(call, h)
+      for (const a of AGENTS) loadModels(call, h, a)
+    }
+  }, [ups])
+  const src = (s: Slot) => at.find((h) => modelOf(h, s)) ?? up.find((h) => modelOf(h, s)) ?? at[0] ?? ''
+  // where a slot runs, of the hosts shown: on none, why; on some, how many, the tip their names. A host whose list is
+  // not in, or failed, is neither.
+  const runs = (s: Slot) => {
+    const why = at.map((h) => unavailable(s, h, peekStatus(h), peekModels(h, s.agent)))
+    const on = at.filter((h, n) => !why[n] && modelOf(h, s))
+    const no = why.filter((x) => x !== null)
+    const off = at.length > 0 && no.length === at.length
+    const some = !off && no.length > 0 && on.length > 0
+    return {
+      off,
+      text: off
+        ? at.length > 1
+          ? t('loadout.nowhere')
+          : no[0]!
+        : some
+          ? t('loadout.someHosts', { n: on.length, all: at.length })
+          : null,
+      tip: off ? no.join('\n') : some ? on.join(', ') : '',
+    }
+  }
   const put = (i: number, s: Slot) => {
     const l = slots.filter((x) => !same(x, s))
     const at = Math.min(i, l.length)
@@ -655,7 +712,7 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
   const edit = (i: number, p: Partial<Slot>) => setLoadout(slots.map((x, n) => (n === i ? { ...x, ...p } : x)))
   const slotMenu = (i: number): MenuItems => {
     const s = slots[i]!
-    const mi = modelOf(host, s)
+    const mi = modelOf(src(s), s)
     return [
       ...((mi?.efforts.length ?? 0) > 0 || s.effort
         ? [
@@ -686,7 +743,7 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
     setMenu({
       at,
       items: slots.map((x, i) => ({
-        label: t('loadout.replace', { n: i + 1, name: nameOf(host, x) }),
+        label: t('loadout.replace', { n: i + 1, name: nameOf(src(x), x) }),
         act: () => put(i, s),
       })),
     })
@@ -697,6 +754,7 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
     return { slot: slot === '' ? null : Number(slot), model: model ? (JSON.parse(model) as Slot) : null }
   }
   const ql = q.trim().toLowerCase()
+  const hostOpts = [{ value: '', label: t('settings.allHosts') }, ...up.map((h) => ({ value: h, label: h }))]
   return (
     <>
       <section className="card">
@@ -713,7 +771,8 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
         >
           {Array.from({ length: MAX_SLOTS }, (_, i) => {
             const s = slots[i]
-            const reason = s && why(s)
+            const run = s && runs(s)
+            const reason = run?.text
             const drop = {
               onDragOver: (e: React.DragEvent) => e.preventDefault(),
               onDrop: (e: React.DragEvent) => {
@@ -741,10 +800,10 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
                 key={i}
                 role="listitem"
                 tabIndex={0}
-                className={`slot${reason ? ' off' : ''}`}
+                className={`slot${run?.off ? ' off' : ''}`}
                 draggable
-                title={reason ?? undefined}
-                aria-label={`${i + 1}: ${slotLabel(host, s)}${reason ? ` (${reason})` : ''}`}
+                title={run?.tip || undefined}
+                aria-label={`${i + 1}: ${slotLabel(src(s), s)}${reason ? ` (${[reason, run?.tip].filter(Boolean).join(': ')})` : ''}`}
                 {...drop}
                 onDragStart={(e) => (
                   e.dataTransfer.setData('text/x-dd-slot', String(i)),
@@ -771,11 +830,11 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
                   agent={s.agent}
                   size={20}
                 />
-                <span className="slot-name trunc">{nameOf(host, s)}</span>
+                <span className="slot-name trunc">{nameOf(src(s), s)}</span>
                 <span className="slot-effort mono">
                   {[s.effort, s.fast && t('models.fast')].filter(Boolean).join(' · ') || ' '}
                 </span>
-                {reason && <span className="slot-why small">{reason}</span>}
+                {reason && <span className={`small ${run?.off ? 'slot-why' : 'dim'}`}>{reason}</span>}
                 <span className="slot-n">{i + 1}</span>
               </div>
             )
@@ -784,8 +843,33 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
         <small className="dim">{t('loadout.keys', { slot: SLOT_KEY })}</small>
       </section>
       <section className="card">
-        <header>
+        <header className="models-head">
           <b>{t('loadout.models')}</b>
+          {up.length > 1
+            && (phone || up.length > SEG_HOSTS ? (
+              <select
+                aria-label={t('agents.col.host')}
+                value={one}
+                onChange={(e) => setOnly(e.target.value)}
+              >
+                {hostOpts.map((o) => (
+                  <option
+                    key={o.value}
+                    value={o.value}
+                  >
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <Seg
+                name="models-host"
+                label={t('agents.col.host')}
+                value={one}
+                onChange={setOnly}
+                options={hostOpts}
+              />
+            ))}
           <span className="grow" />
           <input
             type="search"
@@ -796,11 +880,14 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
             spellCheck={false}
           />
         </header>
+        {!one && down.length > 0 && <small className="dim">{t('loadout.down', { hosts: down.join(', ') })}</small>}
         <div className="model-cols">
           {AGENTS.map((a) => {
-            const l = peekModels(host, a)
-            const ready = st && st.tools[a] && !st.agents[a].off && st.agents[a].auth !== 'missing'
-            const ms = (l?.models ?? []).filter((m) => !ql || `${m.name} ${m.id}`.toLowerCase().includes(ql))
+            const lists = at.map((host) => ({ host, gap: agentGap(a, peekStatus(host)), l: peekModels(host, a) }))
+            const ready = lists.filter((x) => !x.gap)
+            const listed = ready.filter((x) => x.l?.models.length)
+            const all = mergeModels(listed.map(({ host, l }) => ({ host, models: l!.models })))
+            const ms = all.filter(({ m }) => !ql || `${m.name} ${m.id}`.toLowerCase().includes(ql))
             return (
               <div
                 key={a}
@@ -810,53 +897,84 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
                   <AgentGlyph agent={a} />
                   {a}
                 </div>
-                {st && !ready ? (
-                  <button
-                    className="setup"
-                    onClick={() => setup(a)}
-                  >
-                    {t('loadout.setup', { agent: a })}
-                  </button>
-                ) : l === null || l === undefined ? (
-                  <div className="dim small">{t('common.loading')}</div>
-                ) : l.error ? (
-                  <div className="dim small">{l.error}</div>
-                ) : (
-                  ms.map((m, n) => {
-                    const s: Slot = { agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }
-                    const on = slots.some((x) => same(x, s))
-                    return (
-                      <Fragment key={m.id}>
-                        {m.provider && m.provider !== ms[n - 1]?.provider && (
-                          <div className="model-col-group">{m.provider}</div>
+                {ms.map(({ m, hosts: on }, n) => {
+                  const s: Slot = { agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }
+                  const inSlot = slots.some((x) => same(x, s))
+                  return (
+                    <Fragment key={m.id}>
+                      {m.provider && m.provider !== ms[n - 1]?.m.provider && (
+                        <div className="model-col-group">{m.provider}</div>
+                      )}
+                      <button
+                        className={`model-row${inSlot ? ' on' : ''}`}
+                        draggable
+                        title={one ? m.id : `${m.id}\n${on.join(', ')}`}
+                        onDragStart={(e) => (
+                          e.dataTransfer.setData('text/x-dd-model', JSON.stringify(s)),
+                          (e.dataTransfer.effectAllowed = 'copy'),
+                          setDrag(true)
                         )}
-                        <button
-                          className={`model-row${on ? ' on' : ''}`}
-                          draggable
-                          title={m.id}
-                          onDragStart={(e) => (
-                            e.dataTransfer.setData('text/x-dd-model', JSON.stringify(s)),
-                            (e.dataTransfer.effectAllowed = 'copy'),
-                            setDrag(true)
+                        onDragEnd={() => setDrag(false)}
+                        onClick={(e) => addModel(s, e.currentTarget.getBoundingClientRect())}
+                      >
+                        <span className="grow model-at">
+                          <span className="trunc">{m.name}</span>
+                          {!one && up.length > 1 && (
+                            <small className="dim trunc">
+                              {on.length === hosts.length ? t('accounts.scope') : on.join(', ')}
+                            </small>
                           )}
-                          onDragEnd={() => setDrag(false)}
-                          onClick={(e) => addModel(s, e.currentTarget.getBoundingClientRect())}
-                        >
-                          <span className="grow trunc">{m.name}</span>
-                          {on && (
-                            <Icon
-                              name="check"
-                              size={12}
-                            />
-                          )}
+                        </span>
+                        {inSlot && (
                           <Icon
-                            name="grip"
+                            name="check"
                             size={12}
                           />
+                        )}
+                        <Icon
+                          name="grip"
+                          size={12}
+                        />
+                      </button>
+                    </Fragment>
+                  )
+                })}
+                {ready.some((x) => !x.l) && <div className="dim small">{t('common.loading')}</div>}
+                {all.length > 0 && !ms.length && <div className="dim small">{t('pick.empty')}</div>}
+                {lists.map(({ host, gap, l }) =>
+                  gap ? (
+                    <div
+                      key={host}
+                      className="model-gap dim small"
+                    >
+                      {t(`loadout.gap.${gap}`, { host })}{' '}
+                      <button
+                        className="link"
+                        aria-label={t('loadout.setupOn', { agent: a, host })}
+                        onClick={() => setup(a, host)}
+                      >
+                        {t('loadout.setup')}
+                      </button>
+                    </div>
+                  ) : (
+                    l?.error
+                    && !l.models.length && (
+                      <div
+                        key={host}
+                        className="model-gap dim small"
+                      >
+                        {t('loadout.gap.failed', { host, err: l.error })}{' '}
+                        <button
+                          className="link"
+                          aria-label={t('loadout.retryOn', { agent: a, host })}
+                          disabled={l.asking}
+                          onClick={() => loadModels(call, host, a, undefined, Infinity)}
+                        >
+                          {t(l.asking ? 'common.loading' : 'tab.retry')}
                         </button>
-                      </Fragment>
+                      </div>
                     )
-                  })
+                  ),
                 )}
               </div>
             )

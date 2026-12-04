@@ -206,18 +206,23 @@ export function loadModels(call: Client['call'], host: string, agent: AgentKind,
       (e: unknown) => put({ err: msg(e) }),
     )
 }
-// The listing as shown: null while one is under way and none landed; undefined: never asked.
+// The listing as shown (asking: read again): null while one is under way and none landed; undefined: never asked.
 export function peekModels(
   host: string,
   agent: AgentKind,
   project?: ProjectId,
-): { models: ModelInfo[]; options?: AgentOption[]; error?: string } | null | undefined {
+): { models: ModelInfo[]; options?: AgentOption[]; error?: string; asking?: true } | null | undefined {
   const x = scope.read('hosts').by[host]?.models[keyOf(agent, project)]
   // listing: a read asked in this render, before its mark lands
   const asked = !!x?.asking || listing.has(`${host}/${keyOf(agent, project)}`)
   if (!x) return asked ? null : undefined
   if (!x.models) return asked ? null : { models: [], ...(x.error && { error: x.error }) }
-  return { models: x.models, ...(x.options && { options: x.options }), ...(x.error && { error: x.error }) }
+  return {
+    models: x.models,
+    ...(x.options && { options: x.options }),
+    ...(x.error && { error: x.error }),
+    ...(asked && { asking: true as const }),
+  }
 }
 // A render's read of a listing (the TUI's menus): asks it as loadModels does, shows what is there.
 export const modelsOf = (call: Client['call'], host: string, agent: AgentKind, project?: ProjectId, at?: number) => (

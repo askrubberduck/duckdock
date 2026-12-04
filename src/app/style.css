@@ -5171,7 +5171,21 @@ details.card.adv[open] > summary {
   text-transform: lowercase;
   color: var(--fg-muted);
 }
+.models-head {
+  flex-wrap: wrap;
+}
+.model-at {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.model-gap {
+  padding: 0 var(--sp-2);
+  overflow-wrap: anywhere;
+}
 button.model-row {
+  height: auto;
+  min-height: 28px;
   justify-content: flex-start;
   gap: var(--sp-2);
   font-weight: 400;
@@ -5183,10 +5197,6 @@ button.model-row > .icon:last-child {
 }
 button.model-row.on > .icon:nth-last-child(2) {
   color: var(--fg);
-}
-button.setup {
-  border-style: dashed;
-  font-weight: 400;
 }
 .agent-glyph {
   fill: currentColor;
