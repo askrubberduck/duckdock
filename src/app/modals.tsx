@@ -1509,7 +1509,7 @@ export function Labs({ close }: { close: () => void }) {
       <h3>{t('labs.title')}</h3>
       <p className="dim">{t('labs.note')}</p>
       <div className="labs-list">
-        {LABS.filter((id) => id !== 'board').map((id) => (
+        {LABS.filter((id) => id !== 'board' && id !== 'artifacts').map((id) => (
           <div
             key={id}
             className="lab-row"

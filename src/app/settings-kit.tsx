@@ -189,7 +189,9 @@ export function AutoField({
   flush.current = () => {
     const x = v.trim()
     if (x !== value && x !== sent.current)
-      void save(x).then((ok) => ok || notify(`${label}: ${t('settings.failed')}`, 'error'))
+      void save(x).then(
+        (ok) => ok || notify(`${label || rest['aria-label'] || rest.name}: ${t('settings.failed')}`, 'error'),
+      )
   }
   useEffect(() => () => flush.current(), [])
   return (

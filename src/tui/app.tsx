@@ -580,6 +580,7 @@ export function App({ deps }: { deps: AppDeps }) {
     style: host.style,
     setKeep: host.setKeep,
     keep: host.keep,
+    arts: host.arts,
     blocked: host.blocked,
     setBlocked: host.setBlocked,
     sys: host.sys,

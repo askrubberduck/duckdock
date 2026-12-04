@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 
 import { toInstall } from '../../client/installs.ts'
-import { dockRead } from '../../client/prefs.ts'
+import { DOCK, dockRead, watchLoadout } from '../../client/prefs.ts'
 import { type ProcView } from '../../client/procs.ts'
 import { rootBlocked } from '../../client/rules-edit.ts'
 import {
@@ -39,6 +39,10 @@ export type Procs = {
 }
 type HostInfoModel = Pick<Nav, 'cur' | 'pop'> & { call: Client['call']; client: Client }
 // The chat's agent's plan limits, and the host popup's machine, missing tools and writing style.
+const readArts = () => {
+  const file = dockRead()
+  return file && 'dock' in file ? file.dock : null
+}
 export function useHostInfo(m: HostInfoModel) {
   const { call, client, cur, pop } = m
   // Plan limits by "host/agent" from the hosts domain, for the status bar: the chat's agent's read on switching chats
@@ -87,6 +91,9 @@ export function useHostInfo(m: HostInfoModel) {
     own: HostSettings['retentionDays']
     app?: HostSettings['retentionDays']
   } | null>(null)
+  // its rows of every project's artifacts: dock.json's, read again on each change; null: it does not parse
+  const [arts, setArts] = useState(readArts)
+  useEffect(() => watchLoadout(() => setArts(readArts()), DOCK), [])
   // its root row: the agents a root hostd would not start in bypass (rootBlocked)
   const [blocked, setBlocked] = useState<{ host: string; agents: AgentKind[] } | null>(null)
   // The host popup's hub and MCP rows: its own servers, the app's beside them, the incomplete ones
@@ -215,6 +222,7 @@ export function useHostInfo(m: HostInfoModel) {
     setStyle,
     keep,
     setKeep,
+    arts,
     blocked,
     setBlocked,
     signin,

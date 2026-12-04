@@ -23,8 +23,9 @@ import { keyChar } from './keys.ts'
 import { lab, Loadout, offHosts } from './models.tsx'
 import { prefs } from './prefs.ts'
 import { AccountPage, type TicketsApi } from './settings-account.tsx'
-import { BoardPage, GeneralPage, NotificationsPage, AppearancePage } from './settings-app.tsx'
+import { GeneralPage, LabRow, NotificationsPage, AppearancePage } from './settings-app.tsx'
 import { ArchivePage } from './settings-archive.tsx'
+import { ArtifactsPage, ProjectOverrides } from './settings-artifacts.tsx'
 import { DockBanner, useDock } from './settings-dock.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
@@ -51,12 +52,23 @@ import { Seg, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 const PERSONAL = ['general', 'appearance', 'notifications'] as const
-const DOCK = ['agents', 'models', 'permissions', 'account', 'mcp', 'board', 'git', 'env', 'factory'] as const
+const DOCK = [
+  'agents',
+  'models',
+  'permissions',
+  'account',
+  'mcp',
+  'board',
+  'artifacts',
+  'git',
+  'env',
+  'factory',
+] as const
 // Below the host list, in its group.
 const INFRA = ['hub', 'devices', 'kits', 'archive'] as const
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay and Factory experimental, the rest beta.
 const BETA: readonly string[] = ['board', 'kits', 'archive', 'devices']
-const EXPERIMENTAL: readonly string[] = ['mcp', 'factory']
+const EXPERIMENTAL: readonly string[] = ['mcp', 'artifacts', 'factory']
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof INFRA)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'mcp', 'factory', 'git']
@@ -98,6 +110,7 @@ const ICON = {
   account: 'puzzle',
   hub: 'layers',
   board: 'board',
+  artifacts: 'file',
   kits: 'layers',
   archive: 'folder',
   devices: 'phone',
@@ -166,7 +179,15 @@ const TERMS: Record<PageK, () => string[]> = {
     t('trackers.agents'),
     t('trackers.repos'),
   ],
-  board: () => ['board posts tags wake', t('labs.board.note')],
+  board: () => ['board posts tags wake', t('labs.board.note'), lab('board') ? t('settings.overrides') : ''],
+  artifacts: () => [
+    'artifacts claude doc copy folder comments wake',
+    t('labs.artifacts.note'),
+    ...(lab('artifacts') && !isRemote
+      ? [t('settings.project.artifactCopy'), t('settings.project.artifactDir'), t('settings.project.commentWake')]
+      : []),
+    lab('artifacts') ? t('settings.overrides') : '',
+  ],
   hub: () => ['hub central ssh members key relay mcp trackers', t('hub.host'), t('hub.members')],
   kits: () => ['kit kits ddkit skills agents commands instructions library', t('kits.import'), t('kits.dir')],
   archive: () => [
@@ -462,7 +483,12 @@ export function Settings({
   // The forms of dock.json's layers (the app's, a repository's): its own; while it does not parse, the app layer's pages
   // locked showing none, a repository's layer locked on its page (the copy's own settings stay editable).
   const onFile =
-    !!appLayer || page.k === 'repo' || page.k === 'archive' || page.k === 'agents' || APP_ROWS.includes(page.k)
+    !!appLayer
+    || page.k === 'repo'
+    || page.k === 'archive'
+    || page.k === 'agents'
+    || ((page.k === 'artifacts' || page.k === 'board') && lab(page.k))
+    || APP_ROWS.includes(page.k)
   const bad = !!file && 'error' in file
   const layer = file && 'dock' in file ? file.dock : bad ? {} : undefined
   const hostPage = page.k === 'repo' || page.k === 'host' || perHost
@@ -480,6 +506,19 @@ export function Settings({
     const o = g.on.find((x) => x.h.name === host) ?? g.on[0]!
     return [{ k: 'repo', key: g.key, id: o.p.id, sub: 'overview' } as Page, o.h.name] as const
   }
+  const overrides = (of: 'feed' | 'artifacts') => (
+    <ProjectOverrides
+      key={of}
+      of={of}
+      client={client}
+      groups={repos}
+      dock={bad ? undefined : layer}
+      ready={isRemote || !!file}
+      repoName={repoName}
+      copyName={copyName}
+      open={(g, o) => go({ k: 'repo', key: g.key, id: o.p.id, sub: 'chats' }, o.h.name)}
+    />
+  )
   const subs = (Object.keys(SUBS) as Sub[]).filter((x) => x !== 'factory' || lab('factory'))
   const sub = page.k === 'repo' && subs.includes(page.sub) ? page.sub : 'overview'
   // Every page, a per-host one of every host, for search; a pick switches the host.
@@ -897,7 +936,21 @@ export function Settings({
                 toGh={() => go({ k: 'agents' }, cur, 'gh')}
               />
             )}
-            {page.k === 'board' && <BoardPage />}
+            {page.k === 'board' && (
+              <>
+                <LabRow lab="board" />
+                {lab('board') && overrides('feed')}
+              </>
+            )}
+            {page.k === 'artifacts' && (
+              <ArtifactsPage
+                dock={layer}
+                save={isRemote ? undefined : saveDock}
+                bad={bad}
+              >
+                {overrides('artifacts')}
+              </ArtifactsPage>
+            )}
             {page.k === 'hub' && (
               <HubPage
                 api={client.hub}

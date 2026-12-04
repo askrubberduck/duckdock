@@ -81,7 +81,7 @@ const artifactDir = rule<string>(
     && v.split('/').every((x) => x !== '' && x !== '.' && x !== '..')
     && v.split('/')[0] !== '.git',
 )
-// The Labs' artifacts, on each layer (dock < host < project): artifactCopy, the agent copies its Claude Doc into
+// The Labs' artifacts, on each layer (dock < project): artifactCopy, the agent copies its Claude Doc into
 // artifactDir as md and publishes that file with the doc's link (default on); artifactDir, default ".duckdock/artifacts";
 // commentWake, a thread note reaches its chat at once ("always", the default) or after its turn ("idle").
 const artifactKeys = { artifactCopy: bool, artifactDir, commentWake: oneOf(['always', 'idle']) }
@@ -473,7 +473,6 @@ export const hostSettings = table({
     TABLE,
   ),
   plan: bool, // new chats start in plan mode (AGENT_TRAITS plan); default true
-  ...artifactKeys,
   stream: bool, // chats show the agent's text as it writes it (Notifications.live); default false
   steer: bool, // the human's send mid-turn goes into the turn (steer), else waits in the queue; default false
   style, // the writing style before the prompt (STYLES); default "askrubberduck"

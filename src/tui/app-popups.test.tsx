@@ -496,6 +496,23 @@ test("the host popup's row for every host turns step groups off and on; the open
   await h.until('the group again', (s) => !s.includes('host · local') && group.test(s))
 })
 
+test("the host popup's artifact row writes dock.json, its default as none, and follows the file", async () => {
+  const h = await appHarness({ prefs: { labs: ['artifacts'] } })
+  const dock = () => JSON.parse(readFileSync(join(PREFS_DIR, 'dock.json'), 'utf8'))
+  await h.keys('C-k')
+  await h.type('/host')
+  await h.keys('Enter')
+  await h.until('the host popup', (s) => s.includes('host · local'))
+  await h.type('Claude Doc')
+  await h.until('its row, on', (s) => s.includes('Claude Doc copy: on (all hosts)'))
+  await h.keys('Enter')
+  await h.until('off', (s) => s.includes('Claude Doc copy: off (all hosts)'))
+  expect(dock()).toEqual({ artifactCopy: false })
+  await h.keys('Enter')
+  await h.until('on again', (s) => s.includes('Claude Doc copy: on (all hosts)'))
+  expect(dock()).toEqual({})
+})
+
 // The kits' n: a chat on the kits' source, in its project's folder, whose first message asks for a kit.
 test('/kits: n opens the form of a chat that makes a kit; esc goes back, an empty one is refused, enter starts it', async () => {
   const h = await fresh()
