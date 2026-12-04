@@ -132,7 +132,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   // The factory line: local's demo runs one, server-1's app is set up with nothing on it, legacy is not set up.
   const localSettings = new Map<string, ProjectSettings>([
     ['local/p1', { factory: { wip: 1, merge: { signoff: 'always' }, release: { test: ['test'], signoff: true } } }],
-    ['server-1/p2', { factory: { wip: 2, builder: { agent: 'codex' } } }],
+    ['server-1/p2', { factory: { wip: 2, tasks: { code: [{ agent: 'codex' }] } } }],
   ]) // "host/project"
   const dock = new Map<string, DockSettings>() // by host: the app layer its client sent (settings.dock)
   const useRepo = new Set<string>() // "host/project": opted in to the repo layer (settings.useRepo)

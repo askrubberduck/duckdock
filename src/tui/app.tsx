@@ -769,7 +769,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                       trustV: trust.trustV,
                                       now: Date.now(),
                                       arts: loadout.artsLab,
-                                      tasks: readLabs().includes('tasks'),
+                                      tasks: readLabs().some((x) => x === 'tasks' || x === 'factory'),
                                     },
                                     { call, run, setPop, loadTrust: trust.loadTrust },
                                   )
@@ -898,7 +898,9 @@ export function App({ deps }: { deps: AppDeps }) {
                                                           hosts: state.hosts,
                                                           rules: perms.rules,
                                                           all: perms.all,
-                                                          tasks: readLabs().includes('tasks'),
+                                                          tasks: readLabs().some(
+                                                            (x) => x === 'tasks' || x === 'factory',
+                                                          ),
                                                         },
                                                         {
                                                           save: perms.save,

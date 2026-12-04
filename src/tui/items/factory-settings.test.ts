@@ -26,9 +26,9 @@ import type { Pop } from './pop.ts'
 
 const p1 = asProjectId('p1')
 const view: SettingsView = {
-  host: { factory: { maxUsd: 8, reviewers: { pool: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }] } } },
+  host: { factory: { maxUsd: 8, tasks: { review: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }] } } },
   local: { factory: { maxUsd: 9 } },
-  from: { 'factory.maxUsd': 'local', 'factory.reviewers.pool': 'host' },
+  from: { 'factory.maxUsd': 'local', 'factory.tasks.review': 'host' },
   effective: { branchPrefix: 'duckdock/', factory: { maxUsd: 9 } },
   source: null,
 }
@@ -193,12 +193,12 @@ test("a gate: Off and TypeSafe over claude's models; off writes false on the hos
 
 test("a pool entry's move writes the whole list to the edited layer", async () => {
   const calls: unknown[][] = []
-  await items([], calls, 'host').find((x) => x.id === 'pool/1')!.shift!(-1)
+  await items([], calls, 'host').find((x) => x.id === 'review/1')!.shift!(-1)
   expect(calls).toEqual([
     [
       'box',
       'settings.setHost',
-      { patch: { factory: { reviewers: { pool: [{ agent: 'claude', model: 'opus' }, { agent: 'codex' }] } } } },
+      { patch: { factory: { tasks: { review: [{ agent: 'claude', model: 'opus' }, { agent: 'codex' }] } } } },
     ],
   ])
 })
@@ -208,7 +208,7 @@ test('add reviewer picks from the listed models (default, listed, typed) and app
   listings.set('box/claude/p1', { models: [{ id: 'sonnet-5', name: 'Sonnet 5' } as never], until: Infinity })
   const pops: Pop[] = [],
     calls: unknown[][] = []
-  items(pops, calls).find((x) => x.id === 'pool/add')!.run!()
+  items(pops, calls).find((x) => x.id === 'review/add')!.run!()
   const m = pops.at(-1)!
   if (m.k !== 'menu' || m.kind !== 'modelPick') throw new Error('the model menu')
   const rows = (q: string) =>
@@ -225,8 +225,8 @@ test('add reviewer picks from the listed models (default, listed, typed) and app
         project: p1,
         patch: {
           factory: {
-            reviewers: {
-              pool: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet-5' }],
+            tasks: {
+              review: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet-5' }],
             },
           },
         },
@@ -234,32 +234,6 @@ test('add reviewer picks from the listed models (default, listed, typed) and app
     ],
   ])
   expect(rows('gpt-x').some((x) => x.left === `codex · ${t('models.use', { id: 'gpt-x' })}`)).toBe(true)
-  listings.clear()
-})
-
-const OPUS: ModelInfo = { id: 'opus', name: 'Opus', efforts: ['low', 'high'], fast: 'fast' }
-
-test("the builder's pick, as the chat's menu: effort and fast cycle in place, each written whole at once", async () => {
-  for (const a of AGENTS) listings.set(`box/${a}/`, { models: a === 'claude' ? [OPUS] : [], until: Infinity })
-  view.host.factory!.builder = { agent: 'claude', model: 'opus' }
-  const pops: Pop[] = [],
-    calls: unknown[][] = []
-  const rows = picker(pops, calls, 'host', 'key/builder/', 'h')
-  const at = (left: string) => rows().find((x) => x.left.startsWith(left))!
-  await at(t('models.effort')).run!()
-  expect(calls.at(-1)).toEqual([
-    'box',
-    'settings.setHost',
-    { patch: { factory: { builder: { agent: 'claude', model: 'opus', effort: 'low' } } } },
-  ])
-  expect(at(t('models.effort')).left).toBe(`${t('models.effort')}: low`) // the menu kept, on the new config
-  await at(t('models.fast')).run!()
-  expect(calls.at(-1)).toEqual([
-    'box',
-    'settings.setHost',
-    { patch: { factory: { builder: { agent: 'claude', model: 'opus', effort: 'low', fast: true } } } },
-  ])
-  delete view.host.factory!.builder
   listings.clear()
 })
 
@@ -343,14 +317,14 @@ test("c clears the shown layer's value (the app's, the host's); r drops its pool
   expect(calls.at(-1)).toEqual(['dock', { factory: { maxUsd: null } }])
   app.find((x) => x.id === 'key/retries/')!.run!()
   expect(choice(pops).opts.c).toBeUndefined() // unset there: nothing to clear
-  app.find((x) => x.id === 'pool/0')!.run!()
+  app.find((x) => x.id === 'review/0')!.run!()
   expect(choice(pops).opts.r).toBeUndefined() // the app layer has no pool
   items(pops, calls, 'host').find((x) => x.id === 'key/maxUsd/')!.run!()
   await choice(pops).opts.c!()
   expect(calls.at(-1)).toEqual(['box', 'settings.setHost', { patch: { factory: { maxUsd: null } } }])
-  items(pops, calls, 'host').find((x) => x.id === 'pool/0')!.run!()
+  items(pops, calls, 'host').find((x) => x.id === 'review/0')!.run!()
   await choice(pops).opts.r!()
-  expect(calls.at(-1)).toEqual(['box', 'settings.setHost', { patch: { factory: { reviewers: { pool: null } } } }])
+  expect(calls.at(-1)).toEqual(['box', 'settings.setHost', { patch: { factory: { tasks: { review: null } } } }])
   const out = { key: 'k', agent: 'codex', account: 'a', until: 0 } as never
   const rows = (a: boolean) =>
     factorySettingsItems(
@@ -387,13 +361,13 @@ test('the repo layer: on writes true, then Off false, into dock.json repos; this
   await choice(pops).opts.p!()
   expect(calls.at(-1)).toEqual(['dock', { repos: { 'github.com/o/r': { factory: { on: false } } } }])
   // the pool: the repo's own list, else the host's
-  await repoItems(pops, calls, view).find((x) => x.id === 'pool/1')!.shift!(-1)
+  await repoItems(pops, calls, view).find((x) => x.id === 'review/1')!.shift!(-1)
   expect(calls.at(-1)).toEqual([
     'dock',
     {
       repos: {
         'github.com/o/r': {
-          factory: { reviewers: { pool: [{ agent: 'claude', model: 'opus' }, { agent: 'codex' }] } },
+          factory: { tasks: { review: [{ agent: 'claude', model: 'opus' }, { agent: 'codex' }] } },
         },
       },
     },

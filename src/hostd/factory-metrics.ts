@@ -12,6 +12,7 @@ import {
   type Params,
   type Result,
   type ProjectId,
+  lineBuilder,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import { byKind, nextTag, overReason, routeFrom } from './factory-policy.ts'
@@ -63,14 +64,16 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
               origin = o && originKey(o)
             if (!origin) return []
             const c = config(x.id),
+              // as a start would pick it: none, the line takes nothing
+              b = c && lineBuilder(c, settings.agentOn, await mods().outsOf(c, x.id)),
               items = store.itemsIn(x.id),
-              agent = c?.builder?.agent ?? 'claude',
+              agent = b?.agent ?? 'claude',
               account = c ? (await mods().accountOf(agent, x.id)).id : 'unknown'
             return [
               {
                 project: x.id,
                 origin,
-                factory: !!c,
+                factory: !!b,
                 intake: c?.intake?.status ?? null,
                 wip: c?.wip ?? 0,
                 held: held[x.id] ?? 0,

@@ -2147,7 +2147,8 @@ export const en = {
   'labs.tasks.note':
     'A chat starts a subchat by a task name. duckdock picks the model from your table: Settings, Models.',
   'task.title': 'Tasks',
-  'task.note': 'A chat names a task, duckdock takes the first model that fits. Your bounds still hold.',
+  'task.note':
+    'A chat names a task, duckdock takes the first model that fits. Your bounds still hold. The factory takes the models of Code and Review.',
   'task.add': 'Task',
   'task.name': 'Task name',
   'task.when': 'When to take it',
@@ -2648,9 +2649,12 @@ export const en = {
   'factorySettings.groupHint.merge': 'What a task passes before review and before a merge.',
   'factorySettings.group.decide': 'Decisions',
   'factorySettings.groupHint.decide': "The models that answer before the human and watch the product's decisions.",
-  'factorySettings.group.pool': 'Reviewer pool',
-  'factorySettings.groupHint.pool':
-    "Reviewers take seats in this order; an out provider gives its seat to the next. A project's pool replaces the host's whole list.",
+  'factorySettings.group.code': 'Builder models',
+  'factorySettings.groupHint.code':
+    "A new builder takes the first model that is on and not out. No list here: the Code row of Tasks, its other switches do not apply. A project's list replaces the host's whole list.",
+  'factorySettings.group.review': 'Reviewers',
+  'factorySettings.groupHint.review':
+    "Reviewers take seats in this order; an out provider gives its seat to the next. No list here: the Review row of Tasks, its other switches do not apply. A project's list replaces the host's whole list.",
   'factorySettings.group.auto': 'Auto-pass rules',
   'factorySettings.groupHint.auto':
     "A proposal from this source passes the gate without you, within the rule's caps. The first rule that matches decides.",
@@ -2673,7 +2677,6 @@ export const en = {
   'factorySettings.key.heldDays': 'held window after merge, days',
   'factorySettings.key.weekUsd': 'auto-pass ceiling a week, $ (off: none)',
   'factorySettings.key.tracker': 'ticket follows the line',
-  'factorySettings.key.builder': 'builder (agent, model, effort, fast)',
   'factorySettings.key.class': 'class when the gate has none',
   'factorySettings.key.protectedClass': 'class of a protected change',
   'factorySettings.key.classes.maxUsd': '{class} · cap $',
@@ -2709,10 +2712,10 @@ export const en = {
   'factorySettings.pool.up': 'Move up',
   'factorySettings.pool.down': 'Move down',
   'factorySettings.pool.remove': 'Remove',
-  'factorySettings.pool.add': 'Add reviewer',
+  'factorySettings.pool.add.code': 'Add builder',
+  'factorySettings.pool.add.review': 'Add reviewer',
+  'factorySettings.pool.firstCode': 'first choice',
   'factorySettings.pool.model': 'model',
-  'factorySettings.effortOff': "the builder's model takes no effort {effort}",
-  'factorySettings.pool.effort': 'effort',
   'factorySettings.role.add': 'Add role',
   'factorySettings.role.name': 'name',
   'factorySettings.role.model': 'model',
@@ -3787,7 +3790,8 @@ export const en = {
   'factory.why.dirty': '{n} uncommitted change(s) after the claim',
   'factory.why.protected': 'protected paths changed: {paths}',
   'factory.why.unlisted': "could not list the branch's changed paths",
-  'factory.why.poolOff': 'every reviewer pool entry is off',
+  'factory.why.poolOff': 'every reviewer model is off',
+  'factory.why.builderOff': 'every builder model is off',
   'factory.why.agentOff': '{agent} is turned off on this host',
   'factory.why.workspaceGone': 'the workspace is gone',
   'factory.why.checkFailed': 'check failed: {how}',

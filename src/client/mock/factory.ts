@@ -27,6 +27,9 @@ import {
   OFF_LINE,
   rankRoute,
   reviewerNames,
+  lineBuilder,
+  agentOn,
+  lineConfig,
   RUNNING,
   SYNCED,
   HostError,
@@ -588,9 +591,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         ),
         configured: Object.fromEntries(
           ids
-            .map((id) => [id, cx.call(host, 'settings.get', { project: id }).effective.factory])
-            .filter(([, f]) => f)
-            .map(([id, f]) => [id, factoryOf({ ...FACTORY_DEFAULTS, ...(f as object) })]),
+            .map((id) => [id, cx.call(host, 'settings.get', { project: id }).effective] as const)
+            .filter(([, e]) => e.factory)
+            .map(([id, e]) => [id, factoryOf(lineConfig({ ...FACTORY_DEFAULTS, ...e.factory }, e.tasks))]),
         ),
       }
     },
@@ -626,7 +629,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const rows = v.children
         ? v.children.filter((x) => x.category === 'todo' || x.category === 'started').map((x) => rowOf(x.key))
         : [rowOf(p.key)]
-      const agent = f.builder?.agent ?? 'claude'
+      const own = lineConfig(f, cx.call(host, 'settings.get', { project: p.project }).effective.tasks),
+        { agent, model } = lineBuilder(own, (a) => agentOn(mods().hostOf(host), a)) ?? { agent: 'claude' as const }
       return {
         key: p.key,
         title: v.ticket.title,
@@ -635,9 +639,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         judgments: FACTORY_JUDGMENTS.map((id) => ({ id, answer: null, reason: null, shadow: true })),
         line: {
           agent,
-          model: f.builder?.model ?? null,
+          model: model ?? null,
           route: false,
-          reviewers: reviewerNames(f, agent),
+          reviewers: reviewerNames(own, agent),
           maxTurns: f.maxTurns ?? FACTORY_DEFAULTS.maxTurns,
           maxUsd: f.maxUsd ?? FACTORY_DEFAULTS.maxUsd,
           wip: f.wip ?? FACTORY_DEFAULTS.wip,
@@ -784,14 +788,16 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const projects = H(host).projects.flatMap((x) => {
         const origin = x.approvedOrigin && originKey(x.approvedOrigin) // hostd's room: the approved one
         if (!origin) return []
-        const c = cx.call(host, 'settings.get', { project: x.id }).effective.factory,
+        const e = cx.call(host, 'settings.get', { project: x.id }).effective,
+          c = e.factory,
           mine = fItems.filter((i) => i.project === x.id),
-          agent = c?.builder?.agent ?? 'claude'
+          b = c && lineBuilder(lineConfig(c, e.tasks), (a) => agentOn(mods().hostOf(host), a)),
+          agent = b?.agent ?? 'claude'
         return [
           {
             project: x.id,
             origin,
-            factory: !!c,
+            factory: !!b,
             intake: c?.intake?.status ?? null,
             wip: c?.wip ?? FACTORY_DEFAULTS.wip,
             held: held[x.id] ?? 0,

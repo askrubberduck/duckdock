@@ -2157,7 +2157,8 @@ export const ru: Record<keyof typeof en, string> = {
   'labs.tasks.note':
     'Чат запускает подчат по имени задачи. duckdock берёт модель из вашей таблицы: «Настройки», «Модели».',
   'task.title': 'Задачи',
-  'task.note': 'Чат называет задачу, duckdock берёт первую подходящую модель. Ваши границы действуют.',
+  'task.note':
+    'Чат называет задачу, duckdock берёт первую подходящую модель. Ваши границы действуют. Фабрика берёт модели строк «Код» и «Ревью».',
   'task.add': 'Задача',
   'task.name': 'Имя задачи',
   'task.when': 'Когда брать',
@@ -2658,9 +2659,12 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.groupHint.merge': 'Что проходит задача до ревью и до мёржа.',
   'factorySettings.group.decide': 'Решения',
   'factorySettings.groupHint.decide': 'Модели, что отвечают раньше человека и проверяют решения продукта.',
-  'factorySettings.group.pool': 'Пул ревьюеров',
-  'factorySettings.groupHint.pool':
-    'Ревьюеры занимают места в этом порядке; выбывший провайдер отдаёт место следующему. Пул проекта заменяет весь список хоста.',
+  'factorySettings.group.code': 'Модели строителя',
+  'factorySettings.groupHint.code':
+    'Новый строитель берёт первую модель, которая включена и не выбыла. Своего списка нет: действует строка «Код» в «Задачах», кроме её переключателей. Список проекта заменяет список хоста целиком.',
+  'factorySettings.group.review': 'Ревьюеры',
+  'factorySettings.groupHint.review':
+    'Ревьюеры занимают места в этом порядке. Выбывший провайдер отдаёт место следующему. Своего списка нет: действует строка «Ревью» в «Задачах», кроме её переключателей. Список проекта заменяет список хоста целиком.',
   'factorySettings.group.auto': 'Правила автопрохода',
   'factorySettings.groupHint.auto':
     'Предложение из этого источника проходит гейт без вас, в пределах лимитов правила. Решает первое подходящее правило.',
@@ -2683,7 +2687,6 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.key.heldDays': 'окно удержания после мёржа, дней',
   'factorySettings.key.weekUsd': 'потолок автопропуска в неделю, $ (off — без потолка)',
   'factorySettings.key.tracker': 'задача в трекере следует за линией',
-  'factorySettings.key.builder': 'строитель (агент, модель, усилие, fast)',
   'factorySettings.key.class': 'класс, если гейт его не дал',
   'factorySettings.key.protectedClass': 'класс защищённого изменения',
   'factorySettings.key.classes.maxUsd': '{class} · лимит $',
@@ -2719,10 +2722,10 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.pool.up': 'Выше',
   'factorySettings.pool.down': 'Ниже',
   'factorySettings.pool.remove': 'Убрать',
-  'factorySettings.pool.add': 'Добавить ревьюера',
+  'factorySettings.pool.add.code': 'Добавить строителя',
+  'factorySettings.pool.add.review': 'Добавить ревьюера',
+  'factorySettings.pool.firstCode': 'первый выбор',
   'factorySettings.pool.model': 'модель',
-  'factorySettings.effortOff': 'у модели строителя нет усилия {effort}',
-  'factorySettings.pool.effort': 'усилие',
   'factorySettings.role.add': 'Добавить роль',
   'factorySettings.role.name': 'имя',
   'factorySettings.role.model': 'модель',
@@ -3807,7 +3810,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.dirty': 'незакоммиченных изменений после заявки: {n}',
   'factory.why.protected': 'изменены защищённые пути: {paths}',
   'factory.why.unlisted': 'не удалось получить изменённые пути ветки',
-  'factory.why.poolOff': 'все ревьюеры пула выключены',
+  'factory.why.poolOff': 'все модели ревьюеров выключены',
+  'factory.why.builderOff': 'все модели строителя выключены',
   'factory.why.agentOff': '{agent} выключен на этом хосте',
   'factory.why.workspaceGone': 'рабочего пространства нет',
   'factory.why.checkFailed': 'проверка не прошла: {how}',

@@ -17,3 +17,6 @@ paths:
 - A command that the factory runs (a check, a test) is a list of the project's `[scripts.run]` names. `runNamed`
   (`src/hostd/scripts.ts`) runs it, with `[scripts.setup]` first in a fresh checkout. Never a shell string in
   `[factory]`.
+- The line takes its models from the matrix's rows `code` and `review`, with the Labs `tasks` on or off (the human,
+  2026-12-04). `factory.tasks` is the line's own list over a row. `lineConfig` (`protocol.ts`) resolves both, and
+  `lineBuilder` and `reviewerOrder` pick. Of a row the line reads only its models.

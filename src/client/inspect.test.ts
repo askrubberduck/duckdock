@@ -120,7 +120,7 @@ test('the head: key · kind → state · pips, why it exists; its facts a row ea
     blocked: true,
   })
   const h = inspectHead(i, {
-    ...data({ config: { reviewers: { pool: [{ agent: 'codex' }, { agent: 'claude', model: 'opus', off: true }] } } }),
+    ...data({ config: { tasks: { review: [{ agent: 'codex' }, { agent: 'claude', model: 'opus', off: true }] } } }),
     where: 'demo · local',
     goal: 'Fast logins',
     model: 'sonnet',

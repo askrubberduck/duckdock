@@ -29,7 +29,7 @@ paths:
   owner. Its rows are `tasks` in `settings-schema.ts`, each key over the layers under it, `TASK_PRESETS` the lowest.
   A preset names no model. A named agent goes over the matrix, never over the bounds. With the lab off, hostd refuses
   a task.
-- `anthropicRun` (`protocol.ts`) tells the model family, for the matrix and for a review.
+- `anthropicRun` (`protocol.ts`) tells the model family, for the matrix and for a review. `workspace.review` takes the row `review`.
 - Mode `on` sends the task at once (a `message` with `auto`). Mode `ask` holds each task for the human's Deliver. Mode
   `off` refuses. A subchat that the human opened still goes through Deliver both ways.
 - A started subchat reads only, unless the start asks to write and the bounds allow it. Then it gets a new worktree.

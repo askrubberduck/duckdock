@@ -4,7 +4,14 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { type AgentUsage, type FactoryItem, type ListUsage, type ProviderOut, type Session } from '../protocol.ts'
+import {
+  type AgentUsage,
+  type FactoryItem,
+  type FactoryRoom,
+  type ListUsage,
+  type ProviderOut,
+  type Session,
+} from '../protocol.ts'
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
 import { createFactoryStore } from './factory-store.ts'
@@ -329,11 +336,21 @@ describe('a provider out for the host', () => {
     expect((await l.item('ENG-1')).waitUntil).toBe(p!.until)
   }, 20_000)
 
+  test('a new builder takes the next model of its list past an out provider, as the room tells a hub', async () => {
+    const l = await line('held', { tasks: { code: [{ agent: 'codex' }, { agent: 'claude', model: 'next' }] } })
+    putOut(l.home, l.p.id, { key: 'codex:unknown', agent: 'codex' })
+    expect((await l.c.call<FactoryRoom>('factory.room')).projects[0]!.builder.agent).toBe('claude')
+    await l.enqueue('ENG-9')
+    await l.reach('ENG-9', 'working')
+    await until(() => (l.a.sends.length ? true : null), 10_000, 'its prompt')
+    expect((await l.item('ENG-9')).agent).toBe('claude')
+  }, 20_000)
+
   for (const providerFailure of ['outage', 'usage limit'] as const)
     test(`a reviewer with a ${providerFailure} hands its round to a free provider in a new chat`, async () => {
       const l = await line(
         'commit',
-        { ...seats(1), reviewers: { pool: [{ agent: 'codex', model: 'gpt-5' }, { agent: 'claude' }] } },
+        { ...seats(1), tasks: { review: [{ agent: 'codex', model: 'gpt-5' }, { agent: 'claude' }] } },
         undefined,
         undefined,
         probe().usage,

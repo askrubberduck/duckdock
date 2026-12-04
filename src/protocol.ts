@@ -1787,20 +1787,48 @@ export const FACTORY_CLASSES: Record<string, { maxUsd?: number; maxTurns?: numbe
   standard: { reviewers: 2 },
   deep: { maxUsd: 25, maxTurns: 60, reviewers: 3 },
 }
-// FactorySettings.reviewers.pool when unset.
-export const FACTORY_REVIEWERS: ReviewerEntry[] = [{ agent: 'codex' }, { agent: 'claude' }]
-export type ReviewerEntry = NonNullable<NonNullable<FactorySettings['reviewers']>['pool']>[number]
-// The pool's entries a reviewer may come from, in the order seats take them: not off, the builder's other family first
-// (each family in the pool's order).
-export const reviewerOrder = (c: Pick<FactorySettings, 'reviewers'> | null | undefined, builder: AgentKind) => {
-  const on = (c?.reviewers?.pool ?? FACTORY_REVIEWERS).filter((e) => !e.off),
-    same = (e: ReviewerEntry) => AGENT_TRAITS[e.agent].anthropic === AGENT_TRAITS[builder].anthropic
+// A project's reviewers when neither its line nor the matrix names any.
+export const FACTORY_REVIEWERS: LineModel[] = [{ agent: 'codex' }, { agent: 'claude' }]
+export type LineTask = keyof NonNullable<FactorySettings['tasks']>
+export type LineModel = NonNullable<NonNullable<FactorySettings['tasks']>[LineTask]>[number]
+// The models the line runs a task on: its own, else the matrix row's, else FACTORY_REVIEWERS for a review; code: [], any
+// agent that is on (lineBuilder).
+export const lineModels = (s: Pick<EffectiveSettings, 'factory' | 'tasks'>, k: LineTask): LineModel[] => {
+  const own = s.factory?.tasks?.[k],
+    row = taskRows(s.tasks)[k]!.models
+  return own?.length ? own : row?.length ? row : k === 'review' ? FACTORY_REVIEWERS : []
+}
+// A project's factory with its tasks resolved so: what the line reads.
+export const lineConfig = <F extends FactorySettings>(f: F, tasks: EffectiveSettings['tasks']) => ({
+  ...f,
+  tasks: { code: lineModels({ factory: f, tasks }, 'code'), review: lineModels({ factory: f, tasks }, 'review') },
+})
+// A new builder's of a resolved factory: the list's first whose agent is on and not out, else is on (it waits); no list:
+// the first agent that is on. null: every entry is off.
+export const lineBuilder = (
+  c: Pick<FactorySettings, 'tasks'> | null | undefined,
+  on: (a: AgentKind) => boolean,
+  out: ReadonlySet<AgentKind> = new Set(),
+): AgentConfig | null => {
+  const own = c?.tasks?.code ?? []
+  const xs: LineModel[] = own.length ? own.filter((e) => !e.off) : AGENTS.map((agent) => ({ agent }))
+  const up = xs.filter((x) => on(x.agent))
+  const e = (own.length ? up.find((x) => !out.has(x.agent)) : undefined) ?? up[0] ?? xs[0]
+  if (!e) return null
+  const { off: _, ...pick } = e
+  return pick
+}
+// The review entries of a resolved factory a reviewer may come from, in the order seats take them: not off, the builder's other family first
+// (each family in the list's order).
+export const reviewerOrder = (c: Pick<FactorySettings, 'tasks'> | null | undefined, builder: AgentKind) => {
+  const on = lineModels({ factory: c ?? {} }, 'review').filter((e) => !e.off),
+    same = (e: LineModel) => AGENT_TRAITS[e.agent].anthropic === AGENT_TRAITS[builder].anthropic
   return [...on.filter((e) => !same(e)), ...on.filter(same)]
 }
-// An agent's config (a pool entry, the builder) as words: "claude opus high fast".
+// An agent's config (a line's, a bound's) as words: "claude opus high fast".
 export const configText = (c: Omit<AgentConfig, 'agent'> & { agent: string }) =>
   [c.agent, c.model, c.effort, c.fast && 'fast'].filter(Boolean).join(' ')
-export const reviewerNames = (c: Pick<FactorySettings, 'reviewers'> | null | undefined, builder: AgentKind) =>
+export const reviewerNames = (c: Pick<FactorySettings, 'tasks'> | null | undefined, builder: AgentKind) =>
   reviewerOrder(c, builder).map(configText)
 // A project's classes: FACTORY_CLASSES under its own (FactorySettings.classes), key by key, in that order (a raise
 // goes up it); hostd's limits and both clients' choices.
@@ -2534,6 +2562,7 @@ export const FACTORY_WHY = {
   protected: ['paths'],
   unlisted: [],
   poolOff: [],
+  builderOff: [],
   agentOff: ['agent'],
   workspaceGone: [],
   checkFailed: ['how'],
@@ -2655,7 +2684,8 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   dirty: (a) => `${a.n} uncommitted change(s) after the claim`,
   protected: (a) => `protected paths changed: ${a.paths}`,
   unlisted: () => "could not list the branch's changed paths to check the protected ones",
-  poolOff: () => 'every [factory.reviewers] pool entry is off',
+  poolOff: () => "every model of the line's reviewer list is off",
+  builderOff: () => "every model of the line's builder list is off",
   agentOff: (a) => agentOffText(String(a.agent)),
   workspaceGone: () => 'the workspace is gone',
   checkFailed: (a) => `check failed: ${a.how}`,
@@ -3051,7 +3081,7 @@ interface Methods {
   'workspace.files': [ParamsOf['workspace.files'], { files: string[]; truncated: boolean }]
   // A review round of chat session's work (default: the workspace's latest chat not a reviewer; turn: the turn it was
   // asked from, its prompt the task): a read-only reviewer chat of the other agent family (claude for any but claude,
-  // codex for claude; the model of the project's first [factory.reviewers] pool entry of that agent) on HEAD as it is now (its
+  // codex for claude; as the matrix's review row says, else that agent's default model) on HEAD as it is now (its
   // verdict void if HEAD moves or the tree gets dirty before it), linked to that chat (Session.reviewOf). It
   // answers with factory_verdict; its round goes on the chat's review card and the workspace, its table to the branch's
   // PR. Refused while a round of that chat is running, the tree is dirty or there is no HEAD. The reviewer chat.

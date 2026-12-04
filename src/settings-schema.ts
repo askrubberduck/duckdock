@@ -301,10 +301,11 @@ const acceptor = rule<FactoryAcceptor>(
 
 // tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
 // through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
-// reviewers.pool: the agents (and models) a claimed item's reviewers come from, by preference; off: one left out.
-// Each of its class's reviewers in turn is a chat in its worktree, a pool entry of the builder's other family first;
-// one out (DD-103) gives its seat to the next entry, none left: the item waits in reviewing. A project's pool replaces
-// the host's whole. Default FACTORY_DEFAULTS'.
+// tasks: the line's own models over the matrix's rows (TaskRow) code and review, in order, off: one left out; none: the
+// row's, the Labs' tasks on or off (protocol.ts lineConfig). A layer's list replaces the lower one's whole. code: a new
+// builder takes the first whose agent is on and not out. review: each of the item's class's reviewers in turn is a chat
+// in its worktree, an entry of the builder's other family first; one out (DD-103) gives its seat to the next entry, none
+// left: the item waits in reviewing.
 // check: [scripts.run] names (scriptNames), run in the worktree in order as a code item enters reviewing;
 // non-zero or past limits.factoryCheckMs: back to the builder with its output's tail (an attempt, as no commits);
 // zero: the reviewer starts with that tail in its prompt. Unset: the reviewer runs the tests itself.
@@ -353,6 +354,9 @@ const acceptor = rule<FactoryAcceptor>(
 // (FACTORY_PROTECTED_CLASS). A class the classes lack has the project's limits and one reviewer.
 // on: the line runs; unset, it runs where the project's own layers (file, local) have [factory]. The host's true turns
 // it on in every project of the host; a project's false turns it off there.
+const lineModels = z.array(agentConfig.extend({ off: bool.optional() }), {
+  error: 'a list of { agent, model, effort, off }',
+})
 const factorySettings = table({
   on: bool,
   merge: factoryMerge,
@@ -377,12 +381,9 @@ const factorySettings = table({
   protectedClass: className,
   retries: count,
   stallTurns: count,
-  builder: agentConfig.optional(),
   tracker: bool,
   check: scriptNames,
-  reviewers: table({
-    pool: z.array(agentConfig.extend({ off: bool.optional() }), { error: 'a list of { agent, model, effort, off }' }),
-  }),
+  tasks: table({ code: lineModels, review: lineModels }),
   watch: table({
     silentMin: minutes,
     turnMin: minutes,

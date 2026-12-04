@@ -3,7 +3,6 @@ import {
   asConfig,
   configPatch,
   editableIn,
-  effortOff,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   mergeLock,
@@ -40,13 +39,13 @@ import { t } from '../../i18n/index.ts'
 import {
   AGENTS,
   FACTORY_AUTO_FROM,
-  FACTORY_REVIEWERS,
   type AgentConfig,
   type GateConfig,
   type Project,
   type ProjectId,
   type ProviderOut,
-  type ReviewerEntry,
+  type LineModel,
+  type LineTask,
   configText,
   isKind,
   type SettingsView,
@@ -188,7 +187,7 @@ export function factorySettingsItems(
       pick: { ...p, slots },
       up: m?.up,
     }))
-  const header = (g: FacGroup | 'pool' | 'auto' | 'roles'): Item => ({
+  const header = (g: FacGroup | LineTask | 'auto' | 'roles'): Item => ({
     id: `group/${g}`,
     left: `── ${t(`factorySettings.group.${g}`)} ──`,
     right: '',
@@ -239,8 +238,6 @@ export function factorySettingsItems(
                 ? `${val(r.repo)} ${view.repoHeld ? t('factorySettings.held') : from('repo')}` // held: not applied here
                 : '·'
     const name = label(k)
-    // the shown column's effort its builder model lacks: its chat would be refused
-    const off = k.path === 'builder' ? effortOff(view, !project, (a) => modelsOf(call, host, a, project), app) : ''
     const write = (onHost: boolean) => (c: AgentConfig | GateConfig | null) =>
       put(configPatch(k, !!app && onHost, c), onHost)
     const gate = (onHost: boolean) => {
@@ -252,27 +249,21 @@ export function factorySettingsItems(
     const set = (onHost: boolean) => () =>
       k.kind === 'gate'
         ? gate(onHost)
-        : k.kind === 'agent'
-          ? pickModel(`${name} · ${layerName(onHost)}`, {
-              agents: AGENTS,
-              cur: asConfig(under(onHost)),
-              set: write(onHost),
-            })
-          : k.kind === 'bool'
-            ? save(!under(onHost), onHost)
-            : prompt(
-                [name, layerName(onHost), !onHost && stops && t('factorySettings.resetStops')]
-                  .filter(Boolean)
-                  .join(' · '),
-                shown(onHost ? top : own),
-                (s) => {
-                  if (!s.trim() && (onHost ? top : own) === undefined) return Promise.resolve()
-                  const x = valueOf(k, s)
-                  return s.trim() && x === undefined
-                    ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
-                    : save(x ?? null, onHost)
-                },
-              )
+        : k.kind === 'bool'
+          ? save(!under(onHost), onHost)
+          : prompt(
+              [name, layerName(onHost), !onHost && stops && t('factorySettings.resetStops')]
+                .filter(Boolean)
+                .join(' · '),
+              shown(onHost ? top : own),
+              (s) => {
+                if (!s.trim() && (onHost ? top : own) === undefined) return Promise.resolve()
+                const x = valueOf(k, s)
+                return s.trim() && x === undefined
+                  ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
+                  : save(x ?? null, onHost)
+              },
+            )
     const opts: Opt[] = [
       ...(project && k.scope !== 'host' && !lock && editableIn(r, edited)
         ? [['p', t(repo ? 'factorySettings.tui.editRepo' : 'factorySettings.tui.editProject'), set(false)] as Opt]
@@ -296,15 +287,8 @@ export function factorySettingsItems(
       id: `key/${k.path}/${k.scope ?? ''}`,
       glyph: ['●', LAYER[f]],
       left: `${cut(name, pad).padEnd(pad)}  ${col(hv)}${project ? `  ${col(pv)}` : ''}`,
-      right: [
-        off && t('factorySettings.effortOff', { effort: off }),
-        warn && t(...warn),
-        from(f),
-        repo && unapplied(r.repo, f),
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      fg: off || warn ? C.warn : r.struck && f !== 'file' ? C.dim : undefined,
+      right: [warn && t(...warn), from(f), repo && unapplied(r.repo, f)].filter(Boolean).join(' · '),
+      fg: warn ? C.warn : r.struck && f !== 'file' ? C.dim : undefined,
       run: () =>
         choose(
           [
@@ -319,74 +303,85 @@ export function factorySettingsItems(
     }
   }
 
-  // The pool: one list in the edited layer (the project's replaces the host's whole); r drops the project's. The repo
-  // layer's: its own, else the one under it.
-  const pool = poolOf(view)
-  const list = repo
-    ? pool.under
-    : project
-      ? pool.list
-      : app
-        ? (pool.app ?? FACTORY_REVIEWERS)
-        : (pool.host ?? pool.list)
-  const poolFrom = pool.from
-  const putPool = (l: ReviewerEntry[] | null) => put(poolPatch(l), !project)
-  const poolRows: Item[] = [
-    header('pool'),
-    // a host's out providers: not the app layer's
-    ...(app ? [] : providers).map((x): Item => ({
-      id: `provider/${x.key}`,
-      left: `${x.agent} ${x.label ?? x.account} · ${t('factorySettings.pool.out', { time: fmtTime(x.until) })}`,
-      right: t('factory.providerResume'),
-      fg: C.warn,
-      keep: true,
-      run: () => run(call(host, 'factory.providerResume', { key: x.key }).then(reload)),
-    })),
-    ...list.map((e, i): Item => ({
-      id: `pool/${i}`,
-      glyph: ['●', LAYER[poolFrom]],
-      left: `${i + 1}. ${configText(e)}`,
-      right: [
-        t(e.off ? 'factorySettings.pool.off' : 'factorySettings.pool.on'),
-        from(poolFrom),
-        repo && unapplied(pool.repo, poolFrom),
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      fg: e.off ? C.dim : undefined,
-      shift: (d) => run(putPool(moved(list, i, d))),
-      run: () =>
-        choose(`${i + 1}. ${configText(e)}`, [
-          [
-            'o',
-            t(e.off ? 'factorySettings.pool.on' : 'factorySettings.pool.off'),
-            () =>
-              putPool(list.map((x, j) => (j !== i ? x : e.off ? (({ off: _, ...on }) => on)(x) : { ...x, off: true }))),
-          ],
-          [
-            'm',
-            t('factorySettings.pool.model'),
-            () =>
-              pickModel(`${i + 1}. ${configText(e)}`, {
-                agents: AGENTS,
-                cur: e,
-                set: (c) => putPool(list.map((x, j) => (j === i ? { ...c, ...(e.off && { off: true }) } : x))),
-              }),
-          ],
-          ['d', t('factorySettings.pool.remove'), () => putPool(list.filter((_, j) => j !== i))],
-          ...(repo && pool.repo ? [['r', t('factorySettings.clearRepo'), () => putPool(null)] as Opt] : []),
-          ...(project && !repo && pool.local ? [['r', t('factorySettings.resetTip'), () => putPool(null)] as Opt] : []),
-          ...(!project && (app ? pool.app : pool.host) ? [['r', clearTop, () => putPool(null)] as Opt] : []),
-        ]),
-    })),
-    {
-      id: 'pool/add',
-      left: `+ ${t('factorySettings.pool.add')}`,
-      right: '',
-      run: () =>
-        pickModel(t('factorySettings.pool.add'), { agents: AGENTS, cur: null, set: (c) => putPool([...list, c]) }),
-    },
-  ]
+  // The line's own models of a task: one list in the edited layer (the project's replaces the host's whole); r drops
+  // it. The repo layer's: its own, else the one under it.
+  const poolRows = (k: LineTask): Item[] => {
+    const pool = poolOf(view, k, app ? 'app' : !project ? 'host' : repo ? 'repo' : 'project')
+    const list = repo
+      ? pool.under
+      : project
+        ? pool.list
+        : app
+          ? (pool.app ?? pool.def)
+          : (pool.host ?? pool.app ?? pool.def)
+    const poolFrom = pool.from
+    const putPool = (l: LineModel[] | null) => put(poolPatch(k, l), !project)
+    return [
+      header(k),
+      // a host's out providers: not the app layer's
+      ...(app || k === 'code' ? [] : providers).map((x): Item => ({
+        id: `provider/${x.key}`,
+        left: `${x.agent} ${x.label ?? x.account} · ${t('factorySettings.pool.out', { time: fmtTime(x.until) })}`,
+        right: t('factory.providerResume'),
+        fg: C.warn,
+        keep: true,
+        run: () => run(call(host, 'factory.providerResume', { key: x.key }).then(reload)),
+      })),
+      ...(list.length ? [] : [{ left: t('spawn.agentsAll'), right: '', fg: C.dim, keep: true }]),
+      ...list.map((e, i): Item => ({
+        id: `${k}/${i}`,
+        glyph: ['●', LAYER[poolFrom]],
+        left: `${i + 1}. ${configText(e)}`,
+        right: [
+          t(e.off ? 'factorySettings.pool.off' : 'factorySettings.pool.on'),
+          poolFrom === 'default' && pool.row ? t('task.title') : from(poolFrom),
+          repo && unapplied(pool.repo, poolFrom),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        fg: e.off ? C.dim : undefined,
+        shift: (d) => run(putPool(moved(list, i, d))),
+        run: () =>
+          choose(`${i + 1}. ${configText(e)}`, [
+            [
+              'o',
+              t(e.off ? 'factorySettings.pool.on' : 'factorySettings.pool.off'),
+              () =>
+                putPool(
+                  list.map((x, j) => (j !== i ? x : e.off ? (({ off: _, ...on }) => on)(x) : { ...x, off: true })),
+                ),
+            ],
+            [
+              'm',
+              t('factorySettings.pool.model'),
+              () =>
+                pickModel(`${i + 1}. ${configText(e)}`, {
+                  agents: AGENTS,
+                  cur: e,
+                  set: (c) => putPool(list.map((x, j) => (j === i ? { ...c, ...(e.off && { off: true }) } : x))),
+                }),
+            ],
+            ['d', t('factorySettings.pool.remove'), () => putPool(list.filter((_, j) => j !== i))],
+            ...(repo && pool.repo ? [['r', t('factorySettings.clearRepo'), () => putPool(null)] as Opt] : []),
+            ...(project && !repo && pool.local
+              ? [['r', t('factorySettings.resetTip'), () => putPool(null)] as Opt]
+              : []),
+            ...(!project && (app ? pool.app : pool.host) ? [['r', clearTop, () => putPool(null)] as Opt] : []),
+          ]),
+      })),
+      {
+        id: `${k}/add`,
+        left: `+ ${t(`factorySettings.pool.add.${k}`)}`,
+        right: '',
+        run: () =>
+          pickModel(t(`factorySettings.pool.add.${k}`), {
+            agents: AGENTS,
+            cur: null,
+            set: (c) => putPool([...list, c]),
+          }),
+      },
+    ]
+  }
 
   // The auto-pass rules: one list in the edited layer, as the pool's.
   const auto = autoOf(view)
@@ -626,7 +621,8 @@ export function factorySettingsItems(
       header(g),
       ...FACTORY_KEYS.filter((k) => k.group === g && !(app && (k.scope || k.path === 'on'))).map(keyRow),
     ]),
-    ...poolRows,
+    ...poolRows('code'),
+    ...poolRows('review'),
     ...autoRows,
     ...roleRows,
   ]

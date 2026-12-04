@@ -12,7 +12,7 @@ import { IconButton, Switch } from './ui/ui.tsx'
 
 const view = {
   host: {
-    factory: { maxTurns: 40, reviewers: { pool: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }] } },
+    factory: { maxTurns: 40, tasks: { review: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }] } },
     roles: { architect: { agent: 'claude', brief: 'owns hostd' } },
   },
   local: { factory: { maxUsd: 12 }, roles: { qa: { agent: 'claude', brief: 'tests' } } },
@@ -21,7 +21,7 @@ const view = {
     'factory.maxTurns': 'host',
     'factory.maxUsd': 'local',
     'factory.stallTurns': 'file',
-    'factory.reviewers.pool': 'host',
+    'factory.tasks.review': 'host',
     'roles.architect': 'host',
     'roles.qa': 'local',
   },
@@ -107,7 +107,7 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
       'settings.setLocal',
       {
         project: 'p1',
-        patch: { factory: { reviewers: { pool: [{ agent: 'claude', model: 'opus' }, { agent: 'codex' }] } } },
+        patch: { factory: { tasks: { review: [{ agent: 'claude', model: 'opus' }, { agent: 'codex' }] } } },
       },
     ],
   ])
@@ -115,7 +115,7 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
     ['factory.providerResume', { key: 'codex:a' }],
   ])
 
-  // Every agent pick is the chat's ModelMenu, its value one AgentConfig: a pool entry's, the add row's, the builder's.
+  // Every agent pick is the chat's ModelMenu, its value one AgentConfig: a pool entry's, the add row's.
   const menu = (note: string, scope: ReactNode = el) =>
     find((e) => e.type === ModelMenu && e.props.note === note, scope)
   expect(
@@ -123,20 +123,22 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
   ).toEqual([
     [
       'settings.setLocal',
-      { project: 'p1', patch: { factory: { reviewers: { pool: [{ agent: 'codex' }, { agent: 'claude' }] } } } },
+      { project: 'p1', patch: { factory: { tasks: { review: [{ agent: 'codex' }, { agent: 'claude' }] } } } },
     ],
   ])
-  await act(async () => menu(t('factorySettings.pool.model')).props.set({ agent: 'codex', model: 'gpt-5', fast: true }))
+  await act(async () =>
+    menu(t('factorySettings.group.review')).props.set({ agent: 'codex', model: 'gpt-5', fast: true }),
+  )
   await settle(r)
-  expect(await sent(() => btn(el, t('factorySettings.pool.add')).props.onClick())).toEqual([
+  expect(await sent(() => btn(el, t('factorySettings.pool.add.review')).props.onClick())).toEqual([
     [
       'settings.setLocal',
       {
         project: 'p1',
         patch: {
           factory: {
-            reviewers: {
-              pool: [
+            tasks: {
+              review: [
                 { agent: 'codex' },
                 { agent: 'claude', model: 'opus' },
                 { agent: 'codex', model: 'gpt-5', fast: true },
@@ -145,17 +147,6 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
           },
         },
       },
-    ],
-  ])
-  const [hostBuilder] = all(row('builder')).filter((e) => e.type === ModelMenu)
-  expect(hostBuilder!.props.value).toEqual({ agent: 'claude', model: '' })
-  // whole: agent, model, effort and fast in one value (settings.ts merge replaces it)
-  expect(
-    await sent(() => hostBuilder!.props.set({ agent: 'claude', model: 'sonnet', effort: 'high', fast: true })),
-  ).toEqual([
-    [
-      'settings.setHost',
-      { patch: { factory: { builder: { agent: 'claude', model: 'sonnet', effort: 'high', fast: true } } } },
     ],
   ])
 

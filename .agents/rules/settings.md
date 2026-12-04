@@ -10,6 +10,6 @@ paths:
   error, no warning and no `!` for a key that changes nothing. A key from a repo's file still shows as ignored,
   because that file is a trust boundary.
 - An agent pick (provider, model, effort, fast) is one `AgentConfig` (`agentConfig` in `src/settings-schema.ts`).
-  This applies to the builder, a kind's builder, a pool entry, a role, the loadout's `Slot`, and a gate's model
+  This applies to a task's model, a kind's builder, a role, the loadout's `Slot`, and a gate's model
   (`gateConfig`: claude or typesafe). A layer and a patch replace it whole (`merge`'s `ATOMIC` in
   `src/hostd/settings.ts`). The app edits it with `ModelMenu`, the TUI with `modelPick`.
