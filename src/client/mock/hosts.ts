@@ -607,6 +607,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     },
     'settings.setHost': (host, p) => {
       const v = checkHost(merge(hostSettings.get(host) ?? {}, p.patch))
+      // As hostd's library move; the mock keeps no folders, so it cannot refuse a target that holds a library.
+      if (v.kits?.dir !== hostSettings.get(host)?.kits?.dir) mods().kitsMoveDir(host)
       hostSettings.set(host, v)
       mods().refreshLimits(host)
       return v

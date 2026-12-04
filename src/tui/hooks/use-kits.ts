@@ -41,6 +41,7 @@ export function useKits({
     have,
     assign: acts.assign,
     remove: acts.remove,
+    setDir: acts.setDir,
     fresh: acts.fresh,
     moves: k.moves,
     stop: acts.stop,

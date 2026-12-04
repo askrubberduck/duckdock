@@ -77,6 +77,7 @@ export type Ctx = Deps & {
   // hub.ts: a member's claim ask before its put (hub-line.ts ask); refused, thrown.
   hubAsk(member: string, epoch: number, hub: string, origin: string, key: string, placing: boolean): void
   hubDrop(member: string, hub: string, origin: string, key: string): void // its held claim whose put failed: gone
+  kitsMoveDir(host: string): void // kits.ts: another kits.dir; throws while the library waits for a hub's move
   // workspaces.ts: the blobs a message's attachments come and go through (hostd's blobs.reader, blobs.hold).
   blobReader(tokens: string[]): {
     take(token: string, at: number, size: number, max: number): Buffer | null
@@ -179,8 +180,8 @@ export function createMockClient(dock?: () => DockSettings | undefined | null): 
   const { api: host, ...h } = createHosts(deps, mods, seed)
   const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
   const { api: hub, ask: hubAsk, drop: hubDrop, hubMembers, joinedTo } = createHub(deps, mods)
-  const { api: kits } = createKits(deps, mods)
-  const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, ...w, hubAsk, hubDrop, hubMembers, joinedTo }
+  const { api: kits, moveDir: kitsMoveDir } = createKits(deps, mods)
+  const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, ...w, hubAsk, hubDrop, hubMembers, joinedTo, kitsMoveDir }
   const cx: Ctx = Object.assign(deps, helpers)
   const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub, ...kits }
 
