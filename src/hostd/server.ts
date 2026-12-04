@@ -822,6 +822,7 @@ export async function startServer(
   })
   settings.vault.values = vault.values
   settings.vault.strays = vault.strays
+  const kitsDir = (s: HostSettings) => s.kits?.dir ?? join(home, 'kits')
   const library = createKitLibrary({
     marks: join(home, 'library.json'),
     replaced: join(home, 'replaced'),
@@ -829,7 +830,7 @@ export async function startServer(
     vaultFiles: () => vault.snapshot(),
     path: (t) => blobs.path(t),
     secrets: () => [...settings.secretAll(), ...Object.values(vault.values()), ...vault.fileLines()],
-    dir: () => db.settings('host').kits?.dir ?? join(home, 'kits'),
+    dir: () => kitsDir(db.settings('host')),
     take: takeBlob,
     hold: blobs.hold,
     info: blobs.info,
@@ -1588,12 +1589,12 @@ export async function startServer(
     'settings.get': settings.get,
     // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
     'settings.setHost': (p) => {
-      const r = mcpChanged(settings.setHost(p))
+      const r = mcpChanged(settings.setHost(p, (v) => library.move(kitsDir(v))))
       sessions.limitsChanged()
       factorySeen(true)
-      const library = isObj(p.patch) && 'kits' in p.patch // kits.dir moved the library
-      broadcast('kits', { library })
-      hub.kitsChanged(library)
+      const moved = isObj(p.patch) && 'kits' in p.patch // kits.dir moved the library
+      broadcast('kits', { library: moved })
+      hub.kitsChanged(moved)
       return r
     },
     'mcp.offer': relay.offer,

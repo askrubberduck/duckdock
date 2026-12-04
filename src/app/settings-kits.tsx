@@ -31,7 +31,7 @@ import { KitApprove, KitLog } from './kit-approve.tsx'
 import { KitAsk } from './kit-ask.tsx'
 import { KitChat } from './kit-chat.tsx'
 import { exportKit, KitEdit, KitImport } from './kit-new.tsx'
-import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
+import { Err, Field, Sec, useSave, type WsClient } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { LogView } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -70,6 +70,9 @@ export function KitsPage({
   const s = useSave()
   const file = useRef<HTMLInputElement>(null)
   const src = kitSource() ?? '' // '': not known yet (a hub out of view)
+  const srcOn = state.hosts.some((h) => h.name === src && h.connected)
+  const [dir, setDir] = useState<string | null>(null) // the folder's draft; null: the library's
+  const ds = useSave()
   const banner = moveBanner(lib, src, moves),
     stuck = isRemote ? null : moves.stuck // not a phone's to settle (REMOTE_DENIED)
   const loadLib = acts.reread
@@ -104,13 +107,23 @@ export function KitsPage({
       </section>
       {lib && (
         <section className="card row">
-          <header>
-            <b>{t('kits.dir')}</b>
-            <span className="dim mono">{lib.dir}</span>
-            <span className="dim small">{t('kits.dirHint')}</span>
-          </header>
+          <Field
+            label={t('kits.dir')}
+            value={dir ?? lib.dir}
+            set={setDir}
+            name="kitsDir"
+            className="mono"
+            hint={t('kits.dirHint')}
+          />
+          <button
+            disabled={!srcOn || ds.busy || (dir ?? lib.dir).trim() === lib.dir}
+            onClick={() => void ds.go(() => acts.setDir((dir ?? lib.dir).trim())).then((ok) => ok && setDir(null))}
+          >
+            {t('common.save')}
+          </button>
         </section>
       )}
+      <Err e={ds.err} />
       <Err e={libErr && t('kits.sourceOff', { host: src, error: libErr })} />
       {banner.text && (
         <div

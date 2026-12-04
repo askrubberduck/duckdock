@@ -6,18 +6,20 @@
 import { randomUUID } from 'node:crypto'
 import {
   closeSync,
+  cpSync,
   existsSync,
   fsyncSync,
   mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
   writeSync,
 } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
 import { KIT_NAME, kitsJson, libraryJson, librarySnapshot, vaultJson, vaultSecrets } from '../kit-schema.ts'
@@ -243,8 +245,66 @@ export function createKitLibrary(o: {
       .filter((f) => f.endsWith('.ddkit') && KIT_NAME.test(f.slice(0, -6)))
       .map((f) => f.slice(0, -6))
 
+  // The library's own files in a folder: its kits, .approved/ and kits.json, not what else the human keeps there.
+  const ownIn = (d: string) =>
+    existsSync(d) ? readdirSync(d).filter((f) => f.endsWith('.ddkit') || f === '.approved' || f === 'kits.json') : []
+  const real = (p: string) => {
+    try {
+      return realpathSync(p)
+    } catch {
+      return resolve(p)
+    }
+  }
+  const within = (a: string, b: string) => a === b || a.startsWith(b + sep) // a is b, or under it
+
   return {
     notPending,
+    // Another kits.dir (settings.setHost), before it is saved: the library's own files are copied there, the old
+    // folder untouched. A copy goes through a staging dir in the target, then each item is renamed into place. The
+    // end it returns: true once the setting is saved, the old copies removed; false, the new copies removed. A crash
+    // leaves the old folder with the old setting, or both copies with the new one: never an empty library.
+    move: (to: string): ((saved: boolean) => void) | undefined => {
+      const from = o.dir()
+      if (existsSync(from) && existsSync(to) && realpathSync(from) === realpathSync(to)) return
+      if (ownIn(to).some((f) => f !== '.approved') || ownIn(join(to, '.approved')).length)
+        throw new HostError('choose', `${to} holds a kit library already: empty it, or choose another folder`)
+      const t = real(to)
+      if (
+        within(t, join(real(from), '.approved'))
+        || within(real(dirname(o.marks)), t) // hostd's home: <home>/kits, the default, is under it
+        || [o.vault, o.replaced].some((d) => within(t, real(d)) || within(real(d), t))
+      )
+        throw new HostError('choose', `${to} holds hostd's own files: choose another folder`)
+      const own = ownIn(from)
+      if (!own.length) return
+      notPending() // its files are a hub's move's
+      const made = !existsSync(to),
+        stage = join(to, `.moving-${randomUUID()}`),
+        placed: string[] = []
+      const undo = () => {
+        rmSync(stage, { recursive: true, force: true })
+        for (const f of placed) rmSync(join(to, f), { recursive: true, force: true })
+        if (made) rmSync(to, { recursive: true, force: true })
+      }
+      try {
+        mkdirSync(stage, { recursive: true, mode: 0o700 })
+        for (const f of own) cpSync(join(from, f), join(stage, f), { recursive: true, preserveTimestamps: true })
+        for (const f of own) (renameSync(join(stage, f), join(to, f)), placed.push(f))
+        rmSync(stage, { recursive: true })
+      } catch (e) {
+        undo()
+        throw e
+      }
+      return (saved) => {
+        if (!saved) return undo()
+        for (const f of own)
+          try {
+            rmSync(join(from, f), { recursive: true })
+          } catch (e) {
+            console.error(`duckdock hostd: kits: ${join(from, f)} stays: ${(e as Error).message}`)
+          }
+      }
+    },
     // A client lists the library on the kits' source alone, so a host without the folder is not one (kit-agent.ts).
     here: () => existsSync(o.dir()),
     kit: kitAt,

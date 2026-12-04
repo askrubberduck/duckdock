@@ -340,7 +340,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       names.forEach((n) => promote(l, n))
       const kits = names.map((n) => view(l, n))
       return {
-        dir: '/home/mock/.duckdock/kits',
+        dir: mods().hostOf(host)?.kits?.dir ?? '/home/mock/.duckdock/kits', // its files move with it: nothing on disk here
         kits: kits.filter((k) => !k.missing || k.hosts), // as hostd's
         ...rules.stateOf(l.marks, holds(host)),
       }
@@ -773,5 +773,10 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return k
     },
   } satisfies Partial<Handlers>
-  return { api }
+  // As hostd's move of the library's folder: refused while a hub's move waits, if it has files to move.
+  const moveDir = (host: string) => {
+    const l = libOf(host)
+    if (l.bytes.size || l.ready.size || l.hosts.size) notPending(host)
+  }
+  return { api, moveDir }
 }

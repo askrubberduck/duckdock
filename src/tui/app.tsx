@@ -1003,6 +1003,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                                 },
                                                                 {
                                                                   assign: kits.assign,
+                                                                  setDir: kits.setDir,
                                                                   remove: kits.remove,
                                                                   resolve: kits.resolve,
                                                                   importFile: kits.importFile,

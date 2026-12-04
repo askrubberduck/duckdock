@@ -104,6 +104,8 @@ export const kitActs = (call: Client['call']) => ({
   assign: (name: string, hosts: LibraryKit['hosts']) =>
     call(src(), 'kit.assign', { name, hosts }).then(() => lib(call)),
   remove: (name: string) => call(src(), 'kit.remove', { name }).then(() => lib(call)),
+  // the library's folder on the source: hostd moves its files there first (kit-library.ts move)
+  setDir: (dir: string) => call(src(), 'settings.setHost', { patch: { kits: { dir } } }).then(() => lib(call)),
   fresh: (h: string, seen: Seen) => call(h, 'kit.pending', { from: null, seen }).then(() => lib(call)),
   stop: (x: Stuck) =>
     unfreeze(

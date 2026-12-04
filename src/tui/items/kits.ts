@@ -31,6 +31,7 @@ type KitsModel = {
 type KitsActions = {
   assign: (name: string, hosts: 'all' | string[] | null) => Promise<unknown>
   remove: (name: string) => Promise<unknown>
+  setDir: (dir: string) => Promise<unknown> // the library's folder on the source; its files move there
   resolve: (host: string, name: string, c: KitConflict, take: 'take' | 'keep') => Promise<unknown>
   importFile: (path: string) => Promise<string[]> // what in it looks like a key
   exportFile: (name: string, path: string) => Promise<string>
@@ -61,7 +62,7 @@ const since = (l: { from?: number; time?: string }): Cell[] =>
 // enter: answer a host's question (kitAsk), ←→ its choices; t: a tool's install that asks or wants a password, in
 // this terminal; x: run its tools and install.sh again on a host
 // (by number); l: a host's log (by number); e: export it to a file here; d: remove the kit (y); i on any row: import
-// a .ddkit by its path here; p: its editor (its parts, a check each to add); o: the kit in a folder here and a shell in it, packed back on its exit; c: a new kit from a host's agent (name [host] [agent]);
+// a .ddkit by its path here; f on the source's line: the library's folder; p: its editor (its parts, a check each to add); o: the kit in a folder here and a shell in it, packed back on its exit; c: a new kit from a host's agent (name [host] [agent]);
 // n: a chat that makes a kit;
 // n on the move's line: start the library again (y), with two that hold one: n on the other host, o on the source; s there: stop the move that did not land (y).
 export function kitsItems({ source, lib, moves, have, hosts }: KitsModel, a: KitsActions): Item[] {
@@ -323,10 +324,20 @@ export function kitsItems({ source, lib, moves, have, hosts }: KitsModel, a: Kit
   return [
     {
       left: `${source === 'local' ? t('kits.sourceLocal') : t('kits.sourceHub', { host: source })} · ${lib.dir}`,
-      right: '',
+      right: `f ${t('kits.dir')}`,
       fg: C.dim,
       keep: true,
-      keys,
+      keys: {
+        ...keys,
+        f: () =>
+          a.setPop((m) => ({
+            k: 'rename',
+            text: `${t('kits.dir')}: ${t('kits.dirHint')}`,
+            q: lib.dir,
+            up: m ?? undefined,
+            save: (v) => a.setDir(v.trim()),
+          })),
+      },
     },
     ...(banner.text
       ? [

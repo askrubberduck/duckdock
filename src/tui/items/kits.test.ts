@@ -41,6 +41,7 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
     {
       assign: async (...x) => void did.push(['assign', ...x]),
       remove: async () => {},
+      setDir: async () => {},
       resolve: async (...x) => void did.push(['resolve', ...x]),
       importFile: async () => [],
       exportFile: async () => '',

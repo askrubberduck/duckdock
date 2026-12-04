@@ -257,6 +257,38 @@ test('a broken kits.json fails kit.list instead of reading as no kit on any host
   await expect(c.call('kit.list')).rejects.toThrow('not valid JSON')
 })
 
+test('another kits.dir moves the library there; a folder that holds a library is refused, nothing moved', async () => {
+  const { c, user } = await rig()
+  const old = join(user, '.duckdock/kits')
+  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: 'all' })
+  writeFileSync(join(old, 'notes.txt'), 'mine')
+  const taken = join(await temp(), 'taken')
+  mkdirSync(taken)
+  writeFileSync(join(taken, 'other.ddkit'), 'a kit')
+  await expect(c.call('settings.setHost', { patch: { kits: { dir: taken } } })).rejects.toMatchObject({
+    kind: 'choose',
+  })
+  await expect(c.call('settings.setHost', { patch: { kits: { dir: join(user, '.duckdock') } } })).rejects.toThrow(
+    "hostd's own files",
+  )
+  expect([(await c.call<any>('kit.list')).dir, existsSync(join(old, 'vk-base.ddkit'))]).toEqual([old, true])
+  const to = join(await temp(), 'kits')
+  const move = { from: 'old-hub', id: 'other', move: 'M' },
+    self = (await c.call<any>('library.state')).id
+  await c.call('kit.pending', { ...move, self, op: 'freeze' })
+  await expect(c.call('settings.setHost', { patch: { kits: { dir: to } } })).rejects.toThrow('moves to old-hub')
+  await c.call('kit.pending', { ...move, op: 'unfreeze' })
+  expect(existsSync(to)).toBe(false)
+  await c.call('settings.setHost', { patch: { kits: { dir: to } } })
+  const l = await c.call<any>('kit.list')
+  expect([l.dir, l.kits.map((k: any) => [k.name, k.hosts, !!k.ready])]).toEqual([to, [['vk-base', 'all', true]]])
+  expect([
+    existsSync(join(old, 'vk-base.ddkit')),
+    existsSync(join(old, 'kits.json')),
+    existsSync(join(old, 'notes.txt')),
+  ]).toEqual([false, false, true])
+})
+
 type Lib = { name: string; version: string; exec: string; approve?: true; ready?: { version: string; exec: string } }
 const lib = async (c: C, files: KitFiles) => c.call<Lib>('kit.put', { token: await put(c, encodeKit(files)) })
 

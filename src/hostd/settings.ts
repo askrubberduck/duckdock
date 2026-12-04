@@ -1254,9 +1254,18 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         ...(warning && { warning }),
       }
     },
-    setHost(p: Params<'settings.setHost'>) {
+    // before: what must be done first, given the settings as they will be (a kits.dir's copy); it throws, nothing is
+    // saved. Its end is told whether the save held.
+    setHost(p: Params<'settings.setHost'>, before?: (v: HostSettings) => ((saved: boolean) => void) | undefined) {
       const v = checkHost(merge(host(), p.patch))
-      put('host', v)
+      const end = before?.(v)
+      try {
+        put('host', v)
+      } catch (e) {
+        end?.(false)
+        throw e
+      }
+      end?.(true)
       return v
     },
     setLabs(p: Params<'settings.labs'>) {
