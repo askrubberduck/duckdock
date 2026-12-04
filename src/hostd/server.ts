@@ -947,7 +947,7 @@ export async function startServer(
       },
     }
   }
-  review = createReview(db, sessions, settings)
+  review = createReview(db, sessions, settings, () => signedOut())
   void scanner.run()
 
   // Runs f, aborting it when it takes longer than modelsTimeout.

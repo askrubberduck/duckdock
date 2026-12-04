@@ -245,7 +245,7 @@ export function inspectHead(
     i.source === 'agent' || i.source === 'chat' || i.source === 'human'
       ? t(`factory.ways.${i.source}`)
       : `${t('factory.ways.tracker')} · ${i.source.slice('tracker:'.length)}`
-  const pool = (d.config?.reviewers?.pool ?? [])
+  const pool = (d.config?.tasks?.review ?? [])
     .filter((x) => !x.off)
     .map((x) => [x.agent, x.model].filter(Boolean).join(' '))
   const bl = blockersOf(undefined, i).list

@@ -107,7 +107,7 @@ describe('limits', () => {
       { agent: 'codex' as const, off: true },
       { agent: 'opencode' as const },
     ]
-    expect(reviewerOrder({ reviewers: { pool } }, 'claude')).toEqual([
+    expect(reviewerOrder({ tasks: { review: pool } }, 'claude')).toEqual([
       { agent: 'opencode' },
       { agent: 'claude', model: 'opus' },
     ])

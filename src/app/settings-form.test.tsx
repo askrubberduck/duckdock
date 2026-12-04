@@ -839,13 +839,13 @@ test("a repo's Factory tab writes its repository's layer: on, off and a gate's O
       .filter((e) => e.props['data-entry'] !== undefined)
       .map((e) => e.props['data-entry'])
     sent.length = 0
-    await act(async () => btn(t('factorySettings.pool.add')).props.onClick())
+    await act(async () => btn(t('factorySettings.pool.add.review')).props.onClick())
     await settle(r, 40)
-    await act(async () => btn(t('factorySettings.pool.add')).props.onClick())
+    await act(async () => btn(t('factorySettings.pool.add.review')).props.onClick())
     await settle(r, 40)
-    const pools = sent.map((x: any) => x.repos['github.com/me/demo'].factory.reviewers.pool.length)
+    const pools = sent.map((x: any) => x.repos['github.com/me/demo'].factory.tasks.review.length)
     expect(pools).toEqual([base.length + 1, base.length + 2])
-    const poolHead = all(fac).find((e) => e.props.id === 'factory-pool')!.props.head
+    const poolHead = all(fac).find((e) => e.props.id === 'factory-review')!.props.head
     expect(all(poolHead).some((e) => e.props.children === t('factorySettings.notApplied'))).toBe(true)
     // A role and a gate's Off go to the repo layer too: Off is false, over the host's.
     sent.length = 0

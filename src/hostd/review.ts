@@ -7,6 +7,12 @@ import {
   permissionsOf,
   midTurn,
   anthropicRun,
+  AGENTS,
+  spawnBounds,
+  taskPick,
+  taskRows,
+  type AgentConfig,
+  type TaskRow,
   type AgentKind,
   type Params,
   type Review,
@@ -47,6 +53,28 @@ const pathOk = (f: string) => !!f && f.length <= 500 && !f.startsWith('/') && !f
 // its agent is claude or its model names them (an opencode anthropic/…, say); then codex reviews, else claude.
 const otherOf = (agent: AgentKind, model: string | undefined): AgentKind =>
   anthropicRun(agent, model) ? 'codex' : 'claude'
+// The matrix's review row over it: its first model that may review and that the row's family lets.
+const pickOf = async (
+  agent: AgentKind,
+  model: string | undefined,
+  row: TaskRow,
+  on: (a: AgentKind) => boolean,
+  signedOut: () => Promise<AgentKind[]>,
+): Promise<AgentConfig> => {
+  const models = row.models?.filter((c) => c.agent === 'claude' || c.agent === 'codex') ?? []
+  const r =
+    models.length
+    && taskPick(
+      { ...row, models },
+      {
+        bounds: spawnBounds([]),
+        on: AGENTS.filter(on),
+        out: new Set(await signedOut()),
+        author: { agent, ...(model && { model }) },
+      },
+    )
+  return r && 'pick' in r ? r.pick : { agent: otherOf(agent, model) }
+}
 
 export const tableOf = (r: ReviewRound, agent: AgentKind) =>
   [
@@ -61,7 +89,12 @@ export const tableOf = (r: ReviewRound, agent: AgentKind) =>
     ...(r.notes.trim() ? ['', r.notes.trim()] : []),
   ].join('\n')
 
-export function createReview(db: Db, sessions: Sessions, settings: Settings) {
+export function createReview(
+  db: Db,
+  sessions: Sessions,
+  settings: Settings,
+  signedOut: () => Promise<AgentKind[]>, // taskPick's out
+) {
   const raw = db.raw
   raw.run(`
     CREATE TABLE IF NOT EXISTS reviews (
@@ -146,10 +179,13 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
       throw new Error(`r${done.round} already reviewed ${sha.slice(0, 7)}: commit a change first`)
     const task = taskOf(target.id, turn)
     const ran = (db.events(target.id, 0) as SessionEvent[]).findLast((e) => e.type === 'turn_end' && !!e.model)
-    const agent = otherOf(target.agent, (ran?.type === 'turn_end' && ran.model) || target.model)
-    const model = settings
-      .effective(w.projectId)
-      .factory?.reviewers?.pool?.find((e) => e.agent === agent && !e.off)?.model // the project's reviewer model of this agent
+    const { agent, model, effort, fast } = await pickOf(
+      target.agent,
+      (ran?.type === 'turn_end' && ran.model) || target.model,
+      taskRows(settings.effective(w.projectId).tasks).review!,
+      settings.agentOn,
+      signedOut,
+    )
     // What changed since the last round, and the commit touching each open finding's file (its candidate fix, settled by
     // this round's verdict). Read first; the review is changed only past the last await, as stored then.
     const prev = prior?.rounds.findLast((r) => r.sha)
@@ -179,7 +215,15 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
     const criteria = criteriaOf(acceptanceOf(task))
     if (!db.get(target.id)) throw new Error(`session ${target.id} was removed`)
     const s = await sessions.create(
-      { workspace: w.id, agent, permission: 'bypass', plan: false, ...(model && { model }) },
+      {
+        workspace: w.id,
+        agent,
+        permission: 'bypass',
+        plan: false,
+        ...(model && { model }),
+        ...(effort && { effort }),
+        ...(fast && { fast }),
+      },
       undefined,
       { reviewOf: target.id, title: `review r${round}: ${target.title}` },
     )

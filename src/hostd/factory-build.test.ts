@@ -385,7 +385,16 @@ describe('enqueue to a PR and its end', () => {
       patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7 } },
     })
     expect(await configured()).toEqual({
-      [p.id]: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, weekUsd: 20 },
+      [p.id]: {
+        wip: 1,
+        maxTurns: 30,
+        maxUsd: 10,
+        retries: 2,
+        tasks: { code: [], review: [{ agent: 'codex' }, { agent: 'claude' }] },
+        stallTurns: 3,
+        heldDays: 7,
+        weekUsd: 20,
+      },
     })
     const v = await c.call<SettingsView>('settings.get', { project: p.id })
     expect([v.file, v.from?.['factory.wip']]).toEqual([{ factory: { wip: 9, maxUsd: 500 } }, 'local']) // shown, not applied

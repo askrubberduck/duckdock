@@ -26,6 +26,7 @@ import {
   needsHuman,
   TREE_HELD,
   factoryOf,
+  lineConfig,
   FACTORY_DEFAULTS as DEFAULTS,
   type Account,
   type AgentConfig,
@@ -156,7 +157,8 @@ export type Ctx = Deps & {
   lightView(r: ItemRow): FactoryItem // view without the verdict and a document's result (factory.counts)
   bySession(id: string): ItemRow | null
   byChat(id: string): ItemRow | null
-  builderOf(r: Pick<ItemRow, 'project' | 'kind'>, c: FactoryConfig): AgentConfig & { why?: string }
+  outsOf(c: FactoryConfig, project: ProjectId): Promise<Set<AgentKind>>
+  builderOf(r: Pick<ItemRow, 'project' | 'kind'>, c: FactoryConfig): (AgentConfig & { why?: string }) | null
   blocksOf(r: Pick<ItemRow, 'project' | 'key' | 'kind' | 'done' | 'prompt' | 'parent' | 'parent_title'>): {
     lessons: string
     instruction: string
@@ -391,7 +393,11 @@ export function createFactory(
   }
   // A project file edited since trust (an agent raising its limits) drops them, from the next pass on.
   const config = perPass((project): FactoryConfig | null =>
-    effectiveOr(project, (s) => (s.factory ? factoryOf({ ...DEFAULTS, ...s.factory }) : null), null),
+    effectiveOr(
+      project,
+      (s) => (s.factory ? factoryOf(lineConfig({ ...DEFAULTS, ...s.factory }, s.tasks)) : null),
+      null,
+    ),
   )
   const kindsOf = (project: ProjectId, c = config(project)) => kindsFrom(c)
   // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a

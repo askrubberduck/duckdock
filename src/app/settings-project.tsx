@@ -117,7 +117,8 @@ export const SUBS = {
     'factory-queue',
     'factory-merge',
     'factory-decide',
-    'factory-pool',
+    'factory-code',
+    'factory-review',
     'factory-roles',
   ],
 } as const
@@ -1241,7 +1242,7 @@ export function ProjectPage({
             off={!up}
           />
         )}
-        {sub === 'chats' && lab('tasks') && v && ready && (
+        {sub === 'chats' && (lab('tasks') || lab('factory')) && v && ready && (
           <TasksSec
             key={`tasks${onHost}`}
             call={client.call}

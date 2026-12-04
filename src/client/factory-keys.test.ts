@@ -68,10 +68,13 @@ test('a key is one entry: a row of its own, a patch at its path, its value parse
 })
 
 test("the pool is one value: the project's replaces the host's; roles list every layer's names", () => {
-  expect(poolOf(view)).toMatchObject({ from: 'default', list: [{ agent: 'codex' }, { agent: 'claude' }] })
+  expect(poolOf(view, 'review')).toMatchObject({ from: 'default', list: [{ agent: 'codex' }, { agent: 'claude' }] })
   const pool = [{ agent: 'claude' as const, model: 'opus' }]
   expect(
-    poolOf({ ...view, local: { factory: { reviewers: { pool } } }, from: { 'factory.reviewers.pool': 'local' } }).list,
+    poolOf(
+      { ...view, local: { factory: { tasks: { review: pool } } }, from: { 'factory.tasks.review': 'local' } },
+      'review',
+    ).list,
   ).toBe(pool)
   expect(rolesOf({ ...view, local: { roles: { qa: { agent: 'claude', brief: 'l' } } } }).map((r) => r.name)).toEqual([
     'pm',
@@ -106,7 +109,7 @@ test('the repo layer: not applied where its own value does not win; first unless
     false,
     false,
   ])
-  expect(poolOf({ host: { factory: { reviewers: { pool: [{ agent: 'codex' }] } } } }).under).toEqual([
+  expect(poolOf({ host: { factory: { tasks: { review: [{ agent: 'codex' }] } } } }, 'review').under).toEqual([
     { agent: 'codex' },
   ])
 })

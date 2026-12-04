@@ -161,13 +161,14 @@ test('a finding given again stays open; HEAD moved during the review voids its v
   const { a, c, w, chat, card } = await rig()
   await c.call('settings.setLocal', {
     project: chat.workspace.projectId,
-    patch: { factory: { reviewers: { pool: [{ agent: 'claude' }] } } },
-  }) // claude reviewing claude: not taken
+    patch: { tasks: { review: { models: [{ agent: 'claude' }, { agent: 'codex', model: 'gpt-r' }] } } },
+  }) // claude reviewing claude: not taken, the row's next is
   const [r1, again] = await Promise.allSettled([
     c.call<Session>('workspace.review', { id: w.id }),
     c.call('workspace.review', { id: w.id }),
   ])
   expect(r1.status === 'fulfilled' && r1.value.agent).toBe('codex')
+  expect(r1.status === 'fulfilled' && r1.value.model).toBe('gpt-r')
   expect(again.status === 'rejected' && String(again.reason)).toContain('is starting')
   const i1 = await reviewer(a.revs, 0)
   await c.call('factory.verdict', {

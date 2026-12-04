@@ -30,6 +30,7 @@ import {
   type TrackerArgs,
   type TrackerOp,
   reviewerNames,
+  lineBuilder,
   type PlaceNote,
   queueOf,
   rerank,
@@ -959,7 +960,12 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         if (!proj.git) throw new Error(`project ${proj.name} is not a git repo`)
         if (!config(proj.id))
           throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`)
-        const pick = p.agent ?? (p.model !== undefined ? (config(proj.id)!.builder?.agent ?? 'claude') : null) // the human's builder: over the kind's and the router's
+        const builderAgent = () => {
+          const b = lineBuilder(config(proj.id), settings.agentOn)
+          if (!b) throw new HostError('refused', "every model of the line's builder list is off")
+          return b.agent
+        }
+        const pick = p.agent ?? (p.model !== undefined ? builderAgent() : null) // the human's builder: over the kind's and the router's
         const key = p.key.toUpperCase(),
           before = p.before === null ? null : p.before?.toUpperCase()
         const queue = () => queueOf(store.queuedRanks(proj.id), (x) => x.created_at)
@@ -1053,7 +1059,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           ? await Promise.all(open.map(async (x) => rowOf(await read(x.key.toUpperCase()), x.key.toUpperCase())))
           : [rowOf(v, key)]
         const kind = rows.find((r) => r.kind && kinds.includes(r.kind))?.kind ?? 'code',
-          b = mods().builderOf({ project: proj.id, kind }, c),
+          b = mods().builderOf({ project: proj.id, kind }, c) ?? { agent: 'claude' as const, why: undefined },
           k = ks[kind]
         const queued = store.queuedCount(proj.id)
         // The decide model's latest answer on the key's run at the gate, each question's (null: none asked yet); shadow

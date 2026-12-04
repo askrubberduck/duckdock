@@ -10,7 +10,6 @@ import { useState } from 'react'
 import {
   configPatch,
   editableIn,
-  effortOff,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   type FacKey,
@@ -41,7 +40,7 @@ import {
 import { readFactory, useFactoryList } from '../client/factory-reads.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
 import { configOf, slotOf } from '../client/models.ts'
-import { loadModels, peekModels, usePageRead } from '../client/scope.ts'
+import { usePageRead } from '../client/scope.ts'
 import { hostProjects } from '../client/sidebar.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -51,7 +50,8 @@ import {
   type DockSettings,
   type GateConfig,
   type ProjectId,
-  type ReviewerEntry,
+  type LineModel,
+  type LineTask,
   configText,
   FACTORY_AUTO_FROM,
 } from '../protocol.ts'
@@ -128,7 +128,10 @@ export function FactoryPage({
   const s = useSave()
   const [bad, setBad] = useState('')
   const [open, setOpen] = useState('') // copy: the key row with its editors open
-  const [add, setAdd] = useState<AgentConfig>({ agent: 'claude' })
+  const [adds, setAdds] = useState<Record<LineTask, AgentConfig>>({
+    code: { agent: 'claude' },
+    review: { agent: 'claude' },
+  })
   const [role, setRole] = useState<{ name: string; brief: string; c: AgentConfig }>({
     name: '',
     brief: '',
@@ -177,10 +180,6 @@ export function FactoryPage({
       set,
       note,
     })
-  const listed = (agent: AgentKind) => (
-    loadModels(client.call, host, agent, pid || undefined),
-    peekModels(host, agent, pid || undefined)?.models ?? []
-  )
   const resume = (key: string) =>
     s.go(() =>
       client
@@ -203,13 +202,11 @@ export function FactoryPage({
           {own === undefined && <span className="ovr">{t('factorySettings.inherits')}</span>}
         </>
       )
-    if (k.kind === 'agent' || k.kind === 'gate') {
-      const patch = (c: AgentConfig | GateConfig | null) => void write(layer, configPatch(k, layer === 'app', c))
+    if (k.kind === 'gate') {
+      const patch = (c: GateConfig | null) => void write(layer, configPatch(k, layer === 'app', c))
       return (
         <>
-          {k.kind === 'gate'
-            ? gateMenu((own ?? inh) as GateConfig | false | undefined, patch, aria)
-            : menu(((own ?? inh) as AgentConfig | undefined) ?? { agent: 'claude' }, patch, aria)}
+          {gateMenu((own ?? inh) as GateConfig | false | undefined, patch, aria)}
           {own === undefined && <span className="ovr">{t('factorySettings.inherits')}</span>}
         </>
       )
@@ -276,8 +273,6 @@ export function FactoryPage({
     const fromFile = pid && !editableIn(r, edited)
     const lock = pid && !fromFile ? mergeLock(v!, k, edited) : undefined
     const stops = !lock && stopsOf(k, edited)
-    // the shown column's effort its builder model lacks: its chat would be refused
-    const off = k.path === 'builder' && effortOff(v!, !pid, listed, top === 'app')
     const val = (x: unknown) => valueText(k, x, v!.host.typesafe?.model)
     // a project's tab reads as text; a row's Change opens its editors
     const text = copy && open !== rowId(k)
@@ -306,7 +301,6 @@ export function FactoryPage({
               <span className="d">{t(`factorySettings.key.${k.label}`, k.vars)}</span>
             </>
           )}
-          {off && <span className="st out">{t('factorySettings.effortOff', { effort: off })}</span>}
         </td>
         <td>
           {text && plain(k.scope === 'project' ? undefined : (r[top] ?? top_))}
@@ -425,12 +419,8 @@ export function FactoryPage({
     </thead>
   )
 
-  // The reviewer pool: one list per layer; a change writes the whole list to the edited layer. The repo layer's list is
-  // its own, else the one under it, applied or not (held, or a file's or local one over it).
-  const pool = v && poolOf(v)
-  const poolFrom: From = pool?.from ?? 'default'
-  const xs = pool && (edited === 'repo' ? pool.under : pool.list)
-  const setPool = (xs: ReviewerEntry[]) => void write(edited, poolPatch(xs))
+  // The line's own models of a task: one list per layer; a change writes the whole list to the edited layer. The repo
+  // layer's list is its own, else the one under it, applied or not (held, or a file's or local one over it).
   const resumeBtn = (key: string) => (
     <button
       type="button"
@@ -440,13 +430,15 @@ export function FactoryPage({
       {t('factory.providerResume')}
     </button>
   )
-  const poolRow = (e: ReviewerEntry, i: number, xs: ReviewerEntry[]) => {
+  const poolRow = (k: LineTask, e: LineModel, i: number, xs: LineModel[]) => {
+    const setPool = (l: LineModel[]) => void write(edited, poolPatch(k, l))
     const outs = providers.filter((p) => p.agent === e.agent)
     // its key leaves the effort out: a cycle keeps the row (and its focus)
     return (
       <tr
-        key={`${i}:${e.agent}:${e.model ?? ''}`}
+        key={`${k}:${i}:${e.agent}:${e.model ?? ''}`}
         data-entry={configText(e)}
+        data-task={k}
       >
         <td className="mono">{i + 1}</td>
         <td>
@@ -483,7 +475,15 @@ export function FactoryPage({
             <span className="st ok">{t('factorySettings.pool.ok')}</span>
           )}
         </td>
-        <td className="dim small">{t(i ? 'factorySettings.pool.next' : 'factorySettings.pool.first')}</td>
+        <td className="dim small">
+          {t(
+            i
+              ? 'factorySettings.pool.next'
+              : k === 'code'
+                ? 'factorySettings.pool.firstCode'
+                : 'factorySettings.pool.first',
+          )}
+        </td>
         <td className="pool-acts">
           <IconButton
             icon="arrowUp"
@@ -504,6 +504,127 @@ export function FactoryPage({
           />
         </td>
       </tr>
+    )
+  }
+
+  const poolSec = (k: LineTask) => {
+    const pool = poolOf(v!, k, edited === 'local' ? 'project' : edited)
+    const xs =
+      edited === 'local'
+        ? pool.list
+        : edited === 'app'
+          ? (pool.app ?? pool.def)
+          : edited === 'host'
+            ? (pool.host ?? pool.app ?? pool.def)
+            : pool.under
+    return (
+      <Sec
+        key={k}
+        id={`factory-${k}`}
+        title={t(`factorySettings.group.${k}`)}
+        note={t(`factorySettings.groupHint.${k}`)}
+        head={
+          <>
+            <span className="grow" />
+            {pool.from === 'default' && pool.row ? <span className="dim">{t('task.title')}</span> : chip(pool.from)}
+            {(edited === 'app' || edited === 'host') && pool[edited] && (
+              <button
+                type="button"
+                className="sm"
+                onClick={() => void write(edited, poolPatch(k, null))}
+              >
+                {t('task.reset')}
+              </button>
+            )}
+            {edited === 'repo' && pool.repo && (
+              <>
+                {notApplied(pool.repo, pool.from) && <span className="ovr">{t('factorySettings.notApplied')}</span>}
+                <button
+                  type="button"
+                  className="ghost sm"
+                  title={t('factorySettings.clearRepo')}
+                  aria-label={t('factorySettings.clearRepo')}
+                  onClick={() => void write('repo', poolPatch(k, null))}
+                >
+                  ↺
+                </button>
+              </>
+            )}
+            {pid && pool.from === 'local' && (
+              <button
+                type="button"
+                className="sm"
+                title={t('factorySettings.resetTip')}
+                onClick={() => void write('local', poolPatch(k, null))}
+              >
+                {t('factorySettings.reset')}
+              </button>
+            )}
+          </>
+        }
+      >
+        {pid && edited === 'local' && pool.from === 'local' && (
+          <small className="dim">
+            {t('factorySettings.pool.hostList', {
+              list: pool.under.map(configText).join(', '),
+            })}
+          </small>
+        )}
+        <table className="fac-table pool">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>{t('factorySettings.pool.agent')}</th>
+              <th>{t('factorySettings.pool.on')}</th>
+              <th>{t('factorySettings.pool.now')}</th>
+              <th />
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {!xs.length && (
+              <tr>
+                <td />
+                <td
+                  className="dim"
+                  colSpan={5}
+                >
+                  {t('spawn.agentsAll')}
+                </td>
+              </tr>
+            )}
+            {xs.map((e, i) => poolRow(k, e, i, xs))}
+            {providers
+              .filter((p) => k === 'review' && !xs.some((e) => e.agent === p.agent))
+              .map((p) => (
+                <tr
+                  key={p.key}
+                  data-provider={p.key}
+                >
+                  <td />
+                  <td
+                    className="mono"
+                    colSpan={3}
+                  >
+                    {providerOut(p).text} {resumeBtn(p.key)}
+                  </td>
+                  <td />
+                  <td />
+                </tr>
+              ))}
+          </tbody>
+        </table>
+        <div className="row-actions">
+          {menu(adds[k], (c) => setAdds((x) => ({ ...x, [k]: c })), t(`factorySettings.group.${k}`))}
+          <button
+            type="button"
+            className="sm"
+            onClick={() => void write(edited, poolPatch(k, [...xs, adds[k]]))}
+          >
+            {t(`factorySettings.pool.add.${k}`)}
+          </button>
+        </div>
+      </Sec>
     )
   }
 
@@ -653,94 +774,7 @@ export function FactoryPage({
             </table>
           </Sec>
         ))}
-      {v && pool && xs && (
-        <Sec
-          id="factory-pool"
-          title={t('factorySettings.group.pool')}
-          note={t('factorySettings.groupHint.pool')}
-          head={
-            <>
-              <span className="grow" />
-              {chip(poolFrom)}
-              {edited === 'repo' && pool.repo && (
-                <>
-                  {notApplied(pool.repo, pool.from) && <span className="ovr">{t('factorySettings.notApplied')}</span>}
-                  <button
-                    type="button"
-                    className="ghost sm"
-                    title={t('factorySettings.clearRepo')}
-                    aria-label={t('factorySettings.clearRepo')}
-                    onClick={() => void write('repo', poolPatch(null))}
-                  >
-                    ↺
-                  </button>
-                </>
-              )}
-              {pid && pool.from === 'local' && (
-                <button
-                  type="button"
-                  className="sm"
-                  title={t('factorySettings.resetTip')}
-                  onClick={() => void write('local', poolPatch(null))}
-                >
-                  {t('factorySettings.reset')}
-                </button>
-              )}
-            </>
-          }
-        >
-          {pid && edited === 'local' && pool.from === 'local' && (
-            <small className="dim">
-              {t('factorySettings.pool.hostList', {
-                list: pool.under.map(configText).join(', '),
-              })}
-            </small>
-          )}
-          <table className="fac-table pool">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>{t('factorySettings.pool.agent')}</th>
-                <th>{t('factorySettings.pool.on')}</th>
-                <th>{t('factorySettings.pool.now')}</th>
-                <th />
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {xs.map((e, i) => poolRow(e, i, xs))}
-              {providers
-                .filter((p) => !xs.some((e) => e.agent === p.agent))
-                .map((p) => (
-                  <tr
-                    key={p.key}
-                    data-provider={p.key}
-                  >
-                    <td />
-                    <td
-                      className="mono"
-                      colSpan={3}
-                    >
-                      {providerOut(p).text} {resumeBtn(p.key)}
-                    </td>
-                    <td />
-                    <td />
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-          <div className="row-actions">
-            {menu(add, setAdd, t('factorySettings.pool.model'))}
-            <button
-              type="button"
-              className="sm"
-              onClick={() => setPool([...xs, add])}
-            >
-              {t('factorySettings.pool.add')}
-            </button>
-          </div>
-        </Sec>
-      )}
+      {v && (['code', 'review'] as const).map(poolSec)}
       {v && auto && rules && (
         <Sec
           id="factory-auto"

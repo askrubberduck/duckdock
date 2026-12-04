@@ -39,8 +39,8 @@ test('strict: the first issue, as <at> must be <what>', () => {
   expect(strict({ factory: { decide: { admitN: 51 } } })).toThrow(
     'host.factory.decide.admitN must be a whole number from 1 to 50',
   )
-  expect(strict({ factory: { builder: { agent: 'gpt' } } })).toThrow(
-    'host.factory.builder.agent must be claude, codex, opencode, antigravity',
+  expect(strict({ factory: { kinds: { code: { builder: { agent: 'gpt' } } } } })).toThrow(
+    'host.factory.kinds.code.builder.agent must be claude, codex, opencode, antigravity',
   )
   expect(strict({ roles: { Pm: { agent: 'claude', brief: 'b' } } })).toThrow(
     `host.roles.Pm: a role is named in lower case letters, digits and -, not "human"`,
@@ -48,8 +48,8 @@ test('strict: the first issue, as <at> must be <what>', () => {
   expect(strict({ factory: { kinds: { code: { done: 'document' } } } })).toThrow(
     `host.factory.kinds.code.done must be "commits" (a built-in kind's)`,
   )
-  expect(strict({ factory: { reviewers: { pool: [{ agent: 'x' }] } } })).toThrow(
-    'host.factory.reviewers.pool[0].agent must be claude, codex, opencode, antigravity',
+  expect(strict({ factory: { tasks: { review: [{ agent: 'x' }] } } })).toThrow(
+    'host.factory.tasks.review[0].agent must be claude, codex, opencode, antigravity',
   )
   expect(strict({ factory: { reviewer: false } })).toThrow('unknown setting host.factory.reviewer') // DD-104: the pool's
   // boundaries: [factory] proposals is a count; retentionDays whole days from 30, or off

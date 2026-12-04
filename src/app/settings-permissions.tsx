@@ -386,7 +386,7 @@ export function PermissionsPage({
           base={!!app}
         />
       )}
-      {hs && !app && lab('tasks') && (
+      {hs && !app && (lab('tasks') || lab('factory')) && (
         <TasksSec
           call={client.call}
           host={h.name}

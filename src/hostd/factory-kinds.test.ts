@@ -631,7 +631,7 @@ describe('the route', () => {
     const models: (string | null)[] = []
     const l = await line(
       'held',
-      { wip: 9, builder: { agent: 'claude', model: 'sonnet-p' }, route: { auto: true } },
+      { wip: 9, tasks: { code: [{ agent: 'claude', model: 'sonnet-p' }] }, route: { auto: true } },
       undefined,
       (f): AdapterFactory =>
         async (o) => (models.push(o.model ?? null), f(o)),
@@ -694,7 +694,7 @@ describe('the route', () => {
     const models: (string | null)[] = []
     const l = await line(
       'held',
-      { builder: { agent: 'claude', model: 'opus-h' } },
+      { tasks: { code: [{ agent: 'claude', model: 'opus-h' }] } },
       undefined,
       (f): AdapterFactory =>
         async (o) => (models.push(o.model ?? null), f(o)),
@@ -710,7 +710,7 @@ describe('the route', () => {
     expect(models).toEqual(['opus-h'])
     await l.c.call('settings.setLocal', {
       project: l.p.id,
-      patch: { factory: { builder: { agent: 'claude', model: 'sonnet-h' } } },
+      patch: { factory: { tasks: { code: [{ agent: 'claude', model: 'sonnet-h' }] } } },
     })
     await until(() => l.a.sends[1] ?? null, 10_000, 'the retry')
     await l.c.call('session.remove', { session: (await l.item('ENG-1')).session })
@@ -745,7 +745,7 @@ describe('the route', () => {
   }, 30_000)
 
   test('12: a builder agent turned off on the host parks its item with the reason; turned on and resolved, it starts', async () => {
-    const l = await line('held')
+    const l = await line('held', { tasks: { code: [{ agent: 'claude' }] } })
     await l.c.call('settings.setHost', { patch: { agents: { claude: { off: true } } } })
     await l.enqueue('ENG-1', 'x', { title: 'fix it' })
     const parked = await l.reach('ENG-1', 'waiting-human')
@@ -781,7 +781,7 @@ describe('the route', () => {
     const models: (string | null)[] = []
     const l = await line(
       'held',
-      { builder: { agent: 'claude', model: 'opus' } },
+      { tasks: { code: [{ agent: 'claude', model: 'opus' }] } },
       undefined,
       (f): AdapterFactory =>
         async (o) => (models.push(o.model ?? null), f(o)),

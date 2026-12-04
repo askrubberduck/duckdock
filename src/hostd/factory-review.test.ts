@@ -250,10 +250,10 @@ describe("a reviewer's verdict", () => {
   test('DD-104: a pool with every entry off goes to the human: no reviewer would ever come', async () => {
     const { c, p, reach, enqueue } = await line('commit', {
       ...seats(1),
-      reviewers: { pool: [{ agent: 'codex', off: true }] },
+      tasks: { review: [{ agent: 'codex', off: true }] },
     })
     await enqueue('ENG-7', BODY)
-    expect((await reach('ENG-7', 'waiting-human')).reason).toBe('every [factory.reviewers] pool entry is off')
+    expect((await reach('ENG-7', 'waiting-human')).reason).toBe("every model of the line's reviewer list is off")
     await expect(c.call('factory.resolve', { project: p.id, key: 'ENG-7', to: 'rework' })).rejects.toThrow(
       'not parked on a failed review',
     ) // a rework is a failed review's only
@@ -265,8 +265,7 @@ describe("a reviewer's verdict", () => {
       'commit',
       {
         ...ON,
-        builder: { agent: 'claude', effort: 'low', fast: true },
-        reviewers: { pool: [{ agent: 'codex', effort: 'high' }] },
+        tasks: { code: [{ agent: 'claude', effort: 'low', fast: true }], review: [{ agent: 'codex', effort: 'high' }] },
       },
       undefined,
       (f) => async (o) => (
@@ -281,11 +280,58 @@ describe("a reviewer's verdict", () => {
     expect((await c.call<Session[]>('session.list')).map((s) => s.effort)).toEqual(['low', 'high'])
   })
 
+  test("the line runs the matrix's code and review rows, the Labs' tasks off too; its own list goes over a row", async () => {
+    const starts: string[] = []
+    const l = await line(
+      'commit',
+      { ...ON, wip: 1 },
+      undefined,
+      (f) => async (o) => (
+        starts.push(`${o.mcp?.env.DUCKDOCK_MCP_REVIEWER ? 'reviewer' : 'builder'} ${o.model}`),
+        f(o)
+      ),
+    )
+    await l.c.call('settings.labs', { board: true, artifacts: true, tasks: false })
+    const set = (patch: object) => l.c.call('settings.setLocal', { project: l.p.id, patch })
+    await set({
+      tasks: {
+        code: { models: [{ agent: 'claude', model: 'c-row' }] },
+        review: { models: [{ agent: 'codex', model: 'r-row' }] },
+      },
+    })
+    await l.enqueue('ENG-1', BODY)
+    await reviewing(l.item, 'ENG-1')
+    await reviewer(l.a.revs)
+    expect(starts).toEqual(['builder c-row', 'reviewer r-row'])
+    await l.c.call('factory.stop', { project: l.p.id, key: 'ENG-1' })
+    await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'dropped' })
+    await set({
+      factory: {
+        tasks: {
+          code: [
+            { agent: 'codex', off: true },
+            { agent: 'claude', model: 'c-own' },
+          ],
+          review: [{ agent: 'codex', model: 'r-own' }],
+        },
+      },
+    })
+    await l.enqueue('ENG-2', BODY)
+    await reviewing(l.item, 'ENG-2')
+    await reviewer(l.a.revs, 1)
+    expect(starts.slice(2)).toEqual(['builder c-own', 'reviewer r-own'])
+    await l.c.call('factory.stop', { project: l.p.id, key: 'ENG-2' })
+    await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-2', to: 'dropped' })
+    await set({ factory: { tasks: { code: [{ agent: 'claude', off: true }] } } })
+    await l.enqueue('ENG-3', BODY)
+    expect((await l.reach('ENG-3', 'waiting-human')).reason).toBe("every model of the line's builder list is off")
+  }, 30_000)
+
   test('a replacement builder chat (the last one failed) starts with its effort', async () => {
     const starts: (string | undefined)[] = []
     const l = await line(
       'held',
-      { builder: { agent: 'claude', effort: 'low' } },
+      { tasks: { code: [{ agent: 'claude', effort: 'low' }] } },
       undefined,
       (f) => async (o) => (starts.push(o.effort), f(o)),
     )

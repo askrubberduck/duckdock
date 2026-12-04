@@ -265,7 +265,8 @@ const TERMS: Record<PageK, () => string[]> = {
     t('factorySettings.group.merge'),
     t('factorySettings.key.protected'),
     t('factorySettings.key.intake.status'),
-    t('factorySettings.group.pool'),
+    t('factorySettings.group.code'),
+    t('factorySettings.group.review'),
     t('factorySettings.group.roles'),
   ],
 }
@@ -1002,7 +1003,7 @@ export function Settings({
                 setup={(a) => go({ k: 'agents' }, host, a)}
               />
             )}
-            {page.k === 'models' && h && layer && !isRemote && lab('tasks') && (
+            {page.k === 'models' && h && layer && !isRemote && (lab('tasks') || lab('factory')) && (
               <TasksSec
                 call={(...x) => client.call(...x)}
                 host={host}

@@ -3,7 +3,6 @@ import { t, type MsgKey } from '../i18n/index.ts'
 // from settings.get (SettingsView.host, local, file, from); nothing here merges the layers again.
 import {
   type AgentConfig,
-  type AgentKind,
   FACTORY_CLASS,
   FACTORY_AUTO_FROM,
   FACTORY_CLASSES,
@@ -11,25 +10,27 @@ import {
   FACTORY_KINDS,
   FACTORY_PROTECTED,
   FACTORY_PROTECTED_CLASS,
-  FACTORY_REVIEWERS,
   FACTORY_WATCH,
   type GateConfig,
   type HostSettings,
-  type ModelInfo,
   type ProjectId,
   type ProjectSettings,
-  type ReviewerEntry,
+  type LineModel,
+  type LineTask,
+  lineModels,
+  type FactorySettings,
   type SettingsLayer,
   type SettingsView,
 } from '../protocol.ts'
-import { configLabel, effortLost } from './models.ts'
+import { configLabel } from './models.ts'
+import { tasksUnder } from './tasks.ts'
 import type { Client } from './types.ts'
 
 type Tail<K> = K extends `factorySettings.key.${infer L}` ? L : never
 export type FacGroup = 'line' | 'classes' | 'queue' | 'merge' | 'decide' | 'watch'
-// agent: an AgentConfig (ModelMenu, the TUI's model picker); gate: a GateConfig, false off;
+// gate: a GateConfig, false off;
 // list: strings, one text (listText).
-type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text' | 'list' | 'agent' | 'gate'
+type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text' | 'list' | 'gate'
 export interface FacKey {
   path: string // under [factory], dotted
   group: FacGroup
@@ -61,7 +62,6 @@ export const FACTORY_KEYS: FacKey[] = [
   { path: 'heldDays', group: 'line', kind: 'int', min: 0, def: FACTORY_DEFAULTS.heldDays, label: 'heldDays' },
   { path: 'weekUsd', group: 'line', kind: 'usd', min: 0, off: true, def: FACTORY_DEFAULTS.weekUsd, label: 'weekUsd' },
   { path: 'tracker', group: 'line', kind: 'bool', def: true, label: 'tracker' },
-  { path: 'builder', group: 'line', kind: 'agent', def: { agent: 'claude' }, label: 'builder' },
   { path: 'class', group: 'classes', kind: 'pick', picks: CLASS_NAMES, def: FACTORY_CLASS, label: 'class' },
   {
     path: 'protectedClass',
@@ -263,27 +263,15 @@ export const repoFirst = (local: Pick<ProjectSettings, (typeof FACTORY_SETTINGS)
 const def = (k: FacKey) => (k.path === 'on' ? false : k.def)
 // The top column's shown value: app's, its own, else the default; the host's, its own, else the app's.
 export const shownIn = (r: FacRow, k: FacKey, app: boolean) => (app ? undefined : r.host) ?? r.app ?? def(k)
-// An agent or gate key's config in a layer (the host's column, app: the app's; else the project's effective one); null:
-// none (off).
-const configIn = (v: View, k: FacKey, onHost: boolean, app = false) => {
-  const r = rowOf(v, k)
-  return asConfig(onHost ? shownIn(r, k, app) : r.eff)
-}
 // A row value as an agent or gate config; null: none (off).
 export const asConfig = (x: unknown) => (x && typeof x === 'object' ? (x as AgentConfig) : null)
 // An agent or gate key set in a layer, whole (settings.ts merge: a config replaces); null unsets it there. A gate's
 // off: null in the bottom layer (app: nothing under it), else false, so a lower layer's gate stays off (↺ writes null itself).
 export const configPatch = (k: FacKey, bottom: boolean, c: AgentConfig | GateConfig | null) =>
   patchAt(k.path, c ?? (k.kind === 'gate' && !bottom ? false : null))
-// The layer's builder effort its model, listed by models, lacks; '' none. models is asked only with an effort set.
-export function effortOff(v: View, onHost: boolean, models: (agent: AgentKind) => ModelInfo[], app = false) {
-  const c = configIn(v, BUILDER_KEY, onHost, app)
-  return c?.effort && effortLost(models(c.agent), c.model ?? '', c.effort) ? c.effort : ''
-}
-const BUILDER_KEY = FACTORY_KEYS.find((k) => k.path === 'builder')!
 // A row's value as words: a config's (configLabel), else shown's.
 export const valueText = (k: FacKey, x: unknown, typesafe?: string) =>
-  k.kind === 'agent' || k.kind === 'gate' ? configLabel(x as AgentConfig | false | undefined, typesafe) : shown(x)
+  k.kind === 'gate' ? configLabel(x as AgentConfig | false | undefined, typesafe) : shown(x)
 
 // A typed value from what the human typed; undefined: not a value for this key. Empty is undefined too: reset clears.
 export function valueOf(k: FacKey, s: string): unknown {
@@ -332,21 +320,41 @@ export function valueWarn(
   return names.length ? ['factorySettings.noScript', { names: names.join(', ') }] : undefined
 }
 
-// The reviewer pool: one value per layer, a later one replaces an earlier one's whole. under: the list under the
-// project's file and local layers (the repo's own, else the host's, the app's, the default), applied or not.
-export function poolOf(v: Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' | 'file' | 'from'>) {
-  const app = v.app?.factory?.reviewers?.pool,
-    host = v.host.factory?.reviewers?.pool,
-    repo = v.repo?.factory?.reviewers?.pool,
-    file = v.file?.factory?.reviewers?.pool,
-    local = v.local?.factory?.reviewers?.pool
-  const from: From = v.from?.['factory.reviewers.pool'] ?? 'default'
-  const list: ReviewerEntry[] =
-    (from === 'default' ? undefined : { app, host, repo, file, local }[from]) ?? FACTORY_REVIEWERS
-  const under = repo ?? host ?? app ?? FACTORY_REVIEWERS
-  return { app, host, repo, file, local, list, from, under }
+// The line's own models of a task (FactorySettings.tasks): one list per layer, a later one replaces an earlier one's
+// whole; none set: the matrix row's (lineModels). under: the list under the project's file and local layers (the repo's
+// own, else the host's, the app's, the row's), applied or not. layer: the one edited, whose row and the ones under it
+// count (project: the effective row). row: whether a row has models.
+export function poolOf(
+  v: Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' | 'file' | 'from'> & {
+    effective?: Pick<SettingsView['effective'], 'tasks'>
+  },
+  k: LineTask,
+  layer: 'app' | 'host' | 'repo' | 'project' = 'project',
+) {
+  const of = (f: FactorySettings | undefined) => (f?.tasks?.[k]?.length ? f.tasks[k] : undefined)
+  const app = of(v.app?.factory),
+    host = of(v.host.factory),
+    repo = of(v.repo?.factory),
+    file = of(v.file?.factory),
+    local = of(v.local?.factory)
+  const tasks =
+    layer === 'project'
+      ? v.effective?.tasks
+      : tasksUnder([
+          v.app?.tasks,
+          layer === 'app' ? undefined : v.host.tasks,
+          layer === 'repo' ? v.repo?.tasks : undefined,
+        ])
+  const row = !!tasks?.[k]?.models?.length,
+    def = lineModels({ tasks }, k)
+  const from: From = v.from?.[`factory.tasks.${k}`] ?? 'default'
+  const list: LineModel[] = (from === 'default' ? undefined : { app, host, repo, file, local }[from]) ?? def
+  const under = repo ?? host ?? app ?? def
+  return { app, host, repo, file, local, list, from, under, def, row }
 }
-export const poolPatch = (list: ReviewerEntry[] | null) => ({ factory: { reviewers: { pool: list } } })
+export const poolPatch = (k: LineTask, list: LineModel[] | null) => ({
+  factory: { tasks: { [k]: list?.length ? list : null } },
+})
 // The auto-pass rules ([[factory.auto]]): one list per layer, as the pool's; none by default (every proposal waits).
 export type AutoRule = NonNullable<NonNullable<HostSettings['factory']>['auto']>[number]
 export function autoOf(v: Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' | 'file' | 'from'>) {

@@ -643,7 +643,7 @@ test('layers: each value from its highest layer, and from names that layer; a re
   {
     // layersFrom: the layer of each effective factory and roles value; the host wip is no project's
     const host = checkHost({
-      factory: { maxUsd: 3, wip: 4, reviewers: { pool: [{ agent: 'codex' }] } },
+      factory: { maxUsd: 3, wip: 4, tasks: { review: [{ agent: 'codex' }] } },
       roles: { pm: { agent: 'claude', brief: 'h' } },
     })
     expect(
@@ -654,8 +654,8 @@ test('layers: each value from its highest layer, and from names that layer; a re
       ),
     ).toEqual({
       'factory.maxUsd': 'file',
-      'factory.reviewers': 'host',
-      'factory.reviewers.pool': 'host',
+      'factory.tasks': 'host',
+      'factory.tasks.review': 'host',
       'factory.retries': 'local',
       'roles.pm': 'local',
       'roles.pm.agent': 'local',
@@ -809,13 +809,18 @@ test("typesafe: the host's model and url checked; watch.model and decide.model t
 })
 
 test("an agent config replaces whole across layers and in a patch: a project's agent never runs on the host's model or effort", () => {
-  const host = checkHost({ factory: { builder: { agent: 'claude', model: 'opus', effort: 'high', fast: true } } })
+  const host = checkHost({
+    factory: { kinds: { code: { builder: { agent: 'claude', model: 'opus', effort: 'high', fast: true } } } },
+  })
   const project = checkProject(
-    { factory: { builder: { agent: 'codex' }, decide: { model: { agent: 'typesafe' } } } },
+    { factory: { kinds: { code: { builder: { agent: 'codex' } } }, decide: { model: { agent: 'typesafe' } } } },
     'local',
   )
-  expect(effective(host, null, project).factory?.builder).toEqual({ agent: 'codex' })
-  expect(merge(host, { factory: { builder: { agent: 'claude', model: 'sonnet' } } }).factory?.builder).toEqual({
+  expect(effective(host, null, project).factory?.kinds?.code?.builder).toEqual({ agent: 'codex' })
+  expect(
+    merge(host, { factory: { kinds: { code: { builder: { agent: 'claude', model: 'sonnet' } } } } }).factory?.kinds
+      ?.code?.builder,
+  ).toEqual({
     agent: 'claude',
     model: 'sonnet',
   })

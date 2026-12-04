@@ -27,6 +27,7 @@ import {
   type SessionEvent,
   type ViewState,
   reviewerOrder,
+  lineBuilder,
   type Account,
   type SessionId,
   type ProjectId,
@@ -205,8 +206,12 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       (s): s is Session => !!s && midTurn(s.status),
     )
   // A new builder chat's: the kind's own agent or model; else, with route.auto, the router's best for the kind (why: its
-  // log note); else the project's.
-  const builderOf = (r: Pick<ItemRow, 'project' | 'kind'>, c: FactoryConfig): AgentConfig & { why?: string } => {
+  // log note); else the line's code models (lineBuilder).
+  const builderOf = (
+    r: Pick<ItemRow, 'project' | 'kind'>,
+    c: FactoryConfig,
+    out?: ReadonlySet<AgentKind>,
+  ): (AgentConfig & { why?: string }) | null => {
     const k = kindsOf(r.project, c)[r.kind]
     if (k?.builder) return k.builder
     const b = c.route?.auto
@@ -220,7 +225,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         ...(b.model && { model: b.model }),
         why: `model by route: ${b.agent} ${b.model ?? 'default'} (${b.k}/${b.n}, ${Math.round(b.lo * 100)}–${Math.round(b.hi * 100)}%)`,
       }
-    return c.builder ?? { agent: 'claude' }
+    return lineBuilder(c, (a) => !off(a), out)
   }
   // One model in one form: the latest form a builder that asked for it so (agent and model) reported, else as asked.
   const reportedOf = (project: ProjectId, agent: string, asked: string | null) =>
@@ -397,23 +402,31 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // gone) is made as the first was, its model as resolved (the chat's, else the agent CLI's default), its effort the
   // last chat's and its fast too (was; ponytail: a chat gone from the db takes none, a builder_effort column if that
   // matters).
-  const builderAgentOf = (r: ItemRow, c: FactoryConfig, was?: Pick<Session, 'effort' | 'fast'> | null) =>
+  const builderAgentOf = (r: ItemRow, c: FactoryConfig, out?: ReadonlySet<AgentKind>) =>
     r.builder_agent
       ? {
           agent: r.builder_agent,
           ...(r.builder_model && { model: r.builder_model }),
-          effort: was?.effort,
-          fast: was?.fast,
+          effort: undefined, // its last chat's (start)
+          fast: undefined,
           why: undefined,
         }
       : r.pick_agent
-        ? { agent: r.pick_agent, ...(r.pick_model && { model: r.pick_model }), effort: undefined, why: undefined }
-        : builderOf(r, c)
+        ? {
+            agent: r.pick_agent,
+            ...(r.pick_model && { model: r.pick_model }),
+            effort: undefined,
+            fast: undefined,
+            why: undefined,
+          }
+        : builderOf(r, c, out)
   const start = (r: ItemRow) =>
     serial(r, async () => {
       const c = config(r.project)
       if (!c || halted(r.project)) return
-      const a = builderAgentOf(r, c).agent
+      const b = builderAgentOf(r, c, await outsOf(c, r.project))
+      if (!b) return park(r, because('builderOff', {}))
+      const a = b.agent
       if (off(a)) return park(r, because('agentOff', { agent: a })) // the human turns it on, then resolves the item
       if (await outFor(a, r.project)) return // its provider out: it starts once back
       if (r.state === 'queued') {
@@ -449,7 +462,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         if (!on()) return
       }
       if (!r.session) {
-        const b = builderAgentOf(r, c, was)
+        const { effort, fast } = r.builder_agent ? (was ?? {}) : b
         const s = await sessions.create(
           {
             workspace: r.workspace!,
@@ -457,8 +470,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             permission: 'bypass',
             plan: false,
             ...(b.model && { model: b.model }),
-            ...(b.effort && { effort: b.effort }),
-            ...(b.fast && { fast: true }),
+            ...(effort && { effort }),
+            ...(fast && { fast: true }),
           },
           undefined,
           { factory: true, title: label ? `${r.key} ${label}` : r.key },
@@ -662,10 +675,13 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const hit = out.split('\0').filter((f) => f && globs.some((g) => new Bun.Glob(g).match(f)))
     return hit.length ? because('protected', { paths: hit.join(', ') }) : null
   }
-  // The pool entry the item's current seat takes, its builder's family last; null: every entry not off is out.
+  // The review entry the item's current seat takes, its builder's family last; null: every entry not off is out.
   // fallback: the out agent it stands in for (fallbackOf).
   const seat = async (r: ItemRow, c: FactoryConfig) => {
-    const order = reviewerOrder(c, chat(r)?.agent ?? r.builder_agent ?? c.builder?.agent ?? 'claude')
+    const order = reviewerOrder(
+      c,
+      chat(r)?.agent ?? r.builder_agent ?? lineBuilder(c, (a) => !off(a))?.agent ?? 'claude',
+    )
     const out = await Promise.all(order.map(async (e) => off(e.agent) || !!(await outFor(e.agent, r.project)))),
       e = seatOf(order, r.seat, out)
     return e && { ...e, fallback: fallbackOf(order, r.seat, out, e) }
@@ -891,6 +907,18 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const a = await accountOf(agent, project, id)
     if (cx.down) throw new Error('hostd stopping')
     return store.providersOut().find((x) => covers(x, agent, a.id)) ?? null
+  }
+  // The agents of the line's builder list that are out for a new chat.
+  const outsOf = async (c: FactoryConfig, project: ProjectId) => {
+    const out = new Set<AgentKind>()
+    for (const a of new Set(c.tasks?.code?.map((e) => e.agent))) if (await outFor(a, project)) out.add(a)
+    return out
+  }
+  // Whether the builder the item would start on is (maybe) out: start asks again for sure.
+  const waitsOut = (r: ItemRow, c: FactoryConfig) => {
+    const out = new Set(c.tasks?.code?.map((e) => e.agent).filter((a) => outNow(a, r.project)))
+    const b = builderAgentOf(r, c, out)
+    return !!b && outNow(b.agent, r.project)
   }
   // As outFor for a new chat, at once: out, or maybe (its account not known yet: looked up for the next tick).
   const looking = new Set<string>()
@@ -1235,7 +1263,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         && !(r.wait_until! > Date.now())
         && !!c
         && !serialHolds(c.merge?.serial, isDoc(r), inPr(r.project))
-        && !(outs && outNow(builderAgentOf(r, c).agent, r.project))
+        && !(outs && waitsOut(r, c))
       )
     }
   }
@@ -1486,6 +1514,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     serial,
     serving: (r: Pick<ItemRow, 'project' | 'key'>) => busy.has(`${r.project}\n${r.key}`),
     accountOf,
+    outsOf,
     dropDir,
     again,
     roundOf,
