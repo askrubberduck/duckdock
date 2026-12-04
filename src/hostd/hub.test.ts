@@ -19,6 +19,7 @@ import {
   originKey,
   type Post,
   type Project,
+  type Result,
   type Session,
   TRACKER_SECRETS,
   type Workspace,
@@ -725,7 +726,7 @@ test('a host that joins its hub while its own intake poll reads a ticket takes n
     // The hub's own placing kept out (no intake keys): only the member's poll could take a ticket.
     const hub = await hubOf({ m1: m }, 'hub', new Database(':memory:'), {
       call: (real) => (h, method, p) =>
-        method === 'factory.intake' ? Promise.resolve({ keys: [] }) : real(h, method, p),
+        method === 'factory.intake' ? Promise.resolve({ keys: [] } as Result<typeof method>) : real(h, method, p),
     })
     await hub.tick() // joined
     read.resolve()

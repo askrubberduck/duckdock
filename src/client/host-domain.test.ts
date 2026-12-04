@@ -111,7 +111,7 @@ test('a status refresh and a failed read keep the known status, FAILS failures d
     fail = (_: Error) => {}
   const call = ((_h: string, _m: string, p: unknown) => (
     asked.push(p),
-    new Promise((r, j) => ((answer = r), (fail = j)))
+    new Promise((r, j) => ((answer = r as (_: unknown) => void), (fail = j)))
   )) as typeof c.call
   void loadStatus(call, 'box')
   expect(peekStatus('box')).toBeUndefined()
