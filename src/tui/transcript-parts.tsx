@@ -1,0 +1,292 @@
+// The transcript's shared parts: the gutter, a message's head (From), a running command's age, end and live output
+// (RunAge, RunEndText, Live, LiveBlocks), the step marks and kinds. Entry (transcript.tsx) and the events use them.
+
+import { MouseButton } from '@opentui/core'
+import { type ReactNode } from 'react'
+
+import { fromOf } from '../client/board.ts'
+import { useElapsed } from '../client/clock.ts'
+import { fmtTime, stepLook } from '../client/look.ts'
+import { liveLines, runEnd, type StepKind } from '../client/steps.ts'
+import { type liveBlocks, state } from '../client/store.ts'
+import { rowKey, type OpenKey } from '../client/transcript.ts'
+import { t, tn } from '../i18n/index.ts'
+import { type SessionEvent, type SessionId, type UserOrigin } from '../protocol.ts'
+import { cut, spinFrame } from './keys.ts'
+import { TicketText } from './transcript-text.tsx'
+import { C, Click } from './views.tsx'
+
+export const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: number; children: ReactNode }) => (
+  <box
+    flexDirection="row"
+    flexShrink={0}
+    marginTop={top}
+  >
+    <text
+      fg={fg}
+      width={g.length}
+      flexShrink={0}
+    >
+      {g}
+    </text>
+    <box
+      flexGrow={1}
+      flexShrink={1}
+    >
+      {children}
+    </box>
+  </box>
+)
+// A message hostd sent the chat (fromOf). Asking for work: ┃ in its source's colour down its head and its text, 3 rows
+// until open; else one row, a tool's. Open (a click): the text the agent got, frame and all. A click on the sender
+// chat opens it (go).
+const FOLD = 3
+export function From({
+  e,
+  o,
+  open,
+  width,
+  toggle,
+  go,
+}: {
+  e: Extract<SessionEvent, { type: 'user' }>
+  o: UserOrigin
+  open: boolean
+  width: number
+  toggle?: (key: OpenKey) => void
+  go?: (id: SessionId) => void
+}) {
+  const f = fromOf(o),
+    fg = C[f.tone],
+    at = ` ${fmtTime(e.ts)}`
+  const head = (
+    <box
+      flexDirection="row"
+      flexShrink={0}
+    >
+      <text
+        flexShrink={0}
+        height={1}
+        fg={C.dim}
+      >
+        <span fg={fg}>{f.glyph}</span> <b>{f.label}</b>
+        {f.named ? ' ' : ' · '}
+      </text>
+      {f.chat && (
+        <Click
+          flexShrink={0}
+          click={(m) => void (m.button === MouseButton.LEFT && go?.(f.chat!.id))}
+        >
+          <text
+            height={1}
+            fg={C.link}
+          >
+            {f.chat.title}
+          </text>
+        </Click>
+      )}
+      <text
+        flexGrow={1}
+        flexShrink={1}
+        height={1}
+        wrapMode="none"
+        fg={C.dim}
+      >
+        {f.by}
+        {f.what
+          && (f.strip
+            ? `${f.chat || f.by ? (f.named ? ' · ' : ' ') : ''}${f.what}`
+            : `${f.what}: ${f.text.split('\n', 1)[0]}`)}
+        {f.ticket && (
+          <>
+            {' '}
+            <TicketText s={f.ticket} />
+          </>
+        )}
+      </text>
+      <text fg={C.faint}>{at}</text>
+    </box>
+  )
+  const framed = open && <text fg={C.dim}>{e.text}</text>
+  if (!f.strip)
+    return (
+      <Click
+        flexDirection="column"
+        marginTop={1}
+        click={(m) => m.button === MouseButton.LEFT && toggle?.(rowKey(e.seq))}
+      >
+        {head}
+        {framed && (
+          <Gutter
+            g="  ⎿  "
+            fg={C.dim}
+          >
+            {framed}
+          </Gutter>
+        )}
+      </Click>
+    )
+  // rows the text wraps to at this width, about (a long one folds)
+  const rows = f.text.split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(l.length / Math.max(1, width - 2))), 0)
+  return (
+    <box
+      flexDirection="column"
+      marginTop={1}
+      flexShrink={0}
+      border={['left']}
+      borderStyle="heavy"
+      borderColor={fg}
+      paddingLeft={1}
+    >
+      {head}
+      <text
+        fg={C.text}
+        {...(!open && rows > FOLD && { height: FOLD })}
+      >
+        <TicketText s={f.text} />
+      </text>
+      <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(rowKey(e.seq))}>
+        <text
+          fg={C.dim}
+          height={1}
+        >
+          {open ? '▾' : '▸'} {t('msg.asGot')}
+        </text>
+      </Click>
+      {framed}
+    </box>
+  )
+}
+export const SHELL = 20 // a shell's output lines shown while not open
+const LIVE = 5 // a running command's last output lines shown under its row
+export function RunAge({ from }: { from: number }) {
+  const age = useElapsed(from)
+  return (
+    <text
+      fg={C.dim}
+      wrapMode="none"
+      flexShrink={0}
+    >
+      {' '}
+      {spinFrame()} {age}
+    </text>
+  )
+}
+export const RunEndText = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
+  ms === undefined ? null : (
+    <text
+      fg={ok ? C.dim : C.err}
+      wrapMode="none"
+      flexShrink={0}
+    >
+      {' '}
+      {runEnd(ms, ok, code)}
+    </text>
+  )
+// A running command's output so far (store.ts outputOf): its last lines.
+export const Live = ({ tail }: { tail?: string }) =>
+  tail ? (
+    <Gutter
+      g="  ⎿  "
+      fg={C.dim}
+    >
+      <text fg={C.dim}>{liveLines(tail, LIVE).join('\n')}</text>
+    </Gutter>
+  ) : null
+// The blocks the agent is still writing (store.ts liveBlocks): its thinking's latest line, its text with a cursor. sub:
+// a sub-agent's, under its open call's steps, each behind ⎿.
+export type LiveBlock = ReturnType<typeof liveBlocks>[number]
+export function LiveBlocks({ blocks, width, sub }: { blocks: LiveBlock[]; width: number; sub?: boolean }) {
+  return blocks.map((x, i) => {
+    const row =
+      x.kind === 'thinking' ? (
+        <text
+          fg={C.dim}
+          wrapMode="none"
+        >
+          {cut(`${sub ? '' : '  '}${t('step.thinkingLive')} ${x.line}`, width - (sub ? 5 : 0))}
+        </text>
+      ) : (
+        <text>
+          {x.text.trimEnd()}
+          <span fg={C.dim}>▍</span>
+        </text>
+      )
+    return sub ? (
+      <Gutter
+        key={i}
+        g="  ⎿  "
+        fg={C.dim}
+      >
+        {row}
+      </Gutter>
+    ) : x.kind === 'text' ? (
+      <Gutter
+        key={i}
+        g="● "
+        fg={C.text}
+        top={1}
+      >
+        {row}
+      </Gutter>
+    ) : (
+      <box
+        key={i}
+        marginTop={1}
+      >
+        {row}
+      </box>
+    )
+  })
+}
+// A collapsed output in one row: its first line, clipped by the row, then how many lines follow.
+export function FirstLine({ out, fg }: { out: string; fg: string }) {
+  const ls = out.split('\n')
+  return (
+    <box
+      flexDirection="row"
+      height={1}
+      flexShrink={0}
+    >
+      <text
+        fg={fg}
+        wrapMode="none"
+        flexShrink={1}
+      >
+        {ls[0] || t('panel.noOutput')}
+      </text>
+      {ls.length > 1 && (
+        <text
+          fg={fg}
+          wrapMode="none"
+          flexShrink={0}
+        >
+          {' '}
+          ({tn('count.lines', ls.length - 1)})
+        </text>
+      )}
+    </box>
+  )
+}
+// A task's glyph and text colours: done dim, the active one bright.
+export const TODO_FG = { done: [C.ok, C.faint], active: [C.accent, C.bright], pending: [C.faint, C.dim] } as const
+export const KIND: Record<StepKind, string> = {
+  think: '✻',
+  shell: '$',
+  read: '≡',
+  edit: '✎',
+  search: '⌕',
+  web: '◍',
+  skill: '✦',
+  agent: '◆',
+  mcp: '⊞',
+  todo: '☐',
+  tool: '•',
+}
+// A step's mark (look.ts stepLook): ✕ failed, in err; else its own (its kind's glyph, the ●, a command's !), muted.
+export const StepMark = ({ l, own }: { l: ReturnType<typeof stepLook>; own: string }) => (
+  <span fg={l.state === 'err' ? C.err : C.dim}>{l.state === 'err' ? '✕' : own}</span>
+)
+// A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
+export const chatNear = (near: string, id: string) =>
+  state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id)

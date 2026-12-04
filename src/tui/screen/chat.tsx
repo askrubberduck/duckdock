@@ -57,14 +57,13 @@ import { type Cur } from '../items/pop.ts'
 import { ASK_WORD, cut, type Seg, spinFrame, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS, chatId, place } from '../nav.ts'
+import { chatNear, LiveBlocks } from '../transcript-parts.tsx'
 import {
   ArtifactsLab,
   LineItem,
-  chatNear,
   Duck,
   RemoteLine,
   Entry,
-  LiveBlocks,
   Omitted,
   seqAt,
   type Shown,
