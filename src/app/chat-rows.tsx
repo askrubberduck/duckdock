@@ -46,9 +46,15 @@ export const ChatKey = createContext<Key | undefined>(undefined)
 
 const LIVE = 10 // a running command's last output lines shown under its row
 
+// Subscribes to live:k, as LiveRows does, so a command tick does not rebuild the transcript.
+function LiveTail({ k, id }: { k: Key; id: string }) {
+  useSlice(`live:${k}`)
+  const tail = outputOf(k, id)
+  return tail ? <pre className="log live">{liveLines(tail, LIVE).join('\n')}</pre> : null
+}
+
 // A running command's row's right side and the lines under it: its age, then as its output comes, its last lines.
 function liveOf(k: Key | undefined, id: string, from: number | undefined, on: boolean) {
-  const tail = on && k ? outputOf(k, id) : undefined
   return {
     age:
       on && from !== undefined ? (
@@ -56,7 +62,7 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
           <Elapsed from={since(from)} />
         </span>
       ) : null,
-    lines: tail ? <pre className="log live">{liveLines(tail, LIVE).join('\n')}</pre> : null,
+    lines: on && k ? <LiveTail k={k} id={id} /> : null,
   }
 }
 

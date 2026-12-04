@@ -91,8 +91,9 @@ const dropOutputs = (k: Key) => {
 }
 
 // What a change touched: tree (hosts, projects, workspaces, session membership and marks, selected, seen), notices,
-// one chat's transcript (chat:k: events, outputs, pending, target), one session row's own fields (row:k), one chat's
-// streaming blocks (live:k), drafts (the app's composer drafts, app/shared.ts), app (anything else: changed()).
+// one chat's transcript (chat:k: events, pending, target), one session row's own fields (row:k), one chat's
+// streaming blocks and command tails (live:k), drafts (the app's composer drafts, app/shared.ts), app (anything
+// else: changed()).
 export type Slice = 'tree' | 'notices' | 'drafts' | 'app' | `chat:${Key}` | `row:${Key}` | `live:${Key}`
 let version = 0
 // ponytail: an entry per chat:k and row:k ever bumped, kept for the process's life (one number each): dropping one
@@ -1154,7 +1155,8 @@ export function connect(client: Client, seen?: SeenStore) {
       if ((last?.type === 'tool_result' && !taskRuns(k, u.id)) || last?.type === 'shell_end') return
       if (last?.type === 'tool_call' && !taskRuns(k, u.id) && evs.some((e, i) => i > at && e.type === 'turn_end'))
         return
-      return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, '')), bump(`chat:${k}`))
+      // live:k, with a streamed block: the tail's lines redraw, the transcript does not.
+      return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, '')), bump(`live:${k}`))
     }
     if (u.type === 'live') {
       const k = key(u.host, u.session)

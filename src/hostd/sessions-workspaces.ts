@@ -331,7 +331,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     const short = (r: string | null) => r?.replace(/^refs\/heads\//, '') || null
     const branch = short(branchRef)
     syncBranch(w, branch)
-    if (!w.archivedAt) mods().queueDiff(w.id) // a client looking: its sidebar count follows edits made outside a chat
+    // Do not queueDiff here. The line count is the 2 min sweep and a turn's end (Workspace.diff).
     const base = await mods().baseOf(w)
     const baseSha = await mods().ownBase(w, branch, base)
     const count = async (range: string) => {

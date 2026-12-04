@@ -88,13 +88,14 @@ test('workspace.git: publish, push, fetch and pull against the upstream; a confl
   c.close()
 })
 
-test("the sidebar's line count follows an edit outside a chat: on a workspace.status, and on the periodic sweep", async () => {
+test("the sidebar's line count follows an edit outside a chat on the periodic sweep, and a workspace.status leaves it", async () => {
   const was = { ...diffLimits }
   try {
     const { src } = await moveRig()
     const run = async (
       sweepMs: number,
       look: (c: Awaited<ReturnType<typeof client>>, id: string) => Promise<unknown>,
+      seen: boolean,
     ) => {
       Object.assign(diffLimits, { delayMs: 50, sweepMs })
       const server = await start(await temp())
@@ -105,11 +106,15 @@ test("the sidebar's line count follows an edit outside a chat: on a workspace.st
       await until(() => lines() === 0, 3000, 'the first look')
       writeFileSync(join(s.workspace.dir, 'x.txt'), '1\n2\n')
       await look(c, s.workspace.id)
-      await until(() => lines() === 2, 3000, 'the edit seen')
+      if (seen) await until(() => lines() === 2, 3000, 'the edit seen')
+      else {
+        await Bun.sleep(300) // past delayMs: status must not queue a snapshot
+        expect(lines()).toBe(0)
+      }
       c.close()
     }
-    await run(60_000, (c, id) => c.call('workspace.status', { id }))
-    await run(200, async () => {})
+    await run(60_000, (c, id) => c.call('workspace.status', { id }), false)
+    await run(200, async () => {}, true)
   } finally {
     Object.assign(diffLimits, was)
   }
