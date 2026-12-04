@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { scope } from '../client/scope.ts'
 import { loadTickets } from '../client/store.ts'
-import { LinkHost, Markdown, queueHighlight, TicketRefs, TicketText } from './markdown.tsx'
+import { LinkHost, liveProse, type Live, Markdown, queueHighlight, TicketRefs, TicketText } from './markdown.tsx'
 
 const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { text }))
 
@@ -149,4 +149,28 @@ test('a listed ticket key links with its status dot, a key of a known prefix too
   } finally {
     scope.emit('lists.reset').catch(() => {})
   }
+})
+
+// Live text keeps the blocks before its last two and lexes only the rest: at each step of a stream it must render as
+// the whole text does, across a list that goes on after a blank line, a fence with blank lines, a setext heading.
+test('live text renders as the whole text at every step of its stream', () => {
+  const text =
+    'Intro **bold**\n\n- one\n- two\n\n- three, loose\n\n```ts\nconst a = 1\n\nconst b = 2\n```\n\nTitle\n===\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\nEnd [x](https://e.com).'
+  const k: Live = { head: '', done: [] }
+  for (let n = 1; n <= text.length; n += 3) {
+    const part = text.slice(0, n)
+    expect(renderToStaticMarkup(liveProse(k, part))).toBe(html(part))
+  }
+  expect(renderToStaticMarkup(liveProse(k, text))).toBe(html(text))
+  expect(k.head.length).toBeGreaterThan(0) // it kept blocks, so the test checks the split
+  // a reference definition that links a kept block, CRLF, nesting past DEPTH, text past lex's limit
+  for (const tail of [
+    '\n\n[r]: https://e.com/r',
+    '\r\nmore\r\n\r\nlast',
+    '\n\n' + '> '.repeat(40) + 'x',
+    'y'.repeat(64_000),
+  ])
+    expect(renderToStaticMarkup(liveProse(k, text + '\n\nSee [it][r].' + tail))).toBe(
+      html(text + '\n\nSee [it][r].' + tail),
+    )
 })

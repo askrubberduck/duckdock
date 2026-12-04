@@ -89,7 +89,7 @@ import type { ForkAt } from './chat.tsx'
 import type { PendingSend } from './hooks/use-composer.ts'
 import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
-import { ActLink, Link, Markdown, OpenFile, OriginalLink, TicketText } from './markdown.tsx'
+import { ActLink, Link, LiveMarkdown, Markdown, OpenFile, OriginalLink, TicketText } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { copy } from './tauri.ts'
 import { Elapsed } from './ui/elapsed.tsx'
@@ -484,7 +484,7 @@ export function LiveRows({ k, parent }: { k: Key; parent?: string }) {
         key={i}
         className="live-text"
       >
-        <Markdown text={x.text} />
+        <LiveMarkdown text={x.text} />
         <span className="caret" />
       </div>
     ),

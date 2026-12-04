@@ -2083,6 +2083,10 @@ button.run-line,
   padding-left: var(--sp-1);
   color: var(--fg-muted);
 }
+/* A live clock changes its text ~7 times a second: same-width digits keep its width, so its line does not move */
+.clock {
+  font-variant-numeric: tabular-nums;
+}
 .working > .clock {
   margin-left: auto; /* at the row's right, in the steps' time column */
   color: var(--fg);
@@ -10101,17 +10105,19 @@ button.ac {
 .lp::after {
   content: "";
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0;
   background: var(--fg-muted);
+  transform-origin: left;
   animation: ffFill 2s var(--ease) infinite;
 }
+/* transform, not width: the compositor runs it without a layout each frame */
 @keyframes ffFill {
   from {
-    width: 0;
+    transform: scaleX(0);
   }
   80%,
   to {
-    width: 100%;
+    transform: none;
   }
 }
 /* the release: a box a project, its candidate's keys dropping in, else its last tag */
