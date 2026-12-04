@@ -3,14 +3,12 @@
 import { asidesOf, key, type Key } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { Session, SessionId } from '../../protocol.ts'
+import { midTurn, type Session, type SessionId } from '../../protocol.ts'
 import { cut } from '../keys.ts'
 import { C, Elapsed } from '../views.tsx'
 
 const REPLY_ROWS = 3 // ponytail: the reply's last lines only; o opens it whole
 const OLDER_ROWS = 2
-
-const running = (s: Session) => s.status === 'working' || s.status === 'needs-approval'
 
 type Line = { k: string; fg: string; text: string; from?: number }
 // The card's lines, each one row of the strip; to: the aside the composer's follow-up goes to (asideTo).
@@ -18,7 +16,7 @@ export function asideLines(host: HostState, parent: SessionId, w: number, to: Ke
   const all = asidesOf(host, parent),
     s = all.at(-1)
   if (!s) return []
-  const from = (x: Session) => (running(x) && x.activeAt !== undefined ? x.activeAt : undefined)
+  const from = (x: Session) => (midTurn(x.status) && x.activeAt !== undefined ? x.activeAt : undefined)
   const older = all.slice(0, -1).slice(-OLDER_ROWS)
   const reply = (s.reply?.text ?? '')
     .split('\n')

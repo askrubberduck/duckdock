@@ -5,7 +5,7 @@ import { useState } from 'react'
 
 import { key, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { Session } from '../../protocol.ts'
+import { midTurn, type Session } from '../../protocol.ts'
 import { since } from '../chat-rows.tsx'
 import { useRow } from '../hooks/use-slice.ts'
 import { Markdown } from '../markdown.tsx'
@@ -15,8 +15,6 @@ import { IconButton } from '../ui/ui.tsx'
 
 type AsideModel = { host: string; asides: Session[]; connected: boolean }
 type AsideActions = { call: Client['call']; open: (k: Key) => void }
-
-const busy = (s: Session) => s.status === 'working' || s.status === 'needs-approval'
 
 export function AsideCard({
   k,
@@ -38,7 +36,7 @@ export function AsideCard({
     host = m.host,
     session = s.id,
     q = s.title.trim() || s.id,
-    on = busy(s),
+    on = midTurn(s.status),
     off = !m.connected
   const dismiss = () => void run(call(host, 'session.remove', { session }))
   const time = on && s.activeAt !== undefined && <Elapsed from={since(s.activeAt)} />

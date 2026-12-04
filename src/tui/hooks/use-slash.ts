@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { slashMatches, builtins, slashAt } from '../../app/slash.tsx'
 import { complete, mentionAt, pickMention, tagSpans, useMentions } from '../../client/complete.ts'
 import { labsTyped } from '../../client/labs.ts'
 import { readLabs } from '../../client/prefs.ts'
-import { type Key, msg } from '../../client/store.ts'
+import {
+  askSlash,
+  builtins,
+  peekSlash,
+  slashAt,
+  slashKey as keyOf,
+  slashMatches,
+  type SlashSrc,
+} from '../../client/slash.ts'
+import { msg } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { type SlashCommand, type AgentKind } from '../../protocol.ts'
+import { type AgentKind } from '../../protocol.ts'
 import { type FormPop } from '../items/pop.ts'
 import { KEYS, SLASH, caret } from '../keys.ts'
 import { formProject, isShell } from '../nav.ts'
@@ -20,7 +28,6 @@ import { type Prompts } from './use-prompts.ts'
 // The slash menu of the composer and the new-chat form: the agent's commands and duckdock's own; in the composer an @
 // or # word's candidates (client/complete.ts) in the same menu.
 const TAG_HL = 1 // the composer's tag highlights, as one ref
-const slashCache = new Map<Key, SlashCommand[]>() // shown while a fresh list loads
 type SlashModel = Pick<ChatForm, 'formPrompt'>
   & Pick<Nav, 'cur' | 'focus' | 'pop' | 'popRef'>
   & Pick<
@@ -70,23 +77,22 @@ export function useSlash(m: SlashModel) {
   // (agent.commands, as no session exists yet) and none of duckdock's own (they act on a chat).
   const formSlash = formPrompt(pop) ? (pop as FormPop) : undefined
   const formProj = formSlash && formProject(formSlash)
-  const slashSrc = formSlash ? `${formSlash.values.host}\0${formSlash.values.agent}\0${formProj ?? ''}` : cur?.key
+  const ask: { host: string; src: SlashSrc } | undefined = formSlash
+    ? {
+        host: formSlash.values.host!,
+        src: { agent: formSlash.values.agent as AgentKind, ...(formProj && { project: formProj }) },
+      }
+    : cur && { host: cur.host.name, src: { session: cur.session.id } }
+  const slashSrc = ask && keyOf(ask.host, ask.src)
   const slashing = (!!formSlash || !!cur) && !formSlash?.handoff && slashQ !== null
   // Asked on each opening: claude's list changes as skills are found.
   useEffect(() => {
     if (!slashing || !slashSrc) return
     let live = true
-    const k = slashSrc
-    setCmds(slashCache.get(k) ?? [])
+    setCmds(peekSlash(slashSrc) ?? [])
     setSlashErr('')
-    const asked = formSlash
-      ? call(formSlash.values.host!, 'agent.commands', {
-          agent: formSlash.values.agent as AgentKind,
-          ...(formProj && { project: formProj }),
-        }).then((r) => (r.error ? Promise.reject(new Error(r.error)) : r.commands))
-      : call(cur!.host.name, 'session.commands', { session: cur!.session.id }).then((r) => r.commands)
-    asked.then(
-      (cs) => (slashCache.set(k, cs), live && setCmds(cs)),
+    askSlash(call, ask!.host, ask!.src).then(
+      (cs) => live && setCmds(cs),
       (e) => live && setSlashErr(msg(e).slice(0, 80)),
     )
     return () => void (live = false)

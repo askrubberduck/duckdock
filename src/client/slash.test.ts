@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { slashAt, slashMatches } from './slash.tsx'
+import { slashAt, slashMatches } from './slash.ts'
 
 test('slash popup: prefix matches before substring ones, first of a name wins, closed once a space is typed', () => {
   const c = (name: string, description = '') => ({ name, description })
