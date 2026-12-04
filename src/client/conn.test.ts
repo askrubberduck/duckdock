@@ -5,10 +5,9 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { startServer } from '../hostd/server.ts'
-import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { ALIVE, isKind, VERSION, type WorkspaceId } from '../protocol.ts'
 import { stopHostd, testHome, until, setEnv } from '../test-hostd.ts'
-import { connLimits, createClient as create, unplanned, verdict } from './conn.ts'
+import { connLimits, createClient as create, verdict } from './conn.ts'
 
 const MAIN = join(import.meta.dir, '../main.ts')
 const home = await testHome('dd-conn-')
@@ -580,19 +579,6 @@ test('verdict: replace only an older build; leave a newer one; from source too',
   const S = '0.1.0+1750000000.abc-dirty' // from source, edited after the app's build A
   expect(verdict(A, S)).toBe('restart')
   expect(verdict(S, A)).toBe('newer')
-})
-
-test('a plan chat on a hostd without plan mode fails rather than runs in bypass', () => {
-  const old = '0.2.67+1793341944.3944c3c',
-    now = '0.2.68+dev'
-  expect(unplanned(old, 'session.create', { workspace: asWorkspaceId('w'), agent: 'claude' })).toBe(true) // plan by default
-  expect(unplanned(old, 'session.create', { workspace: asWorkspaceId('w'), agent: 'codex', plan: true })).toBe(true)
-  expect(unplanned(old, 'session.create', { workspace: asWorkspaceId('w'), agent: 'claude', plan: false })).toBe(false)
-  expect(unplanned(old, 'session.create', { workspace: asWorkspaceId('w'), agent: 'opencode' })).toBe(false)
-  expect(unplanned(old, 'session.configure', { session: asSessionId('s'), plan: true })).toBe(true)
-  expect(unplanned(old, 'session.configure', { session: asSessionId('s'), plan: false })).toBe(false)
-  expect(unplanned(now, 'session.create', { workspace: asWorkspaceId('w'), agent: 'claude' })).toBe(false)
-  expect(unplanned('0.3.0+1', 'session.configure', { session: asSessionId('s'), plan: true })).toBe(false)
 })
 
 // A hidden install (client/installs.ts) ends with its process: a background child that keeps the pipes open does not

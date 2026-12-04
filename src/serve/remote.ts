@@ -37,7 +37,7 @@ import {
 import { openState, type Snapshot } from '../client/state.ts'
 import type { Terminal } from '../client/types.ts'
 import { lifetime } from '../lifetime.ts'
-import { ALIVE, type Method, REMOTE_DENIED, VERSION } from '../protocol.ts'
+import { ALIVE, REMOTE_DENIED, VERSION } from '../protocol.ts'
 import { requestOp } from '../serve-schema.ts'
 import { patchTrackers, trackersView } from '../tickets.ts'
 import { termName, termOf, tmuxAttach, tmuxName, tmuxNew, tmuxVerb } from '../tmux.ts'
@@ -299,9 +299,9 @@ export async function main() {
     const log = (text: string) => send(ws, { type: 'log', text })
     switch (m.op) {
       case 'call':
-        if (denied(REMOTE_DENIED, m.method, ws.data.device)) throw refused(String(m.method))
+        if (denied(REMOTE_DENIED, m.method, ws.data.device)) throw refused(m.method)
         known(client, m.host)
-        return client.call(m.host, m.method as Method, m.params as never)
+        return client.call(m.host, m.method, m.params as never)
       case 'host.reconnect':
         known(client, m.alias)
         await client.addHost(m.alias)
@@ -544,7 +544,7 @@ export async function main() {
                   : m.op === 'ticket.comment'
                     ? { key: m.key }
                     : m
-        devices.log(device, m.op === 'call' ? String(m.method) : m.op, logged, 'error' in r && r.kind === 'refused')
+        devices.log(device, m.op === 'call' ? m.method : m.op, logged, 'error' in r && r.kind === 'refused')
         sendFrame(ws, JSON.stringify(r))
       },
     },

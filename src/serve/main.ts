@@ -38,7 +38,7 @@ import type { SelfUpdate, Terminal } from '../client/types.ts'
 import { exitOf } from '../hostd/proc.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../install-cmd.ts'
 import { lifetime } from '../lifetime.ts'
-import { ALIVE, type Method } from '../protocol.ts'
+import { ALIVE } from '../protocol.ts'
 import { patchTrackers, trackersView } from '../tickets.ts'
 import { tmuxVerb } from '../tmux.ts'
 // `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
@@ -273,7 +273,7 @@ export async function main() {
     switch (m.op) {
       case 'call':
         known(client, m.host)
-        return client.call(m.host, m.method as Method, m.params as never)
+        return client.call(m.host, m.method, m.params as never)
       case 'host.add': {
         alias(m.alias)
         // A second add of one alias is refused: its block would be the first one's to roll back.
