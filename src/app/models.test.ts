@@ -3,8 +3,17 @@ import { expect, test } from 'bun:test'
 import { unavailable } from '../client/models.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { asSessionId } from '../ids.ts'
-import type { HostStatus } from '../protocol.ts'
-import { loadout, nextEffort, optionItems, setLoadout, switchBy, syncLoadout, type Slot } from './models.tsx'
+import type { HostStatus, ModelInfo } from '../protocol.ts'
+import {
+  loadout,
+  mergeModels,
+  nextEffort,
+  optionItems,
+  setLoadout,
+  switchBy,
+  syncLoadout,
+  type Slot,
+} from './models.tsx'
 
 test('unavailable: not installed, turned off, not signed in, not offered; unknown counts as available', () => {
   const st = (codex: boolean, auth: 'ok' | 'missing' = 'ok') =>
@@ -104,4 +113,17 @@ test('optionItems: the default first (named where the agent says), then the valu
   items[2]!.act!()
   expect(got).toEqual([null, 'Learning'])
   expect(optionItems({ ...o, default: undefined }, '', () => {})[0]).toMatchObject({ label: 'default', checked: true })
+})
+
+test("mergeModels: one row a model with its hosts; a later host's models join their provider's group", () => {
+  const m = (id: string, provider?: string): ModelInfo => ({ id, name: id, efforts: [], ...(provider && { provider }) })
+  const got = mergeModels([
+    { host: 'a', models: [m('x/1', 'x'), m('y/1', 'y')] },
+    { host: 'b', models: [m('x/2', 'x'), m('y/1', 'y')] },
+  ])
+  expect(got.map((r) => [r.m.id, r.hosts])).toEqual([
+    ['x/1', ['a']],
+    ['x/2', ['b']],
+    ['y/1', ['a', 'b']],
+  ])
 })

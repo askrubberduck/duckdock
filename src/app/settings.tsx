@@ -413,7 +413,7 @@ export function Settings({
   // The project the host's Factory page opens on: a deep link's.
   const facPick = init.tab === 'factory' && pk ? pk.slice(pk.indexOf('/') + 1) : undefined
   const [dock, setDock] = useState(!facPick) // APP_LAYER pages: All hosts picked; a project's factory opens on its host
-  // HOST_ROWS pages: the host whose row is open. A page opens with none; only a link to a host's row opens one.
+  // HOST_ROWS pages and Agents: the host whose row is open. A page opens with none; only a link to a host's row opens one.
   const [openHost, setOpenHost] = useState<string | null>(null)
   const sums = usePermSummaries(client, state.hosts, page.k === 'permissions')
   const [agent, setAgent] = useState<AgentTab>(init.agent ?? 'claude') // the open tab on Agents
@@ -996,11 +996,11 @@ export function Settings({
                   .map((h) => h.name)}
               />
             )}
-            {page.k === 'models' && h && (
+            {page.k === 'models' && state.hosts.length > 0 && (
               <Loadout
                 call={(...x) => client.call(...x)}
-                host={host}
-                setup={(a) => go({ k: 'agents' }, host, a)}
+                hosts={state.hosts}
+                setup={(a, host) => go({ k: 'agents' }, host, a, host)}
               />
             )}
             {page.k === 'models' && h && layer && !isRemote && (lab('tasks') || lab('factory')) && (
@@ -1086,7 +1086,7 @@ export function Settings({
                     h={h!}
                     agent={agent}
                     setAgent={pickAgent}
-                    row={row.current}
+                    row={row.current ?? openHost ?? undefined}
                     toAccounts={toAccounts && (() => guard(toAccounts))}
                     login={(on, a, device, target) => guard(() => login(on, a, device, target))}
                     logout={(on, a, target) => guard(() => logout(on, a, target))}

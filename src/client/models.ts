@@ -24,6 +24,17 @@ import { type Call } from './move.ts'
 export type { Slot }
 export const MAX_SLOTS = 8
 export const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model
+// Why an agent runs no new chat on a host, as its status says; null: it does, or no status yet. keep: as unavailable's.
+export const agentGap = (agent: AgentKind, st: HostStatus | null | undefined, keep?: AgentKind) =>
+  !st
+    ? null
+    : !st.tools[agent]
+      ? ('notInstalled' as const)
+      : st.agents[agent].off && agent !== keep
+        ? ('off' as const)
+        : st.agents[agent].auth === 'missing'
+          ? ('notSignedIn' as const)
+          : null
 // Why a slot cannot run on this host, or null. Unknown (nothing loaded yet) counts as available. keep: a running chat's
 // own agent, which goes on when turned off (only its new chats are refused).
 export function unavailable(
@@ -33,9 +44,8 @@ export function unavailable(
   list: { models: ModelInfo[]; error?: string } | null | undefined,
   keep?: AgentKind,
 ): string | null {
-  if (st && !st.tools[s.agent]) return t('loadout.notInstalled', { agent: s.agent, host })
-  if (st?.agents[s.agent].off && s.agent !== keep) return t('loadout.off', { agent: s.agent, host })
-  if (st?.agents[s.agent].auth === 'missing') return t('loadout.notSignedIn', { agent: s.agent, host })
+  const gap = agentGap(s.agent, st, keep)
+  if (gap) return t(`loadout.${gap}`, { agent: s.agent, host })
   if (list && !list.error && !list.models.some((m) => m.id === s.model)) return t('loadout.notOffered', { host })
   return null
 }
