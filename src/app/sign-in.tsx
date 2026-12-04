@@ -18,7 +18,7 @@ export function SignInDialog({
   close,
 }: {
   client: Client
-  open: (url: string) => void // as Settings › Open links says: through the host is a remote one's way
+  open: (url: string) => void // as Settings › Links says: through the host is a remote one's way
   host: string
   agent: AgentKind
   device?: boolean

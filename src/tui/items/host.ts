@@ -416,7 +416,7 @@ const artItems = (
     },
   ]
 }
-// Every host's chats (dock.json): the writing style, each in turn, and the human's send mid-turn.
+// Every host's chats (dock.json): the answer style, each in turn, and the human's send mid-turn.
 const chatItems = (
   app: NonNullable<HostInfo['dock']>,
   { run, saveDock }: { run: Run; saveDock: FactorySettingsHook['saveDock'] },

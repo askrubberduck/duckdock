@@ -706,7 +706,7 @@ export function HostKeep({
       {saveDock && (
         <Row
           id="clean"
-          title={t('archive.cleanOne')}
+          title={t('archive.clean')}
           desc={[
             t('archive.cleanHint'),
             !a?.on ? t('archive.cleanOff') : !archivedHost(a, h.name) && t('archive.cleanHostOff'),
@@ -724,7 +724,7 @@ export function HostKeep({
             <DaysField
               value={own ?? 'off'}
               min={1}
-              label={t('archive.cleanOne')}
+              label={t('archive.clean')}
               save={setClean}
             />
           </Over>
@@ -732,7 +732,7 @@ export function HostKeep({
       )}
       <Row
         id="retention"
-        title={t('archive.historyOne')}
+        title={t('archive.history')}
         desc={t('archive.historyHint')}
         mark={mark('retention')}
       >
@@ -745,7 +745,7 @@ export function HostKeep({
           <DaysField
             value={keepV}
             min={30}
-            label={t('archive.historyOne')}
+            label={t('archive.history')}
             save={(x) => put('retention', { retentionDays: x })}
           />
         </Over>

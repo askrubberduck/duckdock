@@ -727,7 +727,7 @@ test('settings files shared with the TUI: loadout, links, trackers and dock.json
       '{\n  "loadout": [\n    {\n      "agent": "codex",\n      "model": "gpt"\n    }\n  ]\n}\n',
     ) // normalized
 
-    // Settings › Open links and the browser through the host: the same file, back with the loadout.
+    // Settings › Links and the browser through the host: the same file, back with the loadout.
     await c.setLinks({ openLinks: 'system' })
     await until(() => loadouts.some((u) => u.openLinks === 'system'))
     expect(readOpenLinks(prefs)).toBe('system')

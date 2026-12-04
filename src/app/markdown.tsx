@@ -18,7 +18,7 @@ import { IconButton } from './ui/ui.tsx'
 import type { ShownView } from './view.tsx'
 
 // How a clicked http(s) link opens, by its kind (client/links.ts); host: the one it can go through. go: the one
-// open, which use-link-asks.ts swaps for its ask (Settings › Open links).
+// open, which use-link-asks.ts swaps for its ask (Settings › Links).
 // view: a view's page in a tab of its workspace (view.tsx; main.tsx swaps it in).
 // ticket: a ticket key's panel in duckdock (main.tsx swaps in the Work item).
 export const links = {

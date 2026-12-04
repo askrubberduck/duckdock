@@ -38,7 +38,7 @@ function demo() {
 }
 const by = (rows: Item[], left: string) => rows.find((r) => r.left.startsWith(left))!
 
-test("the host popup: every host's writing style and steer write dock.json, a default as none; its sign-in rows", async () => {
+test("the host popup: every host's answer style and steer write dock.json, a default as none; its sign-in rows", async () => {
   const d = demo()
   let dock: DockSettings = {}
   const saved: unknown[] = []
@@ -79,8 +79,8 @@ test("the host popup: every host's writing style and steer write dock.json, a de
     await d.ran()
     return saved.pop()
   }
-  const style = 'Answer text style: '
-  const steer = "Messages during the agent's turn: "
+  const style = 'Answer style: '
+  const steer = 'Messages mid-turn: '
   expect(await press(`${style}askrubberduck (STE) (all hosts)`)).toEqual({ style: 'none' })
   expect(await press(steer)).toEqual({ steer: true })
   dock = { style: 'none', steer: true }
