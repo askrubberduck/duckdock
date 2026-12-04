@@ -59,6 +59,7 @@ import type {
   RunRow,
   WatchEvalRow,
 } from './factory-store.ts'
+import { GIT_SHA } from './git.ts'
 
 const DAY = 86_400_000
 export type FactoryConfig = typeof DEFAULTS & FactorySettings
@@ -66,7 +67,6 @@ export type Kinds = Record<string, FactoryKindSettings & { done: 'commits' | 'do
 
 // Off the line without landing: a blocker in one clears only by its ticket done in the tracker.
 const DEAD: ReadonlySet<FactoryState> = new Set<FactoryState>(['escaped', 'closed', 'dropped'])
-export const SHA = /^[0-9a-f]{40}$/ // a full commit id
 // A builder's question as shown: its text, stored redacted, redacted again on its way out.
 export const askShown = <T extends Pick<Asking, 'question' | 'options'>>(q: T, redact: <V>(v: V) => V): T => ({
   ...q,
@@ -598,7 +598,7 @@ export const landedOutside = (prs: readonly GhLanded[], own: number | null, base
   for (const p of prs) {
     const sha = p.mergeCommit?.oid ?? '',
       at = Date.parse(p.mergedAt ?? '')
-    if (p.number !== own && !p.isCrossRepository && p.baseRefName === base && at >= runStart && SHA.test(sha))
+    if (p.number !== own && !p.isCrossRepository && p.baseRefName === base && at >= runStart && GIT_SHA.test(sha))
       return { n: p.number, sha, at }
   }
   return null
@@ -765,7 +765,7 @@ export const statusText = (f: {
         ]
       : []),
     ...(r.state === 'pr' && r.merge_wait ? [`Merge: ${r.merge_wait}`] : []),
-    ...(sha && SHA.test(sha) ? [`Merged: ${sha}`] : []),
+    ...(sha && GIT_SHA.test(sha) ? [`Merged: ${sha}`] : []),
     ...(r.state === 'merged' && r.held_until
       ? [`Held till ${day(r.held_until)}: escapes if reverted before`]
       : r.state === 'kept'
