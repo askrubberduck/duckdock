@@ -327,20 +327,20 @@ function PushSec({ api }: { api: WsClient['push'] }) {
   )
 }
 
-// The board's switch, moved here from Labs: still the "board" lab in prefs.json, which the TUI's /labs shares.
-export function BoardPage() {
+// The switch of a lab with a settings page, moved here from Labs: still prefs.json's, which the TUI's /labs shares.
+export function LabRow({ lab }: { lab: 'board' | 'artifacts' }) {
   const on = hostBrowsing().labs
   return (
     <Row
-      id="board"
-      title={t('labs.board')}
-      desc={t('labs.board.note')}
+      id={lab}
+      title={t(`labs.${lab}`)}
+      desc={t(`labs.${lab}.note`)}
     >
       <Switch
-        name="board"
-        aria-label={t('labs.board')}
-        checked={on.includes('board')}
-        onChange={(e) => setLinks({ labs: e.target.checked ? [...on, 'board'] : on.filter((x) => x !== 'board') })}
+        name={lab}
+        aria-label={t(`labs.${lab}`)}
+        checked={on.includes(lab)}
+        onChange={(e) => setLinks({ labs: e.target.checked ? [...on, lab] : on.filter((x) => x !== lab) })}
       />
     </Row>
   )

@@ -15,7 +15,17 @@ import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { byHand, offer, unwait, wait } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import { type Installable } from '../../install-cmd.ts'
-import { AGENTS, RETENTION_DAYS, VERSION, STYLES, secretRef, type HostSettings } from '../../protocol.ts'
+import {
+  AGENTS,
+  ARTIFACT_COPY,
+  ARTIFACT_DIR,
+  COMMENT_WAKE,
+  RETENTION_DAYS,
+  VERSION,
+  STYLES,
+  secretRef,
+  type HostSettings,
+} from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { type FactorySettingsHook } from '../hooks/use-factory-settings.ts'
 import { type HostInfo, type Procs } from '../hooks/use-host-info.ts'
@@ -368,6 +378,39 @@ function installRow(
     ],
   }
 }
+// Every project's artifact values (dock.json).
+const artItems = (
+  app: NonNullable<HostInfo['arts']>,
+  { run, saveDock }: { run: Run; saveDock: FactorySettingsHook['dock'] },
+): Item[] => {
+  const copy = app.artifactCopy ?? ARTIFACT_COPY,
+    wake = app.commentWake ?? COMMENT_WAKE,
+    next = wake === 'always' ? 'idle' : 'always'
+  const row = (title: string, word: string) => `${title}: ${word} (${t('accounts.scope')})`
+  return [
+    {
+      left: row(t('settings.project.artifactCopy'), t(copy ? 'tui.on' : 'tui.off')),
+      right: '↻',
+      keep: true,
+      run: () => void run(saveDock({ artifactCopy: !copy === ARTIFACT_COPY ? null : !copy })),
+    },
+    {
+      left: row(t('settings.project.artifactDir'), app.artifactDir ?? ARTIFACT_DIR),
+      right: '',
+      keep: true,
+      run: () => notify(t('settings.project.artifactDirHint')),
+    },
+    {
+      left: row(
+        t('settings.project.commentWake'),
+        t(wake === 'idle' ? 'settings.project.wakeIdle' : 'settings.project.wakeAlways'),
+      ),
+      right: '↻',
+      keep: true,
+      run: () => void run(saveDock({ commentWake: next === COMMENT_WAKE ? null : next })),
+    },
+  ]
+}
 // The host popup's rows: a browser through a remote host, its sign-in rows, install what is missing, update what is old,
 // its hub and MCP servers, its factory settings (the factory's lab on), then the machine's facts.
 export function hostItems(
@@ -386,9 +429,10 @@ export function hostItems(
     update,
     procs,
     groupSteps,
+    arts,
   }: { host: string; lab?: boolean; procs?: Procs; groupSteps?: boolean } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'style' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked'>>,
+    & Partial<Pick<HostInfo, 'blocked' | 'arts'>>,
   {
     call,
     run,
@@ -488,6 +532,8 @@ export function hostItems(
           },
         ]
       : []),
+    // every project's artifacts (dock.json), the Labs' artifacts on; a project's own are in its trust popup
+    ...(arts && saveDock ? artItems(arts, { run, saveDock }) : []),
     ...(keep?.host === host
       ? [
           {

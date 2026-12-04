@@ -37,6 +37,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'style'
     | 'keep'
     | 'setKeep'
+    | 'arts'
     | 'blocked'
     | 'setBlocked'
     | 'sys'
@@ -89,6 +90,7 @@ export function acts(m: ActsModel) {
     setStyle,
     setKeep,
     keep,
+    arts,
     blocked,
     setBlocked,
     st,
@@ -227,6 +229,7 @@ export function acts(m: ActsModel) {
         update,
         procs,
         groupSteps,
+        arts: readLabs().includes('artifacts') ? arts : null,
       },
       {
         call,

@@ -712,7 +712,7 @@ export function LocalForm({
                 t('settings.project.artifactCopy'),
                 t('settings.project.artifactCopyHint'),
                 onOff,
-                t('settings.project.planHost'),
+                t('settings.asAllHosts'),
               )}
               <TextRow
                 id="artifactDir"
@@ -737,7 +737,7 @@ export function LocalForm({
                   { v: 'always', label: t('settings.project.wakeAlways') },
                   { v: 'idle', label: t('settings.project.wakeIdle') },
                 ],
-                t('settings.project.planHost'),
+                t('settings.asAllHosts'),
               )}
             </Sec>
           )}
