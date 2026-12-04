@@ -3,6 +3,7 @@
 import { z } from 'zod'
 
 import { KIT_AGENTS, PLUGIN_AGENTS } from './agents.ts'
+import { PKG_NAME } from './install-argv.ts'
 import { MARKET_NAME, MARKET_SOURCE } from './marketplaces.ts'
 import type { AgentKind } from './protocol.ts'
 import { httpsUrl, mcpServer, mcpName, rule, isStr, upTo } from './settings-schema.ts'
@@ -24,8 +25,6 @@ const secretName = rule<string>(
   'a secret name: upper case letters, digits and _',
   (v) => isStr(v) && SECRET_NAME.test(v),
 )
-// A package a manager installs by name: no option, URL or path.
-export const PKG_NAME = /^(?!-)[A-Za-z0-9@][A-Za-z0-9@._/+-]*$/
 const pkgName = rule<string>('a package name (no option, URL or path)', (v) => {
   if (!isStr(v) || v.length > 200 || !PKG_NAME.test(v)) return false
   return !v.includes('://') && !v.includes('..') && !v.startsWith('/') && !v.includes('//')

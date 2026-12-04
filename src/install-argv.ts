@@ -1,7 +1,10 @@
 // A package manager's install as argvs (hostd/kit-run.ts, a kit's [tools]). A name is a package's
-// only (kit-schema PKG_NAME): never an option, a URL or a path; '--' ends the options before it all the same.
+// only (PKG_NAME): never an option, a URL or a path; '--' ends the options before it all the same.
 import { npmPrefix } from './install-cmd.ts'
-import { PKG_NAME } from './kit-schema.ts'
+
+// A package a manager installs by name: no option, URL or path. Here, not in kit-schema.ts: the app bundles this
+// module and must not get zod.
+export const PKG_NAME = /^(?!-)[A-Za-z0-9@][A-Za-z0-9@._/+-]*$/
 
 export const MANAGERS = ['brew', 'apt-get', 'dnf', 'yum', 'apk', 'pacman', 'zypper'] as const
 export type Manager = (typeof MANAGERS)[number]
