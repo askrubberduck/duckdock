@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
-import { grokResult, type AcpPromptResult, type GrokBilling, type GrokInitialize } from '../external-schema.ts'
+import { acpPeek, grokResult, type AcpPromptResult, type GrokBilling, type GrokInitialize } from '../external-schema.ts'
 import { agentHome } from '../hostd/proc.ts'
 import type {
   AdapterFactory,
@@ -209,6 +209,9 @@ export const grok: AdapterFactory = (opts: AdapterStart) => {
       windows = windowsOf(parse(grokResult.initialize, r, 'grok initialize'))
     },
     usage: (r, model) => usageOf(r, windows, model),
+    // A monitor can wake another model turn after session/prompt has returned. Its end is this, not another prompt result.
+    textEnd: (method, params) =>
+      method === '_x.ai/session/update' && acpPeek.safeParse(params).data?.update?.sessionUpdate === 'turn_completed',
     limitReset: grokLimitReset,
   })
 }
