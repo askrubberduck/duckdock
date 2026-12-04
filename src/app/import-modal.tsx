@@ -6,7 +6,7 @@ import { AGENT_NAME } from '../client/look.ts'
 import { notifyError } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type PermissionMode, type Session } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import type { Overlay } from './overlay.ts'
 import { useHostSettingsValue, hasReviewer, defaultPerm, PermChip } from './perm-plan.tsx'
 import { Chip } from './ui/menu.tsx'
@@ -76,7 +76,7 @@ export function ImportModal({
   close,
   done,
 }: {
-  call: Client['call']
+  call: WsClient['call']
   hosts: string[]
   host: string
   close: () => void

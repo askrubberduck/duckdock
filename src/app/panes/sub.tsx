@@ -9,7 +9,7 @@ import type { Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { ToolActs } from '../acts/tools.ts'
-import type { Client, Row } from '../app-types.ts'
+import type { WsClient, Row } from '../app-types.ts'
 import type { TextBox } from '../chip-text.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { OpenSettings } from '../main.tsx'
@@ -109,7 +109,7 @@ type SubPaneModel = { sub: Row; parent: Session; body: ReactNode; behind: boolea
 type SubPaneActions = {
   close: () => void
   focus: (on: boolean) => void
-  call: Client['call']
+  call: WsClient['call']
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
 }
 

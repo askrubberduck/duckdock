@@ -13,7 +13,7 @@ import { itemWorkspace, limitsOf, linkOf, pathText, stepsOf, titleOf, whoOf, typ
 import { fmtTime, REWORK_GLYPH } from '../client/look.ts'
 import { kindName, t } from '../i18n/index.ts'
 import type { FactoryItem, Session, WorkspaceId } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { loadDiff, useChanges } from './changes.tsx'
 import { ann } from './factory-floor.tsx'
 import { InspectBody, type InspectAct } from './factory-inspect.tsx'
@@ -59,7 +59,7 @@ const InBody = ({ children }: { children: ReactNode }) =>
 
 // The Diff tab: its workspace's branch against its base, read-only (no revert, no comment).
 const ChangesView = lazy(loadDiff)
-function CardDiff({ client, host, ws }: { client: Client; host: string; ws: WorkspaceId }) {
+function CardDiff({ client, host, ws }: { client: WsClient; host: string; ws: WorkspaceId }) {
   const c = useChanges({
     client,
     at: { host, ws },
@@ -96,7 +96,7 @@ export function ticketCard({
   tab,
   setTab,
 }: {
-  client: Client
+  client: WsClient
   p: FactoryProject
   i: FactoryItem
   f: Fmt

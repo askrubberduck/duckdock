@@ -12,14 +12,14 @@ import {
   planOn,
   type SettingsView,
 } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Chip } from './ui/menu.tsx'
 
 // The host's settings and every host's (app), fetched again when reload changes. null until they load.
 export const useHostSettingsValue = (
-  call: Client['call'],
+  call: WsClient['call'],
   host: string | undefined,
   reload: unknown,
 ): Pick<SettingsView, 'app' | 'host'> | null =>
@@ -70,7 +70,7 @@ export function PermChip({
 }
 // Whether a new chat of the project starts in plan mode: its effective plan setting. null until it loads.
 export const usePlanDefault = (
-  call: Client['call'],
+  call: WsClient['call'],
   host: string | undefined,
   project: ProjectId | undefined,
   reload: unknown,

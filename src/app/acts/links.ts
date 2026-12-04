@@ -2,14 +2,14 @@
 import { msg, notify, wsLabel, run } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Workspace } from '../../protocol.ts'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import { links } from '../markdown.tsx'
 import { prefs } from '../prefs.ts'
 
 // What linkActs reads from App.
 type LinkDeps = {
-  client: Client
-  call: Client['call']
+  client: WsClient
+  call: WsClient['call']
   viewFailed: (host: string, name: string, key: string, log: string) => void
 }
 

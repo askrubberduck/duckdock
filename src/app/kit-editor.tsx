@@ -49,11 +49,11 @@ import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { duckFirst, duckSkillsFirst, marketOfSource, recPlugin, recSkill } from '../marketplaces.ts'
 import type { AgentKind, KitShow, LibraryKit, Marketplace, MarketPlugin } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { FromHost, FromKit, TextDialog, useCapturable, WritePart } from './kit-edit.tsx'
 import { Seg } from './ui/menu.tsx'
 
-type Call = Pick<Client, 'call'>
+type Call = Pick<WsClient, 'call'>
 const GROUPS = Object.entries(SETUP_GROUPS) as [keyof typeof SETUP_GROUPS, readonly (SetupId | 'hostd')[]][]
 // the items with a row of their own: a dep among them shows there, not as a + badge
 const ROWS = new Set<string>(GROUPS.flatMap(([, ids]) => ids))
@@ -147,7 +147,7 @@ function useMarkets(client: Call, host: string, agent: AgentKind, on: boolean) {
 }
 
 // The preview of a selection's kit.toml and install.sh (serve's kit.setup).
-export function usePreview(client: Pick<Client, 'setupKit'>, sel: SetupSelection, name: string, on = true) {
+export function usePreview(client: Pick<WsClient, 'setupKit'>, sel: SetupSelection, name: string, on = true) {
   const [preview, setPreview] = useState<{ toml: string; install: string | null } | null>(null)
   useEffect(() => {
     if (!on) return

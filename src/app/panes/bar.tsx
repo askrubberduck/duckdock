@@ -11,7 +11,7 @@ import type { Project, PullRequest, Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
-import type { Row, Client } from '../app-types.ts'
+import type { Row, WsClient } from '../app-types.ts'
 import type { useChanges } from '../changes.tsx'
 import { ChatHistory } from '../chat-history.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
@@ -53,7 +53,7 @@ export type BarActions = {
   checked: (s: Session) => Session | undefined
   setDragChat: Dispatch<SetStateAction<{ k: string; to?: string; after?: boolean } | null>>
   dropChat: () => void
-  call: Client['call']
+  call: WsClient['call']
   pickChat: WorkspaceActs['pickChat']
   closeTab: TabActs['closeTab']
   remove: ChatActs['remove']

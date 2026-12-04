@@ -3,4 +3,4 @@ import type { rows } from '../client/store.ts'
 import type { createWsClient } from '../client/ws.ts'
 
 export type Row = ReturnType<typeof rows>[number]
-export type Client = ReturnType<typeof createWsClient>
+export type WsClient = ReturnType<typeof createWsClient>

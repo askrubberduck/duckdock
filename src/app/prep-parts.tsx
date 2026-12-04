@@ -13,7 +13,7 @@ import { type SetupId, type SetupSelection, setupIn, setupKit } from '../client/
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { kitOn } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { ADMIN_TEXT, type Checks, rootLogin } from './hostform.tsx'
 import { Group, KitEditor, usePreview } from './kit-editor.tsx'
 import { useLoad } from './settings-kit.tsx'
@@ -40,7 +40,7 @@ export function usePrepParts({
   add,
   claude0,
 }: {
-  client: Client
+  client: WsClient
   alias: string
   check: Checks
   login: string
@@ -277,7 +277,7 @@ type KitIn = Pick<
   | 'setD'
   | 'needSudo'
   | 'src'
-> & { client: Client }
+> & { client: WsClient }
 
 const radio = <V extends string>(name: string, cur: V, set: (v: V) => void, opts: [V, string, string][]) => (
   <div
@@ -565,7 +565,7 @@ const kitScreen = (p: KitIn) => {
 }
 
 // The chosen part's screen, given only what it reads
-export const partScreen = (p: Parts, cur: Part, client: Client) =>
+export const partScreen = (p: Parts, cur: Part, client: WsClient) =>
   cur === 'user'
     ? userScreen({
         add: p.add,

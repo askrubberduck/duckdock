@@ -10,7 +10,7 @@ import { candidateFacts, candidateOf, factGlyph, factRole, releaseLine, short, t
 import { AGENT_NAME } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryItem } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { Stages, type FactoryProject } from './factory-parts.tsx'
 import { Popover } from './ui/menu.tsx'
 
@@ -91,7 +91,7 @@ export function InspectBody({
   i,
   model,
 }: {
-  client: Client
+  client: WsClient
   p: FactoryProject
   i: FactoryItem
   model?: string | null // its builder chat's

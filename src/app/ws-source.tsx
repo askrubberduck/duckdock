@@ -9,7 +9,7 @@ import { loadPrs, loadTickets, msg, wsLabel } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { Project, PullRequest, Result, Workspace } from '../protocol.ts'
 import { keyOf as ticketKey, type Ticket } from '../tickets-shared.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import type { WsParams } from './new-workspace.tsx'
 import { PickList, Seg } from './ui/menu.tsx'
 
@@ -24,7 +24,7 @@ export const pickParams = (x: SourcePick): Omit<WsParams, 'mode'> =>
   x.k === 'branch' ? { branch: x.b } : x.k === 'pr' ? { pr: x.x.number } : ticketParams(x.x)
 
 // The project's sources on host: the picked one's list loads as it is picked. ticket: one preselected (Start work's).
-export function useSources(client: Client, host: string, p: Project, ticket?: Ticket) {
+export function useSources(client: WsClient, host: string, p: Project, ticket?: Ticket) {
   const [src, setSrc] = useState<Src>(ticket && p.git ? 'ticket' : 'new')
   const [q, setQ] = useState('')
   const [br, setBr] = useState<Result<'project.branches'> | null>(null)

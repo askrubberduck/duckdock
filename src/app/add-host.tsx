@@ -6,7 +6,7 @@ import { fixRoot, type RootFix } from '../client/rules-edit.ts'
 import { aliasOf } from '../client/sshconfig.ts'
 import { notify, msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import {
   checkState,
   CheckList,
@@ -38,7 +38,7 @@ export const sshReason = (e: string) =>
 
 // Resolves once the host is connected: an add returns before its first connect (conn.ts addHost).
 const UP_MS = 120_000
-const whenUp = (client: Client, name: string) =>
+const whenUp = (client: WsClient, name: string) =>
   new Promise<void>((res, rej) => {
     const up = () => !!client.hosts().find((h) => h.name === name)?.connected
     if (up()) return res()
@@ -53,7 +53,7 @@ export function AddHost({
   close,
   open,
 }: {
-  client: Client
+  client: WsClient
   close: () => void
   open: (host: string, tab: 'host' | 'agents') => void
 }) {
@@ -75,7 +75,7 @@ function AddHostForm({
   open,
   again,
 }: {
-  client: Client
+  client: WsClient
   close: () => void
   open: (host: string, tab: 'host' | 'agents') => void
   again: () => void

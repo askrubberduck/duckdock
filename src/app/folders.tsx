@@ -6,11 +6,11 @@ import { shownDir, msg } from '../client/store.ts'
 import { parent } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Result } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { PickList } from './ui/menu.tsx'
 
 // Folders of q's directory part on host (fs.list), filtered by the rest; shared by the add-project and move pickers (add-project.tsx).
-export function useFolders(call: Client['call'], host: string, q: string) {
+export function useFolders(call: WsClient['call'], host: string, q: string) {
   const cut = q.lastIndexOf('/')
   const valid = q.startsWith('/') || q.startsWith('~')
   const dir = !valid ? '~/' : cut < 0 ? '~' : q.slice(0, cut + 1)
@@ -43,7 +43,7 @@ export function FolderPick({
   q,
   set,
 }: {
-  call: Client['call']
+  call: WsClient['call']
   host: string
   q: string
   set: (q: string) => void

@@ -42,7 +42,7 @@ import {
   type SessionId,
 } from '../protocol.ts'
 import { keyOf, type Ticket } from '../tickets-shared.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './chat-cards.tsx'
 import { ItemVerdict } from './factory-parts.tsx'
 import { Link } from './markdown.tsx'
@@ -61,7 +61,7 @@ export type Lane = LaneData & { act: Act; subtasks: Ticket[]; items: FactoryItem
 
 // The chat's lane, or null when it belongs to no ticket. title: the tracker listing's, when the chat has no item.
 export function useLane(
-  client: Client,
+  client: WsClient,
   host: string,
   s: Session | undefined,
   opts: { origin?: string; tracker: boolean; title?: string },
@@ -803,7 +803,7 @@ export function laneFeed(lane: Lane, events: SessionEvent[]) {
 }
 
 // The ticket page's needs-you banner (work-item.tsx): the same card, by one of the ticket's chats (its item by the key).
-export function TicketNeed({ client, host, s }: { client: Client; host: string; s: Session }) {
+export function TicketNeed({ client, host, s }: { client: WsClient; host: string; s: Session }) {
   const lane = useLane(client, host, s, { tracker: false })
   return lane ? <NeedCard lane={lane} /> : null
 }

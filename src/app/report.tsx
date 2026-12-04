@@ -23,7 +23,7 @@ import {
 import { periodOf } from '../hostd/usage.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { UsageState } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { Icon } from './ui/icons.tsx'
 import { Popover, Seg } from './ui/menu.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
@@ -110,7 +110,7 @@ export function Report({
   tabs,
   hidden,
 }: {
-  client: Client
+  client: WsClient
   close: () => void
   nav?: ReactNode
   tabs?: ReactNode // the Usage page's (usage-page.tsx)

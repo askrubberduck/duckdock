@@ -14,7 +14,7 @@ import { installable } from '../../install-cmd.ts'
 import { midTurn, type AgentKind, type PermissionMode, type Project, type Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { ToolActs } from '../acts/tools.ts'
-import type { Client, Row } from '../app-types.ts'
+import type { WsClient, Row } from '../app-types.ts'
 import type { useAttachments } from '../attach.tsx'
 import { QueueStrip } from '../chat-queue.tsx'
 import { PlanFrom } from '../chat-rows.tsx'
@@ -42,7 +42,7 @@ type AgentMissingActions = {
   install: ToolActs['install']
 }
 export type ComposerPaneModel = {
-  client: Client
+  client: WsClient
   overlay: Overlay | null
   phone: boolean
   perm: '' | PermissionMode
@@ -88,7 +88,7 @@ export type ComposerPaneActions = {
   setPlan: Dispatch<SetStateAction<PlanPick>>
   setSel: Dispatch<SetStateAction<Slot | null>>
   setNoted: Dispatch<SetStateAction<Key | null>>
-  call: Client['call']
+  call: WsClient['call']
   setNewOpts: Dispatch<SetStateAction<{ key: string; v: Record<string, string> } | null>>
   chatPlan: (on: boolean) => Promise<unknown> | undefined
   setHandoff: (k: string | undefined, h: null) => void

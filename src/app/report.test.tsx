@@ -5,7 +5,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 
 import type { UsageReport } from '../protocol.ts'
 import { Accounts, planSummary } from './accounts.tsx'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { fakeDocument } from './fake-dom.ts'
 import { days, periods, Report, series } from './report.tsx'
 import { UsagePage, type UsageTab } from './usage-page.tsx'
@@ -143,7 +143,7 @@ test('a refetch shows a loading cue over the old numbers; a filter keeps each ke
   const client = {
     hosts: () => [{ name: 'local', connected: true }],
     call: () => new Promise<UsageReport>((res) => (answer = res)),
-  } as unknown as Client
+  } as unknown as WsClient
   let el: ReactNode,
     redraw = () => {}
   function Host() {
@@ -200,7 +200,7 @@ test('the Usage page keeps the report mounted behind the accounts tab, and mount
     const [tab, set] = useState(first)
     setTab = set
     el = UsagePage({
-      client: {} as Client,
+      client: {} as WsClient,
       tab,
       setTab: set,
       close: () => {},

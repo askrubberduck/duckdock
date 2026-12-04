@@ -9,7 +9,7 @@ import { cpuParts, memParts, procNames, procRows } from '../client/procs.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { HostLoad as HostLoadData } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import { useHostProcs } from './procs.tsx'
 import { HostLoad } from './ui/host-load.tsx'
@@ -44,7 +44,7 @@ function HostMetricCard({
   host: string
   hist: HostLoadData[]
   hot?: string
-  call?: Client['call']
+  call?: WsClient['call']
 }) {
   const [open, setOpen] = useState(false)
   const { p: procs } = useHostProcs(host, open)
@@ -103,7 +103,7 @@ interface MetricsModel {
   title: string
   pc?: string // the one project picked: its colour
   checks: Record<string, string | undefined> // by host, a check running on it
-  call?: Client['call']
+  call?: WsClient['call']
   settings?: () => void
   close: () => void
 }

@@ -29,7 +29,7 @@ import { cardHost, type Card, type WorkWs } from '../client/work.ts'
 import { kindName, locale, t } from '../i18n/index.ts'
 import type { PullRequest, Session, TodoItem } from '../protocol.ts'
 import { onLineOf, type Ticket } from '../tickets-shared.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat-cards.tsx'
 import { Findings, Pips, TicketNeed } from './lane.tsx'
 import { LinkHost, links, Markdown } from './markdown.tsx'
@@ -59,7 +59,7 @@ export function Item({
   chip,
   acts,
 }: {
-  client: Client
+  client: WsClient
   c: Card
   setItem: (key?: string) => void
   openChat: (host: string, s: Session) => void

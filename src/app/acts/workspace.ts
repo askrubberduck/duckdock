@@ -23,7 +23,7 @@ import { parent } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { isKind, type Project, type PullRequest, type Session, type Workspace } from '../../protocol.ts'
 import { decomposeDraft, type Ticket } from '../../tickets-shared.ts'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import type { Confirm } from '../changes.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
@@ -43,9 +43,9 @@ export type WorkspaceDeps = Pick<WorkspaceState, 'lastChat' | 'wsRow'>
     picked: () => void
     setOverlay: Dispatch<SetStateAction<Overlay | null>>
     setTick: Dispatch<SetStateAction<number>>
-    call: Client['call']
+    call: WsClient['call']
     flashWs: (k: string) => void
-    client: Client
+    client: WsClient
     setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
     addProject: (host?: string, q?: string) => void
     setRenaming: Dispatch<SetStateAction<string | null>>

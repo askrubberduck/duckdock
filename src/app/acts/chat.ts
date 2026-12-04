@@ -37,7 +37,7 @@ import {
   type SessionId,
   type WorkspaceId,
 } from '../../protocol.ts'
-import type { Row, Client } from '../app-types.ts'
+import type { Row, WsClient } from '../app-types.ts'
 import { sendable } from '../attach.tsx'
 import type { ForkAt } from '../chat.tsx'
 import type { TextBox } from '../chip-text.tsx'
@@ -83,8 +83,8 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     pickWs: WorkspaceActs['pickWs']
     setCompose: Dispatch<SetStateAction<boolean>>
     setNoted: Dispatch<SetStateAction<Key | null>>
-    call: Client['call']
-    copyChat: Client['copyChat']
+    call: WsClient['call']
+    copyChat: WsClient['copyChat']
     setOverlay: Dispatch<SetStateAction<Overlay | null>>
     pickChat: WorkspaceActs['pickChat']
     setSel: Dispatch<SetStateAction<Slot | null>>

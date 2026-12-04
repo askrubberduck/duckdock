@@ -14,7 +14,7 @@ import type { ToolActs } from '../acts/tools.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import { AddHost } from '../add-host.tsx'
 import { AddProject } from '../add-project.tsx'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import { BoardAll } from '../board-all.tsx'
 import { Board } from '../board.tsx'
 import { Factory, type FactoryCounts } from '../factory.tsx'
@@ -45,7 +45,7 @@ import { Boundary, ConfirmDialog, Dialog } from '../ui/ui.tsx'
 import { UsagePage } from '../usage-page.tsx'
 import { Work } from '../work.tsx'
 export type BoardsModel = {
-  client: Client
+  client: WsClient
   overlay: Overlay | null
   nav?: ReactNode
 }
@@ -62,7 +62,7 @@ export type BoardsActions = {
   dots: (items: () => MenuItems) => JSX.Element
 }
 export type DialogsModel = {
-  client: Client
+  client: WsClient
   overlay: Overlay | null
   ctx: { at: Anchor; items: MenuItems } | null
   card: { k: string; at: DOMRect } | null
@@ -78,7 +78,7 @@ export type DialogsModel = {
 export type DialogsActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
-  call: Client['call']
+  call: WsClient['call']
   pickWs: WorkspaceActs['pickWs']
   pickChat: WorkspaceActs['pickChat']
   prsOf: (host: string, projectId: ProjectId) => PullRequest[]
@@ -473,7 +473,7 @@ export const dialogs = (
 
 // Tauri ignores target=_blank: serve opens links in the system browser. host: the link's; a remote one's loopback link
 // opens through a forward of its port (client/loopback.ts).
-export function sysOpen(client: Client, url: string, host?: string) {
+export function sysOpen(client: WsClient, url: string, host?: string) {
   const open = (u: string) => (tauri ? void run(client.openUrl(u)) : void window.open(u, '_blank', 'noopener'))
   const forwarded = localUrl(url, linkVia(host), (h, p, v6) => client.forwardPort(h, p, v6))
   if (!forwarded) return open(url)

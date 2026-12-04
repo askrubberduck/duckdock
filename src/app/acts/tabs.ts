@@ -8,7 +8,7 @@ import { pagerCmd } from '../../client/steps.ts'
 import { key, notify, type Key, run } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { ProjectId, WorkspaceId } from '../../protocol.ts'
-import type { Client } from '../app-types.ts'
+import type { WsClient } from '../app-types.ts'
 import type { TabFile } from '../file-view.tsx'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { viewKey, type ShownView } from '../view.tsx'
@@ -18,8 +18,8 @@ type TabDeps = Pick<WorkspaceState, 'cur'> & {
   nextTab: RefObject<number>
   setView: Dispatch<SetStateAction<string>>
   setTabs: Dispatch<SetStateAction<TermTab[]>>
-  client: Client
-  call: Client['call']
+  client: WsClient
+  call: WsClient['call']
   tabsRef: RefObject<TermTab[]>
 }
 

@@ -6,7 +6,7 @@ import { cloneDir } from '../client/sidebar.ts'
 import { state, wsLabel, msg, tilde } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { type Project, secretNames, type Workspace, type ProjectId } from '../protocol.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import { FolderPick } from './folders.tsx'
 import { LogView } from './term.tsx'
 import { Chip, Seg } from './ui/menu.tsx'
@@ -23,7 +23,7 @@ export function MoveModal({
   close,
   done,
 }: {
-  client: Client
+  client: WsClient
   host: string
   w: Workspace
   to?: string

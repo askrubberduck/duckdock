@@ -24,7 +24,7 @@ import {
 import { t, tn } from '../i18n/index.ts'
 import type { Project, PullRequest, Session, Workspace } from '../protocol.ts'
 import type { RepoMap, Ticket } from '../tickets-shared.ts'
-import type { Client } from './app-types.ts'
+import type { WsClient } from './app-types.ts'
 import type { Confirm } from './changes.tsx'
 import type { Enqueue } from './factory.tsx'
 import { startItems } from './items/work-start.ts'
@@ -56,7 +56,7 @@ export function Work({
   archive,
   menu,
 }: {
-  client: Client
+  client: WsClient
   item?: string
   setItem: (key?: string) => void
   close: () => void
