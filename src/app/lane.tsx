@@ -42,11 +42,11 @@ import {
   type SessionId,
 } from '../protocol.ts'
 import { keyOf, type Ticket } from '../tickets-shared.ts'
+import type { Client } from './app-types.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './chat-cards.tsx'
 import { ItemVerdict } from './factory-parts.tsx'
 import { Link } from './markdown.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
-import type { Client } from './overlay.ts'
 import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Fold } from './ui/ui.tsx'

@@ -13,20 +13,10 @@ import { archiveLook, cpWord, daysWord } from '../client/look.ts'
 import { dockHub, hubOf, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { RETENTION_DAYS, type DockSettings } from '../protocol.ts'
+import type { Client } from './app-types.ts'
 import { FolderPick } from './folders.tsx'
 import { CheckpointsField, HostKeep } from './settings-host.tsx'
-import {
-  AutoField,
-  ChipFold,
-  DaysField,
-  Err,
-  Mark,
-  Row,
-  Sec,
-  UnitField,
-  useSave,
-  type WsClient,
-} from './settings-kit.tsx'
+import { AutoField, ChipFold, DaysField, Err, Mark, Row, Sec, UnitField, useSave } from './settings-kit.tsx'
 import { shelfOp } from './shared.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -37,7 +27,7 @@ export function ArchivePage({
   dock,
   save,
 }: {
-  client: Pick<WsClient, 'archive' | 'archiveRoot' | 'archiveNow' | 'archiveRestore' | 'removeHost' | 'call' | 'on'>
+  client: Pick<Client, 'archive' | 'archiveRoot' | 'archiveNow' | 'archiveRestore' | 'removeHost' | 'call' | 'on'>
   dock?: DockSettings
   save: (patch: unknown) => Promise<unknown>
 }) {

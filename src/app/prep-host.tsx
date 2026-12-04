@@ -30,9 +30,9 @@ import {
 import { fixRoot, type RootFix } from '../client/rules-edit.ts'
 import { readKitLib } from '../client/scope.ts'
 import { msg, state, timer } from '../client/store.ts'
-import type { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
 import { type HostKit, kitOn } from '../protocol.ts'
+import type { Client } from './app-types.ts'
 import { CheckList, type Checks, formOf, put } from './hostform.tsx'
 import { KitAsk } from './kit-ask.tsx'
 import { KitSide } from './kit-editor.tsx'
@@ -44,7 +44,6 @@ import { Term } from './term.tsx'
 import { Elapsed } from './ui/elapsed.tsx'
 import { Dialog, IconButton } from './ui/ui.tsx'
 
-type WsClient = ReturnType<typeof createWsClient>
 const MARKS: Record<string, 'prep.mark.pkg' | 'prep.mark.user' | 'prep.mark.sudo' | 'prep.mark.tailscale'> = {
   pkg: 'prep.mark.pkg',
   user: 'prep.mark.user',
@@ -67,7 +66,7 @@ export function PrepAdded({
   close,
   toAgents,
 }: {
-  client: WsClient
+  client: Client
   alias: string
   close: () => void
   toAgents: () => void
@@ -163,7 +162,7 @@ type RunParts = Pick<
 // The run: the system parts in one terminal session, then the host added, the kits, and the HostName moved to the
 // tailnet name. The rows and the session's state change only through client/prep-run.ts.
 function usePrepRun(
-  client: WsClient,
+  client: Client,
   o: {
     alias: string
     target: { alias?: string; raw?: string }
@@ -488,7 +487,7 @@ export function PrepHost({
   toAgents,
   claude: claude0 = 'auto',
 }: {
-  client: WsClient
+  client: Client
   alias: string
   target: { alias?: string; raw?: string }
   base: () => Promise<string>

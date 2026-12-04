@@ -1,14 +1,9 @@
-// What the app's dialogs share with main.tsx: the overlay union, the client and row types, and path helpers.
-import { rows, state, notifyError } from '../client/store.ts'
-import type { createWsClient } from '../client/ws.ts'
+// What the app's dialogs share with main.tsx: the overlay union and its helpers.
 import type { AgentKind, Project, Workspace, ProjectId, PostId } from '../protocol.ts'
 import type { Ticket } from '../tickets-shared.ts'
 import type { AddMode } from './add-project.tsx'
 import type { Enqueue, FactoryView } from './factory.tsx'
 import type { SettingsTab } from './settings.tsx'
-
-export type Row = ReturnType<typeof rows>[number]
-export type Client = ReturnType<typeof createWsClient>
 
 export type Overlay =
   | { k: 'palette'; q: string }
@@ -46,13 +41,3 @@ export type SignInAsk = { host: string; agent: AgentKind; device?: boolean }
 
 // Esc in a dialog the Work board opened itself (its confirm): that dialog's to close, not the board.
 export const boardDialogEsc = (ov: Overlay | null, t: Element) => ov?.k === 'work' && !!t.closest?.('.modal')
-
-export const run = (p: Promise<unknown>) => p.catch((e) => notifyError(e))
-// A path under the host's home dir (host.info's, in the hosts domain) shown as ~/…
-export const tilde = (host: string, p: string) => {
-  const h = state.hosts.find((x) => x.name === host)?.home
-  return h && (p === h || p.startsWith(`${h}/`)) ? `~${p.slice(h.length)}` : p
-}
-export const parent = (p: string) => p.slice(0, p.lastIndexOf('/')) || '/'
-// A path as the editor takes it: its folder and its name.
-export const split = (path: string) => [parent(path), path.slice(path.lastIndexOf('/') + 1)] as const

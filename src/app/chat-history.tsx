@@ -5,10 +5,10 @@
 // a chats-layout project's chats (its folder workspace).
 import { useRef, useState } from 'react'
 
-import { ago } from '../client/store.ts'
+import { ago, run } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type Result, type Session, type WorkspaceId } from '../protocol.ts'
-import { type Client, run } from './overlay.ts'
+import type { Client } from './app-types.ts'
 import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
 

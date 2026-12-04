@@ -12,7 +12,7 @@ import {
   planOn,
   type SettingsView,
 } from '../protocol.ts'
-import type { Client } from './overlay.ts'
+import type { Client } from './app-types.ts'
 import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Chip } from './ui/menu.tsx'

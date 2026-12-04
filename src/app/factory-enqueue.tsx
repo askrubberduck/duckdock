@@ -8,11 +8,11 @@ import { state, msg } from '../client/store.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import { kindName, t, tn } from '../i18n/index.ts'
 import type { FactoryItem, FactoryReady, FactoryReadyRow, FactoryWrite } from '../protocol.ts'
+import type { Client } from './app-types.ts'
 import { DiffLines } from './chat-cards.tsx'
 import { factRows } from './fact-list.tsx'
 import type { Enqueue, Lists, SetUp } from './factory.tsx'
 import { Link } from './markdown.tsx'
-import type { Client } from './overlay.ts'
 
 // project: "host/projectId" of a connected host's git project. The readiness card (factory.ready): a key read from the
 // tracker by its host, its facts green or red with what to fix in the ticket (open blockers: what it waits for, the

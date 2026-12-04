@@ -39,6 +39,7 @@ import type {
   Workspace,
   WorkspaceId,
 } from '../../protocol.ts'
+import { parent } from '../types.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
   DEMO_PRS,
@@ -231,13 +232,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'fs.mkdir': (host, p) => {
       const t = treeOf(host)
       const path = expand(host, p.path)
-      const parent = path.slice(0, path.lastIndexOf('/')) || '/',
+      const dir = parent(path),
         name = path.split('/').pop()!
       if (!path.startsWith('/')) throw new Error(`path must be absolute or start with ~: ${p.path}`)
       if (!dirName(name)) throw new Error(`not a folder name: ${name}`)
-      if (!t[parent]) throw new Error(`no such directory: ${parent}`)
+      if (!t[dir]) throw new Error(`no such directory: ${dir}`)
       if (entry(t, path)) throw new Error(`${p.path} exists already`)
-      t[parent].push(name)
+      t[dir].push(name)
       t[path] = []
       return { path }
     },

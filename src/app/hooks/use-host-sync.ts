@@ -2,7 +2,8 @@ import { useEffect } from 'react'
 
 import { refreshStatus } from '../../client/scope.ts'
 import { state } from '../../client/store.ts'
-import type { Client, Overlay } from '../overlay.ts'
+import type { Client } from '../app-types.ts'
+import type { Overlay } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 // App's hosts kept in step: the open workspace's host made the current one, and what a host can run read again as
 // settings close, it connects or the window comes back.

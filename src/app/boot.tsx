@@ -7,9 +7,9 @@ import { createRoot } from 'react-dom/client'
 import { connect, flushSeen, msg } from '../client/store.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
+import type { Client } from './app-types.ts'
 import { imeKey } from './keys.ts'
 import { syncLoadout } from './models.tsx'
-import type { Client } from './overlay.ts'
 import { remoteBoot, stillPairs } from './pair.tsx'
 import { phoneDoc, useDevice } from './phone.tsx'
 import { pushLang } from './settings-app.tsx'
@@ -19,7 +19,7 @@ import { Boundary } from './ui/ui.tsx'
 
 export function startApp(App: ComponentType<{ client: Client }>) {
   const root = createRoot(document.getElementById('root')!)
-  const boot = (client: ReturnType<typeof createWsClient>) => {
+  const boot = (client: Client) => {
     client.ready.catch(() => client.reconnect()) // serve not up yet: keep retrying
     void startShared(client).then((seen) => connect(client, seen)) // the seen seqs from serve's state.db
     addEventListener('pagehide', flushSeen) // also fires on close and reload

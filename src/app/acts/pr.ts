@@ -2,12 +2,12 @@
 // area get the same. refresh is the panel's: tick + 1 and the PR list again, which both read; hard + 1, so pr.view skips
 // hostd's cache once (a turn's tick does not).
 import { defaultPick } from '../../client/prs.ts'
-import { loadPrs } from '../../client/store.ts'
+import { loadPrs, run } from '../../client/store.ts'
 import type { Project } from '../../protocol.ts'
+import type { Client, Row } from '../app-types.ts'
 import type { Confirm } from '../changes.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { ShowChanges } from '../main.tsx'
-import { run, type Client, type Row } from '../overlay.ts'
 import { prAct, type PrActs } from '../pr-parts.tsx'
 import type { TabActs } from './tabs.ts'
 import type { WorkspaceActs } from './workspace.ts'

@@ -11,14 +11,13 @@ import type { RootFix } from '../client/rules-edit.ts'
 import { readKitLib } from '../client/scope.ts'
 import { type SetupId, type SetupSelection, setupIn, setupKit } from '../client/setup-kit.ts'
 import { state } from '../client/store.ts'
-import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { kitOn } from '../protocol.ts'
+import type { Client } from './app-types.ts'
 import { ADMIN_TEXT, type Checks, rootLogin } from './hostform.tsx'
 import { Group, KitEditor, usePreview } from './kit-editor.tsx'
 import { useLoad } from './settings-kit.tsx'
 
-type WsClient = ReturnType<typeof createWsClient>
 export type Part = 'user' | 'sudo' | 'tailscale' | 'kit'
 export const PARTS: Part[] = ['user', 'sudo', 'tailscale', 'kit']
 const DEFAULT: SetupId[] = ['claude', 'gh', 'tmux']
@@ -41,7 +40,7 @@ export function usePrepParts({
   add,
   claude0,
 }: {
-  client: WsClient
+  client: Client
   alias: string
   check: Checks
   login: string
@@ -278,7 +277,7 @@ type KitIn = Pick<
   | 'setD'
   | 'needSudo'
   | 'src'
-> & { client: WsClient }
+> & { client: Client }
 
 const radio = <V extends string>(name: string, cur: V, set: (v: V) => void, opts: [V, string, string][]) => (
   <div
@@ -566,7 +565,7 @@ const kitScreen = (p: KitIn) => {
 }
 
 // The chosen part's screen, given only what it reads
-export const partScreen = (p: Parts, cur: Part, client: WsClient) =>
+export const partScreen = (p: Parts, cur: Part, client: Client) =>
   cur === 'user'
     ? userScreen({
         add: p.add,

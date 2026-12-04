@@ -3,15 +3,17 @@
 // that lists its subchats.
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
 
+import { run } from '../../client/store.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { ToolActs } from '../acts/tools.ts'
+import type { Client, Row } from '../app-types.ts'
 import type { TextBox } from '../chip-text.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { OpenSettings } from '../main.tsx'
-import { run, type Client, type Overlay, type Row } from '../overlay.ts'
+import type { Overlay } from '../overlay.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import type { QuoteActs } from '../sel-pop.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'

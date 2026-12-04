@@ -2,14 +2,14 @@
 // The chat tab's menu, built from App's model and acts.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { canInterrupt } from '../../client/store.ts'
+import { canInterrupt, run } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
+import type { Row } from '../app-types.ts'
 import { kbd } from '../keys.ts'
 import { links } from '../markdown.tsx'
-import { type Row, run } from '../overlay.ts'
 import { copy, isRemote } from '../tauri.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 

@@ -7,7 +7,8 @@ import { kitSource, lineDiff, reviewFiles } from '../client/kit-look.ts'
 import { useKitLog } from '../client/kit-reads.ts'
 import { t } from '../i18n/index.ts'
 import type { KitExec, KitReview, LibraryKit } from '../protocol.ts'
-import { Err, useSave, type WsClient } from './settings-kit.tsx'
+import type { Client } from './app-types.ts'
+import { Err, useSave } from './settings-kit.tsx'
 import { LogView } from './term.tsx'
 import { Dialog } from './ui/ui.tsx'
 
@@ -62,7 +63,7 @@ export function KitApprove({
   close,
   done,
 }: {
-  client: Pick<WsClient, 'call'>
+  client: Pick<Client, 'call'>
   kit: LibraryKit
   hosts: number // the kit's hosts now
   close: () => void
@@ -170,7 +171,7 @@ export function KitLog({
   close,
   rerun,
 }: {
-  client: Pick<WsClient, 'call'>
+  client: Pick<Client, 'call'>
   host: string
   name: string
   live: boolean // the kit runs now

@@ -6,6 +6,7 @@ import { fixRoot, type RootFix } from '../client/rules-edit.ts'
 import { aliasOf } from '../client/sshconfig.ts'
 import { notify, msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import type { Client } from './app-types.ts'
 import {
   checkState,
   CheckList,
@@ -23,7 +24,6 @@ import {
   useCheck,
   type RootPick,
 } from './hostform.tsx'
-import type { Client } from './overlay.ts'
 import { PrepHost } from './prep-host.tsx'
 import { useExpert } from './settings-host.tsx'
 import { useLoad } from './settings-kit.tsx'

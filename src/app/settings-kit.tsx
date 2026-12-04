@@ -8,7 +8,6 @@ import { hostLook } from '../client/look.ts'
 import { loadStatus, useDomainValue } from '../client/scope.ts'
 import { notify, msg } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
-import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { kbd } from './keys.ts'
 import { Chev, Icon, type IconName } from './ui/icons.tsx'
@@ -662,10 +661,6 @@ export function Dirty({
     c.foot,
   )
 }
-
-// Linear and Jira, in trackers.json on serve's machine: one place for every host. A saved token is never shown again;
-// Test signs in with the saved one.
-export type WsClient = ReturnType<typeof createWsClient>
 
 // A per-host page's hosts (Settings' layout A): each a disclosure row, one open at a time, its form under it, loaded only
 // while open and disabled while its host is offline. guard: asks first while the open host's form has an unsaved draft.

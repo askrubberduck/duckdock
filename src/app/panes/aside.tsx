@@ -4,13 +4,13 @@
 import { useState } from 'react'
 
 import { AGENT_NAME } from '../../client/look.ts'
-import { key, type Key } from '../../client/store.ts'
+import { key, type Key, run } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { midTurn, type Session } from '../../protocol.ts'
+import type { Client } from '../app-types.ts'
 import { since } from '../chat-rows.tsx'
 import { useRow } from '../hooks/use-slice.ts'
 import { Markdown } from '../markdown.tsx'
-import { run, type Client } from '../overlay.ts'
 import { Elapsed } from '../ui/elapsed.tsx'
 import { IconButton } from '../ui/ui.tsx'
 
