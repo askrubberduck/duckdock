@@ -151,7 +151,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     if (!c || c.project !== project || c.closed) throw new HostError('channel', `no open channel ${id} in this project`)
     return c
   }
-  // hostd's handles (sessions-turns.ts heldIn, handleIn): what a project's other chats hold, ids too; a new chat's.
+  // hostd's handles (sessions-handles.ts heldIn, handleIn): what a project's other chats hold, ids too; a new chat's.
   const heldIn = (host: string, project: string, but?: string) => {
     const others = H(host).sessions.filter((x) => x.id !== but && x.workspace.projectId === project)
     const held = heldHandles(others, Date.now())

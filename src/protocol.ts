@@ -101,7 +101,7 @@ export const handOffOk = (
   host?: string,
 ) => decision === 'deny' && (!!host || (!!to && to.id !== src && to.handoffFrom === src && !to.archivedAt))
 // What an approved plan's implementer is told: a hand-off's new chat, and the planning chat itself once hostd restarted
-// (its agent resumed, hostd/sessions-turns.ts deadApprove).
+// (its agent resumed, hostd/sessions-asks.ts deadApprove).
 export const implementPlan = (plan: string) => `Implement this plan:\n\n${plan}`
 // A project's name, a workspace's label, a chat's title (k): whitespace joined, 1 to 100 characters.
 export const cleanName = (v: unknown, k: string) => {

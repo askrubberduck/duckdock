@@ -490,7 +490,7 @@ export function openDb(home: string) {
     // board.off: the chat out of the feed (Session.feedOff 'chat').
     setFeedOff: (id: SessionId, off: boolean) =>
       db.query('UPDATE sessions SET feed_off = ? WHERE id = ?').run(off ? 1 : 0, id),
-    // The chat's secret answers (sessions-turns.ts Live.answers), redacted from its events across hostd restarts.
+    // The chat's secret answers (sessions-live.ts Live.answers), redacted from its events across hostd restarts.
     answers: (id: SessionId) => {
       const a = db
         .query<Pick<SessionRow, 'answers'>, Bind>('SELECT answers FROM sessions WHERE id = ?')
@@ -938,7 +938,7 @@ const ASIDE_REPLY_SQL = `
 const hex = (bytes: number) => randomBytes(bytes).toString('hex')
 export const newProjectId = () => asProjectId(hex(4))
 export const newWorkspaceId = () => asWorkspaceId(hex(4))
-export const newSessionId = () => asSessionId(hex(2)) // short: sessions-turns.ts newId draws again on a clash
+export const newSessionId = () => asSessionId(hex(2)) // short: sessions-starts.ts newId draws again on a clash
 const one = <R, T>(r: R | null, f: (r: R) => T) => (r ? f(r) : null)
 // Project without the trust fields, which settings computes from the project file.
 export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin' | 'approvedOrigin' | 'layout'>

@@ -11,7 +11,7 @@ export const modules: Record<AgentKind, () => Promise<AgentModule>> = {
 }
 
 // An agent's chats as hostd starts them. Its fork loads the module first: one without a fork fails, and the chat
-// takes the transcript instead (sessions-turns.ts nativeFork).
+// takes the transcript instead (sessions-agent.ts nativeFork).
 export const adapterOf = (a: AgentKind): AdapterFactory =>
   Object.assign(async (o: Parameters<AdapterFactory>[0]) => (await modules[a]()).start(o), {
     fork: async (...f: Parameters<NonNullable<AdapterFactory['fork']>>) => {
