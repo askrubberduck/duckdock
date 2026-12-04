@@ -230,7 +230,8 @@ export interface AcpAsk {
 // asks before each edit (edit-guard.ts): plan mode asks the human for each, bypass or not (else it refuses them), one that
 // ran unasked stops the turn; request: answers its request beyond ACP (true: one of its); initialized: reads initialize's
 // result; toolOutput: a call's, where it is not ACP's; usage: a prompt result's model, usage and context, where they are
-// not ACP's.
+// not ACP's; textEnd: a notification other than session/update that ends the buffered message and thought. The prompt's
+// result still ends the turn.
 export interface AcpHooks {
   name: string
   label: string
@@ -254,6 +255,7 @@ export interface AcpHooks {
     result: AcpPromptResult,
     model: string | undefined,
   ) => { model?: string; usage?: TurnUsage[]; context?: ContextUsage; costUsd?: number }
+  textEnd?: (method: string, params: unknown) => boolean
 }
 
 const CANCEL_MS = 10_000
@@ -449,6 +451,7 @@ export async function acpAdapter(opts: AdapterStart, h: AcpHooks): Promise<Adapt
     },
     notification: (method, params) => {
       if (method === 'session/update') onUpdate(params)
+      else if (h.textEnd?.(method, params)) for (const e of flushAcp(st)) opts.emit(e)
     },
     bad: (e) => opts.emit(fail(e.message)),
   })

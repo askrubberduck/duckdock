@@ -2,7 +2,8 @@
 // session/resume of "gone" fails as grok's does. A prompt's text picks its turn: "hang" waits for session/cancel;
 // "rm" asks for a command; "plan…" (with an edit, "-only", "-empty") asks for a plan's approval; "question", "twice" and
 // "malformed" ask questions; "edits <json>" and "same-id" ask permissions; "unasked <file>" edits with no ask; "mcp" calls
-// duckdock's tool; "turn" replays grok-turn.jsonl; "bad" sends an update not of grok's shape; "die" exits mid-turn;
+// duckdock's tool; "turn" replays grok-turn.jsonl; "late-answer" ends the prompt, then a thought, a tool and a message,
+// then turn_completed twice; "bad" sends an update not of grok's shape; "die" exits mid-turn;
 // another text gets a short answer. FAKE_GROK_LOG: a file each request and answer from duckdock is appended to, as a JSON
 // line; the first line is its ask env.
 import { appendFileSync } from 'node:fs'
@@ -76,6 +77,23 @@ async function prompt(id: number, text: string) {
       const m = JSON.parse(l)
       out(m.result ? { id, result: m.result } : m)
     }
+    return
+  }
+  if (text === 'late-answer') {
+    end(id)
+    update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'trees match' } })
+    const call = { toolCallId: 'late', title: 'true', rawInput: { command: 'true' }, _meta: tool('run_terminal_command') }
+    update({ sessionUpdate: 'tool_call', ...call })
+    update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'late',
+      status: 'completed',
+      content: [{ type: 'content', content: { type: 'text', text: '' } }],
+    })
+    update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'merged' } })
+    const done = { method: '_x.ai/session/update', params: { sessionId: 'g-1', update: { sessionUpdate: 'turn_completed' } } }
+    out(done)
+    out(done)
     return
   }
   update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'The' } })
