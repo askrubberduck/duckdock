@@ -19,6 +19,7 @@ import {
   type ListUsage,
   type Params,
   type ProjectId,
+  type SlashCommand,
   type Result,
   type UsageWindow,
 } from '../protocol.ts'
@@ -114,7 +115,9 @@ export function createAgentCatalog(o: {
     )
   }
 
-  // agent.commands: as agent.models, same key and lifetime.
+  // agent.commands: as agent.models, same key and lifetime. A stale list answers at once and is listed again behind
+  // it. An empty listing keeps the last list: an agent that lists none without a session (grok) keeps what its
+  // chats listed (noteCommands).
   type Commands = Result<'agent.commands'>
   const commandCache = ttlCache<Commands>(Infinity, 200)
   const commandRuns = flights<Commands>()
@@ -122,17 +125,25 @@ export function createAgentCatalog(o: {
     const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
     const hit = commandCache.peek(key) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit
-    return commandRuns.run(key, () =>
+    const run = commandRuns.run(key, () =>
       timed(p.agent, (signal) => commander(p.agent)({ binary, env, cwd, signal, untrusted })).then(
         (commands) => {
-          const r = { commands, fetchedAt: Date.now() }
+          // ponytail: an agent whose list really empties keeps its old one until a kits change clears the cache
+          const r = {
+            commands: commands.length ? commands : (commandCache.peek(key)?.commands ?? []),
+            fetchedAt: Date.now(),
+          }
           commandCache.set(key, r)
           return r
         },
         (e) => ({ commands: [], error: failure(e, secrets), fetchedAt: Date.now() }),
       ),
     )
+    return hit && !p.refresh ? hit : run
   }
+  // A chat's own list (session.commands) as its project's listing, for the next new chat's composer.
+  const noteCommands = (agent: AgentKind, project: ProjectId, commands: SlashCommand[]) =>
+    void (commands.length && commandCache.set(listing(agent, project).key, { commands, fetchedAt: Date.now() }))
 
   // agent.providers: an agent's provider catalog with this host's connections, from the user's home with the env its
   // chats get; kept as agent.models is, refresh after a key changes. One without providers of its own (AGENT_TRAITS)
@@ -266,6 +277,7 @@ export function createAgentCatalog(o: {
     checkModel,
     agentModels,
     agentCommands,
+    noteCommands,
     agentProviders,
     agentUsage,
     agentLogin,
