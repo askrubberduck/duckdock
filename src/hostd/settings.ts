@@ -32,6 +32,8 @@ import {
   spawnBounds,
   taskRows,
   HostError,
+  keyMoved,
+  keyPatch,
   layoutOf,
   originKey,
   repoKey,
@@ -1161,7 +1163,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     )
   }
 
-  return {
+  const api = {
     board,
     kits,
     vault,
@@ -1301,8 +1303,18 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       observe(row)
       return {}
     },
+    // An edit is judged by the view as it is now, and written in the same synchronous turn: no write comes between.
     setLocal(p: Params<'settings.setLocal'>) {
-      const v = checkProject(merge(db.settings(`local:${project(p.project).id}`), p.patch), 'local')
+      const id = project(p.project).id
+      let patch = p.patch
+      if (p.edit) {
+        const { path, x, seen } = p.edit,
+          now = api.get({ project: id })
+        if (keyMoved(now, path, x, seen, snap(id).f.mode === 'unsafe'))
+          throw new HostError('stale', `factory.${path} changed since it was shown: look again`)
+        patch = keyPatch(now, path, 'local', x)
+      }
+      const v = checkProject(merge(db.settings(`local:${id}`), patch), 'local')
       put(`local:${p.project}`, v)
       observe(project(p.project)) // its layout or views changed: broadcast
       return v
@@ -1523,6 +1535,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return { env: secrets.resolve(all, used), secrets: used }
     },
   }
+  return api
 }
 export type Settings = ReturnType<typeof createSettings>
 

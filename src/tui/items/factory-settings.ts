@@ -2,13 +2,10 @@ import { saveAsk, type Take } from '../../client/dock-take.ts'
 import {
   asConfig,
   configPatch,
-  editableIn,
   FACTORY_GROUPS,
   FACTORY_KEYS,
-  mergeLock,
   moved,
   notApplied,
-  resetStops,
   autoCap,
   autoOf,
   autoPatch,
@@ -51,6 +48,9 @@ import {
   configText,
   isKind,
   type SettingsView,
+  editableIn,
+  mergeLock,
+  resetStops,
 } from '../../protocol.ts'
 import { cut, width } from '../keys.ts'
 import { C } from '../views.tsx'
@@ -215,13 +215,14 @@ export function factorySettingsItems(
     const mark = top !== undefined ? '' : !app && r.app !== undefined ? ` ${from('app')}` : '*'
     const hv = k.scope === 'project' ? '' : hs === undefined ? '·' : `${val(hs)}${mark}`
     const edited = repo ? 'repo' : 'local'
-    const lock = project ? mergeLock(view, k, edited) : undefined
+    const lock = project ? mergeLock(view, k.path, edited) : undefined
     const unsafe = projects.find((p) => p.id === project)?.trustMode === 'unsafe'
-    const stops = !!project && !repo && !lock && resetStops(hostView ?? view, k, unsafe)
+    const stops = !!project && !repo && !lock && resetStops(hostView ?? view, k.path, unsafe)
     const save = (x: unknown, onHost: boolean) =>
       writeKey(
         call,
-        { host, project, k, layer: onHost ? (app ? 'app' : 'host') : edited, x, seen: stops, unsafe },
+        { host, project, k, layer: onHost ? (app ? 'app' : 'host') : edited, x, seen: stops },
+        view,
         (patch) => put(patch, onHost),
         reload,
       )

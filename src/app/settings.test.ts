@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { patchAt } from '../client/factory-keys.ts'
 import { effective, merge } from '../hostd/settings.ts'
+import { patchAt } from '../protocol.ts'
 import { diffPatch, prune } from './settings-kit.tsx'
 
 test('diffPatch + prune: the patch merges the old settings into the edited ones', () => {

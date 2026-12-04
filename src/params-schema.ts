@@ -33,6 +33,7 @@ import {
   type TrackerOp,
   TRUST_MODES,
   reservedSecret,
+  TABLE_KEY,
 } from './protocol.ts'
 import {
   archivePath,
@@ -652,7 +653,12 @@ export const PARAMS = {
   'settings.setHost': P({ patch: z.unknown() }),
   'settings.dock': P({ dock: dockSettings }),
   'settings.labs': P({ board: bool, artifacts: bool, tasks: bool }),
-  'settings.setLocal': P({ ...project, patch: z.unknown() }),
+  // edit: one factory key's (TABLE_KEY), judged by hostd as it writes (protocol.ts keyMoved); else a merge patch.
+  'settings.setLocal': P({
+    ...project,
+    patch: z.unknown().optional(),
+    edit: z.object({ path: z.string().regex(TABLE_KEY), x: z.unknown(), seen: bool }).optional(),
+  }).refine((p) => (p.patch === undefined) !== (p.edit === undefined), { error: 'patch or edit must be given' }),
   'settings.trust': P({ ...project, hash: str }),
   'settings.untrust': P(project),
   'settings.useRepo': P({ ...project, on: bool }),
