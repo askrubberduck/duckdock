@@ -184,8 +184,8 @@ export function KitsPage({
           <List
             label={t('kits.title')}
             className="kit-hosts"
-            cols="minmax(160px, 1.4fr) minmax(150px, 1.2fr) 60px minmax(90px, 1fr)"
-            act="110px"
+            cols="minmax(160px, 1.4fr) minmax(152px, 1.2fr) 60px minmax(88px, 1fr)"
+            act="112px"
             head={[t('kits.col.kit'), t('kits.col.state'), t('kits.col.version'), t('kits.col.hosts')]}
             open={open ?? undefined}
             setOpen={(x) => setOpen(x ?? null)}
@@ -299,7 +299,7 @@ export function KitsPage({
                         label={t('kits.col.hosts')}
                         className="kit-host-list"
                         cols="minmax(100px, 1fr) 48px minmax(120px, 2fr)"
-                        act="170px"
+                        act="168px"
                         head={[t('agents.col.host'), t('kits.col.version'), t('kits.col.state')]}
                         open={
                           k.name in hostOpen

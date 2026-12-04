@@ -110,8 +110,8 @@ export function VaultPage({ client }: { client: Pick<WsClient, 'call' | 'on'> })
           <List
             label={t('vault.entries')}
             className="kit-hosts"
-            cols="minmax(160px, 1.4fr) minmax(150px, 1.2fr) 100px"
-            act="110px"
+            cols="minmax(160px, 1.4fr) minmax(152px, 1.2fr) 100px"
+            act="112px"
             head={[t('vault.col.entry'), t('kits.col.state'), t('kits.col.hosts')]}
             open={open ?? undefined}
             setOpen={(x) => setOpen(x ?? null)}

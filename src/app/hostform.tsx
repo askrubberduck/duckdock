@@ -766,6 +766,22 @@ const glyph = {
   pending: () => <Icon name="circle" />,
 }
 
+export const checkLabel = (running: boolean) =>
+  running ? (
+    <>
+      <span className="spin" />
+      {t('host.checking')}
+    </>
+  ) : (
+    <>
+      <Icon
+        name="refresh"
+        size={12}
+      />
+      {t('host.check')}
+    </>
+  )
+
 // Check connection's four steps as they come in; a failure opens under its step with what to do and ssh's own words.
 // term: the command that reaches the host from a terminal; identity: the key a Permission denied asks to add; trust:
 // adds an unknown host key the check showed to known_hosts and checks again. A root login warns under its step; fix:

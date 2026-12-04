@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { refusalText, whyLine } from '../client/lane.ts'
-import { briefParts, factMark, factText, fixesOf, fixLine, judgmentText, lineTags, position } from '../client/ready.ts'
+import { briefParts, fixesOf, fixLine, judgmentText, lineTags, position } from '../client/ready.ts'
 import { state, msg } from '../client/store.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import { kindName, t, tn } from '../i18n/index.ts'
 import type { FactoryItem, FactoryReady, FactoryReadyRow, FactoryWrite } from '../protocol.ts'
 import { DiffLines } from './chat-cards.tsx'
+import { factRows } from './fact-list.tsx'
 import type { Enqueue, Lists, SetUp } from './factory.tsx'
 import { Link } from './markdown.tsx'
 import type { Client } from './modals.tsx'
@@ -84,25 +85,7 @@ export function EnqueueForm({
     })
   useEffect(() => void (pre?.key && o && check()), [])
   const ready = card?.rows.filter((x) => x.ready) ?? []
-  const facts = (r: FactoryReadyRow) => (
-    <ul className="fac-dor">
-      {r.facts.map((f) => {
-        const x = factText(f)
-        return (
-          <li
-            key={f.id}
-            data-fact={f.id}
-            data-ok={f.ok}
-            data-wait={factMark(f) === '⧗' || undefined}
-          >
-            <b>{factMark(f)}</b>
-            <span>{x.label}</span>
-            <span className="dim">{x.text}</span>
-          </li>
-        )
-      })}
-    </ul>
-  )
+  const facts = (r: FactoryReadyRow) => factRows(r.facts)
   const brief = (r: FactoryReadyRow) =>
     briefParts(r).map((b) => (
       <div

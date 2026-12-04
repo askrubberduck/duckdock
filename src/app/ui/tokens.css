@@ -91,38 +91,37 @@
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
   --font-seg: "DSEG7", var(--font-mono); /* seven-segment digits, @font-face above */
-  --text-2xs: 10.5px;
-  --lh-2xs: 14px;
-  --text-xs: 11.5px;
-  --lh-xs: 16px;
-  --text-sm: 13px;
-  --lh-sm: 18px; /* UI default */
-  --text-md: 14px;
-  --lh-md: 22px; /* chat prose, composer */
-  --text-lg: 16px;
-  --lh-lg: 24px;
-  --text-xl: 18px;
-  --lh-xl: 26px;
-  --text-code: 12.5px;
-  --lh-code: 19px;
+  /* SF Pro and SF Mono (SFNS.ttf, SFNSMono.ttf): OS/2 typo ascender 1980, descender −432, unitsPerEm 2048.
+     The glyphs are taller than the em square, so a line box of 1em clips them. A line is that box plus one
+     grid step: 4px on UI sizes, 8px on text you read, none on a one-line figure. */
+  --font-extent: calc(2412 / 2048);
+  --text-2xs: 12px; /* stays 12 on the phone; the UI default grows */
+  --lh-2xs: calc(var(--text-2xs) * var(--font-extent) + var(--sp-1));
+  --text-sm: 12px;
+  --lh-sm: calc(var(--text-sm) * var(--font-extent) + var(--sp-1)); /* UI default, and the metadata step */
+  --text-md: 16px;
+  --lh-md: calc(var(--text-md) * var(--font-extent) + var(--sp-2)); /* prose, titles, composer */
+  --text-xl: 20px;
+  --lh-xl: calc(var(--text-xl) * var(--font-extent) + var(--sp-2));
+  --text-2xl: 28px;
+  --lh-2xl: calc(var(--text-2xl) * var(--font-extent)); /* one line: the font's own box, no added interval */
+  --text-code: 12px;
+  --lh-code: calc(var(--text-code) * var(--font-extent) + var(--sp-2));
 
-  --sp-0-5: 2px;
   --sp-1: 4px;
-  --sp-1-5: 6px;
   --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
   --sp-6: 24px;
   --sp-8: 32px;
-  --indent: calc(14px + var(--sp-2)); /* a nested chat row: a step's 14px icon slot and its gap */
-  --r-xs: 2px;
+  --indent: calc(16px + var(--sp-2)); /* a nested chat row: a step's 16px icon slot and its gap */
   --r-sm: 4px;
-  --r-md: 6px;
-  --r-lg: 10px;
+  --r-md: 8px;
+  --r-lg: 12px;
   --r-full: 999px;
   --h-2xs: 16px;
-  --h-xs: 22px;
   --h-sm: 24px;
+  --h-xs: var(--h-sm); /* the same step as the row: the small control */
   --h-md: 28px;
   --h-lg: 32px;
   --h-tab: 36px; /* 2xs: badges; tab: chat tabs */
@@ -131,7 +130,7 @@
      keep their screen size, so these undo the zoom (prefs.ts --zoom) */
   --titlebar-h: calc(44px / var(--zoom, 1));
   --titlebar-left: calc(80px / var(--zoom, 1));
-  --label-w: 130px; /* a label column: dialogs, keymap, status, settings, meters */
+  --label-w: 128px; /* a label column: dialogs, keymap, status, settings, meters */
   --z-raise: 1;
   --z-sticky: 2;
   --z-handle: 5;
@@ -161,6 +160,8 @@
     --fg: #f5f5f7;
     --fg-muted: #b9b9c1;
     --fg-faint: #7f7f87;
+    --tui-dim: #a1a1aa; /* terminal secondary text, darker than --fg-muted */
+    --tui-faint: #6e6e76; /* terminal decoration, darker than --fg-faint */
     --accent: #ee6b2b;
     --accent-text: #fea17a;
     --accent-fg: #ffffff;
@@ -231,6 +232,8 @@
   --fg: #f5f5f7;
   --fg-muted: #b9b9c1;
   --fg-faint: #7f7f87;
+  --tui-dim: #a1a1aa; /* terminal secondary text, darker than --fg-muted */
+  --tui-faint: #6e6e76; /* terminal decoration, darker than --fg-faint */
   --accent: #ee6b2b;
   --accent-text: #fea17a;
   --accent-fg: #ffffff;

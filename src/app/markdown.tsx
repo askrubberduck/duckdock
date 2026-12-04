@@ -78,11 +78,11 @@ function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
           <span>
             <b>{r.key}</b>
             {x && <span className={`pill ${x.category}`}>{x.state || t(`ticket.cat.${x.category}`)}</span>}
-            {x && <span className="faint">· {TRACKER_NAME[x.tracker]}</span>}
+            {x && <span className="dim">· {TRACKER_NAME[x.tracker]}</span>}
           </span>
           {x && <span className="ti">{x.title}</span>}
           {item && <span className="dim">{t('ticket.link.factory', { state: t(`factory.state.${item.state}`) })}</span>}
-          <span className="faint">
+          <span className="dim">
             {url ? t('ticket.link.tip', { tracker: TRACKER_NAME[x!.tracker] }) : t('ticket.link.open')}
           </span>
         </span>

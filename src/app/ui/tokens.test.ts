@@ -77,10 +77,19 @@ for (const [scheme, t, grounds] of [
     for (const [re, min] of MIN) for (const k of keys.filter((k) => re.test(k))) check(k, min, grounds)
     for (const k of keys.filter((k) => k.startsWith('--series-'))) check(k, 30, ['--bg'])
     if (lc(t.get('--accent-fg'), t.get('--accent')) < 60) low.push('--accent-fg on --accent < 60')
+    // A word on --err uses --bg. Dark --err is a light pink, so --accent-fg on it is not a text pair.
+    if (lc(t.get('--bg'), t.get('--err')) < 60) low.push('--bg on --err < 60')
     // GitHub's colors: words only on an -emphasis fill; the plain ones are glyphs (the non-text floor)
     for (const k of keys.filter((k) => /^--gh-(?!on-)[\w-]+-emphasis$/.test(k))) {
       if (lc(t.get('--gh-on-emphasis'), t.get(k)) < 60) low.push(`--gh-on-emphasis on ${k} < 60`)
       check(k.replace('-emphasis', ''), 30, grounds)
+    }
+    // Terminal steps are in the dark block only, so the light key list never names them.
+    // dim is non-body text (45). faint is a rule: it stays under 30, darker than --fg-faint.
+    if (scheme === 'dark') {
+      const term = ['--bg', '--surface-1', '--surface-3']
+      check('--tui-dim', 45, term)
+      check('--tui-faint', 15, term)
     }
     expect(low).toEqual([])
   })
